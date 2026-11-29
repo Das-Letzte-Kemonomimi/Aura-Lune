@@ -6,8 +6,24 @@
     "author": "Das Letzte Kemonomimi & Kamuri",
     "isDev": true,
     "isLatest": false,
-    "added": [],
-    "changed": [],
+    "added": [
+      {
+        "en": "Added retro cassette tape themes to the Tape Deck widget, including Noir Gold, Sakura Pink, Sky C90, and Mint 90.",
+        "pl": "Dodano motywy kaset retro w widżecie magnetofonu, w tym Noir Gold, Sakura Pink, Sky C90 i Mint 90.",
+        "de": "Retro-Kassetten-Themen zum Tapedeck-Widget hinzugefügt, darunter Noir Gold, Sakura Pink, Sky C90 und Mint 90.",
+        "fi": "Lisätty retrokasettiteemoja kasettisoitin-widgetiin, mukaan lukien Noir Gold, Sakura Pink, Sky C90 ja Mint 90.",
+        "la": "Addita themata taeniolarum retro in instrumento magnetophoni, inter quae Noir Gold, Sakura Pink, Sky C90 et Mint 90."
+      }
+    ],
+    "changed": [
+      {
+        "en": "Redesigned the Tape Deck widget with tuned reel sizes and smooth roller rotation, and made the Command Palette (Ctrl+K) open instantly.",
+        "pl": "Przeprojektowano widżet magnetofonu z dopasowanym rozmiarem szpulek i płynnym obrotem rolek oraz przyspieszono otwieranie palety poleceń (Ctrl+K), która pojawia się teraz natychmiast.",
+        "de": "Das Tapedeck-Widget wurde mit abgestimmten Spulengrößen und flüssiger Rollenrotation neu gestaltet, und die Befehlspalette (Strg+K) öffnet sich nun sofort.",
+        "fi": "Kasettisoitin-widget suunniteltiin uudelleen sopivamman kokoisilla keloilla ja sulavalla rullien pyörimisellä, ja komentovalikko (Ctrl+K) avautuu nyt välittömästi.",
+        "la": "Instrumentum magnetophoni novum factum est cum magnitudine rotularum aptata et rotatione leni, atque tabula mandatorum (Ctrl+K) nunc statim aperitur."
+      }
+    ],
     "fixed": [
       {
         "en": "Fixed Discord Rich Presence sometimes missing album covers when playing tracks with local tags or cached artwork: verified cover links are now saved across restarts and matched more reliably, including single-track fallbacks.",
