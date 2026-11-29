@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { CassetteTape, Disc, Disc3, Sparkles, Upload } from '../../../components/ui/icons';
-import { TapeDeckWidget } from '../../../components/player/TapeDeckWidget';
+import { TAPE_TYPE_LABELS, TapeDeckWidget } from '../../../components/player/TapeDeckWidget';
 import { VinylTurntable } from '../../../components/player/VinylTurntable';
 import { VuMeterWidget } from '../../../components/player/VuMeterWidget';
 import type { PlaybackStatus } from '../../../types/player';
@@ -244,8 +244,8 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
             >
               <CassetteTape size={11} className="text-accent-pink" />
               {status.state === 'Playing'
-                ? `${fmt(loc.player.tapePlayingStatus, tapeSpeed === '7.5' ? '7½' : '3¾', tapeType === 'TYPE_I' ? 'FE-I' : tapeType === 'TYPE_II' ? 'CR-II' : 'METAL')} (${dspBadgeText})`
-                : fmt(loc.player.tapePausedStatus, tapeSpeed === '7.5' ? '7½' : '3¾', tapeType === 'TYPE_I' ? 'FE-I' : tapeType === 'TYPE_II' ? 'CR-II' : 'METAL')}
+                ? `${fmt(loc.player.tapePlayingStatus, tapeSpeed === '7.5' ? '7½' : '3¾', TAPE_TYPE_LABELS[tapeType])} (${dspBadgeText})`
+                : fmt(loc.player.tapePausedStatus, tapeSpeed === '7.5' ? '7½' : '3¾', TAPE_TYPE_LABELS[tapeType])}
             </div>
           </div>
         ) : (

@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { render, cleanup } from '@testing-library/react';
+import { render, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { TapeDeckWidget } from './TapeDeckWidget';
 import { installFakeRaf, type FakeRaf } from '../../test/canvasMock';
 
@@ -18,24 +18,33 @@ const rotatingParts = (container: HTMLElement) =>
   }));
 
 describe('TapeDeckWidget', () => {
-  it('spins both reels and the pinch roller while playing', () => {
+  it('spins reels counter-clockwise and rollers clockwise while playing', () => {
     raf = installFakeRaf();
     const { container } = render(<TapeDeckWidget isPlaying positionMs={30_000} durationMs={180_000} />);
-    for (let i = 0; i < 30; i++) raf.step(16);
+    for (let i = 0; i < 6; i++) raf.step(16);
     const parts = rotatingParts(container);
-    expect(parts).toHaveLength(3);
-    // Left reel (65, 75), right reel (175, 75) and pinch roller (158, 135) in the 240×155 viewBox
+    expect(parts).toHaveLength(4);
+    // Left reel (65, 60), right reel (175, 60), guide roller (84, 122) and pinch roller (156, 122) in the 240×145 viewBox
     const centres = [
-      [65, 75],
-      [175, 75],
-      [158, 135],
+      [65, 60],
+      [175, 60],
+      [84, 122],
+      [156, 122],
     ];
     parts.forEach((part, i) => {
       const [x, y] = part.origin.split(' ').map(parseFloat);
       expect(x).toBeCloseTo((centres[i][0] / 240) * 100, 2);
-      expect(y).toBeCloseTo((centres[i][1] / 155) * 100, 2);
+      expect(y).toBeCloseTo((centres[i][1] / 145) * 100, 2);
+      expect(part.transform).toMatch(/^rotate\(-?\d+(\.\d+)?deg\)$/);
     });
-    for (const part of parts) expect(part.transform).toMatch(/^rotate\(-?\d+(\.\d+)?deg\)$/);
+    const angleOf = (transform: string) => parseFloat(transform.replace('rotate(', '').replace('deg)', ''));
+    // Reels rotate counter-clockwise (decreasing from 360), rollers rotate clockwise (increasing from 0)
+    expect(angleOf(parts[0].transform)).toBeGreaterThan(180);
+    expect(angleOf(parts[1].transform)).toBeGreaterThan(180);
+    expect(angleOf(parts[2].transform)).toBeGreaterThan(0);
+    expect(angleOf(parts[2].transform)).toBeLessThan(180);
+    expect(angleOf(parts[3].transform)).toBeGreaterThan(0);
+    expect(angleOf(parts[3].transform)).toBeLessThan(180);
   });
 
   it('keeps a single loop per reel while the position (reel radii) advances (regression: loop restarted on every tick)', () => {
@@ -70,5 +79,18 @@ describe('TapeDeckWidget', () => {
     const ids = [...container.querySelectorAll('radialGradient, linearGradient')].map((n) => n.id).filter(Boolean);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('defaults to CR-II and lazy-loads cassette artwork only when a cassette theme is selected', async () => {
+    raf = installFakeRaf();
+    const { getByRole, container } = render(<TapeDeckWidget isPlaying={false} />);
+    expect(getByRole('button', { name: 'CR-II' }).getAttribute('aria-pressed')).toBe('true');
+    expect(container.querySelector('clipPath')).toBeNull();
+
+    fireEvent.click(getByRole('button', { name: 'Sakura Pink (1)' }));
+    expect(getByRole('button', { name: 'Sakura Pink (1)' }).getAttribute('aria-pressed')).toBe('true');
+    await waitFor(() => {
+      expect(container.querySelector('clipPath')).not.toBeNull();
+    });
   });
 });

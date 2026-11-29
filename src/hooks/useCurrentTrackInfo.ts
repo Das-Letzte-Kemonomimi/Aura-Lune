@@ -231,11 +231,11 @@ export function useCurrentTrackInfo({
     const artist = currentPlayingTrack?.artist || status.current_track?.artist || 'Unknown Artist';
     const album = currentAlbum?.title || status.current_track?.album || 'Auralune Player';
     const durationMs = currentPlayingTrack?.duration_ms || status.current_track?.duration_ms || status.duration_ms || 0;
-    const artUrl = currentAlbum?.release_mbid
-      ? `https://coverartarchive.org/release/${currentAlbum.release_mbid}/front-500`
-      : currentCover;
+    const artUrl = currentCover;
+    const trackId = currentPlayingTrack?.id ?? status.current_track?.track_id ?? null;
+    const albumId = currentAlbum?.id ?? currentPlayingTrack?.album_id ?? null;
 
-    const syncKey = `${title}|${artist}|${album}|${durationMs}|${artUrl || ''}`;
+    const syncKey = `${title}|${artist}|${album}|${durationMs}|${artUrl || ''}|${trackId ?? ''}|${albumId ?? ''}`;
     if (lastMprisSyncRef.current === syncKey) return;
     lastMprisSyncRef.current = syncKey;
 
@@ -245,18 +245,23 @@ export function useCurrentTrackInfo({
       album,
       durationMs,
       artUrl: artUrl || null,
+      trackId,
+      albumId,
     }).catch(() => {});
   }, [
+    currentPlayingTrack?.id,
+    currentPlayingTrack?.album_id,
     currentPlayingTrack?.title,
     currentPlayingTrack?.artist,
     currentPlayingTrack?.duration_ms,
+    status.current_track?.track_id,
     status.current_track?.title,
     status.current_track?.artist,
     status.current_track?.album,
     status.current_track?.duration_ms,
     status.duration_ms,
+    currentAlbum?.id,
     currentAlbum?.title,
-    currentAlbum?.release_mbid,
     currentCover,
   ]);
 
