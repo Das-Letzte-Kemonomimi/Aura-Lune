@@ -117,6 +117,21 @@ fn push_discord_track_cover(state: &AppState, artist: &str, album: &str, art_url
     discord.update_playback_status(state.engine.state(), pos, dur);
 }
 
+fn is_current_discord_album(state: &AppState, artist: &str, album: &str) -> bool {
+    state.engine.with_queue(|q| {
+        let Some(item) = q.current_item() else {
+            return false;
+        };
+        let item_album = item.album.as_deref().unwrap_or_default().trim();
+        let item_artist = item.artist.trim();
+        let album_matches =
+            !album.trim().is_empty() && item_album.eq_ignore_ascii_case(album.trim());
+        let artist_matches =
+            artist.trim().is_empty() || item_artist.eq_ignore_ascii_case(artist.trim());
+        album_matches && artist_matches
+    })
+}
+
 /// Helper function to update Discord RPC and cover cache when a cover is applied.
 pub fn sync_cover_to_discord_cache(
     state: &AppState,
@@ -142,7 +157,9 @@ pub fn sync_cover_to_discord_cache(
             }
             cache.insert(cache_key, cover_url_or_data.to_string());
         }
-        push_discord_track_cover(state, art, alb, Some(cover_url_or_data.to_string()));
+        if is_current_discord_album(state, art, alb) {
+            push_discord_track_cover(state, art, alb, Some(cover_url_or_data.to_string()));
+        }
     }
 }
 
@@ -166,7 +183,9 @@ fn clear_discord_cover_cache(
         }
         cache.remove(&cache_key);
     }
-    push_discord_track_cover(state, art, alb, None);
+    if is_current_discord_album(state, art, alb) {
+        push_discord_track_cover(state, art, alb, None);
+    }
 }
 
 /// Downloads and applies album cover from a URL.
@@ -202,6 +221,10 @@ pub async fn apply_cover_url_internal(
         .db
         .update_album_cover(actual_album_id, &path_str, None)
         .await?;
+    let _ = state
+        .db
+        .set_album_remote_cover_url(actual_album_id, Some(cover_url))
+        .await;
 
     if let Some(tid) = track_id {
         let _ = state.db.link_track_to_album(tid, actual_album_id).await;
@@ -278,6 +301,10 @@ pub async fn apply_custom_cover_file_internal(
         .db
         .update_album_cover(actual_album_id, &path_str, None)
         .await?;
+    let _ = state
+        .db
+        .set_album_remote_cover_url(actual_album_id, None)
+        .await;
 
     if let Some(tid) = track_id {
         let _ = state.db.link_track_to_album(tid, actual_album_id).await;
@@ -576,6 +603,10 @@ pub async fn fetch_and_apply_cover(
 
     if let Ok(Some(album)) = state.db.get_album_by_id(album_id).await {
         let caa_url = format!("https://coverartarchive.org/release/{mbid}/front-500");
+        let _ = state
+            .db
+            .set_album_remote_cover_url(album_id, Some(&caa_url))
+            .await;
         sync_cover_to_discord_cache(
             &state,
             Some(album_id),
@@ -642,6 +673,10 @@ pub async fn auto_fetch_album_cover(
                             "https://coverartarchive.org/release/{}/front-500",
                             best.mbid
                         );
+                        let _ = state
+                            .db
+                            .set_album_remote_cover_url(album_id, Some(&caa_url))
+                            .await;
                         sync_cover_to_discord_cache(
                             &state,
                             Some(album_id),
@@ -796,6 +831,10 @@ pub async fn apply_custom_cover_data(
         .db
         .update_album_cover(actual_album_id, &path_str, None)
         .await?;
+    let _ = state
+        .db
+        .set_album_remote_cover_url(actual_album_id, None)
+        .await;
 
     // Link the track to the album
     if let Some(tid) = track_id {

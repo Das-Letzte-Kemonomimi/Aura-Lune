@@ -21,6 +21,7 @@ impl Database {
                 year INTEGER,
                 cover_path TEXT,
                 release_mbid TEXT,
+                remote_cover_url TEXT,
                 UNIQUE(title, album_artist)
             );
 
@@ -284,6 +285,9 @@ impl Database {
         }
         if user_version < 8 {
             self.migrate_v8().await?;
+        }
+        if user_version < 9 {
+            self.migrate_v9().await?;
         }
 
         // Seed the default anime themes (make sure every theme exists)
@@ -571,6 +575,26 @@ impl Database {
         )
         .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Migration v9: adds `albums.remote_cover_url` so public HTTPS cover URLs resolved for
+    /// Discord Rich Presence survive app restarts.
+    async fn migrate_v9(&self) -> Result<(), StorageError> {
+        let mut tx = self.pool.begin().await?;
+        let existing_albums: Vec<String> =
+            sqlx::query_scalar("SELECT name FROM pragma_table_info('albums');")
+                .fetch_all(&mut *tx)
+                .await?;
+        if !existing_albums.iter().any(|c| c == "remote_cover_url") {
+            sqlx::query("ALTER TABLE albums ADD COLUMN remote_cover_url TEXT;")
+                .execute(&mut *tx)
+                .await?;
+        }
+        sqlx::query("PRAGMA user_version = 9;")
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         Ok(())
     }

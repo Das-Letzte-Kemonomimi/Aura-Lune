@@ -1,5 +1,24 @@
 [
   {
+    "version": "2.1.2-dev",
+    "codename": "Development Channel",
+    "date": "2026-11-29",
+    "author": "Das Letzte Kemonomimi & Kamuri",
+    "isDev": true,
+    "isLatest": false,
+    "added": [],
+    "changed": [],
+    "fixed": [
+      {
+        "en": "Fixed Discord Rich Presence sometimes missing album covers when playing tracks with local tags or cached artwork: verified cover links are now saved across restarts and matched more reliably, including single-track fallbacks.",
+        "pl": "Naprawiono brak okładek albumów w Discord Rich Presence podczas odtwarzania utworów z lokalnymi tagami lub zapisaną okładką: zweryfikowane linki do okładek są teraz zapamiętywane między uruchomieniami i dopasowywane pewniej, także dla pojedynczych utworów.",
+        "de": "Fehlende Albumcover in Discord Rich Presence bei Titeln mit lokalen Tags oder zwischengespeicherten Covern behoben: Geprüfte Cover-Links bleiben jetzt über Neustarts hinweg erhalten und werden zuverlässiger gefunden, einschließlich Einzeltitel-Fallback.",
+        "fi": "Korjattu Discord Rich Presencen puuttuvat kansikuvat toistettaessa paikallisilla tunnisteilla tai välimuistista ladatuilla kansilla varustettuja kappaleita: vahvistetut kansilinkit säilyvät nyt käynnistysten yli ja löytyvät luotettavammin myös yksittäisille kappaleille.",
+        "la": "Emendata absentia imaginum in Discord Rich Presence cum cantus cum indicibus localibus aut imaginibus conditis canuntur: nexus imaginum probati nunc per novationes servantur et certius inveniuntur, etiam pro singulis cantibus."
+      }
+    ]
+  },
+  {
     "version": "2.1.1",
     "codename": "Liquid Waveform",
     "date": "2026-11-28",

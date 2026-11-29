@@ -363,6 +363,10 @@ async fn persist_and_emit(
     }
 
     if let Some(url) = remote_url {
+        let _ = state
+            .db
+            .set_album_remote_cover_url(album_id, Some(&url))
+            .await;
         sync_cover_to_discord_cache(
             state,
             Some(album_id),
