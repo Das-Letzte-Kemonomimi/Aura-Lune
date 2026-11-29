@@ -14,6 +14,7 @@ import {
   TAPE_TYPES,
   TAPE_TYPE_LABELS,
   TAPE_VISUAL_THEMES,
+  tapePathD,
   type TapeType,
 } from './tapeThemes';
 
@@ -345,7 +346,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
 
                 {/* Tape path joining the reels, guide roller, head block, and pinch/capstan */}
                 <path
-                  d="M 65 94 L 84 116 L 120 115 L 156 116 L 175 94"
+                  d={tapePathD(leftTapeRadius, rightTapeRadius)}
                   fill="none"
                   stroke={currentTheme.tapePath}
                   strokeWidth="2.8"

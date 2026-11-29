@@ -1,5 +1,5 @@
 import React from 'react';
-import type { CassettePalette, TapeVisualTheme } from './tapeThemes';
+import { tapePathD, type CassettePalette, type TapeVisualTheme } from './tapeThemes';
 
 interface CassetteStaticLayerProps {
   theme: TapeVisualTheme;
@@ -196,7 +196,7 @@ export const CassetteStaticLayer: React.FC<CassetteStaticLayerProps> = ({
 
     {/* Tape path along the bottom */}
     <path
-      d="M 65 94 L 84 116 L 120 115 L 156 116 L 175 94"
+      d={tapePathD(leftTapeRadius, rightTapeRadius)}
       fill="none"
       stroke={theme.tapePath}
       strokeWidth="2.5"

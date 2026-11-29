@@ -293,3 +293,21 @@ export const CASSETTE_SWATCHES: readonly CassetteSwatchMeta[] = [
   { type: 'SKY_C90', label: 'Sky Lavender (C90)', swatchClass: 'bg-linear-to-br from-purple-300 to-sky-400' },
   { type: 'MINT_90', label: 'Mint Retro (90)', swatchClass: 'bg-linear-to-br from-emerald-400 to-amber-300' },
 ] as const;
+
+function reelTangent(cx: number, cy: number, r: number, px: number, py: number, side: 'left' | 'right'): [number, number] {
+  const dx = px - cx;
+  const dy = py - cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist <= r) return [cx, cy + r];
+  const alpha = Math.atan2(dy, dx);
+  const beta = Math.acos(r / dist);
+  const theta = side === 'left' ? alpha + beta : alpha - beta;
+  return [cx + r * Math.cos(theta), cy + r * Math.sin(theta)];
+}
+
+/** SVG path for the magnetic tape running from the left reel tangent, over the rollers/head, to the right reel tangent. */
+export function tapePathD(leftRadius: number, rightRadius: number): string {
+  const [lx, ly] = reelTangent(65, 60, leftRadius, 84, 117, 'left');
+  const [rx, ry] = reelTangent(175, 60, rightRadius, 156, 117, 'right');
+  return `M ${lx.toFixed(1)} ${ly.toFixed(1)} L 84 117 L 120 115 L 156 117 L ${rx.toFixed(1)} ${ry.toFixed(1)}`;
+}
