@@ -179,3 +179,24 @@ async fn high_confidence_cover_picks_verified_homonym_and_skips_unverified() {
 fn client_for(base_url: &str, tag: &str) -> CoverArtArchiveClient {
     client(base_url, tag)
 }
+
+fn deezer_track_only_mock(request_line: &str) -> String {
+    if request_line.contains("/search/track") {
+        r#"{"data":[{"title":"Kitsune Starlight","artist":{"name":"Auralune"},"album":{"title":"Kitsune Single","cover_xl":"https://cdn.example/dz/1000.jpg","cover_medium":"https://cdn.example/dz/250.jpg"}}]}"#.to_string()
+    } else {
+        r#"{"results":[],"data":[]}"#.to_string()
+    }
+}
+
+#[tokio::test]
+async fn single_track_falls_back_to_deezer_when_itunes_misses() {
+    let base_url = spawn_mock(deezer_track_only_mock).await;
+    let client = client(&base_url, "deezer_song");
+
+    let picked = client
+        .find_best_cover("Unknown Album", "Auralune", Some("Kitsune Starlight"), None)
+        .await
+        .expect("Deezer track search should supply cover when iTunes returns no results");
+    assert_eq!(picked.full_url, "https://cdn.example/dz/1000.jpg");
+    assert_eq!(picked.thumbnail_url, "https://cdn.example/dz/250.jpg");
+}

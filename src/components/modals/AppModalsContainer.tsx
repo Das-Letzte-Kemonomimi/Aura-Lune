@@ -12,6 +12,7 @@ import { type EqualizerPreset } from '../../types/equalizer';
 import { type QueueItem, type PlaybackQueue } from '../../types/queue';
 import { type VolumeOsdPosition } from '../player/VolumeOsd';
 import { DesktopLyricsOverlay } from '../player/DesktopLyricsOverlay';
+import { CommandPaletteModal } from './CommandPaletteModal';
 import { formatTimeMs } from '../../utils/timeFormat';
 import type { TrackStatsData } from './TrackStatsModal';
 
@@ -36,7 +37,6 @@ const StemProjectStudioModal = React.lazy(() => import('./StemProjectStudioModal
 const CreateStemProjectModal = React.lazy(() => import('./CreateStemProjectModal').then((m) => ({ default: m.CreateStemProjectModal })));
 const AuraluneRecapModal = React.lazy(() => import('./AuraluneRecapModal').then((m) => ({ default: m.AuraluneRecapModal })));
 const TagEditorModal = React.lazy(() => import('./TagEditorModal').then((m) => ({ default: m.TagEditorModal })));
-const CommandPaletteModal = React.lazy(() => import('./CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal })));
 const UrlAudioImportModal = React.lazy(() => import('./UrlAudioImportModal').then((m) => ({ default: m.UrlAudioImportModal })));
 const CueSheetModal = React.lazy(() => import('./CueSheetModal').then((m) => ({ default: m.CueSheetModal })));
 const DownloadHubModal = React.lazy(() => import('./DownloadHubModal').then((m) => ({ default: m.DownloadHubModal })));

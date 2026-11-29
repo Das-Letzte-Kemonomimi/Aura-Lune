@@ -286,6 +286,20 @@ impl Database {
         Ok(())
     }
 
+    /// Persists or clears the public HTTPS cover URL associated with an album (used by Discord RPC).
+    pub async fn set_album_remote_cover_url(
+        &self,
+        album_id: i64,
+        remote_url: Option<&str>,
+    ) -> Result<(), StorageError> {
+        sqlx::query("UPDATE albums SET remote_cover_url = ?1 WHERE id = ?2;")
+            .bind(remote_url)
+            .bind(album_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     /// Sets an album cover only if `albums.cover_path` is still NULL or empty (prevents overwriting
     /// user-applied or locally scanned covers from a slower background task). Returns whether updated.
     pub async fn update_album_cover_if_missing(

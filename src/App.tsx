@@ -44,6 +44,7 @@ import { setSetting } from './api/settings';
 import { useTauriEvent } from './hooks/useTauriEvent';
 import type { CoverSyncDispatchResult, CoverSyncProgress } from './types/library';
 import {
+  TAPE_TYPES,
   type TapeType,
   MiniPlayerWidget,
   AnimeAmbienceFX,
@@ -223,7 +224,7 @@ export default function App() {
     parse: parseOneOf(['7.5', '3.75'] as const),
   });
   const [tapeType, handleSelectTapeType] = usePersistedState<TapeType>('auralune_tape_type', 'TYPE_II', {
-    parse: parseOneOf(['TYPE_I', 'TYPE_II', 'METAL'] as const),
+    parse: parseOneOf(TAPE_TYPES),
   });
 
   const [activeTab, setActiveTab] = useState<AppTab>('player');

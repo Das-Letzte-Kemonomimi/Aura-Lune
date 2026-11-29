@@ -225,12 +225,15 @@ pub fn sync_mpris_from_queue_item(item: &QueueItem, state: &AppState) {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn update_mpris_metadata(
     title: String,
     artist: String,
     album: String,
     duration_ms: u64,
     art_url: Option<String>,
+    track_id: Option<i64>,
+    album_id: Option<i64>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     let normalized_art = resolve_art_url_for_mpris(&state, art_url.as_deref()).await;
@@ -256,17 +259,70 @@ pub async fn update_mpris_metadata(
     if let Some(discord) = &state.discord_rpc {
         let keys = parse_discord_metadata_keys(&title, &artist, &album);
 
-        let effective_discord_art = match &normalized_art {
+        let mut current_track_id = track_id.or_else(|| {
+            state.engine.with_queue(|q| {
+                q.current_item()
+                    .filter(|i| {
+                        i.title.trim() == title.trim()
+                            || i.title.trim() == keys.effective_title.trim()
+                    })
+                    .and_then(|i| i.track_id)
+            })
+        });
+        let mut resolved_album_id = album_id;
+
+        if current_track_id.is_none() {
+            if let Some(uri) = state.engine.current_uri() {
+                if let Ok(Some(rec)) = state.db.find_track_by_path_or_uri(&uri).await {
+                    current_track_id = Some(rec.id);
+                    if resolved_album_id.is_none() {
+                        resolved_album_id = rec.album_id;
+                    }
+                }
+            }
+        } else if resolved_album_id.is_none() {
+            if let Some(tid) = current_track_id {
+                if let Ok(Some(rec)) = state.db.get_track_by_id(tid).await {
+                    resolved_album_id = rec.album_id;
+                }
+            }
+        }
+
+        let mut effective_discord_art = match &normalized_art {
             Some(art) if art.starts_with("http://") || art.starts_with("https://") => {
                 if let Ok(mut cache) = state.discord_cover_cache.write() {
+                    if let Some(akey) = album_cache_key(resolved_album_id) {
+                        cache.insert(akey, art.clone());
+                    }
                     if !keys.cache_key.is_empty() {
                         cache.insert(keys.cache_key.clone(), art.clone());
                     }
                 }
                 Some(art.clone())
             }
-            _ => lookup_discord_cached_art(&state, &keys, None, &keys.cache_key),
+            _ => lookup_discord_cached_art(&state, &keys, resolved_album_id, &keys.cache_key),
         };
+
+        if effective_discord_art.is_none() {
+            if let Some(aid) = resolved_album_id {
+                if let Ok(Some(alb)) = state.db.get_album_by_id(aid).await {
+                    if let Some(remote_url) = alb
+                        .remote_cover_url
+                        .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
+                    {
+                        if let Ok(mut cache) = state.discord_cover_cache.write() {
+                            if let Some(akey) = album_cache_key(Some(aid)) {
+                                cache.insert(akey, remote_url.clone());
+                            }
+                            if !keys.cache_key.is_empty() {
+                                cache.insert(keys.cache_key.clone(), remote_url.clone());
+                            }
+                        }
+                        effective_discord_art = Some(remote_url);
+                    }
+                }
+            }
+        }
 
         discord.update_track(desktop_integration::DiscordTrackInfo {
             title,
@@ -297,12 +353,6 @@ pub async fn update_mpris_metadata(
                 .unwrap_or(0)
         };
         discord.update_playback_status(effective_state, pos, dur);
-
-        let current_track_id = state.engine.with_queue(|q| {
-            q.current_item()
-                .filter(|i| i.title.trim() == keys.effective_title.trim())
-                .and_then(|i| i.track_id)
-        });
 
         if effective_discord_art.is_none()
             && (!keys.effective_artist.trim().is_empty()
@@ -368,6 +418,7 @@ struct CoverLookup {
     album: String,
     artist: String,
     release_mbid: Option<String>,
+    remote_cover_url: Option<String>,
     context: metadata::AlbumLookupContext,
 }
 
@@ -386,11 +437,9 @@ async fn resolve_cover_lookup(
         },
         artist: track.artist.clone(),
         release_mbid: None,
+        remote_cover_url: None,
         context: metadata::AlbumLookupContext::default(),
     };
-    if !search_album {
-        return lookup;
-    }
     let Some(track_id) = track_id else {
         return lookup;
     };
@@ -406,6 +455,9 @@ async fn resolve_cover_lookup(
     };
     let album = ctx.album;
     lookup.album_id = Some(album.id);
+    lookup.remote_cover_url = album
+        .remote_cover_url
+        .filter(|u| u.starts_with("http://") || u.starts_with("https://"));
     if !metadata::cover_query::is_unknown_album(&album.title) {
         lookup.album = album.title;
     }
@@ -424,7 +476,7 @@ async fn resolve_cover_lookup(
 
 /// Searches for a cover online in the background and updates Rich Presence.
 ///
-/// Order: album-id cache / stored release MBID -> context-aware best match -> exact song lookup.
+/// Order: album-id cache / persisted remote_cover_url / stored release MBID -> context-aware best match -> exact song lookup.
 pub(super) fn spawn_discord_cover_search(
     state: &AppState,
     discord: &std::sync::Arc<desktop_integration::DiscordRpcController>,
@@ -455,6 +507,22 @@ pub(super) fn spawn_discord_cover_search(
             }
         }
 
+        if let Some(persisted) = lookup.remote_cover_url.clone() {
+            if let Ok(mut c) = cache.write() {
+                if let Some(akey) = album_cache_key(lookup.album_id) {
+                    c.insert(akey, persisted.clone());
+                }
+                if !cache_key.is_empty() {
+                    c.insert(cache_key, persisted.clone());
+                }
+            }
+            discord.update_track(desktop_integration::DiscordTrackInfo {
+                art_url: Some(persisted),
+                ..track
+            });
+            return;
+        }
+
         let mut found = match &lookup.release_mbid {
             Some(mbid) => cover_archive.release_front_url(mbid).await,
             None => None,
@@ -483,10 +551,14 @@ pub(super) fn spawn_discord_cover_search(
             remember_cover_miss(cache_key);
             return;
         };
+        if let Some(aid) = lookup.album_id {
+            let _ = db.set_album_remote_cover_url(aid, Some(&best_url)).await;
+        }
         if let Ok(mut c) = cache.write() {
             if let Some(akey) = album_cache_key(lookup.album_id) {
                 c.insert(akey, best_url.clone());
-            } else {
+            }
+            if !cache_key.is_empty() {
                 c.insert(cache_key, best_url.clone());
             }
         }

@@ -123,6 +123,7 @@ pub struct AlbumRecord {
     pub year: Option<i64>,
     pub cover_path: Option<String>,
     pub release_mbid: Option<String>,
+    pub remote_cover_url: Option<String>,
 }
 
 /// Album metadata together with track count and sample track titles for online cover
