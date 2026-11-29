@@ -85,12 +85,15 @@ pub async fn set_app_setting(
     key: String,
     value: String,
     state: State<'_, AppState>,
+    app_handle: tauri::AppHandle,
 ) -> Result<(), CommandError> {
     state.db.set_app_setting(&key, &value).await?;
     if key == "close_to_tray" {
+        let enabled = value != "false";
         state
             .close_to_tray
-            .store(value != "false", std::sync::atomic::Ordering::Relaxed);
+            .store(enabled, std::sync::atomic::Ordering::Relaxed);
+        crate::setup::tray::sync_tray_visibility(&app_handle, enabled);
     } else if key == crate::setup::background_covers::SETTING_AUTO_FETCH_COVERS_BG
         && value != "false"
     {
