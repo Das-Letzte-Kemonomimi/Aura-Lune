@@ -8,6 +8,16 @@ import { playbackSpeed } from '../../utils/playbackSpeed';
 import { tauFromFrameLerp } from '../../utils/smoothing';
 import { cn } from '../../utils/cn';
 import { Chip } from '../ui';
+import {
+  CASSETTE_SWATCHES,
+  TAPE_THEME_CLASSES,
+  TAPE_TYPES,
+  TAPE_TYPE_LABELS,
+  TAPE_VISUAL_THEMES,
+  type TapeType,
+} from './tapeThemes';
+
+export { TAPE_TYPES, TAPE_TYPE_LABELS, type TapeType };
 
 // Former reel inertia: 0.09 (spin-up) / 0.05 (braking) per 60 Hz frame => ~0.18 s / ~0.33 s
 const REEL_TAU_UP = tauFromFrameLerp(0.09);
@@ -25,7 +35,13 @@ const AnalogLoFiModal = React.lazy(() =>
   import('../modals/AnalogLoFiModal').then((m) => ({ default: m.AnalogLoFiModal }))
 );
 
-export type TapeType = 'TYPE_I' | 'TYPE_II' | 'METAL';
+const LazyCassetteStaticLayer = React.lazy(() =>
+  import('./CassetteArtwork').then((m) => ({ default: m.CassetteStaticLayer }))
+);
+
+const LazyCassetteCogHub = React.lazy(() =>
+  import('./CassetteArtwork').then((m) => ({ default: m.CassetteCogHub }))
+);
 
 interface TapeDeckWidgetProps {
   currentLang?: Language;
@@ -47,27 +63,6 @@ interface TapeDeckWidgetProps {
   className?: string;
   size?: number;
 }
-
-const TAPE_THEME_CLASSES: Record<TapeType, { border: string; glow: string; text: string; dot: string }> = {
-  TYPE_I: {
-    border: 'border-accent-amber/40',
-    glow: 'shadow-halo shadow-accent-amber/25',
-    text: 'text-accent-amber',
-    dot: 'bg-accent-amber shadow-halo-sm shadow-accent-amber',
-  },
-  TYPE_II: {
-    border: 'border-accent-cyan/40',
-    glow: 'shadow-halo shadow-accent-cyan/25',
-    text: 'text-accent-cyan',
-    dot: 'bg-accent-cyan shadow-halo-sm shadow-accent-cyan',
-  },
-  METAL: {
-    border: 'border-accent-pink/40',
-    glow: 'shadow-halo shadow-accent-pink/25',
-    text: 'text-accent-pink',
-    dot: 'bg-accent-pink shadow-halo-sm shadow-accent-pink',
-  },
-};
 
 export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
   currentLang,
@@ -124,54 +119,9 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
   }, [isPlaying]);
 
   const effectiveSpeed = playbackSpeed({ engine, tempo, rate, isDspActive });
-
-  // Visual variants for the 3 studio tape types (SVG material gradients + accent hues)
-  const currentTheme = {
-    TYPE_I: {
-      name: 'FE-I',
-      biasShort: '120µs',
-      tapePackStart: '#200e07',
-      tapePackMid: '#38190c',
-      tapePackEnd: '#542614',
-      tapePath: '#6b3119',
-      spoolStart: '#94a3b8',
-      spoolMid: '#cbd5e1',
-      spoolEnd: '#64748b',
-      spoolHub: '#334155',
-      badgeBorder: '#b45309',
-      accentColor: '#f59e0b',
-    },
-    TYPE_II: {
-      name: 'CR-II',
-      biasShort: '70µs',
-      tapePackStart: '#050912',
-      tapePackMid: '#0e1726',
-      tapePackEnd: '#1b2a42',
-      tapePath: '#263a59',
-      spoolStart: '#475569',
-      spoolMid: '#94a3b8',
-      spoolEnd: '#1e293b',
-      spoolHub: '#0f172a',
-      badgeBorder: '#0284c7',
-      accentColor: '#06b6d4',
-    },
-    METAL: {
-      name: 'METAL',
-      biasShort: 'IV 70µs',
-      tapePackStart: '#14121a',
-      tapePackMid: '#24202e',
-      tapePackEnd: '#3d374d',
-      tapePath: '#4c4463',
-      spoolStart: '#b45309',
-      spoolMid: '#fde047',
-      spoolEnd: '#78350f',
-      spoolHub: '#451a03',
-      badgeBorder: '#eab308',
-      accentColor: '#eab308',
-    },
-  }[tapeType];
-
+  const currentTheme = TAPE_VISUAL_THEMES[tapeType];
   const themeClasses = TAPE_THEME_CLASSES[tapeType];
+  const isCassette = currentTheme.kind === 'cassette' && currentTheme.cassette !== undefined;
 
   // Playback progress (0.0 to 1.0)
   const progress = durationMs > 0 ? Math.min(1.0, Math.max(0.0, positionMs / durationMs)) : 0.0;
@@ -185,8 +135,8 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
   const pinchRollerRef = useRef<HTMLDivElement | null>(null);
 
   // Tape wind radii (the left one shrinks, the right one grows)
-  const leftTapeRadius = 36 - progress * 18; // 36 -> 18
-  const rightTapeRadius = 18 + progress * 18; // 18 -> 36
+  const leftTapeRadius = 36 - progress * 20.5; // 36 -> 15.5
+  const rightTapeRadius = 15.5 + progress * 20.5; // 15.5 -> 36
 
   // 7½ IPS turns twice as fast as the standard 3¾ IPS
   const speedMultiplier = tapeSpeed === '7.5' ? 1.0 : 0.5;
@@ -247,6 +197,8 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
   const packGradId = `${uid}-tapePackGrad`;
   const spoolGradId = `${uid}-metalSpool`;
   const chassisGradId = `${uid}-chassisGrad`;
+  const shellGradId = `${uid}-shellGrad`;
+  const clipId = `${uid}-cassetteWindow`;
 
   return (
     <div
@@ -286,8 +238,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
         </div>
       </div>
 
-      {/* Reels and head transport (SVG). The wrapper matches the viewBox aspect ratio so the
-          compositor-only rotating overlays align exactly with the static chassis layer. */}
+      {/* Reels and head transport (SVG). Only the active theme's artwork is rendered. */}
       <div className="relative flex min-h-0 flex-1 w-full items-center justify-center py-1">
         <div className="relative aspect-[240/145] w-full">
           <svg
@@ -301,14 +252,14 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
                 <stop offset="100%" stopColor="rgba(12, 10, 22, 0.95)" />
               </linearGradient>
 
-              {/* Dynamic magnetic tape gradient (FE-I vs CR-II vs METAL) */}
+              {/* Dynamic magnetic tape gradient */}
               <radialGradient id={packGradId} cx="50%" cy="50%" r="50%">
                 <stop offset="55%" stopColor={currentTheme.tapePackStart} />
                 <stop offset="85%" stopColor={currentTheme.tapePackMid} />
                 <stop offset="100%" stopColor={currentTheme.tapePackEnd} />
               </radialGradient>
 
-              {/* Dynamic NAB reel gradient (aluminium vs titanium vs gold) */}
+              {/* Dynamic NAB reel gradient */}
               <linearGradient id={spoolGradId} x1="0%" y1="0%" x2="100%" y2="100%">
                 <stop offset="0%" stopColor={currentTheme.spoolStart} />
                 <stop offset="50%" stopColor={currentTheme.spoolMid} />
@@ -316,163 +267,188 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
               </linearGradient>
             </defs>
 
-            {/* Outer deck plate with corner screws */}
-            <rect
-              x="10"
-              y="6"
-              width="220"
-              height="133"
-              rx="10"
-              fill={`url(#${chassisGradId})`}
-              stroke="rgba(255,255,255,0.08)"
-              strokeWidth="1"
-            />
-            {[
-              [17, 13],
-              [223, 13],
-              [17, 132],
-              [223, 132],
-            ].map(([sx, sy], idx) => (
-              <circle key={idx} cx={sx} cy={sy} r="1.8" fill="rgba(255,255,255,0.14)" />
-            ))}
+            {isCassette && currentTheme.cassette ? (
+              <React.Suspense fallback={null}>
+                <LazyCassetteStaticLayer
+                  theme={currentTheme}
+                  cassette={currentTheme.cassette}
+                  leftTapeRadius={leftTapeRadius}
+                  rightTapeRadius={rightTapeRadius}
+                  packGradId={packGradId}
+                  shellGradId={shellGradId}
+                  clipId={clipId}
+                  isPlaying={isPlaying}
+                />
+              </React.Suspense>
+            ) : (
+              <>
+                {/* Outer deck plate with corner screws */}
+                <rect
+                  x="10"
+                  y="6"
+                  width="220"
+                  height="133"
+                  rx="10"
+                  fill={`url(#${chassisGradId})`}
+                  stroke="rgba(255,255,255,0.08)"
+                  strokeWidth="1"
+                />
+                {[
+                  [17, 13],
+                  [223, 13],
+                  [17, 132],
+                  [223, 132],
+                ].map(([sx, sy], idx) => (
+                  <circle key={idx} cx={sx} cy={sy} r="1.8" fill="rgba(255,255,255,0.14)" />
+                ))}
 
-            {/* Recessed upper reel well */}
-            <rect
-              x="16"
-              y="12"
-              width="208"
-              height="96"
-              rx="8"
-              fill="rgba(5, 4, 12, 0.72)"
-              stroke="rgba(255,255,255,0.05)"
-              strokeWidth="0.8"
-            />
+                {/* Recessed upper reel well */}
+                <rect
+                  x="16"
+                  y="12"
+                  width="208"
+                  height="96"
+                  rx="8"
+                  fill="rgba(5, 4, 12, 0.72)"
+                  stroke="rgba(255,255,255,0.05)"
+                  strokeWidth="0.8"
+                />
 
-            {/* Narrow center bridge between reels (x=112..128, clear of both 40-radius reels) */}
-            <rect
-              x="113"
-              y="26"
-              width="14"
-              height="68"
-              rx="3"
-              fill="rgba(255,255,255,0.03)"
-              stroke={currentTheme.badgeBorder}
-              strokeOpacity="0.45"
-              strokeWidth="0.7"
-            />
-            {/* Illuminated center bias/signal bar */}
-            <line
-              x1="120"
-              y1="34"
-              x2="120"
-              y2="86"
-              stroke={currentTheme.accentColor}
-              strokeWidth="1.5"
-              strokeOpacity={isPlaying ? 0.85 : 0.25}
-              strokeLinecap="round"
-            />
-            <circle
-              cx="120"
-              cy="60"
-              r="3"
-              fill={isPlaying ? currentTheme.accentColor : '#334155'}
-            />
+                {/* Narrow center bridge between reels (x=113..127, clear of both 40-radius reels) */}
+                <rect
+                  x="113"
+                  y="26"
+                  width="14"
+                  height="68"
+                  rx="3"
+                  fill="rgba(255,255,255,0.03)"
+                  stroke={currentTheme.badgeBorder}
+                  strokeOpacity="0.45"
+                  strokeWidth="0.7"
+                />
+                <line
+                  x1="120"
+                  y1="34"
+                  x2="120"
+                  y2="86"
+                  stroke={currentTheme.accentColor}
+                  strokeWidth="1.5"
+                  strokeOpacity={isPlaying ? 0.85 : 0.25}
+                  strokeLinecap="round"
+                />
+                <circle
+                  cx="120"
+                  cy="60"
+                  r="3"
+                  fill={isPlaying ? currentTheme.accentColor : '#334155'}
+                />
 
-            {/* Tape path joining the reels, guide roller, head block, and pinch/capstan */}
-            <path
-              d="M 65 94 L 84 116 L 120 115 L 156 116 L 175 94"
-              fill="none"
-              stroke={currentTheme.tapePath}
-              strokeWidth="2.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
+                {/* Tape path joining the reels, guide roller, head block, and pinch/capstan */}
+                <path
+                  d="M 65 94 L 84 116 L 120 115 L 156 116 L 175 94"
+                  fill="none"
+                  stroke={currentTheme.tapePath}
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
 
-            {/* --- LEFT REEL (feed tape pack) --- */}
-            <circle
-              cx="65"
-              cy="60"
-              r={leftTapeRadius}
-              fill={`url(#${packGradId})`}
-              stroke={currentTheme.badgeBorder}
-              strokeOpacity="0.65"
-              strokeWidth="0.8"
-            />
+                {/* Left & right tape packs */}
+                <circle
+                  cx="65"
+                  cy="60"
+                  r={leftTapeRadius}
+                  fill={`url(#${packGradId})`}
+                  stroke={currentTheme.badgeBorder}
+                  strokeOpacity="0.65"
+                  strokeWidth="0.8"
+                />
+                <circle
+                  cx="175"
+                  cy="60"
+                  r={rightTapeRadius}
+                  fill={`url(#${packGradId})`}
+                  stroke={currentTheme.badgeBorder}
+                  strokeOpacity="0.65"
+                  strokeWidth="0.8"
+                />
 
-            {/* --- RIGHT REEL (take-up tape pack) --- */}
-            <circle
-              cx="175"
-              cy="60"
-              r={rightTapeRadius}
-              fill={`url(#${packGradId})`}
-              stroke={currentTheme.badgeBorder}
-              strokeOpacity="0.65"
-              strokeWidth="0.8"
-            />
+                {/* Lower transport / head shield */}
+                <rect
+                  x="105"
+                  y="108"
+                  width="30"
+                  height="18"
+                  rx="3"
+                  fill="#151926"
+                  stroke="#64748b"
+                  strokeWidth="1"
+                />
+                <rect x="114" y="111" width="12" height="12" rx="1.5" fill="#0b0f19" stroke="#94a3b8" strokeWidth="0.8" />
+                <line
+                  x1="120"
+                  y1="111"
+                  x2="120"
+                  y2="123"
+                  stroke={currentTheme.accentColor}
+                  strokeWidth="1.6"
+                  strokeOpacity={isPlaying ? 1 : 0.4}
+                />
 
-            {/* Lower transport / head shield */}
-            <rect
-              x="105"
-              y="108"
-              width="30"
-              height="18"
-              rx="3"
-              fill="#151926"
-              stroke="#64748b"
-              strokeWidth="1"
-            />
-            {/* Playback head gap */}
-            <rect x="114" y="111" width="12" height="12" rx="1.5" fill="#0b0f19" stroke="#94a3b8" strokeWidth="0.8" />
-            <line
-              x1="120"
-              y1="111"
-              x2="120"
-              y2="123"
-              stroke={currentTheme.accentColor}
-              strokeWidth="1.6"
-              strokeOpacity={isPlaying ? 1 : 0.4}
-            />
-
-            {/* Capstan shaft (above the tape) */}
-            <circle cx="147" cy="113" r="3" fill="#e2e8f0" stroke="#475569" strokeWidth="0.8" />
-            <circle cx="147" cy="113" r="1" fill="#0f172a" />
+                {/* Capstan shaft (above the tape) */}
+                <circle cx="147" cy="113" r="3" fill="#e2e8f0" stroke="#475569" strokeWidth="0.8" />
+                <circle cx="147" cy="113" r="1" fill="#0f172a" />
+              </>
+            )}
           </svg>
 
-          {/* Left NAB Reel (counter-clockwise) */}
+          {/* Left Reel / Cog Hub (counter-clockwise) */}
           <div
             ref={leftSpoolRef}
             className="pointer-events-none absolute inset-0 will-change-transform"
             style={{ transformOrigin: viewBoxOrigin(65, 60) }}
           >
             <svg viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`} className="h-full w-full overflow-visible">
-              <circle cx="65" cy="60" r="40" fill="none" stroke={`url(#${spoolGradId})`} strokeWidth="2" />
-              <circle cx="65" cy="60" r="37" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="0.5" />
-              {/* 3 precision NAB spokes */}
-              <path d="M 65 46 L 61 24 L 69 24 Z" fill={`url(#${spoolGradId})`} />
-              <path d="M 53 67 L 32 76 L 36 82 Z" fill={`url(#${spoolGradId})`} />
-              <path d="M 77 67 L 98 76 L 94 82 Z" fill={`url(#${spoolGradId})`} />
-              {/* Hub & tri-lobe nut */}
-              <circle cx="65" cy="60" r="14" fill={currentTheme.spoolHub} stroke={`url(#${spoolGradId})`} strokeWidth="1.6" />
-              <circle cx="65" cy="60" r="4.5" fill="#09070f" stroke="rgba(255,255,255,0.25)" strokeWidth="0.8" />
+              {isCassette && currentTheme.cassette ? (
+                <React.Suspense fallback={null}>
+                  <LazyCassetteCogHub cx={65} cy={60} cassette={currentTheme.cassette} />
+                </React.Suspense>
+              ) : (
+                <>
+                  <circle cx="65" cy="60" r="40" fill="none" stroke={`url(#${spoolGradId})`} strokeWidth="2" />
+                  <circle cx="65" cy="60" r="37" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="0.5" />
+                  <path d="M 65 46 L 61 24 L 69 24 Z" fill={`url(#${spoolGradId})`} />
+                  <path d="M 53 67 L 32 76 L 36 82 Z" fill={`url(#${spoolGradId})`} />
+                  <path d="M 77 67 L 98 76 L 94 82 Z" fill={`url(#${spoolGradId})`} />
+                  <circle cx="65" cy="60" r="14" fill={currentTheme.spoolHub} stroke={`url(#${spoolGradId})`} strokeWidth="1.6" />
+                  <circle cx="65" cy="60" r="4.5" fill="#09070f" stroke="rgba(255,255,255,0.25)" strokeWidth="0.8" />
+                </>
+              )}
             </svg>
           </div>
 
-          {/* Right NAB Reel (counter-clockwise) */}
+          {/* Right Reel / Cog Hub (counter-clockwise) */}
           <div
             ref={rightSpoolRef}
             className="pointer-events-none absolute inset-0 will-change-transform"
             style={{ transformOrigin: viewBoxOrigin(175, 60) }}
           >
             <svg viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`} className="h-full w-full overflow-visible">
-              <circle cx="175" cy="60" r="40" fill="none" stroke={`url(#${spoolGradId})`} strokeWidth="2" />
-              <circle cx="175" cy="60" r="37" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="0.5" />
-              {/* 3 precision NAB spokes */}
-              <path d="M 175 46 L 171 24 L 179 24 Z" fill={`url(#${spoolGradId})`} />
-              <path d="M 163 67 L 142 76 L 146 82 Z" fill={`url(#${spoolGradId})`} />
-              <path d="M 187 67 L 208 76 L 204 82 Z" fill={`url(#${spoolGradId})`} />
-              {/* Hub & tri-lobe nut */}
-              <circle cx="175" cy="60" r="14" fill={currentTheme.spoolHub} stroke={`url(#${spoolGradId})`} strokeWidth="1.6" />
-              <circle cx="175" cy="60" r="4.5" fill="#09070f" stroke="rgba(255,255,255,0.25)" strokeWidth="0.8" />
+              {isCassette && currentTheme.cassette ? (
+                <React.Suspense fallback={null}>
+                  <LazyCassetteCogHub cx={175} cy={60} cassette={currentTheme.cassette} />
+                </React.Suspense>
+              ) : (
+                <>
+                  <circle cx="175" cy="60" r="40" fill="none" stroke={`url(#${spoolGradId})`} strokeWidth="2" />
+                  <circle cx="175" cy="60" r="37" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="0.5" />
+                  <path d="M 175 46 L 171 24 L 179 24 Z" fill={`url(#${spoolGradId})`} />
+                  <path d="M 163 67 L 142 76 L 146 82 Z" fill={`url(#${spoolGradId})`} />
+                  <path d="M 187 67 L 208 76 L 204 82 Z" fill={`url(#${spoolGradId})`} />
+                  <circle cx="175" cy="60" r="14" fill={currentTheme.spoolHub} stroke={`url(#${spoolGradId})`} strokeWidth="1.6" />
+                  <circle cx="175" cy="60" r="4.5" fill="#09070f" stroke="rgba(255,255,255,0.25)" strokeWidth="0.8" />
+                </>
+              )}
             </svg>
           </div>
 
@@ -483,9 +459,9 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
             style={{ transformOrigin: viewBoxOrigin(84, 122) }}
           >
             <svg viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`} className="h-full w-full overflow-visible">
-              <circle cx="84" cy="122" r="6.5" fill="#334155" stroke="#94a3b8" strokeWidth="1.2" />
-              <line x1="84" y1="116.5" x2="84" y2="127.5" stroke="#cbd5e1" strokeWidth="0.9" strokeOpacity="0.6" />
-              <circle cx="84" cy="122" r="2.2" fill="#0f172a" />
+              <circle cx="84" cy="122" r="5" fill="#334155" stroke="#94a3b8" strokeWidth="1" />
+              <line x1="84" y1="117.8" x2="84" y2="126.2" stroke="#cbd5e1" strokeWidth="0.8" strokeOpacity="0.6" />
+              <circle cx="84" cy="122" r="1.8" fill="#0f172a" />
             </svg>
           </div>
 
@@ -496,9 +472,9 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
             style={{ transformOrigin: viewBoxOrigin(156, 122) }}
           >
             <svg viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`} className="h-full w-full overflow-visible">
-              <circle cx="156" cy="122" r="7" fill="#18181b" stroke="#64748b" strokeWidth="1.4" />
-              <line x1="156" y1="116" x2="156" y2="128" stroke="#94a3b8" strokeWidth="1" strokeOpacity="0.65" />
-              <circle cx="156" cy="122" r="2.2" fill="#cbd5e1" />
+              <circle cx="156" cy="122" r="5.2" fill="#18181b" stroke="#64748b" strokeWidth="1.2" />
+              <line x1="156" y1="117.5" x2="156" y2="126.5" stroke="#94a3b8" strokeWidth="0.9" strokeOpacity="0.65" />
+              <circle cx="156" cy="122" r="1.8" fill="#cbd5e1" />
             </svg>
           </div>
         </div>
@@ -558,38 +534,61 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
           </div>
         </div>
 
-        {/* Row 2: Tape formulation selector (FE-I, CR-II, METAL) */}
-        <div className="grid grid-cols-3 gap-1 rounded-md bg-black/45 p-0.5">
-          <Chip
-            size="xs"
-            tone="amber"
-            pressed={tapeType === 'TYPE_I'}
-            onClick={() => setTapeType('TYPE_I')}
-            title={t.player.tapeTypeFerric}
-            className="w-full justify-center px-1 text-2xs"
-          >
-            FE-I
-          </Chip>
-          <Chip
-            size="xs"
-            tone="cyan"
-            pressed={tapeType === 'TYPE_II'}
-            onClick={() => setTapeType('TYPE_II')}
-            title={t.player.tapeTypeChrome}
-            className="w-full justify-center px-1 text-2xs"
-          >
-            CR-II
-          </Chip>
-          <Chip
-            size="xs"
-            tone="pink"
-            pressed={tapeType === 'METAL'}
-            onClick={() => setTapeType('METAL')}
-            title={t.player.tapeTypeMetal}
-            className="w-full justify-center px-1 text-2xs"
-          >
-            METAL
-          </Chip>
+        {/* Row 2: Studio tape types (FE-I, CR-II, METAL) + cute cassette swatches */}
+        <div className="flex items-center justify-between gap-1 rounded-md bg-black/45 p-0.5">
+          <div className="flex items-center gap-0.5">
+            <Chip
+              size="xs"
+              tone="amber"
+              pressed={tapeType === 'TYPE_I'}
+              onClick={() => setTapeType('TYPE_I')}
+              title={t.player.tapeTypeFerric}
+              className="px-1.5 text-2xs"
+            >
+              FE-I
+            </Chip>
+            <Chip
+              size="xs"
+              tone="cyan"
+              pressed={tapeType === 'TYPE_II'}
+              onClick={() => setTapeType('TYPE_II')}
+              title={t.player.tapeTypeChrome}
+              className="px-1.5 text-2xs"
+            >
+              CR-II
+            </Chip>
+            <Chip
+              size="xs"
+              tone="pink"
+              pressed={tapeType === 'METAL'}
+              onClick={() => setTapeType('METAL')}
+              title={t.player.tapeTypeMetal}
+              className="px-1.5 text-2xs"
+            >
+              METAL
+            </Chip>
+          </div>
+
+          <div className="flex items-center gap-1 pr-0.5">
+            {CASSETTE_SWATCHES.map((swatch) => {
+              const selected = tapeType === swatch.type;
+              return (
+                <button
+                  key={swatch.type}
+                  type="button"
+                  aria-label={swatch.label}
+                  aria-pressed={selected}
+                  title={swatch.label}
+                  onClick={() => setTapeType(swatch.type)}
+                  className={cn(
+                    'size-4.5 rounded-full border transition-transform',
+                    swatch.swatchClass,
+                    selected ? 'scale-110 border-white ring-1 ring-white/80' : 'border-white/25 opacity-80 hover:opacity-100',
+                  )}
+                />
+              );
+            })}
+          </div>
         </div>
       </div>
 
