@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { render, cleanup } from '@testing-library/react';
+import { render, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { TapeDeckWidget } from './TapeDeckWidget';
 import { installFakeRaf, type FakeRaf } from '../../test/canvasMock';
 
@@ -79,5 +79,18 @@ describe('TapeDeckWidget', () => {
     const ids = [...container.querySelectorAll('radialGradient, linearGradient')].map((n) => n.id).filter(Boolean);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('defaults to CR-II and lazy-loads cassette artwork only when a cassette theme is selected', async () => {
+    raf = installFakeRaf();
+    const { getByRole, container } = render(<TapeDeckWidget isPlaying={false} />);
+    expect(getByRole('button', { name: 'CR-II' }).getAttribute('aria-pressed')).toBe('true');
+    expect(container.querySelector('clipPath')).toBeNull();
+
+    fireEvent.click(getByRole('button', { name: 'Sakura Pink (1)' }));
+    expect(getByRole('button', { name: 'Sakura Pink (1)' }).getAttribute('aria-pressed')).toBe('true');
+    await waitFor(() => {
+      expect(container.querySelector('clipPath')).not.toBeNull();
+    });
   });
 });
