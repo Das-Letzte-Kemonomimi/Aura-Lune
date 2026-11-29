@@ -6,6 +6,17 @@ use tauri::Manager;
 
 pub const TRAY_ID: &str = "main_tray";
 
+fn load_tray_icon<'a>(app: &'a tauri::AppHandle, style: &str) -> Option<tauri::image::Image<'a>> {
+    let bytes = crate::commands::themes::app_icon_bytes(style);
+    match tauri::image::Image::from_bytes(bytes) {
+        Ok(icon) => Some(icon),
+        Err(e) => {
+            tracing::warn!("Failed to decode tray icon for style '{style}': {e}");
+            app.default_window_icon().cloned()
+        }
+    }
+}
+
 /// Builds and registers the system tray icon and menu if it does not already exist.
 fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     if app.tray_by_id(TRAY_ID).is_some() {
@@ -30,9 +41,16 @@ fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
     let tray_menu =
         tauri::menu::Menu::with_items(app, &[&show_i, &play_i, &next_i, &prev_i, &quit_i])?;
 
-    if let Some(default_icon) = app.default_window_icon() {
+    let icon_style = app
+        .state::<AppState>()
+        .app_icon_style
+        .read()
+        .map(|s| s.clone())
+        .unwrap_or_else(|_| "lineout".to_string());
+
+    if let Some(tray_icon) = load_tray_icon(app, &icon_style) {
         tauri::tray::TrayIconBuilder::with_id(TRAY_ID)
-            .icon(default_icon.clone())
+            .icon(tray_icon)
             .tooltip("Auralune — Kitsune Music Player")
             .menu(&tray_menu)
             .show_menu_on_left_click(false)
@@ -114,6 +132,23 @@ fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
     }
 
     Ok(())
+}
+
+/// Updates the system tray icon on the main thread when `app_icon_style` changes.
+pub fn update_tray_icon(app: &tauri::AppHandle, style: &str) {
+    let app_handle = app.clone();
+    let style = crate::commands::themes::normalize_icon_style(style).to_string();
+    if let Err(e) = app.run_on_main_thread(move || {
+        if let Some(tray) = app_handle.tray_by_id(TRAY_ID) {
+            if let Some(icon) = load_tray_icon(&app_handle, &style) {
+                if let Err(e) = tray.set_icon(Some(icon)) {
+                    tracing::warn!("Failed to update system tray icon: {e}");
+                }
+            }
+        }
+    }) {
+        tracing::warn!("Failed to schedule tray icon update on main thread: {e}");
+    }
 }
 
 /// Creates or removes the system tray icon on the main thread when `close_to_tray` changes.

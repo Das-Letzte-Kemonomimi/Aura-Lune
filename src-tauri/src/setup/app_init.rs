@@ -498,6 +498,9 @@ pub fn init_app(
                 .map(|v| v != "false")
                 .unwrap_or(true),
         )),
+        app_icon_style: Arc::new(std::sync::RwLock::new(
+            crate::commands::themes::normalize_icon_style(&icon_style).to_string(),
+        )),
         window_revealed: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         window_hidden: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         mpris_volume: Arc::new(crate::commands::playback::MprisVolumeCoalescer::default()),

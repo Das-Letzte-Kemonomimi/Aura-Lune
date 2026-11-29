@@ -415,26 +415,34 @@ pub(crate) fn write_file_if_changed(path: &Path, expected: &[u8]) -> std::io::Re
     Ok(true)
 }
 
-pub fn update_system_icons(app: &tauri::AppHandle, style: &str) -> Result<(), CommandError> {
-    let clean_style = if style == "classic" {
+pub(crate) fn normalize_icon_style(style: &str) -> &'static str {
+    if style == "classic" {
         "classic"
     } else {
         "lineout"
-    };
+    }
+}
 
-    // App icons embedded in the binary, with no dependency on local developer paths
-    let icon_bytes: &[u8] = if clean_style == "classic" {
+pub(crate) fn app_icon_bytes(style: &str) -> &'static [u8] {
+    // App icons embedded in the binary, with no dependency on local developer paths.
+    if normalize_icon_style(style) == "classic" {
         include_bytes!("../../icons/icon_classic.png")
     } else {
         include_bytes!("../../icons/icon_lineout.png")
-    };
+    }
+}
 
-    // 1. Update the Tauri window icon on the fly
+pub fn update_system_icons(app: &tauri::AppHandle, style: &str) -> Result<(), CommandError> {
+    let clean_style = normalize_icon_style(style);
+    let icon_bytes = app_icon_bytes(clean_style);
+
+    // 1. Update the Tauri window icon and tray icon on the fly
     if let Some(window) = app.get_webview_window("main") {
         if let Ok(tauri_icon) = tauri::image::Image::from_bytes(icon_bytes) {
             let _ = window.set_icon(tauri_icon);
         }
     }
+    crate::setup::tray::update_tray_icon(app, clean_style);
 
     let identity = install_identity(
         std::env::var("AURALUNE_CHANNEL").ok().as_deref(),
@@ -515,12 +523,11 @@ pub async fn set_app_icon_style(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<String, CommandError> {
-    let clean = if style == "classic" {
-        "classic"
-    } else {
-        "lineout"
-    };
+    let clean = normalize_icon_style(&style);
     state.db.set_app_setting("app_icon_style", clean).await?;
+    if let Ok(mut guard) = state.app_icon_style.write() {
+        *guard = clean.to_string();
+    }
 
     // ~20 file writes and `gtk-update-icon-cache`, so off the Tokio threads.
     tokio::task::spawn_blocking(move || update_system_icons(&app, clean)).await??;
