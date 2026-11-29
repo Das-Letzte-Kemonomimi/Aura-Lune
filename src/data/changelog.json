@@ -1,11 +1,10 @@
 [
   {
-    "version": "2.1.2-dev",
-    "codename": "Development Channel",
+    "version": "2.1.2",
+    "codename": "Retro Cassette",
     "date": "2026-11-29",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isDev": true,
-    "isLatest": false,
+    "isLatest": true,
     "added": [
       {
         "en": "Added retro cassette tape themes to the Tape Deck widget, including Noir Gold, Sakura Pink, Sky C90, and Mint 90.",
@@ -39,7 +38,7 @@
     "codename": "Liquid Waveform",
     "date": "2026-11-28",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isLatest": true,
+    "isLatest": false,
     "added": [
       {
         "en": "While a new track's waveform is still being prepared, the progress bar now blinks gently so you can tell it is loading.",
