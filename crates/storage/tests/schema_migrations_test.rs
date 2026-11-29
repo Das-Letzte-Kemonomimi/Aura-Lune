@@ -43,7 +43,7 @@ async fn test_fresh_database_reaches_latest_schema_version() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 8);
+    assert_eq!(version, 9);
 }
 
 /// A version 1 database (bookmarks without CASCADE, `album_artist` holding the album title)
@@ -92,7 +92,7 @@ async fn test_upgrade_from_v1_fixes_bookmarks_fk_and_album_artist() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 8);
+    assert_eq!(version, 9);
 
     assert_eq!(
         db.get_bookmark(track_id).await.unwrap(),
@@ -261,7 +261,7 @@ async fn test_upgrade_from_pre_v1_database_adds_columns_and_indexes() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 8);
+    assert_eq!(version, 9);
 
     let indexes: Vec<String> =
         sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'index';")
@@ -387,7 +387,7 @@ async fn test_upgrade_from_broken_v4_repairs_added_at_and_prunes_empty_albums() 
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 8);
+    assert_eq!(version, 9);
 
     let added_at: i64 = sqlx::query_scalar("SELECT added_at FROM tracks WHERE path = ?1;")
         .bind("/music/keep.flac")
@@ -437,7 +437,7 @@ async fn test_upgrade_from_v6_migrates_track_waveforms_to_v7() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 8);
+    assert_eq!(version, 9);
 
     // Legacy row has empty analyzer_version so versioned FFT lookup treats it as a miss.
     assert!(db
@@ -496,7 +496,7 @@ async fn test_upgrade_from_v7_to_v8_updates_indexes_and_queue_cursor() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 8);
+    assert_eq!(version, 9);
 
     let indexes: Vec<String> =
         sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'index';")
@@ -593,4 +593,50 @@ async fn test_save_scanned_tracks_batch_matches_sequential_writes() {
     assert_eq!(batch_x.cover_path.as_deref(), Some("/covers/x.jpg"));
     assert_eq!(batch_x.release_mbid.as_deref(), Some("mbid-1"));
     assert_eq!(batch_x.year, Some(2020));
+}
+
+#[tokio::test]
+async fn test_set_album_remote_cover_url_persists_and_clears() {
+    let db = setup_test_db().await;
+    let album_id = db
+        .upsert_album(
+            "Euphoria",
+            "Kenshi",
+            Some(2022),
+            Some("/covers/e.jpg"),
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        db.get_album_by_id(album_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .remote_cover_url,
+        None
+    );
+
+    db.set_album_remote_cover_url(album_id, Some("https://cdn.example.com/euphoria.jpg"))
+        .await
+        .unwrap();
+    assert_eq!(
+        db.get_album_by_id(album_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .remote_cover_url
+            .as_deref(),
+        Some("https://cdn.example.com/euphoria.jpg")
+    );
+
+    db.set_album_remote_cover_url(album_id, None).await.unwrap();
+    assert_eq!(
+        db.get_album_by_id(album_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .remote_cover_url,
+        None
+    );
 }

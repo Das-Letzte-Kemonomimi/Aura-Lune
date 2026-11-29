@@ -1339,9 +1339,30 @@ impl CoverArtArchiveClient {
         Some(matched)
     }
 
-    /// iTunes song lookup: accepts only a song whose title and artist match strictly.
+    /// Single-song cover lookup: tries iTunes first, then falls back to Deezer track search,
+    /// accepting only a track whose title and artist match.
     async fn find_cover_by_song(&self, artist: &str, title: &str) -> Option<CoverCandidateDto> {
         let cleaned_artist = clean_artist_name(artist);
+        let wanted_title = cover_query::normalize(&clean_album_title(title));
+
+        if let Some(cand) = self
+            .find_itunes_cover_by_song(artist, &cleaned_artist, title, &wanted_title)
+            .await
+        {
+            return Some(cand);
+        }
+
+        self.find_deezer_cover_by_song(artist, &cleaned_artist, title, &wanted_title)
+            .await
+    }
+
+    async fn find_itunes_cover_by_song(
+        &self,
+        artist: &str,
+        cleaned_artist: &str,
+        title: &str,
+        wanted_title: &str,
+    ) -> Option<CoverCandidateDto> {
         let term = format!("{} {}", cleaned_artist, title);
         let url = format!(
             "{}/search?term={}&entity=song&limit=10",
@@ -1349,7 +1370,6 @@ impl CoverArtArchiveClient {
             urlencoding::encode(term.trim())
         );
         let json = self.get_json(&url).await?;
-        let wanted_title = cover_query::normalize(&clean_album_title(title));
         json.get("results")?.as_array()?.iter().find_map(|res| {
             let track = res.get("trackName")?.as_str()?;
             let track_artist = res.get("artistName")?.as_str()?;
@@ -1384,6 +1404,62 @@ impl CoverArtArchiveClient {
                 release_mbid: None,
                 release_year,
                 track_count,
+                tracklist_url: None,
+            })
+        })
+    }
+
+    async fn find_deezer_cover_by_song(
+        &self,
+        artist: &str,
+        cleaned_artist: &str,
+        title: &str,
+        wanted_title: &str,
+    ) -> Option<CoverCandidateDto> {
+        let query = format!("artist:\"{}\" track:\"{}\"", cleaned_artist, title.trim());
+        let url = format!(
+            "{}/search/track?q={}&limit=10",
+            self.deezer_base_url,
+            urlencoding::encode(&query)
+        );
+        let json = self.get_json(&url).await?;
+        json.get("data")?.as_array()?.iter().find_map(|res| {
+            let track = res.get("title")?.as_str()?;
+            let track_artist = res.get("artist")?.get("name")?.as_str()?;
+            if cover_query::normalize(&clean_album_title(track)) != wanted_title
+                || !cover_query::artists_match(artist, track_artist)
+            {
+                return None;
+            }
+            let album_obj = res.get("album")?;
+            let full = album_obj
+                .get("cover_xl")
+                .or_else(|| album_obj.get("cover_big"))
+                .or_else(|| album_obj.get("cover_medium"))
+                .and_then(|v| v.as_str())?
+                .replacen("http://", "https://", 1);
+            let thumb = album_obj
+                .get("cover_medium")
+                .or_else(|| album_obj.get("cover_big"))
+                .and_then(|v| v.as_str())
+                .map(|s| s.replacen("http://", "https://", 1))
+                .unwrap_or_else(|| full.clone());
+            Some(CoverCandidateDto {
+                source: "Deezer (1000px)".to_string(),
+                title: album_obj
+                    .get("title")
+                    .and_then(|s| s.as_str())
+                    .unwrap_or(track)
+                    .to_string(),
+                artist: track_artist.to_string(),
+                thumbnail_url: thumb,
+                full_url: full,
+                width: Some(1000),
+                height: Some(1000),
+                match_score: 90,
+                release_mbid: None,
+                release_year: None,
+                track_count: None,
                 tracklist_url: None,
             })
         })

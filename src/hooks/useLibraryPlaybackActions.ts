@@ -91,9 +91,7 @@ export function useLibraryPlaybackActions({
       const matchingTrack = tracks.find((t) => t.path === path || path.endsWith(t.path));
       setActiveTrackId(matchingTrack ? matchingTrack.id : null);
       const matchingAlbum = matchingTrack ? albums.find((a) => a.id === matchingTrack.album_id) : null;
-      const appCover = matchingAlbum?.release_mbid
-        ? `https://coverartarchive.org/release/${matchingAlbum.release_mbid}/front-500`
-        : (matchingAlbum?.cover_path || trackDirectCover || null);
+      const appCover = matchingAlbum?.cover_path || trackDirectCover || null;
 
       const filename = path.split('/').pop() || path;
       invoke('update_mpris_metadata', {
@@ -102,6 +100,8 @@ export function useLibraryPlaybackActions({
         album: matchingAlbum?.title || 'Auralune Player',
         durationMs: matchingTrack?.duration_ms || 0,
         artUrl: appCover,
+        trackId: matchingTrack?.id ?? null,
+        albumId: matchingAlbum?.id ?? matchingTrack?.album_id ?? null,
       }).catch(() => {});
 
       await invoke('load_file', { path });
@@ -208,9 +208,7 @@ export function useLibraryPlaybackActions({
 
       // 1. Update Discord RPC / MPRIS right away (0 ms), with the cover
       const matchingAlbum = albums.find((a) => a.id === track.album_id);
-      const appCover = matchingAlbum?.release_mbid
-        ? `https://coverartarchive.org/release/${matchingAlbum.release_mbid}/front-500`
-        : (matchingAlbum?.cover_path || trackDirectCover || null);
+      const appCover = matchingAlbum?.cover_path || trackDirectCover || null;
 
       invoke('update_mpris_metadata', {
         title: track.title,
@@ -218,6 +216,8 @@ export function useLibraryPlaybackActions({
         album: matchingAlbum?.title || 'Auralune Library',
         durationMs: track.duration_ms,
         artUrl: appCover,
+        trackId: track.id,
+        albumId: matchingAlbum?.id ?? track.album_id ?? null,
       }).catch(() => {});
 
       // 2. Manage the playback queue according to albumPlaybackMode and the context

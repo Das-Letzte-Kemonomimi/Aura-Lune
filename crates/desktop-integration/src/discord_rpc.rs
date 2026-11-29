@@ -279,7 +279,17 @@ impl DiscordRpcWorker {
                 cmd = rx.recv() => {
                     let Some(command) = cmd else { break };
                     match command {
-                        DiscordRpcCommand::UpdateTrack(track) => {
+                        DiscordRpcCommand::UpdateTrack(mut track) => {
+                            if track.art_url.is_none() {
+                                if let Some(prev) = &self.current_track {
+                                    let same_track = prev.title.trim().eq_ignore_ascii_case(track.title.trim())
+                                        && prev.artist.trim().eq_ignore_ascii_case(track.artist.trim())
+                                        && prev.album.trim().eq_ignore_ascii_case(track.album.trim());
+                                    if same_track {
+                                        track.art_url = prev.art_url.clone();
+                                    }
+                                }
+                            }
                             let track_changed = self.current_track.as_ref() != Some(&track);
                             if track.duration_ms > 0 {
                                 self.current_duration_ms = track.duration_ms;
