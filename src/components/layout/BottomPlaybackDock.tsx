@@ -347,7 +347,7 @@ export const BottomPlaybackDock: React.FC<BottomPlaybackDockProps> = React.memo(
             {status.state === 'Playing' ? (
               <Pause size={19} fill="currentColor" />
             ) : (
-              <Play size={19} fill="currentColor" className="ml-0.5" />
+              <Play size={19} fill="currentColor" />
             )}
           </Button>
 

@@ -1,4 +1,4 @@
-use super::write_file_if_changed;
+use super::{app_icon_bytes, normalize_icon_style, write_file_if_changed};
 use std::path::PathBuf;
 
 fn temp_test_dir(name: &str) -> PathBuf {
@@ -35,4 +35,24 @@ fn test_write_file_if_changed_skips_identical_contents() {
     assert_eq!(std::fs::read(&path).unwrap(), b"PNG_DATA_LONGER");
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_normalize_icon_style_defaults_to_lineout() {
+    assert_eq!(normalize_icon_style("classic"), "classic");
+    assert_eq!(normalize_icon_style("lineout"), "lineout");
+    assert_eq!(normalize_icon_style(""), "lineout");
+    assert_eq!(normalize_icon_style("unknown"), "lineout");
+}
+
+#[test]
+fn test_app_icon_bytes_decodes_distinct_styles() {
+    let lineout = app_icon_bytes("lineout");
+    let classic = app_icon_bytes("classic");
+    let fallback = app_icon_bytes("anything_else");
+
+    assert_eq!(fallback, lineout);
+    assert_ne!(lineout, classic);
+    assert!(tauri::image::Image::from_bytes(lineout).is_ok());
+    assert!(tauri::image::Image::from_bytes(classic).is_ok());
 }

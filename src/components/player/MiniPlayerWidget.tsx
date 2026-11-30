@@ -172,7 +172,7 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
             title={isPlaying ? t.player.pause : t.player.play}
             className="size-7 rounded-full p-0 shadow-halo-sm"
           >
-            {isPlaying ? <Pause size={14} /> : <Play size={14} className="ml-px" />}
+            {isPlaying ? <Pause size={14} /> : <Play size={14} />}
           </Button>
           <IconButton size="sm" label={t.player.next} onClick={onNext} className="text-fg-secondary">
             <SkipForward size={15} />

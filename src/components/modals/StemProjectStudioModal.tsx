@@ -464,7 +464,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
             }}
             className="size-10 rounded-full bg-accent-gradient text-on-accent shadow-lift shadow-accent-pink/30 hover:text-on-accent"
           >
-            {isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" className="ml-0.5" />}
+            {isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
           </IconButton>
 
           <span className="font-mono text-sm font-bold text-fg">

@@ -14,6 +14,17 @@ pub enum LoopMode {
     Queue,
 }
 
+impl LoopMode {
+    /// Stable lowercase name used when persisting the mode (play events).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Track => "track",
+            Self::Queue => "queue",
+        }
+    }
+}
+
 /// A playback queue item.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct QueueItem {

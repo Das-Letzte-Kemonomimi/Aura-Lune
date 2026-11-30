@@ -1,6 +1,6 @@
 use auralune_desktop::commands::playback::PlaybackStatusDto;
-use auralune_desktop::setup::playback_ticker::{should_emit, ListeningTracker, EMIT_KEEPALIVE};
-use domain::queue::LoopMode;
+use auralune_desktop::setup::playback_ticker::{playback_sample, should_emit, EMIT_KEEPALIVE};
+use domain::queue::{LoopMode, QueueItem};
 use domain::replaygain::ReplayGainConfig;
 use domain::PlaybackState;
 use dsp_api::DspEngine;
@@ -89,62 +89,49 @@ fn test_should_emit_policy_visible_and_hidden() {
     ));
 }
 
-/// Simulates ticks every `step_ms` for `total_ms`; returns all the writes.
-fn run(
-    tracker: &mut ListeningTracker,
-    start_ms: u64,
-    total_ms: u64,
-    step_ms: u64,
-    playing: bool,
-    track: Option<i64>,
-) -> Vec<(i64, u64)> {
-    let mut flushes = Vec::new();
-    let mut t = start_ms;
-    while t <= start_ms + total_ms {
-        if let Some(f) = tracker.on_tick(t, playing, track) {
-            flushes.push(f);
-        }
-        t += step_ms;
-    }
-    flushes
+#[test]
+fn test_playback_sample_maps_status_fields() {
+    let mut status = sample_dto(PlaybackState::Playing, 12_345);
+    status.shuffle = true;
+    status.loop_mode = LoopMode::Queue;
+    status.tempo_ratio = 1.1;
+    status.pitch_semitones = -2.0;
+    status.parametric_eq_enabled = true;
+    status.is_stems_active = true;
+    status.current_track = Some(QueueItem {
+        id: "track-9".into(),
+        track_id: Some(9),
+        uri: "/music/a.flac".into(),
+        title: "A".into(),
+        artist: "B".into(),
+        album: None,
+        duration_ms: 99_000,
+    });
+
+    let s = playback_sample(&status, 777, 1_700_000_000, -300);
+    assert_eq!(s.now_ms, 777);
+    assert_eq!(s.wall_secs, 1_700_000_000);
+    assert_eq!(s.utc_offset_min, -300);
+    assert_eq!(s.queue_item_id.as_deref(), Some("track-9"));
+    assert_eq!(s.track_id, Some(9));
+    assert_eq!(s.position_ms, 12_345);
+    // The engine's duration wins over the queue item's.
+    assert_eq!(s.duration_ms, 180_000);
+    assert!(s.playing && s.shuffle && s.eq_enabled && s.stems_active);
+    assert_eq!(s.loop_mode, LoopMode::Queue);
+    assert_eq!(s.dsp_engine, "Bypass");
+    assert!((s.tempo_ratio - 1.1).abs() < 1e-9);
+
+    status.duration_ms = None;
+    status.state = PlaybackState::Paused;
+    let s = playback_sample(&status, 0, 0, 0);
+    assert_eq!(s.duration_ms, 99_000);
+    assert!(!s.playing);
 }
 
 #[test]
-fn test_flushes_every_five_seconds_of_playback() {
-    let mut tr = ListeningTracker::default();
-    let flushes = run(&mut tr, 0, 12_000, 100, true, Some(7));
-    assert_eq!(flushes, vec![(7, 5_000), (7, 5_000)]);
-}
-
-#[test]
-fn test_paused_time_is_not_counted() {
-    let mut tr = ListeningTracker::default();
-    let flushes = run(&mut tr, 0, 60_000, 250, false, Some(7));
-    assert!(flushes.is_empty());
-}
-
-#[test]
-fn test_track_change_flushes_remaining_time_for_previous_track() {
-    let mut tr = ListeningTracker::default();
-    run(&mut tr, 0, 3_000, 100, true, Some(1));
-    assert_eq!(tr.on_tick(3_100, true, Some(2)), Some((1, 3_000)));
-    // A new track starts counting from zero.
-    let flushes = run(&mut tr, 3_200, 5_000, 100, true, Some(2));
-    assert_eq!(flushes, vec![(2, 5_000)]);
-}
-
-#[test]
-fn test_long_gap_between_ticks_is_capped() {
-    // An hour of system sleep must not add an hour of listening.
-    let mut tr = ListeningTracker::default();
-    tr.on_tick(0, true, Some(3));
-    assert_eq!(tr.on_tick(3_600_000, true, Some(3)), None);
-    let flushes = run(&mut tr, 3_600_100, 4_000, 100, true, Some(3));
-    assert_eq!(flushes, vec![(3, 5_000)], "1 s (cap) + 4 s of normal ticks");
-}
-
-#[test]
-fn test_untracked_items_are_ignored() {
-    let mut tr = ListeningTracker::default();
-    assert!(run(&mut tr, 0, 20_000, 100, true, None).is_empty());
+fn test_playback_sample_without_a_track_has_no_ids() {
+    let status = sample_dto(PlaybackState::Stopped, 0);
+    let s = playback_sample(&status, 0, 0, 0);
+    assert!(s.queue_item_id.is_none() && s.track_id.is_none());
 }

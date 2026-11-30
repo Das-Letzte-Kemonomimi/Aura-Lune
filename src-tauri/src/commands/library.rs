@@ -5,7 +5,7 @@ use crate::AppState;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
-use storage::{AlbumRecord, DuplicateGroup, RecapSummaryDto, TrackRecord};
+use storage::{AlbumRecord, DuplicateGroup, TrackRecord};
 use tauri::State;
 use tracing::info;
 
@@ -316,38 +316,12 @@ pub async fn set_track_rating(
         .map_err(CommandError::from)
 }
 
+/// Deletes every recorded play (events and legacy history). Lifetime per-track counters stay.
 #[tauri::command]
-pub async fn record_track_play(
-    track_id: i64,
-    state: State<'_, AppState>,
-) -> Result<(), CommandError> {
+pub async fn clear_listening_history(state: State<'_, AppState>) -> Result<(), CommandError> {
     state
         .db
-        .record_track_play(track_id)
-        .await
-        .map_err(CommandError::from)
-}
-
-#[tauri::command]
-pub async fn get_recap_summary(
-    period: String,
-    state: State<'_, AppState>,
-) -> Result<RecapSummaryDto, CommandError> {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs() as i64;
-
-    let since_epoch = match period.as_str() {
-        "week" => now.saturating_sub(7 * 86400),
-        "month" => now.saturating_sub(30 * 86400),
-        "year" => now.saturating_sub(365 * 86400),
-        _ => 0, // all_time
-    };
-
-    state
-        .db
-        .get_recap_summary(&period, since_epoch)
+        .clear_listening_history()
         .await
         .map_err(CommandError::from)
 }

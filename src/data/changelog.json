@@ -1,10 +1,72 @@
 [
   {
+    "version": "2.2.0",
+    "codename": "Listening Recap",
+    "date": "2026-11-30",
+    "author": "Das Letzte Kemonomimi & Kamuri",
+    "isLatest": true,
+    "added": [
+      {
+        "en": "A new Recap story: a full-screen, slide-by-slide look back at your listening for the last 7, 30 or 90 days, a month, a year or all time, with your top artist and track, your listening rhythm and your listening style.",
+        "pl": "Nowa opowieść Recap: pełnoekranowy przegląd Twojego słuchania slajd po slajdzie z ostatnich 7, 30 lub 90 dni, miesiąca, roku albo całego czasu, z Twoim top artystą i utworem, rytmem słuchania i stylem słuchania.",
+        "de": "Eine neue Recap-Story: ein Vollbild-Rückblick auf dein Hören, Folie für Folie, für die letzten 7, 30 oder 90 Tage, einen Monat, ein Jahr oder die gesamte Zeit, mit deinem Top-Künstler und -Titel, deinem Hörrhythmus und deinem Hörstil.",
+        "fi": "Uusi Recap-tarina: koko näytön katsaus kuunteluusi dia kerrallaan viimeisiltä 7, 30 tai 90 päivältä, kuukaudelta, vuodelta tai koko ajalta, mukana suosikkiartistisi ja -kappaleesi, kuuntelurytmisi ja kuuntelutyylisi.",
+        "la": "Nova narratio Recap: recensio auditionis tuae toto ecrano, tabula per tabulam, pro proximis 7, 30 aut 90 diebus, mense, anno vel omni tempore, cum artifice et cantione prima, rhythmo auditionis et modo auditionis tuo."
+      },
+      {
+        "en": "The Stats tab is now explorable: pick a time range, compare it with the previous period, and see your top tracks, artists, albums and genres with rank changes, when you listen, your habits, your sound and your audio quality.",
+        "pl": "Karta Statystyki jest teraz interaktywna: wybierz zakres czasu, porównaj go z poprzednim okresem i zobacz najczęściej słuchane utwory, artystów, albumy i gatunki ze zmianami w rankingu, kiedy słuchasz, swoje nawyki, brzmienie i jakość dźwięku.",
+        "de": "Der Statistik-Tab ist jetzt erkundbar: Wähle einen Zeitraum, vergleiche ihn mit dem Vorzeitraum und sieh deine Top-Titel, -Künstler, -Alben und -Genres mit Platzveränderungen, wann du hörst, deine Gewohnheiten, deinen Sound und deine Audioqualität.",
+        "fi": "Tilastot-välilehti on nyt tutkittava: valitse aikaväli, vertaa sitä edelliseen jaksoon ja katso suosituimmat kappaleet, artistit, albumit ja lajityypit sijoitusmuutoksineen, milloin kuuntelet, tottumuksesi, soundisi ja äänenlaatusi.",
+        "la": "Tabula statisticorum nunc explorari potest: tempus elige, cum priore tempore compara, et vide cantiones, artifices, albos et genera prima cum mutationibus ordinis, quando audias, consuetudines, sonum et qualitatem soni tua."
+      },
+      {
+        "en": "Listening history now remembers every play, including skips, finished tracks and listening sessions, and you can pause it or clear it in Settings → General. Genre statistics appear after the next library rescan.",
+        "pl": "Historia słuchania zapamiętuje teraz każde odtworzenie, w tym pominięcia, dokończone utwory i sesje słuchania, a w Ustawienia → Ogólne możesz ją wstrzymać lub wyczyścić. Statystyki gatunków pojawią się po następnym skanowaniu biblioteki.",
+        "de": "Der Hörverlauf merkt sich jetzt jede Wiedergabe, einschließlich Überspringen, beendeter Titel und Hörsitzungen, und du kannst ihn unter Einstellungen → Allgemein pausieren oder löschen. Genre-Statistiken erscheinen nach dem nächsten Bibliotheksscan.",
+        "fi": "Kuuntelihistoria muistaa nyt jokaisen toiston, myös ohitukset, loppuun kuunnellut kappaleet ja kuuntelusessiot, ja voit keskeyttää tai tyhjentää sen kohdassa Asetukset → Yleiset. Lajityyppitilastot ilmestyvät seuraavan kirjastoskannauksen jälkeen.",
+        "la": "Historia auditionis nunc omnem auditionem meminit, praetermissiones, cantiones perfectas et sessiones auditionis, et eam in Optionibus → Generalia sistere vel delere potes. Statistica generum post proximam bibliothecae lustrationem apparebunt."
+      }
+    ],
+    "changed": [
+      {
+        "en": "Play counts are now recorded by the app itself, so they stay accurate even when the window is hidden in the tray, and listening time is what you really listened to.",
+        "pl": "Liczba odtworzeń jest teraz zapisywana przez samą aplikację, więc pozostaje dokładna nawet gdy okno jest ukryte w zasobniku, a czas słuchania odpowiada temu, czego naprawdę słuchałeś(-aś).",
+        "de": "Wiedergabezähler werden jetzt von der App selbst erfasst und bleiben auch bei im Tray versteckten Fenster genau, und die Hörzeit entspricht dem, was du wirklich gehört hast.",
+        "fi": "Toistokerrat tallentaa nyt sovellus itse, joten ne pysyvät tarkkoina myös ikkunan ollessa piilossa ilmoitusalueella, ja kuunteluaika vastaa sitä, mitä todella kuuntelit.",
+        "la": "Numeri auditionum nunc ab ipsa applicatione notantur, itaque etiam fenestra in area occulta accurati manent, et tempus auditionis est quod vere audivisti."
+      },
+      {
+        "en": "The track statistics window now shows when you first played a track, how often you skip or finish it, a 12-month chart and your best day.",
+        "pl": "Okno statystyk utworu pokazuje teraz, kiedy pierwszy raz go odtworzyłeś(-aś), jak często go pomijasz lub kończysz, wykres z 12 miesięcy i Twój najlepszy dzień.",
+        "de": "Das Titelstatistik-Fenster zeigt jetzt, wann du einen Titel zum ersten Mal gespielt hast, wie oft du ihn überspringst oder zu Ende hörst, ein 12-Monats-Diagramm und deinen besten Tag.",
+        "fi": "Kappaletilastojen ikkuna näyttää nyt, milloin soitit kappaleen ensimmäisen kerran, kuinka usein ohitat tai kuuntelet sen loppuun, 12 kuukauden kaavion ja parhaan päiväsi.",
+        "la": "Fenestra statisticorum cantionis nunc ostendit quando primum eam audiveris, quam saepe eam praetermittas vel perficias, tabulam 12 mensium et optimum diem tuum."
+      }
+    ],
+    "fixed": [
+      {
+        "en": "Fixed the live spectrum bars freezing after you jump to another spot in a song while Rubber Band or SoundTouch is on.",
+        "pl": "Naprawiono zamarzanie słupków widma na żywo po przeskoczeniu do innego miejsca w utworze, gdy włączony jest Rubber Band lub SoundTouch.",
+        "de": "Die Live-Spektrumbalken frieren nicht mehr ein, wenn man in einem Titel springt, während Rubber Band oder SoundTouch aktiv ist.",
+        "fi": "Korjattu live-spektripalkkien jumittuminen, kun kappaleessa hypätään toiseen kohtaan Rubber Bandin tai SoundTouchin ollessa käytössä.",
+        "la": "Emendatum est ne columnae spectri vivi congelentur, cum in cantu ad aliud locum salitur dum Rubber Band vel SoundTouch activum est."
+      },
+      {
+        "en": "Cassette tapes in the Tape Deck now look right: the tape ribbon matches the colour of the wound tape and runs neatly into both reels, the centre meter marks are visible on the light Noir Gold and Sky C90 cassettes, and the 3¾ IPS button now comes before 7½ IPS.",
+        "pl": "Kasety w magnetofonie wyglądają teraz poprawnie: taśma ma kolor nawiniętej taśmy i płynnie wchodzi w obie szpule, środkowe znaczniki są widoczne na jasnych kasetach Noir Gold i Sky C90, a przycisk 3¾ IPS jest teraz przed 7½ IPS.",
+        "de": "Kassetten im Tapedeck sehen jetzt richtig aus: Das Band hat die Farbe des aufgewickelten Bands und läuft sauber in beide Spulen, die mittleren Markierungen sind auf den hellen Kassetten Noir Gold und Sky C90 sichtbar, und die Taste 3¾ IPS steht jetzt vor 7½ IPS.",
+        "fi": "Kasetit kasettisoittimessa näyttävät nyt oikeilta: nauha on samanvärinen kuin kelattu nauha ja kulkee siististi kumpaankin kelaan, keskimerkit näkyvät vaaleilla Noir Gold- ja Sky C90 -kaseteilla, ja 3¾ IPS -painike on nyt ennen 7½ IPS -painiketta.",
+        "la": "Capsae in Tape Deck nunc recte apparent: taenia colorem taeniae involutae habet et in utramque rotulam bene intrat, notae mediae in capsis lucidis Noir Gold et Sky C90 videntur, et clavis 3¾ IPS nunc ante 7½ IPS stat."
+      }
+    ]
+  },
+  {
     "version": "2.1.2",
     "codename": "Retro Cassette",
     "date": "2026-11-29",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isLatest": true,
+    "isLatest": false,
     "added": [
       {
         "en": "Added retro cassette tape themes to the Tape Deck widget, including Noir Gold, Sakura Pink, Sky C90, and Mint 90.",

@@ -31,6 +31,7 @@ pub use commands::metadata::*;
 pub use commands::playback::*;
 pub use commands::playlists::*;
 pub use commands::queue::*;
+pub use commands::recap::*;
 pub use commands::renamer::*;
 pub use commands::stems::*;
 pub use commands::system::*;
@@ -61,6 +62,10 @@ pub struct AppState {
     pub last_status: Arc<std::sync::RwLock<Option<Arc<commands::playback::PlaybackStatusDto>>>>,
     /// Cache of the `close_to_tray` setting (read when handling window close, without blocking).
     pub close_to_tray: Arc<std::sync::atomic::AtomicBool>,
+    /// Cache of the `listening_history_enabled` setting (read every tick, so never from the database).
+    pub listening_history_enabled: Arc<std::sync::atomic::AtomicBool>,
+    /// Cache of the `app_icon_style` setting (`"lineout"` or `"classic"`).
+    pub app_icon_style: Arc<std::sync::RwLock<String>>,
     /// Whether the main window has already been revealed to the Wayland compositor.
     /// Set to `true` on first `reveal_main_window` call or by the safety timer.
     pub window_revealed: Arc<std::sync::atomic::AtomicBool>,
@@ -262,8 +267,9 @@ pub fn run() {
             get_lyrics,
             set_mini_player_mode,
             toggle_favorite,
-            record_track_play,
-            get_recap_summary,
+            get_recap,
+            get_track_listening_stats,
+            clear_listening_history,
             reset_track_plays,
             set_reverb_params,
             set_app_icon_style,

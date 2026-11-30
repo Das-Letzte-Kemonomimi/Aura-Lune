@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::UNIX_EPOCH;
-use storage::{Database, ScannedTrack, TrackRecord, TrackScanEntry};
+use storage::{Database, ScannedTrack, TrackRecord, TrackScanEntry, CURRENT_TAG_VERSION};
 use thiserror::Error;
 use tokio::sync::{mpsc, Semaphore};
 use tokio::task::JoinSet;
@@ -400,7 +400,10 @@ impl LibraryScanner {
             summary.total_files_found += 1;
             if let Some(entry) = state.known.get_mut(&file.path_str) {
                 entry.visited = true;
-                if entry.file_size == file.file_size && entry.modified_time == file.modified_time {
+                if entry.file_size == file.file_size
+                    && entry.modified_time == file.modified_time
+                    && entry.tag_version >= CURRENT_TAG_VERSION
+                {
                     summary.skipped_unchanged += 1;
                     if let (Some(&album_id), Some(parent)) =
                         (state.missing_covers.get(&file.path_str), file.path.parent())
@@ -770,6 +773,11 @@ impl LibraryScanner {
         let track_no = tag.as_ref().and_then(|t| t.track()).map(|t| t as i64);
         let disc_no = tag.as_ref().and_then(|t| t.disk()).map(|d| d as i64);
         let year = tag.as_ref().and_then(|t| t.date()).map(|d| d.year as i64);
+        let genre = tag
+            .as_ref()
+            .and_then(|t| t.genre())
+            .map(|g| g.trim().to_string())
+            .filter(|g| !g.is_empty());
 
         // Cover detection: 1. embedded, 2. folder / ancestor root (skipped when album already has art).
         let cover_path = if already_has_cover {
@@ -846,6 +854,8 @@ impl LibraryScanner {
             replaygain_track_peak,
             rating: None,
             added_at: None,
+            genre,
+            tag_version: Some(CURRENT_TAG_VERSION),
         };
 
         Ok(ScannedTrack {

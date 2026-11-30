@@ -72,9 +72,10 @@ impl Database {
             INSERT INTO tracks (
                 path, title, artist, album_artist, album_id, disc_no, track_no,
                 duration_ms, format, sample_rate, channels, bit_depth, file_size, modified_time,
-                bpm, initial_key, replaygain_track_gain, replaygain_track_peak, added_at
+                bpm, initial_key, replaygain_track_gain, replaygain_track_peak, added_at,
+                genre, tag_version
             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-                CAST(strftime('%s', 'now') AS INTEGER))
+                CAST(strftime('%s', 'now') AS INTEGER), ?19, ?20)
             ON CONFLICT(path) DO UPDATE SET
                 title = excluded.title,
                 artist = excluded.artist,
@@ -92,7 +93,9 @@ impl Database {
                 bpm = COALESCE(excluded.bpm, tracks.bpm),
                 initial_key = COALESCE(excluded.initial_key, tracks.initial_key),
                 replaygain_track_gain = COALESCE(excluded.replaygain_track_gain, tracks.replaygain_track_gain),
-                replaygain_track_peak = COALESCE(excluded.replaygain_track_peak, tracks.replaygain_track_peak)
+                replaygain_track_peak = COALESCE(excluded.replaygain_track_peak, tracks.replaygain_track_peak),
+                genre = CASE WHEN excluded.tag_version > 0 THEN excluded.genre ELSE tracks.genre END,
+                tag_version = MAX(tracks.tag_version, excluded.tag_version)
             RETURNING id;
             "#,
         )
@@ -114,6 +117,8 @@ impl Database {
         .bind(&track.initial_key)
         .bind(track.replaygain_track_gain)
         .bind(track.replaygain_track_peak)
+        .bind(&track.genre)
+        .bind(track.tag_version.unwrap_or(0))
         .fetch_one(conn)
         .await?;
 
@@ -659,9 +664,11 @@ impl Database {
 
     /// Loads track IDs, album IDs, file sizes, and modification times keyed by path for incremental scans.
     pub async fn track_scan_index(&self) -> Result<HashMap<String, TrackScanEntry>, StorageError> {
-        let rows = sqlx::query("SELECT id, path, album_id, file_size, modified_time FROM tracks;")
-            .fetch_all(&self.pool)
-            .await?;
+        let rows = sqlx::query(
+            "SELECT id, path, album_id, file_size, modified_time, tag_version FROM tracks;",
+        )
+        .fetch_all(&self.pool)
+        .await?;
         Ok(rows
             .into_iter()
             .map(|r| {
@@ -672,6 +679,7 @@ impl Database {
                         album_id: r.get("album_id"),
                         file_size: r.get("file_size"),
                         modified_time: r.get("modified_time"),
+                        tag_version: r.get("tag_version"),
                         visited: false,
                     },
                 )

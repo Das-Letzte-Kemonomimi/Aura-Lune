@@ -11,6 +11,7 @@ export {
   type SectionHeaderProps,
   type SettingRowProps,
 } from './Card';
+export { StatTile, type StatTileDelta, type StatTileProps } from './StatTile';
 export { Chip, OptionCard, type ChipProps, type OptionCardProps } from './Chip';
 export {
   EmptyState,

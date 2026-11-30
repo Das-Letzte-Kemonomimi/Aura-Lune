@@ -178,7 +178,7 @@ export const BigScreenControls: React.FC<BigScreenControlsProps> = ({
             title={isPlaying ? t.player.pause : t.player.play}
             className="size-16 rounded-full p-0 shadow-halo-xl shadow-accent-pink/55"
           >
-            {isPlaying ? <Pause size={28} /> : <Play size={28} className="ml-1" />}
+            {isPlaying ? <Pause size={28} /> : <Play size={28} />}
           </Button>
           <IconButton label={t.player.next} onClick={onNext} className={transportClass}>
             <SkipForward size={22} />

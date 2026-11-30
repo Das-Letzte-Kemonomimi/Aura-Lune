@@ -1,0 +1,192 @@
+//! What the music sounds like (tempo, key, era) and how it is delivered (format, hi-res, DSP).
+
+use super::dto::{
+    BpmBucketDto, DecadeDto, DspUsageDto, KeyCountDto, LabelMsDto, RecapAudiophileDto,
+    RecapSoundDto,
+};
+use crate::StorageError;
+use domain::recap_range::ResolvedRange;
+use sqlx::SqliteConnection;
+
+/// A DSP value this close to neutral (1.0 tempo, 0 semitones) counts as "off".
+const DSP_EPSILON: f64 = 0.001;
+
+pub(super) async fn recap_sound(
+    conn: &mut SqliteConnection,
+    range: &ResolvedRange,
+) -> Result<RecapSoundDto, StorageError> {
+    // BPM comes from the tag, falling back to the chord analysis cache (one row per track).
+    let bpm_rows: Vec<(i64, i64)> = sqlx::query_as(
+        r#"
+        SELECT CAST(COALESCE(t.bpm, c.bpm) / 10 AS INTEGER) * 10 AS bucket, COUNT(*)
+        FROM play_events e
+        JOIN tracks t ON t.id = e.track_id
+        LEFT JOIN track_chords c ON c.track_id = t.id
+        WHERE e.started_at >= ?1 AND e.started_at < ?2 AND e.counted = 1
+          AND COALESCE(t.bpm, c.bpm) > 0
+        GROUP BY bucket ORDER BY bucket;
+        "#,
+    )
+    .bind(range.from)
+    .bind(range.to)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let avg_bpm: Option<f64> = sqlx::query_scalar(
+        r#"
+        SELECT AVG(COALESCE(t.bpm, c.bpm))
+        FROM play_events e
+        JOIN tracks t ON t.id = e.track_id
+        LEFT JOIN track_chords c ON c.track_id = t.id
+        WHERE e.started_at >= ?1 AND e.started_at < ?2 AND e.counted = 1
+          AND COALESCE(t.bpm, c.bpm) > 0;
+        "#,
+    )
+    .bind(range.from)
+    .bind(range.to)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    let keys: Vec<(String, i64)> = sqlx::query_as(
+        r#"
+        SELECT c.camelot, COUNT(*) AS plays
+        FROM play_events e
+        JOIN track_chords c ON c.track_id = e.track_id
+        WHERE e.started_at >= ?1 AND e.started_at < ?2 AND e.counted = 1
+          AND c.camelot IS NOT NULL AND c.camelot != ''
+        GROUP BY c.camelot ORDER BY plays DESC, c.camelot ASC;
+        "#,
+    )
+    .bind(range.from)
+    .bind(range.to)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let decades: Vec<(i64, i64)> = sqlx::query_as(
+        r#"
+        SELECT (a.year / 10) * 10 AS decade, COUNT(*)
+        FROM play_events e
+        JOIN tracks t ON t.id = e.track_id
+        JOIN albums a ON a.id = t.album_id
+        WHERE e.started_at >= ?1 AND e.started_at < ?2 AND e.counted = 1 AND a.year > 0
+        GROUP BY decade ORDER BY decade;
+        "#,
+    )
+    .bind(range.from)
+    .bind(range.to)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let avg_track_ms: Option<f64> = sqlx::query_scalar(
+        r#"
+        SELECT AVG(track_duration_ms) FROM play_events
+        WHERE started_at >= ?1 AND started_at < ?2 AND counted = 1 AND track_duration_ms > 0;
+        "#,
+    )
+    .bind(range.from)
+    .bind(range.to)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    Ok(RecapSoundDto {
+        bpm_histogram: bpm_rows
+            .into_iter()
+            .map(|(start, plays)| BpmBucketDto { start, plays })
+            .collect(),
+        avg_bpm,
+        keys: keys
+            .into_iter()
+            .map(|(key, plays)| KeyCountDto { key, plays })
+            .collect(),
+        decades: decades
+            .into_iter()
+            .map(|(decade, plays)| DecadeDto { decade, plays })
+            .collect(),
+        avg_track_ms: avg_track_ms.map_or(0, |v| v.round() as i64),
+    })
+}
+
+fn labelled(rows: Vec<(String, i64)>) -> Vec<LabelMsDto> {
+    rows.into_iter()
+        .map(|(label, ms)| LabelMsDto { label, ms })
+        .collect()
+}
+
+pub(super) async fn recap_audiophile(
+    conn: &mut SqliteConnection,
+    range: &ResolvedRange,
+) -> Result<RecapAudiophileDto, StorageError> {
+    let by_format: Vec<(String, i64)> = sqlx::query_as(
+        r#"
+        SELECT t.format, SUM(e.listened_ms) AS ms
+        FROM play_events e JOIN tracks t ON t.id = e.track_id
+        WHERE e.started_at >= ?1 AND e.started_at < ?2
+        GROUP BY t.format ORDER BY ms DESC, t.format ASC;
+        "#,
+    )
+    .bind(range.from)
+    .bind(range.to)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let sample_rates: Vec<(String, i64)> = sqlx::query_as(
+        r#"
+        SELECT CAST(t.sample_rate AS TEXT), SUM(e.listened_ms) AS ms
+        FROM play_events e JOIN tracks t ON t.id = e.track_id
+        WHERE e.started_at >= ?1 AND e.started_at < ?2
+        GROUP BY t.sample_rate ORDER BY ms DESC, t.sample_rate ASC;
+        "#,
+    )
+    .bind(range.from)
+    .bind(range.to)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    // Same rule as `list_hires_tracks`: 24-bit or a sample rate above 48 kHz.
+    let (total_ms, hires_ms): (i64, i64) = sqlx::query_as(
+        r#"
+        SELECT COALESCE(SUM(e.listened_ms), 0),
+               COALESCE(SUM(CASE WHEN COALESCE(t.bit_depth, 0) >= 24 OR t.sample_rate > 48000
+                                 THEN e.listened_ms END), 0)
+        FROM play_events e JOIN tracks t ON t.id = e.track_id
+        WHERE e.started_at >= ?1 AND e.started_at < ?2;
+        "#,
+    )
+    .bind(range.from)
+    .bind(range.to)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    let (tempo_ms, pitch_ms, eq_ms, stems_ms): (i64, i64, i64, i64) = sqlx::query_as(
+        r#"
+        SELECT COALESCE(SUM(CASE WHEN ABS(COALESCE(tempo_ratio, 1.0) - 1.0) > ?3
+                                 THEN listened_ms END), 0),
+               COALESCE(SUM(CASE WHEN ABS(COALESCE(pitch_semitones, 0.0)) > ?3
+                                 THEN listened_ms END), 0),
+               COALESCE(SUM(CASE WHEN eq_enabled = 1 THEN listened_ms END), 0),
+               COALESCE(SUM(CASE WHEN stems_active = 1 THEN listened_ms END), 0)
+        FROM play_events WHERE started_at >= ?1 AND started_at < ?2;
+        "#,
+    )
+    .bind(range.from)
+    .bind(range.to)
+    .bind(DSP_EPSILON)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    Ok(RecapAudiophileDto {
+        by_format: labelled(by_format),
+        hires_share: if total_ms > 0 {
+            hires_ms as f64 / total_ms as f64
+        } else {
+            0.0
+        },
+        sample_rates: labelled(sample_rates),
+        dsp: DspUsageDto {
+            tempo_ms,
+            pitch_ms,
+            eq_ms,
+            stems_ms,
+        },
+    })
+}

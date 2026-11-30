@@ -14,17 +14,34 @@ interface CassetteStaticLayerProps {
 
 const EQ_BAR_HEIGHTS = [10, 14, 18, 12, 16, 19, 13, 17, 11] as const;
 
+// The reel-deck radii run 15.5 → 36. A cassette window is only 52 units tall (y 34..86), so past
+// r ≈ 33 the belt's tangent point on the pack falls below the window and the clipped pack no
+// longer touches the belt. Compress the range so the tangent stays inside the window.
+const DECK_MIN_RADIUS = 15.5;
+const DECK_MAX_RADIUS = 36;
+const CASSETTE_MAX_RADIUS = 30;
+/** Fraction of the reel radius the belt's end is pulled toward the hub, so the cap hides in the pack. */
+const BELT_REEL_INSET = 0.15;
+
+function toCassetteRadius(deckRadius: number): number {
+  const t = (deckRadius - DECK_MIN_RADIUS) / (DECK_MAX_RADIUS - DECK_MIN_RADIUS);
+  return DECK_MIN_RADIUS + Math.min(1, Math.max(0, t)) * (CASSETTE_MAX_RADIUS - DECK_MIN_RADIUS);
+}
+
 /** Static cassette shell, window, tape circles, label markings, and lower head bridge. */
 export const CassetteStaticLayer: React.FC<CassetteStaticLayerProps> = ({
   theme,
   cassette,
-  leftTapeRadius,
-  rightTapeRadius,
+  leftTapeRadius: deckLeftRadius,
+  rightTapeRadius: deckRightRadius,
   packGradId,
   shellGradId,
   clipId,
   isPlaying,
-}) => (
+}) => {
+  const leftTapeRadius = toCassetteRadius(deckLeftRadius);
+  const rightTapeRadius = toCassetteRadius(deckRightRadius);
+  return (
   <>
     <defs>
       <linearGradient id={shellGradId} x1="0%" y1="0%" x2="0%" y2="100%">
@@ -144,32 +161,6 @@ export const CassetteStaticLayer: React.FC<CassetteStaticLayerProps> = ({
       strokeWidth="1"
     />
 
-    {/* Visible tape circles (clipped cleanly inside the cassette window) */}
-    <g clipPath={`url(#${clipId})`}>
-      <circle
-        cx="65"
-        cy="60"
-        r={leftTapeRadius}
-        fill={`url(#${packGradId})`}
-        stroke="rgba(255,255,255,0.22)"
-        strokeWidth="0.8"
-      />
-      <circle
-        cx="175"
-        cy="60"
-        r={rightTapeRadius}
-        fill={`url(#${packGradId})`}
-        stroke="rgba(255,255,255,0.22)"
-        strokeWidth="0.8"
-      />
-      {/* Cute center tape-meter tick marks */}
-      <g stroke="rgba(255,255,255,0.6)" strokeWidth="0.8" strokeLinecap="round">
-        {[106, 111, 116, 120, 124, 129, 134].map((tx, idx) => (
-          <line key={tx} x1={tx} y1={idx === 3 ? 52 : 55} x2={tx} y2={idx === 3 ? 68 : 65} />
-        ))}
-      </g>
-    </g>
-
     {/* Bottom label stripe (e.g., Noir Gold yellow bar or Mint orange stripes) */}
     {!cassette.eqBars && cassette.labelFill && (
       <rect
@@ -194,14 +185,50 @@ export const CassetteStaticLayer: React.FC<CassetteStaticLayerProps> = ({
       strokeWidth="0.9"
     />
 
-    {/* Tape path along the bottom */}
+    {/* Tape path along the bottom, same colour as the wound pack so it reads as one ribbon */}
     <path
-      d={tapePathD(leftTapeRadius, rightTapeRadius)}
+      d={tapePathD(leftTapeRadius, rightTapeRadius, BELT_REEL_INSET)}
       fill="none"
       stroke={theme.tapePath}
       strokeWidth="2.5"
       strokeLinecap="round"
+      strokeLinejoin="round"
     />
+    <path
+      d={tapePathD(leftTapeRadius, rightTapeRadius, BELT_REEL_INSET)}
+      fill="none"
+      stroke="rgba(255,255,255,0.22)"
+      strokeWidth="0.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+
+    {/* Visible tape circles, drawn over the belt so its ends tuck inside the packs
+        (clipped cleanly inside the cassette window) */}
+    <g clipPath={`url(#${clipId})`}>
+      <circle
+        cx="65"
+        cy="60"
+        r={leftTapeRadius}
+        fill={`url(#${packGradId})`}
+        stroke="rgba(255,255,255,0.22)"
+        strokeWidth="0.8"
+      />
+      <circle
+        cx="175"
+        cy="60"
+        r={rightTapeRadius}
+        fill={`url(#${packGradId})`}
+        stroke="rgba(255,255,255,0.22)"
+        strokeWidth="0.8"
+      />
+      {/* Cute center tape-meter tick marks */}
+      <g stroke={cassette.meterTick} strokeWidth="0.8" strokeLinecap="round">
+        {[106, 111, 116, 120, 124, 129, 134].map((tx, idx) => (
+          <line key={tx} x1={tx} y1={idx === 3 ? 52 : 55} x2={tx} y2={idx === 3 ? 68 : 65} />
+        ))}
+      </g>
+    </g>
 
     {/* Alignment holes in the lower bridge */}
     <circle cx="102" cy="126" r="2.6" fill="#f8fafc" opacity="0.85" />
@@ -220,7 +247,8 @@ export const CassetteStaticLayer: React.FC<CassetteStaticLayerProps> = ({
     />
     <circle cx="147" cy="113" r="2.6" fill="#e2e8f0" />
   </>
-);
+  );
+};
 
 interface CassetteCogHubProps {
   cx: number;
