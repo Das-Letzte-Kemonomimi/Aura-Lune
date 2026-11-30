@@ -53,6 +53,7 @@ function makeOptions(overrides: Partial<UseAppBootstrapOptions> = {}): UseAppBoo
     setLanguage: vi.fn(),
     setSeekFadeEnabled: vi.fn(),
     setCloseToTray: vi.fn(),
+    setListeningHistoryEnabled: vi.fn(),
     setCrossfadeDuration: vi.fn(),
     setBassBoost: vi.fn(),
     setStereoWidenerActive: vi.fn(),

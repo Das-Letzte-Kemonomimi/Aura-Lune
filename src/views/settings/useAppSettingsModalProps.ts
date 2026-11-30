@@ -45,8 +45,8 @@ export interface UseAppSettingsModalPropsParams {
     handleSetVolumeCurve: (curve: import("../../utils/volumeCurve").VolumeCurve) => void;
     volumeOsdPosition: import("../../components/player/VolumeOsd").VolumeOsdPosition;
     setVolumeOsdPosition: React.Dispatch<React.SetStateAction<import("../../components/player/VolumeOsd").VolumeOsdPosition>>;
-    recapOptIn: boolean;
-    setRecapOptIn: React.Dispatch<React.SetStateAction<boolean>>;
+    listeningHistoryEnabled: boolean;
+    setListeningHistoryEnabled: (enabled: boolean) => void;
     desktopNotificationsEnabled: boolean;
     setDesktopNotificationsEnabled: (next: boolean | ((prev: boolean) => boolean)) => void;
     albumPlaybackMode: import("../../types/playback").AlbumPlaybackBehavior;
@@ -99,6 +99,7 @@ export interface UseAppSettingsModalPropsParams {
     handleImportProfileBackup: () => Promise<void>;
     closeToTray: boolean;
     handleToggleCloseToTray: (enabled: boolean) => Promise<void>;
+    handleClearListeningHistory: () => Promise<void>;
     autoFetchCoversBg: boolean;
     handleToggleAutoFetchCoversBg: (enabled: boolean) => Promise<void>;
     handleTriggerBackgroundCoverFetch: () => Promise<void>;
@@ -175,6 +176,7 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     onToggleRestoreSessionOnStartup: audioDevices.handleToggleRestoreSessionOnStartup,
     closeToTray: backup.closeToTray,
     onToggleCloseToTray: backup.handleToggleCloseToTray,
+    onClearListeningHistory: backup.handleClearListeningHistory,
     desktopNotificationsEnabled: audioDevices.desktopNotificationsEnabled,
     onToggleDesktopNotifications: () => {
       const nextVal = !audioDevices.desktopNotificationsEnabled;
@@ -184,9 +186,9 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     onSetAlbumPlaybackMode: (mode) => {
       audioDevices.setAlbumPlaybackMode(mode);
     },
-    recapOptIn: audioDevices.recapOptIn,
-    onToggleRecapOptIn: () => {
-      audioDevices.setRecapOptIn(!audioDevices.recapOptIn);
+    listeningHistoryEnabled: audioDevices.listeningHistoryEnabled,
+    onToggleListeningHistory: () => {
+      audioDevices.setListeningHistoryEnabled(!audioDevices.listeningHistoryEnabled);
     },
     onOpenOnboarding: () => about.setIsOnboardingOpen(true),
   };

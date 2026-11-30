@@ -12,6 +12,13 @@ import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
 import { clampSeekToLoop } from '../utils/abLoop';
 
+/** Payload of `auralune://play-recorded`. */
+interface PlayRecordedPayload {
+  track_id: number;
+  play_count: number;
+  last_played_at: number | null;
+}
+
 export interface UsePlaybackControllerOptions {
   status: PlaybackStatus;
   setStatus: React.Dispatch<React.SetStateAction<PlaybackStatus>>;
@@ -102,8 +109,7 @@ export function usePlaybackController({
   const [currentTrackBookmarks, setCurrentTrackBookmarks] = useState<TrackBookmarkDto[]>([]);
   const [isBookmarksModalOpen, setIsBookmarksModalOpen] = useState(false);
 
-  // Stats / Recap tracking refs
-  const lastRecordedTrackRef = useRef<{ id: number; recorded: boolean }>({ id: -1, recorded: false });
+  // Loop detection for the scrobblers (play counts are recorded by the backend ticker)
   const lastTrackPositionMsRef = useRef<number>(0);
   const statusRef = useRef(status);
   useLayoutEffect(() => {
@@ -220,7 +226,6 @@ export function usePlaybackController({
       setFilePath: curSetFilePath,
       setActiveTrackId: curSetActiveTrackId,
       setReplaygainStatus: curSetReplaygainStatus,
-      setTracks: curSetTracks,
       initialStartupPositionRef: curInitialStartupPositionRef,
     } = pollingDepsRef.current;
 
@@ -306,44 +311,12 @@ export function usePlaybackController({
         const trackId = res.current_track.track_id;
         curSetActiveTrackId(trackId);
 
-        // Listening time (Recap) is counted by the backend playback ticker.
-
         // Loop detection
         if (res.position_ms < 3000 && lastTrackPositionMsRef.current > 5000) {
-          lastRecordedTrackRef.current.recorded = false;
           if (curSetScrobbledTrackId) curSetScrobbledTrackId(null);
           if (curSetLastfmScrobbledTrackId) curSetLastfmScrobbledTrackId(null);
         }
         lastTrackPositionMsRef.current = res.position_ms;
-
-        const playThresholdMs = Math.min(
-          15000,
-          res.duration_ms && res.duration_ms > 0 ? res.duration_ms * 0.5 : 15000
-        );
-
-        if (lastRecordedTrackRef.current.id !== trackId) {
-          lastRecordedTrackRef.current = { id: trackId, recorded: false };
-        } else if (
-          !lastRecordedTrackRef.current.recorded &&
-          res.state === 'Playing' &&
-          res.position_ms >= playThresholdMs
-        ) {
-          lastRecordedTrackRef.current.recorded = true;
-          invoke('record_track_play', { trackId }).catch((e) =>
-            console.warn('Failed to record the play:', e)
-          );
-          curSetTracks((prev) =>
-            prev.map((t) =>
-              t.id === trackId
-                ? {
-                    ...t,
-                    play_count: (t.play_count || 0) + 1,
-                    last_played_at: Math.floor(Date.now() / 1000),
-                  }
-                : t
-            )
-          );
-        }
 
         // ListenBrainz scrobbler
         if (
@@ -415,6 +388,17 @@ export function usePlaybackController({
       }
     }
   }, []);
+
+  // The backend ticker records plays (even with the window hidden) and reports each new one.
+  useTauriEvent<PlayRecordedPayload>('auralune://play-recorded', (payload) => {
+    setTracks((prev) =>
+      prev.map((t) =>
+        t.id === payload.track_id
+          ? { ...t, play_count: payload.play_count, last_played_at: payload.last_played_at }
+          : t
+      )
+    );
+  });
 
   useTauriEvent<PlaybackStatus>('auralune://playback-status', (res) => {
     if (!firstStatusLoggedRef.current) {

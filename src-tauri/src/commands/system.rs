@@ -91,6 +91,10 @@ pub async fn set_app_setting(
         state
             .close_to_tray
             .store(value != "false", std::sync::atomic::Ordering::Relaxed);
+    } else if key == crate::setup::app_init::LISTENING_HISTORY_SETTING {
+        state
+            .listening_history_enabled
+            .store(value != "false", std::sync::atomic::Ordering::Relaxed);
     } else if key == crate::setup::background_covers::SETTING_AUTO_FETCH_COVERS_BG
         && value != "false"
     {

@@ -9,16 +9,19 @@
 //! 2. remembers it as the snapshot returned by the `get_status` command,
 //! 3. emits the [`PLAYBACK_STATUS_EVENT`] event to the frontend,
 //! 4. syncs MPRIS after an automatic track change,
-//! 5. adds listening time to the statistics (Recap),
+//! 5. records play events (listening time, skips, play counts) through the pure
+//!    [`domain::listening::ListeningTracker`] and persists them idempotently,
 //! 6. applies silence trimming at the start and end of a track (when enabled).
 
 use crate::commands::playback::{sync_mpris_from_queue_item, tick_status, PlaybackStatusDto};
 use crate::setup::silence_trim::SilenceTrimmer;
 use crate::AppState;
+use domain::listening::{EndReason, ListeningTracker, PlaybackSample};
 use domain::PlaybackState;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use storage::PlayEventUpsert;
 use tauri::{AppHandle, Emitter, Manager};
 use tracing::{info, warn};
 
@@ -26,6 +29,9 @@ use tracing::{info, warn};
 pub const PLAYBACK_STATUS_EVENT: &str = "auralune://playback-status";
 /// Event with a playback (GStreamer) error message for the UI: `{ "message": "…" }`.
 pub const PLAYBACK_ERROR_EVENT: &str = "auralune://playback-error";
+/// Emitted when a play first reaches the play threshold:
+/// `{ "track_id", "play_count", "last_played_at" }`.
+pub const PLAY_RECORDED_EVENT: &str = "auralune://play-recorded";
 
 /// Tick interval while playing (smooth progress bar and visualisations).
 pub const TICK_PLAYING: Duration = Duration::from_millis(100);
@@ -83,7 +89,6 @@ fn run(app: AppHandle) {
     info!("Playback ticker started");
 
     let started = Instant::now();
-    let mut listening = ListeningTracker::default();
     let mut track_watch = TrackChangeWatcher::default();
     let mut trimmer = SilenceTrimmer::default();
     let mut last_emitted: Option<Arc<PlaybackStatusDto>> = None;
@@ -129,16 +134,7 @@ fn run(app: AppHandle) {
             }
         }
 
-        let track_id = status.current_track.as_ref().and_then(|t| t.track_id);
-        let is_playing = status.state == PlaybackState::Playing;
-        if let Some((id, ms)) = listening.on_tick(now_ms, is_playing, track_id) {
-            let db = state.db.clone();
-            state.rt.spawn(async move {
-                if let Err(e) = db.record_track_listening(id, ms as i64).await {
-                    warn!("Failed to save the listening time: {}", e);
-                }
-            });
-        }
+        record_listening(&app, &state, &status, now_ms);
 
         trimmer.on_tick(&state, &status);
         drop(tick_guard);
@@ -175,57 +171,97 @@ impl TrackChangeWatcher {
     }
 }
 
-/// Counts the real playback time of a track and returns chunks to store in the database.
-///
-/// - counts only time in the `Playing` state,
-/// - a single increment is capped at [`ListeningTracker::MAX_TICK_GAP_MS`]
-///   (system sleep or a stalled thread does not add hours),
-/// - writes happen every [`ListeningTracker::FLUSH_EVERY_MS`] and on a track change.
-#[derive(Debug, Default)]
-pub struct ListeningTracker {
-    track_id: Option<i64>,
-    pending_ms: u64,
-    last_tick_ms: Option<u64>,
+/// The one tracker. It lives in a static (like the stop flag) so that `shutdown::on_exit` can
+/// flush the open event after the ticker has stopped.
+static LISTENING: std::sync::Mutex<ListeningTracker> =
+    std::sync::Mutex::new(ListeningTracker::new());
+
+/// Current wall-clock Unix seconds and the local UTC offset in minutes.
+fn wall_clock() -> (i64, i32) {
+    let now = chrono::Local::now();
+    (now.timestamp(), now.offset().local_minus_utc() / 60)
 }
 
-impl ListeningTracker {
-    pub const FLUSH_EVERY_MS: u64 = 5_000;
-    pub const MAX_TICK_GAP_MS: u64 = 1_000;
-
-    /// Records a tick. Returns `(track_id, ms)` to store when it is time.
-    pub fn on_tick(
-        &mut self,
-        now_ms: u64,
-        playing: bool,
-        track_id: Option<i64>,
-    ) -> Option<(i64, u64)> {
-        let elapsed = self
-            .last_tick_ms
-            .map(|last| now_ms.saturating_sub(last).min(Self::MAX_TICK_GAP_MS))
-            .unwrap_or(0);
-        self.last_tick_ms = Some(now_ms);
-
-        if track_id != self.track_id {
-            let flushed = self.take_pending();
-            self.track_id = track_id;
-            return flushed;
-        }
-
-        if playing && self.track_id.is_some() {
-            self.pending_ms += elapsed;
-        }
-        if self.pending_ms >= Self::FLUSH_EVERY_MS {
-            return self.take_pending();
-        }
-        None
+/// Builds the tracker input from the playback status of one tick.
+pub fn playback_sample(
+    status: &PlaybackStatusDto,
+    now_ms: u64,
+    wall_secs: i64,
+    utc_offset_min: i32,
+) -> PlaybackSample {
+    let track = status.current_track.as_ref();
+    PlaybackSample {
+        now_ms,
+        wall_secs,
+        utc_offset_min,
+        queue_item_id: track.map(|t| t.id.clone()),
+        track_id: track.and_then(|t| t.track_id),
+        position_ms: status.position_ms,
+        duration_ms: status
+            .duration_ms
+            .or_else(|| track.map(|t| t.duration_ms))
+            .unwrap_or(0),
+        playing: status.state == PlaybackState::Playing,
+        shuffle: status.shuffle,
+        loop_mode: status.loop_mode,
+        dsp_engine: status.engine.as_str().to_string(),
+        tempo_ratio: status.tempo_ratio,
+        pitch_semitones: status.pitch_semitones,
+        eq_enabled: status.equalizer_enabled || status.parametric_eq_enabled,
+        stems_active: status.is_stems_active,
     }
+}
 
-    fn take_pending(&mut self) -> Option<(i64, u64)> {
-        let id = self.track_id?;
-        if self.pending_ms == 0 {
-            return None;
+/// Feeds one tick to the listening tracker and persists the resulting snapshots in the
+/// background. Does nothing (and drops any open event) while the user has history recording off.
+fn record_listening(app: &AppHandle, state: &AppState, status: &PlaybackStatusDto, now_ms: u64) {
+    let (wall_secs, utc_offset_min) = wall_clock();
+    let updates = {
+        let mut tracker = LISTENING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !state.listening_history_enabled.load(Ordering::Relaxed) {
+            let _ = tracker.flush_all(EndReason::Interrupted, wall_secs);
+            return;
         }
-        let ms = std::mem::take(&mut self.pending_ms);
-        Some((id, ms))
+        tracker.on_sample(&playback_sample(status, now_ms, wall_secs, utc_offset_min))
+    };
+    for update in updates {
+        let db = state.db.clone();
+        let app = app.clone();
+        state.rt.spawn(async move {
+            match db.upsert_play_event(&PlayEventUpsert::from(&update)).await {
+                Ok(outcome) if outcome.newly_counted => {
+                    let _ = app.emit(
+                        PLAY_RECORDED_EVENT,
+                        serde_json::json!({
+                            "track_id": outcome.track_id,
+                            "play_count": outcome.play_count,
+                            "last_played_at": outcome.last_played_at,
+                        }),
+                    );
+                }
+                Ok(_) => {}
+                Err(e) => warn!("Failed to save the play event: {}", e),
+            }
+        });
+    }
+}
+
+/// Ends the open play event as `interrupted` and writes it synchronously. Called from
+/// `shutdown::on_exit` after [`stop_playback_ticker`], the same way the queue is saved.
+pub fn flush_listening_on_exit(state: &AppState) {
+    let (wall_secs, _) = wall_clock();
+    let updates = LISTENING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .flush_all(EndReason::Interrupted, wall_secs);
+    for update in updates {
+        if let Err(e) = state
+            .rt
+            .block_on(state.db.upsert_play_event(&PlayEventUpsert::from(&update)))
+        {
+            warn!("Failed to save the play event on quit: {}", e);
+        }
     }
 }

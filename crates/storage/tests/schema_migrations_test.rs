@@ -43,7 +43,7 @@ async fn test_fresh_database_reaches_latest_schema_version() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 9);
+    assert_eq!(version, 10);
 }
 
 /// A version 1 database (bookmarks without CASCADE, `album_artist` holding the album title)
@@ -92,7 +92,7 @@ async fn test_upgrade_from_v1_fixes_bookmarks_fk_and_album_artist() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 9);
+    assert_eq!(version, 10);
 
     assert_eq!(
         db.get_bookmark(track_id).await.unwrap(),
@@ -261,7 +261,7 @@ async fn test_upgrade_from_pre_v1_database_adds_columns_and_indexes() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 9);
+    assert_eq!(version, 10);
 
     let indexes: Vec<String> =
         sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'index';")
@@ -387,7 +387,7 @@ async fn test_upgrade_from_broken_v4_repairs_added_at_and_prunes_empty_albums() 
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 9);
+    assert_eq!(version, 10);
 
     let added_at: i64 = sqlx::query_scalar("SELECT added_at FROM tracks WHERE path = ?1;")
         .bind("/music/keep.flac")
@@ -437,7 +437,7 @@ async fn test_upgrade_from_v6_migrates_track_waveforms_to_v7() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 9);
+    assert_eq!(version, 10);
 
     // Legacy row has empty analyzer_version so versioned FFT lookup treats it as a miss.
     assert!(db
@@ -496,7 +496,7 @@ async fn test_upgrade_from_v7_to_v8_updates_indexes_and_queue_cursor() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 9);
+    assert_eq!(version, 10);
 
     let indexes: Vec<String> =
         sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'index';")
@@ -639,4 +639,83 @@ async fn test_set_album_remote_cover_url_persists_and_clears() {
             .remote_cover_url,
         None
     );
+}
+
+/// v9 → v10 adds `play_events`, `tracks.genre` / `tag_version` and copies the legacy
+/// `listening_history` rows into the new table.
+#[tokio::test]
+async fn test_upgrade_from_v9_backfills_play_events_from_listening_history() {
+    let path = temp_db_path("v9_to_v10_upgrade");
+    let (long_id, short_id) = {
+        let db = Database::open(&path).await.unwrap();
+        let mut long = make_dummy_track("/music/v9_long.flac", "Long", "Artist");
+        long.duration_ms = 200_000;
+        let long_id = db.upsert_track(&long).await.unwrap();
+        let short_id = db
+            .upsert_track(&make_dummy_track("/music/v9_short.flac", "Short", "Artist"))
+            .await
+            .unwrap();
+        // Recreate the v9 shape: no play_events, no genre / tag_version columns.
+        sqlx::query(
+            "DROP TABLE play_events;
+             ALTER TABLE tracks DROP COLUMN genre;
+             ALTER TABLE tracks DROP COLUMN tag_version;
+             INSERT INTO listening_history (track_id, duration_ms, played_at) VALUES (?1, 120000, 1700000000);
+             INSERT INTO listening_history (track_id, duration_ms, played_at) VALUES (?2, 4000, 1700001000);
+             PRAGMA user_version = 9;",
+        )
+        .bind(long_id)
+        .bind(short_id)
+        .execute(db.pool())
+        .await
+        .unwrap();
+        (long_id, short_id)
+    };
+
+    let db = Database::open(&path).await.unwrap();
+    let version: i32 = sqlx::query_scalar("PRAGMA user_version;")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(version, 10);
+
+    type Row = (String, i64, i64, Option<i64>, i64, i64, String, bool);
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT play_key, track_id, started_at, ended_at, listened_ms, track_duration_ms, end_reason, counted
+         FROM play_events ORDER BY id;",
+    )
+    .fetch_all(db.pool())
+    .await
+    .unwrap();
+    assert_eq!(rows.len(), 2);
+    let (key, track, started, ended, listened, duration, reason, counted) = &rows[0];
+    assert!(key.starts_with("legacy-"));
+    assert_eq!(*track, long_id);
+    assert_eq!(*started, 1_700_000_000 - 120);
+    assert_eq!(*ended, Some(1_700_000_000));
+    assert_eq!((*listened, *duration), (120_000, 200_000));
+    assert_eq!(reason, "legacy");
+    assert!(*counted);
+    // Under the 15 s threshold the legacy row is not a counted play.
+    assert_eq!(rows[1].1, short_id);
+    assert!(!rows[1].7);
+
+    // The new tracks columns exist with their defaults.
+    let (genre, tag_version): (Option<String>, i64) =
+        sqlx::query_as("SELECT genre, tag_version FROM tracks WHERE id = ?1;")
+            .bind(long_id)
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    assert_eq!((genre, tag_version), (None, 0));
+
+    // The legacy table is kept as is.
+    let legacy: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM listening_history;")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(legacy, 2);
+
+    drop(db);
+    remove_db(&path);
 }

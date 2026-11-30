@@ -280,9 +280,14 @@ export default function App() {
   } = masteringEffects;
 
   // First run (onboarding) & Recap & OSD & key/BPM
-  const [recapOptIn, setRecapOptIn] = usePersistedState('auralune_recap_opt_in', true, {
-    parse: parseBoolean,
-  });
+  // Backend setting `listening_history_enabled` (play-event recording); the ticker caches the flag.
+  const [listeningHistoryEnabled, setListeningHistoryEnabledState] = useState<boolean>(true);
+  const setListeningHistoryEnabled = useCallback((enabled: boolean) => {
+    setListeningHistoryEnabledState(enabled);
+    setSetting('listening_history_enabled', String(enabled)).catch((e: unknown) =>
+      console.warn('Failed to save listening_history_enabled:', e)
+    );
+  }, []);
   const [volumeOsdPosition, setVolumeOsdPosition] = usePersistedState<VolumeOsdPosition>(
     'auralune_volume_osd_position',
     DEFAULT_VOLUME_OSD_POSITION,
@@ -612,6 +617,7 @@ export default function App() {
     setLanguage,
     setSeekFadeEnabled,
     setCloseToTray,
+    setListeningHistoryEnabled: setListeningHistoryEnabledState,
     setAutoFetchCoversBg,
     setCrossfadeDuration,
     setBassBoost,
@@ -720,6 +726,15 @@ export default function App() {
       );
     } catch (e: unknown) {
       console.warn('Failed to save close_to_tray:', e);
+    }
+  }, [showMessage, t]);
+
+  const handleClearListeningHistory = useCallback(async () => {
+    try {
+      await invoke('clear_listening_history');
+      showMessage(t.notifications.listeningHistoryCleared);
+    } catch (e: unknown) {
+      showMessage(`${t.common.errorPrefix} ${errorMessage(e)}`);
     }
   }, [showMessage, t]);
 
@@ -864,8 +879,8 @@ export default function App() {
       handleSetVolumeCurve,
       volumeOsdPosition,
       setVolumeOsdPosition,
-      recapOptIn,
-      setRecapOptIn,
+      listeningHistoryEnabled,
+      setListeningHistoryEnabled,
       desktopNotificationsEnabled,
       setDesktopNotificationsEnabled,
       albumPlaybackMode,
@@ -912,6 +927,7 @@ export default function App() {
       handleImportProfileBackup,
       closeToTray,
       handleToggleCloseToTray,
+      handleClearListeningHistory,
       autoFetchCoversBg,
       handleToggleAutoFetchCoversBg,
       handleTriggerBackgroundCoverFetch,
@@ -1032,8 +1048,8 @@ export default function App() {
     handleExportLoopFromModal,
     handleSaveLoopAsBookmarks,
     setLanguage,
-    recapOptIn,
-    setRecapOptIn,
+    listeningHistoryEnabled,
+    setListeningHistoryEnabled,
     instantVolume,
     setInstantVolume,
     volumeOsdPosition,

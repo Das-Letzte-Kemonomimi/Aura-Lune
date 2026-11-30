@@ -129,6 +129,25 @@ describe('usePlaybackController', () => {
     );
   }
 
+  it('patches the track row when the backend reports a recorded play', () => {
+    setupHook();
+    act(() => {
+      eventHandlers.get('auralune://play-recorded')?.({
+        payload: { track_id: 10, play_count: 4, last_played_at: 1_700_000_000 },
+      });
+    });
+    expect(setTracks).toHaveBeenCalledTimes(1);
+    const updater = setTracks.mock.calls[0][0] as (prev: unknown[]) => unknown[];
+    const next = updater([
+      { id: 10, play_count: 3, last_played_at: 1 },
+      { id: 11, play_count: 9, last_played_at: 2 },
+    ]);
+    expect(next).toEqual([
+      { id: 10, play_count: 4, last_played_at: 1_700_000_000 },
+      { id: 11, play_count: 9, last_played_at: 2 },
+    ]);
+  });
+
   it('initializes loop points and bookmarks properly', () => {
     const { result } = setupHook();
     expect(result.current.loopPointA).toBeNull();

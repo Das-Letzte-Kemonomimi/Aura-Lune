@@ -24,6 +24,7 @@ export const SETTING_KEYS = [
   'lastfm_session_key',
   'lastfm_username',
   'limiter_enabled',
+  'listening_history_enabled',
   'listenbrainz_enabled',
   'listenbrainz_token',
   'parametric_eq_state',

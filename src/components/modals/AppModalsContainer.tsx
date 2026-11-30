@@ -146,8 +146,8 @@ export interface AppModalsContainerProps {
   isOnboardingOpen: boolean;
   setIsOnboardingOpen: (open: boolean) => void;
   setLanguage: (lang: Language) => void;
-  recapOptIn: boolean;
-  setRecapOptIn: (opt: boolean) => void;
+  listeningHistoryEnabled: boolean;
+  setListeningHistoryEnabled: (opt: boolean) => void;
   instantVolume: boolean;
   setInstantVolume: (inst: boolean) => void;
   volumeOsdPosition: VolumeOsdPosition;
@@ -320,8 +320,8 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
   isOnboardingOpen,
   setIsOnboardingOpen,
   setLanguage,
-  recapOptIn,
-  setRecapOptIn,
+  listeningHistoryEnabled,
+  setListeningHistoryEnabled,
   instantVolume,
   setInstantVolume,
   volumeOsdPosition,
@@ -741,9 +741,9 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
           onClose={() => setIsOnboardingOpen(false)}
           currentLang={language}
           onLanguageChange={setLanguage}
-          recapOptIn={recapOptIn}
-          onRecapOptInChange={(opt) => {
-            setRecapOptIn(opt);
+          listeningHistoryEnabled={listeningHistoryEnabled}
+          onListeningHistoryEnabledChange={(opt) => {
+            setListeningHistoryEnabled(opt);
             try {
               localStorage.setItem('auralune_recap_opt_in', String(opt));
             } catch { }
