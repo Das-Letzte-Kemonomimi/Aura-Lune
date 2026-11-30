@@ -1073,6 +1073,10 @@
     "calendarHint": "Jedes Quadrat ist ein Tag. Je heller es ist, desto mehr hast du gehört.",
     "legendLess": "Weniger",
     "legendMore": "Mehr",
+    "otherLabel": "Sonstige",
+    "barsPlaysHint": "Balkenhöhe = Anzahl der Wiedergaben",
+    "keysTop": "Am häufigsten",
+    "keysRingsHint": "Äußerer Ring: Dur-Tonarten (B) · innerer Ring: Moll-Tonarten (A)",
     "busiestDay": "Aktivster Tag",
     "daysWithMusic": "{0} von {1} Tagen mit Musik",
     "peakHour": "Spitzenstunde"

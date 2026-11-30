@@ -1073,6 +1073,10 @@
     "calendarHint": "Each square is one day. The brighter it is, the more you listened.",
     "legendLess": "Less",
     "legendMore": "More",
+    "otherLabel": "Other",
+    "barsPlaysHint": "Bar height = number of plays",
+    "keysTop": "Most played",
+    "keysRingsHint": "Outer ring: major keys (B) · inner ring: minor keys (A)",
     "busiestDay": "Busiest day",
     "daysWithMusic": "{0} of {1} days with music",
     "peakHour": "Peak hour"

@@ -100,6 +100,42 @@ describe('ColumnChart', () => {
     expect(container.querySelectorAll('svg text')).toHaveLength(3);
   });
 
+  it('writes a compact value above each bar that has room for it', () => {
+    const { container } = render(
+      <ColumnChart
+        label="Decades"
+        tableHeaders={headers}
+        data={[
+          { label: '1990s', value: 5 },
+          { label: '2000s', value: 0 },
+          { label: '2010s', value: 4210 },
+        ]}
+        formatBarLabel={(v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}K` : String(v))}
+        caption="Bar height = plays"
+      />,
+    );
+    const texts = [...container.querySelectorAll('svg text')].map((t) => t.textContent);
+    expect(texts).toContain('5');
+    expect(texts).toContain('4.2K');
+    // An empty bar gets no "0" over it.
+    expect(texts.filter((t) => t === '0')).toHaveLength(0);
+    expect(container.textContent).toContain('Bar height = plays');
+  });
+
+  it('leaves out the value of a bar too narrow for it and keeps it in the tooltip', () => {
+    const data = Array.from({ length: 40 }, (_, i) => ({ label: String(i), value: 1000 + i }));
+    const { container } = render(
+      <ColumnChart label="Crowded" tableHeaders={headers} data={data} formatBarLabel={(v) => String(v)} labelEvery={50} />,
+    );
+    expect([...container.querySelectorAll('svg text')].map((t) => t.textContent)).not.toContain('1000');
+    expect(container.querySelectorAll('rect')[0].getAttribute('data-tip')).toBe('0: 1000');
+  });
+
+  it('draws no values over the bars unless asked to', () => {
+    const { container } = render(<ColumnChart label="Weekday" tableHeaders={headers} data={[{ label: 'Mon', value: 3 }]} labelEvery={2} />);
+    expect(container.querySelectorAll('svg text')).toHaveLength(1);
+  });
+
   it('draws nothing but the baseline for an empty series', () => {
     const { container } = render(<ColumnChart label="x" tableHeaders={headers} data={[]} />);
     expect(container.querySelectorAll('rect')).toHaveLength(0);
@@ -295,6 +331,36 @@ describe('Donut', () => {
     expect(tableRows(container)).toHaveLength(3);
   });
 
+  it('lists every slice in a legend with its value and share', () => {
+    const { container } = render(
+      <Donut
+        label="Formats"
+        tableHeaders={headers}
+        data={[
+          { label: 'FLAC', value: 900 },
+          { label: 'MP3', value: 99 },
+          { label: 'WAV', value: 1 },
+        ]}
+        formatValue={(v) => `${v} min`}
+      />,
+    );
+    const rows = [...container.querySelectorAll('ul li')].map((li) => li.textContent);
+    expect(rows).toEqual(['FLAC900 min90%', 'MP399 min10%', 'WAV1 min<1%']);
+  });
+
+  it('merges the smallest slices into a gray "other" entry when given a name for it', () => {
+    const data = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((label, i) => ({ label, value: 70 - i * 10 }));
+    const { container } = render(
+      <Donut label="Genres" tableHeaders={headers} data={data} tones={['pink', 'cyan', 'green']} otherLabel="Other" />,
+    );
+    const paths = [...container.querySelectorAll('path')];
+    expect(paths).toHaveLength(4);
+    expect(paths[3].getAttribute('data-tip')).toBe('Other: 100 (36%)');
+    expect(paths[3].classList.contains('text-fg-muted')).toBe(true);
+    // Every input row stays in the table for screen readers.
+    expect(tableRows(container)).toHaveLength(7);
+  });
+
   it('shows an empty ring when there is nothing to split', () => {
     const { container } = render(<Donut label="d" tableHeaders={headers} data={[{ label: 'A', value: 0 }]} />);
     expect(container.querySelectorAll('path')).toHaveLength(0);
@@ -315,6 +381,15 @@ describe('Sparkline', () => {
       ['Feb', '4'],
       ['Mar', '2'],
     ]);
+  });
+
+  it('writes the first and the last point under the line when asked to', () => {
+    const { container } = render(
+      <Sparkline label="Growth" tableHeaders={headers} values={[100, 250, 400]} categories={['Jan', 'Feb', 'Mar']} showEnds />,
+    );
+    const ends = container.querySelector('figure > div[aria-hidden="true"]:not([style])');
+    expect(ends?.textContent).toContain('Jan · 100');
+    expect(ends?.textContent).toContain('Mar · 400');
   });
 
   it('draws no line for a single point or an empty series', () => {
@@ -348,6 +423,46 @@ describe('CamelotWheel', () => {
     const titles = [...container.querySelectorAll('[data-tip]')].map((t) => t.getAttribute('data-tip'));
     expect(titles).toContain('8B: 10');
     expect(titles).toContain('1A: 0');
+  });
+});
+
+describe('CamelotWheel legend', () => {
+  const legend = { less: 'Less', more: 'More', rings: 'Outer: major', top: 'Most played' };
+
+  it('names the most played keys and explains the rings and the shading', () => {
+    const { container } = render(
+      <CamelotWheel
+        label="Keys"
+        tableHeaders={headers}
+        legend={legend}
+        keys={[
+          { key: '8B', plays: 900 },
+          { key: '8A', plays: 520 },
+          { key: '4A', plays: 330 },
+          { key: '1B', plays: 10 },
+        ]}
+      />,
+    );
+    const text = container.textContent ?? '';
+    expect(text).toContain('Most played');
+    expect(text).toContain('8B · 900');
+    expect(text).toContain('4A · 330');
+    // Only the top three are written out.
+    expect(text).not.toContain('1B · 10');
+    expect(text).toContain('Outer: major');
+    expect(text).toContain('Less');
+  });
+
+  it('outlines the label of a played key, so it stays readable on a bright slice', () => {
+    const { container } = render(
+      <CamelotWheel label="Keys" tableHeaders={headers} keys={[{ key: '8B', plays: 10 }]} />,
+    );
+    const labels = [...container.querySelectorAll('svg text')];
+    const played = labels.find((t) => t.textContent === '8B')!;
+    const empty = labels.find((t) => t.textContent === '1B')!;
+    expect(played.getAttribute('stroke-width')).not.toBe('0');
+    expect(played.getAttribute('paint-order')).toBe('stroke');
+    expect(empty.getAttribute('stroke-width')).toBe('0');
   });
 });
 

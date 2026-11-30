@@ -30,6 +30,8 @@ export const SoundDnaSection = React.memo(function SoundDnaSection({ recap, loc,
               data={sound.bpm_histogram.map((b) => ({ label: String(b.start), value: b.plays }))}
               formatValue={format.number}
               labelEvery={Math.ceil(sound.bpm_histogram.length / 10)}
+              formatBarLabel={format.compact}
+              caption={loc.stats.barsPlaysHint}
             />
             {sound.avg_bpm !== null && (
               <p className="mt-2 text-xs text-fg-secondary">{fmt(loc.stats.avgBpm, Math.round(sound.avg_bpm))}</p>
@@ -45,7 +47,13 @@ export const SoundDnaSection = React.memo(function SoundDnaSection({ recap, loc,
               keys={sound.keys}
               tone="amber"
               formatValue={format.number}
-              className="mx-auto max-w-64"
+              legend={{
+                less: loc.stats.legendLess,
+                more: loc.stats.legendMore,
+                rings: loc.stats.keysRingsHint,
+                top: loc.stats.keysTop,
+              }}
+              className="mx-auto max-w-72"
             />
           </div>
         )}
@@ -58,6 +66,8 @@ export const SoundDnaSection = React.memo(function SoundDnaSection({ recap, loc,
               tone="pink"
               data={sound.decades.map((d) => ({ label: fmt(loc.stats.decadeName, d.decade), value: d.plays }))}
               formatValue={format.number}
+              formatBarLabel={format.compact}
+              caption={loc.stats.barsPlaysHint}
             />
           </div>
         )}
@@ -69,7 +79,7 @@ export const SoundDnaSection = React.memo(function SoundDnaSection({ recap, loc,
               tableHeaders={[loc.stats.tableCategory, loc.stats.tableListening]}
               data={tops.genres.map((g) => ({ label: g.name, value: g.listened_ms }))}
               formatValue={format.time}
-              className="mx-auto max-w-56"
+              otherLabel={loc.stats.otherLabel}
             />
           ) : (
             <PanelHint>{loc.stats.genresHint}</PanelHint>

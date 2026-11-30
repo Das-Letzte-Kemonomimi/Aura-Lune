@@ -38,7 +38,7 @@ export const AudiophileSection = React.memo(function AudiophileSection({ recap, 
             data={audiophile.by_format.map((f) => ({ label: f.label, value: f.ms }))}
             formatValue={format.time}
             centerLabel={audiophile.by_format[0]?.label}
-            className="mx-auto max-w-48"
+            otherLabel={loc.stats.otherLabel}
           />
         </div>
         <div className="flex flex-col gap-5">

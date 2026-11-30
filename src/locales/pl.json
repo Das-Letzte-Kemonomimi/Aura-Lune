@@ -1073,6 +1073,10 @@
     "calendarHint": "Każdy kwadrat to jeden dzień. Im jaśniejszy, tym więcej słuchałeś(-aś).",
     "legendLess": "Mniej",
     "legendMore": "Więcej",
+    "otherLabel": "Inne",
+    "barsPlaysHint": "Wysokość słupka = liczba odtworzeń",
+    "keysTop": "Najczęściej",
+    "keysRingsHint": "Zewnętrzny pierścień: tonacje durowe (B) · wewnętrzny: molowe (A)",
     "busiestDay": "Najbardziej muzyczny dzień",
     "daysWithMusic": "{0} z {1} dni z muzyką",
     "peakHour": "Godzina szczytu"

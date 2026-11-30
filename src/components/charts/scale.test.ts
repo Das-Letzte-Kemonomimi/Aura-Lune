@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   calendarCells,
+  collapseSmall,
   intensityLevel,
   maxOf,
   normalize,
@@ -119,5 +120,31 @@ describe('parseCamelot', () => {
 
   it('rejects everything else', () => {
     for (const bad of ['0A', '13B', '8C', 'C major', '', '8']) expect(parseCamelot(bad)).toBeNull();
+  });
+});
+
+describe('collapseSmall', () => {
+  const data = [
+    { label: 'A', value: 50 },
+    { label: 'B', value: 5 },
+    { label: 'C', value: 30 },
+    { label: 'D', value: 10 },
+    { label: 'E', value: 0 },
+  ];
+
+  it('leaves a short list alone and drops empty entries', () => {
+    const { items, hasOther } = collapseSmall(data, 4, 'Other');
+    expect(hasOther).toBe(false);
+    expect(items.map((i) => i.label)).toEqual(['A', 'B', 'C', 'D']);
+  });
+
+  it('keeps the largest entries in their original order and sums the rest at the end', () => {
+    const { items, hasOther } = collapseSmall(data, 2, 'Other');
+    expect(hasOther).toBe(true);
+    expect(items).toEqual([
+      { label: 'A', value: 50 },
+      { label: 'C', value: 30 },
+      { label: 'Other', value: 15 },
+    ]);
   });
 });

@@ -68,6 +68,8 @@ export interface StatsFormat {
   time: (ms: number) => string;
   /** Grouped number in the UI language. */
   number: (value: number) => string;
+  /** A short number for tight spots ("1.2K"). */
+  compact: (value: number) => string;
   /** `0..1` as "42%". */
   percent: (share: number) => string;
   /** "07:00". */
@@ -77,6 +79,8 @@ export interface StatsFormat {
   monthName: (month: number) => string;
   /** Short month name of a `YYYY-MM-DD` date ("Mar"). */
   shortMonthName: (date: string) => string;
+  /** A `YYYY-MM` month as "Mar 2024". */
+  monthYear: (month: string) => string;
   /** A `YYYY-MM-DD` date as a readable day ("March 5, 2024"). */
   dateLabel: (date: string) => string;
   /** The unit-aware length of a streak or span, "5 d". */
@@ -86,6 +90,7 @@ export interface StatsFormat {
 export function createStatsFormat(loc: Translations, language: Language): StatsFormat {
   const locale = intlLocale(language);
   const numberFormat = new Intl.NumberFormat(locale);
+  const compactFormat = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 });
   const units = { hours: loc.stats.hoursUnit, mins: loc.stats.minsUnit, secs: loc.stats.secsUnit };
   // 2024-01-01 was a Monday.
   const weekdayNames = (weekday: 'long' | 'short') =>
@@ -95,6 +100,7 @@ export function createStatsFormat(loc: Translations, language: Language): StatsF
   return {
     time: (ms) => formatListenTime(ms, units),
     number: (value) => numberFormat.format(value),
+    compact: (value) => compactFormat.format(value),
     percent: (share) => `${Math.round(share * 100)}%`,
     hour: (hour) => `${String(hour).padStart(2, '0')}:00`,
     weekdays: { long: weekdayNames('long'), short: weekdayNames('short') },
@@ -102,6 +108,8 @@ export function createStatsFormat(loc: Translations, language: Language): StatsF
       new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, month - 1, 1))),
     shortMonthName: (date) =>
       new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`)),
+    monthYear: (month) =>
+      new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`)),
     dateLabel: (date) =>
       new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`)),
     days: (count) => `${count} ${loc.stats.daysUnit}`,
