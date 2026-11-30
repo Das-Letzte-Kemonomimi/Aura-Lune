@@ -45,7 +45,15 @@
         "la": "Fenestra statisticorum cantionis nunc ostendit quando primum eam audiveris, quam saepe eam praetermittas vel perficias, tabulam 12 mensium et optimum diem tuum."
       }
     ],
-    "fixed": []
+    "fixed": [
+      {
+        "en": "Fixed the live spectrum bars freezing after you jump to another spot in a song while Rubber Band or SoundTouch is on.",
+        "pl": "Naprawiono zamarzanie słupków widma na żywo po przeskoczeniu do innego miejsca w utworze, gdy włączony jest Rubber Band lub SoundTouch.",
+        "de": "Die Live-Spektrumbalken frieren nicht mehr ein, wenn man in einem Titel springt, während Rubber Band oder SoundTouch aktiv ist.",
+        "fi": "Korjattu live-spektripalkkien jumittuminen, kun kappaleessa hypätään toiseen kohtaan Rubber Bandin tai SoundTouchin ollessa käytössä.",
+        "la": "Emendatum est ne columnae spectri vivi congelentur, cum in cantu ad aliud locum salitur dum Rubber Band vel SoundTouch activum est."
+      }
+    ]
   },
   {
     "version": "2.1.2",
