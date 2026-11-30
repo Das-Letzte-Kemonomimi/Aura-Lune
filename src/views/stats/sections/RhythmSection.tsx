@@ -9,15 +9,17 @@ import type { SectionProps } from './sectionProps';
 export interface RhythmSectionProps extends SectionProps {
   /** The WebView's UTC offset, to place calendar days like the backend did. */
   utcOffsetMin: number;
+  /** The current time in unix seconds, to tell past days from days still to come. */
+  nowSecs: number;
 }
 
 const ChartTitle = ({ children }: { children: React.ReactNode }) => (
   <h4 className="mb-1 text-xs font-bold tracking-wide text-fg-muted uppercase">{children}</h4>
 );
 
-export const RhythmSection = React.memo(function RhythmSection({ recap, loc, format, utcOffsetMin }: RhythmSectionProps) {
+export const RhythmSection = React.memo(function RhythmSection({ recap, loc, format, utcOffsetMin, nowSecs }: RhythmSectionProps) {
   const { rhythm, totals } = recap;
-  const span = calendarSpan(recap, utcOffsetMin);
+  const span = calendarSpan(recap, utcOffsetMin, nowSecs);
   const peak =
     rhythm.peak_hour !== null && rhythm.peak_weekday !== null
       ? fmt(loc.stats.peakSentence, format.hour(rhythm.peak_hour), format.weekdays.long[rhythm.peak_weekday])
@@ -36,8 +38,10 @@ export const RhythmSection = React.memo(function RhythmSection({ recap, loc, for
           tableHeaders={[loc.stats.tableHour, loc.stats.tableListening]}
           byHour={rhythm.by_hour}
           peakHour={rhythm.peak_hour}
+          centerLabel={rhythm.peak_hour === null ? undefined : format.hour(rhythm.peak_hour)}
+          centerCaption={rhythm.peak_hour === null ? undefined : loc.stats.peakHour}
           formatValue={format.time}
-          className="mx-auto w-full max-w-72"
+          className="mx-auto w-full max-w-md"
         />
         <WeekHeatmap
           label={loc.stats.weekHeatLabel}
@@ -58,6 +62,7 @@ export const RhythmSection = React.memo(function RhythmSection({ recap, loc, for
               days={rhythm.daily}
               start={span.start}
               end={span.end}
+              today={span.today}
               formatValue={format.time}
               weekdayLabels={format.weekdays.short}
               monthLabel={format.shortMonthName}

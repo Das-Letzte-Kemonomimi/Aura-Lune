@@ -10,12 +10,16 @@ export interface RadialClockProps extends ChartBaseProps {
   byHour: readonly number[];
   /** The hour to draw at full strength; defaults to the busiest one. */
   peakHour?: number | null;
+  /** Big text in the middle of the ring, e.g. the peak hour. */
+  centerLabel?: string;
+  /** A small line under `centerLabel`. */
+  centerCaption?: string;
 }
 
 const SIZE = 120;
 const CENTER = SIZE / 2;
-const INNER = 22;
-const OUTER = 54;
+const INNER = 26;
+const OUTER = 58;
 const MIN_BAR = 2;
 /** Room around the ring for the hour labels, which sit just outside it. */
 const MARGIN = 10;
@@ -29,6 +33,8 @@ export const RadialClock = React.memo(function RadialClock({
   tableHeaders,
   byHour,
   peakHour,
+  centerLabel,
+  centerCaption,
   tone = 'purple',
   className,
   formatValue = defaultFormat,
@@ -44,6 +50,7 @@ export const RadialClock = React.memo(function RadialClock({
         className="h-auto w-full"
         aria-hidden="true"
       >
+        <circle cx={CENTER} cy={CENTER} r={OUTER + 1} fill="none" stroke="currentColor" strokeOpacity={0.12} strokeDasharray="1 2" />
         <circle cx={CENTER} cy={CENTER} r={INNER - 2} fill="none" stroke="currentColor" strokeOpacity={0.2} />
         {byHour.map((value, hour) => {
           const length = max > 0 ? Math.max(MIN_BAR, (Math.max(0, value) / max) * (OUTER - INNER)) : MIN_BAR;
@@ -59,6 +66,16 @@ export const RadialClock = React.memo(function RadialClock({
             </path>
           );
         })}
+        {centerLabel && (
+          <text x={CENTER} y={centerCaption ? CENTER - 1 : CENTER} textAnchor="middle" dominantBaseline="middle" className="fill-fg" fontSize={11} fontWeight={800}>
+            {centerLabel}
+          </text>
+        )}
+        {centerLabel && centerCaption && (
+          <text x={CENTER} y={CENTER + 8} textAnchor="middle" dominantBaseline="middle" className="fill-fg-muted" fontSize={4.5}>
+            {centerCaption}
+          </text>
+        )}
         {HOUR_LABELS.map((hour) => {
           const at = polarToCartesian(CENTER, CENTER, OUTER + 7, hour * step + step / 2);
           return (

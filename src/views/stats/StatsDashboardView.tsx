@@ -41,6 +41,7 @@ export const StatsDashboardView: React.FC<StatsDashboardViewProps> = ({
 }) => {
   const loc = getTranslations(currentLang);
   const [utcOffsetMin] = useState(() => -new Date().getTimezoneOffset());
+  const [nowSecs] = useState(() => Math.floor(Date.now() / 1000));
   const format = useMemo(() => createStatsFormat(loc, currentLang), [loc, currentLang]);
   const [initialSelection] = useState(() => defaultSelection());
   const [selection, setSelection] = usePersistedState<RangeSelection>(RANGE_STORAGE_KEY, initialSelection, {
@@ -103,7 +104,7 @@ export const StatsDashboardView: React.FC<StatsDashboardViewProps> = ({
             onPlayTrack={onPlayTrack}
             onOpenStatsModal={onOpenStatsModal}
           />
-          <RhythmSection recap={recap} loc={loc} format={format} utcOffsetMin={utcOffsetMin} />
+          <RhythmSection recap={recap} loc={loc} format={format} utcOffsetMin={utcOffsetMin} nowSecs={nowSecs} />
           <HabitsSection recap={recap} loc={loc} format={format} />
           <SoundDnaSection recap={recap} loc={loc} format={format} />
           <AudiophileSection recap={recap} loc={loc} format={format} />

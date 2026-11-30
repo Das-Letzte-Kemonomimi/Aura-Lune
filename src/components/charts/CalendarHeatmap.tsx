@@ -11,6 +11,8 @@ export interface CalendarHeatmapProps extends ChartBaseProps {
   /** First and last day to draw, `YYYY-MM-DD` (a month or a whole year). */
   start: string;
   end: string;
+  /** The current day, `YYYY-MM-DD`: later days are drawn as faint grey squares that show where the grid still has room. */
+  today?: string;
   /** Seven short weekday names, Monday first; every other row is labelled. Without them the rows are unlabelled. */
   weekdayLabels?: readonly string[];
   /** Short month name for a `YYYY-MM-DD` date; month labels are skipped without it. */
@@ -40,6 +42,7 @@ export const CalendarHeatmap = React.memo(function CalendarHeatmap({
   tone = 'green',
   className,
   formatValue = defaultFormat,
+  today,
   weekdayLabels,
   monthLabel,
   legend,
@@ -92,6 +95,20 @@ export const CalendarHeatmap = React.memo(function CalendarHeatmap({
             </text>
           ))}
         {grid.map((cell) => {
+          if (today !== undefined && cell.date > today) {
+            return (
+              <rect
+                key={cell.date}
+                x={offsetX + cell.col * STEP}
+                y={offsetY + cell.row * STEP}
+                width={CELL}
+                height={CELL}
+                rx={2}
+                className="fill-fg-muted"
+                fillOpacity={0.1}
+              />
+            );
+          }
           const ms = byDate.get(cell.date) ?? 0;
           return (
             <rect

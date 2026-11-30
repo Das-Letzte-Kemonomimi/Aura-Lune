@@ -87,6 +87,15 @@ describe('RadialClock', () => {
     expect(tableRows(container)).toHaveLength(24);
   });
 
+  it('writes the peak hour in the middle of the ring', () => {
+    const byHour = Array.from({ length: 24 }, (_, h) => (h === 16 ? 5 : 1));
+    const { container } = render(
+      <RadialClock label="Clock" tableHeaders={headers} byHour={byHour} centerLabel="16:00" centerCaption="Peak hour" />,
+    );
+    const texts = [...container.querySelectorAll('svg text')].map((t) => t.textContent);
+    expect(texts).toEqual(expect.arrayContaining(['16:00', 'Peak hour']));
+  });
+
   it('keeps the hour labels inside the drawing', () => {
     const { container } = render(<RadialClock label="Clock" tableHeaders={headers} byHour={Array.from({ length: 24 }, () => 1)} />);
     const [minX, minY, width, height] = container.querySelector('svg')!.getAttribute('viewBox')!.split(' ').map(Number);
@@ -175,6 +184,26 @@ describe('CalendarHeatmap', () => {
     expect(texts).not.toContain('Feb');
     expect(container.textContent).toContain('Less');
     expect(container.textContent).toContain('More');
+  });
+
+  it('draws the days after today as faint grey squares without values', () => {
+    const { container } = render(
+      <CalendarHeatmap
+        label="c"
+        tableHeaders={headers}
+        start="2024-03-01"
+        end="2024-03-31"
+        today="2024-03-10"
+        days={[{ date: '2024-03-05', ms: 600 }]}
+      />,
+    );
+    const rects = [...container.querySelectorAll('rect')];
+    expect(rects).toHaveLength(31);
+    const future = rects.filter((r) => r.classList.contains('fill-fg-muted'));
+    expect(future).toHaveLength(21);
+    expect(future.every((r) => r.querySelector('title') === null && r.getAttribute('fill-opacity') === '0.1')).toBe(true);
+    expect(rects[9].classList.contains('fill-fg-muted')).toBe(false);
+    expect(rects[10].classList.contains('fill-fg-muted')).toBe(true);
   });
 
   it('draws no labels or legend unless asked to', () => {

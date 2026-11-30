@@ -1074,7 +1074,8 @@
     "legendLess": "Less",
     "legendMore": "More",
     "busiestDay": "Busiest day",
-    "daysWithMusic": "{0} of {1} days with music"
+    "daysWithMusic": "{0} of {1} days with music",
+    "peakHour": "Peak hour"
   },
   "trackStatsModal": {
     "totalTime": "Total Time",

@@ -1074,7 +1074,8 @@
     "legendLess": "Weniger",
     "legendMore": "Mehr",
     "busiestDay": "Aktivster Tag",
-    "daysWithMusic": "{0} von {1} Tagen mit Musik"
+    "daysWithMusic": "{0} von {1} Tagen mit Musik",
+    "peakHour": "Spitzenstunde"
   },
   "trackStatsModal": {
     "totalTime": "Gesamte Zeit",
