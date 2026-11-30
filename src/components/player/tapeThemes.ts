@@ -166,7 +166,7 @@ export const TAPE_VISUAL_THEMES: Record<TapeType, TapeVisualTheme> = {
     tapePackStart: '#261409',
     tapePackMid: '#3f2210',
     tapePackEnd: '#593118',
-    tapePath: '#713f12',
+    tapePath: '#593118',
     spoolStart: '#eab308',
     spoolMid: '#fde047',
     spoolEnd: '#a16207',
@@ -195,7 +195,7 @@ export const TAPE_VISUAL_THEMES: Record<TapeType, TapeVisualTheme> = {
     tapePackStart: '#2b131e',
     tapePackMid: '#461e31',
     tapePackEnd: '#5f2943',
-    tapePath: '#831843',
+    tapePath: '#5f2943',
     spoolStart: '#f472b6',
     spoolMid: '#ffffff',
     spoolEnd: '#db2777',
@@ -225,7 +225,7 @@ export const TAPE_VISUAL_THEMES: Record<TapeType, TapeVisualTheme> = {
     tapePackStart: '#23162b',
     tapePackMid: '#3a2448',
     tapePackEnd: '#523466',
-    tapePath: '#6b21a8',
+    tapePath: '#523466',
     spoolStart: '#c084fc',
     spoolMid: '#f3e8ff',
     spoolEnd: '#9333ea',
@@ -256,7 +256,7 @@ export const TAPE_VISUAL_THEMES: Record<TapeType, TapeVisualTheme> = {
     tapePackStart: '#27170e',
     tapePackMid: '#402617',
     tapePackEnd: '#5a3621',
-    tapePath: '#15803d',
+    tapePath: '#5a3621',
     spoolStart: '#4ade80',
     spoolMid: '#ffffff',
     spoolEnd: '#16a34a',
@@ -306,8 +306,14 @@ function reelTangent(cx: number, cy: number, r: number, px: number, py: number, 
 }
 
 /** SVG path for the magnetic tape running from the left reel tangent, over the rollers/head, to the right reel tangent. */
-export function tapePathD(leftRadius: number, rightRadius: number): string {
-  const [lx, ly] = reelTangent(65, 60, leftRadius, 84, 117, 'left');
-  const [rx, ry] = reelTangent(175, 60, rightRadius, 156, 117, 'right');
+export function tapePathD(leftRadius: number, rightRadius: number, reelInset = 0): string {
+  const [tlx, tly] = reelTangent(65, 60, leftRadius, 84, 117, 'left');
+  const [trx, tryy] = reelTangent(175, 60, rightRadius, 156, 117, 'right');
+  // Optionally start each end `reelInset` (fraction of the radius) inside the pack, toward the hub.
+  const keep = 1 - reelInset;
+  const lx = 65 + (tlx - 65) * keep;
+  const ly = 60 + (tly - 60) * keep;
+  const rx = 175 + (trx - 175) * keep;
+  const ry = 60 + (tryy - 60) * keep;
   return `M ${lx.toFixed(1)} ${ly.toFixed(1)} L 84 117 L 120 115 L 156 117 L ${rx.toFixed(1)} ${ry.toFixed(1)}`;
 }
