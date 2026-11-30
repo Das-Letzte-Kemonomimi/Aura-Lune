@@ -742,12 +742,7 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
           currentLang={language}
           onLanguageChange={setLanguage}
           listeningHistoryEnabled={listeningHistoryEnabled}
-          onListeningHistoryEnabledChange={(opt) => {
-            setListeningHistoryEnabled(opt);
-            try {
-              localStorage.setItem('auralune_recap_opt_in', String(opt));
-            } catch { }
-          }}
+          onListeningHistoryEnabledChange={setListeningHistoryEnabled}
           instantVolume={instantVolume}
           onInstantVolumeChange={(inst) => {
             setInstantVolume(inst);
