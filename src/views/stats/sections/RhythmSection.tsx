@@ -32,7 +32,7 @@ export const RhythmSection = React.memo(function RhythmSection({ recap, loc, for
   return (
     <SectionFrame icon={<Clock size={16} />} tone="purple" title={loc.stats.rhythmTitle}>
       {peak && <p className="mb-4 text-ui text-fg-secondary">{peak}</p>}
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(70),1fr))] items-center gap-5">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(88),1fr))] items-stretch gap-x-8 gap-y-6">
         <RadialClock
           label={loc.stats.clockLabel}
           tableHeaders={[loc.stats.tableHour, loc.stats.tableListening]}
@@ -41,7 +41,7 @@ export const RhythmSection = React.memo(function RhythmSection({ recap, loc, for
           centerLabel={rhythm.peak_hour === null ? undefined : format.hour(rhythm.peak_hour)}
           centerCaption={rhythm.peak_hour === null ? undefined : loc.stats.peakHour}
           formatValue={format.time}
-          className="mx-auto w-full max-w-md"
+          className="mx-auto w-full max-w-md self-center"
         />
         <WeekHeatmap
           label={loc.stats.weekHeatLabel}
@@ -49,6 +49,7 @@ export const RhythmSection = React.memo(function RhythmSection({ recap, loc, for
           cells={rhythm.heatmap}
           weekdayLabels={format.weekdays.short}
           formatValue={format.time}
+          legend={{ less: loc.stats.legendLess, more: loc.stats.legendMore }}
         />
       </div>
       {span && (
