@@ -223,7 +223,7 @@ export const CassetteStaticLayer: React.FC<CassetteStaticLayerProps> = ({
         strokeWidth="0.8"
       />
       {/* Cute center tape-meter tick marks */}
-      <g stroke="rgba(255,255,255,0.6)" strokeWidth="0.8" strokeLinecap="round">
+      <g stroke={cassette.meterTick} strokeWidth="0.8" strokeLinecap="round">
         {[106, 111, 116, 120, 124, 129, 134].map((tx, idx) => (
           <line key={tx} x1={tx} y1={idx === 3 ? 52 : 55} x2={tx} y2={idx === 3 ? 68 : 65} />
         ))}
