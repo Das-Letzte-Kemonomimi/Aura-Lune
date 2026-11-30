@@ -8,6 +8,17 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { listen } from '@tauri-apps/api/event';
 import { isSupportedLanguage, loadLocale, type Language } from '../i18n';
 
+/** The browser-side "Recap" toggle of earlier versions; only an explicit `false` is an opt-out. */
+const LEGACY_RECAP_OPT_IN_KEY = 'auralune_recap_opt_in';
+
+function readLegacyRecapOptOut(): boolean {
+  try {
+    return localStorage.getItem(LEGACY_RECAP_OPT_IN_KEY) === 'false';
+  } catch {
+    return false;
+  }
+}
+
 export interface UseAppBootstrapOptions {
   refreshDevices: () => Promise<unknown> | unknown;
   loadLibrary: () => Promise<unknown> | unknown;
@@ -152,7 +163,17 @@ export function useAppBootstrap({
 
         getSetting('listening_history_enabled')
           .then((val) => {
-            if (!disposed) setListeningHistoryEnabled(val !== 'false');
+            if (disposed) return;
+            if (val !== null) {
+              setListeningHistoryEnabled(val !== 'false');
+              return;
+            }
+            // Never saved on the backend: carry over the old browser-side "Recap" opt-out, so
+            // someone who switched recording off before the backend honoured it stays opted out.
+            if (readLegacyRecapOptOut()) {
+              setListeningHistoryEnabled(false);
+              setSetting('listening_history_enabled', 'false').catch(() => {});
+            }
           })
           .catch((e) => console.warn('Failed to read listening_history_enabled:', e)),
 

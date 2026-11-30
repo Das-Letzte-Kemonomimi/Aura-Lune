@@ -86,6 +86,43 @@ describe('useAppBootstrap', () => {
     expect(options.refreshQueue).toHaveBeenCalled();
   });
 
+  describe('listening history setting', () => {
+    const LEGACY_KEY = 'auralune_recap_opt_in';
+    afterEach(() => localStorage.removeItem(LEGACY_KEY));
+
+    it('carries an old browser-side Recap opt-out over to the backend setting', async () => {
+      localStorage.setItem(LEGACY_KEY, 'false');
+      const options = makeOptions();
+      renderHook(() => useAppBootstrap(options));
+
+      await vi.waitFor(() => expect(options.setListeningHistoryEnabled).toHaveBeenCalledWith(false));
+      expect(invokeMock).toHaveBeenCalledWith('set_app_setting', {
+        key: 'listening_history_enabled',
+        value: 'false',
+      });
+    });
+
+    it('prefers the backend setting once it exists', async () => {
+      localStorage.setItem(LEGACY_KEY, 'false');
+      invokeMock.mockImplementation((command: string, args?: { key?: string }) =>
+        Promise.resolve(command === 'get_app_setting' && args?.key === 'listening_history_enabled' ? 'true' : null),
+      );
+      const options = makeOptions();
+      renderHook(() => useAppBootstrap(options));
+
+      await vi.waitFor(() => expect(options.setListeningHistoryEnabled).toHaveBeenCalledWith(true));
+      expect(options.setListeningHistoryEnabled).not.toHaveBeenCalledWith(false);
+    });
+
+    it('leaves recording on when nothing was ever switched off', async () => {
+      const options = makeOptions();
+      renderHook(() => useAppBootstrap(options));
+
+      await vi.waitFor(() => expect(invokeMock).toHaveBeenCalledWith('get_app_setting', { key: 'listening_history_enabled' }));
+      expect(options.setListeningHistoryEnabled).not.toHaveBeenCalled();
+    });
+  });
+
   it('calls reveal_main_window via double requestAnimationFrame on mount', async () => {
     const rafCallbacks: FrameRequestCallback[] = [];
     const rafSpy = vi

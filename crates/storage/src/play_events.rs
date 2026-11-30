@@ -14,7 +14,11 @@ impl Database {
         &self,
         event: &PlayEventUpsert,
     ) -> Result<PlayEventOutcome, StorageError> {
-        let mut tx = self.pool.begin().await?;
+        // The snapshots are written from concurrent background tasks and this transaction reads
+        // before it writes. A deferred transaction that has to upgrade to a write after another
+        // connection committed fails at once with SQLITE_BUSY_SNAPSHOT (the busy timeout does not
+        // apply), which would drop the snapshot. Taking the write lock up front waits instead.
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
 
         let before: Option<(i64, bool)> =
             sqlx::query_as("SELECT listened_ms, counted FROM play_events WHERE play_key = ?1;")
