@@ -3,7 +3,7 @@ import { CalendarHeatmap, RadialClock, WeekHeatmap } from '../../../components/c
 import { Clock } from '../../../components/ui/icons';
 import { fmt } from '../../../utils/fmt';
 import { calendarSpan } from '../statsFormat';
-import { SectionFrame } from './SectionFrame';
+import { Figure, SectionFrame } from './SectionFrame';
 import type { SectionProps } from './sectionProps';
 
 export interface RhythmSectionProps extends SectionProps {
@@ -11,13 +11,21 @@ export interface RhythmSectionProps extends SectionProps {
   utcOffsetMin: number;
 }
 
+const ChartTitle = ({ children }: { children: React.ReactNode }) => (
+  <h4 className="mb-1 text-xs font-bold tracking-wide text-fg-muted uppercase">{children}</h4>
+);
+
 export const RhythmSection = React.memo(function RhythmSection({ recap, loc, format, utcOffsetMin }: RhythmSectionProps) {
-  const { rhythm } = recap;
+  const { rhythm, totals } = recap;
   const span = calendarSpan(recap, utcOffsetMin);
   const peak =
     rhythm.peak_hour !== null && rhythm.peak_weekday !== null
       ? fmt(loc.stats.peakSentence, format.hour(rhythm.peak_hour), format.weekdays.long[rhythm.peak_weekday])
       : null;
+  const busiest = rhythm.daily.reduce<(typeof rhythm.daily)[number] | null>(
+    (best, day) => (best === null || day.ms > best.ms ? day : best),
+    null,
+  );
 
   return (
     <SectionFrame icon={<Clock size={16} />} tone="purple" title={loc.stats.rhythmTitle}>
@@ -40,15 +48,33 @@ export const RhythmSection = React.memo(function RhythmSection({ recap, loc, for
         />
       </div>
       {span && (
-        <CalendarHeatmap
-          className="mt-5"
-          label={loc.stats.calendarLabel}
-          tableHeaders={[loc.stats.tableDay, loc.stats.tableListening]}
-          days={rhythm.daily}
-          start={span.start}
-          end={span.end}
-          formatValue={format.time}
-        />
+        <div className="mt-6 flex flex-wrap items-start gap-x-10 gap-y-5 border-t border-line pt-5">
+          <div className="min-w-0 flex-1 basis-80">
+            <ChartTitle>{loc.stats.calendarLabel}</ChartTitle>
+            <p className="mb-3 text-xs text-fg-muted">{loc.stats.calendarHint}</p>
+            <CalendarHeatmap
+              label={loc.stats.calendarLabel}
+              tableHeaders={[loc.stats.tableDay, loc.stats.tableListening]}
+              days={rhythm.daily}
+              start={span.start}
+              end={span.end}
+              formatValue={format.time}
+              weekdayLabels={format.weekdays.short}
+              monthLabel={format.shortMonthName}
+              legend={{ less: loc.stats.legendLess, more: loc.stats.legendMore }}
+            />
+          </div>
+          <div className="flex flex-wrap gap-x-10 gap-y-4">
+            <Figure
+              label={loc.stats.kpiActiveDays}
+              value={format.number(totals.active_days)}
+              hint={fmt(loc.stats.daysWithMusic, totals.active_days, totals.days_in_range)}
+            />
+            {busiest && (
+              <Figure label={loc.stats.busiestDay} value={format.time(busiest.ms)} hint={format.dateLabel(busiest.date)} />
+            )}
+          </div>
+        </div>
       )}
     </SectionFrame>
   );

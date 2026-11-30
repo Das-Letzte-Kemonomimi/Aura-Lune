@@ -152,7 +152,37 @@ describe('CalendarHeatmap', () => {
       <CalendarHeatmap label="c" tableHeaders={headers} start="2024-03-01" end="2024-03-31" days={[]} />,
     );
     // March 2024 spans five week columns.
-    expect(container.querySelector('svg')!.style.maxWidth).toBe('110px');
+    expect(container.querySelector('svg')!.style.maxWidth).toBe('130px');
+  });
+
+  it('labels weekdays and months and explains the shading with a legend', () => {
+    const { container } = render(
+      <CalendarHeatmap
+        label="c"
+        tableHeaders={headers}
+        start="2024-02-20"
+        end="2024-04-10"
+        days={[]}
+        weekdayLabels={['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']}
+        monthLabel={(date) => ({ '02': 'Feb', '03': 'Mar', '04': 'Apr' })[date.slice(5, 7)] ?? ''}
+        legend={{ less: 'Less', more: 'More' }}
+      />,
+    );
+    const texts = [...container.querySelectorAll('svg text')].map((t) => t.textContent);
+    expect(texts).toEqual(expect.arrayContaining(['Mar', 'Apr', 'Mo', 'We', 'Fr']));
+    expect(texts).not.toContain('Tu');
+    // February is only a few days long here, so March takes over its label.
+    expect(texts).not.toContain('Feb');
+    expect(container.textContent).toContain('Less');
+    expect(container.textContent).toContain('More');
+  });
+
+  it('draws no labels or legend unless asked to', () => {
+    const { container } = render(
+      <CalendarHeatmap label="c" tableHeaders={headers} start="2024-03-01" end="2024-03-31" days={[]} />,
+    );
+    expect(container.querySelectorAll('svg text')).toHaveLength(0);
+    expect(container.textContent).not.toContain('Less');
   });
 
   it('renders no cells for an invalid range', () => {

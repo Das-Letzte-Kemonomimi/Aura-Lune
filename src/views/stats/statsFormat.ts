@@ -45,6 +45,10 @@ export interface StatsFormat {
   /** Weekday names, Monday first. */
   weekdays: { long: string[]; short: string[] };
   monthName: (month: number) => string;
+  /** Short month name of a `YYYY-MM-DD` date ("Mar"). */
+  shortMonthName: (date: string) => string;
+  /** A `YYYY-MM-DD` date as a readable day ("March 5, 2024"). */
+  dateLabel: (date: string) => string;
   /** The unit-aware length of a streak or span, "5 d". */
   days: (count: number) => string;
 }
@@ -66,6 +70,10 @@ export function createStatsFormat(loc: Translations, language: Language): StatsF
     weekdays: { long: weekdayNames('long'), short: weekdayNames('short') },
     monthName: (month) =>
       new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, month - 1, 1))),
+    shortMonthName: (date) =>
+      new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`)),
+    dateLabel: (date) =>
+      new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`)),
     days: (count) => `${count} ${loc.stats.daysUnit}`,
   };
 }

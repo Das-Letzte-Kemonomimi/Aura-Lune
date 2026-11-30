@@ -1069,7 +1069,12 @@
     "rangeEmpty": "Tältä jaksolta ei ole vielä kuuntelutietoja",
     "loadError": "Tilastojen lataus epäonnistui",
     "retry": "Yritä uudelleen",
-    "loading": "Ladataan tilastoja…"
+    "loading": "Ladataan tilastoja…",
+    "calendarHint": "Jokainen neliö on yksi päivä. Mitä kirkkaampi se on, sitä enemmän kuuntelit.",
+    "legendLess": "Vähemmän",
+    "legendMore": "Enemmän",
+    "busiestDay": "Vilkkain päivä",
+    "daysWithMusic": "{0}/{1} päivää musiikin kanssa"
   },
   "trackStatsModal": {
     "totalTime": "Kokonaisaika",

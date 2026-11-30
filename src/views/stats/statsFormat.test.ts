@@ -52,6 +52,11 @@ describe('createStatsFormat', () => {
     expect(format.days(5)).toBe('5 d');
   });
 
+  it('names short months and dates from a YYYY-MM-DD string regardless of time zone', () => {
+    expect(format.shortMonthName('2024-03-31')).toBe('Mar');
+    expect(format.dateLabel('2024-03-05')).toBe('March 5, 2024');
+  });
+
   it('names weekdays Monday first and months by number', () => {
     expect(format.weekdays.long[0]).toBe('Monday');
     expect(format.weekdays.short[6]).toBe('Sun');

@@ -1069,7 +1069,12 @@
     "rangeEmpty": "Brak danych słuchania w tym zakresie",
     "loadError": "Nie udało się wczytać statystyk",
     "retry": "Spróbuj ponownie",
-    "loading": "Wczytywanie statystyk…"
+    "loading": "Wczytywanie statystyk…",
+    "calendarHint": "Każdy kwadrat to jeden dzień. Im jaśniejszy, tym więcej słuchałeś(-aś).",
+    "legendLess": "Mniej",
+    "legendMore": "Więcej",
+    "busiestDay": "Najbardziej muzyczny dzień",
+    "daysWithMusic": "{0} z {1} dni z muzyką"
   },
   "trackStatsModal": {
     "totalTime": "Łączny czas",
