@@ -5,7 +5,7 @@ export * from './AddRadioStationModal';
 export * from './AnalogLoFiModal';
 export * from './AudioHealthCheckModal';
 export * from './AudioPathInspectorModal';
-export * from './AuraluneRecapModal';
+export * from './recap/AuraluneRecapModal';
 export * from './AutoEqModal';
 export * from './CommandPaletteModal';
 export * from './CoverArtPickerModal';
