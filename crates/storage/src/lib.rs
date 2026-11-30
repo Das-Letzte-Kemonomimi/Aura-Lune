@@ -7,7 +7,9 @@
 //! - [`bookmarks`]: playback bookmarks and multi-point markers (cue points).
 //! - [`settings`]: app settings, visual themes and DSP presets.
 //! - [`playlists`]: the user's playlists and the playback queue state.
-//! - [`stats`]: listening statistics, history, smart queries and yearly/periodic Recap.
+//! - [`stats`]: favourites, ratings, play counters and smart queries (smart playlists).
+//! - [`play_events`]: one row per play, written by the playback ticker.
+//! - [`recap`]: Recap and Stats queries over `play_events` (ranges, tops, rhythm, habits, sound).
 //! - [`analysis`]: music analysis results (chords, transcription, waveform peaks, AI models).
 //! - [`stems`]: stem separation results and multitrack mix projects (Moises-like).
 
@@ -17,12 +19,14 @@ pub mod library;
 pub mod models;
 pub mod play_events;
 pub mod playlists;
+pub mod recap;
 pub mod schema;
 pub mod settings;
 pub mod stats;
 pub mod stems;
 
 pub use models::*;
+pub use recap::*;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 use std::path::Path;

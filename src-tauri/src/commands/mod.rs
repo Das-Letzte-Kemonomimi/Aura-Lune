@@ -12,6 +12,7 @@ pub mod paths;
 pub mod playback;
 pub mod playlists;
 pub mod queue;
+pub mod recap;
 pub mod renamer;
 pub mod stems;
 pub mod system;

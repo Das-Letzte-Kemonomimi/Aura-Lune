@@ -1,0 +1,508 @@
+use domain::recap_range::{resolve, RecapRange, ResolvedRange};
+use storage::{Database, PlayEventUpsert, TrackRecord};
+
+/// 2024-03-01T00:00:00Z, a Friday.
+const MARCH: i64 = 1_709_251_200;
+const DAY: i64 = 86_400;
+
+fn march() -> ResolvedRange {
+    resolve(
+        RecapRange::Month {
+            year: 2024,
+            month: 3,
+        },
+        MARCH + 20 * DAY,
+        0,
+    )
+    .unwrap()
+}
+
+/// Noon UTC of the given day of March 2024 (day 0 is March 1st; negative values reach February).
+fn day(n: i64) -> i64 {
+    MARCH + n * DAY + 12 * 3600
+}
+
+fn track(n: i64, artist: &str) -> TrackRecord {
+    TrackRecord {
+        id: 0,
+        path: format!("/music/track_{n}.flac"),
+        title: format!("Track {n}"),
+        artist: artist.to_string(),
+        album_artist: None,
+        album_id: None,
+        disc_no: Some(1),
+        track_no: Some(n),
+        duration_ms: 240_000,
+        format: "FLAC".to_string(),
+        sample_rate: 44_100,
+        channels: 2,
+        bit_depth: Some(16),
+        file_size: 25_000_000,
+        modified_time: 1_700_000_000 + n,
+        is_favorite: Some(false),
+        play_count: Some(0),
+        last_played_at: None,
+        total_play_time_ms: Some(0),
+        bpm: None,
+        initial_key: None,
+        replaygain_track_gain: None,
+        replaygain_track_peak: None,
+        rating: Some(0),
+        added_at: None,
+        genre: None,
+        tag_version: None,
+    }
+}
+
+async fn db_with_tracks(artists: &[&str]) -> (Database, Vec<i64>) {
+    let db = Database::new_in_memory().await.expect("in-memory db");
+    let mut ids = Vec::new();
+    for (i, artist) in artists.iter().enumerate() {
+        ids.push(db.upsert_track(&track(i as i64 + 1, artist)).await.unwrap());
+    }
+    (db, ids)
+}
+
+/// A finished, counted play that listened `ms` milliseconds.
+fn event(track_id: i64, started_at: i64, ms: i64) -> PlayEventUpsert {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    PlayEventUpsert {
+        play_key: format!("recap-{}", SEQ.fetch_add(1, Ordering::Relaxed)),
+        track_id,
+        started_at,
+        ended_at: Some(started_at + ms / 1000),
+        utc_offset_min: 0,
+        listened_ms: ms,
+        track_duration_ms: 240_000,
+        end_position_ms: Some(ms),
+        end_reason: Some("completed".into()),
+        counted: true,
+        seek_count: 0,
+        pause_count: 0,
+        shuffle: false,
+        loop_mode: Some("none".into()),
+        dsp_engine: Some("Bypass".into()),
+        tempo_ratio: Some(1.0),
+        pitch_semitones: Some(0.0),
+        eq_enabled: false,
+        stems_active: false,
+    }
+}
+
+async fn put(db: &Database, e: PlayEventUpsert) {
+    db.upsert_play_event(&e).await.expect("write play event");
+}
+
+async fn sql(db: &Database, query: &str) {
+    sqlx::query(query).execute(db.pool()).await.unwrap();
+}
+
+#[tokio::test]
+async fn empty_history_returns_zeros_not_errors() {
+    let (db, _) = db_with_tracks(&[]).await;
+    let recap = db.get_recap(&march(), 0, MARCH).await.unwrap();
+
+    assert_eq!(recap.totals.current.listened_ms, 0);
+    assert_eq!(recap.totals.current.plays, 0);
+    assert_eq!(recap.totals.avg_ms_per_active_day, 0);
+    assert_eq!(recap.totals.days_in_range, 31);
+    assert!(recap.totals.prev.is_none());
+    assert!(recap.totals.listening_since.is_none());
+    assert!(recap.tops.tracks.is_empty() && recap.tops.genres.is_empty());
+    assert_eq!(recap.rhythm.by_hour, vec![0; 24]);
+    assert_eq!(recap.rhythm.heatmap.len(), 7);
+    assert!(recap.rhythm.peak_hour.is_none() && recap.rhythm.peak_weekday.is_none());
+    assert_eq!(recap.habits.sessions, 0);
+    assert!(recap.habits.longest_session.is_none());
+    assert_eq!(recap.habits.skip_rate, 0.0);
+    assert!(recap.sound.avg_bpm.is_none());
+    assert_eq!(recap.library.total_tracks, 0);
+    assert!(recap.milestones.is_empty() && recap.available_years.is_empty());
+
+    let all = resolve(RecapRange::AllTime, MARCH, 0).unwrap();
+    let recap = db.get_recap(&all, 0, MARCH).await.unwrap();
+    assert_eq!(recap.totals.days_in_range, 0);
+}
+
+#[tokio::test]
+async fn totals_tops_and_previous_period_comparison() {
+    let (db, ids) = db_with_tracks(&["Artist A", "Artist A", "Artist B", "Artist B"]).await;
+    let (t1, t2, t3, t4) = (ids[0], ids[1], ids[2], ids[3]);
+    sql(&db, "UPDATE tracks SET genre = 'Rock' WHERE id IN (1, 2)").await;
+    sql(&db, "UPDATE tracks SET genre = 'Jazz' WHERE id = 4").await;
+
+    // March
+    put(&db, event(t1, day(4), 200_000)).await;
+    put(&db, event(t1, day(4) + 3600, 200_000)).await;
+    put(&db, event(t1, day(5), 200_000)).await;
+    put(&db, event(t2, day(5) + 7200, 100_000)).await;
+    let mut skipped = event(t3, day(10), 30_000);
+    skipped.counted = false;
+    skipped.end_reason = Some("skipped".into());
+    put(&db, skipped).await;
+    put(&db, event(t4, day(12), 50_000)).await;
+    // February (the previous period): t2 was the favourite.
+    put(&db, event(t2, day(-20), 100_000)).await;
+    put(&db, event(t2, day(-19), 100_000)).await;
+    put(&db, event(t1, day(-18), 100_000)).await;
+
+    let recap = db.get_recap(&march(), 0, MARCH + 20 * DAY).await.unwrap();
+    let totals = &recap.totals;
+    assert_eq!(totals.current.listened_ms, 780_000);
+    assert_eq!(totals.current.plays, 5, "the skipped play is not counted");
+    assert_eq!(totals.current.distinct_tracks, 3);
+    assert_eq!(totals.current.distinct_artists, 2);
+    assert_eq!(totals.current.active_days, 4);
+    assert_eq!(totals.avg_ms_per_active_day, 195_000);
+    assert_eq!(
+        totals.current.new_tracks, 1,
+        "only t4 was never played before"
+    );
+    assert_eq!(totals.current.new_artists, 1, "Artist B is new");
+    assert_eq!(totals.listening_since, Some(day(-20)));
+
+    let prev = totals.prev.as_ref().expect("previous period has history");
+    assert_eq!((prev.listened_ms, prev.plays), (300_000, 3));
+
+    let names: Vec<_> = recap.tops.tracks.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["Track 1", "Track 2", "Track 4", "Track 3"]);
+    let ranks: Vec<_> = recap.tops.tracks.iter().map(|t| t.prev_rank).collect();
+    assert_eq!(ranks, [Some(2), Some(1), None, None], "t4 and t3 are new");
+    assert_eq!(recap.tops.tracks[0].plays, 3);
+    assert!((recap.tops.tracks[0].share - 600_000.0 / 780_000.0).abs() < 1e-9);
+
+    let artists = &recap.tops.artists;
+    assert_eq!(
+        (artists[0].name.as_str(), artists[0].plays),
+        ("Artist A", 4)
+    );
+    assert_eq!(artists[0].listened_ms, 700_000);
+    assert_eq!(
+        (artists[0].prev_rank, artists[1].prev_rank),
+        (Some(1), None)
+    );
+    let genres: Vec<_> = recap
+        .tops
+        .genres
+        .iter()
+        .map(|g| (g.name.as_str(), g.plays))
+        .collect();
+    assert_eq!(genres, [("Rock", 4), ("Jazz", 1)]);
+}
+
+#[tokio::test]
+async fn range_boundaries_are_inclusive_at_the_start_and_exclusive_at_the_end() {
+    let (db, ids) = db_with_tracks(&["A"]).await;
+    let range = march();
+    put(&db, event(ids[0], range.from - 1, 60_000)).await;
+    put(&db, event(ids[0], range.from, 60_000)).await;
+    put(&db, event(ids[0], range.to - 1, 60_000)).await;
+    put(&db, event(ids[0], range.to, 60_000)).await;
+
+    let recap = db.get_recap(&range, 0, MARCH).await.unwrap();
+    assert_eq!(recap.totals.current.plays, 2);
+    assert_eq!(recap.totals.current.listened_ms, 120_000);
+    let prev = recap.totals.prev.expect("the event just before the start");
+    assert_eq!(prev.plays, 1);
+}
+
+#[tokio::test]
+async fn streaks_cover_gaps_and_the_current_run() {
+    let (db, ids) = db_with_tracks(&["A"]).await;
+    let now = day(20);
+    let range = resolve(RecapRange::Last30Days, now, 0).unwrap();
+    // Days 20, 19, 18 (a run of three), a gap, then 15 and 14.
+    for back in [0, 1, 2, 5, 6] {
+        put(&db, event(ids[0], now - back * DAY, 60_000)).await;
+    }
+    let habits = db.get_recap(&range, 0, now).await.unwrap().habits;
+    assert_eq!(habits.longest_streak_days, 3);
+    assert_eq!(habits.current_streak_days, 3);
+
+    // Last played yesterday: the streak is still alive; two days ago: it is over.
+    let (db, ids) = db_with_tracks(&["A"]).await;
+    for back in [1, 2] {
+        put(&db, event(ids[0], now - back * DAY, 60_000)).await;
+    }
+    let habits = db.get_recap(&range, 0, now).await.unwrap().habits;
+    assert_eq!(habits.current_streak_days, 2);
+    let (db, ids) = db_with_tracks(&["A"]).await;
+    put(&db, event(ids[0], now - 3 * DAY, 60_000)).await;
+    let habits = db.get_recap(&range, 0, now).await.unwrap().habits;
+    assert_eq!(
+        (habits.longest_streak_days, habits.current_streak_days),
+        (1, 0)
+    );
+}
+
+#[tokio::test]
+async fn sessions_split_after_more_than_thirty_minutes() {
+    let (db, ids) = db_with_tracks(&["A"]).await;
+    let t = day(3);
+    put(&db, event(ids[0], t, 600_000)).await; // ends t + 600
+    put(&db, event(ids[0], t + 2100, 300_000)).await; // 1500 s later: same session, ends t + 2400
+    put(&db, event(ids[0], t + 4201, 120_000)).await; // 1801 s later: new session, ends t + 4321
+    put(&db, event(ids[0], t + 6121, 60_000)).await; // exactly 1800 s later: same session
+
+    let habits = db.get_recap(&march(), 0, MARCH).await.unwrap().habits;
+    assert_eq!(habits.sessions, 2);
+    assert_eq!(habits.avg_session_ms, 540_000);
+    let longest = habits.longest_session.unwrap();
+    assert_eq!((longest.ms, longest.started_at), (900_000, t));
+}
+
+#[tokio::test]
+async fn hours_and_weekdays_use_the_offset_stored_on_the_event() {
+    let (db, ids) = db_with_tracks(&["A"]).await;
+    // Sunday 2024-03-10 23:30 UTC.
+    let instant = MARCH + 9 * DAY + 23 * 3600 + 1800;
+    let mut east = event(ids[0], instant, 120_000);
+    east.utc_offset_min = 120; // Monday 2024-03-11 01:30 local
+    put(&db, east).await;
+    let mut west = event(ids[0], instant + 3600, 60_000);
+    west.utc_offset_min = -300; // Sunday 2024-03-10 19:30 local
+    put(&db, west).await;
+
+    let rhythm = db.get_recap(&march(), 0, MARCH).await.unwrap().rhythm;
+    assert_eq!(rhythm.by_hour[1], 120_000);
+    assert_eq!(rhythm.by_hour[19], 60_000);
+    assert_eq!(rhythm.by_weekday[0], 120_000, "Monday comes first");
+    assert_eq!(rhythm.by_weekday[6], 60_000, "Sunday comes last");
+    assert_eq!(rhythm.heatmap[0][1], 120_000);
+    assert_eq!(rhythm.heatmap[6][19], 60_000);
+    assert_eq!((rhythm.peak_hour, rhythm.peak_weekday), (Some(1), Some(0)));
+    let dates: Vec<_> = rhythm.daily.iter().map(|d| d.date.as_str()).collect();
+    assert_eq!(dates, ["2024-03-10", "2024-03-11"]);
+}
+
+#[tokio::test]
+async fn habits_cover_skips_completions_repeats_and_shuffle() {
+    let (db, ids) = db_with_tracks(&["A", "B"]).await;
+    let (t1, t2) = (ids[0], ids[1]);
+    let at = |i: i64| day(5) + i * 600;
+    put(&db, event(t1, at(0), 100_000)).await;
+    let mut shuffled = event(t1, at(1), 100_000);
+    shuffled.shuffle = true;
+    put(&db, shuffled).await;
+    for (i, reason, counted, shuffle) in [
+        (2, "skipped", false, true),
+        (3, "skipped", false, false),
+        (4, "stopped", true, false),
+    ] {
+        let mut e = event(t2, at(i), 100_000);
+        e.end_reason = Some(reason.into());
+        e.counted = counted;
+        e.shuffle = shuffle;
+        put(&db, e).await;
+    }
+    let mut interrupted = event(t1, at(5), 100_000);
+    interrupted.end_reason = Some("interrupted".into());
+    put(&db, interrupted).await;
+    // One more completed play of t2 on another day: skips of t2 stay the most skipped.
+    put(&db, event(t2, day(8), 100_000)).await;
+
+    let habits = db.get_recap(&march(), 0, MARCH).await.unwrap().habits;
+    // Ended deliberately: 3 completed, 2 skipped, 1 stopped.
+    assert!((habits.completion_rate - 3.0 / 6.0).abs() < 1e-9);
+    assert!((habits.skip_rate - 2.0 / 6.0).abs() < 1e-9);
+    let skipped = habits.most_skipped_track.unwrap();
+    assert_eq!((skipped.track_id, skipped.skips), (t2, 2));
+    let repeat = habits.on_repeat.unwrap();
+    assert_eq!((repeat.track_id, repeat.plays), (t1, 3));
+    assert_eq!(repeat.date, "2024-03-06");
+    // Two of seven 100 s events were played with shuffle on.
+    assert!((habits.shuffle_share - 2.0 / 7.0).abs() < 1e-9);
+    assert_eq!(habits.first_play, Some(at(0)));
+    assert_eq!(habits.last_play, Some(day(8)));
+}
+
+#[tokio::test]
+async fn sound_section_reads_bpm_keys_and_decades() {
+    let (db, ids) = db_with_tracks(&["A", "B"]).await;
+    let (t1, t2) = (ids[0], ids[1]);
+    sql(&db, "UPDATE tracks SET bpm = 128.0 WHERE id = 1").await;
+    sql(&db, "INSERT INTO albums (id, title, album_artist, year) VALUES (1, 'Old', 'A', 1995), (2, 'New', 'B', 2021)").await;
+    sql(&db, "UPDATE tracks SET album_id = id").await;
+    for (track, bpm, camelot) in [(1, 120.0, "8B"), (2, 95.0, "8A")] {
+        sqlx::query(
+            "INSERT INTO track_chords (track_id, file_hash, analyzer_version, beat_grid_json, chords_json, created_at, bpm, camelot) VALUES (?1, 'h', 'v', '[]', '[]', 0, ?2, ?3)",
+        )
+        .bind(track)
+        .bind(bpm)
+        .bind(camelot)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    }
+    put(&db, event(t1, day(2), 100_000)).await;
+    put(&db, event(t1, day(3), 100_000)).await;
+    put(&db, event(t2, day(4), 100_000)).await;
+
+    let sound = db.get_recap(&march(), 0, MARCH).await.unwrap().sound;
+    let buckets: Vec<_> = sound
+        .bpm_histogram
+        .iter()
+        .map(|b| (b.start, b.plays))
+        .collect();
+    assert_eq!(
+        buckets,
+        [(90, 1), (120, 2)],
+        "the tag wins over the analysis cache"
+    );
+    assert!((sound.avg_bpm.unwrap() - (128.0 * 2.0 + 95.0) / 3.0).abs() < 1e-9);
+    let keys: Vec<_> = sound
+        .keys
+        .iter()
+        .map(|k| (k.key.as_str(), k.plays))
+        .collect();
+    assert_eq!(keys, [("8B", 2), ("8A", 1)]);
+    let decades: Vec<_> = sound.decades.iter().map(|d| (d.decade, d.plays)).collect();
+    assert_eq!(decades, [(1990, 2), (2020, 1)]);
+    assert_eq!(sound.avg_track_ms, 240_000);
+}
+
+#[tokio::test]
+async fn audiophile_section_measures_formats_hires_and_dsp() {
+    let (db, ids) = db_with_tracks(&["A", "B", "C"]).await;
+    sql(
+        &db,
+        "UPDATE tracks SET sample_rate = 96000, bit_depth = 24 WHERE id = 2",
+    )
+    .await;
+    sql(&db, "UPDATE tracks SET format = 'MP3' WHERE id = 3").await;
+    let mut processed = event(ids[0], day(1), 100_000);
+    processed.tempo_ratio = Some(1.25);
+    processed.pitch_semitones = Some(2.0);
+    processed.eq_enabled = true;
+    processed.stems_active = true;
+    put(&db, processed).await;
+    put(&db, event(ids[1], day(2), 100_000)).await;
+    put(&db, event(ids[2], day(3), 100_000)).await;
+
+    let audio = db.get_recap(&march(), 0, MARCH).await.unwrap().audiophile;
+    let formats: Vec<_> = audio
+        .by_format
+        .iter()
+        .map(|f| (f.label.as_str(), f.ms))
+        .collect();
+    assert_eq!(formats, [("FLAC", 200_000), ("MP3", 100_000)]);
+    let rates: Vec<_> = audio
+        .sample_rates
+        .iter()
+        .map(|f| (f.label.as_str(), f.ms))
+        .collect();
+    assert_eq!(rates, [("44100", 200_000), ("96000", 100_000)]);
+    assert!((audio.hires_share - 1.0 / 3.0).abs() < 1e-9);
+    assert_eq!(
+        (
+            audio.dsp.tempo_ms,
+            audio.dsp.pitch_ms,
+            audio.dsp.eq_ms,
+            audio.dsp.stems_ms
+        ),
+        (100_000, 100_000, 100_000, 100_000)
+    );
+}
+
+#[tokio::test]
+async fn library_milestones_and_years() {
+    let (db, ids) = db_with_tracks(&["A", "B", "C"]).await;
+    db.toggle_favorite(ids[0]).await.unwrap();
+    db.set_track_rating(ids[1], 4).await.unwrap();
+    sql(&db, "UPDATE tracks SET added_at = 1709251200 WHERE id = 1").await;
+    sql(&db, "UPDATE tracks SET added_at = 1709251300 WHERE id = 2").await;
+    sql(&db, "UPDATE tracks SET added_at = 1706745600 WHERE id = 3").await;
+    sql(
+        &db,
+        &format!(
+            "UPDATE tracks SET play_count = 5, last_played_at = {} WHERE id = 3",
+            MARCH - 100 * DAY
+        ),
+    )
+    .await;
+
+    // 100 counted plays: the last one is the 100th lifetime play.
+    for i in 0..100 {
+        put(&db, event(ids[0], day(1) + i * 60, 1_000)).await;
+    }
+    put(&db, event(ids[1], day(-300), 1_000)).await; // an older year; also shifts the numbering
+
+    let recap = db.get_recap(&march(), 0, MARCH + 20 * DAY).await.unwrap();
+    let lib = &recap.library;
+    assert_eq!(lib.total_tracks, 3);
+    assert_eq!(
+        lib.never_played, 0,
+        "plays above bump every counter but track 3's"
+    );
+    assert_eq!(lib.favorites, 1);
+    assert_eq!(lib.rated, 1);
+    let months: Vec<_> = lib
+        .growth
+        .iter()
+        .map(|m| (m.month.as_str(), m.count))
+        .collect();
+    assert_eq!(months, [("2024-02", 1), ("2024-03", 2)]);
+    let gems: Vec<_> = lib.forgotten_gems.iter().map(|t| t.id).collect();
+    assert_eq!(gems, [ids[2]]);
+
+    // The older event is play #1, so the 100th is the 99th March play.
+    let milestone = &recap.milestones[0];
+    assert_eq!(recap.milestones.len(), 1);
+    assert_eq!(milestone.milestone, 100);
+    assert_eq!(milestone.track_id, ids[0]);
+    assert_eq!(milestone.reached_at, day(1) + 98 * 60);
+    assert_eq!(recap.available_years, vec![2024, 2023]);
+
+    let february = resolve(
+        RecapRange::Month {
+            year: 2024,
+            month: 2,
+        },
+        MARCH,
+        0,
+    )
+    .unwrap();
+    assert!(db
+        .get_recap(&february, 0, MARCH)
+        .await
+        .unwrap()
+        .milestones
+        .is_empty());
+}
+
+#[tokio::test]
+async fn track_listening_stats_summarise_one_track() {
+    let (db, ids) = db_with_tracks(&["A", "B"]).await;
+    let now = day(20);
+    put(&db, event(ids[0], day(2), 100_000)).await; // March, completed
+    let mut skipped = event(ids[0], day(2) + 3600, 20_000);
+    skipped.end_reason = Some("skipped".into());
+    skipped.counted = false;
+    put(&db, skipped).await;
+    put(&db, event(ids[0], day(-10), 300_000)).await; // February, the best day
+    put(&db, event(ids[1], day(3), 100_000)).await; // another track
+
+    let stats = db.get_track_listening_stats(ids[0], now, 0).await.unwrap();
+    assert_eq!(stats.counted_plays, 2);
+    assert_eq!(stats.skips, 1);
+    assert!((stats.completion_rate - 2.0 / 3.0).abs() < 1e-9);
+    assert_eq!(stats.listened_ms, 420_000);
+    assert_eq!(
+        (stats.first_played_at, stats.last_played_at),
+        (Some(day(-10)), Some(day(2)))
+    );
+    assert_eq!(stats.plays_per_month.len(), 12);
+    assert_eq!(stats.plays_per_month[0].month, "2023-04");
+    let last_two: Vec<_> = stats.plays_per_month[10..]
+        .iter()
+        .map(|m| (m.month.as_str(), m.count))
+        .collect();
+    assert_eq!(last_two, [("2024-02", 1), ("2024-03", 1)]);
+    let best = stats.best_day.unwrap();
+    assert_eq!((best.date.as_str(), best.ms), ("2024-02-20", 300_000));
+
+    let none = db.get_track_listening_stats(999, now, 0).await.unwrap();
+    assert_eq!((none.counted_plays, none.listened_ms), (0, 0));
+    assert!(none.best_day.is_none() && none.first_played_at.is_none());
+}
