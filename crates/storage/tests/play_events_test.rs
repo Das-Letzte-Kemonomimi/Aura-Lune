@@ -220,3 +220,36 @@ async fn scanner_genre_is_stored_and_not_wiped_by_a_plain_upsert() {
         .unwrap();
     assert_eq!(genre, None);
 }
+
+/// The ticker writes snapshots from concurrent background tasks. On a file database (several
+/// connections) a read-then-write transaction must wait for the writer ahead of it instead of
+/// failing with SQLITE_BUSY_SNAPSHOT and losing its snapshot.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_upserts_on_a_file_database_all_land() {
+    let dir = std::env::temp_dir().join(format!("auralune-play-events-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = storage::Database::open(dir.join("library.db"))
+        .await
+        .expect("the file database should open");
+    let id = db
+        .upsert_track(&make_dummy_track("/m/a.flac", "A", "Artist"))
+        .await
+        .unwrap();
+
+    let tasks: Vec<_> = (0..24)
+        .map(|n| {
+            let db = db.clone();
+            tokio::spawn(async move {
+                db.upsert_play_event(&event(&format!("k{n}"), id, 1_000, n % 2 == 0))
+                    .await
+            })
+        })
+        .collect();
+    for task in tasks {
+        task.await.unwrap().expect("no snapshot may be dropped");
+    }
+
+    assert_eq!(totals(&db, id).await, (12, 24_000));
+    drop(db);
+    let _ = std::fs::remove_dir_all(&dir);
+}

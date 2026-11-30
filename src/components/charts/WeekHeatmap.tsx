@@ -43,13 +43,13 @@ export const WeekHeatmap = React.memo(function WeekHeatmap({
       >
         <span />
         {HOUR_TICKS.map((hour) => (
-          <span key={hour} className="col-span-6 text-xxs leading-none text-fg-muted">
+          <span key={hour} className="col-span-6 text-ui leading-none text-fg-muted">
             {hour}
           </span>
         ))}
         {cells.map((row, weekday) => (
           <React.Fragment key={weekday}>
-            <span className="flex items-center pr-1.5 text-xxs text-fg-muted">{weekdayLabels[weekday] ?? ''}</span>
+            <span className="flex items-center pr-2 text-ui text-fg-muted">{weekdayLabels[weekday] ?? ''}</span>
             {row.map((value, hour) => (
               <span
                 key={hour}
