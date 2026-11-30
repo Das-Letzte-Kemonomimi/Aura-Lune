@@ -489,22 +489,22 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
             <Chip
               size="xs"
               tone="purple"
-              pressed={tapeSpeed === '7.5'}
-              onClick={() => setTapeSpeed('7.5')}
-              title={t.player.tapeSpeedStudio}
-              className="px-1.5 text-2xs"
-            >
-              7½ IPS
-            </Chip>
-            <Chip
-              size="xs"
-              tone="purple"
               pressed={tapeSpeed === '3.75'}
               onClick={() => setTapeSpeed('3.75')}
               title={t.player.tapeSpeedStandard}
               className="px-1.5 text-2xs"
             >
               3¾ IPS
+            </Chip>
+            <Chip
+              size="xs"
+              tone="purple"
+              pressed={tapeSpeed === '7.5'}
+              onClick={() => setTapeSpeed('7.5')}
+              title={t.player.tapeSpeedStudio}
+              className="px-1.5 text-2xs"
+            >
+              7½ IPS
             </Chip>
             <Chip
               size="xs"
