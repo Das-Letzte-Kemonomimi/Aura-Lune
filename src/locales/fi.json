@@ -1065,6 +1065,7 @@
     "unexplored": "{0}% kirjastostasi on vielä tutkimatta",
     "forgottenGems": "Unohdetut helmet",
     "forgottenEmpty": "Ei unohdettuja suosikkeja. Hyvä kierto!",
+    "forgottenLast": "viimeksi {0}",
     "formatsInLibrary": "Kirjastosi muodot",
     "rangeEmpty": "Tältä jaksolta ei ole vielä kuuntelutietoja",
     "loadError": "Tilastojen lataus epäonnistui",

@@ -1065,6 +1065,7 @@
     "unexplored": "{0}% deiner Bibliothek sind noch unerforscht",
     "forgottenGems": "Vergessene Perlen",
     "forgottenEmpty": "Keine vergessenen Lieblinge. Schöne Rotation!",
+    "forgottenLast": "zuletzt {0}",
     "formatsInLibrary": "Formate in deiner Bibliothek",
     "rangeEmpty": "Noch keine Hördaten in diesem Zeitraum",
     "loadError": "Statistiken konnten nicht geladen werden",

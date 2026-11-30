@@ -81,6 +81,8 @@ export interface StatsFormat {
   shortMonthName: (date: string) => string;
   /** A `YYYY-MM` month as "Mar 2024". */
   monthYear: (month: string) => string;
+  /** A Unix timestamp (seconds) as a short date ("Mar 5, 2024"). */
+  dateFromSecs: (secs: number) => string;
   /** A `YYYY-MM-DD` date as a readable day ("March 5, 2024"). */
   dateLabel: (date: string) => string;
   /** The unit-aware length of a streak or span, "5 d". */
@@ -110,6 +112,7 @@ export function createStatsFormat(loc: Translations, language: Language): StatsF
       new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`)),
     monthYear: (month) =>
       new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`)),
+    dateFromSecs: (secs) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(secs * 1000)),
     dateLabel: (date) =>
       new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`)),
     days: (count) => `${count} ${loc.stats.daysUnit}`,

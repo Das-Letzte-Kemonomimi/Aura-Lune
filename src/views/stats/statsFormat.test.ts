@@ -109,6 +109,11 @@ describe('chart number and month formats', () => {
     expect(format.compact(4210)).toBe('4.2K');
   });
 
+  it('writes a Unix timestamp as a short date', () => {
+    // Midday UTC, so every time zone lands on the same calendar day.
+    expect(format.dateFromSecs(1_709_294_400)).toBe('Mar 1, 2024');
+  });
+
   it('writes a month with its year', () => {
     expect(format.monthYear('2024-03')).toBe('Mar 2024');
   });

@@ -1065,6 +1065,7 @@
     "unexplored": "{0}% biblioteki wciąż czeka na odkrycie",
     "forgottenGems": "Zapomniane perełki",
     "forgottenEmpty": "Brak zapomnianych ulubieńców. Dobra rotacja!",
+    "forgottenLast": "ostatnio {0}",
     "formatsInLibrary": "Formaty w bibliotece",
     "rangeEmpty": "Brak danych słuchania w tym zakresie",
     "loadError": "Nie udało się wczytać statystyk",

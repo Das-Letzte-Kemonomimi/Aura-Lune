@@ -51,6 +51,9 @@ describe('StatsDashboardView', () => {
     }
     expect(screen.getByText('You listen most around 23:00, especially on Wednesday.')).toBeTruthy();
     expect(screen.getByText('Old Gem')).toBeTruthy();
+    // A forgotten gem says how often and when it was last played, like every other chart shows its numbers.
+    expect(screen.getByText('7 plays')).toBeTruthy();
+    expect(screen.getByText('last played Mar 1, 2024')).toBeTruthy();
     expect(screen.getByText('Each square is one day. The brighter it is, the more you listened.')).toBeTruthy();
     expect(screen.getByText('Busiest day')).toBeTruthy();
     expect(screen.getByText('20 of 30 days with music')).toBeTruthy();
