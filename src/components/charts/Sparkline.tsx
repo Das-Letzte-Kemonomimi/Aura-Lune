@@ -10,6 +10,8 @@ export interface SparklineProps extends ChartBaseProps {
   values: readonly number[];
   /** Name of each point (a month), for the table and tooltips; same length as `values`. */
   categories: readonly string[];
+  /** Write the first and the last point (name and value) under the line. */
+  showEnds?: boolean;
 }
 
 const WIDTH = 120;
@@ -24,6 +26,7 @@ export const Sparkline = React.memo(function Sparkline({
   tone = 'pink',
   className,
   formatValue = defaultFormat,
+  showEnds = false,
 }: SparklineProps) {
   const { points, area, coords } = sparklineGeometry(values, WIDTH, HEIGHT);
 
@@ -40,6 +43,17 @@ export const Sparkline = React.memo(function Sparkline({
  />
         ))}
       </svg>
+      {showEnds && values.length > 1 && (
+        <div className="mt-1.5 flex justify-between gap-3 text-xxs text-fg-muted" aria-hidden="true">
+          <span>
+            {categories[0]} · <strong className="font-semibold text-fg-secondary">{formatValue(values[0])}</strong>
+          </span>
+          <span className="text-right">
+            {categories[values.length - 1]} ·{' '}
+            <strong className="font-semibold text-fg">{formatValue(values[values.length - 1])}</strong>
+          </span>
+        </div>
+      )}
       <ChartTable
         caption={label}
         headers={tableHeaders}

@@ -147,3 +147,27 @@ export function parseCamelot(key: string): CamelotPosition | null {
   if (!match) return null;
   return { number: Number(match[1]), letter: match[2].toUpperCase() as 'A' | 'B' };
 }
+
+export interface Share {
+  label: string;
+  value: number;
+}
+
+export interface CollapsedShares {
+  items: Share[];
+  /** The last item is the merged remainder, not an entry of the input. */
+  hasOther: boolean;
+}
+
+/**
+ * Keeps the `maxRanked` largest entries (in their original order) and sums the rest into one
+ * trailing `otherLabel` entry, so a chart never needs more colours than it has. Zero and negative
+ * values are dropped. With `maxRanked` or fewer positive entries nothing is merged.
+ */
+export function collapseSmall(data: readonly Share[], maxRanked: number, otherLabel: string): CollapsedShares {
+  const positive = data.filter((d) => d.value > 0);
+  if (positive.length <= maxRanked) return { items: positive, hasOther: false };
+  const keep = new Set([...positive].sort((a, b) => b.value - a.value).slice(0, Math.max(1, maxRanked)));
+  const rest = positive.filter((d) => !keep.has(d)).reduce((sum, d) => sum + d.value, 0);
+  return { items: [...positive.filter((d) => keep.has(d)), { label: otherLabel, value: rest }], hasOther: true };
+}

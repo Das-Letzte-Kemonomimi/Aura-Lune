@@ -100,3 +100,16 @@ describe('createStatsFormat', () => {
     expect(['la', 'en']).toContain(intlLocale('la'));
   });
 });
+
+describe('chart number and month formats', () => {
+  const format = createStatsFormat(en, 'en');
+
+  it('shortens big numbers for tight spots', () => {
+    expect(format.compact(950)).toBe('950');
+    expect(format.compact(4210)).toBe('4.2K');
+  });
+
+  it('writes a month with its year', () => {
+    expect(format.monthYear('2024-03')).toBe('Mar 2024');
+  });
+});

@@ -47,8 +47,9 @@ export const LibrarySection = React.memo(function LibrarySection({
               tableHeaders={[loc.stats.tableCategory, loc.stats.libraryTracks]}
               tone="green"
               values={library.growth.map((g) => g.count)}
-              categories={library.growth.map((g) => g.month)}
+              categories={library.growth.map((g) => format.monthYear(g.month))}
               formatValue={format.number}
+              showEnds
             />
           </div>
         )}

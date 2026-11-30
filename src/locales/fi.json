@@ -1073,6 +1073,10 @@
     "calendarHint": "Jokainen neliö on yksi päivä. Mitä kirkkaampi se on, sitä enemmän kuuntelit.",
     "legendLess": "Vähemmän",
     "legendMore": "Enemmän",
+    "otherLabel": "Muut",
+    "barsPlaysHint": "Pylvään korkeus = soittokertojen määrä",
+    "keysTop": "Soitetuimmat",
+    "keysRingsHint": "Ulompi rengas: duurisävellajit (B) · sisempi rengas: molli (A)",
     "busiestDay": "Vilkkain päivä",
     "daysWithMusic": "{0}/{1} päivää musiikin kanssa",
     "peakHour": "Huipputunti"

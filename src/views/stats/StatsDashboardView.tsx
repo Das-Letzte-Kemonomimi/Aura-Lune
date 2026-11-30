@@ -96,16 +96,19 @@ export const StatsDashboardView: React.FC<StatsDashboardViewProps> = ({
       {recap && hasListening && (
         <>
           <KpiRow recap={recap} loc={loc} format={format} />
-          <TopChartsSection
-            recap={recap}
-            loc={loc}
-            format={format}
-            tracksById={tracksById}
-            onPlayTrack={onPlayTrack}
-            onOpenStatsModal={onOpenStatsModal}
-          />
+          {/* Two cards side by side where there is room (a full-HD window), one under the other where not. */}
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(104),1fr))] items-stretch gap-5">
+            <TopChartsSection
+              recap={recap}
+              loc={loc}
+              format={format}
+              tracksById={tracksById}
+              onPlayTrack={onPlayTrack}
+              onOpenStatsModal={onOpenStatsModal}
+            />
+            <HabitsSection recap={recap} loc={loc} format={format} />
+          </div>
           <RhythmSection recap={recap} loc={loc} format={format} utcOffsetMin={utcOffsetMin} nowSecs={nowSecs} />
-          <HabitsSection recap={recap} loc={loc} format={format} />
           <SoundDnaSection recap={recap} loc={loc} format={format} />
           <AudiophileSection recap={recap} loc={loc} format={format} />
           <LibrarySection recap={recap} loc={loc} format={format} composition={composition} onPlayTrack={onPlayTrack} />

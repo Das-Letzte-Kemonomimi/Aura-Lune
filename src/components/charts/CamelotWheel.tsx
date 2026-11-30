@@ -9,7 +9,19 @@ import { intensityLevel, parseCamelot, polarToCartesian, ringSegmentPath } from 
 export interface CamelotWheelProps extends ChartBaseProps {
   /** Plays per Camelot key (`8B`, `12A`, ...); unknown notations are ignored. */
   keys: readonly { key: string; plays: number }[];
+  /** Words under the wheel; each part is skipped when absent. */
+  legend?: {
+    less: string;
+    more: string;
+    /** What the two rings are ("Outer ring: major (B) · inner ring: minor (A)"). */
+    rings: string;
+    /** Heading of the list of the most played keys. */
+    top: string;
+  };
 }
+
+/** How many of the most played keys are written out under the wheel. */
+const TOP_KEYS = 3;
 
 const SIZE = 120;
 const CENTER = SIZE / 2;
@@ -24,6 +36,7 @@ export const CamelotWheel = React.memo(function CamelotWheel({
   tone = 'amber',
   className,
   formatValue = defaultFormat,
+  legend,
 }: CamelotWheelProps) {
   const { counts, max, rows } = useMemo(() => {
     const byKey = new Map<string, number>();
@@ -60,7 +73,19 @@ export const CamelotWheel = React.memo(function CamelotWheel({
                   fillOpacity={HEAT_OPACITY[intensityLevel(plays, max)]}
  data-tip={`${number}${letter}: ${formatValue(plays)}`}
  />
-                <text x={mid.x} y={mid.y} textAnchor="middle" dominantBaseline="middle" className="fill-fg-secondary" fontSize={5.5}>
+                {/* Light text with a dark outline: readable on an empty slice and on a fully lit one. */}
+                <text
+                  x={mid.x}
+                  y={mid.y}
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                  className={cn('stroke-ink', plays > 0 ? 'fill-fg' : 'fill-fg-secondary')}
+                  fontSize={5.5}
+                  fontWeight={plays > 0 ? 700 : 500}
+                  strokeWidth={plays > 0 ? 1.4 : 0}
+                  strokeLinejoin="round"
+                  paintOrder="stroke"
+                >
                   {number}
                   {letter}
                 </text>
@@ -69,6 +94,28 @@ export const CamelotWheel = React.memo(function CamelotWheel({
           }),
         )}
       </svg>
+      {legend && (
+        <div className="mt-2 flex flex-col gap-1.5 text-xxs" aria-hidden="true">
+          {rows.length > 0 && (
+            <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-fg-muted">{legend.top}</span>
+              {rows.slice(0, TOP_KEYS).map(([key, plays]) => (
+                <span key={key} className="rounded-md bg-current/15 px-1.5 py-0.5 font-semibold text-fg">
+                  {key} · {formatValue(plays)}
+                </span>
+              ))}
+            </p>
+          )}
+          <p className="m-0 text-fg-muted">{legend.rings}</p>
+          <div className="flex items-center gap-1.5">
+            <span className="text-fg-muted">{legend.less}</span>
+            {HEAT_OPACITY.map((opacity) => (
+              <span key={opacity} className="size-2.5 rounded-sm bg-current" style={{ opacity }} />
+            ))}
+            <span className="text-fg-muted">{legend.more}</span>
+          </div>
+        </div>
+      )}
       <ChartTable caption={label} headers={tableHeaders} rows={rows.map(([key, plays]) => [key, formatValue(plays)])} />
     </ChartFrame>
   );

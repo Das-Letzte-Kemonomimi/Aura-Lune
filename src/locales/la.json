@@ -1073,6 +1073,10 @@
     "calendarHint": "Quodque quadratum unus dies est. Quo clarius, eo plus audivisti.",
     "legendLess": "Minus",
     "legendMore": "Plus",
+    "otherLabel": "Cetera",
+    "barsPlaysHint": "Altitudo columnae = numerus auditionum",
+    "keysTop": "Saepissime",
+    "keysRingsHint": "Orbis exterior: claves maiores (B) · orbis interior: claves minores (A)",
     "busiestDay": "Dies frequentissimus",
     "daysWithMusic": "{0} ex {1} diebus cum musica",
     "peakHour": "Hora maxima"
