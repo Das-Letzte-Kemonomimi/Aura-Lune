@@ -21,6 +21,40 @@ function tableRows(container: HTMLElement) {
   ]);
 }
 
+describe('instant tooltips', () => {
+  const data = [
+    { label: 'Mon', value: 3 },
+    { label: 'Tue', value: 5 },
+  ];
+
+  it('shows the text of the hovered element at once and hides it when the pointer leaves', () => {
+    const { container } = render(<ColumnChart label="Weekday" tableHeaders={headers} data={data} />);
+    const tip = container.querySelector('figure > div[aria-hidden="true"]') as HTMLElement;
+    expect(tip.style.display).toBe('none');
+
+    fireEvent.pointerMove(container.querySelectorAll('rect')[1], { clientX: 40, clientY: 30 });
+    expect(tip.style.display).toBe('block');
+    expect(tip.textContent).toBe('Tue: 5');
+
+    fireEvent.pointerLeave(container.querySelector('figure')!);
+    expect(tip.style.display).toBe('none');
+  });
+
+  it('hides the tooltip over parts of the chart that carry none', () => {
+    const { container } = render(<ColumnChart label="Weekday" tableHeaders={headers} data={data} />);
+    const tip = container.querySelector('figure > div[aria-hidden="true"]') as HTMLElement;
+    fireEvent.pointerMove(container.querySelectorAll('rect')[0], { clientX: 10, clientY: 10 });
+    expect(tip.style.display).toBe('block');
+    fireEvent.pointerMove(container.querySelector('line')!, { clientX: 10, clientY: 10 });
+    expect(tip.style.display).toBe('none');
+  });
+
+  it('does not rely on the native title attribute, which waits before showing', () => {
+    const { container } = render(<ColumnChart label="Weekday" tableHeaders={headers} data={data} />);
+    expect(container.querySelector('title')).toBeNull();
+  });
+});
+
 describe('shared chart behaviour', () => {
   it('hides the drawing from assistive tech and exposes the data as a captioned table', () => {
     const { container } = render(
@@ -51,7 +85,7 @@ describe('ColumnChart', () => {
     expect(heights[0]).toBeGreaterThan(heights[1]);
     expect(heights[1]).toBeCloseTo(heights[0] / 2);
     expect(heights[2]).toBe(0);
-    expect(container.querySelector('rect title')?.textContent).toBe('Mon: 10 min');
+    expect(container.querySelector('rect')?.getAttribute('data-tip')).toBe('Mon: 10 min');
     expect(tableRows(container)[1]).toEqual(['Tue', '5 min']);
   });
 
@@ -83,7 +117,7 @@ describe('RadialClock', () => {
     expect(paths[22].getAttribute('fill-opacity')).toBe('1');
     expect(paths[8].getAttribute('fill-opacity')).toBe('0.5');
     expect(paths[0].getAttribute('fill-opacity')).toBe('0.12');
-    expect(paths[22].querySelector('title')?.textContent).toBe('22:00: 90');
+    expect(paths[22].getAttribute('data-tip')).toBe('22:00: 90');
     expect(tableRows(container)).toHaveLength(24);
   });
 
@@ -153,7 +187,7 @@ describe('CalendarHeatmap', () => {
     expect(rects[4].getAttribute('fill-opacity')).toBe('1');
     expect(rects[5].getAttribute('fill-opacity')).toBe('0.3');
     expect(rects[0].getAttribute('fill-opacity')).toBe('0.08');
-    expect(rects[4].querySelector('title')?.textContent).toBe('2024-03-05: 600');
+    expect(rects[4].getAttribute('data-tip')).toBe('2024-03-05: 600');
   });
 
   it('keeps the cells small for a short range instead of stretching them', () => {
@@ -186,14 +220,15 @@ describe('CalendarHeatmap', () => {
     expect(container.textContent).toContain('More');
   });
 
-  it('draws the days after today as faint grey squares without values', () => {
+  it('draws the days outside the active range as faint grey squares without values', () => {
     const { container } = render(
       <CalendarHeatmap
         label="c"
         tableHeaders={headers}
         start="2024-03-01"
         end="2024-03-31"
-        today="2024-03-10"
+        activeFrom="2024-03-01"
+        activeTo="2024-03-10"
         days={[{ date: '2024-03-05', ms: 600 }]}
       />,
     );
@@ -201,9 +236,23 @@ describe('CalendarHeatmap', () => {
     expect(rects).toHaveLength(31);
     const future = rects.filter((r) => r.classList.contains('fill-fg-muted'));
     expect(future).toHaveLength(21);
-    expect(future.every((r) => r.querySelector('title') === null && r.getAttribute('fill-opacity') === '0.1')).toBe(true);
+    expect(future.every((r) => r.getAttribute('data-tip') === null && r.getAttribute('fill-opacity') === '0.1')).toBe(true);
     expect(rects[9].classList.contains('fill-fg-muted')).toBe(false);
     expect(rects[10].classList.contains('fill-fg-muted')).toBe(true);
+  });
+
+  it('words the tooltip with the given date formatter', () => {
+    const { container } = render(
+      <CalendarHeatmap
+        label="c"
+        tableHeaders={headers}
+        start="2024-03-01"
+        end="2024-03-31"
+        days={[{ date: '2024-03-05', ms: 600 }]}
+        formatDay={(date) => `Day ${date.slice(8)}`}
+      />,
+    );
+    expect([...container.querySelectorAll('rect')][4].getAttribute('data-tip')).toBe('Day 05: 600');
   });
 
   it('draws no labels or legend unless asked to', () => {
@@ -239,7 +288,7 @@ describe('Donut', () => {
     );
     const paths = [...container.querySelectorAll('path')];
     expect(paths).toHaveLength(2);
-    expect(paths[0].querySelector('title')?.textContent).toBe('FLAC: 75 (75%)');
+    expect(paths[0].getAttribute('data-tip')).toBe('FLAC: 75 (75%)');
     expect(paths[1].classList.contains('text-accent-cyan')).toBe(true);
     expect(container.querySelector('svg text')?.textContent).toBe('3 h');
     expect(tableRows(container)).toHaveLength(3);
@@ -259,7 +308,7 @@ describe('Sparkline', () => {
     );
     expect(container.querySelector('polyline')?.getAttribute('points')?.split(' ')).toHaveLength(3);
     expect(container.querySelectorAll('circle')).toHaveLength(3);
-    expect(container.querySelectorAll('circle')[1].querySelector('title')?.textContent).toBe('Feb: 4');
+    expect(container.querySelectorAll('circle')[1].getAttribute('data-tip')).toBe('Feb: 4');
     expect(tableRows(container)).toEqual([
       ['Jan', '1'],
       ['Feb', '4'],
@@ -295,7 +344,7 @@ describe('CamelotWheel', () => {
       ['8B', '10'],
       ['5A', '5'],
     ]);
-    const titles = [...container.querySelectorAll('title')].map((t) => t.textContent);
+    const titles = [...container.querySelectorAll('[data-tip]')].map((t) => t.getAttribute('data-tip'));
     expect(titles).toContain('8B: 10');
     expect(titles).toContain('1A: 0');
   });

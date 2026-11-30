@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { cn } from '../../utils/cn';
 import { textTones } from '../ui/tones';
+import { ChartFrame } from './ChartFrame';
 import { ChartTable } from './ChartTable';
 import { HEAT_OPACITY, defaultFormat, type ChartBaseProps } from './chartTypes';
 import { calendarCells, intensityLevel, maxOf } from './scale';
@@ -11,10 +12,13 @@ export interface CalendarHeatmapProps extends ChartBaseProps {
   /** First and last day to draw, `YYYY-MM-DD` (a month or a whole year). */
   start: string;
   end: string;
-  /** The current day, `YYYY-MM-DD`: later days are drawn as faint grey squares that show where the grid still has room. */
-  today?: string;
+  /** The days that belong to the data (inclusive): squares outside them are drawn as faint, empty placeholders. */
+  activeFrom?: string;
+  activeTo?: string;
   /** Seven short weekday names, Monday first; every other row is labelled. Without them the rows are unlabelled. */
   weekdayLabels?: readonly string[];
+  /** Readable form of a `YYYY-MM-DD` date for the tooltip; the raw date is shown without it. */
+  formatDay?: (date: string) => string;
   /** Short month name for a `YYYY-MM-DD` date; month labels are skipped without it. */
   monthLabel?: (date: string) => string;
   /** Words for the ends of the "less to more" legend; the legend is skipped without them. */
@@ -42,7 +46,9 @@ export const CalendarHeatmap = React.memo(function CalendarHeatmap({
   tone = 'green',
   className,
   formatValue = defaultFormat,
-  today,
+  activeFrom,
+  activeTo,
+  formatDay,
   weekdayLabels,
   monthLabel,
   legend,
@@ -76,7 +82,7 @@ export const CalendarHeatmap = React.memo(function CalendarHeatmap({
   }, [grid, monthLabel]);
 
   return (
-    <figure className={cn('m-0', textTones[tone], className)}>
+    <ChartFrame className={cn(textTones[tone], className)}>
       <svg
         viewBox={`0 0 ${offsetX + Math.max(1, columns) * STEP} ${offsetY + 7 * STEP}`}
         className="h-auto w-full"
@@ -95,7 +101,7 @@ export const CalendarHeatmap = React.memo(function CalendarHeatmap({
             </text>
           ))}
         {grid.map((cell) => {
-          if (today !== undefined && cell.date > today) {
+          if ((activeFrom !== undefined && cell.date < activeFrom) || (activeTo !== undefined && cell.date > activeTo)) {
             return (
               <rect
                 key={cell.date}
@@ -120,9 +126,8 @@ export const CalendarHeatmap = React.memo(function CalendarHeatmap({
               rx={2}
               fill="currentColor"
               fillOpacity={HEAT_OPACITY[intensityLevel(ms, max)]}
-            >
-              <title>{`${cell.date}: ${formatValue(ms)}`}</title>
-            </rect>
+ data-tip={`${formatDay ? formatDay(cell.date) : cell.date}: ${formatValue(ms)}`}
+ />
           );
         })}
       </svg>
@@ -140,6 +145,6 @@ export const CalendarHeatmap = React.memo(function CalendarHeatmap({
         headers={tableHeaders}
         rows={days.map((d): [string, string] => [d.date, formatValue(d.ms)])}
       />
-    </figure>
+    </ChartFrame>
   );
 });

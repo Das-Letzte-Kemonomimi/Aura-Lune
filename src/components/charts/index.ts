@@ -7,3 +7,4 @@ export { Donut, type DonutDatum, type DonutProps } from './Donut';
 export { RadialClock, type RadialClockProps } from './RadialClock';
 export { Sparkline, type SparklineProps } from './Sparkline';
 export { WeekHeatmap, type WeekHeatmapProps } from './WeekHeatmap';
+export { ChartFrame, type ChartFrameProps } from './ChartFrame';

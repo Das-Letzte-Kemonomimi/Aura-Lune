@@ -1,6 +1,7 @@
 import React from 'react';
 import { cn } from '../../utils/cn';
 import { textTones } from '../ui/tones';
+import { ChartFrame } from './ChartFrame';
 import { ChartTable } from './ChartTable';
 import { defaultFormat, type ChartBaseProps } from './chartTypes';
 import { maxOf, polarToCartesian, ringSegmentPath } from './scale';
@@ -44,7 +45,7 @@ export const RadialClock = React.memo(function RadialClock({
   const step = 360 / 24;
 
   return (
-    <figure className={cn('m-0', textTones[tone], className)}>
+    <ChartFrame className={cn(textTones[tone], className)}>
       <svg
         viewBox={`${-MARGIN} ${-MARGIN} ${SIZE + MARGIN * 2} ${SIZE + MARGIN * 2}`}
         className="h-auto w-full"
@@ -61,9 +62,8 @@ export const RadialClock = React.memo(function RadialClock({
               d={ringSegmentPath(CENTER, CENTER, INNER, INNER + length, start, start + step - 2)}
               fill="currentColor"
               fillOpacity={hour === peak ? 1 : value > 0 ? 0.5 : 0.12}
-            >
-              <title>{`${hourName(hour)}: ${formatValue(value)}`}</title>
-            </path>
+ data-tip={`${hourName(hour)}: ${formatValue(value)}`}
+ />
           );
         })}
         {centerLabel && (
@@ -90,6 +90,6 @@ export const RadialClock = React.memo(function RadialClock({
         headers={tableHeaders}
         rows={byHour.map((value, hour) => [hourName(hour), formatValue(value)])}
       />
-    </figure>
+    </ChartFrame>
   );
 });
