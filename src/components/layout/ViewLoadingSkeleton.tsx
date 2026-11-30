@@ -852,9 +852,15 @@ function StatsViewSkeleton({ loadingLabel }: { loadingLabel: string }) {
         actions={<Skeleton tone="pink" className="h-8 w-24 rounded-lg" />}
       />
 
-      {/* 4 KPI cards */}
+      {/* Range selector and persona chips */}
+      <div className="flex flex-wrap items-center gap-3">
+        <Skeleton className="h-8 w-96 max-w-full rounded-lg" />
+        <Skeleton tone="purple" shape="pill" className="h-6 w-28" />
+      </div>
+
+      {/* 6 KPI tiles */}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(55),1fr))] gap-3.5">
-        {(['purple', 'amber', 'cyan', 'pink'] as const).map((tone) => (
+        {(['purple', 'amber', 'cyan', 'pink', 'green', 'red'] as const).map((tone) => (
           <Card key={tone} padding="none" className="flex items-center gap-3.5 rounded-2xl px-5 py-4.5">
             <Skeleton tone={tone} className="size-11.5 shrink-0 rounded-xl" />
             <div className="flex flex-col gap-1.5">
@@ -865,34 +871,40 @@ function StatsViewSkeleton({ loadingLabel }: { loadingLabel: string }) {
         ))}
       </div>
 
-      {/* Middle 2 panels */}
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(76),1fr))] gap-4.5">
-        {(['amber', 'purple'] as const).map((tone) => (
-          <Card key={tone} variant="panel" padding="none" className="px-5.5 py-5">
-            <div className="mb-3.5 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <Skeleton tone={tone} className="size-9 rounded-lg" />
-                <Skeleton className="h-4.5 w-32 rounded-md" />
+      {/* Top charts: tabs and ranked rows */}
+      <Card variant="panel" padding="none" className="px-5.5 py-5">
+        <div className="mb-3.5 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <Skeleton tone="amber" className="size-9 rounded-lg" />
+            <Skeleton className="h-4.5 w-32 rounded-md" />
+          </div>
+          <Skeleton className="h-7 w-56 rounded-lg" />
+        </div>
+        <div className="flex flex-col gap-2">
+          {TRACK_ROW_WIDTHS.slice(0, 5).map((row, idx) => (
+            <div key={idx} className="flex items-center gap-3">
+              <Skeleton className="h-4 w-5 rounded-sm" />
+              <Skeleton className="size-9 shrink-0 rounded-md" />
+              <div className="flex flex-1 flex-col gap-1.5">
+                <Skeleton className={cn('h-3.5 rounded-md', row.title)} />
+                <Skeleton tone="amber" className="h-1.5 w-full rounded-full" />
               </div>
-              <Skeleton shape="pill" className="h-5 w-14" />
             </div>
-            <div className="flex flex-col gap-2">
-              {TRACK_ROW_WIDTHS.slice(0, 5).map((row, idx) => (
-                <div key={idx} className="flex items-center justify-between gap-2.5 rounded-xl bg-black/30 px-3.5 py-2.5">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <Skeleton shape="circle" className="size-7 shrink-0" />
-                    <div className="flex flex-col gap-1">
-                      <Skeleton className={cn('h-3.5 rounded-md', row.title)} />
-                      <Skeleton className={cn('h-3 rounded-md', row.artist)} />
-                    </div>
-                  </div>
-                  <Skeleton tone={tone} shape="pill" className="h-6 w-14 shrink-0" />
-                </div>
-              ))}
-            </div>
-          </Card>
-        ))}
-      </div>
+          ))}
+        </div>
+      </Card>
+
+      {/* Charts panel */}
+      <Card variant="panel" padding="none" className="px-5.5 py-5">
+        <div className="mb-3.5 flex items-center gap-2.5">
+          <Skeleton tone="purple" className="size-9 rounded-lg" />
+          <Skeleton className="h-4.5 w-36 rounded-md" />
+        </div>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(70),1fr))] gap-5">
+          <Skeleton shape="circle" className="mx-auto size-56" />
+          <Skeleton className="h-56 w-full rounded-xl" />
+        </div>
+      </Card>
     </div>
   );
 }

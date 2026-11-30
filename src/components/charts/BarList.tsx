@@ -66,6 +66,8 @@ export interface BarListItem {
   /** Cover URL; the row reserves no space for a thumbnail when no item has one. */
   coverUrl?: string | null;
   movement?: RankMovement;
+  /** Buttons at the end of the row (play, details); kept outside the row button when `onSelect` is set. */
+  actions?: React.ReactNode;
 }
 
 export interface BarListProps {
@@ -124,18 +126,19 @@ export const BarList = React.memo(function BarList({
           </>
         );
         return (
-          <li key={item.key}>
+          <li key={item.key} className="flex items-center gap-2">
             {onSelect ? (
               <button
                 type="button"
-                className="flex w-full items-center gap-3 rounded-lg text-left"
+                className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left"
                 onClick={() => onSelect(item.key)}
               >
                 {body}
               </button>
             ) : (
-              <div className="flex items-center gap-3">{body}</div>
+              <div className="flex min-w-0 flex-1 items-center gap-3">{body}</div>
             )}
+            {item.actions && <span className="flex shrink-0 items-center gap-1">{item.actions}</span>}
           </li>
         );
       })}

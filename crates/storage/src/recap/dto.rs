@@ -227,6 +227,8 @@ pub struct TrackListeningStatsDto {
     pub last_played_at: Option<i64>,
     pub counted_plays: i64,
     pub skips: i64,
+    /// Skipped share of the plays that ended deliberately, `0.0..=1.0`.
+    pub skip_rate: f64,
     pub completion_rate: f64,
     pub listened_ms: i64,
     /// Counted plays for each of the last 12 months, oldest first.

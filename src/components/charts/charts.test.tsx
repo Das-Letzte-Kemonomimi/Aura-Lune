@@ -256,6 +256,21 @@ describe('BarList', () => {
     expect(container.querySelectorAll('li > div > span.size-9, li > div > img.size-9')).toHaveLength(2);
   });
 
+  it('renders row actions outside the selectable row', () => {
+    const onSelect = vi.fn();
+    render(
+      <BarList
+        label="Tracks"
+        onSelect={onSelect}
+        items={[{ key: 1, label: 'A', value: 1, display: '1', actions: <button type="button">Play</button> }]}
+      />,
+    );
+    const play = screen.getByRole('button', { name: 'Play' });
+    expect(play.parentElement?.closest('button')).toBeNull();
+    fireEvent.click(play);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
   it('shows rank chips only when there is a comparison and reports selection', () => {
     const onSelect = vi.fn();
     render(

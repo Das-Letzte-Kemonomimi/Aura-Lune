@@ -1,0 +1,71 @@
+/** Locale-aware formatting shared by the Stats sections. Pure: all text comes from the dictionary and `Intl`. */
+import type { Language, Translations } from '../../i18n';
+import type { Recap } from '../../types/recap';
+import { formatListenTime } from '../../utils/timeFormat';
+
+/** The BCP 47 tag to format with; falls back to English where `Intl` lacks the language (Latin). */
+export function intlLocale(language: Language): string {
+  return Intl.DateTimeFormat.supportedLocalesOf([language]).length > 0 ? language : 'en';
+}
+
+/** `YYYY-MM-DD` of a UTC timestamp in a given UTC offset. */
+export function localDateString(utcSecs: number, utcOffsetMin: number): string {
+  return new Date((utcSecs + utcOffsetMin * 60) * 1000).toISOString().slice(0, 10);
+}
+
+const DAY_MS = 86_400_000;
+const CALENDAR_MAX_DAYS = 53 * 7;
+
+/**
+ * The days the calendar heatmap draws: the range itself, but at most the last ~year (a whole-life
+ * range would be unreadable). `null` when the range holds no listening.
+ */
+export function calendarSpan(recap: Recap, utcOffsetMin: number): { start: string; end: string } | null {
+  const first = recap.rhythm.daily[0]?.date;
+  const last = recap.rhythm.daily[recap.rhythm.daily.length - 1]?.date;
+  if (!first || !last) return null;
+  // Rolling and calendar ranges draw their whole span; all time starts at the first listening day.
+  const rangeStart = recap.from > 0 ? localDateString(recap.from, utcOffsetMin) : first;
+  const rangeEnd = localDateString(recap.to - 1, utcOffsetMin);
+  const earliest = new Date(Date.parse(`${rangeEnd}T00:00:00Z`) - (CALENDAR_MAX_DAYS - 1) * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
+  return { start: rangeStart < earliest ? earliest : rangeStart, end: rangeEnd };
+}
+
+export interface StatsFormat {
+  /** "3 h 5 min". */
+  time: (ms: number) => string;
+  /** Grouped number in the UI language. */
+  number: (value: number) => string;
+  /** `0..1` as "42%". */
+  percent: (share: number) => string;
+  /** "07:00". */
+  hour: (hour: number) => string;
+  /** Weekday names, Monday first. */
+  weekdays: { long: string[]; short: string[] };
+  monthName: (month: number) => string;
+  /** The unit-aware length of a streak or span, "5 d". */
+  days: (count: number) => string;
+}
+
+export function createStatsFormat(loc: Translations, language: Language): StatsFormat {
+  const locale = intlLocale(language);
+  const numberFormat = new Intl.NumberFormat(locale);
+  const units = { hours: loc.stats.hoursUnit, mins: loc.stats.minsUnit, secs: loc.stats.secsUnit };
+  // 2024-01-01 was a Monday.
+  const weekdayNames = (weekday: 'long' | 'short') =>
+    Array.from({ length: 7 }, (_, i) =>
+      new Intl.DateTimeFormat(locale, { weekday, timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, 1 + i))),
+    );
+  return {
+    time: (ms) => formatListenTime(ms, units),
+    number: (value) => numberFormat.format(value),
+    percent: (share) => `${Math.round(share * 100)}%`,
+    hour: (hour) => `${String(hour).padStart(2, '0')}:00`,
+    weekdays: { long: weekdayNames('long'), short: weekdayNames('short') },
+    monthName: (month) =>
+      new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, month - 1, 1))),
+    days: (count) => `${count} ${loc.stats.daysUnit}`,
+  };
+}
