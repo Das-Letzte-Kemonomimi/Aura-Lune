@@ -84,6 +84,8 @@ export interface CassettePalette {
   shellBottom: string;
   shellStroke: string;
   windowFill: string;
+  /** Colour of the centre tape-meter ticks; must contrast with windowFill. */
+  meterTick: string;
   labelFill?: string;
   labelStripe?: string;
   cogRing: string;
@@ -178,6 +180,7 @@ export const TAPE_VISUAL_THEMES: Record<TapeType, TapeVisualTheme> = {
       shellBottom: '#18191e',
       shellStroke: '#3f3f46',
       windowFill: '#e4e4e7',
+      meterTick: '#52525b',
       labelFill: '#facc15',
       labelStripe: '#fde047',
       cogRing: '#facc15',
@@ -207,6 +210,7 @@ export const TAPE_VISUAL_THEMES: Record<TapeType, TapeVisualTheme> = {
       shellBottom: '#f472b6',
       shellStroke: '#fbcfe8',
       windowFill: '#3b0724',
+      meterTick: 'rgba(255,255,255,0.6)',
       labelFill: '#ffffff',
       labelStripe: '#fbcfe8',
       cogRing: '#ffffff',
@@ -237,6 +241,7 @@ export const TAPE_VISUAL_THEMES: Record<TapeType, TapeVisualTheme> = {
       shellBottom: '#c084fc',
       shellStroke: '#e9d5ff',
       windowFill: '#f8fafc',
+      meterTick: '#0284c7',
       labelFill: '#38bdf8',
       labelStripe: '#e0f2fe',
       cogRing: '#ffffff',
@@ -268,6 +273,7 @@ export const TAPE_VISUAL_THEMES: Record<TapeType, TapeVisualTheme> = {
       shellBottom: '#16a34a',
       shellStroke: '#86efac',
       windowFill: '#14532d',
+      meterTick: 'rgba(255,255,255,0.6)',
       labelFill: '#f8fafc',
       labelStripe: '#f59e0b',
       cogRing: '#ffffff',
