@@ -19,8 +19,8 @@ export interface AudioSettingsProps {
   onSetVolumeCurve: (curve: VolumeCurve) => void;
   volumeOsdPosition: VolumeOsdPosition;
   onSetVolumeOsdPosition: (pos: VolumeOsdPosition) => void;
-  recapOptIn: boolean;
-  onToggleRecapOptIn: () => void;
+  listeningHistoryEnabled: boolean;
+  onToggleListeningHistory: () => void;
   restoreSessionOnStartup: boolean;
   onToggleRestoreSessionOnStartup: () => void;
   dspAutoStartup: boolean;

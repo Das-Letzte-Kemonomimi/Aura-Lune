@@ -553,3 +553,53 @@ async fn test_scan_mixed_album_folder_preserves_embedded_covers() {
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&cache);
 }
+
+#[tokio::test]
+async fn test_scan_reads_genre_and_rereads_rows_with_an_older_tag_version() {
+    use lofty::config::WriteOptions;
+    use lofty::file::{AudioFile, TaggedFileExt};
+    use lofty::probe::Probe;
+    use lofty::tag::Accessor;
+
+    let dir = temp_dir("genre_scan");
+    let cache = temp_dir("genre_scan_cache");
+    let file_path = dir.join("song.opus");
+    tagged_copy(&file_path, "Artist", "Album", None);
+    let mut tagged = Probe::open(&file_path).unwrap().read().unwrap();
+    tagged
+        .primary_tag_mut()
+        .unwrap()
+        .set_genre("  Post-Rock ".to_string());
+    tagged
+        .save_to_path(&file_path, WriteOptions::default())
+        .unwrap();
+
+    let db = Database::new_in_memory().await.unwrap();
+    let scanner = LibraryScanner::new(&cache);
+    scanner.scan_directory(&dir, &db).await.unwrap();
+    let canonical = file_path.canonicalize().unwrap().display().to_string();
+    let track = db.get_track_by_path(&canonical).await.unwrap().unwrap();
+    assert_eq!(track.genre.as_deref(), Some("Post-Rock"));
+    assert_eq!(track.tag_version, Some(storage::CURRENT_TAG_VERSION));
+
+    // Unchanged file at the current tag version: skipped.
+    let summary = scanner.scan_directory(&dir, &db).await.unwrap();
+    assert_eq!(summary.skipped_unchanged, 1);
+
+    // A row written before genre scanning (older tag_version, no genre) is re-read although
+    // the file did not change.
+    sqlx::query("UPDATE tracks SET genre = NULL, tag_version = 0 WHERE path = ?1;")
+        .bind(&canonical)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    let summary = scanner.scan_directory(&dir, &db).await.unwrap();
+    assert_eq!(summary.skipped_unchanged, 0);
+    assert_eq!(summary.new_or_updated_tracks, 1);
+    let track = db.get_track_by_path(&canonical).await.unwrap().unwrap();
+    assert_eq!(track.genre.as_deref(), Some("Post-Rock"));
+    assert_eq!(track.tag_version, Some(storage::CURRENT_TAG_VERSION));
+
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&cache);
+}

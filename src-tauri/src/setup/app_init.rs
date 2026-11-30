@@ -22,6 +22,8 @@ use tracing::info;
 
 /// Setting key for the last volume (0.0–1.0); written on quit, read on start-up.
 pub const VOLUME_SETTING_KEY: &str = "playback_volume";
+/// Backend setting that switches play-event recording on (default) or off.
+pub const LISTENING_HISTORY_SETTING: &str = "listening_history_enabled";
 
 /// Initialises the database, helper services, session state and the system tray.
 pub fn init_app(
@@ -497,6 +499,15 @@ pub fn init_app(
                 .get("close_to_tray")
                 .map(|v| v != "false")
                 .unwrap_or(true),
+        )),
+        listening_history_enabled: Arc::new(std::sync::atomic::AtomicBool::new(
+            settings
+                .get(LISTENING_HISTORY_SETTING)
+                .map(|v| v != "false")
+                .unwrap_or(true),
+        )),
+        app_icon_style: Arc::new(std::sync::RwLock::new(
+            crate::commands::themes::normalize_icon_style(&icon_style).to_string(),
         )),
         window_revealed: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         window_hidden: Arc::new(std::sync::atomic::AtomicBool::new(false)),

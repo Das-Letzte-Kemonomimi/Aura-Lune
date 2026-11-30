@@ -155,7 +155,7 @@ export const AlbumTile = React.memo(function AlbumTile({
               onClick={() => actions.play(album)}
               className="size-8 rounded-full p-0 shadow-halo shadow-accent-pink/40"
             >
-              <Play size={14} fill="currentColor" className="ml-0.5" />
+              <Play size={14} fill="currentColor" />
             </Button>
             <IconButton
               variant="secondary"

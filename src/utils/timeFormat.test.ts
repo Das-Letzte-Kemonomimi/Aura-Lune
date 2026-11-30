@@ -6,6 +6,7 @@ import {
   formatTimeMs,
   formatDuration,
   parseTimeToMs,
+  formatListenTime,
 } from './timeFormat';
 
 describe('timeFormat utility', () => {
@@ -138,5 +139,26 @@ describe('formatRelativeTime', () => {
     expect(formatRelativeTime(null, labels, now)).toBe('Never');
     expect(formatRelativeTime(now - 10, labels, now)).toBe('Just now');
     expect(formatRelativeTime(now - 86400, labels, now)).toBe('1 day ago');
+  });
+});
+
+describe('formatListenTime', () => {
+  const units = { hours: 'h', mins: 'min', secs: 's' };
+
+  it('uses hours and minutes from one hour on', () => {
+    expect(formatListenTime(3_600_000, units)).toBe('1 h 0 min');
+    expect(formatListenTime(3 * 3_600_000 + 5 * 60_000 + 59_000, units)).toBe('3 h 5 min');
+  });
+
+  it('shows whole minutes below one hour and seconds below one minute', () => {
+    expect(formatListenTime(59 * 60_000 + 59_999, units)).toBe('59 min');
+    expect(formatListenTime(60_000, units)).toBe('1 min');
+    expect(formatListenTime(30_400, units)).toBe('30 s');
+  });
+
+  it('treats missing and negative values as zero', () => {
+    expect(formatListenTime(null, units)).toBe('0 s');
+    expect(formatListenTime(undefined, units)).toBe('0 s');
+    expect(formatListenTime(-5, units)).toBe('0 s');
   });
 });

@@ -35,7 +35,7 @@ const KeyBpmModal = React.lazy(() => import('./KeyBpmModal').then((m) => ({ defa
 const MusicAnalysisModal = React.lazy(() => import('./MusicAnalysisModal').then((m) => ({ default: m.MusicAnalysisModal })));
 const StemProjectStudioModal = React.lazy(() => import('./StemProjectStudioModal').then((m) => ({ default: m.StemProjectStudioModal })));
 const CreateStemProjectModal = React.lazy(() => import('./CreateStemProjectModal').then((m) => ({ default: m.CreateStemProjectModal })));
-const AuraluneRecapModal = React.lazy(() => import('./AuraluneRecapModal').then((m) => ({ default: m.AuraluneRecapModal })));
+const AuraluneRecapModal = React.lazy(() => import('./recap/AuraluneRecapModal').then((m) => ({ default: m.AuraluneRecapModal })));
 const TagEditorModal = React.lazy(() => import('./TagEditorModal').then((m) => ({ default: m.TagEditorModal })));
 const UrlAudioImportModal = React.lazy(() => import('./UrlAudioImportModal').then((m) => ({ default: m.UrlAudioImportModal })));
 const CueSheetModal = React.lazy(() => import('./CueSheetModal').then((m) => ({ default: m.CueSheetModal })));
@@ -146,8 +146,8 @@ export interface AppModalsContainerProps {
   isOnboardingOpen: boolean;
   setIsOnboardingOpen: (open: boolean) => void;
   setLanguage: (lang: Language) => void;
-  recapOptIn: boolean;
-  setRecapOptIn: (opt: boolean) => void;
+  listeningHistoryEnabled: boolean;
+  setListeningHistoryEnabled: (opt: boolean) => void;
   instantVolume: boolean;
   setInstantVolume: (inst: boolean) => void;
   volumeOsdPosition: VolumeOsdPosition;
@@ -320,8 +320,8 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
   isOnboardingOpen,
   setIsOnboardingOpen,
   setLanguage,
-  recapOptIn,
-  setRecapOptIn,
+  listeningHistoryEnabled,
+  setListeningHistoryEnabled,
   instantVolume,
   setInstantVolume,
   volumeOsdPosition,
@@ -741,13 +741,8 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
           onClose={() => setIsOnboardingOpen(false)}
           currentLang={language}
           onLanguageChange={setLanguage}
-          recapOptIn={recapOptIn}
-          onRecapOptInChange={(opt) => {
-            setRecapOptIn(opt);
-            try {
-              localStorage.setItem('auralune_recap_opt_in', String(opt));
-            } catch { }
-          }}
+          listeningHistoryEnabled={listeningHistoryEnabled}
+          onListeningHistoryEnabledChange={setListeningHistoryEnabled}
           instantVolume={instantVolume}
           onInstantVolumeChange={(inst) => {
             setInstantVolume(inst);

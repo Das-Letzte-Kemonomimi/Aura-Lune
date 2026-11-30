@@ -9,8 +9,8 @@ use auralune_desktop::updater::install::{
     looks_like_appimage, restart_target, staging_path, validate_asset_url,
 };
 use auralune_desktop::updater::{
-    background_check_due, is_skipped, should_check, InstallKind, UpdateAsset, CHECK_INTERVAL_SECS,
-    RETRY_AFTER_FAILURE_SECS,
+    background_check_due, is_skipped, should_check, startup_check_due, InstallKind, UpdateAsset,
+    CHECK_INTERVAL_SECS, RETRY_AFTER_FAILURE_SECS, STARTUP_MIN_GAP_SECS,
 };
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -222,6 +222,23 @@ fn background_loop_follows_the_saved_last_check_not_its_own_timer() {
         background_check_due(now, Some(now - CHECK_INTERVAL_SECS), None),
         "6 h of wall-clock time (e.g. after suspend) makes a check due"
     );
+}
+
+#[test]
+fn startup_check_runs_on_every_open_but_not_twice_within_five_minutes() {
+    let now = 1_000_000;
+    assert!(startup_check_due(now, None), "never checked");
+    assert!(
+        startup_check_due(now, Some(now - 60 * 60)),
+        "opened within the 6 h window still checks"
+    );
+    assert!(!startup_check_due(now, Some(now - 60)), "quick re-open");
+    assert!(!startup_check_due(
+        now,
+        Some(now - STARTUP_MIN_GAP_SECS + 1)
+    ));
+    assert!(startup_check_due(now, Some(now - STARTUP_MIN_GAP_SECS)));
+    assert!(startup_check_due(now, Some(now + 500)), "clock set back");
 }
 
 #[test]

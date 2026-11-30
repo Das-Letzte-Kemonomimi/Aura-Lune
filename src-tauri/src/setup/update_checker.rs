@@ -1,4 +1,5 @@
-//! Background update check: first ~30 s after start-up (so it does not slow the launch), then whenever
+//! Background update check: first ~30 s after every start-up (so it does not slow the launch; skipped if a
+//! check succeeded within the last 5 min, so quick re-opens query GitHub once), then whenever
 //! 6 h have passed since the last successful check (also across restarts and suspend). A failed check is
 //! retried after 15 min. Turned off with the `update_check_enabled = false` setting. The result is only a
 //! signal (`auralune://update-available`): nothing is downloaded without the user's decision.
@@ -27,6 +28,7 @@ pub fn spawn_update_checker(app: AppHandle) {
     rt.spawn(async move {
         tokio::time::sleep(Duration::from_secs(updater::STARTUP_DELAY_SECS)).await;
         let mut retry_not_before: Option<u64> = None;
+        let mut first_pass = true;
         loop {
             let now = unix_now();
             let last_checked = state
@@ -36,10 +38,16 @@ pub fn spawn_update_checker(app: AppHandle) {
                 .ok()
                 .flatten()
                 .and_then(|v| v.parse::<u64>().ok());
-            if updater::background_check_due(now, last_checked, retry_not_before)
-                && is_enabled(&state).await
-            {
-                // The 6 h throttle is decided here, so `perform_check` always queries GitHub.
+            // The first pass after opening checks regardless of the 6 h throttle (but not twice within
+            // 5 min); later passes follow the 6 h cadence measured from the last successful check.
+            let due = if first_pass {
+                updater::startup_check_due(now, last_checked)
+            } else {
+                updater::background_check_due(now, last_checked, retry_not_before)
+            };
+            first_pass = false;
+            if due && is_enabled(&state).await {
+                // The throttle is decided here, so `perform_check` always queries GitHub.
                 match perform_check(&state.db, true).await {
                     Ok(update) => {
                         retry_not_before = None;

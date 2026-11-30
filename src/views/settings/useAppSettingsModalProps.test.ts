@@ -16,8 +16,8 @@ describe('useAppSettingsModalProps', () => {
       handleSetVolumeUnit: vi.fn(),
       volumeOsdPosition: 'bottom-center',
       setVolumeOsdPosition: vi.fn(),
-      recapOptIn: false,
-      setRecapOptIn: vi.fn(),
+      listeningHistoryEnabled: false,
+      setListeningHistoryEnabled: vi.fn(),
       restoreSessionOnStartup: false,
       handleToggleRestoreSessionOnStartup: vi.fn(),
       dspAutoStartup: false,
@@ -146,6 +146,7 @@ describe('useAppSettingsModalProps', () => {
       handleImportProfileBackup: vi.fn(),
       closeToTray: false,
       handleToggleCloseToTray: vi.fn(),
+      handleClearListeningHistory: vi.fn(),
       autoFetchCoversBg: true,
       handleToggleAutoFetchCoversBg: vi.fn(),
       handleTriggerBackgroundCoverFetch: vi.fn(),
@@ -219,6 +220,7 @@ describe('useAppSettingsModalProps', () => {
     const mockSessionManager = {
       closeToTray: true,
       handleToggleCloseToTray: vi.fn(),
+      handleClearListeningHistory: vi.fn(),
     };
 
     const result = useAppSettingsModalProps({

@@ -43,6 +43,8 @@ pub const POLL_INTERVAL_SECS: u64 = 60;
 pub const RETRY_AFTER_FAILURE_SECS: u64 = 15 * 60;
 /// Delay of the first check after start-up, so it does not slow the launch.
 pub const STARTUP_DELAY_SECS: u64 = 30;
+/// Opening the app always checks, unless a check already succeeded this recently (quick re-opens).
+pub const STARTUP_MIN_GAP_SECS: u64 = 5 * 60;
 
 /// Version and commit of this build (`build.rs`).
 pub const BUILD_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -205,6 +207,16 @@ pub fn background_check_due(
         return false;
     }
     should_check(now, last_checked, false)
+}
+
+/// Whether the check made right after opening the app should run: always, except when the last
+/// successful check is less than [`STARTUP_MIN_GAP_SECS`] old, so several quick re-opens query GitHub
+/// once. A clock set back before the last check (`now < last`) counts as expired.
+pub fn startup_check_due(now: u64, last_checked: Option<u64>) -> bool {
+    match last_checked {
+        Some(last) if now >= last => now - last >= STARTUP_MIN_GAP_SECS,
+        _ => true,
+    }
 }
 
 /// Whether a release ID (version or commit) matches the one the user skipped.

@@ -304,12 +304,13 @@ export const RadioView: React.FC<RadioViewProps> = ({
 
       {/* Section: custom stations */}
       <section className="mt-2.5">
-        <SectionHeader
-          className="mb-3.5"
-          icon={<Radio size={16} />}
-          tone="cyan"
-          title={`${loc.radio.customStations} (${customStations.length})`}
-        />
+        <Card variant="panel" padding="sm" className="mb-3.5">
+          <SectionHeader
+            icon={<Radio size={16} />}
+            tone="cyan"
+            title={`${loc.radio.customStations} (${customStations.length})`}
+          />
+        </Card>
 
         {customStations.length === 0 ? (
           <Card className="border-dashed">
