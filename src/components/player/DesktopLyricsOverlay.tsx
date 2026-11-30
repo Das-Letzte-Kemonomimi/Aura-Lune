@@ -458,7 +458,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
             title={isPlaying ? loc.player.pause : loc.player.play}
             className="size-7 rounded-full p-0 shadow-halo"
           >
-            {isPlaying ? <Pause size={13} /> : <Play size={13} className="ml-px" />}
+            {isPlaying ? <Pause size={13} /> : <Play size={13} />}
           </Button>
           <IconButton size="sm" label={loc.player.next} onClick={onNext}>
             <SkipForward size={15} />
