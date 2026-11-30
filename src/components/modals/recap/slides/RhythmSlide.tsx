@@ -23,6 +23,8 @@ export const RhythmSlide = React.memo(function RhythmSlide({ recap, loc, format 
         tableHeaders={[loc.stats.tableHour, loc.stats.tableListening]}
         byHour={rhythm.by_hour}
         peakHour={rhythm.peak_hour}
+        centerLabel={rhythm.peak_hour === null ? undefined : format.hour(rhythm.peak_hour)}
+        centerCaption={rhythm.peak_hour === null ? undefined : loc.stats.peakHour}
         formatValue={format.time}
         className="w-64"
       />

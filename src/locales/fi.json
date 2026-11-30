@@ -1074,7 +1074,8 @@
     "legendLess": "Vähemmän",
     "legendMore": "Enemmän",
     "busiestDay": "Vilkkain päivä",
-    "daysWithMusic": "{0}/{1} päivää musiikin kanssa"
+    "daysWithMusic": "{0}/{1} päivää musiikin kanssa",
+    "peakHour": "Huipputunti"
   },
   "trackStatsModal": {
     "totalTime": "Kokonaisaika",

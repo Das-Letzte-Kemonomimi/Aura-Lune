@@ -1074,7 +1074,8 @@
     "legendLess": "Minus",
     "legendMore": "Plus",
     "busiestDay": "Dies frequentissimus",
-    "daysWithMusic": "{0} ex {1} diebus cum musica"
+    "daysWithMusic": "{0} ex {1} diebus cum musica",
+    "peakHour": "Hora maxima"
   },
   "trackStatsModal": {
     "totalTime": "Totum Tempus",
