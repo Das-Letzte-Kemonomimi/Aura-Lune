@@ -1,6 +1,7 @@
 import React from 'react';
 import { cn } from '../../utils/cn';
 import { textTones } from '../ui/tones';
+import { ChartFrame } from './ChartFrame';
 import { ChartTable } from './ChartTable';
 import { defaultFormat, type ChartBaseProps } from './chartTypes';
 import { maxOf } from './scale';
@@ -39,7 +40,7 @@ export const ColumnChart = React.memo(function ColumnChart({
   const barWidth = slot * (1 - GAP_RATIO);
 
   return (
-    <figure className={cn('m-0', textTones[tone], className)}>
+    <ChartFrame className={cn(textTones[tone], className)}>
       <svg viewBox={`0 0 ${WIDTH} ${CHART_HEIGHT + LABEL_HEIGHT}`} className="h-auto w-full" aria-hidden="true">
         <line x1="0" x2={WIDTH} y1={CHART_HEIGHT} y2={CHART_HEIGHT} stroke="currentColor" strokeOpacity={0.25} />
         {data.map((d, i) => {
@@ -56,9 +57,8 @@ export const ColumnChart = React.memo(function ColumnChart({
                 rx={1.5}
                 fill="currentColor"
                 fillOpacity={dimmed ? 0.4 : 0.9}
-              >
-                <title>{`${d.label}: ${formatValue(d.value)}`}</title>
-              </rect>
+ data-tip={`${d.label}: ${formatValue(d.value)}`}
+ />
               {i % labelEvery === 0 && (
                 <text
                   x={i * slot + slot / 2}
@@ -75,6 +75,6 @@ export const ColumnChart = React.memo(function ColumnChart({
         })}
       </svg>
       <ChartTable caption={label} headers={tableHeaders} rows={data.map((d) => [d.label, formatValue(d.value)])} />
-    </figure>
+    </ChartFrame>
   );
 });

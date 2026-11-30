@@ -1,6 +1,7 @@
 import React from 'react';
 import { cn } from '../../utils/cn';
 import { textTones } from '../ui/tones';
+import { ChartFrame } from './ChartFrame';
 import { ChartTable } from './ChartTable';
 import { HEAT_OPACITY, defaultFormat, type ChartBaseProps } from './chartTypes';
 import { intensityLevel, maxOf } from './scale';
@@ -33,7 +34,7 @@ export const WeekHeatmap = React.memo(function WeekHeatmap({
   const height = HEADER_H + 7 * (CELL + GAP);
 
   return (
-    <figure className={cn('m-0', textTones[tone], className)}>
+    <ChartFrame className={cn(textTones[tone], className)}>
       <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full" aria-hidden="true">
         {HOUR_TICKS.map((hour) => (
           <text key={hour} x={LABEL_W + hour * (CELL + GAP)} y={6} className="fill-fg-muted" fontSize={5.5}>
@@ -55,9 +56,8 @@ export const WeekHeatmap = React.memo(function WeekHeatmap({
                 rx={1.5}
                 fill="currentColor"
                 fillOpacity={HEAT_OPACITY[intensityLevel(value, max)]}
-              >
-                <title>{`${weekdayLabels[weekday] ?? ''} ${String(hour).padStart(2, '0')}:00: ${formatValue(value)}`}</title>
-              </rect>
+ data-tip={`${weekdayLabels[weekday] ?? ''} ${String(hour).padStart(2, '0')}:00: ${formatValue(value)}`}
+ />
             ))}
           </g>
         ))}
@@ -72,6 +72,6 @@ export const WeekHeatmap = React.memo(function WeekHeatmap({
           ]),
         )}
       />
-    </figure>
+    </ChartFrame>
   );
 });

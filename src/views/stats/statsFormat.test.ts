@@ -23,43 +23,53 @@ describe('calendarSpan', () => {
     recap.rhythm.daily = days.map((date) => ({ date, ms: 1 }));
     return recap;
   };
+  const weeks = (span: { start: string; end: string }) =>
+    ((Date.parse(span.end) - Date.parse(span.start)) / 86_400_000 + 1) / 7;
 
   it('is empty without listening', () => {
     expect(calendarSpan(emptyRecap(), 0, NOW)).toBeNull();
   });
 
-  it('covers the whole range, including days without listening', () => {
+  it('pads a short range to a full year and marks only the range itself as active', () => {
     const from = Date.UTC(2024, 2, 1) / 1000;
     const to = Date.UTC(2024, 3, 1) / 1000;
-    expect(calendarSpan(recapOf(from, to, ['2024-03-05']), 0, NOW)).toEqual({
-      start: '2024-03-01',
-      end: '2024-03-31',
-      today: '2024-03-15',
-    });
+    const span = calendarSpan(recapOf(from, to, ['2024-03-05']), 0, NOW)!;
+    expect(span.end).toBe('2024-03-31');
+    expect(weeks(span)).toBe(53);
+    // March 1 to today (March 15); the rest of the month is still to come.
+    expect(span.activeFrom).toBe('2024-03-01');
+    expect(span.activeTo).toBe('2024-03-15');
   });
 
   it('extends a range that reaches today to the end of the month, for the days still to come', () => {
     const from = Date.UTC(2024, 1, 15) / 1000;
-    expect(calendarSpan(recapOf(from, NOW + 1, ['2024-03-05']), 0, NOW)).toEqual({
-      start: '2024-02-15',
-      end: '2024-03-31',
-      today: '2024-03-15',
-    });
+    const span = calendarSpan(recapOf(from, NOW + 1, ['2024-03-05']), 0, NOW)!;
+    expect(span.end).toBe('2024-03-31');
+    expect(span.activeFrom).toBe('2024-02-15');
+    expect(span.activeTo).toBe('2024-03-15');
   });
 
-  it('does not extend a range that ended in the past', () => {
+  it('does not extend a range that ended in the past, and counts all of it as active', () => {
     const from = Date.UTC(2023, 11, 1) / 1000;
     const to = Date.UTC(2024, 0, 1) / 1000;
-    expect(calendarSpan(recapOf(from, to, ['2023-12-05']), 0, NOW)?.end).toBe('2023-12-31');
+    const span = calendarSpan(recapOf(from, to, ['2023-12-05']), 0, NOW)!;
+    expect(span.end).toBe('2023-12-31');
+    expect(span.activeTo).toBe('2023-12-31');
   });
 
-  it('starts all time at the first listening day and caps long ranges at about a year', () => {
-    const to = Date.UTC(2024, 5, 1) / 1000;
-    const span = calendarSpan(recapOf(0, to, ['2015-02-03', '2024-05-30']), 0, Date.UTC(2024, 5, 20) / 1000);
-    expect(span?.end).toBe('2024-05-31');
-    expect(span?.start).toBe('2023-05-27');
-    const short = calendarSpan(recapOf(0, Date.UTC(2015, 3, 1) / 1000, ['2015-02-03']), 0, NOW);
-    expect(short?.start).toBe('2015-02-03');
+  it('lets a year-long range start the grid, and caps a longer one at 53 weeks', () => {
+    const year = calendarSpan(
+      recapOf(Date.UTC(2023, 0, 1) / 1000, Date.UTC(2024, 0, 1) / 1000, ['2023-05-01']),
+      0,
+      NOW,
+    )!;
+    expect(year.start).toBe('2023-01-01');
+    expect(year.activeFrom).toBe('2023-01-01');
+
+    const all = calendarSpan(recapOf(0, Date.UTC(2024, 5, 20, 12) / 1000 + 1, ['2015-02-03', '2024-05-30']), 0, Date.UTC(2024, 5, 20, 12) / 1000)!;
+    expect(weeks(all)).toBe(53);
+    expect(all.end).toBe('2024-06-30');
+    expect(all.activeFrom).toBe(all.start);
   });
 });
 

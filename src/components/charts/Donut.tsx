@@ -1,7 +1,7 @@
 import React from 'react';
-import { cn } from '../../utils/cn';
 import type { Tone } from '../ui';
 import { textTones } from '../ui/tones';
+import { ChartFrame } from './ChartFrame';
 import { ChartTable } from './ChartTable';
 import { defaultFormat, type ChartBaseProps } from './chartTypes';
 import { ringSegmentPath, sliceAngles } from './scale';
@@ -36,7 +36,7 @@ export const Donut = React.memo(function Donut({
   const slices = sliceAngles(data.map((d) => d.value));
 
   return (
-    <figure className={cn('m-0', className)}>
+    <ChartFrame className={className}>
       <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="h-auto w-full" aria-hidden="true">
         {slices.length === 0 && (
           <circle cx={CENTER} cy={CENTER} r={34} fill="none" stroke="currentColor" strokeOpacity={0.15} strokeWidth={14} className="text-fg-muted" />
@@ -49,9 +49,8 @@ export const Donut = React.memo(function Donut({
               d={ringSegmentPath(CENTER, CENTER, 27, 41, slice.startDeg, slice.endDeg)}
               fill="currentColor"
               className={textTones[tones[slice.index % tones.length]]}
-            >
-              <title>{`${datum.label}: ${formatValue(datum.value)} (${Math.round(slice.fraction * 100)}%)`}</title>
-            </path>
+ data-tip={`${datum.label}: ${formatValue(datum.value)} (${Math.round(slice.fraction * 100)}%)`}
+ />
           );
         })}
         {centerLabel && (
@@ -61,6 +60,6 @@ export const Donut = React.memo(function Donut({
         )}
       </svg>
       <ChartTable caption={label} headers={tableHeaders} rows={data.map((d) => [d.label, formatValue(d.value)])} />
-    </figure>
+    </ChartFrame>
   );
 });

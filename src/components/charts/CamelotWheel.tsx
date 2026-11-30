@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { cn } from '../../utils/cn';
 import { textTones } from '../ui/tones';
+import { ChartFrame } from './ChartFrame';
 import { ChartTable } from './ChartTable';
 import { HEAT_OPACITY, defaultFormat, type ChartBaseProps } from './chartTypes';
 import { intensityLevel, parseCamelot, polarToCartesian, ringSegmentPath } from './scale';
@@ -40,7 +41,7 @@ export const CamelotWheel = React.memo(function CamelotWheel({
   }, [keys]);
 
   return (
-    <figure className={cn('m-0', textTones[tone], className)}>
+    <ChartFrame className={cn(textTones[tone], className)}>
       <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="h-auto w-full" aria-hidden="true">
         {(['B', 'A'] as const).flatMap((letter) =>
           Array.from({ length: 12 }, (_, n) => {
@@ -57,9 +58,8 @@ export const CamelotWheel = React.memo(function CamelotWheel({
                   d={ringSegmentPath(CENTER, CENTER, inner, outer, start, start + SEGMENT - 2)}
                   fill="currentColor"
                   fillOpacity={HEAT_OPACITY[intensityLevel(plays, max)]}
-                >
-                  <title>{`${number}${letter}: ${formatValue(plays)}`}</title>
-                </path>
+ data-tip={`${number}${letter}: ${formatValue(plays)}`}
+ />
                 <text x={mid.x} y={mid.y} textAnchor="middle" dominantBaseline="middle" className="fill-fg-secondary" fontSize={5.5}>
                   {number}
                   {letter}
@@ -70,6 +70,6 @@ export const CamelotWheel = React.memo(function CamelotWheel({
         )}
       </svg>
       <ChartTable caption={label} headers={tableHeaders} rows={rows.map(([key, plays]) => [key, formatValue(plays)])} />
-    </figure>
+    </ChartFrame>
   );
 });

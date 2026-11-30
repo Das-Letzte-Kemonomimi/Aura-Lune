@@ -1,6 +1,7 @@
 import React from 'react';
 import { cn } from '../../utils/cn';
 import { textTones } from '../ui/tones';
+import { ChartFrame } from './ChartFrame';
 import { ChartTable } from './ChartTable';
 import { defaultFormat, type ChartBaseProps } from './chartTypes';
 import { sparklineGeometry } from './scale';
@@ -27,16 +28,16 @@ export const Sparkline = React.memo(function Sparkline({
   const { points, area, coords } = sparklineGeometry(values, WIDTH, HEIGHT);
 
   return (
-    <figure className={cn('m-0', textTones[tone], className)}>
+    <ChartFrame className={cn(textTones[tone], className)}>
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="h-auto w-full" aria-hidden="true">
         {area && <path d={area} fill="currentColor" fillOpacity={0.15} />}
         {coords.length > 1 && (
           <polyline points={points} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
         )}
         {coords.map((c, i) => (
-          <circle key={i} cx={c.x} cy={c.y} r={i === coords.length - 1 ? 2.2 : 1.2} fill="currentColor" fillOpacity={i === coords.length - 1 ? 1 : 0.6}>
-            <title>{`${categories[i] ?? ''}: ${formatValue(values[i])}`}</title>
-          </circle>
+          <circle key={i} cx={c.x} cy={c.y} r={i === coords.length - 1 ? 2.2 : 1.2} fill="currentColor" fillOpacity={i === coords.length - 1 ? 1 : 0.6}
+ data-tip={`${categories[i] ?? ''}: ${formatValue(values[i])}`}
+ />
         ))}
       </svg>
       <ChartTable
@@ -44,6 +45,6 @@ export const Sparkline = React.memo(function Sparkline({
         headers={tableHeaders}
         rows={values.map((v, i): [string, string] => [categories[i] ?? String(i + 1), formatValue(v)])}
       />
-    </figure>
+    </ChartFrame>
   );
 });

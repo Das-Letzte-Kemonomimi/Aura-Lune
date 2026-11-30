@@ -23,31 +23,44 @@ function endOfMonth(date: string): string {
 }
 
 export interface CalendarSpan {
+  /** First and last day of the grid (`YYYY-MM-DD`); always about a year wide so the grid is full. */
   start: string;
-  /** Last day drawn; days after `today` are drawn as empty future squares. */
   end: string;
-  /** The current local day (`YYYY-MM-DD`). */
-  today: string;
+  /** The days that belong to the selected range and are already past; the rest of the grid is drawn faint. */
+  activeFrom: string;
+  activeTo: string;
 }
 
+/** A range at least this long fills the grid by itself, so the grid starts at the range. */
+const FULL_RANGE_DAYS = 360;
+
 /**
- * The days the calendar heatmap draws: the range itself, at most the last ~year (a whole-life range
- * would be unreadable). A range that reaches the present is extended to the end of the current month,
- * so the grid has room for the days still to come. `null` when the range holds no listening.
+ * The days the calendar heatmap draws. The grid is always about a year wide (53 week columns): the
+ * selected range is coloured and the days around it (before it, and the days still to come this
+ * month) are drawn as faint squares, so a short range still gives a full-looking calendar. A range
+ * that reaches the present is extended to the end of the current month. `null` when the range holds
+ * no listening.
  */
 export function calendarSpan(recap: Recap, utcOffsetMin: number, nowSecs: number): CalendarSpan | null {
   const first = recap.rhythm.daily[0]?.date;
   const last = recap.rhythm.daily[recap.rhythm.daily.length - 1]?.date;
   if (!first || !last) return null;
   const today = localDateString(nowSecs, utcOffsetMin);
-  // Rolling and calendar ranges draw their whole span; all time starts at the first listening day.
+  // All time starts at the first listening day.
   const rangeStart = recap.from > 0 ? localDateString(recap.from, utcOffsetMin) : first;
   const rangeEnd = localDateString(recap.to - 1, utcOffsetMin);
   const end = rangeEnd >= today && endOfMonth(today) > rangeEnd ? endOfMonth(today) : rangeEnd;
-  const earliest = new Date(Date.parse(`${end}T00:00:00Z`) - (CALENDAR_MAX_DAYS - 1) * DAY_MS)
+  const windowStart = new Date(Date.parse(`${end}T00:00:00Z`) - (CALENDAR_MAX_DAYS - 1) * DAY_MS)
     .toISOString()
     .slice(0, 10);
-  return { start: rangeStart < earliest ? earliest : rangeStart, end, today };
+  const rangeDays = (Date.parse(`${rangeEnd}T00:00:00Z`) - Date.parse(`${rangeStart}T00:00:00Z`)) / DAY_MS + 1;
+  const start = rangeDays >= FULL_RANGE_DAYS && rangeStart > windowStart ? rangeStart : windowStart;
+  return {
+    start,
+    end,
+    activeFrom: rangeStart < start ? start : rangeStart,
+    activeTo: rangeEnd < today ? rangeEnd : today,
+  };
 }
 
 export interface StatsFormat {
