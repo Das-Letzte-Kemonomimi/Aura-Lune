@@ -52,6 +52,13 @@
         "de": "Die Live-Spektrumbalken frieren nicht mehr ein, wenn man in einem Titel springt, während Rubber Band oder SoundTouch aktiv ist.",
         "fi": "Korjattu live-spektripalkkien jumittuminen, kun kappaleessa hypätään toiseen kohtaan Rubber Bandin tai SoundTouchin ollessa käytössä.",
         "la": "Emendatum est ne columnae spectri vivi congelentur, cum in cantu ad aliud locum salitur dum Rubber Band vel SoundTouch activum est."
+      },
+      {
+        "en": "Cassette tapes in the Tape Deck now look right: the tape ribbon matches the colour of the wound tape and runs neatly into both reels, the centre meter marks are visible on the light Noir Gold and Sky C90 cassettes, and the 3¾ IPS button now comes before 7½ IPS.",
+        "pl": "Kasety w magnetofonie wyglądają teraz poprawnie: taśma ma kolor nawiniętej taśmy i płynnie wchodzi w obie szpule, środkowe znaczniki są widoczne na jasnych kasetach Noir Gold i Sky C90, a przycisk 3¾ IPS jest teraz przed 7½ IPS.",
+        "de": "Kassetten im Tapedeck sehen jetzt richtig aus: Das Band hat die Farbe des aufgewickelten Bands und läuft sauber in beide Spulen, die mittleren Markierungen sind auf den hellen Kassetten Noir Gold und Sky C90 sichtbar, und die Taste 3¾ IPS steht jetzt vor 7½ IPS.",
+        "fi": "Kasetit kasettisoittimessa näyttävät nyt oikeilta: nauha on samanvärinen kuin kelattu nauha ja kulkee siististi kumpaankin kelaan, keskimerkit näkyvät vaaleilla Noir Gold- ja Sky C90 -kaseteilla, ja 3¾ IPS -painike on nyt ennen 7½ IPS -painiketta.",
+        "la": "Capsae in Tape Deck nunc recte apparent: taenia colorem taeniae involutae habet et in utramque rotulam bene intrat, notae mediae in capsis lucidis Noir Gold et Sky C90 videntur, et clavis 3¾ IPS nunc ante 7½ IPS stat."
       }
     ]
   },
