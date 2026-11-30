@@ -71,7 +71,6 @@ export const COMMAND_NAMES = [
   'get_playlist_tracks',
   'get_queue',
   'get_recap',
-  'get_recap_summary',
   'get_sample_track',
   'get_status',
   'get_stem_mixer_state',

@@ -87,38 +87,6 @@ impl TrackRecord {
     }
 }
 
-/// A single track in the Recap summary.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
-pub struct RecapTopTrackDto {
-    pub id: i64,
-    pub title: String,
-    pub artist: String,
-    pub album: Option<String>,
-    pub play_count: i64,
-    pub total_time_ms: i64,
-    pub total_play_time_ms: i64,
-}
-
-/// A single artist in the Recap summary.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
-pub struct RecapTopArtistDto {
-    pub artist: String,
-    pub play_count: i64,
-    pub total_time_ms: i64,
-}
-
-/// Listening statistics summary (Recap / Unwrapped)
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
-pub struct RecapSummaryDto {
-    pub period: String,
-    pub total_listened_ms: i64,
-    pub total_listening_seconds: i64,
-    pub tracks_played_count: i64,
-    pub total_tracks_played: i64,
-    pub top_tracks: Vec<RecapTopTrackDto>,
-    pub top_artists: Vec<RecapTopArtistDto>,
-}
-
 /// A group of potential duplicates of a track in the library.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DuplicateGroup {

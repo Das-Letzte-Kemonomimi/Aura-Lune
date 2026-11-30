@@ -265,7 +265,6 @@ pub fn run() {
             get_lyrics,
             set_mini_player_mode,
             toggle_favorite,
-            get_recap_summary,
             get_recap,
             get_track_listening_stats,
             clear_listening_history,
