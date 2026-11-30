@@ -17,6 +17,8 @@ const CENTER = SIZE / 2;
 const INNER = 22;
 const OUTER = 54;
 const MIN_BAR = 2;
+/** Room around the ring for the hour labels, which sit just outside it. */
+const MARGIN = 10;
 const HOUR_LABELS = [0, 6, 12, 18] as const;
 
 const hourName = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
@@ -37,7 +39,11 @@ export const RadialClock = React.memo(function RadialClock({
 
   return (
     <figure className={cn('m-0', textTones[tone], className)}>
-      <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="h-auto w-full" aria-hidden="true">
+      <svg
+        viewBox={`${-MARGIN} ${-MARGIN} ${SIZE + MARGIN * 2} ${SIZE + MARGIN * 2}`}
+        className="h-auto w-full"
+        aria-hidden="true"
+      >
         <circle cx={CENTER} cy={CENTER} r={INNER - 2} fill="none" stroke="currentColor" strokeOpacity={0.2} />
         {byHour.map((value, hour) => {
           const length = max > 0 ? Math.max(MIN_BAR, (Math.max(0, value) / max) * (OUTER - INNER)) : MIN_BAR;

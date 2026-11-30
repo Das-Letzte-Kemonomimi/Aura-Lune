@@ -87,6 +87,19 @@ describe('RadialClock', () => {
     expect(tableRows(container)).toHaveLength(24);
   });
 
+  it('keeps the hour labels inside the drawing', () => {
+    const { container } = render(<RadialClock label="Clock" tableHeaders={headers} byHour={Array.from({ length: 24 }, () => 1)} />);
+    const [minX, minY, width, height] = container.querySelector('svg')!.getAttribute('viewBox')!.split(' ').map(Number);
+    for (const text of container.querySelectorAll('svg text')) {
+      const x = Number(text.getAttribute('x'));
+      const y = Number(text.getAttribute('y'));
+      expect(x).toBeGreaterThan(minX + 4);
+      expect(x).toBeLessThan(minX + width - 4);
+      expect(y).toBeGreaterThan(minY + 4);
+      expect(y).toBeLessThan(minY + height - 4);
+    }
+  });
+
   it('prefers an explicit peak hour', () => {
     const byHour = Array.from({ length: 24 }, (_, h) => (h === 3 ? 10 : 1));
     const { container } = render(<RadialClock label="Clock" tableHeaders={headers} byHour={byHour} peakHour={10} />);
@@ -132,6 +145,14 @@ describe('CalendarHeatmap', () => {
     expect(rects[5].getAttribute('fill-opacity')).toBe('0.3');
     expect(rects[0].getAttribute('fill-opacity')).toBe('0.08');
     expect(rects[4].querySelector('title')?.textContent).toBe('2024-03-05: 600');
+  });
+
+  it('keeps the cells small for a short range instead of stretching them', () => {
+    const { container } = render(
+      <CalendarHeatmap label="c" tableHeaders={headers} start="2024-03-01" end="2024-03-31" days={[]} />,
+    );
+    // March 2024 spans five week columns.
+    expect(container.querySelector('svg')!.style.maxWidth).toBe('110px');
   });
 
   it('renders no cells for an invalid range', () => {

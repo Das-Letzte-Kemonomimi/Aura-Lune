@@ -15,6 +15,8 @@ export interface CalendarHeatmapProps extends ChartBaseProps {
 
 const CELL = 9;
 const GAP = 2;
+/** On-screen width of one week column, so a short range keeps small cells instead of stretching to the panel. */
+const COLUMN_PX = 22;
 
 /** A GitHub-style grid of days: one column per week, Monday at the top. */
 export const CalendarHeatmap = React.memo(function CalendarHeatmap({
@@ -36,7 +38,12 @@ export const CalendarHeatmap = React.memo(function CalendarHeatmap({
 
   return (
     <figure className={cn('m-0', textTones[tone], className)}>
-      <svg viewBox={`0 0 ${Math.max(1, columns * step)} ${7 * step}`} className="h-auto w-full" aria-hidden="true">
+      <svg
+        viewBox={`0 0 ${Math.max(1, columns * step)} ${7 * step}`}
+        className="h-auto w-full"
+        style={{ maxWidth: `${Math.max(1, columns) * COLUMN_PX}px` }}
+        aria-hidden="true"
+      >
         {grid.map((cell) => {
           const ms = byDate.get(cell.date) ?? 0;
           return (
