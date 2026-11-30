@@ -16,6 +16,11 @@ pub enum StorageError {
     Domain(#[from] domain::DomainError),
 }
 
+/// Version of the tag fields the scanner extracts. Bump it when the scanner starts reading a new
+/// tag (e.g. genre): rows with an older `tag_version` are re-read on the next scan even when the
+/// file is unchanged.
+pub const CURRENT_TAG_VERSION: i64 = 1;
+
 /// A track record in the database.
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, PartialEq)]
 pub struct TrackRecord {
@@ -56,6 +61,14 @@ pub struct TrackRecord {
     #[sqlx(default)]
     #[serde(default)]
     pub added_at: Option<i64>,
+    /// Primary genre tag, filled by the scanner (`None` until the track is re-read).
+    #[sqlx(default)]
+    #[serde(default)]
+    pub genre: Option<String>,
+    /// Tag-reader version that produced this row (see [`CURRENT_TAG_VERSION`]).
+    #[sqlx(default)]
+    #[serde(default)]
+    pub tag_version: Option<i64>,
 }
 
 impl TrackRecord {
@@ -226,6 +239,7 @@ pub struct TrackScanEntry {
     pub album_id: Option<i64>,
     pub file_size: i64,
     pub modified_time: i64,
+    pub tag_version: i64,
     pub visited: bool,
 }
 
@@ -236,4 +250,67 @@ pub struct QueueCursorState {
     pub loop_mode: domain::queue::LoopMode,
     pub shuffle: bool,
     pub shuffle_cursor: usize,
+}
+
+/// Snapshot of one play event, written by [`crate::Database::upsert_play_event`].
+///
+/// The same `play_key` is sent repeatedly while a track plays (every flush); the listened time
+/// only grows and the end fields are filled in once, so replays and reordering are harmless.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlayEventUpsert {
+    pub play_key: String,
+    pub track_id: i64,
+    pub started_at: i64,
+    pub ended_at: Option<i64>,
+    pub utc_offset_min: i32,
+    pub listened_ms: i64,
+    pub track_duration_ms: i64,
+    pub end_position_ms: Option<i64>,
+    pub end_reason: Option<String>,
+    pub counted: bool,
+    pub seek_count: i64,
+    pub pause_count: i64,
+    pub shuffle: bool,
+    pub loop_mode: Option<String>,
+    pub dsp_engine: Option<String>,
+    pub tempo_ratio: Option<f64>,
+    pub pitch_semitones: Option<f64>,
+    pub eq_enabled: bool,
+    pub stems_active: bool,
+}
+
+impl From<&domain::listening::PlayUpdate> for PlayEventUpsert {
+    fn from(u: &domain::listening::PlayUpdate) -> Self {
+        Self {
+            play_key: u.play_key.clone(),
+            track_id: u.track_id,
+            started_at: u.started_at,
+            ended_at: u.ended_at,
+            utc_offset_min: u.utc_offset_min,
+            listened_ms: u.listened_ms as i64,
+            track_duration_ms: u.track_duration_ms as i64,
+            end_position_ms: u.end_position_ms.map(|p| p as i64),
+            end_reason: u.end_reason.map(|r| r.as_str().to_string()),
+            counted: u.counted,
+            seek_count: i64::from(u.seek_count),
+            pause_count: i64::from(u.pause_count),
+            shuffle: u.shuffle,
+            loop_mode: Some(u.loop_mode.as_str().to_string()),
+            dsp_engine: Some(u.dsp_engine.clone()),
+            tempo_ratio: Some(u.tempo_ratio),
+            pitch_semitones: Some(u.pitch_semitones),
+            eq_enabled: u.eq_enabled,
+            stems_active: u.stems_active,
+        }
+    }
+}
+
+/// Result of a play-event write: what changed on the track row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlayEventOutcome {
+    pub track_id: i64,
+    /// `true` only for the single write that moved the event from not counted to counted.
+    pub newly_counted: bool,
+    pub play_count: i64,
+    pub last_played_at: Option<i64>,
 }

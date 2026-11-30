@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Settings } from '../../components/ui/icons';
 import { Button, SegmentedControl, SettingRow, SettingsGroup } from '../../components/ui';
 import { LanguageSelector } from '../../components/common/LanguageSelector';
@@ -18,12 +18,13 @@ export type GeneralSettingsViewProps = Pick<
   | 'onToggleDesktopNotifications'
   | 'albumPlaybackMode'
   | 'onSetAlbumPlaybackMode'
-  | 'recapOptIn'
-  | 'onToggleRecapOptIn'
+  | 'listeningHistoryEnabled'
+  | 'onToggleListeningHistory'
 > & {
   onLanguageChange: (lang: Language) => void;
   closeToTray: boolean;
   onToggleCloseToTray: (enabled: boolean) => void;
+  onClearListeningHistory: () => Promise<void>;
   onOpenOnboarding: () => void;
 };
 
@@ -36,14 +37,20 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
   onToggleRestoreSessionOnStartup,
   closeToTray,
   onToggleCloseToTray,
+  onClearListeningHistory,
   desktopNotificationsEnabled,
   onToggleDesktopNotifications,
   albumPlaybackMode,
   onSetAlbumPlaybackMode,
-  recapOptIn,
-  onToggleRecapOptIn,
+  listeningHistoryEnabled,
+  onToggleListeningHistory,
   onOpenOnboarding,
 }) => {
+  const [confirmingClear, setConfirmingClear] = useState(false);
+  const handleConfirmClear = () => {
+    setConfirmingClear(false);
+    void onClearListeningHistory();
+  };
   const albumModes: { id: AlbumPlaybackBehavior; label: string; short: string }[] = [
     { id: 'replace', label: loc.settings.albumPlaybackReplace, short: loc.settings.albumModeReplace },
     { id: 'append', label: loc.settings.albumPlaybackAppend, short: loc.settings.albumModeAppend },
@@ -103,8 +110,25 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
         <ToggleRow
           title={loc.settings.recapTitle}
           description={loc.settings.recapDesc}
-          checked={recapOptIn}
-          onChange={onToggleRecapOptIn}
+          checked={listeningHistoryEnabled}
+          onChange={onToggleListeningHistory}
+        />
+        <SettingRow
+          compact
+          title={loc.settings.clearHistoryTitle}
+          description={loc.settings.clearHistoryDesc}
+          control={
+            confirmingClear ? (
+              <div className="flex gap-2">
+                <Button variant="danger" onClick={handleConfirmClear}>
+                  {loc.settings.clearHistoryConfirm}
+                </Button>
+                <Button onClick={() => setConfirmingClear(false)}>{loc.common.cancel}</Button>
+              </div>
+            ) : (
+              <Button onClick={() => setConfirmingClear(true)}>{loc.settings.clearHistoryBtn}</Button>
+            )
+          }
         />
         <SettingRow
           compact

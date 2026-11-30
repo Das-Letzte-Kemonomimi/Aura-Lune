@@ -15,6 +15,7 @@ pub mod analysis;
 pub mod bookmarks;
 pub mod library;
 pub mod models;
+pub mod play_events;
 pub mod playlists;
 pub mod schema;
 pub mod settings;

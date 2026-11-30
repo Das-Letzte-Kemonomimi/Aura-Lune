@@ -289,6 +289,9 @@ impl Database {
         if user_version < 9 {
             self.migrate_v9().await?;
         }
+        if user_version < 10 {
+            self.migrate_v10().await?;
+        }
 
         // Seed the default anime themes (make sure every theme exists)
         for theme in domain::default_themes() {
@@ -593,6 +596,89 @@ impl Database {
                 .await?;
         }
         sqlx::query("PRAGMA user_version = 9;")
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Migration v10: per-play event log (`play_events`), `tracks.genre` and `tracks.tag_version`.
+    ///
+    /// The legacy `listening_history` rows are copied into `play_events` with
+    /// `end_reason = 'legacy'`; the old table is kept untouched but no longer written.
+    /// `INSERT OR IGNORE` on the unique `play_key` keeps the backfill safe to re-run.
+    async fn migrate_v10(&self) -> Result<(), StorageError> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query(
+            r#"
+            CREATE TABLE IF NOT EXISTS play_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                play_key TEXT NOT NULL UNIQUE,
+                track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+                started_at INTEGER NOT NULL,
+                ended_at INTEGER,
+                utc_offset_min INTEGER NOT NULL DEFAULT 0,
+                listened_ms INTEGER NOT NULL DEFAULT 0,
+                track_duration_ms INTEGER NOT NULL DEFAULT 0,
+                end_position_ms INTEGER,
+                end_reason TEXT,
+                counted INTEGER NOT NULL DEFAULT 0,
+                seek_count INTEGER NOT NULL DEFAULT 0,
+                pause_count INTEGER NOT NULL DEFAULT 0,
+                shuffle INTEGER NOT NULL DEFAULT 0,
+                loop_mode TEXT,
+                dsp_engine TEXT,
+                tempo_ratio REAL,
+                pitch_semitones REAL,
+                eq_enabled INTEGER NOT NULL DEFAULT 0,
+                stems_active INTEGER NOT NULL DEFAULT 0,
+                source_kind TEXT,
+                source_id TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_play_events_started ON play_events(started_at);
+            CREATE INDEX IF NOT EXISTS idx_play_events_track ON play_events(track_id, started_at);
+            "#,
+        )
+        .execute(&mut *tx)
+        .await?;
+
+        let existing: Vec<String> =
+            sqlx::query_scalar("SELECT name FROM pragma_table_info('tracks');")
+                .fetch_all(&mut *tx)
+                .await?;
+        if !existing.iter().any(|c| c == "genre") {
+            sqlx::query("ALTER TABLE tracks ADD COLUMN genre TEXT;")
+                .execute(&mut *tx)
+                .await?;
+        }
+        if !existing.iter().any(|c| c == "tag_version") {
+            sqlx::query("ALTER TABLE tracks ADD COLUMN tag_version INTEGER NOT NULL DEFAULT 0;")
+                .execute(&mut *tx)
+                .await?;
+        }
+
+        sqlx::query(
+            r#"
+            INSERT OR IGNORE INTO play_events (
+                play_key, track_id, started_at, ended_at, listened_ms,
+                track_duration_ms, end_reason, counted
+            )
+            SELECT 'legacy-' || h.id,
+                   h.track_id,
+                   MAX(h.played_at - h.duration_ms / 1000, 0),
+                   h.played_at,
+                   h.duration_ms,
+                   COALESCE(t.duration_ms, 0),
+                   'legacy',
+                   h.duration_ms >= 15000
+            FROM listening_history h
+            JOIN tracks t ON t.id = h.track_id;
+            "#,
+        )
+        .execute(&mut *tx)
+        .await?;
+
+        sqlx::query("PRAGMA user_version = 10;")
             .execute(&mut *tx)
             .await?;
         tx.commit().await?;

@@ -17,6 +17,7 @@ export interface UseAppBootstrapOptions {
   setLanguage: (lang: Language) => void;
   setSeekFadeEnabled: (enabled: boolean) => void;
   setCloseToTray: (enabled: boolean) => void;
+  setListeningHistoryEnabled: (enabled: boolean) => void;
   setAutoFetchCoversBg?: (enabled: boolean) => void;
   setCrossfadeDuration: (ms: number) => void;
   setBassBoost: (val: number) => void;
@@ -85,6 +86,7 @@ export function useAppBootstrap({
   setLanguage,
   setSeekFadeEnabled,
   setCloseToTray,
+  setListeningHistoryEnabled,
   setAutoFetchCoversBg,
   setCrossfadeDuration,
   setBassBoost,
@@ -147,6 +149,12 @@ export function useAppBootstrap({
             if (!disposed) setCloseToTray(val !== 'false');
           })
           .catch((e) => console.warn('Failed to read close_to_tray:', e)),
+
+        getSetting('listening_history_enabled')
+          .then((val) => {
+            if (!disposed) setListeningHistoryEnabled(val !== 'false');
+          })
+          .catch((e) => console.warn('Failed to read listening_history_enabled:', e)),
 
         getSetting('auto_fetch_covers_bg')
           .then((val) => {

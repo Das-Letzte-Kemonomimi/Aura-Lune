@@ -18,80 +18,6 @@ impl Database {
         Ok(new_val.unwrap_or(false))
     }
 
-    /// Records a play of a track (increments play_count and updates last_played_at).
-    pub async fn record_track_play(&self, track_id: i64) -> Result<(), StorageError> {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs() as i64;
-        sqlx::query(
-            "UPDATE tracks SET play_count = COALESCE(play_count, 0) + 1, last_played_at = ?1 WHERE id = ?2;",
-        )
-        .bind(now)
-        .bind(track_id)
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
-
-    /// Records a track's play time in milliseconds (increments total_play_time_ms and adds a listening_history entry).
-    pub async fn record_track_listening(
-        &self,
-        track_id: i64,
-        duration_ms: i64,
-    ) -> Result<(), StorageError> {
-        if duration_ms <= 0 {
-            return Ok(());
-        }
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs() as i64;
-
-        // The track counter and the listening history change together or not at all.
-        let mut tx = self.pool.begin().await?;
-        sqlx::query(
-            "UPDATE tracks SET total_play_time_ms = COALESCE(total_play_time_ms, 0) + ?1, last_played_at = ?2 WHERE id = ?3;",
-        )
-        .bind(duration_ms)
-        .bind(now)
-        .bind(track_id)
-        .execute(&mut *tx)
-        .await?;
-
-        // Coalesce consecutive heartbeats for the same track within 10 minutes into the last row.
-        let updated = sqlx::query(
-            r#"
-            UPDATE listening_history
-            SET duration_ms = duration_ms + ?1,
-                played_at = ?2
-            WHERE id = (SELECT id FROM listening_history ORDER BY id DESC LIMIT 1)
-              AND track_id = ?3
-              AND ?2 >= played_at
-              AND (?2 - played_at) <= 600;
-            "#,
-        )
-        .bind(duration_ms)
-        .bind(now)
-        .bind(track_id)
-        .execute(&mut *tx)
-        .await?;
-
-        if updated.rows_affected() == 0 {
-            sqlx::query(
-                "INSERT INTO listening_history (track_id, duration_ms, played_at) VALUES (?1, ?2, ?3);",
-            )
-            .bind(track_id)
-            .bind(duration_ms)
-            .bind(now)
-            .execute(&mut *tx)
-            .await?;
-        }
-        tx.commit().await?;
-
-        Ok(())
-    }
-
     /// Returns the listening summary for a period (e.g. from a given UTC timestamp).
     pub async fn get_recap_summary(
         &self,
@@ -99,7 +25,7 @@ impl Database {
         since_epoch_secs: i64,
     ) -> Result<RecapSummaryDto, StorageError> {
         let total_row = sqlx::query(
-            "SELECT COALESCE(SUM(duration_ms), 0) as total_ms, COUNT(DISTINCT track_id) as tracks_count FROM listening_history WHERE played_at >= ?1;",
+            "SELECT COALESCE(SUM(listened_ms), 0) as total_ms, COUNT(DISTINCT track_id) as tracks_count FROM play_events WHERE started_at >= ?1;",
         )
         .bind(since_epoch_secs)
         .fetch_one(&self.pool)
@@ -108,9 +34,9 @@ impl Database {
         let mut total_listened_ms: i64 = total_row.try_get("total_ms").unwrap_or(0);
         let mut tracks_played_count: i64 = total_row.try_get("tracks_count").unwrap_or(0);
 
-        // Counters on `tracks` predate `listening_history`; they are only a fallback when no history
+        // Counters on `tracks` predate `play_events`; they are only a fallback when no history
         // exists at all, so every period (incl. all time) aggregates the same rows.
-        let history_rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM listening_history;")
+        let history_rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM play_events;")
             .fetch_one(&self.pool)
             .await?;
         let use_track_counters = since_epoch_secs <= 0 && history_rows == 0;
@@ -139,9 +65,9 @@ impl Database {
                     COALESCE(t.play_count, 0) as play_count, 
                     COALESCE(h.dur, 0) as total_time_ms
                 FROM (
-                    SELECT track_id, SUM(duration_ms) as dur
-                    FROM listening_history
-                    WHERE played_at >= ?1
+                    SELECT track_id, SUM(listened_ms) as dur
+                    FROM play_events
+                    WHERE started_at >= ?1
                     GROUP BY track_id
                     ORDER BY dur DESC
                     LIMIT 5
@@ -222,10 +148,10 @@ impl Database {
                 r#"
                 SELECT 
                     t.artist, 
-                    SUM(h.duration_ms) as total_dur
-                FROM listening_history h
+                    SUM(h.listened_ms) as total_dur
+                FROM play_events h
                 JOIN tracks t ON t.id = h.track_id
-                WHERE h.played_at >= ?1 AND t.artist IS NOT NULL AND TRIM(t.artist) != ''
+                WHERE h.started_at >= ?1 AND t.artist IS NOT NULL AND TRIM(t.artist) != ''
                 GROUP BY t.artist
                 ORDER BY total_dur DESC
                 LIMIT 5;

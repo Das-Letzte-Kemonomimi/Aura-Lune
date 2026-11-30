@@ -20,8 +20,8 @@ interface OnboardingModalProps {
   onClose: () => void;
   currentLang: Language;
   onLanguageChange: (lang: Language) => void;
-  recapOptIn: boolean;
-  onRecapOptInChange: (enabled: boolean) => void;
+  listeningHistoryEnabled: boolean;
+  onListeningHistoryEnabledChange: (enabled: boolean) => void;
   instantVolume: boolean;
   onInstantVolumeChange: (instant: boolean) => void;
   volumeOsdPosition: string;
@@ -33,8 +33,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   onClose,
   currentLang,
   onLanguageChange,
-  recapOptIn,
-  onRecapOptInChange,
+  listeningHistoryEnabled,
+  onListeningHistoryEnabledChange,
   instantVolume,
   onInstantVolumeChange,
   volumeOsdPosition,
@@ -137,8 +137,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 tone="cyan"
                 title={loc.onboarding.enableRecap}
                 description={loc.onboarding.enableRecapDesc}
-                checked={recapOptIn}
-                onChange={onRecapOptInChange}
+                checked={listeningHistoryEnabled}
+                onChange={onListeningHistoryEnabledChange}
               />
             </div>
 
