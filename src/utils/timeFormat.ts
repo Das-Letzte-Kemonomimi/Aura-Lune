@@ -131,3 +131,21 @@ export function formatRelativeTime(
   const days = Math.floor(diff / 86400);
   return days === 1 ? labels.oneDayAgo : fmt(labels.daysAgo, days);
 }
+
+export interface ListenTimeUnits {
+  hours: string;
+  mins: string;
+  secs: string;
+}
+
+/**
+ * Formats a listening total as "3 h 5 min", "42 min" or "30 s". The unit labels come from
+ * the locale (`loc.stats.hoursUnit` / `minsUnit` / `secsUnit`).
+ */
+export function formatListenTime(ms: number | null | undefined, units: ListenTimeUnits): string {
+  const totalSecs = ms && ms > 0 ? Math.floor(ms / 1000) : 0;
+  const totalMins = Math.floor(totalSecs / 60);
+  if (totalMins >= 60) return `${Math.floor(totalMins / 60)} ${units.hours} ${totalMins % 60} ${units.mins}`;
+  if (totalMins > 0) return `${totalMins} ${units.mins}`;
+  return `${totalSecs} ${units.secs}`;
+}
