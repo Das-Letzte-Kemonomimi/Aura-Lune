@@ -153,7 +153,7 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
           aria-label={playing ? loc.player.pause : loc.player.play}
           className="size-14 rounded-full p-0 shadow-accent-glow"
         >
-          {playing ? <Pause size={24} /> : <Play size={24} className="ml-1" />}
+          {playing ? <Pause size={24} /> : <Play size={24} />}
         </Button>
         <IconButton label={loc.player.next} onClick={handleNext} className={transportClass}>
           <SkipForward size={18} />
