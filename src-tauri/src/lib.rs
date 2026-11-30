@@ -31,6 +31,7 @@ pub use commands::metadata::*;
 pub use commands::playback::*;
 pub use commands::playlists::*;
 pub use commands::queue::*;
+pub use commands::recap::*;
 pub use commands::renamer::*;
 pub use commands::stems::*;
 pub use commands::system::*;
@@ -265,6 +266,8 @@ pub fn run() {
             set_mini_player_mode,
             toggle_favorite,
             get_recap_summary,
+            get_recap,
+            get_track_listening_stats,
             clear_listening_history,
             reset_track_plays,
             set_reverb_params,

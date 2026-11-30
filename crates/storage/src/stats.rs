@@ -296,19 +296,12 @@ impl Database {
         &self,
         limit: i64,
     ) -> Result<Vec<TrackRecord>, StorageError> {
-        let cutoff = std::time::SystemTime::now()
+        let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
-            .as_secs() as i64
-            - 30 * 24 * 60 * 60;
-        let res = sqlx::query_as::<_, TrackRecord>(
-            "SELECT * FROM tracks WHERE COALESCE(play_count, 0) >= 3 AND (last_played_at IS NULL OR last_played_at <= ?1) ORDER BY play_count DESC, last_played_at ASC LIMIT ?2;",
-        )
-        .bind(cutoff)
-        .bind(limit)
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(res)
+            .as_secs() as i64;
+        let mut conn = self.pool.acquire().await?;
+        forgotten_tracks(&mut conn, now, limit).await
     }
 
     /// Returns tracks with a high BPM (e.g. >= 130 BPM).
@@ -334,4 +327,21 @@ impl Database {
         .await?;
         Ok(res)
     }
+}
+
+/// Forgotten gems relative to `now_secs`; shared with the recap, which runs it inside its transaction.
+pub(crate) async fn forgotten_tracks(
+    conn: &mut sqlx::SqliteConnection,
+    now_secs: i64,
+    limit: i64,
+) -> Result<Vec<TrackRecord>, StorageError> {
+    let cutoff = now_secs - 30 * 24 * 60 * 60;
+    let res = sqlx::query_as::<_, TrackRecord>(
+        "SELECT * FROM tracks WHERE COALESCE(play_count, 0) >= 3 AND (last_played_at IS NULL OR last_played_at <= ?1) ORDER BY play_count DESC, last_played_at ASC LIMIT ?2;",
+    )
+    .bind(cutoff)
+    .bind(limit)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(res)
 }

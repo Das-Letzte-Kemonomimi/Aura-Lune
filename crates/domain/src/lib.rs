@@ -12,6 +12,7 @@ pub mod parametric_eq;
 pub mod paths;
 pub mod playlist;
 pub mod queue;
+pub mod recap_range;
 pub mod renamer;
 pub mod replaygain;
 pub mod silence;
