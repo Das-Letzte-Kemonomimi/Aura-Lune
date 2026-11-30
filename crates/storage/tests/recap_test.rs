@@ -487,6 +487,7 @@ async fn track_listening_stats_summarise_one_track() {
     assert_eq!(stats.counted_plays, 2);
     assert_eq!(stats.skips, 1);
     assert!((stats.completion_rate - 2.0 / 3.0).abs() < 1e-9);
+    assert!((stats.skip_rate - 1.0 / 3.0).abs() < 1e-9);
     assert_eq!(stats.listened_ms, 420_000);
     assert_eq!(
         (stats.first_played_at, stats.last_played_at),

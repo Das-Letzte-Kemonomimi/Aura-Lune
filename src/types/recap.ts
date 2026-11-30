@@ -158,6 +158,8 @@ export interface TrackListeningStats {
   last_played_at: number | null;
   counted_plays: number;
   skips: number;
+  /** Skipped share of the plays that ended deliberately, `0..1`. */
+  skip_rate: number;
   completion_rate: number;
   listened_ms: number;
   /** Counted plays for each of the last 12 months, oldest first. */

@@ -100,6 +100,11 @@ impl Database {
             last_played_at: last,
             counted_plays: counted,
             skips: skipped,
+            skip_rate: if ended > 0.0 {
+                skipped as f64 / ended
+            } else {
+                0.0
+            },
             completion_rate: if ended > 0.0 {
                 completed as f64 / ended
             } else {
