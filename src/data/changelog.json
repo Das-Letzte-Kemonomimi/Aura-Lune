@@ -1,11 +1,10 @@
 [
   {
-    "version": "2.1.3-dev",
-    "codename": "Development Channel",
+    "version": "2.2.0",
+    "codename": "Listening Recap",
     "date": "2026-11-30",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isDev": true,
-    "isLatest": false,
+    "isLatest": true,
     "added": [
       {
         "en": "A new Recap story: a full-screen, slide-by-slide look back at your listening for the last 7, 30 or 90 days, a month, a year or all time, with your top artist and track, your listening rhythm and your listening style.",
@@ -67,7 +66,7 @@
     "codename": "Retro Cassette",
     "date": "2026-11-29",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isLatest": true,
+    "isLatest": false,
     "added": [
       {
         "en": "Added retro cassette tape themes to the Tape Deck widget, including Noir Gold, Sakura Pink, Sky C90, and Mint 90.",
