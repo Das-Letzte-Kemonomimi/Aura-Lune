@@ -78,6 +78,16 @@ export const LibrarySection = React.memo(function LibrarySection({
                     <div className="truncate text-ui font-semibold text-fg">{track.title}</div>
                     <div className="truncate text-xs text-fg-muted">{track.artist}</div>
                   </div>
+                  <div className="ml-auto shrink-0 text-right">
+                    <div className="text-xs font-semibold text-fg tabular-nums">
+                      {format.number(track.play_count ?? 0)} {loc.stats.playsUnit}
+                    </div>
+                    {track.last_played_at != null && (
+                      <div className="text-xxs text-fg-muted">
+                        {fmt(loc.stats.forgottenLast, format.dateFromSecs(track.last_played_at))}
+                      </div>
+                    )}
+                  </div>
                   <IconButton
                     size="sm"
                     label={loc.stats.playTrackTooltip}

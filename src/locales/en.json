@@ -1065,6 +1065,7 @@
     "unexplored": "{0}% of your library is still unexplored",
     "forgottenGems": "Forgotten gems",
     "forgottenEmpty": "No forgotten favorites. Nice rotation!",
+    "forgottenLast": "last played {0}",
     "formatsInLibrary": "Formats in your library",
     "rangeEmpty": "No listening data in this range yet",
     "loadError": "Could not load statistics",

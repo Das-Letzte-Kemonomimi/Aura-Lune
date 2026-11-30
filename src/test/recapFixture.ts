@@ -163,7 +163,7 @@ export function richRecap(): Recap {
       { month: '2024-02', count: 9 },
     ],
     forgotten_gems: [
-      { id: 9, title: 'Old Gem', artist: 'Dusty', path: '/m/9.flac', duration_ms: 1, format: 'FLAC' } as Recap['library']['forgotten_gems'][number],
+      { id: 9, title: 'Old Gem', artist: 'Dusty', path: '/m/9.flac', duration_ms: 1, format: 'FLAC', play_count: 7, last_played_at: 1_709_294_400 } as Recap['library']['forgotten_gems'][number],
     ],
   };
   return recap;

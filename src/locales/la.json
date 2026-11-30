@@ -1065,6 +1065,7 @@
     "unexplored": "{0}% bibliothecae tuae adhuc inexploratum est",
     "forgottenGems": "Gemmae oblitae",
     "forgottenEmpty": "Nulla dilecta oblita. Bona vicissitudo!",
+    "forgottenLast": "ultimum {0}",
     "formatsInLibrary": "Formae in bibliotheca",
     "rangeEmpty": "Nulla data auditionis hoc tempore",
     "loadError": "Statistica onerari non potuerunt",
