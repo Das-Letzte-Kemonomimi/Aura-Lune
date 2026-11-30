@@ -1069,7 +1069,12 @@
     "rangeEmpty": "Nulla data auditionis hoc tempore",
     "loadError": "Statistica onerari non potuerunt",
     "retry": "Iterum tenta",
-    "loading": "Statistica onerantur…"
+    "loading": "Statistica onerantur…",
+    "calendarHint": "Quodque quadratum unus dies est. Quo clarius, eo plus audivisti.",
+    "legendLess": "Minus",
+    "legendMore": "Plus",
+    "busiestDay": "Dies frequentissimus",
+    "daysWithMusic": "{0} ex {1} diebus cum musica"
   },
   "trackStatsModal": {
     "totalTime": "Totum Tempus",

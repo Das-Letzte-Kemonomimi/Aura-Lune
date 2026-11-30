@@ -1069,7 +1069,12 @@
     "rangeEmpty": "No listening data in this range yet",
     "loadError": "Could not load statistics",
     "retry": "Retry",
-    "loading": "Loading statistics…"
+    "loading": "Loading statistics…",
+    "calendarHint": "Each square is one day. The brighter it is, the more you listened.",
+    "legendLess": "Less",
+    "legendMore": "More",
+    "busiestDay": "Busiest day",
+    "daysWithMusic": "{0} of {1} days with music"
   },
   "trackStatsModal": {
     "totalTime": "Total Time",

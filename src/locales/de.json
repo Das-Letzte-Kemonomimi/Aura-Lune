@@ -1069,7 +1069,12 @@
     "rangeEmpty": "Noch keine Hördaten in diesem Zeitraum",
     "loadError": "Statistiken konnten nicht geladen werden",
     "retry": "Erneut versuchen",
-    "loading": "Statistiken werden geladen…"
+    "loading": "Statistiken werden geladen…",
+    "calendarHint": "Jedes Quadrat ist ein Tag. Je heller es ist, desto mehr hast du gehört.",
+    "legendLess": "Weniger",
+    "legendMore": "Mehr",
+    "busiestDay": "Aktivster Tag",
+    "daysWithMusic": "{0} von {1} Tagen mit Musik"
   },
   "trackStatsModal": {
     "totalTime": "Gesamte Zeit",

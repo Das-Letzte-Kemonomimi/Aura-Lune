@@ -51,6 +51,9 @@ describe('StatsDashboardView', () => {
     }
     expect(screen.getByText('You listen most around 23:00, especially on Wednesday.')).toBeTruthy();
     expect(screen.getByText('Old Gem')).toBeTruthy();
+    expect(screen.getByText('Each square is one day. The brighter it is, the more you listened.')).toBeTruthy();
+    expect(screen.getByText('Busiest day')).toBeTruthy();
+    expect(screen.getByText('20 of 30 days with music')).toBeTruthy();
   });
 
   it('compares with the previous period and chips the climbers and newcomers', async () => {
