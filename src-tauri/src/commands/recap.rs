@@ -23,7 +23,8 @@ fn validate_offset(utc_offset_min: i32) -> Result<(), CommandError> {
     )))
 }
 
-/// The recap for a range, with the previous period for comparison.
+/// The recap for a range, with the previous period for comparison. Top-list `cover_path`s are
+/// returned as ready-to-use cover URLs.
 ///
 /// `utc_offset_min` is the WebView's current offset (minutes east of UTC); calendar ranges start
 /// at local midnight.
@@ -36,11 +37,24 @@ pub async fn get_recap(
     validate_offset(utc_offset_min)?;
     let now = now_secs();
     let resolved = recap_range::resolve(range, now, utc_offset_min)?;
-    state
-        .db
-        .get_recap(&resolved, utc_offset_min, now)
-        .await
-        .map_err(CommandError::from)
+    let mut recap = state.db.get_recap(&resolved, utc_offset_min, now).await?;
+    // `cover_path` is a file path in the database; the UI needs the media-protocol URL.
+    let tops = &mut recap.tops;
+    for item in tops
+        .tracks
+        .iter_mut()
+        .chain(&mut tops.artists)
+        .chain(&mut tops.albums)
+        .chain(&mut tops.genres)
+    {
+        item.cover_path = match (item.album_id, item.cover_path.as_deref()) {
+            (Some(album_id), Some(path)) => {
+                crate::media_protocol::album_cover_url_opt(album_id, path)
+            }
+            _ => None,
+        };
+    }
+    Ok(recap)
 }
 
 /// First and last play, plays, skips, completion rate and monthly history of one track.

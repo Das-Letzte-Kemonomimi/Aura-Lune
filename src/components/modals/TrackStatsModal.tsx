@@ -2,7 +2,7 @@ import React, { useId, useState } from 'react';
 import { Flame, Clock, BarChart3, RefreshCw, RotateCcw } from '../ui/icons';
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
-import { formatTime, formatRelativeTime as formatRelativeTimeBase } from '../../utils/timeFormat';
+import { formatListenTime, formatTime, formatRelativeTime as formatRelativeTimeBase } from '../../utils/timeFormat';
 import { cn } from '../../utils/cn';
 import { textTones } from '../ui/tones';
 import { Button, Card, ModalBody, ModalFooter, ModalHeader, ModalShell } from '../ui';
@@ -42,17 +42,8 @@ export const TrackStatsModal: React.FC<TrackStatsModalProps> = ({
 
   const loc = getTranslations(currentLang);
 
-  const formatTotalTime = (totalMs: number) => {
-    const totalSecs = Math.floor(totalMs / 1000);
-    if (totalSecs < 60) return `${totalSecs} ${loc.stats.secsUnit}`;
-    const mins = Math.floor(totalSecs / 60);
-    const hours = Math.floor(mins / 60);
-    const remainingMins = mins % 60;
-    if (hours > 0) {
-      return `${hours} ${loc.stats.hoursUnit} ${remainingMins} ${loc.stats.minsUnit}`;
-    }
-    return `${mins} ${loc.stats.minsUnit}`;
-  };
+  const units = { hours: loc.stats.hoursUnit, mins: loc.stats.minsUnit, secs: loc.stats.secsUnit };
+  const formatTotalTime = (totalMs: number) => formatListenTime(totalMs, units);
 
   const formatDate = (timestamp?: number | null) => {
     if (!timestamp) return loc.player.neverPlayed;

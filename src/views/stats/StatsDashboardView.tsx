@@ -3,7 +3,7 @@ import React, { useMemo } from 'react';
 import { BarChart3, Flame, Clock, Music, Disc, Mic2, Sparkles, Play, Medal } from '../../components/ui/icons';
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
-import { formatRelativeTime as formatRelativeTimeBase } from '../../utils/timeFormat';
+import { formatListenTime, formatRelativeTime as formatRelativeTimeBase } from '../../utils/timeFormat';
 import { cn } from '../../utils/cn';
 import { Badge, Button, Card, IconButton, PageHeader, ProgressBar, SectionHeader, type Tone } from '../../components/ui';
 import { iconTileTones } from '../../components/ui/tones';
@@ -70,19 +70,8 @@ export const StatsDashboardView: React.FC<StatsDashboardViewProps> = ({
     [tracks, albums, loc.stats.unknownArtist],
   );
 
-  const formatTotalTime = (totalMs: number) => {
-    const totalSecs = Math.floor(totalMs / 1000);
-    const mins = Math.floor(totalSecs / 60);
-    const hours = Math.floor(mins / 60);
-    const remainingMins = mins % 60;
-    if (hours > 0) {
-      return `${hours} ${loc.stats.hoursUnit} ${remainingMins} ${loc.stats.minsUnit}`;
-    }
-    if (mins > 0) {
-      return `${mins} ${loc.stats.minsUnit}`;
-    }
-    return `${totalSecs} ${loc.stats.secsUnit}`;
-  };
+  const units = { hours: loc.stats.hoursUnit, mins: loc.stats.minsUnit, secs: loc.stats.secsUnit };
+  const formatTotalTime = (totalMs: number) => formatListenTime(totalMs, units);
 
   const formatRelativeTime = (timestamp?: number | null) =>
     formatRelativeTimeBase(timestamp, {
