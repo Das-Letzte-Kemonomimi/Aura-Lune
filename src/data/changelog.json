@@ -1,5 +1,24 @@
 [
   {
+    "version": "2.1.3-dev",
+    "codename": "Development Channel",
+    "date": "2026-11-30",
+    "author": "Das Letzte Kemonomimi",
+    "isDev": true,
+    "isLatest": false,
+    "added": [],
+    "changed": [],
+    "fixed": [
+      {
+        "en": "Fixed the live spectrum bars freezing after you jump to another spot in a song while Rubber Band or SoundTouch is on.",
+        "pl": "Naprawiono zamarzanie słupków widma na żywo po przeskoczeniu do innego miejsca w utworze, gdy włączony jest Rubber Band lub SoundTouch.",
+        "de": "Die Live-Spektrumbalken frieren nicht mehr ein, wenn man in einem Titel springt, während Rubber Band oder SoundTouch aktiv ist.",
+        "fi": "Korjattu live-spektripalkkien jumittuminen, kun kappaleessa hypätään toiseen kohtaan Rubber Bandin tai SoundTouchin ollessa käytössä.",
+        "la": "Emendatum est ne columnae spectri vivi congelentur, cum in cantu ad aliud locum salitur dum Rubber Band vel SoundTouch activum est."
+      }
+    ]
+  },
+  {
     "version": "2.1.2",
     "codename": "Retro Cassette",
     "date": "2026-11-29",
