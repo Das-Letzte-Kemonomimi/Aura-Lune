@@ -16,6 +16,14 @@ export interface SparklineProps extends ChartBaseProps {
 
 const WIDTH = 120;
 const HEIGHT = 36;
+/** Dot radius; a long series gets smaller dots so they do not run together. */
+const DOT_RADIUS = 1.9;
+const DOT_RADIUS_DENSE = 1.2;
+const DENSE_FROM = 36;
+/** Invisible ring around each dot, so the tooltip is easy to hit. */
+const HIT_STROKE = 6;
+/** Room kept around the line so the biggest dot is not cut off at the edge. */
+const EDGE_PAD = 4;
 
 /** A small trend line: library growth, plays per month. */
 export const Sparkline = React.memo(function Sparkline({
@@ -28,7 +36,7 @@ export const Sparkline = React.memo(function Sparkline({
   formatValue = defaultFormat,
   showEnds = false,
 }: SparklineProps) {
-  const { points, area, coords } = sparklineGeometry(values, WIDTH, HEIGHT);
+  const { points, area, coords } = sparklineGeometry(values, WIDTH, HEIGHT, EDGE_PAD);
 
   return (
     <ChartFrame className={cn(textTones[tone], className)}>
@@ -37,11 +45,22 @@ export const Sparkline = React.memo(function Sparkline({
         {coords.length > 1 && (
           <polyline points={points} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
         )}
-        {coords.map((c, i) => (
-          <circle key={i} cx={c.x} cy={c.y} r={i === coords.length - 1 ? 2.2 : 1.2} fill="currentColor" fillOpacity={i === coords.length - 1 ? 1 : 0.6}
- data-tip={`${categories[i] ?? ''}: ${formatValue(values[i])}`}
- />
-        ))}
+        {coords.map((c, i) => {
+          const dot = coords.length > DENSE_FROM ? DOT_RADIUS_DENSE : DOT_RADIUS;
+          const last = i === coords.length - 1;
+          return (
+            <circle
+              key={i}
+              cx={c.x}
+              cy={c.y}
+              r={last ? dot + 0.9 : dot}
+              fill="currentColor"
+              stroke="transparent"
+              strokeWidth={HIT_STROKE}
+              data-tip={`${categories[i] ?? ''}: ${formatValue(values[i])}`}
+            />
+          );
+        })}
       </svg>
       {showEnds && values.length > 1 && (
         <div className="mt-1.5 flex justify-between gap-3 text-xxs text-fg-muted" aria-hidden="true">
