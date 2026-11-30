@@ -4,8 +4,25 @@ use crate::AppState;
 use std::sync::atomic::Ordering;
 use tauri::Manager;
 
-/// Sets up the system tray icon and menu, and minimising to the tray when the window closes.
-pub fn setup_tray_and_window_events(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+pub const TRAY_ID: &str = "main_tray";
+
+fn load_tray_icon<'a>(app: &'a tauri::AppHandle, style: &str) -> Option<tauri::image::Image<'a>> {
+    let bytes = crate::commands::themes::app_icon_bytes(style);
+    match tauri::image::Image::from_bytes(bytes) {
+        Ok(icon) => Some(icon),
+        Err(e) => {
+            tracing::warn!("Failed to decode tray icon for style '{style}': {e}");
+            app.default_window_icon().cloned()
+        }
+    }
+}
+
+/// Builds and registers the system tray icon and menu if it does not already exist.
+fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    if app.tray_by_id(TRAY_ID).is_some() {
+        return Ok(());
+    }
+
     // System tray initialisation on the Linux desktop
     let show_i =
         tauri::menu::MenuItem::with_id(app, "tray_show", "🌸 Show Auralune", true, None::<&str>)?;
@@ -24,9 +41,16 @@ pub fn setup_tray_and_window_events(app: &tauri::App) -> Result<(), Box<dyn std:
     let tray_menu =
         tauri::menu::Menu::with_items(app, &[&show_i, &play_i, &next_i, &prev_i, &quit_i])?;
 
-    if let Some(default_icon) = app.default_window_icon() {
-        let _ = tauri::tray::TrayIconBuilder::new()
-            .icon(default_icon.clone())
+    let icon_style = app
+        .state::<AppState>()
+        .app_icon_style
+        .read()
+        .map(|s| s.clone())
+        .unwrap_or_else(|_| "lineout".to_string());
+
+    if let Some(tray_icon) = load_tray_icon(app, &icon_style) {
+        tauri::tray::TrayIconBuilder::with_id(TRAY_ID)
+            .icon(tray_icon)
             .tooltip("Auralune — Kitsune Music Player")
             .menu(&tray_menu)
             .show_menu_on_left_click(false)
@@ -104,7 +128,55 @@ pub fn setup_tray_and_window_events(app: &tauri::App) -> Result<(), Box<dyn std:
                     }
                 }
             })
-            .build(app);
+            .build(app)?;
+    }
+
+    Ok(())
+}
+
+/// Updates the system tray icon on the main thread when `app_icon_style` changes.
+pub fn update_tray_icon(app: &tauri::AppHandle, style: &str) {
+    let app_handle = app.clone();
+    let style = crate::commands::themes::normalize_icon_style(style).to_string();
+    if let Err(e) = app.run_on_main_thread(move || {
+        if let Some(tray) = app_handle.tray_by_id(TRAY_ID) {
+            if let Some(icon) = load_tray_icon(&app_handle, &style) {
+                if let Err(e) = tray.set_icon(Some(icon)) {
+                    tracing::warn!("Failed to update system tray icon: {e}");
+                }
+            }
+        }
+    }) {
+        tracing::warn!("Failed to schedule tray icon update on main thread: {e}");
+    }
+}
+
+/// Creates or removes the system tray icon on the main thread when `close_to_tray` changes.
+pub fn sync_tray_visibility(app: &tauri::AppHandle, enabled: bool) {
+    let app_handle = app.clone();
+    if let Err(e) = app.run_on_main_thread(move || {
+        if enabled {
+            if let Err(e) = create_tray_icon(&app_handle) {
+                tracing::warn!("Failed to create system tray icon: {e}");
+            }
+        } else {
+            let _ = app_handle.remove_tray_by_id(TRAY_ID);
+        }
+    }) {
+        tracing::warn!("Failed to schedule tray visibility sync on main thread: {e}");
+    }
+}
+
+/// Sets up the system tray icon and menu (when enabled), and minimising to the tray when the window closes.
+pub fn setup_tray_and_window_events(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let close_to_tray = app
+        .state::<AppState>()
+        .close_to_tray
+        .load(Ordering::Relaxed);
+    if close_to_tray {
+        if let Err(e) = create_tray_icon(app.handle()) {
+            tracing::warn!("Failed to initialize system tray icon: {e}");
+        }
     }
 
     // Minimise to the system tray when the window closes

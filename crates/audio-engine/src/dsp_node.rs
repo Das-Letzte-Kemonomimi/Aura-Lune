@@ -335,6 +335,14 @@ impl DspNodeState {
             ));
             out_mut.set_offset(cur_offset);
             out_mut.set_offset_end(next_offset);
+            // The first block after a flush seek, a new segment or an engine switch starts a
+            // new timeline. Buffers built here do not inherit the decoder's DISCONT flag, and
+            // downstream `spectrum` resyncs its timestamps only on it: without the flag it keeps
+            // counting from before the seek, its frames fall outside the segment and the
+            // visualiser freezes while Rubber Band / SoundTouch is active.
+            if cur_offset == 0 {
+                out_mut.set_flags(gst::BufferFlags::DISCONT);
+            }
         }
 
         if self.current_pts.is_none() {

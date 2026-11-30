@@ -222,3 +222,81 @@ fn test_only_active_engine_is_prepared() {
         (false, true)
     );
 }
+
+/// Regression (BUG-024): the blocks built by the element carry no DISCONT flag of their own, so
+/// the downstream `spectrum` kept its pre-seek timestamps and the FFT bars froze after a seek
+/// while Rubber Band / SoundTouch was active.
+fn first_block_flags_after_flush_seek(engine: DspEngine) -> (bool, bool) {
+    gst::init().unwrap();
+    let _ = register_dsp_element();
+    let pipeline = gst::parse::launch(
+        "audiotestsrc wave=sine freq=440 samplesperbuffer=1024 ! \
+         audio/x-raw,format=F32LE,rate=44100,channels=2,layout=interleaved ! \
+         auralune_dsp name=dsp ! appsink name=sink sync=false max-buffers=4 drop=false",
+    )
+    .unwrap()
+    .downcast::<gst::Pipeline>()
+    .unwrap();
+    pipeline
+        .by_name("dsp")
+        .unwrap()
+        .downcast::<AuraluneDsp>()
+        .unwrap()
+        .set_params(DspParams {
+            engine,
+            tempo_ratio: 0.88,
+            ..DspParams::default()
+        })
+        .unwrap();
+    let sink = pipeline
+        .by_name("sink")
+        .unwrap()
+        .downcast::<gst_app::AppSink>()
+        .unwrap();
+
+    pipeline.set_state(gst::State::Playing).unwrap();
+    let timeout = gst::ClockTime::from_seconds(10);
+    let first = sink.try_pull_sample(timeout).expect("first sample");
+    let first_is_discont = first
+        .buffer()
+        .unwrap()
+        .flags()
+        .contains(gst::BufferFlags::DISCONT);
+    for _ in 0..8 {
+        sink.try_pull_sample(timeout).expect("steady-state sample");
+    }
+
+    let target = gst::ClockTime::from_seconds(30);
+    pipeline
+        .seek_simple(gst::SeekFlags::FLUSH, target)
+        .expect("flush seek");
+    let after_seek_is_discont = loop {
+        let sample = sink
+            .try_pull_sample(timeout)
+            .expect("sample after the seek");
+        let buffer = sample.buffer().unwrap();
+        // Samples queued before the flush are dropped, but wait for the new timeline anyway.
+        if buffer.pts().is_some_and(|pts| pts >= target) {
+            break buffer.flags().contains(gst::BufferFlags::DISCONT);
+        }
+    };
+    pipeline.set_state(gst::State::Null).unwrap();
+    (first_is_discont, after_seek_is_discont)
+}
+
+#[test]
+fn test_rubberband_marks_first_block_after_flush_seek_as_discont() {
+    let (first, after_seek) = first_block_flags_after_flush_seek(DspEngine::RubberBand);
+    assert!(first, "the first block of the stream starts a timeline");
+    assert!(
+        after_seek,
+        "the first block after a flush seek must carry DISCONT so `spectrum` resyncs"
+    );
+}
+
+#[test]
+fn test_soundtouch_marks_first_block_after_flush_seek_as_discont() {
+    let (first, after_seek) = first_block_flags_after_flush_seek(DspEngine::SoundTouch);
+    assert!(first);
+    assert!(after_seek);
+}
