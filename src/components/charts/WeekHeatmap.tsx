@@ -11,15 +11,18 @@ export interface WeekHeatmapProps extends ChartBaseProps {
   cells: readonly (readonly number[])[];
   /** Seven weekday names, Monday first. */
   weekdayLabels: readonly string[];
+  /** Words for the ends of the "less to more" legend; the legend is skipped without them. */
+  legend?: { less: string; more: string };
 }
 
-const CELL = 8;
-const GAP = 1.5;
-const LABEL_W = 20;
-const HEADER_H = 8;
+/** Hours that get a label above the grid; each label spans the six columns up to the next one. */
 const HOUR_TICKS = [0, 6, 12, 18] as const;
 
-/** Weekday x hour grid: when in the week the listening happens. */
+/**
+ * Weekday x hour grid: when in the week the listening happens. Built as a CSS grid rather than an
+ * SVG, so the cells stretch to whatever width and height the parent gives the chart (the rows share
+ * the height of the clock beside it) while the labels keep their size.
+ */
 export const WeekHeatmap = React.memo(function WeekHeatmap({
   label,
   tableHeaders,
@@ -28,40 +31,45 @@ export const WeekHeatmap = React.memo(function WeekHeatmap({
   tone = 'cyan',
   className,
   formatValue = defaultFormat,
+  legend,
 }: WeekHeatmapProps) {
   const max = maxOf(cells.flat());
-  const width = LABEL_W + 24 * (CELL + GAP);
-  const height = HEADER_H + 7 * (CELL + GAP);
 
   return (
-    <ChartFrame className={cn(textTones[tone], className)}>
-      <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full" aria-hidden="true">
+    <ChartFrame className={cn('flex flex-col gap-3', textTones[tone], className)}>
+      <div
+        aria-hidden="true"
+        className="grid flex-1 grid-cols-[auto_repeat(24,minmax(0,1fr))] grid-rows-[auto_repeat(7,minmax(1.375rem,1fr))] gap-0.5 sm:gap-1"
+      >
+        <span />
         {HOUR_TICKS.map((hour) => (
-          <text key={hour} x={LABEL_W + hour * (CELL + GAP)} y={6} className="fill-fg-muted" fontSize={5.5}>
+          <span key={hour} className="col-span-6 text-xxs leading-none text-fg-muted">
             {hour}
-          </text>
+          </span>
         ))}
         {cells.map((row, weekday) => (
-          <g key={weekday}>
-            <text x={0} y={HEADER_H + weekday * (CELL + GAP) + CELL - 1.5} className="fill-fg-muted" fontSize={5.5}>
-              {weekdayLabels[weekday] ?? ''}
-            </text>
+          <React.Fragment key={weekday}>
+            <span className="flex items-center pr-1.5 text-xxs text-fg-muted">{weekdayLabels[weekday] ?? ''}</span>
             {row.map((value, hour) => (
-              <rect
+              <span
                 key={hour}
-                x={LABEL_W + hour * (CELL + GAP)}
-                y={HEADER_H + weekday * (CELL + GAP)}
-                width={CELL}
-                height={CELL}
-                rx={1.5}
-                fill="currentColor"
-                fillOpacity={HEAT_OPACITY[intensityLevel(value, max)]}
- data-tip={`${weekdayLabels[weekday] ?? ''} ${String(hour).padStart(2, '0')}:00: ${formatValue(value)}`}
- />
+                className="min-w-0 rounded-sm bg-current"
+                style={{ opacity: HEAT_OPACITY[intensityLevel(value, max)] }}
+                data-tip={`${weekdayLabels[weekday] ?? ''} ${String(hour).padStart(2, '0')}:00: ${formatValue(value)}`}
+              />
             ))}
-          </g>
+          </React.Fragment>
         ))}
-      </svg>
+      </div>
+      {legend && (
+        <div className="flex items-center justify-end gap-1.5 text-xxs" aria-hidden="true">
+          <span className="text-fg-muted">{legend.less}</span>
+          {HEAT_OPACITY.map((opacity) => (
+            <span key={opacity} className="size-2.5 rounded-xs bg-current" style={{ opacity }} />
+          ))}
+          <span className="text-fg-muted">{legend.more}</span>
+        </div>
+      )}
       <ChartTable
         caption={label}
         headers={tableHeaders}

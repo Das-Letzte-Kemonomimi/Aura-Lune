@@ -132,12 +132,12 @@ export const CalendarHeatmap = React.memo(function CalendarHeatmap({
         })}
       </svg>
       {legend && (
-        <div className="mt-2 flex items-center gap-1.5 text-xxs text-fg-muted" aria-hidden="true">
-          <span>{legend.less}</span>
+        <div className="mt-2 flex items-center gap-1.5 text-xxs" aria-hidden="true">
+          <span className="text-fg-muted">{legend.less}</span>
           {HEAT_OPACITY.map((opacity) => (
             <span key={opacity} className="size-2.5 rounded-xs bg-current" style={{ opacity }} />
           ))}
-          <span>{legend.more}</span>
+          <span className="text-fg-muted">{legend.more}</span>
         </div>
       )}
       <ChartTable

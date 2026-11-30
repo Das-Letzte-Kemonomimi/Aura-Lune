@@ -159,11 +159,12 @@ describe('WeekHeatmap', () => {
     const { container } = render(
       <WeekHeatmap label="Week" tableHeaders={headers} cells={cells} weekdayLabels={days} />,
     );
-    const rects = [...container.querySelectorAll('rect')];
-    expect(rects).toHaveLength(168);
-    expect(rects[9].getAttribute('fill-opacity')).toBe('1');
-    expect(rects[6 * 24 + 23].getAttribute('fill-opacity')).toBe('0.3');
-    expect(rects[0].getAttribute('fill-opacity')).toBe('0.08');
+    const cellEls = [...container.querySelectorAll<HTMLElement>('[data-tip]')];
+    expect(cellEls).toHaveLength(168);
+    expect(cellEls[9].style.opacity).toBe('1');
+    expect(cellEls[6 * 24 + 23].style.opacity).toBe('0.3');
+    expect(cellEls[0].style.opacity).toBe('0.08');
+    expect(cellEls[9].getAttribute('data-tip')).toBe('Mo 09:00: 100');
     expect(tableRows(container)[9]).toEqual(['Mo 09:00', '100']);
   });
 });
