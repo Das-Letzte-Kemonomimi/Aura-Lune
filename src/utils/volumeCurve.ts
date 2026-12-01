@@ -71,13 +71,12 @@ export function stepVolumeGain(gain: number, delta: number, curve: VolumeCurve):
   return positionToGain(Math.round(clamp01(position) * 1000) / 1000, curve);
 }
 
-export type VolumeIconLevel = 'mute' | 'low' | 'mid' | 'high';
+export type VolumeIconLevel = 'mute' | 'low' | 'high';
 
-/** Speaker icon for a slider position: mute / no waves (<33%) / one wave (<66%) / two waves. */
+/** Speaker icon for a slider position: mute / one wave (<50%) / two waves. */
 export function volumeIconFor(position: number): VolumeIconLevel {
   if (position <= 0) return 'mute';
-  if (position < 0.33) return 'low';
-  if (position < 0.66) return 'mid';
+  if (position < 0.5) return 'low';
   return 'high';
 }
 

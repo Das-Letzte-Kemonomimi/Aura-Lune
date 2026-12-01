@@ -30,7 +30,15 @@
         "la": "Tabula Nunc Canitur contracta est: status et actiones cantionis summo loco coniunctae sunt, tempus et Seek Fade in eodem versu undae posita sunt, atque imus ordo DSP commutatione machinae directa, gradibus toni temporisque et insignibus effectuum refectus est."
       }
     ],
-    "fixed": []
+    "fixed": [
+      {
+        "en": "Volume sliders and the volume pop-up now show a one-bar speaker on low volumes instead of an empty speaker, and the %/dB badge keeps a steady width so the slider stays put while dragging.",
+        "pl": "Suwaki głośności i wyskakujący wskaźnik pokazują teraz ikonę głośnika z jedną kreską przy niskiej głośności zamiast pustego głośnika, a etykieta %/dB zachowuje stałą szerokość i nie przesuwa suwaka podczas regulacji.",
+        "de": "Lautstärkeregler und das Lautstärke-Pop-up zeigen bei leiser Wiedergabe jetzt einen Lautsprecher mit einem Balken statt eines leeren Symbols, und die %/dB-Anzeige behält eine feste Breite, damit der Regler beim Ziehen nicht verrutscht.",
+        "fi": "Äänenvoimakkuuden liukusäätimet ja ponnahdusilmaisin näyttävät nyt matalilla voimakkuuksilla yhden palkin kaiuttimen tyhjän kaiuttimen sijaan, ja %/dB-merkki pitää kiinteän leveyden, jotta säädin ei siirry vedettäessä.",
+        "la": "Cursores voluminis et indicium voluminis nunc in sonis summissis iconem oratoris una linea pro oratore vacuo ostendunt, atque nota %/dB latitudinem firmam servat ne cursor dum trahitur moveatur."
+      }
+    ]
   },
   {
     "version": "2.2.0",

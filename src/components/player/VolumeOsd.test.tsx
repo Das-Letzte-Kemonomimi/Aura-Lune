@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { silenceVolumeOsdFor, resetVolumeOsdSilence, VOLUME_OSD_SILENCE_MS } from '../../state/volumeOsdSilence';
+import { positionToGain } from '../../utils/volumeCurve';
 import { VolumeOsd, VOLUME_OSD_HIDE_MS, DEFAULT_VOLUME_OSD_POSITION, type VolumeOsdPosition } from './VolumeOsd';
 
 /** Lets the `queueMicrotask` show/hide run. */
@@ -117,5 +118,20 @@ describe('VolumeOsd', () => {
     rerender(<VolumeOsd volume={0.4} position="bottom-right" />);
     await flush();
     expect(screen.queryByRole('status')).not.toBeNull();
+  });
+
+  it('shows the 1-bar speaker on lowest non-zero volumes and the muted icon at 0%', async () => {
+    const { rerender } = renderOsd(0.5);
+    rerender(<VolumeOsd volume={positionToGain(0.05, 'cubic')} position="bottom-right" />);
+    await flush();
+    let svg = screen.getByRole('status').querySelector('svg');
+    expect(svg?.getAttribute('data-volume-level')).toBe('low');
+    expect(svg?.classList.contains('tabler-icon-volume-2')).toBe(true);
+
+    rerender(<VolumeOsd volume={0} position="bottom-right" />);
+    await flush();
+    svg = screen.getByRole('status').querySelector('svg');
+    expect(svg?.getAttribute('data-volume-level')).toBe('mute');
+    expect(svg?.classList.contains('tabler-icon-volume-off')).toBe(true);
   });
 });

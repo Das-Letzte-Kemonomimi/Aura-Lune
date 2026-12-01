@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { RangeSlider } from '../ui';
-import { Volume, Volume1, Volume2, VolumeX } from '../ui/icons';
+import { Volume1, Volume2, VolumeX } from '../ui/icons';
 import { useVolumeCurve } from '../../hooks/useVolumeCurve';
 import { useLiveVolume } from '../../state/livePlayback';
 import {
@@ -85,11 +85,11 @@ export interface VolumeIconProps {
   className?: string;
 }
 
-/** Speaker icon with 0 / 1 / 2 waves by slider position, crossed out when muted. */
+/** Speaker icon with 1 or 2 waves by slider position, crossed out when muted. */
 export function VolumeIcon({ gain: gainProp, size, className }: VolumeIconProps) {
   const gain = useLiveVolume(gainProp);
   const [curve] = useVolumeCurve();
   const level = volumeIconFor(gainToPosition(gain, curve));
-  const Icon = level === 'mute' ? VolumeX : level === 'low' ? Volume : level === 'mid' ? Volume1 : Volume2;
+  const Icon = level === 'mute' ? VolumeX : level === 'low' ? Volume1 : Volume2;
   return <Icon size={size} className={className} data-volume-level={level} />;
 }
