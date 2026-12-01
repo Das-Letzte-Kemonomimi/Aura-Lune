@@ -45,7 +45,7 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = ({
 
   const leadingToolbar = (
     <div className="flex flex-wrap items-center gap-2 font-mono text-ui text-fg-secondary">
-      <span className="rounded-lg border border-line bg-black/30 px-2.5 py-0.5 font-bold text-fg tabular-nums">
+      <span className="min-w-13 rounded-lg border border-line bg-black/30 px-2.5 py-0.5 text-center font-bold text-fg tabular-nums">
         {formatTime(status.position_ms)}
       </span>
       {/* DSP speed and transposition indicator when tempo, rate or pitch is changed */}
@@ -114,7 +114,7 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = ({
   );
 
   const totalTimeReadout = (
-    <span className="rounded-lg border border-line bg-black/30 px-2.5 py-0.5 font-mono text-ui text-fg-secondary tabular-nums">
+    <span className="min-w-13 rounded-lg border border-line bg-black/30 px-2.5 py-0.5 text-center font-mono text-ui text-fg-secondary tabular-nums">
       {status.duration_ms ? formatTime(status.duration_ms) : '--:--'}
     </span>
   );
