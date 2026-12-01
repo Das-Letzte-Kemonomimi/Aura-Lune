@@ -28,14 +28,14 @@ export const BackgroundLayer: React.FC<BackgroundLayerProps> = ({
           loop
           muted
           playsInline
-          style={{ filter: `blur(${themeBlur || 0}px)` }}
+          style={{ filter: themeBlur > 0 ? `blur(${themeBlur}px)` : 'none' }}
         />
       ) : (
         <div
           className={cn('anime-bg-layer', !themeBgImage && 'hidden')}
           style={{
             backgroundImage: themeBgImage ? `url("${themeBgImage}")` : undefined,
-            filter: `blur(${themeBlur || 0}px)`,
+            filter: themeBlur > 0 ? `blur(${themeBlur}px)` : 'none',
           }}
         />
       )}

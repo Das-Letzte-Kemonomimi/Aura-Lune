@@ -545,6 +545,7 @@ pub fn init_app(
     });
 
     setup_tray_and_window_events(app)?;
+    crate::setup::configure_linux_webview(app);
 
     // Safety reveal: if the frontend never calls `reveal_main_window` (e.g., WebView stalls),
     // show the window after 1200 ms so the user is never left with an invisible window.

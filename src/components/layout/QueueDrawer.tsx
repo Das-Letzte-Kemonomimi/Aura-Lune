@@ -202,7 +202,7 @@ function QueueDrawerList({
   });
 
   return (
-    <div ref={scrollRef} className="flex-1 overflow-y-auto p-3">
+    <div ref={scrollRef} className="flex-1 overflow-y-auto p-3 will-change-scroll">
       {topSpacerHeight > 0 && <div aria-hidden="true" style={{ height: topSpacerHeight }} />}
       {queue.items.slice(startIndex, endIndex).map((item, offset) => {
         const idx = startIndex + offset;
