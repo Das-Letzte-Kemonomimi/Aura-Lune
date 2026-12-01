@@ -42,7 +42,7 @@ export function emptyRecap(): Recap {
       first_play: null,
       last_play: null,
     },
-    sound: { bpm_histogram: [], avg_bpm: null, keys: [], decades: [], avg_track_ms: 0 },
+    sound: { bpm_histogram: [], avg_bpm: null, keys: [], decades: [], release_years: [], avg_track_ms: 0 },
     audiophile: {
       by_format: [],
       hires_share: 0,
@@ -142,6 +142,10 @@ export function richRecap(): Recap {
     avg_bpm: 117.4,
     keys: [{ key: '8B', plays: 12 }],
     decades: [{ decade: 1990, plays: 5 }],
+    release_years: [
+      { year: 1995, plays: 2 },
+      { year: 1998, plays: 3 },
+    ],
     avg_track_ms: 210_000,
   };
   recap.audiophile = {

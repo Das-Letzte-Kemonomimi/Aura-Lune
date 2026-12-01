@@ -359,6 +359,12 @@ async fn sound_section_reads_bpm_keys_and_decades() {
     assert_eq!(keys, [("8B", 2), ("8A", 1)]);
     let decades: Vec<_> = sound.decades.iter().map(|d| (d.decade, d.plays)).collect();
     assert_eq!(decades, [(1990, 2), (2020, 1)]);
+    let years: Vec<_> = sound
+        .release_years
+        .iter()
+        .map(|y| (y.year, y.plays))
+        .collect();
+    assert_eq!(years, [(1995, 2), (2021, 1)]);
     assert_eq!(sound.avg_track_ms, 240_000);
 }
 

@@ -155,4 +155,28 @@ describe('StatsDashboardView', () => {
     expect(screen.getByText(/Night Owl · 86%/)).toBeTruthy();
     expect(screen.getByText(/On Repeat · 8/)).toBeTruthy();
   });
+
+  it('lays out Sound DNA as 2 cards per row and switches release era granularity', async () => {
+    invokeMock.mockResolvedValue(richRecap());
+    setup();
+    await screen.findByText('Neon Rain');
+
+    const grid = screen.getByTestId('sound-dna-grid');
+    expect(grid.className).toContain('md:grid-cols-2');
+
+    const titles = Array.from(grid.querySelectorAll('h4')).map((el) => el.textContent);
+    expect(titles).toEqual([
+      'Keys you play (Camelot wheel)',
+      'Genres',
+      'Tempo distribution',
+      'Music by era',
+    ]);
+
+    expect(screen.getAllByText('1990s').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('tab', { name: '5y' }));
+    expect(screen.getAllByText('1995–99').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('tab', { name: '1y' }));
+    expect(screen.getAllByText('1995').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('1998').length).toBeGreaterThan(0);
+  });
 });
