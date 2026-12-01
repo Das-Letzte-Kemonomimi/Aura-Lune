@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { invokeMock } from '../../test/ipcMock';
+
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: vi.fn(() => Promise.resolve(() => {})),
+}));
 import { emptyRecap, richRecap } from '../../test/recapFixture';
 import type { TrackRecord } from '../../types/library';
 import { StatsDashboardView, type StatsDashboardViewProps } from './StatsDashboardView';

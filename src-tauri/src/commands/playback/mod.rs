@@ -378,6 +378,19 @@ pub async fn enqueue_and_play_files(
 
     info!("Processing and playing external files: {files:?}");
 
+    // Ensure opened/dropped local audio files are indexed in the library (with genre tags)
+    // so playback history and Recap & Stats track them automatically.
+    let local_paths: Vec<std::path::PathBuf> = files
+        .iter()
+        .filter(|f| !f.starts_with("http://") && !f.starts_with("https://"))
+        .map(std::path::PathBuf::from)
+        .collect();
+    if !local_paths.is_empty() {
+        if let Err(err) = state.scanner.scan_paths(&local_paths, &state.db).await {
+            tracing::warn!("Failed to index external files into library: {err}");
+        }
+    }
+
     let playback_mode = state
         .db
         .get_app_setting("album_playback_mode")

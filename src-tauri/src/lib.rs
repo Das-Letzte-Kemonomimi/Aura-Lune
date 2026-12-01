@@ -85,6 +85,10 @@ pub struct AppState {
     pub cover_worker_active: Arc<std::sync::atomic::AtomicBool>,
     /// Snapshot of the active/latest background cover sync progress.
     pub cover_sync_progress: Arc<std::sync::Mutex<setup::background_covers::CoverSyncProgress>>,
+    /// Serializes automatic tag-refresh passes (e.g., startup genre backfill vs. first Recap).
+    pub tag_refresh_lock: Arc<tokio::sync::Mutex<()>>,
+    /// Set to `true` once the startup tag-refresh pass has run in this session.
+    pub initial_tag_refresh_done: Arc<std::sync::atomic::AtomicBool>,
 }
 
 pub fn run() {
