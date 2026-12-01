@@ -1,11 +1,10 @@
 [
   {
-    "version": "2.2.1-dev",
-    "codename": "Development Channel",
+    "version": "2.2.1",
+    "codename": "Station Bloom",
     "date": "2026-12-01",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isDev": true,
-    "isLatest": false,
+    "isLatest": true,
     "added": [
       {
         "en": "Added station cover art across the 3-column Anime Radio grid, custom cover uploads stored locally for your own streams, and live song artwork lookup (including Discord Rich Presence) that falls back cleanly to the station cover.",
@@ -116,7 +115,7 @@
     "codename": "Listening Recap",
     "date": "2026-11-30",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isLatest": true,
+    "isLatest": false,
     "added": [
       {
         "en": "A new Recap story: a full-screen, slide-by-slide look back at your listening for the last 7, 30 or 90 days, a month, a year or all time, with your top artist and track, your listening rhythm and your listening style.",
