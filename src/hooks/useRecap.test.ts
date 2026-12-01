@@ -1,8 +1,23 @@
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { invokeMock } from '../test/ipcMock';
 import { useRecap, useTrackListeningStats } from './useRecap';
 import type { Recap, RecapRange } from '../types/recap';
+
+const listenState = vi.hoisted(() => ({
+  listeners: new Map<string, (event: { payload: unknown }) => void>(),
+}));
+
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: vi.fn((name: string, cb: (event: { payload: unknown }) => void) => {
+    listenState.listeners.set(name, cb);
+    return Promise.resolve(() => listenState.listeners.delete(name));
+  }),
+}));
+
+beforeEach(() => {
+  listenState.listeners.clear();
+});
 
 const recapFor = (listened: number) => ({ totals: { listened_ms: listened } }) as unknown as Recap;
 
@@ -70,6 +85,17 @@ describe('useRecap', () => {
     act(() => result.current.reload());
     await waitFor(() => expect(result.current.data?.totals.listened_ms).toBe(5));
     expect(result.current.error).toBeNull();
+  });
+
+  it('reloads automatically when library tags are refreshed', async () => {
+    invokeMock.mockResolvedValueOnce(recapFor(10)).mockResolvedValueOnce(recapFor(25));
+    const { result } = renderHook(() => useRecap({ kind: 'last_30_days' }));
+    await waitFor(() => expect(result.current.data?.totals.listened_ms).toBe(10));
+
+    act(() => {
+      listenState.listeners.get('auralune://library-tags-refreshed')?.({ payload: 4 });
+    });
+    await waitFor(() => expect(result.current.data?.totals.listened_ms).toBe(25));
   });
 });
 

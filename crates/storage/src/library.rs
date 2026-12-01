@@ -662,6 +662,66 @@ impl Database {
             .collect())
     }
 
+    /// Returns `true` if any indexed track was scanned with an older `tag_version`.
+    pub async fn has_tracks_needing_tag_refresh(
+        &self,
+        min_tag_version: i64,
+    ) -> Result<bool, StorageError> {
+        let needed: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM tracks WHERE tag_version < ?1 LIMIT 1);",
+        )
+        .bind(min_tag_version)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(needed)
+    }
+
+    /// Lists `(id, path)` for tracks whose `tag_version` is older than `min_tag_version`.
+    pub async fn list_tracks_needing_tag_refresh(
+        &self,
+        min_tag_version: i64,
+    ) -> Result<Vec<(i64, String)>, StorageError> {
+        let rows =
+            sqlx::query("SELECT id, path FROM tracks WHERE tag_version < ?1 ORDER BY id ASC;")
+                .bind(min_tag_version)
+                .fetch_all(&self.pool)
+                .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| (r.get("id"), r.get("path")))
+            .collect())
+    }
+
+    /// Updates `genre` and bumps `tag_version` for a batch of existing track IDs.
+    pub async fn update_track_genres_batch(
+        &self,
+        updates: &[(i64, Option<String>, i64)],
+    ) -> Result<usize, StorageError> {
+        if updates.is_empty() {
+            return Ok(0);
+        }
+        let mut tx = self.pool.begin().await?;
+        let mut updated = 0usize;
+        for (track_id, genre, tag_version) in updates {
+            let res = sqlx::query(
+                r#"
+                UPDATE tracks
+                SET genre = ?1,
+                    tag_version = MAX(tag_version, ?2)
+                WHERE id = ?3;
+                "#,
+            )
+            .bind(genre)
+            .bind(*tag_version)
+            .bind(*track_id)
+            .execute(&mut *tx)
+            .await?;
+            updated += res.rows_affected() as usize;
+        }
+        tx.commit().await?;
+        Ok(updated)
+    }
+
     /// Loads track IDs, album IDs, file sizes, and modification times keyed by path for incremental scans.
     pub async fn track_scan_index(&self) -> Result<HashMap<String, TrackScanEntry>, StorageError> {
         let rows = sqlx::query(
@@ -1090,6 +1150,7 @@ impl Database {
         disc_no: Option<i64>,
         album_title: Option<&str>,
         year: Option<i64>,
+        genre: Option<&str>,
     ) -> Result<(), StorageError> {
         let mut tx = self.pool.begin().await?;
         let old_album_id: Option<i64> =
@@ -1107,6 +1168,8 @@ impl Database {
             album_id = Some(id);
         }
 
+        let normalized_genre = genre.map(str::trim).filter(|g| !g.is_empty());
+
         sqlx::query(
             r#"
             UPDATE tracks
@@ -1115,8 +1178,10 @@ impl Database {
                 album_artist = ?3,
                 album_id = COALESCE(?4, album_id),
                 track_no = ?5,
-                disc_no = ?6
-            WHERE id = ?7;
+                disc_no = ?6,
+                genre = ?7,
+                tag_version = MAX(tag_version, ?8)
+            WHERE id = ?9;
             "#,
         )
         .bind(title)
@@ -1125,6 +1190,8 @@ impl Database {
         .bind(album_id)
         .bind(track_no)
         .bind(disc_no)
+        .bind(normalized_genre)
+        .bind(crate::CURRENT_TAG_VERSION)
         .bind(track_id)
         .execute(&mut *tx)
         .await?;

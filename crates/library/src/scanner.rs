@@ -637,6 +637,88 @@ impl LibraryScanner {
         Ok(summary)
     }
 
+    /// Re-reads lightweight tag metadata (currently `genre`) for existing library rows whose
+    /// `tag_version` predates [`CURRENT_TAG_VERSION`], without requiring a manual folder rescan.
+    pub async fn refresh_outdated_tags(&self, db: &Database) -> Result<usize, LibraryError> {
+        let pending = db
+            .list_tracks_needing_tag_refresh(CURRENT_TAG_VERSION)
+            .await?;
+        if pending.is_empty() {
+            return Ok(0);
+        }
+
+        info!(
+            "Refreshing outdated tag metadata (genre) for {} existing library tracks",
+            pending.len()
+        );
+
+        let parallelism = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4)
+            .min(8);
+        let sem = Arc::new(Semaphore::new(parallelism));
+        let (tx, mut rx) = mpsc::channel::<(i64, Option<String>, i64)>(SCAN_DB_BATCH_SIZE * 2);
+
+        let producer = async move {
+            let mut join_set: JoinSet<()> = JoinSet::new();
+            for (track_id, path_str) in pending {
+                let Ok(permit) = sem.clone().acquire_owned().await else {
+                    break;
+                };
+                let tx = tx.clone();
+                join_set.spawn_blocking(move || {
+                    let _permit = permit;
+                    let path = Path::new(&path_str);
+                    if !path.is_file() {
+                        return;
+                    }
+                    let opts = ParseOptions::new()
+                        .read_cover_art(false)
+                        .read_properties(false);
+                    let Ok(probe) = Probe::open(path) else {
+                        return;
+                    };
+                    let Ok(tagged_file) = probe.options(opts).read() else {
+                        return;
+                    };
+                    let genre = tagged_file
+                        .primary_tag()
+                        .or_else(|| tagged_file.first_tag())
+                        .and_then(|t| t.genre())
+                        .map(|g| g.trim().to_string())
+                        .filter(|g| !g.is_empty());
+                    let _ = tx.blocking_send((track_id, genre, CURRENT_TAG_VERSION));
+                });
+                while join_set.len() >= parallelism * 2 {
+                    let _ = join_set.join_next().await;
+                }
+            }
+            while join_set.join_next().await.is_some() {}
+            drop(tx);
+        };
+
+        let writer = async {
+            let mut batch: Vec<(i64, Option<String>, i64)> = Vec::with_capacity(SCAN_DB_BATCH_SIZE);
+            let mut total_updated = 0usize;
+            while let Some(update) = rx.recv().await {
+                batch.push(update);
+                if batch.len() >= SCAN_DB_BATCH_SIZE {
+                    total_updated += db.update_track_genres_batch(&batch).await?;
+                    batch.clear();
+                }
+            }
+            if !batch.is_empty() {
+                total_updated += db.update_track_genres_batch(&batch).await?;
+            }
+            Ok::<usize, LibraryError>(total_updated)
+        };
+
+        let ((), write_res) = tokio::join!(producer, writer);
+        let updated = write_res?;
+        info!("Refreshed tag metadata for {} library tracks", updated);
+        Ok(updated)
+    }
+
     /// Extracts tags and the cover (in `spawn_blocking`), then writes the entities atomically.
     #[allow(clippy::too_many_arguments)]
     async fn extract_and_save_track(

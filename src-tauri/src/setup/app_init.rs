@@ -649,13 +649,22 @@ pub fn init_app(
         cover_sync_progress: Arc::new(std::sync::Mutex::new(
             crate::setup::background_covers::CoverSyncProgress::default(),
         )),
+        tag_refresh_lock: Arc::new(tokio::sync::Mutex::new(())),
+        initial_tag_refresh_done: Arc::new(std::sync::atomic::AtomicBool::new(false)),
     };
 
     let state_for_cli = app_state.clone();
+    let state_for_tags = app_state.clone();
+    let app_handle_for_tags = app.handle().clone();
     app.manage(app_state);
     crate::setup::spawn_playback_ticker(app.handle().clone());
     crate::setup::spawn_update_checker(app.handle().clone());
     crate::setup::spawn_background_cover_worker(app.handle().clone());
+
+    rt_for_cli.spawn(async move {
+        crate::commands::library::run_startup_tag_refresh(&state_for_tags, &app_handle_for_tags)
+            .await;
+    });
 
     let cli_args = std::env::args().collect::<Vec<String>>();
     let initial_files = extract_audio_paths_from_args(&cli_args, None);

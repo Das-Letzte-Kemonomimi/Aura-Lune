@@ -80,6 +80,13 @@
         "de": "Vorverstärker und 10-Band-Equalizer stehen im Bereich Equalizer & DSP nun nebeneinander: Der Vorverstärker nimmt nur die minimal nötige Breite ein, während der Equalizer den Rest der Zeile nutzt.",
         "fi": "Esivahvistin ja 10-kaistainen graafinen taajuuskorjain sijoitettiin Equalizer & DSP -näkymässä samalle riville niin, että esivahvistin vie vain tarvitsemansa tilan ja taajuuskorjain täyttää loput rivistä.",
         "la": "Praeamplificator et Aequator Graphicus decem fasciarum in tabula Aequator & DSP iuxta se in eodem versu positi sunt, ut praeamplificator tantum spatii necessarii capiat et aequator reliquum impleat."
+      },
+      {
+        "en": "Recap & Stats now automatically refreshes genre tags for libraries scanned before updating (and on drag-and-drop or tag edits), and groups genre variants like J-Pop, JPop, and J-POP into one entry regardless of case, spaces, or punctuation.",
+        "pl": "Podsumowanie i Statystyki automatycznie odświeżają teraz tagi gatunków w bibliotekach zeskanowanych przed aktualizacją (a także przy przeciąganiu i edycji tagów) oraz łączą warianty tego samego gatunku (np. J-Pop, JPop, J-POP) w jedną pozycję niezależnie od wielkości liter, spacji i znaków specjalnych.",
+        "de": "Recap & Statistiken aktualisiert Genre-Tags für bereits vor dem Update gescannte Bibliotheken nun automatisch (sowie beim Drag-and-Drop und Bearbeiten von Tags) und fasst Schreibvarianten wie J-Pop, JPop und J-POP unabhängig von Groß-/Kleinschreibung, Leerzeichen und Sonderzeichen zusammen.",
+        "fi": "Yhteenveto ja tilastot päivittää nyt lajityyppitunnisteet automaattisesti ennen päivitystä skannatuille kirjastoille (sekä vedä ja pudota -tuonnissa ja tunnisteiden muokkauksessa) ja yhdistää saman lajityypin muunnelmat (kuten J-Pop, JPop ja J-POP) yhdeksi nimeksi kirjainkoosta, välilyönneistä ja erikoismerkeistä riippumatta.",
+        "la": "Compendium et Statistica nunc genera pro bibliothecis ante renovationem lustratis sponte renovant (etiam per tractionem et editionem notarum), atque variationes eiusdem generis ut J-Pop, JPop et J-POP in unum nomen coniungunt neglectis litteris maiusculis, spatiis et signis."
       }
     ]
   },

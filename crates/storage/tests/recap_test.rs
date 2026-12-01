@@ -507,3 +507,37 @@ async fn track_listening_stats_summarise_one_track() {
     assert_eq!((none.counted_plays, none.listened_ms), (0, 0));
     assert!(none.best_day.is_none() && none.first_played_at.is_none());
 }
+
+#[tokio::test]
+async fn genres_group_case_insensitively_ignoring_special_chars_and_spaces() {
+    let db = Database::new_in_memory().await.unwrap();
+    let mut ids = Vec::new();
+    let genres = ["J-Pop", "JPop", "J-POP", "J Pop", "Anime", "---"];
+    for (idx, genre) in genres.iter().enumerate() {
+        let mut t = track(idx as i64 + 1, "Artist");
+        t.genre = Some((*genre).to_string());
+        t.tag_version = Some(storage::CURRENT_TAG_VERSION);
+        ids.push(db.upsert_track(&t).await.unwrap());
+    }
+
+    // Current period (March): J-Pop has the most time/plays, JPop, J-POP, and J Pop merge into it.
+    put(&db, event(ids[0], day(1), 200_000)).await;
+    put(&db, event(ids[0], day(2), 200_000)).await;
+    put(&db, event(ids[1], day(3), 100_000)).await;
+    put(&db, event(ids[2], day(4), 150_000)).await;
+    put(&db, event(ids[3], day(5), 50_000)).await;
+    put(&db, event(ids[4], day(6), 120_000)).await;
+    put(&db, event(ids[5], day(7), 90_000)).await; // punctuation-only genre is ignored
+
+    // Previous period (February): only J-POP was played, should match merged J-Pop rank = 1.
+    put(&db, event(ids[2], day(-10), 100_000)).await;
+
+    let recap = db.get_recap(&march(), 0, MARCH + 20 * DAY).await.unwrap();
+    assert_eq!(recap.tops.genres.len(), 2);
+    assert_eq!(recap.tops.genres[0].name, "J-Pop");
+    assert_eq!(recap.tops.genres[0].plays, 5);
+    assert_eq!(recap.tops.genres[0].listened_ms, 700_000);
+    assert_eq!(recap.tops.genres[0].prev_rank, Some(1));
+    assert_eq!(recap.tops.genres[1].name, "Anime");
+    assert_eq!(recap.tops.genres[1].plays, 1);
+}
