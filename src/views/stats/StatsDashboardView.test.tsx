@@ -125,7 +125,10 @@ describe('StatsDashboardView', () => {
   it('shows an empty state with the library when the range has no listening', async () => {
     invokeMock.mockResolvedValue(emptyRecap());
     setup();
-    expect(await screen.findByText('No listening data in this range yet')).toBeTruthy();
+    const emptyTitle = await screen.findByText('No listening data in this range yet');
+    const emptyCard = screen.getByTestId('stats-range-empty-card');
+    expect(emptyCard.contains(emptyTitle)).toBe(true);
+    expect(emptyCard.className).toContain('bg-surface');
     expect(screen.getByRole('heading', { name: 'Your library' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Habits' })).toBeNull();
   });
