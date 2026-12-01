@@ -115,13 +115,12 @@ describe('AppSettingsModal', () => {
     expect(onSelectTab).toHaveBeenCalledWith('integrations');
   });
 
-  it('shows the update cloud pill on the Updates tab only when an update is available', () => {
+  it('shows the Update pill on the Updates tab only when an update is available', () => {
     const { rerender } = render(<AppSettingsModal {...defaultProps} />);
     expect(screen.queryByTestId('updates-tab-pill')).toBeNull();
     rerender(<AppSettingsModal {...defaultProps} updateAvailable />);
     const pill = screen.getByTestId('updates-tab-pill');
     expect(pill).toBeTruthy();
-    expect(pill.querySelector('svg')).toBeTruthy();
     expect(pill.textContent).toBe(loc.updates.badge);
   });
 

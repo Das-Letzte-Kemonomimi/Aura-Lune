@@ -9,11 +9,11 @@
     "added": [],
     "changed": [
       {
-        "en": "When an update is available, a cloud icon now appears inside the Settings button and in the top-right corner of the Updates tab.",
-        "pl": "Gdy dostępna jest aktualizacja, w przycisku Ustawień oraz w prawym górnym rogu karty Aktualizacje pojawia się ikona chmury.",
-        "de": "Wenn ein Update verfügbar ist, erscheint jetzt ein Wolkensymbol in der Einstellungs-Schaltfläche sowie oben rechts auf dem Reiter Updates.",
-        "fi": "Kun päivitys on saatavilla, pilvikuvake näkyy nyt Asetukset-painikkeessa sekä Päivitykset-välilehden oikeassa yläkulmassa.",
-        "la": "Cum renovatio praesto est, icon nubis nunc intra clavem Optionum atque in angulo superiore dextro tabulae Renovationum apparet."
+        "en": "When an update is available, a floating Update pill now appears in the top-right corner of the Settings button as well as the Updates tab.",
+        "pl": "Gdy dostępna jest aktualizacja, w prawym górnym rogu przycisku Ustawień oraz karty Aktualizacje pojawia się etykieta Aktualizacja.",
+        "de": "Wenn ein Update verfügbar ist, erscheint jetzt ein schwebendes Update-Abzeichen oben rechts auf der Einstellungs-Schaltfläche sowie auf dem Reiter Updates.",
+        "fi": "Kun päivitys on saatavilla, Päivitys-merkki näkyy nyt Asetukset-painikkeen sekä Päivitykset-välilehden oikeassa yläkulmassa.",
+        "la": "Cum renovatio praesto est, nota Renovationis nunc in angulo superiore dextro clavis Optionum atque tabulae Renovationum apparet."
       }
     ],
     "fixed": []
