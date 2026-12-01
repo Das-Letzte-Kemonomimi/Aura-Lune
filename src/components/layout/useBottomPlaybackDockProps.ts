@@ -19,6 +19,7 @@ export interface UseBottomPlaybackDockPropsOptions {
   effectiveDisplayTitle: string;
   effectiveDisplayArtist: string;
   currentCover: string | null;
+  isCoverLoading?: boolean;
   queue: PlaybackQueue;
   formatTime: (ms: number) => string;
   formatVolumeValue: (gain: number) => string;
@@ -44,6 +45,7 @@ export function useBottomPlaybackDockProps(
     effectiveDisplayTitle,
     effectiveDisplayArtist,
     currentCover,
+    isCoverLoading,
     queue,
     formatTime,
     formatVolumeValue,
@@ -76,6 +78,7 @@ export function useBottomPlaybackDockProps(
       effectiveDisplayTitle,
       effectiveDisplayArtist,
       currentCover,
+      isCoverLoading,
       filePath,
       queue,
       formatTime,
@@ -113,6 +116,7 @@ export function useBottomPlaybackDockProps(
       effectiveDisplayTitle,
       effectiveDisplayArtist,
       currentCover,
+      isCoverLoading,
       filePath,
       queue,
       formatTime,

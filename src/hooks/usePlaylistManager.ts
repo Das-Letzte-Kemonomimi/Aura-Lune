@@ -65,19 +65,26 @@ export function usePlaylistManager({
       setCurrentRadioStation(station);
       if (setTrackDirectCover) setTrackDirectCover(null);
       if (setActiveTrackId) setActiveTrackId(null);
-      await invoke('load_radio_stream', { url: station.url, stationName: station.name });
+      await invoke('load_radio_stream', {
+        url: station.url,
+        stationName: station.name,
+        stationId: station.id,
+        defaultCoverUrl: station.coverUrl ?? null,
+        defaultDiscordCoverUrl: station.discordCoverUrl ?? null,
+      });
       showMessage(`${station.name} • ${loc.radio.buffering}`);
     } catch (err: unknown) {
       showMessage(`${t.common.errorPrefix} ${err}`, true);
     }
   }, [initialStartupPositionRef, setTrackDirectCover, setActiveTrackId, showMessage, loc.radio.buffering, t.common.errorPrefix]);
 
-  const handleSaveCustomStation = useCallback((stationData: { name: string; url: string; genre: string }) => {
+  const handleSaveCustomStation = useCallback((stationData: { name: string; url: string; genre: string; coverUrl?: string }) => {
     const newStation: RadioStation = {
       id: `custom_${Date.now()}`,
       name: stationData.name,
       url: stationData.url,
       genre: stationData.genre || 'Internet Stream',
+      ...(stationData.coverUrl ? { coverUrl: stationData.coverUrl } : {}),
     };
     const updated = [...customRadioStations, newStation];
     setCustomRadioStations(updated);
@@ -89,6 +96,7 @@ export function usePlaylistManager({
 
   const handleDeleteCustomStation = useCallback((id: string) => {
     if (!confirm(loc.radio.deleteStationConfirm)) return;
+    const deleted = customRadioStations.find((s) => s.id === id);
     const updated = customRadioStations.filter((s) => s.id !== id);
     setCustomRadioStations(updated);
     try {
@@ -96,6 +104,9 @@ export function usePlaylistManager({
     } catch { }
     if (currentRadioStation?.id === id) {
       setCurrentRadioStation(null);
+    }
+    if (deleted?.coverUrl && !updated.some((s) => s.coverUrl === deleted.coverUrl)) {
+      invoke('delete_radio_cover', { coverUrl: deleted.coverUrl }).catch(() => {});
     }
   }, [customRadioStations, currentRadioStation, loc.radio.deleteStationConfirm]);
 

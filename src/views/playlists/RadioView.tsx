@@ -12,76 +12,27 @@ import {
   Headphones,
   Sliders,
 } from '../../components/ui/icons';
+import { openExternalUrl } from '../../api/ipc';
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
 import { Badge, Button, Card, EmptyState, IconButton, PageHeader, SectionHeader } from '../../components/ui';
+import { CoverLoadingOverlay } from '../../components/player/CoverLoadingOverlay';
+import { usePreloadedCover } from '../../hooks/usePreloadedCover';
+import {
+  CURATED_RADIO_COVERS_COMMIT,
+  FEATURED_RADIO_STATIONS,
+  type RadioStation,
+} from '../../utils/radioStation';
 
-export interface RadioStation {
-  id: string;
-  name: string;
-  url: string;
-  genre: string;
-  description?: string;
-  homepage?: string;
-}
-
-const FEATURED_RADIO_STATIONS: RadioStation[] = [
-  {
-    id: 'listen-moe-jpop',
-    name: 'LISTEN.moe J-Pop',
-    url: 'https://listen.moe/stream',
-    genre: 'J-Pop / Anime',
-    description: 'Popular community radio streaming anime, gaming, and Japanese pop in lossless Opus/AAC.',
-    homepage: 'https://listen.moe',
-  },
-  {
-    id: 'gensokyo-radio',
-    name: 'Gensokyo Radio',
-    url: 'https://stream.gensokyoradio.net/1/',
-    genre: 'Touhou Project / Doujin',
-    description: '24/7 licensed Touhou Project doujin music and game arrangement broadcasts.',
-    homepage: 'https://gensokyoradio.net',
-  },
-  {
-    id: 'listen-moe-kpop',
-    name: 'LISTEN.moe K-Pop',
-    url: 'https://listen.moe/kpop/stream',
-    genre: 'K-Pop / OST',
-    description: 'Korean pop, K-drama soundtracks, and fresh music straight from Seoul.',
-    homepage: 'https://listen.moe',
-  },
-  {
-    id: 'nightwave-plaza',
-    name: 'Nightwave Plaza',
-    url: 'https://radio.plaza.one/mp3',
-    genre: 'Vaporwave / Future Funk / CityPop',
-    description: 'Nostalgic 80s/90s vibes, anime aesthetics, future funk, and vaporwave.',
-    homepage: 'https://plaza.one',
-  },
-  {
-    id: 'animenfo-radio',
-    name: 'AnimeNfo Radio',
-    url: 'https://stream.zeno.fm/xwa8ckz7mzzuv',
-    genre: 'Anime OST / Classics',
-    description: 'Classic and modern anime openings, endings, and Japanese animation soundtracks.',
-    homepage: 'https://animenfo.com',
-  },
-  {
-    id: 'lofi-girl',
-    name: 'Lofi Beats Radio',
-    url: 'https://stream.zeno.fm/f3wvbbqmdg8uv',
-    genre: 'Lofi / Chill / Study',
-    description: 'Soothing lofi beats and chill hip-hop for studying, coding, and relaxing.',
-    homepage: 'https://lofigirl.com',
-  },
-];
+export { CURATED_RADIO_COVERS_COMMIT, FEATURED_RADIO_STATIONS, type RadioStation };
 
 interface RadioViewProps {
   currentLang: Language;
   currentStation: RadioStation | null;
   isPlaying: boolean;
   liveStreamTitle?: string | null;
+  liveStreamCoverUrl?: string | null;
   customStations: RadioStation[];
   onPlayStation: (station: RadioStation) => void;
   onStop: () => void;
@@ -127,8 +78,10 @@ function PlayStopButton({ playing, onPlay, onStop, loc, size }: {
   size?: 'md' | 'lg';
 }) {
   return playing ? (
-    <Button variant="danger" size={size} onClick={onStop}>
-      <Square size={14} /> {loc.player.stop}
+    <Button variant="danger" size={size} onClick={onStop} className="shadow-halo-sm shadow-accent-red/25">
+      <Square size={14} />
+      {loc.player.stop}
+      <span className="size-1.5 rounded-full bg-current motion-safe:animate-pulse" aria-hidden="true" />
     </Button>
   ) : (
     <Button variant="primary" size={size} onClick={onPlay}>
@@ -140,7 +93,7 @@ function PlayStopButton({ playing, onPlay, onStop, loc, size }: {
 interface StationCardProps {
   station: RadioStation;
   playing: boolean;
-  /** Accent of the card while its station plays, and of its genre badge. */
+  /** Accent of the card's border/badge/cover tile. */
   tone: 'pink' | 'cyan';
   title: React.ReactNode;
   body: React.ReactNode;
@@ -154,13 +107,42 @@ interface StationCardProps {
 /** One featured or custom station. */
 function StationCard({ station, playing, tone, title, body, footerStart, onPlay, onStop, loc }: StationCardProps) {
   return (
-    <Card highlight={playing && tone} padding="none" className="flex flex-col justify-between gap-3 rounded-2xl px-5 py-4.5">
+    <Card
+      padding="none"
+      className={cn(
+        'flex flex-col justify-between gap-3 rounded-2xl px-5 py-4.5 transition-colors',
+        playing && (tone === 'pink' ? 'border-accent-pink/60' : 'border-accent-cyan/60'),
+      )}
+    >
       <div>
-        {title}
-        {/* Own line under the title: a long genre ("Vaporwave / Future Funk / CityPop") must never push past the card. */}
-        <Badge tone={tone === 'pink' ? 'purple' : 'cyan'} className="mt-1.5 max-w-full whitespace-normal wrap-break-word">
-          {station.genre}
-        </Badge>
+        <div className="flex items-start gap-3.5">
+          <div
+            className={cn(
+              'flex size-15 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-black/35',
+              playing
+                ? (tone === 'pink' ? 'border-accent-pink/75' : 'border-accent-cyan/75')
+                : 'border-line',
+            )}
+          >
+            {station.coverUrl ? (
+              <img
+                src={station.coverUrl}
+                alt={station.name}
+                className="size-full object-cover"
+                loading="lazy"
+              />
+            ) : (
+              <Radio size={22} className={playing ? 'text-accent-cyan' : 'text-fg-muted'} />
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            {title}
+            {/* Own line under the title: a long genre ("Vaporwave / Future Funk / CityPop") must never push past the card. */}
+            <Badge tone={tone === 'pink' ? 'purple' : 'cyan'} className="mt-1.5 max-w-full whitespace-normal wrap-break-word">
+              {station.genre}
+            </Badge>
+          </div>
+        </div>
         {body}
       </div>
       <div className="flex items-center justify-between border-t border-line pt-2.5">
@@ -176,6 +158,7 @@ export const RadioView: React.FC<RadioViewProps> = ({
   currentStation,
   isPlaying,
   liveStreamTitle,
+  liveStreamCoverUrl,
   customStations,
   onPlayStation,
   onStop,
@@ -184,6 +167,12 @@ export const RadioView: React.FC<RadioViewProps> = ({
 }) => {
   const loc = getTranslations(currentLang);
   const isStationPlaying = (station: RadioStation) => currentStation?.url === station.url && isPlaying;
+  const rawHeroCoverUrl = currentStation ? (liveStreamCoverUrl || currentStation.coverUrl || null) : null;
+  const { coverUrl: heroCoverUrl, isLoading: isHeroCoverLoading } = usePreloadedCover({
+    targetUrl: rawHeroCoverUrl,
+    fallbackUrl: currentStation?.coverUrl ?? null,
+    contextKey: currentStation?.url ?? null,
+  });
   const addButton = (
     <Button variant="primary" onClick={onOpenAddModal}>
       <Plus size={16} /> {loc.radio.addCustomStation}
@@ -211,15 +200,41 @@ export const RadioView: React.FC<RadioViewProps> = ({
 
       {/* Currently playing stream (live status hero card) */}
       {currentStation && (
-        <Card highlight="pink" padding="none" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl px-6 py-5">
+        <Card
+          variant="panel"
+          padding="none"
+          className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border-accent-pink/55 px-6 py-5"
+        >
           <div className="flex items-center gap-4">
             <div
               className={cn(
-                'flex size-11.5 items-center justify-center rounded-xl border border-accent-pink',
+                'relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-accent-pink',
                 isPlaying ? 'bg-accent-pink/25' : 'bg-white/8',
               )}
             >
-              {isPlaying ? <LiveBars /> : <Radio size={22} className="text-fg-muted" />}
+              {heroCoverUrl ? (
+                <>
+                  <img
+                    src={heroCoverUrl}
+                    alt={currentStation.name}
+                    className="size-full object-cover"
+                  />
+                  {isPlaying && (
+                    <div className="absolute right-1 bottom-1 rounded-md bg-black/75 px-1.5 py-0.5 backdrop-blur-xs">
+                      <LiveBars />
+                    </div>
+                  )}
+                </>
+              ) : isPlaying ? (
+                <LiveBars />
+              ) : (
+                <Radio size={22} className="text-fg-muted" />
+              )}
+              <CoverLoadingOverlay
+                isLoading={isHeroCoverLoading}
+                size="md"
+                label={loc.radio.loadingCover}
+              />
             </div>
 
             <div>
@@ -259,12 +274,14 @@ export const RadioView: React.FC<RadioViewProps> = ({
 
       {/* Section: recommended stations */}
       <section>
-        <SectionHeader
-          className="mb-3.5"
-          icon={<Sparkles size={16} />}
-          title={`${loc.radio.featuredStations} (${FEATURED_RADIO_STATIONS.length})`}
-        />
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(64),1fr))] gap-4">
+        <Card variant="panel" padding="sm" className="mb-3.5">
+          <SectionHeader
+            icon={<Sparkles size={16} />}
+            tone="pink"
+            title={`${loc.radio.featuredStations} (${FEATURED_RADIO_STATIONS.length})`}
+          />
+        </Card>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {FEATURED_RADIO_STATIONS.map((station) => {
             const playing = isStationPlaying(station);
             return (
@@ -279,21 +296,22 @@ export const RadioView: React.FC<RadioViewProps> = ({
                 title={
                   <div className="flex items-center gap-2">
                     <Headphones size={18} className={playing ? 'text-accent-pink' : 'text-accent-purple'} />
-                    <h4 className="text-base font-bold text-fg">{station.name}</h4>
+                    <h4 className="truncate text-base font-bold text-fg">{station.name}</h4>
                   </div>
                 }
-                body={<p className="mt-1.5 text-ui leading-snug text-fg-secondary">{stationDescription(loc, station)}</p>}
+                body={<p className="mt-2.5 text-ui leading-snug text-fg-secondary">{stationDescription(loc, station)}</p>}
                 footerStart={
                   station.homepage ? (
-                    <a
-                      href={station.homepage}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center gap-1 text-xs text-fg-muted no-underline hover:text-accent-cyan"
+                    <button
+                      type="button"
+                      onClick={() => {
+                        openExternalUrl(station.homepage!).catch(() => {});
+                      }}
+                      className="flex cursor-pointer items-center gap-1 text-xs text-fg-muted transition-colors hover:text-accent-cyan focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-cyan"
                     >
                       <ExternalLink size={12} />
                       {loc.radio.website}
-                    </a>
+                    </button>
                   ) : <div />
                 }
               />
@@ -326,7 +344,7 @@ export const RadioView: React.FC<RadioViewProps> = ({
             />
           </Card>
         ) : (
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(64),1fr))] gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {customStations.map((station) => (
               <StationCard
                 key={station.id}
@@ -336,9 +354,9 @@ export const RadioView: React.FC<RadioViewProps> = ({
                 loc={loc}
                 onPlay={() => onPlayStation(station)}
                 onStop={onStop}
-                title={<h4 className="text-base font-bold text-fg">{station.name}</h4>}
+                title={<h4 className="truncate text-base font-bold text-fg">{station.name}</h4>}
                 body={
-                  <p className="mt-1 truncate font-mono text-xs text-fg-muted" title={station.url}>
+                  <p className="mt-2.5 truncate font-mono text-xs text-fg-muted" title={station.url}>
                     {station.url}
                   </p>
                 }

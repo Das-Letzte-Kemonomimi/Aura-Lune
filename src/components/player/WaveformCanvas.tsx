@@ -46,6 +46,9 @@ export interface WaveformCanvasProps {
   initialStyle?: WaveformStyle;
   onStyleChange?: (style: WaveformStyle) => void;
   showStyleSelector?: boolean;
+  toolbarLeading?: React.ReactNode;
+  toolbarBeforeStyle?: React.ReactNode;
+  toolbarAfterStyle?: React.ReactNode;
   currentLang?: string;
 }
 
@@ -112,6 +115,9 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
   initialStyle,
   onStyleChange,
   showStyleSelector = true,
+  toolbarLeading,
+  toolbarBeforeStyle,
+  toolbarAfterStyle,
   currentLang = 'pl',
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -740,31 +746,45 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
       }}
     >
       {/* Wave toolbar ABOVE the progress bar */}
-      {showStyleSelector && (
-        <div className="flex w-full items-center justify-end gap-1.5">
-          <div role="group" aria-label="Waveform style" className="flex items-center gap-0.5 rounded-full border border-line bg-black/30 p-0.5">
-            {(['mirror', 'smooth', 'bars', 'scrolling'] as WaveformStyle[]).map((st) => {
-              const isSelected = activeStyle === st;
-              return (
-                <Chip
-                  key={st}
-                  size="xs"
-                  pressed={isSelected}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleStyleSelect(st);
-                  }}
-                  aria-label={styleLabels[st].name}
-                  title={styleLabels[st].name}
-                  className="gap-1 rounded-full border-transparent bg-transparent px-2.5 py-1"
-                >
-                  {styleLabels[st].icon}
-                  <span className={cn('text-xxs', isSelected ? 'inline' : 'hidden')}>
-                    {styleLabels[st].name}
-                  </span>
-                </Chip>
-              );
-            })}
+      {(showStyleSelector || toolbarLeading || toolbarBeforeStyle || toolbarAfterStyle) && (
+        <div
+          className={cn(
+            'flex w-full flex-wrap items-center gap-2',
+            toolbarLeading ? 'justify-between' : 'justify-end',
+          )}
+        >
+          {toolbarLeading && (
+            <div className="flex flex-wrap items-center gap-2">{toolbarLeading}</div>
+          )}
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            {toolbarBeforeStyle}
+            {showStyleSelector && (
+              <div role="group" aria-label="Waveform style" className="flex items-center gap-0.5 rounded-full border border-line bg-black/30 p-0.5">
+                {(['mirror', 'smooth', 'bars', 'scrolling'] as WaveformStyle[]).map((st) => {
+                  const isSelected = activeStyle === st;
+                  return (
+                    <Chip
+                      key={st}
+                      size="xs"
+                      pressed={isSelected}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleStyleSelect(st);
+                      }}
+                      aria-label={styleLabels[st].name}
+                      title={styleLabels[st].name}
+                      className="gap-1 rounded-full border-transparent bg-transparent px-2.5 py-1"
+                    >
+                      {styleLabels[st].icon}
+                      <span className={cn('text-xxs', isSelected ? 'inline' : 'hidden')}>
+                        {styleLabels[st].name}
+                      </span>
+                    </Chip>
+                  );
+                })}
+              </div>
+            )}
+            {toolbarAfterStyle}
           </div>
         </div>
       )}

@@ -14,6 +14,9 @@ pub struct EngineStatusSnapshot {
     pub loop_mode: LoopMode,
     pub shuffle: bool,
     pub stop_after_current: bool,
+    pub current_index: Option<usize>,
+    pub shuffle_cursor: usize,
+    pub queue_items_revision: u64,
     pub current_item: Option<QueueItem>,
     pub current_uri: Option<String>,
     pub equalizer_enabled: bool,
@@ -58,9 +61,16 @@ impl AudioEngine {
         let is_stems_active = inner.stem_mixer_elements.is_some();
         let active_stem_project_id = inner.active_stem_project_id;
 
-        let (loop_mode, shuffle, current_item) = {
+        let (loop_mode, shuffle, current_index, shuffle_cursor, queue_items_revision, current_item) = {
             let q = self.queue.lock_safe();
-            (q.loop_mode, q.shuffle, q.current_item().cloned())
+            (
+                q.loop_mode,
+                q.shuffle,
+                q.current_index,
+                q.shuffle_cursor,
+                q.items_revision,
+                q.current_item().cloned(),
+            )
         };
         drop(inner);
 
@@ -74,6 +84,9 @@ impl AudioEngine {
             loop_mode,
             shuffle,
             stop_after_current: self.stop_after_current(),
+            current_index,
+            shuffle_cursor,
+            queue_items_revision,
             current_item,
             current_uri,
             equalizer_enabled,

@@ -33,7 +33,7 @@ import {
 } from './lyricsModel';
 import { useLivePositionMs } from '../../state/livePlayback';
 import { cn } from '../../utils/cn';
-import { Button, Chip, IconButton, SegmentedControl } from '../ui';
+import { Button, Chip, IconButton, SegmentedControl, Spinner } from '../ui';
 
 const FONT_SIZES = ['sm', 'md', 'lg'] as const;
 const OPACITY_LEVELS = ['low', 'med', 'high'] as const;
@@ -46,6 +46,7 @@ interface DesktopLyricsOverlayProps {
   trackAlbum?: string | null;
   trackPath?: string | null;
   coverUrl?: string | null;
+  isCoverLoading?: boolean;
   durationMs?: number | null;
   positionMs: number;
   isPlaying: boolean;
@@ -71,6 +72,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
   trackAlbum,
   trackPath,
   coverUrl,
+  isCoverLoading = false,
   durationMs,
   positionMs: positionMsProp,
   isPlaying,
@@ -288,7 +290,9 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
       <div className="flex items-center justify-between border-b border-line bg-black/25 px-3.5 py-2 text-xs">
         <div className="flex min-w-0 flex-auto items-center gap-2 overflow-hidden">
           {!isLocked && <GripHorizontal size={14} className="shrink-0 text-fg-muted opacity-70" />}
-          {coverUrl ? (
+          {isCoverLoading ? (
+            <Spinner size="sm" tone="cyan" className="size-3.5" label={loc.radio.loadingCover} />
+          ) : coverUrl ? (
             <img
               src={coverUrl}
               alt=""

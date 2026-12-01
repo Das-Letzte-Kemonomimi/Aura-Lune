@@ -180,20 +180,20 @@ function PlayerViewSkeleton({
       className="mx-auto my-0 flex flex-col gap-5 pb-6 motion-safe:animate-fade-in"
       style={{ maxWidth: layoutMaxWidth }}
     >
-      <Card variant="panel" padding="lg" className="@container relative flex flex-col gap-5 overflow-hidden">
+      <Card variant="panel" padding="lg" className="@container relative flex flex-col gap-3.5 overflow-hidden">
         <AmbientGlow />
 
         {/* Top toolbar */}
-        <div className="relative flex flex-wrap items-center justify-between gap-3">
+        <div className="relative flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
             <Skeleton tone="purple" shape="pill" className="h-8 w-36" />
-            <Skeleton shape="pill" className="h-8 w-24" />
+            <Skeleton shape="pill" className="h-6 w-20" />
           </div>
           <SkeletonLoadingPill label={loadingLabel} />
         </div>
 
         {/* 2-column player deck */}
-        <div className="relative grid grid-cols-1 items-center gap-5 @3xl:grid-cols-[--spacing(64)_minmax(0,1fr)] @5xl:grid-cols-[--spacing(69)_minmax(0,1fr)] @5xl:gap-6.5">
+        <div className="relative grid grid-cols-1 items-start gap-4 @3xl:grid-cols-[--spacing(64)_minmax(0,1fr)] @5xl:grid-cols-[--spacing(69)_minmax(0,1fr)] @5xl:gap-5">
           {/* Visual column (cover / turntable / tape / VU meter) */}
           <div className="flex w-full min-w-0 flex-col items-center gap-3">
             <Skeleton shape="pill" className="h-8 w-full max-w-69" />
@@ -205,13 +205,8 @@ function PlayerViewSkeleton({
           </div>
 
           {/* Right column: track header, spectrum, vibes, waveform, transport */}
-          <div className="flex min-w-0 flex-col gap-3.5">
+          <div className="flex min-w-0 flex-col gap-2.5">
             <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Skeleton tone="pink" shape="pill" className="h-5 w-20" />
-                <Skeleton tone="cyan" shape="pill" className="h-5 w-16" />
-                <Skeleton shape="pill" className="h-5 w-14" />
-              </div>
               <Skeleton className="h-7 w-3/4 max-w-md rounded-lg" />
               <Skeleton className="h-4 w-1/2 max-w-xs rounded-md" />
             </div>
@@ -740,12 +735,15 @@ function RadioViewSkeleton({ loadingLabel }: { loadingLabel: string }) {
           <Skeleton tone="purple" className="size-9 rounded-lg" />
           <Skeleton className="h-4.5 w-48 rounded-md" />
         </div>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(64),1fr))] gap-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {CARD_TITLE_WIDTHS.map((width, idx) => (
             <Card key={idx} padding="md" className="flex flex-col gap-3 rounded-2xl">
-              <div className="flex items-center justify-between gap-2">
-                <Skeleton className={cn('h-4.5 rounded-md', width)} />
-                <Skeleton tone="pink" shape="pill" className="h-5 w-20 shrink-0" />
+              <div className="flex items-start gap-3">
+                <Skeleton className="size-15 shrink-0 rounded-xl" />
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <Skeleton className={cn('h-4.5 rounded-md', width)} />
+                  <Skeleton tone="pink" shape="pill" className="h-5 w-20" />
+                </div>
               </div>
               <div className="flex flex-col gap-1.5">
                 <Skeleton className="h-3.5 w-full rounded-md" />

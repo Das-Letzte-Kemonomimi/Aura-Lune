@@ -1,6 +1,7 @@
 use super::error::CommandError;
 use crate::AppState;
-use domain::queue::{LoopMode, PlaybackQueue, QueueItem};
+use domain::queue::{LoopMode, PlaybackQueue, QueueCleanupAction, QueueItem, QueueMutationAck};
+use std::collections::HashSet;
 use tauri::State;
 use tracing::{info, warn};
 
@@ -51,7 +52,12 @@ impl QueueSaver {
         let items_dirty_bg = items_dirty.clone();
         rt.spawn(async move {
             while rx.changed().await.is_ok() {
-                tokio::time::sleep(Self::DEBOUNCE).await;
+                let extra_wait = if engine.with_queue(|q| q.items.len() >= 1_000) {
+                    std::time::Duration::from_millis(600)
+                } else {
+                    std::time::Duration::ZERO
+                };
+                tokio::time::sleep(Self::DEBOUNCE + extra_wait).await;
                 rx.borrow_and_update();
                 let save_items = items_dirty_bg.swap(false, std::sync::atomic::Ordering::AcqRel);
                 if save_items {
@@ -97,9 +103,28 @@ impl QueueSaver {
     }
 }
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct QueueShuffleOrderDto {
+    pub shuffle_order: Vec<usize>,
+    pub shuffle_cursor: usize,
+    pub items_revision: u64,
+}
+
 #[tauri::command]
 pub fn get_queue(state: State<'_, AppState>) -> PlaybackQueue {
     state.engine.queue()
+}
+
+#[tauri::command]
+pub fn get_queue_shuffle_order(
+    state: State<'_, AppState>,
+) -> Result<QueueShuffleOrderDto, CommandError> {
+    let (shuffle_order, shuffle_cursor, items_revision) = state.engine.queue_shuffle_order();
+    Ok(QueueShuffleOrderDto {
+        shuffle_order,
+        shuffle_cursor,
+        items_revision,
+    })
 }
 
 #[tauri::command]
@@ -120,11 +145,14 @@ pub async fn set_queue(
 }
 
 #[tauri::command]
-pub fn add_to_queue(item: QueueItem, state: State<'_, AppState>) -> Result<(), CommandError> {
+pub fn add_to_queue(
+    item: QueueItem,
+    state: State<'_, AppState>,
+) -> Result<QueueMutationAck, CommandError> {
     info!("Tauri command: add_to_queue('{}')", item.title);
-    state.engine.add_to_queue(item);
+    let ack = state.engine.add_to_queue(item);
     persist_queue_state(&state);
-    Ok(())
+    Ok(ack)
 }
 
 /// Adds many URI paths to the queue at once, without sequential round-trips
@@ -210,19 +238,41 @@ pub async fn add_uris_to_queue(
 }
 
 #[tauri::command]
-pub fn add_next_to_queue(item: QueueItem, state: State<'_, AppState>) -> Result<(), CommandError> {
+pub fn add_next_to_queue(
+    item: QueueItem,
+    state: State<'_, AppState>,
+) -> Result<QueueMutationAck, CommandError> {
     info!("Tauri command: add_next_to_queue('{}')", item.title);
-    state.engine.add_next_to_queue(item);
+    let ack = state.engine.add_next_to_queue(item);
     persist_queue_state(&state);
-    Ok(())
+    Ok(ack)
 }
 
 #[tauri::command]
-pub fn remove_from_queue(id: String, state: State<'_, AppState>) -> Result<(), CommandError> {
+pub fn remove_from_queue(
+    id: String,
+    state: State<'_, AppState>,
+) -> Result<QueueMutationAck, CommandError> {
     info!("Tauri command: remove_from_queue('{}')", id);
-    state.engine.remove_from_queue(&id);
+    let ack = state.engine.remove_from_queue_ack(&id);
     persist_queue_state(&state);
-    Ok(())
+    Ok(ack)
+}
+
+#[tauri::command]
+pub async fn remove_queue_items(
+    ids: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<QueueMutationAck, CommandError> {
+    let state = state.inner().clone();
+    tokio::task::spawn_blocking(move || -> Result<QueueMutationAck, CommandError> {
+        info!("Tauri command: remove_queue_items({} ids)", ids.len());
+        let id_set: HashSet<String> = ids.into_iter().collect();
+        let ack = state.engine.remove_items_from_queue(&id_set);
+        persist_queue_state(&state);
+        Ok(ack)
+    })
+    .await?
 }
 
 #[tauri::command]
@@ -230,21 +280,78 @@ pub fn reorder_queue(
     from_idx: usize,
     to_idx: usize,
     state: State<'_, AppState>,
-) -> Result<bool, CommandError> {
+) -> Result<QueueMutationAck, CommandError> {
     info!("Tauri command: reorder_queue({} -> {})", from_idx, to_idx);
-    let res = state.engine.move_in_queue(from_idx, to_idx);
+    let ack = state.engine.move_in_queue_ack(from_idx, to_idx);
     persist_queue_state(&state);
-    Ok(res)
+    Ok(ack)
 }
 
 #[tauri::command]
-pub async fn clear_queue(state: State<'_, AppState>) -> Result<(), CommandError> {
+pub async fn move_queue_items(
+    from_indices: Vec<usize>,
+    insert_slot: usize,
+    state: State<'_, AppState>,
+) -> Result<QueueMutationAck, CommandError> {
     let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
-        info!("Tauri command: clear_queue()");
-        state.engine.clear_queue();
+    tokio::task::spawn_blocking(move || -> Result<QueueMutationAck, CommandError> {
+        info!(
+            "Tauri command: move_queue_items({} items -> slot {})",
+            from_indices.len(),
+            insert_slot
+        );
+        let ack = state.engine.move_items_in_queue(&from_indices, insert_slot);
         persist_queue_state(&state);
-        Ok(())
+        Ok(ack)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub async fn move_shuffle_items(
+    from_positions: Vec<usize>,
+    insert_slot: usize,
+    state: State<'_, AppState>,
+) -> Result<QueueMutationAck, CommandError> {
+    let state = state.inner().clone();
+    tokio::task::spawn_blocking(move || -> Result<QueueMutationAck, CommandError> {
+        info!(
+            "Tauri command: move_shuffle_items({} positions -> slot {})",
+            from_positions.len(),
+            insert_slot
+        );
+        let ack = state
+            .engine
+            .move_shuffle_items_in_queue(&from_positions, insert_slot);
+        persist_queue_state(&state);
+        Ok(ack)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub async fn cleanup_queue(
+    action: QueueCleanupAction,
+    state: State<'_, AppState>,
+) -> Result<QueueMutationAck, CommandError> {
+    let state = state.inner().clone();
+    tokio::task::spawn_blocking(move || -> Result<QueueMutationAck, CommandError> {
+        info!("Tauri command: cleanup_queue({:?})", action);
+        let ack = state.engine.cleanup_queue(action);
+        persist_queue_state(&state);
+        Ok(ack)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub async fn clear_queue(state: State<'_, AppState>) -> Result<QueueMutationAck, CommandError> {
+    let state = state.inner().clone();
+    tokio::task::spawn_blocking(move || -> Result<QueueMutationAck, CommandError> {
+        info!("Tauri command: clear_queue()");
+        let ack = state.engine.clear_queue();
+        persist_queue_state(&state);
+        Ok(ack)
     })
     .await?
 }
@@ -325,9 +432,7 @@ pub fn play_previous_internal(state: &AppState) -> Result<Option<QueueItem>, Com
 fn after_track_switch(state: &AppState, item: Option<&QueueItem>) {
     if let Some(item) = item {
         if !item.id.starts_with("radio-") {
-            if let Ok(mut t) = state.latest_live_stream_tag.lock() {
-                *t = None;
-            }
+            crate::commands::playback::clear_radio_state(state);
         }
         crate::commands::playback::sync_mpris_from_queue_item(item, state);
     }
@@ -395,6 +500,7 @@ pub async fn set_active_track(
     let state_bg = state.inner().clone();
     let uri = track.path;
     tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
+        crate::commands::playback::clear_radio_state(&state_bg);
         state_bg.engine.set_active_item(item);
         state_bg.engine.load_uri(&uri)?;
         Ok(())

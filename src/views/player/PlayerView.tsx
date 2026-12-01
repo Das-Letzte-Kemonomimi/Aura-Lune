@@ -1,16 +1,16 @@
 import type { AppTab } from '../../types/navigation';
-import React, { useCallback } from "react";
+import React from "react";
 import { LyricsView } from '../../components/player/LyricsView';
 import type { TapeType } from '../../components/player/TapeDeckWidget';
 import { SpectrumVisualizer } from '../../components/player/SpectrumVisualizer';
 import type { AlbumRecord, DspEngineType, TrackRecord, PlaybackStatus } from '../../types/player';
 import type { SpectralBandTriple } from '../../types/analysis';
-import { type QueueItem, type PlaybackQueue, type QueueColumnConfig } from '../../types/queue';
+import { type QueueItem, type PlaybackQueue, type QueueColumnConfig, type QueueCleanupAction } from '../../types/queue';
 import type { TrackBookmarkDto } from '../../types/player';
 import type { DspCombinationInfo } from '../dsp/DspStudioView';
 import { type Language, getTranslations } from '../../i18n';
 import { PlayerQueuePanel } from './sections/PlayerQueuePanel';
-import { buildQueueTrackLookup, resolveQueueTrackMetaFromLookup } from './queueTrackMeta';
+import { buildQueueTrackLookup } from './queueTrackMeta';
 import { PlayerDspMiniBar } from './sections/PlayerDspMiniBar';
 import { PlayerTransportControls } from './sections/PlayerTransportControls';
 import { PlayerProgressSection } from './sections/PlayerProgressSection';
@@ -32,6 +32,7 @@ export interface PlayerViewProps {
   albums: AlbumRecord[];
   currentAlbum?: AlbumRecord | null;
   currentCover?: string | null;
+  isCoverLoading?: boolean;
   cleanLiveTitle?: string | null;
   effectiveDisplayTitle: string;
   effectiveDisplayArtist: string;
@@ -81,24 +82,21 @@ export interface PlayerViewProps {
   handleDeleteBookmark: (e?: React.MouseEvent) => void | Promise<void>;
   handleJumpToBookmark: (pos: number) => void | Promise<void>;
   queue: PlaybackQueue;
-  queueSearchQuery: string;
-  setQueueSearchQuery: (q: string) => void;
   queueColumns: QueueColumnConfig;
-  isColumnConfigOpen: boolean;
-  setIsColumnConfigOpen: (v: boolean | ((p: boolean) => boolean)) => void;
   toggleQueueColumn: (key: keyof QueueColumnConfig) => void;
   resetQueueColumns: () => void;
   isQuickLoadOpen: boolean;
   setIsQuickLoadOpen: (v: boolean | ((p: boolean) => boolean)) => void;
-  draggedQueueIdx: number | null;
-  dragOverQueueIdx: number | null;
-  handleQueueDragStart: (idx: number, e: React.DragEvent) => void;
-  handleQueueDragOver: (idx: number, e: React.DragEvent) => void;
-  handleQueueDrop: (idx: number, e: React.DragEvent) => void;
   handleMoveQueueItem: (from: number, to: number, e?: React.MouseEvent) => void | Promise<void>;
+  handleMoveQueueItems: (fromIndices: number[], insertSlot: number) => void | Promise<void>;
+  handleMoveShuffleItems?: (fromPositions: number[], insertSlot: number) => void | Promise<void>;
+  handleCleanupQueue: (action: QueueCleanupAction) => void | Promise<void>;
   handlePlayQueueIndex: (idx: number, item?: QueueItem) => void;
   handleRemoveFromQueue: (id: string, e?: React.MouseEvent) => void | Promise<void>;
+  handleRemoveQueueItems: (ids: string[]) => void | Promise<void>;
   handleClearQueue: () => void;
+  setTrackToAddToPlaylist: (t: TrackRecord | null) => void;
+  setShowPlaylistModal: (v: boolean) => void;
   mainContentRef: React.RefObject<HTMLElement | null>;
   handleSeek: (ms: number) => void;
   handleSeekPreview?: (ms: number) => void;
@@ -152,24 +150,19 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((props) => {
     [tracks, albums],
   );
 
-  const getQueueTrackMeta = useCallback(
-    (item: QueueItem) => resolveQueueTrackMetaFromLookup(item, queueLookup),
-    [queueLookup],
-  );
-
   return (
             <div className="mx-auto my-0 flex flex-col gap-5 pb-6" style={{ maxWidth: layoutMaxWidth }}>
-              <Card variant="panel" padding="lg" className="@container flex flex-col gap-5">
-                {/* Top toolbar: audio engine and a discreet open-file button */}
+              <Card variant="panel" padding="lg" className="@container flex flex-col gap-3.5">
+                {/* Top toolbar: audio engine + state paired with unified file & track actions */}
                 <PlayerToolbar {...props} status={status} />
 
                 {/* Main player deck: container-aware 2-column layout */}
-                <div className="grid grid-cols-1 items-center gap-5 @3xl:grid-cols-[--spacing(64)_minmax(0,1fr)] @5xl:grid-cols-[--spacing(69)_minmax(0,1fr)] @5xl:gap-6.5">
+                <div className="grid grid-cols-1 items-start gap-4 @3xl:grid-cols-[--spacing(64)_minmax(0,1fr)] @5xl:grid-cols-[--spacing(69)_minmax(0,1fr)] @5xl:gap-5">
                   {/* Left column: cover / vinyl / tape / VU meter */}
                   <PlayerVisualColumn {...props} status={status} />
 
                   {/* Right column: title, artist, spectrogram, seeker and buttons */}
-                  <div className="flex min-w-0 flex-col gap-3.5">
+                  <div className="flex min-w-0 flex-col gap-2.5">
                     <PlayerTrackHeader {...props} status={status} />
 
                     {/* Live animated canvas spectrum visualizer */}
@@ -211,7 +204,12 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((props) => {
               )}
 
               {/* Playback queue section with column configuration */}
-              <PlayerQueuePanel {...props} status={status} t={t} getQueueTrackMeta={getQueueTrackMeta} />
+              <PlayerQueuePanel
+                {...props}
+                isPlaybackPlaying={status.state === 'Playing'}
+                stopAfterCurrent={Boolean(status.stop_after_current)}
+                queueLookup={queueLookup}
+              />
             </div>
   );
 });

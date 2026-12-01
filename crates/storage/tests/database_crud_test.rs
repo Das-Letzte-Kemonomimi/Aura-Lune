@@ -55,6 +55,7 @@ async fn test_track_metadata_update() {
         Some(1),
         Some("Your Name."),
         Some(2016),
+        Some("J-Rock"),
     )
     .await
     .unwrap();
@@ -64,6 +65,7 @@ async fn test_track_metadata_update() {
     assert_eq!(updated.artist, "RADWIMPS");
     assert_eq!(updated.track_no, Some(8));
     assert_eq!(updated.disc_no, Some(1));
+    assert_eq!(updated.genre.as_deref(), Some("J-Rock"));
 }
 
 #[tokio::test]

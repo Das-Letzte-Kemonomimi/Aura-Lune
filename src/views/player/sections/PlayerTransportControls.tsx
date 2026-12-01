@@ -66,7 +66,10 @@ const PlayerVolumeCluster: React.FC<{
         size="sm"
         onClick={handleToggleVolumeUnit}
         title={loc.player.volumeToggleUnitTooltip}
-        className={cn('min-w-13 rounded-md px-1.5 py-0.5 font-mono', volumeUnit === 'db' ? 'text-accent-cyan' : 'text-accent-pink')}
+        className={cn(
+          'shrink-0 rounded-md px-1.5 py-0.5 font-mono tabular-nums',
+          volumeUnit === 'db' ? 'w-21 text-accent-cyan' : 'w-13 text-accent-pink',
+        )}
       >
         {formatVolumeValue(volume)}
       </Button>
@@ -175,7 +178,7 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
       </div>
 
       {/* Tools: grouped by purpose, wrapping as clusters instead of single buttons */}
-      <div className="order-2 flex flex-wrap items-center gap-2 lg:order-1 lg:justify-self-start">
+      <div className="order-2 flex flex-wrap items-center gap-1.5 lg:order-1 lg:justify-self-start">
         <ToolGroup>
         {/* One bookmark control: click saves a bookmark, the attached options button opens the points menu */}
         <div className="flex items-center">
@@ -202,7 +205,7 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
                 size="sm"
                 onClick={() => handleJumpToBookmark(currentBookmark)}
                 title={fmt(loc.player.bookmarkJump, formatTime(currentBookmark))}
-                className="h-7 rounded-none border-l-0 font-mono"
+                className="h-7 rounded-none border-l-0 px-2 font-mono tabular-nums"
               >
                 {formatTime(currentBookmark)}
               </Button>

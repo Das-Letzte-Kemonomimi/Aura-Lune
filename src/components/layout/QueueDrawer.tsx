@@ -39,17 +39,12 @@ export interface QueueDrawerProps {
   loc: Translations;
 }
 
-/** Library data (cover, format) of every queue item, indexed once per tracks/albums change while open. */
-function useQueueMetas(queue: PlaybackQueue, tracks: TrackRecord[], albums: AlbumRecord[], enabled: boolean) {
-  const lookup = useMemo(() => {
+/** Library lookup maps built once per tracks/albums change while the drawer is open. */
+function useQueueLookup(tracks: TrackRecord[], albums: AlbumRecord[], enabled: boolean) {
+  return useMemo(() => {
     if (!enabled) return null;
     return buildQueueTrackLookup(tracks, albums);
   }, [enabled, tracks, albums]);
-
-  return useMemo(() => {
-    if (!enabled || !lookup) return [];
-    return queue.items.map((item) => resolveQueueTrackMetaFromLookup(item, lookup));
-  }, [enabled, queue.items, lookup]);
 }
 
 /** Marks the control that toggles the drawer: pressing it must not count as an outside click, or its own click would reopen the drawer. */
@@ -106,7 +101,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
   formatTime,
   loc,
 }) => {
-  const metas = useQueueMetas(queue, tracks, albums, isOpen);
+  const queueLookup = useQueueLookup(tracks, albums, isOpen);
   const panelRef = useRef<HTMLDivElement>(null);
   useOutsideClose(panelRef, isOpen, onClose);
   if (!isOpen) return null;
@@ -164,7 +159,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
         <QueueDrawerList
           queue={queue}
           isPlaybackActive={status.state === 'Playing'}
-          metas={metas}
+          queueLookup={queueLookup}
           onPlayQueueIndex={onPlayQueueIndex}
           onMoveQueueItem={onMoveQueueItem}
           onRemoveFromQueue={onRemoveFromQueue}
@@ -184,14 +179,14 @@ const QUEUE_ROW_STRIDE_PX = QUEUE_ROW_HEIGHT_PX + QUEUE_ROW_GAP_PX;
 interface QueueDrawerListProps
   extends Pick<QueueDrawerProps, 'queue' | 'onPlayQueueIndex' | 'onMoveQueueItem' | 'onRemoveFromQueue' | 'formatTime' | 'loc'> {
   isPlaybackActive: boolean;
-  metas: ReturnType<typeof useQueueMetas>;
+  queueLookup: ReturnType<typeof useQueueLookup>;
 }
 
 /** The scrolling item list: renders only the visible rows (plus overscan) of a long queue. */
 function QueueDrawerList({
   queue,
   isPlaybackActive,
-  metas,
+  queueLookup,
   onPlayQueueIndex,
   onMoveQueueItem,
   onRemoveFromQueue,
@@ -207,13 +202,13 @@ function QueueDrawerList({
   });
 
   return (
-    <div ref={scrollRef} className="flex-1 overflow-y-auto p-3">
+    <div ref={scrollRef} className="flex-1 overflow-y-auto p-3 will-change-scroll">
       {topSpacerHeight > 0 && <div aria-hidden="true" style={{ height: topSpacerHeight }} />}
       {queue.items.slice(startIndex, endIndex).map((item, offset) => {
         const idx = startIndex + offset;
         const isCurrent = idx === queue.current_index;
         const isPlaying = isCurrent && isPlaybackActive;
-        const meta = metas[idx];
+        const meta = queueLookup ? resolveQueueTrackMetaFromLookup(item, queueLookup) : undefined;
         return (
           <div
             key={item.id}
@@ -259,7 +254,13 @@ function QueueDrawerList({
             {/* Actions: stacked reorder arrows and remove; dimmed until hover or focus */}
             <div className="flex shrink-0 items-center gap-0.5 opacity-55 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
               <div className="flex flex-col">
-                <IconButton size="sm" label={loc.queue.moveUp} disabled={idx === 0} onClick={(e) => onMoveQueueItem(idx, idx - 1, e)}>
+                <IconButton
+                  size="sm"
+                  label={loc.queue.moveUp}
+                  disabled={idx === 0}
+                  onClick={(e) => onMoveQueueItem(idx, idx - 1, e)}
+                  className="hover:translate-none hover:shadow-none"
+                >
                   <ChevronUp size={16} />
                 </IconButton>
                 <IconButton
@@ -267,11 +268,17 @@ function QueueDrawerList({
                   label={loc.queue.moveDown}
                   disabled={idx === queue.items.length - 1}
                   onClick={(e) => onMoveQueueItem(idx, idx + 1, e)}
+                  className="hover:translate-none hover:shadow-none"
                 >
                   <ChevronDown size={16} />
                 </IconButton>
               </div>
-              <IconButton size="sm" label={loc.queue.remove} onClick={(e) => onRemoveFromQueue(item.id, e)} className="hover:text-accent-red">
+              <IconButton
+                size="sm"
+                label={loc.queue.remove}
+                onClick={(e) => onRemoveFromQueue(item.id, e)}
+                className="hover:translate-none hover:shadow-none hover:text-accent-red"
+              >
                 <Trash2 size={15} />
               </IconButton>
             </div>

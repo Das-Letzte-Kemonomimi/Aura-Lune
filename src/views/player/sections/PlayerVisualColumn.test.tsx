@@ -90,4 +90,28 @@ describe('PlayerVisualColumn', () => {
       expect(screen.getByRole('tablist').className).not.toContain('max-w-60');
     }
   });
+
+  it('displays a loading indicator on top of the cover while a remote cover is loading', () => {
+    const { rerender } = render(
+      <PlayerVisualColumn
+        {...makeProps({
+          currentCover: '/radio-covers/nightwave-plaza.jpg',
+          isCoverLoading: true,
+        })}
+      />,
+    );
+
+    expect(screen.getByRole('status', { name: 'Loading cover...' })).toBeTruthy();
+
+    rerender(
+      <PlayerVisualColumn
+        {...makeProps({
+          currentCover: 'https://i.plaza.one/live-song.jpg',
+          isCoverLoading: false,
+        })}
+      />,
+    );
+
+    expect(screen.queryByRole('status', { name: 'Loading cover...' })).toBeNull();
+  });
 });

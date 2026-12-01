@@ -41,7 +41,7 @@ pub use parametric_eq::{
     MIN_PARAMETRIC_FREQ, MIN_PARAMETRIC_GAIN_DB, MIN_PARAMETRIC_Q, MIN_PREAMP_DB,
 };
 pub use playlist::Playlist;
-pub use queue::{LoopMode, PlaybackQueue, QueueItem};
+pub use queue::{LoopMode, PlaybackQueue, QueueCleanupAction, QueueItem, QueueMutationAck};
 pub use renamer::{
     format_pattern_for_track, resolve_renamed_path, sanitize_filename_part, RenamePreviewItem,
     RenamerTrackInfo,

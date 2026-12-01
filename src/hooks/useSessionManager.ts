@@ -6,6 +6,12 @@ import type { PlaybackStatus } from '../types/playback';
 import { isNowPlayingVisualMode, type NowPlayingVisualMode } from '../types/navigation';
 import type { TrackRecord, AlbumRecord } from '../types/library';
 import type { Translations } from '../i18n';
+import {
+  isStreamUri,
+  resolveRestoredRadioStation,
+  serializeRadioStationForSession,
+  type RadioStation,
+} from '../utils/radioStation';
 
 export interface UseSessionManagerOptions {
   status: PlaybackStatus;
@@ -20,6 +26,9 @@ export interface UseSessionManagerOptions {
   nowPlayingVisualMode: NowPlayingVisualMode;
   setNowPlayingVisualMode: (mode: NowPlayingVisualMode) => void;
   currentAlbum: AlbumRecord | null;
+  currentRadioStation?: RadioStation | null;
+  setCurrentRadioStation?: (station: RadioStation | null) => void;
+  customRadioStations?: RadioStation[];
   initialStartupPositionRef: React.MutableRefObject<number | null>;
   showMessage: (msg: string, isError?: boolean) => void;
   loc: Translations;
@@ -40,10 +49,17 @@ export function useSessionManager({
   nowPlayingVisualMode,
   setNowPlayingVisualMode,
   currentAlbum,
+  currentRadioStation = null,
+  setCurrentRadioStation,
+  customRadioStations = [],
   initialStartupPositionRef,
   showMessage,
   loc,
 }: UseSessionManagerOptions) {
+  const customRadioStationsRef = useRef(customRadioStations);
+  useLayoutEffect(() => {
+    customRadioStationsRef.current = customRadioStations;
+  });
   const [restoreSessionOnStartup, setRestoreSessionOnStartup] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem('auralune_restore_session_on_startup');
@@ -116,45 +132,87 @@ export function useSessionManager({
         }).catch(() => {});
       }
 
-      // 3. Track & position
+      // 3. Track & position (or internet radio station)
       const trackUri = session.uri || '';
       const trackId = session.track_id ?? null;
+      const isRestoredStream = isStreamUri(trackUri) && !trackId;
 
-      if (trackId) {
-        setActiveTrackId(trackId);
-      }
-      if (trackUri) {
+      if (isRestoredStream) {
+        setActiveTrackId(null);
         setFilePath(trackUri);
-      }
-
-      if (trackUri || trackId) {
-        const savedPos = session.position_ms || 0;
-        if (savedPos > 1000) {
-          initialStartupPositionRef.current = savedPos;
+        initialStartupPositionRef.current = null;
+        const restoredStation = resolveRestoredRadioStation({
+          savedStation: session.radio_station,
+          streamUri: trackUri,
+          fallbackTitle: session.title,
+          customStations: customRadioStationsRef.current,
+        });
+        if (restoredStation) {
+          setCurrentRadioStation?.(restoredStation);
         }
+        const stationTitle =
+          restoredStation?.name ||
+          (session.title && !isStreamUri(session.title) ? session.title : '') ||
+          'Internet Radio';
         setStatus((prev) => ({
           ...prev,
-          position_ms: savedPos,
-          duration_ms: session.duration_ms || prev.duration_ms,
+          state: 'Stopped',
+          position_ms: 0,
+          duration_ms: null,
+          live_stream_title: null,
+          live_stream_cover_url: null,
           engine: session.engine || prev.engine,
           pitch_semitones: session.pitch_semitones ?? prev.pitch_semitones,
           tempo_ratio: session.tempo_ratio ?? prev.tempo_ratio,
           rate_ratio: session.rate_ratio ?? prev.rate_ratio,
           current_track: {
-            id: trackId ? `restored-track-${trackId}` : `restored-uri-${Date.now()}`,
+            id: 'radio-restored',
             uri: trackUri,
-            track_id: trackId,
-            title: session.title || '',
-            artist: session.artist || '',
-            album: session.album || null,
-            duration_ms: session.duration_ms || 0,
+            track_id: null,
+            title: stationTitle,
+            artist: stationTitle,
+            album: 'Internet Radio',
+            duration_ms: 0,
           },
         }));
+      } else {
+        setCurrentRadioStation?.(null);
+        if (trackId) {
+          setActiveTrackId(trackId);
+        }
+        if (trackUri) {
+          setFilePath(trackUri);
+        }
+
+        if (trackUri || trackId) {
+          const savedPos = session.position_ms || 0;
+          if (savedPos > 1000) {
+            initialStartupPositionRef.current = savedPos;
+          }
+          setStatus((prev) => ({
+            ...prev,
+            position_ms: savedPos,
+            duration_ms: session.duration_ms || prev.duration_ms,
+            engine: session.engine || prev.engine,
+            pitch_semitones: session.pitch_semitones ?? prev.pitch_semitones,
+            tempo_ratio: session.tempo_ratio ?? prev.tempo_ratio,
+            rate_ratio: session.rate_ratio ?? prev.rate_ratio,
+            current_track: {
+              id: trackId ? `restored-track-${trackId}` : `restored-uri-${Date.now()}`,
+              uri: trackUri,
+              track_id: trackId,
+              title: session.title || '',
+              artist: session.artist || '',
+              album: session.album || null,
+              duration_ms: session.duration_ms || 0,
+            },
+          }));
+        }
       }
     } catch (err) {
       console.warn('Error restoring session:', err);
     }
-  }, [initialStartupPositionRef, setActiveTrackId, setFilePath, setNowPlayingVisualMode, setStatus, setVolumeUnit]);
+  }, [initialStartupPositionRef, setActiveTrackId, setCurrentRadioStation, setFilePath, setNowPlayingVisualMode, setStatus, setVolumeUnit]);
 
   // Throttled persistence of playback state (at most every 5 s while playing, immediate on transitions)
   const lastSavedSessionRef = useRef<string>('');
@@ -169,6 +227,7 @@ export function useSessionManager({
     volumeUnit,
     nowPlayingVisualMode,
     currentAlbum,
+    currentRadioStation,
   });
 
   useLayoutEffect(() => {
@@ -181,6 +240,7 @@ export function useSessionManager({
       volumeUnit,
       nowPlayingVisualMode,
       currentAlbum,
+      currentRadioStation,
     };
   });
 
@@ -193,22 +253,32 @@ export function useSessionManager({
       volumeUnit: volUnit,
       nowPlayingVisualMode: visualMode,
       currentAlbum: album,
+      currentRadioStation: radioStation,
     } = latestArgsRef.current;
 
     const currentUri = s.current_track?.uri || fp || curTrack?.path || '';
-    const currentPos = currentPositionMs(s.position_ms);
+    const resolvedTrackId = s.current_track?.track_id || trackId || curTrack?.id || null;
+    const isStreamSession =
+      !s.current_track?.track_id &&
+      (isStreamUri(currentUri) || Boolean(radioStation && (!currentUri || currentUri === radioStation.url)));
+    const streamUri = currentUri || radioStation?.url || '';
+    const currentPos = isStreamSession ? 0 : currentPositionMs(s.position_ms);
     const currentVol = s.volume ?? 1.0;
 
     return JSON.stringify({
       volume: currentVol,
       volume_unit: volUnit,
-      track_id: s.current_track?.track_id || trackId || curTrack?.id || null,
-      uri: currentUri,
-      title: s.current_track?.title || curTrack?.title || null,
-      artist: s.current_track?.artist || curTrack?.artist || null,
-      album: s.current_track?.album || album?.title || null,
+      track_id: isStreamSession ? null : resolvedTrackId,
+      uri: isStreamSession ? streamUri : currentUri,
+      title: isStreamSession
+        ? (radioStation?.name || (s.current_track?.title && !isStreamUri(s.current_track.title) ? s.current_track.title : null))
+        : (s.current_track?.title || curTrack?.title || null),
+      artist: isStreamSession
+        ? (radioStation?.name || s.current_track?.artist || null)
+        : (s.current_track?.artist || curTrack?.artist || null),
+      album: isStreamSession ? 'Internet Radio' : (s.current_track?.album || album?.title || null),
       position_ms: currentPos,
-      duration_ms: s.duration_ms || curTrack?.duration_ms || null,
+      duration_ms: isStreamSession ? null : (s.duration_ms || curTrack?.duration_ms || null),
       pitch_semitones: s.pitch_semitones,
       tempo_ratio: s.tempo_ratio,
       rate_ratio: s.rate_ratio,
@@ -216,6 +286,7 @@ export function useSessionManager({
       equalizer_enabled: s.equalizer_enabled,
       equalizer_bands: s.equalizer_bands,
       nowplaying_visual_mode: visualMode,
+      radio_station: isStreamSession && radioStation ? serializeRadioStationForSession(radioStation) : null,
     });
   }, []);
 
@@ -239,7 +310,7 @@ export function useSessionManager({
 
   const trackKey = `${activeTrackId ?? ''}|${status.current_track?.track_id ?? ''}|${
     status.current_track?.uri || filePath || currentPlayingTrack?.path || ''
-  }`;
+  }|${currentRadioStation?.id ?? ''}|${currentRadioStation?.url ?? ''}|${currentRadioStation?.coverUrl ?? ''}`;
   const prevTrackKeyRef = useRef<string | null>(null);
   const prevStateRef = useRef<PlaybackStatus['state'] | null>(null);
 

@@ -26,6 +26,7 @@ import { fmt } from '../../utils/fmt';
 import { Badge, Button, Chip, IconButton, MenuItem, Popover, type Tone } from '../ui';
 import { textTones, tintedTones } from '../ui/tones';
 import { VolumeIcon, VolumeSlider } from '../player/VolumeSlider';
+import { CoverLoadingOverlay } from '../player/CoverLoadingOverlay';
 
 export interface BottomPlaybackDockProps {
   isVisible: boolean;
@@ -37,6 +38,7 @@ export interface BottomPlaybackDockProps {
   effectiveDisplayTitle: string;
   effectiveDisplayArtist: string;
   currentCover: string | null;
+  isCoverLoading?: boolean;
   filePath: string;
   queue: PlaybackQueue;
   formatTime: (ms: number) => string;
@@ -228,6 +230,7 @@ export const BottomPlaybackDock: React.FC<BottomPlaybackDockProps> = React.memo(
   effectiveDisplayTitle,
   effectiveDisplayArtist,
   currentCover,
+  isCoverLoading,
   filePath,
   queue,
   formatTime,
@@ -272,7 +275,7 @@ export const BottomPlaybackDock: React.FC<BottomPlaybackDockProps> = React.memo(
       >
         <div
           className={cn(
-            'flex size-13.5 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-line shadow-lift shadow-black/40 transition-colors group-hover:border-line-accent max-md:size-11.5',
+            'relative flex size-13.5 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-line shadow-lift shadow-black/40 transition-colors group-hover:border-line-accent max-md:size-11.5',
             !currentCover && 'bg-accent-gradient',
           )}
           style={currentCover ? { background: `url("${currentCover}") center/cover no-repeat` } : undefined}
@@ -280,6 +283,11 @@ export const BottomPlaybackDock: React.FC<BottomPlaybackDockProps> = React.memo(
           {!currentCover && (
             <Disc size={26} className={cn('text-on-accent', status.state === 'Playing' && 'motion-safe:animate-spin-slow')} />
           )}
+          <CoverLoadingOverlay
+            isLoading={isCoverLoading}
+            size="sm"
+            label={loc.radio.loadingCover}
+          />
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm leading-snug font-extrabold tracking-tight text-fg transition-colors group-hover:text-accent-pink xl:text-base" title={effectiveDisplayTitle}>

@@ -1,10 +1,121 @@
 [
   {
+    "version": "2.2.1",
+    "codename": "Station Bloom",
+    "date": "2026-12-01",
+    "author": "Das Letzte Kemonomimi & Kamuri",
+    "isLatest": true,
+    "added": [
+      {
+        "en": "Added station cover art across the 3-column Anime Radio grid, custom cover uploads stored locally for your own streams, and live song artwork lookup (including Discord Rich Presence) that falls back cleanly to the station cover.",
+        "pl": "Dodano okładki stacji w 3-kolumnowej siatce Radia Anime, lokalny wybór własnych okładek dla dodanych strumieni oraz pobieranie okładek aktualnie granych utworów (także dla Discord Rich Presence) z bezpiecznym powrotem do okładki stacji.",
+        "de": "Sender-Cover im 3-spaltigen Anime-Radio-Raster, lokal gespeicherte eigene Cover für benutzerdefinierte Streams sowie automatische Song-Cover-Suche (inklusive Discord Rich Presence) mit Fallback auf das Sender-Cover hinzugefügt.",
+        "fi": "Lisättiin kanavien kansikuvat 3-sarakkeiseen Anime-radionäkymään, paikallisesti tallennettavat omat kansikuvat omille streameille sekä soivan kappaleen kansikuvahaku (myös Discord Rich Presenceen) kanavan kansikuvavarmistuksella.",
+        "la": "Additae sunt imagines stationum in craticula trium columnarum Radiophoniae Anime, imagines propriae localiter servatae pro rivis tuis, atque inquisitio imaginum cantuum vivorum (etiam pro Discord Rich Presence) cum recursu ad imaginem stationis."
+      }
+    ],
+    "changed": [
+      {
+        "en": "Redesigned the Now Playing queue for speed and long playlists: smooth bounded scrolling, instant jump-to-playing, an Up Next view showing real shuffle order, multi-track selection, drag-and-drop block reordering, and quick cleanup tools.",
+        "pl": "Przeprojektowano kolejkę odtwarzania w widoku Teraz odtwarzane z myślą o płynności przy bardzo długich listach: wydzielono przewijanie z buforowaniem, dodano przycisk szybkiego skoku do granego utworu, widok Następne zgodny z tasowaniem, zaznaczanie wielu pozycji, płynne przeciąganie oraz narzędzia czyszczenia kolejki.",
+        "de": "Die Warteschlange in der Aktuellen Wiedergabe wurde für Geschwindigkeit und sehr lange Playlists neu gestaltet: flüssiges Scrollen im eigenen Bereich, Direkt-Sprung zum laufenden Titel, eine „Als Nächstes“-Ansicht mit echter Zufallsreihenfolge, Mehrfachauswahl, Ziehen ganzer Blöcke und schnelle Aufräum-Werkzeuge.",
+        "fi": "Nyt soi -näkymän toistojono uudistettiin nopeaksi myös valtavilla listoilla: oma rajattu vieritys, pikahyppy soivaan kappaleeseen, todellisen sekoitusjärjestyksen näyttävä Seuraavana-näkymä, monivalinta, sulava vedä ja pudota -järjestely sekä jonon siivoustyökalut.",
+        "la": "Ordo cantuum in tabula Nunc Canitur ad celeritatem et longissimos indices refectus est: volutatione clausa leni, saltu statim ad cantum sonantem, aspectu Proximorum verum ordinem fortuitum ostendente, electione multiplici, translatione tracta atque instrumentis purgandi."
+      },
+      {
+        "en": "When an update is available, a floating Update pill now appears in the top-right corner of the Settings button as well as the Updates tab.",
+        "pl": "Gdy dostępna jest aktualizacja, w prawym górnym rogu przycisku Ustawień oraz karty Aktualizacje pojawia się etykieta Aktualizacja.",
+        "de": "Wenn ein Update verfügbar ist, erscheint jetzt ein schwebendes Update-Abzeichen oben rechts auf der Einstellungs-Schaltfläche sowie auf dem Reiter Updates.",
+        "fi": "Kun päivitys on saatavilla, Päivitys-merkki näkyy nyt Asetukset-painikkeen sekä Päivitykset-välilehden oikeassa yläkulmassa.",
+        "la": "Cum renovatio praesto est, nota Renovationis nunc in angulo superiore dextro clavis Optionum atque tabulae Renovationum apparet."
+      },
+      {
+        "en": "Removed the status dots from the Update pill next to the Auralune logo and the playback state label above the track title.",
+        "pl": "Usunięto kropki statusu z etykiety Aktualizacji obok logo Auralune oraz z etykiety stanu odtwarzania nad tytułem utworu.",
+        "de": "Die Statuspunkte am Update-Abzeichen neben dem Auralune-Logo sowie an der Wiedergabestatus-Anzeige über dem Titel wurden entfernt.",
+        "fi": "Tilan pisteet poistettiin Auralune-logon vieressä olevasta Päivitys-merkistä sekä kappaleen nimen yläpuolella olevasta toiston tilamerkinnästä.",
+        "la": "Puncta status e nota Renovationis iuxta insigne Auralune atque e titulo status auditionis supra nomen cantionis remota sunt."
+      },
+      {
+        "en": "Streamlined the Now Playing deck: grouped the status and track actions at the top, aligned track time and Seek Fade on the waveform bar, and upgraded the bottom DSP strip with direct engine switching, pitch/tempo steppers, and active effect badges.",
+        "pl": "Uporządkowano widok Teraz odtwarzane: połączono pasek statusu i akcji utworu u góry, wyrównano czas utworu i Seek Fade na pasku fali oraz przeprojektowano dolny pasek DSP o bezpośredni wybór silnika, przyciski skoku tonacji/tempa i wskaźniki aktywnych efektów.",
+        "de": "Die Aktuelle-Wiedergabe-Ansicht wurde kompakter gestaltet: Status und Titelaktionen sitzen oben zusammen, Zeit und Seek Fade teilen sich die Wellenform-Leiste, und die untere DSP-Leiste bietet nun direkte Engine-Wahl, Tonhöhen-/Tempo-Tasten sowie aktive Effekt-Badges.",
+        "fi": "Nyt soi -näkymää tiivistettiin: tila ja kappaletoiminnot yhdistettiin yläriviin, aika ja Seek Fade tasattiin aaltomuotopalkkiin ja alareunan DSP-palkki uudistettiin suoralla moottorivalinnalla, sävelkorkeuden ja tempon säätimillä sekä aktiivisten efektien merkeillä.",
+        "la": "Tabula Nunc Canitur contracta est: status et actiones cantionis summo loco coniunctae sunt, tempus et Seek Fade in eodem versu undae posita sunt, atque imus ordo DSP commutatione machinae directa, gradibus toni temporisque et insignibus effectuum refectus est."
+      }
+    ],
+    "fixed": [
+      {
+        "en": "Volume sliders and the volume pop-up now show a one-bar speaker on low volumes instead of an empty speaker, and the %/dB badge keeps a steady width so the slider stays put while dragging.",
+        "pl": "Suwaki głośności i wyskakujący wskaźnik pokazują teraz ikonę głośnika z jedną kreską przy niskiej głośności zamiast pustego głośnika, a etykieta %/dB zachowuje stałą szerokość i nie przesuwa suwaka podczas regulacji.",
+        "de": "Lautstärkeregler und das Lautstärke-Pop-up zeigen bei leiser Wiedergabe jetzt einen Lautsprecher mit einem Balken statt eines leeren Symbols, und die %/dB-Anzeige behält eine feste Breite, damit der Regler beim Ziehen nicht verrutscht.",
+        "fi": "Äänenvoimakkuuden liukusäätimet ja ponnahdusilmaisin näyttävät nyt matalilla voimakkuuksilla yhden palkin kaiuttimen tyhjän kaiuttimen sijaan, ja %/dB-merkki pitää kiinteän leveyden, jotta säädin ei siirry vedettäessä.",
+        "la": "Cursores voluminis et indicium voluminis nunc in sonis summissis iconem oratoris una linea pro oratore vacuo ostendunt, atque nota %/dB latitudinem firmam servat ne cursor dum trahitur moveatur."
+      },
+      {
+        "en": "Fixed the Website link next to Play on featured Anime Radio cards so station homepages open directly in your default browser.",
+        "pl": "Naprawiono przycisk Strona WWW obok przycisku Odtwarzaj na kartach polecanych stacji Radia Anime, aby otwierał stronę stacji bezpośrednio w domyślnej przeglądarce.",
+        "de": "Fehler behoben, durch den die Schaltfläche „Webseite“ neben „Wiedergabe“ bei empfohlenen Anime-Radio-Sendern die Sender-Homepage nicht im Standardbrowser öffnete.",
+        "fi": "Korjattiin Verkkosivusto-painike Toista-painikkeen vieressä Anime-radion suositelluilla kanavakorteilla niin, että kanavan kotisivu avautuu suoraan oletusselaimessa.",
+        "la": "Corrigitur nexus Pagina interretialis iuxta ludendi buttonem in chartis stationum Radiophoniae Anime ut pagina stationis recte in navigatro aperiatur."
+      },
+      {
+        "en": "Fixed Anime Radio station and live broadcast cards turning nearly transparent while playing over a custom wallpaper, and placed the Curated Stations heading inside a matching readable panel.",
+        "pl": "Naprawiono problem w Radiu Anime, przez który aktywne karty stacji oraz górny panel transmisji na żywo stawały się niemal przezroczyste na tle własnej tapety, a nagłówek Polecanych Stacji umieszczono na czytelnym panelu.",
+        "de": "Fehler im Anime Radio behoben, durch den aktive Senderkarten und die Live-Übertragungs-Karte über einem Hintergrundbild nahezu durchsichtig wurden; die Überschrift „Kuratierte Sender“ liegt nun ebenfalls in einer gut lesbaren Karte.",
+        "fi": "Korjattiin Anime-radion vika, jossa soivat kanavakortit ja suoran lähetyksen yläkortti muuttuivat läpinäkyviksi taustakuvan päällä, sekä lisättiin suositeltujen kanavien otsikolle selkeä paneelikortti.",
+        "la": "Corrigitur error in Radiophonia Anime quo chartae stationum ludentium et charta viva nimis pellucidae fiebant, et titulus Stationum Electarum in charta clara positus est."
+      },
+      {
+        "en": "Fixed reopening the app after closing while listening to Anime Radio so it cleanly remembers your last radio station, title, and cover without mixing in tracks from your queue.",
+        "pl": "Naprawiono ponowne otwieranie aplikacji po zamknięciu w trakcie słuchania Radia Anime: odtwarzacz poprawnie przywraca nazwę stacji, tytuł i okładkę radia bez mieszania ich z utworami z kolejki.",
+        "de": "Fehler beim erneuten Öffnen der App nach dem Schließen während des Anime-Radio-Hörens behoben: Sendername, Titel und Cover werden jetzt sauber als Radiositzung wiederhergestellt, ohne sich mit Titeln aus der Warteschlange zu vermischen.",
+        "fi": "Korjattiin sovelluksen uudelleenavaaminen Anime-radion kuuntelun jälkeen niin, että kanavan nimi, tiedot ja kansikuva palautuvat siististi sekoittumatta toistojonon kappaleisiin.",
+        "la": "Corrigitur restitutio sessionis post clausuram dum Radiophonia Anime luditur, ut nomen stationis, titulus et imago recte sine confusione cum cantibus ordinis restituantur."
+      },
+      {
+        "en": "Placed the Preamp and 10-Band Graphic Equalizer side by side in Equalizer & DSP so the Preamp uses only the compact width it needs while the equalizer fills the rest of the row.",
+        "pl": "Umieszczono Przedwzmacniacz i 10-pasmowy Korektor Graficzny w jednym wierszu w zakładce Korektor i DSP, dzięki czemu przedwzmacniacz zajmuje tylko niezbędną szerokość, a korektor wypełnia resztę miejsca.",
+        "de": "Vorverstärker und 10-Band-Equalizer stehen im Bereich Equalizer & DSP nun nebeneinander: Der Vorverstärker nimmt nur die minimal nötige Breite ein, während der Equalizer den Rest der Zeile nutzt.",
+        "fi": "Esivahvistin ja 10-kaistainen graafinen taajuuskorjain sijoitettiin Equalizer & DSP -näkymässä samalle riville niin, että esivahvistin vie vain tarvitsemansa tilan ja taajuuskorjain täyttää loput rivistä.",
+        "la": "Praeamplificator et Aequator Graphicus decem fasciarum in tabula Aequator & DSP iuxta se in eodem versu positi sunt, ut praeamplificator tantum spatii necessarii capiat et aequator reliquum impleat."
+      },
+      {
+        "en": "Recap & Stats now automatically refreshes genre tags for libraries scanned before updating (and on drag-and-drop or tag edits), and groups genre variants like J-Pop, JPop, and J-POP into one entry regardless of case, spaces, or punctuation.",
+        "pl": "Podsumowanie i Statystyki automatycznie odświeżają teraz tagi gatunków w bibliotekach zeskanowanych przed aktualizacją (a także przy przeciąganiu i edycji tagów) oraz łączą warianty tego samego gatunku (np. J-Pop, JPop, J-POP) w jedną pozycję niezależnie od wielkości liter, spacji i znaków specjalnych.",
+        "de": "Recap & Statistiken aktualisiert Genre-Tags für bereits vor dem Update gescannte Bibliotheken nun automatisch (sowie beim Drag-and-Drop und Bearbeiten von Tags) und fasst Schreibvarianten wie J-Pop, JPop und J-POP unabhängig von Groß-/Kleinschreibung, Leerzeichen und Sonderzeichen zusammen.",
+        "fi": "Yhteenveto ja tilastot päivittää nyt lajityyppitunnisteet automaattisesti ennen päivitystä skannatuille kirjastoille (sekä vedä ja pudota -tuonnissa ja tunnisteiden muokkauksessa) ja yhdistää saman lajityypin muunnelmat (kuten J-Pop, JPop ja J-POP) yhdeksi nimeksi kirjainkoosta, välilyönneistä ja erikoismerkeistä riippumatta.",
+        "la": "Compendium et Statistica nunc genera pro bibliothecis ante renovationem lustratis sponte renovant (etiam per tractionem et editionem notarum), atque variationes eiusdem generis ut J-Pop, JPop et J-POP in unum nomen coniungunt neglectis litteris maiusculis, spatiis et signis."
+      },
+      {
+        "en": "Reorganized Sound DNA in Recap & Stats into two balanced charts per row (Keys & Genres on top, Tempo & Music by era below) with 10-year, 5-year, and 1-year era filters.",
+        "pl": "Uporządkowano sekcję Sound DNA w Podsumowaniu i Statystykach na po dwa wykresy w wierszu (Tonacje i Gatunki u góry, Tempo oraz Muzyka według epoki niżej) z przełącznikiem okresów co 10 lat, 5 lat i 1 rok.",
+        "de": "Sound DNA in Recap & Statistiken wurde auf zwei Diagramme pro Zeile neu geordnet (Tonarten & Genres oben, Tempo & Musik nach Zeitraum darunter) mit Umschalter für 10-Jahres-, 5-Jahres- und 1-Jahres-Schritte.",
+        "fi": "Yhteenveto ja tilastot -näkymän Äänen DNA järjestettiin kahteen kuvaajaan riviä kohden (Sävellajit ja Lajityypit ylhäällä, Tempo ja Musiikki aikakausittain alla) sekä 10, 5 ja 1 vuoden suodattimella.",
+        "la": "Sectio Sound DNA in Compendio et Statisticis in binas tabulas per versum ordinata est (Claves et Genera supra, Tempus et Musica per aetatem infra) cum electione decem, quinque et unius anni."
+      },
+      {
+        "en": "Placed the \"No listening data in this range yet\" message in Recap & Stats inside a solid panel card matching Your library so it stays readable over custom wallpapers.",
+        "pl": "Umieszczono komunikat „Brak danych słuchania dla tego zakresu” w Podsumowaniu i Statystykach na czytelnym panelu dopasowanym do karty Twoja biblioteka, aby był dobrze widoczny na tle własnej tapety.",
+        "de": "Die Meldung „In diesem Zeitraum gibt es noch keine Hördaten“ in Recap & Statistiken liegt nun in einer gut lesbaren Panel-Karte passend zu „Deine Bibliothek“, damit sie auch vor eigenen Hintergrundbildern klar lesbar bleibt.",
+        "fi": "Sijoitettiin Yhteenveto ja tilastot -näkymän ”Ei vielä kuuntelutietoja tällä aikavälillä” -ilmoitus Oma kirjasto -korttia vastaavaan paneelikorttiin, jotta se pysyy luettavana taustakuvien päällä.",
+        "la": "Nuntius \"Nondum sunt data auscultandi in hoc spatio\" in Compendio et Statisticis intra chartam solidam sicut Bibliotheca Tua positus est ut super imagines fundi clare legatur."
+      },
+      {
+        "en": "Redesigned the Habits card in Recap & Stats to display Skip rate, Completion rate, and Shuffle share as balanced radial ring gauges instead of thin progress bars.",
+        "pl": "Przeprojektowano kartę Nawyki w Podsumowaniu i Statystykach: odsetek pominięć, ukończeń oraz trybu losowego prezentowany jest teraz jako czytelne wskaźniki pierścieniowe zamiast cienkich pasków postępu.",
+        "de": "Die Gewohnheiten-Karte in Recap & Statistiken zeigt Überspringrate, Abschlussrate und Zufallswiedergabe jetzt als ausgewogene Ring-Anzeigen statt schmaler Fortschrittsbalken.",
+        "fi": "Yhteenveto ja tilastot -näkymän Tavat-kortti uudistettiin näyttämään ohitusprosentti, loppuunkuuntelu ja sekoituksen osuus pyöreinä mittareina ohuiden edistymispalkkien sijaan.",
+        "la": "Charta Consuetudinum in Compendio et Statisticis refecta est ut ratio praetermissionis, perfectionis et ordinis fortuiti pro virgis progressus annulis radialibus ostendatur."
+      }
+    ]
+  },
+  {
     "version": "2.2.0",
     "codename": "Listening Recap",
     "date": "2026-11-30",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isLatest": true,
+    "isLatest": false,
     "added": [
       {
         "en": "A new Recap story: a full-screen, slide-by-slide look back at your listening for the last 7, 30 or 90 days, a month, a year or all time, with your top artist and track, your listening rhythm and your listening style.",

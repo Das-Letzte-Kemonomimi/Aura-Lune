@@ -115,11 +115,13 @@ describe('AppSettingsModal', () => {
     expect(onSelectTab).toHaveBeenCalledWith('integrations');
   });
 
-  it('shows a pill on the Updates tab only when an update is available', () => {
+  it('shows the Update pill on the Updates tab only when an update is available', () => {
     const { rerender } = render(<AppSettingsModal {...defaultProps} />);
     expect(screen.queryByTestId('updates-tab-pill')).toBeNull();
     rerender(<AppSettingsModal {...defaultProps} updateAvailable />);
-    expect(screen.getByTestId('updates-tab-pill')).toBeTruthy();
+    const pill = screen.getByTestId('updates-tab-pill');
+    expect(pill).toBeTruthy();
+    expect(pill.textContent).toBe(loc.updates.badge);
   });
 
   it('does not render when isOpen is false', () => {

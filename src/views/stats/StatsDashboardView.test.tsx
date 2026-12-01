@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { invokeMock } from '../../test/ipcMock';
+
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: vi.fn(() => Promise.resolve(() => {})),
+}));
 import { emptyRecap, richRecap } from '../../test/recapFixture';
 import type { TrackRecord } from '../../types/library';
 import { StatsDashboardView, type StatsDashboardViewProps } from './StatsDashboardView';
@@ -121,7 +125,10 @@ describe('StatsDashboardView', () => {
   it('shows an empty state with the library when the range has no listening', async () => {
     invokeMock.mockResolvedValue(emptyRecap());
     setup();
-    expect(await screen.findByText('No listening data in this range yet')).toBeTruthy();
+    const emptyTitle = await screen.findByText('No listening data in this range yet');
+    const emptyCard = screen.getByTestId('stats-range-empty-card');
+    expect(emptyCard.contains(emptyTitle)).toBe(true);
+    expect(emptyCard.className).toContain('bg-surface');
     expect(screen.getByRole('heading', { name: 'Your library' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Habits' })).toBeNull();
   });
@@ -150,5 +157,41 @@ describe('StatsDashboardView', () => {
     await screen.findByText('Neon Rain');
     expect(screen.getByText(/Night Owl · 86%/)).toBeTruthy();
     expect(screen.getByText(/On Repeat · 8/)).toBeTruthy();
+  });
+
+  it('lays out Sound DNA as 2 cards per row and switches release era granularity', async () => {
+    invokeMock.mockResolvedValue(richRecap());
+    setup();
+    await screen.findByText('Neon Rain');
+
+    const grid = screen.getByTestId('sound-dna-grid');
+    expect(grid.className).toContain('md:grid-cols-2');
+
+    const titles = Array.from(grid.querySelectorAll('h4')).map((el) => el.textContent);
+    expect(titles).toEqual([
+      'Keys you play (Camelot wheel)',
+      'Genres',
+      'Tempo distribution',
+      'Music by era',
+    ]);
+
+    expect(screen.getAllByText('1990s').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('tab', { name: '5y' }));
+    expect(screen.getAllByText('1995–99').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('tab', { name: '1y' }));
+    expect(screen.getAllByText('1995').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('1998').length).toBeGreaterThan(0);
+  });
+
+  it('renders Habits skip, completion, and shuffle metrics as radial ring gauges', async () => {
+    invokeMock.mockResolvedValue(richRecap());
+    setup();
+    await screen.findByText('Neon Rain');
+
+    const gauges = screen.getAllByTestId('habit-gauge');
+    expect(gauges).toHaveLength(3);
+    expect(gauges[0].getAttribute('aria-label')).toContain('Skip rate: 20%');
+    expect(gauges[1].getAttribute('aria-label')).toContain('Completion rate: 60%');
+    expect(gauges[2].getAttribute('aria-label')).toContain('Shuffle: 40% (In order 60%)');
   });
 });

@@ -84,3 +84,30 @@ pub fn init_linux_environment() {
         }
     }
 }
+
+/// Configures WebKitGTK on Linux for responsive, 1:1 scrolling and GPU compositing.
+pub fn configure_linux_webview(app: &tauri::App) {
+    #[cfg(target_os = "linux")]
+    {
+        use tauri::Manager;
+        let Some(main_window) = app.get_webview_window("main") else {
+            return;
+        };
+        if let Err(err) = main_window.with_webview(|webview| {
+            use webkit2gtk::{HardwareAccelerationPolicy, SettingsExt, WebViewExt};
+            let wv = webview.inner();
+            if let Some(settings) = wv.settings() {
+                // Disable WebKitGTK's eased wheel interpolation so scrolling tracks input 1:1.
+                settings.set_enable_smooth_scrolling(false);
+                if std::env::var_os("WEBKIT_DISABLE_COMPOSITING_MODE").is_none() {
+                    // Keep accelerated compositing active across tabs without canvases/3D layers.
+                    settings.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Always);
+                }
+            }
+        }) {
+            tracing::warn!("Failed to configure WebKitGTK settings: {err}");
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = app;
+}

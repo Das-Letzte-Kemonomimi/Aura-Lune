@@ -16,11 +16,11 @@ import { type Translations } from '../../i18n';
 export type { SettingsTab } from '../../types/navigation';
 import { SETTINGS_TABS, type SettingsNavGroupId, type SettingsTab } from '../../types/navigation';
 import {
-  Badge,
   ModalBody,
   ModalHeader,
   ModalShell,
   SettingsNav,
+  UpdateBadge,
   type SettingsNavGroup,
 } from '../../components/ui';
 
@@ -46,7 +46,7 @@ export interface SettingsModalProps {
   activeTab: SettingsTab;
   onSelectTab: (tab: SettingsTab) => void;
   loc: Translations;
-  /** Shows the "new" bubble on the Updates tab. */
+  /** Shows the update badge in the top-right corner of the Updates tab. */
   updateAvailable?: boolean;
   children: React.ReactNode;
 }
@@ -79,9 +79,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       icon: TAB_ICONS[tab.id],
       badge:
         tab.id === 'updates' && updateAvailable ? (
-          <Badge tone="green" size="xs" data-testid="updates-tab-pill" className="uppercase">
-            {loc.updates.badge}
-          </Badge>
+          <UpdateBadge data-testid="updates-tab-pill" label={loc.updates.badge} />
         ) : undefined,
     };
     if (items) (items as (typeof item)[]).push(item);

@@ -24,6 +24,27 @@ export function Badge({ tone = 'neutral', size, mono, className, ...props }: Bad
   return <span className={cn(badgeVariants({ size, mono }), badgeTones[tone], className)} {...props} />;
 }
 
+export interface UpdateBadgeProps extends React.ComponentProps<'span'> {
+  /** Short badge label (e.g. "Update"). */
+  label: React.ReactNode;
+}
+
+/** Compact green pill marking an available or ready-to-apply update. */
+export function UpdateBadge({ label, className, ...props }: UpdateBadgeProps) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        'inline-flex items-center justify-center rounded-full border border-accent-green/50 bg-ink/95 px-1.5 py-0.5 text-2xs leading-none font-bold text-accent-green shadow-halo-sm shadow-accent-green/35',
+        className,
+      )}
+      {...props}
+    >
+      {label}
+    </span>
+  );
+}
+
 export interface KbdProps extends React.ComponentProps<'kbd'> {
   /** `xs` for inline hints (palette footer), `sm` for shortcut lists. */
   size?: 'xs' | 'sm';

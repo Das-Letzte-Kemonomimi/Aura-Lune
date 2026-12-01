@@ -23,7 +23,7 @@ import { AppNavbar, type MainTabType } from './AppNavbar';
 import { LanguageSelector } from '../common/LanguageSelector';
 import { type AmbienceMode } from '../player/AnimeAmbienceFX';
 import { cn } from '../../utils/cn';
-import { Badge, Button, Chip, type Tone } from '../ui';
+import { Badge, Button, Chip, UpdateBadge, type Tone } from '../ui';
 import { textTones } from '../ui/tones';
 import { fmt } from '../../utils/fmt';
 
@@ -179,9 +179,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 onClick={onOpenUpdates}
                 title={updateTitle}
                 aria-label={updateTitle}
-                className="inline-flex items-center gap-1 rounded-md border border-accent-green/35 bg-accent-green/15 px-1.5 py-0.5 text-2xs leading-none font-bold text-accent-green"
+                className="inline-flex items-center rounded-md border border-accent-green/35 bg-accent-green/15 px-1.5 py-0.5 text-2xs leading-none font-bold text-accent-green"
               >
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-accent-green motion-safe:animate-update-dot" />
                 {loc.updates.badge}
               </button>
             )}
@@ -324,8 +323,21 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               {queueCount}
             </Badge>
           </HeaderButton>
-          <HeaderButton icon={<Settings size={15} />} tone="purple" pressed={isSettingsOpen} onClick={onOpenSettings} {...settingsHoverIntent} title={loc.settings.title}>
+          <HeaderButton
+            icon={<Settings size={15} />}
+            tone="purple"
+            pressed={isSettingsOpen}
+            onClick={onOpenSettings}
+            {...settingsHoverIntent}
+            className={cn(updateAvailable && 'relative')}
+            title={updateAvailable && updateTitle ? `${loc.settings.title} — ${updateTitle}` : loc.settings.title}
+          >
             <span className="max-nav:hidden">{loc.settings.title}</span>
+            {updateAvailable && (
+              <span className="pointer-events-none absolute -top-2 -right-1 z-1 flex">
+                <UpdateBadge data-testid="settings-update-pill" label={loc.updates.badge} />
+              </span>
+            )}
           </HeaderButton>
         </ToolGroup>
 

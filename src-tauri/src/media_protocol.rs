@@ -5,6 +5,7 @@
 //! - `auralune-media://localhost/cover/track/{track_id}?s={256|768}&v={ver}`
 //! - `auralune-media://localhost/cover/current?s={256|768}&v={ver}`
 //! - `auralune-media://localhost/bg/{sha256}.{ext}`
+//! - `auralune-media://localhost/radio-cover/{sha256}.{ext}`
 
 use crate::commands::library::{fnv64, thumbnail_file, thumbnail_for_audio};
 use crate::AppState;
@@ -38,6 +39,11 @@ pub fn init_app_data_dir(dir: PathBuf) {
 /// Directory storing content-addressed wallpaper images and videos.
 pub fn backgrounds_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("backgrounds")
+}
+
+/// Directory storing content-addressed custom radio station cover images.
+pub fn radio_covers_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("radio-covers")
 }
 
 /// Bumps the session cache-buster generation for an album whose cover file was overwritten.
@@ -97,6 +103,11 @@ pub fn background_url(file_name: &str) -> String {
     format!("{MEDIA_SCHEME}://{MEDIA_HOST}/bg/{file_name}")
 }
 
+/// Builds a media URL for a content-addressed custom radio station cover in `app_data/radio-covers/`.
+pub fn radio_cover_url(file_name: &str) -> String {
+    format!("{MEDIA_SCHEME}://{MEDIA_HOST}/radio-cover/{file_name}")
+}
+
 /// Parsed route targets accepted by the `auralune-media` protocol.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MediaRoute {
@@ -104,6 +115,7 @@ pub enum MediaRoute {
     TrackCover { track_id: i64, size: u32 },
     CurrentCover { size: u32 },
     Background { file_name: String },
+    RadioCover { file_name: String },
 }
 
 /// Inclusive HTTP byte range `[start, end]`.
@@ -133,17 +145,17 @@ fn parse_cover_size(query: Option<&str>) -> Option<u32> {
     Some(DEFAULT_COVER_SIZE)
 }
 
-fn is_valid_bg_filename(name: &str) -> bool {
+fn is_valid_hashed_filename(name: &str, allowed_extensions: &[&str]) -> bool {
     if name.contains('/') || name.contains('\\') || name.contains("..") {
         return false;
     }
     let Some((stem, ext)) = name.split_once('.') else {
         return false;
     };
-    // Single extension only, safe token stem, allow-listed image/video format.
+    // Single extension only, safe token stem, allow-listed media format.
     !ext.contains('.')
         && domain::paths::is_safe_file_token(stem)
-        && BACKGROUND_EXTENSIONS
+        && allowed_extensions
             .iter()
             .any(|allowed| allowed.eq_ignore_ascii_case(ext))
 }
@@ -184,10 +196,18 @@ pub fn parse_media_route(raw: &str) -> Option<MediaRoute> {
             Some(MediaRoute::CurrentCover { size })
         }
         ["bg", file_name] => {
-            if !is_valid_bg_filename(file_name) {
+            if !is_valid_hashed_filename(file_name, BACKGROUND_EXTENSIONS) {
                 return None;
             }
             Some(MediaRoute::Background {
+                file_name: (*file_name).to_string(),
+            })
+        }
+        ["radio-cover", file_name] => {
+            if !is_valid_hashed_filename(file_name, crate::commands::paths::IMAGE_EXTENSIONS) {
+                return None;
+            }
+            Some(MediaRoute::RadioCover {
                 file_name: (*file_name).to_string(),
             })
         }
@@ -356,18 +376,33 @@ pub async fn resolve_cover_thumbnail_path(
             .flatten()
         }
         MediaRoute::Background { .. } => None,
+        MediaRoute::RadioCover { file_name } => {
+            let data_dir = APP_DATA_DIR.get()?.clone();
+            let candidate = radio_covers_dir(&data_dir).join(file_name);
+            tauri::async_runtime::spawn_blocking(move || {
+                crate::commands::paths::ensure_readable(
+                    &candidate,
+                    crate::commands::paths::IMAGE_EXTENSIONS,
+                )
+                .ok()
+            })
+            .await
+            .ok()
+            .flatten()
+        }
     }
 }
 
-fn serve_background_file(
-    data_dir: &Path,
+fn serve_media_file(
+    dir: &Path,
     file_name: &str,
+    allowed_extensions: &[&str],
     range_header: Option<&str>,
 ) -> Response<Vec<u8>> {
-    let candidate = backgrounds_dir(data_dir).join(file_name);
-    let Ok(resolved) = crate::commands::paths::ensure_readable(&candidate, BACKGROUND_EXTENSIONS)
+    let candidate = dir.join(file_name);
+    let Ok(resolved) = crate::commands::paths::ensure_readable(&candidate, allowed_extensions)
     else {
-        debug!("auralune-media bg 404 (not readable): {file_name}");
+        debug!("auralune-media 404 (not readable): {file_name}");
         return response_404();
     };
     let Ok(mut file) = File::open(&resolved) else {
@@ -457,7 +492,27 @@ pub fn handle_request<R: Runtime>(
                     .cloned()
                     .or_else(|| app_handle.path().app_data_dir().ok());
                 match data_dir {
-                    Some(dir) => serve_background_file(&dir, file_name, range_header.as_deref()),
+                    Some(dir) => serve_media_file(
+                        &backgrounds_dir(&dir),
+                        file_name,
+                        BACKGROUND_EXTENSIONS,
+                        range_header.as_deref(),
+                    ),
+                    None => response_404(),
+                }
+            }
+            MediaRoute::RadioCover { ref file_name } => {
+                let data_dir = APP_DATA_DIR
+                    .get()
+                    .cloned()
+                    .or_else(|| app_handle.path().app_data_dir().ok());
+                match data_dir {
+                    Some(dir) => serve_media_file(
+                        &radio_covers_dir(&dir),
+                        file_name,
+                        crate::commands::paths::IMAGE_EXTENSIONS,
+                        range_header.as_deref(),
+                    ),
                     None => response_404(),
                 }
             }
