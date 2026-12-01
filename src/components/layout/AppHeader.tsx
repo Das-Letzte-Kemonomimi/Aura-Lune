@@ -330,10 +330,15 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             pressed={isSettingsOpen}
             onClick={onOpenSettings}
             {...settingsHoverIntent}
+            className={cn(updateAvailable && 'relative')}
             title={updateAvailable && updateTitle ? `${loc.settings.title} — ${updateTitle}` : loc.settings.title}
           >
             <span className="max-nav:hidden">{loc.settings.title}</span>
-            {updateAvailable && <UpdateCloudBadge data-testid="settings-update-cloud" />}
+            {updateAvailable && (
+              <span className="pointer-events-none absolute -top-2 -right-1 z-1 flex">
+                <UpdateCloudBadge data-testid="settings-update-cloud" label={loc.updates.badge} />
+              </span>
+            )}
           </HeaderButton>
         </ToolGroup>
 

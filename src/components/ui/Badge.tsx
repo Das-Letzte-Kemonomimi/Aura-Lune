@@ -26,25 +26,23 @@ export function Badge({ tone = 'neutral', size, mono, className, ...props }: Bad
 }
 
 export interface UpdateCloudBadgeProps extends React.ComponentProps<'span'> {
-  /** Accessible label when used standalone; omit when decorative inside a labelled control. */
-  label?: string;
+  /** Short badge label (e.g. "Update") shown beside the cloud icon. */
+  label?: React.ReactNode;
 }
 
 /** Compact green cloud-download pill marking an available or ready-to-apply update. */
 export function UpdateCloudBadge({ label, className, ...props }: UpdateCloudBadgeProps) {
   return (
     <span
-      role={label ? 'img' : undefined}
-      aria-label={label}
-      aria-hidden={label ? undefined : true}
-      title={label}
+      aria-hidden="true"
       className={cn(
-        'inline-flex items-center justify-center rounded-full border border-accent-green/50 bg-ink/95 px-1.5 py-0.5 text-accent-green shadow-halo-sm shadow-accent-green/35',
+        'inline-flex items-center justify-center gap-1 rounded-full border border-accent-green/50 bg-ink/95 px-1.5 py-0.5 text-2xs leading-none font-bold text-accent-green shadow-halo-sm shadow-accent-green/35',
         className,
       )}
       {...props}
     >
-      <CloudDownload size={13} stroke={2.1} />
+      <CloudDownload size={12} stroke={2.2} />
+      {label && <span>{label}</span>}
     </span>
   );
 }

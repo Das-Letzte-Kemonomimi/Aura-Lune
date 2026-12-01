@@ -62,6 +62,7 @@ describe('AppHeader', () => {
     const cloud = screen.getByTestId('settings-update-cloud');
     expect(settingsButton.contains(cloud)).toBe(true);
     expect(cloud.querySelector('svg')).toBeTruthy();
+    expect(cloud.textContent).toBe(loc.updates.badge);
     expect(settingsButton.getAttribute('title')).toBe(`${loc.settings.title} — Update available: v2.3.0`);
   });
 });

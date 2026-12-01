@@ -122,6 +122,7 @@ describe('AppSettingsModal', () => {
     const pill = screen.getByTestId('updates-tab-pill');
     expect(pill).toBeTruthy();
     expect(pill.querySelector('svg')).toBeTruthy();
+    expect(pill.textContent).toBe(loc.updates.badge);
   });
 
   it('does not render when isOpen is false', () => {
