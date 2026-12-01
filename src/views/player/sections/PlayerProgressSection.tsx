@@ -43,82 +43,85 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = ({
       ? Math.min(100, Math.max(0, (status.position_ms / status.duration_ms) * 100))
       : 0;
 
+  const leadingToolbar = (
+    <div className="flex flex-wrap items-center gap-2 font-mono text-ui text-fg-secondary">
+      <span className="rounded-lg border border-line bg-black/30 px-2.5 py-0.5 font-bold text-fg tabular-nums">
+        {formatTime(status.position_ms)}
+      </span>
+      {/* DSP speed and transposition indicator when tempo, rate or pitch is changed */}
+      {(dspCombination.hasTempo || dspCombination.hasRate || dspCombination.hasPitch) && (
+        <Badge
+          tone="purple"
+          size="xs"
+          title={`DSP (${dspCombination.engine}): Σ Speed ${dspCombination.totalSpeedRatio.toFixed(2)}x, Σ Pitch ${dspCombination.totalPitchSemitones > 0 ? `+${dspCombination.totalPitchSemitones.toFixed(2)}` : dspCombination.totalPitchSemitones.toFixed(2)}st (Tempo: ${dspCombination.tempoRatio.toFixed(2)}x, Pitch: ${dspCombination.pitchSt.toFixed(2)}st, Rate: ${dspCombination.rateRatio.toFixed(2)}x)`}
+        >
+          DSP {dspCombination.totalSpeedRatio !== 1.0 ? `${dspCombination.totalSpeedRatio.toFixed(2)}x` : ''}
+          {dspCombination.totalSpeedRatio !== 1.0 && Math.abs(dspCombination.totalPitchSemitones) > 0.005 ? ', ' : ''}
+          {Math.abs(dspCombination.totalPitchSemitones) > 0.005 ? `${dspCombination.totalPitchSemitones > 0 ? `+${dspCombination.totalPitchSemitones.toFixed(2)}` : dspCombination.totalPitchSemitones.toFixed(2)}st` : ''}
+        </Badge>
+      )}
+      {(loopPointA !== null || loopPointB !== null) && (
+        <div className="flex items-center gap-1">
+          <Button
+            variant="tinted"
+            tone={loopPointA !== null && loopPointB !== null ? 'cyan' : 'amber'}
+            size="sm"
+            onClick={() => setIsLoopEditorOpen(true)}
+            title={loc.player.editLoopTooltip}
+            className="gap-1 px-1.5 py-px font-mono text-xxs"
+          >
+            <span className="inline-flex items-center gap-1"><Repeat size={12} />{loc.player.loopAB}:</span>
+            <span className="text-accent-cyan">{loopPointA !== null ? formatTimeMs(loopPointA) : '0:00.000'}</span>
+            <span>→</span>
+            <span className="text-accent-pink">{loopPointB !== null ? formatTimeMs(loopPointB) : '—'}</span>
+            {loopPointA !== null && loopPointB !== null && loopPointB > loopPointA && (
+              <span className="text-2xs opacity-85">
+                ({((loopPointB - loopPointA) / 1000).toFixed(1)}s)
+              </span>
+            )}
+          </Button>
+          <Button
+            variant="danger"
+            size="sm"
+            onClick={() => {
+              setLoopPointA(null);
+              setLoopPointB(null);
+              showMessage(loc.player.clearedLoopMsg);
+            }}
+            title={loc.player.clearLoop}
+            aria-label={loc.player.clearLoop}
+            className="px-1.5 py-0.5"
+          >
+            <X size={11} />
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+
+  const seekFadeToggle = (
+    <Chip
+      size="xs"
+      tone="amber"
+      pressed={seekFadeEnabled}
+      onClick={handleToggleSeekFade}
+      title={loc.player.seekFadeDesc}
+      className="rounded-full px-2.5 py-1"
+    >
+      <Zap size={11} />
+      {loc.player.seekFadeShort}
+    </Chip>
+  );
+
+  const totalTimeReadout = (
+    <span className="rounded-lg border border-line bg-black/30 px-2.5 py-0.5 font-mono text-ui text-fg-secondary tabular-nums">
+      {status.duration_ms ? formatTime(status.duration_ms) : '--:--'}
+    </span>
+  );
+
   return (
     <div>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 font-mono text-ui text-fg-secondary">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-lg border border-line bg-black/30 px-2.5 py-0.5 font-bold text-fg tabular-nums">
-            {formatTime(status.position_ms)}
-          </span>
-          {/* DSP speed and transposition indicator when tempo, rate or pitch is changed */}
-          {(dspCombination.hasTempo || dspCombination.hasRate || dspCombination.hasPitch) && (
-            <Badge
-              tone="purple"
-              size="xs"
-              title={`DSP (${dspCombination.engine}): Σ Speed ${dspCombination.totalSpeedRatio.toFixed(2)}x, Σ Pitch ${dspCombination.totalPitchSemitones > 0 ? `+${dspCombination.totalPitchSemitones.toFixed(2)}` : dspCombination.totalPitchSemitones.toFixed(2)}st (Tempo: ${dspCombination.tempoRatio.toFixed(2)}x, Pitch: ${dspCombination.pitchSt.toFixed(2)}st, Rate: ${dspCombination.rateRatio.toFixed(2)}x)`}
-            >
-              DSP {dspCombination.totalSpeedRatio !== 1.0 ? `${dspCombination.totalSpeedRatio.toFixed(2)}x` : ''}
-              {dspCombination.totalSpeedRatio !== 1.0 && Math.abs(dspCombination.totalPitchSemitones) > 0.005 ? ', ' : ''}
-              {Math.abs(dspCombination.totalPitchSemitones) > 0.005 ? `${dspCombination.totalPitchSemitones > 0 ? `+${dspCombination.totalPitchSemitones.toFixed(2)}` : dspCombination.totalPitchSemitones.toFixed(2)}st` : ''}
-            </Badge>
-          )}
-          {(loopPointA !== null || loopPointB !== null) && (
-            <div className="flex items-center gap-1">
-              <Button
-                variant="tinted"
-                tone={loopPointA !== null && loopPointB !== null ? 'cyan' : 'amber'}
-                size="sm"
-                onClick={() => setIsLoopEditorOpen(true)}
-                title={loc.player.editLoopTooltip}
-                className="gap-1 px-1.5 py-px font-mono text-xxs"
-              >
-                <span className="inline-flex items-center gap-1"><Repeat size={12} />{loc.player.loopAB}:</span>
-                <span className="text-accent-cyan">{loopPointA !== null ? formatTimeMs(loopPointA) : '0:00.000'}</span>
-                <span>→</span>
-                <span className="text-accent-pink">{loopPointB !== null ? formatTimeMs(loopPointB) : '—'}</span>
-                {loopPointA !== null && loopPointB !== null && loopPointB > loopPointA && (
-                  <span className="text-2xs opacity-85">
-                    ({((loopPointB - loopPointA) / 1000).toFixed(1)}s)
-                  </span>
-                )}
-              </Button>
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => {
-                  setLoopPointA(null);
-                  setLoopPointB(null);
-                  showMessage(loc.player.clearedLoopMsg);
-                }}
-                title={loc.player.clearLoop}
-                aria-label={loc.player.clearLoop}
-                className="px-1.5 py-0.5"
-              >
-                <X size={11} />
-              </Button>
-            </div>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          {/* Fade Seek toggle for the progress bar */}
-          <Chip
-            size="xs"
-            tone="amber"
-            pressed={seekFadeEnabled}
-            onClick={handleToggleSeekFade}
-            title={loc.player.seekFadeDesc}
-            className="rounded-full px-2.5 py-1"
-          >
-            <Zap size={11} />
-            {loc.player.seekFadeShort}
-          </Chip>
-          <span className="rounded-lg border border-line bg-black/30 px-2.5 py-0.5 tabular-nums">
-            {status.duration_ms ? formatTime(status.duration_ms) : '--:--'}
-          </span>
-        </div>
-      </div>
-
-      {/* Track waveform: an interactive FFT spectral wave synced with DSP */}
+      {/* Track waveform: single aligned toolbar (current time | Seek Fade + wave style + total time) */}
       <WaveformCanvas
         peaks={trackWaveformPeaks || []}
         spectralBands={trackWaveformBands || undefined}
@@ -132,6 +135,9 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = ({
         height={66}
         colorPlayedStart="var(--accent-pink)"
         colorPlayedEnd="var(--accent-purple)"
+        toolbarLeading={leadingToolbar}
+        toolbarBeforeStyle={seekFadeToggle}
+        toolbarAfterStyle={totalTimeReadout}
         currentLang={language}
         onSeek={(pct) => {
           if (status.duration_ms && status.duration_ms > 0) {
@@ -153,7 +159,7 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = ({
           }
         }}
         title={`${loc.waveform.title} (${loc.waveform.hint})`}
-        className="mb-2.5"
+        className="mb-2"
       />
 
       {/* Slider container with the A-B loop highlight and the bookmark marker */}

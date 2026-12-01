@@ -21,6 +21,13 @@
         "de": "Die Statuspunkte am Update-Abzeichen neben dem Auralune-Logo sowie an der Wiedergabestatus-Anzeige über dem Titel wurden entfernt.",
         "fi": "Tilan pisteet poistettiin Auralune-logon vieressä olevasta Päivitys-merkistä sekä kappaleen nimen yläpuolella olevasta toiston tilamerkinnästä.",
         "la": "Puncta status e nota Renovationis iuxta insigne Auralune atque e titulo status auditionis supra nomen cantionis remota sunt."
+      },
+      {
+        "en": "Streamlined the Now Playing deck: grouped the status and track actions at the top, aligned track time and Seek Fade on the waveform bar, and upgraded the bottom DSP strip with direct engine switching, pitch/tempo steppers, and active effect badges.",
+        "pl": "Uporządkowano widok Teraz odtwarzane: połączono pasek statusu i akcji utworu u góry, wyrównano czas utworu i Seek Fade na pasku fali oraz przeprojektowano dolny pasek DSP o bezpośredni wybór silnika, przyciski skoku tonacji/tempa i wskaźniki aktywnych efektów.",
+        "de": "Die Aktuelle-Wiedergabe-Ansicht wurde kompakter gestaltet: Status und Titelaktionen sitzen oben zusammen, Zeit und Seek Fade teilen sich die Wellenform-Leiste, und die untere DSP-Leiste bietet nun direkte Engine-Wahl, Tonhöhen-/Tempo-Tasten sowie aktive Effekt-Badges.",
+        "fi": "Nyt soi -näkymää tiivistettiin: tila ja kappaletoiminnot yhdistettiin yläriviin, aika ja Seek Fade tasattiin aaltomuotopalkkiin ja alareunan DSP-palkki uudistettiin suoralla moottorivalinnalla, sävelkorkeuden ja tempon säätimillä sekä aktiivisten efektien merkeillä.",
+        "la": "Tabula Nunc Canitur contracta est: status et actiones cantionis summo loco coniunctae sunt, tempus et Seek Fade in eodem versu undae posita sunt, atque imus ordo DSP commutatione machinae directa, gradibus toni temporisque et insignibus effectuum refectus est."
       }
     ],
     "fixed": []

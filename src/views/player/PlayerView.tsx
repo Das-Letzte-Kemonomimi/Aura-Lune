@@ -159,17 +159,17 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((props) => {
 
   return (
             <div className="mx-auto my-0 flex flex-col gap-5 pb-6" style={{ maxWidth: layoutMaxWidth }}>
-              <Card variant="panel" padding="lg" className="@container flex flex-col gap-5">
-                {/* Top toolbar: audio engine and a discreet open-file button */}
+              <Card variant="panel" padding="lg" className="@container flex flex-col gap-3.5">
+                {/* Top toolbar: audio engine + state paired with unified file & track actions */}
                 <PlayerToolbar {...props} status={status} />
 
                 {/* Main player deck: container-aware 2-column layout */}
-                <div className="grid grid-cols-1 items-center gap-5 @3xl:grid-cols-[--spacing(64)_minmax(0,1fr)] @5xl:grid-cols-[--spacing(69)_minmax(0,1fr)] @5xl:gap-6.5">
+                <div className="grid grid-cols-1 items-start gap-4 @3xl:grid-cols-[--spacing(64)_minmax(0,1fr)] @5xl:grid-cols-[--spacing(69)_minmax(0,1fr)] @5xl:gap-5">
                   {/* Left column: cover / vinyl / tape / VU meter */}
                   <PlayerVisualColumn {...props} status={status} />
 
                   {/* Right column: title, artist, spectrogram, seeker and buttons */}
-                  <div className="flex min-w-0 flex-col gap-3.5">
+                  <div className="flex min-w-0 flex-col gap-2.5">
                     <PlayerTrackHeader {...props} status={status} />
 
                     {/* Live animated canvas spectrum visualizer */}

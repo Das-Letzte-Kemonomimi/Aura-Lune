@@ -1,29 +1,71 @@
 import React from 'react';
-import { FolderOpen, Radio, X } from '../../../components/ui/icons';
+import { BarChart3, FileAudio, FolderOpen, Heart, Radio, X } from '../../../components/ui/icons';
 import { invoke } from '../../../api/ipc';
-import type { PlaybackStatus, SampleTrackDto } from '../../../types/player';
+import type { PlaybackStatus, SampleTrackDto, TrackRecord } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
-import { Badge, Button, Chip, IconButton, Popover, TextField } from '../../../components/ui';
+import { Badge, Button, Chip, IconButton, Popover, TextField, ToolGroup } from '../../../components/ui';
 
-export type PlayerToolbarProps = Pick<PlayerViewProps, 'setIsAudioPathModalOpen' | 'loc' | 'setIsQuickLoadOpen' | 'isQuickLoadOpen' | 'filePath' | 'setFilePath' | 'handleLoadFile'> & {
+export type PlayerToolbarProps = Pick<
+  PlayerViewProps,
+  'setIsAudioPathModalOpen' | 'loc' | 'setIsQuickLoadOpen' | 'isQuickLoadOpen' | 'filePath' | 'setFilePath' | 'handleLoadFile' | 'currentPlayingTrack' | 'setStatsModalTrack' | 'handleToggleFavorite' | 'handleOpenContainingFolder'
+> & {
   status: PlaybackStatus;
 };
 
 const SINE_WAV = 'tests/fixtures/test_sine_440hz.wav';
 const SINE_OPUS = 'tests/fixtures/test_sine_440hz.opus';
 
+/** Stand-in record for the stats modal when the playing track is not in the library. */
+function trackForStats(status: PlaybackStatus, filePath: string | null, unknownArtist: string): TrackRecord {
+  const current = status.current_track;
+  const fallbackTitle = filePath ? filePath.split('/').pop() || 'Auralune Audio Player' : 'Auralune Audio Player';
+  return {
+    id: current?.track_id || 0,
+    title: current?.title || fallbackTitle,
+    artist: current?.artist || unknownArtist,
+    album_artist: current?.artist || null,
+    album_id: null,
+    disc_no: null,
+    track_no: null,
+    bit_depth: null,
+    file_size: 0,
+    modified_time: 0,
+    path: current?.uri || filePath || '',
+    duration_ms: status.duration_ms || 0,
+    format: 'AUDIO',
+    sample_rate: 44100,
+    channels: 2,
+    play_count: 0,
+    last_played_at: null,
+  };
+}
+
 // Memo: the section does not depend on the playback position, so it does not render on every status frame.
 export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
+  currentPlayingTrack,
   filePath,
   handleLoadFile,
+  handleOpenContainingFolder,
+  handleToggleFavorite,
   isQuickLoadOpen,
   loc,
   setFilePath,
   setIsAudioPathModalOpen,
   setIsQuickLoadOpen,
+  setStatsModalTrack,
   status,
 }) => {
   const bitPerfect = status.engine === 'Bypass' && !status.equalizer_enabled;
+  const stateLabel =
+    status.state === 'Playing'
+      ? loc.player.statePlaying
+      : status.state === 'Paused'
+        ? loc.player.statePaused
+        : loc.player.stateStopped;
+  const stateTone = status.state === 'Playing' ? 'green' : status.state === 'Paused' ? 'amber' : 'neutral';
+  const favorite = Boolean(currentPlayingTrack?.is_favorite);
+  const location = currentPlayingTrack?.path || status.current_track?.uri || filePath || '';
+
   const close = () => setIsQuickLoadOpen(false);
   const loadAndClose = (path: string) => {
     setFilePath(path);
@@ -44,8 +86,9 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
   };
 
   return (
-    <div className="flex items-center justify-between">
-      <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center justify-between gap-2.5">
+      {/* Left zone above the cover: audio path readout paired with playback state */}
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="tinted"
           tone={bitPerfect ? 'green' : 'cyan'}
@@ -57,72 +100,114 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
           <Radio size={13} /> PipeWire {bitPerfect ? 'Bit-Perfect' : 'Hi-Fi'} • {status.engine}
         </Button>
         {status.equalizer_enabled && <Badge tone="purple">10-Band EQ</Badge>}
+        <Badge tone={stateTone} size="sm" className="rounded-full tracking-wider uppercase">
+          {stateLabel}
+        </Badge>
       </div>
 
-      {/* Discreet file opening instead of a large text field */}
-      <Popover
-        open={isQuickLoadOpen}
-        onClose={close}
-        role="dialog"
-        label={loc.player.quickLoadTitle}
-        align="end"
-        className="w-95 gap-3 p-4"
-        trigger={
+      {/* Unified utility capsule: quick-load file popover + favorite, track stats and containing folder */}
+      <ToolGroup className="flex shrink-0 items-center gap-1">
+        <Popover
+          open={isQuickLoadOpen}
+          onClose={close}
+          role="dialog"
+          label={loc.player.quickLoadTitle}
+          align="end"
+          className="w-95 gap-3 p-4"
+          trigger={
+            <Chip
+              pressed={isQuickLoadOpen}
+              onClick={() => setIsQuickLoadOpen(!isQuickLoadOpen)}
+              title={loc.player.quickLoadHint}
+              aria-haspopup="dialog"
+              className="h-8 rounded-xl border-transparent bg-transparent px-2.5 text-xs"
+            >
+              <FileAudio size={15} />
+              {loc.player.openFile}
+            </Chip>
+          }
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-ui font-bold text-fg">{loc.player.quickLoadTitle}</span>
+            <IconButton size="sm" label={loc.common.close} onClick={close}>
+              <X size={15} />
+            </IconButton>
+          </div>
+
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleLoadFile(filePath || '');
+              close();
+            }}
+          >
+            <TextField
+              mono
+              aria-label={loc.player.quickLoadTitle}
+              value={filePath || ''}
+              onChange={(e) => setFilePath(e.target.value)}
+              placeholder={SINE_WAV}
+              className="flex-1"
+            />
+            <Button type="submit" variant="primary">
+              {loc.player.load}
+            </Button>
+          </form>
+
+          <div>
+            <span className="mb-1.5 block text-xs text-fg-muted">{loc.player.testSamples}</span>
+            <div className="flex gap-2">
+              <Button variant="tinted" tone="pink" size="sm" onClick={loadSample} className="flex-1">
+                🌸 Skrzydła Białe
+              </Button>
+              <Button size="sm" onClick={() => loadAndClose(SINE_WAV)} className="flex-1">
+                WAV 440 Hz
+              </Button>
+              <Button variant="tinted" tone="cyan" size="sm" onClick={() => loadAndClose(SINE_OPUS)} className="flex-1">
+                Opus 48 kHz
+              </Button>
+            </div>
+          </div>
+        </Popover>
+
+        <div aria-hidden="true" className="h-4 w-px shrink-0 bg-white/10" />
+
+        {currentPlayingTrack && (
           <Chip
-            pressed={isQuickLoadOpen}
-            onClick={() => setIsQuickLoadOpen(!isQuickLoadOpen)}
-            title={loc.player.quickLoadHint}
-            aria-haspopup="dialog"
-            className="rounded-full px-3.5 py-1.5 text-xs"
+            pressed={favorite}
+            onClick={(e) => handleToggleFavorite(currentPlayingTrack.id, e)}
+            aria-label={favorite ? loc.player.favoriteRemove : loc.player.favoriteAdd}
+            title={favorite ? loc.player.favoriteRemove : loc.player.favoriteAdd}
+            className="size-8 rounded-xl p-0"
+          >
+            <Heart fill={favorite ? 'currentColor' : 'none'} size={15} />
+          </Chip>
+        )}
+
+        <Chip
+          tone="amber"
+          pressed={false}
+          onClick={() => setStatsModalTrack(currentPlayingTrack ?? trackForStats(status, filePath, loc.player.unknownArtist))}
+          title={loc.player.trackStats}
+          className="h-8 rounded-xl border-transparent bg-transparent px-2.5 text-accent-amber"
+        >
+          <BarChart3 size={15} />
+          <span className="font-mono tabular-nums">{currentPlayingTrack?.play_count || 0}</span>
+          <span className="text-fg-muted">{loc.player.plays}</span>
+        </Chip>
+
+        {location && (
+          <IconButton
+            variant="secondary"
+            label={loc.queue.openContainingFolder}
+            onClick={(e) => handleOpenContainingFolder(location, e)}
+            className="size-8 rounded-xl text-accent-cyan"
           >
             <FolderOpen size={15} />
-            {loc.player.openFile}
-          </Chip>
-        }
-      >
-        <div className="flex items-center justify-between">
-          <span className="text-ui font-bold text-fg">{loc.player.quickLoadTitle}</span>
-          <IconButton size="sm" label={loc.common.close} onClick={close}>
-            <X size={15} />
           </IconButton>
-        </div>
-
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleLoadFile(filePath || '');
-            close();
-          }}
-        >
-          <TextField
-            mono
-            aria-label={loc.player.quickLoadTitle}
-            value={filePath || ''}
-            onChange={(e) => setFilePath(e.target.value)}
-            placeholder={SINE_WAV}
-            className="flex-1"
-          />
-          <Button type="submit" variant="primary">
-            {loc.player.load}
-          </Button>
-        </form>
-
-        <div>
-          <span className="mb-1.5 block text-xs text-fg-muted">{loc.player.testSamples}</span>
-          <div className="flex gap-2">
-            <Button variant="tinted" tone="pink" size="sm" onClick={loadSample} className="flex-1">
-              🌸 Skrzydła Białe
-            </Button>
-            <Button size="sm" onClick={() => loadAndClose(SINE_WAV)} className="flex-1">
-              WAV 440 Hz
-            </Button>
-            <Button variant="tinted" tone="cyan" size="sm" onClick={() => loadAndClose(SINE_OPUS)} className="flex-1">
-              Opus 48 kHz
-            </Button>
-          </div>
-        </div>
-      </Popover>
+        )}
+      </ToolGroup>
     </div>
   );
 });
