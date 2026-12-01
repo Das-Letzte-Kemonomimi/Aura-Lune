@@ -73,6 +73,13 @@
         "de": "Fehler beim erneuten Öffnen der App nach dem Schließen während des Anime-Radio-Hörens behoben: Sendername, Titel und Cover werden jetzt sauber als Radiositzung wiederhergestellt, ohne sich mit Titeln aus der Warteschlange zu vermischen.",
         "fi": "Korjattiin sovelluksen uudelleenavaaminen Anime-radion kuuntelun jälkeen niin, että kanavan nimi, tiedot ja kansikuva palautuvat siististi sekoittumatta toistojonon kappaleisiin.",
         "la": "Corrigitur restitutio sessionis post clausuram dum Radiophonia Anime luditur, ut nomen stationis, titulus et imago recte sine confusione cum cantibus ordinis restituantur."
+      },
+      {
+        "en": "Placed the Preamp and 10-Band Graphic Equalizer side by side in Equalizer & DSP so the Preamp uses only the compact width it needs while the equalizer fills the rest of the row.",
+        "pl": "Umieszczono Przedwzmacniacz i 10-pasmowy Korektor Graficzny w jednym wierszu w zakładce Korektor i DSP, dzięki czemu przedwzmacniacz zajmuje tylko niezbędną szerokość, a korektor wypełnia resztę miejsca.",
+        "de": "Vorverstärker und 10-Band-Equalizer stehen im Bereich Equalizer & DSP nun nebeneinander: Der Vorverstärker nimmt nur die minimal nötige Breite ein, während der Equalizer den Rest der Zeile nutzt.",
+        "fi": "Esivahvistin ja 10-kaistainen graafinen taajuuskorjain sijoitettiin Equalizer & DSP -näkymässä samalle riville niin, että esivahvistin vie vain tarvitsemansa tilan ja taajuuskorjain täyttää loput rivistä.",
+        "la": "Praeamplificator et Aequator Graphicus decem fasciarum in tabula Aequator & DSP iuxta se in eodem versu positi sunt, ut praeamplificator tantum spatii necessarii capiat et aequator reliquum impleat."
       }
     ]
   },
