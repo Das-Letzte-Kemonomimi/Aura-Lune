@@ -27,8 +27,8 @@ export const PlayerTrackHeader: React.FC<PlayerTrackHeaderProps> = React.memo(({
       <h3 className="truncate text-3xl leading-tight font-extrabold tracking-tight text-fg" title={effectiveDisplayTitle}>
         {effectiveDisplayTitle}
       </h3>
-      <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
-        <span className="truncate text-md font-bold text-accent-pink" title={effectiveDisplayArtist}>
+      <div className="mt-1 flex h-5 min-w-0 items-center gap-x-3">
+        <span className="min-w-0 truncate text-md font-bold text-accent-pink" title={effectiveDisplayArtist}>
           {effectiveDisplayArtist}
         </span>
         {albumTitle && (
@@ -36,14 +36,14 @@ export const PlayerTrackHeader: React.FC<PlayerTrackHeaderProps> = React.memo(({
             <button
               type="button"
               onClick={() => handleOpenAlbumInLibrary(currentAlbum)}
-              className="group flex min-w-0 cursor-pointer items-center gap-1.5 rounded-md text-left text-ui font-medium text-fg-secondary transition-colors hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-pink/60"
+              className="group flex min-w-0 shrink-2 items-center gap-1.5 rounded-md text-left text-ui font-medium text-fg-secondary transition-colors hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-pink/60"
               title={albumTitle}
             >
               <Disc size={13} className="shrink-0 text-fg-muted transition-colors group-hover:text-accent-cyan" />
               <span className="truncate group-hover:underline group-hover:underline-offset-2">{albumTitle}</span>
             </button>
           ) : (
-            <span className="flex min-w-0 items-center gap-1.5 text-ui font-medium text-fg-secondary" title={albumTitle}>
+            <span className="flex min-w-0 shrink-2 items-center gap-1.5 text-ui font-medium text-fg-secondary" title={albumTitle}>
               <Disc size={13} className="shrink-0 text-fg-muted" />
               <span className="truncate">{albumTitle}</span>
             </span>
