@@ -180,20 +180,20 @@ function PlayerViewSkeleton({
       className="mx-auto my-0 flex flex-col gap-5 pb-6 motion-safe:animate-fade-in"
       style={{ maxWidth: layoutMaxWidth }}
     >
-      <Card variant="panel" padding="lg" className="@container relative flex flex-col gap-5 overflow-hidden">
+      <Card variant="panel" padding="lg" className="@container relative flex flex-col gap-3.5 overflow-hidden">
         <AmbientGlow />
 
         {/* Top toolbar */}
-        <div className="relative flex flex-wrap items-center justify-between gap-3">
+        <div className="relative flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
             <Skeleton tone="purple" shape="pill" className="h-8 w-36" />
-            <Skeleton shape="pill" className="h-8 w-24" />
+            <Skeleton shape="pill" className="h-6 w-20" />
           </div>
           <SkeletonLoadingPill label={loadingLabel} />
         </div>
 
         {/* 2-column player deck */}
-        <div className="relative grid grid-cols-1 items-center gap-5 @3xl:grid-cols-[--spacing(64)_minmax(0,1fr)] @5xl:grid-cols-[--spacing(69)_minmax(0,1fr)] @5xl:gap-6.5">
+        <div className="relative grid grid-cols-1 items-start gap-4 @3xl:grid-cols-[--spacing(64)_minmax(0,1fr)] @5xl:grid-cols-[--spacing(69)_minmax(0,1fr)] @5xl:gap-5">
           {/* Visual column (cover / turntable / tape / VU meter) */}
           <div className="flex w-full min-w-0 flex-col items-center gap-3">
             <Skeleton shape="pill" className="h-8 w-full max-w-69" />
@@ -205,13 +205,8 @@ function PlayerViewSkeleton({
           </div>
 
           {/* Right column: track header, spectrum, vibes, waveform, transport */}
-          <div className="flex min-w-0 flex-col gap-3.5">
+          <div className="flex min-w-0 flex-col gap-2.5">
             <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Skeleton tone="pink" shape="pill" className="h-5 w-20" />
-                <Skeleton tone="cyan" shape="pill" className="h-5 w-16" />
-                <Skeleton shape="pill" className="h-5 w-14" />
-              </div>
               <Skeleton className="h-7 w-3/4 max-w-md rounded-lg" />
               <Skeleton className="h-4 w-1/2 max-w-xs rounded-md" />
             </div>

@@ -2,7 +2,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { PlayerTrackHeader, type PlayerTrackHeaderProps } from './PlayerTrackHeader';
-import { getTranslations } from '../../../i18n';
 import { DEFAULT_PLAYBACK_STATUS, type AlbumRecord } from '../../../types/player';
 
 const sampleAlbum: AlbumRecord = {
@@ -16,7 +15,6 @@ const sampleAlbum: AlbumRecord = {
 
 function makeProps(overrides: Partial<PlayerTrackHeaderProps> = {}): PlayerTrackHeaderProps {
   return {
-    loc: getTranslations('en'),
     status: {
       ...DEFAULT_PLAYBACK_STATUS,
       state: 'Playing',
@@ -31,14 +29,9 @@ function makeProps(overrides: Partial<PlayerTrackHeaderProps> = {}): PlayerTrack
       },
     },
     currentAlbum: sampleAlbum,
-    currentPlayingTrack: null,
     cleanLiveTitle: null,
     effectiveDisplayTitle: 'Die Gier',
     effectiveDisplayArtist: 'In Extremo',
-    filePath: '/music/die-gier.flac',
-    setStatsModalTrack: vi.fn(),
-    handleToggleFavorite: vi.fn(),
-    handleOpenContainingFolder: vi.fn(),
     handleOpenAlbumInLibrary: vi.fn(),
     ...overrides,
   };
@@ -67,15 +60,8 @@ describe('PlayerTrackHeader', () => {
     expect(screen.queryByRole('button', { name: 'Vollmond über Frankfurt' })).toBeNull();
   });
 
-  it('renders the playback state label above the title', () => {
-    const loc = getTranslations('en');
-    const { rerender } = render(<PlayerTrackHeader {...makeProps()} />);
-    expect(screen.getByText(loc.player.statePlaying)).toBeTruthy();
-
-    rerender(<PlayerTrackHeader {...makeProps({ status: { ...DEFAULT_PLAYBACK_STATUS, state: 'Paused' } })} />);
-    expect(screen.getByText(loc.player.statePaused)).toBeTruthy();
-
-    rerender(<PlayerTrackHeader {...makeProps({ status: { ...DEFAULT_PLAYBACK_STATUS, state: 'Stopped' } })} />);
-    expect(screen.getByText(loc.player.stateStopped)).toBeTruthy();
+  it('renders a live stream badge when cleanLiveTitle is provided', () => {
+    render(<PlayerTrackHeader {...makeProps({ cleanLiveTitle: 'Shibuya Radio' })} />);
+    expect(screen.getByText('LIVE: Shibuya Radio')).toBeTruthy();
   });
 });
