@@ -9,6 +9,13 @@
     "added": [],
     "changed": [
       {
+        "en": "Redesigned the Now Playing queue for speed and long playlists: smooth bounded scrolling, instant jump-to-playing, an Up Next view showing real shuffle order, multi-track selection, drag-and-drop block reordering, and quick cleanup tools.",
+        "pl": "Przeprojektowano kolejkę odtwarzania w widoku Teraz odtwarzane z myślą o płynności przy bardzo długich listach: wydzielono przewijanie z buforowaniem, dodano przycisk szybkiego skoku do granego utworu, widok Następne zgodny z tasowaniem, zaznaczanie wielu pozycji, płynne przeciąganie oraz narzędzia czyszczenia kolejki.",
+        "de": "Die Warteschlange in der Aktuellen Wiedergabe wurde für Geschwindigkeit und sehr lange Playlists neu gestaltet: flüssiges Scrollen im eigenen Bereich, Direkt-Sprung zum laufenden Titel, eine „Als Nächstes“-Ansicht mit echter Zufallsreihenfolge, Mehrfachauswahl, Ziehen ganzer Blöcke und schnelle Aufräum-Werkzeuge.",
+        "fi": "Nyt soi -näkymän toistojono uudistettiin nopeaksi myös valtavilla listoilla: oma rajattu vieritys, pikahyppy soivaan kappaleeseen, todellisen sekoitusjärjestyksen näyttävä Seuraavana-näkymä, monivalinta, sulava vedä ja pudota -järjestely sekä jonon siivoustyökalut.",
+        "la": "Ordo cantuum in tabula Nunc Canitur ad celeritatem et longissimos indices refectus est: volutatione clausa leni, saltu statim ad cantum sonantem, aspectu Proximorum verum ordinem fortuitum ostendente, electione multiplici, translatione tracta atque instrumentis purgandi."
+      },
+      {
         "en": "When an update is available, a floating Update pill now appears in the top-right corner of the Settings button as well as the Updates tab.",
         "pl": "Gdy dostępna jest aktualizacja, w prawym górnym rogu przycisku Ustawień oraz karty Aktualizacje pojawia się etykieta Aktualizacja.",
         "de": "Wenn ein Update verfügbar ist, erscheint jetzt ein schwebendes Update-Abzeichen oben rechts auf der Einstellungs-Schaltfläche sowie auf dem Reiter Updates.",

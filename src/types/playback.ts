@@ -35,6 +35,9 @@ export interface PlaybackStatus {
   loop_mode?: 'None' | 'Track' | 'Queue';
   shuffle?: boolean;
   stop_after_current?: boolean;
+  current_index?: number | null;
+  shuffle_cursor?: number;
+  queue_items_revision?: number;
   current_track?: QueueItem | null;
   equalizer_enabled?: boolean;
   equalizer_bands?: number[];

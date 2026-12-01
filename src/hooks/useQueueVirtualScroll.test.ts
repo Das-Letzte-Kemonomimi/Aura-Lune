@@ -1,8 +1,25 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
-import { renderHook } from '@testing-library/react';
-import { useQueueVirtualScroll, formatTotalDuration } from './useQueueVirtualScroll';
-import type { QueueItem } from '../types/queue';
+import { renderHook, act } from '@testing-library/react';
+import {
+  useQueueVirtualScroll,
+  formatTotalDuration,
+  QUEUE_ROW_STRIDE_NORMAL,
+  QUEUE_ROW_STRIDE_COMPACT,
+} from './useQueueVirtualScroll';
+import type { PlaybackQueue, QueueItem } from '../types/queue';
+
+function makeQueue(items: QueueItem[], overrides: Partial<PlaybackQueue> = {}): PlaybackQueue {
+  return {
+    items,
+    current_index: items.length > 0 ? 0 : null,
+    loop_mode: 'None',
+    shuffle: false,
+    shuffle_order: [],
+    shuffle_cursor: 0,
+    ...overrides,
+  };
+}
 
 describe('formatTotalDuration', () => {
   it('formats zero or negative duration correctly', () => {
@@ -41,37 +58,91 @@ describe('useQueueVirtualScroll', () => {
     },
   ];
 
-  it('calculates total duration and returns all items when searchQuery is empty', () => {
+  it('calculates total & remaining durations and uses identity display when unfiltered', () => {
     const containerRef = { current: null };
     const { result } = renderHook(() =>
       useQueueVirtualScroll({
-        items: sampleItems,
+        queue: makeQueue(sampleItems, { current_index: 0 }),
         searchQuery: '',
+        viewMode: 'queue',
         compactMode: false,
         containerRef,
-      })
+      }),
     );
 
     expect(result.current.totalQueueDurationMs).toBe(420000);
-    expect(result.current.filteredQueueItems).toHaveLength(2);
-    expect(result.current.filteredQueueItems[0].it.title).toBe('First Song');
-    expect(result.current.queueStartIndex).toBe(0);
-    expect(result.current.queueEndIndex).toBe(2);
+    expect(result.current.remainingCount).toBe(1);
+    expect(result.current.remainingDurationMs).toBe(240000);
+    expect(result.current.displayIndices).toBeNull();
+    expect(result.current.displayCount).toBe(2);
+    expect(result.current.startIndex).toBe(0);
+    expect(result.current.endIndex).toBe(2);
+    expect(result.current.rowStride).toBe(QUEUE_ROW_STRIDE_NORMAL);
   });
 
-  it('filters items correctly by title, artist, or album', () => {
+  it('filters items correctly by title, artist, or album and keeps original index', () => {
     const containerRef = { current: null };
     const { result } = renderHook(() =>
       useQueueVirtualScroll({
-        items: sampleItems,
+        queue: makeQueue(sampleItems),
         searchQuery: 'track',
-        compactMode: false,
+        viewMode: 'queue',
+        compactMode: true,
         containerRef,
-      })
+      }),
     );
 
-    expect(result.current.filteredQueueItems).toHaveLength(1);
-    expect(result.current.filteredQueueItems[0].it.title).toBe('Second Track');
-    expect(result.current.filteredQueueItems[0].originalIdx).toBe(1);
+    expect(result.current.rowStride).toBe(QUEUE_ROW_STRIDE_COMPACT);
+    expect(result.current.displayCount).toBe(1);
+    expect(result.current.getItemAtDisplay(0)).toEqual({
+      item: sampleItems[1],
+      originalIdx: 1,
+    });
+  });
+
+  it('bounds mounted slice to a small window even on a 50,000-track queue', () => {
+    const bigItems: QueueItem[] = Array.from({ length: 50_000 }, (_, i) => ({
+      id: `id-${i}`,
+      track_id: i,
+      title: `Track ${i}`,
+      artist: 'Artist',
+      album: null,
+      uri: `/music/${i}.flac`,
+      duration_ms: 180_000,
+    }));
+
+    const scrollEl = document.createElement('div');
+    Object.defineProperty(scrollEl, 'clientHeight', { value: 512, configurable: true });
+    let scrollTopVal = 0;
+    Object.defineProperty(scrollEl, 'scrollTop', {
+      get: () => scrollTopVal,
+      set: (v: number) => { scrollTopVal = v; },
+      configurable: true,
+    });
+    scrollEl.scrollTo = (opts?: ScrollToOptions | number) => {
+      if (typeof opts === 'object' && opts?.top !== undefined) {
+        scrollTopVal = opts.top;
+      }
+    };
+
+    const containerRef = { current: scrollEl };
+    const { result } = renderHook(() =>
+      useQueueVirtualScroll({
+        queue: makeQueue(bigItems, { current_index: 25_000 }),
+        searchQuery: '',
+        viewMode: 'queue',
+        compactMode: false,
+        containerRef,
+      }),
+    );
+
+    expect(result.current.displayCount).toBe(50_000);
+    expect(result.current.endIndex - result.current.startIndex).toBeLessThan(30);
+    expect(result.current.currentVisibility).toBe('below');
+
+    act(() => {
+      result.current.scrollToDisplayIndex(25_000, 'center');
+    });
+    expect(scrollTopVal).toBeGreaterThan(1_000_000);
   });
 });

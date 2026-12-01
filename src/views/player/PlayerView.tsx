@@ -1,16 +1,16 @@
 import type { AppTab } from '../../types/navigation';
-import React, { useCallback } from "react";
+import React from "react";
 import { LyricsView } from '../../components/player/LyricsView';
 import type { TapeType } from '../../components/player/TapeDeckWidget';
 import { SpectrumVisualizer } from '../../components/player/SpectrumVisualizer';
 import type { AlbumRecord, DspEngineType, TrackRecord, PlaybackStatus } from '../../types/player';
 import type { SpectralBandTriple } from '../../types/analysis';
-import { type QueueItem, type PlaybackQueue, type QueueColumnConfig } from '../../types/queue';
+import { type QueueItem, type PlaybackQueue, type QueueColumnConfig, type QueueCleanupAction } from '../../types/queue';
 import type { TrackBookmarkDto } from '../../types/player';
 import type { DspCombinationInfo } from '../dsp/DspStudioView';
 import { type Language, getTranslations } from '../../i18n';
 import { PlayerQueuePanel } from './sections/PlayerQueuePanel';
-import { buildQueueTrackLookup, resolveQueueTrackMetaFromLookup } from './queueTrackMeta';
+import { buildQueueTrackLookup } from './queueTrackMeta';
 import { PlayerDspMiniBar } from './sections/PlayerDspMiniBar';
 import { PlayerTransportControls } from './sections/PlayerTransportControls';
 import { PlayerProgressSection } from './sections/PlayerProgressSection';
@@ -81,24 +81,21 @@ export interface PlayerViewProps {
   handleDeleteBookmark: (e?: React.MouseEvent) => void | Promise<void>;
   handleJumpToBookmark: (pos: number) => void | Promise<void>;
   queue: PlaybackQueue;
-  queueSearchQuery: string;
-  setQueueSearchQuery: (q: string) => void;
   queueColumns: QueueColumnConfig;
-  isColumnConfigOpen: boolean;
-  setIsColumnConfigOpen: (v: boolean | ((p: boolean) => boolean)) => void;
   toggleQueueColumn: (key: keyof QueueColumnConfig) => void;
   resetQueueColumns: () => void;
   isQuickLoadOpen: boolean;
   setIsQuickLoadOpen: (v: boolean | ((p: boolean) => boolean)) => void;
-  draggedQueueIdx: number | null;
-  dragOverQueueIdx: number | null;
-  handleQueueDragStart: (idx: number, e: React.DragEvent) => void;
-  handleQueueDragOver: (idx: number, e: React.DragEvent) => void;
-  handleQueueDrop: (idx: number, e: React.DragEvent) => void;
   handleMoveQueueItem: (from: number, to: number, e?: React.MouseEvent) => void | Promise<void>;
+  handleMoveQueueItems: (fromIndices: number[], insertSlot: number) => void | Promise<void>;
+  handleMoveShuffleItems?: (fromPositions: number[], insertSlot: number) => void | Promise<void>;
+  handleCleanupQueue: (action: QueueCleanupAction) => void | Promise<void>;
   handlePlayQueueIndex: (idx: number, item?: QueueItem) => void;
   handleRemoveFromQueue: (id: string, e?: React.MouseEvent) => void | Promise<void>;
+  handleRemoveQueueItems: (ids: string[]) => void | Promise<void>;
   handleClearQueue: () => void;
+  setTrackToAddToPlaylist: (t: TrackRecord | null) => void;
+  setShowPlaylistModal: (v: boolean) => void;
   mainContentRef: React.RefObject<HTMLElement | null>;
   handleSeek: (ms: number) => void;
   handleSeekPreview?: (ms: number) => void;
@@ -150,11 +147,6 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((props) => {
   const queueLookup = React.useMemo(
     () => buildQueueTrackLookup(tracks, albums),
     [tracks, albums],
-  );
-
-  const getQueueTrackMeta = useCallback(
-    (item: QueueItem) => resolveQueueTrackMetaFromLookup(item, queueLookup),
-    [queueLookup],
   );
 
   return (
@@ -211,7 +203,12 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((props) => {
               )}
 
               {/* Playback queue section with column configuration */}
-              <PlayerQueuePanel {...props} status={status} t={t} getQueueTrackMeta={getQueueTrackMeta} />
+              <PlayerQueuePanel
+                {...props}
+                isPlaybackPlaying={status.state === 'Playing'}
+                stopAfterCurrent={Boolean(status.stop_after_current)}
+                queueLookup={queueLookup}
+              />
             </div>
   );
 });

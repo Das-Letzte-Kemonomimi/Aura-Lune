@@ -66,6 +66,7 @@ async fn test_queue_state_persistence_and_restoration() {
         shuffle_order: vec![1, 0],
         shuffle_cursor: 0,
         active_stream: None,
+        items_revision: 0,
     };
 
     // Save state
@@ -326,6 +327,7 @@ async fn test_queue_cursor_only_save_preserves_items_and_overlays_cursor() {
         shuffle_order: vec![0, 1],
         shuffle_cursor: 0,
         active_stream: None,
+        items_revision: 0,
     };
     db.save_queue_state(&queue).await.unwrap();
 
