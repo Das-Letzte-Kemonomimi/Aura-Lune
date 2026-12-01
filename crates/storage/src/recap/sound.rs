@@ -2,11 +2,12 @@
 
 use super::dto::{
     BpmBucketDto, DecadeDto, DspUsageDto, KeyCountDto, LabelMsDto, RecapAudiophileDto,
-    RecapSoundDto,
+    RecapSoundDto, ReleaseYearDto,
 };
 use crate::StorageError;
 use domain::recap_range::ResolvedRange;
 use sqlx::SqliteConnection;
+use std::collections::BTreeMap;
 
 /// A DSP value this close to neutral (1.0 tempo, 0 semitones) counts as "off".
 const DSP_EPSILON: f64 = 0.001;
@@ -62,20 +63,25 @@ pub(super) async fn recap_sound(
     .fetch_all(&mut *conn)
     .await?;
 
-    let decades: Vec<(i64, i64)> = sqlx::query_as(
+    let year_rows: Vec<(i64, i64)> = sqlx::query_as(
         r#"
-        SELECT (a.year / 10) * 10 AS decade, COUNT(*)
+        SELECT a.year AS year, COUNT(*)
         FROM play_events e
         JOIN tracks t ON t.id = e.track_id
         JOIN albums a ON a.id = t.album_id
         WHERE e.started_at >= ?1 AND e.started_at < ?2 AND e.counted = 1 AND a.year > 0
-        GROUP BY decade ORDER BY decade;
+        GROUP BY a.year ORDER BY a.year;
         "#,
     )
     .bind(range.from)
     .bind(range.to)
     .fetch_all(&mut *conn)
     .await?;
+
+    let mut decade_totals: BTreeMap<i64, i64> = BTreeMap::new();
+    for &(year, plays) in &year_rows {
+        *decade_totals.entry((year / 10) * 10).or_insert(0) += plays;
+    }
 
     let avg_track_ms: Option<f64> = sqlx::query_scalar(
         r#"
@@ -98,9 +104,13 @@ pub(super) async fn recap_sound(
             .into_iter()
             .map(|(key, plays)| KeyCountDto { key, plays })
             .collect(),
-        decades: decades
+        decades: decade_totals
             .into_iter()
             .map(|(decade, plays)| DecadeDto { decade, plays })
+            .collect(),
+        release_years: year_rows
+            .into_iter()
+            .map(|(year, plays)| ReleaseYearDto { year, plays })
             .collect(),
         avg_track_ms: avg_track_ms.map_or(0, |v| v.round() as i64),
     })

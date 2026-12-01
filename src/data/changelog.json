@@ -87,6 +87,13 @@
         "de": "Recap & Statistiken aktualisiert Genre-Tags für bereits vor dem Update gescannte Bibliotheken nun automatisch (sowie beim Drag-and-Drop und Bearbeiten von Tags) und fasst Schreibvarianten wie J-Pop, JPop und J-POP unabhängig von Groß-/Kleinschreibung, Leerzeichen und Sonderzeichen zusammen.",
         "fi": "Yhteenveto ja tilastot päivittää nyt lajityyppitunnisteet automaattisesti ennen päivitystä skannatuille kirjastoille (sekä vedä ja pudota -tuonnissa ja tunnisteiden muokkauksessa) ja yhdistää saman lajityypin muunnelmat (kuten J-Pop, JPop ja J-POP) yhdeksi nimeksi kirjainkoosta, välilyönneistä ja erikoismerkeistä riippumatta.",
         "la": "Compendium et Statistica nunc genera pro bibliothecis ante renovationem lustratis sponte renovant (etiam per tractionem et editionem notarum), atque variationes eiusdem generis ut J-Pop, JPop et J-POP in unum nomen coniungunt neglectis litteris maiusculis, spatiis et signis."
+      },
+      {
+        "en": "Reorganized Sound DNA in Recap & Stats into two balanced charts per row (Keys & Genres on top, Tempo & Music by era below) with 10-year, 5-year, and 1-year era filters.",
+        "pl": "Uporządkowano sekcję Sound DNA w Podsumowaniu i Statystykach na po dwa wykresy w wierszu (Tonacje i Gatunki u góry, Tempo oraz Muzyka według epoki niżej) z przełącznikiem okresów co 10 lat, 5 lat i 1 rok.",
+        "de": "Sound DNA in Recap & Statistiken wurde auf zwei Diagramme pro Zeile neu geordnet (Tonarten & Genres oben, Tempo & Musik nach Zeitraum darunter) mit Umschalter für 10-Jahres-, 5-Jahres- und 1-Jahres-Schritte.",
+        "fi": "Yhteenveto ja tilastot -näkymän Äänen DNA järjestettiin kahteen kuvaajaan riviä kohden (Sävellajit ja Lajityypit ylhäällä, Tempo ja Musiikki aikakausittain alla) sekä 10, 5 ja 1 vuoden suodattimella.",
+        "la": "Sectio Sound DNA in Compendio et Statisticis in binas tabulas per versum ordinata est (Claves et Genera supra, Tempus et Musica per aetatem infra) cum electione decem, quinque et unius anni."
       }
     ]
   },

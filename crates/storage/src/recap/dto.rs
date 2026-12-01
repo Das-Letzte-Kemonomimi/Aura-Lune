@@ -143,11 +143,18 @@ pub struct DecadeDto {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ReleaseYearDto {
+    pub year: i64,
+    pub plays: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RecapSoundDto {
     pub bpm_histogram: Vec<BpmBucketDto>,
     pub avg_bpm: Option<f64>,
     pub keys: Vec<KeyCountDto>,
     pub decades: Vec<DecadeDto>,
+    pub release_years: Vec<ReleaseYearDto>,
     pub avg_track_ms: i64,
 }
 
