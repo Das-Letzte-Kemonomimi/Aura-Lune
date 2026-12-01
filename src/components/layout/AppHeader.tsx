@@ -23,7 +23,7 @@ import { AppNavbar, type MainTabType } from './AppNavbar';
 import { LanguageSelector } from '../common/LanguageSelector';
 import { type AmbienceMode } from '../player/AnimeAmbienceFX';
 import { cn } from '../../utils/cn';
-import { Badge, Button, Chip, type Tone } from '../ui';
+import { Badge, Button, Chip, UpdateCloudBadge, type Tone } from '../ui';
 import { textTones } from '../ui/tones';
 import { fmt } from '../../utils/fmt';
 
@@ -324,8 +324,16 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               {queueCount}
             </Badge>
           </HeaderButton>
-          <HeaderButton icon={<Settings size={15} />} tone="purple" pressed={isSettingsOpen} onClick={onOpenSettings} {...settingsHoverIntent} title={loc.settings.title}>
+          <HeaderButton
+            icon={<Settings size={15} />}
+            tone="purple"
+            pressed={isSettingsOpen}
+            onClick={onOpenSettings}
+            {...settingsHoverIntent}
+            title={updateAvailable && updateTitle ? `${loc.settings.title} — ${updateTitle}` : loc.settings.title}
+          >
             <span className="max-nav:hidden">{loc.settings.title}</span>
+            {updateAvailable && <UpdateCloudBadge data-testid="settings-update-cloud" />}
           </HeaderButton>
         </ToolGroup>
 

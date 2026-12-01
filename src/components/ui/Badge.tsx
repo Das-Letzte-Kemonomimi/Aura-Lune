@@ -1,6 +1,7 @@
 import type React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
+import { CloudDownload } from './icons';
 import { badgeTones, type ToneOrNeutral } from './tones';
 
 const badgeVariants = cva('inline-flex items-center gap-1 rounded-md font-semibold whitespace-nowrap', {
@@ -22,6 +23,30 @@ export interface BadgeProps extends React.ComponentProps<'span'>, VariantProps<t
 /** Small read-only pill: a status, a format, a value readout. */
 export function Badge({ tone = 'neutral', size, mono, className, ...props }: BadgeProps) {
   return <span className={cn(badgeVariants({ size, mono }), badgeTones[tone], className)} {...props} />;
+}
+
+export interface UpdateCloudBadgeProps extends React.ComponentProps<'span'> {
+  /** Accessible label when used standalone; omit when decorative inside a labelled control. */
+  label?: string;
+}
+
+/** Compact green cloud-download pill marking an available or ready-to-apply update. */
+export function UpdateCloudBadge({ label, className, ...props }: UpdateCloudBadgeProps) {
+  return (
+    <span
+      role={label ? 'img' : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+      title={label}
+      className={cn(
+        'inline-flex items-center justify-center rounded-full border border-accent-green/50 bg-ink/95 px-1.5 py-0.5 text-accent-green shadow-halo-sm shadow-accent-green/35',
+        className,
+      )}
+      {...props}
+    >
+      <CloudDownload size={13} stroke={2.1} />
+    </span>
+  );
 }
 
 export interface KbdProps extends React.ComponentProps<'kbd'> {

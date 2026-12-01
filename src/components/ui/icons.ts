@@ -42,6 +42,7 @@ export {
   IconCircleX as XCircle,
   IconClipboard as Clipboard,
   IconClock as Clock,
+  IconCloudDownload as CloudDownload,
   IconCloudRain as CloudRain,
   IconCloudUpload as UploadCloud,
   IconCoffee as Coffee,
