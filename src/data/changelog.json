@@ -94,6 +94,13 @@
         "de": "Sound DNA in Recap & Statistiken wurde auf zwei Diagramme pro Zeile neu geordnet (Tonarten & Genres oben, Tempo & Musik nach Zeitraum darunter) mit Umschalter für 10-Jahres-, 5-Jahres- und 1-Jahres-Schritte.",
         "fi": "Yhteenveto ja tilastot -näkymän Äänen DNA järjestettiin kahteen kuvaajaan riviä kohden (Sävellajit ja Lajityypit ylhäällä, Tempo ja Musiikki aikakausittain alla) sekä 10, 5 ja 1 vuoden suodattimella.",
         "la": "Sectio Sound DNA in Compendio et Statisticis in binas tabulas per versum ordinata est (Claves et Genera supra, Tempus et Musica per aetatem infra) cum electione decem, quinque et unius anni."
+      },
+      {
+        "en": "Placed the \"No listening data in this range yet\" message in Recap & Stats inside a solid panel card matching Your library so it stays readable over custom wallpapers.",
+        "pl": "Umieszczono komunikat „Brak danych słuchania dla tego zakresu” w Podsumowaniu i Statystykach na czytelnym panelu dopasowanym do karty Twoja biblioteka, aby był dobrze widoczny na tle własnej tapety.",
+        "de": "Die Meldung „In diesem Zeitraum gibt es noch keine Hördaten“ in Recap & Statistiken liegt nun in einer gut lesbaren Panel-Karte passend zu „Deine Bibliothek“, damit sie auch vor eigenen Hintergrundbildern klar lesbar bleibt.",
+        "fi": "Sijoitettiin Yhteenveto ja tilastot -näkymän ”Ei vielä kuuntelutietoja tällä aikavälillä” -ilmoitus Oma kirjasto -korttia vastaavaan paneelikorttiin, jotta se pysyy luettavana taustakuvien päällä.",
+        "la": "Nuntius \"Nondum sunt data auscultandi in hoc spatio\" in Compendio et Statisticis intra chartam solidam sicut Bibliotheca Tua positus est ut super imagines fundi clare legatur."
       }
     ]
   },

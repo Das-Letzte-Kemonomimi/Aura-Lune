@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Button, Callout, EmptyState } from '../../components/ui';
+import { Button, Callout, Card, EmptyState } from '../../components/ui';
 import { AlertTriangle, BarChart3 } from '../../components/ui/icons';
 import { useRecap } from '../../hooks/useRecap';
 import { usePersistedState } from '../../hooks/usePersistedState';
@@ -84,11 +84,13 @@ export const StatsDashboardView: React.FC<StatsDashboardViewProps> = ({
 
       {recap && !hasListening && (
         <>
-          <EmptyState
-            icon={<BarChart3 size={22} />}
-            title={loc.stats.rangeEmpty}
-            description={loc.recapModal.noHistoryDesc}
-          />
+          <Card variant="panel" padding="none" data-testid="stats-range-empty-card">
+            <EmptyState
+              icon={<BarChart3 size={22} />}
+              title={loc.stats.rangeEmpty}
+              description={loc.recapModal.noHistoryDesc}
+            />
+          </Card>
           <LibrarySection recap={recap} loc={loc} format={format} composition={composition} onPlayTrack={onPlayTrack} />
         </>
       )}
