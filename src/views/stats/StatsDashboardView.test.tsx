@@ -182,4 +182,16 @@ describe('StatsDashboardView', () => {
     expect(screen.getAllByText('1995').length).toBeGreaterThan(0);
     expect(screen.getAllByText('1998').length).toBeGreaterThan(0);
   });
+
+  it('renders Habits skip, completion, and shuffle metrics as radial ring gauges', async () => {
+    invokeMock.mockResolvedValue(richRecap());
+    setup();
+    await screen.findByText('Neon Rain');
+
+    const gauges = screen.getAllByTestId('habit-gauge');
+    expect(gauges).toHaveLength(3);
+    expect(gauges[0].getAttribute('aria-label')).toContain('Skip rate: 20%');
+    expect(gauges[1].getAttribute('aria-label')).toContain('Completion rate: 60%');
+    expect(gauges[2].getAttribute('aria-label')).toContain('Shuffle: 40% (In order 60%)');
+  });
 });
