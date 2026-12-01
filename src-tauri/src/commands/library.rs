@@ -5,9 +5,13 @@ use crate::AppState;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use storage::{AlbumRecord, DuplicateGroup, TrackRecord};
-use tauri::State;
-use tracing::info;
+use tauri::{AppHandle, Emitter, State};
+use tracing::{info, warn};
+
+/// Emitted whenever background backfill, a library scan, or tag edits update track genres/tags.
+pub const LIBRARY_TAGS_REFRESHED_EVENT: &str = "auralune://library-tags-refreshed";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScanSummaryDto {
@@ -248,20 +252,71 @@ pub async fn get_library_tracks_internal(
     state.db.list_tracks().await.map_err(CommandError::from)
 }
 
+/// Runs the one-shot startup tag refresh for tracks scanned before `CURRENT_TAG_VERSION` (e.g. genres).
+pub async fn run_startup_tag_refresh(state: &AppState, app_handle: &AppHandle) {
+    let _guard = state.tag_refresh_lock.lock().await;
+    if state.initial_tag_refresh_done.load(Ordering::Acquire) {
+        return;
+    }
+    match state.scanner.refresh_outdated_tags(&state.db).await {
+        Ok(updated) => {
+            state
+                .initial_tag_refresh_done
+                .store(true, Ordering::Release);
+            if updated > 0 {
+                let _ = app_handle.emit(LIBRARY_TAGS_REFRESHED_EVENT, updated);
+            }
+        }
+        Err(err) => {
+            state
+                .initial_tag_refresh_done
+                .store(true, Ordering::Release);
+            warn!("Startup library tag refresh failed: {err}");
+        }
+    }
+}
+
+/// Ensures any pre-update tracks have their tags (genres) refreshed before querying Recap & Stats.
+pub async fn ensure_library_tags_refreshed(state: &AppState) {
+    if state.initial_tag_refresh_done.load(Ordering::Acquire) {
+        return;
+    }
+    let _guard = state.tag_refresh_lock.lock().await;
+    if state.initial_tag_refresh_done.load(Ordering::Acquire) {
+        return;
+    }
+    if let Err(err) = state.scanner.refresh_outdated_tags(&state.db).await {
+        warn!("On-demand library tag refresh failed: {err}");
+    }
+    state
+        .initial_tag_refresh_done
+        .store(true, Ordering::Release);
+}
+
 #[tauri::command]
 pub async fn scan_library(
     folder_path: String,
+    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<ScanSummaryDto, CommandError> {
-    scan_library_internal(&state, &folder_path).await
+    let summary = scan_library_internal(&state, &folder_path).await?;
+    if summary.new_or_updated_tracks > 0 {
+        let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.new_or_updated_tracks);
+    }
+    Ok(summary)
 }
 
 #[tauri::command]
 pub async fn scan_paths(
     paths: Vec<String>,
+    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<ScanSummaryDto, CommandError> {
-    scan_paths_internal(&state, &paths).await
+    let summary = scan_paths_internal(&state, &paths).await?;
+    if summary.new_or_updated_tracks > 0 {
+        let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.new_or_updated_tracks);
+    }
+    Ok(summary)
 }
 
 #[tauri::command]

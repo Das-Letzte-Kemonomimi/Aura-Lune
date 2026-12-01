@@ -1,4 +1,4 @@
-export { Badge, Kbd, type BadgeProps, type KbdProps } from './Badge';
+export { Badge, Kbd, UpdateBadge, type BadgeProps, type KbdProps, type UpdateBadgeProps } from './Badge';
 export { Button, IconButton, type ButtonProps, type IconButtonProps } from './Button';
 export { Callout, type CalloutProps, type CalloutTone } from './Callout';
 export {

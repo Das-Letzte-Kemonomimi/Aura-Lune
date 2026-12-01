@@ -1,7 +1,9 @@
 mod desktop_sync;
+mod radio_covers;
 mod status;
 
 pub use desktop_sync::*;
+pub use radio_covers::*;
 pub use status::*;
 
 use super::error::CommandError;
@@ -20,6 +22,38 @@ use tauri::{Emitter, Manager, State};
 use tracing::info;
 
 const MPRIS_VOLUME_INTERVAL: Duration = Duration::from_millis(100);
+pub(super) const PLAYBACK_STATION_FALLBACK: &str = "Internet Radio";
+
+/// Active internet radio stream context for artwork resolution and race-free updates.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ActiveRadioContext {
+    pub stream_id: u64,
+    pub tag_seq: u64,
+    pub station_id: String,
+    pub station_name: String,
+    pub stream_url: String,
+    pub default_cover_url: Option<String>,
+    pub default_discord_cover_url: Option<String>,
+}
+
+/// Clears live stream radio state (stream context, ICY tag, and resolved online cover).
+pub fn clear_radio_state(state: &AppState) {
+    if let Ok(mut ctx) = state.active_radio.lock() {
+        if ctx.is_some() {
+            *ctx = None;
+        }
+    }
+    if let Ok(mut tag) = state.latest_live_stream_tag.lock() {
+        if tag.is_some() {
+            *tag = None;
+        }
+    }
+    if let Ok(mut cover) = state.latest_live_stream_cover.lock() {
+        if cover.is_some() {
+            *cover = None;
+        }
+    }
+}
 
 /// Coalesces rapid volume changes (slider drags) to at most 10 Hz for MPRIS `PropertiesChanged`.
 #[derive(Default)]
@@ -92,6 +126,9 @@ pub struct PlaybackStatusDto {
     pub loop_mode: LoopMode,
     pub shuffle: bool,
     pub stop_after_current: bool,
+    pub current_index: Option<usize>,
+    pub shuffle_cursor: usize,
+    pub queue_items_revision: u64,
     pub current_track: Option<QueueItem>,
     pub equalizer_enabled: bool,
     pub equalizer_bands: [f64; 10],
@@ -105,6 +142,7 @@ pub struct PlaybackStatusDto {
     pub replaygain_config: ReplayGainConfig,
     pub replaygain_status: (f64, f64, bool),
     pub live_stream_title: Option<String>,
+    pub live_stream_cover_url: Option<String>,
     pub is_stems_active: bool,
     pub active_stem_project_id: Option<i64>,
 }
@@ -340,6 +378,19 @@ pub async fn enqueue_and_play_files(
 
     info!("Processing and playing external files: {files:?}");
 
+    // Ensure opened/dropped local audio files are indexed in the library (with genre tags)
+    // so playback history and Recap & Stats track them automatically.
+    let local_paths: Vec<std::path::PathBuf> = files
+        .iter()
+        .filter(|f| !f.starts_with("http://") && !f.starts_with("https://"))
+        .map(std::path::PathBuf::from)
+        .collect();
+    if !local_paths.is_empty() {
+        if let Err(err) = state.scanner.scan_paths(&local_paths, &state.db).await {
+            tracing::warn!("Failed to index external files into library: {err}");
+        }
+    }
+
     let playback_mode = state
         .db
         .get_app_setting("album_playback_mode")
@@ -352,9 +403,7 @@ pub async fn enqueue_and_play_files(
         new_items.push(resolve_queue_item(f, state).await);
     }
 
-    if let Ok(mut t) = state.latest_live_stream_tag.lock() {
-        *t = None;
-    }
+    clear_radio_state(state);
 
     if playback_mode == "append" {
         let state_bg = state.clone();
@@ -400,12 +449,24 @@ pub async fn enqueue_and_play_files(
 
 /// Plays audio via the audio engine and updates desktop status.
 pub fn play_internal(state: &AppState) -> Result<(), CommandError> {
+    let was_stopped = state.engine.state() == PlaybackState::Stopped;
     if state.engine.current_uri().is_none() {
         if let Some(item) = state.engine.current_item() {
             let _ = state.engine.load_uri(&item.uri);
         }
     }
     state.engine.play_with_fade(true)?;
+    if was_stopped {
+        if let Some(ctx) = state
+            .active_radio
+            .lock()
+            .ok()
+            .and_then(|guard| guard.clone())
+        {
+            sync_initial_station_and_spawn_api(state, ctx);
+            return Ok(());
+        }
+    }
     sync_desktop_playback_state(state, PlaybackState::Playing);
     Ok(())
 }
@@ -419,6 +480,7 @@ pub fn pause_internal(state: &AppState) -> Result<(), CommandError> {
 
 /// Stops audio playback and clears desktop status.
 pub fn stop_internal(state: &AppState) -> Result<(), CommandError> {
+    clear_radio_state(state);
     state.engine.stop()?;
     sync_desktop_playback_state(state, PlaybackState::Stopped);
     Ok(())
@@ -456,9 +518,7 @@ pub async fn load_file(path: String, state: State<'_, AppState>) -> Result<(), C
     let path_bg = path.clone();
     tokio::task::spawn_blocking(move || state_bg.engine.load_uri(&path_bg)).await??;
 
-    if let Ok(mut t) = state.latest_live_stream_tag.lock() {
-        *t = None;
-    }
+    clear_radio_state(&state);
 
     let queue_item = resolve_queue_item(&path, &state).await;
 

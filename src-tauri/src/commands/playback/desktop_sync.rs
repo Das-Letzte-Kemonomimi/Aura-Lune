@@ -236,6 +236,9 @@ pub async fn update_mpris_metadata(
     album_id: Option<i64>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
+    if track_id.is_none() && state.active_radio.lock().ok().is_some_and(|g| g.is_some()) {
+        return Ok(());
+    }
     let normalized_art = resolve_art_url_for_mpris(&state, art_url.as_deref()).await;
 
     if let Some(mpris) = &state.mpris {

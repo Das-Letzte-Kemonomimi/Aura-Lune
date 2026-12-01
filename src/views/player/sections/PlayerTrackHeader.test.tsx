@@ -2,7 +2,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { PlayerTrackHeader, type PlayerTrackHeaderProps } from './PlayerTrackHeader';
-import { getTranslations } from '../../../i18n';
 import { DEFAULT_PLAYBACK_STATUS, type AlbumRecord } from '../../../types/player';
 
 const sampleAlbum: AlbumRecord = {
@@ -16,7 +15,6 @@ const sampleAlbum: AlbumRecord = {
 
 function makeProps(overrides: Partial<PlayerTrackHeaderProps> = {}): PlayerTrackHeaderProps {
   return {
-    loc: getTranslations('en'),
     status: {
       ...DEFAULT_PLAYBACK_STATUS,
       state: 'Playing',
@@ -31,14 +29,9 @@ function makeProps(overrides: Partial<PlayerTrackHeaderProps> = {}): PlayerTrack
       },
     },
     currentAlbum: sampleAlbum,
-    currentPlayingTrack: null,
     cleanLiveTitle: null,
     effectiveDisplayTitle: 'Die Gier',
     effectiveDisplayArtist: 'In Extremo',
-    filePath: '/music/die-gier.flac',
-    setStatsModalTrack: vi.fn(),
-    handleToggleFavorite: vi.fn(),
-    handleOpenContainingFolder: vi.fn(),
     handleOpenAlbumInLibrary: vi.fn(),
     ...overrides,
   };
@@ -65,5 +58,26 @@ describe('PlayerTrackHeader', () => {
 
     expect(screen.getByText('Vollmond über Frankfurt')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Vollmond über Frankfurt' })).toBeNull();
+  });
+
+  it('renders a live stream badge when cleanLiveTitle is provided', () => {
+    render(<PlayerTrackHeader {...makeProps({ cleanLiveTitle: 'Shibuya Radio' })} />);
+    expect(screen.getByText('LIVE: Shibuya Radio')).toBeTruthy();
+  });
+
+  it('keeps the artist and album metadata row locked to a single non-wrapping line', () => {
+    render(
+      <PlayerTrackHeader
+        {...makeProps({
+          effectiveDisplayArtist: 'A Very Long Artist Name That Would Otherwise Wrap Onto A Second Line',
+        })}
+      />,
+    );
+
+    const artistEl = screen.getByText('A Very Long Artist Name That Would Otherwise Wrap Onto A Second Line');
+    const row = artistEl.parentElement as HTMLElement;
+    expect(row.className).toContain('h-5');
+    expect(row.className).not.toContain('flex-wrap');
+    expect(artistEl.className).toContain('truncate');
   });
 });

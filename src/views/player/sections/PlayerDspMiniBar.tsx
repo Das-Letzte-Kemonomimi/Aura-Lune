@@ -1,12 +1,34 @@
 import React from 'react';
-import { RotateCcw, Sliders, PointFilled } from '../../../components/ui/icons';
-import type { PlaybackStatus } from '../../../types/player';
+import { Minus, Plus, RotateCcw, Sliders } from '../../../components/ui/icons';
+import type { DspEngineType, PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
-import { Badge, Button, Card, IconButton } from '../../../components/ui';
+import { cn } from '../../../utils/cn';
+import { Badge, Button, Card, IconButton, SegmentedControl, ToolGroup, type Tone } from '../../../components/ui';
 
-export type PlayerDspMiniBarProps = Pick<PlayerViewProps, 'handleEngineChange' | 'lastActiveDspEngineRef' | 'loc' | 'handleRestoreOriginalTrack' | 'handlePitchChange' | 'handleTempoChange' | 'setActiveTab'> & {
+export type PlayerDspMiniBarProps = Pick<
+  PlayerViewProps,
+  'handleEngineChange' | 'loc' | 'handleRestoreOriginalTrack' | 'handlePitchChange' | 'handleTempoChange' | 'setActiveTab'
+> & {
   status: PlaybackStatus;
 };
+
+interface DspStagePill {
+  key: string;
+  label: string;
+  title: string;
+  tone: Tone;
+}
+
+const PITCH_STEP = 0.5;
+const TEMPO_STEP = 0.05;
+
+function roundTenths(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
+function roundHundredths(n: number): number {
+  return Math.round(n * 100) / 100;
+}
 
 // Memo: the section does not depend on the playback position, so it does not render on every status frame.
 export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
@@ -14,30 +36,55 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
   handlePitchChange,
   handleRestoreOriginalTrack,
   handleTempoChange,
-  lastActiveDspEngineRef,
   loc,
   setActiveTab,
   status,
 }) => {
   const bypass = status.engine === 'Bypass';
+  const pitch = status.pitch_semitones ?? 0;
+  const tempo = status.tempo_ratio ?? 1.0;
+
+  const minPitch = status.capabilities.min_pitch_semitones < 0 ? status.capabilities.min_pitch_semitones : -12;
+  const maxPitch = status.capabilities.max_pitch_semitones > 0 ? status.capabilities.max_pitch_semitones : 12;
+  const minTempo = status.capabilities.min_tempo_ratio > 0 && status.capabilities.min_tempo_ratio < 1 ? status.capabilities.min_tempo_ratio : 0.25;
+  const maxTempo = status.capabilities.max_tempo_ratio > 1 ? status.capabilities.max_tempo_ratio : 3.0;
+
+  const clampPitch = (next: number) => Math.max(minPitch, Math.min(maxPitch, roundTenths(next)));
+  const clampTempo = (next: number) => Math.max(minTempo, Math.min(maxTempo, roundHundredths(next)));
+
+  const activeStages: DspStagePill[] = [];
+  if (status.clip_detected) activeStages.push({ key: 'clip', label: 'CLIP', title: '0 dBFS Clip Detected', tone: 'red' });
+  if (status.equalizer_enabled) activeStages.push({ key: 'eq', label: 'EQ', title: loc.dsp.equalizer, tone: 'purple' });
+  if (status.parametric_eq_enabled) activeStages.push({ key: 'peq', label: 'PEQ', title: 'Parametric EQ', tone: 'purple' });
+  if (status.compressor_enabled) activeStages.push({ key: 'comp', label: 'Comp', title: 'Compressor', tone: 'cyan' });
+  if (status.saturator_enabled) activeStages.push({ key: 'sat', label: 'Sat', title: 'Saturator', tone: 'amber' });
+  if (status.replaygain_config && status.replaygain_config.mode !== 'Off') {
+    activeStages.push({ key: 'rg', label: `RG:${status.replaygain_config.mode}`, title: 'ReplayGain', tone: 'green' });
+  }
+
+  const isModified = Math.abs(pitch) > 0.001 || Math.abs(tempo - 1.0) > 0.001;
+
   return (
-    <Card variant="inset" padding="none" className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5">
-      <div className="flex flex-wrap items-center gap-2.5">
-        <span className="label-caps text-fg-muted">DSP</span>
-
-        {/* Quick Bypass / DSP toggle */}
-        <Button
-          variant="tinted"
-          tone={bypass ? 'green' : 'pink'}
+    <Card
+      variant="inset"
+      padding="none"
+      className="grid grid-cols-1 items-center gap-2.5 px-3 py-2 @4xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
+    >
+      {/* Left: Direct 3-way engine switcher + stem mix return action */}
+      <div className="flex flex-wrap items-center justify-center gap-2 @4xl:justify-start">
+        <SegmentedControl<DspEngineType>
+          label={loc.dsp.engine}
           size="sm"
-          onClick={() => handleEngineChange(bypass ? (lastActiveDspEngineRef.current || 'RubberBand') : 'Bypass')}
-          title={bypass ? loc.dsp.enableDspTooltip : loc.dsp.disableDspTooltip}
-        >
-          <PointFilled size={12} />
-          {bypass ? 'Bypass' : status.engine === 'RubberBand' ? 'Rubber Band' : 'SoundTouch'}
-        </Button>
+          tone={bypass ? 'green' : 'pink'}
+          value={status.engine}
+          onChange={(engine) => handleEngineChange(engine)}
+          items={[
+            { value: 'Bypass', label: 'Bypass', title: loc.dsp.bypassDesc, tone: 'green' },
+            { value: 'RubberBand', label: 'Rubber Band', title: loc.dsp.rubberbandDesc, tone: 'pink' },
+            { value: 'SoundTouch', label: 'SoundTouch', title: loc.dsp.soundtouchDesc, tone: 'cyan' },
+          ]}
+        />
 
-        {/* Stem mix indicator with a way back to the original track */}
         {status.is_stems_active && (
           <Badge tone="pink" className="gap-1.5 py-1">
             <Sliders size={12} />
@@ -48,35 +95,118 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
             </Button>
           </Badge>
         )}
-
-        <div className="flex items-center gap-1.5 rounded-lg border border-line bg-black/25 py-0.5 pr-1 pl-2.5 text-ui">
-          <span className="text-fg-muted">Pitch</span>
-          <span className="font-mono font-bold text-accent-pink">
-            {status.pitch_semitones > 0 ? `+${status.pitch_semitones.toFixed(1)}` : status.pitch_semitones.toFixed(1)} st
-          </span>
-          {status.pitch_semitones !== 0 && (
-            <IconButton size="sm" label={loc.dsp.resetPitchTooltip} onClick={() => handlePitchChange(0)} className="size-6">
-              <RotateCcw size={12} />
-            </IconButton>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5 rounded-lg border border-line bg-black/25 py-0.5 pr-1 pl-2.5 text-ui">
-          <span className="text-fg-muted">Tempo</span>
-          <span className="font-mono font-bold text-accent-cyan">{status.tempo_ratio.toFixed(2)}x</span>
-          {status.tempo_ratio !== 1 && (
-            <IconButton size="sm" label={loc.dsp.resetTempoTooltip} onClick={() => handleTempoChange(1.0)} className="size-6">
-              <RotateCcw size={12} />
-            </IconButton>
-          )}
-        </div>
       </div>
 
-      {/* Quick jump to the full DSP studio */}
-      <Button variant="tinted" tone="purple" size="sm" onClick={() => setActiveTab('dsp')}>
-        <Sliders size={13} />
-        {loc.nav.dsp} &rarr;
-      </Button>
+      {/* Center: Tactile Pitch & Tempo micro-steppers (always centered in the middle grid track) */}
+      <div className="flex flex-wrap items-center justify-center gap-2 @4xl:justify-self-center">
+        <ToolGroup size="sm" label={loc.dsp.pitch} className={cn('flex items-center gap-0.5 py-0.5 px-1', bypass && 'opacity-75')}>
+          <IconButton
+            size="sm"
+            label={`${loc.dsp.pitch} -${PITCH_STEP} st`}
+            disabled={pitch <= minPitch}
+            onClick={() => handlePitchChange(clampPitch(pitch - PITCH_STEP))}
+            className="size-6 rounded-lg"
+          >
+            <Minus size={12} />
+          </IconButton>
+          <button
+            type="button"
+            onClick={() => pitch !== 0 && handlePitchChange(0)}
+            disabled={pitch === 0}
+            title={pitch !== 0 ? loc.dsp.resetPitchTooltip : loc.dsp.pitch}
+            className={cn(
+              'inline-flex min-w-29 items-center justify-center gap-1 rounded-md px-1.5 py-0.5 text-xs whitespace-nowrap',
+              pitch !== 0 ? 'text-accent-pink hover:bg-white/5' : 'text-fg-secondary',
+            )}
+          >
+            <span className="text-fg-muted">Pitch</span>
+            <span className="font-mono font-bold tabular-nums">
+              {pitch > 0 ? `+${pitch.toFixed(1)}` : pitch.toFixed(1)} st
+            </span>
+            {pitch !== 0 && <RotateCcw size={10} className="opacity-80" />}
+          </button>
+          <IconButton
+            size="sm"
+            label={`${loc.dsp.pitch} +${PITCH_STEP} st`}
+            disabled={pitch >= maxPitch}
+            onClick={() => handlePitchChange(clampPitch(pitch + PITCH_STEP))}
+            className="size-6 rounded-lg"
+          >
+            <Plus size={12} />
+          </IconButton>
+        </ToolGroup>
+
+        <ToolGroup size="sm" label={loc.dsp.tempo} className={cn('flex items-center gap-0.5 py-0.5 px-1', bypass && 'opacity-75')}>
+          <IconButton
+            size="sm"
+            label={`${loc.dsp.tempo} -${TEMPO_STEP.toFixed(2)}x`}
+            disabled={tempo <= minTempo}
+            onClick={() => handleTempoChange(clampTempo(tempo - TEMPO_STEP))}
+            className="size-6 rounded-lg"
+          >
+            <Minus size={12} />
+          </IconButton>
+          <button
+            type="button"
+            onClick={() => tempo !== 1 && handleTempoChange(1.0)}
+            disabled={tempo === 1}
+            title={tempo !== 1 ? loc.dsp.resetTempoTooltip : loc.dsp.tempo}
+            className={cn(
+              'inline-flex min-w-27 items-center justify-center gap-1 rounded-md px-1.5 py-0.5 text-xs whitespace-nowrap',
+              tempo !== 1 ? 'text-accent-cyan hover:bg-white/5' : 'text-fg-secondary',
+            )}
+          >
+            <span className="text-fg-muted">Tempo</span>
+            <span className="font-mono font-bold tabular-nums">{tempo.toFixed(2)}x</span>
+            {tempo !== 1 && <RotateCcw size={10} className="opacity-80" />}
+          </button>
+          <IconButton
+            size="sm"
+            label={`${loc.dsp.tempo} +${TEMPO_STEP.toFixed(2)}x`}
+            disabled={tempo >= maxTempo}
+            onClick={() => handleTempoChange(clampTempo(tempo + TEMPO_STEP))}
+            className="size-6 rounded-lg"
+          >
+            <Plus size={12} />
+          </IconButton>
+        </ToolGroup>
+      </div>
+
+      {/* Right: Optional active stage indicators + quick reset + studio jump */}
+      <div className="flex flex-wrap items-center justify-center gap-1.5 @4xl:justify-end">
+        {activeStages.map((stage) => (
+          <Button
+            key={stage.key}
+            variant="tinted"
+            tone={stage.tone}
+            size="sm"
+            onClick={() => setActiveTab('dsp')}
+            title={stage.title}
+            className="h-6.5 rounded-full px-2 py-0 text-2xs font-bold tracking-wide"
+          >
+            {stage.label}
+          </Button>
+        ))}
+        {isModified && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              if (pitch !== 0) handlePitchChange(0);
+              if (tempo !== 1) handleTempoChange(1.0);
+            }}
+            title={loc.dsp.resetAll}
+            className="h-7 px-2 text-xs text-fg-muted hover:text-fg"
+          >
+            <RotateCcw size={12} />
+            {loc.dsp.reset}
+          </Button>
+        )}
+        <Button variant="tinted" tone="purple" size="sm" onClick={() => setActiveTab('dsp')}>
+          <Sliders size={13} />
+          {loc.nav.dsp} &rarr;
+        </Button>
+      </div>
     </Card>
   );
 });

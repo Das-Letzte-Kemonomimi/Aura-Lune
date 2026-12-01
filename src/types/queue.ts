@@ -15,6 +15,22 @@ export interface PlaybackQueue {
   shuffle: boolean;
   shuffle_order: number[];
   shuffle_cursor: number;
+  items_revision?: number;
+}
+
+export type QueueCleanupAction = 'RemovePlayed' | 'ClearUpcoming' | 'Deduplicate' | 'ShuffleUpcoming';
+
+export interface QueueMutationAck {
+  items_revision: number;
+  current_index: number | null;
+  shuffle_cursor: number;
+  item_count: number;
+}
+
+export interface QueueShuffleOrderDto {
+  shuffle_order: number[];
+  shuffle_cursor: number;
+  items_revision: number;
 }
 
 export interface QueueColumnConfig {
@@ -41,14 +57,15 @@ export const DEFAULT_QUEUE_COLUMNS: QueueColumnConfig = {
 
 export function getQueueGridTemplate(cfg: QueueColumnConfig): string {
   const parts: string[] = [];
-  if (cfg.showIndex) parts.push('28px');
-  if (cfg.showCover) parts.push(cfg.compactMode ? '38px' : '56px');
-  parts.push('minmax(180px, 2fr)');
-  if (cfg.showAlbum) parts.push('minmax(120px, 1.2fr)');
-  if (cfg.showFormatBadge) parts.push('110px');
-  if (cfg.showPath) parts.push('minmax(120px, 1.5fr)');
-  if (cfg.showDuration) parts.push('65px');
-  parts.push('140px');
+  // Fixed left gutter: selection checkbox + drag handle + optional index
+  parts.push(cfg.showIndex ? '64px' : '40px');
+  if (cfg.showCover) parts.push(cfg.compactMode ? '36px' : '44px');
+  parts.push('minmax(150px, 1.45fr)');
+  if (cfg.showAlbum) parts.push('minmax(120px, 1.35fr)');
+  if (cfg.showFormatBadge) parts.push('96px');
+  if (cfg.showPath) parts.push('minmax(110px, 1.25fr)');
+  if (cfg.showDuration) parts.push('56px');
+  parts.push('92px');
   return parts.join(' ');
 }
 

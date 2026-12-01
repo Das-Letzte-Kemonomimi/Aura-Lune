@@ -53,7 +53,9 @@ pub struct AppState {
     pub lastfm: Arc<LastFmClient>,
     pub downloads: Arc<DownloadManager>,
     pub latest_spectrum: Arc<Mutex<Vec<f32>>>,
+    pub active_radio: Arc<Mutex<Option<commands::playback::ActiveRadioContext>>>,
     pub latest_live_stream_tag: Arc<Mutex<Option<String>>>,
+    pub latest_live_stream_cover: Arc<Mutex<Option<(u64, String)>>>,
     pub discord_cover_cache: Arc<std::sync::RwLock<std::collections::HashMap<String, String>>>,
     pub last_reported_pos_ms: Arc<std::sync::atomic::AtomicU64>,
     pub control_ipc: Option<Arc<desktop_integration::ControlIpcServer>>,
@@ -83,6 +85,10 @@ pub struct AppState {
     pub cover_worker_active: Arc<std::sync::atomic::AtomicBool>,
     /// Snapshot of the active/latest background cover sync progress.
     pub cover_sync_progress: Arc<std::sync::Mutex<setup::background_covers::CoverSyncProgress>>,
+    /// Serializes automatic tag-refresh passes (e.g., startup genre backfill vs. first Recap).
+    pub tag_refresh_lock: Arc<tokio::sync::Mutex<()>>,
+    /// Set to `true` once the startup tag-refresh pass has run in this session.
+    pub initial_tag_refresh_done: Arc<std::sync::atomic::AtomicBool>,
 }
 
 pub fn run() {
@@ -240,12 +246,17 @@ pub fn run() {
             apply_custom_cover_data,
             get_track_cover,
             get_queue,
+            get_queue_shuffle_order,
             set_queue,
             add_to_queue,
             add_uris_to_queue,
             add_next_to_queue,
             remove_from_queue,
+            remove_queue_items,
             reorder_queue,
+            move_queue_items,
+            move_shuffle_items,
+            cleanup_queue,
             clear_queue,
             play_queue_index,
             play_next,
@@ -259,6 +270,8 @@ pub fn run() {
             create_playlist,
             save_queue_as_playlist,
             load_radio_stream,
+            upload_radio_cover,
+            delete_radio_cover,
             delete_playlist,
             list_playlists,
             add_track_to_playlist,

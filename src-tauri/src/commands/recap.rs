@@ -35,6 +35,7 @@ pub async fn get_recap(
     state: State<'_, AppState>,
 ) -> Result<RecapDto, CommandError> {
     validate_offset(utc_offset_min)?;
+    crate::commands::library::ensure_library_tags_refreshed(&state).await;
     let now = now_secs();
     let resolved = recap_range::resolve(range, now, utc_offset_min)?;
     let mut recap = state.db.get_recap(&resolved, utc_offset_min, now).await?;

@@ -20,6 +20,9 @@ fn sample_dto(state: PlaybackState, position_ms: u64) -> PlaybackStatusDto {
         loop_mode: LoopMode::None,
         shuffle: false,
         stop_after_current: false,
+        current_index: None,
+        shuffle_cursor: 0,
+        queue_items_revision: 0,
         current_track: None,
         equalizer_enabled: false,
         equalizer_bands: [0.0; 10],
@@ -32,6 +35,7 @@ fn sample_dto(state: PlaybackState, position_ms: u64) -> PlaybackStatusDto {
         replaygain_config: ReplayGainConfig::default(),
         replaygain_status: (0.0, 0.0, false),
         live_stream_title: None,
+        live_stream_cover_url: None,
         is_stems_active: false,
         active_stem_project_id: None,
     }

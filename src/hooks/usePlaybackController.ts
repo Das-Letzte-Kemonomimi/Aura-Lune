@@ -6,11 +6,13 @@ import { shouldCommitStatus } from '../state/statusCommit';
 import { useTauriEvent } from './useTauriEvent';
 import type { PlaybackStatus } from '../types/playback';
 import type { PlaybackQueue, QueueItem } from '../types/queue';
+import type { QueueStatusSyncPayload } from './usePlaybackQueue';
 import type { TrackRecord, AlbumRecord } from '../types/library';
 import type { TrackBookmarkDto } from '../types/player';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
 import { clampSeekToLoop } from '../utils/abLoop';
+import { isStreamUri, resolveRestoredRadioStation, type RadioStation } from '../utils/radioStation';
 
 /** Payload of `auralune://play-recorded`. */
 interface PlayRecordedPayload {
@@ -28,6 +30,8 @@ export interface UsePlaybackControllerOptions {
   setActiveTrackId: React.Dispatch<React.SetStateAction<number | null>>;
   queue: PlaybackQueue;
   refreshQueue: () => Promise<void>;
+  onQueueStatusSync?: (payload: QueueStatusSyncPayload) => void;
+  onRefreshShuffleOrder?: () => Promise<void>;
   seekFadeEnabled: boolean;
   instantVolume?: boolean;
   initialStartupPositionRef: React.MutableRefObject<number | null>;
@@ -45,6 +49,8 @@ export interface UsePlaybackControllerOptions {
   lastfmCustomSecret?: string;
   lastfmScrobbledTrackId?: number | null;
   setLastfmScrobbledTrackId?: React.Dispatch<React.SetStateAction<number | null>>;
+  currentRadioStation?: RadioStation | null;
+  onPlayRadioStation?: (station: RadioStation) => Promise<void>;
   showMessage: (msg: string, isError?: boolean) => void;
   loc: Translations;
 }
@@ -63,6 +69,8 @@ export function usePlaybackController({
   setActiveTrackId,
   queue,
   refreshQueue,
+  onQueueStatusSync,
+  onRefreshShuffleOrder,
   seekFadeEnabled,
   instantVolume = true,
   initialStartupPositionRef,
@@ -80,6 +88,8 @@ export function usePlaybackController({
   lastfmCustomSecret = '',
   lastfmScrobbledTrackId = null,
   setLastfmScrobbledTrackId,
+  currentRadioStation = null,
+  onPlayRadioStation,
   showMessage,
   loc,
 }: UsePlaybackControllerOptions) {
@@ -129,6 +139,8 @@ export function usePlaybackController({
     lastfmCustomSecret,
     lastfmScrobbledTrackId,
     setLastfmScrobbledTrackId,
+    currentRadioStation,
+    onPlayRadioStation,
     showMessage,
     loc,
     setStatus,
@@ -137,6 +149,7 @@ export function usePlaybackController({
     setReplaygainStatus,
     setTracks,
     initialStartupPositionRef,
+    onQueueStatusSync,
   });
 
   useEffect(() => {
@@ -153,6 +166,8 @@ export function usePlaybackController({
       lastfmCustomSecret,
       lastfmScrobbledTrackId,
       setLastfmScrobbledTrackId,
+      currentRadioStation,
+      onPlayRadioStation,
       showMessage,
       loc,
       setStatus,
@@ -161,6 +176,7 @@ export function usePlaybackController({
       setReplaygainStatus,
       setTracks,
       initialStartupPositionRef,
+      onQueueStatusSync,
     };
   });
 
@@ -227,6 +243,7 @@ export function usePlaybackController({
       setActiveTrackId: curSetActiveTrackId,
       setReplaygainStatus: curSetReplaygainStatus,
       initialStartupPositionRef: curInitialStartupPositionRef,
+      onQueueStatusSync: curOnQueueStatusSync,
     } = pollingDepsRef.current;
 
     // "Live" frame: position (unless seeking), spectrum, and volume (unless dragging).
@@ -300,6 +317,19 @@ export function usePlaybackController({
       curSetReplaygainStatus((prev) =>
         prev[0] === rg[0] && prev[1] === rg[1] && prev[2] === rg[2] ? prev : rg,
       );
+    }
+
+    if (
+      curOnQueueStatusSync &&
+      (res.queue_items_revision !== undefined || res.current_index !== undefined)
+    ) {
+      curOnQueueStatusSync({
+        currentIndex: res.current_index,
+        shuffleCursor: res.shuffle_cursor,
+        shuffle: res.shuffle,
+        loopMode: res.loop_mode,
+        itemsRevision: res.queue_items_revision,
+      });
     }
 
     if (res.current_track) {
@@ -385,6 +415,8 @@ export function usePlaybackController({
               .catch((e) => console.warn('Failed to send the Last.fm scrobble:', e));
           }
         }
+      } else if (isStreamUri(res.current_track.uri)) {
+        curSetActiveTrackId(null);
       }
     }
   }, []);
@@ -520,6 +552,26 @@ export function usePlaybackController({
       } else {
         const currentUri = currentStatus.current_track?.uri || filePath;
         const targetResumePos = initialStartupPositionRef.current;
+
+        if (isStreamUri(currentUri) && currentUri) {
+          initialStartupPositionRef.current = null;
+          const activeStation = pollingDepsRef.current.currentRadioStation;
+          const playStation = pollingDepsRef.current.onPlayRadioStation;
+          if (currentStatus.state === 'Stopped' && playStation) {
+            const stationToPlay = resolveRestoredRadioStation({
+              savedStation: activeStation?.url === currentUri ? activeStation : null,
+              streamUri: currentUri,
+              fallbackTitle: currentStatus.current_track?.title,
+            });
+            if (stationToPlay) {
+              await playStation(stationToPlay);
+              return;
+            }
+          }
+          await invoke('play');
+          return;
+        }
+
         // Only load if the engine has no loaded track duration yet (e.g. UI-only session restore).
         // Reloading unconditionally when `targetResumePos` is set would wipe the backend's position.
         const needsLoad =
@@ -724,7 +776,9 @@ export function usePlaybackController({
   const handleNext = useCallback(async () => {
     try {
       const nextItem = await invoke<QueueItem | null>('play_next');
-      await refreshQueue();
+      if (!onQueueStatusSync) {
+        await refreshQueue();
+      }
       if (nextItem) {
         showMessage(fmt(loc.notifications.nextTrackMsg, nextItem.title));
         if (nextItem.uri) setFilePath(nextItem.uri);
@@ -735,12 +789,14 @@ export function usePlaybackController({
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${e}`, true);
     }
-  }, [refreshQueue, setFilePath, setActiveTrackId, showMessage, loc]);
+  }, [onQueueStatusSync, refreshQueue, setFilePath, setActiveTrackId, showMessage, loc]);
 
   const handlePrevious = useCallback(async () => {
     try {
       const prevItem = await invoke<QueueItem | null>('play_previous');
-      await refreshQueue();
+      if (!onQueueStatusSync) {
+        await refreshQueue();
+      }
       if (prevItem) {
         showMessage(fmt(loc.notifications.prevTrackMsg, prevItem.title));
         if (prevItem.uri) setFilePath(prevItem.uri);
@@ -749,17 +805,24 @@ export function usePlaybackController({
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${e}`, true);
     }
-  }, [refreshQueue, setFilePath, setActiveTrackId, showMessage, loc]);
+  }, [onQueueStatusSync, refreshQueue, setFilePath, setActiveTrackId, showMessage, loc]);
 
   const handleToggleShuffle = useCallback(async () => {
     try {
       const newShuffle = await invoke<boolean>('toggle_shuffle');
-      await refreshQueue();
+      if (onQueueStatusSync) {
+        onQueueStatusSync({ shuffle: newShuffle });
+        if (newShuffle && onRefreshShuffleOrder) {
+          await onRefreshShuffleOrder();
+        }
+      } else {
+        await refreshQueue();
+      }
       showMessage(newShuffle ? loc.notifications.shuffleOnMsg : loc.notifications.shuffleOffMsg);
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${e}`, true);
     }
-  }, [refreshQueue, showMessage, loc]);
+  }, [onQueueStatusSync, onRefreshShuffleOrder, refreshQueue, showMessage, loc]);
 
   const handleCycleLoopMode = useCallback(async () => {
     try {
@@ -767,7 +830,11 @@ export function usePlaybackController({
       const currentIdx = modes.indexOf(queue.loop_mode);
       const nextMode = modes[(currentIdx + 1) % modes.length];
       await invoke('set_loop_mode', { mode: nextMode });
-      await refreshQueue();
+      if (onQueueStatusSync) {
+        onQueueStatusSync({ loopMode: nextMode });
+      } else {
+        await refreshQueue();
+      }
       const loopLabel =
         nextMode === 'None'
           ? loc.queue.loopNone
@@ -778,7 +845,7 @@ export function usePlaybackController({
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${e}`, true);
     }
-  }, [queue.loop_mode, refreshQueue, showMessage, loc]);
+  }, [queue.loop_mode, onQueueStatusSync, refreshQueue, showMessage, loc]);
 
   const handleToggleStopAfterCurrent = useCallback(async () => {
     try {

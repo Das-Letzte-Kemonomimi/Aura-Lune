@@ -172,11 +172,11 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
       {/* DSP presets (SQLite) and the signature profiles */}
       <DspPresetManager {...props} />
 
-      {/* Standalone preamp / gain: applied whatever the EQ switch says */}
-      <DspPreampRack {...props} status={status} />
-
-      {/* 10-band graphic equalizer */}
-      <DspGraphicEqRack {...props} status={status} />
+      {/* Preamp and 10-band graphic equalizer in one row: preamp takes minimal auto width, EQ takes the rest */}
+      <div className="flex flex-col gap-4 md:flex-row md:items-stretch" data-testid="dsp-preamp-eq-row">
+        <DspPreampRack {...props} status={status} />
+        <DspGraphicEqRack {...props} status={status} />
+      </div>
 
       {/* Spatial acoustics & mastering effects (Bass boost, widener, limiter, crossfeed & Freeverb) */}
       <Card variant="panel" padding="md" className="flex flex-col gap-4">

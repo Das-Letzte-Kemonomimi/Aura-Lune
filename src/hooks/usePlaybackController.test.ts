@@ -625,5 +625,45 @@ describe('usePlaybackController', () => {
       act(() => emitStatus({ ...stoppedTick }));
       expect(renders).toBe(rendersAfterFirst);
     });
+
+    it('resumes a stopped radio stream via onPlayRadioStation instead of calling load_file', async () => {
+      const station = {
+        id: 'gensokyo-radio',
+        name: 'Gensokyo Radio',
+        url: 'https://stream.gensokyoradio.net/1/',
+        genre: 'Touhou Project / Doujin',
+        coverUrl: '/radio-covers/gensokyo-radio.jpg',
+      };
+      const onPlayRadioStation = vi.fn(async () => {});
+      mockStatus = {
+        ...mockStatus,
+        state: 'Stopped',
+        duration_ms: null,
+        current_track: {
+          id: 'radio-restored',
+          uri: station.url,
+          track_id: null,
+          title: station.name,
+          artist: station.name,
+          album: 'Internet Radio',
+          duration_ms: 0,
+        },
+      };
+
+      const { result } = setupHook({
+        filePath: station.url,
+        activeTrackId: null,
+        currentRadioStation: station,
+        onPlayRadioStation,
+      });
+
+      await act(async () => {
+        await result.current.handlePlayPause();
+      });
+
+      expect(onPlayRadioStation).toHaveBeenCalledWith(expect.objectContaining(station));
+      expect(mockInvoke).not.toHaveBeenCalledWith('load_file', expect.anything());
+      expect(mockInvoke).not.toHaveBeenCalledWith('seek', expect.anything());
+    });
   });
 });

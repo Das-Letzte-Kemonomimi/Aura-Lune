@@ -46,4 +46,14 @@ describe('BackgroundLayer', () => {
     expect(video?.className).not.toContain('-z-2');
     expect(video?.style.filter).toBe('blur(4px)');
   });
+
+  it('disables the CSS filter completely when themeBlur is 0', () => {
+    const url = 'auralune-media://localhost/bg/abc123.png';
+    const { container } = render(
+      <BackgroundLayer themeBgImage={url} themeBlur={0} themeOverlay={0.4} />,
+    );
+
+    const bg = container.querySelector('.anime-bg-layer') as HTMLElement | null;
+    expect(bg?.style.filter).toBe('none');
+  });
 });

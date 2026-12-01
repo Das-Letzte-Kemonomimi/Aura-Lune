@@ -35,6 +35,9 @@ export interface PlaybackStatus {
   loop_mode?: 'None' | 'Track' | 'Queue';
   shuffle?: boolean;
   stop_after_current?: boolean;
+  current_index?: number | null;
+  shuffle_cursor?: number;
+  queue_items_revision?: number;
   current_track?: QueueItem | null;
   equalizer_enabled?: boolean;
   equalizer_bands?: number[];
@@ -51,6 +54,7 @@ export interface PlaybackStatus {
   };
   replaygain_status?: [number, number, boolean];
   live_stream_title?: string | null;
+  live_stream_cover_url?: string | null;
   is_stems_active?: boolean;
   active_stem_project_id?: number | null;
 }

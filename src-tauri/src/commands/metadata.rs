@@ -10,7 +10,7 @@ use metadata::{
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 use tracing::info;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -515,6 +515,7 @@ pub async fn update_track_metadata(
     track_id: i64,
     path: String,
     meta: audio_engine::TrackMetadataFullDto,
+    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     // Tags are written only to the file the library knows under this `track_id`:
@@ -552,8 +553,14 @@ pub async fn update_track_metadata(
             meta.disc_no.map(|n| n as i64),
             meta.album.as_deref(),
             meta.year.map(|y| y as i64),
+            meta.genre.as_deref(),
         )
         .await?;
+
+    let _ = app.emit(
+        crate::commands::library::LIBRARY_TAGS_REFRESHED_EVENT,
+        1usize,
+    );
 
     Ok(())
 }

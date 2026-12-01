@@ -4,7 +4,6 @@ import { usePlaybackQueue } from './usePlaybackQueue';
 import { DEFAULT_QUEUE_COLUMNS } from '../types/queue';
 import { invokeMock } from '../test/ipcMock';
 
-// Default backend responses for the queue tests.
 beforeEach(() => {
   invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
     if (cmd === 'get_queue') {
@@ -32,8 +31,9 @@ beforeEach(() => {
         current_index: 0,
         loop_mode: 'None',
         shuffle: false,
-        shuffle_order: [0, 1],
+        shuffle_order: [],
         shuffle_cursor: 0,
+        items_revision: 5,
       };
     }
     if (cmd === 'play_queue_index') {
@@ -48,10 +48,15 @@ beforeEach(() => {
         duration_ms: 180000,
       };
     }
+    if (cmd === 'remove_from_queue' || cmd === 'remove_queue_items') {
+      return { items_revision: 6, current_index: 0, shuffle_cursor: 0, item_count: 1 };
+    }
+    if (cmd === 'reorder_queue' || cmd === 'move_queue_items') {
+      return { items_revision: 6, current_index: 1, shuffle_cursor: 0, item_count: 2 };
+    }
     return null;
   });
 });
-
 
 describe('usePlaybackQueue hook', () => {
   beforeEach(() => {
@@ -65,7 +70,6 @@ describe('usePlaybackQueue hook', () => {
     expect(result.current.isQueueOpen).toBe(false);
     expect(result.current.queue.items).toEqual([]);
     expect(result.current.queueColumns).toEqual(DEFAULT_QUEUE_COLUMNS);
-    expect(result.current.queueSearchQuery).toBe('');
   });
 
   it('refreshes queue and populates items from Tauri backend', async () => {
@@ -78,6 +82,7 @@ describe('usePlaybackQueue hook', () => {
     expect(result.current.queue.items.length).toBe(2);
     expect(result.current.queue.items[0].title).toBe('Track 1');
     expect(result.current.queue.current_index).toBe(0);
+    expect(result.current.queue.items_revision).toBe(5);
   });
 
   it('toggles column visibility and persists change in localStorage', () => {
@@ -95,9 +100,14 @@ describe('usePlaybackQueue hook', () => {
     expect(stored.showPath).toBe(true);
   });
 
-  it('notifies on track selected when playing queue index', async () => {
+  it('notifies on track selected when playing queue index without refetching full queue', async () => {
     const onTrackSelected = vi.fn();
     const { result } = renderHook(() => usePlaybackQueue({ onTrackSelected }));
+
+    await act(async () => {
+      await result.current.refreshQueue();
+    });
+    invokeMock.mockClear();
 
     await act(async () => {
       await result.current.playQueueIndex(1);
@@ -108,6 +118,7 @@ describe('usePlaybackQueue hook', () => {
       trackId: 2,
       title: 'Track 2',
     });
+    expect(invokeMock).not.toHaveBeenCalledWith('get_queue');
   });
 
   it('guards against negative index playback early', async () => {
@@ -123,79 +134,57 @@ describe('usePlaybackQueue hook', () => {
     expect(onTrackSelected).not.toHaveBeenCalled();
   });
 
-  it('manages drag and drop state correctly', async () => {
+  it('optimistically reorders and removes items without full-queue get_queue round-trip', async () => {
     const { result } = renderHook(() => usePlaybackQueue());
 
-    const dragEventStart = {
-      dataTransfer: {
-        effectAllowed: '',
-        setData: vi.fn(),
-      },
-    } as unknown as React.DragEvent;
-
-    act(() => {
-      result.current.handleQueueDragStart(1, dragEventStart);
+    await act(async () => {
+      await result.current.refreshQueue();
     });
-
-    expect(result.current.draggedQueueIdx).toBe(1);
-    expect(dragEventStart.dataTransfer.setData).toHaveBeenCalledWith('text/plain', '1');
-
-    const dragEventOver = {
-      preventDefault: vi.fn(),
-      dataTransfer: { dropEffect: '' },
-    } as unknown as React.DragEvent;
-
-    act(() => {
-      result.current.handleQueueDragOver(0, dragEventOver);
-    });
-
-    expect(result.current.dragOverQueueIdx).toBe(0);
-
-    const dragEventDrop = {
-      preventDefault: vi.fn(),
-      stopPropagation: vi.fn(),
-    } as unknown as React.DragEvent;
+    invokeMock.mockClear();
 
     await act(async () => {
-      await result.current.handleQueueDrop(0, dragEventDrop);
+      await result.current.moveQueueItem(0, 1);
     });
 
-    expect(result.current.draggedQueueIdx).toBeNull();
-    expect(result.current.dragOverQueueIdx).toBeNull();
+    expect(invokeMock).toHaveBeenCalledWith('reorder_queue', { fromIdx: 0, toIdx: 1 });
+    expect(invokeMock).not.toHaveBeenCalledWith('get_queue');
+    expect(result.current.queue.items.map((i) => i.id)).toEqual(['item-2', 'item-1']);
+    expect(result.current.queue.items_revision).toBe(6);
+
+    await act(async () => {
+      await result.current.removeQueueItems(['item-2']);
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('remove_queue_items', { ids: ['item-2'] });
+    expect(invokeMock).not.toHaveBeenCalledWith('get_queue');
+    expect(result.current.queue.items.map((i) => i.id)).toEqual(['item-1']);
   });
 
-  it('adds track to queue and dispatches notification', async () => {
-    const onNotify = vi.fn();
-    const { result } = renderHook(() =>
-      usePlaybackQueue({
-        onNotify,
-        albums: [{ id: 10, title: 'Album X', album_artist: 'Artist X', year: 2024, cover_path: null }],
-      })
-    );
-
-    const sampleTrack = {
-      id: 5,
-      path: '/path/song.mp3',
-      title: 'Song Title',
-      artist: 'Song Artist',
-      album_artist: 'Song Artist',
-      album_id: 10,
-      disc_no: 1,
-      track_no: 1,
-      duration_ms: 150000,
-      format: 'MP3',
-      sample_rate: 44100,
-      channels: 2,
-      bit_depth: 16,
-      file_size: 5000000,
-      modified_time: 1700000000,
-    };
+  it('syncs current_index from status in O(1) when items_revision matches, and refetches only when revision differs', async () => {
+    const { result } = renderHook(() => usePlaybackQueue());
 
     await act(async () => {
-      await result.current.addTrackToQueue(sampleTrack);
+      await result.current.refreshQueue();
+    });
+    invokeMock.mockClear();
+
+    act(() => {
+      result.current.syncQueueFromStatus({
+        currentIndex: 1,
+        itemsRevision: 5,
+      });
     });
 
-    expect(onNotify).toHaveBeenCalledWith(expect.stringContaining('Song Title'), false);
+    expect(result.current.queue.current_index).toBe(1);
+    expect(invokeMock).not.toHaveBeenCalledWith('get_queue');
+
+    await act(async () => {
+      result.current.syncQueueFromStatus({
+        currentIndex: 0,
+        itemsRevision: 99,
+      });
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('get_queue');
   });
 });
-

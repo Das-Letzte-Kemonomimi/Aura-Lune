@@ -55,6 +55,7 @@
     background: rgba(0, 0, 0, var(--bg-overlay, 0.4));
     transition: background 0.25s ease;
     pointer-events: none;
+    transform: translate3d(0, 0, 0);
   }
 
   /* Small uppercase section label ("SETTINGS", "DSP VIBE PROFILE", …). */

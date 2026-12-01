@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import type { Recap, RecapRange, TrackListeningStats } from '../types/recap';
+import { useTauriEvent } from './useTauriEvent';
 
 export interface RemoteState<T> {
   data: T | null;
@@ -65,7 +66,9 @@ export function useRecap(range: RecapRange): RemoteState<Recap> {
     () => invoke<Recap>('get_recap', { range: JSON.parse(key) as RecapRange, utcOffsetMin: currentUtcOffsetMin() }),
     [key],
   );
-  return useRemote(key, load);
+  const state = useRemote(key, load);
+  useTauriEvent('auralune://library-tags-refreshed', state.reload);
+  return state;
 }
 
 /** Listening statistics of one track; `null` while no track is selected. */

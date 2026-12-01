@@ -541,4 +541,20 @@ describe('WaveformCanvas shared style', () => {
       document.documentElement.style.zoom = '';
     }
   });
+
+  it('renders custom toolbar slots around the waveform style selector', () => {
+    render(
+      <WaveformCanvas
+        {...props}
+        toolbarLeading={<span>1:23</span>}
+        toolbarBeforeStyle={<button type="button">Seek Fade</button>}
+        toolbarAfterStyle={<span>2:04</span>}
+      />,
+    );
+
+    expect(screen.getByText('1:23')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Seek Fade' })).toBeTruthy();
+    expect(screen.getByText('Cyber Bars')).toBeTruthy();
+    expect(screen.getByText('2:04')).toBeTruthy();
+  });
 });

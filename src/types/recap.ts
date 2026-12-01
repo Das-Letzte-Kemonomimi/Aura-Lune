@@ -98,6 +98,7 @@ export interface RecapSound {
   /** Camelot notation, for example `8B`. */
   keys: { key: string; plays: number }[];
   decades: { decade: number; plays: number }[];
+  release_years: { year: number; plays: number }[];
   avg_track_ms: number;
 }
 

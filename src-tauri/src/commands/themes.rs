@@ -56,37 +56,43 @@ fn max_bg_bytes_for_ext(ext: &str) -> usize {
     }
 }
 
-/// Streams a local file into `app_data/backgrounds/{sha256}.{ext}` and returns its media URL.
-pub fn store_background_file(data_dir: &Path, src_path: &Path) -> Result<String, CommandError> {
-    let resolved = super::paths::ensure_readable(src_path, BACKGROUND_EXTENSIONS)?;
+/// Streams a local file into `dest_dir/{sha256}.{ext}` and builds its media URL.
+pub fn store_hashed_media_file<F>(
+    dest_dir: &Path,
+    src_path: &Path,
+    allowed_extensions: &[&str],
+    unsupported_message: &str,
+    url_builder: F,
+) -> Result<String, CommandError>
+where
+    F: FnOnce(&str) -> String,
+{
+    let resolved = super::paths::ensure_readable(src_path, allowed_extensions)?;
     let raw_ext = resolved.extension().and_then(|s| s.to_str()).unwrap_or("");
     let Some(clean_ext) = normalize_bg_ext(raw_ext) else {
-        return Err(CommandError::validation(
-            "Supported files are PNG, JPG, WebP, GIF and animated MP4/WebM video backgrounds",
-        ));
+        return Err(CommandError::validation(unsupported_message));
     };
     let max_size = max_bg_bytes_for_ext(clean_ext);
 
     let meta = std::fs::metadata(&resolved)
-        .map_err(|e| CommandError::from(e).context("Failed to read background file metadata"))?;
+        .map_err(|e| CommandError::from(e).context("Failed to read media file metadata"))?;
     if meta.len() > max_size as u64 {
         return Err(CommandError::validation(format!(
-            "The background file is too large (max. {} MB)",
+            "The file is too large (max. {} MB)",
             max_size / (1024 * 1024)
         )));
     }
 
-    let bg_dir = crate::media_protocol::backgrounds_dir(data_dir);
-    std::fs::create_dir_all(&bg_dir)
-        .map_err(|e| CommandError::from(e).context("Failed to create backgrounds directory"))?;
+    std::fs::create_dir_all(dest_dir)
+        .map_err(|e| CommandError::from(e).context("Failed to create media storage directory"))?;
 
     let seq = BG_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    let tmp_path = bg_dir.join(format!(".tmp_{}_{}.part", std::process::id(), seq));
+    let tmp_path = dest_dir.join(format!(".tmp_{}_{}.part", std::process::id(), seq));
 
     let mut reader = std::fs::File::open(&resolved)
-        .map_err(|e| CommandError::from(e).context("Failed to open the background file"))?;
+        .map_err(|e| CommandError::from(e).context("Failed to open the media file"))?;
     let mut writer = std::fs::File::create(&tmp_path)
-        .map_err(|e| CommandError::from(e).context("Failed to stage background file"))?;
+        .map_err(|e| CommandError::from(e).context("Failed to stage the media file"))?;
 
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 64 * 1024];
@@ -95,7 +101,7 @@ pub fn store_background_file(data_dir: &Path, src_path: &Path) -> Result<String,
     loop {
         let n = reader
             .read(&mut buf)
-            .map_err(|e| CommandError::from(e).context("Failed to read the background file"))?;
+            .map_err(|e| CommandError::from(e).context("Failed to read the media file"))?;
         if n == 0 {
             break;
         }
@@ -103,30 +109,52 @@ pub fn store_background_file(data_dir: &Path, src_path: &Path) -> Result<String,
         if total > max_size {
             let _ = std::fs::remove_file(&tmp_path);
             return Err(CommandError::validation(format!(
-                "The background file is too large (max. {} MB)",
+                "The file is too large (max. {} MB)",
                 max_size / (1024 * 1024)
             )));
         }
         hasher.update(&buf[..n]);
         if let Err(e) = writer.write_all(&buf[..n]) {
             let _ = std::fs::remove_file(&tmp_path);
-            return Err(CommandError::from(e).context("Failed to write the background file"));
+            return Err(CommandError::from(e).context("Failed to write the media file"));
         }
     }
     drop(writer);
 
     let sha_hex = hex::encode(hasher.finalize());
     let file_name = format!("{sha_hex}.{clean_ext}");
-    let dest_path = bg_dir.join(&file_name);
+    let dest_path = dest_dir.join(&file_name);
 
     if dest_path.exists() {
         let _ = std::fs::remove_file(&tmp_path);
     } else if let Err(e) = std::fs::rename(&tmp_path, &dest_path) {
         let _ = std::fs::remove_file(&tmp_path);
-        return Err(CommandError::from(e).context("Failed to finalise background file"));
+        return Err(CommandError::from(e).context("Failed to finalise media file"));
     }
 
-    Ok(crate::media_protocol::background_url(&file_name))
+    Ok(url_builder(&file_name))
+}
+
+/// Streams a local file into `app_data/backgrounds/{sha256}.{ext}` and returns its media URL.
+pub fn store_background_file(data_dir: &Path, src_path: &Path) -> Result<String, CommandError> {
+    store_hashed_media_file(
+        &crate::media_protocol::backgrounds_dir(data_dir),
+        src_path,
+        BACKGROUND_EXTENSIONS,
+        "Supported files are PNG, JPG, WebP, GIF and animated MP4/WebM video backgrounds",
+        crate::media_protocol::background_url,
+    )
+}
+
+/// Streams a local image file into `app_data/radio-covers/{sha256}.{ext}` and returns its media URL.
+pub fn store_radio_cover_file(data_dir: &Path, src_path: &Path) -> Result<String, CommandError> {
+    store_hashed_media_file(
+        &crate::media_protocol::radio_covers_dir(data_dir),
+        src_path,
+        super::paths::IMAGE_EXTENSIONS,
+        "Supported radio cover formats are PNG, JPG, WebP, and GIF",
+        crate::media_protocol::radio_cover_url,
+    )
 }
 
 /// Writes decoded background bytes into `app_data/backgrounds/{sha256}.{ext}` and returns its media URL.
