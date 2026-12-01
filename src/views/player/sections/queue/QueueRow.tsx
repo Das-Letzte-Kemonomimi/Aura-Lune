@@ -126,13 +126,15 @@ export const QueueRow: React.FC<QueueRowProps> = React.memo(({
       style={{
         gridTemplateColumns,
         height: rowHeightPx,
-        top: topPx,
+        top: 0,
+        transform: `translate3d(0, ${topPx}px, 0)`,
+        contain: 'strict',
       }}
       className={cn(
         'group absolute inset-x-0 grid cursor-pointer items-center gap-3 overflow-hidden rounded-xl border transition-colors duration-150',
         compactMode ? 'px-2.5' : 'px-3',
         isBeingDragged && 'opacity-35',
-        isFocused && 'ring-1 ring-accent-cyan/70',
+        isFocused && 'ring-1 ring-inset ring-accent-cyan/70',
         isCurrent
           ? 'border-accent-pink/70 bg-linear-to-r from-accent-pink/20 via-accent-purple/10 to-transparent'
           : isSelected
