@@ -1,5 +1,24 @@
 [
   {
+    "version": "2.2.1-dev",
+    "codename": "Development Channel",
+    "date": "2026-12-01",
+    "author": "Das Letzte Kemonomimi",
+    "isDev": true,
+    "isLatest": false,
+    "added": [],
+    "changed": [
+      {
+        "en": "When an update is available, a cloud icon now appears inside the Settings button and in the top-right corner of the Updates tab.",
+        "pl": "Gdy dostępna jest aktualizacja, w przycisku Ustawień oraz w prawym górnym rogu karty Aktualizacje pojawia się ikona chmury.",
+        "de": "Wenn ein Update verfügbar ist, erscheint jetzt ein Wolkensymbol in der Einstellungs-Schaltfläche sowie oben rechts auf dem Reiter Updates.",
+        "fi": "Kun päivitys on saatavilla, pilvikuvake näkyy nyt Asetukset-painikkeessa sekä Päivitykset-välilehden oikeassa yläkulmassa.",
+        "la": "Cum renovatio praesto est, icon nubis nunc intra clavem Optionum atque in angulo superiore dextro tabulae Renovationum apparet."
+      }
+    ],
+    "fixed": []
+  },
+  {
     "version": "2.2.0",
     "codename": "Listening Recap",
     "date": "2026-11-30",
