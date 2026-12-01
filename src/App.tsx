@@ -453,6 +453,8 @@ export default function App() {
     lastfmCustomSecret,
     lastfmScrobbledTrackId,
     setLastfmScrobbledTrackId,
+    currentRadioStation,
+    onPlayRadioStation: playlistManager.handlePlayRadioStation,
     showMessage,
     loc,
   });
@@ -649,6 +651,9 @@ export default function App() {
     nowPlayingVisualMode,
     setNowPlayingVisualMode,
     currentAlbum,
+    currentRadioStation,
+    setCurrentRadioStation: playlistManager.setCurrentRadioStation,
+    customRadioStations: playlistManager.customRadioStations,
     initialStartupPositionRef,
     showMessage,
     loc,

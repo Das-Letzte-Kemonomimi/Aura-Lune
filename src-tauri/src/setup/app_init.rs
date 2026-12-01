@@ -25,6 +25,116 @@ pub const VOLUME_SETTING_KEY: &str = "playback_volume";
 /// Backend setting that switches play-event recording on (default) or off.
 pub const LISTENING_HISTORY_SETTING: &str = "listening_history_enabled";
 
+/// Saved radio station metadata nested inside `playback_session_state`.
+#[derive(serde::Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedRadioStation {
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub url: Option<String>,
+    pub genre: Option<String>,
+    pub homepage: Option<String>,
+    #[serde(alias = "cover_url")]
+    pub cover_url: Option<String>,
+    #[serde(alias = "discord_cover_url")]
+    pub discord_cover_url: Option<String>,
+}
+
+/// Persisted `playback_session_state` payload deserialized on startup.
+#[allow(dead_code)]
+#[derive(serde::Deserialize, Debug, Default)]
+pub struct SavedSessionState {
+    pub volume: Option<f64>,
+    pub position_ms: Option<u64>,
+    pub uri: Option<String>,
+    pub track_id: Option<i64>,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub duration_ms: Option<u64>,
+    pub radio_station: Option<SavedRadioStation>,
+}
+
+/// Distinguishes persisted radio sessions from local/demo sessions so internet
+/// streams are never replaced by the first library track on startup.
+pub fn is_radio_session_state(session: &SavedSessionState, uri: &str) -> bool {
+    let trimmed = uri.trim();
+    trimmed.starts_with("http://")
+        || trimmed.starts_with("https://")
+        || session.radio_station.is_some()
+        || session.album.as_deref() == Some("Internet Radio")
+}
+
+/// Builds the restored radio `QueueItem` and `ActiveRadioContext` from a saved session.
+pub fn restore_radio_session_item(
+    session: &SavedSessionState,
+    uri: &str,
+) -> (QueueItem, crate::commands::playback::ActiveRadioContext) {
+    let clean_non_url = |opt: &Option<String>| {
+        opt.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && !s.starts_with("http://") && !s.starts_with("https://"))
+            .map(str::to_string)
+    };
+
+    let station_name = session
+        .radio_station
+        .as_ref()
+        .and_then(|r| clean_non_url(&r.name))
+        .or_else(|| {
+            clean_non_url(&session.artist).filter(|a| a != "Unknown Artist" && a != "Local File")
+        })
+        .or_else(|| clean_non_url(&session.title))
+        .unwrap_or_else(|| "Internet Radio".to_string());
+
+    let station_id = session
+        .radio_station
+        .as_ref()
+        .and_then(|r| r.id.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("restored-radio")
+        .to_string();
+
+    let default_cover_url = session
+        .radio_station
+        .as_ref()
+        .and_then(|r| r.cover_url.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+
+    let default_discord_cover_url = session
+        .radio_station
+        .as_ref()
+        .and_then(|r| r.discord_cover_url.as_deref())
+        .map(str::trim)
+        .filter(|s| s.starts_with("https://") || s.starts_with("http://"))
+        .map(str::to_string);
+
+    let queue_item = QueueItem {
+        id: crate::commands::queue::new_queue_item_id("radio"),
+        track_id: None,
+        uri: uri.to_string(),
+        title: station_name.clone(),
+        artist: station_name.clone(),
+        album: Some("Internet Radio".to_string()),
+        duration_ms: 0,
+    };
+
+    let ctx = crate::commands::playback::ActiveRadioContext {
+        stream_id: crate::commands::playback::next_stream_id(),
+        tag_seq: 0,
+        station_id,
+        station_name,
+        stream_url: uri.to_string(),
+        default_cover_url,
+        default_discord_cover_url,
+    };
+
+    (queue_item, ctx)
+}
+
 /// Initialises the database, helper services, session state and the system tray.
 pub fn init_app(
     app: &mut tauri::App,
@@ -187,25 +297,13 @@ pub fn init_app(
         info!("Restored the saved volume: {:.2}", clamped);
     }
 
-    // Restore the full playback session state (track, position, parameters)
+    // Restore the full playback session state (track or radio station, position, parameters)
     let restore_session_setting = settings.get("restore_session_on_startup").cloned();
     let should_restore_session = restore_session_setting.as_deref() != Some("false");
+    let mut restored_radio: Option<crate::commands::playback::ActiveRadioContext> = None;
 
     if should_restore_session {
         if let Some(session_json) = settings.get("playback_session_state").cloned() {
-            #[allow(dead_code)]
-            #[derive(serde::Deserialize, Debug)]
-            struct SavedSessionState {
-                volume: Option<f64>,
-                position_ms: Option<u64>,
-                uri: Option<String>,
-                track_id: Option<i64>,
-                title: Option<String>,
-                artist: Option<String>,
-                album: Option<String>,
-                duration_ms: Option<u64>,
-            }
-
             if let Ok(session) = serde_json::from_str::<SavedSessionState>(&session_json) {
                 // 1. Migration: volume from the saved session only when there is no separate setting yet
                 if let Some(vol) = session.volume.filter(|_| saved_volume.is_none()) {
@@ -222,112 +320,19 @@ pub fn init_app(
                     );
                 }
 
-                // 2. Restore the active track from the resumed session and prepare the audio engine
+                // 2. Restore the active track or radio station from the resumed session
                 if let Some(ref uri) = session.uri {
                     if !uri.is_empty() {
-                        let track_opt =
-                            rt.block_on(async { db.get_track_by_path(uri).await.ok().flatten() });
-                        let album_title = if let Some(ref tr) = track_opt {
-                            if let Some(album_id) = tr.album_id {
-                                rt.block_on(async {
-                                    db.get_album_by_id(album_id)
-                                        .await
-                                        .ok()
-                                        .flatten()
-                                        .map(|alb| alb.title)
-                                })
-                            } else {
-                                None
-                            }
-                        } else {
-                            session.album.clone()
-                        };
-
-                        let queue_item = if let Some(ref t) = track_opt {
-                            QueueItem {
-                                id: format!("track-{}", t.id),
-                                track_id: Some(t.id),
-                                uri: uri.clone(),
-                                title: t.title.clone(),
-                                artist: t.artist.clone(),
-                                album: album_title,
-                                duration_ms: (t.duration_ms.max(0)) as u64,
-                            }
-                        } else {
-                            QueueItem {
-                                id: crate::commands::queue::new_queue_item_id("restored-session"),
-                                track_id: session.track_id,
-                                uri: uri.clone(),
-                                title: session.title.clone().unwrap_or_else(|| {
-                                    std::path::Path::new(uri)
-                                        .file_stem()
-                                        .and_then(|s| s.to_str())
-                                        .unwrap_or("Restored Track")
-                                        .to_string()
-                                }),
-                                artist: session
-                                    .artist
-                                    .clone()
-                                    .unwrap_or_else(|| "Unknown Artist".to_string()),
-                                album: session.album.clone(),
-                                duration_ms: session.duration_ms.unwrap_or(0),
-                            }
-                        };
-
-                        // Check whether the old session's track is the "Skrzydła Białe" demo while the library already has user tracks
-                        let is_demo_session = session.title.as_deref() == Some("Skrzydła Białe")
-                            || uri.contains("Skrzydła Białe")
-                            || session.track_id.is_none();
-
-                        let has_user_tracks = rt
-                            .block_on(db.count_tracks())
-                            .map(|n| n > 0)
-                            .unwrap_or(false);
-
-                        if is_demo_session && has_user_tracks && track_opt.is_none() {
-                            if let Some(first_track) = rt.block_on(db.first_track()).ok().flatten()
-                            {
-                                let first_album = if let Some(alb_id) = first_track.album_id {
-                                    rt.block_on(async {
-                                        db.get_album_by_id(alb_id)
-                                            .await
-                                            .ok()
-                                            .flatten()
-                                            .map(|alb| alb.title)
-                                    })
-                                } else {
-                                    None
-                                };
-                                let user_queue_item = QueueItem {
-                                    id: format!("track-{}", first_track.id),
-                                    track_id: Some(first_track.id),
-                                    uri: first_track.path.clone(),
-                                    title: first_track.title,
-                                    artist: first_track.artist,
-                                    album: first_album,
-                                    duration_ms: (first_track.duration_ms.max(0)) as u64,
-                                };
-                                engine.set_active_item(user_queue_item.clone());
-                                if let Err(e) = engine.load_uri(&first_track.path) {
-                                    tracing::warn!(
-                                        "Failed to load the user's file into the pipeline: {}",
-                                        e
-                                    );
-                                }
-                            }
-                        } else {
+                        if is_radio_session_state(&session, uri) {
+                            let (queue_item, radio_ctx) = restore_radio_session_item(&session, uri);
                             engine.set_active_item(queue_item.clone());
-
                             if let Err(e) = engine.load_uri(uri) {
                                 tracing::warn!(
-                                    "Failed to load the session file into the pipeline: {}",
+                                    "Failed to load the session radio stream into the pipeline: {}",
                                     e
                                 );
-                            } else if let Some(pos) = session.position_ms {
-                                if pos > 0 {
-                                    let _ = engine.seek(Duration::from_millis(pos));
-                                }
                             }
+                            restored_radio = Some(radio_ctx);
 
                             if let Some(ref m) = mpris {
                                 let m_clone = m.clone();
@@ -335,13 +340,137 @@ pub fn init_app(
                                     title: queue_item.title.clone(),
                                     artist: queue_item.artist.clone(),
                                     album: queue_item.album.clone().unwrap_or_default(),
-                                    duration_ms: queue_item.duration_ms,
+                                    duration_ms: 0,
                                     art_url: None,
                                 };
                                 rt.spawn(async move {
                                     m_clone.update_track(track_info).await;
                                     m_clone.update_playback_status(PlaybackState::Paused).await;
                                 });
+                            }
+                        } else {
+                            let track_opt = rt
+                                .block_on(async { db.get_track_by_path(uri).await.ok().flatten() });
+                            let album_title = if let Some(ref tr) = track_opt {
+                                if let Some(album_id) = tr.album_id {
+                                    rt.block_on(async {
+                                        db.get_album_by_id(album_id)
+                                            .await
+                                            .ok()
+                                            .flatten()
+                                            .map(|alb| alb.title)
+                                    })
+                                } else {
+                                    None
+                                }
+                            } else {
+                                session.album.clone()
+                            };
+
+                            let queue_item = if let Some(ref t) = track_opt {
+                                QueueItem {
+                                    id: format!("track-{}", t.id),
+                                    track_id: Some(t.id),
+                                    uri: uri.clone(),
+                                    title: t.title.clone(),
+                                    artist: t.artist.clone(),
+                                    album: album_title,
+                                    duration_ms: (t.duration_ms.max(0)) as u64,
+                                }
+                            } else {
+                                QueueItem {
+                                    id: crate::commands::queue::new_queue_item_id(
+                                        "restored-session",
+                                    ),
+                                    track_id: session.track_id,
+                                    uri: uri.clone(),
+                                    title: session.title.clone().unwrap_or_else(|| {
+                                        std::path::Path::new(uri)
+                                            .file_stem()
+                                            .and_then(|s| s.to_str())
+                                            .unwrap_or("Restored Track")
+                                            .to_string()
+                                    }),
+                                    artist: session
+                                        .artist
+                                        .clone()
+                                        .unwrap_or_else(|| "Unknown Artist".to_string()),
+                                    album: session.album.clone(),
+                                    duration_ms: session.duration_ms.unwrap_or(0),
+                                }
+                            };
+
+                            // Check whether the old session's track is the "Skrzydła Białe" demo while the library already has user tracks
+                            let is_demo_session = session.title.as_deref()
+                                == Some("Skrzydła Białe")
+                                || uri.contains("Skrzydła Białe")
+                                || session.track_id.is_none();
+
+                            let has_user_tracks = rt
+                                .block_on(db.count_tracks())
+                                .map(|n| n > 0)
+                                .unwrap_or(false);
+
+                            if is_demo_session && has_user_tracks && track_opt.is_none() {
+                                if let Some(first_track) =
+                                    rt.block_on(db.first_track()).ok().flatten()
+                                {
+                                    let first_album = if let Some(alb_id) = first_track.album_id {
+                                        rt.block_on(async {
+                                            db.get_album_by_id(alb_id)
+                                                .await
+                                                .ok()
+                                                .flatten()
+                                                .map(|alb| alb.title)
+                                        })
+                                    } else {
+                                        None
+                                    };
+                                    let user_queue_item = QueueItem {
+                                        id: format!("track-{}", first_track.id),
+                                        track_id: Some(first_track.id),
+                                        uri: first_track.path.clone(),
+                                        title: first_track.title,
+                                        artist: first_track.artist,
+                                        album: first_album,
+                                        duration_ms: (first_track.duration_ms.max(0)) as u64,
+                                    };
+                                    engine.set_active_item(user_queue_item.clone());
+                                    if let Err(e) = engine.load_uri(&first_track.path) {
+                                        tracing::warn!(
+                                            "Failed to load the user's file into the pipeline: {}",
+                                            e
+                                        );
+                                    }
+                                }
+                            } else {
+                                engine.set_active_item(queue_item.clone());
+
+                                if let Err(e) = engine.load_uri(uri) {
+                                    tracing::warn!(
+                                        "Failed to load the session file into the pipeline: {}",
+                                        e
+                                    );
+                                } else if let Some(pos) = session.position_ms {
+                                    if pos > 0 {
+                                        let _ = engine.seek(Duration::from_millis(pos));
+                                    }
+                                }
+
+                                if let Some(ref m) = mpris {
+                                    let m_clone = m.clone();
+                                    let track_info = desktop_integration::MprisTrackInfo {
+                                        title: queue_item.title.clone(),
+                                        artist: queue_item.artist.clone(),
+                                        album: queue_item.album.clone().unwrap_or_default(),
+                                        duration_ms: queue_item.duration_ms,
+                                        art_url: None,
+                                    };
+                                    rt.spawn(async move {
+                                        m_clone.update_track(track_info).await;
+                                        m_clone.update_playback_status(PlaybackState::Paused).await;
+                                    });
+                                }
                             }
                         }
                     }
@@ -488,7 +617,7 @@ pub fn init_app(
         lastfm: Arc::new(LastFmClient::new()),
         downloads: Arc::new(DownloadManager::new()),
         latest_spectrum: Arc::new(Mutex::new(vec![0.0f32; 16])),
-        active_radio: Arc::new(Mutex::new(None)),
+        active_radio: Arc::new(Mutex::new(restored_radio)),
         latest_live_stream_tag: Arc::new(Mutex::new(None)),
         latest_live_stream_cover: Arc::new(Mutex::new(None)),
         discord_cover_cache: Arc::new(std::sync::RwLock::new(std::collections::HashMap::new())),

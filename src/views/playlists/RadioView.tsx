@@ -19,84 +19,13 @@ import { cn } from '../../utils/cn';
 import { Badge, Button, Card, EmptyState, IconButton, PageHeader, SectionHeader } from '../../components/ui';
 import { CoverLoadingOverlay } from '../../components/player/CoverLoadingOverlay';
 import { usePreloadedCover } from '../../hooks/usePreloadedCover';
+import {
+  CURATED_RADIO_COVERS_COMMIT,
+  FEATURED_RADIO_STATIONS,
+  type RadioStation,
+} from '../../utils/radioStation';
 
-export const CURATED_RADIO_COVERS_COMMIT = '482b5b6';
-const JSDELIVR_RADIO_COVERS_BASE =
-  `https://cdn.jsdelivr.net/gh/Das-Letzte-Kemonomimi/Aura-Lune@${CURATED_RADIO_COVERS_COMMIT}/public/radio-covers`;
-
-export interface RadioStation {
-  id: string;
-  name: string;
-  url: string;
-  genre: string;
-  description?: string;
-  homepage?: string;
-  coverUrl?: string;
-  discordCoverUrl?: string;
-}
-
-const FEATURED_RADIO_STATIONS: RadioStation[] = [
-  {
-    id: 'listen-moe-jpop',
-    name: 'LISTEN.moe J-Pop',
-    url: 'https://listen.moe/stream',
-    genre: 'J-Pop / Anime',
-    description: 'Popular community radio streaming anime, gaming, and Japanese pop in lossless Opus/AAC.',
-    homepage: 'https://listen.moe',
-    coverUrl: '/radio-covers/radio-moe-jpop.png',
-    discordCoverUrl: `${JSDELIVR_RADIO_COVERS_BASE}/radio-moe-jpop.png`,
-  },
-  {
-    id: 'gensokyo-radio',
-    name: 'Gensokyo Radio',
-    url: 'https://stream.gensokyoradio.net/1/',
-    genre: 'Touhou Project / Doujin',
-    description: '24/7 licensed Touhou Project doujin music and game arrangement broadcasts.',
-    homepage: 'https://gensokyoradio.net',
-    coverUrl: '/radio-covers/gensokyo-radio.jpg',
-    discordCoverUrl: `${JSDELIVR_RADIO_COVERS_BASE}/gensokyo-radio.jpg`,
-  },
-  {
-    id: 'listen-moe-kpop',
-    name: 'LISTEN.moe K-Pop',
-    url: 'https://listen.moe/kpop/stream',
-    genre: 'K-Pop / OST',
-    description: 'Korean pop, K-drama soundtracks, and fresh music straight from Seoul.',
-    homepage: 'https://listen.moe',
-    coverUrl: '/radio-covers/radio-moe-kpop.png',
-    discordCoverUrl: `${JSDELIVR_RADIO_COVERS_BASE}/radio-moe-kpop.png`,
-  },
-  {
-    id: 'nightwave-plaza',
-    name: 'Nightwave Plaza',
-    url: 'https://radio.plaza.one/mp3',
-    genre: 'Vaporwave / Future Funk / CityPop',
-    description: 'Nostalgic 80s/90s vibes, anime aesthetics, future funk, and vaporwave.',
-    homepage: 'https://plaza.one',
-    coverUrl: '/radio-covers/nightwave-plaza.jpg',
-    discordCoverUrl: `${JSDELIVR_RADIO_COVERS_BASE}/nightwave-plaza.jpg`,
-  },
-  {
-    id: 'animenfo-radio',
-    name: 'AnimeNfo Radio',
-    url: 'https://stream.zeno.fm/xwa8ckz7mzzuv',
-    genre: 'Anime OST / Classics',
-    description: 'Classic and modern anime openings, endings, and Japanese animation soundtracks.',
-    homepage: 'https://animenfo.com',
-    coverUrl: '/radio-covers/animenfo-radio.png',
-    discordCoverUrl: `${JSDELIVR_RADIO_COVERS_BASE}/animenfo-radio.png`,
-  },
-  {
-    id: 'lofi-girl',
-    name: 'Lofi Beats Radio',
-    url: 'https://stream.zeno.fm/f3wvbbqmdg8uv',
-    genre: 'Lofi / Chill / Study',
-    description: 'Soothing lofi beats and chill hip-hop for studying, coding, and relaxing.',
-    homepage: 'https://lofigirl.com',
-    coverUrl: '/radio-covers/lofiebeats-radio.jpg',
-    discordCoverUrl: `${JSDELIVR_RADIO_COVERS_BASE}/lofiebeats-radio.jpg`,
-  },
-];
+export { CURATED_RADIO_COVERS_COMMIT, FEATURED_RADIO_STATIONS, type RadioStation };
 
 interface RadioViewProps {
   currentLang: Language;
@@ -149,8 +78,10 @@ function PlayStopButton({ playing, onPlay, onStop, loc, size }: {
   size?: 'md' | 'lg';
 }) {
   return playing ? (
-    <Button variant="danger" size={size} onClick={onStop}>
-      <Square size={14} /> {loc.player.stop}
+    <Button variant="danger" size={size} onClick={onStop} className="shadow-halo-sm shadow-accent-red/25">
+      <Square size={14} />
+      {loc.player.stop}
+      <span className="size-1.5 rounded-full bg-current motion-safe:animate-pulse" aria-hidden="true" />
     </Button>
   ) : (
     <Button variant="primary" size={size} onClick={onPlay}>
@@ -162,7 +93,7 @@ function PlayStopButton({ playing, onPlay, onStop, loc, size }: {
 interface StationCardProps {
   station: RadioStation;
   playing: boolean;
-  /** Accent of the card while its station plays, and of its genre badge. */
+  /** Accent of the card's border/badge/cover tile. */
   tone: 'pink' | 'cyan';
   title: React.ReactNode;
   body: React.ReactNode;
@@ -176,7 +107,13 @@ interface StationCardProps {
 /** One featured or custom station. */
 function StationCard({ station, playing, tone, title, body, footerStart, onPlay, onStop, loc }: StationCardProps) {
   return (
-    <Card highlight={playing && tone} padding="none" className="flex flex-col justify-between gap-3 rounded-2xl px-5 py-4.5">
+    <Card
+      padding="none"
+      className={cn(
+        'flex flex-col justify-between gap-3 rounded-2xl px-5 py-4.5 transition-colors',
+        playing && (tone === 'pink' ? 'border-accent-pink/60' : 'border-accent-cyan/60'),
+      )}
+    >
       <div>
         <div className="flex items-start gap-3.5">
           <div
@@ -263,7 +200,11 @@ export const RadioView: React.FC<RadioViewProps> = ({
 
       {/* Currently playing stream (live status hero card) */}
       {currentStation && (
-        <Card highlight="pink" padding="none" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl px-6 py-5">
+        <Card
+          variant="panel"
+          padding="none"
+          className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border-accent-pink/55 px-6 py-5"
+        >
           <div className="flex items-center gap-4">
             <div
               className={cn(
@@ -333,11 +274,13 @@ export const RadioView: React.FC<RadioViewProps> = ({
 
       {/* Section: recommended stations */}
       <section>
-        <SectionHeader
-          className="mb-3.5"
-          icon={<Sparkles size={16} />}
-          title={`${loc.radio.featuredStations} (${FEATURED_RADIO_STATIONS.length})`}
-        />
+        <Card variant="panel" padding="sm" className="mb-3.5">
+          <SectionHeader
+            icon={<Sparkles size={16} />}
+            tone="pink"
+            title={`${loc.radio.featuredStations} (${FEATURED_RADIO_STATIONS.length})`}
+          />
+        </Card>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {FEATURED_RADIO_STATIONS.map((station) => {
             const playing = isStationPlaying(station);

@@ -191,11 +191,14 @@ export function useCurrentTrackInfo({
     return text;
   }, [status.engine, dspCombination]);
 
-  // 6. Direct track cover fetching
+  // 6. Direct track cover fetching (skipped for HTTP radio streams)
   useEffect(() => {
     let isCancelled = false;
     const activePath = currentPlayingTrack?.path || filePath || status.current_track?.uri;
-    if (activePath && !currentAlbum?.cover_path) {
+    const isHttpSource = Boolean(
+      activePath && (activePath.startsWith('http://') || activePath.startsWith('https://'))
+    );
+    if (activePath && !currentAlbum?.cover_path && !isHttpSource) {
       invoke<string | null>('get_track_cover', { trackPath: activePath })
         .then((cov) => {
           if (!isCancelled) {

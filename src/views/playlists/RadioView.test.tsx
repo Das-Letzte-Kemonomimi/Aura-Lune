@@ -161,4 +161,42 @@ describe('RadioView', () => {
     const customImg = screen.getByRole('img', { name: 'My Stream' });
     expect(customImg.getAttribute('src')).toBe('auralune-media://localhost/radio-cover/abcd1234.png');
   });
+
+  it('keeps opaque card backgrounds while playing and wraps Featured Stations heading in a panel card', () => {
+    const playingStation: RadioStation = {
+      id: 'listen-moe-jpop',
+      name: 'LISTEN.moe J-Pop',
+      url: 'https://listen.moe/stream',
+      genre: 'J-Pop / Anime',
+      coverUrl: '/radio-covers/radio-moe-jpop.png',
+    };
+
+    render(
+      <RadioView
+        currentLang="en"
+        currentStation={playingStation}
+        isPlaying
+        liveStreamTitle="YOASOBI - Idol"
+        customStations={[]}
+        onPlayStation={vi.fn()}
+        onStop={vi.fn()}
+        onOpenAddModal={vi.fn()}
+        onDeleteCustomStation={vi.fn()}
+      />,
+    );
+
+    const curatedHeading = screen.getByRole('heading', { name: /Curated Stations/i });
+    const headingCard = curatedHeading.closest('.bg-surface');
+    expect(headingCard).toBeTruthy();
+
+    const heroHeading = screen.getByRole('heading', { name: 'LISTEN.moe J-Pop', level: 3 });
+    const heroCard = heroHeading.closest('.bg-surface');
+    expect(heroCard).toBeTruthy();
+    expect(heroCard?.className).not.toContain('bg-accent-pink/5');
+
+    const stationCardHeading = screen.getByRole('heading', { name: 'LISTEN.moe J-Pop', level: 4 });
+    const stationCard = stationCardHeading.closest('.bg-card');
+    expect(stationCard).toBeTruthy();
+    expect(stationCard?.className).not.toContain('bg-accent-pink/5');
+  });
 });
