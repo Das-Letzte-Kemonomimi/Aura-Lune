@@ -80,6 +80,7 @@ pub async fn load_radio_stream(
         };
 
         state.engine.set_active_item(queue_item);
+        crate::commands::queue::persist_queue_cursor(&state);
         state.engine.play()?;
         crate::commands::playback::sync_initial_station_and_spawn_api(&state, ctx);
         Ok(())

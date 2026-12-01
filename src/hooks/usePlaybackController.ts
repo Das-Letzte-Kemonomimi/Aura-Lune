@@ -12,6 +12,7 @@ import type { TrackBookmarkDto } from '../types/player';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
 import { clampSeekToLoop } from '../utils/abLoop';
+import { isStreamUri, resolveRestoredRadioStation, type RadioStation } from '../utils/radioStation';
 
 /** Payload of `auralune://play-recorded`. */
 interface PlayRecordedPayload {
@@ -48,6 +49,8 @@ export interface UsePlaybackControllerOptions {
   lastfmCustomSecret?: string;
   lastfmScrobbledTrackId?: number | null;
   setLastfmScrobbledTrackId?: React.Dispatch<React.SetStateAction<number | null>>;
+  currentRadioStation?: RadioStation | null;
+  onPlayRadioStation?: (station: RadioStation) => Promise<void>;
   showMessage: (msg: string, isError?: boolean) => void;
   loc: Translations;
 }
@@ -85,6 +88,8 @@ export function usePlaybackController({
   lastfmCustomSecret = '',
   lastfmScrobbledTrackId = null,
   setLastfmScrobbledTrackId,
+  currentRadioStation = null,
+  onPlayRadioStation,
   showMessage,
   loc,
 }: UsePlaybackControllerOptions) {
@@ -134,6 +139,8 @@ export function usePlaybackController({
     lastfmCustomSecret,
     lastfmScrobbledTrackId,
     setLastfmScrobbledTrackId,
+    currentRadioStation,
+    onPlayRadioStation,
     showMessage,
     loc,
     setStatus,
@@ -159,6 +166,8 @@ export function usePlaybackController({
       lastfmCustomSecret,
       lastfmScrobbledTrackId,
       setLastfmScrobbledTrackId,
+      currentRadioStation,
+      onPlayRadioStation,
       showMessage,
       loc,
       setStatus,
@@ -406,6 +415,8 @@ export function usePlaybackController({
               .catch((e) => console.warn('Failed to send the Last.fm scrobble:', e));
           }
         }
+      } else if (isStreamUri(res.current_track.uri)) {
+        curSetActiveTrackId(null);
       }
     }
   }, []);
@@ -541,6 +552,26 @@ export function usePlaybackController({
       } else {
         const currentUri = currentStatus.current_track?.uri || filePath;
         const targetResumePos = initialStartupPositionRef.current;
+
+        if (isStreamUri(currentUri) && currentUri) {
+          initialStartupPositionRef.current = null;
+          const activeStation = pollingDepsRef.current.currentRadioStation;
+          const playStation = pollingDepsRef.current.onPlayRadioStation;
+          if (currentStatus.state === 'Stopped' && playStation) {
+            const stationToPlay = resolveRestoredRadioStation({
+              savedStation: activeStation?.url === currentUri ? activeStation : null,
+              streamUri: currentUri,
+              fallbackTitle: currentStatus.current_track?.title,
+            });
+            if (stationToPlay) {
+              await playStation(stationToPlay);
+              return;
+            }
+          }
+          await invoke('play');
+          return;
+        }
+
         // Only load if the engine has no loaded track duration yet (e.g. UI-only session restore).
         // Reloading unconditionally when `targetResumePos` is set would wipe the backend's position.
         const needsLoad =

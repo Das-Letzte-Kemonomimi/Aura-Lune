@@ -59,6 +59,20 @@
         "de": "Fehler behoben, durch den die Schaltfläche „Webseite“ neben „Wiedergabe“ bei empfohlenen Anime-Radio-Sendern die Sender-Homepage nicht im Standardbrowser öffnete.",
         "fi": "Korjattiin Verkkosivusto-painike Toista-painikkeen vieressä Anime-radion suositelluilla kanavakorteilla niin, että kanavan kotisivu avautuu suoraan oletusselaimessa.",
         "la": "Corrigitur nexus Pagina interretialis iuxta ludendi buttonem in chartis stationum Radiophoniae Anime ut pagina stationis recte in navigatro aperiatur."
+      },
+      {
+        "en": "Fixed Anime Radio station and live broadcast cards turning nearly transparent while playing over a custom wallpaper, and placed the Curated Stations heading inside a matching readable panel.",
+        "pl": "Naprawiono problem w Radiu Anime, przez który aktywne karty stacji oraz górny panel transmisji na żywo stawały się niemal przezroczyste na tle własnej tapety, a nagłówek Polecanych Stacji umieszczono na czytelnym panelu.",
+        "de": "Fehler im Anime Radio behoben, durch den aktive Senderkarten und die Live-Übertragungs-Karte über einem Hintergrundbild nahezu durchsichtig wurden; die Überschrift „Kuratierte Sender“ liegt nun ebenfalls in einer gut lesbaren Karte.",
+        "fi": "Korjattiin Anime-radion vika, jossa soivat kanavakortit ja suoran lähetyksen yläkortti muuttuivat läpinäkyviksi taustakuvan päällä, sekä lisättiin suositeltujen kanavien otsikolle selkeä paneelikortti.",
+        "la": "Corrigitur error in Radiophonia Anime quo chartae stationum ludentium et charta viva nimis pellucidae fiebant, et titulus Stationum Electarum in charta clara positus est."
+      },
+      {
+        "en": "Fixed reopening the app after closing while listening to Anime Radio so it cleanly remembers your last radio station, title, and cover without mixing in tracks from your queue.",
+        "pl": "Naprawiono ponowne otwieranie aplikacji po zamknięciu w trakcie słuchania Radia Anime: odtwarzacz poprawnie przywraca nazwę stacji, tytuł i okładkę radia bez mieszania ich z utworami z kolejki.",
+        "de": "Fehler beim erneuten Öffnen der App nach dem Schließen während des Anime-Radio-Hörens behoben: Sendername, Titel und Cover werden jetzt sauber als Radiositzung wiederhergestellt, ohne sich mit Titeln aus der Warteschlange zu vermischen.",
+        "fi": "Korjattiin sovelluksen uudelleenavaaminen Anime-radion kuuntelun jälkeen niin, että kanavan nimi, tiedot ja kansikuva palautuvat siististi sekoittumatta toistojonon kappaleisiin.",
+        "la": "Corrigitur restitutio sessionis post clausuram dum Radiophonia Anime luditur, ut nomen stationis, titulus et imago recte sine confusione cum cantibus ordinis restituantur."
       }
     ]
   },

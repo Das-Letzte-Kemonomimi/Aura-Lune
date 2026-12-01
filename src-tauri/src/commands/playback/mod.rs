@@ -436,12 +436,24 @@ pub async fn enqueue_and_play_files(
 
 /// Plays audio via the audio engine and updates desktop status.
 pub fn play_internal(state: &AppState) -> Result<(), CommandError> {
+    let was_stopped = state.engine.state() == PlaybackState::Stopped;
     if state.engine.current_uri().is_none() {
         if let Some(item) = state.engine.current_item() {
             let _ = state.engine.load_uri(&item.uri);
         }
     }
     state.engine.play_with_fade(true)?;
+    if was_stopped {
+        if let Some(ctx) = state
+            .active_radio
+            .lock()
+            .ok()
+            .and_then(|guard| guard.clone())
+        {
+            sync_initial_station_and_spawn_api(state, ctx);
+            return Ok(());
+        }
+    }
     sync_desktop_playback_state(state, PlaybackState::Playing);
     Ok(())
 }

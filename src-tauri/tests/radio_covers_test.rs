@@ -145,3 +145,71 @@ fn stores_custom_radio_cover_as_content_addressed_file() {
     let stored_path = radio_covers_dir(&data_dir).join(file_name);
     assert_eq!(std::fs::read(&stored_path).expect("read stored"), png_stub);
 }
+
+#[test]
+fn recognizes_and_restores_radio_sessions_instead_of_demo_track() {
+    use auralune_desktop::setup::app_init::{
+        is_radio_session_state, restore_radio_session_item, SavedSessionState,
+    };
+
+    let radio_json = json!({
+        "uri": "https://radio.plaza.one/mp3",
+        "track_id": null,
+        "title": "Nightwave Plaza",
+        "artist": "Nightwave Plaza",
+        "album": "Internet Radio",
+        "position_ms": 0,
+        "radio_station": {
+            "id": "custom_1",
+            "name": "My Vaporwave Station",
+            "url": "https://radio.plaza.one/mp3",
+            "genre": "Vaporwave",
+            "coverUrl": "auralune-media://localhost/radio-cover/abc123.png",
+            "discordCoverUrl": "https://cdn.example/cover.jpg"
+        }
+    });
+    let session: SavedSessionState =
+        serde_json::from_value(radio_json).expect("deserialize radio session");
+    let uri = session.uri.as_deref().unwrap_or("");
+    assert!(is_radio_session_state(&session, uri));
+
+    let (item, ctx) = restore_radio_session_item(&session, uri);
+    assert!(item.id.starts_with("radio-"));
+    assert_eq!(item.track_id, None);
+    assert_eq!(item.title, "My Vaporwave Station");
+    assert_eq!(item.artist, "My Vaporwave Station");
+    assert_eq!(item.album.as_deref(), Some("Internet Radio"));
+    assert_eq!(item.duration_ms, 0);
+    assert_eq!(ctx.station_id, "custom_1");
+    assert_eq!(ctx.station_name, "My Vaporwave Station");
+    assert_eq!(
+        ctx.default_cover_url.as_deref(),
+        Some("auralune-media://localhost/radio-cover/abc123.png")
+    );
+    assert_eq!(
+        ctx.default_discord_cover_url.as_deref(),
+        Some("https://cdn.example/cover.jpg")
+    );
+
+    let legacy_http_session: SavedSessionState = serde_json::from_value(json!({
+        "uri": "https://listen.moe/stream",
+        "track_id": null,
+        "title": "Some Old Song"
+    }))
+    .expect("deserialize legacy stream session");
+    assert!(is_radio_session_state(
+        &legacy_http_session,
+        "https://listen.moe/stream"
+    ));
+
+    let demo_session: SavedSessionState = serde_json::from_value(json!({
+        "uri": "/tmp/Skrzydła Białe.flac",
+        "track_id": null,
+        "title": "Skrzydła Białe"
+    }))
+    .expect("deserialize demo session");
+    assert!(!is_radio_session_state(
+        &demo_session,
+        "/tmp/Skrzydła Białe.flac"
+    ));
+}

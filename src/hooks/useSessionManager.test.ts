@@ -227,4 +227,97 @@ describe('useSessionManager hook', () => {
     });
     expect(sessionSaves()).toHaveLength(3);
   });
+
+  it('saves and restores a radio station cleanly without queue track leakage', () => {
+    const customStation = {
+      id: 'custom_1',
+      name: 'Nightwave Custom',
+      url: 'https://radio.plaza.one/mp3',
+      genre: 'Vaporwave',
+      coverUrl: 'auralune-media://localhost/radio-cover/abc123.png',
+    };
+    const setCurrentRadioStation = vi.fn();
+
+    const savedRadioSession = {
+      track_id: null,
+      uri: 'https://radio.plaza.one/mp3',
+      title: 'Nightwave Custom',
+      artist: 'Nightwave Custom',
+      album: 'Internet Radio',
+      position_ms: 4200,
+      duration_ms: null,
+      radio_station: customStation,
+    };
+    localStorage.setItem('auralune_playback_session', JSON.stringify(savedRadioSession));
+
+    renderHook(() =>
+      useSessionManager({
+        ...defaultProps,
+        currentRadioStation: customStation,
+        setCurrentRadioStation,
+        customRadioStations: [customStation],
+      }),
+    );
+
+    expect(setActiveTrackId).toHaveBeenCalledWith(null);
+    expect(setFilePath).toHaveBeenCalledWith('https://radio.plaza.one/mp3');
+    expect(initialStartupPositionRef.current).toBeNull();
+    expect(setCurrentRadioStation).toHaveBeenCalledWith(customStation);
+    expect(setStatus).toHaveBeenCalled();
+
+    const radioStatus: PlaybackStatus = {
+      ...mockStatus,
+      state: 'Playing',
+      position_ms: 8000,
+      duration_ms: null,
+      current_track: {
+        id: 'radio-1',
+        uri: 'https://radio.plaza.one/mp3',
+        track_id: null,
+        title: 'Nightwave Custom',
+        artist: 'Nightwave Custom',
+        album: 'Internet Radio',
+        duration_ms: 0,
+      },
+    };
+    const { rerender } = renderHook(
+      (props: Parameters<typeof useSessionManager>[0]) => useSessionManager(props),
+      {
+        initialProps: {
+          ...defaultProps,
+          status: radioStatus,
+          filePath: 'https://radio.plaza.one/mp3',
+          activeTrackId: null,
+          currentRadioStation: customStation,
+          setCurrentRadioStation,
+        },
+      },
+    );
+
+    act(() => {
+      livePlayback.publish({ positionMs: 15_000 });
+      rerender({
+        ...defaultProps,
+        status: {
+          ...radioStatus,
+          state: 'Stopped',
+        },
+        filePath: 'https://radio.plaza.one/mp3',
+        activeTrackId: null,
+        currentRadioStation: customStation,
+        setCurrentRadioStation,
+      });
+    });
+
+    const sessionSaves = mockInvoke.mock.calls.filter(
+      ([cmd, args]) => cmd === 'set_app_setting' && (args as { key: string }).key === 'playback_session_state',
+    );
+    expect(sessionSaves.length).toBeGreaterThanOrEqual(1);
+    const saved = JSON.parse((sessionSaves[sessionSaves.length - 1][1] as { value: string }).value);
+    expect(saved.track_id).toBeNull();
+    expect(saved.position_ms).toBe(0);
+    expect(saved.duration_ms).toBeNull();
+    expect(saved.album).toBe('Internet Radio');
+    expect(saved.radio_station).toEqual(customStation);
+  });
 });
