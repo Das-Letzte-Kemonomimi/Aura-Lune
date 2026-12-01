@@ -156,7 +156,7 @@ export const PreampControl: React.FC<PreampControlProps> = ({
   const fillHeightPct = Math.abs(ratio - 0.5) * 100;
 
   return (
-    <Card variant="inset" padding="none" className="flex shrink-0 flex-col items-center justify-between gap-2.5 px-3 py-3 md:w-38">
+    <Card variant="inset" padding="none" className="mx-auto flex w-full max-w-52 shrink-0 flex-col items-center justify-between gap-2.5 px-3 py-3 md:max-w-none md:min-w-38">
       {/* Header row with Poweramp-inspired preamp icon and hardware clip indicator */}
       <div className="flex w-full items-center justify-between gap-1.5">
         <div

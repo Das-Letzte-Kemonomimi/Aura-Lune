@@ -66,7 +66,7 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
   const dynamicsOn = status.compressor_enabled || status.saturator_enabled;
 
   return (
-    <Card highlight={Boolean(status.equalizer_enabled) && 'pink'}>
+    <Card highlight={Boolean(status.equalizer_enabled) && 'pink'} className="min-w-0 flex-1" data-testid="dsp-eq-card">
       <SectionHeader
         icon={<Sliders size={18} />}
         tone="pink"
@@ -159,7 +159,7 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
         </Chip>
       </div>
 
-      {/* 10 bands; the preamp lives in its own block above */}
+      {/* 10 bands; the preamp sits beside this card in its own auto-width rack */}
       <div className="mt-4">
         {/* 10 bands in responsive 1-2 columns */}
         <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
