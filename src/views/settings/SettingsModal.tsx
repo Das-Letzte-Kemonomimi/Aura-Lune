@@ -20,7 +20,7 @@ import {
   ModalHeader,
   ModalShell,
   SettingsNav,
-  UpdateCloudBadge,
+  UpdateBadge,
   type SettingsNavGroup,
 } from '../../components/ui';
 
@@ -46,7 +46,7 @@ export interface SettingsModalProps {
   activeTab: SettingsTab;
   onSelectTab: (tab: SettingsTab) => void;
   loc: Translations;
-  /** Shows the update cloud bubble on the Updates tab. */
+  /** Shows the update badge in the top-right corner of the Updates tab. */
   updateAvailable?: boolean;
   children: React.ReactNode;
 }
@@ -79,7 +79,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       icon: TAB_ICONS[tab.id],
       badge:
         tab.id === 'updates' && updateAvailable ? (
-          <UpdateCloudBadge data-testid="updates-tab-pill" label={loc.updates.badge} />
+          <UpdateBadge data-testid="updates-tab-pill" label={loc.updates.badge} />
         ) : undefined,
     };
     if (items) (items as (typeof item)[]).push(item);

@@ -52,17 +52,16 @@ function makeProps(overrides: Partial<AppHeaderProps> = {}): AppHeaderProps {
 }
 
 describe('AppHeader', () => {
-  it('shows the update cloud inside the Settings button only when an update is available', () => {
+  it('shows the Update pill on the Settings button only when an update is available', () => {
     const { rerender } = render(<AppHeader {...makeProps()} />);
     const settingsButton = screen.getByRole('button', { name: loc.settings.title });
-    expect(screen.queryByTestId('settings-update-cloud')).toBeNull();
+    expect(screen.queryByTestId('settings-update-pill')).toBeNull();
     expect(settingsButton.getAttribute('title')).toBe(loc.settings.title);
 
     rerender(<AppHeader {...makeProps({ updateAvailable: true })} />);
-    const cloud = screen.getByTestId('settings-update-cloud');
-    expect(settingsButton.contains(cloud)).toBe(true);
-    expect(cloud.querySelector('svg')).toBeTruthy();
-    expect(cloud.textContent).toBe(loc.updates.badge);
+    const pill = screen.getByTestId('settings-update-pill');
+    expect(settingsButton.contains(pill)).toBe(true);
+    expect(pill.textContent).toBe(loc.updates.badge);
     expect(settingsButton.getAttribute('title')).toBe(`${loc.settings.title} — Update available: v2.3.0`);
   });
 });

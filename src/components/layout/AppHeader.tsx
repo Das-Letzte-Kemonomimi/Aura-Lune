@@ -23,7 +23,7 @@ import { AppNavbar, type MainTabType } from './AppNavbar';
 import { LanguageSelector } from '../common/LanguageSelector';
 import { type AmbienceMode } from '../player/AnimeAmbienceFX';
 import { cn } from '../../utils/cn';
-import { Badge, Button, Chip, UpdateCloudBadge, type Tone } from '../ui';
+import { Badge, Button, Chip, UpdateBadge, type Tone } from '../ui';
 import { textTones } from '../ui/tones';
 import { fmt } from '../../utils/fmt';
 
@@ -336,7 +336,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             <span className="max-nav:hidden">{loc.settings.title}</span>
             {updateAvailable && (
               <span className="pointer-events-none absolute -top-2 -right-1 z-1 flex">
-                <UpdateCloudBadge data-testid="settings-update-cloud" label={loc.updates.badge} />
+                <UpdateBadge data-testid="settings-update-pill" label={loc.updates.badge} />
               </span>
             )}
           </HeaderButton>
