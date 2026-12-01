@@ -101,6 +101,13 @@
         "de": "Die Meldung „In diesem Zeitraum gibt es noch keine Hördaten“ in Recap & Statistiken liegt nun in einer gut lesbaren Panel-Karte passend zu „Deine Bibliothek“, damit sie auch vor eigenen Hintergrundbildern klar lesbar bleibt.",
         "fi": "Sijoitettiin Yhteenveto ja tilastot -näkymän ”Ei vielä kuuntelutietoja tällä aikavälillä” -ilmoitus Oma kirjasto -korttia vastaavaan paneelikorttiin, jotta se pysyy luettavana taustakuvien päällä.",
         "la": "Nuntius \"Nondum sunt data auscultandi in hoc spatio\" in Compendio et Statisticis intra chartam solidam sicut Bibliotheca Tua positus est ut super imagines fundi clare legatur."
+      },
+      {
+        "en": "Redesigned the Habits card in Recap & Stats to display Skip rate, Completion rate, and Shuffle share as balanced radial ring gauges instead of thin progress bars.",
+        "pl": "Przeprojektowano kartę Nawyki w Podsumowaniu i Statystykach: odsetek pominięć, ukończeń oraz trybu losowego prezentowany jest teraz jako czytelne wskaźniki pierścieniowe zamiast cienkich pasków postępu.",
+        "de": "Die Gewohnheiten-Karte in Recap & Statistiken zeigt Überspringrate, Abschlussrate und Zufallswiedergabe jetzt als ausgewogene Ring-Anzeigen statt schmaler Fortschrittsbalken.",
+        "fi": "Yhteenveto ja tilastot -näkymän Tavat-kortti uudistettiin näyttämään ohitusprosentti, loppuunkuuntelu ja sekoituksen osuus pyöreinä mittareina ohuiden edistymispalkkien sijaan.",
+        "la": "Charta Consuetudinum in Compendio et Statisticis refecta est ut ratio praetermissionis, perfectionis et ordinis fortuiti pro virgis progressus annulis radialibus ostendatur."
       }
     ]
   },
