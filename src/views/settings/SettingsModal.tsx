@@ -79,7 +79,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       icon: TAB_ICONS[tab.id],
       badge:
         tab.id === 'updates' && updateAvailable ? (
-          <UpdateCloudBadge data-testid="updates-tab-pill" />
+          <UpdateCloudBadge data-testid="updates-tab-pill" label={loc.updates.badge} />
         ) : undefined,
     };
     if (items) (items as (typeof item)[]).push(item);
