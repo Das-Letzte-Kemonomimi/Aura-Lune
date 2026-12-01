@@ -6,7 +6,15 @@
     "author": "Das Letzte Kemonomimi & Kamuri",
     "isDev": true,
     "isLatest": false,
-    "added": [],
+    "added": [
+      {
+        "en": "Added station cover art across the 3-column Anime Radio grid, custom cover uploads stored locally for your own streams, and live song artwork lookup (including Discord Rich Presence) that falls back cleanly to the station cover.",
+        "pl": "Dodano okładki stacji w 3-kolumnowej siatce Radia Anime, lokalny wybór własnych okładek dla dodanych strumieni oraz pobieranie okładek aktualnie granych utworów (także dla Discord Rich Presence) z bezpiecznym powrotem do okładki stacji.",
+        "de": "Sender-Cover im 3-spaltigen Anime-Radio-Raster, lokal gespeicherte eigene Cover für benutzerdefinierte Streams sowie automatische Song-Cover-Suche (inklusive Discord Rich Presence) mit Fallback auf das Sender-Cover hinzugefügt.",
+        "fi": "Lisättiin kanavien kansikuvat 3-sarakkeiseen Anime-radionäkymään, paikallisesti tallennettavat omat kansikuvat omille streameille sekä soivan kappaleen kansikuvahaku (myös Discord Rich Presenceen) kanavan kansikuvavarmistuksella.",
+        "la": "Additae sunt imagines stationum in craticula trium columnarum Radiophoniae Anime, imagines propriae localiter servatae pro rivis tuis, atque inquisitio imaginum cantuum vivorum (etiam pro Discord Rich Presence) cum recursu ad imaginem stationis."
+      }
+    ],
     "changed": [
       {
         "en": "Redesigned the Now Playing queue for speed and long playlists: smooth bounded scrolling, instant jump-to-playing, an Up Next view showing real shuffle order, multi-track selection, drag-and-drop block reordering, and quick cleanup tools.",
@@ -44,6 +52,13 @@
         "de": "Lautstärkeregler und das Lautstärke-Pop-up zeigen bei leiser Wiedergabe jetzt einen Lautsprecher mit einem Balken statt eines leeren Symbols, und die %/dB-Anzeige behält eine feste Breite, damit der Regler beim Ziehen nicht verrutscht.",
         "fi": "Äänenvoimakkuuden liukusäätimet ja ponnahdusilmaisin näyttävät nyt matalilla voimakkuuksilla yhden palkin kaiuttimen tyhjän kaiuttimen sijaan, ja %/dB-merkki pitää kiinteän leveyden, jotta säädin ei siirry vedettäessä.",
         "la": "Cursores voluminis et indicium voluminis nunc in sonis summissis iconem oratoris una linea pro oratore vacuo ostendunt, atque nota %/dB latitudinem firmam servat ne cursor dum trahitur moveatur."
+      },
+      {
+        "en": "Fixed the Website link next to Play on featured Anime Radio cards so station homepages open directly in your default browser.",
+        "pl": "Naprawiono przycisk Strona WWW obok przycisku Odtwarzaj na kartach polecanych stacji Radia Anime, aby otwierał stronę stacji bezpośrednio w domyślnej przeglądarce.",
+        "de": "Fehler behoben, durch den die Schaltfläche „Webseite“ neben „Wiedergabe“ bei empfohlenen Anime-Radio-Sendern die Sender-Homepage nicht im Standardbrowser öffnete.",
+        "fi": "Korjattiin Verkkosivusto-painike Toista-painikkeen vieressä Anime-radion suositelluilla kanavakorteilla niin, että kanavan kotisivu avautuu suoraan oletusselaimessa.",
+        "la": "Corrigitur nexus Pagina interretialis iuxta ludendi buttonem in chartis stationum Radiophoniae Anime ut pagina stationis recte in navigatro aperiatur."
       }
     ]
   },

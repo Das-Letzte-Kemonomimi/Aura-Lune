@@ -32,6 +32,7 @@ export interface PlayerViewProps {
   albums: AlbumRecord[];
   currentAlbum?: AlbumRecord | null;
   currentCover?: string | null;
+  isCoverLoading?: boolean;
   cleanLiveTitle?: string | null;
   effectiveDisplayTitle: string;
   effectiveDisplayArtist: string;

@@ -27,6 +27,7 @@ export const COMMAND_NAMES = [
   'delete_all_track_bookmarks',
   'delete_bookmark',
   'delete_playlist',
+  'delete_radio_cover',
   'delete_stem_project',
   'delete_track_bookmark',
   'delete_track_record',
@@ -205,6 +206,7 @@ export const COMMAND_NAMES = [
   'update_track_bookmark',
   'update_track_metadata',
   'upload_background_image',
+  'upload_radio_cover',
   'validate_listenbrainz_token',
 ] as const;
 

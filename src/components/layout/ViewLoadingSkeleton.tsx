@@ -735,12 +735,15 @@ function RadioViewSkeleton({ loadingLabel }: { loadingLabel: string }) {
           <Skeleton tone="purple" className="size-9 rounded-lg" />
           <Skeleton className="h-4.5 w-48 rounded-md" />
         </div>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(64),1fr))] gap-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {CARD_TITLE_WIDTHS.map((width, idx) => (
             <Card key={idx} padding="md" className="flex flex-col gap-3 rounded-2xl">
-              <div className="flex items-center justify-between gap-2">
-                <Skeleton className={cn('h-4.5 rounded-md', width)} />
-                <Skeleton tone="pink" shape="pill" className="h-5 w-20 shrink-0" />
+              <div className="flex items-start gap-3">
+                <Skeleton className="size-15 shrink-0 rounded-xl" />
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <Skeleton className={cn('h-4.5 rounded-md', width)} />
+                  <Skeleton tone="pink" shape="pill" className="h-5 w-20" />
+                </div>
               </div>
               <div className="flex flex-col gap-1.5">
                 <Skeleton className="h-3.5 w-full rounded-md" />

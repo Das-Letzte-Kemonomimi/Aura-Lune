@@ -56,6 +56,53 @@ describe('usePlaylistManager', () => {
     expect(result.current.customRadioStations[0].name).toBe('Chillhop Cafe');
   });
 
+  it('forwards stationId, defaultCoverUrl, and defaultDiscordCoverUrl when playing radio, and cleans up orphaned custom covers on delete', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    invokeMock.mockResolvedValue(null);
+    const { result } = renderHook(() => usePlaylistManager(defaultProps));
+
+    await act(async () => {
+      await result.current.handlePlayRadioStation({
+        id: 'gensokyo-radio',
+        name: 'Gensokyo Radio',
+        url: 'https://stream.gensokyoradio.net/1/',
+        genre: 'Touhou',
+        coverUrl: '/radio-covers/gensokyo-radio.jpg',
+        discordCoverUrl: 'https://cdn.jsdelivr.net/gh/Das-Letzte-Kemonomimi/Aura-Lune@482b5b6/public/radio-covers/gensokyo-radio.jpg',
+      });
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('load_radio_stream', {
+      url: 'https://stream.gensokyoradio.net/1/',
+      stationName: 'Gensokyo Radio',
+      stationId: 'gensokyo-radio',
+      defaultCoverUrl: '/radio-covers/gensokyo-radio.jpg',
+      defaultDiscordCoverUrl: 'https://cdn.jsdelivr.net/gh/Das-Letzte-Kemonomimi/Aura-Lune@482b5b6/public/radio-covers/gensokyo-radio.jpg',
+    });
+
+    act(() => {
+      result.current.handleSaveCustomStation({
+        name: 'Custom A',
+        url: 'https://example.org/a.mp3',
+        genre: 'Anime',
+        coverUrl: 'auralune-media://localhost/radio-cover/sharedhash.png',
+      });
+    });
+
+    const addedStation = result.current.customRadioStations.find((s) => s.name === 'Custom A');
+    expect(addedStation?.coverUrl).toBe('auralune-media://localhost/radio-cover/sharedhash.png');
+
+    act(() => {
+      if (addedStation) {
+        result.current.handleDeleteCustomStation(addedStation.id);
+      }
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('delete_radio_cover', {
+      coverUrl: 'auralune-media://localhost/radio-cover/sharedhash.png',
+    });
+  });
+
   it('tracks isPlaylistTracksLoading and ignores stale responses on rapid playlist switch', async () => {
     let resolveFirst!: (tracks: TrackRecord[]) => void;
     let resolveSecond!: (tracks: TrackRecord[]) => void;

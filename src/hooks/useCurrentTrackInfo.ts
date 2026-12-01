@@ -4,6 +4,7 @@ import type { TrackRecord, AlbumRecord, PlaybackStatus } from '../types/player';
 import type { SpectralBandTriple, TrackWaveformData } from '../types/analysis';
 import type { Translations } from '../i18n';
 import { getTransposedKey } from '../utils/harmonicMixing';
+import { usePreloadedCover } from './usePreloadedCover';
 
 export interface UseCurrentTrackInfoOptions {
   tracks: TrackRecord[];
@@ -13,7 +14,7 @@ export interface UseCurrentTrackInfoOptions {
   activeTrackId: number | null;
   trackDirectCover: string | null;
   setTrackDirectCover: React.Dispatch<React.SetStateAction<string | null>>;
-  currentRadioStation?: { name: string; url: string; genre: string } | null;
+  currentRadioStation?: { name: string; url: string; genre: string; coverUrl?: string } | null;
   loc: Translations;
 }
 
@@ -221,11 +222,22 @@ export function useCurrentTrackInfo({
     (status.current_track?.uri && (status.current_track.uri.startsWith('http://') || status.current_track.uri.startsWith('https://')))
   );
 
-  const currentCover = isPlayingRadio ? null : (currentAlbum?.cover_path || trackDirectCover || null);
+  const rawCover = isPlayingRadio
+    ? (status.live_stream_cover_url || currentRadioStation?.coverUrl || null)
+    : (currentAlbum?.cover_path || trackDirectCover || null);
 
-  // 8. MPRIS metadata synchronization
+  const { coverUrl: currentCover, isLoading: isCoverLoading } = usePreloadedCover({
+    targetUrl: rawCover,
+    fallbackUrl: isPlayingRadio ? (currentRadioStation?.coverUrl ?? null) : null,
+    contextKey: isPlayingRadio
+      ? (currentRadioStation?.url || status.current_track?.uri || 'radio')
+      : 'library',
+  });
+
+  // 8. MPRIS metadata synchronization (radio streams sync authoritatively in Rust)
   const lastMprisSyncRef = useRef<string>('');
   useEffect(() => {
+    if (isPlayingRadio) return;
     const title = currentPlayingTrack?.title || status.current_track?.title;
     if (!title) return;
     const artist = currentPlayingTrack?.artist || status.current_track?.artist || 'Unknown Artist';
@@ -263,6 +275,7 @@ export function useCurrentTrackInfo({
     currentAlbum?.id,
     currentAlbum?.title,
     currentCover,
+    isPlayingRadio,
   ]);
 
   // 9. Effective display title and artist
@@ -390,6 +403,7 @@ export function useCurrentTrackInfo({
     dspBadgeText,
     dspBadgeTitle,
     currentCover,
+    isCoverLoading,
     cleanLiveTitle,
     effectiveDisplayTitle,
     effectiveDisplayArtist,

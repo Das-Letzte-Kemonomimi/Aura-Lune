@@ -11,8 +11,9 @@ import { arePlayerVisualColumnPropsEqual } from './playerVisualColumnMemo';
 import { cn } from '../../../utils/cn';
 import { coverUrlWithSize } from '../../../utils/mediaUrl';
 import { Button, SegmentedControl, StatusDot } from '../../../components/ui';
+import { CoverLoadingOverlay } from '../../../components/player/CoverLoadingOverlay';
 
-export type PlayerVisualColumnProps = Pick<PlayerViewProps, 'nowPlayingVisualMode' | 'handleSelectNowPlayingVisualMode' | 'loc' | 'language' | 'currentCover' | 'currentPlayingTrack' | 'tracks' | 'handlePlayPause' | 'vinylRpm' | 'handleSelectVinylRpm' | 'setIsLoFiModalOpen' | 'tapeType' | 'handleSelectTapeType' | 'tapeSpeed' | 'handleSelectTapeSpeed' | 'currentAlbum' | 'handleOpenCoverPicker' | 'albums' | 'handleUploadCustomCoverDirect' | 'dspBadgeTitle' | 'dspBadgeText'> & {
+export type PlayerVisualColumnProps = Pick<PlayerViewProps, 'nowPlayingVisualMode' | 'handleSelectNowPlayingVisualMode' | 'loc' | 'language' | 'currentCover' | 'isCoverLoading' | 'currentPlayingTrack' | 'tracks' | 'handlePlayPause' | 'vinylRpm' | 'handleSelectVinylRpm' | 'setIsLoFiModalOpen' | 'tapeType' | 'handleSelectTapeType' | 'tapeSpeed' | 'handleSelectTapeSpeed' | 'currentAlbum' | 'handleOpenCoverPicker' | 'albums' | 'handleUploadCustomCoverDirect' | 'dspBadgeTitle' | 'dspBadgeText'> & {
   status: PlaybackStatus;
 };
 
@@ -41,6 +42,7 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
   handleSelectTapeType,
   handleSelectVinylRpm,
   handleUploadCustomCoverDirect,
+  isCoverLoading,
   language,
   loc,
   nowPlayingVisualMode,
@@ -55,6 +57,10 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
   const largeCover = coverUrlWithSize(currentCover, 768);
   const currentTrackId = status.current_track?.track_id;
   const currentTrackUri = status.current_track?.uri;
+  const isPlayingRadioTrack = Boolean(
+    status.current_track?.id.startsWith('radio-') ||
+    (currentTrackUri && /^https?:\/\//i.test(currentTrackUri)),
+  );
   const turntableBpm = useMemo(
     () =>
       currentPlayingTrack?.bpm ||
@@ -89,6 +95,7 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
           <VinylTurntable
             currentLang={language}
             coverUrl={largeCover}
+            isCoverLoading={isCoverLoading}
             isPlaying={status.state === 'Playing'}
             tempo={status.tempo_ratio ?? 1.0}
             rate={status.rate_ratio ?? 1.0}
@@ -169,6 +176,13 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
             >
               {status.current_track?.duration_ms ? 'HI-RES AUDIO' : 'PIPEWIRE'}
             </div>
+
+            <CoverLoadingOverlay
+              isLoading={isCoverLoading}
+              size="lg"
+              pill
+              label={loc.radio.loadingCover}
+            />
           </div>
         )}
 
@@ -179,6 +193,7 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
               variant="tinted"
               tone="pink"
               size="sm"
+              disabled={isPlayingRadioTrack}
               onClick={() => {
                 if (currentAlbum) {
                   handleOpenCoverPicker(currentAlbum);
@@ -216,6 +231,7 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
               variant="tinted"
               tone="cyan"
               size="sm"
+              disabled={isPlayingRadioTrack}
               onClick={() => handleUploadCustomCoverDirect(currentAlbum)}
               title={loc.covers.uploadCustomCover}
               className="min-w-0 whitespace-normal px-2 py-1.5 text-center leading-tight"

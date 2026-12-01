@@ -2,14 +2,16 @@ import React from 'react';
 import { Disc } from '../../../components/ui/icons';
 import type { BigScreenViewProps } from '../BigScreenView';
 import { cn } from '../../../utils/cn';
+import { CoverLoadingOverlay } from '../../../components/player/CoverLoadingOverlay';
 
-export type BigScreenVinylProps = Pick<BigScreenViewProps, 'isPlaying' | 'tempoRatio' | 'coverUrl'> & {
+export type BigScreenVinylProps = Pick<BigScreenViewProps, 'isPlaying' | 'tempoRatio' | 'coverUrl' | 'isCoverLoading'> & {
   showLyrics: boolean;
   progress: number;
 };
 
 export const BigScreenVinyl: React.FC<BigScreenVinylProps> = ({
   coverUrl,
+  isCoverLoading,
   isPlaying,
   progress,
   showLyrics,
@@ -77,6 +79,11 @@ export const BigScreenVinyl: React.FC<BigScreenVinylProps> = ({
           }}
         >
           {!coverUrl && <Disc size={36} className="text-accent-pink" />}
+          <CoverLoadingOverlay
+            isLoading={isCoverLoading}
+            size="md"
+            roundedClassName="rounded-full"
+          />
           {/* Spindle hole */}
           <div
             className="absolute h-3.5 w-3.5 rounded-full border-2 border-white/60 bg-black"

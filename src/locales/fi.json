@@ -1443,7 +1443,13 @@
     "stationDescNightwavePlaza": "Nostalgista 80/90-luvun tunnelmaa, anime-estetiikkaa, future funkia ja vaporwavea.",
     "stationDescAnimenfo": "Klassisia ja moderneja anime-alkutunnareita, lopputunnareita ja ääniraitoja.",
     "stationDescLofiGirl": "Rauhoittavia lofi-biittejä opiskeluun, koodaamiseen ja rentoutumiseen.",
-    "website": "Verkkosivusto"
+    "website": "Verkkosivusto",
+    "stationCover": "Kanavan kansikuva (valinnainen)",
+    "chooseCover": "Valitse kansikuva",
+    "changeCover": "Vaihda kansikuva",
+    "removeCover": "Poista kansikuva",
+    "coverStoredLocallyHint": "Tallennetaan paikallisesti Aura-Luneen; vain paikalliset kuvatiedostot (PNG, JPG, WebP, GIF).",
+    "loadingCover": "Ladataan kansikuvaa..."
   },
   "onboarding": {
     "title": "Tervetuloa Auraluneen",

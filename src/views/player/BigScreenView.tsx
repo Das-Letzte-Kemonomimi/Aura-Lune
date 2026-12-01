@@ -18,6 +18,7 @@ import { BigScreenHud } from './bigscreen/BigScreenHud';
 import { cn } from '../../utils/cn';
 import { coverUrlWithSize } from '../../utils/mediaUrl';
 import { Button, SegmentedControl } from '../../components/ui';
+import { CoverLoadingOverlay } from '../../components/player/CoverLoadingOverlay';
 import type { SpectralBandTriple } from '../../types/analysis';
 
 const BIG_SCREEN_VISUAL_MODES = ['cover', 'vinyl', 'cassette'] as const;
@@ -29,6 +30,7 @@ export interface BigScreenViewProps {
   album?: string | null;
   format?: string;
   coverUrl?: string | null;
+  isCoverLoading?: boolean;
   trackPath?: string | null;
   isPlaying: boolean;
   positionMs: number;
@@ -67,6 +69,7 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
     artist,
     album,
     coverUrl,
+    isCoverLoading = false,
     trackPath,
     isPlaying,
     positionMs: positionMsProp,
@@ -211,12 +214,18 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
                   <Disc size={64} className="text-accent-pink" />
                 </div>
               )}
+              <CoverLoadingOverlay
+                isLoading={isCoverLoading}
+                size="lg"
+                pill
+                label={t.radio.loadingCover}
+              />
             </div>
           )}
 
           {/* MODE 2: spinning vinyl with grooves, a label and a tonearm */}
           {visualMode === 'vinyl' && (
-            <BigScreenVinyl {...props} coverUrl={largeCoverUrl} showLyrics={showLyrics} progress={progress} />
+            <BigScreenVinyl {...props} coverUrl={largeCoverUrl} isCoverLoading={isCoverLoading} showLyrics={showLyrics} progress={progress} />
           )}
 
           {/* MODE 3: 90s retro cassette (spinning reels and tape) */}

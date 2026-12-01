@@ -1,4 +1,3 @@
-use super::desktop_sync::spawn_discord_cover_search;
 use super::PlaybackStatusDto;
 use crate::AppState;
 use audio_engine::{EngineStatusSnapshot, PlayerEvent};
@@ -111,11 +110,7 @@ fn handle_stream_tag(
     tag: String,
 ) {
     if !live_stream {
-        if let Ok(mut t) = state.latest_live_stream_tag.lock() {
-            if t.is_some() {
-                *t = None;
-            }
-        }
+        super::clear_radio_state(state);
         return;
     }
 
@@ -137,76 +132,10 @@ fn handle_stream_tag(
 
     info!("Received a tag from the live stream: {tag}");
 
-    let (parsed_artist, parsed_title) = if let Some((a, t)) = tag.split_once(" - ") {
-        (a.trim().to_string(), t.trim().to_string())
-    } else {
-        let station = current_track
-            .map(|i| i.title.clone())
-            .unwrap_or_else(|| "Internet Radio".to_string());
-        (station, tag.trim().to_string())
-    };
-
     let station_album = current_track
-        .map(|i| i.title.clone())
-        .unwrap_or_else(|| "Internet Radio".to_string());
-
-    if let Some(mpris) = &state.mpris {
-        let m = mpris.clone();
-        let t_c = parsed_title.clone();
-        let a_c = parsed_artist.clone();
-        let al_c = station_album.clone();
-        state.rt.spawn(async move {
-            m.update_track(desktop_integration::MprisTrackInfo {
-                title: t_c,
-                artist: a_c,
-                album: al_c,
-                duration_ms: 0,
-                art_url: None,
-            })
-            .await;
-        });
-    }
-
-    if let Some(discord) = &state.discord_rpc {
-        let cache_key = format!(
-            "{}---{}",
-            parsed_artist.trim().to_lowercase(),
-            parsed_title.trim().to_lowercase()
-        );
-        let cached_art = state
-            .discord_cover_cache
-            .read()
-            .ok()
-            .and_then(|c| c.get(&cache_key).cloned());
-
-        discord.update_track(desktop_integration::DiscordTrackInfo {
-            title: parsed_title.clone(),
-            artist: parsed_artist.clone(),
-            album: station_album.clone(),
-            duration_ms: 0,
-            art_url: cached_art.clone(),
-        });
-
-        if cached_art.is_none()
-            && !parsed_artist.trim().is_empty()
-            && !parsed_title.trim().is_empty()
-        {
-            spawn_discord_cover_search(
-                state,
-                discord,
-                desktop_integration::DiscordTrackInfo {
-                    title: parsed_title,
-                    artist: parsed_artist,
-                    album: station_album,
-                    duration_ms: 0,
-                    art_url: None,
-                },
-                false,
-                cache_key,
-                None,
-            );
-        }
-    }
+        .map(|i| i.title.as_str())
+        .unwrap_or(super::PLAYBACK_STATION_FALLBACK);
+    super::handle_radio_tag_update(state, station_album, &tag);
 }
 
 fn maybe_write_waybar(
@@ -314,19 +243,30 @@ fn build_status_dto(
     } else {
         Vec::new()
     };
-    let live_stream_title = if live_stream {
-        state
+    let (live_stream_title, live_stream_cover_url) = if live_stream {
+        let title = state
             .latest_live_stream_tag
             .lock()
             .ok()
-            .and_then(|t| t.clone())
+            .and_then(|t| t.clone());
+        let active_stream_id = state
+            .active_radio
+            .lock()
+            .ok()
+            .and_then(|c| c.as_ref().map(|r| r.stream_id));
+        let cover = state.latest_live_stream_cover.lock().ok().and_then(|c| {
+            c.as_ref().and_then(|(sid, url)| {
+                if active_stream_id == Some(*sid) {
+                    Some(url.clone())
+                } else {
+                    None
+                }
+            })
+        });
+        (title, cover)
     } else {
-        if let Ok(mut t) = state.latest_live_stream_tag.lock() {
-            if t.is_some() {
-                *t = None;
-            }
-        }
-        None
+        super::clear_radio_state(state);
+        (None, None)
     };
 
     PlaybackStatusDto {
@@ -357,6 +297,7 @@ fn build_status_dto(
         replaygain_config: snap.replaygain_config,
         replaygain_status: snap.replaygain_status,
         live_stream_title,
+        live_stream_cover_url,
         is_stems_active: snap.is_stems_active,
         active_stem_project_id: snap.active_stem_project_id,
     }

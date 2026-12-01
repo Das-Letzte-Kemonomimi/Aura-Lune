@@ -1443,7 +1443,13 @@
     "stationDescNightwavePlaza": "Sonus nostalgicus annorum 80/90, aesthetica anime, future funk et vaporwave.",
     "stationDescAnimenfo": "Initia et fines animatiunculorum Iaponicorum veterum recentiumque.",
     "stationDescLofiGirl": "Rhythmi lofi placidi ad studendum, codificandum et quiescendum.",
-    "website": "Pagina interretialis"
+    "website": "Pagina interretialis",
+    "stationCover": "Imago stationis (ad libitum)",
+    "chooseCover": "Eligere imaginem",
+    "changeCover": "Mutare imaginem",
+    "removeCover": "Removere imaginem",
+    "coverStoredLocallyHint": "In Aura-Lune localiter servatur; solum fasciculi imaginum locales (PNG, JPG, WebP, GIF) accipiuntur.",
+    "loadingCover": "Imago oneratur..."
   },
   "onboarding": {
     "title": "Salve in Auralune",
