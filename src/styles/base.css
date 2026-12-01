@@ -264,6 +264,22 @@
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
   }
 
+  /* Inline buttons inside virtualized list rows stay strictly stationary (visual color change only). */
+  [role='option'] button:hover:not(:disabled),
+  [role='option'] [role='button']:hover:not([aria-disabled='true']) {
+    translate: none;
+    filter: none;
+    box-shadow: none;
+  }
+
+  [role='option'] button:active:not(:disabled),
+  [role='option'] [role='button']:active:not([aria-disabled='true']) {
+    translate: none;
+    scale: none;
+    filter: none;
+    box-shadow: none;
+  }
+
   /* Settings → "button glow" off. `!important` in the base layer still beats utility classes. */
   body.disable-button-glow button:hover:not(:disabled),
   body.disable-button-glow [role='button']:hover:not([aria-disabled='true']) {

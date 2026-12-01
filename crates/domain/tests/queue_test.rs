@@ -1,4 +1,4 @@
-use domain::queue::{LoopMode, PlaybackQueue, QueueItem};
+use domain::queue::{LoopMode, PlaybackQueue, QueueCleanupAction, QueueItem};
 use std::collections::HashSet;
 
 fn items(n: usize) -> Vec<QueueItem> {
@@ -189,4 +189,121 @@ fn test_extend_appends_items_and_builds_shuffle_order_once() {
     assert_eq!(q.current_index, Some(0));
     assert_eq!(q.shuffle_order.len(), 5);
     assert_eq!(q.shuffle_order[0], 0);
+}
+
+#[test]
+fn test_lazy_shuffle_order_stays_empty_when_shuffle_disabled() {
+    let mut q = PlaybackQueue::new();
+    q.set_items(items(10), Some(0));
+    assert!(q.shuffle_order.is_empty());
+
+    let rev_before = q.items_revision;
+    q.add_item(items(11).pop().unwrap());
+    assert!(q.shuffle_order.is_empty());
+    assert_eq!(q.items_revision, rev_before + 1);
+
+    q.move_item(0, 5);
+    assert!(q.shuffle_order.is_empty());
+    q.remove_item("q-2");
+    assert!(q.shuffle_order.is_empty());
+}
+
+#[test]
+fn test_add_next_under_shuffle_places_item_immediately_next() {
+    let mut q = shuffled_queue(6, 2);
+    let mut next_item = items(7).pop().unwrap();
+    next_item.id = "play-next-id".into();
+    q.add_next(next_item);
+
+    let next_played = q.next().expect("next track");
+    assert_eq!(next_played.id, "play-next-id");
+}
+
+#[test]
+fn test_batch_remove_items_updates_current_index_and_shuffle() {
+    let mut q = shuffled_queue(6, 2); // current is q-2
+    let remove_set: HashSet<String> = ["q-0".into(), "q-2".into(), "q-4".into()]
+        .into_iter()
+        .collect();
+    let removed = q.remove_items(&remove_set);
+    assert_eq!(removed, 3);
+    assert_eq!(
+        q.items.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(),
+        vec!["q-1", "q-3", "q-5"]
+    );
+    // q-2 was removed -> falls forward to q-3 (now index 1)
+    assert_eq!(q.current_index, Some(1));
+    assert_eq!(q.shuffle_order.len(), 3);
+    assert_eq!(q.shuffle_order[q.shuffle_cursor], 1);
+}
+
+#[test]
+fn test_move_items_moves_block_preserving_order_and_current_track() {
+    let mut q = PlaybackQueue::new();
+    q.set_items(items(5), Some(2)); // current is q-2
+                                    // Move [0, 3] right after current (slot 3 -> after index 2)
+    assert!(q.move_items(&[0, 3], 3));
+    let ids: Vec<&str> = q.items.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(ids, vec!["q-1", "q-2", "q-0", "q-3", "q-4"]);
+    assert_eq!(q.current_item().unwrap().id, "q-2");
+    assert_eq!(q.current_index, Some(1));
+
+    // Move [2, 3] to top (slot 0)
+    assert!(q.move_items(&[2, 3], 0));
+    let ids: Vec<&str> = q.items.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(ids, vec!["q-0", "q-3", "q-1", "q-2", "q-4"]);
+    assert_eq!(q.current_index, Some(3));
+}
+
+#[test]
+fn test_cleanup_actions_remove_played_clear_upcoming_deduplicate_and_shuffle_upcoming() {
+    let mut q = PlaybackQueue::new();
+    let mut dup_list = items(5);
+    dup_list[0].track_id = Some(99);
+    dup_list[0].uri = "file:///dup.flac".into();
+    dup_list[3].track_id = Some(99);
+    dup_list[3].uri = "file:///dup.flac".into();
+    q.set_items(dup_list, Some(3)); // current is the duplicate at index 3
+
+    // Deduplicate preserves the currently playing index 3 and drops index 0
+    let deduped = q.cleanup(QueueCleanupAction::Deduplicate);
+    assert_eq!(deduped, 1);
+    assert_eq!(q.current_item().unwrap().id, "q-3");
+    assert_eq!(q.current_index, Some(2));
+
+    // RemovePlayed drops 0..2 and leaves current at 0
+    let removed_played = q.cleanup(QueueCleanupAction::RemovePlayed);
+    assert_eq!(removed_played, 2);
+    assert_eq!(q.current_index, Some(0));
+    assert_eq!(q.items.len(), 2); // q-3, q-4
+
+    // Add more upcoming, test ShuffleUpcoming & ClearUpcoming
+    q.extend(items(8).into_iter().skip(5));
+    assert_eq!(q.items.len(), 5);
+    q.cleanup(QueueCleanupAction::ShuffleUpcoming);
+    assert_eq!(q.current_index, Some(0));
+    assert_eq!(q.items[0].id, "q-3");
+
+    let cleared_upcoming = q.cleanup(QueueCleanupAction::ClearUpcoming);
+    assert_eq!(cleared_upcoming, 4);
+    assert_eq!(q.items.len(), 1);
+    assert_eq!(q.current_index, Some(0));
+}
+
+#[test]
+fn test_move_shuffle_items_reorders_shuffle_order_and_aligns_cursor() {
+    let mut q = PlaybackQueue::new();
+    q.set_items(items(5), Some(1));
+    assert!(!q.move_shuffle_items(&[0], 3));
+
+    q.set_shuffle(true);
+    q.shuffle_order = vec![1, 3, 0, 4, 2];
+    q.select_index(3);
+    assert_eq!(q.shuffle_cursor, 1);
+
+    // Move shuffle positions [4, 0] to slot 2 (right after cursor 1)
+    assert!(q.move_shuffle_items(&[4, 0], 2));
+    assert_eq!(q.shuffle_order, vec![3, 1, 2, 0, 4]);
+    assert_eq!(q.current_index, Some(3));
+    assert_eq!(q.shuffle_cursor, 0);
 }

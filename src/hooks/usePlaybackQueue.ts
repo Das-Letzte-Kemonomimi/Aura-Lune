@@ -1,12 +1,33 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useLayoutEffect, useRef } from 'react';
 import { invoke } from '../api/ipc';
-import type { PlaybackQueue, QueueItem, QueueColumnConfig } from '../types/queue';
+import type {
+  PlaybackQueue,
+  QueueCleanupAction,
+  QueueColumnConfig,
+  QueueItem,
+  QueueMutationAck,
+  QueueShuffleOrderDto,
+} from '../types/queue';
 import { DEFAULT_QUEUE_COLUMNS } from '../types/queue';
 import type { TrackRecord, AlbumRecord } from '../types/player';
 import { getTranslations, type Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
+import {
+  applyOptimisticMoveItem,
+  applyOptimisticMoveItems,
+  applyOptimisticMoveShuffleItems,
+  applyOptimisticRemoveIds,
+} from '../views/player/sections/queue/queueModel';
 
 const QUEUE_COLUMNS_STORAGE_KEY = 'auralune_queue_columns_v1';
+
+export interface QueueStatusSyncPayload {
+  currentIndex?: number | null;
+  shuffleCursor?: number;
+  shuffle?: boolean;
+  loopMode?: 'None' | 'Track' | 'Queue';
+  itemsRevision?: number;
+}
 
 export interface UsePlaybackQueueProps {
   onNotify?: (message: string, isError?: boolean) => void;
@@ -14,6 +35,15 @@ export interface UsePlaybackQueueProps {
   albums?: AlbumRecord[];
   loc?: Translations;
   onPlaylistSaved?: () => Promise<unknown> | unknown;
+}
+
+function isAck(val: unknown): val is QueueMutationAck {
+  return Boolean(
+    val &&
+      typeof val === 'object' &&
+      'items_revision' in val &&
+      typeof (val as QueueMutationAck).items_revision === 'number',
+  );
 }
 
 export function usePlaybackQueue({
@@ -31,12 +61,28 @@ export function usePlaybackQueue({
     shuffle: false,
     shuffle_order: [],
     shuffle_cursor: 0,
+    items_revision: 0,
   });
 
+  const queueRef = useRef<PlaybackQueue>(queue);
+  const albumsRef = useRef(albums);
+  const tRef = useRef(t);
+  const onTrackSelectedRef = useRef(onTrackSelected);
+  const onPlaylistSavedRef = useRef(onPlaylistSaved);
+
+  useLayoutEffect(() => {
+    queueRef.current = queue;
+    albumsRef.current = albums;
+    tRef.current = t;
+    onTrackSelectedRef.current = onTrackSelected;
+    onPlaylistSavedRef.current = onPlaylistSaved;
+  }, [queue, albums, t, onTrackSelected, onPlaylistSaved]);
+
+  // Tracks in-flight optimistic mutations so concurrent status ticks don't trigger stale refetches.
+  const pendingMutationsRef = useRef(0);
+  const refreshInFlightRef = useRef<Promise<void> | null>(null);
+
   const [isQueueOpen, setIsQueueOpen] = useState(false);
-  const [queueSearchQuery, setQueueSearchQuery] = useState('');
-  const [draggedQueueIdx, setDraggedQueueIdx] = useState<number | null>(null);
-  const [dragOverQueueIdx, setDragOverQueueIdx] = useState<number | null>(null);
 
   const [queueColumns, setQueueColumns] = useState<QueueColumnConfig>(() => {
     try {
@@ -56,30 +102,148 @@ export function usePlaybackQueue({
         onNotify(msg, isError);
       }
     },
-    [onNotify]
+    [onNotify],
   );
 
-  const refreshQueue = useCallback(async (): Promise<void> => {
-    try {
-      const q = await invoke<PlaybackQueue>('get_queue');
-      setQueue(q);
-    } catch (e: unknown) {
-      console.warn('Failed to fetch the queue:', e);
-    }
+  const commitQueue = useCallback((updater: PlaybackQueue | ((prev: PlaybackQueue) => PlaybackQueue)) => {
+    setQueue((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      queueRef.current = next;
+      return next;
+    });
   }, []);
+
+  const refreshQueue = useCallback(async (): Promise<void> => {
+    if (refreshInFlightRef.current) {
+      return refreshInFlightRef.current;
+    }
+    const promise = (async () => {
+      try {
+        const q = await invoke<PlaybackQueue>('get_queue');
+        if (q) {
+          commitQueue(q);
+        }
+      } catch (e: unknown) {
+        console.warn('Failed to fetch the queue:', e);
+      } finally {
+        refreshInFlightRef.current = null;
+      }
+    })();
+    refreshInFlightRef.current = promise;
+    return promise;
+  }, [commitQueue]);
+
+  const refreshShuffleOrder = useCallback(async (): Promise<void> => {
+    try {
+      const dto = await invoke<QueueShuffleOrderDto>('get_queue_shuffle_order');
+      if (!dto) return;
+      if (
+        queueRef.current.items_revision !== undefined &&
+        dto.items_revision !== queueRef.current.items_revision
+      ) {
+        await refreshQueue();
+        return;
+      }
+      commitQueue((prev) => ({
+        ...prev,
+        shuffle_order: dto.shuffle_order,
+        shuffle_cursor: dto.shuffle_cursor,
+        items_revision: dto.items_revision,
+      }));
+    } catch (e: unknown) {
+      console.warn('Failed to fetch shuffle order:', e);
+    }
+  }, [commitQueue, refreshQueue]);
+
+  const syncQueueFromStatus = useCallback(
+    (payload: QueueStatusSyncPayload) => {
+      if (pendingMutationsRef.current > 0) return;
+      const cur = queueRef.current;
+
+      const revChanged =
+        payload.itemsRevision !== undefined &&
+        payload.itemsRevision !== (cur.items_revision ?? 0);
+
+      if (revChanged) {
+        void refreshQueue();
+        return;
+      }
+
+      const nextIndex = payload.currentIndex !== undefined ? payload.currentIndex : cur.current_index;
+      const nextCursor = payload.shuffleCursor !== undefined ? payload.shuffleCursor : cur.shuffle_cursor;
+      const nextShuffle = payload.shuffle !== undefined ? payload.shuffle : cur.shuffle;
+      const nextLoop = payload.loopMode !== undefined ? payload.loopMode : cur.loop_mode;
+
+      const scalarChanged =
+        nextIndex !== cur.current_index ||
+        nextCursor !== cur.shuffle_cursor ||
+        nextShuffle !== cur.shuffle ||
+        nextLoop !== cur.loop_mode;
+
+      if (scalarChanged) {
+        commitQueue((prev) => ({
+          ...prev,
+          current_index: nextIndex,
+          shuffle_cursor: nextCursor,
+          shuffle: nextShuffle,
+          loop_mode: nextLoop,
+          shuffle_order: nextShuffle ? prev.shuffle_order : [],
+        }));
+      }
+
+      if (nextShuffle && cur.items.length > 0 && cur.shuffle_order.length !== cur.items.length) {
+        void refreshShuffleOrder();
+      }
+    },
+    [commitQueue, refreshQueue, refreshShuffleOrder],
+  );
+
+  const applyAck = useCallback(
+    (ack: unknown, expectedCount?: number) => {
+      if (!isAck(ack)) {
+        return false;
+      }
+      if (expectedCount !== undefined && ack.item_count !== expectedCount) {
+        void refreshQueue();
+        return true;
+      }
+      commitQueue((prev) => ({
+        ...prev,
+        items_revision: ack.items_revision,
+        current_index: ack.current_index,
+        shuffle_cursor: ack.shuffle_cursor,
+      }));
+      return true;
+    },
+    [commitQueue, refreshQueue],
+  );
 
   const playQueueIndex = useCallback(
     async (targetIndex: number, expectedItem?: QueueItem | null) => {
       if (targetIndex < 0) return null;
+      const prevIdx = queueRef.current.current_index;
+      const prevCursor = queueRef.current.shuffle_cursor;
+      commitQueue((prev) => {
+        const nextCursor =
+          prev.shuffle && prev.shuffle_order.length === prev.items.length
+            ? Math.max(0, prev.shuffle_order.indexOf(targetIndex))
+            : prev.shuffle_cursor;
+        return {
+          ...prev,
+          current_index: targetIndex,
+          shuffle_cursor: nextCursor,
+        };
+      });
       try {
-        setQueue((prev) => ({ ...prev, current_index: targetIndex }));
         const item = await invoke<QueueItem | null>('play_queue_index', {
           index: targetIndex,
           expectedId: expectedItem?.id ?? null,
         });
-        await refreshQueue();
-        if (item && onTrackSelected) {
-          onTrackSelected({
+        if (item && expectedItem && item.id !== expectedItem.id) {
+          await refreshQueue();
+        }
+        if (item && onTrackSelectedRef.current) {
+          onTrackSelectedRef.current({
             uri: item.uri,
             trackId: item.track_id,
             title: item.title,
@@ -87,81 +251,233 @@ export function usePlaybackQueue({
         }
         return item;
       } catch (e: unknown) {
-        notify(fmt(t.notifications.queuePlayError, String(e)), true);
+        commitQueue((prev) => ({
+          ...prev,
+          current_index: prevIdx,
+          shuffle_cursor: prevCursor,
+        }));
+        notify(fmt(tRef.current.notifications.queuePlayError, String(e)), true);
         return null;
       }
     },
-    [refreshQueue, onTrackSelected, notify, t]
+    [commitQueue, refreshQueue, notify],
   );
 
   const removeFromQueue = useCallback(
-    async (id: string) => {
+    async (id: string, e?: React.MouseEvent) => {
+      e?.stopPropagation();
       if (!id) return;
+      const snapshot = queueRef.current;
+      const optimistic = applyOptimisticRemoveIds(snapshot, new Set([id]));
+      pendingMutationsRef.current += 1;
+      commitQueue(optimistic);
       try {
-        await invoke('remove_from_queue', { id });
-        await refreshQueue();
-        notify(t.notifications.trackRemovedFromQueue);
+        const ack = await invoke<QueueMutationAck>('remove_from_queue', { id });
+        applyAck(ack, optimistic.items.length);
+        notify(tRef.current.notifications.trackRemovedFromQueue);
       } catch (err: unknown) {
-        notify(fmt(t.notifications.queueRemoveError, String(err)), true);
+        commitQueue(snapshot);
+        notify(fmt(tRef.current.notifications.queueRemoveError, String(err)), true);
+      } finally {
+        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
     },
-    [refreshQueue, notify, t]
+    [commitQueue, applyAck, notify],
+  );
+
+  const removeQueueItems = useCallback(
+    async (ids: string[]) => {
+      if (ids.length === 0) return;
+      const snapshot = queueRef.current;
+      const idSet = new Set(ids);
+      const optimistic = applyOptimisticRemoveIds(snapshot, idSet);
+      const removedCount = snapshot.items.length - optimistic.items.length;
+      if (removedCount === 0) return;
+
+      pendingMutationsRef.current += 1;
+      commitQueue(optimistic);
+      try {
+        const ack = await invoke<QueueMutationAck>('remove_queue_items', { ids });
+        applyAck(ack, optimistic.items.length);
+        notify(
+          removedCount === 1
+            ? tRef.current.notifications.trackRemovedFromQueue
+            : fmt(tRef.current.queue.removedMultiple, String(removedCount)),
+        );
+      } catch (err: unknown) {
+        commitQueue(snapshot);
+        notify(fmt(tRef.current.notifications.queueRemoveError, String(err)), true);
+      } finally {
+        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+      }
+    },
+    [commitQueue, applyAck, notify],
   );
 
   const moveQueueItem = useCallback(
-    async (fromIdx: number, toIdx: number) => {
+    async (fromIdx: number, toIdx: number, e?: React.MouseEvent) => {
+      e?.stopPropagation();
+      const snapshot = queueRef.current;
       if (fromIdx === toIdx) return;
       if (fromIdx < 0 || toIdx < 0) return;
-      if (fromIdx >= queue.items.length || toIdx >= queue.items.length) return;
+      if (fromIdx >= snapshot.items.length || toIdx >= snapshot.items.length) return;
 
+      const optimistic = applyOptimisticMoveItem(snapshot, fromIdx, toIdx);
+      pendingMutationsRef.current += 1;
+      commitQueue(optimistic);
       try {
-        await invoke('reorder_queue', { fromIdx, toIdx });
-        await refreshQueue();
+        const ack = await invoke<QueueMutationAck>('reorder_queue', { fromIdx, toIdx });
+        applyAck(ack, optimistic.items.length);
       } catch (err: unknown) {
-        notify(fmt(t.notifications.queueReorderError, String(err)), true);
+        commitQueue(snapshot);
+        notify(fmt(tRef.current.notifications.queueReorderError, String(err)), true);
+      } finally {
+        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
     },
-    [queue.items.length, refreshQueue, notify, t]
+    [commitQueue, applyAck, notify],
+  );
+
+  const moveQueueItems = useCallback(
+    async (fromIndices: number[], insertSlot: number) => {
+      const snapshot = queueRef.current;
+      if (fromIndices.length === 0) return;
+      const optimistic = applyOptimisticMoveItems(snapshot, fromIndices, insertSlot);
+      if (optimistic === snapshot) return;
+
+      pendingMutationsRef.current += 1;
+      commitQueue(optimistic);
+      try {
+        const ack = await invoke<QueueMutationAck>('move_queue_items', { fromIndices, insertSlot });
+        applyAck(ack, optimistic.items.length);
+      } catch (err: unknown) {
+        commitQueue(snapshot);
+        notify(fmt(tRef.current.notifications.queueReorderError, String(err)), true);
+      } finally {
+        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+      }
+    },
+    [commitQueue, applyAck, notify],
+  );
+
+  const moveShuffleItems = useCallback(
+    async (fromPositions: number[], insertSlot: number) => {
+      const snapshot = queueRef.current;
+      if (fromPositions.length === 0) return;
+      const optimistic = applyOptimisticMoveShuffleItems(snapshot, fromPositions, insertSlot);
+      if (optimistic === snapshot) return;
+
+      pendingMutationsRef.current += 1;
+      commitQueue(optimistic);
+      try {
+        const ack = await invoke<QueueMutationAck>('move_shuffle_items', { fromPositions, insertSlot });
+        applyAck(ack, optimistic.items.length);
+      } catch (err: unknown) {
+        commitQueue(snapshot);
+        notify(fmt(tRef.current.notifications.queueReorderError, String(err)), true);
+      } finally {
+        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+      }
+    },
+    [commitQueue, applyAck, notify],
+  );
+
+  const cleanupQueue = useCallback(
+    async (action: QueueCleanupAction) => {
+      pendingMutationsRef.current += 1;
+      try {
+        const ack = await invoke<QueueMutationAck>('cleanup_queue', { action });
+        await refreshQueue();
+        if (isAck(ack)) {
+          commitQueue((prev) => ({ ...prev, items_revision: ack.items_revision }));
+        }
+      } catch (err: unknown) {
+        notify(fmt(tRef.current.notifications.queueReorderError, String(err)), true);
+      } finally {
+        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+      }
+    },
+    [refreshQueue, commitQueue, notify],
   );
 
   const clearQueue = useCallback(async () => {
+    const snapshot = queueRef.current;
+    pendingMutationsRef.current += 1;
+    commitQueue((prev) => ({
+      ...prev,
+      items: [],
+      current_index: null,
+      shuffle_order: [],
+      shuffle_cursor: 0,
+    }));
     try {
-      await invoke('clear_queue');
-      await refreshQueue();
-      notify(t.notifications.queueCleared);
+      const ack = await invoke<QueueMutationAck>('clear_queue');
+      applyAck(ack, 0);
+      notify(tRef.current.notifications.queueCleared);
     } catch (e: unknown) {
-      notify(fmt(t.notifications.queueClearError, String(e)), true);
+      commitQueue(snapshot);
+      notify(fmt(tRef.current.notifications.queueClearError, String(e)), true);
+    } finally {
+      pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
     }
-  }, [refreshQueue, notify, t]);
+  }, [commitQueue, applyAck, notify]);
 
   const addToQueue = useCallback(
     async (item: QueueItem) => {
+      const snapshot = queueRef.current;
+      const nextItems = [...snapshot.items, item];
+      pendingMutationsRef.current += 1;
+      commitQueue((prev) => ({
+        ...prev,
+        items: nextItems,
+        current_index: prev.current_index ?? 0,
+      }));
       try {
-        await invoke('add_to_queue', { item });
-        await refreshQueue();
-        notify(
-          fmt(t.notifications.addedToQueueEndMsg, item.title)
-        );
+        const ack = await invoke<QueueMutationAck>('add_to_queue', { item });
+        if (!applyAck(ack, nextItems.length)) {
+          await refreshQueue();
+        } else if (queueRef.current.shuffle) {
+          void refreshShuffleOrder();
+        }
+        notify(fmt(tRef.current.notifications.addedToQueueEndMsg, item.title));
       } catch (err: unknown) {
-        notify(fmt(t.notifications.queueAddError, String(err)), true);
+        commitQueue(snapshot);
+        notify(fmt(tRef.current.notifications.queueAddError, String(err)), true);
+      } finally {
+        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
     },
-    [refreshQueue, notify, t]
+    [commitQueue, applyAck, refreshQueue, refreshShuffleOrder, notify],
   );
 
   const addNextToQueue = useCallback(
     async (item: QueueItem) => {
+      const snapshot = queueRef.current;
+      const insertAt = snapshot.current_index !== null ? snapshot.current_index + 1 : snapshot.items.length;
+      const nextItems = snapshot.items.slice();
+      nextItems.splice(insertAt, 0, item);
+      pendingMutationsRef.current += 1;
+      commitQueue((prev) => ({
+        ...prev,
+        items: nextItems,
+        current_index: prev.current_index ?? 0,
+      }));
       try {
-        await invoke('add_next_to_queue', { item });
-        await refreshQueue();
-        notify(
-          fmt(t.notifications.setAsNextTrack, item.title)
-        );
+        const ack = await invoke<QueueMutationAck>('add_next_to_queue', { item });
+        if (!applyAck(ack, nextItems.length)) {
+          await refreshQueue();
+        } else if (queueRef.current.shuffle) {
+          void refreshShuffleOrder();
+        }
+        notify(fmt(tRef.current.notifications.setAsNextTrack, item.title));
       } catch (err: unknown) {
-        notify(fmt(t.notifications.queueAddNextError, String(err)), true);
+        commitQueue(snapshot);
+        notify(fmt(tRef.current.notifications.queueAddNextError, String(err)), true);
+      } finally {
+        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
     },
-    [refreshQueue, notify, t]
+    [commitQueue, applyAck, refreshQueue, refreshShuffleOrder, notify],
   );
 
   const setEntireQueue = useCallback(
@@ -170,10 +486,10 @@ export function usePlaybackQueue({
         await invoke('set_queue', { items, startIndex });
         await refreshQueue();
       } catch (err: unknown) {
-        notify(fmt(t.notifications.queueSetError, String(err)), true);
+        notify(fmt(tRef.current.notifications.queueSetError, String(err)), true);
       }
     },
-    [refreshQueue, notify, t]
+    [refreshQueue, notify],
   );
 
   const addUrisToQueue = useCallback(
@@ -182,14 +498,12 @@ export function usePlaybackQueue({
       try {
         await invoke('add_uris_to_queue', { uris });
         await refreshQueue();
-        notify(
-          fmt(t.notifications.loadedTracksToQueueMsg, String(uris.length))
-        );
+        notify(fmt(tRef.current.notifications.loadedTracksToQueueMsg, String(uris.length)));
       } catch (err: unknown) {
-        notify(fmt(t.notifications.queueAddTracksError, String(err)), true);
+        notify(fmt(tRef.current.notifications.queueAddTracksError, String(err)), true);
       }
     },
-    [refreshQueue, notify, t]
+    [refreshQueue, notify],
   );
 
   const toggleColumn = useCallback((key: keyof QueueColumnConfig) => {
@@ -213,36 +527,11 @@ export function usePlaybackQueue({
     }
   }, []);
 
-  const handleQueueDragStart = useCallback((idx: number, e: React.DragEvent) => {
-    setDraggedQueueIdx(idx);
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', `${idx}`);
-  }, []);
-
-  const handleQueueDragOver = useCallback((idx: number, e: React.DragEvent) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    setDragOverQueueIdx(idx);
-  }, []);
-
-  const handleQueueDrop = useCallback(
-    async (toIdx: number, e: React.DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const fromIdx = draggedQueueIdx;
-      setDraggedQueueIdx(null);
-      setDragOverQueueIdx(null);
-      if (fromIdx !== null && fromIdx !== toIdx) {
-        await moveQueueItem(fromIdx, toIdx);
-      }
-    },
-    [draggedQueueIdx, moveQueueItem]
-  );
-
   const addTrackToQueue = useCallback(
     async (track: TrackRecord, e?: React.MouseEvent) => {
       e?.stopPropagation();
-      const matchingAlb = track.album_id && albums ? albums.find((a) => a.id === track.album_id) : null;
+      const matchingAlb =
+        track.album_id && albumsRef.current ? albumsRef.current.find((a) => a.id === track.album_id) : null;
       const item: QueueItem = {
         id: `q-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
         track_id: track.id,
@@ -252,23 +541,16 @@ export function usePlaybackQueue({
         album: matchingAlb?.title || null,
         duration_ms: track.duration_ms,
       };
-      try {
-        await invoke('add_to_queue', { item });
-        await refreshQueue();
-        notify(
-          fmt(t.notifications.addedToQueueEndMsg, track.title)
-        );
-      } catch (err: unknown) {
-        notify(fmt(t.notifications.queueAddError, String(err)), true);
-      }
+      await addToQueue(item);
     },
-    [albums, refreshQueue, notify, t]
+    [addToQueue],
   );
 
   const addTrackNextToQueue = useCallback(
     async (track: TrackRecord, e?: React.MouseEvent) => {
       e?.stopPropagation();
-      const matchingAlb = track.album_id && albums ? albums.find((a) => a.id === track.album_id) : null;
+      const matchingAlb =
+        track.album_id && albumsRef.current ? albumsRef.current.find((a) => a.id === track.album_id) : null;
       const item: QueueItem = {
         id: `q-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
         track_id: track.id,
@@ -278,53 +560,66 @@ export function usePlaybackQueue({
         album: matchingAlb?.title || null,
         duration_ms: track.duration_ms,
       };
+      const snapshot = queueRef.current;
+      const insertAt = snapshot.current_index !== null ? snapshot.current_index + 1 : snapshot.items.length;
+      const nextItems = snapshot.items.slice();
+      nextItems.splice(insertAt, 0, item);
+      pendingMutationsRef.current += 1;
+      commitQueue((prev) => ({
+        ...prev,
+        items: nextItems,
+        current_index: prev.current_index ?? 0,
+      }));
       try {
-        await invoke('add_next_to_queue', { item });
-        await refreshQueue();
-        notify(
-          fmt(t.notifications.setAsNextMsg, track.title)
-        );
+        const ack = await invoke<QueueMutationAck>('add_next_to_queue', { item });
+        if (!applyAck(ack, nextItems.length)) {
+          await refreshQueue();
+        } else if (queueRef.current.shuffle) {
+          void refreshShuffleOrder();
+        }
+        notify(fmt(tRef.current.notifications.setAsNextMsg, track.title));
       } catch (err: unknown) {
-        notify(fmt(t.notifications.queueAddNextError, String(err)), true);
+        commitQueue(snapshot);
+        notify(fmt(tRef.current.notifications.queueAddNextError, String(err)), true);
+      } finally {
+        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
     },
-    [albums, refreshQueue, notify, t]
+    [commitQueue, applyAck, refreshQueue, refreshShuffleOrder, notify],
   );
 
   const confirmSaveQueueAsPlaylist = useCallback(
     async (name: string) => {
       try {
         await invoke('save_queue_as_playlist', { name });
-        if (onPlaylistSaved) {
-          await onPlaylistSaved();
+        if (onPlaylistSavedRef.current) {
+          await onPlaylistSavedRef.current();
         }
-        notify(
-          fmt(t.queue.savedToPlaylist, name)
-        );
+        notify(fmt(tRef.current.queue.savedToPlaylist, name));
       } catch (err: unknown) {
-        notify(fmt(t.notifications.queueSavePlaylistError, String(err)), true);
+        notify(fmt(tRef.current.notifications.queueSavePlaylistError, String(err)), true);
       }
     },
-    [onPlaylistSaved, notify, t]
+    [notify],
   );
 
   return {
     queue,
-    setQueue,
+    setQueue: commitQueue,
     isQueueOpen,
     setIsQueueOpen,
-    queueSearchQuery,
-    setQueueSearchQuery,
     queueColumns,
     setQueueColumns,
-    draggedQueueIdx,
-    setDraggedQueueIdx,
-    dragOverQueueIdx,
-    setDragOverQueueIdx,
     refreshQueue,
+    refreshShuffleOrder,
+    syncQueueFromStatus,
     playQueueIndex,
     removeFromQueue,
+    removeQueueItems,
     moveQueueItem,
+    moveQueueItems,
+    moveShuffleItems,
+    cleanupQueue,
     clearQueue,
     addToQueue,
     addNextToQueue,
@@ -332,9 +627,6 @@ export function usePlaybackQueue({
     addUrisToQueue,
     toggleColumn,
     resetQueueColumns,
-    handleQueueDragStart,
-    handleQueueDragOver,
-    handleQueueDrop,
     addTrackToQueue,
     addTrackNextToQueue,
     confirmSaveQueueAsPlaylist,

@@ -4,6 +4,7 @@
 //! pure, fully testable domain logic with no dependency on Tauri or GStreamer.
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 /// Player repeat mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -37,6 +38,24 @@ pub struct QueueItem {
     pub duration_ms: u64,
 }
 
+/// Bulk cleanup operations on the playback queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum QueueCleanupAction {
+    RemovePlayed,
+    ClearUpcoming,
+    Deduplicate,
+    ShuffleUpcoming,
+}
+
+/// Compact acknowledgment returned by queue mutation commands to avoid cloning the full queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct QueueMutationAck {
+    pub items_revision: u64,
+    pub current_index: Option<usize>,
+    pub shuffle_cursor: usize,
+    pub item_count: usize,
+}
+
 /// Playback queue with repeat and shuffle support.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct PlaybackQueue {
@@ -48,11 +67,29 @@ pub struct PlaybackQueue {
     pub shuffle_cursor: usize,
     #[serde(default)]
     pub active_stream: Option<QueueItem>,
+    /// Monotonically incremented whenever `items` (content or order) changes.
+    #[serde(default)]
+    pub items_revision: u64,
 }
 
 impl PlaybackQueue {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    #[inline]
+    fn bump_items_revision(&mut self) {
+        self.items_revision = self.items_revision.wrapping_add(1);
+    }
+
+    /// Returns a compact summary of the queue state for incremental UI synchronization.
+    pub fn ack(&self) -> QueueMutationAck {
+        QueueMutationAck {
+            items_revision: self.items_revision,
+            current_index: self.current_index,
+            shuffle_cursor: self.shuffle_cursor,
+            item_count: self.items.len(),
+        }
     }
 
     /// Sets a new list of tracks in the queue and optionally the start index.
@@ -69,6 +106,7 @@ impl PlaybackQueue {
         if self.current_index.is_some() {
             self.active_stream = None;
         }
+        self.bump_items_revision();
         self.rebuild_shuffle_order();
     }
 
@@ -89,6 +127,7 @@ impl PlaybackQueue {
                 ..item
             };
             self.current_index = Some(pos);
+            self.bump_items_revision();
             if let Some(cursor) = self.shuffle_order.iter().position(|&i| i == pos) {
                 self.shuffle_cursor = cursor;
             }
@@ -97,13 +136,29 @@ impl PlaybackQueue {
         }
     }
 
+    /// Selects a specific queue index and aligns the shuffle cursor without disturbing order.
+    pub fn select_index(&mut self, index: usize) -> Option<&QueueItem> {
+        if index >= self.items.len() {
+            return None;
+        }
+        self.current_index = Some(index);
+        if self.shuffle && !self.shuffle_order.is_empty() {
+            if let Some(pos) = self.shuffle_order.iter().position(|&x| x == index) {
+                self.shuffle_cursor = pos;
+            }
+        }
+        self.current_item()
+    }
+
     /// Appends a track to the end of the queue.
     pub fn add_item(&mut self, item: QueueItem) {
+        let inserted_idx = self.items.len();
         self.items.push(item);
         if self.current_index.is_none() && !self.items.is_empty() {
             self.current_index = Some(0);
         }
-        self.rebuild_shuffle_order();
+        self.bump_items_revision();
+        self.insert_into_shuffle_order(inserted_idx, false);
     }
 
     /// Appends multiple tracks to the end of the queue and rebuilds the shuffle order once.
@@ -116,6 +171,7 @@ impl PlaybackQueue {
         if self.current_index.is_none() {
             self.current_index = Some(0);
         }
+        self.bump_items_revision();
         self.rebuild_shuffle_order();
     }
 
@@ -123,8 +179,10 @@ impl PlaybackQueue {
     pub fn add_next(&mut self, item: QueueItem) {
         match self.current_index {
             Some(idx) => {
-                self.items.insert(idx + 1, item);
-                self.rebuild_shuffle_order();
+                let insert_pos = idx + 1;
+                self.items.insert(insert_pos, item);
+                self.bump_items_revision();
+                self.insert_into_shuffle_order(insert_pos, true);
             }
             None => self.add_item(item),
         }
@@ -145,14 +203,85 @@ impl PlaybackQueue {
             }
         }
 
-        self.rebuild_shuffle_order();
+        self.bump_items_revision();
+        self.remove_from_shuffle_order(pos);
         Some(removed)
+    }
+
+    /// Removes multiple items by their unique IDs in a single O(N) pass.
+    pub fn remove_items(&mut self, ids: &HashSet<String>) -> usize {
+        if ids.is_empty() || self.items.is_empty() {
+            return 0;
+        }
+        let old_len = self.items.len();
+        let mut old_to_new: Vec<Option<usize>> = Vec::with_capacity(old_len);
+        let mut kept: Vec<QueueItem> = Vec::with_capacity(old_len);
+
+        for item in self.items.drain(..) {
+            if ids.contains(&item.id) {
+                old_to_new.push(None);
+            } else {
+                let new_idx = kept.len();
+                kept.push(item);
+                old_to_new.push(Some(new_idx));
+            }
+        }
+
+        let removed = old_len - kept.len();
+        self.items = kept;
+        if removed == 0 {
+            return 0;
+        }
+
+        self.current_index = if self.items.is_empty() {
+            None
+        } else if let Some(old_cur) = self.current_index {
+            old_to_new
+                .get(old_cur)
+                .copied()
+                .flatten()
+                .or_else(|| {
+                    old_to_new[old_cur.min(old_len)..]
+                        .iter()
+                        .find_map(|&mapped| mapped)
+                })
+                .or_else(|| {
+                    old_to_new[..old_cur.min(old_len)]
+                        .iter()
+                        .rev()
+                        .find_map(|&mapped| mapped)
+                })
+        } else {
+            None
+        };
+
+        if self.shuffle {
+            if self.shuffle_order.len() == old_len {
+                self.shuffle_order = self
+                    .shuffle_order
+                    .iter()
+                    .filter_map(|&old_idx| old_to_new.get(old_idx).copied().flatten())
+                    .collect();
+                self.align_shuffle_cursor();
+            } else {
+                self.rebuild_shuffle_order();
+            }
+        } else {
+            self.shuffle_order.clear();
+            self.shuffle_cursor = 0;
+        }
+
+        self.bump_items_revision();
+        removed
     }
 
     /// Reorders the queue items (moves from from_idx to to_idx).
     pub fn move_item(&mut self, from_idx: usize, to_idx: usize) -> bool {
         if from_idx >= self.items.len() || to_idx >= self.items.len() {
             return false;
+        }
+        if from_idx == to_idx {
+            return true;
         }
         let item = self.items.remove(from_idx);
         self.items.insert(to_idx, item);
@@ -167,16 +296,152 @@ impl PlaybackQueue {
             }
         }
 
-        self.rebuild_shuffle_order();
+        self.bump_items_revision();
+        self.move_in_shuffle_order(from_idx, to_idx);
         true
+    }
+
+    /// Moves a set of indices as a contiguous block (preserving relative order) to `insert_slot` (`0..=len`).
+    pub fn move_items(&mut self, from_indices: &[usize], insert_slot: usize) -> bool {
+        let len = self.items.len();
+        let Some(old_to_new) = partition_and_move(&mut self.items, from_indices, insert_slot)
+        else {
+            return false;
+        };
+
+        if let Some(cur) = self.current_index {
+            self.current_index = Some(old_to_new[cur]);
+        }
+
+        if self.shuffle {
+            if self.shuffle_order.len() == len {
+                for entry in &mut self.shuffle_order {
+                    if let Some(&mapped) = old_to_new.get(*entry) {
+                        *entry = mapped;
+                    }
+                }
+                self.align_shuffle_cursor();
+            } else {
+                self.rebuild_shuffle_order();
+            }
+        } else {
+            self.shuffle_order.clear();
+            self.shuffle_cursor = 0;
+        }
+
+        self.bump_items_revision();
+        true
+    }
+
+    /// Reorders positions inside `shuffle_order` while keeping underlying `items` untouched.
+    pub fn move_shuffle_items(&mut self, from_positions: &[usize], insert_slot: usize) -> bool {
+        if !self.shuffle || self.shuffle_order.len() != self.items.len() {
+            return false;
+        }
+        if partition_and_move(&mut self.shuffle_order, from_positions, insert_slot).is_none() {
+            return false;
+        }
+        self.align_shuffle_cursor();
+        self.bump_items_revision();
+        true
+    }
+
+    /// Runs a bulk cleanup operation on the queue, returning the count of affected tracks.
+    pub fn cleanup(&mut self, action: QueueCleanupAction) -> usize {
+        match action {
+            QueueCleanupAction::RemovePlayed => {
+                let Some(cur) = self.current_index else {
+                    return 0;
+                };
+                if cur == 0 || cur >= self.items.len() {
+                    return 0;
+                }
+                self.items.drain(0..cur);
+                self.current_index = Some(0);
+                self.bump_items_revision();
+                self.rebuild_shuffle_order();
+                cur
+            }
+            QueueCleanupAction::ClearUpcoming => {
+                let keep = match self.current_index {
+                    Some(cur) if cur + 1 < self.items.len() => cur + 1,
+                    Some(_) => return 0,
+                    None => {
+                        let count = self.items.len();
+                        if count == 0 {
+                            return 0;
+                        }
+                        self.clear();
+                        return count;
+                    }
+                };
+                let removed = self.items.len() - keep;
+                self.items.truncate(keep);
+                self.bump_items_revision();
+                self.rebuild_shuffle_order();
+                removed
+            }
+            QueueCleanupAction::Deduplicate => {
+                if self.items.len() <= 1 {
+                    return 0;
+                }
+                let mut seen: HashSet<String> = HashSet::with_capacity(self.items.len());
+                let mut remove_ids: HashSet<String> = HashSet::new();
+
+                // Reserve the currently playing track's key so duplicates earlier in the queue
+                // are dropped instead of removing the active item.
+                let cur_key = self
+                    .current_index
+                    .and_then(|idx| self.items.get(idx))
+                    .map(dedupe_key);
+                if let Some(ref key) = cur_key {
+                    seen.insert(key.clone());
+                }
+
+                for (idx, item) in self.items.iter().enumerate() {
+                    if Some(idx) == self.current_index {
+                        continue;
+                    }
+                    let key = dedupe_key(item);
+                    if !seen.insert(key) {
+                        remove_ids.insert(item.id.clone());
+                    }
+                }
+                self.remove_items(&remove_ids)
+            }
+            QueueCleanupAction::ShuffleUpcoming => {
+                let start = match self.current_index {
+                    Some(cur) if cur + 1 < self.items.len() => cur + 1,
+                    Some(_) => return 0,
+                    None => 0,
+                };
+                let slice = &mut self.items[start..];
+                if slice.len() <= 1 {
+                    return 0;
+                }
+                let mut rng = SplitMix64::new(fresh_shuffle_seed());
+                for i in (1..slice.len()).rev() {
+                    let j = (rng.next_u64() % (i as u64 + 1)) as usize;
+                    slice.swap(i, j);
+                }
+                let count = slice.len();
+                self.bump_items_revision();
+                self.rebuild_shuffle_order();
+                count
+            }
+        }
     }
 
     /// Clears the whole playback queue.
     pub fn clear(&mut self) {
+        if self.items.is_empty() && self.current_index.is_none() {
+            return;
+        }
         self.items.clear();
         self.current_index = None;
         self.shuffle_order.clear();
         self.shuffle_cursor = 0;
+        self.bump_items_revision();
     }
 
     /// Returns the queue item playing now.
@@ -285,9 +550,98 @@ impl PlaybackQueue {
         self.rebuild_shuffle_order();
     }
 
+    fn align_shuffle_cursor(&mut self) {
+        if let Some(cur) = self.current_index {
+            if let Some(pos) = self.shuffle_order.iter().position(|&x| x == cur) {
+                self.shuffle_cursor = pos;
+                return;
+            }
+        }
+        self.shuffle_cursor = 0;
+    }
+
+    fn insert_into_shuffle_order(&mut self, inserted_idx: usize, play_next: bool) {
+        if !self.shuffle {
+            self.shuffle_order.clear();
+            self.shuffle_cursor = 0;
+            return;
+        }
+        if self.shuffle_order.len() + 1 != self.items.len() {
+            self.rebuild_shuffle_order();
+            return;
+        }
+        for entry in &mut self.shuffle_order {
+            if *entry >= inserted_idx {
+                *entry += 1;
+            }
+        }
+        if play_next && self.current_index.is_some() {
+            let pos = (self.shuffle_cursor + 1).min(self.shuffle_order.len());
+            self.shuffle_order.insert(pos, inserted_idx);
+        } else if self.current_index.is_some() {
+            let lo = (self.shuffle_cursor + 1).min(self.shuffle_order.len());
+            let span = self.shuffle_order.len() - lo + 1;
+            let mut rng = SplitMix64::new(fresh_shuffle_seed());
+            let offset = (rng.next_u64() % span as u64) as usize;
+            self.shuffle_order.insert(lo + offset, inserted_idx);
+        } else {
+            self.shuffle_order.push(inserted_idx);
+        }
+        self.align_shuffle_cursor();
+    }
+
+    fn remove_from_shuffle_order(&mut self, removed_idx: usize) {
+        if !self.shuffle {
+            self.shuffle_order.clear();
+            self.shuffle_cursor = 0;
+            return;
+        }
+        if self.items.is_empty() {
+            self.shuffle_order.clear();
+            self.shuffle_cursor = 0;
+            return;
+        }
+        if self.shuffle_order.len() != self.items.len() + 1 {
+            self.rebuild_shuffle_order();
+            return;
+        }
+        if let Some(rm_pos) = self.shuffle_order.iter().position(|&x| x == removed_idx) {
+            self.shuffle_order.remove(rm_pos);
+        }
+        for entry in &mut self.shuffle_order {
+            if *entry > removed_idx {
+                *entry -= 1;
+            }
+        }
+        self.align_shuffle_cursor();
+    }
+
+    fn move_in_shuffle_order(&mut self, from_idx: usize, to_idx: usize) {
+        if !self.shuffle {
+            self.shuffle_order.clear();
+            self.shuffle_cursor = 0;
+            return;
+        }
+        if self.shuffle_order.len() != self.items.len() {
+            self.rebuild_shuffle_order();
+            return;
+        }
+        for entry in &mut self.shuffle_order {
+            let idx = *entry;
+            if idx == from_idx {
+                *entry = to_idx;
+            } else if from_idx < to_idx && idx > from_idx && idx <= to_idx {
+                *entry = idx - 1;
+            } else if from_idx > to_idx && idx >= to_idx && idx < from_idx {
+                *entry = idx + 1;
+            }
+        }
+        self.align_shuffle_cursor();
+    }
+
     fn rebuild_shuffle_order(&mut self) {
         let count = self.items.len();
-        if count == 0 {
+        if !self.shuffle || count == 0 {
             self.shuffle_order.clear();
             self.shuffle_cursor = 0;
             return;
@@ -310,6 +664,68 @@ impl PlaybackQueue {
 
         self.shuffle_order = order;
         self.shuffle_cursor = 0;
+    }
+}
+
+/// Moves selected elements of `vec` into `insert_slot` (`0..=len`), returning the `old -> new` index map.
+fn partition_and_move<T>(
+    vec: &mut Vec<T>,
+    from_indices: &[usize],
+    insert_slot: usize,
+) -> Option<Vec<usize>> {
+    let len = vec.len();
+    if len == 0 || from_indices.is_empty() {
+        return None;
+    }
+
+    let mut selected = vec![false; len];
+    let mut selected_count = 0usize;
+    for &idx in from_indices {
+        if idx < len && !selected[idx] {
+            selected[idx] = true;
+            selected_count += 1;
+        }
+    }
+    if selected_count == 0 || selected_count == len {
+        return None;
+    }
+
+    let clamped_slot = insert_slot.min(len);
+    let rest_before = (0..clamped_slot).filter(|&i| !selected[i]).count();
+
+    let mut moving = Vec::with_capacity(selected_count);
+    let mut rest = Vec::with_capacity(len - selected_count);
+    let mut old_to_new = vec![0usize; len];
+
+    for (old_idx, item) in vec.drain(..).enumerate() {
+        if selected[old_idx] {
+            let pos_in_moving = moving.len();
+            old_to_new[old_idx] = rest_before + pos_in_moving;
+            moving.push(item);
+        } else {
+            let pos_in_rest = rest.len();
+            old_to_new[old_idx] = if pos_in_rest < rest_before {
+                pos_in_rest
+            } else {
+                pos_in_rest + selected_count
+            };
+            rest.push(item);
+        }
+    }
+
+    let split_tail = rest.split_off(rest_before);
+    *vec = Vec::with_capacity(len);
+    vec.extend(rest);
+    vec.extend(moving);
+    vec.extend(split_tail);
+    Some(old_to_new)
+}
+
+fn dedupe_key(item: &QueueItem) -> String {
+    if let Some(track_id) = item.track_id {
+        format!("id:{track_id}")
+    } else {
+        format!("uri:{}", item.uri)
     }
 }
 

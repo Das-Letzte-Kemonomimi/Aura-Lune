@@ -1,12 +1,25 @@
 //! Playback queue: edits and track transitions (next/previous/index).
 
 use super::*;
+use domain::queue::{QueueCleanupAction, QueueMutationAck};
+use std::collections::HashSet;
 
 impl AudioEngine {
     /// Runs `f` on a borrowed reference to the queue without cloning it.
     pub fn with_queue<R>(&self, f: impl FnOnce(&PlaybackQueue) -> R) -> R {
         let q = self.queue.lock_safe();
         f(&q)
+    }
+
+    /// Returns a compact acknowledgment of the current queue revision and cursor.
+    pub fn queue_ack(&self) -> QueueMutationAck {
+        self.queue.lock_safe().ack()
+    }
+
+    /// Returns only the shuffle order, cursor, and revision without cloning queue items.
+    pub fn queue_shuffle_order(&self) -> (Vec<usize>, usize, u64) {
+        let q = self.queue.lock_safe();
+        (q.shuffle_order.clone(), q.shuffle_cursor, q.items_revision)
     }
 
     /// Returns a clone of the current queue item without cloning the full queue.
@@ -53,9 +66,10 @@ impl AudioEngine {
     }
 
     /// Appends a track to the end of the current queue.
-    pub fn add_to_queue(&self, item: QueueItem) {
+    pub fn add_to_queue(&self, item: QueueItem) -> QueueMutationAck {
         let mut q = self.queue.lock_safe();
         q.add_item(item);
+        q.ack()
     }
 
     /// Appends multiple tracks to the end of the current queue, rebuilding shuffle order once.
@@ -68,9 +82,10 @@ impl AudioEngine {
     }
 
     /// Inserts a track to play next, after the current one.
-    pub fn add_next_to_queue(&self, item: QueueItem) {
+    pub fn add_next_to_queue(&self, item: QueueItem) -> QueueMutationAck {
         let mut q = self.queue.lock_safe();
         q.add_next(item);
+        q.ack()
     }
 
     /// Removes a track from the queue by its unique ID.
@@ -79,16 +94,67 @@ impl AudioEngine {
         q.remove_item(id)
     }
 
+    /// Removes a track by ID and returns the resulting compact queue acknowledgment.
+    pub fn remove_from_queue_ack(&self, id: &str) -> QueueMutationAck {
+        let mut q = self.queue.lock_safe();
+        q.remove_item(id);
+        q.ack()
+    }
+
+    /// Removes multiple tracks by ID in a single pass.
+    pub fn remove_items_from_queue(&self, ids: &HashSet<String>) -> QueueMutationAck {
+        let mut q = self.queue.lock_safe();
+        q.remove_items(ids);
+        q.ack()
+    }
+
     /// Moves a track within the queue.
     pub fn move_in_queue(&self, from: usize, to: usize) -> bool {
         let mut q = self.queue.lock_safe();
         q.move_item(from, to)
     }
 
+    /// Moves a track within the queue and returns the compact acknowledgment.
+    pub fn move_in_queue_ack(&self, from: usize, to: usize) -> QueueMutationAck {
+        let mut q = self.queue.lock_safe();
+        q.move_item(from, to);
+        q.ack()
+    }
+
+    /// Moves a batch of indices to `insert_slot` (`0..=len`) and returns the compact acknowledgment.
+    pub fn move_items_in_queue(
+        &self,
+        from_indices: &[usize],
+        insert_slot: usize,
+    ) -> QueueMutationAck {
+        let mut q = self.queue.lock_safe();
+        q.move_items(from_indices, insert_slot);
+        q.ack()
+    }
+
+    /// Reorders positions inside `shuffle_order` (`0..=len`) and returns the compact acknowledgment.
+    pub fn move_shuffle_items_in_queue(
+        &self,
+        from_positions: &[usize],
+        insert_slot: usize,
+    ) -> QueueMutationAck {
+        let mut q = self.queue.lock_safe();
+        q.move_shuffle_items(from_positions, insert_slot);
+        q.ack()
+    }
+
+    /// Runs a bulk queue cleanup operation and returns the compact acknowledgment.
+    pub fn cleanup_queue(&self, action: QueueCleanupAction) -> QueueMutationAck {
+        let mut q = self.queue.lock_safe();
+        q.cleanup(action);
+        q.ack()
+    }
+
     /// Clears the whole playback queue.
-    pub fn clear_queue(&self) {
+    pub fn clear_queue(&self) -> QueueMutationAck {
         let mut q = self.queue.lock_safe();
         q.clear();
+        q.ack()
     }
 
     /// Returns a copy of the current track in the playback queue.
@@ -112,17 +178,7 @@ impl AudioEngine {
         };
         let (item, is_same_track) = {
             let mut q = self.queue.lock_safe();
-            let item = if index < q.items.len() {
-                q.current_index = Some(index);
-                if q.shuffle && !q.shuffle_order.is_empty() {
-                    if let Some(pos) = q.shuffle_order.iter().position(|&x| x == index) {
-                        q.shuffle_cursor = pos;
-                    }
-                }
-                q.current_item().cloned()
-            } else {
-                None
-            };
+            let item = q.select_index(index).cloned();
             let is_same = match (&item, &current_uri) {
                 (Some(it), Some(cur)) => &it.uri == cur,
                 _ => false,
