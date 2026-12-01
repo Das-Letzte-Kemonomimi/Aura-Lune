@@ -7,6 +7,7 @@ import { playbackSpeed } from '../../utils/playbackSpeed';
 import { tauFromFrameLerp } from '../../utils/smoothing';
 import { cn } from '../../utils/cn';
 import { Chip } from '../ui';
+import { CoverLoadingOverlay } from './CoverLoadingOverlay';
 
 // Former platter inertia: 0.08 (spin-up) / 0.04 (braking) per 60 Hz frame => ~0.2 s / ~0.41 s
 const PLATTER_TAU_UP = tauFromFrameLerp(0.08);
@@ -19,6 +20,7 @@ const AnalogLoFiModal = React.lazy(() =>
 interface VinylTurntableProps {
   currentLang?: Language;
   coverUrl?: string | null;
+  isCoverLoading?: boolean;
   isPlaying: boolean;
   tempo?: number; // DSP tempo multiplier (e.g. 0.35x - 3.00x)
   rate?: number;  // playback rate multiplier (e.g. 1.0x)
@@ -39,6 +41,7 @@ interface VinylTurntableProps {
 export const VinylTurntable: React.FC<VinylTurntableProps> = ({
   currentLang,
   coverUrl,
+  isCoverLoading,
   isPlaying,
   tempo = 1.0,
   rate = 1.0,
@@ -195,6 +198,12 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
             }}
           >
             {!coverUrl && <Disc size={28} className="text-fg" />}
+
+            <CoverLoadingOverlay
+              isLoading={isCoverLoading}
+              size="sm"
+              roundedClassName="rounded-full"
+            />
 
             {/* Centre spindle hole */}
             <div

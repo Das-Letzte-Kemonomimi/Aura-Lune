@@ -1,6 +1,6 @@
 use auralune_desktop::media_protocol::{
     album_cover_url, bump_album_cover_version, current_cover_url, parse_media_route, parse_range,
-    track_cover_url, ByteRange, MediaRoute,
+    radio_cover_url, track_cover_url, ByteRange, MediaRoute,
 };
 
 #[test]
@@ -50,6 +50,14 @@ fn parses_valid_background_routes_and_rejects_traversal() {
     assert_eq!(parse_media_route("/bg/../etc/passwd"), None);
     assert_eq!(parse_media_route("/bg/foo.svg"), None);
     assert_eq!(parse_media_route("/bg/foo.bar.png"), None);
+    assert_eq!(
+        parse_media_route(&radio_cover_url(&format!("{sha}.png"))),
+        Some(MediaRoute::RadioCover {
+            file_name: format!("{sha}.png"),
+        })
+    );
+    assert_eq!(parse_media_route("/radio-cover/deadbeef.mp4"), None);
+    assert_eq!(parse_media_route("/radio-cover/../secret.png"), None);
     assert_eq!(parse_media_route("/cover/album/0?s=256"), None);
     assert_eq!(parse_media_route("/cover/album/-5?s=256"), None);
     assert_eq!(parse_media_route("/cover/album/1?s=1024"), None);

@@ -432,9 +432,7 @@ pub fn play_previous_internal(state: &AppState) -> Result<Option<QueueItem>, Com
 fn after_track_switch(state: &AppState, item: Option<&QueueItem>) {
     if let Some(item) = item {
         if !item.id.starts_with("radio-") {
-            if let Ok(mut t) = state.latest_live_stream_tag.lock() {
-                *t = None;
-            }
+            crate::commands::playback::clear_radio_state(state);
         }
         crate::commands::playback::sync_mpris_from_queue_item(item, state);
     }
@@ -502,6 +500,7 @@ pub async fn set_active_track(
     let state_bg = state.inner().clone();
     let uri = track.path;
     tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
+        crate::commands::playback::clear_radio_state(&state_bg);
         state_bg.engine.set_active_item(item);
         state_bg.engine.load_uri(&uri)?;
         Ok(())

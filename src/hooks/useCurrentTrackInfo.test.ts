@@ -1,12 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { useCurrentTrackInfo } from './useCurrentTrackInfo';
+import { clearPreloadedCoverCache } from './usePreloadedCover';
 import type { TrackRecord, AlbumRecord, PlaybackStatus } from '../types/player';
 import { getTranslations } from '../i18n';
 import { invokeMock } from '../test/ipcMock';
 
 beforeEach(() => {
   invokeMock.mockResolvedValue(null);
+  clearPreloadedCoverCache();
 });
 
 
@@ -184,34 +186,86 @@ describe('useCurrentTrackInfo', () => {
     expect(activeResult.current.dspBadgeText).toContain('+2.00st');
   });
 
-  it('handles radio station title, artist, and isPlayingRadio correctly', () => {
+  it('handles radio station title, artist, cover preloading fallback, and skips frontend MPRIS overwrite', async () => {
+    invokeMock.mockClear();
     const radioStatus: PlaybackStatus = {
       ...baseStatus,
-      current_track: undefined,
+      current_track: {
+        id: 'radio-1',
+        track_id: null,
+        uri: 'http://stream.radio.fm/live',
+        title: 'Anime FM',
+        artist: 'Anime FM',
+        album: 'Internet Radio',
+        duration_ms: 0,
+      },
       live_stream_title: 'DJ Anime - Epic Remix',
+      live_stream_cover_url: null,
     };
 
-    const { result } = renderHook(() =>
-      useCurrentTrackInfo({
-        tracks: [],
-        albums: [],
-        status: radioStatus,
-        filePath: 'http://stream.radio.fm/live',
-        activeTrackId: null,
-        trackDirectCover: null,
-        setTrackDirectCover: vi.fn(),
-        currentRadioStation: {
-          name: 'Anime FM',
-          url: 'http://stream.radio.fm/live',
-          genre: 'J-Pop',
-        },
-        loc,
-      })
+    const { result, rerender } = renderHook(
+      ({ status }: { status: PlaybackStatus }) =>
+        useCurrentTrackInfo({
+          tracks: [],
+          albums: [],
+          status,
+          filePath: 'http://stream.radio.fm/live',
+          activeTrackId: null,
+          trackDirectCover: null,
+          setTrackDirectCover: vi.fn(),
+          currentRadioStation: {
+            name: 'Anime FM',
+            url: 'http://stream.radio.fm/live',
+            genre: 'J-Pop',
+            coverUrl: '/radio-covers/radio-moe-jpop.png',
+          },
+          loc,
+        }),
+      { initialProps: { status: radioStatus } },
     );
 
     expect(result.current.isPlayingRadio).toBe(true);
     expect(result.current.effectiveDisplayTitle).toBe('DJ Anime - Epic Remix');
     expect(result.current.effectiveDisplayArtist).toBe('Anime FM');
+    expect(result.current.currentCover).toBe('/radio-covers/radio-moe-jpop.png');
+    expect(result.current.isCoverLoading).toBe(false);
+    expect(invokeMock).not.toHaveBeenCalledWith('update_mpris_metadata', expect.anything());
+
+    const originalImage = globalThis.Image;
+    const loadedImages: Array<{ src: string; onload: null | (() => void) }> = [];
+    class MockImage {
+      src = '';
+      onload: null | (() => void) = null;
+      onerror: null | (() => void) = null;
+      constructor() {
+        loadedImages.push(this);
+      }
+    }
+    globalThis.Image = MockImage as unknown as typeof Image;
+
+    try {
+      rerender({
+        status: {
+          ...radioStatus,
+          live_stream_cover_url: 'https://cdn.example.com/song-cover.jpg',
+        },
+      });
+      // Do not switch instantly: keep showing the station cover while remote cover loads
+      expect(result.current.currentCover).toBe('/radio-covers/radio-moe-jpop.png');
+      expect(result.current.isCoverLoading).toBe(true);
+      expect(loadedImages).toHaveLength(1);
+
+      await act(async () => {
+        loadedImages[0].onload?.();
+      });
+
+      await waitFor(() => {
+        expect(result.current.currentCover).toBe('https://cdn.example.com/song-cover.jpg');
+        expect(result.current.isCoverLoading).toBe(false);
+      });
+    } finally {
+      globalThis.Image = originalImage;
+    }
   });
 
   it('loads real FFT waveform peaks and spectral bands via get_track_waveform and skips radio streams', async () => {

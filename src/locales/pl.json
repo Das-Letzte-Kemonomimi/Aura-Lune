@@ -1443,7 +1443,13 @@
     "stationDescNightwavePlaza": "Nostalgiczne brzmienia lat 80./90., anime aesthetics, future funk i vaporwave.",
     "stationDescAnimenfo": "Klasyczne i najnowsze openingi, endingi oraz ścieżki dźwiękowe z japońskich animacji.",
     "stationDescLofiGirl": "Kojące bity lofi i lo-fi hip hop idealne do kodowania, nauki i relaksu.",
-    "website": "Strona WWW"
+    "website": "Strona WWW",
+    "stationCover": "Okładka stacji (opcjonalna)",
+    "chooseCover": "Wybierz obraz okładki",
+    "changeCover": "Zmień okładkę",
+    "removeCover": "Usuń okładkę",
+    "coverStoredLocallyHint": "Przechowywana lokalnie w Aura-Lune; akceptowane są wyłącznie lokalne obrazy (PNG, JPG, WebP, GIF).",
+    "loadingCover": "Wczytywanie okładki..."
   },
   "onboarding": {
     "title": "Witaj w Auralune",

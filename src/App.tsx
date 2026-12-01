@@ -540,6 +540,7 @@ export default function App() {
     dspBadgeText,
     dspBadgeTitle,
     currentCover,
+    isCoverLoading,
     cleanLiveTitle,
     effectiveDisplayTitle,
     effectiveDisplayArtist,
@@ -958,6 +959,7 @@ export default function App() {
     albums,
     currentAlbum,
     currentCover,
+    isCoverLoading,
     cleanLiveTitle,
     effectiveDisplayTitle,
     effectiveDisplayArtist,
@@ -1028,6 +1030,7 @@ export default function App() {
     currentPlayingTrack,
     currentAlbum,
     currentCover,
+    isCoverLoading,
     effectiveDisplayTitle,
     effectiveDisplayArtist,
     filePath,
@@ -1143,6 +1146,7 @@ export default function App() {
     effectiveDisplayTitle,
     effectiveDisplayArtist,
     currentCover,
+    isCoverLoading,
     queue,
     formatTime,
     formatVolumeValue,
@@ -1161,6 +1165,7 @@ export default function App() {
         title={effectiveDisplayTitle}
         artist={effectiveDisplayArtist}
         coverUrl={currentCover}
+        isCoverLoading={isCoverLoading}
         isPlaying={status.state === 'Playing'}
         positionMs={currentPositionMs(status.position_ms)}
         durationMs={status.duration_ms}
@@ -1273,6 +1278,7 @@ export default function App() {
           album={currentAlbum?.title || status.current_track?.album || null}
           format={currentPlayingTrack?.format || 'FLAC'}
           coverUrl={currentCover}
+          isCoverLoading={isCoverLoading}
           trackPath={currentPlayingTrack?.path || status.current_track?.uri || filePath || null}
           isPlaying={status.state === 'Playing'}
           positionMs={currentPositionMs(status.position_ms)}

@@ -29,6 +29,7 @@ export interface RadioRouterProps {
   currentStation: RadioStation | null;
   isPlaying: boolean;
   liveStreamTitle?: string | null;
+  liveStreamCoverUrl?: string | null;
   customStations: RadioStation[];
   onPlayStation: (station: RadioStation) => void;
   onStop: () => void;

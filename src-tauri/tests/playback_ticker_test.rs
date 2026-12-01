@@ -35,6 +35,7 @@ fn sample_dto(state: PlaybackState, position_ms: u64) -> PlaybackStatusDto {
         replaygain_config: ReplayGainConfig::default(),
         replaygain_status: (0.0, 0.0, false),
         live_stream_title: None,
+        live_stream_cover_url: None,
         is_stems_active: false,
         active_stem_project_id: None,
     }

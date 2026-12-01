@@ -16,11 +16,13 @@ import { useVolumeCurve } from '../../hooks/useVolumeCurve';
 import { formatVolume } from '../../utils/volumeCurve';
 import { clientPointToLocal } from '../../utils/canvasDraw';
 import { VolumeIcon, VolumeSlider } from './VolumeSlider';
+import { CoverLoadingOverlay } from './CoverLoadingOverlay';
 
 interface MiniPlayerWidgetProps {
   title: string;
   artist: string;
   coverUrl?: string | null;
+  isCoverLoading?: boolean;
   isPlaying: boolean;
   positionMs: number;
   durationMs: number | null;
@@ -44,6 +46,7 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
   title,
   artist,
   coverUrl,
+  isCoverLoading = false,
   isPlaying,
   positionMs: positionMsProp,
   durationMs,
@@ -78,7 +81,7 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
         {/* Cover */}
         <div
           className={cn(
-            'flex size-10.5 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-card transition-shadow duration-300',
+            'relative flex size-10.5 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-card transition-shadow duration-300',
             isPlaying && 'shadow-accent-glow',
           )}
         >
@@ -94,6 +97,11 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
               className={cn('text-accent-purple', isPlaying && 'animate-spin')}
             />
           )}
+          <CoverLoadingOverlay
+            isLoading={isCoverLoading}
+            size="sm"
+            label={t.radio.loadingCover}
+          />
         </div>
 
         {/* Title and artist */}

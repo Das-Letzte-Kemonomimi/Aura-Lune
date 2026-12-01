@@ -59,6 +59,7 @@ export interface AppModalsContainerProps {
   currentPlayingTrack: TrackRecord | null;
   currentAlbum: AlbumRecord | null;
   currentCover: string | null;
+  isCoverLoading?: boolean;
   effectiveDisplayTitle: string;
   effectiveDisplayArtist: string;
   filePath: string;
@@ -219,7 +220,7 @@ export interface AppModalsContainerProps {
 
   isAddStationModalOpen: boolean;
   setIsAddStationModalOpen: (open: boolean) => void;
-  handleSaveCustomStation: (station: { name: string; url: string; genre: string }) => void;
+  handleSaveCustomStation: (station: { name: string; url: string; genre: string; coverUrl?: string }) => void;
 
   showMessage: (msg: string, isError?: boolean) => void;
 }
@@ -234,6 +235,7 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
   currentPlayingTrack,
   currentAlbum,
   currentCover,
+  isCoverLoading,
   effectiveDisplayTitle,
   effectiveDisplayArtist,
   filePath,
@@ -460,6 +462,7 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
           trackAlbum={currentAlbum?.title || status.current_track?.album || null}
           trackPath={currentPlayingTrack?.path || status.current_track?.uri || filePath || null}
           coverUrl={currentCover}
+          isCoverLoading={isCoverLoading}
           durationMs={status.duration_ms}
           positionMs={currentPositionMs(status.position_ms)}
           isPlaying={status.state === 'Playing'}
