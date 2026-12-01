@@ -66,4 +66,16 @@ describe('PlayerTrackHeader', () => {
     expect(screen.getByText('Vollmond über Frankfurt')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Vollmond über Frankfurt' })).toBeNull();
   });
+
+  it('renders the playback state label above the title', () => {
+    const loc = getTranslations('en');
+    const { rerender } = render(<PlayerTrackHeader {...makeProps()} />);
+    expect(screen.getByText(loc.player.statePlaying)).toBeTruthy();
+
+    rerender(<PlayerTrackHeader {...makeProps({ status: { ...DEFAULT_PLAYBACK_STATUS, state: 'Paused' } })} />);
+    expect(screen.getByText(loc.player.statePaused)).toBeTruthy();
+
+    rerender(<PlayerTrackHeader {...makeProps({ status: { ...DEFAULT_PLAYBACK_STATUS, state: 'Stopped' } })} />);
+    expect(screen.getByText(loc.player.stateStopped)).toBeTruthy();
+  });
 });

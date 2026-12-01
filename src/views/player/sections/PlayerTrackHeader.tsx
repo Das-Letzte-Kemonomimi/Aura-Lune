@@ -54,17 +54,13 @@ export const PlayerTrackHeader: React.FC<PlayerTrackHeaderProps> = React.memo(({
 }) => {
   const albumTitle = currentAlbum?.title || status.current_track?.album || '';
   const location = currentPlayingTrack?.path || status.current_track?.uri || filePath || '';
-  const stateTone = status.state === 'Playing' ? 'green' : status.state === 'Paused' ? 'amber' : 'neutral';
   const stateLabel = status.state === 'Playing' ? loc.player.statePlaying : status.state === 'Paused' ? loc.player.statePaused : loc.player.stateStopped;
   const favorite = Boolean(currentPlayingTrack?.is_favorite);
 
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 flex-1">
-        <div className="mb-1.5 flex items-center gap-2">
-          <StatusDot tone={stateTone} pulse={status.state === 'Playing'} />
-          <span className="label-caps text-fg-muted">{stateLabel}</span>
-        </div>
+        <span className="label-caps mb-1.5 block text-fg-muted">{stateLabel}</span>
         <h3 className="truncate text-3xl leading-tight font-extrabold tracking-tight text-fg" title={effectiveDisplayTitle}>
           {effectiveDisplayTitle}
         </h3>

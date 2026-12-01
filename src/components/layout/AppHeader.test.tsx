@@ -59,6 +59,10 @@ describe('AppHeader', () => {
     expect(settingsButton.getAttribute('title')).toBe(loc.settings.title);
 
     rerender(<AppHeader {...makeProps({ updateAvailable: true })} />);
+    const logoUpdateButton = screen.getByRole('button', { name: 'Update available: v2.3.0' });
+    expect(logoUpdateButton.textContent).toBe(loc.updates.badge);
+    expect(logoUpdateButton.children.length).toBe(0);
+
     const pill = screen.getByTestId('settings-update-pill');
     expect(settingsButton.contains(pill)).toBe(true);
     expect(pill.textContent).toBe(loc.updates.badge);

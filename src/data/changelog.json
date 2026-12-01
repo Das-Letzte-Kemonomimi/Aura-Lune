@@ -14,6 +14,13 @@
         "de": "Wenn ein Update verfügbar ist, erscheint jetzt ein schwebendes Update-Abzeichen oben rechts auf der Einstellungs-Schaltfläche sowie auf dem Reiter Updates.",
         "fi": "Kun päivitys on saatavilla, Päivitys-merkki näkyy nyt Asetukset-painikkeen sekä Päivitykset-välilehden oikeassa yläkulmassa.",
         "la": "Cum renovatio praesto est, nota Renovationis nunc in angulo superiore dextro clavis Optionum atque tabulae Renovationum apparet."
+      },
+      {
+        "en": "Removed the status dots from the Update pill next to the Auralune logo and the playback state label above the track title.",
+        "pl": "Usunięto kropki statusu z etykiety Aktualizacji obok logo Auralune oraz z etykiety stanu odtwarzania nad tytułem utworu.",
+        "de": "Die Statuspunkte am Update-Abzeichen neben dem Auralune-Logo sowie an der Wiedergabestatus-Anzeige über dem Titel wurden entfernt.",
+        "fi": "Tilan pisteet poistettiin Auralune-logon vieressä olevasta Päivitys-merkistä sekä kappaleen nimen yläpuolella olevasta toiston tilamerkinnästä.",
+        "la": "Puncta status e nota Renovationis iuxta insigne Auralune atque e titulo status auditionis supra nomen cantionis remota sunt."
       }
     ],
     "fixed": []

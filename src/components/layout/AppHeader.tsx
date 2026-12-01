@@ -179,9 +179,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 onClick={onOpenUpdates}
                 title={updateTitle}
                 aria-label={updateTitle}
-                className="inline-flex items-center gap-1 rounded-md border border-accent-green/35 bg-accent-green/15 px-1.5 py-0.5 text-2xs leading-none font-bold text-accent-green"
+                className="inline-flex items-center rounded-md border border-accent-green/35 bg-accent-green/15 px-1.5 py-0.5 text-2xs leading-none font-bold text-accent-green"
               >
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-accent-green motion-safe:animate-update-dot" />
                 {loc.updates.badge}
               </button>
             )}
