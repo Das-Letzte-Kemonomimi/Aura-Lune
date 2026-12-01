@@ -83,7 +83,7 @@ export const MainContentRouter: React.FC<MainContentRouterProps> = React.memo(({
     <main
       ref={mainContentRef}
       // `pb-24.5` reserves clearance for the `h-21.5` BottomPlaybackDock when visible.
-      className={cn('min-h-0 flex-1 overflow-y-auto', (activeTab !== 'player' || isPlayerScrolledDown) && 'pb-24.5')}
+      className={cn('min-h-0 flex-1 overflow-y-auto will-change-scroll', (activeTab !== 'player' || isPlayerScrolledDown) && 'pb-24.5')}
     >
       {/* Tab 1: Player View */}
       {activeTab === 'player' && (

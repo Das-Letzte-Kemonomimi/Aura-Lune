@@ -644,7 +644,7 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
         <div
           ref={scrollViewportRef}
           className={cn(
-            'relative min-h-60 overflow-x-hidden overflow-y-auto rounded-xl border border-line bg-black/15 pr-1',
+            'relative min-h-60 overflow-x-hidden overflow-y-auto rounded-xl border border-line bg-black/15 pr-1 will-change-scroll',
             isExpanded ? 'h-[min(78vh,56rem)]' : 'h-[min(60vh,36rem)]',
           )}
         >

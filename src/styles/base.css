@@ -83,7 +83,6 @@
       radial-gradient(circle at 15% 20%, rgba(168, 85, 247, 0.12) 0%, transparent 45%),
       radial-gradient(circle at 85% 75%, rgba(6, 182, 212, 0.1) 0%, transparent 40%),
       radial-gradient(circle at 50% 50%, rgba(244, 63, 94, 0.05) 0%, transparent 60%);
-    background-attachment: fixed;
     transition:
       background-color 0.3s ease,
       color 0.3s ease;
@@ -264,9 +263,11 @@
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
   }
 
-  /* Inline buttons inside virtualized list rows stay strictly stationary (visual color change only). */
+  /* Inline buttons inside list/table rows stay strictly stationary (visual color change only). */
   [role='option'] button,
-  [role='option'] [role='button'] {
+  [role='option'] [role='button'],
+  tbody tr button,
+  tbody tr [role='button'] {
     transition:
       background-color 0.15s ease,
       border-color 0.15s ease,
@@ -274,14 +275,18 @@
   }
 
   [role='option'] button:hover:not(:disabled),
-  [role='option'] [role='button']:hover:not([aria-disabled='true']) {
+  [role='option'] [role='button']:hover:not([aria-disabled='true']),
+  tbody tr button:hover:not(:disabled),
+  tbody tr [role='button']:hover:not([aria-disabled='true']) {
     translate: none;
     filter: none;
     box-shadow: none;
   }
 
   [role='option'] button:active:not(:disabled),
-  [role='option'] [role='button']:active:not([aria-disabled='true']) {
+  [role='option'] [role='button']:active:not([aria-disabled='true']),
+  tbody tr button:active:not(:disabled),
+  tbody tr [role='button']:active:not([aria-disabled='true']) {
     translate: none;
     scale: none;
     filter: none;
