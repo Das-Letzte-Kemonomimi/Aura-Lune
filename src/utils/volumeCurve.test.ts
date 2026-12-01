@@ -86,13 +86,12 @@ describe('volume steps', () => {
 });
 
 describe('volumeIconFor', () => {
-  it('maps positions to the four speaker states', () => {
+  it('maps positions to the three speaker states', () => {
     expect(volumeIconFor(0)).toBe('mute');
+    expect(volumeIconFor(0.001)).toBe('low');
     expect(volumeIconFor(0.01)).toBe('low');
-    expect(volumeIconFor(0.329)).toBe('low');
-    expect(volumeIconFor(0.33)).toBe('mid');
-    expect(volumeIconFor(0.659)).toBe('mid');
-    expect(volumeIconFor(0.66)).toBe('high');
+    expect(volumeIconFor(0.499)).toBe('low');
+    expect(volumeIconFor(0.5)).toBe('high');
     expect(volumeIconFor(1)).toBe('high');
   });
 });

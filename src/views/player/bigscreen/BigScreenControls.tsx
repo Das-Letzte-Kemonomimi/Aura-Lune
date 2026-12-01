@@ -195,7 +195,10 @@ export const BigScreenControls: React.FC<BigScreenControlsProps> = ({
             onClick={onToggleVolumeUnit}
             disabled={!onToggleVolumeUnit}
             title={t.player.volumeToggleUnitTooltip}
-            className={cn('min-w-11.5 rounded-md px-1.5 py-0.5 font-mono', volumeUnit === 'db' ? 'text-accent-cyan' : 'text-accent-pink')}
+            className={cn(
+              'shrink-0 rounded-md px-1.5 py-0.5 font-mono tabular-nums',
+              volumeUnit === 'db' ? 'w-21 text-accent-cyan' : 'w-13 text-accent-pink',
+            )}
           >
             {formatVolumeValue(volume)}
           </Button>
