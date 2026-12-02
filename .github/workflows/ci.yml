@@ -70,10 +70,8 @@ jobs:
       - name: Checkout source code
         uses: actions/checkout@v5
 
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
+      - name: Setup Rust toolchain (pinned in rust-toolchain.toml)
+        run: rustup toolchain install && rustc -V
 
       - name: Check Rust formatting (cargo fmt)
         run: cargo fmt --all --check
@@ -108,8 +106,8 @@ jobs:
       - name: Checkout source code
         uses: actions/checkout@v5
 
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: Setup Rust toolchain (pinned in rust-toolchain.toml)
+        run: rustup toolchain install && rustc -V
 
       - name: Install cargo-nextest
         uses: taiki-e/install-action@v2
@@ -170,6 +168,37 @@ jobs:
         continue-on-error: true
         with:
           command: check advisories licenses bans
+
+  # rust-cache keys end in a Cargo.lock hash, so every release:prepare version
+  # bump saves a new ~1 GB entry while the old one lingers for 7 days; that pushed
+  # the repo past GitHub's 10 GB cache limit and caused random evictions (cold
+  # builds). Keep only the newest entry of each cache family on the pushed branch.
+  prune-caches:
+    name: Prune Superseded Caches
+    needs: [frontend, rust-lint, rust-test, build-dev-appimage, build-stable-release]
+    if: ${{ !cancelled() && github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+
+    steps:
+      - name: Delete older entries of each cache family on this branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          # Family = key without its last "-segment" (lockfile hash, week, package hash).
+          gh cache list --ref "$REF" --limit 200 --json id,key,createdAt \
+            | jq -r 'map(. + {family: (.key | sub("-[^-]*$"; ""))})
+                     | group_by(.family) | map(sort_by(.createdAt) | .[:-1][]) | .[]
+                     | "\(.id)\t\(.key)"' \
+            | while IFS=$'\t' read -r id key; do
+                echo "Deleting superseded cache $key"
+                gh cache delete "$id" || echo "::warning::could not delete cache $id"
+              done
 
   build-dev-appimage:
     name: Build Rolling Dev AppImage

@@ -1,4 +1,9 @@
+# Pinned on purpose: every new rustc invalidates the whole CI build cache
+# (Swatinem/rust-cache keys on `rustc -vV`), so toolchain bumps are a deliberate
+# one-line change that pays the cold build once. Bump to the current stable with
+# a commit like `chore(toolchain): bump Rust to 1.x.y` after
+# `cargo clippy --workspace --all-targets --all-features -- -D warnings` passes.
 [toolchain]
-channel = "stable"
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]
-profile = "default"
+profile = "minimal"
