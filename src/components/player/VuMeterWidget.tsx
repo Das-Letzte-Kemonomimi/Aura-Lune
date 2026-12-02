@@ -45,7 +45,7 @@ export const VuMeterWidget: React.FC<VuMeterWidgetProps> = ({
     parse: parseOneOf(['amber', 'sakura', 'cyber'] as const),
   });
 
-  // The latest values for the drawing loop (without restarting it on every 100 ms spectrum tick)
+  // The latest values for the drawing loop (without restarting it on every 50 ms spectrum tick)
   const propsRef = useRef({ spectrum, volume, isPlaying });
   useEffect(() => {
     propsRef.current = { spectrum, volume, isPlaying };
@@ -87,7 +87,7 @@ export const VuMeterWidget: React.FC<VuMeterWidgetProps> = ({
       return !(isVuSettled(leftRef.current, playing) && isVuSettled(rightRef.current, playing));
     },
     {
-      // Needle ballistics on 10 Hz data: 30 fps is visually identical and halves the draw cost.
+      // Needle ballistics on 20 Hz data: 30 fps is visually identical and halves the draw cost.
       maxFps: 30,
       onResize: () => {
         faceRef.current = { layer: null, key: '' };

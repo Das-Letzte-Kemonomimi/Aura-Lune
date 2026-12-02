@@ -162,7 +162,10 @@ impl AudioEngine {
             .name("spectrum_analyzer")
             .property("bands", crate::spectrum::ANALYSER_BANDS)
             .property("threshold", -75i32)
-            .property("interval", 100_000_000u64)
+            .property(
+                "interval",
+                crate::spectrum::SPECTRUM_INTERVAL.as_nanos() as u64,
+            )
             .property("message-magnitude", true)
             .property("post-messages", true)
             .build()

@@ -33,8 +33,9 @@ pub const PLAYBACK_ERROR_EVENT: &str = "auralune://playback-error";
 /// `{ "track_id", "play_count", "last_played_at" }`.
 pub const PLAY_RECORDED_EVENT: &str = "auralune://play-recorded";
 
-/// Tick interval while playing (smooth progress bar and visualisations).
-pub const TICK_PLAYING: Duration = Duration::from_millis(100);
+/// Tick interval while playing (smooth progress bar and visualisations). Matches
+/// `audio_engine::spectrum::SPECTRUM_INTERVAL`, so each tick shows one fresh spectrum frame.
+pub const TICK_PLAYING: Duration = Duration::from_millis(50);
 /// Tick interval while paused / stopped.
 pub const TICK_IDLE: Duration = Duration::from_millis(250);
 /// Keepalive / tray-hidden emit interval.

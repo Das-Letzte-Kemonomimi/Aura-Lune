@@ -90,7 +90,7 @@ Builders merge domain-hook results ("managers") with values from `App`. Managers
 3. **Interaction Guards Against Rubberbanding**:
    - `isSeekingRef` and `isVolumeInteractingRef` protect the UI state from being overwritten by delayed backend polling responses.
 4. **Backend-Driven Status Cadence**:
-   - The backend ticker emits status every 100 ms while playing and every 250 ms while paused or stopped; the frontend does not poll.
+   - The backend ticker emits status every 50 ms while playing and every 250 ms while paused or stopped; the frontend does not poll.
 5. **Background Visualizer Optimization**:
    - `SpectrumVisualizer` and `AnimeAmbienceFX` listen for `document.hidden` and pause animation loops when minimized or hidden.
 6. **Canvas & Animation Budgets**:

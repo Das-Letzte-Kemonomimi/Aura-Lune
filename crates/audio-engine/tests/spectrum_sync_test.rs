@@ -8,10 +8,10 @@ fn ms(v: u64) -> Duration {
 }
 
 /// The analyser runs ~0.8 s ahead (measured: 720-820 ms with the 600 ms queue):
-/// frames for 50..750 ms arrive while the sink is still at 0.
+/// frame mid-points 25..775 ms (one per 50 ms) arrive while the sink is still at 0.
 fn ahead_by_800ms() -> SpectrumSync<u64> {
     let mut sync = SpectrumSync::new();
-    for at in (50..=750).step_by(100) {
+    for at in (25..=775).step_by(50) {
         sync.push(ms(at), at);
     }
     sync
@@ -20,17 +20,17 @@ fn ahead_by_800ms() -> SpectrumSync<u64> {
 #[test]
 fn test_frames_ahead_of_the_listener_are_held_back() {
     let mut sync = ahead_by_800ms();
-    assert_eq!(sync.release(ms(0)), Some(50), "only the frame being heard");
+    assert_eq!(sync.release(ms(0)), Some(25), "only the frame being heard");
     assert_eq!(sync.release(ms(20)), None, "nothing new reached yet");
-    assert_eq!(sync.len(), 7, "the rest stays pending");
+    assert_eq!(sync.len(), 15, "the rest stays pending");
 }
 
 #[test]
 fn test_release_returns_the_newest_reached_frame_and_drops_older_ones() {
     let mut sync = ahead_by_800ms();
-    assert_eq!(sync.release(ms(300)), Some(350));
-    assert_eq!(sync.release(ms(600)), Some(650));
-    assert_eq!(sync.release(ms(700)), Some(750));
+    assert_eq!(sync.release(ms(300)), Some(325));
+    assert_eq!(sync.release(ms(600)), Some(625));
+    assert_eq!(sync.release(ms(750)), Some(775));
     assert!(sync.is_empty());
 }
 
@@ -59,8 +59,8 @@ fn test_stale_frames_after_a_forward_jump_are_not_shown() {
 fn test_backward_timestamps_discard_the_old_timeline() {
     let mut sync = ahead_by_800ms();
     // Seek back / new track: stream time restarts.
-    sync.push(ms(10_050), 10);
-    sync.push(ms(50), 0);
+    sync.push(ms(10_025), 10);
+    sync.push(ms(25), 0);
     assert_eq!(sync.len(), 1, "frames of the previous timeline are gone");
     assert_eq!(sync.release(ms(0)), Some(0));
 }
@@ -69,7 +69,7 @@ fn test_backward_timestamps_discard_the_old_timeline() {
 fn test_capacity_is_bounded() {
     let mut sync = SpectrumSync::new();
     for i in 0..(SPECTRUM_SYNC_CAPACITY as u64 + 20) {
-        sync.push(ms(i * 100), i);
+        sync.push(ms(i * 50), i);
     }
     assert_eq!(sync.len(), SPECTRUM_SYNC_CAPACITY);
     sync.clear();
