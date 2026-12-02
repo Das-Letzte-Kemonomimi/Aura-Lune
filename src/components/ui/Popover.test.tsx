@@ -109,5 +109,12 @@ describe('Popover', () => {
       fireEvent.scroll(window);
       expect(onClose).toHaveBeenCalled();
     });
+
+    it('stays open while its own list scrolls and keeps the wheel out of the view behind it', () => {
+      const { panel, onClose } = renderFixed({ top: 100, bottom: 120, right: 300 });
+      fireEvent.scroll(panel);
+      expect(onClose).not.toHaveBeenCalled();
+      expect(panel.className).toContain('overscroll-contain');
+    });
   });
 });

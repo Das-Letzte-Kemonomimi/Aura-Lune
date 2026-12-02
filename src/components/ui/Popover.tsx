@@ -4,8 +4,9 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
 import { Check } from './icons';
 
+// `overscroll-contain`: a long, scrolling panel never hands the wheel on to the view behind it.
 const PANEL_BASE =
-  'z-50 flex min-w-48 flex-col gap-0.5 rounded-xl border border-line-accent bg-modal p-1.5 shadow-modal motion-safe:animate-fade-in-scale';
+  'z-50 flex min-w-48 flex-col gap-0.5 overscroll-contain rounded-xl border border-line-accent bg-modal p-1.5 shadow-modal motion-safe:animate-fade-in-scale';
 
 const panelVariants = cva(`absolute ${PANEL_BASE}`, {
   variants: {
@@ -95,12 +96,17 @@ export function Popover({ open, onClose, trigger, role = 'menu', label, align, s
   }, [open, fixed, align]);
 
   // A fixed panel would drift away from its trigger on scroll or resize, so it closes instead.
+  // Scrolling the panel's own list moves nothing, so that scroll keeps it open.
   useEffect(() => {
     if (!open || !fixed) return;
-    window.addEventListener('scroll', onClose, true);
+    const onScroll = (e: Event) => {
+      if (e.target instanceof Node && panelRef.current?.contains(e.target)) return;
+      onClose();
+    };
+    window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onClose);
     return () => {
-      window.removeEventListener('scroll', onClose, true);
+      window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onClose);
     };
   }, [open, fixed, onClose]);
