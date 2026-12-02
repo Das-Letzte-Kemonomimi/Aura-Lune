@@ -1,6 +1,7 @@
 import type { useLibraryManager } from '../../hooks/useLibraryManager';
 import { useArtistsIndex } from '../../hooks/useArtistsIndex';
-import React, { Suspense, useCallback, useMemo, useState } from "react";
+import React, { Suspense, useMemo, useState } from "react";
+import { formatAlbumDuration } from "../../utils/timeFormat";
 import {
   Clock,
   Disc,
@@ -193,18 +194,6 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
     () => tracks.reduce((acc, track) => acc + track.duration_ms, 0),
     [tracks],
   );
-
-  const formatAlbumDuration = useCallback((ms: number) => {
-    if (!ms || ms <= 0) return "";
-    const totalSec = Math.floor(ms / 1000);
-    const hrs = Math.floor(totalSec / 3600);
-    const mins = Math.floor((totalSec % 3600) / 60);
-    const secs = totalSec % 60;
-    if (hrs > 0) {
-      return `${hrs}h ${mins}m`;
-    }
-    return `${mins}m ${secs}s`;
-  }, []);
 
   return (
     <div className="flex flex-col gap-4">

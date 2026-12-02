@@ -4,6 +4,7 @@ import type { TrackRecord, AlbumRecord, PlaybackStatus } from '../types/player';
 import type { SpectralBandTriple, TrackWaveformData } from '../types/analysis';
 import type { Translations } from '../i18n';
 import { getTransposedKey } from '../utils/harmonicMixing';
+import { readCachedKeyBpm } from '../utils/keyBpmCache';
 import { usePreloadedCover } from './usePreloadedCover';
 
 export interface UseCurrentTrackInfoOptions {
@@ -90,23 +91,17 @@ export function useCurrentTrackInfo({
     let bpm = currentPlayingTrack?.bpm || tracks.find((t) => t.path === status.current_track?.uri)?.bpm || null;
 
     if (!key || !bpm) {
-      const cacheId = currentPlayingTrack?.id ? `auralune_track_key_bpm_${currentPlayingTrack.id}` : null;
-      const cacheUri = currentPlayingTrack?.path
-        ? `auralune_track_key_bpm_${currentPlayingTrack.path}`
-        : (status.current_track?.uri ? `auralune_track_key_bpm_${status.current_track.uri}` : null);
-      const stored = (cacheId && localStorage.getItem(cacheId)) || (cacheUri && localStorage.getItem(cacheUri));
-      if (stored) {
-        try {
-          const parsed = JSON.parse(stored);
-          if (!key && typeof parsed.baseKeyIndex === 'number') {
-            const notes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-            const note = notes[parsed.baseKeyIndex] || 'C';
-            key = parsed.isMinor ? `${note}m` : `${note} Maj`;
-          }
-          if (!bpm && typeof parsed.baseBpm === 'number') {
-            bpm = parsed.baseBpm;
-          }
-        } catch {}
+      const cached = readCachedKeyBpm({
+        id: currentPlayingTrack?.id,
+        uri: currentPlayingTrack?.path ?? status.current_track?.uri,
+      });
+      if (cached) {
+        if (!key && cached.key) {
+          key = cached.key;
+        }
+        if (!bpm && cached.bpm !== null) {
+          bpm = cached.bpm;
+        }
       }
     }
     return { key, bpm };

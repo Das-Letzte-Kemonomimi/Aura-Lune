@@ -18,6 +18,7 @@ import type { SpectralBandTriple } from '../../types/analysis';
 import { parseOneOf, usePersistedState } from '../../hooks/usePersistedState';
 import { useCanvasLoop } from '../../hooks/useCanvasLoop';
 import { clientPointToLocal, getDocumentZoom, roundRectPath } from '../../utils/canvasDraw';
+import { formatTime } from '../../utils/timeFormat';
 import { cn } from '../../utils/cn';
 import { Chip } from '../ui';
 
@@ -83,13 +84,6 @@ function resolveCssColor(color: string | undefined, fallback: string): string {
 
 function prefersReducedMotion(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
-function formatTimeSec(seconds: number): string {
-  if (isNaN(seconds) || seconds < 0) return '0:00';
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60);
-  return `${m}:${s < 10 ? '0' : ''}${s}`;
 }
 
 export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
@@ -176,8 +170,8 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
       return;
     }
 
-    const timeSec = (activePct * durationMs) / 1000;
-    tip.textContent = formatTimeSec(timeSec);
+    const timeMs = activePct * durationMs;
+    tip.textContent = formatTime(timeMs);
     tip.style.display = 'block';
 
     const surfaceWidth =
@@ -371,7 +365,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
           ctx.fill();
           ctx.fillStyle = '#fff';
           ctx.font = '600 10px monospace';
-          ctx.fillText(formatTimeSec(effectivePosMs / 1000), playheadX + 8, 14.5);
+          ctx.fillText(formatTime(effectivePosMs), playheadX + 8, 14.5);
         }
 
         // Playhead marker at the top and bottom
