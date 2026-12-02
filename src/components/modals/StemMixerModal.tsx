@@ -265,14 +265,14 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
             <Sliders size={32} />
           </div>
           <div className="max-w-120">
-            <h3 className="mx-0 mt-0 mb-1.5 text-lg font-extrabold text-fg">{t.stems.separateStemsTitle}</h3>
-            <p className="m-0 text-ui leading-normal text-fg-secondary">{t.stems.separationDesc}</p>
+            <h3 className="mb-1.5 text-lg font-extrabold text-fg">{t.stems.separateStemsTitle}</h3>
+            <p className="text-ui leading-normal text-fg-secondary">{t.stems.separationDesc}</p>
           </div>
 
           {loading ? (
             <div className="flex w-full max-w-90 flex-col gap-2">
               <ProgressBar value={progressVal * 100} label={t.stems.separateStemsTitle} />
-              <p className="m-0 font-mono text-ui text-fg-secondary">
+              <p className="font-mono text-ui text-fg-secondary">
                 {progressMsg} ({(progressVal * 100).toFixed(0)}%)
               </p>
             </div>
@@ -334,7 +334,7 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
 
   if (embedded) {
     return (
-      <div className="h-full w-full overflow-y-auto p-1">
+      <div className="size-full overflow-y-auto p-1">
         {content}
       </div>
     );

@@ -257,7 +257,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
     <div
       onMouseDown={handleMouseDown}
       className={cn(
-        'fixed z-120 max-w-[92vw] select-none overflow-hidden rounded-3xl border border-accent-purple/40 text-fg shadow-modal transition-[width,box-shadow] duration-300',
+        'fixed z-120 max-w-[92vw] overflow-hidden rounded-3xl border border-accent-purple/40 text-fg shadow-modal transition-[width,box-shadow] duration-300',
         isCollapsed ? 'w-95' : 'w-155',
         isLocked ? 'cursor-default' : 'cursor-grab',
       )}
@@ -296,7 +296,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
             <img
               src={coverUrl}
               alt=""
-              className="h-4.5 w-4.5 shrink-0 rounded-sm object-cover"
+              className="size-4.5 shrink-0 rounded-sm object-cover"
             />
           ) : (
             <Music size={14} className="shrink-0 text-accent-pink" />
@@ -411,14 +411,8 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
           <div className="flex w-full flex-col items-center gap-1">
             {/* Main line with a neon karaoke gradient */}
             <div
-              className="leading-snug font-extrabold tracking-tight"
-              style={{
-                fontSize: fontSizeMain,
-                background: 'linear-gradient(135deg, #ffffff 10%, #f472b6 60%, #38bdf8 100%)',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent',
-                textShadow: '0 0 16px rgba(244, 63, 94, 0.4), 0 0 30px rgba(6, 182, 212, 0.3)',
-              }}
+              className="bg-karaoke-text leading-snug font-extrabold tracking-tight"
+              style={{ fontSize: fontSizeMain }}
             >
               {romajiMode === 'romaji'
                 ? toRomaji(currentLine.text)
@@ -428,8 +422,8 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
             {/* Romaji transliteration in two-line mode */}
             {romajiMode === 'dual' && hasJapaneseCharacters(currentLine.text) && (
               <div
-                className="font-semibold tracking-wide text-accent-cyan italic"
-                style={{ fontSize: fontSizeRomaji, textShadow: '0 0 12px rgba(6, 182, 212, 0.5)' }}
+                className="font-semibold tracking-wide text-accent-cyan italic text-shadow-[0_0_0.75rem] text-shadow-accent-cyan/50"
+                style={{ fontSize: fontSizeRomaji }}
               >
                 {toRomaji(currentLine.text)}
               </div>

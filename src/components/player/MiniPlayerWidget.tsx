@@ -75,7 +75,7 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
 
   return (
     <div
-      className="flex h-screen w-screen select-none flex-col justify-between overflow-hidden rounded-xl border border-line-accent bg-deep px-3.5 py-3 text-fg"
+      className="flex h-screen w-screen flex-col justify-between overflow-hidden rounded-xl border border-line-accent bg-deep px-3.5 py-3 text-fg"
     >
       {/* Top bar: cover, title, DSP and the restore button */}
       <div className="flex items-center gap-2.5">
@@ -90,7 +90,7 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
             <img
               src={coverUrl}
               alt="Cover"
-              className="h-full w-full object-cover"
+              className="size-full object-cover"
             />
           ) : (
             <Disc
@@ -130,7 +130,7 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
       </div>
 
       {/* Progress bar */}
-      <div className="mx-0 my-1">
+      <div className="my-1">
         <div
           onClick={(e) => {
             if (!durationMs || durationMs <= 0) return;

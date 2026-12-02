@@ -62,12 +62,7 @@ function AmbientGlow() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0"
-      style={{
-        background:
-          'radial-gradient(ellipse 68% 52% at 18% 15%, color-mix(in srgb, var(--accent-pink) 10%, transparent), transparent),' +
-          ' radial-gradient(ellipse 60% 48% at 85% 20%, color-mix(in srgb, var(--accent-purple) 12%, transparent), transparent)',
-      }}
+      className="pointer-events-none absolute inset-0 bg-panel-glow"
     />
   );
 }
@@ -177,7 +172,7 @@ function PlayerViewSkeleton({
       aria-busy="true"
       aria-live="polite"
       aria-label={loadingLabel}
-      className="mx-auto my-0 flex flex-col gap-5 pb-6 motion-safe:animate-fade-in"
+      className="mx-auto flex flex-col gap-5 pb-6 motion-safe:animate-fade-in"
       style={{ maxWidth: layoutMaxWidth }}
     >
       <Card variant="panel" padding="lg" className="@container relative flex flex-col gap-3.5 overflow-hidden">

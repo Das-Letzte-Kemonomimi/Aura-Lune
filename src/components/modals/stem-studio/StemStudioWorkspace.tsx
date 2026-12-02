@@ -80,7 +80,7 @@ export const StemStudioWorkspace: React.FC<StemStudioWorkspaceProps> = ({
             <div className="mb-2 text-center">
               <div
                 aria-hidden="true"
-                className="mx-auto mt-0 mb-1 size-2.5 rounded-full"
+                className="mx-auto mb-1 size-2.5 rounded-full"
                 style={{ background: ch.color_hex, boxShadow: `0 0 8px ${ch.color_hex}` }}
               />
               <span className={cn('block truncate text-ui font-bold', isMuted ? 'text-fg-muted' : 'text-fg')} title={ch.name}>

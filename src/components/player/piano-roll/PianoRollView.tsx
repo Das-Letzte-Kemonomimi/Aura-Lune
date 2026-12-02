@@ -170,7 +170,7 @@ export const PianoRollView = React.memo(function PianoRollView({
   const canExport = Boolean(trackId) && noteCount > 0;
 
   return (
-    <div className="flex h-full w-full flex-col gap-4">
+    <div className="flex size-full flex-col gap-4">
       <Card padding="row" className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <IconTile size="sm">

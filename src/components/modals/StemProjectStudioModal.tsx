@@ -483,7 +483,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
           </div>
 
           {/* Progress bar */}
-          <div className="my-0 min-w-40 flex-1 sm:mx-4">
+          <div className="min-w-40 flex-1 sm:mx-4">
             <input
               type="range"
               min="0"

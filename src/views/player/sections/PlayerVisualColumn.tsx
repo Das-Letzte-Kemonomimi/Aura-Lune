@@ -163,7 +163,7 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
               >
                 {/* Vinyl centre with the Kitsune logo */}
                 <div
-                  className="flex h-16 w-16 items-center justify-center rounded-full border-3 border-black/60 bg-accent-gradient shadow-halo-sm shadow-accent-pink/50"
+                  className="flex size-16 items-center justify-center rounded-full border-3 border-black/60 bg-accent-gradient shadow-halo-sm shadow-accent-pink/50"
                 >
                   <Disc size={28} className="text-fg" />
                 </div>
@@ -265,7 +265,7 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
             </div>
           </div>
         ) : (
-          <div className="mt-2 flex w-full max-w-69 items-center justify-between px-1 py-0">
+          <div className="mt-2 flex w-full max-w-69 items-center justify-between px-1">
             <span className="font-mono text-xxs text-fg-muted">
               0 VU = +4 dBu (1.23V)
             </span>

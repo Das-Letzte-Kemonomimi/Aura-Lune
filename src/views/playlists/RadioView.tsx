@@ -220,7 +220,7 @@ export const RadioView: React.FC<RadioViewProps> = ({
                     className="size-full object-cover"
                   />
                   {isPlaying && (
-                    <div className="absolute right-1 bottom-1 rounded-md bg-black/75 px-1.5 py-0.5 backdrop-blur-xs">
+                    <div className="absolute right-1 bottom-1 rounded-md bg-black/75 px-1.5 py-0.5">
                       <LiveBars />
                     </div>
                   )}

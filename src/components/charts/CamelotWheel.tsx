@@ -97,7 +97,7 @@ export const CamelotWheel = React.memo(function CamelotWheel({
       {legend && (
         <div className="mt-2 flex flex-col gap-1.5 text-xxs" aria-hidden="true">
           {rows.length > 0 && (
-            <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="text-fg-muted">{legend.top}</span>
               {rows.slice(0, TOP_KEYS).map(([key, plays]) => (
                 <span key={key} className="rounded-md bg-current/15 px-1.5 py-0.5 font-semibold text-fg">
@@ -106,7 +106,7 @@ export const CamelotWheel = React.memo(function CamelotWheel({
               ))}
             </p>
           )}
-          <p className="m-0 text-fg-muted">{legend.rings}</p>
+          <p className="text-fg-muted">{legend.rings}</p>
           <div className="flex items-center gap-1.5">
             <span className="text-fg-muted">{legend.less}</span>
             {HEAT_OPACITY.map((opacity) => (

@@ -151,7 +151,7 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((props) => {
   );
 
   return (
-            <div className="mx-auto my-0 flex flex-col gap-5 pb-6" style={{ maxWidth: layoutMaxWidth }}>
+            <div className="mx-auto flex flex-col gap-5 pb-6" style={{ maxWidth: layoutMaxWidth }}>
               <Card variant="panel" padding="lg" className="@container flex flex-col gap-3.5">
                 {/* Top toolbar: audio engine + state paired with unified file & track actions */}
                 <PlayerToolbar {...props} status={status} />

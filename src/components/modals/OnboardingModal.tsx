@@ -83,15 +83,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           <div className="motion-safe:animate-fade-in">
             <div className="mb-4 flex items-center gap-3.5">
               <div
-                className="flex h-13.5 w-13.5 items-center justify-center rounded-2xl border border-accent-pink bg-linear-135 from-accent-pink/30 to-accent-purple/40 shadow-halo-lg shadow-accent-pink/30"
+                className="flex size-13.5 items-center justify-center rounded-2xl border border-accent-pink bg-linear-135 from-accent-pink/30 to-accent-purple/40 shadow-halo-lg shadow-accent-pink/30"
               >
                 <Sparkles size={28} className="text-accent-pink" />
               </div>
               <div>
-                <h2 id={titleId} className="m-0 text-2xl font-extrabold tracking-tight">
+                <h2 id={titleId} className="text-2xl font-extrabold tracking-tight">
                   Auralune <span className="text-sm font-semibold text-accent-cyan">Kitsune Player</span>
                 </h2>
-                <p className="mx-0 mt-0.5 mb-0 text-ui text-fg-secondary">
+                <p className="mt-0.5 text-ui text-fg-secondary">
                   {loc.onboarding.subtitle}
                 </p>
               </div>
@@ -100,13 +100,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             {/* The author's personal note */}
             <Callout tone="purple" icon={<Heart size={16} fill="currentColor" />} className="mb-4.5 text-sm leading-normal">
               <div className="mb-1.5 font-bold text-accent-purple">{loc.onboarding.whyAuralune}</div>
-              <p className="m-0 text-fg-secondary italic">{loc.onboarding.whyAuraluneDesc}</p>
+              <p className="text-fg-secondary italic">{loc.onboarding.whyAuraluneDesc}</p>
             </Callout>
 
             {/* No warranty / as-is disclaimer */}
             <Callout tone="danger" icon={<ShieldAlert size={16} />} className="mb-5 leading-normal">
               <div className="mb-1.5 font-bold text-accent-red">{loc.onboarding.disclaimer}</div>
-              <p className="m-0 text-fg-secondary">{loc.onboarding.disclaimerDesc}</p>
+              <p className="text-fg-secondary">{loc.onboarding.disclaimerDesc}</p>
             </Callout>
           </div>
         )}
@@ -116,15 +116,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           <div className="motion-safe:animate-fade-in">
             <div className="mb-4 flex items-center gap-3">
               <div
-                className="flex h-11 w-11 items-center justify-center rounded-xl border border-accent-cyan bg-accent-cyan/20"
+                className="flex size-11 items-center justify-center rounded-xl border border-accent-cyan bg-accent-cyan/20"
               >
                 <BarChart2 size={24} className="text-accent-cyan" />
               </div>
               <div>
-                <h3 id={titleId} className="m-0 text-xl font-bold">
+                <h3 id={titleId} className="text-xl font-bold">
                   {loc.onboarding.recapAndLang}
                 </h3>
-                <p className="mx-0 mt-0.5 mb-0 text-ui text-fg-muted">
+                <p className="mt-0.5 text-ui text-fg-muted">
                   {loc.onboarding.recapAndLangDesc}
                 </p>
               </div>
@@ -175,15 +175,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           <div className="motion-safe:animate-fade-in">
             <div className="mb-4 flex items-center gap-3">
               <div
-                className="flex h-11 w-11 items-center justify-center rounded-xl border border-accent-pink bg-accent-pink/20"
+                className="flex size-11 items-center justify-center rounded-xl border border-accent-pink bg-accent-pink/20"
               >
                 <Sliders size={24} className="text-accent-pink" />
               </div>
               <div>
-                <h3 id={titleId} className="m-0 text-xl font-bold">
+                <h3 id={titleId} className="text-xl font-bold">
                   {loc.onboarding.audioAndVolume}
                 </h3>
-                <p className="mx-0 mt-0.5 mb-0 text-ui text-fg-muted">
+                <p className="mt-0.5 text-ui text-fg-muted">
                   {loc.onboarding.audioAndVolumeDesc}
                 </p>
               </div>
