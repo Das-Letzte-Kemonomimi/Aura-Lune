@@ -337,6 +337,10 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     loadLibrary: p.loadLibrary,
     handleTriggerBackgroundCoverFetch: p.handleTriggerBackgroundCoverFetch,
     coverSyncProgress: p.coverSyncProgress,
+    libraryRefresh: p.libraryRefresh,
+    libraryRefreshSummary: p.libraryRefreshSummary,
+    startLibraryRefresh: p.startLibraryRefresh,
+    dismissLibraryRefreshSummary: p.dismissLibraryRefreshSummary,
     showMessage: p.showMessage,
     formatTime: p.formatTime,
   });

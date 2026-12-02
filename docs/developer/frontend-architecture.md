@@ -9,7 +9,7 @@ Reference for the React 19 + TypeScript frontend in `src/`. Rules agents must fo
   - `PlayerView.tsx`: Main playback screen shell → `sections/` (`PlayerToolbar`, `PlayerVisualColumn`, `PlayerQuickDspVibes`, `PlayerProgressSection`, `PlayerTransportControls`, `PlayerDspMiniBar`, `PlayerQueuePanel`); `queueTrackMeta.ts` resolves queue items to library metadata.
   - `BigScreenView.tsx`: Cinematic full-screen player → `bigscreen/` (HUD, vinyl, tape deck, controls).
 - **`views/library/`**:
-  - `LibraryView.tsx`: Virtualized library view shell → `sections/` (header, scan panel, toolbar, tracks, album grid, album detail, artists, MusicBrainz match panel). Setter/state prop types come from `ReturnType<typeof useLibraryManager>`.
+  - `LibraryView.tsx`: Virtualized library view shell → `sections/` (header with the Refresh library button, refresh progress/summary panel, scan panel, toolbar, tracks, album grid, album detail, artists with `ArtistTrackTable`, MusicBrainz match panel). Setter/state prop types come from `ReturnType<typeof useLibraryManager>`.
 - **`views/dsp/`**:
   - `DspStudioView.tsx`: Audiophile DSP rack shell → `sections/` (engine selector, pitch/tempo/rate sliders, reverb, presets, mastering rack, graphic EQ).
 - **`views/playlists/`**:
@@ -54,7 +54,8 @@ Reference for the React 19 + TypeScript frontend in `src/`. Rules agents must fo
 - **`usePersistedState`**: `localStorage`-backed state where read and write share one key (`parse` validator, `legacyKeys` migration). Every mounted instance on a key stays in sync (a module-level subscriber registry plus the `storage` event), so a setting shown in several places, such as the lyrics romaji mode or the visualizer mode, changes everywhere at once. `parseBoolean` and `parseOneOf` cover the common parsers. Use it for new UI preferences instead of hand-written `getItem`/`setItem` pairs.
 - **`useSleepTimer`**: Sleep timer countdown/fade-out; interval reads latest values via refs so frequent host re-renders do not reset it.
 - **`useStableCallback` & `useShallowMemo`**: Keep prop-builder handler identities and view-prop objects `Object.is`-stable across unrelated parent renders without manual dependency lists.
-- **`useArtistsIndex`**: Lazily groups and filters library artists only while the Artists sub-view is open, avoiding background artist grouping when browsing Tracks or Albums.
+- **`useArtistsIndex`**: Lazily groups and filters library artists only while the Artists sub-view is open, avoiding background artist grouping when browsing Tracks or Albums. With the canonical index from **`useCanonicalArtistIndex`** (`get_artist_index`, re-read when `tracks` changes) each artist lists its own tracks plus guest/voice-actor credits (`otherTracks`); without it tracks are grouped by their raw artist tag. `countArtists` applies the same rules for the toolbar total.
+- **`useLibraryRefresh`**: "Refresh library" state, composed into `useLibraryManager`: runs `refresh_library`, follows `auralune://library-refresh-progress` (and reads `get_library_refresh_progress` on mount to pick up a running refresh), then reloads the library and keeps the summary until dismissed.
 - **`useVirtualScroll` & `useQueueVirtualScroll`**: Windowed rendering for the playback queue (mounted inside `PlayerQueuePanel` so the scroll listener is only attached while the player tab is active). The library track table is paginated instead: a CSS-grid table (`LibraryTracksView`) with user-chosen, drag-resizable columns (`libraryColumnsModel.ts`, persisted by `useLibraryTableConfig`), sorting in `trackModel.ts` and an 11-slot page window in `paginationModel.ts` (page size persisted, 100 by default).
 
 ## Prop Builder Hooks

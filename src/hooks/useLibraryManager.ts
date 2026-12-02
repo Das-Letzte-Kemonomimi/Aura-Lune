@@ -23,6 +23,7 @@ import {
 } from '../views/library/sections/trackModel';
 import { parseBoolean, parseOneOf, usePersistedState } from './usePersistedState';
 import { useTauriEvent } from './useTauriEvent';
+import { useLibraryRefresh } from './useLibraryRefresh';
 
 export type { LibrarySortField };
 export type AlbumSortField = 'title' | 'artist' | 'year' | 'tracks' | 'duration';
@@ -653,6 +654,8 @@ export function useLibraryManager({
     }
   }, [handleScanPaths, loc.common.errorPrefix, showMessage]);
 
+  const libraryRefreshState = useLibraryRefresh({ loadLibrary, showMessage, loc });
+
   const handleTriggerBackgroundCoverFetch = useCallback(async () => {
     if (isTriggeringCoverSyncRef.current || coverSyncProgress.running) return;
     isTriggeringCoverSyncRef.current = true;
@@ -674,6 +677,7 @@ export function useLibraryManager({
   }, [coverSyncProgress.running, loc.common.errorPrefix, loc.library.syncMissingCoversUpToDate, loc.settings.autoFetchCoversStarted, showMessage]);
 
   return {
+    ...libraryRefreshState,
     tracks,
     setTracks,
     albums,

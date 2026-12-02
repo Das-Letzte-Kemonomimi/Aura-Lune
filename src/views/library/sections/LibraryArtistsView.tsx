@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { ArrowLeft, Clock, Disc, Flame, Heart, Mic2, Play, Plus, Shuffle } from '../../../components/ui/icons';
+import { ArrowLeft, Clock, Disc, Flame, Mic2, Play, Plus, Shuffle, Users } from '../../../components/ui/icons';
 import { invoke } from '../../../api/ipc';
 import type { ArtistLibraryItem, LibraryViewProps } from '../LibraryView';
 import { fmt } from '../../../utils/fmt';
@@ -7,7 +7,7 @@ import { cn } from '../../../utils/cn';
 import type { TrackRecord } from '../../../types/library';
 import { Badge, Button, Card, EmptyState, IconButton } from '../../../components/ui';
 import type { ArtistSortField } from './LibraryToolbar';
-import { NowPlayingMark, TrackAction, TrackCover, TrackFormatBadge } from './trackRowParts';
+import { ArtistTrackTable } from './ArtistTrackTable';
 import { useProgressiveCount } from '../../../hooks/useProgressiveCount';
 
 /** Off-screen artist cards skip layout and paint until scrolled near (height estimate of one card). */
@@ -43,6 +43,10 @@ export type LibraryArtistsViewProps = Pick<
 /** Album order: disc, then track number. */
 const byDiscAndTrack = (tracks: TrackRecord[]) =>
   [...tracks].sort((a, b) => (a.disc_no || 1) - (b.disc_no || 1) || (a.track_no || 0) - (b.track_no || 0));
+
+/** Own tracks in album order; an artist with only guest credits plays those instead. */
+const playableTracks = (artist: ArtistLibraryItem) =>
+  byDiscAndTrack(artist.tracks.length > 0 ? artist.tracks : artist.otherTracks);
 
 /** Artist cards with sorting and inline Artist Detail view (albums + tracks). */
 export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
@@ -90,6 +94,9 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
 
   if (selectedArtist) {
     const artistTracks = byDiscAndTrack(selectedArtist.tracks);
+    const otherTracks = byDiscAndTrack(selectedArtist.otherTracks);
+    const playTracks = playableTracks(selectedArtist);
+    const tableProps = { activeTrackId, albumById, currentPlayingTrack, formatTime, handleAddTrackToQueue, handlePlayLibraryTrack, handleToggleFavorite, loc, status };
     const artistAlbums = albums.filter((a) => selectedArtist.albumIds.has(a.id));
 
     return (
@@ -131,7 +138,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
               <h2 className="truncate text-2xl font-extrabold text-fg text-shadow-soft @lg:text-3xl">{selectedArtist.name}</h2>
 
               <div className="flex flex-wrap items-center gap-3 text-ui text-fg-muted">
-                <span>{fmt(loc.library.artistTracksCount, String(artistTracks.length))}</span>
+                <span>{fmt(loc.library.artistTracksCount, String(artistTracks.length + otherTracks.length))}</span>
                 {artistAlbums.length > 0 && (
                   <>
                     <span aria-hidden="true">•</span>
@@ -145,20 +152,20 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
               </div>
 
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <Button variant="primary" onClick={() => artistTracks.length > 0 && handlePlayLibraryTrack(artistTracks[0], artistTracks)}>
+                <Button variant="primary" onClick={() => playTracks.length > 0 && handlePlayLibraryTrack(playTracks[0], playTracks)}>
                   <Play size={15} fill="currentColor" /> {loc.player.play}
                 </Button>
-                <Button variant="tinted" tone="pink" onClick={() => handleShuffleAll(artistTracks)}>
+                <Button variant="tinted" tone="pink" onClick={() => handleShuffleAll(playTracks)}>
                   <Shuffle size={15} /> {loc.library.shuffleAlbum}
                 </Button>
                 <Button
                   variant="tinted"
                   tone="cyan"
                   onClick={async () => {
-                    if (artistTracks.length === 0) return;
-                    await invoke('add_uris_to_queue', { uris: artistTracks.map((track) => track.path) });
+                    if (playTracks.length === 0) return;
+                    await invoke('add_uris_to_queue', { uris: playTracks.map((track) => track.path) });
                     await refreshQueue();
-                    showMessage(fmt(t.notifications.loadedTracksToQueueMsg, String(artistTracks.length)));
+                    showMessage(fmt(t.notifications.loadedTracksToQueueMsg, String(playTracks.length)));
                   }}
                 >
                   <Plus size={15} /> {loc.library.addToQueue}
@@ -201,71 +208,19 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
           </Card>
         )}
 
-        <Card variant="panel" padding="md" className="overflow-x-auto">
-          <div className="overflow-hidden rounded-lg border border-line">
-            <table className="w-full border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-line text-fg-muted">
-                <th className="w-11 px-3 py-2 text-center">#</th>
-                <th className="px-3 py-2">{loc.library.sortTitle}</th>
-                <th className="hidden px-3 py-2 sm:table-cell">{loc.library.sortFormat}</th>
-                <th className="px-3 py-2 text-right">{loc.queue.duration}</th>
-                <th className="w-28 px-3 py-2 text-center">{loc.library.actions}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {artistTracks.map((track, idx) => {
-                const isCurrent = (activeTrackId != null && activeTrackId === track.id) || (currentPlayingTrack != null && currentPlayingTrack.id === track.id);
-                const album = track.album_id != null ? albumById.get(track.album_id) : undefined;
-                return (
-                  <tr
-                    key={track.id}
-                    onClick={() => handlePlayLibraryTrack(track, artistTracks)}
-                    className={cn(
-                      'h-13 cursor-pointer border-b border-white/5 bg-card transition-colors duration-150 hover:bg-surface-hover',
-                      isCurrent && 'bg-linear-to-r from-accent-pink/25 via-accent-purple/10 to-transparent',
-                    )}
-                  >
-                    <td className="px-3 py-2 text-center font-mono text-fg-muted">
-                      {isCurrent ? <NowPlayingMark playing={status.state === 'Playing'} /> : idx + 1}
-                    </td>
-                    <td className="px-3 py-2">
-                      <div className="flex items-center gap-2.5">
-                        <TrackCover src={album?.cover_path} />
-                        <div className="min-w-0">
-                          <div className={cn('truncate font-semibold', isCurrent ? 'text-accent-pink' : 'text-fg')}>{track.title}</div>
-                          <div className="truncate text-xs text-fg-muted">{album?.title ?? loc.library.unknownAlbum}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="hidden px-3 py-2 sm:table-cell">
-                      <TrackFormatBadge track={track} />
-                    </td>
-                    <td className="px-3 py-2 text-right font-mono tabular-nums text-fg-muted">{formatTime(track.duration_ms)}</td>
-                    <td className="px-2 py-2 text-center">
-                      <div className="inline-flex items-center justify-center gap-1">
-                        <TrackAction
-                          label={track.is_favorite ? loc.library.removeFromFavorites : loc.library.addToFavorites}
-                          tone={track.is_favorite ? 'pink' : 'neutral'}
-                          onClick={(e) => handleToggleFavorite(track.id, e)}
-                        >
-                          <Heart size={15} fill={track.is_favorite ? 'currentColor' : 'none'} />
-                        </TrackAction>
-                        <TrackAction label={loc.player.play} tone="pink" onClick={() => handlePlayLibraryTrack(track, artistTracks)}>
-                          <Play size={15} />
-                        </TrackAction>
-                        <TrackAction label={loc.library.addToQueue} tone="cyan" onClick={(e) => handleAddTrackToQueue(track, e)}>
-                          <Plus size={15} />
-                        </TrackAction>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-            </table>
-          </div>
-        </Card>
+        {artistTracks.length > 0 && <ArtistTrackTable {...tableProps} tracks={artistTracks} />}
+
+        {otherTracks.length > 0 && (
+          <ArtistTrackTable
+            {...tableProps}
+            tracks={otherTracks}
+            title={
+              <>
+                <Users size={16} className="text-accent-cyan" /> {loc.library.alsoAppearsOn} ({otherTracks.length})
+              </>
+            }
+          />
+        )}
       </div>
     );
   }
@@ -303,7 +258,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
                     {artist.name}
                   </h4>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    <Badge>{fmt(loc.library.artistTracksCount, String(artist.tracks.length))}</Badge>
+                    <Badge>{fmt(loc.library.artistTracksCount, String(artist.tracks.length + artist.otherTracks.length))}</Badge>
                     {artist.albumIds.size > 0 && (
                       <Badge tone="purple">{fmt(loc.library.artistAlbumsCount, String(artist.albumIds.size))}</Badge>
                     )}
@@ -323,7 +278,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
                   size="sm"
                   className="flex-1"
                   onClick={() => {
-                    const sorted = byDiscAndTrack(artist.tracks);
+                    const sorted = playableTracks(artist);
                     if (sorted.length > 0) handlePlayLibraryTrack(sorted[0], sorted);
                   }}
                 >
@@ -335,7 +290,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
                   label={loc.library.addToQueue}
                   className="text-accent-cyan"
                   onClick={async () => {
-                    const sorted = byDiscAndTrack(artist.tracks);
+                    const sorted = playableTracks(artist);
                     if (sorted.length === 0) return;
                     await invoke('add_uris_to_queue', { uris: sorted.map((track) => track.path) });
                     await refreshQueue();
