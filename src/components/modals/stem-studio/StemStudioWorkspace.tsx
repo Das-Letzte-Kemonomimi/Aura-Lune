@@ -6,6 +6,7 @@ import { sliderToDb } from '../../../types/analysis';
 import type { StemProjectStudioModalProps } from '../StemProjectStudioModal';
 import type { Dispatch, SetStateAction } from 'react';
 import { cn } from '../../../utils/cn';
+import { cssVars } from '../../../utils/cssVars';
 import { fmt } from '../../../utils/fmt';
 import { Button, Card, Chip, SectionHeader, SliderRow, type Tone } from '../../ui';
 
@@ -26,8 +27,8 @@ const formatPan = (pan: number) =>
 export type StemStudioWorkspaceProps = Pick<StemProjectStudioModalProps, 'onOpenChords' | 'onOpenPianoRoll'> & {
   channels: StemChannel[];
   anySoloActive: boolean;
+  /** Tracks the strip under the pointer for the M / S / 0 hotkeys. */
   setHoveredChannelId: Dispatch<SetStateAction<string | null>>;
-  hoveredChannelId: string | null;
   handleToggleSolo: (channelId: string) => void;
   t: Translations;
   handleToggleMute: (channelId: string) => void;
@@ -50,7 +51,6 @@ export const StemStudioWorkspace: React.FC<StemStudioWorkspaceProps> = ({
   handleToggleMute,
   handleToggleSolo,
   handleVolumeChange,
-  hoveredChannelId,
   masterVolume,
   onOpenChords,
   onOpenPianoRoll,
@@ -60,11 +60,11 @@ export const StemStudioWorkspace: React.FC<StemStudioWorkspaceProps> = ({
 }) => (
   <div className="flex min-h-0 flex-1 gap-3.5">
     {/* Channel strips (scroll sideways when they do not fit) */}
-    <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto pb-2">
+    {/* The padding leaves room for the hover glow, which `overflow-x-auto` would otherwise clip. */}
+    <div className="-m-2 flex min-h-0 flex-1 gap-3 overflow-x-auto p-2">
       {channels.map((ch) => {
         const isMuted = ch.mute || (anySoloActive && !ch.solo);
         const dbVal = sliderToDb(ch.volume);
-        const hovered = hoveredChannelId === ch.id;
 
         return (
           <Card
@@ -72,9 +72,9 @@ export const StemStudioWorkspace: React.FC<StemStudioWorkspaceProps> = ({
             padding="none"
             onMouseEnter={() => setHoveredChannelId(ch.id)}
             onMouseLeave={() => setHoveredChannelId(null)}
-            className="flex w-32.5 min-w-32.5 flex-col px-2.5 py-3 transition-[border-color,box-shadow] duration-200"
-            // The channel colour comes from the project data, so the hover glow stays inline.
-            style={hovered ? { borderColor: ch.color_hex, boxShadow: `0 0 15px ${ch.color_hex}33` } : undefined}
+            className="flex w-32.5 min-w-32.5 flex-col px-2.5 py-3 transition-[border-color,box-shadow] duration-200 hover:border-(color:--channel) hover:shadow-halo-lg hover:shadow-(color:--channel)/20"
+            // The channel colour comes from the project data, so it reaches the hover classes as a variable.
+            style={cssVars({ '--channel': ch.color_hex })}
           >
             {/* Channel header */}
             <div className="mb-2 text-center">

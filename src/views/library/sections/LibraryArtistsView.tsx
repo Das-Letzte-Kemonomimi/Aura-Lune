@@ -222,7 +222,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
                     key={track.id}
                     onClick={() => handlePlayLibraryTrack(track, artistTracks)}
                     className={cn(
-                      'glass-card h-13 cursor-pointer border-b border-white/3',
+                      'glass-card h-13 cursor-pointer border-b border-white/5',
                       isCurrent && 'bg-linear-to-r from-accent-pink/25 via-accent-purple/10 to-transparent',
                     )}
                   >

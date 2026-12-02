@@ -118,6 +118,31 @@ describe('ModalShell', () => {
     expect(closeOuter).toHaveBeenCalledTimes(1);
   });
 
+  it('lifts a dialog opened over a higher layer above it', () => {
+    const backdropOf = (text: string) => screen.getByText(text).closest('[role="dialog"]')!.parentElement!;
+    const studio = <ModalShell key="studio" onClose={vi.fn()} layer="studio"><p>Studio</p></ModalShell>;
+    const { rerender } = render(studio);
+    rerender(
+      <>
+        {studio}
+        <ModalShell key="settings" onClose={vi.fn()}>
+          <p>Settings</p>
+        </ModalShell>
+      </>,
+    );
+    expect(backdropOf('Studio').style.zIndex).toBe('');
+    expect(backdropOf('Settings').style.zIndex).toBe('91');
+  });
+
+  it('keeps its own layer when nothing higher is open', () => {
+    render(
+      <ModalShell onClose={vi.fn()} layer="tool">
+        <p>Tool</p>
+      </ModalShell>,
+    );
+    expect(screen.getByText('Tool').closest('[role="dialog"]')!.parentElement!.style.zIndex).toBe('');
+  });
+
   it('calls the latest onClose without re-subscribing', () => {
     const first = vi.fn();
     const second = vi.fn();

@@ -1223,12 +1223,6 @@ export default function App() {
         inert={!bootState.isReady ? true : undefined}
         className={cn('relative z-1 h-full min-h-0 flex-1 flex-col overflow-hidden', isBigScreen ? 'hidden' : 'flex')}
       >
-
-        <DragDropOverlay
-          isDraggingOver={isDraggingOver}
-          onDismiss={dismissDragOverlay}
-          loc={loc}
-        />
         {/* Top bar / header */}
         <AppHeader {...appHeaderProps} />
 
@@ -1347,6 +1341,12 @@ export default function App() {
         transcodeElapsedSeconds={transcodeElapsedSeconds}
         transcodeOutput={transcodeOutput}
         onOpenTranscodeSettings={openTranscodeSettings}
+        loc={loc}
+      />
+      {/* Outside the main container: its `z-1` stacking context would trap the overlay's `z-120`. */}
+      <DragDropOverlay
+        isDraggingOver={isDraggingOver}
+        onDismiss={dismissDragOverlay}
         loc={loc}
       />
     </div>

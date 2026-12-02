@@ -185,17 +185,17 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
           </Chip>
         )}
 
-        <Chip
-          tone="amber"
-          pressed={false}
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={() => setStatsModalTrack(currentPlayingTrack ?? trackForStats(status, filePath, loc.player.unknownArtist))}
           title={loc.player.trackStats}
-          className="h-8 rounded-xl border-transparent bg-transparent px-2.5 text-accent-amber"
+          className="h-8 rounded-xl px-2.5 text-accent-amber hover:text-accent-amber"
         >
           <BarChart3 size={15} />
           <span className="font-mono tabular-nums">{currentPlayingTrack?.play_count || 0}</span>
           <span className="text-fg-muted">{loc.player.plays}</span>
-        </Chip>
+        </Button>
 
         {location && (
           <IconButton

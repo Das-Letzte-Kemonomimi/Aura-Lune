@@ -1,5 +1,24 @@
 [
   {
+    "version": "2.2.2-dev",
+    "codename": "Development Channel",
+    "date": "2026-12-02",
+    "author": "Das Letzte Kemonomimi",
+    "isDev": true,
+    "isLatest": false,
+    "added": [],
+    "changed": [],
+    "fixed": [
+      {
+        "en": "Fixed several display glitches: the drop-files overlay now appears above open windows, the wallpaper dimming matches the value you set, track menus near the bottom of the library are no longer cut off, dialogs opened over the Stem Studio show on top, and you can now select and copy text in fields and messages.",
+        "pl": "Naprawiono kilka usterek wyświetlania: nakładka upuszczania plików pojawia się teraz nad otwartymi oknami, przyciemnienie tapety odpowiada ustawionej wartości, menu utworów na dole biblioteki nie są już ucinane, okna otwierane nad Studiem Stemów wyświetlają się na wierzchu, a tekst w polach i komunikatach można teraz zaznaczać i kopiować.",
+        "de": "Mehrere Anzeigefehler behoben: Die Overlay-Fläche zum Ablegen von Dateien erscheint jetzt über geöffneten Fenstern, die Abdunklung des Hintergrundbilds entspricht dem eingestellten Wert, Titelmenüs unten in der Bibliothek werden nicht mehr abgeschnitten, über dem Stem-Studio geöffnete Dialoge liegen oben, und Text in Feldern und Meldungen lässt sich jetzt markieren und kopieren.",
+        "fi": "Korjattiin useita näyttöongelmia: tiedostojen pudotusnäkymä näkyy nyt avoinna olevien ikkunoiden päällä, taustakuvan himmennys vastaa asettamaasi arvoa, kirjaston alareunan kappalevalikot eivät enää leikkaudu, Stem-studion päälle avatut ikkunat näkyvät päällimmäisinä, ja kenttien ja viestien tekstiä voi nyt valita ja kopioida.",
+        "la": "Plura vitia ostentationis correcta sunt: velum ad documenta demittenda nunc super fenestras apertas apparet, obscuratio imaginis fundi valori a te statuto respondet, menus cantuum in imo bibliothecae non iam truncantur, dialogi super Officinam Stemmatum aperti in summo ostenduntur, et textus in campis nuntiisque nunc seligi et exscribi potest."
+      }
+    ]
+  },
+  {
     "version": "2.2.1",
     "codename": "Station Bloom",
     "date": "2026-12-01",

@@ -109,6 +109,7 @@ export function TrackRowMenu({ label, entries }: { label: string; entries: reado
         open={open}
         onClose={() => setOpen(false)}
         align="end"
+        fixed
         label={label}
         trigger={
           <IconButton size="sm" label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((prev) => !prev)} className="size-5 rounded-md text-fg-muted">

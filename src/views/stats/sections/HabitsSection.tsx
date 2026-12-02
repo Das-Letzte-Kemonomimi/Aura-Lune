@@ -9,7 +9,7 @@ import { Figure, PanelHint, SectionFrame } from './SectionFrame';
 import type { SectionProps } from './sectionProps';
 
 /** The card grows with its neighbour in the row and spreads its blocks over the extra height. */
-const FILL_CARD = 'flex flex-col px-5.5 py-5';
+const FILL_CARD = 'flex flex-col';
 const RING_CX = 50;
 const RING_CY = 50;
 const RING_INNER_R = 35;

@@ -220,7 +220,7 @@ export const FileRenamerModal: React.FC<FileRenamerModalProps> = ({
                   <div
                     key={item.track_id}
                     className={cn(
-                      'grid grid-cols-[minmax(0,1fr)_--spacing(5)_minmax(0,1fr)_--spacing(20)] items-center gap-2 border-b border-white/3 px-3.5 py-2 text-xs sm:gap-3',
+                      'grid grid-cols-[minmax(0,1fr)_--spacing(5)_minmax(0,1fr)_--spacing(20)] items-center gap-2 border-b border-white/5 px-3.5 py-2 text-xs sm:gap-3',
                       item.will_overwrite ? 'bg-accent-red/8' : 'bg-transparent',
                     )}
                   >

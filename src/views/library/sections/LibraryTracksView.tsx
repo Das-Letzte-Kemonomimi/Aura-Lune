@@ -297,7 +297,7 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
                       key={track.id}
                       onClick={() => handlePlayLibraryTrack(track)}
                       className={cn(
-                        'glass-card h-14 scroll-mt-11 cursor-pointer border-b border-white/3 last:border-b-0',
+                        'glass-card h-14 scroll-mt-11 cursor-pointer border-b border-white/5 last:border-b-0',
                         isCurrent && 'bg-linear-to-r from-accent-pink/25 via-accent-purple/10 to-transparent',
                       )}
                     >

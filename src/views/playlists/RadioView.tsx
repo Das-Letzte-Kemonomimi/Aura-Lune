@@ -307,7 +307,7 @@ export const RadioView: React.FC<RadioViewProps> = ({
                       onClick={() => {
                         openExternalUrl(station.homepage!).catch(() => {});
                       }}
-                      className="flex cursor-pointer items-center gap-1 text-xs text-fg-muted transition-colors hover:text-accent-cyan focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-cyan"
+                      className="flex items-center gap-1 text-xs text-fg-muted hover:text-accent-cyan"
                     >
                       <ExternalLink size={12} />
                       {loc.radio.website}

@@ -220,7 +220,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
         </Chip>
 
         <SortControls
-          className="ml-auto flex items-center gap-1.5"
+          className="ml-auto"
           caption={loc.library.sortBy}
           label={loc.library.sortBy}
           field={sortField}
@@ -276,7 +276,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
           ]}
         />
         <SortControls
-          className="ml-auto flex items-center gap-1.5"
+          className="ml-auto"
           caption={loc.library.sortBy}
           label={loc.library.albumsSortLabel}
           field={albumSortField}
@@ -304,7 +304,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
             : fmt(loc.library.totalArtists, String(filteredArtists.length))}
         </span>
         <SortControls
-          className="ml-auto flex items-center gap-1.5"
+          className="ml-auto"
           caption={loc.library.sortBy}
           label={loc.library.sortBy}
           field={artistSortField}
