@@ -29,7 +29,7 @@ describe('VuMeterWidget', () => {
     const widthSets = canvas.widthAssignments();
     expect(raf.pending()).toBe(1);
 
-    // 100 ms spectrum ticks: formerly each one tore down and rebuilt the loop and reallocated the buffer
+    // 50 ms spectrum ticks: formerly each one tore down and rebuilt the loop and reallocated the buffer
     for (let i = 0; i < 20; i++) {
       act(() => livePlayback.publish({ positionMs: i * 100, spectrum: Array(32).fill(0.2 + (i % 5) * 0.1) }));
       view.rerender(<VuMeterWidget isPlaying spectrum={Array(32).fill(0.2 + (i % 5) * 0.1)} />);

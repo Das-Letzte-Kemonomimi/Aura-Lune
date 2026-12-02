@@ -1,8 +1,11 @@
 /** Spectrum band processing for the visualisations: L+R folding, boost, FPS-independent smoothing, peaks. */
 import { fallPerSec, smoothTo, tauFromFrameLerp } from './smoothing';
 
-/** Number of bands from the backend (with 32 values: 16 L + 16 R). */
-export const BAND_COUNT = 16;
+/**
+ * Bands per channel from the backend: the spectrum arrives at 20 Hz as `2 * BAND_COUNT` values
+ * (32 L, then 32 R).
+ */
+export const BAND_COUNT = 32;
 
 /** Bar smoothing: formerly 0.45 per 60 Hz frame. */
 export const BAND_SMOOTH_TAU = tauFromFrameLerp(0.45);
@@ -13,18 +16,48 @@ const SETTLED_EPSILON = 0.001;
 
 /**
  * Folds the bands into `out` (without allocating) and returns their count:
- * 32+ values → 16 bands (average of L and R), 1..31 → unchanged, no data → 16 zeros.
+ * `2 * BAND_COUNT`+ values → stereo, averaged per band (L+R); fewer → unchanged (mono);
+ * no data → `BAND_COUNT` zeros.
  */
 export function foldBands(spectrum: readonly number[] | undefined, out: number[]): number {
-  if (spectrum && spectrum.length >= 32) {
-    for (let i = 0; i < BAND_COUNT; i++) out[i] = (spectrum[i] + spectrum[i + BAND_COUNT]) * 0.5;
-    return BAND_COUNT;
+  if (spectrum && spectrum.length >= 2 * BAND_COUNT) {
+    const half = Math.floor(spectrum.length / 2);
+    for (let i = 0; i < half; i++) out[i] = (spectrum[i] + spectrum[i + half]) * 0.5;
+    return half;
   }
   if (spectrum && spectrum.length > 0) {
     for (let i = 0; i < spectrum.length; i++) out[i] = spectrum[i];
     return spectrum.length;
   }
   for (let i = 0; i < BAND_COUNT; i++) out[i] = 0;
+  return BAND_COUNT;
+}
+
+/**
+ * Splits the spectrum into per-channel bands in `outL` / `outR` (without allocating) and returns
+ * the per-channel count: stereo (`2 * BAND_COUNT`+ values) → the two halves; mono or short → the
+ * same values in both; no data → `BAND_COUNT` zeros in both.
+ */
+export function splitStereo(spectrum: readonly number[] | undefined, outL: number[], outR: number[]): number {
+  if (spectrum && spectrum.length >= 2 * BAND_COUNT) {
+    const half = Math.floor(spectrum.length / 2);
+    for (let i = 0; i < half; i++) {
+      outL[i] = spectrum[i];
+      outR[i] = spectrum[i + half];
+    }
+    return half;
+  }
+  if (spectrum && spectrum.length > 0) {
+    for (let i = 0; i < spectrum.length; i++) {
+      outL[i] = spectrum[i];
+      outR[i] = spectrum[i];
+    }
+    return spectrum.length;
+  }
+  for (let i = 0; i < BAND_COUNT; i++) {
+    outL[i] = 0;
+    outR[i] = 0;
+  }
   return BAND_COUNT;
 }
 

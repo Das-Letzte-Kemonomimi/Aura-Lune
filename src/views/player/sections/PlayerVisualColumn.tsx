@@ -285,5 +285,5 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
   );
 };
 
-/** See `statusUnchanged` in `playerVisualColumnMemo.ts`: skips the ~10 Hz position and spectrum changes. */
+/** See `statusUnchanged` in `playerVisualColumnMemo.ts`: skips the ~20 Hz position and spectrum changes. */
 export const PlayerVisualColumn = React.memo(PlayerVisualColumnBase, arePlayerVisualColumnPropsEqual);
