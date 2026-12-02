@@ -1,0 +1,282 @@
+use library::{refresh_library, LibraryScanner, RefreshPhase, RefreshSummary};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use storage::Database;
+
+fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "auralune_refresh_{}_{}_{}",
+        name,
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir.canonicalize().unwrap()
+}
+
+fn fixture(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures")
+        .join(name)
+}
+
+/// Copies the Opus fixture to `dest` and tags it with a title, artist and album.
+fn tagged_copy(dest: &Path, title: &str, artist: &str, album: &str) {
+    use lofty::config::WriteOptions;
+    use lofty::file::{AudioFile, TaggedFileExt};
+    use lofty::probe::Probe;
+    use lofty::tag::Accessor;
+
+    std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
+    std::fs::copy(fixture("test_sine_440hz.opus"), dest).unwrap();
+    let mut tagged = Probe::open(dest).unwrap().read().unwrap();
+    let tag = tagged
+        .primary_tag_mut()
+        .expect("Opus files always carry OpusTags");
+    tag.set_title(title.to_string());
+    tag.set_artist(artist.to_string());
+    tag.set_album(album.to_string());
+    tagged.save_to_path(dest, WriteOptions::default()).unwrap();
+}
+
+fn path_str(p: &Path) -> String {
+    p.display().to_string()
+}
+
+async fn refresh(
+    scanner: &LibraryScanner,
+    db: &Database,
+    roots: &[PathBuf],
+    backup: Option<PathBuf>,
+) -> (RefreshSummary, Vec<RefreshPhase>) {
+    let phases = Arc::new(Mutex::new(Vec::new()));
+    let sink = phases.clone();
+    let summary = refresh_library(scanner, db, roots, backup, move |p| {
+        let mut seen = sink.lock().unwrap();
+        if seen.last() != Some(&p.phase) {
+            seen.push(p.phase);
+        }
+    })
+    .await
+    .unwrap();
+    let phases = phases.lock().unwrap().clone();
+    (summary, phases)
+}
+
+async fn set_play_count(db: &Database, track_id: i64, plays: i64) {
+    sqlx::query("UPDATE tracks SET play_count = ?1 WHERE id = ?2;")
+        .bind(plays)
+        .bind(track_id)
+        .execute(db.pool())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn moved_file_is_relinked_and_keeps_its_plays_and_playlists() {
+    let lib = temp_dir("relink");
+    let cache = temp_dir("relink_cache");
+    let old = lib.join("Old Folder/song.opus");
+    tagged_copy(&old, "Snowly star", "TENMON", "espressivo");
+    let db = Database::new_in_memory().await.unwrap();
+    let scanner = LibraryScanner::new(&cache);
+    scanner.scan_directory(&lib, &db).await.unwrap();
+    let track = db
+        .get_track_by_path(&path_str(&old))
+        .await
+        .unwrap()
+        .unwrap();
+    set_play_count(&db, track.id, 5).await;
+    let playlist = db.create_playlist("Mix").await.unwrap();
+    db.add_track_to_playlist(playlist, track.id).await.unwrap();
+
+    let new = lib.join("New Folder/song.opus");
+    std::fs::create_dir_all(new.parent().unwrap()).unwrap();
+    std::fs::rename(&old, &new).unwrap();
+    let (summary, phases) = refresh(&scanner, &db, std::slice::from_ref(&lib), None).await;
+
+    assert_eq!((summary.relinked, summary.missing_removed), (1, 0));
+    let tracks = db.list_tracks().await.unwrap();
+    assert_eq!(tracks.len(), 1);
+    assert_eq!(tracks[0].path, path_str(&new));
+    assert_eq!(tracks[0].play_count, Some(5));
+    let in_playlist = db.get_playlist_tracks(playlist).await.unwrap();
+    assert_eq!(in_playlist.len(), 1);
+    assert_eq!(
+        phases,
+        vec![
+            RefreshPhase::Preparing,
+            RefreshPhase::CheckingFiles,
+            RefreshPhase::ReadingTags,
+            RefreshPhase::Relinking,
+            RefreshPhase::MergingDuplicates,
+            RefreshPhase::GroupingAlbums,
+            RefreshPhase::GroupingArtists,
+            RefreshPhase::Finishing,
+        ]
+    );
+    let _ = std::fs::remove_dir_all(&lib);
+    let _ = std::fs::remove_dir_all(&cache);
+}
+
+#[tokio::test]
+async fn deleted_file_without_a_copy_is_removed() {
+    let lib = temp_dir("deleted");
+    let cache = temp_dir("deleted_cache");
+    let gone = lib.join("Album/gone.opus");
+    tagged_copy(&gone, "Gone", "Someone", "Album");
+    tagged_copy(&lib.join("Album/kept.opus"), "Kept", "Someone", "Album");
+    let db = Database::new_in_memory().await.unwrap();
+    let scanner = LibraryScanner::new(&cache);
+    scanner.scan_directory(&lib, &db).await.unwrap();
+
+    std::fs::remove_file(&gone).unwrap();
+    let (summary, _) = refresh(&scanner, &db, std::slice::from_ref(&lib), None).await;
+
+    assert_eq!((summary.missing_removed, summary.relinked), (1, 0));
+    assert_eq!(db.count_tracks().await.unwrap(), 1);
+    let _ = std::fs::remove_dir_all(&lib);
+    let _ = std::fs::remove_dir_all(&cache);
+}
+
+#[tokio::test]
+async fn identical_copy_is_merged_aliased_and_not_readded_by_a_later_scan() {
+    let work = temp_dir("dupes");
+    let lib = work.join("lib");
+    let cache = work.join("cache");
+    let first = lib.join("Rip A/song.opus");
+    let second = lib.join("Rip B/song.opus");
+    tagged_copy(&first, "Song", "Artist", "Album");
+    tagged_copy(&second, "Song", "Artist", "Album");
+    let db = Database::open(work.join("library.db")).await.unwrap();
+    let scanner = LibraryScanner::new(&cache);
+    scanner.scan_directory(&lib, &db).await.unwrap();
+    assert_eq!(db.count_tracks().await.unwrap(), 2);
+
+    let backup = work.join("backup.db");
+    let (summary, _) = refresh(
+        &scanner,
+        &db,
+        std::slice::from_ref(&lib),
+        Some(backup.clone()),
+    )
+    .await;
+
+    assert_eq!(summary.duplicates_merged, 1);
+    assert_eq!(summary.backup_path.as_deref(), Some(backup.as_path()));
+    assert!(std::fs::metadata(&backup).unwrap().len() > 0);
+    assert_eq!(db.count_tracks().await.unwrap(), 1);
+    let aliases = db.list_track_aliases().await.unwrap();
+    assert_eq!(aliases.len(), 1);
+
+    let rescan = scanner.scan_directory(&lib, &db).await.unwrap();
+    assert_eq!(rescan.new_or_updated_tracks, 0);
+    assert_eq!(db.count_tracks().await.unwrap(), 1);
+
+    // The kept file vanishes: the next scan switches the track to its merged copy.
+    let kept = db.list_tracks().await.unwrap().remove(0);
+    std::fs::remove_file(&kept.path).unwrap();
+    let rescan = scanner.scan_directory(&lib, &db).await.unwrap();
+    assert_eq!(rescan.removed_stale, 0);
+    let tracks = db.list_tracks().await.unwrap();
+    assert_eq!(tracks.len(), 1);
+    assert_eq!(tracks[0].id, kept.id);
+    assert_eq!(tracks[0].path, aliases[0].0);
+    assert!(db.list_track_aliases().await.unwrap().is_empty());
+    let _ = std::fs::remove_dir_all(&work);
+}
+
+#[tokio::test]
+async fn track_on_an_unmounted_drive_is_kept() {
+    let work = temp_dir("unmounted");
+    let drive = work.join("drive");
+    let cache = work.join("cache");
+    tagged_copy(&drive.join("Album/song.opus"), "Song", "Artist", "Album");
+    let db = Database::new_in_memory().await.unwrap();
+    let scanner = LibraryScanner::new(&cache);
+    scanner.scan_directory(&drive, &db).await.unwrap();
+
+    std::fs::rename(&drive, work.join("drive-unplugged")).unwrap();
+    let (summary, _) = refresh(&scanner, &db, std::slice::from_ref(&drive), None).await;
+
+    assert_eq!(summary.unavailable_kept, 1);
+    assert_eq!((summary.missing_removed, summary.relinked), (0, 0));
+    assert_eq!(db.count_tracks().await.unwrap(), 1);
+    let _ = std::fs::remove_dir_all(&work);
+}
+
+#[tokio::test]
+async fn refresh_rereads_tags_of_unchanged_files() {
+    let lib = temp_dir("force");
+    let cache = temp_dir("force_cache");
+    let song = lib.join("Album/song.opus");
+    tagged_copy(&song, "Real Title", "Artist", "Album");
+    let db = Database::new_in_memory().await.unwrap();
+    let scanner = LibraryScanner::new(&cache);
+    scanner.scan_directory(&lib, &db).await.unwrap();
+    sqlx::query("UPDATE tracks SET title = 'Stale Title';")
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+    let plain = scanner.scan_directory(&lib, &db).await.unwrap();
+    assert_eq!(plain.new_or_updated_tracks, 0);
+    let (summary, _) = refresh(&scanner, &db, std::slice::from_ref(&lib), None).await;
+
+    assert_eq!(summary.tags_reread, 1);
+    let track = db
+        .get_track_by_path(&path_str(&song))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(track.title, "Real Title");
+    let _ = std::fs::remove_dir_all(&lib);
+    let _ = std::fs::remove_dir_all(&cache);
+}
+
+/// Full refresh on a **copy** of a real database (audio files are only read):
+/// `AURALUNE_TEST_DB=/path/to/copy.db AURALUNE_TEST_ROOT=~/Music AURALUNE_TEST_CACHE=/tmp/x \
+///  cargo test -p library --test refresh_test real_db_refresh_smoke -- --ignored --nocapture`
+#[tokio::test]
+#[ignore = "needs AURALUNE_TEST_DB (a database copy), AURALUNE_TEST_ROOT and AURALUNE_TEST_CACHE"]
+async fn real_db_refresh_smoke() {
+    let (Ok(db_path), Ok(root), Ok(cache)) = (
+        std::env::var("AURALUNE_TEST_DB"),
+        std::env::var("AURALUNE_TEST_ROOT"),
+        std::env::var("AURALUNE_TEST_CACHE"),
+    ) else {
+        eprintln!("AURALUNE_TEST_DB / AURALUNE_TEST_ROOT / AURALUNE_TEST_CACHE not set; skipping");
+        return;
+    };
+    assert!(
+        !db_path.contains("com.auralune.player/auralune_library.db"),
+        "refusing to touch the live library database; pass a copy"
+    );
+    let db = Database::open(&db_path).await.unwrap();
+    let scanner = LibraryScanner::new(&cache);
+    let started = std::time::Instant::now();
+    let (summary, phases) = refresh(&scanner, &db, &[PathBuf::from(root)], None).await;
+    println!("refresh took {:?}, phases {phases:?}", started.elapsed());
+    println!("{summary:#?}");
+    println!(
+        "tracks: {}, albums: {}",
+        db.count_tracks().await.unwrap(),
+        db.count_albums().await.unwrap()
+    );
+    let rows: Vec<(String, String, i64)> = sqlx::query_as(
+        "SELECT a.title, a.album_artist, COUNT(t.id) FROM albums a JOIN tracks t ON t.album_id = a.id
+         WHERE a.title LIKE 'ef - %' GROUP BY a.id ORDER BY a.title;",
+    )
+    .fetch_all(db.pool())
+    .await
+    .unwrap();
+    for (title, artist, n) in &rows {
+        println!("album: {title} | {artist} | {n} tracks");
+    }
+    let felice: Vec<_> = rows.iter().filter(|r| r.0.contains("-felice-")).collect();
+    assert_eq!(felice.len(), 1, "{felice:?}");
+    assert_eq!(felice[0].1, "TENMON & Eiichiro Yanagi");
+}
