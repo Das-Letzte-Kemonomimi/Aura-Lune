@@ -89,6 +89,14 @@ describe('LibraryTracksView', () => {
     expect(headers).toEqual([loc.library.sortTitle, loc.library.colGenre, loc.library.colBpm, loc.library.actions]);
   });
 
+  it('puts a resize handle on every column except Title and Actions', () => {
+    renderView();
+    const names = screen.getAllByRole('separator').map((s) => s.getAttribute('aria-label'));
+    expect(names).toHaveLength(8);
+    expect(names).toContain(`Resize column: ${loc.library.sortArtist}`);
+    expect(names).not.toContain(`Resize column: ${loc.library.sortTitle}`);
+  });
+
   it('plays a track when its row is clicked', () => {
     const { handlePlayLibraryTrack } = renderView();
     fireEvent.click(screen.getAllByRole('row')[2]);
