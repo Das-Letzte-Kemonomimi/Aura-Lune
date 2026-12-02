@@ -1,0 +1,303 @@
+//! Internal state, FIFO management, and processor preparation for `AuraluneDsp`.
+
+use crate::rt;
+use dsp_api::{AudioFormat, AudioProcessor, DspEngine, DspError, DspParams};
+use dsp_rubberband::RubberBandProcessor;
+use dsp_soundtouch::SoundTouchProcessor;
+use gstreamer as gst;
+use std::collections::VecDeque;
+use tracing::{debug, warn};
+
+/// Maximum number of output blocks pushed from one `chain` call.
+/// The rest stays in the FIFO for the next call (or the drain at EOS).
+pub(super) const MAX_BLOCKS_PER_CHAIN: usize = 16;
+/// Minimum block size passed to the processors in `prepare`.
+const MIN_PREPARE_BLOCK: usize = 2048;
+/// Assumed maximum input buffer size (frames) when reserving memory.
+const TYPICAL_INPUT_FRAMES: usize = 4096;
+/// The slowest tempo of both engines is 0.15×, so output can be ~6.7× longer than input.
+const MAX_STRETCH_FACTOR: usize = 7;
+
+pub(super) fn engine_to_u8(engine: DspEngine) -> u8 {
+    match engine {
+        DspEngine::Bypass => 0,
+        DspEngine::RubberBand => 1,
+        DspEngine::SoundTouch => 2,
+    }
+}
+
+pub(super) fn is_bypass_u8(value: u8) -> bool {
+    value == engine_to_u8(DspEngine::Bypass)
+}
+
+/// Single prepared engine created outside `DspNodeState` lock and swapped in atomically.
+pub(super) enum PreparedEngine {
+    RubberBand(RubberBandProcessor),
+    SoundTouch(SoundTouchProcessor),
+}
+
+impl PreparedEngine {
+    /// Creates and prepares only `engine` for `(format, block_size)`.
+    /// Expensive: call without holding the `DspNodeState` lock.
+    pub(super) fn prepare(
+        engine: DspEngine,
+        format: AudioFormat,
+        block_size: usize,
+        params: DspParams,
+    ) -> Option<Self> {
+        let prep_block = block_size.max(MIN_PREPARE_BLOCK);
+        match engine {
+            DspEngine::Bypass => None,
+            DspEngine::RubberBand => {
+                let mut rb = RubberBandProcessor::new();
+                if let Err(e) = rb.prepare(format, prep_block) {
+                    warn!("RubberBand prepare failed: {:?}", e);
+                }
+                let _ = rb.set_params(params);
+                Some(Self::RubberBand(rb))
+            }
+            DspEngine::SoundTouch => {
+                let mut st = SoundTouchProcessor::new();
+                if let Err(e) = st.prepare(format, prep_block) {
+                    warn!("SoundTouch prepare failed: {:?}", e);
+                }
+                let _ = st.set_params(params);
+                Some(Self::SoundTouch(st))
+            }
+        }
+    }
+}
+
+/// Processors held by `DspNodeState`. Only prepared engines allocate DSP state/buffers.
+pub(super) struct Processors {
+    pub(super) rubberband: RubberBandProcessor,
+    pub(super) soundtouch: SoundTouchProcessor,
+}
+
+impl Processors {
+    pub(super) fn unprepared() -> Self {
+        Self {
+            rubberband: RubberBandProcessor::new(),
+            soundtouch: SoundTouchProcessor::new(),
+        }
+    }
+}
+
+pub(super) struct DspNodeState {
+    pub(super) params: DspParams,
+    pub(super) format: Option<AudioFormat>,
+    pub(super) rubberband_prepared: Option<(AudioFormat, usize)>,
+    pub(super) soundtouch_prepared: Option<(AudioFormat, usize)>,
+    pub(super) processors: Processors,
+    pub(super) fifo: VecDeque<f32>,
+    pub(super) out_buffer: Vec<f32>,
+    /// Copy of the input when the GStreamer buffer is not `f32`-aligned (rare).
+    pub(super) unaligned_input: Vec<f32>,
+    pub(super) current_pts: Option<u64>,
+    pub(super) current_offset: u64,
+    pub(super) block_size: usize,
+}
+
+impl DspNodeState {
+    pub(super) fn new() -> Self {
+        Self {
+            params: DspParams::default(),
+            format: None,
+            rubberband_prepared: None,
+            soundtouch_prepared: None,
+            processors: Processors::unprepared(),
+            fifo: VecDeque::new(),
+            out_buffer: Vec::new(),
+            unaligned_input: Vec::new(),
+            current_pts: None,
+            current_offset: 0,
+            block_size: 2048,
+        }
+    }
+
+    fn prep_spec(format: AudioFormat, block_size: usize) -> (AudioFormat, usize) {
+        (format, block_size.max(MIN_PREPARE_BLOCK))
+    }
+
+    pub(super) fn is_prepared_for(&self, engine: DspEngine, format: AudioFormat) -> bool {
+        let spec = Self::prep_spec(format, self.block_size);
+        match engine {
+            DspEngine::Bypass => true,
+            DspEngine::RubberBand => self.rubberband_prepared == Some(spec),
+            DspEngine::SoundTouch => self.soundtouch_prepared == Some(spec),
+        }
+    }
+
+    fn reserve_processing_buffers(&mut self, format: AudioFormat) {
+        let channels = format.channels as usize;
+        let max_out = TYPICAL_INPUT_FRAMES.max(self.block_size) * channels * MAX_STRETCH_FACTOR;
+        let want = max_out.saturating_sub(self.out_buffer.capacity());
+        self.out_buffer.reserve(want);
+        let fifo_want = (2 * max_out).saturating_sub(self.fifo.capacity());
+        self.fifo.reserve(fifo_want);
+    }
+
+    /// Swaps in a single processor prepared outside the lock and reserves buffers for active processing.
+    /// Returns the displaced processor (or the unused input if `format`/`block_size` changed) so
+    /// its destructor runs outside the lock.
+    pub(super) fn install_prepared(
+        &mut self,
+        format: AudioFormat,
+        block_size: usize,
+        prepared: PreparedEngine,
+    ) -> PreparedEngine {
+        if self.format != Some(format) || self.block_size != block_size {
+            return prepared;
+        }
+        let spec = Self::prep_spec(format, block_size);
+        let old = match prepared {
+            PreparedEngine::RubberBand(mut rb) => {
+                // Parameters may have changed while the processor was prepared outside the lock.
+                let _ = rb.set_params(self.params);
+                self.rubberband_prepared = Some(spec);
+                PreparedEngine::RubberBand(std::mem::replace(&mut self.processors.rubberband, rb))
+            }
+            PreparedEngine::SoundTouch(mut st) => {
+                let _ = st.set_params(self.params);
+                self.soundtouch_prepared = Some(spec);
+                PreparedEngine::SoundTouch(std::mem::replace(&mut self.processors.soundtouch, st))
+            }
+        };
+        self.reserve_processing_buffers(format);
+        old
+    }
+
+    pub(super) fn set_params(&mut self, params: DspParams) -> Result<(), DspError> {
+        params.validate()?;
+        let old_params = self.params;
+        self.params = params;
+        if self.format.is_some() {
+            let _ = self.processors.rubberband.set_params(params);
+            let _ = self.processors.soundtouch.set_params(params);
+        }
+
+        if old_params.engine != params.engine {
+            self.on_engine_changed(old_params.engine, params.engine);
+        }
+
+        // When speed (tempo/rate) or pitch changes, immediately trim the samples left in the
+        // FIFO that were produced with the old parameters. This avoids added latency
+        // and "drifting" sound before the new value settles.
+        let params_changed = (old_params.rate_ratio - params.rate_ratio).abs() > 1e-4
+            || (old_params.tempo_ratio - params.tempo_ratio).abs() > 1e-4
+            || (old_params.pitch_semitones - params.pitch_semitones).abs() > 1e-4;
+
+        if params_changed {
+            let channels = self.format.map(|f| f.channels as usize).unwrap_or(2);
+            let max_keep = 512 * channels;
+            if self.fifo.len() > max_keep {
+                self.fifo.truncate(max_keep);
+            }
+        }
+
+        Ok(())
+    }
+
+    pub(super) fn set_engine(&mut self, engine: DspEngine) {
+        let old_engine = self.params.engine;
+        self.params.engine = engine;
+        if old_engine != engine {
+            self.on_engine_changed(old_engine, engine);
+        }
+    }
+
+    /// On an engine change reset both processors, clear the FIFO so samples from the old
+    /// engine don't mix with the new one, and drop any stale PTS anchor (e.g. from Bypass
+    /// passthrough) so `take_block` re-anchors to the next incoming buffer's PTS.
+    fn on_engine_changed(&mut self, old_engine: DspEngine, engine: DspEngine) {
+        let _ = self.processors.rubberband.reset();
+        let _ = self.processors.soundtouch.reset();
+        self.fifo.clear();
+        self.current_pts = None;
+        self.current_offset = 0;
+        debug!(
+            "AuraluneDsp: engine changed {:?} -> {:?}, resetting buffers",
+            old_engine, engine
+        );
+    }
+
+    pub(super) fn reset(&mut self) {
+        let _ = self.processors.rubberband.reset();
+        let _ = self.processors.soundtouch.reset();
+        self.fifo.clear();
+        self.current_pts = None;
+        self.current_offset = 0;
+    }
+
+    /// Pops up to `max_frames` frames from the FIFO as one `gst::Buffer` with correct PTS/offsets.
+    /// `fallback_pts` (the input buffer's PTS) sets the time base after a reset.
+    pub(super) fn take_block(
+        &mut self,
+        max_frames: usize,
+        fallback_pts: Option<u64>,
+    ) -> Option<gst::Buffer> {
+        let fmt = self.format?;
+        let channels = fmt.channels as usize;
+        let sample_rate = fmt.sample_rate as u64;
+
+        let frames = (self.fifo.len() / channels).min(max_frames);
+        if frames == 0 {
+            return None;
+        }
+        let samples = frames * channels;
+
+        let cur_offset = self.current_offset;
+        let next_offset = cur_offset + frames as u64;
+
+        let base_pts = self.current_pts.or(fallback_pts).unwrap_or(0);
+        let frame_pts_ns = base_pts + (cur_offset * 1_000_000_000) / sample_rate;
+        let next_pts_ns = base_pts + (next_offset * 1_000_000_000) / sample_rate;
+
+        let mut out = gst::Buffer::with_size(samples * size_of::<f32>()).ok()?;
+        {
+            let out_mut = out.get_mut()?;
+            {
+                let mut map = out_mut.map_writable().ok()?;
+                let fifo = &mut self.fifo;
+                let bytes = map.as_mut_slice();
+                match rt::f32_samples_mut(bytes) {
+                    Some(dst) => {
+                        for (d, s) in dst.iter_mut().zip(fifo.drain(..samples)) {
+                            *d = s;
+                        }
+                    }
+                    None => {
+                        for (chunk, s) in bytes
+                            .as_chunks_mut::<4>()
+                            .0
+                            .iter_mut()
+                            .zip(fifo.drain(..samples))
+                        {
+                            *chunk = s.to_ne_bytes();
+                        }
+                    }
+                }
+            }
+            out_mut.set_pts(gst::ClockTime::from_nseconds(frame_pts_ns));
+            out_mut.set_duration(gst::ClockTime::from_nseconds(
+                next_pts_ns.saturating_sub(frame_pts_ns),
+            ));
+            out_mut.set_offset(cur_offset);
+            out_mut.set_offset_end(next_offset);
+            // The first block after a flush seek, a new segment or an engine switch starts a
+            // new timeline. Buffers built here do not inherit the decoder's DISCONT flag, and
+            // downstream `spectrum` resyncs its timestamps only on it: without the flag it keeps
+            // counting from before the seek, its frames fall outside the segment and the
+            // visualiser freezes while Rubber Band / SoundTouch is active.
+            if cur_offset == 0 {
+                out_mut.set_flags(gst::BufferFlags::DISCONT);
+            }
+        }
+
+        if self.current_pts.is_none() {
+            self.current_pts = Some(base_pts);
+        }
+        self.current_offset = next_offset;
+        Some(out)
+    }
+}

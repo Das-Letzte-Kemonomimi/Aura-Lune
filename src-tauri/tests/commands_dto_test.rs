@@ -1,10 +1,10 @@
-use auralune_desktop::commands::dsp::get_equalizer_presets_internal;
-use auralune_desktop::commands::library::{init_thumbnail_cache_dir, thumbnail_file};
-use auralune_desktop::commands::metadata::LastFmScrobbleRequest;
+use auralune_desktop::commands::dsp::get_equalizer_presets;
+use auralune_desktop::commands::integrations::LastFmScrobbleRequest;
 use auralune_desktop::commands::playback::{
     extract_audio_paths_from_args, is_supported_audio, normalize_art_url, normalize_path_or_url,
 };
-use auralune_desktop::commands::stems::{list_model_packs_internal, StemProgressPayload};
+use auralune_desktop::commands::stems::StemProgressPayload;
+use auralune_desktop::media_cache::{init_thumbnail_cache_dir, thumbnail_file};
 use auralune_desktop::AppState;
 use desktop_integration::{DiscordRpcStatus, DEFAULT_DISCORD_CLIENT_ID};
 
@@ -29,7 +29,7 @@ fn test_default_discord_rpc_status_when_no_controller() {
 
 #[test]
 fn test_equalizer_presets_not_empty() {
-    let presets = get_equalizer_presets_internal();
+    let presets = get_equalizer_presets();
     assert!(!presets.is_empty());
     assert!(presets.iter().any(|p| p.name.contains("Flat")));
 }
@@ -91,7 +91,7 @@ fn test_lastfm_scrobble_request_serialization() {
 
 #[test]
 fn test_lastfm_auth_url_result() {
-    let auth = auralune_desktop::commands::metadata::LastFmAuthUrlResult {
+    let auth = auralune_desktop::commands::integrations::LastFmAuthUrlResult {
         token: "tok123".to_string(),
         auth_url: "https://www.last.fm/api/auth/?api_key=xyz&token=tok123".to_string(),
     };
@@ -144,7 +144,7 @@ fn test_extract_audio_paths_from_args() {
 
 #[test]
 fn test_list_model_packs_not_empty() {
-    let packs = list_model_packs_internal();
+    let packs = audio_engine::list_available_model_packs();
     assert!(!packs.is_empty());
 }
 

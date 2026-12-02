@@ -16,6 +16,8 @@ pub mod recap;
 pub mod renamer;
 pub mod stems;
 pub mod system;
+pub mod system_icons;
 pub mod themes;
 pub mod updates;
+pub mod url_import;
 pub mod waveform;

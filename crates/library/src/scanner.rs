@@ -1,15 +1,15 @@
+use crate::cover_finder::{find_folder_cover_cached, ScanContext};
+use crate::tag_reader::read_track_file_cached;
 use lofty::config::ParseOptions;
-use lofty::file::{AudioFile, TaggedFileExt};
+use lofty::file::TaggedFileExt;
 use lofty::probe::Probe;
 use lofty::tag::Accessor;
-use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 use std::time::UNIX_EPOCH;
-use storage::{Database, ScannedTrack, TrackRecord, TrackScanEntry, CURRENT_TAG_VERSION};
+use storage::{Database, ScannedTrack, TrackScanEntry, CURRENT_TAG_VERSION};
 use thiserror::Error;
 use tokio::sync::{mpsc, Semaphore};
 use tokio::task::JoinSet;
@@ -17,7 +17,6 @@ use tracing::{debug, info, warn};
 use walkdir::WalkDir;
 
 const SCAN_DB_BATCH_SIZE: usize = 256;
-static EMBED_COVER_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Error)]
 pub enum LibraryError {
@@ -62,88 +61,6 @@ struct WalkResult {
     unreadable_paths: Vec<String>,
 }
 
-#[derive(Default)]
-struct ScanContext {
-    dir_direct_covers: RwLock<HashMap<PathBuf, Option<PathBuf>>>,
-    album_has_cover: RwLock<HashMap<(String, String), bool>>,
-    dir_album_hint: RwLock<HashMap<PathBuf, Option<(String, String)>>>,
-}
-
-impl ScanContext {
-    fn from_cover_map(album_has_cover: HashMap<(String, String), bool>) -> Self {
-        Self {
-            dir_direct_covers: RwLock::new(HashMap::new()),
-            album_has_cover: RwLock::new(album_has_cover),
-            dir_album_hint: RwLock::new(HashMap::new()),
-        }
-    }
-
-    fn has_album_cover(&self, title: &str, album_artist: &str) -> bool {
-        self.album_has_cover
-            .read()
-            .ok()
-            .and_then(|map| {
-                map.iter()
-                    .find(|((t, a), _)| t == title && a == album_artist)
-                    .map(|(_, has)| *has)
-            })
-            .unwrap_or(false)
-    }
-
-    fn mark_album_cover(&self, title: String, album_artist: String) {
-        if let Ok(mut map) = self.album_has_cover.write() {
-            map.insert((title, album_artist), true);
-        }
-    }
-
-    fn should_skip_embedded_cover(&self, parent: Option<&Path>) -> bool {
-        let Some(dir) = parent else {
-            return false;
-        };
-        let hint = self
-            .dir_album_hint
-            .read()
-            .ok()
-            .and_then(|map| map.get(dir).cloned().flatten());
-        let Some(album_key) = hint else {
-            return false;
-        };
-        self.album_has_cover
-            .read()
-            .ok()
-            .and_then(|map| map.get(&album_key).copied())
-            .unwrap_or(false)
-    }
-
-    fn mark_dir_mixed(&self, parent: Option<&Path>) {
-        if let Some(dir) = parent {
-            if let Ok(mut map) = self.dir_album_hint.write() {
-                map.insert(dir.to_path_buf(), None);
-            }
-        }
-    }
-
-    fn record_dir_album(&self, parent: Option<&Path>, title: &str, album_artist: &str) {
-        let Some(dir) = parent else {
-            return;
-        };
-        if let Ok(mut map) = self.dir_album_hint.write() {
-            match map.get(dir) {
-                None => {
-                    map.insert(
-                        dir.to_path_buf(),
-                        Some((title.to_string(), album_artist.to_string())),
-                    );
-                }
-                Some(Some((prev_t, prev_a))) if prev_t != title || prev_a != album_artist => {
-                    map.insert(dir.to_path_buf(), None);
-                }
-                _ => {}
-            }
-        }
-    }
-}
-
 struct ScanState {
     known: HashMap<String, TrackScanEntry>,
     missing_covers: HashMap<String, i64>,
@@ -152,168 +69,42 @@ struct ScanState {
     context: Arc<ScanContext>,
 }
 
-const COVER_STEMS: &[&str] = &["cover", "folder", "front", "album", "artwork"];
-const COVER_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp"];
+/// Runs a bounded pool of `spawn_blocking` workers over `items` and streams each
+/// non-`None` result into `tx`, keeping at most `2 * parallelism` tasks in flight.
+async fn run_blocking_worker_pool<I, O, F>(items: Vec<I>, work: F, tx: mpsc::Sender<O>)
+where
+    I: Send + 'static,
+    O: Send + 'static,
+    F: Fn(I) -> Option<O> + Send + Sync + 'static,
+{
+    let parallelism = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .min(8);
+    let sem = Arc::new(Semaphore::new(parallelism));
+    let work = Arc::new(work);
+    let mut join_set: JoinSet<()> = JoinSet::new();
 
-fn home_dir_canonical() -> Option<PathBuf> {
-    std::env::var_os("HOME").map(|h| {
-        let p = PathBuf::from(h);
-        p.canonicalize().unwrap_or(p)
-    })
-}
-
-fn entry_is_regular_file(entry: &fs::DirEntry, path: &Path) -> bool {
-    match entry.file_type() {
-        Ok(ft) if ft.is_symlink() => path.is_file(),
-        Ok(ft) => ft.is_file(),
-        Err(_) => path.is_file(),
-    }
-}
-
-fn find_cover_in_dir(dir: &Path) -> Option<PathBuf> {
-    let entries = fs::read_dir(dir).ok()?;
-    let mut best: Option<(usize, usize, String, PathBuf)> = None;
-
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !entry_is_regular_file(&entry, &path) {
-            continue;
-        }
-        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
-            continue;
+    for item in items {
+        let Ok(permit) = sem.clone().acquire_owned().await else {
+            break;
         };
-        let Some(ext) = path.extension().and_then(|s| s.to_str()) else {
-            continue;
-        };
-        let stem_lower = stem.to_ascii_lowercase();
-        let ext_lower = ext.to_ascii_lowercase();
-        let Some(stem_idx) = COVER_STEMS.iter().position(|s| *s == stem_lower) else {
-            continue;
-        };
-        let Some(ext_idx) = COVER_EXTENSIONS.iter().position(|e| *e == ext_lower) else {
-            continue;
-        };
-        let name_lower = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_ascii_lowercase();
-
-        let key = (stem_idx, ext_idx, name_lower);
-        let replace = match &best {
-            None => true,
-            Some((bi, be, bn, _)) => key < (*bi, *be, bn.clone()),
-        };
-        if replace {
-            best = Some((key.0, key.1, key.2, path));
-        }
-    }
-
-    best.map(|(_, _, _, path)| path)
-}
-
-/// Cached lookup of a cover image directly inside `dir`.
-fn direct_cover_cached(ctx: &ScanContext, dir: &Path) -> Option<PathBuf> {
-    if let Ok(guard) = ctx.dir_direct_covers.read() {
-        if let Some(hit) = guard.get(dir) {
-            return hit.clone();
-        }
-    }
-    let found = find_cover_in_dir(dir);
-    if let Ok(mut guard) = ctx.dir_direct_covers.write() {
-        guard.insert(dir.to_path_buf(), found.clone());
-    }
-    found
-}
-
-fn find_folder_cover_cached(
-    ctx: &ScanContext,
-    track_dir: &Path,
-    canon_root: Option<&Path>,
-) -> Option<PathBuf> {
-    if let Some(hit) = direct_cover_cached(ctx, track_dir) {
-        return Some(hit);
-    }
-
-    if let Some(root) = canon_root {
-        let mut current = if track_dir.starts_with(root) {
-            track_dir.to_path_buf()
-        } else {
-            track_dir
-                .canonicalize()
-                .unwrap_or_else(|_| track_dir.to_path_buf())
-        };
-
-        while current != root && current.starts_with(root) {
-            let Some(parent) = current.parent() else {
-                break;
-            };
-            if !parent.starts_with(root) {
-                break;
+        let work = Arc::clone(&work);
+        let tx = tx.clone();
+        join_set.spawn_blocking(move || {
+            let _permit = permit;
+            if let Some(output) = work(item) {
+                let _ = tx.blocking_send(output);
             }
-            if let Some(hit) = direct_cover_cached(ctx, parent) {
-                return Some(hit);
-            }
-            current = parent.to_path_buf();
+        });
+        while join_set.len() >= parallelism * 2 {
+            let _ = join_set.join_next().await;
         }
-        return None;
     }
-
-    let parent = track_dir.parent()?;
-    parent.parent()?;
-    let canon_parent = parent
-        .canonicalize()
-        .unwrap_or_else(|_| parent.to_path_buf());
-    if home_dir_canonical().as_ref() == Some(&canon_parent) {
-        return None;
-    }
-    direct_cover_cached(ctx, parent)
+    while join_set.join_next().await.is_some() {}
+    drop(tx);
 }
 
-/// Finds a local cover image for a track directory (case-insensitive stems/extensions).
-///
-/// Always checks `track_dir` first. When `stop_at` is `Some(root)` (directory scan),
-/// walks upward through ancestor directories up to and including `root`.
-/// When `stop_at` is `None` (single-file lookup), falls back one parent level up
-/// (e.g. an album or collection root above `Disc 1/`), excluding `/` and `$HOME`.
-pub fn find_folder_cover(track_dir: &Path, stop_at: Option<&Path>) -> Option<PathBuf> {
-    if let Some(hit) = find_cover_in_dir(track_dir) {
-        return Some(hit);
-    }
-
-    if let Some(root) = stop_at {
-        let canon_root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
-        let mut current = track_dir
-            .canonicalize()
-            .unwrap_or_else(|_| track_dir.to_path_buf());
-
-        while current != canon_root && current.starts_with(&canon_root) {
-            let Some(parent) = current.parent() else {
-                break;
-            };
-            if !parent.starts_with(&canon_root) {
-                break;
-            }
-            if let Some(hit) = find_cover_in_dir(parent) {
-                return Some(hit);
-            }
-            current = parent.to_path_buf();
-        }
-        return None;
-    }
-
-    let parent = track_dir.parent()?;
-    parent.parent()?;
-    let canon_parent = parent
-        .canonicalize()
-        .unwrap_or_else(|_| parent.to_path_buf());
-    if home_dir_canonical().as_ref() == Some(&canon_parent) {
-        return None;
-    }
-    find_cover_in_dir(parent)
-}
-
-/// Library scanner with incremental indexing and cover detection.
 #[derive(Clone)]
 pub struct LibraryScanner {
     cache_dir: PathBuf,
@@ -330,17 +121,7 @@ impl LibraryScanner {
 
     /// Checks whether the file extension denotes a supported audio format.
     pub fn is_supported_audio_extension(path: &Path) -> bool {
-        match path
-            .extension()
-            .and_then(|s| s.to_str())
-            .map(|s| s.to_lowercase())
-        {
-            Some(ext) => matches!(
-                ext.as_str(),
-                "flac" | "mp3" | "ogg" | "opus" | "wav" | "m4a" | "aac" | "alac" | "aiff"
-            ),
-            None => false,
-        }
+        domain::paths::has_allowed_extension(path, domain::paths::AUDIO_EXTENSIONS)
     }
 
     /// Runs a recursive, incremental scan of the given directory.
@@ -451,29 +232,17 @@ impl LibraryScanner {
         }
 
         if !to_parse.is_empty() {
-            let parallelism = std::thread::available_parallelism()
-                .map(|n| n.get())
-                .unwrap_or(4)
-                .min(8);
-            let sem = Arc::new(Semaphore::new(parallelism));
             let (tx, mut rx) = mpsc::channel::<Option<ScannedTrack>>(SCAN_DB_BATCH_SIZE * 2);
-            let scanner = self.clone();
+            let cache_dir = self.cache_dir.clone();
             let ctx = state.context.clone();
             let canon_root = walk.root_canon.clone();
 
-            let producer = async move {
-                let mut join_set: JoinSet<()> = JoinSet::new();
-                for file in to_parse {
-                    let Ok(permit) = sem.clone().acquire_owned().await else {
-                        break;
-                    };
-                    let scanner = scanner.clone();
-                    let ctx = ctx.clone();
-                    let canon_root = canon_root.clone();
-                    let tx = tx.clone();
-                    join_set.spawn_blocking(move || {
-                        let _permit = permit;
-                        let item = match scanner.read_track_file_cached(
+            let producer = run_blocking_worker_pool(
+                to_parse,
+                move |file| {
+                    Some(
+                        match read_track_file_cached(
+                            &cache_dir,
                             &file.path,
                             &file.path_str,
                             file.file_size,
@@ -493,16 +262,11 @@ impl LibraryScanner {
                                 );
                                 None
                             }
-                        };
-                        let _ = tx.blocking_send(item);
-                    });
-                    while join_set.len() >= parallelism * 2 {
-                        let _ = join_set.join_next().await;
-                    }
-                }
-                while join_set.join_next().await.is_some() {}
-                drop(tx);
-            };
+                        },
+                    )
+                },
+                tx,
+            );
 
             let writer = async {
                 let mut batch: Vec<ScannedTrack> = Vec::with_capacity(SCAN_DB_BATCH_SIZE);
@@ -652,50 +416,30 @@ impl LibraryScanner {
             pending.len()
         );
 
-        let parallelism = std::thread::available_parallelism()
-            .map(|n| n.get())
-            .unwrap_or(4)
-            .min(8);
-        let sem = Arc::new(Semaphore::new(parallelism));
         let (tx, mut rx) = mpsc::channel::<(i64, Option<String>, i64)>(SCAN_DB_BATCH_SIZE * 2);
 
-        let producer = async move {
-            let mut join_set: JoinSet<()> = JoinSet::new();
-            for (track_id, path_str) in pending {
-                let Ok(permit) = sem.clone().acquire_owned().await else {
-                    break;
-                };
-                let tx = tx.clone();
-                join_set.spawn_blocking(move || {
-                    let _permit = permit;
-                    let path = Path::new(&path_str);
-                    if !path.is_file() {
-                        return;
-                    }
-                    let opts = ParseOptions::new()
-                        .read_cover_art(false)
-                        .read_properties(false);
-                    let Ok(probe) = Probe::open(path) else {
-                        return;
-                    };
-                    let Ok(tagged_file) = probe.options(opts).read() else {
-                        return;
-                    };
-                    let genre = tagged_file
-                        .primary_tag()
-                        .or_else(|| tagged_file.first_tag())
-                        .and_then(|t| t.genre())
-                        .map(|g| g.trim().to_string())
-                        .filter(|g| !g.is_empty());
-                    let _ = tx.blocking_send((track_id, genre, CURRENT_TAG_VERSION));
-                });
-                while join_set.len() >= parallelism * 2 {
-                    let _ = join_set.join_next().await;
+        let producer = run_blocking_worker_pool(
+            pending,
+            |(track_id, path_str)| {
+                let path = Path::new(&path_str);
+                if !path.is_file() {
+                    return None;
                 }
-            }
-            while join_set.join_next().await.is_some() {}
-            drop(tx);
-        };
+                let opts = ParseOptions::new()
+                    .read_cover_art(false)
+                    .read_properties(false);
+                let probe = Probe::open(path).ok()?;
+                let tagged_file = probe.options(opts).read().ok()?;
+                let genre = tagged_file
+                    .primary_tag()
+                    .or_else(|| tagged_file.first_tag())
+                    .and_then(|t| t.genre())
+                    .map(|g| g.trim().to_string())
+                    .filter(|g| !g.is_empty());
+                Some((track_id, genre, CURRENT_TAG_VERSION))
+            },
+            tx,
+        );
 
         let writer = async {
             let mut batch: Vec<(i64, Option<String>, i64)> = Vec::with_capacity(SCAN_DB_BATCH_SIZE);
@@ -731,13 +475,14 @@ impl LibraryScanner {
         ctx: &Arc<ScanContext>,
         db: &Database,
     ) -> Result<(), LibraryError> {
-        let scanner = self.clone();
+        let cache_dir = self.cache_dir.clone();
         let file_path = file_path.to_path_buf();
         let canonical_path = canonical_path.to_string();
         let scan_root = scan_root.map(Path::to_path_buf);
         let ctx = ctx.clone();
         let parsed = tokio::task::spawn_blocking(move || {
-            scanner.read_track_file_cached(
+            read_track_file_cached(
+                &cache_dir,
                 &file_path,
                 &canonical_path,
                 file_size,
@@ -758,196 +503,6 @@ impl LibraryScanner {
         )
         .await?;
         Ok(())
-    }
-
-    /// Blocking read of one file's tags (lofty) and cover, reusing scan-wide album/dir caches.
-    fn read_track_file_cached(
-        &self,
-        file_path: &Path,
-        canonical_path: &str,
-        file_size: i64,
-        modified_time: i64,
-        scan_root: Option<&Path>,
-        ctx: &ScanContext,
-    ) -> Result<ScannedTrack, LibraryError> {
-        let parent = file_path.parent();
-        let skip_cover = ctx.should_skip_embedded_cover(parent);
-        let mut tagged_file = Probe::open(file_path)?
-            .options(ParseOptions::new().read_cover_art(!skip_cover))
-            .read()?;
-
-        let mut tag_ref = tagged_file
-            .primary_tag()
-            .or_else(|| tagged_file.first_tag());
-        let artist_initial = tag_ref
-            .and_then(|t| t.artist())
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| "Unknown Artist".to_string());
-        let album_initial = tag_ref
-            .and_then(|t| t.album())
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| "Unknown Album".to_string());
-        let album_artist_initial = tag_ref
-            .and_then(|t| t.get_string(lofty::tag::ItemKey::AlbumArtist))
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| artist_initial.clone());
-
-        ctx.record_dir_album(parent, &album_initial, &album_artist_initial);
-        let mut already_has_cover = ctx.has_album_cover(&album_initial, &album_artist_initial);
-        if skip_cover && !already_has_cover {
-            ctx.mark_dir_mixed(parent);
-            tagged_file = Probe::open(file_path)?
-                .options(ParseOptions::new().read_cover_art(true))
-                .read()?;
-            tag_ref = tagged_file
-                .primary_tag()
-                .or_else(|| tagged_file.first_tag());
-            already_has_cover = ctx.has_album_cover(&album_initial, &album_artist_initial);
-        }
-
-        let properties = tagged_file.properties();
-        let duration_ms = properties.duration().as_millis() as i64;
-        let sample_rate = properties.sample_rate().unwrap_or(44100) as i64;
-        let channels = properties.channels().unwrap_or(2) as i64;
-        let bit_depth = properties.bit_depth().map(|b| b as i64);
-
-        let format = file_path
-            .extension()
-            .and_then(|s| s.to_str())
-            .unwrap_or("AUDIO")
-            .to_uppercase();
-
-        let tag = tag_ref;
-        let title = tag
-            .as_ref()
-            .and_then(|t| t.title())
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| {
-                file_path
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("Unknown Track")
-                    .to_string()
-            });
-
-        let artist = tag
-            .as_ref()
-            .and_then(|t| t.artist())
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| "Unknown Artist".to_string());
-
-        let album_name = tag
-            .as_ref()
-            .and_then(|t| t.album())
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| "Unknown Album".to_string());
-
-        // Album artist (ALBUMARTIST tag): for compilations it differs from the track artist.
-        // Without the tag the album is grouped by the track artist.
-        let album_artist = tag
-            .as_ref()
-            .and_then(|t| t.get_string(lofty::tag::ItemKey::AlbumArtist))
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| artist.clone());
-
-        let track_no = tag.as_ref().and_then(|t| t.track()).map(|t| t as i64);
-        let disc_no = tag.as_ref().and_then(|t| t.disk()).map(|d| d as i64);
-        let year = tag.as_ref().and_then(|t| t.date()).map(|d| d.year as i64);
-        let genre = tag
-            .as_ref()
-            .and_then(|t| t.genre())
-            .map(|g| g.trim().to_string())
-            .filter(|g| !g.is_empty());
-
-        // Cover detection: 1. embedded, 2. folder / ancestor root (skipped when album already has art).
-        let cover_path = if already_has_cover {
-            None
-        } else {
-            let resolved = self.resolve_cover_art_cached(file_path, tag, scan_root, ctx);
-            if resolved.is_some() {
-                ctx.mark_album_cover(album_name.clone(), album_artist.clone());
-            }
-            resolved
-        };
-
-        let release_mbid = tag
-            .as_ref()
-            .and_then(|t| t.get_string(lofty::tag::ItemKey::MusicBrainzReleaseId))
-            .map(|s| s.trim().to_string())
-            .filter(|s| {
-                !s.is_empty()
-                    && s.len() <= 64
-                    && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-            });
-
-        let bpm = tag
-            .as_ref()
-            .and_then(|t| t.get_string(lofty::tag::ItemKey::Bpm))
-            .and_then(|s| s.parse::<f64>().ok())
-            .filter(|&b| (40.0..=280.0).contains(&b))
-            .map(|b| (b * 10.0).round() / 10.0);
-
-        let initial_key = tag
-            .as_ref()
-            .and_then(|t| t.get_string(lofty::tag::ItemKey::InitialKey))
-            .map(|s| s.to_string());
-
-        let replaygain_track_gain = tag
-            .as_ref()
-            .and_then(|t| t.get_string(lofty::tag::ItemKey::ReplayGainTrackGain))
-            .and_then(|s| {
-                s.trim_end_matches(" dB")
-                    .trim_end_matches("dB")
-                    .trim()
-                    .parse::<f64>()
-                    .ok()
-            });
-
-        let replaygain_track_peak = tag
-            .as_ref()
-            .and_then(|t| t.get_string(lofty::tag::ItemKey::ReplayGainTrackPeak))
-            .and_then(|s| s.trim().parse::<f64>().ok());
-
-        let record = TrackRecord {
-            id: 0,
-            path: canonical_path.to_string(),
-            title,
-            artist,
-            album_artist: Some(album_artist.clone()),
-            album_id: None,
-            disc_no,
-            track_no,
-            duration_ms,
-            format,
-            sample_rate,
-            channels,
-            bit_depth,
-            file_size,
-            modified_time,
-            is_favorite: None,
-            play_count: None,
-            last_played_at: None,
-            total_play_time_ms: None,
-            bpm,
-            initial_key,
-            replaygain_track_gain,
-            replaygain_track_peak,
-            rating: None,
-            added_at: None,
-            genre,
-            tag_version: Some(CURRENT_TAG_VERSION),
-        };
-
-        Ok(ScannedTrack {
-            record,
-            album_title: album_name,
-            album_artist,
-            year,
-            cover_path,
-            release_mbid,
-        })
     }
 
     /// Collects the supported audio files in a directory with their size and modification time.
@@ -1026,55 +581,5 @@ impl LibraryScanner {
             });
         }
         out
-    }
-
-    /// Looks for a cover in the tags, the file's directory, or its ancestor root.
-    fn resolve_cover_art_cached(
-        &self,
-        file_path: &Path,
-        tag: Option<&lofty::tag::Tag>,
-        scan_root: Option<&Path>,
-        ctx: &ScanContext,
-    ) -> Option<String> {
-        // 1. Check for embedded artwork in the tags
-        if let Some(tag) = tag {
-            if let Some(pic) = tag.pictures().first() {
-                let data = pic.data();
-                let mut hasher = Sha256::new();
-                hasher.update(data);
-                let hash_str = hex::encode(hasher.finalize());
-                let target_path = self
-                    .cache_dir
-                    .join("covers")
-                    .join(format!("{}.jpg", hash_str));
-
-                if !target_path.exists() {
-                    let seq = EMBED_COVER_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-                    let tmp_path = self.cache_dir.join("covers").join(format!(
-                        ".tmp_{}_{}_{}.jpg",
-                        std::process::id(),
-                        seq,
-                        hash_str
-                    ));
-                    if fs::write(&tmp_path, data).is_ok() {
-                        if fs::rename(&tmp_path, &target_path).is_err() {
-                            let _ = fs::remove_file(&tmp_path);
-                        }
-                    } else {
-                        let _ = fs::remove_file(&tmp_path);
-                    }
-                }
-                return Some(target_path.display().to_string());
-            }
-        }
-
-        // 2. Look for a cover image in the track's folder or ancestor root
-        if let Some(parent) = file_path.parent() {
-            if let Some(cand_path) = find_folder_cover_cached(ctx, parent, scan_root) {
-                return Some(cand_path.display().to_string());
-            }
-        }
-
-        None
     }
 }

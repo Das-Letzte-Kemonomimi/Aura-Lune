@@ -10,55 +10,53 @@ pub fn is_kde_environment() -> bool {
         || std::env::var("KDE_FULL_SESSION").is_ok()
 }
 
+const AUDIO_FILTER_GLOBS: &str =
+    "*.flac *.mp3 *.ogg *.opus *.wav *.m4a *.aac *.alac *.aiff *.aif *.wv *.ape";
+const BG_FILTER_GLOBS: &str = "*.png *.jpg *.jpeg *.webp *.gif *.mp4 *.webm";
+
+fn run_dialog_command(program: &str, args: &[&str]) -> Option<String> {
+    let output = std::process::Command::new(program)
+        .args(args)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let out = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    (!out.is_empty()).then_some(out)
+}
+
+fn pick_with_desktop_dialog(kdialog_args: &[&str], zenity_args: &[&str]) -> Option<String> {
+    if is_kde_environment() {
+        run_dialog_command("kdialog", kdialog_args)
+            .or_else(|| run_dialog_command("zenity", zenity_args))
+    } else {
+        run_dialog_command("zenity", zenity_args)
+            .or_else(|| run_dialog_command("kdialog", kdialog_args))
+    }
+}
+
+fn home_dir_or_dot() -> String {
+    std::env::var("HOME").unwrap_or_else(|_| ".".to_string())
+}
+
 #[tauri::command]
 pub async fn pick_folder() -> Result<Option<String>, CommandError> {
     tokio::task::spawn_blocking(|| {
-        let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-
-        let try_kdialog = || -> Option<String> {
-            if let Ok(output) = std::process::Command::new("kdialog")
-                .args([
-                    "--getexistingdirectory",
-                    &home,
-                    "--title",
-                    "Choose a music folder (Dolphin)",
-                ])
-                .output()
-            {
-                if output.status.success() {
-                    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                    if !path.is_empty() {
-                        return Some(path);
-                    }
-                }
-            }
-            None
-        };
-
-        let try_zenity = || -> Option<String> {
-            if let Ok(output) = std::process::Command::new("zenity")
-                .args([
-                    "--file-selection",
-                    "--directory",
-                    "--title=Choose a music folder",
-                ])
-                .output()
-            {
-                if output.status.success() {
-                    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                    if !path.is_empty() {
-                        return Some(path);
-                    }
-                }
-            }
-            None
-        };
-
-        if is_kde_environment() {
-            try_kdialog().or_else(try_zenity)
-        } else {
-            try_zenity().or_else(try_kdialog)
-        }
+        let home = home_dir_or_dot();
+        pick_with_desktop_dialog(
+            &[
+                "--getexistingdirectory",
+                &home,
+                "--title",
+                "Choose a music folder (Dolphin)",
+            ],
+            &[
+                "--file-selection",
+                "--directory",
+                "--title=Choose a music folder",
+            ],
+        )
     })
     .await
     .map_err(CommandError::from)
@@ -67,69 +65,44 @@ pub async fn pick_folder() -> Result<Option<String>, CommandError> {
 #[tauri::command]
 pub async fn pick_files() -> Result<Vec<String>, CommandError> {
     tokio::task::spawn_blocking(|| {
-        let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-
-        let try_kdialog = || -> Option<Vec<String>> {
-            if let Ok(output) = std::process::Command::new("kdialog")
-                .args([
-                    "--getopenfilename",
-                    &home,
-                    "*.flac *.mp3 *.ogg *.opus *.wav *.m4a *.aac *.alac *.aiff|Audio files (*.flac, *.mp3, *.ogg, *.opus, *.wav, *.m4a)",
-                    "--multiple",
-                    "--separate-output",
-                    "--title",
-                    "Choose audio files (Dolphin)",
-                ])
-                .output()
-            {
-                if output.status.success() {
-                    let paths_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                    if !paths_str.is_empty() {
-                        let paths: Vec<String> = paths_str
-                            .lines()
-                            .map(|s| s.trim().to_string())
-                            .filter(|s| !s.is_empty())
-                            .collect();
-                        return Some(paths);
-                    }
-                }
-            }
-            None
+        let home = home_dir_or_dot();
+        let kdialog_filter = format!(
+            "{AUDIO_FILTER_GLOBS}|Audio files (*.flac, *.mp3, *.ogg, *.opus, *.wav, *.m4a)"
+        );
+        let zenity_filter = format!(
+            "--file-filter=Audio files (FLAC, MP3, OGG, OPUS, WAV, M4A) | {AUDIO_FILTER_GLOBS}"
+        );
+        let kdialog_args = [
+            "--getopenfilename",
+            &home,
+            &kdialog_filter,
+            "--multiple",
+            "--separate-output",
+            "--title",
+            "Choose audio files (Dolphin)",
+        ];
+        let zenity_args = [
+            "--file-selection",
+            "--multiple",
+            "--separator=|",
+            "--title=Choose audio files",
+            &zenity_filter,
+        ];
+        let split_lines = |raw: String, sep: char| -> Vec<String> {
+            raw.split(sep)
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect()
         };
+        let try_k = || run_dialog_command("kdialog", &kdialog_args).map(|s| split_lines(s, '\n'));
+        let try_z = || run_dialog_command("zenity", &zenity_args).map(|s| split_lines(s, '|'));
 
-        let try_zenity = || -> Option<Vec<String>> {
-            if let Ok(output) = std::process::Command::new("zenity")
-                .args([
-                    "--file-selection",
-                    "--multiple",
-                    "--separator=|",
-                    "--title=Choose audio files",
-                    "--file-filter=Audio files (FLAC, MP3, OGG, OPUS, WAV, M4A) | *.flac *.mp3 *.ogg *.opus *.wav *.m4a *.aac *.alac *.aiff",
-                ])
-                .output()
-            {
-                if output.status.success() {
-                    let paths_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                    if !paths_str.is_empty() {
-                        let paths: Vec<String> = paths_str
-                            .split('|')
-                            .map(|s| s.trim().to_string())
-                            .filter(|s| !s.is_empty())
-                            .collect();
-                        return Some(paths);
-                    }
-                }
-            }
-            None
-        };
-
-        let selected = if is_kde_environment() {
-            try_kdialog().or_else(try_zenity)
+        if is_kde_environment() {
+            try_k().or_else(try_z)
         } else {
-            try_zenity().or_else(try_kdialog)
-        };
-
-        selected.unwrap_or_default()
+            try_z().or_else(try_k)
+        }
+        .unwrap_or_default()
     })
     .await
     .map_err(CommandError::from)
@@ -139,54 +112,28 @@ pub async fn pick_files() -> Result<Vec<String>, CommandError> {
 pub async fn pick_image_file() -> Result<Option<String>, CommandError> {
     tokio::task::spawn_blocking(|| {
         let pictures = std::env::var("HOME")
-            .map(|h| format!("{}/Pictures", h))
+            .map(|h| format!("{h}/Pictures"))
             .unwrap_or_else(|_| ".".to_string());
-
-        let try_kdialog = || -> Option<String> {
-            if let Ok(output) = std::process::Command::new("kdialog")
-                .args([
-                    "--getopenfilename",
-                    &pictures,
-                    "*.png *.jpg *.jpeg *.webp *.gif *.mp4 *.webm|Wallpapers and animated video (*.png, *.jpg, *.mp4, *.webm)",
-                    "--title",
-                    "Choose a wallpaper or animated video background (Dolphin)",
-                ])
-                .output()
-            {
-                if output.status.success() {
-                    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                    if !path.is_empty() {
-                        return Some(path);
-                    }
-                }
-            }
-            None
-        };
-
-        let try_zenity = || -> Option<String> {
-            if let Ok(output) = std::process::Command::new("zenity")
-                .args([
-                    "--file-selection",
-                    "--title=Choose a wallpaper or animated video background",
-                    "--file-filter=Images and video (PNG, JPG, WebP, MP4, WebM) | *.png *.jpg *.jpeg *.webp *.gif *.mp4 *.webm",
-                ])
-                .output()
-            {
-                if output.status.success() {
-                    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                    if !path.is_empty() {
-                        return Some(path);
-                    }
-                }
-            }
-            None
-        };
-
-        if is_kde_environment() {
-            try_kdialog().or_else(try_zenity)
-        } else {
-            try_zenity().or_else(try_kdialog)
-        }
+        let kdialog_filter = format!(
+            "{BG_FILTER_GLOBS}|Wallpapers and animated video (*.png, *.jpg, *.mp4, *.webm)"
+        );
+        let zenity_filter = format!(
+            "--file-filter=Images and video (PNG, JPG, WebP, MP4, WebM) | {BG_FILTER_GLOBS}"
+        );
+        pick_with_desktop_dialog(
+            &[
+                "--getopenfilename",
+                &pictures,
+                &kdialog_filter,
+                "--title",
+                "Choose a wallpaper or animated video background (Dolphin)",
+            ],
+            &[
+                "--file-selection",
+                "--title=Choose a wallpaper or animated video background",
+                &zenity_filter,
+            ],
+        )
     })
     .await
     .map_err(CommandError::from)
@@ -195,53 +142,27 @@ pub async fn pick_image_file() -> Result<Option<String>, CommandError> {
 #[tauri::command]
 pub async fn pick_single_audio_file() -> Result<Option<String>, CommandError> {
     tokio::task::spawn_blocking(|| {
-        let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-
-        let try_kdialog = || -> Option<String> {
-            if let Ok(output) = std::process::Command::new("kdialog")
-                .args([
-                    "--getopenfilename",
-                    &home,
-                    "*.flac *.mp3 *.ogg *.opus *.wav *.m4a *.aac *.alac *.aiff|Audio files (*.flac, *.mp3, *.ogg, *.opus, *.wav, *.m4a)",
-                    "--title",
-                    "Choose a source file to transcode (Dolphin)",
-                ])
-                .output()
-            {
-                if output.status.success() {
-                    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                    if !path.is_empty() {
-                        return Some(path);
-                    }
-                }
-            }
-            None
-        };
-
-        let try_zenity = || -> Option<String> {
-            if let Ok(output) = std::process::Command::new("zenity")
-                .args([
-                    "--file-selection",
-                    "--title=Choose a source file to transcode",
-                    "--file-filter=Audio files (FLAC, MP3, OGG, OPUS, WAV, M4A) | *.flac *.mp3 *.ogg *.opus *.wav *.m4a *.aac *.alac *.aiff",
-                ])
-                .output()
-            {
-                if output.status.success() {
-                    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                    if !path.is_empty() {
-                        return Some(path);
-                    }
-                }
-            }
-            None
-        };
-
-        if is_kde_environment() {
-            try_kdialog().or_else(try_zenity)
-        } else {
-            try_zenity().or_else(try_kdialog)
-        }
+        let home = home_dir_or_dot();
+        let kdialog_filter = format!(
+            "{AUDIO_FILTER_GLOBS}|Audio files (*.flac, *.mp3, *.ogg, *.opus, *.wav, *.m4a)"
+        );
+        let zenity_filter = format!(
+            "--file-filter=Audio files (FLAC, MP3, OGG, OPUS, WAV, M4A) | {AUDIO_FILTER_GLOBS}"
+        );
+        pick_with_desktop_dialog(
+            &[
+                "--getopenfilename",
+                &home,
+                &kdialog_filter,
+                "--title",
+                "Choose a source file to transcode (Dolphin)",
+            ],
+            &[
+                "--file-selection",
+                "--title=Choose a source file to transcode",
+                &zenity_filter,
+            ],
+        )
     })
     .await
     .map_err(CommandError::from)
@@ -253,57 +174,26 @@ pub async fn pick_save_destination(
     extension: String,
 ) -> Result<Option<String>, CommandError> {
     tokio::task::spawn_blocking(move || {
-        let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-        let target_file = format!("{}/{}", home, default_name);
-        let filter = format!("*.{}|Files (*.{})", extension, extension);
-
-        let try_kdialog = || -> Option<String> {
-            if let Ok(output) = std::process::Command::new("kdialog")
-                .args([
-                    "--getsavefilename",
-                    &target_file,
-                    &filter,
-                    "--title",
-                    "Choose where to save (Dolphin)",
-                ])
-                .output()
-            {
-                if output.status.success() {
-                    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                    if !path.is_empty() {
-                        return Some(path);
-                    }
-                }
-            }
-            None
-        };
-
-        let try_zenity = || -> Option<String> {
-            if let Ok(output) = std::process::Command::new("zenity")
-                .args([
-                    "--file-selection",
-                    "--save",
-                    "--confirm-overwrite",
-                    &format!("--filename={}", target_file),
-                    "--title=Choose where to save",
-                ])
-                .output()
-            {
-                if output.status.success() {
-                    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                    if !path.is_empty() {
-                        return Some(path);
-                    }
-                }
-            }
-            None
-        };
-
-        if is_kde_environment() {
-            try_kdialog().or_else(try_zenity)
-        } else {
-            try_zenity().or_else(try_kdialog)
-        }
+        let home = home_dir_or_dot();
+        let target_file = format!("{home}/{default_name}");
+        let filter = format!("*.{extension}|Files (*.{extension})");
+        let filename_arg = format!("--filename={target_file}");
+        pick_with_desktop_dialog(
+            &[
+                "--getsavefilename",
+                &target_file,
+                &filter,
+                "--title",
+                "Choose where to save (Dolphin)",
+            ],
+            &[
+                "--file-selection",
+                "--save",
+                "--confirm-overwrite",
+                &filename_arg,
+                "--title=Choose where to save",
+            ],
+        )
     })
     .await
     .map_err(CommandError::from)
@@ -321,45 +211,13 @@ pub async fn pick_custom_file(
         )));
     }
     tokio::task::spawn_blocking(move || {
-        let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-
-        let try_kdialog = || -> Option<String> {
-            if let Ok(output) = std::process::Command::new("kdialog")
-                .args(["--getopenfilename", &home, &filter, "--title", &title])
-                .output()
-            {
-                if output.status.success() {
-                    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                    if !path.is_empty() {
-                        return Some(path);
-                    }
-                }
-            }
-            None
-        };
-
-        let try_zenity = || -> Option<String> {
-            let filter_arg = format!("--file-filter={}", filter);
-            let title_arg = format!("--title={}", title);
-            if let Ok(output) = std::process::Command::new("zenity")
-                .args(["--file-selection", &title_arg, &filter_arg])
-                .output()
-            {
-                if output.status.success() {
-                    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                    if !path.is_empty() {
-                        return Some(path);
-                    }
-                }
-            }
-            None
-        };
-
-        if is_kde_environment() {
-            try_kdialog().or_else(try_zenity)
-        } else {
-            try_zenity().or_else(try_kdialog)
-        }
+        let home = home_dir_or_dot();
+        let filter_arg = format!("--file-filter={filter}");
+        let title_arg = format!("--title={title}");
+        pick_with_desktop_dialog(
+            &["--getopenfilename", &home, &filter, "--title", &title],
+            &["--file-selection", &title_arg, &filter_arg],
+        )
     })
     .await
     .map_err(CommandError::from)

@@ -1,8 +1,8 @@
 //! Music library operations: artists, albums, tracks, duplicates and path updates.
 
 use crate::{
-    AlbumCoverLookupContext, AlbumRecord, ArtistRecord, Database, DuplicateGroup, ScannedTrack,
-    StorageError, TrackRecord, TrackScanEntry,
+    AlbumRecord, ArtistRecord, Database, DuplicateGroup, ScannedTrack, StorageError, TrackRecord,
+    TrackScanEntry,
 };
 use sqlx::{FromRow, Row};
 use std::collections::{HashMap, HashSet};
@@ -261,322 +261,6 @@ impl Database {
         Ok(ids)
     }
 
-    /// Updates an album's cover and MBID, clearing any pending background lookup retry state.
-    pub async fn update_album_cover(
-        &self,
-        album_id: i64,
-        cover_path: &str,
-        release_mbid: Option<&str>,
-    ) -> Result<(), StorageError> {
-        let mut tx = self.pool.begin().await?;
-        sqlx::query(
-            r#"
-            UPDATE albums
-            SET cover_path = ?1,
-                release_mbid = COALESCE(?2, release_mbid)
-            WHERE id = ?3;
-            "#,
-        )
-        .bind(cover_path)
-        .bind(release_mbid)
-        .bind(album_id)
-        .execute(&mut *tx)
-        .await?;
-        sqlx::query("DELETE FROM cover_lookup_attempts WHERE album_id = ?1;")
-            .bind(album_id)
-            .execute(&mut *tx)
-            .await?;
-        tx.commit().await?;
-
-        Ok(())
-    }
-
-    /// Persists or clears the public HTTPS cover URL associated with an album (used by Discord RPC).
-    pub async fn set_album_remote_cover_url(
-        &self,
-        album_id: i64,
-        remote_url: Option<&str>,
-    ) -> Result<(), StorageError> {
-        sqlx::query("UPDATE albums SET remote_cover_url = ?1 WHERE id = ?2;")
-            .bind(remote_url)
-            .bind(album_id)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
-    }
-
-    /// Sets an album cover only if `albums.cover_path` is still NULL or empty (prevents overwriting
-    /// user-applied or locally scanned covers from a slower background task). Returns whether updated.
-    pub async fn update_album_cover_if_missing(
-        &self,
-        album_id: i64,
-        cover_path: &str,
-        release_mbid: Option<&str>,
-    ) -> Result<bool, StorageError> {
-        let mut tx = self.pool.begin().await?;
-        let res = sqlx::query(
-            r#"
-            UPDATE albums
-            SET cover_path = ?1,
-                release_mbid = COALESCE(NULLIF(albums.release_mbid, ''), ?2)
-            WHERE id = ?3
-              AND (cover_path IS NULL OR cover_path = '');
-            "#,
-        )
-        .bind(cover_path)
-        .bind(release_mbid)
-        .bind(album_id)
-        .execute(&mut *tx)
-        .await?;
-        let updated = res.rows_affected() > 0;
-        if updated {
-            sqlx::query("DELETE FROM cover_lookup_attempts WHERE album_id = ?1;")
-                .bind(album_id)
-                .execute(&mut *tx)
-                .await?;
-        }
-        tx.commit().await?;
-        Ok(updated)
-    }
-
-    /// Ids of the albums that are really the same release as `album_id`: same title (ignoring
-    /// case and surrounding spaces) with at least one track in the same folder. The scanner creates
-    /// them when files lack `ALBUMARTIST` and the track artists differ (guest vocalists on an OST).
-    /// Requiring a shared folder keeps unrelated homonyms ("Greatest Hits" by two artists) apart.
-    /// `dirname` is `rtrim(path, replace(path, '/', ''))`: the path up to and including its last `/`.
-    const SPLIT_ALBUM_SIBLINGS: &'static str = r#"
-        SELECT DISTINCT sib.id
-        FROM albums sib
-        JOIN tracks st ON st.album_id = sib.id
-        JOIN tracks ot ON ot.album_id = ?1
-        WHERE sib.id != ?1
-          AND LOWER(TRIM(sib.title)) = LOWER(TRIM(?2))
-          AND rtrim(st.path, replace(st.path, '/', '')) = rtrim(ot.path, replace(ot.path, '/', ''))
-    "#;
-
-    /// Returns album details plus track count and up to 5 sample track titles for online
-    /// disambiguation and tracklist verification. Split siblings (see [`Self::SPLIT_ALBUM_SIBLINGS`])
-    /// are folded in, so an album holding 3 of a 35-track soundtrack is looked up as the whole release.
-    pub async fn get_album_cover_context(
-        &self,
-        album_id: i64,
-    ) -> Result<Option<AlbumCoverLookupContext>, StorageError> {
-        let Some(album) = self.get_album_by_id(album_id).await? else {
-            return Ok(None);
-        };
-        let siblings = Self::SPLIT_ALBUM_SIBLINGS;
-
-        let own_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM tracks WHERE album_id = ?1;")
-            .bind(album_id)
-            .fetch_one(&self.pool)
-            .await?;
-        let sibling_count: i64 = sqlx::query_scalar(&format!(
-            "SELECT COUNT(*) FROM tracks WHERE album_id IN ({siblings});"
-        ))
-        .bind(album_id)
-        .bind(&album.title)
-        .fetch_one(&self.pool)
-        .await?;
-
-        let mut sample_tracks: Vec<String> = sqlx::query_scalar(
-            r#"
-            SELECT title FROM tracks
-            WHERE album_id = ?1
-            ORDER BY COALESCE(disc_no, 1), COALESCE(track_no, 0), id
-            LIMIT 5;
-            "#,
-        )
-        .bind(album_id)
-        .fetch_all(&self.pool)
-        .await?;
-        let missing = 5usize.saturating_sub(sample_tracks.len());
-        if missing > 0 {
-            let more: Vec<String> = sqlx::query_scalar(&format!(
-                r#"
-                SELECT title FROM tracks
-                WHERE album_id IN ({siblings})
-                ORDER BY album_id, COALESCE(disc_no, 1), COALESCE(track_no, 0), id
-                LIMIT ?3;
-                "#
-            ))
-            .bind(album_id)
-            .bind(&album.title)
-            .bind(missing as i64)
-            .fetch_all(&self.pool)
-            .await?;
-            sample_tracks.extend(more);
-        }
-
-        let own_mbid = album
-            .release_mbid
-            .as_deref()
-            .map(str::trim)
-            .filter(|m| !m.is_empty())
-            .map(str::to_string);
-        let release_mbid = match own_mbid {
-            Some(mbid) => Some(mbid),
-            None => {
-                sqlx::query_scalar(&format!(
-                    r#"
-                    SELECT TRIM(release_mbid) FROM albums
-                    WHERE id IN ({siblings})
-                      AND release_mbid IS NOT NULL AND TRIM(release_mbid) != ''
-                    ORDER BY id
-                    LIMIT 1;
-                    "#
-                ))
-                .bind(album_id)
-                .bind(&album.title)
-                .fetch_optional(&self.pool)
-                .await?
-            }
-        };
-
-        Ok(Some(AlbumCoverLookupContext {
-            album,
-            track_count: (own_count + sibling_count).max(0) as usize,
-            sample_tracks,
-            release_mbid,
-        }))
-    }
-
-    /// Predicate shared by count and list queries for albums eligible for background cover fetch.
-    const BACKGROUND_COVER_PENDING_WHERE: &'static str = r#"
-        (a.cover_path IS NULL OR a.cover_path = '')
-          AND TRIM(a.title) != ''
-          AND LOWER(TRIM(a.title)) != 'unknown album'
-          AND EXISTS (SELECT 1 FROM tracks t WHERE t.album_id = a.id)
-          AND (
-                c.album_id IS NULL
-                OR (c.status = 'error' AND c.attempted_at <= ?2)
-                OR (c.status IN ('not_found', 'ambiguous') AND c.attempted_at <= ?1)
-              )
-    "#;
-
-    /// Counts albums currently eligible for a background cover lookup.
-    pub async fn count_albums_needing_background_cover(
-        &self,
-        non_error_cutoff_unix: i64,
-        error_cutoff_unix: i64,
-    ) -> Result<usize, StorageError> {
-        let query = format!(
-            "SELECT COUNT(*) FROM albums a LEFT JOIN cover_lookup_attempts c ON c.album_id = a.id WHERE {};",
-            Self::BACKGROUND_COVER_PENDING_WHERE
-        );
-        let count: i64 = sqlx::query_scalar(&query)
-            .bind(non_error_cutoff_unix)
-            .bind(error_cutoff_unix)
-            .fetch_one(&self.pool)
-            .await?;
-        Ok(count.max(0) as usize)
-    }
-
-    /// Lists IDs of all albums needing a cover lookup in priority order (`release_mbid` first, then
-    /// newest). When `include_recent_attempts` is `true`, previous miss/error cooldowns are ignored
-    /// so a manual user-triggered sync retries every album currently lacking artwork.
-    pub async fn list_album_ids_needing_background_cover(
-        &self,
-        include_recent_attempts: bool,
-        non_error_cutoff_unix: i64,
-        error_cutoff_unix: i64,
-    ) -> Result<Vec<i64>, StorageError> {
-        if include_recent_attempts {
-            let ids = sqlx::query_scalar::<_, i64>(
-                r#"
-                SELECT a.id
-                FROM albums a
-                WHERE (a.cover_path IS NULL OR a.cover_path = '')
-                  AND TRIM(a.title) != ''
-                  AND LOWER(TRIM(a.title)) != 'unknown album'
-                  AND EXISTS (SELECT 1 FROM tracks t WHERE t.album_id = a.id)
-                ORDER BY (a.release_mbid IS NOT NULL AND a.release_mbid != '') DESC, a.id DESC;
-                "#,
-            )
-            .fetch_all(&self.pool)
-            .await?;
-            return Ok(ids);
-        }
-
-        let query = format!(
-            r#"
-            SELECT a.id
-            FROM albums a
-            LEFT JOIN cover_lookup_attempts c ON c.album_id = a.id
-            WHERE {}
-            ORDER BY (a.release_mbid IS NOT NULL AND a.release_mbid != '') DESC, a.id DESC;
-            "#,
-            Self::BACKGROUND_COVER_PENDING_WHERE
-        );
-        let ids = sqlx::query_scalar::<_, i64>(&query)
-            .bind(non_error_cutoff_unix)
-            .bind(error_cutoff_unix)
-            .fetch_all(&self.pool)
-            .await?;
-        Ok(ids)
-    }
-
-    /// Lists albums lacking a cover whose background lookup cooldown has elapsed, prioritizing
-    /// albums with a `release_mbid` tag and newest additions.
-    pub async fn list_albums_needing_background_cover(
-        &self,
-        non_error_cutoff_unix: i64,
-        error_cutoff_unix: i64,
-        limit: i64,
-    ) -> Result<Vec<AlbumCoverLookupContext>, StorageError> {
-        let query = format!(
-            r#"
-            SELECT a.*
-            FROM albums a
-            LEFT JOIN cover_lookup_attempts c ON c.album_id = a.id
-            WHERE {}
-            ORDER BY (a.release_mbid IS NOT NULL AND a.release_mbid != '') DESC, a.id DESC
-            LIMIT ?3;
-            "#,
-            Self::BACKGROUND_COVER_PENDING_WHERE
-        );
-        let albums = sqlx::query_as::<_, AlbumRecord>(&query)
-            .bind(non_error_cutoff_unix)
-            .bind(error_cutoff_unix)
-            .bind(limit.max(1))
-            .fetch_all(&self.pool)
-            .await?;
-
-        let mut contexts = Vec::with_capacity(albums.len());
-        for album in albums {
-            if let Some(ctx) = self.get_album_cover_context(album.id).await? {
-                contexts.push(ctx);
-            }
-        }
-        Ok(contexts)
-    }
-
-    /// Records the outcome of a background cover-fetch attempt so misses respect a cooldown.
-    pub async fn record_cover_lookup_attempt(
-        &self,
-        album_id: i64,
-        status: &str,
-        attempted_at: i64,
-        error_detail: Option<&str>,
-    ) -> Result<(), StorageError> {
-        sqlx::query(
-            r#"
-            INSERT INTO cover_lookup_attempts (album_id, status, attempted_at, error_detail)
-            VALUES (?1, ?2, ?3, ?4)
-            ON CONFLICT(album_id) DO UPDATE SET
-                status = excluded.status,
-                attempted_at = excluded.attempted_at,
-                error_detail = excluded.error_detail;
-            "#,
-        )
-        .bind(album_id)
-        .bind(status)
-        .bind(attempted_at)
-        .bind(error_detail)
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
-
     /// Inserts or updates a track.
     pub async fn upsert_track(&self, track: &TrackRecord) -> Result<i64, StorageError> {
         let mut conn = self.pool.acquire().await?;
@@ -650,16 +334,12 @@ impl Database {
         Ok(())
     }
 
-    /// Size and modification time of every indexed file (`path → (size, mtime)`) in
-    /// one query: the scanner compares them in memory instead of asking the database per file.
-    pub async fn track_file_stamps(&self) -> Result<HashMap<String, (i64, i64)>, StorageError> {
-        let rows = sqlx::query("SELECT path, file_size, modified_time FROM tracks;")
-            .fetch_all(&self.pool)
-            .await?;
-        Ok(rows
-            .into_iter()
-            .map(|r| (r.get("path"), (r.get("file_size"), r.get("modified_time"))))
-            .collect())
+    fn strip_file_scheme(s: &str) -> &str {
+        s.strip_prefix("file://").unwrap_or(s)
+    }
+
+    fn in_placeholders(len: usize) -> String {
+        std::iter::repeat_n("?", len).collect::<Vec<_>>().join(", ")
     }
 
     /// Returns `true` if any indexed track was scanned with an older `tag_version`.
@@ -806,9 +486,7 @@ impl Database {
         };
 
         for chunk in unique.chunks(SQLITE_IN_CHUNK) {
-            let placeholders = std::iter::repeat_n("?", chunk.len())
-                .collect::<Vec<_>>()
-                .join(", ");
+            let placeholders = Self::in_placeholders(chunk.len());
             let sql = format!(
                 "SELECT t.*, a.title AS __album_title FROM tracks t LEFT JOIN albums a ON a.id = t.album_id WHERE t.path IN ({placeholders});"
             );
@@ -821,6 +499,41 @@ impl Database {
                 let record = TrackRecord::from_row(&row)?;
                 let album_title: Option<String> = row.try_get("__album_title").ok();
                 out.insert(record.path.clone(), (record, album_title));
+            }
+        }
+
+        Ok(out)
+    }
+
+    /// Bulk-loads tracks and their album titles by track ID using chunks of 500 parameters.
+    pub async fn get_tracks_with_album_by_ids(
+        &self,
+        ids: &[i64],
+    ) -> Result<HashMap<i64, (TrackRecord, Option<String>)>, StorageError> {
+        let mut out = HashMap::new();
+        if ids.is_empty() {
+            return Ok(out);
+        }
+
+        let unique: Vec<i64> = {
+            let mut seen = HashSet::with_capacity(ids.len());
+            ids.iter().copied().filter(|id| seen.insert(*id)).collect()
+        };
+
+        for chunk in unique.chunks(SQLITE_IN_CHUNK) {
+            let placeholders = Self::in_placeholders(chunk.len());
+            let sql = format!(
+                "SELECT t.*, a.title AS __album_title FROM tracks t LEFT JOIN albums a ON a.id = t.album_id WHERE t.id IN ({placeholders});"
+            );
+            let mut query = sqlx::query(&sql);
+            for id in chunk {
+                query = query.bind(*id);
+            }
+            let rows = query.fetch_all(&self.pool).await?;
+            for row in rows {
+                let record = TrackRecord::from_row(&row)?;
+                let album_title: Option<String> = row.try_get("__album_title").ok();
+                out.insert(record.id, (record, album_title));
             }
         }
 
@@ -841,7 +554,7 @@ impl Database {
 
         let mut candidate_set = HashSet::with_capacity(paths_or_uris.len() * 2);
         for raw in paths_or_uris {
-            let clean = raw.strip_prefix("file://").unwrap_or(raw.as_str());
+            let clean = Self::strip_file_scheme(raw);
             candidate_set.insert(clean.to_string());
             candidate_set.insert(format!("file://{clean}"));
         }
@@ -849,9 +562,7 @@ impl Database {
         let mut path_to_id: HashMap<String, i64> = HashMap::new();
 
         for chunk in candidates.chunks(SQLITE_IN_CHUNK) {
-            let placeholders = std::iter::repeat_n("?", chunk.len())
-                .collect::<Vec<_>>()
-                .join(", ");
+            let placeholders = Self::in_placeholders(chunk.len());
             let sql = format!("SELECT id, path FROM tracks WHERE path IN ({placeholders});");
             let mut query = sqlx::query(&sql);
             for c in chunk {
@@ -866,7 +577,7 @@ impl Database {
         }
 
         for raw in paths_or_uris {
-            let clean = raw.strip_prefix("file://").unwrap_or(raw.as_str());
+            let clean = Self::strip_file_scheme(raw);
             if let Some(&id) = path_to_id.get(clean) {
                 out.insert(raw.clone(), id);
             } else {
@@ -890,13 +601,53 @@ impl Database {
         Ok(res)
     }
 
+    /// Returns a track and its optional album title in one `LEFT JOIN` query by path.
+    pub async fn get_track_with_album_by_path(
+        &self,
+        path: &str,
+    ) -> Result<Option<(TrackRecord, Option<String>)>, StorageError> {
+        let row = sqlx::query(
+            "SELECT t.*, a.title AS __album_title FROM tracks t LEFT JOIN albums a ON a.id = t.album_id WHERE t.path = ?1 LIMIT 1;",
+        )
+        .bind(path)
+        .fetch_optional(&self.pool)
+        .await?;
+        match row {
+            Some(row) => Ok(Some((
+                TrackRecord::from_row(&row)?,
+                row.try_get("__album_title").ok(),
+            ))),
+            None => Ok(None),
+        }
+    }
+
+    /// Returns a track and its optional album title in one `LEFT JOIN` query by track ID.
+    pub async fn get_track_with_album_by_id(
+        &self,
+        id: i64,
+    ) -> Result<Option<(TrackRecord, Option<String>)>, StorageError> {
+        let row = sqlx::query(
+            "SELECT t.*, a.title AS __album_title FROM tracks t LEFT JOIN albums a ON a.id = t.album_id WHERE t.id = ?1 LIMIT 1;",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?;
+        match row {
+            Some(row) => Ok(Some((
+                TrackRecord::from_row(&row)?,
+                row.try_get("__album_title").ok(),
+            ))),
+            None => Ok(None),
+        }
+    }
+
     /// Finds a track by path or URI (handles the file:// prefix and flexible matching).
     pub async fn find_track_by_path_or_uri(
         &self,
         path_or_uri: &str,
     ) -> Result<Option<TrackRecord>, StorageError> {
-        let clean_path = path_or_uri.strip_prefix("file://").unwrap_or(path_or_uri);
-        let with_file_uri = format!("file://{}", clean_path);
+        let clean_path = Self::strip_file_scheme(path_or_uri);
+        let with_file_uri = format!("file://{clean_path}");
 
         let res = sqlx::query_as::<_, TrackRecord>(
             "SELECT * FROM tracks WHERE path = ?1 OR path = ?2 LIMIT 1;",
@@ -939,6 +690,24 @@ impl Database {
         .await?;
 
         Ok(res)
+    }
+
+    /// The first track in `list_tracks` order along with its optional album title.
+    pub async fn first_track_with_album(
+        &self,
+    ) -> Result<Option<(TrackRecord, Option<String>)>, StorageError> {
+        let row = sqlx::query(
+            "SELECT t.*, a.title AS __album_title FROM tracks t LEFT JOIN albums a ON a.id = t.album_id ORDER BY t.artist, t.album_id, t.track_no, t.title LIMIT 1;",
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        match row {
+            Some(row) => Ok(Some((
+                TrackRecord::from_row(&row)?,
+                row.try_get("__album_title").ok(),
+            ))),
+            None => Ok(None),
+        }
     }
 
     /// The first track in `list_tracks` order (without loading the whole library).
@@ -1094,9 +863,7 @@ impl Database {
 
         let mut tx = self.pool.begin().await?;
         for chunk in stale_ids.chunks(SQLITE_IN_CHUNK) {
-            let placeholders = std::iter::repeat_n("?", chunk.len())
-                .collect::<Vec<_>>()
-                .join(", ");
+            let placeholders = Self::in_placeholders(chunk.len());
             let sql = format!("DELETE FROM tracks WHERE id IN ({placeholders});");
             let mut query = sqlx::query(&sql);
             for id in chunk {

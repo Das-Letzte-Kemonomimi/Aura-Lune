@@ -1,5 +1,8 @@
 //! Local music library management and the scanner.
 
+pub mod cover_finder;
 pub mod scanner;
+mod tag_reader;
 
-pub use scanner::{find_folder_cover, LibraryError, LibraryScanner, ScanSummary};
+pub use cover_finder::find_folder_cover;
+pub use scanner::{LibraryError, LibraryScanner, ScanSummary};

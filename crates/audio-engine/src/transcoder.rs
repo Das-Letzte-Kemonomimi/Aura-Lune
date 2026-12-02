@@ -104,41 +104,18 @@ impl Transcoder {
         F: Fn(f64, u64, u64) + Send + 'static,
     {
         let input_raw = input_path.as_ref();
-        let input_buf;
-        let input = if let Some(path_str) = input_raw.to_str() {
-            if path_str.starts_with("file://") {
-                if let Ok((p, _)) = glib::filename_from_uri(path_str) {
-                    input_buf = p;
-                    input_buf.as_path()
-                } else {
-                    let stripped = path_str.trim_start_matches("file://");
-                    input_buf = std::path::PathBuf::from(stripped);
-                    input_buf.as_path()
-                }
-            } else {
-                input_raw
-            }
-        } else {
-            input_raw
-        };
+        let input_buf = input_raw
+            .to_str()
+            .filter(|s| s.starts_with("file://"))
+            .map(crate::uri::local_path);
+        let input = input_buf.as_deref().unwrap_or(input_raw);
+
         let output_raw = output_path.as_ref();
-        let output_buf;
-        let output = if let Some(path_str) = output_raw.to_str() {
-            if path_str.starts_with("file://") {
-                if let Ok((p, _)) = glib::filename_from_uri(path_str) {
-                    output_buf = p;
-                    output_buf.as_path()
-                } else {
-                    let stripped = path_str.trim_start_matches("file://");
-                    output_buf = std::path::PathBuf::from(stripped);
-                    output_buf.as_path()
-                }
-            } else {
-                output_raw
-            }
-        } else {
-            output_raw
-        };
+        let output_buf = output_raw
+            .to_str()
+            .filter(|s| s.starts_with("file://"))
+            .map(crate::uri::local_path);
+        let output = output_buf.as_deref().unwrap_or(output_raw);
 
         if let Some(parent) = output.parent() {
             if !parent.as_os_str().is_empty() {
@@ -249,9 +226,14 @@ impl Transcoder {
 
             let _ = crate::dsp_node::register_dsp_element();
 
-            let selected_engine = match dsp.engine.as_deref() {
-                Some("SoundTouch") | Some("soundtouch") => dsp_api::DspEngine::SoundTouch,
-                _ => dsp_api::DspEngine::RubberBand,
+            let selected_engine = match dsp
+                .engine
+                .as_deref()
+                .map(dsp_api::DspEngine::from_name)
+                .unwrap_or(dsp_api::DspEngine::RubberBand)
+            {
+                dsp_api::DspEngine::Bypass => dsp_api::DspEngine::RubberBand,
+                engine => engine,
             };
 
             info!(

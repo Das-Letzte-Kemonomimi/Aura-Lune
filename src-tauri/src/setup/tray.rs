@@ -7,7 +7,7 @@ use tauri::Manager;
 pub const TRAY_ID: &str = "main_tray";
 
 fn load_tray_icon<'a>(app: &'a tauri::AppHandle, style: &str) -> Option<tauri::image::Image<'a>> {
-    let bytes = crate::commands::themes::app_icon_bytes(style);
+    let bytes = crate::commands::system_icons::app_icon_bytes(style);
     match tauri::image::Image::from_bytes(bytes) {
         Ok(icon) => Some(icon),
         Err(e) => {
@@ -137,7 +137,7 @@ fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
 /// Updates the system tray icon on the main thread when `app_icon_style` changes.
 pub fn update_tray_icon(app: &tauri::AppHandle, style: &str) {
     let app_handle = app.clone();
-    let style = crate::commands::themes::normalize_icon_style(style).to_string();
+    let style = crate::commands::system_icons::normalize_icon_style(style).to_string();
     if let Err(e) = app.run_on_main_thread(move || {
         if let Some(tray) = app_handle.tray_by_id(TRAY_ID) {
             if let Some(icon) = load_tray_icon(&app_handle, &style) {
