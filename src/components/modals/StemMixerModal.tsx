@@ -253,7 +253,7 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
       </Card>
 
       {error && (
-        <Callout tone="danger" role="alert" className="text-ui text-fg">
+        <Callout tone="danger" role="alert">
           {error}
         </Callout>
       )}

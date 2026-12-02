@@ -210,7 +210,7 @@ export const UpdatesSettingsView: React.FC<UpdatesSettingsViewProps> = ({
       )}
 
       {(error || linkError) && (
-        <Callout role="alert" tone="danger" icon={<AlertTriangle size={18} />} className="text-ui text-accent-red">
+        <Callout role="alert" tone="danger" icon={<AlertTriangle size={18} />} className="text-accent-red">
           {t.errorPrefix}: {error ?? linkError}
         </Callout>
       )}

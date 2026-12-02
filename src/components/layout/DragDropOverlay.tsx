@@ -30,13 +30,14 @@ export const DragDropOverlay: React.FC<DragDropOverlayProps> = ({
       />
       {/* Close / cancel button in the top right corner */}
       <IconButton
+        size="lg"
         variant="secondary"
         label={`${loc.common.cancel} (Esc)`}
         onClick={(e) => {
           e.stopPropagation();
           onDismiss();
         }}
-        className="absolute top-6 right-6 size-10.5 rounded-full"
+        className="absolute top-6 right-6 rounded-full"
       >
         <X size={20} />
       </IconButton>

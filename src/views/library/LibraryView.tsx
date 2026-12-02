@@ -142,7 +142,7 @@ export interface LibraryViewProps {
 /** One figure of the stats row under the library header. */
 function LibraryStat({ icon, label, value }: { icon: React.ReactNode; label: string; value: React.ReactNode }) {
   return (
-    <Card padding="none" className="flex items-center gap-3 px-4 py-3">
+    <Card padding="row" className="flex items-center gap-3">
       {icon}
       <div>
         <span className="text-xs text-fg-muted">{label}</span>
@@ -212,7 +212,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
       <Card variant="panel" padding="md" className="relative flex flex-col gap-4">
         {props.coverSyncProgress.running && (
           <div role="status" aria-live="polite" className="flex justify-end">
-            <div className="inline-flex items-center gap-2 rounded-full border border-accent-pink/40 bg-accent-pink/12 px-3 py-1 text-xs font-semibold text-accent-pink">
+            <div className="inline-flex items-center gap-2 rounded-full border border-accent-pink/35 bg-accent-pink/15 px-3 py-1 text-xs font-semibold text-accent-pink">
               <Loader2 size={13} className="shrink-0 animate-spin" />
               <span>{loc.library.syncingMissingCovers}</span>
               {props.coverSyncProgress.total > 0 && (

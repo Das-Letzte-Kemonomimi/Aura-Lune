@@ -336,7 +336,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
 
       <ModalBody className="flex flex-col gap-5">
         {/* Where the key and BPM came from, and re-detection */}
-        <Card padding="none" className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+        <Card padding="xs" className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-ui" role="status">
             {isDetecting ? (
               <>
@@ -442,7 +442,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
         </div>
 
         {/* Manual BPM and tap tempo */}
-        <Card padding="none" className="flex items-center justify-between gap-4 px-4 py-3">
+        <Card padding="row" className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <label htmlFor={`${titleId}-bpm`} className="text-sm font-semibold">
               {loc.keyBpm.baseBpm}

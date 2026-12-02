@@ -524,7 +524,7 @@ function LibraryViewSkeleton({
 
         <div className="relative grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           {(['pink', 'purple', 'cyan'] as const).map((tone) => (
-            <Card key={tone} padding="none" className="flex items-center gap-3 px-4 py-3">
+            <Card key={tone} padding="row" className="flex items-center gap-3">
               <Skeleton tone={tone} shape="circle" className="size-9" />
               <div className="flex flex-col gap-1.5">
                 <Skeleton className="h-3 w-16 rounded-md" />

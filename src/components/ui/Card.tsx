@@ -1,7 +1,8 @@
 import type React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
-import { highlightTones, iconTileTones, type Tone } from './tones';
+import { IconTile } from './IconTile';
+import { highlightTones, type Tone } from './tones';
 
 const cardVariants = cva('border border-line', {
   variants: {
@@ -15,6 +16,10 @@ const cardVariants = cva('border border-line', {
     },
     padding: {
       none: '',
+      /** Small tiles and list items inside a panel. */
+      xs: 'px-3.5 py-2.5',
+      /** Toolbars and rows: wider than tall. */
+      row: 'px-4 py-3',
       sm: 'p-4',
       md: 'p-5',
       lg: 'p-6',
@@ -72,9 +77,9 @@ export function SectionHeader({
     <div className={cn('flex items-start justify-between gap-4', className)}>
       <div className="flex min-w-0 items-start gap-3">
         {icon && (
-          <div className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg', iconTileTones[tone])}>
+          <IconTile size="sm" tone={tone}>
             {icon}
-          </div>
+          </IconTile>
         )}
         <div className="min-w-0">
           <Heading id={id} className="text-md font-bold text-fg">
@@ -88,23 +93,12 @@ export function SectionHeader({
   );
 }
 
-const pageHeaderTile = cva('flex shrink-0 items-center justify-center border border-current/25', {
-  variants: {
-    size: {
-      md: 'size-10 rounded-xl',
-      /** Settings pages: the tile matches `ModalHeader` and carries a 22px icon. */
-      lg: 'size-11 rounded-2xl',
-    },
-  },
-  defaultVariants: { size: 'md' },
-});
-
 const pageHeaderTitle = cva('font-bold text-fg', {
   variants: { size: { md: 'text-lg', lg: 'text-xl' } },
   defaultVariants: { size: 'md' },
 });
 
-export interface PageHeaderProps extends VariantProps<typeof pageHeaderTile> {
+export interface PageHeaderProps extends VariantProps<typeof pageHeaderTitle> {
   title: React.ReactNode;
   description?: React.ReactNode;
   /** Icon shown in a tinted tile before the title. */
@@ -121,7 +115,9 @@ export function PageHeader({ title, description, icon, tone = 'pink', size, acti
     <div className={cn('flex flex-wrap items-center justify-between gap-3', className)}>
       <div className="flex min-w-0 items-center gap-3">
         {icon && (
-          <span className={cn(pageHeaderTile({ size }), iconTileTones[tone])}>{icon}</span>
+          <IconTile size={size === 'lg' ? 'lg' : 'md'} tone={tone} outlined>
+            {icon}
+          </IconTile>
         )}
         <div className="min-w-0">
           <h2 className={pageHeaderTitle({ size })}>{title}</h2>

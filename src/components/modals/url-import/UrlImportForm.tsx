@@ -157,7 +157,7 @@ export const UrlImportForm: React.FC<UrlImportFormProps> = ({
           </div>
         </Card>
       ) : (
-        <Callout tone="cyan" icon={<Sparkles size={16} />} className="py-2.5 text-ui text-fg">
+        <Callout tone="cyan" icon={<Sparkles size={16} />} className="py-2.5">
           {loc.urlImport.flacLosslessNotice}
         </Callout>
       )}
@@ -229,12 +229,12 @@ export const UrlImportForm: React.FC<UrlImportFormProps> = ({
       </div>
 
       {/* Library indexing note */}
-      <Callout tone="purple" icon={<Sparkles size={16} />} className="py-2.5 text-ui text-fg">
+      <Callout tone="purple" icon={<Sparkles size={16} />} className="py-2.5">
         {loc.urlImport.sqliteIndexingHint}
       </Callout>
 
       {errorMessage && (
-        <Callout tone="danger" icon={<AlertCircle size={18} />} role="alert" className="text-ui whitespace-pre-line text-fg">
+        <Callout tone="danger" icon={<AlertCircle size={18} />} role="alert" className="whitespace-pre-line">
           {errorMessage}
         </Callout>
       )}
@@ -244,7 +244,7 @@ export const UrlImportForm: React.FC<UrlImportFormProps> = ({
           {loc.common.cancel}
         </Button>
         <Button type="submit" variant="primary" size="lg" disabled={isLoading || !url.trim()}>
-          {isLoading ? <Spinner size="sm" className="text-current" /> : <Download size={16} />}
+          {isLoading ? <Spinner size="sm" tone="current" /> : <Download size={16} />}
           {isLoading
             ? downloadPlaylist
               ? loc.urlImport.loadingPlaylist

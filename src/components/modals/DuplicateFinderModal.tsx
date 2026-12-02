@@ -116,12 +116,12 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
 
       <ModalBody className="flex flex-col gap-4">
         {error && (
-          <Callout tone="danger" icon={<AlertTriangle size={16} />} className="text-ui text-accent-red">
+          <Callout tone="danger" icon={<AlertTriangle size={16} />} className="text-accent-red">
             {error}
           </Callout>
         )}
         {successMsg && (
-          <Callout tone="green" icon={<CheckCircle2 size={16} />} className="text-ui text-accent-green">
+          <Callout tone="green" icon={<CheckCircle2 size={16} />} className="text-accent-green">
             {successMsg}
           </Callout>
         )}
@@ -136,7 +136,7 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
           <div
             className="flex flex-col items-center gap-2.5 rounded-xl bg-white/2 px-5 py-10 text-center text-fg-muted"
           >
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent-green/15 text-emerald-400">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent-green/15 text-accent-green">
               <CheckCircle2 size={24} />
             </div>
             <span className="text-md font-semibold text-fg">
@@ -182,7 +182,7 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
                             className={cn(
                               'rounded-sm px-1.5 py-0.5 text-xs font-bold',
                               isLossless ? 'bg-accent-green/25' : 'bg-white/10',
-                              isLossless ? 'text-emerald-400' : 'text-fg-secondary',
+                              isLossless ? 'text-accent-green' : 'text-fg-secondary',
                             )}
                           >
                             {track.format.toUpperCase()}
@@ -231,7 +231,7 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
                           <button
                             onClick={() => handleDelete(track.id, true, track.title)}
                             title={loc.duplicateFinder.deleteFromDisk}
-                            className="flex rounded-md border border-accent-red/30 bg-accent-red/15 p-1.5 text-red-400"
+                            className="flex rounded-md border border-accent-red/30 bg-accent-red/15 p-1.5 text-accent-red"
                           >
                             <Trash2 size={13} />
                           </button>

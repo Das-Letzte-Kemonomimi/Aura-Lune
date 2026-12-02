@@ -101,7 +101,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
   totalArtistCount,
   tracks,
 }) => (
-  <Card variant="panel" padding="none" className="flex flex-col gap-3 px-4 py-3">
+  <Card variant="panel" padding="row" className="flex flex-col gap-3">
     <div className="flex flex-wrap items-center gap-3">
       <SegmentedControl
         label={loc.library.subViewLabel}
@@ -124,7 +124,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
       />
 
       {/* Live search: Enter plays the first result, Escape clears */}
-      <div className="relative grow basis-50">
+      <div className="grow basis-50">
         <TextField
           ref={librarySearchInputRef}
           icon={<Search size={14} />}
@@ -148,18 +148,14 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
               setLibrarySearch('');
             }
           }}
-          className="[&>input]:pr-8"
+          endAction={
+            librarySearch && (
+              <IconButton size="xs" label={loc.library.clearSearch} onClick={() => setLibrarySearch('')}>
+                <X size={13} />
+              </IconButton>
+            )
+          }
         />
-        {librarySearch && (
-          <IconButton
-            size="sm"
-            label={loc.library.clearSearch}
-            onClick={() => setLibrarySearch('')}
-            className="absolute top-1/2 right-1 -translate-y-1/2"
-          >
-            <X size={13} />
-          </IconButton>
-        )}
       </div>
 
       {librarySubView === 'albums' && (

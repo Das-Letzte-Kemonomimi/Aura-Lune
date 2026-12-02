@@ -55,12 +55,34 @@ const iconButtonVariants = cva('inline-flex shrink-0 items-center justify-center
     variant: {
       ghost: 'border-transparent bg-transparent text-fg-muted hover:text-fg',
       secondary: 'border-line bg-white/5 text-fg-secondary hover:bg-white/8 hover:text-fg',
+      /** Round play / main action: the brand gradient with a pink glow that grows with the size. */
+      primary: 'rounded-full border-transparent bg-accent-gradient text-on-accent shadow-accent-pink/45 hover:text-on-accent',
+      /** Destructive icon action (close a drawer that discards, delete). */
+      danger: 'border-accent-red/35 bg-accent-red/15 text-accent-red hover:bg-accent-red/25 hover:text-accent-red',
+      /** Round dark button floating over artwork (cover tiles, hero images). */
+      overlay: 'rounded-full border-transparent bg-black/70 text-fg hover:bg-black/80',
     },
     size: {
+      /** Inline actions inside a field, a mini bar or a row. */
+      xs: 'size-6',
       sm: 'size-7',
+      /** Toolbar and dock buttons. */
+      toolbar: 'size-8 rounded-xl',
       md: 'size-9',
+      lg: 'size-10',
+      /** Transport play button. */
+      xl: 'size-14',
+      /** Big-screen play button. */
+      '2xl': 'size-16',
     },
   },
+  compoundVariants: [
+    { variant: 'primary', size: ['xs', 'sm', 'toolbar'], className: 'shadow-halo-sm' },
+    { variant: 'primary', size: ['md', 'lg'], className: 'shadow-halo-lg' },
+    { variant: 'primary', size: ['xl', '2xl'], className: 'shadow-halo-xl shadow-accent-pink/55' },
+    // `toolbar` sets the radius of square buttons; round variants keep their circle.
+    { variant: ['primary', 'overlay'], size: 'toolbar', className: 'rounded-full' },
+  ],
   defaultVariants: { variant: 'ghost', size: 'md' },
 });
 

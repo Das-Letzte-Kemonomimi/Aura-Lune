@@ -124,7 +124,7 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
   const content = (
     <div className="flex w-full flex-col gap-4">
       {error && (
-        <Callout tone="danger" role="alert" className="text-ui text-fg">
+        <Callout tone="danger" role="alert">
           {error}
         </Callout>
       )}
@@ -179,7 +179,7 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
 
                 {model.is_installed ? (
                   <div className="flex items-center gap-2.5">
-                    <Badge tone="green" className="gap-1.5 px-3 py-1.5 text-ui">
+                    <Badge size="md" tone="green" className="gap-1.5">
                       <CheckCircle2 size={14} />
                       {t.aiModels.installed}
                     </Badge>

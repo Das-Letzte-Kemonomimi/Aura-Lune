@@ -185,7 +185,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             onChange={(v) => onSelectScale(Number(v))}
             className="flex-wrap"
           />
-          {selectedScale && <p className="mt-2 text-xs text-fg-muted">{selectedScale.desc}</p>}
+          {selectedScale && <p className="mt-1.5 text-xs text-fg-muted">{selectedScale.desc}</p>}
         </SettingRow>
 
         {/* Button hover glow */}
@@ -203,11 +203,12 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
               const isActive = appIconStyle === opt.style;
               return (
                 <OptionCard
+                  orientation="row"
                   key={opt.style}
                   pressed={isActive}
                   tone={opt.tone}
                   onClick={() => onSelectIconStyle(opt.style)}
-                  className="flex-row items-center gap-3 px-3 py-2.5 aria-pressed:text-fg"
+                  className="justify-start px-3 py-2.5 aria-pressed:text-fg"
                 >
                   <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-line bg-black/45">
                     <img src={opt.src} alt={opt.alt} className="size-9 rounded-lg object-contain" />

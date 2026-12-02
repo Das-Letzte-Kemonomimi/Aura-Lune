@@ -108,7 +108,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
 
         <div className="relative z-10 flex flex-col items-start gap-5 @lg:flex-row @lg:items-center">
           <div
-            className="relative flex size-36 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-linear-135 from-accent-purple/30 to-accent-cyan/20 bg-cover bg-center shadow-2xl shadow-black/60 @lg:size-44"
+            className="relative flex size-36 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-cover-placeholder bg-cover bg-center shadow-2xl shadow-black/60 @lg:size-44"
             style={selectedAlbumDetail.cover_path ? { backgroundImage: `url("${selectedAlbumDetail.cover_path}")` } : undefined}
           >
             {!selectedAlbumDetail.cover_path && <Disc size={56} className="text-fg-muted/50" />}

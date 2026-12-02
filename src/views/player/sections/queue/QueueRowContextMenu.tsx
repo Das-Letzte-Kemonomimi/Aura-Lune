@@ -16,7 +16,7 @@ import {
 import type { Translations } from '../../../../i18n';
 import type { QueueItem } from '../../../../types/queue';
 import type { QueueTrackMeta } from '../../queueTrackMeta';
-import { MenuItem } from '../../../../components/ui';
+import { MenuDivider, MenuItem } from '../../../../components/ui';
 
 export interface QueueRowMenuTarget {
   item: QueueItem;
@@ -125,7 +125,7 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
         {loc.queue.playNext}
       </MenuItem>
 
-      <div className="my-1 border-t border-line" />
+      <MenuDivider />
 
       <MenuItem
         icon={<ChevronUp size={14} />}
@@ -168,7 +168,7 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
         {loc.queue.moveToBottom}
       </MenuItem>
 
-      <div className="my-1 border-t border-line" />
+      <MenuDivider />
 
       {meta.album && (
         <MenuItem
@@ -222,7 +222,7 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
         {loc.queue.openContainingFolder}
       </MenuItem>
 
-      <div className="my-1 border-t border-line" />
+      <MenuDivider />
 
       <MenuItem
         icon={<Trash2 size={14} className="text-accent-red" />}
@@ -230,7 +230,7 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
           onClose();
           onRemove(item.id);
         }}
-        className="text-accent-red hover:bg-accent-red/15 hover:text-accent-red"
+        danger
       >
         {loc.queue.remove}
       </MenuItem>

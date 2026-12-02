@@ -202,18 +202,18 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
       />
 
       <ModalBody className="flex flex-col gap-5">
-        <Callout tone="cyan" icon={<ShieldCheck size={20} />} className="text-ui text-fg-secondary">
+        <Callout tone="cyan" icon={<ShieldCheck size={20} />} className="text-fg-secondary">
           {loc.downloadHub.securityBanner}
         </Callout>
 
         {errorMessage && (
-          <Callout tone="danger" role="alert" icon={<AlertCircle size={16} />} className="text-sm text-fg">
+          <Callout tone="danger" role="alert" icon={<AlertCircle size={16} />} className="text-sm">
             {errorMessage}
           </Callout>
         )}
 
         {successMessage && (
-          <Callout tone="green" role="status" icon={<CheckCircle2 size={16} />} className="text-sm text-fg">
+          <Callout tone="green" role="status" icon={<CheckCircle2 size={16} />} className="text-sm">
             {successMessage}
           </Callout>
         )}
@@ -278,7 +278,7 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
           </div>
 
           <Button type="submit" variant="primary" size="lg" disabled={isSubmitting} className="mt-1.5">
-            {isSubmitting ? <Spinner size="sm" className="text-current" /> : <Download size={18} />}
+            {isSubmitting ? <Spinner size="sm" tone="current" /> : <Download size={18} />}
             {isSubmitting ? loc.downloadHub.starting : loc.downloadHub.startDownload}
           </Button>
         </form>

@@ -128,7 +128,7 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
         />
 
         {/* Loop summary / validation */}
-        <Card variant="inset" padding="none" className="flex flex-col gap-1.5 px-3.5 py-2.5 text-ui">
+        <Card variant="inset" padding="xs" className="flex flex-col gap-1.5 text-ui">
           <div className="flex items-center justify-between">
             <span className="text-fg-muted">{loc.player.loopDuration}:</span>
             <span className={cn('font-mono font-extrabold', loopDuration ? 'text-accent-amber' : 'text-fg-muted')}>

@@ -186,7 +186,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
                   className="flex cursor-pointer flex-col gap-2"
                 >
                   <div
-                    className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl border border-line bg-linear-135 from-accent-purple/20 to-accent-cyan/15 bg-cover bg-center"
+                    className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl border border-line bg-cover-placeholder bg-cover bg-center"
                     style={album.cover_path ? { backgroundImage: `url("${album.cover_path}")` } : undefined}
                   >
                     {!album.cover_path && <Disc size={32} className="text-fg-muted/50" />}

@@ -439,9 +439,9 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
         )}
 
         {error && (
-          <div className="mb-2.5 rounded-xl border border-accent-red/30 bg-accent-red/15 px-4 py-2 text-sm text-red-400">
+          <Callout tone="danger" className="mb-2.5 py-2 text-sm text-accent-red">
             {error}
-          </div>
+          </Callout>
         )}
 
         {/* 2. MAIN WORKSPACE: STEM CHANNELS + MASTER PANEL */}
@@ -451,6 +451,8 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
         <Card padding="none" className="mt-3 flex items-center justify-between rounded-2xl px-5 py-3">
           <div className="flex items-center gap-3.5">
             <IconButton
+              size="lg"
+              variant="primary"
               label={isPlaying ? loc.player.pause : loc.player.play}
               onClick={async () => {
                 if (isOriginalMode) {
@@ -464,7 +466,6 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
                   }
                 }
               }}
-              className="size-10 rounded-full bg-accent-gradient text-on-accent shadow-lift shadow-accent-pink/30 hover:text-on-accent"
             >
               {isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
             </IconButton>

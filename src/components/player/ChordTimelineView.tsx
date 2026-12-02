@@ -26,7 +26,7 @@ import {
 import { getTransposedKey } from '../../utils/harmonicMixing';
 import { ChordChart, ChordOverview } from './ChordChart';
 import { cn } from '../../utils/cn';
-import { Button, Callout, Card, Chip, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, TextArea } from '../ui';
+import { Button, Callout, Card, Chip, IconButton, IconTile, ModalBody, ModalFooter, ModalHeader, ModalShell, TextArea } from '../ui';
 
 export interface ChordTimelineViewProps {
   trackId?: number;
@@ -199,11 +199,11 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
   return (
     <div className="flex h-full w-full flex-col gap-4">
       {/* Sub-view top bar */}
-      <Card padding="none" className="flex flex-wrap items-center justify-between gap-3 px-4.5 py-3">
+      <Card padding="row" className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="flex size-9 items-center justify-center rounded-lg bg-accent-pink/15 text-accent-pink">
+          <IconTile size="sm" tone="pink">
             <Music size={18} />
-          </div>
+          </IconTile>
           <div>
             <span className="text-sm font-extrabold text-fg">
               {t.player.chordTimelineTitle}

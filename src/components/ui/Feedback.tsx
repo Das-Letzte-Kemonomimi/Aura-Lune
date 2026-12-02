@@ -7,7 +7,8 @@ const spinnerSizes = { sm: 14, md: 18, lg: 28 } as const;
 
 export interface SpinnerProps {
   size?: keyof typeof spinnerSizes;
-  tone?: ToneOrNeutral;
+  /** `current` inherits the text colour (a spinner inside a button). */
+  tone?: ToneOrNeutral | 'current';
   /** Accessible text ("Loading…"). Without it the spinner is decorative. */
   label?: string;
   className?: string;
@@ -21,7 +22,7 @@ export function Spinner({ size = 'md', tone = 'pink', label, className }: Spinne
       role={label ? 'status' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
-      className={cn('shrink-0 motion-safe:animate-spin', textTones[tone], className)}
+      className={cn('shrink-0 motion-safe:animate-spin', tone !== 'current' && textTones[tone], className)}
     />
   );
 }

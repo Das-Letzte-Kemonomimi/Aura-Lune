@@ -104,7 +104,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </Callout>
 
             {/* No warranty / as-is disclaimer */}
-            <Callout tone="danger" icon={<ShieldAlert size={16} />} className="mb-5 text-ui leading-normal">
+            <Callout tone="danger" icon={<ShieldAlert size={16} />} className="mb-5 leading-normal">
               <div className="mb-1.5 font-bold text-accent-red">{loc.onboarding.disclaimer}</div>
               <p className="m-0 text-fg-secondary">{loc.onboarding.disclaimerDesc}</p>
             </Callout>

@@ -113,3 +113,12 @@
   display: inline-block;
   vertical-align: -0.125em;
 }
+
+/* Tile behind a missing cover (albums, artists, track rows); an inline cover `background-image` replaces it. */
+@utility bg-cover-placeholder {
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent-purple) 20%, transparent),
+    color-mix(in srgb, var(--accent-cyan) 15%, transparent)
+  );
+}

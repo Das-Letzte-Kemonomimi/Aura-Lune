@@ -5,7 +5,7 @@ import type { PlayerViewProps } from '../PlayerView';
 import { currentPositionMs, useLiveVolume } from '../../../state/livePlayback';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
-import { Button, Chip, IconButton } from '../../../components/ui';
+import { Button, Chip, IconButton, ToolGroup } from '../../../components/ui';
 import { VolumeIcon, VolumeSlider } from '../../../components/player/VolumeSlider';
 
 export type PlayerTransportControlsProps = Pick<PlayerViewProps, 'currentBookmark' | 'handleSaveBookmark' | 'loc' | 'activeTrackId' | 'handleJumpToBookmark' | 'formatTime' | 'handleDeleteBookmark' | 'showMessage' | 'setIsBookmarksModalOpen' | 'currentTrackBookmarks' | 'setLoopPointA' | 'formatTimeMs' | 'loopPointA' | 'setLoopPointB' | 'loopPointB' | 'setIsLoopEditorOpen' | 'setIsShortcutsModalOpen' | 'setShowLyrics' | 'showLyrics' | 'handleToggleShuffle' | 'queue' | 'handlePrevious' | 'handleToggleStopAfterCurrent' | 'handlePlayPause' | 'handleNext' | 'handleCycleLoopMode' | 'handleToggleMute' | 'handleVolumeChange' | 'formatVolumeValue' | 'handleToggleVolumeUnit' | 'volumeUnit'> & {
@@ -37,7 +37,7 @@ const PlayerVolumeCluster: React.FC<{
 }) => {
   const volume = useLiveVolume(volumeFallback);
   return (
-    <div className="order-3 flex items-center gap-2 rounded-2xl border border-line bg-black/25 py-1 pr-1.5 pl-1.5 lg:justify-self-end">
+    <ToolGroup className="order-3 flex items-center gap-2 px-1.5 py-1 lg:justify-self-end">
       <Chip
         tone="amber"
         pressed={Boolean(stopAfterCurrent)}
@@ -73,14 +73,10 @@ const PlayerVolumeCluster: React.FC<{
       >
         {formatVolumeValue(volume)}
       </Button>
-    </div>
+    </ToolGroup>
   );
 });
 
-/** Rounded cluster that groups related tool buttons (bookmarks, loop, extras). */
-function ToolGroup({ children }: { children: React.ReactNode }) {
-  return <div className="flex items-center gap-1 rounded-xl border border-line bg-black/25 p-1">{children}</div>;
-}
 
 /** Round transport button (previous, next). */
 const transportClass = 'size-9.5 rounded-full border-transparent bg-white/8 text-fg';
@@ -150,14 +146,14 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
         <IconButton label={loc.player.previous} onClick={handlePrevious} className={transportClass}>
           <SkipBack size={18} />
         </IconButton>
-        <Button
+        <IconButton
+          size="xl"
           variant="primary"
           onClick={handlePlayPause}
-          aria-label={playing ? loc.player.pause : loc.player.play}
-          className="size-14 rounded-full p-0 shadow-accent-glow"
+          label={playing ? loc.player.pause : loc.player.play}
         >
           {playing ? <Pause size={24} /> : <Play size={24} />}
-        </Button>
+        </IconButton>
         <IconButton label={loc.player.next} onClick={handleNext} className={transportClass}>
           <SkipForward size={18} />
         </IconButton>
@@ -179,7 +175,7 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
 
       {/* Tools: grouped by purpose, wrapping as clusters instead of single buttons */}
       <div className="order-2 flex flex-wrap items-center gap-1.5 lg:order-1 lg:justify-self-start">
-        <ToolGroup>
+        <ToolGroup size="sm" className="flex items-center gap-1">
         {/* One bookmark control: click saves a bookmark, the attached options button opens the points menu */}
         <div className="flex items-center">
           <Button
@@ -239,7 +235,7 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
         </ToolGroup>
 
 
-        <ToolGroup>
+        <ToolGroup size="sm" className="flex items-center gap-1">
         <Chip
           tone="cyan"
           pressed={loopPointA !== null}
@@ -303,8 +299,8 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
 
         </ToolGroup>
 
-        <ToolGroup>
-        <IconButton variant="secondary" label={loc.shortcuts.title} onClick={() => setIsShortcutsModalOpen(true)} className="size-7">
+        <ToolGroup size="sm" className="flex items-center gap-1">
+        <IconButton size="sm" variant="secondary" label={loc.shortcuts.title} onClick={() => setIsShortcutsModalOpen(true)}>
           <Keyboard size={13} />
         </IconButton>
 

@@ -110,7 +110,7 @@ export const DspMasteringRack: React.FC<DspMasteringRackProps> = ({
         onChange={handleToggleLimiter}
       >
         {!limiterEnabled && (
-          <Callout tone="amber" icon={<AlertTriangle size={14} />} className="py-2 text-xs text-fg">
+          <Callout tone="amber" icon={<AlertTriangle size={14} />} className="py-2 text-xs">
             {loc.dsp.limiterOffWarning}
           </Callout>
         )}

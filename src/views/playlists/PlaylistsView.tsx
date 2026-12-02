@@ -16,7 +16,7 @@ import {
 import { type Translations } from '../../i18n';
 import { type TrackRecord } from '../../types/player';
 import { fmt } from '../../utils/fmt';
-import { Badge, Button, Card, EmptyState, PageHeader, TextField } from '../../components/ui';
+import { Badge, Button, Card, EmptyState, PageHeader, TextField, ToolGroup } from '../../components/ui';
 import { PlaylistTracksSkeleton } from '../../components/layout/ViewLoadingSkeleton';
 import { TrackAction, TrackFormatBadge } from '../library/sections/trackRowParts';
 
@@ -83,7 +83,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
           description={loc.playlists.subtitle}
           actions={
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-line bg-black/20 p-1.5">
+              <ToolGroup className="flex flex-wrap items-center gap-1.5 p-1.5">
                 <TextField
                   aria-label={loc.playlists.namePlaceholder}
                   placeholder={loc.playlists.namePlaceholder}
@@ -95,7 +95,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                 <Button variant="primary" size="sm" onClick={onCreatePlaylist}>
                   <Plus size={15} /> {loc.playlists.create}
                 </Button>
-              </div>
+              </ToolGroup>
               <Button onClick={onImportPlaylistM3u8}>
                 <Upload size={15} className="text-accent-cyan" /> {loc.playlists.importM3u8}
               </Button>

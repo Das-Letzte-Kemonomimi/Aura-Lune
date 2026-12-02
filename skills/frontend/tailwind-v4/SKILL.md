@@ -15,7 +15,7 @@ Distilled from wshobson `tailwind-design-system`, the ofershap/asyrafhussin `tai
 | `src/index.css` | Entry: imports Tailwind and the partials below. No rules of its own. |
 | `src/styles/theme.css` | `:root` runtime theme defaults, `@theme inline` colour/shadow bridge, `@theme` scales, keyframes |
 | `src/styles/base.css` | `@layer base`: element defaults (body, range, select, buttons, scrollbars) |
-| `src/styles/utilities.css` | `@layer components` (`label-caps`, `skeleton-shimmer`, `anime-*`: any utility overrides them) and `@utility` helpers (`bg-accent-gradient`, `range-fill`, `bg-modal`, `scrollbar-none`) |
+| `src/styles/utilities.css` | `@layer components` (`label-caps`, `skeleton-shimmer`, `anime-*`: any utility overrides them) and `@utility` helpers (`bg-accent-gradient`, `range-fill`, `bg-modal`, `bg-cover-placeholder`, `scrollbar-none`) |
 | `src/utils/cn.ts` | `cn()` = `clsx` + project-aware `tailwind-merge`; `bg-accent-gradient`/`bg-modal` replace and are replaced by any `bg-*` |
 | `src/components/ui/` | `ModalShell` (every dialog), `Callout` (tinted info box), `tones.ts` |
 | `src/utils/cssVars.ts` | `cssVars()` types runtime `--*` values for `style` |
@@ -108,23 +108,24 @@ All primitives live in `components/ui/` (import from `components/ui`). Each take
 |---|---|---|
 | Dialog | `ModalShell` + `ModalHeader` / `ModalBody` / `ModalFooter` | `size` sm 28rem · md 35rem · lg 42.5rem · xl 51.25rem · 2xl 60rem · 3xl 67.5rem · full (96vw × 90vh workspaces), `layer`, `placement` center·top; header `icon`, `tone`, `title`, `subtitle`, `onClose` + `closeLabel`, `actions`. The shell owns radius, border, background, shadow and `overflow-hidden`: pass only height or padding through `className`. Escape closes only the topmost open dialog. Render a nested dialog next to its parent shell, not inside it |
 | Action | `Button` | `variant` primary·secondary·tinted·danger·ghost, `tone` (tinted), `size` sm·md·lg; `type="button"` by default |
-| Icon-only action | `IconButton` | `variant` ghost·secondary, `size` sm·md; **required** `label` (aria-label + tooltip) |
+| Icon-only action | `IconButton` | `variant` ghost·secondary·primary (round gradient play button, glow grows with size)·danger·overlay (round, dark, over artwork); `size` xs 6 · sm 7 · toolbar 8 (rounded-xl) · md 9 · lg 10 · xl 14 · 2xl 16; **required** `label` (aria-label + tooltip). Never rebuild a round play button from `Button` + `rounded-full p-0` |
 | On/off option | `Chip` | `pressed` (→ `aria-pressed`), `tone`, `size` xs·sm |
-| Large choice with a description | `OptionCard` | `pressed`, `tone`; the card-sized `Chip` (UI scale, icon style) |
+| Large choice with a description | `OptionCard` | `pressed`, `tone`, `orientation` column·row (compact list row); the card-sized `Chip` (UI scale, icon style) |
 | One of many / tab bar | `SegmentedControl` | `items`, `value`, `onChange`, `label`, `tone`, `size`, `fullWidth`; arrow keys, Home, End |
-| Surface | `Card` | `variant` panel·card·inset, `padding` none·sm·md·lg, `interactive`, `highlight` (tone while its feature is on) |
+| Surface | `Card` | `variant` panel·card·inset, `padding` none·xs (`px-3.5 py-2.5` tiles)·row (`px-4 py-3` toolbars, rows)·sm·md·lg, `interactive`, `highlight` (tone while its feature is on) |
 | Section / setting | `SectionHeader`, `SettingRow` | `icon`, `title`, `description`, `actions` / `control`; row `compact` (flat, `px-4 py-3`, for a `SettingsGroup`), `htmlFor` (title becomes the control's `<label>`); the control wraps under the text in narrow containers; sub-controls go in `children` and render only while relevant |
 | Grouped settings | `SettingsGroup` | `label` (uppercase eyebrow), `description`, `actions`; an inset list whose children (`SettingRow compact`, `views/settings/ToggleRow`) are divided by hairlines, with no border of their own |
 | Control cluster | `ToolGroup` | `label`, `size` md·sm, `role`; the dark `rounded-2xl border border-line bg-black/25 p-1` container for nav items and toolbar buttons |
 | Side navigation | `SettingsNav` | `groups` (`id`, `label`, `items` with `icon`/`badge`), `value`, `onChange`, `orientation` vertical·horizontal·responsive; a `tablist` with a solid purple active item; the `badge` floats over the item's top-right corner; `responsive` is a strip that becomes the rail at `@3xl` inside an `@container` ancestor |
-| Field | `TextField`, `TextArea`, `Select`, `FieldLabel` | `size` sm·md, `mono`, `icon` |
-| Readout / status | `Badge`, `StatusDot` | `tone` (+ neutral), `size` xs·sm, `mono`; dot `pulse` |
+| Field | `TextField`, `TextArea`, `Select`, `FieldLabel` | `size` sm·md, `mono`, `icon`; `endAction` (an `IconButton size="xs"` inside the right edge, e.g. clear) |
+| Readout / status | `Badge`, `StatusDot` | `tone` (+ neutral), `size` xs·sm·md, `shape` rounded·pill, `mono`; dot `pulse` |
 | Key / shortcut | `Kbd` | `size` sm (shortcut lists) · xs (inline hints) |
 | Slider | `SliderRow`, `NudgeButtons` | `label`, `value`, `min`/`max`/`step`, `format`, `tone`, `nudges` |
 | Bare slider (hand-laid label/readout) | `RangeSlider` | `value`, `min`/`max`/`step`, `onChange(number)`, `aria-label`; draws the gradient fill |
-| Menu | `Popover` + `MenuItem` | `align` start·end, `side` bottom·top; item `selected` (→ `menuitemradio`) |
-| Loading / empty | `Spinner`, `ProgressBar`, `EmptyState` | `size`, `tone`, `label` |
-| Info box | `Callout` | `tone` (+ `danger`), `icon` |
+| Menu | `Popover` + `MenuItem`, `MenuDivider` | `align` start·end, `side` bottom·top, `fixed` (trigger inside a clipped table/card), `role` menu·dialog; a menu focuses its first item, arrow keys/Home/End move, Escape returns focus; item `selected` (→ `menuitemradio`), `danger` |
+| Loading / empty | `Spinner`, `ProgressBar`, `EmptyState`, `EqBars` | `size`, `tone` (spinner `current` inherits the text colour), `label` |
+| Heading icon | `IconTile` | `tone`, `size` sm·md·lg, `outlined`; already inside `SectionHeader`, `PageHeader`, `ModalHeader` |
+| Info box | `Callout` | `tone` (+ `danger`, announced as an alert), `icon`; body text is `text-ui text-fg` |
 | Switch | `common/ToggleSwitch` | the only switch; style comes from the checkbox (`peer-checked:`) |
 | Page heading | `PageHeader` | `title`, `description`, `icon`, `tone`, `actions` (the h2 of a view or settings tab) |
 | Switchable feature | `ToggleCard` | `title`, `icon`, `tone`, `checked`, `onChange`, `badges`; dependent controls as children (settings options, DSP modules) |

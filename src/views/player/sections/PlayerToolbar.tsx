@@ -100,7 +100,7 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
           <Radio size={13} /> PipeWire {bitPerfect ? 'Bit-Perfect' : 'Hi-Fi'} • {status.engine}
         </Button>
         {status.equalizer_enabled && <Badge tone="purple">10-Band EQ</Badge>}
-        <Badge tone={stateTone} size="sm" className="rounded-full tracking-wider uppercase">
+        <Badge shape="pill" tone={stateTone} size="sm" className="tracking-wider uppercase">
           {stateLabel}
         </Badge>
       </div>
@@ -199,10 +199,11 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
 
         {location && (
           <IconButton
+            size="toolbar"
             variant="secondary"
             label={loc.queue.openContainingFolder}
             onClick={(e) => handleOpenContainingFolder(location, e)}
-            className="size-8 rounded-xl text-accent-cyan"
+            className="text-accent-cyan"
           >
             <FolderOpen size={15} />
           </IconButton>

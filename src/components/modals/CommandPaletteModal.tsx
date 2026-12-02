@@ -175,7 +175,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         type: 'action',
         title: loc.commandPalette.actionHealthCheck,
         subtitle: loc.commandPalette.actionHealthCheckSubtitle,
-        icon: <Activity size={18} className="text-green-400" />,
+        icon: <Activity size={18} className="text-accent-green" />,
         badge: 'v1.0',
         onExecute: () => {
           if (onOpenHealthCheck) {
@@ -638,7 +638,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                         <div
                           className={cn(
                             'truncate text-xs',
-                            isSelected ? 'text-purple-200' : 'text-fg-secondary',
+                            isSelected ? 'text-fg' : 'text-fg-secondary',
                           )}
                         >
                           {item.subtitle}

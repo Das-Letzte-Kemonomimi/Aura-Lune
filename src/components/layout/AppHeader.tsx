@@ -23,7 +23,7 @@ import { AppNavbar, type MainTabType } from './AppNavbar';
 import { LanguageSelector } from '../common/LanguageSelector';
 import { type AmbienceMode } from '../player/AnimeAmbienceFX';
 import { cn } from '../../utils/cn';
-import { Badge, Button, Chip, UpdateBadge, type Tone } from '../ui';
+import { Badge, Button, Chip, ToolGroup, UpdateBadge, type Tone } from '../ui';
 import { textTones } from '../ui/tones';
 import { fmt } from '../../utils/fmt';
 
@@ -101,14 +101,6 @@ function HeaderButton({ tone, pressed, icon, className, children, ...props }: He
   );
 }
 
-/** Rounded rail that groups related header buttons. */
-function ToolGroup({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div role="group" aria-label={label} className="flex shrink-0 items-center gap-0.5 rounded-2xl border border-line bg-black/25 p-1">
-      {children}
-    </div>
-  );
-}
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
   appVersion,
@@ -212,7 +204,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           <span className="max-nav:hidden">{loc.nav.recap}</span>
         </Button>
 
-        <ToolGroup label={loc.nav.analysisBtn}>
+        <ToolGroup label={loc.nav.analysisBtn} className="flex shrink-0 items-center gap-0.5">
           <HeaderButton icon={<Activity size={15} />} tone="cyan" onClick={onOpenKeyBpm} title={loc.nav.keyBpmTitle}>
             <span className="max-nav:hidden">Key & BPM</span>
           </HeaderButton>
@@ -224,7 +216,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </HeaderButton>
         </ToolGroup>
 
-        <ToolGroup label={loc.nav.lyrics}>
+        <ToolGroup label={loc.nav.lyrics} className="flex shrink-0 items-center gap-0.5">
           <HeaderButton icon={<Mic2 size={15} />} tone="cyan" pressed={showLyrics} onClick={onToggleLyrics} title={loc.shortcuts.lyrics}>
             <span className="max-nav:hidden">{loc.nav.lyrics}</span>
           </HeaderButton>
@@ -239,7 +231,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </HeaderButton>
         </ToolGroup>
 
-        <ToolGroup label={loc.nav.effects}>
+        <ToolGroup label={loc.nav.effects} className="flex shrink-0 items-center gap-0.5">
           <HeaderButton icon={<Sparkles size={15} />} tone="pink" pressed={ambienceMode !== 'off'} onClick={onCycleAmbience} title={`Ambience: ${ambienceMode}`}>
             <span className="max-nav:hidden">
               {ambienceMode === 'sakura'
@@ -290,7 +282,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         {/* Pushes the view and app controls to the right edge */}
         <div className="min-w-0 flex-1" />
 
-        <ToolGroup label={loc.nav.fullscreen}>
+        <ToolGroup label={loc.nav.fullscreen} className="flex shrink-0 items-center gap-0.5">
           <HeaderButton icon={<Search size={15} />} tone="purple" onClick={onOpenCommandPalette} title="Command Palette / Search (Ctrl + K)">
             <kbd className="rounded-sm border border-line bg-white/5 px-1 font-mono text-2xs">Ctrl K</kbd>
           </HeaderButton>
@@ -316,7 +308,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </HeaderButton>
         </ToolGroup>
 
-        <ToolGroup label={loc.nav.queue}>
+        <ToolGroup label={loc.nav.queue} className="flex shrink-0 items-center gap-0.5">
           <HeaderButton icon={<ListMusic size={15} />} tone="pink" pressed={isQueueOpen} onClick={onToggleQueue} data-queue-toggle title={`${loc.nav.queue} (${queueCount})`}>
             <span className="max-nav:hidden">{loc.nav.queue}</span>
             <Badge tone="pink" size="xs" mono className="font-bold">
@@ -341,7 +333,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </HeaderButton>
         </ToolGroup>
 
-        <ToolGroup label={loc.settings.language}>
+        <ToolGroup label={loc.settings.language} className="flex shrink-0 items-center gap-0.5">
           <LanguageSelector variant="toolbar" currentLang={language} onLanguageChange={onLanguageChange} />
         </ToolGroup>
       </div>

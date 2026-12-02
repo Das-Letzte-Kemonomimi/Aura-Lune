@@ -105,7 +105,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
             />
           }
         >
-          <p className="text-xs text-fg-secondary">{albumModes.find((m) => m.id === albumPlaybackMode)?.label}</p>
+          <p className="text-xs text-fg-muted">{albumModes.find((m) => m.id === albumPlaybackMode)?.label}</p>
         </SettingRow>
         <ToggleRow
           title={loc.settings.recapTitle}

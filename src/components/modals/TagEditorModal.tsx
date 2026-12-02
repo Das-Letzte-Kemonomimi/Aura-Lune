@@ -296,7 +296,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
 
       <ModalBody>
         {/* Audio format of the file, and AcoustID identification */}
-        <Card variant="inset" padding="none" className="mb-4.5 flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <Card variant="inset" padding="row" className="mb-4.5 flex flex-wrap items-center justify-between gap-3">
           <dl className="m-0 flex flex-wrap gap-3.5 text-ui text-fg-secondary">
             {specs.map(([label, value]) => (
               <div key={label} className="flex gap-1">
@@ -319,7 +319,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
         </Card>
 
         {identifyMessage && (
-          <Callout tone="green" role="status" icon={<Sparkles size={16} />} className="mb-4 py-2.5 text-ui text-fg">
+          <Callout tone="green" role="status" icon={<Sparkles size={16} />} className="mb-4 py-2.5">
             {identifyMessage}
           </Callout>
         )}
@@ -333,6 +333,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
             <div className="flex max-h-35 flex-col gap-1.5 overflow-y-auto">
               {fingerprintMatches.map((m, idx) => (
                 <OptionCard
+                  orientation="row"
                   key={`${m.release_mbid || idx}`}
                   tone="purple"
                   pressed={selectedMatchIndex === idx}
@@ -340,7 +341,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
                     setSelectedMatchIndex(idx);
                     applyCandidate(m);
                   }}
-                  className="flex-row items-center justify-between rounded-lg bg-black/35 px-3 py-2 text-ui"
+                  className="rounded-lg bg-black/35 px-3 py-2 text-ui"
                 >
                   <span className="mr-2.5 truncate">
                     <strong>{m.title}</strong> — {m.artist} •{' '}
@@ -356,7 +357,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
         )}
 
         {error && (
-          <Callout tone="danger" role="alert" icon={<AlertCircle size={18} />} className="mb-4 text-sm text-fg">
+          <Callout tone="danger" role="alert" icon={<AlertCircle size={18} />} className="mb-4 text-sm">
             {error}
           </Callout>
         )}
@@ -453,7 +454,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
         >
           {saving ? (
             <>
-              <Spinner size="sm" className="text-current" />
+              <Spinner size="sm" tone="current" />
               {loc.tagEditor.saving}
             </>
           ) : savedSuccess ? (

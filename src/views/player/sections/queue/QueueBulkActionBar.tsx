@@ -29,7 +29,7 @@ export const QueueBulkActionBar: React.FC<QueueBulkActionBarProps> = React.memo(
     <div
       role="region"
       aria-label={fmt(loc.queue.selectedCount, String(selectedCount))}
-      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent-purple/40 bg-accent-purple/15 px-3 py-2"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent-purple/35 bg-accent-purple/15 px-3 py-2"
     >
       <div className="flex items-center gap-2">
         <Badge tone="purple">{fmt(loc.queue.selectedCount, String(selectedCount))}</Badge>

@@ -128,18 +128,15 @@ export const FileRenamerModal: React.FC<FileRenamerModalProps> = ({
 
       <ModalBody className="flex flex-col gap-4">
         {error && (
-          <Callout tone="danger" icon={<AlertTriangle size={16} />} className="text-ui text-accent-red">
+          <Callout tone="danger" icon={<AlertTriangle size={16} />} className="text-accent-red">
             {error}
           </Callout>
         )}
 
         {successCount !== null && (
-          <div
-            className="flex items-center gap-2.5 rounded-xl border border-accent-green/40 bg-accent-green/15 px-4 py-3 text-ui text-emerald-400"
-          >
-            <CheckCircle2 size={18} />
-            <span>{fmt(loc.fileRenamer.renameSuccess, String(successCount))}</span>
-          </div>
+          <Callout tone="green" icon={<CheckCircle2 size={18} />} className="text-accent-green">
+            {fmt(loc.fileRenamer.renameSuccess, String(successCount))}
+          </Callout>
         )}
 
         {/* Pattern configuration */}
@@ -183,7 +180,7 @@ export const FileRenamerModal: React.FC<FileRenamerModalProps> = ({
                 onClick={() => setPattern(p.pattern)}
                 className={cn(
                   'rounded-md border px-2 py-1 text-xs',
-                  pattern === p.pattern ? 'bg-pink-500/25' : 'bg-white/5',
+                  pattern === p.pattern ? 'bg-accent-pink/25' : 'bg-white/5',
                   pattern === p.pattern ? 'border-accent-pink' : 'border-line',
                   pattern === p.pattern ? 'text-fg' : 'text-fg-secondary',
                 )}
@@ -243,7 +240,7 @@ export const FileRenamerModal: React.FC<FileRenamerModalProps> = ({
                     </span>
                     <div>
                       {item.will_overwrite ? (
-                        <span className="text-xxs font-semibold text-red-400">
+                        <span className="text-xxs font-semibold text-accent-red">
                           {loc.fileRenamer.statusOverwrite}
                         </span>
                       ) : isUnchanged ? (
@@ -251,7 +248,7 @@ export const FileRenamerModal: React.FC<FileRenamerModalProps> = ({
                           {loc.fileRenamer.statusUnchanged}
                         </span>
                       ) : (
-                        <span className="text-xxs font-semibold text-emerald-400">
+                        <span className="text-xxs font-semibold text-accent-green">
                           {loc.fileRenamer.statusRename}
                         </span>
                       )}

@@ -150,7 +150,7 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
         </div>
 
         {/* Detected hardware */}
-        <Card variant="inset" padding="none" className="flex items-center justify-between px-4 py-3">
+        <Card variant="inset" padding="row" className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <Cpu size={18} className="text-accent-cyan" />
             <span className="text-sm text-fg-secondary">{t.stems.computeAccelerator}</span>
@@ -176,10 +176,11 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
               const isBuiltIn = pack.id === 'pack_dsp_cascade';
               return (
                 <OptionCard
+                  orientation="row"
                   key={pack.id}
                   pressed={isSelected}
                   onClick={() => togglePack(pack.id)}
-                  className={cn('flex-row items-center justify-between px-4 py-3', isBuiltIn && 'cursor-default')}
+                  className={isBuiltIn ? 'cursor-default' : undefined}
                 >
                   <div>
                     <div className="flex items-center gap-2">
@@ -215,7 +216,7 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
           <h3 className="label-caps mb-2">{fmt(t.stems.outputTracks, String(calculatedStems.length))}</h3>
           <div className="flex flex-wrap gap-1.5">
             {calculatedStems.map((stem) => (
-              <Badge key={stem} className="gap-1.5 px-2.5 py-1 text-xs">
+              <Badge size="md" key={stem} className="gap-1.5">
                 <Music size={12} className="text-accent-pink" />
                 {stem}
               </Badge>
@@ -224,7 +225,7 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
         </div>
 
         {/* Estimates (time and size) */}
-        <Card variant="inset" padding="none" className="flex gap-3 px-4 py-3">
+        <Card variant="inset" padding="row" className="flex gap-3">
           <div className="flex flex-1 items-center gap-2 text-ui text-fg-secondary">
             <Clock size={16} className="text-accent-amber" />
             <span>{fmt(t.stems.estimatedTime, String(estimatedTimeSec))}</span>
