@@ -1,6 +1,7 @@
 //! Dialogs and the file manager (KDE Dolphin, Zenity, xdg-open).
 
 use super::error::CommandError;
+use crate::setup::host_command;
 use tracing::info;
 
 pub fn is_kde_environment() -> bool {
@@ -15,10 +16,7 @@ const AUDIO_FILTER_GLOBS: &str =
 const BG_FILTER_GLOBS: &str = "*.png *.jpg *.jpeg *.webp *.gif *.mp4 *.webm";
 
 fn run_dialog_command(program: &str, args: &[&str]) -> Option<String> {
-    let output = std::process::Command::new(program)
-        .args(args)
-        .output()
-        .ok()?;
+    let output = host_command(program).args(args).output().ok()?;
     if !output.status.success() {
         return None;
     }
@@ -252,7 +250,7 @@ pub async fn open_containing_folder(file_path: String) -> Result<String, Command
         // 1. On KDE Plasma, use the native Dolphin command with --select
         if is_kde_environment() {
             if abs_path.exists() && !abs_path.is_dir() {
-                if std::process::Command::new("dolphin")
+                if host_command("dolphin")
                     .arg("--select")
                     .arg(&abs_path)
                     .spawn()
@@ -261,7 +259,7 @@ pub async fn open_containing_folder(file_path: String) -> Result<String, Command
                 {
                     return Ok(target_dir.to_string_lossy().to_string());
                 }
-            } else if std::process::Command::new("dolphin")
+            } else if host_command("dolphin")
                 .arg(&target_dir)
                 .spawn()
                 .map(reap_in_background)
@@ -274,7 +272,7 @@ pub async fn open_containing_folder(file_path: String) -> Result<String, Command
         // 2. Standard DBus: org.freedesktop.FileManager1.ShowItems (Dolphin, Nautilus, Nemo, Thunar)
         if abs_path.exists() && !abs_path.is_dir() {
             let uri = audio_engine::uri::media_uri(&abs_path.to_string_lossy());
-            if let Ok(mut child) = std::process::Command::new("dbus-send")
+            if let Ok(mut child) = host_command("dbus-send")
                 .args([
                     "--session",
                     "--dest=org.freedesktop.FileManager1",
@@ -297,7 +295,7 @@ pub async fn open_containing_folder(file_path: String) -> Result<String, Command
         // 3. Fallback for file managers with a --select flag (e.g. Nautilus / Nemo / Thunar)
         if abs_path.exists() && !abs_path.is_dir() {
             for fm in &["nautilus", "nemo", "thunar"] {
-                if std::process::Command::new(fm)
+                if host_command(fm)
                     .arg("--select")
                     .arg(&abs_path)
                     .spawn()
@@ -310,7 +308,7 @@ pub async fn open_containing_folder(file_path: String) -> Result<String, Command
         }
 
         // 4. Universal fallback: xdg-open on the parent directory
-        std::process::Command::new("xdg-open")
+        host_command("xdg-open")
             .arg(&target_dir)
             .spawn()
             .map(reap_in_background)
@@ -330,7 +328,7 @@ pub fn open_external_url(url: String) -> Result<(), CommandError> {
             "Only safe URLs (http/https) are allowed",
         ));
     }
-    std::process::Command::new("xdg-open")
+    host_command("xdg-open")
         .arg(&url)
         .spawn()
         .map(reap_in_background)

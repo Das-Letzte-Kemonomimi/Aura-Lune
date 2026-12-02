@@ -30,10 +30,10 @@ runs:
         shared-key: ${{ inputs.cache-key }}
         cache-on-failure: true
 
-    - name: Install system dependencies (GStreamer, WebKit, AppIndicator, FUSE, mold)
+    - name: Install system dependencies (GStreamer, WebKit, AppIndicator, FUSE, patchelf, mold)
       uses: ./.github/actions/setup-system-deps
       with:
-        extra-packages: libfuse2t64
+        extra-packages: libfuse2t64 patchelf gstreamer1.0-plugins-bad gstreamer1.0-libav gstreamer1.0-alsa gstreamer1.0-pipewire
 
     - name: Install frontend dependencies
       shell: bash

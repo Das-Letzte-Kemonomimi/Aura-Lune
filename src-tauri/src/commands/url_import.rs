@@ -70,7 +70,7 @@ pub async fn import_audio_from_url(
     );
 
     // 1. Check that yt-dlp is installed
-    let which_res = tokio::process::Command::new("which")
+    let which_res = crate::setup::host_tokio_command("which")
         .arg("yt-dlp")
         .output()
         .await;
@@ -152,7 +152,7 @@ pub async fn import_audio_from_url(
 
     let start_time = std::time::SystemTime::now();
 
-    let mut cmd = tokio::process::Command::new("yt-dlp");
+    let mut cmd = crate::setup::host_tokio_command("yt-dlp");
     if is_playlist {
         cmd.arg("--yes-playlist");
         if let Some(max) = max_items {

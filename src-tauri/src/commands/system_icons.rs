@@ -137,7 +137,7 @@ Keywords=audio;music;player;dsp;soundtouch;rubberband;mpris;pipewire;
 
         // 4. Refresh the icon cache only when at least one icon changed on disk.
         if icons_changed {
-            let _ = std::process::Command::new("gtk-update-icon-cache")
+            let _ = crate::setup::host_command("gtk-update-icon-cache")
                 .arg("-f")
                 .arg("-t")
                 .arg(base_icons)
