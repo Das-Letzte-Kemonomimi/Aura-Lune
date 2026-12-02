@@ -1,0 +1,97 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { LibraryTracksView, type LibraryTracksViewProps } from './LibraryTracksView';
+import { getTranslations } from '../../../i18n';
+import type { TrackRecord } from '../../../types/library';
+
+const loc = getTranslations('en');
+
+const mk = (id: number, title: string): TrackRecord => ({
+  id,
+  path: `/music/${id}.flac`,
+  title,
+  artist: `Artist ${id}`,
+  album_artist: null,
+  album_id: null,
+  disc_no: null,
+  track_no: id,
+  duration_ms: 180_000,
+  format: 'FLAC',
+  sample_rate: 44100,
+  channels: 2,
+  bit_depth: 16,
+  file_size: 20_000_000,
+  modified_time: 1_700_000_000,
+});
+
+const tracks = [mk(1, 'Alpha'), mk(2, 'Beta'), mk(3, 'Gamma')];
+
+function renderView(props: Partial<LibraryTracksViewProps> = {}) {
+  const handleSort = vi.fn();
+  const handlePlayLibraryTrack = vi.fn();
+  const base = {
+    loc,
+    t: loc,
+    albums: [],
+    tracks,
+    sortedTracks: tracks,
+    sortField: 'default',
+    sortOrder: 'asc',
+    smartPlaylistFilter: 'all',
+    librarySearch: '',
+    activeTrackId: null,
+    currentPlayingTrack: null,
+    status: { state: 'Stopped' },
+    formatTime: (ms: number) => `${ms / 1000}s`,
+    handleSort,
+    handlePlayLibraryTrack,
+  } as unknown as LibraryTracksViewProps;
+  const fallback = new Proxy(base, { get: (target, key) => (key in target ? target[key as keyof typeof target] : vi.fn()) });
+  render(<LibraryTracksView {...fallback} {...props} />);
+  return { handleSort, handlePlayLibraryTrack };
+}
+
+describe('LibraryTracksView', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(cleanup);
+
+  it('renders a header and one row per track with the default columns', () => {
+    renderView();
+    const table = screen.getByRole('table');
+    const rows = within(table).getAllByRole('row');
+    expect(rows).toHaveLength(4);
+    const headers = within(rows[0]).getAllByRole('columnheader').map((h) => h.textContent);
+    expect(headers).toEqual(['#', loc.library.sortTitle, loc.library.sortArtist, loc.library.sortYear, loc.library.quality, loc.queue.duration, loc.library.playsCol, loc.library.rating, loc.library.colAdded, loc.library.actions]);
+    expect(rows[1].textContent).toContain('Alpha');
+  });
+
+  it('sorts by the column field when a header is clicked', () => {
+    const { handleSort } = renderView();
+    fireEvent.click(screen.getByRole('button', { name: loc.library.quality }));
+    expect(handleSort).toHaveBeenCalledWith('quality');
+    fireEvent.click(screen.getByRole('button', { name: loc.library.sortArtist }));
+    expect(handleSort).toHaveBeenCalledWith('artist');
+  });
+
+  it('reports the active sort with aria-sort', () => {
+    renderView({ sortField: 'title', sortOrder: 'desc' });
+    const headers = screen.getAllByRole('columnheader');
+    expect(headers[1].getAttribute('aria-sort')).toBe('descending');
+    expect(headers[2].getAttribute('aria-sort')).toBe('none');
+    // Actions does not sort.
+    expect(headers[headers.length - 1].hasAttribute('aria-sort')).toBe(false);
+  });
+
+  it('shows the columns chosen in the saved config', () => {
+    localStorage.setItem('auralune_library_table', JSON.stringify({ visible: ['genre', 'bpm'] }));
+    renderView();
+    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent);
+    expect(headers).toEqual([loc.library.sortTitle, loc.library.colGenre, loc.library.colBpm, loc.library.actions]);
+  });
+
+  it('plays a track when its row is clicked', () => {
+    const { handlePlayLibraryTrack } = renderView();
+    fireEvent.click(screen.getAllByRole('row')[2]);
+    expect(handlePlayLibraryTrack).toHaveBeenCalledWith(tracks[1]);
+  });
+});
