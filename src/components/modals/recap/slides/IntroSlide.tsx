@@ -41,7 +41,7 @@ export const IntroSlide = React.memo(function IntroSlide({
         selection={selection}
         onSelectionChange={onSelectionChange}
         availableYears={recap.available_years}
-        className="pointer-events-auto mt-2 flex flex-wrap items-center justify-center gap-3"
+        className="pointer-events-auto mt-2 justify-center"
       />
       <p className="max-w-sm text-xs text-fg-muted">{loc.recapModal.introHint}</p>
     </SlideLayout>

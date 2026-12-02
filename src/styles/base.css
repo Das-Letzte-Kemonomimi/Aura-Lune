@@ -10,8 +10,23 @@
     line-height: normal;
   }
 
-  * {
+  /*
+   * App chrome is not selectable, but the value inherits, so `select-text` on a container (an
+   * error, a path, lyrics) re-enables it for everything inside. Fields always stay editable:
+   * WebKit breaks caret placement in inputs that inherit `user-select: none`.
+   */
+  html {
+    -webkit-user-select: none;
     user-select: none;
+  }
+
+  input,
+  textarea,
+  [contenteditable='true'],
+  pre,
+  code {
+    -webkit-user-select: text;
+    user-select: text;
   }
 
   /*
@@ -112,6 +127,12 @@
 
   input[type='range']::-webkit-slider-thumb:hover {
     scale: 1.25;
+  }
+
+  /* `outline: none` above only hides the mouse-click ring; keyboard focus gets the button ring. */
+  input[type='range']:focus-visible {
+    outline: 2px solid var(--accent-purple);
+    outline-offset: 3px;
   }
 
   /* A slider whose feature is off: dimmed and inert, like a disabled button. */
@@ -293,23 +314,29 @@
     box-shadow: none;
   }
 
-  /* Settings → "button glow" off. `!important` in the base layer still beats utility classes. */
+  /*
+   * Settings → "button glow" off. `filter`/`box-shadow` are `!important` so they also beat
+   * `hover:shadow-*` utilities. `translate` is not: the higher specificity already cancels the
+   * base lift, and an important `none` would also wipe positioning utilities (`-translate-y-1/2`).
+   */
   body.disable-button-glow button:hover:not(:disabled),
   body.disable-button-glow [role='button']:hover:not([aria-disabled='true']) {
-    translate: none !important;
+    translate: none;
     filter: none !important;
     box-shadow: none !important;
   }
 
+  /*
+   * Hover and press already skip disabled buttons (`:not(:disabled)`), so only glow is cleared
+   * here; `translate`/`scale` stay free for positioning utilities. No `pointer-events: none`: a
+   * disabled button fires no click anyway, and it keeps its `not-allowed` cursor and tooltip.
+   */
   button:disabled,
   [role='button'][aria-disabled='true'] {
-    translate: none !important;
-    scale: none !important;
     filter: none !important;
     box-shadow: none !important;
     opacity: 0.45;
     cursor: not-allowed;
-    pointer-events: none;
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -45,9 +45,11 @@ Colours outside the theme come from Tailwind's default palette (`text-slate-300`
 - **Spacing/sizing** (`p- m- gap- inset- w- h- size- max-w-`): Tailwind's `--spacing: 0.25rem` scale in 0.5 steps (`p-1.5` = 0.375rem). Odd pixel values from old code snap to the even step their siblings use. Large fixed widths use the same scale (`w-70` = 17.5rem) or container tokens (`max-w-md`).
 - **Font size** (the `--text-*` namespace is replaced; no step carries a line-height):
 
-  | `text-2xs` | `text-xxs` | `text-xs` | `text-ui` | `text-sm` | `text-md` | `text-base` | `text-lg` | `text-xl` | `text-2xl` | `text-3xl` | `text-4xl` | `text-5xl` |
-  |---|---|---|---|---|---|---|---|---|---|---|---|---|
-  | 0.625 | 0.6875 | 0.75 | 0.8125 | 0.875 | 0.9375 | 1 | 1.125 | 1.25 | 1.5 | 1.875 | 2.25 | 3 rem |
+  | `text-2xs` | `text-xxs` | `text-xs` | `text-ui` | `text-sm` | `text-md` | `text-base` | `text-lg` | `text-xl` | `text-2xl` | `text-3xl` | `text-4xl` | `text-5xl` | `text-6xl` | `text-7xl` |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | 0.625 | 0.6875 | 0.75 | 0.8125 | 0.875 | 0.9375 | 1 | 1.125 | 1.25 | 1.5 | 1.875 | 2.25 | 3 | 3.75 | 4.5 rem |
+
+  A step outside this table compiles to nothing (the namespace is reset), so add the token first.
 
   `text-ui` (0.8125rem) is the default control/body size.
 - **Line height**: inherited `normal` unless set; use `leading-tight|snug|normal|relaxed` (unitless).
@@ -70,6 +72,7 @@ Colours outside the theme come from Tailwind's default palette (`text-slate-300`
   | 130 | volume OSD | |
   | 140 | fatal error screen | |
 
+  A dialog's `layer` is a floor: `ModalShell` lifts a dialog opened while a higher one is showing just above it (settings from the palette over a studio), so the visible top dialog is always the one Escape closes. Never wrap an overlay meant for a high layer in an element with its own `z-*` and `position`: that stacking context caps it (render it next to `AppModalsContainer`).
 - **Breakpoints**: header collapse points `max-nav:` (62.5rem) and `max-actions:` (113.75rem).
 - **Grid tracks** in arbitrary templates use `--spacing(n)`, never px: `grid-cols-[repeat(auto-fit,minmax(--spacing(70),1fr))]`.
 - `px` only where nothing else makes sense: 1–2px borders/hairlines, shadow and blur offsets inside tokens, canvas maths in TS.

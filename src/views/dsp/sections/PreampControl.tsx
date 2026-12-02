@@ -197,7 +197,7 @@ export const PreampControl: React.FC<PreampControlProps> = ({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        className="group flex min-h-48 w-full flex-1 cursor-ns-resize flex-col items-center rounded-xl py-5 select-none focus-visible:ring-2 focus-visible:ring-accent-pink/60 focus-visible:outline-none"
+        className="group flex min-h-48 w-full flex-1 cursor-ns-resize flex-col items-center rounded-xl py-5 focus-visible:outline-2 focus-visible:outline-accent-purple"
       >
         <div ref={trackRef} className="relative w-16 flex-1">
           {/* Subtle calibration ticks flanking the rail (with emphasized 0 dB center notch) */}

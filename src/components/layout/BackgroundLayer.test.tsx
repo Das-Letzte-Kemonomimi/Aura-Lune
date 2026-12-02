@@ -29,8 +29,9 @@ describe('BackgroundLayer', () => {
     expect(bg?.className).not.toContain('hidden');
     expect(overlay?.className).not.toContain('hidden');
     expect(bg?.style.backgroundImage).toContain(url);
-    expect(bg?.style.filter).toBe('blur(12px)');
-    expect(overlay?.style.opacity).toBe('0.55');
+    expect(bg?.style.getPropertyValue('--bg-blur')).toBe('12px');
+    expect(bg?.className).not.toContain('filter-none');
+    expect(overlay?.style.getPropertyValue('--bg-overlay')).toBe('0.55');
   });
 
   it('renders video background at z-0 for video URLs', () => {
@@ -44,7 +45,8 @@ describe('BackgroundLayer', () => {
     expect(video?.getAttribute('src')).toBe(url);
     expect(video?.className).toContain('z-0');
     expect(video?.className).not.toContain('-z-2');
-    expect(video?.style.filter).toBe('blur(4px)');
+    expect(video?.style.getPropertyValue('--bg-blur')).toBe('4px');
+    expect(video?.className).toContain('[filter:blur(var(--bg-blur))]');
   });
 
   it('disables the CSS filter completely when themeBlur is 0', () => {
@@ -54,6 +56,6 @@ describe('BackgroundLayer', () => {
     );
 
     const bg = container.querySelector('.anime-bg-layer') as HTMLElement | null;
-    expect(bg?.style.filter).toBe('none');
+    expect(bg?.className).toContain('filter-none');
   });
 });

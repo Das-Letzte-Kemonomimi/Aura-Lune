@@ -3,6 +3,7 @@ import { Check, Edit3 } from '../ui/icons';
 import { TONE_COLORS, chordTone, type ChordBar, type ChordCell } from '../../utils/chordChart';
 import { formatTime } from '../../utils/timeFormat';
 import { cn } from '../../utils/cn';
+import { cssVars } from '../../utils/cssVars';
 import { IconButton } from '../ui';
 
 const LOW_CONFIDENCE = 0.55;
@@ -130,7 +131,12 @@ export const ChordChart: React.FC<ChordChartProps> = ({
                 return (
                   <div
                     key={cell.start_ms}
-                    className="group relative flex h-17 cursor-pointer items-center justify-center overflow-hidden rounded-xl hover:brightness-120"
+                    className={cn(
+                      'group relative flex h-17 items-center justify-center overflow-hidden rounded-xl',
+                      // The playing chord is outlined in its own colour; any other cell keeps the
+                      // base keyboard focus ring, which an inline `outline` used to hide.
+                      isActive && '-outline-offset-2 outline-2 outline-(--chord)',
+                    )}
                     role="button"
                     tabIndex={0}
                     onClick={() => !isEditing && onSeek(cell.start_ms)}
@@ -142,12 +148,11 @@ export const ChordChart: React.FC<ChordChartProps> = ({
                     }}
                     title={lowConfidence ? lowConfidenceLabel(Math.round(cell.confidence * 100)) : undefined}
                     style={{
+                      ...cssVars({ '--chord': color }),
                       flex: `${Math.max(1, cell.end_ms - cell.start_ms)} 1 0`,
                       minWidth: `${chordMinWidth(label, fontRem)}px`,
                       background: `${color}${isActive ? '33' : '1a'}`,
                       borderLeft: `4px ${lowConfidence ? 'dotted' : 'solid'} ${color}`,
-                      outline: isActive ? `2px solid ${color}` : 'none',
-                      outlineOffset: '-2px',
                     }}
                   >
                     {isActive && (
@@ -184,8 +189,7 @@ export const ChordChart: React.FC<ChordChartProps> = ({
                             if (e.key === 'Enter') onCommitEdit();
                             if (e.key === 'Escape') onCancelEdit();
                           }}
-                          className="w-13 rounded-md bg-deep px-1 py-0.5 text-center font-mono text-sm text-fg"
-                          style={{ border: `1px solid ${color}` }}
+                          className="w-13 rounded-md border border-(--chord) bg-deep px-1 py-0.5 text-center font-mono text-sm text-fg"
                         />
                         <IconButton size="sm" label={saveLabel} onClick={onCommitEdit} className="size-6 text-accent-green hover:text-accent-green">
                           <Check size={15} />

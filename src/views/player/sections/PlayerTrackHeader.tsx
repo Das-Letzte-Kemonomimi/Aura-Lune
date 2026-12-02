@@ -36,7 +36,7 @@ export const PlayerTrackHeader: React.FC<PlayerTrackHeaderProps> = React.memo(({
             <button
               type="button"
               onClick={() => handleOpenAlbumInLibrary(currentAlbum)}
-              className="group flex min-w-0 shrink-2 items-center gap-1.5 rounded-md text-left text-ui font-medium text-fg-secondary transition-colors hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-pink/60"
+              className="group flex min-w-0 shrink-2 items-center gap-1.5 rounded-md text-left text-ui font-medium text-fg-secondary hover:text-fg"
               title={albumTitle}
             >
               <Disc size={13} className="shrink-0 text-fg-muted transition-colors group-hover:text-accent-cyan" />

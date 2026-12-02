@@ -156,9 +156,6 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
     root.style.setProperty('--shadow-glow', t.shadow_glow);
     root.style.setProperty('--shadow-card', t.shadow_card);
 
-    root.style.setProperty('--bg-overlay', `${theme.overlay_opacity}`);
-    root.style.setProperty('--bg-blur', `${theme.blur_radius}px`);
-
     setThemeOverlay(theme.overlay_opacity);
     setThemeBlur(theme.blur_radius);
     setThemeBgImage(theme.background_ref);

@@ -192,7 +192,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                       <tr
                         key={`${item.id}-${idx}`}
                         onClick={() => onPlayLibraryTrack(item, playlistTracks)}
-                        className="glass-card h-13 cursor-pointer border-b border-white/3"
+                        className="glass-card h-13 cursor-pointer border-b border-white/5"
                       >
                         <td className="px-3 py-2 text-center font-mono text-fg-muted">{idx + 1}</td>
                         <td className="min-w-0 px-3 py-2 font-semibold text-fg">

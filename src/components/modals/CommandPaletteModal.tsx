@@ -587,7 +587,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             onKeyDown={handleKeyDown}
             aria-label={loc.commandPalette.placeholder}
             placeholder={loc.commandPalette.placeholder}
-            className="w-full border-0 bg-transparent text-base font-medium text-fg outline-none"
+            className="w-full bg-transparent text-base font-medium text-fg outline-none focus-visible:shadow-none"
           />
           <Kbd size="xs">ESC</Kbd>
         </div>

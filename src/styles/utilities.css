@@ -29,7 +29,7 @@
     }
   }
 
-  /* Full-bleed blurred anime wallpaper; `--bg-blur`/`--bg-overlay` come from the theme engine.
+  /* Full-bleed blurred anime wallpaper; `BackgroundLayer` sets `--bg-blur`/`--bg-overlay` inline.
      Stays at z-index 0 (above html/body/#root backgrounds, below z-0 ambience FX later in DOM and z-1 UI). */
   .anime-bg-layer {
     position: fixed;
