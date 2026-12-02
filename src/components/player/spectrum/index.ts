@@ -5,6 +5,7 @@ import { drawBars, drawMirrored, drawOscilloscope, drawRetroBars, drawWave } fro
 import { drawAnalyzer, drawFireAnalyzer } from './modes/analyzer';
 import { drawGlowLine, drawRidgeline } from './modes/lines';
 import { drawLedMatrix } from './modes/matrix';
+import { drawParticles, drawSynthwave } from './modes/scenes';
 import { drawSpectrogram } from './modes/spectrogram';
 import { drawPeakMeter, drawStereoSplit } from './modes/stereo';
 
@@ -34,4 +35,6 @@ export const MODE_DRAWERS: Record<VisualizerMode, Drawer> = {
   oscilloscope: drawOscilloscope,
   ridgeline: drawRidgeline,
   spectrogram: drawSpectrogram,
+  synthwave: drawSynthwave,
+  particles: drawParticles,
 };

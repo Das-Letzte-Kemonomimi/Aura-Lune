@@ -7,6 +7,7 @@ import { BAND_COUNT } from '../../../utils/spectrumBands';
 import { BandHistory } from '../../../utils/spectrumHistory';
 import { OnsetDetector } from '../../../utils/onsetDetector';
 import { mulberry32 } from '../../../utils/seededRandom';
+import { ParticlePool } from './particlePool';
 
 /** Rows kept for the time-history modes (2.4 s at 20 Hz). */
 export const HISTORY_CAPACITY = 48;
@@ -48,6 +49,7 @@ interface Layer {
 export class VisualizerRuntime {
   readonly history = new BandHistory(HISTORY_CAPACITY, BAND_COUNT);
   readonly onset = new OnsetDetector();
+  readonly particles = new ParticlePool();
   rng: () => number = mulberry32(RNG_SEED);
   private historyAcc = 0;
   private readonly scratchSlots = new Map<string, Float32Array>();
@@ -122,6 +124,7 @@ export class VisualizerRuntime {
     this.historyAcc = 0;
     this.onset.reset();
     this.rng = mulberry32(RNG_SEED);
+    this.particles.clear();
     this.columnSlots.clear();
     this.layers.clear();
     this.memo.clear();
