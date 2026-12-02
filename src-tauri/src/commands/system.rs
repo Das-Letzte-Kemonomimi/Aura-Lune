@@ -192,9 +192,9 @@ pub async fn get_audio_system_health(
     // 2. GStreamer Version & Decoders
     let (major, minor, micro, nano) = gst::version();
     let gstreamer_version = if nano > 0 {
-        format!("{}.{}.{}.{}", major, minor, micro, nano)
+        format!("{major}.{minor}.{micro}.{nano}")
     } else {
-        format!("{}.{}.{}", major, minor, micro)
+        format!("{major}.{minor}.{micro}")
     };
 
     let check_element = |name: &str| gst::ElementFactory::find(name).is_some();

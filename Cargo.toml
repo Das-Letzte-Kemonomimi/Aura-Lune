@@ -63,3 +63,6 @@ debug = "line-tables-only"
 [profile.ci.package."*"]
 opt-level = 0
 debug = false
+
+[workspace.lints.clippy]
+uninlined_format_args = "warn"

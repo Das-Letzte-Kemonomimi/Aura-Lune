@@ -29,7 +29,7 @@ pub async fn create_stem_project(
 ) -> Result<StemProject, CommandError> {
     let track =
         state.db.get_track_by_id(track_id).await?.ok_or_else(|| {
-            CommandError::not_found(format!("Track with ID {} not found", track_id))
+            CommandError::not_found(format!("Track with ID {track_id} not found"))
         })?;
 
     let track_path = track.path.clone();
@@ -170,7 +170,7 @@ pub async fn create_stem_project(
                     StemProjectProgressPayload {
                         project_id,
                         progress: 0.0,
-                        message: format!("Separation error: {}", e),
+                        message: format!("Separation error: {e}"),
                         status: "failed".to_string(),
                     },
                 );
@@ -185,7 +185,7 @@ pub async fn create_stem_project(
                     StemProjectProgressPayload {
                         project_id,
                         progress: 0.0,
-                        message: format!("Separation worker thread crashed: {}", join_err),
+                        message: format!("Separation worker thread crashed: {join_err}"),
                         status: "failed".to_string(),
                     },
                 );
@@ -291,7 +291,7 @@ pub async fn load_stem_project(
         .get_stem_project(project_id)
         .await?
         .ok_or_else(|| {
-            CommandError::not_found(format!("Project with ID {} not found", project_id))
+            CommandError::not_found(format!("Project with ID {project_id} not found"))
         })?;
 
     if project.channels.is_empty() {
@@ -336,7 +336,7 @@ pub async fn load_stem_project(
 
     if let Some(track) = orig_track {
         let queue_item = QueueItem {
-            id: format!("stem-project-{}", project_id),
+            id: format!("stem-project-{project_id}"),
             track_id: Some(track.id),
             uri: orig_uri.unwrap_or_else(|| track.path.clone()),
             title: project.title.clone(),
@@ -389,7 +389,7 @@ pub async fn export_stem_project_zip(
         .get_stem_project(project_id)
         .await?
         .ok_or_else(|| {
-            CommandError::not_found(format!("Project with ID {} not found", project_id))
+            CommandError::not_found(format!("Project with ID {project_id} not found"))
         })?;
 
     tokio::task::spawn_blocking(move || {

@@ -53,8 +53,7 @@ fn test_opus_playback_and_pitch_shift() {
 
     assert!(
         fixture_opus.exists(),
-        "The Opus test file should exist: {:?}",
-        fixture_opus
+        "The Opus test file should exist: {fixture_opus:?}"
     );
 
     let engine = AudioEngine::new().expect("AudioEngine should initialise");
@@ -145,8 +144,7 @@ fn test_device_manager_discovers_cards_and_codecs() {
         Ok(c) => c,
         Err(e) => {
             println!(
-                "Skipped the sound card query (no audio server/pactl in this environment): {}",
-                e
+                "Skipped the sound card query (no audio server/pactl in this environment): {e}"
             );
             return;
         }
@@ -165,7 +163,7 @@ fn test_device_manager_discovers_cards_and_codecs() {
         }
         if card.is_bluetooth {
             let codecs = card.available_bluetooth_codecs();
-            println!("  -> Available Bluetooth codecs: {:?}", codecs);
+            println!("  -> Available Bluetooth codecs: {codecs:?}");
         }
     }
 }
@@ -276,14 +274,10 @@ fn test_transcode_range_with_dsp_nightcore() {
     engine.play().expect("Playing the slice with DSP");
     sleep(Duration::from_millis(100));
     let dur = engine.duration();
-    println!(
-        "test_transcode_range_with_dsp_nightcore duration: {:?}",
-        dur
-    );
+    println!("test_transcode_range_with_dsp_nightcore duration: {dur:?}");
     assert!(
         dur.is_some_and(|d| d.as_millis() >= 700 && d.as_millis() <= 850),
-        "A 1000ms slice sped up 1.3x should last ~769ms, but lasted: {:?}",
-        dur
+        "A 1000ms slice sped up 1.3x should last ~769ms, but lasted: {dur:?}"
     );
     engine.stop().unwrap();
 }
@@ -347,7 +341,7 @@ fn test_transcode_flac_range() {
     engine.play().expect("Playing the slice");
     sleep(Duration::from_millis(50));
     let dur = engine.duration();
-    println!("Exported range duration: {:?}", dur);
+    println!("Exported range duration: {dur:?}");
     engine.stop().unwrap();
 }
 
@@ -426,14 +420,12 @@ fn test_transcode_different_ranges_with_rubberband_slowed() {
 
     let size1 = fs::metadata(&out1).unwrap().len();
     let size2 = fs::metadata(&out2).unwrap().len();
-    println!("File sizes: out1 (9s) = {}, out2 (18s) = {}", size1, size2);
+    println!("File sizes: out1 (9s) = {size1}, out2 (18s) = {size2}");
 
     // Range 2 is twice as long as range 1, so out2 must be clearly larger than out1
     assert!(
         size2 > (size1 * 15 / 10),
-        "The range 2 file (18s) must be clearly larger than the range 1 file (9s)! size1={}, size2={}",
-        size1,
-        size2
+        "The range 2 file (18s) must be clearly larger than the range 1 file (9s)! size1={size1}, size2={size2}"
     );
 }
 

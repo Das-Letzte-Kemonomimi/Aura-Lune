@@ -464,7 +464,7 @@ pub async fn apply_custom_cover_data(
 
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(raw_b64)
-        .map_err(|e| CommandError::validation(format!("Base64 decode error: {}", e)))?;
+        .map_err(|e| CommandError::validation(format!("Base64 decode error: {e}")))?;
 
     if bytes.len() > 25 * 1024 * 1024 {
         return Err(CommandError::validation(

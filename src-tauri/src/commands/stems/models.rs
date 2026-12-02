@@ -56,7 +56,7 @@ pub async fn download_ai_model(
     let model = catalog
         .into_iter()
         .find(|m| m.id == model_id)
-        .ok_or_else(|| CommandError::not_found(format!("Unknown AI model: {}", model_id)))?;
+        .ok_or_else(|| CommandError::not_found(format!("Unknown AI model: {model_id}")))?;
 
     let url = model
         .download_url
@@ -112,7 +112,7 @@ pub async fn download_ai_model(
         )
         .await
         .map_err(|e| {
-            CommandError::from(e).context(format!("Failed to download model {}", model_id))
+            CommandError::from(e).context(format!("Failed to download model {model_id}"))
         })?;
 
     let _ = app_handle.emit(
@@ -229,7 +229,7 @@ pub async fn load_track_stems(
     if let Some(track) = orig_track {
         let album_title = state.db.queue_item_for_track(&track).await.album;
         let queue_item = QueueItem {
-            id: format!("stems-track-{}", track_id),
+            id: format!("stems-track-{track_id}"),
             track_id: Some(track.id),
             uri: orig_uri.unwrap_or_else(|| track.path.clone()),
             title: track.title.clone(),

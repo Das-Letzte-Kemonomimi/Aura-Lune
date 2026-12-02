@@ -35,15 +35,15 @@ pub fn analyze_track_replaygain(
     let uridecodebin = gst::ElementFactory::make("uridecodebin")
         .property("uri", &uri)
         .build()
-        .map_err(|e| format!("Missing uridecodebin: {}", e))?;
+        .map_err(|e| format!("Missing uridecodebin: {e}"))?;
 
     let audioconvert = gst::ElementFactory::make("audioconvert")
         .build()
-        .map_err(|e| format!("Missing audioconvert: {}", e))?;
+        .map_err(|e| format!("Missing audioconvert: {e}"))?;
 
     let audioresample = gst::ElementFactory::make("audioresample")
         .build()
-        .map_err(|e| format!("Missing audioresample: {}", e))?;
+        .map_err(|e| format!("Missing audioresample: {e}"))?;
 
     let caps = gst_audio::AudioCapsBuilder::new()
         .format(gst_audio::AudioFormat::F32le)
@@ -54,18 +54,18 @@ pub fn analyze_track_replaygain(
     let capsfilter = gst::ElementFactory::make("capsfilter")
         .property("caps", &caps)
         .build()
-        .map_err(|e| format!("Missing capsfilter: {}", e))?;
+        .map_err(|e| format!("Missing capsfilter: {e}"))?;
 
     let rganalysis = gst::ElementFactory::make("rganalysis")
         .property("forced", true)
         .property("reference-level", 89.0f64)
         .build()
-        .map_err(|e| format!("Missing rganalysis: {}", e))?;
+        .map_err(|e| format!("Missing rganalysis: {e}"))?;
 
     let fakesink = gst::ElementFactory::make("fakesink")
         .property("sync", false)
         .build()
-        .map_err(|e| format!("Missing fakesink: {}", e))?;
+        .map_err(|e| format!("Missing fakesink: {e}"))?;
 
     pipeline
         .add_many([
@@ -76,7 +76,7 @@ pub fn analyze_track_replaygain(
             &rganalysis,
             &fakesink,
         ])
-        .map_err(|e| format!("Failed to add elements: {}", e))?;
+        .map_err(|e| format!("Failed to add elements: {e}"))?;
 
     gst::Element::link_many([
         &audioconvert,
@@ -85,7 +85,7 @@ pub fn analyze_track_replaygain(
         &rganalysis,
         &fakesink,
     ])
-    .map_err(|e| format!("Failed to link elements: {}", e))?;
+    .map_err(|e| format!("Failed to link elements: {e}"))?;
 
     let convert_sink_pad = audioconvert
         .static_pad("sink")
@@ -109,7 +109,7 @@ pub fn analyze_track_replaygain(
 
     pipeline
         .set_state(gst::State::Playing)
-        .map_err(|e| format!("Failed to start the pipeline: {:?}", e))?;
+        .map_err(|e| format!("Failed to start the pipeline: {e:?}"))?;
 
     let bus = pipeline.bus().ok_or("The pipeline has no bus")?;
     let mut track_gain = None;
@@ -183,9 +183,9 @@ pub fn write_replaygain_tags_to_file(
     use lofty::tag::{ItemKey, ItemValue, TagItem};
 
     let mut tagged_file = Probe::open(path)
-        .map_err(|e| AnalysisError::Tags(format!("Failed to open the file: {}", e)))?
+        .map_err(|e| AnalysisError::Tags(format!("Failed to open the file: {e}")))?
         .read()
-        .map_err(|e| AnalysisError::Tags(format!("Failed to read tags: {}", e)))?;
+        .map_err(|e| AnalysisError::Tags(format!("Failed to read tags: {e}")))?;
 
     let tag = match tagged_file.primary_tag_mut() {
         Some(primary) => primary,
@@ -202,15 +202,15 @@ pub fn write_replaygain_tags_to_file(
 
     tag.insert(TagItem::new(
         ItemKey::ReplayGainTrackGain,
-        ItemValue::Text(format!("{:.2} dB", gain)),
+        ItemValue::Text(format!("{gain:.2} dB")),
     ));
     tag.insert(TagItem::new(
         ItemKey::ReplayGainTrackPeak,
-        ItemValue::Text(format!("{:.6}", peak)),
+        ItemValue::Text(format!("{peak:.6}")),
     ));
 
     tagged_file
         .save_to_path(path, WriteOptions::default())
-        .map_err(|e| AnalysisError::Tags(format!("Failed to write tags to {}: {}", path, e)))?;
+        .map_err(|e| AnalysisError::Tags(format!("Failed to write tags to {path}: {e}")))?;
     Ok(())
 }

@@ -258,10 +258,11 @@ pub async fn set_active_theme(
     theme_id: String,
     state: State<'_, AppState>,
 ) -> Result<Theme, CommandError> {
-    let theme =
-        state.db.get_theme(&theme_id).await?.ok_or_else(|| {
-            CommandError::not_found(format!("Theme '{}' does not exist", theme_id))
-        })?;
+    let theme = state
+        .db
+        .get_theme(&theme_id)
+        .await?
+        .ok_or_else(|| CommandError::not_found(format!("Theme '{theme_id}' does not exist")))?;
     state
         .db
         .set_app_setting("active_theme_id", &theme_id)
@@ -278,10 +279,11 @@ pub async fn update_theme_background(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Theme, CommandError> {
-    let mut theme =
-        state.db.get_theme(&theme_id).await?.ok_or_else(|| {
-            CommandError::not_found(format!("Theme '{}' does not exist", theme_id))
-        })?;
+    let mut theme = state
+        .db
+        .get_theme(&theme_id)
+        .await?
+        .ok_or_else(|| CommandError::not_found(format!("Theme '{theme_id}' does not exist")))?;
 
     let stored_ref = match background_ref {
         Some(ref s) if s.trim().starts_with("data:") => {
@@ -309,10 +311,11 @@ pub async fn export_theme_json(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<String, CommandError> {
-    let mut theme =
-        state.db.get_theme(&theme_id).await?.ok_or_else(|| {
-            CommandError::not_found(format!("Theme '{}' does not exist", theme_id))
-        })?;
+    let mut theme = state
+        .db
+        .get_theme(&theme_id)
+        .await?
+        .ok_or_else(|| CommandError::not_found(format!("Theme '{theme_id}' does not exist")))?;
     if theme
         .background_ref
         .as_deref()

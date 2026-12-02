@@ -86,7 +86,7 @@ pub fn update_system_icons(app: &tauri::AppHandle, style: &str) -> Result<(), Co
         let sizes = [16, 24, 32, 48, 64, 128, 256, 512, 1024];
         let mut icons_changed = false;
         for s in sizes {
-            let dir = base_icons.join(format!("{}x{}/apps", s, s));
+            let dir = base_icons.join(format!("{s}x{s}/apps"));
             let _ = std::fs::create_dir_all(&dir);
 
             // The icon comes only from resources embedded in the app (never from /tmp,

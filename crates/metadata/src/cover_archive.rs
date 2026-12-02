@@ -814,7 +814,7 @@ impl CoverArtArchiveClient {
         title: &str,
         wanted_title: &str,
     ) -> Option<CoverCandidateDto> {
-        let term = format!("{} {}", cleaned_artist, title);
+        let term = format!("{cleaned_artist} {title}");
         let url = format!(
             "{}/search?term={}&entity=song&limit=10",
             self.itunes_base_url,

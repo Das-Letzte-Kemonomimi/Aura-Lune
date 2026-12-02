@@ -279,7 +279,7 @@ pub async fn open_containing_folder(file_path: String) -> Result<String, Command
                     "--type=method_call",
                     "/org/freedesktop/FileManager1",
                     "org.freedesktop.FileManager1.ShowItems",
-                    &format!("array:string:{}", uri),
+                    &format!("array:string:{uri}"),
                     "string:\"\"",
                 ])
                 .spawn()

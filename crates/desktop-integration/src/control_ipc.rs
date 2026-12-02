@@ -253,7 +253,7 @@ impl ControlIpcServer {
                     .await
                     .unwrap_or("ERR");
             if write_half
-                .write_all(format!("{}\n", response).as_bytes())
+                .write_all(format!("{response}\n").as_bytes())
                 .await
                 .is_err()
             {

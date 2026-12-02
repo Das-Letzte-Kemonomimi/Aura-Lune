@@ -97,14 +97,11 @@ impl ListenBrainzClient {
         let res = self
             .client
             .get(&url)
-            .header("Authorization", format!("Token {}", clean_token))
+            .header("Authorization", format!("Token {clean_token}"))
             .send()
             .await
             .map_err(|e| {
-                ScrobbleError::Network(format!(
-                    "Failed to connect to the ListenBrainz server: {}",
-                    e
-                ))
+                ScrobbleError::Network(format!("Failed to connect to the ListenBrainz server: {e}"))
             })?;
 
         if !res.status().is_success() {
@@ -115,7 +112,7 @@ impl ListenBrainzClient {
         }
 
         let body: ValidateTokenResponse = res.json().await.map_err(|e| {
-            ScrobbleError::Parse(format!("Failed to parse the ListenBrainz response: {}", e))
+            ScrobbleError::Parse(format!("Failed to parse the ListenBrainz response: {e}"))
         })?;
 
         if !body.valid {
@@ -163,12 +160,12 @@ impl ListenBrainzClient {
         let res = self
             .client
             .post(&url)
-            .header("Authorization", format!("Token {}", clean_token))
+            .header("Authorization", format!("Token {clean_token}"))
             .json(&payload)
             .send()
             .await
             .map_err(|e| {
-                ScrobbleError::Network(format!("Failed to send playing_now to ListenBrainz: {}", e))
+                ScrobbleError::Network(format!("Failed to send playing_now to ListenBrainz: {e}"))
             })?;
 
         if res.status().is_success() {
@@ -185,8 +182,7 @@ impl ListenBrainzClient {
                 status, text
             );
             Err(ScrobbleError::Service(format!(
-                "ListenBrainz error ({}): {}",
-                status, text
+                "ListenBrainz error ({status}): {text}"
             )))
         }
     }
@@ -226,12 +222,12 @@ impl ListenBrainzClient {
         let res = self
             .client
             .post(&url)
-            .header("Authorization", format!("Token {}", clean_token))
+            .header("Authorization", format!("Token {clean_token}"))
             .json(&payload)
             .send()
             .await
             .map_err(|e| {
-                ScrobbleError::Network(format!("Failed to send the listen to ListenBrainz: {}", e))
+                ScrobbleError::Network(format!("Failed to send the listen to ListenBrainz: {e}"))
             })?;
 
         if res.status().is_success() {
@@ -245,8 +241,7 @@ impl ListenBrainzClient {
             let text = res.text().await.unwrap_or_default();
             error!("ListenBrainz scrobble error ({}): {}", status, text);
             Err(ScrobbleError::Service(format!(
-                "ListenBrainz error ({}): {}",
-                status, text
+                "ListenBrainz error ({status}): {text}"
             )))
         }
     }

@@ -186,7 +186,7 @@ impl AudioEngine {
                 stem_volumes,
                 stem_elements,
             });
-            inner.current_uri = Some(format!("stemproject://{}", project_id));
+            inner.current_uri = Some(format!("stemproject://{project_id}"));
             Self::prepare_stem_start_locked(&mut inner, seek_pos, start_playing);
             (inner.volume.clone(), self.volume())
         };

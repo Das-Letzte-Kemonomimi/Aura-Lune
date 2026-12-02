@@ -243,7 +243,7 @@ pub(crate) fn resolve_cover_art_cached(
             hasher.update(data);
             let hash_str = hex::encode(hasher.finalize());
             let covers_dir = cache_dir.join("covers");
-            let target_path = covers_dir.join(format!("{}.jpg", hash_str));
+            let target_path = covers_dir.join(format!("{hash_str}.jpg"));
 
             if !target_path.exists() {
                 let seq = EMBED_COVER_TMP_SEQ.fetch_add(1, Ordering::Relaxed);

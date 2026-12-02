@@ -11,8 +11,7 @@ fn test_desktop_backend_smoke() {
 
     assert!(
         fixture_wav.exists(),
-        "The WAV file should exist: {:?}",
-        fixture_wav
+        "The WAV file should exist: {fixture_wav:?}"
     );
 
     let engine = Arc::new(AudioEngine::new().expect("The audio engine should start"));

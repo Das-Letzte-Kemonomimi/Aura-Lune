@@ -167,7 +167,7 @@ pub async fn export_playlist_m3u8(
         .iter()
         .find(|p| p.id == playlist_id)
         .map(|p| p.name.clone())
-        .unwrap_or_else(|| format!("Playlist_{}", playlist_id));
+        .unwrap_or_else(|| format!("Playlist_{playlist_id}"));
 
     let entries: Vec<M3uEntry> = tracks
         .into_iter()
