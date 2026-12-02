@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { resolveQueueTrackMeta } from './queueTrackMeta';
+import { buildQueueTrackLookup, resolveQueueTrackMetaFromLookup } from './queueTrackMeta';
 import type { AlbumRecord, TrackRecord } from '../../types/player';
 import type { QueueItem } from '../../types/queue';
 
@@ -10,25 +10,25 @@ const track = { id: 7, path: '/m/zen.flac', title: 'Zenzenzense', artist: 'RADWI
 const item = (over: Partial<QueueItem>): QueueItem =>
   ({ id: 'q', track_id: null, uri: '/x/song.mp3', title: 'S', artist: 'A', album: null, duration_ms: 1, ...over }) as QueueItem;
 
-describe('resolveQueueTrackMeta', () => {
+describe('resolveQueueTrackMetaFromLookup', () => {
   it('matches by track id and takes album cover and quality from the library', () => {
-    const meta = resolveQueueTrackMeta(item({ track_id: 7 }), [track], [album]);
+    const meta = resolveQueueTrackMetaFromLookup(item({ track_id: 7 }), buildQueueTrackLookup([track], [album]));
     expect(meta).toMatchObject({ track, album, cover: '/c.jpg', format: 'FLAC', sampleRate: 96000, bitDepth: 24 });
   });
 
   it('matches by path when the item has no track id', () => {
-    expect(resolveQueueTrackMeta(item({ uri: '/m/zen.flac' }), [track], [album]).track).toBe(track);
+    expect(resolveQueueTrackMetaFromLookup(item({ uri: '/m/zen.flac' }), buildQueueTrackLookup([track], [album])).track).toBe(track);
   });
 
   it('falls back to album title (case/whitespace-insensitive) and the file extension', () => {
-    const meta = resolveQueueTrackMeta(item({ album: '  kimi NO na WA ' }), [], [album]);
+    const meta = resolveQueueTrackMetaFromLookup(item({ album: '  kimi NO na WA ' }), buildQueueTrackLookup([], [album]));
     expect(meta.album).toBe(album);
     expect(meta.format).toBe('MP3');
     expect(meta.track).toBeUndefined();
   });
 
   it('uses AUDIO when nothing is known', () => {
-    const meta = resolveQueueTrackMeta(item({ uri: '' }), [], []);
+    const meta = resolveQueueTrackMetaFromLookup(item({ uri: '' }), buildQueueTrackLookup([], []));
     expect(meta).toMatchObject({ album: null, cover: null, format: 'AUDIO' });
   });
 });

@@ -149,3 +149,19 @@ export function formatListenTime(ms: number | null | undefined, units: ListenTim
   if (totalMins > 0) return `${totalMins} ${units.mins}`;
   return `${totalSecs} ${units.secs}`;
 }
+
+/**
+ * Formats an album's total duration in milliseconds as `"1h 23m"` or `"12m 34s"`,
+ * returning `""` when empty/non-positive.
+ */
+export function formatAlbumDuration(ms: number | null | undefined): string {
+  if (!ms || ms <= 0 || isNaN(ms)) return '';
+  const totalSec = Math.floor(ms / 1000);
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  if (hrs > 0) {
+    return `${hrs}h ${mins}m`;
+  }
+  return `${mins}m ${secs}s`;
+}

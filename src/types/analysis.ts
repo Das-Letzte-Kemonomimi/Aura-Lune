@@ -165,7 +165,7 @@ export interface ModelPackInfo {
   speed_estimate_sec_per_min: number;
 }
 
-export function sliderToLinearGain(slider: number): number {
+function sliderToLinearGain(slider: number): number {
   const v = Math.max(0.0, Math.min(1.0, slider));
   if (v <= 0.0001) return 0.0;
   if (v <= 0.75) {

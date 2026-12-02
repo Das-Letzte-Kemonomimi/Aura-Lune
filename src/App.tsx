@@ -60,6 +60,7 @@ import type {
   PlaybackStatus,
   AlbumPlaybackBehavior,
 } from './types/playback';
+import { DEFAULT_PLAYBACK_STATUS } from './types/player';
 import type {
   AlbumRecord,
 } from './types/library';
@@ -80,33 +81,7 @@ export type { AlbumPlaybackBehavior };
 
 export default function App() {
   const [filePath, setFilePath] = useState('');
-  const [status, setStatus] = useState<PlaybackStatus>({
-    state: 'Stopped',
-    position_ms: 0,
-    duration_ms: null,
-    volume: 1.0,
-    pitch_semitones: 0.0,
-    tempo_ratio: 1.0,
-    rate_ratio: 1.0,
-    engine: 'Bypass',
-    capabilities: {
-      engine: 'Bypass',
-      name: 'Direct Bypass (No DSP)',
-      min_pitch_semitones: -24.0,
-      max_pitch_semitones: 24.0,
-      min_tempo_ratio: 0.15,
-      max_tempo_ratio: 4.0,
-      supports_formants: false,
-      description: 'Bit-perfect direct stream without DSP (zero CPU overhead)',
-    },
-    equalizer_enabled: false,
-    equalizer_bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-    parametric_eq_enabled: false,
-    compressor_enabled: false,
-    saturator_enabled: false,
-    limiter_enabled: true,
-    spectrum: Array(16).fill(0.05),
-  });
+  const [status, setStatus] = useState<PlaybackStatus>(DEFAULT_PLAYBACK_STATUS);
 
   // Volume percentage for the slider fill (progress is computed by components through `useLiveStatus`)
 
@@ -399,7 +374,6 @@ export default function App() {
     handleImportTheme,
   } = themeManager;
 
-  // Scrobbler Manager (Discord RPC, Last.fm, ListenBrainz)
   // Scrobbler Manager (Discord RPC, Last.fm, ListenBrainz)
   const scrobblerManager = useScrobblerManager({
     isSettingsOpen,
@@ -783,10 +757,6 @@ export default function App() {
     );
   }, [setTracks]);
 
-  // ============================================
-  // ============================================
-  // GLOBAL KEYBOARD SHORTCUTS
-  // ============================================
   // ============================================
   // TRANSCODING & AUDIO EXPORT
   // ============================================

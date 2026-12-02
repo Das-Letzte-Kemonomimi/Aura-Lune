@@ -61,16 +61,3 @@ export function resolveQueueTrackMetaFromLookup(
     bitDepth: track?.bit_depth,
   };
 }
-
-/**
- * Matches a queue item to a library track and album: first by `track_id`
- * or path, the album by `album_id`, and failing that by the album title of the queue item.
- * Without a match the format is the file extension (or `AUDIO`).
- */
-export function resolveQueueTrackMeta(
-  item: QueueItem,
-  tracks: TrackRecord[],
-  albums: AlbumRecord[],
-): QueueTrackMeta {
-  return resolveQueueTrackMetaFromLookup(item, buildQueueTrackLookup(tracks, albums));
-}

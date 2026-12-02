@@ -9,6 +9,7 @@ import {
   parseCamelotKey,
   calculateBeatMatchedCrossfadeMs,
 } from '../../utils/harmonicMixing';
+import { readCachedKeyBpm } from '../../utils/keyBpmCache';
 import { cn } from '../../utils/cn';
 import {
   Badge,
@@ -96,25 +97,20 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
       return;
     }
 
-    const cacheKeyId = effectiveCurrentTrack.id ? `auralune_track_key_bpm_${effectiveCurrentTrack.id}` : null;
-    const cacheKeyUri = effectiveCurrentTrack.uri ? `auralune_track_key_bpm_${effectiveCurrentTrack.uri}` : null;
-    const stored = (cacheKeyId && localStorage.getItem(cacheKeyId)) || (cacheKeyUri && localStorage.getItem(cacheKeyUri));
-    if (stored) {
-      try {
-        const parsed = JSON.parse(stored);
-        if (typeof parsed.baseKeyIndex === 'number') {
-          const notes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-          const note = notes[parsed.baseKeyIndex] || 'C';
-          const keyStr = parsed.isMinor ? `${note}m` : `${note} Maj`;
-          setAnalyzedCurrentKey(keyStr);
-          if (effectiveCurrentTrack.id && parsed.baseBpm) {
-            onTrackKeyBpmUpdated?.(effectiveCurrentTrack.id, parsed.baseBpm, keyStr);
-          }
+    const cached = readCachedKeyBpm({
+      id: effectiveCurrentTrack.id,
+      uri: effectiveCurrentTrack.uri,
+    });
+    if (cached) {
+      if (cached.key) {
+        setAnalyzedCurrentKey(cached.key);
+        if (effectiveCurrentTrack.id && cached.bpm) {
+          onTrackKeyBpmUpdated?.(effectiveCurrentTrack.id, cached.bpm, cached.key);
         }
-        if (typeof parsed.baseBpm === 'number') {
-          setAnalyzedCurrentBpm(parsed.baseBpm);
-        }
-      } catch {}
+      }
+      if (cached.bpm !== null) {
+        setAnalyzedCurrentBpm(cached.bpm);
+      }
     }
   }, [isOpen, effectiveCurrentTrack, onTrackKeyBpmUpdated]);
 
