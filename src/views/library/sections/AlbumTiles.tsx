@@ -143,16 +143,16 @@ export const AlbumTile = React.memo(function AlbumTile({
           </div>
         )}
         {/* Hover / focus artwork overlay */}
-        <div
-          className="absolute inset-0 flex items-end justify-between gap-1.5 bg-linear-to-t from-black/80 via-black/30 to-transparent p-2.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
-          onClick={(e) => e.stopPropagation()}
-        >
+        <div className="absolute inset-0 flex items-end justify-between gap-1.5 bg-linear-to-t from-black/80 via-black/30 to-transparent p-2.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
           <div className="flex items-center gap-1.5">
             <IconButton
               variant="primary"
               size="toolbar"
               label={`${loc.player.play} ${album.title}`}
-              onClick={() => actions.play(album)}
+              onClick={(e) => {
+                e.stopPropagation();
+                actions.play(album);
+              }}
             >
               <Play size={14} fill="currentColor" />
             </IconButton>
@@ -160,7 +160,10 @@ export const AlbumTile = React.memo(function AlbumTile({
               variant="overlay"
               size="toolbar"
               label={loc.library.addToQueue}
-              onClick={() => actions.queue(album)}
+              onClick={(e) => {
+                e.stopPropagation();
+                actions.queue(album);
+              }}
               className="text-accent-cyan"
             >
               <Plus size={14} />
@@ -170,7 +173,10 @@ export const AlbumTile = React.memo(function AlbumTile({
             variant="overlay"
             size="toolbar"
             label={loc.covers.matchCoverTitle}
-            onClick={() => actions.coverPicker(album)}
+            onClick={(e) => {
+              e.stopPropagation();
+              actions.coverPicker(album);
+            }}
             className="text-accent-pink"
           >
             <Sparkles size={13} />
