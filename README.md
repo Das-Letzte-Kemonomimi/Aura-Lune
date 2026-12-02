@@ -57,7 +57,7 @@ The application pairs a modular **Rust** workspace and **Tauri 2** host with a r
 - **Acrylic Glassmorphism & Themes**: Translucent interface with adjustable blur and overlay tint, custom anime wallpapers with contrast protection, optional **Anime Ambience FX** (sakura petals, fireflies, rain, snow), switchable icon styles (*Classic* / *Lineout Neon*), **UI Scale** (`100%`–`130%` / Ultra Wide), and JSON theme import/export.
 - **Interactive Visualizations**:
   - **4-Style Waveform Canvas**: Drag scrubbing with live time preview, smooth click-free seeking (shared with all progress sliders), and `[A]`/`[B]` loop & cue markers.
-  - **16-Band FFT Spectrum & Lissajous Stereo Vectorscope**, **Analog Stereo VU-Meter**, plus interactive **Hi-Fi Vinyl Turntable** and **Retro Tape Deck** with Lo-Fi Vinyl/Tape noise simulator.
+  - **15 FFT Spectrum Visualizers** (32 bands per channel at 20 Hz: classic & fire analyzers, LED matrix, stereo split, peak meter, spectrogram, ridgeline, synthwave, sparks and more), **Analog Stereo VU-Meter**, plus interactive **Hi-Fi Vinyl Turntable** and **Retro Tape Deck** with Lo-Fi Vinyl/Tape noise simulator.
 - **Multilingual UI**: Complete localization in **English (`en`)**, **Polski (`pl`)**, **Deutsch (`de`)**, **Suomi (`fi`)**, and **Latina (`la`)**.
 
 ### 📚 Library, Tagging, Lyrics, Radio & Export

@@ -195,3 +195,56 @@ describe('history and scrolling modes', () => {
     expect(count('stroke')).toBeGreaterThan(0);
   });
 });
+
+describe('scene modes', () => {
+  const loud = (rt: VisualizerRuntime, i: number) =>
+    state({ rt, bands: Array(32).fill(i % 6 < 3 ? 0.95 : 0.1), dt: 1 / 60 });
+
+  it('sparks never exceed the pool and stay deterministic for a fixed seed', () => {
+    const a = new VisualizerRuntime();
+    const b = new VisualizerRuntime();
+    for (let i = 0; i < 500; i++) {
+      MODE_DRAWERS.particles(loud(a, i));
+      MODE_DRAWERS.particles(loud(b, i));
+    }
+    expect(a.particles.alive).toBeGreaterThan(0);
+    expect(a.particles.alive).toBeLessThanOrEqual(a.particles.capacity);
+    expect(Array.from(a.particles.x)).toEqual(Array.from(b.particles.x));
+    expect(Array.from(a.particles.life)).toEqual(Array.from(b.particles.life));
+  });
+
+  it('sparks keep animating while paused until the last one dies', () => {
+    const rt = new VisualizerRuntime();
+    for (let i = 0; i < 60; i++) MODE_DRAWERS.particles(loud(rt, i));
+    expect(rt.particles.alive).toBeGreaterThan(0);
+    const paused = { rt, isPlaying: false, bands: Array(32).fill(0), dt: 1 / 60 };
+    expect(MODE_DRAWERS.particles(state(paused))).toBe(true);
+    let frames = 0;
+    while (MODE_DRAWERS.particles(state(paused)) === true && frames < 600) frames++;
+    expect(frames).toBeLessThan(600);
+    expect(rt.particles.alive).toBe(0);
+  });
+
+  it('sparks batch their dots into at most 12 fills plus the columns', () => {
+    const rt = new VisualizerRuntime();
+    for (let i = 0; i < 60; i++) MODE_DRAWERS.particles(loud(rt, i));
+    mock.calls.length = 0;
+    MODE_DRAWERS.particles(loud(rt, 60));
+    expect(count('fill')).toBeLessThanOrEqual(13);
+  });
+
+  it('synthwave builds its sky layer once per size and draws in a few batched calls', () => {
+    const rt = new VisualizerRuntime();
+    const gradients = new GradientCache();
+    const create = vi.spyOn(document, 'createElement');
+    for (let i = 0; i < 10; i++) MODE_DRAWERS.synthwave(state({ rt, gradients, width: 1400 }));
+    expect(create.mock.calls.filter(([tag]) => tag === 'canvas')).toHaveLength(1);
+    create.mockRestore();
+    mock.calls.length = 0;
+    MODE_DRAWERS.synthwave(state({ rt, gradients, width: 1400 }));
+    expect(count('drawImage')).toBe(1);
+    expect(count('fill')).toBe(2); // sun, mountains
+    expect(count('stroke')).toBe(4); // mountain glow + outline, two grid families
+    expect(count('createLinearGradient')).toBe(0);
+  });
+});

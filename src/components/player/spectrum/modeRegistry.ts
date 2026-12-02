@@ -14,6 +14,8 @@ export const VISUALIZER_MODES = [
   'oscilloscope',
   'ridgeline',
   'spectrogram',
+  'synthwave',
+  'particles',
 ] as const;
 
 export type VisualizerMode = (typeof VISUALIZER_MODES)[number];

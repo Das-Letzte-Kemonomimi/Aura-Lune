@@ -29,10 +29,31 @@ describe('visualizer mode registry', () => {
     expect(m).toBe(VISUALIZER_MODES[0]);
   });
 
-  it('parses saved ids: current ones stay, legacy ones migrate when their target exists, others are rejected', () => {
+  it('keeps the strip modes in their cycle order', () => {
+    expect(VISUALIZER_MODES).toEqual([
+      'bars',
+      'analyzer',
+      'fire_analyzer',
+      'retro_bars',
+      'led_matrix',
+      'mirrored',
+      'stereo_split',
+      'peak_meter',
+      'wave',
+      'glow_line',
+      'oscilloscope',
+      'ridgeline',
+      'spectrogram',
+      'synthwave',
+      'particles',
+    ]);
+  });
+
+  it('parses saved ids: current ones stay, legacy ones migrate, others are rejected', () => {
     for (const m of VISUALIZER_MODES) expect(parseVisualizerMode(m)).toBe(m);
     for (const [legacy, target] of Object.entries(LEGACY_MODE_MAP)) {
-      expect(parseVisualizerMode(legacy)).toBe(isVisualizerMode(target) ? target : undefined);
+      expect(isVisualizerMode(target)).toBe(true);
+      expect(parseVisualizerMode(legacy)).toBe(target);
     }
     expect(parseVisualizerMode('bogus')).toBeUndefined();
     expect(parseVisualizerMode('toString')).toBeUndefined();
