@@ -1,7 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { MODE_DRAWERS, VISUALIZER_MODES, VisualizerRuntime, type SpectrumDrawState } from './index';
 import { GradientCache } from '../../../utils/canvasDraw';
 import { installCanvasMock } from '../../../test/canvasMock';
+import { columnsFor } from './modes/columns';
+import { ledGrid } from './modes/matrix';
+import { METER_DB_MARKS, meterFraction } from './modes/stereo';
 
 const mock = installCanvasMock();
 const ctx = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
@@ -81,5 +84,76 @@ describe('classic modes', () => {
     MODE_DRAWERS.wave(state({ bands: [0.5], count: 1 }));
     expect(mock.calls).not.toContain('quadraticCurveTo');
     expect(mock.calls).not.toContain('stroke');
+  });
+});
+
+describe('bar-family modes', () => {
+  it('derives the column count from the width within the bounds', () => {
+    expect(columnsFor(320, 5, 24, 192)).toBe(64);
+    expect(columnsFor(1400, 5, 24, 192)).toBe(192);
+    expect(columnsFor(20, 5, 24, 192)).toBe(24);
+    expect(columnsFor(320, 6, 16, 128)).toBe(53);
+    expect(columnsFor(1400, 6, 16, 128)).toBe(128);
+  });
+
+  it('analyzer creates at most one gradient on the first frame and none on the next', () => {
+    const gradients = new GradientCache();
+    const rt = new VisualizerRuntime();
+    mock.calls.length = 0;
+    MODE_DRAWERS.analyzer(state({ gradients, rt }));
+    expect(count('createLinearGradient')).toBeLessThanOrEqual(1);
+    mock.calls.length = 0;
+    MODE_DRAWERS.analyzer(state({ gradients, rt }));
+    expect(count('createLinearGradient')).toBe(0);
+    expect(count('fill')).toBe(2); // all bars in one fill, all peak dots in another
+  });
+
+  it('fire analyzer creates exactly one gradient across frames', () => {
+    const gradients = new GradientCache();
+    const rt = new VisualizerRuntime();
+    mock.calls.length = 0;
+    for (let i = 0; i < 10; i++) MODE_DRAWERS.fire_analyzer(state({ gradients, rt, width: 1400 }));
+    expect(count('createLinearGradient')).toBe(1);
+  });
+
+  it.each([72, 88, 110])('led matrix batches its dots (one fill per row at most) at %i px', (height) => {
+    const rt = new VisualizerRuntime();
+    const { rows } = ledGrid(1400, height);
+    MODE_DRAWERS.led_matrix(state({ rt, width: 1400, height, bands: Array(32).fill(1) }));
+    mock.calls.length = 0;
+    MODE_DRAWERS.led_matrix(state({ rt, width: 1400, height, bands: Array(32).fill(1) }));
+    expect(count('fill')).toBeGreaterThan(0);
+    expect(count('fill')).toBeLessThanOrEqual(rows + 2);
+    expect(count('drawImage')).toBe(1); // the unlit grid comes from a cached layer
+  });
+
+  it('led matrix builds its unlit grid layer once per size', () => {
+    const rt = new VisualizerRuntime();
+    const create = vi.spyOn(document, 'createElement');
+    for (let i = 0; i < 10; i++) MODE_DRAWERS.led_matrix(state({ rt }));
+    expect(create.mock.calls.filter(([tag]) => tag === 'canvas')).toHaveLength(1);
+    create.mockRestore();
+  });
+
+  it('stereo split keeps the channels apart and peak meter shows the louder channel longer', () => {
+    const rt = new VisualizerRuntime();
+    const loudLeft = { left: Array(32).fill(0.9), right: Array(32).fill(0.1) };
+    for (let i = 0; i < 30; i++) MODE_DRAWERS.stereo_split(state({ rt, ...loudLeft }));
+    const n = columnsFor(320, 6, 16, 128);
+    expect(rt.columns('split:l', n).levels[0]).toBeGreaterThan(rt.columns('split:r', n).levels[0]);
+
+    const meterRt = new VisualizerRuntime();
+    for (let i = 0; i < 30; i++) MODE_DRAWERS.peak_meter(state({ rt: meterRt, ...loudLeft }));
+    const meter = meterRt.columns('meter', 2);
+    expect(meter.levels[0]).toBeGreaterThan(meter.levels[1]);
+    expect(meter.peaks[0]).toBeGreaterThanOrEqual(meter.levels[0]);
+  });
+
+  it('peak meter scale marks run from -40 dB to full scale', () => {
+    expect(METER_DB_MARKS[0]).toBe(-40);
+    expect(meterFraction(0)).toBe(1);
+    for (let i = 1; i < METER_DB_MARKS.length; i++) {
+      expect(meterFraction(METER_DB_MARKS[i])).toBeGreaterThan(meterFraction(METER_DB_MARKS[i - 1]));
+    }
   });
 });

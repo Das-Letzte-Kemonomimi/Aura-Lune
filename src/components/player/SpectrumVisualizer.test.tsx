@@ -37,6 +37,12 @@ describe('SpectrumVisualizer', () => {
     expect(modeLabel(container)).toBe(names.wave);
   });
 
+  it('migrates a legacy saved mode (lissajous → stereo_split)', () => {
+    localStorage.setItem('auralune_visualizer_mode', 'lissajous');
+    const { container } = mount({ isPlaying: false });
+    expect(modeLabel(container)).toBe(names.stereo_split);
+  });
+
   it('falls back to bars for an unknown saved mode', () => {
     localStorage.setItem('auralune_visualizer_mode', 'bogus');
     const { container } = mount({ isPlaying: false });

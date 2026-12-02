@@ -1,6 +1,17 @@
 /** The visualizer modes in click-to-cycle order, and how saved (also legacy) mode ids are read. */
 
-export const VISUALIZER_MODES = ['bars', 'retro_bars', 'mirrored', 'wave', 'oscilloscope'] as const;
+export const VISUALIZER_MODES = [
+  'bars',
+  'analyzer',
+  'fire_analyzer',
+  'retro_bars',
+  'led_matrix',
+  'mirrored',
+  'stereo_split',
+  'peak_meter',
+  'wave',
+  'oscilloscope',
+] as const;
 
 export type VisualizerMode = (typeof VISUALIZER_MODES)[number];
 
