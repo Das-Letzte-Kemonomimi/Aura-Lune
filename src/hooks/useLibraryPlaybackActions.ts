@@ -84,7 +84,7 @@ export function useLibraryPlaybackActions({
   const isPlayingLibraryTrackRef = useRef<boolean>(false);
 
   // Player control: load a file directly
-  const handleLoadFile = useStableCallback(async (path: string) => {
+  const handleLoadFile = useStableCallback(async (path: string): Promise<boolean> => {
     try {
       initialStartupPositionRef.current = null;
       setFilePath(path);
@@ -116,6 +116,21 @@ export function useLibraryPlaybackActions({
       }
 
       showMessage(fmt(loc.notifications.fileLoaded, path));
+      return true;
+    } catch (e: unknown) {
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+      return false;
+    }
+  });
+
+  const handleLoadAndPlay = useStableCallback(async (path: string, seekMs?: number) => {
+    const loaded = await handleLoadFile(path);
+    if (!loaded) return;
+    try {
+      await invoke('play');
+      if (seekMs !== undefined) {
+        await handleSeek(seekMs);
+      }
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
@@ -628,6 +643,7 @@ export function useLibraryPlaybackActions({
 
   return {
     handleLoadFile,
+    handleLoadAndPlay,
     handlePickFiles,
     handleDropPaths,
     handlePlayLibraryTrack,

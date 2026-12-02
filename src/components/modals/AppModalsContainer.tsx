@@ -1,6 +1,5 @@
 import type { AppTab } from '../../types/navigation';
 import React from 'react';
-import { errorMessage, invoke } from '../../api/ipc';
 import { currentPositionMs } from '../../state/livePlayback';
 import { type Language, type Translations } from '../../i18n';
 import {
@@ -8,7 +7,6 @@ import {
   type AlbumRecord,
   type PlaybackStatus,
 } from '../../types/player';
-import { type EqualizerPreset } from '../../types/equalizer';
 import { type QueueItem, type PlaybackQueue } from '../../types/queue';
 import { type VolumeOsdPosition } from '../player';
 import { DesktopLyricsOverlay } from '../player';
@@ -119,14 +117,13 @@ export interface AppModalsContainerProps {
   handlePlayLibraryTrack: (track: TrackRecord) => void;
   handleAddTrackNextToQueue: (track: TrackRecord) => void;
   handleAddTrackToQueue: (track: TrackRecord) => void;
+  enqueueMixNextTrack: (track: TrackRecord) => Promise<void>;
   handleCrossfadeDurationChange: (durationMs: number) => void;
   handleTrackKeyBpmUpdated: (trackId: number, bpm: number, keyName: string) => void;
 
   isAutoEqOpen: boolean;
   setIsAutoEqOpen: (open: boolean) => void;
-  setEqPresets: React.Dispatch<React.SetStateAction<EqualizerPreset[]>>;
-  setSelectedEqPreset: (preset: string) => void;
-  setStatus: React.Dispatch<React.SetStateAction<PlaybackStatus>>;
+  handleApplyAutoEqProfile: (bands: number[], preampDb: number, profileName: string) => Promise<boolean>;
   handleResetEq: () => void;
 
   isParametricEqOpen: boolean;
@@ -194,13 +191,13 @@ export interface AppModalsContainerProps {
 
   isUrlImportModalOpen: boolean;
   setIsUrlImportModalOpen: (open: boolean) => void;
-  setTracks: React.Dispatch<React.SetStateAction<TrackRecord[]>>;
+  addUrisToQueue: (uris: string[]) => Promise<void>;
 
   isCueModalOpen: boolean;
   setIsCueModalOpen: (open: boolean) => void;
-  handleLoadFile: (filePath: string) => Promise<void>;
+  handleLoadAndPlay: (filePath: string, seekMs?: number) => Promise<void>;
+  addItemsToQueue: (items: QueueItem[], successMessage?: string) => Promise<void>;
   handleSeek: (ms: number) => void;
-  refreshQueue: () => Promise<void>;
 
   showDownloadHub: boolean;
   setShowDownloadHub: (show: boolean) => void;
@@ -295,14 +292,13 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
   handlePlayLibraryTrack,
   handleAddTrackNextToQueue,
   handleAddTrackToQueue,
+  enqueueMixNextTrack,
   handleCrossfadeDurationChange,
   handleTrackKeyBpmUpdated,
 
   isAutoEqOpen,
   setIsAutoEqOpen,
-  setEqPresets,
-  setSelectedEqPreset,
-  setStatus,
+  handleApplyAutoEqProfile,
   handleResetEq,
 
   isParametricEqOpen,
@@ -370,13 +366,13 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
 
   isUrlImportModalOpen,
   setIsUrlImportModalOpen,
-  setTracks,
+  addUrisToQueue,
 
   isCueModalOpen,
   setIsCueModalOpen,
-  handleLoadFile,
+  handleLoadAndPlay,
+  addItemsToQueue,
   handleSeek,
-  refreshQueue,
 
   showDownloadHub,
   setShowDownloadHub,
@@ -597,18 +593,7 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
                   }
                 }
 
-                const matchingAlbum = albums.find((a) => a.id === fullTrack.album_id);
-                const queueItem: QueueItem = {
-                  id: `mix-${fullTrack.id}-${Date.now()}`,
-                  track_id: fullTrack.id,
-                  uri: fullTrack.path,
-                  title: fullTrack.title,
-                  artist: fullTrack.artist,
-                  album: matchingAlbum?.title || null,
-                  duration_ms: fullTrack.duration_ms || 0,
-                };
-
-                await invoke('add_next_to_queue', { item: queueItem });
+                await enqueueMixNextTrack(fullTrack);
                 await handleNext();
                 showMessage(
                   fmt(loc.notifications.djMixTransition, fullTrack.title, (crossfadeDuration / 1000).toFixed(1))
@@ -654,29 +639,9 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
           onClose={() => setIsAutoEqOpen(false)}
           currentBands={status.equalizer_bands || [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}
           onApplyProfile={async (bands, preampDb, profileName) => {
-            try {
-              await invoke('apply_auto_eq_profile', {
-                profileName,
-                bands,
-                preampDb: preampDb || 0,
-              });
-              // No locale key matches this id, so the menu shows the name as given.
-              const autoEqId = `autoeq:${profileName}`;
-              const autoEqLabel = `🎧 ${profileName} (AutoEQ)`;
-              setEqPresets((prev) => {
-                if (prev.some((p) => p.id === autoEqId)) return prev;
-                return [...prev, { id: autoEqId, name: autoEqLabel, bands }];
-              });
-              setSelectedEqPreset(autoEqId);
-              setStatus((prev: PlaybackStatus) => ({ ...prev, equalizer_bands: bands, equalizer_enabled: true }));
-              showMessage(
-                preampDb !== 0
-                  ? fmt(loc.notifications.autoEqAppliedWithPreamp, profileName, preampDb.toFixed(1))
-                  : fmt(loc.notifications.autoEqApplied, profileName)
-              );
+            const applied = await handleApplyAutoEqProfile(bands, preampDb, profileName);
+            if (applied) {
               setIsAutoEqOpen(false);
-            } catch (e: unknown) {
-              showMessage(`${loc.common.errorPrefix} ${e}`, true);
             }
           }}
           onResetFlat={handleResetEq}
@@ -920,16 +885,11 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
           onClose={() => setIsUrlImportModalOpen(false)}
           onPlayTrack={(t) => handlePlayLibraryTrack(t)}
           onAddToQueue={(t) => handleAddTrackToQueue(t)}
-          onLibraryUpdated={async () => {
-            try {
-              const updatedTracks = await invoke<TrackRecord[]>('get_library_tracks');
-              const updatedAlbums = await invoke<AlbumRecord[]>('get_library_albums');
-              setTracks(updatedTracks);
-              setAlbums(updatedAlbums);
-            } catch (e: unknown) {
-              console.warn('Failed to refresh library after URL import:', errorMessage(e));
-            }
+          onPlayPath={(path) => {
+            void handleLoadAndPlay(path);
           }}
+          onAddUriToQueue={(path) => addUrisToQueue([path])}
+          onLibraryUpdated={loadLibrary}
         />
       )}
 
@@ -944,10 +904,7 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
             if (matching) {
               targetPath = matching.path;
             }
-            handleLoadFile(targetPath).then(async () => {
-              await invoke('play');
-              handleSeek(cueTrack.start_offset_ms);
-            });
+            void handleLoadAndPlay(targetPath, cueTrack.start_offset_ms);
             showMessage(
               fmt(loc.notifications.cuePlaybackStarted, cueTrack.title, String(cueTrack.number))
             );
@@ -959,20 +916,19 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
               targetPath = matching.path;
             }
             const matchingAlb = matching?.album_id ? albums.find((a) => a.id === matching.album_id) : null;
-            for (const ct of cueTracks) {
-              const item: QueueItem = {
-                id: `cue-${ct.number}-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-                track_id: matching?.id ?? null,
-                uri: targetPath,
-                title: ct.title,
-                artist: ct.performer || matching?.artist || 'Unknown',
-                album: matchingAlb?.title || null,
-                duration_ms: ct.duration_ms || 180000,
-              };
-              await invoke('add_to_queue', { item });
-            }
-            await refreshQueue();
-            showMessage(fmt(loc.notifications.cueTracksAdded, String(cueTracks.length)));
+            const cueItems: QueueItem[] = cueTracks.map((ct) => ({
+              id: `cue-${ct.number}-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+              track_id: matching?.id ?? null,
+              uri: targetPath,
+              title: ct.title,
+              artist: ct.performer || matching?.artist || 'Unknown',
+              album: matchingAlb?.title || null,
+              duration_ms: ct.duration_ms || 180000,
+            }));
+            await addItemsToQueue(
+              cueItems,
+              fmt(loc.notifications.cueTracksAdded, String(cueTracks.length)),
+            );
           }}
         />
       )}
@@ -984,9 +940,7 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
           onClose={() => setShowDownloadHub(false)}
           onRefreshLibrary={loadLibrary}
           onPlayPath={(path) => {
-            handleLoadFile(path).then(async () => {
-              await invoke('play');
-            });
+            void handleLoadAndPlay(path);
           }}
           currentLang={language}
         />
@@ -1025,9 +979,7 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
         <DuplicateFinderModal
           onClose={() => setIsDuplicateFinderOpen(false)}
           onPlayTrack={(path) => {
-            handleLoadFile(path).then(async () => {
-              await invoke('play');
-            });
+            void handleLoadAndPlay(path);
           }}
           onLibraryChanged={loadLibrary}
           currentLang={language}

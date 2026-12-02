@@ -6,6 +6,8 @@ import type {
   ScanSummaryDto,
   SampleTrackDto,
   AlbumCoverUpdatedPayload,
+  CoverSyncDispatchResult,
+  CoverSyncProgress,
 } from '../types/library';
 import type { PlaybackStatus } from '../types/playback';
 import type { Translations } from '../i18n';
@@ -174,6 +176,29 @@ export function useLibraryManager({
       coverBatchTimerRef.current = setTimeout(flushCoverUpdates, COVER_BATCH_INTERVAL_MS);
     }
   });
+
+  const [coverSyncProgress, setCoverSyncProgress] = useState<CoverSyncProgress>({
+    running: false,
+    processed: 0,
+    total: 0,
+  });
+  const isTriggeringCoverSyncRef = useRef(false);
+
+  useTauriEvent<CoverSyncProgress>('auralune://cover-sync-progress', (progress) => {
+    if (progress) setCoverSyncProgress(progress);
+  });
+
+  useEffect(() => {
+    let active = true;
+    invoke<CoverSyncProgress>('get_cover_sync_progress')
+      .then((progress) => {
+        if (active && progress) setCoverSyncProgress(progress);
+      })
+      .catch((e: unknown) => console.warn('Failed to read cover sync progress:', errorMessage(e)));
+    return () => {
+      active = false;
+    };
+  }, []);
   const albumListScrollPosRef = useRef<number>(0);
   const isRestoringAlbumScrollRef = useRef<boolean>(false);
 
@@ -625,6 +650,26 @@ export function useLibraryManager({
     }
   }, [handleScanPaths, loc.common.errorPrefix, showMessage]);
 
+  const handleTriggerBackgroundCoverFetch = useCallback(async () => {
+    if (isTriggeringCoverSyncRef.current || coverSyncProgress.running) return;
+    isTriggeringCoverSyncRef.current = true;
+    setCoverSyncProgress((prev) => (prev.running ? prev : { running: true, processed: 0, total: 0 }));
+    try {
+      const res = await invoke<CoverSyncDispatchResult>('trigger_background_cover_fetch');
+      setCoverSyncProgress(res.progress);
+      if (res.started) {
+        showMessage(loc.settings.autoFetchCoversStarted);
+      } else if (!res.already_running) {
+        showMessage(loc.library.syncMissingCoversUpToDate);
+      }
+    } catch (e: unknown) {
+      setCoverSyncProgress({ running: false, processed: 0, total: 0 });
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+    } finally {
+      isTriggeringCoverSyncRef.current = false;
+    }
+  }, [coverSyncProgress.running, loc.common.errorPrefix, loc.library.syncMissingCoversUpToDate, loc.settings.autoFetchCoversStarted, showMessage]);
+
   return {
     tracks,
     setTracks,
@@ -680,6 +725,8 @@ export function useLibraryManager({
     setScanFolder,
     isScanning,
     scanResult,
+    coverSyncProgress,
+    handleTriggerBackgroundCoverFetch,
     loadLibrary,
     handleScanLibrary,
     handleScanPaths,
