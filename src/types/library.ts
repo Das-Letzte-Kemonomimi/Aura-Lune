@@ -101,3 +101,45 @@ export interface CoverSyncDispatchResult {
   already_running: boolean;
   progress: CoverSyncProgress;
 }
+
+/** Steps of a library refresh, in order (`auralune://library-refresh-progress`). */
+export type LibraryRefreshPhase =
+  | 'preparing'
+  | 'checking-files'
+  | 'reading-tags'
+  | 'relinking'
+  | 'merging-duplicates'
+  | 'grouping-albums'
+  | 'grouping-artists'
+  | 'finishing';
+
+export interface LibraryRefreshProgress {
+  running: boolean;
+  /** A {@link LibraryRefreshPhase}; empty before the first refresh. */
+  phase: LibraryRefreshPhase | '';
+  processed: number;
+  total: number;
+}
+
+/** What `refresh_library` changed. */
+export interface LibraryRefreshSummary {
+  tracks_checked: number;
+  tags_reread: number;
+  missing_removed: number;
+  relinked: number;
+  duplicates_merged: number;
+  possible_duplicates: number;
+  unavailable_kept: number;
+  albums_regrouped: number;
+  artists_merged: number;
+  errors: number;
+  backup_path: string | null;
+}
+
+/** A canonical artist: tracks credited as primary artist and as featured or voice credit. */
+export interface ArtistIndexEntry {
+  id: number;
+  name: string;
+  primary_track_ids: number[];
+  other_track_ids: number[];
+}

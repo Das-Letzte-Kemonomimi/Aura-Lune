@@ -1,5 +1,6 @@
 import type { useLibraryManager } from '../../hooks/useLibraryManager';
-import { useArtistsIndex } from '../../hooks/useArtistsIndex';
+import { countArtists, useArtistsIndex } from '../../hooks/useArtistsIndex';
+import { useCanonicalArtistIndex } from '../../hooks/useCanonicalArtistIndex';
 import React, { Suspense, useMemo, useState } from "react";
 import { formatAlbumDuration } from "../../utils/timeFormat";
 import {
@@ -10,12 +11,13 @@ import {
 } from "../../components/ui/icons";
 import { FacetsFilterPane } from '../../components';
 import type { AlbumRecord, TrackRecord, PlaybackStatus, ReleaseCandidateDto } from '../../types/player';
-import type { CoverSyncProgress } from '../../types/library';
+import type { CoverSyncProgress, LibraryRefreshProgress, LibraryRefreshSummary } from '../../types/library';
 import { type Language, getTranslations } from '../../i18n';
 import { LibraryMusicBrainzMatchPanel } from './sections/LibraryMusicBrainzMatchPanel';
 import { LibraryToolbar } from './sections/LibraryToolbar';
 import { LibraryScanPanel } from './sections/LibraryScanPanel';
 import { LibraryHeader } from './sections/LibraryHeader';
+import { LibraryRefreshPanel } from './sections/LibraryRefreshPanel';
 import { Card } from '../../components/ui';
 import { LibraryContentSkeleton } from '../../components';
 
@@ -29,7 +31,10 @@ type LibraryManager = ReturnType<typeof useLibraryManager>;
 
 export interface ArtistLibraryItem {
   name: string;
+  /** Tracks credited to the artist as a primary artist. */
   tracks: TrackRecord[];
+  /** Tracks where the artist is featured or credited as a voice actor. */
+  otherTracks: TrackRecord[];
   albumIds: Set<number>;
   totalDurationMs: number;
   totalPlays: number;
@@ -136,6 +141,10 @@ export interface LibraryViewProps {
   loadLibrary: () => Promise<void>;
   handleTriggerBackgroundCoverFetch: () => Promise<void>;
   coverSyncProgress: CoverSyncProgress;
+  libraryRefresh: LibraryRefreshProgress;
+  libraryRefreshSummary: LibraryRefreshSummary | null;
+  startLibraryRefresh: () => Promise<void>;
+  dismissLibraryRefreshSummary: () => void;
   showMessage: (msg: string, isError?: boolean) => void;
   formatTime: (ms: number) => string;
 }
@@ -177,7 +186,9 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
   const [artistSortOrder, setArtistSortOrder] = useState<'asc' | 'desc'>('asc');
   const [selectedArtistName, setSelectedArtistName] = useState<string | null>(null);
 
+  const artistIndex = useCanonicalArtistIndex(tracks, librarySubView === 'artists');
   const filteredArtists = useArtistsIndex({
+    artistIndex,
     tracks,
     albums,
     search: props.librarySearch,
@@ -186,8 +197,8 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
   });
 
   const totalArtistCount = useMemo(
-    () => new Set(tracks.map((track) => track.artist || loc.stats.unknownArtist)).size,
-    [tracks, loc.stats.unknownArtist],
+    () => countArtists(tracks, loc.stats.unknownArtist, artistIndex),
+    [artistIndex, tracks, loc.stats.unknownArtist],
   );
 
   const totalDurationMs = useMemo(
@@ -214,6 +225,9 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
 
         {/* Library header: title and consolidated action buttons */}
         <LibraryHeader {...props} />
+
+        {/* Refresh library progress, then its summary */}
+        <LibraryRefreshPanel {...props} />
 
         {/* Collapsible folder scanner panel (hidden by default, so it takes no space) */}
         {isScanFolderOpen && <LibraryScanPanel {...props} />}
