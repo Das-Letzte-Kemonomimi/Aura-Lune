@@ -1,3 +1,4 @@
+use audio_engine::spectrum::DISPLAY_BANDS;
 use audio_engine::AudioEngine;
 use domain::EqualizerPreset;
 
@@ -83,8 +84,9 @@ fn test_audio_engine_spectrum_emission() {
         "At least one PlayerEvent::Spectrum message should be received"
     );
     assert!(
-        magnitudes.len() == 16 || magnitudes.len() == 32,
-        "The spectrum should have 16 (mono) or 32 (stereo 16L+16R) bands, got: {}",
+        magnitudes.len() == DISPLAY_BANDS || magnitudes.len() == DISPLAY_BANDS * 2,
+        "The spectrum should have {DISPLAY_BANDS} (mono) or {} (stereo L+R) bands, got: {}",
+        DISPLAY_BANDS * 2,
         magnitudes.len()
     );
 }
