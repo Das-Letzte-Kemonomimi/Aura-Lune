@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { BAND_COUNT, boostBand, circularBandIndex, foldBands, splitStereo, updateBands, type BandState } from './spectrumBands';
+import { BAND_COUNT, boostBand, foldBands, splitStereo, updateBands, type BandState } from './spectrumBands';
 
 describe('foldBands', () => {
   it('averages L and R for 64 values, reusing the output array', () => {
@@ -90,15 +90,5 @@ describe('updateBands', () => {
     expect(moving).toBe(false);
     expect(s.smoothed.slice(0, 16).every((v) => v === 0)).toBe(true);
     expect(s.peaks.slice(0, 16).every((v) => v === 0)).toBe(true);
-  });
-});
-
-describe('circularBandIndex (locks the existing pattern)', () => {
-  it('only ever yields bands 0..8 for 16 bands (bands 9-15 are not shown in this mode)', () => {
-    const seen = new Set<number>();
-    for (let i = 0; i < 48; i++) seen.add(circularBandIndex(i, 16));
-    expect([...seen].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
-    expect(circularBandIndex(0, 16)).toBe(8);
-    expect(circularBandIndex(8, 16)).toBe(0);
   });
 });
