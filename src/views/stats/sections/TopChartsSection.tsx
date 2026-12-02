@@ -52,10 +52,10 @@ export const TopChartsSection = React.memo(function TopChartsSection({
             <BarChart3 size={13} />
           </IconButton>
           <IconButton
+            variant="primary"
             size="sm"
             label={loc.stats.playTrackTooltip}
             onClick={() => onPlayTrack(track)}
-            className="rounded-full bg-accent-gradient text-on-accent hover:text-on-accent"
           >
             <Play size={12} fill="currentColor" />
           </IconButton>

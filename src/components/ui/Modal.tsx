@@ -4,7 +4,8 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
 import { IconButton } from './Button';
 import { X } from './icons';
-import { iconTileTones, type Tone } from './tones';
+import { IconTile } from './IconTile';
+import type { Tone } from './tones';
 
 /*
  * Stacking scale (bare z-index numbers, see the tailwind-v4 skill):
@@ -197,11 +198,7 @@ export function ModalHeader({
 }: ModalHeaderProps) {
   return (
     <div className={cn('flex shrink-0 items-center gap-3 border-b border-line px-6 py-4', className)}>
-      {icon && (
-        <div className={cn('flex size-10 shrink-0 items-center justify-center rounded-xl', iconTileTones[tone])}>
-          {icon}
-        </div>
-      )}
+      {icon && <IconTile tone={tone}>{icon}</IconTile>}
       <div className="min-w-0 flex-1">
         <h2 id={titleId} className="truncate text-lg font-bold text-fg">
           {title}

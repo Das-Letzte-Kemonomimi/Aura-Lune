@@ -165,7 +165,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
       />
 
       <ModalBody className="flex flex-col gap-4">
-        {error && <Callout tone="danger" className="text-ui text-accent-red">{error}</Callout>}
+        {error && <Callout tone="danger" className="text-accent-red">{error}</Callout>}
 
         {/* Form for adding a new marker */}
         <Card variant="inset" padding="sm" className="flex flex-col gap-2.5">
@@ -272,7 +272,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
           {!isLoading && bookmarks.length === 0 && <EmptyState title={loc.trackBookmarks.noBookmarksFound} />}
 
           {bookmarks.map((bm, idx) => (
-            <Card key={bm.id} padding="none" className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+            <Card key={bm.id} padding="xs" className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <IconButton
                   size="sm"

@@ -155,11 +155,11 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
                   <span className="text-sm font-bold">{t.healthCheck.audioServerBuffer}</span>
                 </div>
                 {health.pipewire_active ? (
-                  <span className="flex items-center gap-1.5 rounded-xl border border-green-500/30 bg-green-500/15 px-2 py-1 text-xs font-bold text-green-400">
+                  <span className="flex items-center gap-1.5 rounded-xl border border-accent-green/35 bg-accent-green/15 px-2 py-1 text-xs font-bold text-accent-green">
                     <CheckCircle2 size={12} /> {t.healthCheck.pipewireDirect}
                   </span>
                 ) : (
-                  <span className="flex items-center gap-1.5 rounded-xl border border-yellow-500/30 bg-yellow-500/15 px-2 py-1 text-xs font-bold text-yellow-400">
+                  <span className="flex items-center gap-1.5 rounded-xl border border-accent-amber/35 bg-accent-amber/15 px-2 py-1 text-xs font-bold text-accent-amber">
                     {t.healthCheck.fallbackAlsa}
                   </span>
                 )}
@@ -205,14 +205,14 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
                     <div className="text-ui font-bold">Rubber Band v3</div>
                     <div className="text-xxs text-fg-muted">{t.healthCheck.rubberbandDesc}</div>
                   </div>
-                  <CheckCircle2 size={16} className="text-green-400" />
+                  <CheckCircle2 size={16} className="text-accent-green" />
                 </div>
                 <div className="flex items-center justify-between rounded-lg bg-black/25 p-2.5">
                   <div>
                     <div className="text-ui font-bold">SoundTouch WSOLA</div>
                     <div className="text-xxs text-fg-muted">{t.healthCheck.soundtouchDesc}</div>
                   </div>
-                  <CheckCircle2 size={16} className="text-green-400" />
+                  <CheckCircle2 size={16} className="text-accent-green" />
                 </div>
               </div>
             </div>
@@ -242,9 +242,9 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
                       </div>
                     </div>
                     {c.available ? (
-                      <CheckCircle2 size={15} className="shrink-0 text-green-400" />
+                      <CheckCircle2 size={15} className="shrink-0 text-accent-green" />
                     ) : (
-                      <XCircle size={15} className="shrink-0 text-red-400" />
+                      <XCircle size={15} className="shrink-0 text-accent-red" />
                     )}
                   </div>
                 ))}
@@ -258,7 +258,7 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
                   <Database size={15} className="text-accent-purple" />
                   <span className="text-sm font-bold">{t.healthCheck.databaseIntegrity}</span>
                 </div>
-                <div className="text-ui font-semibold text-green-400">
+                <div className="text-ui font-semibold text-accent-green">
                   {health.tracks_count} {t.stats.tracksUnit} • {health.albums_count} {t.library.albums.toLowerCase()}
                 </div>
                 <div className="mt-0.5 text-xxs text-fg-muted">
@@ -274,22 +274,22 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
                 <div className="mt-1 flex flex-wrap gap-1.5">
                   <span className={cn(
                     'rounded-sm px-1.5 py-0.5 text-xxs',
-                    health.mpris_active ? 'bg-green-500/20' : 'bg-white/5',
-                    health.mpris_active ? 'text-green-400' : 'text-fg-muted',
+                    health.mpris_active ? 'bg-accent-green/20' : 'bg-white/5',
+                    health.mpris_active ? 'text-accent-green' : 'text-fg-muted',
                   )}>
                     MPRIS D-Bus
                   </span>
                   <span className={cn(
                     'rounded-sm px-1.5 py-0.5 text-xxs',
-                    health.waybar_ipc_active ? 'bg-green-500/20' : 'bg-white/5',
-                    health.waybar_ipc_active ? 'text-green-400' : 'text-fg-muted',
+                    health.waybar_ipc_active ? 'bg-accent-green/20' : 'bg-white/5',
+                    health.waybar_ipc_active ? 'text-accent-green' : 'text-fg-muted',
                   )}>
                     Waybar JSON
                   </span>
                   <span className={cn(
                     'rounded-sm px-1.5 py-0.5 text-xxs',
-                    health.fifo_ipc_active ? 'bg-green-500/20' : 'bg-white/5',
-                    health.fifo_ipc_active ? 'text-green-400' : 'text-fg-muted',
+                    health.fifo_ipc_active ? 'bg-accent-green/20' : 'bg-white/5',
+                    health.fifo_ipc_active ? 'text-accent-green' : 'text-fg-muted',
                   )}>
                     FIFO Control
                   </span>

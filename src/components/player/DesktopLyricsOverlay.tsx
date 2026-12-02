@@ -33,7 +33,7 @@ import {
 } from './lyricsModel';
 import { useLivePositionMs } from '../../state/livePlayback';
 import { cn } from '../../utils/cn';
-import { Button, Chip, IconButton, SegmentedControl, Spinner } from '../ui';
+import { Chip, IconButton, SegmentedControl, Spinner } from '../ui';
 
 const FONT_SIZES = ['sm', 'md', 'lg'] as const;
 const OPACITY_LEVELS = ['low', 'med', 'high'] as const;
@@ -348,14 +348,13 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
           </Chip>
 
           <IconButton
-            size="sm"
+            size="xs"
             label={isCollapsed ? loc.desktopOverlay.expand : loc.desktopOverlay.collapse}
             onClick={handleToggleCollapse}
-            className="size-6"
           >
             {isCollapsed ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
           </IconButton>
-          <IconButton size="sm" label={loc.desktopOverlay.closeTooltip} onClick={onClose} className="size-6">
+          <IconButton size="xs" label={loc.desktopOverlay.closeTooltip} onClick={onClose}>
             <X size={13} />
           </IconButton>
         </div>
@@ -455,15 +454,14 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
           <IconButton size="sm" label={loc.player.previous} onClick={onPrev}>
             <SkipBack size={15} />
           </IconButton>
-          <Button
+          <IconButton
             variant="primary"
+            size="sm"
             onClick={onPlayPause}
-            aria-label={isPlaying ? loc.player.pause : loc.player.play}
-            title={isPlaying ? loc.player.pause : loc.player.play}
-            className="size-7 rounded-full p-0 shadow-halo"
+            label={isPlaying ? loc.player.pause : loc.player.play}
           >
             {isPlaying ? <Pause size={13} /> : <Play size={13} />}
-          </Button>
+          </IconButton>
           <IconButton size="sm" label={loc.player.next} onClick={onNext}>
             <SkipForward size={15} />
           </IconButton>

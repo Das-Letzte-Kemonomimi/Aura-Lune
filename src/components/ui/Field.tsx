@@ -13,8 +13,9 @@ const fieldVariants = cva(
       },
       mono: { true: 'font-mono', false: '' },
       withIcon: { true: 'pl-9', false: '' },
+      withEndAction: { true: 'pr-8', false: '' },
     },
-    defaultVariants: { size: 'md', mono: false, withIcon: false },
+    defaultVariants: { size: 'md', mono: false, withIcon: false, withEndAction: false },
   },
 );
 
@@ -27,22 +28,31 @@ interface FieldOptions {
 export interface TextFieldProps extends Omit<React.ComponentProps<'input'>, 'size'>, FieldOptions {
   /** Icon shown inside the field on the left (search, link). */
   icon?: React.ReactNode;
+  /** A small control inside the field on the right, usually an `IconButton size="xs"` that clears it. */
+  endAction?: React.ReactNode;
 }
 
 /** Single-line text input. `type="text"` by default. */
-export function TextField({ size, mono, icon, type = 'text', className, ...props }: TextFieldProps) {
+export function TextField({ size, mono, icon, endAction, type = 'text', className, ...props }: TextFieldProps) {
+  const decorated = Boolean(icon) || Boolean(endAction);
   const input = (
     <input
       type={type}
-      className={cn(fieldVariants({ size, mono, withIcon: Boolean(icon) }), !icon && className)}
+      className={cn(
+        fieldVariants({ size, mono, withIcon: Boolean(icon), withEndAction: Boolean(endAction) }),
+        !decorated && className,
+      )}
       {...props}
     />
   );
-  if (!icon) return input;
+  if (!decorated) return input;
   return (
     <div className={cn('relative w-full', className)}>
-      <span className="pointer-events-none absolute top-1/2 left-3 flex -translate-y-1/2 text-fg-muted">{icon}</span>
+      {icon && (
+        <span className="pointer-events-none absolute top-1/2 left-3 flex -translate-y-1/2 text-fg-muted">{icon}</span>
+      )}
       {input}
+      {endAction && <span className="absolute top-1/2 right-1 flex -translate-y-1/2">{endAction}</span>}
     </div>
   );
 }

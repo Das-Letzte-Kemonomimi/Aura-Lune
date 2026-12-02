@@ -238,7 +238,7 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
             {t.settings.chooseFile}
           </Button>
           <Button variant="primary" onClick={handlePickLocalCover} disabled={isUploadingCustom}>
-            {isUploadingCustom ? <Spinner size="sm" className="text-current" /> : <Upload size={15} />}
+            {isUploadingCustom ? <Spinner size="sm" tone="current" /> : <Upload size={15} />}
             {isUploadingCustom ? t.covers.downloading : t.covers.uploadFromDisk}
           </Button>
         </div>
@@ -335,7 +335,7 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
                     </div>
 
                     <Button variant="primary" size="sm" onClick={() => handleApply(cand)} disabled={isApplying !== null} className="w-full">
-                      {isSelected ? <Spinner size="sm" className="text-current" /> : <Check size={14} />}
+                      {isSelected ? <Spinner size="sm" tone="current" /> : <Check size={14} />}
                       {isSelected ? t.covers.downloading : t.covers.applyCover}
                     </Button>
                   </div>

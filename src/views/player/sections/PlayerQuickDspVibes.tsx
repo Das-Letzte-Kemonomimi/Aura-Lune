@@ -1,7 +1,7 @@
 import React from 'react';
 import type { PlayerViewProps } from '../PlayerView';
 import { Sparkles } from '../../../components/ui/icons';
-import { Chip } from '../../../components/ui';
+import { Chip, ToolGroup } from '../../../components/ui';
 import type { Tone } from '../../../components/ui/tones';
 
 export type PlayerQuickDspVibesProps = Pick<PlayerViewProps, 'activeDspVibe' | 'handleApplyDspVibe'> & {
@@ -25,7 +25,7 @@ export const PlayerQuickDspVibes: React.FC<PlayerQuickDspVibesProps> = React.mem
   handleApplyDspVibe,
   t,
 }) => (
-  <div role="group" aria-label={t.quickVibes.label} className="flex items-center gap-2.5 rounded-2xl border border-line bg-black/25 py-1.5 pr-1.5 pl-3">
+  <ToolGroup label={t.quickVibes.label} className="flex items-center gap-2.5 py-1.5 pr-1.5 pl-3">
     <span className="flex shrink-0 items-center gap-1.5 text-xxs font-extrabold tracking-widest text-fg-muted uppercase">
       <Sparkles size={12} className="text-accent-purple" />
       {t.quickVibes.label}
@@ -45,5 +45,5 @@ export const PlayerQuickDspVibes: React.FC<PlayerQuickDspVibesProps> = React.mem
         </Chip>
       ))}
     </div>
-  </div>
+  </ToolGroup>
 ));

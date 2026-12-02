@@ -1,6 +1,7 @@
 import type React from 'react';
 import { cn } from '../../utils/cn';
 import type { ToneOrNeutral } from './tones';
+import { EqBars } from './EqBars';
 
 const shapeClasses = {
   rect: 'rounded-xl',
@@ -59,11 +60,7 @@ export function SkeletonLoadingPill({ label, className }: SkeletonLoadingPillPro
         className,
       )}
     >
-      <span aria-hidden="true" className="inline-flex h-3 items-end gap-0.5">
-        <span className="h-full w-0.5 origin-bottom rounded-xs bg-accent-pink motion-safe:animate-eq-bar [animation-duration:0.8s]" />
-        <span className="h-3/5 w-0.5 origin-bottom rounded-xs bg-accent-purple motion-safe:animate-eq-bar [animation-duration:0.6s] [animation-delay:0.2s]" />
-        <span className="h-4/5 w-0.5 origin-bottom rounded-xs bg-accent-cyan motion-safe:animate-eq-bar [animation-duration:0.7s] [animation-delay:0.35s]" />
-      </span>
+      <EqBars />
       <span className="truncate">{label}</span>
     </div>
   );

@@ -20,7 +20,7 @@ import {
 } from '../../views/player/queueTrackMeta';
 import { cn } from '../../utils/cn';
 import { useVirtualScroll } from '../../hooks/useVirtualScroll';
-import { Badge, Button, Chip, EmptyState, IconButton } from '../ui';
+import { Badge, Button, Chip, EmptyState, IconButton, ToolGroup } from '../ui';
 
 export interface QueueDrawerProps {
   isOpen: boolean;
@@ -129,15 +129,16 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
             </div>
           </div>
           <IconButton
+            size="lg"
+            variant="danger"
             label={loc.common.close}
             onClick={onClose}
-            className="size-10 border-accent-red/35 bg-accent-red/15 text-accent-red hover:bg-accent-red/25 hover:text-accent-red"
           >
             <X size={20} />
           </IconButton>
         </div>
 
-        <div className="flex items-center gap-2 rounded-2xl border border-line bg-black/20 p-1.5">
+        <ToolGroup className="flex items-center gap-2 p-1.5">
           <Chip className="rounded-xl" pressed={infinityQueue} onClick={onToggleInfinityQueue} title={loc.queue.autoDjHint}>
             <InfinityIcon size={14} />
             {loc.queue.autoDj}
@@ -147,7 +148,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
               <Trash2 size={14} /> {loc.queue.clear}
             </Button>
           )}
-        </div>
+        </ToolGroup>
       </div>
 
       {/* Queue item list (virtualised on its own scroller) */}

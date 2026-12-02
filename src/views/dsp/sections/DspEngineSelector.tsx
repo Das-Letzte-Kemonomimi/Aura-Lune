@@ -50,7 +50,7 @@ export const DspEngineSelector: React.FC<DspEngineSelectorProps> = ({
       </div>
 
       {/* Engine telemetry and the processing block size */}
-      <Card variant="inset" padding="none" className="mt-4 flex flex-wrap items-center justify-between gap-2.5 px-4 py-3 text-ui">
+      <Card variant="inset" padding="row" className="mt-4 flex flex-wrap items-center justify-between gap-2.5 text-ui">
         <span>
           {loc.dsp.engine}: <strong className="text-accent-pink">{status.capabilities?.name || 'SoundTouch'}</strong>
         </span>
@@ -75,7 +75,7 @@ export const DspEngineSelector: React.FC<DspEngineSelectorProps> = ({
       </Card>
 
       {status.engine === 'Bypass' && (
-        <Callout tone="green" icon={<Info size={18} />} className="mt-4 text-ui leading-snug text-fg">
+        <Callout tone="green" icon={<Info size={18} />} className="mt-4 leading-snug">
           {loc.dsp.bypassActiveNotice}
         </Callout>
       )}

@@ -84,7 +84,7 @@ export function StarRating({
 /** Square album cover of a track row, or a disc glyph on a tinted gradient when the album has none. */
 export const TrackCover = React.memo(function TrackCover({ src }: { src: string | null | undefined }) {
   return (
-    <div className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line bg-linear-135 from-accent-purple/20 to-accent-cyan/15">
+    <div className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line bg-cover-placeholder">
       {src ? (
         <img src={src} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 size-full object-cover" />
       ) : (

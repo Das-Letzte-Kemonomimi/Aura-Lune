@@ -32,7 +32,7 @@ import { cn } from '../../utils/cn';
 import { useStableCallback } from '../../hooks/useStableCallback';
 import { LyricLineRow } from './LyricLineRow';
 import { useLivePositionMs } from '../../state/livePlayback';
-import { Badge, Button, Chip, IconButton, Spinner } from '../ui';
+import { Badge, Button, Callout, Chip, IconButton, Spinner } from '../ui';
 import {
   autoDistributeTrackLyrics,
   buildLyricsTrackKey,
@@ -488,8 +488,9 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
         {/* Static (plain) lyrics with an option to convert them to synced lyrics */}
         {!loading && !lyrics?.is_synced && lyrics?.plain_lyrics && (
           <div className="flex w-full max-w-170 min-w-0 flex-col gap-5 px-0 py-5">
-            <div
-              className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-accent-purple/25 bg-accent-purple/10 px-4 py-3"
+            <Callout
+              tone="purple"
+              className="flex flex-wrap items-center justify-between gap-2.5"
             >
               <div className="text-left text-ui text-fg-secondary">
                 {loc.lyricsView.staticNotice}
@@ -497,7 +498,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
               <Button variant="primary" onClick={handleAutoDistribute}>
                 <Wand2 size={13} /> {loc.lyricsView.autoSyncAction}
               </Button>
-            </div>
+            </Callout>
 
             <div className="text-base leading-loose whitespace-pre-line wrap-anywhere text-fg opacity-90">
               {romajiMode === 'original'

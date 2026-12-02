@@ -285,14 +285,14 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             {currentCamelot ? (
-              <Badge tone="pink" className="text-ui">
+              <Badge size="md" tone="pink">
                 {currentCamelot.raw} ({currentCamelot.keyName})
               </Badge>
             ) : (
               <span className="text-ui text-fg-muted">{loc.harmonicSuggester.keyUnknown}</span>
             )}
             {effectiveBpm ? (
-              <Badge tone="cyan" className="text-ui">
+              <Badge size="md" tone="cyan">
                 {effectiveBpm.toFixed(1)} BPM
               </Badge>
             ) : (
@@ -354,7 +354,7 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
 
       {/* Search and filters */}
       <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-line px-6 py-3">
-        <div className="relative min-w-55 flex-1">
+        <div className="min-w-55 flex-1">
           <TextField
             size="sm"
             icon={<Search size={16} />}
@@ -362,17 +362,14 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
             placeholder={loc.harmonicSuggester.filterTracksPlaceholder}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            endAction={
+              searchQuery && (
+                <IconButton size="xs" label={loc.common.clear} onClick={() => setSearchQuery('')}>
+                  <X size={14} />
+                </IconButton>
+              )
+            }
           />
-          {searchQuery && (
-            <IconButton
-              size="sm"
-              label={loc.common.clear}
-              onClick={() => setSearchQuery('')}
-              className="absolute top-1/2 right-0.5 size-6 -translate-y-1/2"
-            >
-              <X size={14} />
-            </IconButton>
-          )}
         </div>
 
         <Chip tone="green" pressed={filterOnlyInKey} onClick={() => setFilterOnlyInKey(!filterOnlyInKey)}>
@@ -401,8 +398,8 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
             return (
               <Card
                 key={track.id}
-                padding="none"
-                className="flex items-center justify-between gap-4 px-4 py-3 transition-colors duration-150 hover:border-(--badge) hover:bg-surface-hover"
+                padding="row"
+                className="flex items-center justify-between gap-4 transition-colors duration-150 hover:border-(--badge) hover:bg-surface-hover"
                 // The match colour comes from the harmonic score, so it stays a CSS variable.
                 style={cssVars({ '--badge': match.badgeColor })}
               >
