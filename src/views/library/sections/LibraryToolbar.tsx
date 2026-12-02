@@ -4,6 +4,7 @@ import type { ArtistLibraryItem, LibraryViewProps } from '../LibraryView';
 import { Badge, Card, Chip, IconButton, SegmentedControl, TextField } from '../../../components/ui';
 import { fmt } from '../../../utils/fmt';
 import { SortControls } from './SortControls';
+import { librarySortOptions } from './sortLabels';
 
 export type ArtistSortField = 'name' | 'tracks' | 'albums' | 'plays';
 
@@ -221,17 +222,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
           label={loc.library.sortBy}
           field={sortField}
           onFieldChange={setSortField}
-          options={[
-            { value: 'default', label: loc.library.sortDefault },
-            { value: 'title', label: loc.library.sortTitle },
-            { value: 'artist', label: loc.library.sortArtist },
-            { value: 'duration', label: loc.library.sortDuration },
-            { value: 'format', label: loc.library.sortFormat },
-            { value: 'date', label: loc.library.sortDate },
-            { value: 'added', label: loc.library.sortAdded },
-            { value: 'year', label: loc.library.sortYear },
-            { value: 'plays', label: loc.library.sortPlays },
-          ]}
+          options={librarySortOptions(loc)}
           order={sortOrder}
           onToggleOrder={() => setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
           ascLabel={loc.library.sortAscTooltip}

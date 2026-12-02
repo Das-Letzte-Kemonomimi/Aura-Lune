@@ -13,11 +13,18 @@ import type { PlaybackStatus } from '../types/playback';
 import type { Translations } from '../i18n';
 import { normalizeStr } from '../utils/textNormalize';
 import { fmt } from '../utils/fmt';
-import { forgottenGemScore, isForgottenGem, trackComparator, type TrackSortField } from '../views/library/sections/trackModel';
-import { parseBoolean, usePersistedState } from './usePersistedState';
+import {
+  LIBRARY_SORT_FIELDS,
+  defaultSortOrder,
+  forgottenGemScore,
+  isForgottenGem,
+  trackComparator,
+  type LibrarySortField,
+} from '../views/library/sections/trackModel';
+import { parseBoolean, parseOneOf, usePersistedState } from './usePersistedState';
 import { useTauriEvent } from './useTauriEvent';
 
-export type LibrarySortField = 'default' | TrackSortField;
+export type { LibrarySortField };
 export type AlbumSortField = 'title' | 'artist' | 'year' | 'tracks' | 'duration';
 export type AlbumViewMode = 'grid' | 'list';
 export type AlbumGridSize = 'compact' | 'medium' | 'large';
@@ -25,6 +32,8 @@ export type SmartPlaylistFilter = 'all' | 'favorites' | 'history' | 'top_played'
 
 const parseAlbumViewMode = (raw: string): AlbumViewMode | undefined =>
   raw === 'grid' || raw === 'list' ? raw : undefined;
+const parseLibrarySortField = parseOneOf(LIBRARY_SORT_FIELDS);
+const parseSortOrder = parseOneOf(['asc', 'desc'] as const);
 const parseAlbumGridSize = (raw: string): AlbumGridSize | undefined =>
   raw === 'compact' || raw === 'medium' || raw === 'large' ? raw : undefined;
 
@@ -106,8 +115,8 @@ export function useLibraryManager({
   const [hideDuplicates, setHideDuplicates] = usePersistedState('auralune_hide_duplicates', false, { parse: parseBoolean });
 
   // 3. Sorting state
-  const [sortField, setSortField] = useState<LibrarySortField>('default');
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [sortField, setSortField] = usePersistedState<LibrarySortField>('auralune_library_sort_field', 'default', { parse: parseLibrarySortField });
+  const [sortOrder, setSortOrder] = usePersistedState<'asc' | 'desc'>('auralune_library_sort_order', 'asc', { parse: parseSortOrder });
   const [albumSortField, setAlbumSortField] = useState<AlbumSortField>('title');
   const [albumSortOrder, setAlbumSortOrder] = useState<'asc' | 'desc'>('asc');
   const [albumViewMode, setAlbumViewMode] = usePersistedState<AlbumViewMode>('auralune_album_view_mode', 'grid', { parse: parseAlbumViewMode });
@@ -119,9 +128,9 @@ export function useLibraryManager({
       setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
     } else {
       setSortField(field);
-      setSortOrder(field === 'plays' || field === 'added' ? 'desc' : 'asc');
+      setSortOrder(defaultSortOrder(field));
     }
-  }, [sortField]);
+  }, [setSortField, setSortOrder, sortField]);
 
   // 4. Scanning state
   const [isScanFolderOpen, setIsScanFolderOpen] = useState(false);
@@ -411,13 +420,7 @@ export function useLibraryManager({
       }
       return sortOrder === 'asc' ? baseList : [...baseList].reverse();
     }
-    const albumYears = new Map<number, number>();
-    if (sortField === 'year') {
-      for (const [id, meta] of albumTextById) {
-        if (meta.year) albumYears.set(id, meta.year);
-      }
-    }
-    return [...filteredTracks].sort(trackComparator(sortField, sortOrder, albumYears));
+    return [...filteredTracks].sort(trackComparator(sortField, sortOrder, (id) => albumTextById.get(id)));
   }, [albumTextById, filteredTracks, forgottenNowSeconds, smartPlaylistFilter, sortField, sortOrder]);
 
   const filteredAlbums = useMemo(() => {

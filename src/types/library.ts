@@ -25,6 +25,8 @@ export interface TrackRecord {
   initial_key?: string | null;
   /** Unix seconds when the track first entered the library. */
   added_at?: number | null;
+  /** Primary genre tag; `null` until the scanner has re-read the file. */
+  genre?: string | null;
 }
 
 export interface AlbumRecord {

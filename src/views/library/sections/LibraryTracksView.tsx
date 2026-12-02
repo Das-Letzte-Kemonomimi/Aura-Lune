@@ -9,6 +9,7 @@ import { cn } from '../../../utils/cn';
 import { Badge, Button, Chip, EmptyState, IconButton, type Tone } from '../../../components/ui';
 import { NowPlayingMark, StarRating, TrackAction, TrackCover, TrackFormatBadge, TrackRowMenu, type TrackMenuEntry } from './trackRowParts';
 import { formatAddedDate, isHiRes } from './trackModel';
+import { librarySortLabels } from './sortLabels';
 import { AlphaJumpRail } from './AlphaJumpRail';
 import { buildLetterIndex } from './alphaIndexModel';
 import { LibraryPagination } from './LibraryPagination';
@@ -33,19 +34,8 @@ const SMART_COLLECTIONS = (loc: Loc): { id: SmartPlaylistFilter; label: string; 
 ];
 
 /** Readable name of a sort field for the "Sorting: …" summary. */
-function sortFieldLabel(loc: Loc, field: SortField): string {
-  switch (field) {
-    case 'default': return '#';
-    case 'title': return loc.library.sortTitle;
-    case 'artist': return loc.library.sortArtist;
-    case 'duration': return loc.library.sortDuration;
-    case 'format': return loc.library.sortFormat;
-    case 'date': return loc.library.sortDate;
-    case 'added': return loc.library.sortAdded;
-    case 'year': return loc.library.sortYear;
-    case 'plays': return loc.library.sortPlays;
-  }
-}
+const sortFieldLabel = (loc: Loc, field: SortField): string =>
+  field === 'default' ? '#' : librarySortLabels(loc)[field];
 
 /** Column header that sorts the table: a button inside the cell, with `aria-sort` on the cell. */
 function SortableTh({
