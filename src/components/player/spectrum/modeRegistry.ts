@@ -10,7 +10,10 @@ export const VISUALIZER_MODES = [
   'stereo_split',
   'peak_meter',
   'wave',
+  'glow_line',
   'oscilloscope',
+  'ridgeline',
+  'spectrogram',
 ] as const;
 
 export type VisualizerMode = (typeof VISUALIZER_MODES)[number];

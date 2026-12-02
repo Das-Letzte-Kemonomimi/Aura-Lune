@@ -157,3 +157,41 @@ describe('bar-family modes', () => {
     }
   });
 });
+
+describe('history and scrolling modes', () => {
+  it('spectrogram creates its two buffers once per size and never reallocates them', () => {
+    const rt = new VisualizerRuntime();
+    const create = vi.spyOn(document, 'createElement');
+    for (let i = 0; i < 10; i++) MODE_DRAWERS.spectrogram(state({ rt, dt: 0.1 }));
+    expect(create.mock.calls.filter(([tag]) => tag === 'canvas')).toHaveLength(2);
+    create.mockRestore();
+  });
+
+  it('spectrogram only blits while paused and shifts while playing', () => {
+    const rt = new VisualizerRuntime();
+    MODE_DRAWERS.spectrogram(state({ rt, dt: 0.1 }));
+    mock.calls.length = 0;
+    const paused = MODE_DRAWERS.spectrogram(state({ rt, dt: 0.1, isPlaying: false }));
+    expect(paused).not.toBe(true);
+    expect(count('drawImage')).toBe(1);
+    mock.calls.length = 0;
+    MODE_DRAWERS.spectrogram(state({ rt, dt: 0.1 }));
+    expect(count('drawImage')).toBe(2); // the shift copy plus the blit
+  });
+
+  it('ridgeline restores the composite operation after occluding', () => {
+    const rt = new VisualizerRuntime();
+    for (let i = 0; i < 20; i++) rt.feedHistory(Array(32).fill(0.7), 32, 0.05);
+    MODE_DRAWERS.ridgeline(state({ rt }));
+    expect(isDefault(ctxState.globalCompositeOperation, 'source-over')).toBe(true);
+    expect(isDefault(ctxState.globalAlpha, 1)).toBe(true);
+  });
+
+  it.each(['glow_line', 'ridgeline'] as const)('%s draws with an empty history', (mode) => {
+    const rt = new VisualizerRuntime();
+    expect(rt.history.length).toBe(0);
+    mock.calls.length = 0;
+    expect(() => MODE_DRAWERS[mode](state({ rt }))).not.toThrow();
+    expect(count('stroke')).toBeGreaterThan(0);
+  });
+});
