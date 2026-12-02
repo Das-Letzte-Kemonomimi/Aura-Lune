@@ -1,8 +1,8 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { invoke } from '../api/ipc';
 import type { Playlist } from '../types/playlist';
 import type { TrackRecord } from '../types/player';
-import type { RadioStation } from '../views/playlists/RadioView';
+import type { RadioStation } from '../utils/radioStation.ts';
 import type { Language, Translations, getTranslations } from '../i18n';
 import { fmt } from '../utils/fmt';
 

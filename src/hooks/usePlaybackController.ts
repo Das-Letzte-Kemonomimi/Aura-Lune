@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { invoke } from '../api/ipc';
 import { setSetting } from '../api/settings';
 import { livePlayback, currentVolume, syncSpectrumEnabled } from '../state/livePlayback';

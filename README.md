@@ -2,7 +2,7 @@
   <p>
     <strong>🇬🇧 English</strong> &nbsp;|&nbsp; <a href="README.pl.md">🇵🇱 Polski</a>
   </p>
-  <img src="src-tauri/icons/128x128.png" alt="Auralune Logo" width="112" height="112" />
+  <img src="src-tauri/icons/128x128.png" alt="Auralune Logo" width="128" height="128" />
   <h1>Auralune (Kitsune Player) 🌸🎧</h1>
   <p><strong>A native, deeply customizable Linux music player marrying the ergonomics of Poweramp, the flexibility of foobar2000, swappable real-time DSP engines, and an anime glassmorphism aesthetic.</strong></p>
 

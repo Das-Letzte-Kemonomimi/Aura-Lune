@@ -177,17 +177,6 @@ export function sliderToLinearGain(slider: number): number {
   }
 }
 
-export function linearGainToSlider(gain: number): number {
-  const g = Math.max(0.0, gain);
-  if (g <= 0.0001) return 0.0;
-  if (g <= 1.0) {
-    return Math.sqrt(g) * 0.75;
-  } else {
-    const boostNorm = Math.min(1.0, (g - 1.0) / (2.0 - 1.0));
-    return 0.75 + boostNorm * 0.25;
-  }
-}
-
 export function sliderToDb(slider: number): number {
   const gain = sliderToLinearGain(slider);
   if (gain <= 0.00001) return -100.0;

@@ -7,7 +7,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { Badge, Button, Callout, Card, Chip, FieldLabel, OptionCard, Select, Spinner, TextField, ToggleCard } from '../../ui';
 
 export type UrlImportFormProps = Pick<UrlAudioImportModalProps, 'onClose'> & {
-  handleImport: (e: FormEvent<Element>) => Promise<void>;
+  handleImport: (e: FormEvent) => Promise<void>;
   loc: Translations;
   url: string;
   setUrl: Dispatch<SetStateAction<string>>;

@@ -345,7 +345,7 @@ fn test_transcode_flac_range() {
     let uri = file_uri(&output_opus);
     engine.load_uri(&uri).expect("Loading the slice");
     engine.play().expect("Playing the slice");
-    std::thread::sleep(Duration::from_millis(50));
+    sleep(Duration::from_millis(50));
     let dur = engine.duration();
     println!("Exported range duration: {:?}", dur);
     engine.stop().unwrap();

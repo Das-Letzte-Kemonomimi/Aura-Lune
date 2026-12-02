@@ -1,6 +1,6 @@
 import type { AppTab } from '../../types/navigation';
 import type { AlbumRecord, TrackRecord } from '../../types/library';
-import type { AmbienceMode } from '../player/AnimeAmbienceFX';
+import type { AmbienceMode } from '../player';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Search,

@@ -79,7 +79,7 @@ pub fn waybar_status_changed(prev: Option<&WaybarStatus>, next: &WaybarStatus) -
 }
 
 /// Writes the status atomically to the JSON file in the private runtime directory
-/// (`$XDG_RUNTIME_DIR/auralune/auralune.json`, see [`crate::runtime_dir`]) when it changed.
+/// (`$XDG_RUNTIME_DIR/auralune/auralune.json`, see [`runtime_dir`]) when it changed.
 pub fn write_waybar_status(status: &WaybarStatus) -> std::io::Result<()> {
     let changed = LAST_WRITTEN_WAYBAR
         .lock()

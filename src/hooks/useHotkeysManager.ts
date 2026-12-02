@@ -1,5 +1,5 @@
 import type { AppTab } from '../types/navigation';
-import { useEffect, useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import { currentPositionMs, currentVolume } from "../state/livePlayback";
 import type { PlaybackStatus } from "../types/player";
 import type { getTranslations } from "../i18n";

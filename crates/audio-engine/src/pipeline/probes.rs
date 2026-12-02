@@ -17,7 +17,7 @@ pub(super) fn build_saturator(
         .map_err(|_| AudioEngineError::MissingElement("identity"))?;
 
     // Configuration read lock-free on the streaming thread (AtomicCell; writes are rare and short).
-    let saturator_config = Arc::new(AtomicCell::new(domain::dynamics::SaturatorConfig::default()));
+    let saturator_config = Arc::new(AtomicCell::new(SaturatorConfig::default()));
     let sat_cfg_clone = Arc::clone(&saturator_config);
 
     if let Some(src_pad) = saturator.static_pad("src") {

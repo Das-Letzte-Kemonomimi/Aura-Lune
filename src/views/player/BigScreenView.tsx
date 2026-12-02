@@ -7,7 +7,7 @@ import {
   Disc3,
   Image,
 } from '../../components/ui/icons';
-import { LyricsView } from '../../components/player/LyricsView';
+import { LyricsView } from '../../components';
 import { type Language, getTranslations } from '../../i18n';
 import { useLivePositionMs, useLiveSpectrum } from '../../state/livePlayback';
 import { parseOneOf, usePersistedState } from '../../hooks/usePersistedState';

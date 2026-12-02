@@ -80,7 +80,7 @@ export interface UseAppSettingsModalPropsParams {
     setCustomBgPath: React.Dispatch<React.SetStateAction<string>>;
     themeBgImage: string | null;
     handlePickWallpaperFromDisk: () => Promise<void>;
-    handleWallpaperDrop: (e: React.DragEvent<Element>) => Promise<void>;
+    handleWallpaperDrop: (e: React.DragEvent) => Promise<void>;
     handleUploadBgImage: () => Promise<void>;
     handleRemoveBgImage: () => Promise<void>;
     handleSaveBackgroundSettings: () => Promise<void>;

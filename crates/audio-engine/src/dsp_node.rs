@@ -304,7 +304,7 @@ impl DspNodeState {
         let frame_pts_ns = base_pts + (cur_offset * 1_000_000_000) / sample_rate;
         let next_pts_ns = base_pts + (next_offset * 1_000_000_000) / sample_rate;
 
-        let mut out = gst::Buffer::with_size(samples * std::mem::size_of::<f32>()).ok()?;
+        let mut out = gst::Buffer::with_size(samples * size_of::<f32>()).ok()?;
         {
             let out_mut = out.get_mut()?;
             {

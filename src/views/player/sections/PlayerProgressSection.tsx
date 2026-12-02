@@ -1,6 +1,6 @@
 import React from 'react';
 import { Bookmark, Repeat, X, Zap } from '../../../components/ui/icons';
-import { WaveformCanvas } from '../../../components/player/WaveformCanvas';
+import { WaveformCanvas } from '../../../components';
 import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { fmt } from '../../../utils/fmt';

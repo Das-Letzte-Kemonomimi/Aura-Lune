@@ -13,7 +13,6 @@ hex.workspace = true
 tokio.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
-serde.workspace = true
 
 [dev-dependencies]
 sqlx.workspace = true

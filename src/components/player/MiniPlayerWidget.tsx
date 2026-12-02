@@ -17,6 +17,7 @@ import { formatVolume } from '../../utils/volumeCurve';
 import { clientPointToLocal } from '../../utils/canvasDraw';
 import { VolumeIcon, VolumeSlider } from './VolumeSlider';
 import { CoverLoadingOverlay } from './CoverLoadingOverlay';
+import React from "react";
 
 interface MiniPlayerWidgetProps {
   title: string;

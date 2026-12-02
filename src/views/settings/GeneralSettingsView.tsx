@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Settings } from '../../components/ui/icons';
 import { Button, SegmentedControl, SettingRow, SettingsGroup } from '../../components/ui';
-import { LanguageSelector } from '../../components/common/LanguageSelector';
+import { LanguageSelector } from '../../components';
 import type { Language } from '../../i18n';
 import type { AlbumPlaybackBehavior } from '../../types/player';
 import type { AudioSettingsProps } from './audio/audioSettingsProps';

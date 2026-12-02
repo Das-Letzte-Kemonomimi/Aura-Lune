@@ -2,7 +2,7 @@ import React from 'react';
 import type { PlayerViewProps } from '../PlayerView';
 import { Sparkles } from '../../../components/ui/icons';
 import { Chip, ToolGroup } from '../../../components/ui';
-import type { Tone } from '../../../components/ui/tones';
+import type { Tone } from '../../../components/ui';
 
 export type PlayerQuickDspVibesProps = Pick<PlayerViewProps, 'activeDspVibe' | 'handleApplyDspVibe'> & {
   t: PlayerViewProps['loc'];

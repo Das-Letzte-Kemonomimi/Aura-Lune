@@ -1,4 +1,4 @@
-import type { Language, Translations } from '../../../i18n';
+import type { Translations } from '../../../i18n';
 import type { Recap } from '../../../types/recap';
 import type { StatsFormat } from '../statsFormat';
 
@@ -9,6 +9,3 @@ export interface SectionProps {
   format: StatsFormat;
 }
 
-export interface LanguageProps {
-  language: Language;
-}

@@ -323,7 +323,7 @@ export function useTranscodeManager({
           positionMs: b,
         });
       }
-      await refreshTrackBookmarks();
+      refreshTrackBookmarks();
       showMessage(t.notifications.savedMarkersAsBookmarks);
     } catch (e: unknown) {
       showMessage(`${t.common.errorPrefix} ${e}`, true);

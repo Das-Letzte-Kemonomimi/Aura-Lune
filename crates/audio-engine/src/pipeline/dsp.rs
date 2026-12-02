@@ -145,7 +145,7 @@ impl AudioEngine {
 
         let target = Arc::clone(&self.reverb_target);
         let pending = Arc::clone(&self.reverb_probe_pending);
-        let done = Arc::new((std::sync::Mutex::new(false), std::sync::Condvar::new()));
+        let done = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
         let done_probe = Arc::clone(&done);
         let fv_probe = fv.clone();
         let upstream_probe = upstream.clone();

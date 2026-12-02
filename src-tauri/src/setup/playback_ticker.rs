@@ -10,7 +10,7 @@
 //! 3. emits the [`PLAYBACK_STATUS_EVENT`] event to the frontend,
 //! 4. syncs MPRIS after an automatic track change,
 //! 5. records play events (listening time, skips, play counts) through the pure
-//!    [`domain::listening::ListeningTracker`] and persists them idempotently,
+//!    [`ListeningTracker`] and persists them idempotently,
 //! 6. applies silence trimming at the start and end of a track (when enabled).
 
 use crate::commands::playback::{sync_mpris_from_queue_item, tick_status, PlaybackStatusDto};
@@ -67,7 +67,7 @@ static TICK_IN_PROGRESS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Stops the ticker (when the app quits) and waits for the running tick to finish.
 pub fn stop_playback_ticker() {
-    STOP_REQUESTED.store(true, std::sync::atomic::Ordering::SeqCst);
+    STOP_REQUESTED.store(true, Ordering::SeqCst);
     drop(TICK_IN_PROGRESS.lock());
 }
 

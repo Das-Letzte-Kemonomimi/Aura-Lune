@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { invoke } from '../api/ipc';
 import type { Theme } from '../types/theme';
 import type { Translations } from '../i18n';
@@ -73,7 +73,7 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
 
   const handleIncreaseScale = useCallback(() => {
     setUiScale((prev) => {
-      let next = 1.0;
+      let next: number;
       if (prev < 1.08) next = 1.10;
       else if (prev < 1.18) next = 1.20;
       else if (prev < 1.28) next = 1.30;
@@ -91,7 +91,7 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
 
   const handleDecreaseScale = useCallback(() => {
     setUiScale((prev) => {
-      let next = 1.0;
+      let next: number;
       if (prev > 1.25) next = 1.20;
       else if (prev > 1.15) next = 1.10;
       else next = 1.0;

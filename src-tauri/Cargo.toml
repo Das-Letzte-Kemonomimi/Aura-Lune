@@ -46,4 +46,4 @@ chrono = { workspace = true }
 tauri-build = { version = "2", features = [] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-webkit2gtk = { version = "2", features = ["v2_40"] }
+webkit2gtk = { version = "3.0.0", features = ["v2_40"] }

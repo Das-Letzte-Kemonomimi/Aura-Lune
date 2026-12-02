@@ -7,7 +7,7 @@ import {
   Loader2,
   Music,
 } from "../../components/ui/icons";
-import { FacetsFilterPane } from '../../components/library/FacetsFilterPane';
+import { FacetsFilterPane } from '../../components';
 import type { AlbumRecord, TrackRecord, PlaybackStatus, ReleaseCandidateDto } from '../../types/player';
 import type { CoverSyncProgress } from '../../types/library';
 import { type Language, getTranslations } from '../../i18n';
@@ -16,7 +16,7 @@ import { LibraryToolbar } from './sections/LibraryToolbar';
 import { LibraryScanPanel } from './sections/LibraryScanPanel';
 import { LibraryHeader } from './sections/LibraryHeader';
 import { Card } from '../../components/ui';
-import { LibraryContentSkeleton } from '../../components/layout/ViewLoadingSkeleton';
+import { LibraryContentSkeleton } from '../../components';
 
 const LibraryTracksView = React.lazy(() => import('./sections/LibraryTracksView').then((m) => ({ default: m.LibraryTracksView })));
 const LibraryAlbumGrid = React.lazy(() => import('./sections/LibraryAlbumGrid').then((m) => ({ default: m.LibraryAlbumGrid })));
@@ -155,7 +155,6 @@ function LibraryStat({ icon, label, value }: { icon: React.ReactNode; label: str
 export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
   const {
     currentLang: _currentLang,
-    language: _language = _currentLang,
     loc,
     tracks,
     albums,

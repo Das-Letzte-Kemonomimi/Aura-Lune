@@ -22,17 +22,17 @@ import { useVolumeUnit } from './hooks/useVolumeUnit';
 import { useAppBootstrap } from './hooks/useAppBootstrap';
 import { useMainRouterProps } from './hooks/useMainRouterProps';
 import { useAppSettingsModalProps } from './views/settings/useAppSettingsModalProps';
-import { AppModalsContainer } from './components/modals/AppModalsContainer';
-import { useAppModalsProps } from './components/modals/useAppModalsProps';
-import { MainContentRouter } from './components/layout/MainContentRouter';
-import { AppHeader } from './components/layout/AppHeader';
-import { useAppHeaderProps } from './components/layout/useAppHeaderProps';
-import { BottomPlaybackDock } from './components/layout/BottomPlaybackDock';
-import { useBottomPlaybackDockProps } from './components/layout/useBottomPlaybackDockProps';
-import { BackgroundLayer } from './components/layout/BackgroundLayer';
-import { DragDropOverlay } from './components/layout/DragDropOverlay';
-import { QueueDrawer } from './components/layout/QueueDrawer';
-import { StartupSplash } from './components/layout/StartupSplash';
+import { AppModalsContainer } from './components';
+import { useAppModalsProps } from './components';
+import { MainContentRouter } from './components';
+import { AppHeader } from './components';
+import { useAppHeaderProps } from './components';
+import { BottomPlaybackDock } from './components';
+import { useBottomPlaybackDockProps } from './components';
+import { BackgroundLayer } from './components';
+import { DragDropOverlay } from './components';
+import { QueueDrawer } from './components';
+import { StartupSplash } from './components';
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 
 import { loadAppSettingsModal } from './views/settings/loadAppSettingsModal';
@@ -51,8 +51,8 @@ import {
   VolumeOsd,
   DEFAULT_VOLUME_OSD_POSITION,
   type VolumeOsdPosition,
-} from './components/player';
-import { BigScreenView } from './views/player/BigScreenView';
+} from './components';
+import { BigScreenView } from './views';
 
 import { useAmbienceMode, useAmbienceOpacity } from './hooks/useAmbienceMode';
 import { type Language, getTranslations } from './i18n';
@@ -64,7 +64,7 @@ import type {
   AlbumRecord,
 } from './types/library';
 import { formatTime, formatTimeMs } from './utils/timeFormat';
-import { BackgroundExportBadge } from './components/layout/BackgroundExportBadge';
+import { BackgroundExportBadge } from './components';
 import { useSleepTimer } from './hooks/useSleepTimer';
 import { useProfileBackup } from './hooks/useProfileBackup';
 import { useMiniPlayer } from './hooks/useMiniPlayer';

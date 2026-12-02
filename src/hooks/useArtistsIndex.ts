@@ -1,6 +1,6 @@
 import { useDeferredValue, useMemo } from 'react';
 import type { AlbumRecord, TrackRecord } from '../types/library';
-import type { ArtistLibraryItem } from '../views/library/LibraryView';
+import type { ArtistLibraryItem } from '../views';
 import { normalizeStr } from '../utils/textNormalize';
 
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });

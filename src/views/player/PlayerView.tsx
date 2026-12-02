@@ -1,8 +1,8 @@
 import type { AppTab } from '../../types/navigation';
 import React from "react";
-import { LyricsView } from '../../components/player/LyricsView';
-import type { TapeType } from '../../components/player/TapeDeckWidget';
-import { SpectrumVisualizer } from '../../components/player/SpectrumVisualizer';
+import { LyricsView } from '../../components';
+import type { TapeType } from '../../components';
+import { SpectrumVisualizer } from '../../components';
 import type { AlbumRecord, DspEngineType, TrackRecord, PlaybackStatus } from '../../types/player';
 import type { SpectralBandTriple } from '../../types/analysis';
 import { type QueueItem, type PlaybackQueue, type QueueColumnConfig, type QueueCleanupAction } from '../../types/queue';

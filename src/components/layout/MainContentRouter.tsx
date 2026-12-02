@@ -2,12 +2,12 @@ import type { AppTab } from '../../types/navigation';
 import React, { Suspense } from 'react';
 import { cn } from '../../utils/cn';
 import type { Language } from '../../i18n';
-import type { PlayerViewProps } from '../../views/player/PlayerView';
-import type { LibraryViewProps } from '../../views/library/LibraryView';
-import type { DspStudioViewProps } from '../../views/dsp/DspStudioView';
-import type { PlaylistsViewProps } from '../../views/playlists/PlaylistsView';
-import type { RadioStation } from '../../views/playlists/RadioView';
-import type { StatsDashboardViewProps } from '../../views/stats/StatsDashboardView';
+import type { PlayerViewProps } from '../../views';
+import type { LibraryViewProps } from '../../views';
+import type { DspStudioViewProps } from '../../views';
+import type { PlaylistsViewProps } from '../../views';
+import type { RadioStation } from '../../utils/radioStation.ts';
+import type { StatsDashboardViewProps } from '../../views';
 import { ViewLoadingSkeleton } from './ViewLoadingSkeleton';
 
 const PlayerView = React.lazy(() => import('../../views/player/PlayerView').then((m) => ({ default: m.PlayerView })));

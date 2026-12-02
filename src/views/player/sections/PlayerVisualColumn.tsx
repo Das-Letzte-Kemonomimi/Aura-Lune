@@ -1,8 +1,8 @@
 import React, { useMemo } from 'react';
 import { CassetteTape, Disc, Disc3, Sparkles, Upload } from '../../../components/ui/icons';
-import { TAPE_TYPE_LABELS, TapeDeckWidget } from '../../../components/player/TapeDeckWidget';
-import { VinylTurntable } from '../../../components/player/VinylTurntable';
-import { VuMeterWidget } from '../../../components/player/VuMeterWidget';
+import { TAPE_TYPE_LABELS, TapeDeckWidget } from '../../../components';
+import { VinylTurntable } from '../../../components';
+import { VuMeterWidget } from '../../../components';
 import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { fmt } from '../../../utils/fmt';

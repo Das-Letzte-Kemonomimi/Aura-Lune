@@ -18,7 +18,7 @@ import type {
   PlaylistsViewProps,
   StatsDashboardViewProps,
 } from '../views';
-import type { StemProjectsRouterProps, RadioRouterProps } from '../components/layout/MainContentRouter';
+import type { StemProjectsRouterProps, RadioRouterProps } from '../components';
 
 /** All values the main view props are built from. */
 export type MainViewInputs = PlayerViewProps &

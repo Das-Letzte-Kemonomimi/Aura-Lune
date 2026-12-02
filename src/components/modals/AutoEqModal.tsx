@@ -17,7 +17,7 @@ import {
   SettingRow,
   TextField,
 } from '../ui';
-import { ToggleSwitch } from '../common/ToggleSwitch';
+import { ToggleSwitch } from '../common';
 
 /** Short labels of the ten graphic-EQ bands, low to high. */
 const BAND_LABELS = ['31', '62', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'];

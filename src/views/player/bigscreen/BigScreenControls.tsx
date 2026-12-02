@@ -1,10 +1,10 @@
 import React from 'react';
 import type { Translations } from '../../../i18n';
 import { Play, Pause, SkipBack, SkipForward } from '../../../components/ui/icons';
-import { SpectrumVisualizer } from '../../../components/player/SpectrumVisualizer';
-import { VuMeterWidget } from '../../../components/player/VuMeterWidget';
-import { WaveformCanvas } from '../../../components/player/WaveformCanvas';
-import { VolumeIcon, VolumeSlider } from '../../../components/player/VolumeSlider';
+import { SpectrumVisualizer } from '../../../components';
+import { VuMeterWidget } from '../../../components';
+import { WaveformCanvas } from '../../../components';
+import { VolumeIcon, VolumeSlider } from '../../../components';
 import { useLiveVolume } from '../../../state/livePlayback';
 import { formatTime } from '../../../utils/timeFormat';
 import { clientPointToLocal } from '../../../utils/canvasDraw';
