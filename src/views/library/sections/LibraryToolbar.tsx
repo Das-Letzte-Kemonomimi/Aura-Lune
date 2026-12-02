@@ -4,7 +4,7 @@ import type { ArtistLibraryItem, LibraryViewProps } from '../LibraryView';
 import { Badge, Card, Chip, IconButton, SegmentedControl, TextField } from '../../../components/ui';
 import { fmt } from '../../../utils/fmt';
 import { SortControls } from './SortControls';
-import { librarySortOptions } from './sortLabels';
+import { librarySortOptions } from './libraryLabels';
 
 export type ArtistSortField = 'name' | 'tracks' | 'albums' | 'plays';
 

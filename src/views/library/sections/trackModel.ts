@@ -207,6 +207,25 @@ export function trackComparator(
   return (a, b) => primary(a, b) || albumOrder(a, b);
 }
 
+/** Sample rate in kHz without a needless decimal: "44.1 kHz", "48 kHz". */
+export function formatSampleRate(hz: number): string {
+  if (!(hz > 0)) return '';
+  return `${Number((hz / 1000).toFixed(1))} kHz`;
+}
+
+/** Disc and track number: "03", or "2-03" for a later disc; empty without a track number. */
+export function formatTrackNumber(t: Pick<TrackRecord, 'disc_no' | 'track_no'>): string {
+  if (!t.track_no) return '';
+  const track = String(t.track_no).padStart(2, '0');
+  return t.disc_no && t.disc_no > 1 ? `${t.disc_no}-${track}` : track;
+}
+
+/** Signed ReplayGain value: "+1.2 dB", "-6.0 dB"; empty when the track has none. */
+export function formatReplayGain(gain: number | null | undefined): string {
+  if (gain === null || gain === undefined || !Number.isFinite(gain)) return '';
+  return `${gain >= 0 ? '+' : ''}${gain.toFixed(1)} dB`;
+}
+
 /** Short local date (e.g. "Nov 14, 2023") of a unix-seconds timestamp; empty when unknown. */
 export function formatAddedDate(seconds: number | null | undefined, locale?: string): string {
   if (!seconds) return '';

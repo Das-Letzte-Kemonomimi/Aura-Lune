@@ -6,10 +6,17 @@ import type { SmartPlaylistFilter } from '../../../hooks/useLibraryManager';
 import { usePersistedState } from '../../../hooks/usePersistedState';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
-import { Badge, Button, Chip, EmptyState, IconButton, type Tone } from '../../../components/ui';
-import { NowPlayingMark, StarRating, TrackAction, TrackCover, TrackFormatBadge, TrackRowMenu, type TrackMenuEntry } from './trackRowParts';
-import { formatAddedDate, isHiRes } from './trackModel';
-import { librarySortLabels } from './sortLabels';
+import { Button, Chip, EmptyState, IconButton, type Tone } from '../../../components/ui';
+import { useLibraryTableConfig } from '../../../hooks/useLibraryTableConfig';
+import { useElementWidth } from '../../../hooks/useElementWidth';
+import { cssVars } from '../../../utils/cssVars';
+import type { TrackRecord } from '../../../types/library';
+import type { TrackMenuEntry } from './trackRowParts';
+import { libraryColumnLabels, librarySortLabels } from './libraryLabels';
+import { ALIGN_CLASS, type LibraryCellEnv, type LibraryRowActions } from './libraryColumnCells';
+import { LibraryTrackRow } from './LibraryTrackRow';
+import { LibraryColumnPicker } from './LibraryColumnPicker';
+import { fitColumns, gridTemplate, libraryColumn, type LibraryColumnId } from './libraryColumnsModel';
 import { AlphaJumpRail } from './AlphaJumpRail';
 import { buildLetterIndex } from './alphaIndexModel';
 import { LibraryPagination } from './LibraryPagination';
@@ -37,39 +44,56 @@ const SMART_COLLECTIONS = (loc: Loc): { id: SmartPlaylistFilter; label: string; 
 const sortFieldLabel = (loc: Loc, field: SortField): string =>
   field === 'default' ? '#' : librarySortLabels(loc)[field];
 
-/** Column header that sorts the table: a button inside the cell, with `aria-sort` on the cell. */
-function SortableTh({
-  field,
+/** Horizontal room the rows lose inside the table: the row group's `p-1.5` and each row's 1px border. */
+const TABLE_INSET_PX = 14;
+
+/** Column header cell: a sort button when the column sorts, with `aria-sort` on the cell. */
+function SortableHeader({
+  id,
+  label,
+  tooltip,
   sortField,
   sortOrder,
   onSort,
-  title,
-  className,
-  children,
 }: {
-  field: SortField;
+  id: LibraryColumnId;
+  label: string;
+  tooltip: string;
   sortField: SortField;
   sortOrder: 'asc' | 'desc';
   onSort: (field: SortField) => void;
-  title: string;
-  className?: string;
-  children: React.ReactNode;
 }) {
-  const active = sortField === field;
+  const def = libraryColumn(id);
+  const field = def.sortField;
+  const active = field !== undefined && sortField === field;
   return (
-    <th aria-sort={active ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'} className={cn('font-semibold', className)}>
-      <Button variant="ghost" onClick={() => onSort(field)} title={title} className={cn('gap-1 p-0 text-xs tracking-wide uppercase', active && 'text-accent-pink')}>
-        {children}
-        {active && (sortOrder === 'asc' ? <SortAscending size={13} /> : <SortDescending size={13} />)}
-      </Button>
-    </th>
+    <div
+      role="columnheader"
+      aria-sort={field === undefined ? undefined : active ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}
+      className={cn('relative flex h-full min-w-0 items-center px-3', ALIGN_CLASS[def.align])}
+    >
+      {field === undefined ? (
+        <span className="truncate" title={label}>{label}</span>
+      ) : (
+        <Button
+          variant="ghost"
+          onClick={() => onSort(field)}
+          title={tooltip}
+          className={cn('min-w-0 gap-1 p-0 text-xs font-bold tracking-wider uppercase', active ? 'text-accent-pink' : 'text-fg-muted')}
+        >
+          <span className="truncate">{label}</span>
+          {active && (sortOrder === 'asc' ? <SortAscending size={13} className="shrink-0" /> : <SortDescending size={13} className="shrink-0" />)}
+        </Button>
+      )}
+    </div>
   );
 }
 
 /**
- * The track table: smart collections, sortable columns (cover, album, year, date added, quality),
- * rating and per-track actions. Rows are paginated (page size persisted), so the table never mounts more
- * than one page of rows.
+ * The track table: smart collections, then a CSS-grid table styled like the Now Playing queue. The user
+ * picks its columns (`LibraryColumnPicker`); columns that do not fit the width are hidden by priority
+ * (`fitColumns`). Header and rows share one `--lib-cols` grid template. Rows are paginated (page size
+ * persisted), so the table never mounts more than one page of rows.
  */
 export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
   activeTrackId,
@@ -107,7 +131,6 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
   t,
   tracks,
 }) => {
-  const sortProps = { sortField, sortOrder, onSort: handleSort };
   const isFiltered = sortField !== 'default' || sortOrder !== 'asc' || librarySearch.trim() !== '' || smartPlaylistFilter !== 'all';
   const total = sortedTracks.length;
 
@@ -120,7 +143,7 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
   const pageTracks = useMemo(() => sortedTracks.slice(start, end), [sortedTracks, start, end]);
 
   const topRef = useRef<HTMLDivElement>(null);
-  const rowsRef = useRef<HTMLTableSectionElement>(null);
+  const rowsRef = useRef<HTMLDivElement>(null);
   const goToPage = useCallback((next: number) => {
     setPageState({ key: listKey, page: next });
     topRef.current?.scrollIntoView({ block: 'start' });
@@ -160,18 +183,66 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
       ? ` • ${fmt(loc.library.sortedBy, sortFieldLabel(loc, sortField), sortOrder === 'asc' ? loc.library.sortedAsc : loc.library.sortedDesc)}`
       : '';
 
-  const menuEntries = (track: (typeof tracks)[number]): TrackMenuEntry[] => [
-    { label: loc.library.playNext, icon: <ListPlus size={15} className="text-accent-purple" />, onSelect: (e) => handleAddTrackNextToQueue(track, e) },
-    { label: loc.library.addToPlaylist, icon: <FolderPlus size={15} className="text-accent-amber" />, onSelect: () => { setTrackToAddToPlaylist(track); setShowPlaylistModal(true); } },
-    { label: loc.library.tagEditorTooltip, icon: <TagIcon size={15} className="text-accent-cyan" />, onSelect: () => setTagEditorTrack(track) },
-    { label: loc.settings.scanReplayGainTrack, icon: <Activity size={15} className="text-accent-purple" />, onSelect: () => handleScanTrackReplayGain(track) },
-    { label: loc.library.createStemProjectTooltip, icon: <Sliders size={15} className="text-accent-pink" />, onSelect: () => { setCreateStemProjectTrack(track); setIsCreateStemProjectOpen(true); } },
-    { label: loc.player.trackStats, icon: <BarChart3 size={15} className="text-accent-amber" />, onSelect: () => setStatsModalTrack(track) },
-    { label: loc.library.openContainingFolder, icon: <FolderOpen size={15} className="text-accent-cyan" />, onSelect: (e) => handleOpenContainingFolder(track.path, e) },
-  ];
+  // Columns: the user's choice, minus what the measured width cannot hold.
+  const table = useLibraryTableConfig();
+  const { cfg } = table;
+  const tableRef = useRef<HTMLDivElement>(null);
+  const tableWidth = useElementWidth(tableRef);
+  const available = tableWidth > 0 ? tableWidth - TABLE_INSET_PX : 0;
+  const { shown, hiddenByFit } = useMemo(() => fitColumns(cfg.visible, cfg.widths, available), [available, cfg.visible, cfg.widths]);
+  const template = gridTemplate(shown, cfg.widths);
+  const labels = libraryColumnLabels(loc);
 
-  const colCount = 10;
-  const wide = 'hidden xl:table-cell';
+  // Stable handlers and shared cell inputs, so memoised rows re-render only when their own data changes.
+  const actions = useMemo<LibraryRowActions>(() => ({
+    play: (track) => handlePlayLibraryTrack(track),
+    toggleFavorite: (id, e) => handleToggleFavorite(id, e),
+    addToQueue: (track, e) => handleAddTrackToQueue(track, e),
+    openStats: (track) => setStatsModalTrack(track),
+    rate: (id, stars) => handleSetTrackRating(id, stars),
+    openFolder: (path, e) => handleOpenContainingFolder(path, e),
+    menuEntries: (track: TrackRecord): TrackMenuEntry[] => [
+      { label: loc.library.playNext, icon: <ListPlus size={15} className="text-accent-purple" />, onSelect: (e) => handleAddTrackNextToQueue(track, e) },
+      { label: loc.library.addToPlaylist, icon: <FolderPlus size={15} className="text-accent-amber" />, onSelect: () => { setTrackToAddToPlaylist(track); setShowPlaylistModal(true); } },
+      { label: loc.library.tagEditorTooltip, icon: <TagIcon size={15} className="text-accent-cyan" />, onSelect: () => setTagEditorTrack(track) },
+      { label: loc.settings.scanReplayGainTrack, icon: <Activity size={15} className="text-accent-purple" />, onSelect: () => handleScanTrackReplayGain(track) },
+      { label: loc.library.createStemProjectTooltip, icon: <Sliders size={15} className="text-accent-pink" />, onSelect: () => { setCreateStemProjectTrack(track); setIsCreateStemProjectOpen(true); } },
+      { label: loc.player.trackStats, icon: <BarChart3 size={15} className="text-accent-amber" />, onSelect: () => setStatsModalTrack(track) },
+      { label: loc.library.openContainingFolder, icon: <FolderOpen size={15} className="text-accent-cyan" />, onSelect: (e) => handleOpenContainingFolder(track.path, e) },
+    ],
+  }), [
+    handleAddTrackNextToQueue,
+    handleAddTrackToQueue,
+    handleOpenContainingFolder,
+    handlePlayLibraryTrack,
+    handleScanTrackReplayGain,
+    handleSetTrackRating,
+    handleToggleFavorite,
+    loc,
+    setCreateStemProjectTrack,
+    setIsCreateStemProjectOpen,
+    setShowPlaylistModal,
+    setStatsModalTrack,
+    setTagEditorTrack,
+    setTrackToAddToPlaylist,
+  ]);
+  const [nowSec] = useState(() => Math.floor(Date.now() / 1000));
+  const env = useMemo<LibraryCellEnv>(() => ({
+    loc,
+    actions,
+    formatTime,
+    nowSec,
+    listenUnits: { hours: loc.stats.hoursUnit, mins: loc.stats.minsUnit, secs: loc.stats.secsUnit },
+    relativeLabels: {
+      never: loc.player.neverPlayed,
+      justNow: loc.stats.relativeJustNow,
+      minutesAgo: loc.stats.relativeMinutesAgo,
+      hoursAgo: loc.stats.relativeHoursAgo,
+      daysAgo: loc.stats.relativeDaysAgo,
+      oneDayAgo: loc.stats.relativeOneDayAgo,
+    },
+  }), [actions, formatTime, loc, nowSec]);
+  const isPlaying = status.state === 'Playing';
 
   return (
     <div ref={topRef} className="scroll-mt-2">
@@ -186,10 +257,13 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
             </Chip>
           );
         })}
-        <Button variant="tinted" tone="purple" size="sm" onClick={() => setIsCueModalOpen(true)} title={loc.library.cueSheetOpenTooltip} className="ml-auto">
-          <FileCode size={13} />
-          {loc.library.cueSheetBtn}
-        </Button>
+        <div className="ml-auto flex items-center gap-2">
+          <LibraryColumnPicker loc={loc} table={table} hiddenByFit={hiddenByFit} />
+          <Button variant="tinted" tone="purple" size="sm" onClick={() => setIsCueModalOpen(true)} title={loc.library.cueSheetOpenTooltip}>
+            <FileCode size={13} />
+            {loc.library.cueSheetBtn}
+          </Button>
+        </div>
       </div>
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -230,26 +304,37 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
 
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <div className="overflow-clip rounded-xl border border-line">
-            <table className="w-full table-fixed border-collapse text-left text-sm">
-            <thead className="sticky top-0 z-10 bg-ink/95">
-              <tr className="h-10.5 border-b border-line text-fg-muted">
-                <SortableTh field="default" {...sortProps} title={loc.library.sortDefaultTooltip} className="w-11 px-1.5 text-center">#</SortableTh>
-                <SortableTh field="title" {...sortProps} title={loc.library.sortTitleTooltip} className="px-2.5">{loc.library.sortTitle}</SortableTh>
-                <SortableTh field="artist" {...sortProps} title={loc.library.sortArtistTooltip} className="hidden w-[18%] px-2.5 md:table-cell">{loc.library.sortArtist}</SortableTh>
-                <SortableTh field="year" {...sortProps} title={loc.library.sortYearTooltip} className={cn(wide, 'w-16 px-2')}>{loc.library.sortYear}</SortableTh>
-                <SortableTh field="added" {...sortProps} title={loc.library.sortAddedTooltip} className={cn(wide, 'w-26 px-2')}>{loc.library.colAdded}</SortableTh>
-                <SortableTh field="format" {...sortProps} title={loc.library.sortFormatTooltip} className="hidden w-32 px-2 lg:table-cell">{loc.library.quality}</SortableTh>
-                <SortableTh field="duration" {...sortProps} title={loc.library.sortDurationTooltip} className="w-17 px-2 text-right">{loc.queue.duration}</SortableTh>
-                <SortableTh field="plays" {...sortProps} title={loc.library.sortPlaysTooltip} className="hidden w-16 px-1.5 text-center lg:table-cell">{loc.library.playsCol}</SortableTh>
-                <th className="hidden w-26 px-1.5 text-center text-xs font-semibold tracking-wide uppercase lg:table-cell">{loc.library.rating}</th>
-                <th className="w-26 px-1.5 text-center text-xs font-semibold tracking-wide uppercase">{loc.library.actions}</th>
-              </tr>
-            </thead>
-            <tbody ref={rowsRef}>
+          <div
+            ref={tableRef}
+            role="table"
+            aria-rowcount={total + 1}
+            aria-label={loc.library.title}
+            style={cssVars({ '--lib-cols': template })}
+            className="overflow-clip rounded-xl border border-line bg-black/15 text-sm"
+          >
+            <div role="rowgroup" className="sticky top-0 z-10 border-b border-line bg-surface/95 px-1.5">
+              <div
+                role="row"
+                aria-rowindex={1}
+                className="grid h-9 items-center border-x border-transparent text-xs font-bold tracking-wider text-fg-muted uppercase [grid-template-columns:var(--lib-cols)]"
+              >
+                {shown.map((id) => (
+                  <SortableHeader
+                    key={id}
+                    id={id}
+                    label={labels[id]}
+                    tooltip={id === 'index' ? loc.library.sortDefaultTooltip : fmt(loc.library.sortColumnTooltip, labels[id])}
+                    sortField={sortField}
+                    sortOrder={sortOrder}
+                    onSort={handleSort}
+                  />
+                ))}
+              </div>
+            </div>
+            <div role="rowgroup" ref={rowsRef} className="flex flex-col gap-1 p-1.5">
               {total === 0 ? (
-                <tr>
-                  <td colSpan={colCount}>
+                <div role="row">
+                  <div role="cell">
                     {tracks.length === 0 ? (
                       <EmptyState
                         icon={<FolderPlus size={28} className="text-accent-purple" />}
@@ -273,106 +358,28 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
                         action={<Button onClick={() => setLibrarySearch('')}>{loc.library.clearSearch}</Button>}
                       />
                     )}
-                  </td>
-                </tr>
+                  </div>
+                </div>
               ) : (
                 pageTracks.map((track, localIdx) => {
-                  const idx = start + localIdx;
                   const isCurrent = (activeTrackId != null && activeTrackId === track.id) || (currentPlayingTrack != null && currentPlayingTrack.id === track.id);
-                  const gain = track.replaygain_track_gain;
-                  const album = track.album_id != null ? albumById.get(track.album_id) : undefined;
-                  const cell = 'h-14 truncate py-0 align-middle';
                   return (
-                    <tr
+                    <LibraryTrackRow
                       key={track.id}
-                      onClick={() => handlePlayLibraryTrack(track)}
-                      className={cn(
-                        'h-14 scroll-mt-11 cursor-pointer border-b border-white/5 last:border-b-0 bg-card transition-colors duration-150 hover:bg-surface-hover',
-                        isCurrent && 'bg-linear-to-r from-accent-pink/25 via-accent-purple/10 to-transparent',
-                      )}
-                    >
-                      <td className={cn(cell, 'px-1.5 text-center font-mono text-fg-muted')} title={track.track_no ? `#${idx + 1} (Track ${track.track_no})` : `#${idx + 1}`}>
-                        {isCurrent ? <NowPlayingMark playing={status.state === 'Playing'} /> : idx + 1}
-                      </td>
-                      <td className={cn(cell, 'px-2.5')}>
-                        <div className="flex items-center gap-2.5">
-                          <TrackCover src={album?.cover_path} />
-                          <div className="min-w-0">
-                            <div className={cn('flex items-center gap-1.5 font-semibold', isCurrent ? 'text-accent-pink' : 'text-fg')}>
-                              {track.is_favorite && <Heart size={12} fill="currentColor" className="shrink-0 text-accent-pink" />}
-                              <span className="truncate" title={track.title}>{track.title}</span>
-                            </div>
-                            <div className="truncate text-xs text-fg-muted" title={album?.title}>
-                              <span className="md:hidden">{track.artist} • </span>
-                              {album?.title ?? loc.library.unknownAlbum}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className={cn(cell, 'hidden px-2.5 text-fg-secondary md:table-cell')} title={track.artist}>{track.artist}</td>
-                      <td className={cn(cell, wide, 'px-2 font-mono text-xs text-fg-muted')}>{album?.year ?? '—'}</td>
-                      <td className={cn(cell, wide, 'px-2 text-xs text-fg-muted')}>{formatAddedDate(track.added_at) || '—'}</td>
-                      <td className={cn(cell, 'hidden px-2 lg:table-cell')}>
-                        <div className="flex items-center gap-1.5">
-                          <TrackFormatBadge track={track} suffix={isHiRes(track) ? ' Hi-Res' : undefined} />
-                          {gain !== null && gain !== undefined && (
-                            <Badge
-                              tone="purple"
-                              mono
-                              title={`ReplayGain: ${gain >= 0 ? '+' : ''}${gain.toFixed(1)} dB (Peak: ${track.replaygain_track_peak ? track.replaygain_track_peak.toFixed(3) : '1.0'})`}
-                            >
-                              RG
-                            </Badge>
-                          )}
-                        </div>
-                        <div className="mt-0.5 font-mono text-xxs text-fg-muted">
-                          {Math.round(track.sample_rate / 1000)} kHz{track.bit_depth ? ` / ${track.bit_depth}-bit` : ''}
-                        </div>
-                      </td>
-                      <td className={cn(cell, 'px-2 text-right font-mono tabular-nums')}>{formatTime(track.duration_ms)}</td>
-                      <td className={cn(cell, 'hidden px-1.5 text-center lg:table-cell')}>
-                        <Button
-                          variant={track.play_count ? 'tinted' : 'ghost'}
-                          tone="amber"
-                          size="sm"
-                          title={loc.player.trackStats}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setStatsModalTrack(track);
-                          }}
-                          className="rounded-xl px-2 font-mono font-bold"
-                        >
-                          <Flame size={12} />
-                          {track.play_count || 0}
-                        </Button>
-                      </td>
-                      <td className={cn(cell, 'hidden px-1 text-center lg:table-cell')}>
-                        <StarRating rating={track.rating} onRate={(stars) => handleSetTrackRating(track.id, stars)} loc={loc} />
-                      </td>
-                      <td className="h-14 px-1.5 text-center align-middle">
-                        <div className="inline-flex items-center justify-center gap-0.5">
-                          <TrackAction
-                            label={track.is_favorite ? loc.library.removeFromFavorites : loc.library.addToFavorites}
-                            tone={track.is_favorite ? 'pink' : 'neutral'}
-                            onClick={(e) => handleToggleFavorite(track.id, e)}
-                          >
-                            <Heart size={15} fill={track.is_favorite ? 'currentColor' : 'none'} />
-                          </TrackAction>
-                          <TrackAction label={loc.player.play} tone="pink" onClick={() => handlePlayLibraryTrack(track)}>
-                            <Play size={15} />
-                          </TrackAction>
-                          <TrackAction label={loc.library.addToQueue} tone="cyan" onClick={(e) => handleAddTrackToQueue(track, e)}>
-                            <Plus size={15} />
-                          </TrackAction>
-                          <TrackRowMenu label={loc.library.moreActions} entries={menuEntries(track)} />
-                        </div>
-                      </td>
-                    </tr>
+                      track={track}
+                      index={start + localIdx}
+                      album={track.album_id != null ? albumById.get(track.album_id) : undefined}
+                      shown={shown}
+                      isCurrent={isCurrent}
+                      isPlaying={isCurrent && isPlaying}
+                      compact={cfg.compact}
+                      showCovers={cfg.showCovers}
+                      env={env}
+                    />
                   );
                 })
               )}
-            </tbody>
-            </table>
+            </div>
           </div>
 
           {total > 0 && (

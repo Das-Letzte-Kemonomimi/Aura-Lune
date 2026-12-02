@@ -6,6 +6,9 @@ import {
   defaultSortOrder,
   forgottenGemScore,
   formatAddedDate,
+  formatReplayGain,
+  formatSampleRate,
+  formatTrackNumber,
   isForgottenGem,
   isHiRes,
   trackBitrateKbps,
@@ -178,5 +181,27 @@ describe('Forgotten Gems', () => {
     const recentLow = forgottenGemScore({ play_count: 3, last_played_at: now - 31 * 86400, is_favorite: false, rating: 0 }, now);
     const oldFavorite = forgottenGemScore({ play_count: 20, last_played_at: now - 120 * 86400, is_favorite: true, rating: 5 }, now);
     expect(oldFavorite).toBeGreaterThan(recentLow);
+  });
+});
+
+describe('cell formatters', () => {
+  it('formats the sample rate without a needless decimal', () => {
+    expect(formatSampleRate(44100)).toBe('44.1 kHz');
+    expect(formatSampleRate(48000)).toBe('48 kHz');
+    expect(formatSampleRate(0)).toBe('');
+  });
+
+  it('prefixes the disc only from disc 2 on', () => {
+    expect(formatTrackNumber({ disc_no: null, track_no: 3 })).toBe('03');
+    expect(formatTrackNumber({ disc_no: 1, track_no: 12 })).toBe('12');
+    expect(formatTrackNumber({ disc_no: 2, track_no: 3 })).toBe('2-03');
+    expect(formatTrackNumber({ disc_no: 2, track_no: null })).toBe('');
+  });
+
+  it('signs the ReplayGain value', () => {
+    expect(formatReplayGain(1.234)).toBe('+1.2 dB');
+    expect(formatReplayGain(-6)).toBe('-6.0 dB');
+    expect(formatReplayGain(0)).toBe('+0.0 dB');
+    expect(formatReplayGain(null)).toBe('');
   });
 });
