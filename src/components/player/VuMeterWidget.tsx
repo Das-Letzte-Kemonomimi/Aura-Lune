@@ -102,7 +102,7 @@ export const VuMeterWidget: React.FC<VuMeterWidgetProps> = ({
 
   return (
     <div
-      className={cn('glass-card flex flex-col gap-1.5 rounded-2xl border-line bg-ink/80 px-2.5 py-2', className)}
+      className={cn('flex flex-col gap-1.5 rounded-2xl border border-line bg-ink/80 px-2.5 py-2', className)}
       style={style}
     >
       <div className="flex items-center justify-between gap-1">

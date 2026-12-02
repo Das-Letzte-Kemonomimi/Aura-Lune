@@ -28,7 +28,7 @@ export const TopArtistSlide = React.memo(function TopArtistSlide({ recap, loc, f
       {others.length > 0 && (
         <div className="mt-2 flex flex-col gap-1">
           <p className="text-xs font-semibold text-fg-muted">{loc.recapModal.alsoOnYourList}</p>
-          <ol className="m-0 flex list-none flex-col gap-0.5 p-0 text-ui text-fg-secondary">
+          <ol className="flex flex-col ga.5 p-0 text-ui text-fg-secondary">
             {others.slice(0, MORE_ARTISTS).map((artist, i) => (
               <li key={artist.name}>
                 {i + 2}. {artist.name}

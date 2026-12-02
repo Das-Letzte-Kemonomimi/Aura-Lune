@@ -94,7 +94,7 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
           ) : (
             <Disc
               size={22}
-              className={cn('text-accent-purple', isPlaying && 'animate-spin')}
+              className={cn('text-accent-purple', isPlaying && 'motion-safe:animate-spin')}
             />
           )}
           <CoverLoadingOverlay

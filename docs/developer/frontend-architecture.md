@@ -106,7 +106,7 @@ Builders merge domain-hook results ("managers") with values from `App`. Managers
 
 ## Styling (Tailwind CSS v4)
 
-- **Entry**: `src/index.css` imports Tailwind and three partials: `styles/theme.css` (runtime theme defaults on `:root`, bridged to utilities with `@theme inline`; type, tracking, breakpoint and motion scales), `styles/base.css` (element defaults in `@layer base`) and `styles/utilities.css` (`glass-panel`, `glass-card`, `label-caps` components; `bg-accent-gradient`, `range-fill`, `bg-modal` utilities).
+- **Entry**: `src/index.css` imports Tailwind and three partials: `styles/theme.css` (runtime theme defaults on `:root`, bridged to utilities with `@theme inline`; type, tracking, breakpoint and motion scales), `styles/base.css` (element defaults in `@layer base`) and `styles/utilities.css` (`label-caps`, `skeleton-shimmer`, `anime-*` components; `bg-accent-gradient`, `range-fill`, `bg-modal` utilities).
 - **Theme**: `useThemeManager` rewrites `--bg-*`, `--accent-*`, `--text-*` on `<html>`; utilities such as `text-fg-muted` or `bg-accent-pink/15` read them live, so a theme switch needs no re-render.
 - **Primitives**: `components/ui/` — `ModalShell` (every dialog: semantics, Escape, backdrop, z-index layer) and `Callout`. Merge conditional classes with `cn()` (`utils/cn.ts`); pass runtime CSS variables with `cssVars()`.
 - **Inline styles** are for runtime values only (live progress, playback-driven transforms, per-item colours, canvas sizes) and for a few hand-drawn artwork gradients (turntable, tape deck, big screen).

@@ -45,7 +45,6 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
   useEffect(() => {
     try {
       document.documentElement.style.zoom = String(uiScale);
-      document.documentElement.style.setProperty('--ui-scale', String(uiScale));
       localStorage.setItem('auralune_ui_scale', String(uiScale));
     } catch (e) {
       console.warn('UI scale application error:', e);

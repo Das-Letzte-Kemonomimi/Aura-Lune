@@ -302,7 +302,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
       <div className="flex min-h-55 flex-1 flex-col gap-3">
         {loading ? (
           <div className="flex flex-col items-center justify-center gap-3 p-12">
-            <Sparkles size={28} className="animate-spin text-accent-pink" />
+            <Sparkles size={28} className="text-accent-pink motion-safe:animate-spin" />
             <p className="text-sm text-fg-secondary">
               {t.player.detectingChords}
             </p>

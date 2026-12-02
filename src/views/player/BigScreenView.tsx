@@ -205,7 +205,7 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
                 <div
                   className={cn(
                     'flex h-4/5 w-4/5 items-center justify-center rounded-full border-3 border-line',
-                    isPlaying && 'animate-spin',
+                    isPlaying && 'motion-safe:animate-spin',
                   )}
                   style={{
                     background: 'radial-gradient(circle, #0b0f19 35%, #182032 50%, #0f172a 75%, #050811 100%)',
