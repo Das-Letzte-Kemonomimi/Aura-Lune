@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useId } from 'react';
-import { invoke } from '../../api/ipc';
+import { errorMessage, invoke } from '../../api/ipc';
 import { Bookmark, Plus, Trash2, Edit2, Play, Check, X, Clock, Scissors } from '../ui/icons';
 import { formatTimeMs } from '../../utils/timeFormat';
 import { type Language, getTranslations } from '../../i18n';
@@ -55,9 +55,9 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
       setError(null);
       const bms = await invoke<TrackBookmarkDto[]>('get_track_bookmarks', { trackId });
       setBookmarks(bms);
-    } catch (err) {
-      console.error('Failed to fetch the track bookmarks:', err);
-      setError(String(err));
+    } catch (err: unknown) {
+      console.error('Failed to fetch the track bookmarks:', errorMessage(err));
+      setError(errorMessage(err));
     } finally {
       setIsLoading(false);
     }
@@ -111,8 +111,8 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
       setNewBookmarkTime(`${currentPositionMs}ms`);
       await loadBookmarks();
       onBookmarksUpdated?.();
-    } catch (err) {
-      setError(String(err));
+    } catch (err: unknown) {
+      setError(errorMessage(err));
     }
   };
 
@@ -126,8 +126,8 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
       setEditingId(null);
       await loadBookmarks();
       onBookmarksUpdated?.();
-    } catch (err) {
-      setError(String(err));
+    } catch (err: unknown) {
+      setError(errorMessage(err));
     }
   };
 
@@ -136,8 +136,8 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
       await invoke('delete_track_bookmark', { bookmarkId });
       await loadBookmarks();
       onBookmarksUpdated?.();
-    } catch (err) {
-      setError(String(err));
+    } catch (err: unknown) {
+      setError(errorMessage(err));
     }
   };
 
@@ -147,9 +147,9 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
       setConfirmingDeleteAll(false);
       await loadBookmarks();
       onBookmarksUpdated?.();
-    } catch (err) {
+    } catch (err: unknown) {
       setConfirmingDeleteAll(false);
-      setError(String(err));
+      setError(errorMessage(err));
     }
   };
 

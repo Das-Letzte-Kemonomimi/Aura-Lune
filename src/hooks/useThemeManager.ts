@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { invoke } from '../api/ipc';
+import { errorMessage, invoke } from '../api/ipc';
 import type { Theme } from '../types/theme';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
@@ -46,8 +46,8 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
     try {
       document.documentElement.style.zoom = String(uiScale);
       localStorage.setItem('auralune_ui_scale', String(uiScale));
-    } catch (e) {
-      console.warn('UI scale application error:', e);
+    } catch (e: unknown) {
+      console.warn('UI scale application error:', errorMessage(e));
     }
   }, [uiScale]);
 
@@ -169,9 +169,9 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
       setThemes(all);
       invoke<string>('get_app_icon_style')
         .then((st) => setAppIconStyle(st === 'classic' ? 'classic' : 'lineout'))
-        .catch((err) => console.warn('Error reading app_icon_style:', err));
+        .catch((err: unknown) => console.warn('Error reading app_icon_style:', errorMessage(err)));
     } catch (e: unknown) {
-      console.warn('Error loading themes:', e);
+      console.warn('Error loading themes:', errorMessage(e));
     }
   }, [applyThemeToDom]);
 

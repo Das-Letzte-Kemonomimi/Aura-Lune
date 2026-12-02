@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { invoke } from '../api/ipc';
+import { errorMessage, invoke } from '../api/ipc';
 import { getSetting, setSetting } from '../api/settings';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
@@ -35,7 +35,7 @@ export function useScrobblerManager({
         setDiscordRpcConnected(st.connected);
       }
     } catch (e: unknown) {
-      console.warn('Error in set_discord_rpc_enabled:', e);
+      console.warn('Error in set_discord_rpc_enabled:', errorMessage(e));
     }
   }, [loc.notifications.discordRpcOff, loc.notifications.discordRpcOn, showMessage]);
 
@@ -47,7 +47,7 @@ export function useScrobblerManager({
       await invoke('set_discord_rpc_client_id', { clientId: finalId });
       showMessage('Updated the Discord Application ID');
     } catch (e: unknown) {
-      console.warn('Error in set_discord_rpc_client_id:', e);
+      console.warn('Error in set_discord_rpc_client_id:', errorMessage(e));
     }
   }, [showMessage]);
 
@@ -61,49 +61,49 @@ export function useScrobblerManager({
           setDiscordClientId(cid);
         }
       })
-      .catch((e) => console.warn('Error reading get_discord_rpc_status:', e));
+      .catch((e: unknown) => console.warn('Error reading get_discord_rpc_status:', errorMessage(e)));
 
     getSetting('listenbrainz_token')
       .then((val) => {
         if (val) setListenbrainzToken(val);
       })
-      .catch((e) => console.warn('Error reading listenbrainz_token:', e));
+      .catch((e: unknown) => console.warn('Error reading listenbrainz_token:', errorMessage(e)));
 
     getSetting('listenbrainz_enabled')
       .then((val) => {
         if (val !== null && val !== undefined) setListenbrainzEnabled(val === 'true');
       })
-      .catch((e) => console.warn('Error reading listenbrainz_enabled:', e));
+      .catch((e: unknown) => console.warn('Error reading listenbrainz_enabled:', errorMessage(e)));
 
     getSetting('lastfm_session_key')
       .then((val) => {
         if (val) setLastfmSessionKey(val);
       })
-      .catch(() => {});
+      .catch((e: unknown) => console.warn('Error reading lastfm_session_key:', errorMessage(e)));
 
     getSetting('lastfm_username')
       .then((val) => {
         if (val) setLastfmUsername(val);
       })
-      .catch(() => {});
+      .catch((e: unknown) => console.warn('Error reading lastfm_username:', errorMessage(e)));
 
     getSetting('lastfm_enabled')
       .then((val) => {
         if (val !== null && val !== undefined) setLastfmEnabled(val === 'true');
       })
-      .catch(() => {});
+      .catch((e: unknown) => console.warn('Error reading lastfm_enabled:', errorMessage(e)));
 
     getSetting('lastfm_custom_key')
       .then((val) => {
         if (val) setLastfmCustomKey(val);
       })
-      .catch(() => {});
+      .catch((e: unknown) => console.warn('Error reading lastfm_custom_key:', errorMessage(e)));
 
     getSetting('lastfm_custom_secret')
       .then((val) => {
         if (val) setLastfmCustomSecret(val);
       })
-      .catch(() => {});
+      .catch((e: unknown) => console.warn('Error reading lastfm_custom_secret:', errorMessage(e)));
   }, []);
 
   useEffect(() => {
@@ -119,7 +119,7 @@ export function useScrobblerManager({
             }
           }
         })
-        .catch(() => {});
+        .catch((e: unknown) => console.warn('Failed to poll Discord RPC status:', errorMessage(e)));
     }, 3000);
     return () => clearInterval(interval);
   }, [isEditingDiscordClientId, isSettingsOpen]);
@@ -147,7 +147,7 @@ export function useScrobblerManager({
       showMessage(`ListenBrainz: logged in as @${userName}`);
     } catch (err: unknown) {
       setListenbrainzUser(null);
-      setListenbrainzStatusMsg(`${loc.settings.listenbrainzInvalid}: ${String(err)}`);
+      setListenbrainzStatusMsg(`${loc.settings.listenbrainzInvalid}: ${errorMessage(err)}`);
     } finally {
       setListenbrainzTesting(false);
     }
@@ -162,8 +162,8 @@ export function useScrobblerManager({
           ? loc.notifications.listenbrainzOn
           : loc.notifications.listenbrainzOff
       );
-    } catch (e) {
-      console.warn('Error saving listenbrainz_enabled:', e);
+    } catch (e: unknown) {
+      console.warn('Error saving listenbrainz_enabled:', errorMessage(e));
     }
   }, [loc.notifications.listenbrainzOff, loc.notifications.listenbrainzOn, showMessage]);
 
@@ -171,8 +171,8 @@ export function useScrobblerManager({
     setListenbrainzToken(token);
     try {
       await setSetting('listenbrainz_token', token);
-    } catch (e) {
-      console.warn('Error saving listenbrainz_token:', e);
+    } catch (e: unknown) {
+      console.warn('Error saving listenbrainz_token:', errorMessage(e));
     }
   }, []);
 
@@ -198,7 +198,7 @@ export function useScrobblerManager({
       window.open(res.auth_url, '_blank');
       setLastfmStatusMsg(loc.settings.lastfmAuthWaiting);
     } catch (err: unknown) {
-      setLastfmStatusMsg(`${loc.settings.lastfmInvalidSession}: ${String(err)}`);
+      setLastfmStatusMsg(`${loc.settings.lastfmInvalidSession}: ${errorMessage(err)}`);
     } finally {
       setLastfmTesting(false);
     }
@@ -221,7 +221,7 @@ export function useScrobblerManager({
       await setSetting('lastfm_username', session.username);
       showMessage(fmt(loc.notifications.lastfmLoginSuccess, session.username));
     } catch (err: unknown) {
-      setLastfmStatusMsg(`${loc.settings.lastfmInvalidSession}: ${String(err)}`);
+      setLastfmStatusMsg(`${loc.settings.lastfmInvalidSession}: ${errorMessage(err)}`);
     } finally {
       setLastfmTesting(false);
     }
@@ -256,7 +256,7 @@ export function useScrobblerManager({
       await setSetting('lastfm_username', user);
       showMessage(fmt(loc.notifications.lastfmConnected, user));
     } catch (err: unknown) {
-      setLastfmStatusMsg(`${loc.settings.lastfmInvalidSession}: ${String(err)}`);
+      setLastfmStatusMsg(`${loc.settings.lastfmInvalidSession}: ${errorMessage(err)}`);
     } finally {
       setLastfmTesting(false);
     }
@@ -271,8 +271,8 @@ export function useScrobblerManager({
           ? loc.notifications.lastfmOn
           : loc.notifications.lastfmOff
       );
-    } catch (e) {
-      console.warn('Error saving lastfm_enabled:', e);
+    } catch (e: unknown) {
+      console.warn('Error saving lastfm_enabled:', errorMessage(e));
     }
   }, [loc.notifications.lastfmOff, loc.notifications.lastfmOn, showMessage]);
 

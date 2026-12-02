@@ -1,6 +1,6 @@
 import React from 'react';
 import { BarChart3, FileAudio, FolderOpen, Heart, Radio, X } from '../../../components/ui/icons';
-import { invoke } from '../../../api/ipc';
+import { errorMessage, invoke } from '../../../api/ipc';
 import type { PlaybackStatus, SampleTrackDto, TrackRecord } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { Badge, Button, Chip, IconButton, Popover, TextField, ToolGroup } from '../../../components/ui';
@@ -79,8 +79,8 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
         setFilePath(sample.path);
         handleLoadFile(sample.path);
       }
-    } catch (e) {
-      console.warn('Failed to load sample track Skrzydła Białe:', e);
+    } catch (e: unknown) {
+      console.warn('Failed to load sample track Skrzydła Białe:', errorMessage(e));
     }
     close();
   };

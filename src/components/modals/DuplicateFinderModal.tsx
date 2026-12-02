@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useId, useState } from 'react';
-import { invoke } from '../../api/ipc';
+import { errorMessage, invoke } from '../../api/ipc';
 import { Copy, FolderOpen, Play, RefreshCw, AlertTriangle, CheckCircle2 } from '../ui/icons';
 import { type Language, getTranslations } from '../../i18n';
 import { fmt } from '../../utils/fmt';
@@ -56,9 +56,9 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
       setError(null);
       const res = await invoke<DuplicateGroupDto[]>('find_duplicate_tracks');
       setGroups(res);
-    } catch (err) {
-      console.error('Duplicate search failed:', err);
-      setError(String(err));
+    } catch (err: unknown) {
+      console.error('Duplicate search failed:', errorMessage(err));
+      setError(errorMessage(err));
     } finally {
       setIsLoading(false);
     }
@@ -79,16 +79,16 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
       setTimeout(() => setSuccessMsg(null), 3000);
       await loadDuplicates();
       onLibraryChanged?.();
-    } catch (err) {
-      setError(fmt(loc.duplicateFinder.removeError, String(err)));
+    } catch (err: unknown) {
+      setError(fmt(loc.duplicateFinder.removeError, errorMessage(err)));
     }
   };
 
   const handleOpenFolder = async (path: string) => {
     try {
       await invoke('open_containing_folder', { path });
-    } catch (err) {
-      setError(String(err));
+    } catch (err: unknown) {
+      setError(errorMessage(err));
     }
   };
 

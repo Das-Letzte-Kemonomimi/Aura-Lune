@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { invoke } from '../../api/ipc';
+import { errorMessage, invoke } from '../../api/ipc';
 import {
   X,
   Play,
@@ -156,8 +156,8 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
           setLoading(false);
         }
       })
-      .catch((err) => {
-        console.error('DesktopLyricsOverlay failed to fetch the lyrics:', err);
+      .catch((err: unknown) => {
+        console.error('DesktopLyricsOverlay failed to fetch the lyrics:', errorMessage(err));
         if (active) {
           setLyrics(null);
           setLoading(false);

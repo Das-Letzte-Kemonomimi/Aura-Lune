@@ -632,7 +632,9 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
 
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {}
+    } catch {
+      // Pointer capture may throw if the pointer is already released or synthetic.
+    }
 
     beginDrag(e.clientX, pct, x);
   };
@@ -654,7 +656,9 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
 
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {}
+    } catch {
+      // Pointer capture may already be released on pointerup/cancel.
+    }
 
     const { pct } = getPctFromClientX(e.clientX);
     commitSeek(endDrag(e.clientX, pct));
@@ -666,7 +670,9 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
       setIsDragging(false);
       try {
         e.currentTarget.releasePointerCapture(e.pointerId);
-      } catch {}
+      } catch {
+        // Pointer capture may already be released.
+      }
       scrollDragMovedRef.current = false;
       dragProgressRef.current = null;
     }

@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { invoke } from '../api/ipc';
+import { errorMessage, invoke } from '../api/ipc';
 import type { Playlist } from '../types/playlist';
 import type { TrackRecord } from '../types/player';
 import type { RadioStation } from '../utils/radioStation.ts';
@@ -50,7 +50,7 @@ export function usePlaylistManager({
       setPlaylists(list);
       return list;
     } catch (e: unknown) {
-      console.warn('Failed to fetch playlists:', e);
+      console.warn('Failed to fetch playlists:', errorMessage(e));
       return [];
     }
   }, []);
@@ -90,7 +90,9 @@ export function usePlaylistManager({
     setCustomRadioStations(updated);
     try {
       localStorage.setItem('auralune_custom_radio_stations', JSON.stringify(updated));
-    } catch { }
+    } catch {
+      // Ignore localStorage quota/private-mode errors
+    }
     showMessage(`${loc.radio.saveStation}: ${newStation.name}`);
   }, [customRadioStations, showMessage, loc.radio.saveStation]);
 
@@ -101,12 +103,16 @@ export function usePlaylistManager({
     setCustomRadioStations(updated);
     try {
       localStorage.setItem('auralune_custom_radio_stations', JSON.stringify(updated));
-    } catch { }
+    } catch {
+      // Ignore localStorage quota/private-mode errors
+    }
     if (currentRadioStation?.id === id) {
       setCurrentRadioStation(null);
     }
     if (deleted?.coverUrl && !updated.some((s) => s.coverUrl === deleted.coverUrl)) {
-      invoke('delete_radio_cover', { coverUrl: deleted.coverUrl }).catch(() => {});
+      invoke('delete_radio_cover', { coverUrl: deleted.coverUrl }).catch((e: unknown) =>
+        console.warn('Failed to delete radio cover:', errorMessage(e))
+      );
     }
   }, [customRadioStations, currentRadioStation, loc.radio.deleteStationConfirm]);
 

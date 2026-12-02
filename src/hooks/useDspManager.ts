@@ -72,7 +72,7 @@ export function useDspManager({
       const list = await invoke<DspPresetRecord[]>('list_dsp_presets');
       setPresets(list);
     } catch (e: unknown) {
-      console.warn('Failed to load presets:', e);
+      console.warn('Failed to load presets:', errorMessage(e));
     }
   }, []);
 
@@ -80,7 +80,7 @@ export function useDspManager({
     loadPresets();
     invoke<EqualizerPreset[]>('get_equalizer_presets')
       .then((presets) => setEqPresets(presets))
-      .catch((err) => console.warn('Failed to fetch EQ presets:', err));
+      .catch((err: unknown) => console.warn('Failed to fetch EQ presets:', errorMessage(err)));
 
     getSetting('dsp_restore_on_startup')
       .then((val) => {
@@ -88,7 +88,7 @@ export function useDspManager({
         setDspAutoStartup(enabled);
         dspAutoStartupRef.current = enabled;
       })
-      .catch((e) => console.warn('Failed to read dsp_restore_on_startup:', e));
+      .catch((e: unknown) => console.warn('Failed to read dsp_restore_on_startup:', errorMessage(e)));
 
     getSetting('dsp_default_engine')
       .then((val) => {
@@ -96,7 +96,7 @@ export function useDspManager({
           setDspDefaultEngine(val);
         }
       })
-      .catch((e) => console.warn('Failed to read dsp_default_engine:', e));
+      .catch((e: unknown) => console.warn('Failed to read dsp_default_engine:', errorMessage(e)));
 
     invoke<number>('get_audio_buffer_duration_ms')
       .then((val) => {
@@ -104,7 +104,7 @@ export function useDspManager({
           setAudioBufferMs(val);
         }
       })
-      .catch((e) => console.warn('Failed to read get_audio_buffer_duration_ms:', e));
+      .catch((e: unknown) => console.warn('Failed to read get_audio_buffer_duration_ms:', errorMessage(e)));
 
     invoke<number>('get_dsp_block_size')
       .then((val) => {
@@ -112,16 +112,16 @@ export function useDspManager({
           setDspBlockSize(val);
         }
       })
-      .catch((e) => console.warn('Failed to read get_dsp_block_size:', e));
+      .catch((e: unknown) => console.warn('Failed to read get_dsp_block_size:', errorMessage(e)));
 
     // The engine value is re-applied by useAppBootstrap; this only restores the controls.
     getSetting('preamp_db')
       .then((val) => setPreampDb(clampPreampDb(parseFiniteSetting(val, 0))))
-      .catch((e) => console.warn('Failed to read preamp_db:', e));
+      .catch((e: unknown) => console.warn('Failed to read preamp_db:', errorMessage(e)));
 
     getSetting('preamp_auto')
       .then((val) => setPreampAuto(val === 'true'))
-      .catch((e) => console.warn('Failed to read preamp_auto:', e));
+      .catch((e: unknown) => console.warn('Failed to read preamp_auto:', errorMessage(e)));
   }, [loadPresets]);
 
   // Persist DSP settings debounced
@@ -133,8 +133,8 @@ export function useDspManager({
     dspSaveTimeoutRef.current = setTimeout(async () => {
       try {
         await saveDspStartupSettings(engine, pitch, tempo, rate);
-      } catch (err) {
-        console.warn('Failed to save the DSP start-up settings:', err);
+      } catch (err: unknown) {
+        console.warn('Failed to save the DSP start-up settings:', errorMessage(err));
       }
     }, 250);
   }, []);
@@ -264,7 +264,7 @@ export function useDspManager({
       }
       showMessage(loc.notifications.resetBitPerfect);
     } catch (err: unknown) {
-      console.error('Failed to reset bit-perfect:', err);
+      console.error('Failed to reset bit-perfect:', errorMessage(err));
     }
   }, [handleResetDsp, handleEngineChange, status.equalizer_enabled, setStatus, showMessage, loc]);
 
@@ -273,7 +273,7 @@ export function useDspManager({
       await invoke('restore_original_track');
       showMessage(loc.notifications.restoredOriginalTrack);
     } catch (err: unknown) {
-      showMessage(fmt(loc.notifications.restoreOriginalTrackError, String(err)), true);
+      showMessage(fmt(loc.notifications.restoreOriginalTrackError, errorMessage(err)), true);
     }
   }, [showMessage, loc]);
 
@@ -496,7 +496,7 @@ export function useDspManager({
         });
         setSelectedEqPreset(CUSTOM_EQ_PRESET_ID);
       } catch (e: unknown) {
-        console.error('Failed to change the EQ band:', e);
+        console.error('Failed to change the EQ band:', errorMessage(e));
       }
     },
     [setStatus]
@@ -526,11 +526,13 @@ export function useDspManager({
 
       try {
         await invoke('set_equalizer_params', { enabled: Boolean(status.equalizer_enabled), bands: targetBands });
-        await invoke('set_equalizer_bands', { bands: targetBands }).catch(() => {});
+        await invoke('set_equalizer_bands', { bands: targetBands }).catch((e: unknown) =>
+          console.warn('Failed to mirror EQ bands:', errorMessage(e))
+        );
         setStatus((prev) => ({ ...prev, equalizer_bands: [...targetBands] }));
         showMessage(fmt(loc.notifications.eqAppliedPreset, presetLabel(loc, 'eq', presetId, preset?.name ?? presetId)));
       } catch (e: unknown) {
-        showMessage(`${loc.common.errorPrefix} ${e}`, true);
+        showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
       }
     },
     [eqPresets, status.equalizer_enabled, setStatus, showMessage, loc]
@@ -540,14 +542,18 @@ export function useDspManager({
     const flatBands = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     try {
       await invoke('set_equalizer_params', { enabled: Boolean(status.equalizer_enabled), bands: flatBands });
-      await invoke('set_equalizer_bands', { bands: flatBands }).catch(() => {});
-      await invoke('set_equalizer_preamp', { preampDb: 0.0 }).catch(() => {});
+      await invoke('set_equalizer_bands', { bands: flatBands }).catch((e: unknown) =>
+        console.warn('Failed to reset EQ bands:', errorMessage(e))
+      );
+      await invoke('set_equalizer_preamp', { preampDb: 0.0 }).catch((e: unknown) =>
+        console.warn('Failed to reset EQ preamp:', errorMessage(e))
+      );
       setSelectedEqPreset(FLAT_EQ_PRESET_ID);
       setIsEqPresetMenuOpen(false);
       setStatus((prev) => ({ ...prev, equalizer_bands: flatBands }));
       showMessage(loc.notifications.dspPresetFlat);
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [status.equalizer_enabled, setStatus, showMessage, loc]);
 
@@ -558,12 +564,14 @@ export function useDspManager({
     try {
       await invoke('set_preamp', { preampDb: next });
     } catch (e: unknown) {
-      console.warn('Failed to set the preamp:', e);
+      console.warn('Failed to set the preamp:', errorMessage(e));
     }
     // Slider drags send many values: save only the last one.
     if (preampSaveTimeoutRef.current) clearTimeout(preampSaveTimeoutRef.current);
     preampSaveTimeoutRef.current = setTimeout(() => {
-      setSetting('preamp_db', String(next)).catch((e) => console.warn('Failed to save preamp_db:', e));
+      setSetting('preamp_db', String(next)).catch((e: unknown) =>
+        console.warn('Failed to save preamp_db:', errorMessage(e))
+      );
     }, 250);
   }, []);
 
@@ -580,11 +588,13 @@ export function useDspManager({
   const handleTogglePreampAuto = useCallback(async () => {
     const next = !preampAuto;
     setPreampAuto(next);
-    setSetting('preamp_auto', next ? 'true' : 'false').catch((e) => console.warn('Failed to save preamp_auto:', e));
+    setSetting('preamp_auto', next ? 'true' : 'false').catch((e: unknown) =>
+      console.warn('Failed to save preamp_auto:', errorMessage(e))
+    );
     // Turning Auto off drops its cut; while on, the effect below keeps it in step with the bands.
     if (!next) {
-      await invoke('set_equalizer_preamp', { preampDb: 0 }).catch((e) =>
-        console.warn('Failed to reset the EQ preamp:', e)
+      await invoke('set_equalizer_preamp', { preampDb: 0 }).catch((e: unknown) =>
+        console.warn('Failed to reset the EQ preamp:', errorMessage(e))
       );
     }
   }, [preampAuto]);
@@ -593,8 +603,8 @@ export function useDspManager({
   // Only while Auto is on: otherwise a band change would overwrite an AutoEQ profile's preamp.
   useEffect(() => {
     if (!preampAuto || !status.equalizer_enabled) return;
-    invoke('set_equalizer_preamp', { preampDb: autoPreampValue }).catch((e) =>
-      console.warn('Failed to apply the Auto preamp:', e)
+    invoke('set_equalizer_preamp', { preampDb: autoPreampValue }).catch((e: unknown) =>
+      console.warn('Failed to apply the Auto preamp:', errorMessage(e))
     );
   }, [preampAuto, status.equalizer_enabled, autoPreampValue]);
 
@@ -621,7 +631,7 @@ export function useDspManager({
           level,
         });
       } catch (e: unknown) {
-        console.warn('Failed to update the reverb parameters:', e);
+        console.warn('Failed to update the reverb parameters:', errorMessage(e));
       }
     },
     [reverbRoomSize, reverbDamping, reverbWidth, reverbLevel]

@@ -176,7 +176,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
         });
       }
     } catch (e: unknown) {
-      console.warn('Key/BPM detection failed:', e);
+      console.warn('Key/BPM detection failed:', errorMessage(e));
       setDetectError(errorMessage(e));
     } finally {
       setIsDetecting(false);
@@ -228,7 +228,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
           keyName,
         });
       } catch (err: unknown) {
-        console.warn('Failed to save Key/BPM to the database:', err);
+        console.warn('Failed to save Key/BPM to the database:', errorMessage(err));
       }
     }
   };

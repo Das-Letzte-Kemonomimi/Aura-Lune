@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { invoke } from '../api/ipc';
+import { errorMessage, invoke } from '../api/ipc';
 import { setSetting } from '../api/settings';
 import { livePlayback, currentVolume, syncSpectrumEnabled } from '../state/livePlayback';
 import { shouldCommitStatus } from '../state/statusCommit';
@@ -375,7 +375,7 @@ export function usePlaybackController({
               .then(() => {
                 curShowMessage(fmt(curLoc.notifications.scrobbledListenbrainz, currentTrackObj.title));
               })
-              .catch((e) => console.warn('Failed to send the scrobble:', e));
+              .catch((e: unknown) => console.warn('Failed to send the scrobble:', errorMessage(e)));
           }
         }
 
@@ -412,7 +412,7 @@ export function usePlaybackController({
               .then(() => {
                 curShowMessage(fmt(curLoc.notifications.scrobbledLastfm, currentTrackObj.title));
               })
-              .catch((e) => console.warn('Failed to send the Last.fm scrobble:', e));
+              .catch((e: unknown) => console.warn('Failed to send the Last.fm scrobble:', errorMessage(e)));
           }
         }
       } else if (isStreamUri(res.current_track.uri)) {
@@ -629,7 +629,7 @@ export function usePlaybackController({
       volumeSaveTimerRef.current = setTimeout(() => {
         volumeSaveTimerRef.current = null;
         setSetting('playback_volume', String(clamped)).catch((e: unknown) => {
-          console.warn('Failed to save the volume:', e);
+          console.warn('Failed to save the volume:', errorMessage(e));
         });
       }, VOLUME_SAVE_DEBOUNCE_MS);
 

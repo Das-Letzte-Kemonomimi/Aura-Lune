@@ -9,7 +9,7 @@
  *   `useLivePositionMs` or `useLiveSpectrum`, and only they render.
  */
 import { useEffect, useSyncExternalStore } from 'react';
-import { invoke } from '../api/ipc';
+import { errorMessage, invoke } from '../api/ipc';
 import type { PlaybackStatus } from '../types/playback';
 
 export interface LivePlaybackSnapshot {
@@ -36,7 +36,9 @@ let spectrumConsumers = 0;
 
 function sendSpectrumEnabled(enabled: boolean) {
   try {
-    Promise.resolve(invoke('set_spectrum_enabled', { enabled })).catch(() => {});
+    Promise.resolve(invoke('set_spectrum_enabled', { enabled })).catch((e: unknown) =>
+      console.warn('Failed to toggle spectrum stream:', errorMessage(e))
+    );
   } catch {
     // Non-Tauri test / browser environments
   }

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { invoke } from '../api/ipc';
+import { errorMessage, invoke } from '../api/ipc';
 import { evaluateHarmonicMatch, harmonicBadgeLabel } from '../utils/harmonicMixing';
 import type { PlaybackStatus } from '../types/playback';
 import type { PlaybackQueue } from '../types/queue';
@@ -133,8 +133,8 @@ export function useInfinityQueue({
           fmt(loc.notifications.infinityQueuePicked, bestTrack.title, bestBadge)
         );
       })
-      .catch((err) => {
-        console.error('Auto-DJ add_to_queue error:', err);
+      .catch((err: unknown) => {
+        console.error('Auto-DJ add_to_queue error:', errorMessage(err));
       })
       .finally(() => {
         setTimeout(() => {

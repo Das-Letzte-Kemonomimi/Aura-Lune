@@ -32,7 +32,9 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
 
   const cleanupStagedCover = (targetUrl: string | null) => {
     if (!targetUrl) return;
-    invoke('delete_radio_cover', { coverUrl: targetUrl }).catch(() => {});
+    invoke('delete_radio_cover', { coverUrl: targetUrl }).catch((e: unknown) =>
+      console.warn('Failed to delete staged radio cover:', errorMessage(e))
+    );
   };
 
   const handleClose = () => {

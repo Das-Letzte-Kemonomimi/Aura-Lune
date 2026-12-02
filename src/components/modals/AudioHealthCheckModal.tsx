@@ -12,7 +12,7 @@ import {
   Radio,
   Volume2,
 } from '../ui/icons';
-import { invoke } from '../../api/ipc';
+import { errorMessage, invoke } from '../../api/ipc';
 import { type Language, getTranslations } from '../../i18n';
 import { fmt } from '../../utils/fmt';
 import { cn } from '../../utils/cn';
@@ -70,7 +70,7 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
       const res = await invoke<AudioSystemHealth>('get_audio_system_health');
       setHealth(res);
     } catch (e: unknown) {
-      setError(String(e));
+      setError(errorMessage(e));
     } finally {
       setLoading(false);
     }

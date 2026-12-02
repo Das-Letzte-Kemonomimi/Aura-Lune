@@ -149,7 +149,7 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
       await invoke('restore_original_track');
       setMixerState((prev) => ({ ...prev, enabled: false }));
     } catch (err: unknown) {
-      console.error('Failed to restore the original track:', err);
+      console.error('Failed to restore the original track:', errorMessage(err));
     }
   };
 
@@ -158,7 +158,7 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
     try {
       await invoke('set_stem_mixer_state', { statePayload: newMixer });
     } catch (err: unknown) {
-      console.error('Failed to update the mixer:', err);
+      console.error('Failed to update the mixer:', errorMessage(err));
     }
   };
 

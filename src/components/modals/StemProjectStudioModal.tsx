@@ -3,7 +3,7 @@ import {
   Play,
   Pause,
 } from '../ui/icons';
-import { invoke } from '../../api/ipc';
+import { errorMessage, invoke } from '../../api/ipc';
 import type {
   StemProject,
   StemChannel,
@@ -83,7 +83,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
         }
       }
     } catch (err: unknown) {
-      setError(String(err));
+      setError(errorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -126,7 +126,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
           masterVolume: masterVol,
         });
       } catch (err: unknown) {
-        console.error('Failed to sync the mix:', err);
+        console.error('Failed to sync the mix:', errorMessage(err));
       }
     },
     []
@@ -145,7 +145,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
         });
         setIsOriginalMode(false);
       } catch (err: unknown) {
-        setError(fmt(loc.stems.errLoadStems, String(err)));
+        setError(fmt(loc.stems.errLoadStems, errorMessage(err)));
       }
     },
     [projectId, masterVolume, currentTimeMs, isPlaying, loc]
@@ -157,7 +157,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
       await invoke('restore_original_track');
       setIsOriginalMode(true);
     } catch (err: unknown) {
-      setError(fmt(loc.stems.errRestoreTrack, String(err)));
+      setError(fmt(loc.stems.errRestoreTrack, errorMessage(err)));
     }
   }, [loc]);
 
@@ -166,7 +166,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
     try {
       await invoke('restore_original_track');
     } catch (err: unknown) {
-      console.warn('Failed to restore the original track:', err);
+      console.warn('Failed to restore the original track:', errorMessage(err));
     }
     onClose();
   };
@@ -176,7 +176,9 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
     if (!isOriginalMode) {
       try {
         await invoke('restore_original_track');
-      } catch {}
+      } catch (err: unknown) {
+        console.warn('Failed to restore the original track on close:', errorMessage(err));
+      }
     }
     onClose();
   };
@@ -337,7 +339,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
       setNewMixName('');
       await fetchProjectData();
     } catch (err: unknown) {
-      setError(fmt(loc.stems.errSaveMix, String(err)));
+      setError(fmt(loc.stems.errSaveMix, errorMessage(err)));
     }
   };
 
@@ -382,7 +384,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
       setExportNotice(fmt(loc.stems.exportedZipTo, dest));
       setTimeout(() => setExportNotice(null), 5000);
     } catch (err: unknown) {
-      setError(fmt(loc.stems.errExportZip, String(err)));
+      setError(fmt(loc.stems.errExportZip, errorMessage(err)));
     }
   };
 

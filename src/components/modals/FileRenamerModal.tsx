@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useId, useState } from 'react';
-import { invoke } from '../../api/ipc';
+import { errorMessage, invoke } from '../../api/ipc';
 import { FileEdit, CheckCircle2, AlertTriangle, ArrowRight, RefreshCw } from '../ui/icons';
 import { type Language, getTranslations } from '../../i18n';
 import { fmt } from '../../utils/fmt';
@@ -61,9 +61,9 @@ export const FileRenamerModal: React.FC<FileRenamerModalProps> = ({
         trackIds,
       });
       setPreviews(res);
-    } catch (err) {
-      console.error('Rename preview failed:', err);
-      setError(String(err));
+    } catch (err: unknown) {
+      console.error('Rename preview failed:', errorMessage(err));
+      setError(errorMessage(err));
     } finally {
       setIsLoading(false);
     }
@@ -103,8 +103,8 @@ export const FileRenamerModal: React.FC<FileRenamerModalProps> = ({
       });
       setSuccessCount(count);
       onRenamedSuccess?.();
-    } catch (err) {
-      setError(String(err));
+    } catch (err: unknown) {
+      setError(errorMessage(err));
     } finally {
       setIsExecuting(false);
     }

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { errorMessage } from '../../api/ipc';
 
 export interface LyricLineDto {
   time_ms: number;
@@ -128,7 +129,7 @@ export async function loadTrackLyrics(
       previousLyrics: null,
       offsetMs: 0,
       loading: false,
-      error: String(err),
+      error: errorMessage(err),
       fetched: true,
     });
   }
