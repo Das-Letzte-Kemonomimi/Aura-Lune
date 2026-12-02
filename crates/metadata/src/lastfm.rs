@@ -16,7 +16,7 @@ pub fn md5_hex(data: &[u8]) -> String {
     let result = hasher.finalize();
     let mut s = String::with_capacity(32);
     for b in result {
-        s.push_str(&format!("{:02x}", b));
+        s.push_str(&format!("{b:02x}"));
     }
     s
 }
@@ -100,8 +100,7 @@ impl LastFmClient {
 
         let res = self.client.get(&url).send().await.map_err(|e| {
             ScrobbleError::Network(format!(
-                "Network error while fetching the Last.fm token: {}",
-                e
+                "Network error while fetching the Last.fm token: {e}"
             ))
         })?;
 
@@ -113,14 +112,11 @@ impl LastFmClient {
         }
 
         let json: serde_json::Value = res.json().await.map_err(|e| {
-            ScrobbleError::Parse(format!("Failed to parse the Last.fm JSON response: {}", e))
+            ScrobbleError::Parse(format!("Failed to parse the Last.fm JSON response: {e}"))
         })?;
 
         if let Some(err_msg) = json.get("message").and_then(|m| m.as_str()) {
-            return Err(ScrobbleError::Service(format!(
-                "Last.fm error: {}",
-                err_msg
-            )));
+            return Err(ScrobbleError::Service(format!("Last.fm error: {err_msg}")));
         }
 
         let token = json.get("token").and_then(|t| t.as_str()).ok_or_else(|| {
@@ -155,18 +151,15 @@ impl LastFmClient {
             .form(&params)
             .send()
             .await
-            .map_err(|e| {
-                ScrobbleError::Network(format!("Last.fm session request failed: {}", e))
-            })?;
+            .map_err(|e| ScrobbleError::Network(format!("Last.fm session request failed: {e}")))?;
 
         let json: serde_json::Value = res.json().await.map_err(|e| {
-            ScrobbleError::Parse(format!("Failed to parse the Last.fm session JSON: {}", e))
+            ScrobbleError::Parse(format!("Failed to parse the Last.fm session JSON: {e}"))
         })?;
 
         if let Some(err_msg) = json.get("message").and_then(|m| m.as_str()) {
             return Err(ScrobbleError::Service(format!(
-                "Failed to get a Last.fm session: {}",
-                err_msg
+                "Failed to get a Last.fm session: {err_msg}"
             )));
         }
 
@@ -224,16 +217,15 @@ impl LastFmClient {
             .form(&params)
             .send()
             .await
-            .map_err(|e| ScrobbleError::Network(format!("Failed to connect to Last.fm: {}", e)))?;
+            .map_err(|e| ScrobbleError::Network(format!("Failed to connect to Last.fm: {e}")))?;
 
         let json: serde_json::Value = res.json().await.map_err(|e| {
-            ScrobbleError::Parse(format!("Failed to parse the Last.fm profile: {}", e))
+            ScrobbleError::Parse(format!("Failed to parse the Last.fm profile: {e}"))
         })?;
 
         if let Some(err_msg) = json.get("message").and_then(|m| m.as_str()) {
             return Err(ScrobbleError::Service(format!(
-                "Invalid Last.fm session key: {}",
-                err_msg
+                "Invalid Last.fm session key: {err_msg}"
             )));
         }
 
@@ -294,7 +286,7 @@ impl LastFmClient {
             .send()
             .await
             .map_err(|e| {
-                ScrobbleError::Network(format!("Failed to send Now Playing to Last.fm: {}", e))
+                ScrobbleError::Network(format!("Failed to send Now Playing to Last.fm: {e}"))
             })?;
 
         if !res.status().is_success() {
@@ -302,8 +294,7 @@ impl LastFmClient {
             let text = res.text().await.unwrap_or_default();
             warn!("Last.fm Now Playing error ({}): {}", status, text);
             return Err(ScrobbleError::Service(format!(
-                "Last.fm returned HTTP error {}: {}",
-                status, text
+                "Last.fm returned HTTP error {status}: {text}"
             )));
         }
 
@@ -363,7 +354,7 @@ impl LastFmClient {
             .send()
             .await
             .map_err(|e| {
-                ScrobbleError::Network(format!("Failed to send the scrobble to Last.fm: {}", e))
+                ScrobbleError::Network(format!("Failed to send the scrobble to Last.fm: {e}"))
             })?;
 
         if !res.status().is_success() {
@@ -371,8 +362,7 @@ impl LastFmClient {
             let text = res.text().await.unwrap_or_default();
             error!("Last.fm scrobble error ({}): {}", status, text);
             return Err(ScrobbleError::Service(format!(
-                "Last.fm returned HTTP error {}: {}",
-                status, text
+                "Last.fm returned HTTP error {status}: {text}"
             )));
         }
 

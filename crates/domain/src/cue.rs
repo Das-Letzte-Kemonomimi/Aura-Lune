@@ -82,7 +82,7 @@ impl CueSheet {
                         number: num,
                         title: current_title
                             .take()
-                            .unwrap_or_else(|| format!("Track {:02}", num)),
+                            .unwrap_or_else(|| format!("Track {num:02}")),
                         performer: current_performer.take().or_else(|| album_artist.clone()),
                         start_offset_ms: start_ms,
                         end_offset_ms: None,
@@ -112,7 +112,7 @@ impl CueSheet {
                 number: num,
                 title: current_title
                     .take()
-                    .unwrap_or_else(|| format!("Track {:02}", num)),
+                    .unwrap_or_else(|| format!("Track {num:02}")),
                 performer: current_performer.take().or_else(|| album_artist.clone()),
                 start_offset_ms: start_ms,
                 end_offset_ms: None,

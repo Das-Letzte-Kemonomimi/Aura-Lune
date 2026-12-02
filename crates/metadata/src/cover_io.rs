@@ -86,13 +86,13 @@ impl CoverArtArchiveClient {
         let covers_dir = self.cache_dir.join("covers");
         tokio::fs::create_dir_all(&covers_dir).await?;
 
-        let cached_file = covers_dir.join(format!("{}.jpg", mbid));
+        let cached_file = covers_dir.join(format!("{mbid}.jpg"));
         if cached_file.exists() {
             debug!("Cover Art Cache Hit: {:?}", cached_file);
             return Ok(cached_file);
         }
 
-        let url = format!("https://coverartarchive.org/release/{}/front-500", mbid);
+        let url = format!("https://coverartarchive.org/release/{mbid}/front-500");
         info!("Downloading cover from Cover Art Archive: {}", url);
 
         let resp = self.http.get(&url).send().await?;
@@ -111,7 +111,7 @@ impl CoverArtArchiveClient {
             return Err(MetadataError::CoverNotFound(mbid.to_string()));
         }
 
-        let temp_file = covers_dir.join(format!("{}.tmp", mbid));
+        let temp_file = covers_dir.join(format!("{mbid}.tmp"));
         tokio::fs::write(&temp_file, &bytes).await?;
         tokio::fs::rename(&temp_file, &cached_file).await?;
 
@@ -181,8 +181,8 @@ impl CoverArtArchiveClient {
         let covers_dir = self.cache_dir.join("covers");
         tokio::fs::create_dir_all(&covers_dir).await?;
 
-        let cached_file = covers_dir.join(format!("custom_album_{}.{}", album_id, ext));
-        let temp_file = covers_dir.join(format!("custom_album_{}.tmp", album_id));
+        let cached_file = covers_dir.join(format!("custom_album_{album_id}.{ext}"));
+        let temp_file = covers_dir.join(format!("custom_album_{album_id}.tmp"));
 
         tokio::fs::copy(src, &temp_file).await?;
         tokio::fs::rename(&temp_file, &cached_file).await?;
@@ -204,8 +204,8 @@ impl CoverArtArchiveClient {
         let covers_dir = self.cache_dir.join("covers");
         tokio::fs::create_dir_all(&covers_dir).await?;
 
-        let cached_file = covers_dir.join(format!("custom_album_{}.{}", album_id, clean_ext));
-        let temp_file = covers_dir.join(format!("custom_album_{}.tmp", album_id));
+        let cached_file = covers_dir.join(format!("custom_album_{album_id}.{clean_ext}"));
+        let temp_file = covers_dir.join(format!("custom_album_{album_id}.tmp"));
 
         tokio::fs::write(&temp_file, bytes).await?;
         tokio::fs::rename(&temp_file, &cached_file).await?;

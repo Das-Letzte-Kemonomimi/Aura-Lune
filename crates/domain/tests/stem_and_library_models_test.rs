@@ -12,7 +12,7 @@ fn sample_item(id: &str, title: &str) -> QueueItem {
     QueueItem {
         id: id.to_string(),
         track_id: None,
-        uri: format!("file:///{}.flac", id),
+        uri: format!("file:///{id}.flac"),
         title: title.to_string(),
         artist: "Artist".to_string(),
         album: Some("Album".to_string()),
@@ -42,17 +42,14 @@ fn test_volume_mapping_monotonicity_and_roundtrip() {
         let gain = slider_to_linear_gain(slider);
         assert!(
             gain >= prev_gain,
-            "Monotonicity violated at slider {}",
-            slider
+            "Monotonicity violated at slider {slider}"
         );
         prev_gain = gain;
 
         let recovered_slider = linear_gain_to_slider(gain);
         assert!(
             (recovered_slider - slider).abs() < 1e-4,
-            "Roundtrip failed for slider {}: got {}",
-            slider,
-            recovered_slider
+            "Roundtrip failed for slider {slider}: got {recovered_slider}"
         );
     }
 }

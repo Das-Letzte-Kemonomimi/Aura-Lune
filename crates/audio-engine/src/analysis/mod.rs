@@ -100,7 +100,7 @@ pub fn parse_musical_key(raw: &str) -> Option<(usize, bool)> {
     // Check the Camelot wheel (e.g. "8A", "8B", "11A", "4B")
     if let Some(c) = upper.strip_suffix('A') {
         if let Ok(num) = c.parse::<usize>() {
-            let target = format!("{}A", num);
+            let target = format!("{num}A");
             for (idx, cam) in CAMELOT_MINOR.iter().enumerate() {
                 if *cam == target {
                     return Some((idx, true));
@@ -110,7 +110,7 @@ pub fn parse_musical_key(raw: &str) -> Option<(usize, bool)> {
     }
     if let Some(c) = upper.strip_suffix('B') {
         if let Ok(num) = c.parse::<usize>() {
-            let target = format!("{}B", num);
+            let target = format!("{num}B");
             for (idx, cam) in CAMELOT_MAJOR.iter().enumerate() {
                 if *cam == target {
                     return Some((idx, false));

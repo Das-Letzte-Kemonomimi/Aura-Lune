@@ -142,7 +142,7 @@ pub async fn import_audio_from_url(
     };
     // yt-dlp would read `%` in a folder name as a template field, so it is escaped as `%%`.
     let escaped_dir = dest_dir.to_string_lossy().replace('%', "%%");
-    let output_template = format!("{}/{}", escaped_dir, template_rel);
+    let output_template = format!("{escaped_dir}/{template_rel}");
 
     let is_playlist = download_playlist.unwrap_or(false);
     info!(

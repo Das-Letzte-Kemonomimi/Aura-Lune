@@ -311,7 +311,7 @@ impl Transcoder {
             if let Some(ref bands) = dsp.eq_bands {
                 if let Ok(eq) = gst::ElementFactory::make("equalizer-10bands").build() {
                     for (i, &gain) in bands.iter().take(10).enumerate() {
-                        let prop = format!("band{}", i);
+                        let prop = format!("band{i}");
                         let clamped = gain.clamp(-24.0, 12.0);
                         eq.set_property(&prop, clamped);
                     }

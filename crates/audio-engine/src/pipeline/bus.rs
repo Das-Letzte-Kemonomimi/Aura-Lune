@@ -348,7 +348,7 @@ fn tag_text(tags: &gst::TagListRef) -> Option<String> {
     let title = tags.get::<gst::tags::Title>().map(|t| t.get().to_string());
     let artist = tags.get::<gst::tags::Artist>().map(|a| a.get().to_string());
     let text = match (artist, title) {
-        (Some(a), Some(t)) => format!("{} - {}", a, t),
+        (Some(a), Some(t)) => format!("{a} - {t}"),
         (None, Some(t)) => t,
         (Some(a), None) => a,
         (None, None) => return None,

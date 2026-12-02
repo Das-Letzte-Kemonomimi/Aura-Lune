@@ -19,7 +19,7 @@ pub fn midi_pitch_to_name(pitch: u8) -> String {
     ];
     let note = note_names[(pitch % 12) as usize];
     let octave = (pitch / 12) as i32 - 1;
-    format!("{}{}", note, octave)
+    format!("{note}{octave}")
 }
 
 /// Detects notes in a PCM sample buffer (spectral peak tracking with pitch salience).
@@ -346,7 +346,7 @@ pub fn analyze_track_transcription(
     track_id: i64,
 ) -> Result<TrackTranscriptionData, AnalysisError> {
     let samples = decode_snippet_for_analysis(uri_or_path, 300.0)
-        .map_err(|e| format!("Failed to decode audio for transcription: {}", e))?;
+        .map_err(|e| format!("Failed to decode audio for transcription: {e}"))?;
     let sample_rate = 22050.0;
 
     let bpm = detect_bpm_from_samples(&samples, sample_rate);
@@ -357,7 +357,7 @@ pub fn analyze_track_transcription(
     let file_hash = if path.exists() {
         cached_file_sha256(path).unwrap_or_else(|_| format!("hash_{track_id}"))
     } else {
-        format!("hash_{}", track_id)
+        format!("hash_{track_id}")
     };
 
     Ok(TrackTranscriptionData {

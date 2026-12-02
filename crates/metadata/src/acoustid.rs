@@ -105,8 +105,7 @@ impl AcoustidClient {
             })?
             .map_err(|e| {
                 MetadataError::AcoustId(format!(
-                    "Failed to run 'fpcalc' (install the chromaprint package): {}",
-                    e
+                    "Failed to run 'fpcalc' (install the chromaprint package): {e}"
                 ))
             })?;
 
@@ -119,7 +118,7 @@ impl AcoustidClient {
         }
 
         let parsed: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|e| {
-            MetadataError::AcoustId(format!("Failed to parse the fpcalc output: {}", e))
+            MetadataError::AcoustId(format!("Failed to parse the fpcalc output: {e}"))
         })?;
 
         let duration = parsed

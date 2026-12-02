@@ -30,8 +30,8 @@ impl ExportFormat {
     /// Readable format name.
     pub fn display_name(&self) -> String {
         match self {
-            Self::Opus { bitrate_kbps } => format!("Opus ({} kbps)", bitrate_kbps),
-            Self::Flac { compression_level } => format!("FLAC (compression {})", compression_level),
+            Self::Opus { bitrate_kbps } => format!("Opus ({bitrate_kbps} kbps)"),
+            Self::Flac { compression_level } => format!("FLAC (compression {compression_level})"),
             Self::Wav => "WAV (PCM)".to_string(),
         }
     }

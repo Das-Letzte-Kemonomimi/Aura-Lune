@@ -543,7 +543,7 @@ pub async fn scan_track_replaygain(
     );
     let track =
         state.db.get_track_by_id(track_id).await?.ok_or_else(|| {
-            CommandError::not_found(format!("Track with ID {} not found", track_id))
+            CommandError::not_found(format!("Track with ID {track_id} not found"))
         })?;
 
     // Full track decode, off the Tokio threads.

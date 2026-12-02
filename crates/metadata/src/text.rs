@@ -139,7 +139,7 @@ pub mod urlencoding {
                 }
                 b' ' => encoded.push_str("%20"),
                 _ => {
-                    encoded.push_str(&format!("%{:02X}", byte));
+                    encoded.push_str(&format!("%{byte:02X}"));
                 }
             }
         }

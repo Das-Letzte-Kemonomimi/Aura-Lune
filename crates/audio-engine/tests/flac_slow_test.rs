@@ -41,7 +41,7 @@ fn test_flac_slow_playback_cleanliness() {
         let events = engine.poll_events();
         for ev in &events {
             if let audio_engine::PlayerEvent::Error(err) = ev {
-                panic!("An error occurred during FLAC playback: {}", err);
+                panic!("An error occurred during FLAC playback: {err}");
             }
         }
     }
