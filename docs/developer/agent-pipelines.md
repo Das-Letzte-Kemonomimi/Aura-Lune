@@ -83,7 +83,7 @@ Both Antigravity (`.agents/plugins/auralune/hooks.json`) and Claude Code (`.clau
 ```
 
 Targeted checks during iteration:
-- **Rust**: `cargo fmt --all && cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features -- -D warnings && cargo test --workspace -- --test-threads=1`
+- **Rust**: `cargo fmt --all && cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features -- -D warnings && cargo nextest run --workspace --all-features` (or `cargo test --workspace -- --test-threads=1` without nextest)
 - **Frontend & Scripts**: `npm run lint && npm run typecheck && npm test` (runs both `src/` and `scripts/*.test.mjs`)
 - **Shell**: `bash -n <script>.sh`
 - **Sandbox note**: Full GStreamer/PulseAudio audio playback tests and `desktop_smoke_test` require access to a running PulseAudio/PipeWire user socket (`DummyOutput` in headless environments).

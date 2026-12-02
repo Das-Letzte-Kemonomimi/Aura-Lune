@@ -84,6 +84,8 @@ npm run typecheck              # tsc -b
 npm test                       # Vitest (jsdom)
 ./tests/run_all_tests.sh --fix # Everything above + Rust tests + smoke test + bash -n
 
+cargo nextest run --workspace --all-features   # Rust workspace tests as in CI (audio/desktop tests serialised)
+
 # Single tests
 npx vitest run src/hooks/useToasts.test.ts
 cargo test -p storage --test schema_migrations_test
@@ -117,12 +119,12 @@ packaging/bump-version.sh X.Y.Z
 - **Errors**: crates return their own `thiserror` enums, and Tauri commands return `Result<T, CommandError>`. Never `Result<_, String>` in new code. In TypeScript use `catch (e: unknown)` with `errorMessage(e)`.
 - **Tests outside production sources**: no inline `#[cfg(test)] mod tests` blocks. Use the crate's `tests/` dir, or a companion `_test.rs` referenced with `#[cfg(test)] #[path = "…"]`.
 - **Language**: everything is in English: code, identifiers, code comments, docs, error contexts and commit messages. When you edit a file that still has Polish comments, translate the ones you touch. In [`src/data/changelog.json`](src/data/changelog.json), every entry ships in all 5 UI locales (`en`, `pl`, `de`, `fi`, `la`).
-- **Toolchain**: Node.js 22 LTS (`.nvmrc`), npm ≥ 10; Rust stable from `rust-toolchain.toml` (edition 2021) with `rustfmt` and `clippy`.
+- **Toolchain**: Node.js 22 LTS (`.nvmrc`), npm ≥ 10; Rust pinned in `rust-toolchain.toml` (currently 1.100.1, edition 2021) with `rustfmt` and `clippy`; bump it deliberately, since every new rustc invalidates the CI build cache. Optional but recommended: `cargo install cargo-nextest --locked` (the CI test runner).
 
 ## Testing
 
 - Rust tests live in each crate's `tests/` directory (or `src/*_test.rs` companions). Frontend tests live next to their sources as `*.test.ts(x)` and run in Vitest with jsdom.
-- `./tests/run_all_tests.sh` mirrors CI in seven stages: rustfmt check → oxlint + Vitest → `tsc -b && vite build` → clippy → `cargo test --workspace -- --test-threads=1` → desktop smoke test → `bash -n` on every script. Flags: `--fix` (format first), `--fast` (skip long audio tests), `--bundle` (also build the AppImage).
+- `./tests/run_all_tests.sh` mirrors CI in seven stages: rustfmt check → oxlint + Vitest → `tsc -b && vite build` → clippy → workspace tests (`cargo nextest run --workspace --all-features`, falling back to `cargo test --workspace --all-features -- --test-threads=1` without nextest; the smoke test is included) → desktop smoke test (on its own only with `--fast`) → `bash -n` on every script. In CI, `rust-lint` and `rust-test` run in parallel with the `ci` cargo profile; `.config/nextest.toml` runs audio/desktop tests one at a time and kills a test hung for 2 minutes. Flags: `--fix` (format first), `--fast` (skip long audio tests), `--bundle` (also build the AppImage).
 - GStreamer playback tests need the system plugins listed in `DEVELOPMENT.md`. Run the Rust suite single-threaded.
 - The test matrix per crate is in [`docs/developer/testing.md`](docs/developer/testing.md).
 

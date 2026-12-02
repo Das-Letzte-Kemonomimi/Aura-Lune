@@ -167,7 +167,7 @@ nvm install 22
 ```
 
 ### Rust Toolchain
-Aura-Lune uses modern **Rust stable (1.80+ / 1.99+)**. A [`rust-toolchain.toml`](rust-toolchain.toml) file is pinned at the repository root with `rustfmt` and `clippy` components enabled.
+Aura-Lune pins **Rust 1.100.1** in [`rust-toolchain.toml`](rust-toolchain.toml) (minimal profile plus `rustfmt` and `clippy`); `rustup` installs it automatically the first time you run `cargo` in the repository. The pin is deliberate: every new rustc invalidates the whole CI build cache, so bump it in its own commit (`chore(toolchain): bump Rust to 1.x.y`) after clippy passes on the new version.
 
 Check your installation:
 ```bash
@@ -179,8 +179,8 @@ If needed, install or update via `rustup`:
 ```bash
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
 source "$HOME/.cargo/env"
-rustup update stable
-rustup component add rustfmt clippy
+rustup toolchain install   # installs the version pinned in rust-toolchain.toml
+cargo install cargo-nextest --locked   # optional: the CI test runner
 ```
 
 ---
@@ -254,14 +254,14 @@ This is the path every change takes, from a clean checkout to a published releas
 | 3 | **Quality gates** | Run them **after your last edit**; CI fails on a single unformatted line. See the table below, or run everything with `./tests/run_all_tests.sh --fix`. |
 | 4 | **Changelog** | Humanize user-facing changes and append them directly to the active `isDev` entry in `src/data/changelog.json` via `npm run changelog:add` (5 locales; rules in [`CHANGELOG.md`](CHANGELOG.md), automation in [`docs/developer/agent-pipelines.md`](docs/developer/agent-pipelines.md)). Developer tooling and pure refactors do not need an entry. |
 | 5 | **Commit** | [Conventional Commits](https://www.conventionalcommits.org/) with a scope: `feat(updates): …`, `fix(player): …`, `refactor(storage): …`, `docs(agents): …`. Imperative, lowercase summary, bullets in the body. Never skip hooks (`--no-verify`) and never force-push `main`. |
-| 6 | **CI** | Pushes and pull requests to `main`, `dev` or `develop` run the two jobs described in [section 11](#11-continuous-integration-cicd). A push to `dev` also publishes the rolling dev AppImage with unreleased dev notes from `changelog.json`. |
+| 6 | **CI** | Pushes and pull requests to `main`, `dev` or `develop` run the quality jobs described in [section 11](#11-continuous-integration-cicd). A push to `dev` also publishes the rolling dev AppImage with unreleased dev notes from `changelog.json`. |
 | 7 | **Release** | Never tag or publish by hand. See below. |
 
 Quality gates by language:
 
 | You changed | Run |
 |---|---|
-| Rust (`.rs`, including tests) | `cargo fmt --all`, then `cargo fmt --all --check`, then `cargo clippy --workspace --all-targets --all-features -- -D warnings`, then `cargo test --workspace -- --test-threads=1` |
+| Rust (`.rs`, including tests) | `cargo fmt --all`, then `cargo fmt --all --check`, then `cargo clippy --workspace --all-targets --all-features -- -D warnings`, then `cargo nextest run --workspace --all-features` (or `cargo test --workspace -- --test-threads=1`) |
 | Frontend (`src/`, `scripts/`, frontend config) | `npm run lint`, `npm run typecheck`, `npm test` (there is no JS/TS auto-formatter: match the surrounding style) |
 | Changelog (`src/data/changelog.json`) | `npm run changelog:validate` (also covered by `npm test`) |
 | Shell scripts (`.sh`) | `bash -n <file>` |
@@ -389,8 +389,8 @@ The script executes seven sequential stages:
 2. **Frontend lint and tests**: `oxlint` and the Vitest suites (unit tests plus the i18n parity checks).
 3. **Frontend type check and build**: `tsc -b && vite build`.
 4. **Clippy**: `cargo clippy --workspace --all-targets --all-features -- -D warnings`.
-5. **Rust workspace tests**: all unit and integration tests, single-threaded (`--test-threads=1`).
-6. **Desktop smoke test**: `tests/desktop_smoke_test.rs` verifies that the audio engine boots, storage migrations run, and desktop commands respond.
+5. **Rust workspace tests**: all unit and integration tests via `cargo nextest run --workspace --all-features` (audio/desktop tests serialised by `.config/nextest.toml`), or single-threaded `cargo test` when nextest is not installed.
+6. **Desktop smoke test** (run separately only with `--fast`; otherwise part of stage 5): `tests/desktop_smoke_test.rs` verifies that the audio engine boots, storage migrations run, and desktop commands respond.
 7. **Shell syntax**: `bash -n` on every script.
 
 ### Frontend Unit Tests (Vitest)
@@ -408,7 +408,8 @@ npm run test:watch
 To run Rust tests across all crates:
 
 ```bash
-cargo test --workspace
+cargo nextest run --workspace --all-features   # as in CI
+cargo test --workspace -- --test-threads=1     # without nextest
 ```
 
 To run tests for a specific crate:
@@ -542,7 +543,7 @@ The updater (Settings → Updates, `src-tauri/src/updater/`) decides everything 
 
 The GitHub Actions workflow is defined in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and runs on all pushes, pull requests to `main`, `dev`, `develop`, and manual triggers (`workflow_dispatch`).
 
-The pipeline is split into two specialized, concurrent jobs:
+The pipeline runs these quality jobs concurrently (all on `ubuntu-24.04`):
 
 1. **`frontend` (Frontend Quality & Tests)**:
    - Sets up Node.js 22 LTS with `npm` caching.
@@ -551,16 +552,21 @@ The pipeline is split into two specialized, concurrent jobs:
    - Runs `npm test` (Vitest unit and localization parity tests).
    - Runs `npm run build` (`tsc -b && vite build` TypeScript compilation and asset bundling).
 
-2. **`backend-desktop` (Rust Backend & Desktop Quality)**:
-   - Sets up Node.js 22 LTS and Rust stable with `rustfmt` and `clippy`.
-   - Caches Rust dependencies and build targets using `Swatinem/rust-cache@v2`.
-   - Installs system libraries (GStreamer 1.0 plugins, PipeWire, WebKit2GTK 4.1, Rubber Band, SoundTouch, PulseAudio).
-   - Pre-builds frontend bundle to satisfy Tauri's `frontendDist` build requirement.
-   - Verifies formatting via `cargo fmt --all --check`.
-   - Enforces zero-warning lints via `cargo clippy --workspace --all-targets --all-features -- -D warnings`.
-   - Configures headless audio daemon (`pulseaudio -D` with `module-null-sink`) to support real pipeline execution in headless VMs.
-   - Runs the Rust workspace test suite (`cargo test --workspace -- --test-threads=1`).
-   - Runs the desktop smoke test (`cargo test -p auralune-desktop --test desktop_smoke_test`).
+2. **`rust-lint` (Rust Format & Clippy)**:
+   - Installs the Rust version pinned in `rust-toolchain.toml` (`rustup toolchain install`).
+   - Verifies formatting via `cargo fmt --all --check` before anything is compiled.
+   - Installs system libraries through [`.github/actions/setup-system-deps`](.github/actions/setup-system-deps/action.yml) (GStreamer, WebKit2GTK 4.1, Rubber Band, SoundTouch, mold; cached `.deb`s, retried and time-boxed apt calls).
+   - Writes a stub `dist/index.html` (Tauri's `frontendDist` only has to exist; the frontend and AppImage jobs build the real bundle).
+   - Enforces zero-warning lints via `cargo clippy --workspace --all-targets --all-features --profile ci -- -D warnings`.
+
+3. **`rust-test` (Rust Tests)**:
+   - Same toolchain, system libraries (plus PulseAudio) and stub bundle; installs `cargo-nextest`.
+   - Starts a headless audio daemon (`pulseaudio -D` with `module-null-sink`) for real pipeline execution.
+   - Runs `cargo nextest run --workspace --all-features --cargo-profile ci --profile ci`: audio/desktop tests run one at a time, the rest in parallel, a test hung for 2 minutes is killed (see [`.config/nextest.toml`](.config/nextest.toml)), and a JUnit report is uploaded.
+
+4. **`cargo-deny` (Dependency Audit)**: advisories, licenses and bans; report only.
+
+Both Rust jobs build with the CI-only `[profile.ci]` from `Cargo.toml` (unoptimised dependencies, minimal debuginfo) and keep separate `Swatinem/rust-cache` entries, saved only from `dev` and `main`. After each push, `prune-caches` deletes superseded cache entries on that branch so the repository stays under GitHub's 10 GB cache limit.
 
 ---
 *Maintained by Das Letzte Kemonomimi & Aura-Lune Core Engineering Agents.*
