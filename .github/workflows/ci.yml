@@ -24,15 +24,15 @@ permissions:
 jobs:
   frontend:
     name: Frontend Quality & Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
 
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js 22 LTS
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -57,17 +57,17 @@ jobs:
 
   backend-desktop:
     name: Rust Backend & Desktop Quality
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       RUSTFLAGS: -C link-arg=-fuse-ld=mold
 
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js 22 LTS
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -84,38 +84,11 @@ jobs:
           shared-key: backend-check
           cache-on-failure: true
 
-      - name: Cache APT packages
-        uses: actions/cache@v4
+      - name: Install system dependencies (GStreamer, Rubber Band, SoundTouch, WebKit, mold, PulseAudio)
+        timeout-minutes: 15
+        uses: ./.github/actions/setup-system-deps
         with:
-          path: /var/cache/apt/archives
-          key: ${{ runner.os }}-apt-backend-${{ hashFiles('.github/workflows/ci.yml') }}
-          restore-keys: |
-            ${{ runner.os }}-apt-backend-
-            ${{ runner.os }}-apt-
-
-      - name: Install system dependencies (Linux GStreamer, Rubber Band, SoundTouch, WebKit, mold)
-        run: |
-          sudo rm -f /var/lib/man-db/auto-update
-          sudo rm -f /etc/apt/apt.conf.d/docker-clean
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends \
-            libgstreamer1.0-dev \
-            libgstreamer-plugins-base1.0-dev \
-            gstreamer1.0-plugins-base \
-            gstreamer1.0-plugins-good \
-            libasound2-dev \
-            libwebkit2gtk-4.1-dev \
-            libgtk-3-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev \
-            librubberband-dev \
-            libsoundtouch-dev \
-            mold \
-            pulseaudio \
-            pulseaudio-utils \
-            libasound2-plugins
-          sudo rm -rf /var/cache/apt/archives/partial /var/cache/apt/archives/lock
-          sudo chmod -R a+rX /var/cache/apt/archives
+          extra-packages: pulseaudio pulseaudio-utils libasound2-plugins
 
       - name: Install frontend dependencies & build bundle
         run: |
@@ -147,7 +120,7 @@ jobs:
   build-dev-appimage:
     name: Build Rolling Dev AppImage
     if: github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/develop')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       RUSTFLAGS: -C link-arg=-fuse-ld=mold
@@ -155,7 +128,7 @@ jobs:
 
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup build environment (toolchains, system libraries, frontend deps)
         uses: ./.github/actions/setup-build-env
@@ -189,7 +162,7 @@ jobs:
           (cd staged-dev-release && sha256sum -- *.AppImage > SHA256SUMS && cat SHA256SUMS)
 
       - name: Upload rolling dev AppImage artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: release-bundle-dev
           path: staged-dev-release/*
@@ -200,22 +173,22 @@ jobs:
     name: Publish Rolling Dev AppImage
     needs: [frontend, backend-desktop, build-dev-appimage]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/develop')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
 
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js 22 LTS
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
 
       - name: Download built dev AppImage
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: release-bundle-dev
           path: dist
@@ -259,7 +232,7 @@ jobs:
   verify-stable-release:
     name: Verify Stable Release Gate (main)
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       should_publish: ${{ steps.gate.outputs.should_publish }}
@@ -268,12 +241,12 @@ jobs:
 
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
       - name: Setup Node.js 22 LTS
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
 
@@ -311,7 +284,7 @@ jobs:
     name: Build Stable Bundles (AppImage & .deb)
     needs: [verify-stable-release]
     if: needs.verify-stable-release.outputs.should_publish == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       VERSION: ${{ needs.verify-stable-release.outputs.version }}
@@ -319,7 +292,7 @@ jobs:
 
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup build environment (toolchains, system libraries, frontend deps)
         uses: ./.github/actions/setup-build-env
@@ -347,7 +320,7 @@ jobs:
           ls -lh staged-release/
 
       - name: Upload stable release bundles
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: release-bundles-stable
           path: staged-release/*
@@ -358,7 +331,7 @@ jobs:
     name: Publish Stable GitHub Release
     needs: [frontend, backend-desktop, verify-stable-release, build-stable-release]
     if: ${{ !cancelled() && needs.frontend.result == 'success' && needs.backend-desktop.result == 'success' && needs.verify-stable-release.outputs.should_publish == 'true' && needs.build-stable-release.result == 'success' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: write
@@ -370,15 +343,15 @@ jobs:
 
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js 22 LTS
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
 
       - name: Download built release artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: release-bundles-stable
           path: dist
