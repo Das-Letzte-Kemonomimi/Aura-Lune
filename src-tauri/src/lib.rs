@@ -28,6 +28,7 @@ pub use commands::downloads::*;
 pub use commands::dsp::*;
 pub use commands::integrations::*;
 pub use commands::library::*;
+pub use commands::library_refresh::*;
 pub use commands::metadata::*;
 pub use commands::playback::*;
 pub use commands::playlists::*;
@@ -84,6 +85,8 @@ pub struct AppState {
     pub cover_sync: Arc<setup::background_covers::CoverSyncState>,
     /// Startup / on-demand tag-refresh gate.
     pub tag_refresh: Arc<TagRefreshState>,
+    /// One library-wide job at a time (refresh, regrouping) and the last refresh progress.
+    pub library_job: Arc<commands::library_refresh::LibraryJobState>,
     /// Shared per-instance in-flight waveform decode deduplication and non-library memory cache.
     pub waveform_cache: Arc<WaveformCacheState>,
 }
@@ -209,6 +212,9 @@ pub fn run() {
             transcode_file,
             scan_library,
             scan_paths,
+            refresh_library,
+            get_library_refresh_progress,
+            get_artist_index,
             pick_folder,
             pick_files,
             pick_image_file,

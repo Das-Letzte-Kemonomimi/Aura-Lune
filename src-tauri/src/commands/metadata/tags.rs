@@ -66,6 +66,7 @@ pub async fn update_track_metadata(
             meta.genre.as_deref(),
         )
         .await?;
+    crate::commands::library_refresh::reconcile_library(&state).await;
 
     let _ = app.emit(
         crate::commands::library::LIBRARY_TAGS_REFRESHED_EVENT,

@@ -1,6 +1,7 @@
 //! Initialisation of app state, the SQLite database, integration clients, the session and initial playback.
 
 use crate::commands::library::TagRefreshState;
+use crate::commands::library_refresh::LibraryJobState;
 use crate::commands::playback::{
     enqueue_and_play_files, extract_audio_paths_from_args, resolve_or_extract_sample_track,
     ActiveRadioContext, DiscordCoverCache, MprisVolumeCoalescer, RadioRuntimeState,
@@ -530,6 +531,7 @@ fn build_app_state(
         mpris_volume: Arc::new(MprisVolumeCoalescer::default()),
         cover_sync: Arc::new(CoverSyncState::default()),
         tag_refresh: Arc::new(TagRefreshState::default()),
+        library_job: Arc::new(LibraryJobState::default()),
         waveform_cache: Arc::new(WaveformCacheState::default()),
     }
 }

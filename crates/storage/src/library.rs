@@ -971,6 +971,7 @@ impl Database {
             SET title = ?1,
                 artist = ?2,
                 album_artist = ?3,
+                album_artist_tag = NULLIF(TRIM(?3), ''),
                 album_id = COALESCE(?4, album_id),
                 track_no = ?5,
                 disc_no = ?6,
