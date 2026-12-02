@@ -27,6 +27,12 @@ export interface TrackRecord {
   added_at?: number | null;
   /** Primary genre tag; `null` until the scanner has re-read the file. */
   genre?: string | null;
+  /** Raw ALBUMARTIST tag; `null` when the file has none (the album artist is then resolved per folder). */
+  album_artist_tag?: string | null;
+  /** Compilation flag from the tags. */
+  is_compilation?: boolean | null;
+  /** FLAC STREAMINFO audio MD5 (hex); `null` for other formats. */
+  audio_md5?: string | null;
 }
 
 export interface AlbumRecord {

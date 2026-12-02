@@ -43,7 +43,7 @@ async fn test_fresh_database_reaches_latest_schema_version() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 10);
+    assert_eq!(version, 11);
 }
 
 /// A version 1 database (bookmarks without CASCADE, `album_artist` holding the album title)
@@ -92,7 +92,7 @@ async fn test_upgrade_from_v1_fixes_bookmarks_fk_and_album_artist() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 10);
+    assert_eq!(version, 11);
 
     assert_eq!(
         db.get_bookmark(track_id).await.unwrap(),
@@ -261,7 +261,7 @@ async fn test_upgrade_from_pre_v1_database_adds_columns_and_indexes() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 10);
+    assert_eq!(version, 11);
 
     let indexes: Vec<String> =
         sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'index';")
@@ -387,7 +387,7 @@ async fn test_upgrade_from_broken_v4_repairs_added_at_and_prunes_empty_albums() 
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 10);
+    assert_eq!(version, 11);
 
     let added_at: i64 = sqlx::query_scalar("SELECT added_at FROM tracks WHERE path = ?1;")
         .bind("/music/keep.flac")
@@ -437,7 +437,7 @@ async fn test_upgrade_from_v6_migrates_track_waveforms_to_v7() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 10);
+    assert_eq!(version, 11);
 
     // Legacy row has empty analyzer_version so versioned FFT lookup treats it as a miss.
     assert!(db
@@ -496,7 +496,7 @@ async fn test_upgrade_from_v7_to_v8_updates_indexes_and_queue_cursor() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 10);
+    assert_eq!(version, 11);
 
     let indexes: Vec<String> =
         sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'index';")
@@ -677,7 +677,7 @@ async fn test_upgrade_from_v9_backfills_play_events_from_listening_history() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 10);
+    assert_eq!(version, 11);
 
     type Row = (String, i64, i64, Option<i64>, i64, i64, String, bool);
     let rows: Vec<Row> = sqlx::query_as(
@@ -718,4 +718,93 @@ async fn test_upgrade_from_v9_backfills_play_events_from_listening_history() {
 
     drop(db);
     remove_db(&path);
+}
+
+/// v10 → v11 adds the refresh columns (`album_artist_tag`, `is_compilation`, `audio_md5`),
+/// `track_path_aliases`, `artists.match_key` and `track_artists`, keeping existing rows.
+#[tokio::test]
+async fn test_upgrade_from_v10_adds_refresh_tables_and_columns() {
+    let path = temp_db_path("v10_to_v11_upgrade");
+    let track_id = {
+        let db = Database::open(&path).await.unwrap();
+        let track_id = db
+            .upsert_track(&make_dummy_track("/music/v10.flac", "Song", "Artist"))
+            .await
+            .unwrap();
+        db.upsert_artist("Artist").await.unwrap();
+        // Recreate the v10 shape.
+        sqlx::query(
+            "DROP TABLE track_artists;
+             DROP TABLE track_path_aliases;
+             DROP INDEX idx_artists_match_key;
+             DROP INDEX idx_tracks_audio_md5;
+             ALTER TABLE artists DROP COLUMN match_key;
+             ALTER TABLE tracks DROP COLUMN album_artist_tag;
+             ALTER TABLE tracks DROP COLUMN is_compilation;
+             ALTER TABLE tracks DROP COLUMN audio_md5;
+             PRAGMA user_version = 10;",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        track_id
+    };
+
+    let db = Database::open(&path).await.unwrap();
+    let version: i32 = sqlx::query_scalar("PRAGMA user_version;")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(version, 11);
+
+    let (tag, compilation, md5): (Option<String>, i64, Option<String>) = sqlx::query_as(
+        "SELECT album_artist_tag, is_compilation, audio_md5 FROM tracks WHERE id = ?1;",
+    )
+    .bind(track_id)
+    .fetch_one(db.pool())
+    .await
+    .unwrap();
+    assert_eq!((tag, compilation, md5), (None, 0, None));
+
+    let objects: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE name IN
+            ('track_path_aliases', 'track_artists', 'idx_artists_match_key',
+             'idx_track_artists_artist', 'idx_track_path_aliases_track') ORDER BY name;",
+    )
+    .fetch_all(db.pool())
+    .await
+    .unwrap();
+    assert_eq!(objects.len(), 5, "{objects:?}");
+
+    let artist: (String, Option<String>) =
+        sqlx::query_as("SELECT name, match_key FROM artists WHERE name = 'Artist';")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    assert_eq!(artist, ("Artist".to_string(), None));
+
+    drop(db);
+    remove_db(&path);
+}
+
+#[tokio::test]
+async fn test_upsert_keeps_audio_md5_only_for_unchanged_files() {
+    let db = setup_test_db().await;
+    let mut track = make_dummy_track("/music/md5.flac", "Song", "Artist");
+    track.audio_md5 = Some("abc".into());
+    track.album_artist_tag = Some("Album Artist".into());
+    track.is_compilation = Some(true);
+    let id = db.upsert_track(&track).await.unwrap();
+
+    track.audio_md5 = None;
+    db.upsert_track(&track).await.unwrap();
+    let stored = db.get_track_by_id(id).await.unwrap().unwrap();
+    assert_eq!(stored.audio_md5.as_deref(), Some("abc"));
+    assert_eq!(stored.album_artist_tag.as_deref(), Some("Album Artist"));
+    assert_eq!(stored.is_compilation, Some(true));
+
+    track.file_size += 1;
+    db.upsert_track(&track).await.unwrap();
+    let stored = db.get_track_by_id(id).await.unwrap().unwrap();
+    assert_eq!(stored.audio_md5, None, "a changed file drops the stale MD5");
 }
