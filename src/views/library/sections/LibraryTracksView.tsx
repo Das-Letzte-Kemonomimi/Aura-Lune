@@ -16,6 +16,7 @@ import { libraryColumnLabels, librarySortLabels } from './libraryLabels';
 import { ALIGN_CLASS, type LibraryCellEnv, type LibraryRowActions } from './libraryColumnCells';
 import { LibraryTrackRow } from './LibraryTrackRow';
 import { LibraryColumnPicker } from './LibraryColumnPicker';
+import { ColumnResizeHandle } from './ColumnResizeHandle';
 import { fitColumns, gridTemplate, libraryColumn, type LibraryColumnId } from './libraryColumnsModel';
 import { AlphaJumpRail } from './AlphaJumpRail';
 import { buildLetterIndex } from './alphaIndexModel';
@@ -47,7 +48,7 @@ const sortFieldLabel = (loc: Loc, field: SortField): string =>
 /** Horizontal room the rows lose inside the table: the row group's `p-1.5` and each row's 1px border. */
 const TABLE_INSET_PX = 14;
 
-/** Column header cell: a sort button when the column sorts, with `aria-sort` on the cell. */
+/** Column header cell: a sort button when the column sorts, with `aria-sort` on the cell, and an optional resize handle. */
 function SortableHeader({
   id,
   label,
@@ -55,6 +56,7 @@ function SortableHeader({
   sortField,
   sortOrder,
   onSort,
+  resizeHandle,
 }: {
   id: LibraryColumnId;
   label: string;
@@ -62,6 +64,7 @@ function SortableHeader({
   sortField: SortField;
   sortOrder: 'asc' | 'desc';
   onSort: (field: SortField) => void;
+  resizeHandle?: React.ReactNode;
 }) {
   const def = libraryColumn(id);
   const field = def.sortField;
@@ -85,6 +88,7 @@ function SortableHeader({
           {active && (sortOrder === 'asc' ? <SortAscending size={13} className="shrink-0" /> : <SortDescending size={13} className="shrink-0" />)}
         </Button>
       )}
+      {resizeHandle}
     </div>
   );
 }
@@ -191,6 +195,7 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
   const available = tableWidth > 0 ? tableWidth - TABLE_INSET_PX : 0;
   const { shown, hiddenByFit } = useMemo(() => fitColumns(cfg.visible, cfg.widths, available), [available, cfg.visible, cfg.widths]);
   const template = gridTemplate(shown, cfg.widths);
+  const titleIndex = shown.indexOf('title');
   const labels = libraryColumnLabels(loc);
 
   // Stable handlers and shared cell inputs, so memoised rows re-render only when their own data changes.
@@ -310,7 +315,7 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
             aria-rowcount={total + 1}
             aria-label={loc.library.title}
             style={cssVars({ '--lib-cols': template })}
-            className="overflow-clip rounded-xl border border-line bg-black/15 text-sm"
+            className="overflow-clip rounded-xl border border-line bg-black/15 text-sm data-resizing:cursor-col-resize data-resizing:select-none"
           >
             <div role="rowgroup" className="sticky top-0 z-10 border-b border-line bg-surface/95 px-1.5">
               <div
@@ -318,7 +323,7 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
                 aria-rowindex={1}
                 className="grid h-9 items-center border-x border-transparent text-xs font-bold tracking-wider text-fg-muted uppercase [grid-template-columns:var(--lib-cols)]"
               >
-                {shown.map((id) => (
+                {shown.map((id, i) => (
                   <SortableHeader
                     key={id}
                     id={id}
@@ -327,6 +332,20 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
                     sortField={sortField}
                     sortOrder={sortOrder}
                     onSort={handleSort}
+                    resizeHandle={
+                      libraryColumn(id).resizable && (
+                        <ColumnResizeHandle
+                          id={id}
+                          label={fmt(loc.library.resizeColumn, id === 'index' ? loc.library.colIndex : labels[id])}
+                          edge={i < titleIndex ? 'end' : 'start'}
+                          shown={shown}
+                          widths={cfg.widths}
+                          available={available}
+                          tableRef={tableRef}
+                          onCommit={table.setWidths}
+                        />
+                      )
+                    }
                   />
                 ))}
               </div>

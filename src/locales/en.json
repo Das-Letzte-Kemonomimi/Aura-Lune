@@ -620,7 +620,8 @@
     "channelsMono": "Mono",
     "channelsStereo": "Stereo",
     "channelsCount": "{0} ch",
-    "sortColumnTooltip": "Click to sort by {0}"
+    "sortColumnTooltip": "Click to sort by {0}",
+    "resizeColumn": "Resize column: {0}"
   },
   "playlists": {
     "title": "Your Playlists",
