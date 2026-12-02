@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useRef, useEffect, useCallback } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import { evaluateHarmonicMatch, harmonicBadgeLabel } from '../utils/harmonicMixing';
 import type { PlaybackStatus } from '../types/playback';
@@ -6,6 +6,7 @@ import type { PlaybackQueue } from '../types/queue';
 import type { TrackRecord, AlbumRecord } from '../types/library';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
+import { parseBoolean, usePersistedState } from './usePersistedState';
 
 export interface UseInfinityQueueOptions {
   status: PlaybackStatus;
@@ -28,33 +29,22 @@ export function useInfinityQueue({
   showMessage,
   loc,
 }: UseInfinityQueueOptions) {
-  const [infinityQueue, setInfinityQueue] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('auralune_infinity_queue') === 'true';
-    } catch {
-      return false;
-    }
+  const [infinityQueue, setInfinityQueue] = usePersistedState<boolean>('auralune_infinity_queue', false, {
+    parse: parseBoolean,
   });
 
   const autoDjBusyRef = useRef<boolean>(false);
   const lastAutoDjTrackIdRef = useRef<number | null>(null);
 
   const handleToggleInfinityQueue = useCallback(() => {
-    setInfinityQueue((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('auralune_infinity_queue', next ? 'true' : 'false');
-      } catch {
-        // ignore
-      }
-      showMessage(
-        next
-          ? loc.notifications.infinityQueueActive
-          : loc.notifications.infinityQueueDisabled
-      );
-      return next;
-    });
-  }, [loc.notifications.infinityQueueActive, loc.notifications.infinityQueueDisabled, showMessage]);
+    const next = !infinityQueue;
+    setInfinityQueue(next);
+    showMessage(
+      next
+        ? loc.notifications.infinityQueueActive
+        : loc.notifications.infinityQueueDisabled
+    );
+  }, [infinityQueue, loc.notifications.infinityQueueActive, loc.notifications.infinityQueueDisabled, setInfinityQueue, showMessage]);
 
   // Smart Auto-DJ / Infinity Queue: automatic Camelot harmonic match selection
   useEffect(() => {

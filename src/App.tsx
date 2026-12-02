@@ -609,6 +609,7 @@ export default function App() {
     handleDropPaths,
     stereoWidenerActive,
     stereoWidenerAmount,
+    albumPlaybackMode,
   });
 
   // Playback session and autosave (useSessionManager)

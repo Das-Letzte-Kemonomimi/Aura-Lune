@@ -48,11 +48,6 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const loc = getTranslations(currentLang);
 
   const handleFinish = () => {
-    try {
-      localStorage.setItem('auralune_onboarding_completed', 'true');
-    } catch {
-      // Ignore localStorage errors
-    }
     onClose();
   };
 

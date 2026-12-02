@@ -146,6 +146,7 @@ export interface AppModalsContainerProps {
 
   isOnboardingOpen: boolean;
   setIsOnboardingOpen: (open: boolean) => void;
+  completeOnboarding?: () => void;
   setLanguage: (lang: Language) => void;
   listeningHistoryEnabled: boolean;
   setListeningHistoryEnabled: (opt: boolean) => void;
@@ -321,6 +322,7 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
 
   isOnboardingOpen,
   setIsOnboardingOpen,
+  completeOnboarding,
   setLanguage,
   listeningHistoryEnabled,
   setListeningHistoryEnabled,
@@ -741,29 +743,15 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
       {isOnboardingOpen && (
         <OnboardingModal
           isOpen={isOnboardingOpen}
-          onClose={() => setIsOnboardingOpen(false)}
+          onClose={() => (completeOnboarding ? completeOnboarding() : setIsOnboardingOpen(false))}
           currentLang={language}
           onLanguageChange={setLanguage}
           listeningHistoryEnabled={listeningHistoryEnabled}
           onListeningHistoryEnabledChange={setListeningHistoryEnabled}
           instantVolume={instantVolume}
-          onInstantVolumeChange={(inst) => {
-            setInstantVolume(inst);
-            try {
-              localStorage.setItem('auralune_instant_volume', String(inst));
-            } catch {
-              // Ignore localStorage quota/private-mode errors
-            }
-          }}
+          onInstantVolumeChange={setInstantVolume}
           volumeOsdPosition={volumeOsdPosition}
-          onVolumeOsdPositionChange={(pos) => {
-            setVolumeOsdPosition(pos as VolumeOsdPosition);
-            try {
-              localStorage.setItem('auralune_volume_osd_position', pos);
-            } catch {
-              // Ignore localStorage quota/private-mode errors
-            }
-          }}
+          onVolumeOsdPositionChange={(pos) => setVolumeOsdPosition(pos as VolumeOsdPosition)}
         />
       )}
 

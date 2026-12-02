@@ -509,7 +509,7 @@ export function useDspManager({
       setStatus((prev) => ({ ...prev, equalizer_enabled: newEnabled }));
       showMessage(newEnabled ? loc.notifications.eqEnabledMsg : loc.notifications.eqDisabledMsg);
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [status.equalizer_enabled, setStatus, showMessage, loc]);
 
