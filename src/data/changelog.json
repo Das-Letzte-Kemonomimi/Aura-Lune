@@ -7,7 +7,15 @@
     "isDev": true,
     "isLatest": false,
     "added": [],
-    "changed": [],
+    "changed": [
+      {
+        "en": "Removed the permanent disk deletion button from the Audio Duplicate Finder so duplicate cleanup only removes entries from your library.",
+        "pl": "Usunięto przycisk trwałego usuwania plików z dysku z wyszukiwarki duplikatów audio, dzięki czemu czyszczenie duplikatów usuwa teraz wyłącznie wpisy z biblioteki.",
+        "de": "Die Schaltfläche zum dauerhaften Löschen von der Festplatte wurde aus dem Audio-Duplikat-Finder entfernt, sodass die Bereinigung nur noch Einträge aus Ihrer Bibliothek entfernt.",
+        "fi": "Poistettiin tiedoston pysyvän poiston painike äänen kaksoiskappaleiden etsinnästä, joten kaksoiskappaleiden siivous poistaa nyt vain merkinnät kirjastosta.",
+        "la": "Sublata est e repertorio duplicatorum sonorum optio fasciculi perpetuo e disco delendi, ut purgatio tantum adnotationes e bibliotheca tollat."
+      }
+    ],
     "fixed": [
       {
         "en": "Fixed several display glitches: the drop-files overlay now appears above open windows, the wallpaper dimming matches the value you set, track menus near the bottom of the library are no longer cut off, dialogs opened over the Stem Studio show on top, and you can now select and copy text in fields and messages.",

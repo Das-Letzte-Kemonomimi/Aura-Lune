@@ -1994,10 +1994,8 @@
     "showInFolder": "Pokaż w eksploratorze plików",
     "removeFromDb": "Usuń z bazy biblioteki (plik na dysku pozostanie nienaruszony)",
     "removeEntry": "Usuń wpis",
-    "deleteFromDisk": "BEZPOWROTNIE usuń plik z dysku",
     "removeSuccess": "Pomyślnie usunięto kopię utworu: {0}",
     "removeError": "Błąd usuwania utworu: {0}",
-    "confirmDelete": "Czy na pewno chcesz BEZPOWROTNIE usunąć tę kopię utworu z dysku?",
     "confirmRemoveDb": "Usunąć ten zduplikowany utwór z bazy biblioteki?"
   },
   "downloadHub": {
