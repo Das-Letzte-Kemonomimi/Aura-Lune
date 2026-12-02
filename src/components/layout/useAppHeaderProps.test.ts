@@ -38,7 +38,6 @@ describe('useAppHeaderProps', () => {
         playlists: [],
         queue: { items: [] } as any,
         language: 'en',
-        setLanguage: vi.fn(),
         loc,
         sleepTimerRemainingSec: null,
         sleepTimerTargetMode: null,

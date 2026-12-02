@@ -20,7 +20,6 @@ import {
 } from '../ui/icons';
 import { type Language, type Translations } from '../../i18n';
 import { AppNavbar, type MainTabType } from './AppNavbar';
-import { LanguageSelector } from '../common';
 import { type AmbienceMode } from '../player';
 import { cn } from '../../utils/cn';
 import { Badge, Button, Chip, ToolGroup, UpdateBadge, type Tone } from '../ui';
@@ -67,7 +66,6 @@ export interface AppHeaderProps {
   onToggleQueue: () => void;
   isSettingsOpen: boolean;
   onOpenSettings: () => void;
-  onLanguageChange: (lang: Language) => void;
 }
 
 interface HeaderButtonProps extends Omit<React.ComponentProps<'button'>, 'aria-pressed'> {
@@ -140,7 +138,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onToggleQueue,
   isSettingsOpen,
   onOpenSettings,
-  onLanguageChange,
 }) => {
   const settingsHoverIntent = useHoverIntent(preloadAppSettingsModal);
   const sleepActive = sleepTimerRemainingSec !== null || sleepTimerTargetMode === 'end_of_track';
@@ -193,7 +190,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         />
       </div>
 
-      {/* Row 2: tools in groups, settings and language at the end */}
+      {/* Row 2: tools in groups, settings at the end */}
       <div className="flex min-w-0 flex-wrap items-center gap-1.5 rounded-xl border border-line bg-black/35 px-2 py-1.5">
         <Button
           onClick={onOpenRecap}
@@ -331,10 +328,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               </span>
             )}
           </HeaderButton>
-        </ToolGroup>
-
-        <ToolGroup label={loc.settings.language} className="flex shrink-0 items-center gap-0.5">
-          <LanguageSelector variant="toolbar" currentLang={language} onLanguageChange={onLanguageChange} />
         </ToolGroup>
       </div>
     </header>
