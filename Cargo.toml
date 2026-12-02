@@ -52,3 +52,14 @@ strip = "symbols"
 
 [profile.dev.package."*"]
 opt-level = 2
+
+# CI-only profile (`cargo clippy/nextest --profile ci`): unoptimised dependencies and
+# minimal debuginfo keep cold builds, link times and the Actions cache small.
+# Local `dev` builds keep optimised dependencies for real-time audio in `tauri dev`.
+[profile.ci]
+inherits = "dev"
+debug = "line-tables-only"
+
+[profile.ci.package."*"]
+opt-level = 0
+debug = false

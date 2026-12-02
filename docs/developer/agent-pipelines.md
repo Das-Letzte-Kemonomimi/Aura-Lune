@@ -93,7 +93,7 @@ Targeted checks during iteration:
 ## 5. CI & Push-Driven Release Pipeline
 
 1. **Continuous Integration (`.github/workflows/ci.yml`)**:
-   - Runs `frontend` (`bash -n`, `lint`, `test`, `build`) and `backend-desktop` (`fmt`, `clippy`, headless PulseAudio `cargo test --workspace -- --test-threads=1`, `cargo-deny` advisory check).
+   - Runs `frontend` (`bash -n`, `lint`, `test`, `build`) plus three parallel Rust jobs: `rust-lint` (`fmt`, `clippy --profile ci`), `rust-test` (headless PulseAudio `cargo nextest run --cargo-profile ci --profile ci`, audio/desktop tests serialised via `.config/nextest.toml`) and `cargo-deny` (advisory only).
    - Pushes to `dev` run `publish-dev-release`, building the `dev` AppImage, attaching `SHA256SUMS`, and publishing the rolling `dev-build` pre-release with `dev-notes` from `changelog.json`.
    - Pushes to `main` automatically run `verify-stable-release` → `build-stable-release` (AppImage + `.deb`) → `publish-stable-release` when the version tag `vX.Y.Z` does not yet exist.
 2. **Release Preparation (`dev` → `main`)**:
