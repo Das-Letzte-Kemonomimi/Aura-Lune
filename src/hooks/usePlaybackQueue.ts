@@ -18,6 +18,7 @@ import {
   applyOptimisticMoveShuffleItems,
   applyOptimisticRemoveIds,
 } from '../views/player/sections/queue/queueModel';
+import { usePersistedState } from './usePersistedState';
 
 const QUEUE_COLUMNS_STORAGE_KEY = 'auralune_queue_columns_v1';
 
@@ -84,17 +85,18 @@ export function usePlaybackQueue({
 
   const [isQueueOpen, setIsQueueOpen] = useState(false);
 
-  const [queueColumns, setQueueColumns] = useState<QueueColumnConfig>(() => {
-    try {
-      const stored = localStorage.getItem(QUEUE_COLUMNS_STORAGE_KEY);
-      if (stored) {
-        return { ...DEFAULT_QUEUE_COLUMNS, ...JSON.parse(stored) };
-      }
-    } catch {
-      // Fallback on corrupt JSON or blocked storage
-    }
-    return DEFAULT_QUEUE_COLUMNS;
-  });
+  const [queueColumns, setQueueColumns] = usePersistedState<QueueColumnConfig>(
+    QUEUE_COLUMNS_STORAGE_KEY,
+    DEFAULT_QUEUE_COLUMNS,
+    {
+      parse: (raw) => {
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
+        return { ...DEFAULT_QUEUE_COLUMNS, ...(parsed as Partial<QueueColumnConfig>) };
+      },
+      serialize: JSON.stringify,
+    },
+  );
 
   const notify = useCallback(
     (msg: string, isError = false) => {
@@ -506,26 +508,16 @@ export function usePlaybackQueue({
     [refreshQueue, notify],
   );
 
-  const toggleColumn = useCallback((key: keyof QueueColumnConfig) => {
-    setQueueColumns((prev) => {
-      const updated = { ...prev, [key]: !prev[key] };
-      try {
-        localStorage.setItem(QUEUE_COLUMNS_STORAGE_KEY, JSON.stringify(updated));
-      } catch {
-        // Ignore storage error
-      }
-      return updated;
-    });
-  }, []);
+  const toggleColumn = useCallback(
+    (key: keyof QueueColumnConfig) => {
+      setQueueColumns((prev) => ({ ...prev, [key]: !prev[key] }));
+    },
+    [setQueueColumns],
+  );
 
   const resetQueueColumns = useCallback(() => {
     setQueueColumns(DEFAULT_QUEUE_COLUMNS);
-    try {
-      localStorage.setItem(QUEUE_COLUMNS_STORAGE_KEY, JSON.stringify(DEFAULT_QUEUE_COLUMNS));
-    } catch {
-      // Ignore storage error
-    }
-  }, []);
+  }, [setQueueColumns]);
 
   const addTrackToQueue = useCallback(
     async (track: TrackRecord, e?: React.MouseEvent) => {

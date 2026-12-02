@@ -7,6 +7,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { listen } from '@tauri-apps/api/event';
 import { isSupportedLanguage, loadLocale, type Language } from '../i18n';
+import type { AlbumPlaybackBehavior } from '../types/playback';
 
 /** The browser-side "Recap" toggle of earlier versions; only an explicit `false` is an opt-out. */
 const LEGACY_RECAP_OPT_IN_KEY = 'auralune_recap_opt_in';
@@ -39,6 +40,7 @@ export interface UseAppBootstrapOptions {
   handleDropPaths: (paths: string[]) => Promise<void>;
   stereoWidenerActive: boolean;
   stereoWidenerAmount: number;
+  albumPlaybackMode?: AlbumPlaybackBehavior;
 }
 
 /** Time window in which an identical drop from another event channel is ignored. */
@@ -108,6 +110,7 @@ export function useAppBootstrap({
   handleDropPaths,
   stereoWidenerActive,
   stereoWidenerAmount,
+  albumPlaybackMode,
 }: UseAppBootstrapOptions) {
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [bootState, setBootState] = useState<BootState>({
@@ -456,9 +459,8 @@ export function useAppBootstrap({
       })
       .catch((e: unknown) => console.warn('Failed to subscribe to queue_changed:', errorMessage(e)));
 
-    const savedAlbumMode = localStorage.getItem('auralune_album_playback_mode');
-    if (savedAlbumMode) {
-      setSetting('album_playback_mode', savedAlbumMode).catch((e: unknown) =>
+    if (albumPlaybackMode) {
+      setSetting('album_playback_mode', albumPlaybackMode).catch((e: unknown) =>
         console.warn('Failed to sync album_playback_mode:', errorMessage(e))
       );
     }

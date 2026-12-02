@@ -27,25 +27,16 @@ export interface UseThemeManagerOptions {
 
 export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
   // 1. UI Scaling & Layout Max Width
-  const [uiScale, setUiScale] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem('auralune_ui_scale');
-      if (saved) {
-        const parsed = parseFloat(saved);
-        if (!isNaN(parsed) && parsed >= 0.85 && parsed <= 1.45) {
-          return parsed;
-        }
-      }
-    } catch {
-      // fallback
-    }
-    return 1.0;
+  const [uiScale, setUiScale] = usePersistedState<number>('auralune_ui_scale', 1.0, {
+    parse: (raw) => {
+      const parsed = parseFloat(raw);
+      return Number.isFinite(parsed) && parsed >= 0.85 && parsed <= 1.45 ? parsed : undefined;
+    },
   });
 
   useEffect(() => {
     try {
       document.documentElement.style.zoom = String(uiScale);
-      localStorage.setItem('auralune_ui_scale', String(uiScale));
     } catch (e: unknown) {
       console.warn('UI scale application error:', errorMessage(e));
     }
@@ -69,42 +60,40 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
             ? loc.notifications.scale110
             : loc.notifications.scale100;
     showMessage(fmt(loc.notifications.scaleLabel, label));
-  }, [loc.notifications.scale100, loc.notifications.scale110, loc.notifications.scale120, loc.notifications.scale130, loc.notifications.scaleLabel, showMessage]);
+  }, [loc.notifications.scale100, loc.notifications.scale110, loc.notifications.scale120, loc.notifications.scale130, loc.notifications.scaleLabel, setUiScale, showMessage]);
 
   const handleIncreaseScale = useCallback(() => {
-    setUiScale((prev) => {
-      let next: number;
-      if (prev < 1.08) next = 1.10;
-      else if (prev < 1.18) next = 1.20;
-      else if (prev < 1.28) next = 1.30;
-      else next = 1.0;
-      const label =
-        next >= 1.28
-          ? loc.notifications.scale130
-          : next >= 1.18
-            ? loc.notifications.scale120
-            : loc.notifications.scale110;
-      showMessage(fmt(loc.notifications.scaleLabel, label));
-      return next;
-    });
-  }, [loc.notifications.scale110, loc.notifications.scale120, loc.notifications.scale130, loc.notifications.scaleLabel, showMessage]);
-
-  const handleDecreaseScale = useCallback(() => {
-    setUiScale((prev) => {
-      let next: number;
-      if (prev > 1.25) next = 1.20;
-      else if (prev > 1.15) next = 1.10;
-      else next = 1.0;
-      const label =
-        next >= 1.18
+    let next: number;
+    if (uiScale < 1.08) next = 1.10;
+    else if (uiScale < 1.18) next = 1.20;
+    else if (uiScale < 1.28) next = 1.30;
+    else next = 1.0;
+    setUiScale(next);
+    const label =
+      next >= 1.28
+        ? loc.notifications.scale130
+        : next >= 1.18
           ? loc.notifications.scale120
           : next >= 1.08
             ? loc.notifications.scale110
             : loc.notifications.scale100;
-      showMessage(fmt(loc.notifications.scaleLabel, label));
-      return next;
-    });
-  }, [loc.notifications.scale100, loc.notifications.scale110, loc.notifications.scale120, loc.notifications.scaleLabel, showMessage]);
+    showMessage(fmt(loc.notifications.scaleLabel, label));
+  }, [loc.notifications.scale100, loc.notifications.scale110, loc.notifications.scale120, loc.notifications.scale130, loc.notifications.scaleLabel, setUiScale, showMessage, uiScale]);
+
+  const handleDecreaseScale = useCallback(() => {
+    let next: number;
+    if (uiScale > 1.25) next = 1.20;
+    else if (uiScale > 1.15) next = 1.10;
+    else next = 1.0;
+    setUiScale(next);
+    const label =
+      next >= 1.18
+        ? loc.notifications.scale120
+        : next >= 1.08
+          ? loc.notifications.scale110
+          : loc.notifications.scale100;
+    showMessage(fmt(loc.notifications.scaleLabel, label));
+  }, [loc.notifications.scale100, loc.notifications.scale110, loc.notifications.scale120, loc.notifications.scaleLabel, setUiScale, showMessage, uiScale]);
 
   const handleResetScale = useCallback(() => {
     handleSelectScale(1.0);
@@ -181,7 +170,7 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
       applyThemeToDom(th);
       showMessage(fmt(loc.notifications.themeActivated, th.name));
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [applyThemeToDom, loc.common.errorPrefix, loc.notifications.themeActivated, showMessage]);
 
@@ -194,7 +183,7 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
         fmt(loc.notifications.iconStyleChanged, clean === 'classic' ? loc.settings.iconStyleClassic : loc.settings.iconStyleLineout)
       );
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [loc.common.errorPrefix, loc.notifications.iconStyleChanged, loc.settings.iconStyleClassic, loc.settings.iconStyleLineout, showMessage]);
 
@@ -215,7 +204,7 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
         showMessage(loc.notifications.themeBgUpdated);
       }
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [applyThemeToDom, currentTheme, loadThemes, loc.common.errorPrefix, loc.notifications.themeBgUpdated, showMessage, themeBlur, themeOverlay]);
 
@@ -226,7 +215,7 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
         await applyWallpaperFromPath(selected);
       }
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [applyWallpaperFromPath, loc.common.errorPrefix, showMessage]);
 
@@ -282,7 +271,7 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
       await loadThemes();
       showMessage(loc.notifications.themeBgRemoved);
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [applyThemeToDom, currentTheme, loadThemes, loc.common.errorPrefix, loc.notifications.themeBgRemoved, showMessage, themeBlur, themeOverlay]);
 
@@ -299,7 +288,7 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
       await loadThemes();
       showMessage(loc.notifications.themeBgSaved);
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [applyThemeToDom, currentTheme, loadThemes, loc.common.errorPrefix, loc.notifications.themeBgSaved, showMessage, themeBgImage, themeBlur, themeOverlay]);
 
@@ -310,7 +299,7 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
       setJsonExportContent(json);
       showMessage(fmt(loc.notifications.themeJsonExported, currentTheme.name));
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [currentTheme, loc.common.errorPrefix, loc.notifications.themeJsonExported, showMessage]);
 
@@ -326,7 +315,7 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
       setJsonImportContent('');
       showMessage(fmt(loc.notifications.themeImported, imported.name));
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [applyThemeToDom, jsonImportContent, loadThemes, loc.common.errorPrefix, loc.notifications.themeImported, loc.notifications.themeJsonPaste, showMessage]);
 

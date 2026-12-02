@@ -117,7 +117,7 @@ export function useLibraryPlaybackActions({
 
       showMessage(fmt(loc.notifications.fileLoaded, path));
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   });
 
@@ -330,7 +330,7 @@ export function useLibraryPlaybackActions({
         }).catch((e: unknown) => console.warn('Auto ReplayGain error:', errorMessage(e)));
       }
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     } finally {
       clearTimeout(safetyTimeout);
       isPlayingLibraryTrackRef.current = false;
