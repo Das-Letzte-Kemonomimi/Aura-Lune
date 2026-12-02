@@ -73,9 +73,9 @@ impl Database {
                 path, title, artist, album_artist, album_id, disc_no, track_no,
                 duration_ms, format, sample_rate, channels, bit_depth, file_size, modified_time,
                 bpm, initial_key, replaygain_track_gain, replaygain_track_peak, added_at,
-                genre, tag_version
+                genre, tag_version, album_artist_tag, is_compilation, audio_md5
             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-                CAST(strftime('%s', 'now') AS INTEGER), ?19, ?20)
+                CAST(strftime('%s', 'now') AS INTEGER), ?19, ?20, ?21, ?22, ?23)
             ON CONFLICT(path) DO UPDATE SET
                 title = excluded.title,
                 artist = excluded.artist,
@@ -95,7 +95,17 @@ impl Database {
                 replaygain_track_gain = COALESCE(excluded.replaygain_track_gain, tracks.replaygain_track_gain),
                 replaygain_track_peak = COALESCE(excluded.replaygain_track_peak, tracks.replaygain_track_peak),
                 genre = CASE WHEN excluded.tag_version > 0 THEN excluded.genre ELSE tracks.genre END,
-                tag_version = MAX(tracks.tag_version, excluded.tag_version)
+                tag_version = MAX(tracks.tag_version, excluded.tag_version),
+                album_artist_tag = excluded.album_artist_tag,
+                is_compilation = excluded.is_compilation,
+                -- Keep a known MD5 only while the file is unchanged and the new read has none.
+                audio_md5 = CASE
+                    WHEN excluded.audio_md5 IS NULL
+                         AND tracks.file_size = excluded.file_size
+                         AND tracks.modified_time = excluded.modified_time
+                    THEN tracks.audio_md5
+                    ELSE excluded.audio_md5
+                END
             RETURNING id;
             "#,
         )
@@ -119,6 +129,9 @@ impl Database {
         .bind(track.replaygain_track_peak)
         .bind(&track.genre)
         .bind(track.tag_version.unwrap_or(0))
+        .bind(&track.album_artist_tag)
+        .bind(track.is_compilation.unwrap_or(false))
+        .bind(&track.audio_md5)
         .fetch_one(conn)
         .await?;
 

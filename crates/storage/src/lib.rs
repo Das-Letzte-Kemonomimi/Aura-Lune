@@ -22,6 +22,7 @@ pub mod play_events;
 pub mod playlists;
 pub mod recap;
 pub mod schema;
+mod schema_v11;
 pub mod settings;
 pub mod stats;
 pub mod stems;

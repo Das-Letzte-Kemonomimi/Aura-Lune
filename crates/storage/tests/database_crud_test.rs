@@ -104,6 +104,9 @@ async fn test_duplicate_tracks_detection_and_path_update() {
         added_at: None,
         genre: None,
         tag_version: None,
+        album_artist_tag: None,
+        is_compilation: None,
+        audio_md5: None,
     };
     let mut track2 = track1.clone();
     track2.path = "/music/sparkle_copy.mp3".to_string();

@@ -69,6 +69,18 @@ pub struct TrackRecord {
     #[sqlx(default)]
     #[serde(default)]
     pub tag_version: Option<i64>,
+    /// Raw `ALBUMARTIST` tag, `None` when the file has none (album grouping decides then).
+    #[sqlx(default)]
+    #[serde(default)]
+    pub album_artist_tag: Option<String>,
+    /// Compilation flag (`COMPILATION`, iTunes `cpil`, ID3 `TCMP`).
+    #[sqlx(default)]
+    #[serde(default)]
+    pub is_compilation: Option<bool>,
+    /// FLAC STREAMINFO audio MD5 (hex), `None` for other formats or when not set.
+    #[sqlx(default)]
+    #[serde(default)]
+    pub audio_md5: Option<String>,
 }
 
 impl TrackRecord {

@@ -1,24 +1,36 @@
 //! Blocking lofty tag extraction and cached cover resolution for a single audio file.
 
 use crate::cover_finder::{resolve_cover_art_cached, ScanContext};
+use crate::flac_md5::read_flac_audio_md5_file;
 use crate::scanner::LibraryError;
 use lofty::config::ParseOptions;
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::probe::Probe;
-use lofty::tag::Accessor;
+use lofty::tag::{Accessor, ItemKey};
 use std::path::Path;
 use storage::{ScannedTrack, TrackRecord, CURRENT_TAG_VERSION};
 
 struct BasicAlbumTags {
     artist: String,
     album_name: String,
+    /// Provisional album artist: the `ALBUMARTIST` tag, else the track artist. The library
+    /// refresh and the post-scan reconcile replace it with the per-folder resolution.
     album_artist: String,
+    /// The raw `ALBUMARTIST` tag, `None` when absent.
+    album_artist_tag: Option<String>,
 }
 
 fn extract_basic_album_tags(tag: Option<&lofty::tag::Tag>) -> BasicAlbumTags {
+    // Vorbis and APE tags may carry several ARTIST items: join them so credit parsing splits them.
     let artist = tag
-        .and_then(|t| t.artist())
-        .map(|s| s.to_string())
+        .map(|t| {
+            t.get_strings(ItemKey::TrackArtist)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join("; ")
+        })
+        .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "Unknown Artist".to_string());
     let album_name = tag
         .and_then(|t| t.album())
@@ -26,15 +38,16 @@ fn extract_basic_album_tags(tag: Option<&lofty::tag::Tag>) -> BasicAlbumTags {
         .unwrap_or_else(|| "Unknown Album".to_string());
     // Album artist (ALBUMARTIST tag): for compilations it differs from the track artist.
     // Without the tag the album is grouped by the track artist.
-    let album_artist = tag
-        .and_then(|t| t.get_string(lofty::tag::ItemKey::AlbumArtist))
+    let album_artist_tag = tag
+        .and_then(|t| t.get_string(ItemKey::AlbumArtist))
         .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| artist.clone());
+        .filter(|s| !s.is_empty());
+    let album_artist = album_artist_tag.clone().unwrap_or_else(|| artist.clone());
     BasicAlbumTags {
         artist,
         album_name,
         album_artist,
+        album_artist_tag,
     }
 }
 
@@ -120,7 +133,7 @@ pub(crate) fn read_track_file_cached(
 
     let release_mbid = tag
         .as_ref()
-        .and_then(|t| t.get_string(lofty::tag::ItemKey::MusicBrainzReleaseId))
+        .and_then(|t| t.get_string(ItemKey::MusicBrainzReleaseId))
         .map(|s| s.trim().to_string())
         .filter(|s| {
             !s.is_empty()
@@ -130,19 +143,19 @@ pub(crate) fn read_track_file_cached(
 
     let bpm = tag
         .as_ref()
-        .and_then(|t| t.get_string(lofty::tag::ItemKey::Bpm))
+        .and_then(|t| t.get_string(ItemKey::Bpm))
         .and_then(|s| s.parse::<f64>().ok())
         .filter(|&b| (40.0..=280.0).contains(&b))
         .map(|b| (b * 10.0).round() / 10.0);
 
     let initial_key = tag
         .as_ref()
-        .and_then(|t| t.get_string(lofty::tag::ItemKey::InitialKey))
+        .and_then(|t| t.get_string(ItemKey::InitialKey))
         .map(|s| s.to_string());
 
     let replaygain_track_gain = tag
         .as_ref()
-        .and_then(|t| t.get_string(lofty::tag::ItemKey::ReplayGainTrackGain))
+        .and_then(|t| t.get_string(ItemKey::ReplayGainTrackGain))
         .and_then(|s| {
             s.trim_end_matches(" dB")
                 .trim_end_matches("dB")
@@ -153,8 +166,17 @@ pub(crate) fn read_track_file_cached(
 
     let replaygain_track_peak = tag
         .as_ref()
-        .and_then(|t| t.get_string(lofty::tag::ItemKey::ReplayGainTrackPeak))
+        .and_then(|t| t.get_string(ItemKey::ReplayGainTrackPeak))
         .and_then(|s| s.trim().parse::<f64>().ok());
+
+    let is_compilation = tag
+        .and_then(|t| t.get_string(ItemKey::FlagCompilation))
+        .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
+    let audio_md5 = if format == "FLAC" {
+        read_flac_audio_md5_file(file_path)
+    } else {
+        None
+    };
 
     let record = TrackRecord {
         id: 0,
@@ -184,6 +206,9 @@ pub(crate) fn read_track_file_cached(
         added_at: None,
         genre,
         tag_version: Some(CURRENT_TAG_VERSION),
+        album_artist_tag: basic.album_artist_tag,
+        is_compilation: Some(is_compilation),
+        audio_md5,
     };
 
     Ok(ScannedTrack {
