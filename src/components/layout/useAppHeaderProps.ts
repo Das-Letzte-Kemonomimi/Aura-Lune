@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { useShallowMemo } from '../../hooks/useShallowMemo';
 import type { AppHeaderProps } from './AppHeader';
 import type { useModalManager } from '../../hooks/useModalManager';
@@ -8,7 +8,7 @@ import type { PlaybackQueue } from '../../types/queue';
 import type { TrackRecord } from '../../types/library';
 import type { MainTabType } from './AppNavbar';
 import type { Playlist } from '../../types/playlist';
-import type { AmbienceMode } from '../player/AnimeAmbienceFX';
+import type { AmbienceMode } from '../player';
 import { soundscapeEngine } from '../../utils/soundscapeAudio';
 
 export interface UseAppHeaderPropsOptions {

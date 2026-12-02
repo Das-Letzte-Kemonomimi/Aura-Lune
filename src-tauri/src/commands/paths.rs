@@ -59,7 +59,6 @@ fn resolve_for_write(path: &Path) -> PathBuf {
 }
 
 /// Checks a write target chosen by the UI (exports, rendering, downloads).
-#[must_use = "write to the returned (resolved) path"]
 pub fn ensure_writable(path: &Path) -> Result<PathBuf, CommandError> {
     let resolved = resolve_for_write(path);
     let roots = app_dirs();
@@ -70,7 +69,6 @@ pub fn ensure_writable(path: &Path) -> Result<PathBuf, CommandError> {
 
 /// Checks a file whose contents will be read at the UI's request: it must exist,
 /// be a regular file and (after resolving links) have one of the `extensions`.
-#[must_use = "read from the returned (resolved) path"]
 pub fn ensure_readable(path: &Path, extensions: &[&str]) -> Result<PathBuf, CommandError> {
     let resolved = path
         .canonicalize()

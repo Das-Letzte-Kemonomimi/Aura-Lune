@@ -248,7 +248,7 @@ pub fn init_app(
                 ) {
                     let _ = engine.set_dsp_params(params);
                 }
-                tracing::info!(
+                info!(
                     "Restored the saved DSP settings on start-up: {:?}, pitch={}, tempo={}, rate={}",
                     target_engine,
                     saved.pitch_semitones,
@@ -263,7 +263,7 @@ pub fn init_app(
         let target_engine =
             DspEngine::from_name(default_engine_setting.as_deref().unwrap_or_default());
         let _ = engine.set_dsp_engine(target_engine);
-        tracing::info!(
+        info!(
             "Started the DSP engine in default mode: {:?}",
             target_engine
         );
@@ -375,7 +375,7 @@ pub fn init_app(
                                     title: t.title.clone(),
                                     artist: t.artist.clone(),
                                     album: album_title,
-                                    duration_ms: (t.duration_ms.max(0)) as u64,
+                                    duration_ms: t.duration_ms.max(0) as u64,
                                 }
                             } else {
                                 QueueItem {
@@ -433,7 +433,7 @@ pub fn init_app(
                                         title: first_track.title,
                                         artist: first_track.artist,
                                         album: first_album,
-                                        duration_ms: (first_track.duration_ms.max(0)) as u64,
+                                        duration_ms: first_track.duration_ms.max(0) as u64,
                                     };
                                     engine.set_active_item(user_queue_item.clone());
                                     if let Err(e) = engine.load_uri(&first_track.path) {
@@ -484,10 +484,9 @@ pub fn init_app(
         let track_count = rt.block_on(db.count_tracks()).unwrap_or(0);
         if track_count == 0 {
             if let Some(sample) = resolve_or_extract_sample_track(&data_dir) {
-                tracing::info!(
+                info!(
                     "No tracks in the library, loaded the default test track: {} ({})",
-                    sample.title,
-                    sample.artist
+                    sample.title, sample.artist
                 );
                 let queue_item = QueueItem {
                     id: "default-sample-track-skrzydla-biale".to_string(),
@@ -646,7 +645,7 @@ pub fn init_app(
         cover_worker_notify: Arc::new(tokio::sync::Notify::new()),
         cover_worker_force_run: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         cover_worker_active: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        cover_sync_progress: Arc::new(std::sync::Mutex::new(
+        cover_sync_progress: Arc::new(Mutex::new(
             crate::setup::background_covers::CoverSyncProgress::default(),
         )),
         tag_refresh_lock: Arc::new(tokio::sync::Mutex::new(())),
@@ -693,7 +692,7 @@ pub fn init_app(
         let safety_handle = app.handle().clone();
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(1200));
-            if let Some(state) = safety_handle.try_state::<crate::AppState>() {
+            if let Some(state) = safety_handle.try_state::<AppState>() {
                 crate::commands::system::reveal_main_window_internal(&safety_handle, state.inner());
             }
         });

@@ -16,8 +16,8 @@ export function isForgottenGem(
   nowSeconds: number,
 ): boolean {
   if ((t.play_count || 0) < FORGOTTEN_MIN_PLAYS) return false;
-  if (t.last_played_at && nowSeconds - t.last_played_at < FORGOTTEN_MIN_AGE_SECONDS) return false;
-  return true;
+  return !(t.last_played_at && nowSeconds - t.last_played_at < FORGOTTEN_MIN_AGE_SECONDS);
+
 }
 
 /**

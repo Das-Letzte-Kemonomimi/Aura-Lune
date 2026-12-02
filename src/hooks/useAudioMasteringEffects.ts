@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import { invoke } from '../api/ipc';
 import { setSetting } from '../api/settings';
 import { useStableCallback } from './useStableCallback';
@@ -72,7 +72,7 @@ export function useAudioMasteringEffects({
       // Bass Boost is its own engine stage: it must never write into the graphic EQ bands.
       await invoke('set_bass_boost', { boostDb: clamped });
       if (clamped > 0 && !limiterEnabled) {
-        handleToggleLimiter(true);
+        await handleToggleLimiter(true);
       }
       showMessage(
         clamped > 0

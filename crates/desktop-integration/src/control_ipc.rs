@@ -1,6 +1,6 @@
 //! IPC control channels for Linux environments (Hyprland, Sway, i3, Waybar, Polybar, Bash, Rofi).
 //!
-//! Both entry points live in the private runtime directory (see [`crate::runtime_dir`]):
+//! Both entry points live in the private runtime directory (see [`runtime_dir`]):
 //! 1. The named FIFO pipe `$XDG_RUNTIME_DIR/auralune/ctl`: control from any shell script,
 //!    e.g. `echo next > "$XDG_RUNTIME_DIR/auralune/ctl"`.
 //! 2. The Unix socket `$XDG_RUNTIME_DIR/auralune/auralune.sock`: a two-way interface for

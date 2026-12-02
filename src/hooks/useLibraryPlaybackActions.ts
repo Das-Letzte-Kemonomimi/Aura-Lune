@@ -1,11 +1,11 @@
-import { useRef } from 'react';
+import React, { useRef } from 'react';
 import { invoke } from '../api/ipc';
 import { currentPositionMs } from '../state/livePlayback';
 import { useStableCallback } from './useStableCallback';
 import type { TrackRecord, AlbumRecord, PlaybackStatus } from '../types/player';
 import type { PlaybackQueue, QueueItem } from '../types/queue';
 import type { AlbumPlaybackBehavior } from '../types/playback';
-import type { TrackStatsData } from '../components/modals/TrackStatsModal';
+import type { TrackStatsData } from '../components';
 import type { Translations } from '../i18n';
 import { formatTime, formatTimeMs } from '../utils/timeFormat';
 import { vinylSimulator } from '../utils/vinylSimulator';

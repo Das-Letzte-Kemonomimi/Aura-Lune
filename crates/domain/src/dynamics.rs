@@ -135,7 +135,7 @@ impl SaturatorConfig {
             SaturatorMode::TapeSaturation => {
                 // Symmetric tape saturation (hyperbolic tangent curve)
                 let x = sample * drive;
-                let norm = (2.0 / std::f32::consts::PI) * (x).atan();
+                let norm = (2.0 / std::f32::consts::PI) * x.atan();
                 // Subtle softening of the extreme peaks
                 norm / (1.0 + 0.1 * drive)
             }

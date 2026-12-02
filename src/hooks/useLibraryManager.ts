@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useCallback, useLayoutEffect, useEffect, useDeferredValue } from 'react';
+import React, { useState, useMemo, useRef, useCallback, useLayoutEffect, useEffect, useDeferredValue } from 'react';
 import { invoke } from '../api/ipc';
 import type {
   TrackRecord,

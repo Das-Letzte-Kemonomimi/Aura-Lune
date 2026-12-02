@@ -45,7 +45,6 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
     isPlaying = false,
     onPlayPause,
     onSeek,
-    onSetLoop: _onSetLoop,
     currentLang = 'en',
   } = props;
   // Live position/spectrum (livePlayback): this component renders, not the whole app.
@@ -336,7 +335,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
       setActiveMixName(newMixName.trim());
       setIsSavingMix(false);
       setNewMixName('');
-      fetchProjectData();
+      await fetchProjectData();
     } catch (err: unknown) {
       setError(fmt(loc.stems.errSaveMix, String(err)));
     }

@@ -3,7 +3,7 @@ import { Activity, ChevronDown, Headphones, Power, Sliders } from '../../../comp
 import { EQUALIZER_BANDS } from '../../../types/equalizer';
 import type { PlaybackStatus } from '../../../types/player';
 import type { DspStudioViewProps } from '../DspStudioView';
-import { ToggleSwitch } from '../../../components/common/ToggleSwitch';
+import { ToggleSwitch } from '../../../components';
 import {
   Badge,
   Button,

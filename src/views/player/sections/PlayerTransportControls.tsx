@@ -6,7 +6,7 @@ import { currentPositionMs, useLiveVolume } from '../../../state/livePlayback';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
 import { Button, Chip, IconButton, ToolGroup } from '../../../components/ui';
-import { VolumeIcon, VolumeSlider } from '../../../components/player/VolumeSlider';
+import { VolumeIcon, VolumeSlider } from '../../../components';
 
 export type PlayerTransportControlsProps = Pick<PlayerViewProps, 'currentBookmark' | 'handleSaveBookmark' | 'loc' | 'activeTrackId' | 'handleJumpToBookmark' | 'formatTime' | 'handleDeleteBookmark' | 'showMessage' | 'setIsBookmarksModalOpen' | 'currentTrackBookmarks' | 'setLoopPointA' | 'formatTimeMs' | 'loopPointA' | 'setLoopPointB' | 'loopPointB' | 'setIsLoopEditorOpen' | 'setIsShortcutsModalOpen' | 'setShowLyrics' | 'showLyrics' | 'handleToggleShuffle' | 'queue' | 'handlePrevious' | 'handleToggleStopAfterCurrent' | 'handlePlayPause' | 'handleNext' | 'handleCycleLoopMode' | 'handleToggleMute' | 'handleVolumeChange' | 'formatVolumeValue' | 'handleToggleVolumeUnit' | 'volumeUnit'> & {
   status: PlaybackStatus;

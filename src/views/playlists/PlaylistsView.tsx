@@ -17,7 +17,7 @@ import { type Translations } from '../../i18n';
 import { type TrackRecord } from '../../types/player';
 import { fmt } from '../../utils/fmt';
 import { Badge, Button, Card, EmptyState, PageHeader, TextField, ToolGroup } from '../../components/ui';
-import { PlaylistTracksSkeleton } from '../../components/layout/ViewLoadingSkeleton';
+import { PlaylistTracksSkeleton } from '../../components';
 import { TrackAction, TrackFormatBadge } from '../library/sections/trackRowParts';
 
 export interface PlaylistsViewProps {

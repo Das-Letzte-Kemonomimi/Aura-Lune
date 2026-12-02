@@ -1,5 +1,5 @@
 import type { AppTab } from '../../types/navigation';
-import { useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { useShallowMemo } from '../../hooks/useShallowMemo';
 import type { BottomPlaybackDockProps } from './BottomPlaybackDock';
 import type { usePlaybackController } from '../../hooks/usePlaybackController';

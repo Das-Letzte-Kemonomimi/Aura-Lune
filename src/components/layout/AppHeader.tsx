@@ -20,8 +20,8 @@ import {
 } from '../ui/icons';
 import { type Language, type Translations } from '../../i18n';
 import { AppNavbar, type MainTabType } from './AppNavbar';
-import { LanguageSelector } from '../common/LanguageSelector';
-import { type AmbienceMode } from '../player/AnimeAmbienceFX';
+import { LanguageSelector } from '../common';
+import { type AmbienceMode } from '../player';
 import { cn } from '../../utils/cn';
 import { Badge, Button, Chip, ToolGroup, UpdateBadge, type Tone } from '../ui';
 import { textTones } from '../ui/tones';

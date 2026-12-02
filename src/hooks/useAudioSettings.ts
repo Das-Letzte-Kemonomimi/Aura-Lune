@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { invoke } from '../api/ipc';
 import { getSetting, setSetting } from '../api/settings';
 import type { AudioCard } from '../types/audioDevices';

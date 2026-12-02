@@ -1,4 +1,4 @@
-import { useMemo, useEffect, useRef, useState } from 'react';
+import React, { useMemo, useEffect, useRef, useState } from 'react';
 import { invoke } from '../api/ipc';
 import type { TrackRecord, AlbumRecord, PlaybackStatus } from '../types/player';
 import type { SpectralBandTriple, TrackWaveformData } from '../types/analysis';

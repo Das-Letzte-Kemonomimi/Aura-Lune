@@ -10,8 +10,8 @@ import {
 } from '../../types/player';
 import { type EqualizerPreset } from '../../types/equalizer';
 import { type QueueItem, type PlaybackQueue } from '../../types/queue';
-import { type VolumeOsdPosition } from '../player/VolumeOsd';
-import { DesktopLyricsOverlay } from '../player/DesktopLyricsOverlay';
+import { type VolumeOsdPosition } from '../player';
+import { DesktopLyricsOverlay } from '../player';
 import { CommandPaletteModal } from './CommandPaletteModal';
 import { formatTimeMs } from '../../utils/timeFormat';
 import type { TrackStatsData } from './TrackStatsModal';
@@ -45,7 +45,7 @@ const DuplicateFinderModal = React.lazy(() => import('./DuplicateFinderModal').t
 const FileRenamerModal = React.lazy(() => import('./FileRenamerModal').then((m) => ({ default: m.FileRenamerModal })));
 const SaveQueueModal = React.lazy(() => import('./SaveQueueModal').then((m) => ({ default: m.SaveQueueModal })));
 const AddRadioStationModal = React.lazy(() => import('./AddRadioStationModal').then((m) => ({ default: m.AddRadioStationModal })));
-import { type AmbienceMode } from '../player/AnimeAmbienceFX';
+import { type AmbienceMode } from '../player';
 import { fmt } from '../../utils/fmt';
 import { effectivePitchSemitones, playbackSpeed } from '../../utils/playbackSpeed';
 

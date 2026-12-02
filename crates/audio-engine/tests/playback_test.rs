@@ -406,7 +406,7 @@ fn test_replaygain_pipeline_elements() {
     bin.add_many([&src, &conv, &rgv, &rgl, &sink]).unwrap();
     gstreamer::Element::link_many([&src, &conv, &rgv, &rgl, &sink]).unwrap();
     bin.set_state(gstreamer::State::Playing).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(50));
+    sleep(Duration::from_millis(50));
     bin.set_state(gstreamer::State::Null).unwrap();
 }
 

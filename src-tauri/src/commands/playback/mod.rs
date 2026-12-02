@@ -380,10 +380,10 @@ pub async fn enqueue_and_play_files(
 
     // Ensure opened/dropped local audio files are indexed in the library (with genre tags)
     // so playback history and Recap & Stats track them automatically.
-    let local_paths: Vec<std::path::PathBuf> = files
+    let local_paths: Vec<PathBuf> = files
         .iter()
         .filter(|f| !f.starts_with("http://") && !f.starts_with("https://"))
-        .map(std::path::PathBuf::from)
+        .map(PathBuf::from)
         .collect();
     if !local_paths.is_empty() {
         if let Err(err) = state.scanner.scan_paths(&local_paths, &state.db).await {

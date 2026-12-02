@@ -585,16 +585,6 @@ class SoundscapeEngine {
     this.saveSettings();
   }
 
-  public toggleMute(): boolean {
-    this.isMuted = !this.isMuted;
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.isMuted ? 0 : this.volumes.master, this.ctx.currentTime, 0.03);
-    }
-    this.checkAutoStart();
-    this.saveSettings();
-    return this.isMuted;
-  }
-
   /**
    * Master on/off switch. Off silences and suspends every layer; the per-layer mix is left
    * untouched, so switching back on restores it exactly. Persisted with the other settings.

@@ -5,7 +5,7 @@ import { type ParametricEqStateDto } from '../../../utils/parametricEqMath';
 import type { ParametricEqModalProps } from '../ParametricEqModal';
 import type { Dispatch, SetStateAction } from 'react';
 import { Badge, Button, ModalHeader } from '../../ui';
-import { ToggleSwitch } from '../../common/ToggleSwitch';
+import { ToggleSwitch } from '../../common';
 
 export type PeqHeaderProps = Pick<ParametricEqModalProps, 'onClose'> & {
   state: ParametricEqStateDto;

@@ -168,13 +168,13 @@ fn test_switch_tracks_flac() {
     println!("Loading track 1...");
     engine.load_uri(&flac_uri).expect("Loading track 1");
     engine.play().expect("Play 1");
-    std::thread::sleep(Duration::from_millis(300));
+    sleep(Duration::from_millis(300));
 
     println!("Loading track 2 (same FLAC while playing)...");
     engine.load_uri(&flac_uri).expect("Loading track 2");
     println!("Playing track 2...");
     engine.play().expect("Play 2");
-    std::thread::sleep(Duration::from_millis(300));
+    sleep(Duration::from_millis(300));
     println!("Stopping track 2...");
     engine.stop().expect("Stop 2");
     println!("Done!");
@@ -210,7 +210,7 @@ fn test_library_track_click_and_rapid_status_query() {
     for _ in 0..10 {
         let _pos = engine.position();
         let _dur = engine.duration();
-        std::thread::sleep(Duration::from_millis(20));
+        sleep(Duration::from_millis(20));
     }
 
     // 2. Clicking another library track while playback is running
@@ -220,7 +220,7 @@ fn test_library_track_click_and_rapid_status_query() {
     for _ in 0..15 {
         let _pos = engine.position();
         let _dur = engine.duration();
-        std::thread::sleep(Duration::from_millis(20));
+        sleep(Duration::from_millis(20));
     }
 
     engine.stop().expect("Stop");

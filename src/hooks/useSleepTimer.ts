@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { invoke } from '../api/ipc';
 import type { PlaybackStatus } from '../types/playback';
 import type { Translations } from '../i18n';

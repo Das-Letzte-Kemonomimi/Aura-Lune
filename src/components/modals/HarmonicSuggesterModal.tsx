@@ -213,8 +213,8 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
           if (!matchTitle && !matchArtist) return false;
         }
         if (filterOnlyInKey && match.keyScore < 80) return false;
-        if (filterOnlyBpm && match.bpmScore < 70) return false;
-        return true;
+        return !(filterOnlyBpm && match.bpmScore < 70);
+
       })
       .sort((a, b) => b.match.score - a.match.score);
   }, [

@@ -19,7 +19,7 @@ import {
   type Tone,
 } from '../ui';
 import { textTones } from '../ui/tones';
-import { ToggleSwitch } from '../common/ToggleSwitch';
+import { ToggleSwitch } from '../common';
 import type { Translations } from '../../i18n';
 
 /** The two simulated media, each with its own tone. */

@@ -631,8 +631,8 @@ impl CoverArtArchiveClient {
             cache_dir: cache_dir.as_ref().to_path_buf(),
             deezer_base_url: deezer_base_url.into().trim_end_matches('/').to_string(),
             itunes_base_url: itunes_base_url.into().trim_end_matches('/').to_string(),
-            search_cache: Arc::new(Mutex::new(std::collections::HashMap::new())),
-            in_flight_searches: Arc::new(Mutex::new(std::collections::HashMap::new())),
+            search_cache: Arc::new(Mutex::new(HashMap::new())),
+            in_flight_searches: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -834,13 +834,8 @@ impl CoverArtArchiveClient {
         artist: &str,
         mb: Option<&MusicBrainzClient>,
     ) -> Vec<CoverCandidateDto> {
-        self.search_cover_candidates_for_album(
-            album,
-            artist,
-            &cover_query::AlbumLookupContext::default(),
-            mb,
-        )
-        .await
+        self.search_cover_candidates_for_album(album, artist, &AlbumLookupContext::default(), mb)
+            .await
     }
 
     async fn read_search_cache(&self, key: &str) -> Option<Vec<CoverCandidateDto>> {
@@ -886,7 +881,7 @@ impl CoverArtArchiveClient {
         &self,
         album: &str,
         artist: &str,
-        ctx: &cover_query::AlbumLookupContext,
+        ctx: &AlbumLookupContext,
         mb: Option<&MusicBrainzClient>,
     ) -> Vec<CoverCandidateDto> {
         let ladder = cover_query::query_ladder(album, artist);
@@ -952,7 +947,7 @@ impl CoverArtArchiveClient {
                 if !seen_urls.insert(cand.full_url.clone()) {
                     continue;
                 }
-                let cand_ctx = cover_query::CandidateContext {
+                let cand_ctx = CandidateContext {
                     title: &cand.title,
                     artist: &cand.artist,
                     year: cand.release_year,
@@ -972,7 +967,7 @@ impl CoverArtArchiveClient {
 
         let strong_top = candidates
             .iter()
-            .any(|c| c.match_score >= cover_query::BACKGROUND_AUTO_ACCEPT_SCORE);
+            .any(|c| c.match_score >= BACKGROUND_AUTO_ACCEPT_SCORE);
         if count_good(&candidates) < ENOUGH_GOOD_CANDIDATES && !strong_top {
             let rest_ladder_fut = async {
                 let mut extra = Vec::new();
@@ -982,7 +977,7 @@ impl CoverArtArchiveClient {
                     if extra
                         .iter()
                         .filter(|cand| {
-                            let cand_ctx = cover_query::CandidateContext {
+                            let cand_ctx = CandidateContext {
                                 title: &cand.title,
                                 artist: &cand.artist,
                                 year: cand.release_year,
@@ -1082,7 +1077,7 @@ impl CoverArtArchiveClient {
         mb: &MusicBrainzClient,
         album: &str,
         artist: &str,
-        ctx: &cover_query::AlbumLookupContext,
+        ctx: &AlbumLookupContext,
     ) -> Vec<CoverCandidateDto> {
         let Ok(releases) = mb
             .search_releases_with_context(album, artist, &ctx.sample_tracks)
@@ -1102,7 +1097,7 @@ impl CoverArtArchiveClient {
                 .as_deref()
                 .and_then(|d| d.get(..4))
                 .and_then(|y| y.parse::<i64>().ok());
-            let cand_ctx = cover_query::CandidateContext {
+            let cand_ctx = CandidateContext {
                 title: &release.title,
                 artist: &release.artist,
                 year: release_year,
@@ -1212,7 +1207,7 @@ impl CoverArtArchiveClient {
             album,
             artist,
             title_hint,
-            &cover_query::AlbumLookupContext::default(),
+            &AlbumLookupContext::default(),
             mb,
         )
         .await
@@ -1225,7 +1220,7 @@ impl CoverArtArchiveClient {
         album: &str,
         artist: &str,
         title_hint: Option<&str>,
-        ctx: &cover_query::AlbumLookupContext,
+        ctx: &AlbumLookupContext,
         mb: Option<&MusicBrainzClient>,
     ) -> Option<CoverCandidateDto> {
         if !cover_query::is_unknown_album(album) {
@@ -1253,7 +1248,7 @@ impl CoverArtArchiveClient {
         &self,
         album: &str,
         artist: &str,
-        ctx: &cover_query::AlbumLookupContext,
+        ctx: &AlbumLookupContext,
         mb: Option<&MusicBrainzClient>,
     ) -> Option<CoverCandidateDto> {
         if cover_query::is_unknown_album(album) {
@@ -1271,7 +1266,7 @@ impl CoverArtArchiveClient {
             .search_cover_candidates_for_album(album, artist, ctx, mb)
             .await;
         let top = candidates.first()?;
-        if top.match_score < cover_query::BACKGROUND_AUTO_ACCEPT_SCORE {
+        if top.match_score < BACKGROUND_AUTO_ACCEPT_SCORE {
             return None;
         }
 

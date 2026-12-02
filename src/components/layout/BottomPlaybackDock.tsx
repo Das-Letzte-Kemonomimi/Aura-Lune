@@ -25,7 +25,7 @@ import { cssVars } from '../../utils/cssVars';
 import { fmt } from '../../utils/fmt';
 import { Badge, Chip, IconButton, MenuItem, Popover, ToolGroup, type Tone } from '../ui';
 import { textTones, tintedTones } from '../ui/tones';
-import { VolumeIcon, VolumeSlider } from '../player/VolumeSlider';
+import { VolumeIcon, VolumeSlider } from '../player';
 import { CoverLoadingOverlay } from '../player/CoverLoadingOverlay';
 
 export interface BottomPlaybackDockProps {

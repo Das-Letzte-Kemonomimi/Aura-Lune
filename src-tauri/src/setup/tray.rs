@@ -188,10 +188,7 @@ pub fn setup_tray_and_window_events(app: &tauri::App) -> Result<(), Box<dyn std:
                 // Value from memory (updated by `set_app_setting`), with no database query
                 // and no `block_on` on the main thread on every window close.
                 let state = app_handle.state::<AppState>();
-                if state
-                    .close_to_tray
-                    .load(std::sync::atomic::Ordering::Relaxed)
-                {
+                if state.close_to_tray.load(Ordering::Relaxed) {
                     api.prevent_close();
                     let _ = main_window_clone.hide();
                     state.window_hidden.store(true, Ordering::SeqCst);

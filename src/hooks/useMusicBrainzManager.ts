@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import { invoke } from '../api/ipc';
 import type { AlbumRecord, ReleaseCandidateDto, TrackRecord } from '../types/library';
 import type { PlaybackStatus } from '../types/player';

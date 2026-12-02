@@ -119,8 +119,8 @@ impl AudioEngine {
 
         // 3–4. Analog saturator and stereo widener: `identity` elements with F32LE probes
         //      (streaming-thread code in `probes.rs`).
-        let (saturator, saturator_config) = super::probes::build_saturator()?;
-        let (stereo_widener, stereo_widener_config) = super::probes::build_stereo_widener()?;
+        let (saturator, saturator_config) = probes::build_saturator()?;
+        let (stereo_widener, stereo_widener_config) = probes::build_stereo_widener()?;
 
         let spectrum = gst::ElementFactory::make("spectrum")
             .name("spectrum_analyzer")
@@ -257,7 +257,7 @@ impl AudioEngine {
             .property("enabled", false)
             .build()
             .map_err(|_| AudioEngineError::MissingElement("rglimiter"))?;
-        let clip_latched = super::probes::install_clip_probes(&stereo_widener, &rglimiter);
+        let clip_latched = probes::install_clip_probes(&stereo_widener, &rglimiter);
 
         let audioconvert_sink = gst::ElementFactory::make("audioconvert")
             .name("audioconvert_sink")
@@ -277,10 +277,7 @@ impl AudioEngine {
                 if let Ok(transform) = el.clone().dynamic_cast::<gst_base::BaseTransform>() {
                     transform.set_passthrough(true); // Bypass by default
                 }
-                super::probes::install_crossfeed_passthrough_guard(
-                    &el,
-                    Arc::clone(&crossfeed_bypass),
-                );
+                probes::install_crossfeed_passthrough_guard(&el, Arc::clone(&crossfeed_bypass));
                 Some(el)
             }
             Err(e) => {
@@ -442,7 +439,7 @@ impl AudioEngine {
             eq_preamp_db: 0.0,
             user_preamp_db: 0.0,
             parametric_eq_state: ParametricEqState::default(),
-            dynamics_state: domain::dynamics::DynamicsState::default(),
+            dynamics_state: DynamicsState::default(),
             replaygain_config: ReplayGainConfig::default(),
             crossfeed_config: CrossfeedConfig::default(),
             silence_trimming_config: SilenceTrimmingConfig::default(),

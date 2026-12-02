@@ -72,7 +72,6 @@ export interface TranscodeSettingsViewProps {
 
 export const TranscodeSettingsView: React.FC<TranscodeSettingsViewProps> = (props) => {
   const {
-    language: _language,
     loc,
     currentPlayingTrack,
     status,

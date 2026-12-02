@@ -153,7 +153,7 @@ pub fn detect_notes_from_samples(
                 if last_f > start_f {
                     let onset_ms = frame_to_ms(start_f, hop_ms);
                     let duration_ms = frame_to_ms(last_f - start_f + 1, hop_ms).max(50);
-                    let vel = ((max_e.sqrt() * 100.0).clamp(40.0, 127.0)) as u8;
+                    let vel = (max_e.sqrt() * 100.0).clamp(40.0, 127.0) as u8;
                     finished_notes.push(DetectedNote {
                         onset_ms,
                         duration_ms,
@@ -186,7 +186,7 @@ fn finalize_active_notes(
         if last_f > start_f {
             let onset_ms = frame_to_ms(start_f, hop_ms);
             let duration_ms = frame_to_ms(last_f - start_f + 1, hop_ms).max(50);
-            let vel = ((max_e.sqrt() * 100.0).clamp(40.0, 127.0)) as u8;
+            let vel = (max_e.sqrt() * 100.0).clamp(40.0, 127.0) as u8;
             finished_notes.push(DetectedNote {
                 onset_ms,
                 duration_ms,

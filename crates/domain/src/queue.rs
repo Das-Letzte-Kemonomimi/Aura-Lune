@@ -463,17 +463,17 @@ impl PlaybackQueue {
         }
 
         if self.shuffle && !self.shuffle_order.is_empty() {
-            if self.shuffle_cursor + 1 < self.shuffle_order.len() {
+            return if self.shuffle_cursor + 1 < self.shuffle_order.len() {
                 self.shuffle_cursor += 1;
                 self.current_index = Some(self.shuffle_order[self.shuffle_cursor]);
-                return self.current_item();
+                self.current_item()
             } else if self.loop_mode == LoopMode::Queue {
                 self.shuffle_cursor = 0;
                 self.current_index = Some(self.shuffle_order[0]);
-                return self.current_item();
+                self.current_item()
             } else {
-                return None;
-            }
+                None
+            };
         }
 
         // Sequential mode
@@ -507,17 +507,17 @@ impl PlaybackQueue {
         }
 
         if self.shuffle && !self.shuffle_order.is_empty() {
-            if self.shuffle_cursor > 0 {
+            return if self.shuffle_cursor > 0 {
                 self.shuffle_cursor -= 1;
                 self.current_index = Some(self.shuffle_order[self.shuffle_cursor]);
-                return self.current_item();
+                self.current_item()
             } else if self.loop_mode == LoopMode::Queue {
                 self.shuffle_cursor = self.shuffle_order.len() - 1;
                 self.current_index = Some(self.shuffle_order[self.shuffle_cursor]);
-                return self.current_item();
+                self.current_item()
             } else {
-                return self.current_item();
-            }
+                self.current_item()
+            };
         }
 
         match self.current_index {

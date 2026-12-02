@@ -1,6 +1,6 @@
 import type { Language, Translations } from '../../../i18n';
 import type { AudioCard, DspEngineType, AlbumPlaybackBehavior } from '../../../types/player';
-import type { VolumeOsdPosition } from '../../../components/player/VolumeOsd';
+import type { VolumeOsdPosition } from '../../../components';
 import type { VolumeCurve } from '../../../utils/volumeCurve';
 
 /** Every audio-related value the settings tabs read; each tab picks the fields it needs. */

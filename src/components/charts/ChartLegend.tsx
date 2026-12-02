@@ -1,5 +1,5 @@
 import { cn } from '../../utils/cn';
-import type { ToneOrNeutral } from '../ui/tones';
+import type { ToneOrNeutral } from '../ui';
 import { textTones } from '../ui/tones';
 
 export interface ChartLegendItem {

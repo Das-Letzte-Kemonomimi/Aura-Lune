@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import { usePersistedState } from './usePersistedState';
 import type { TrackRecord } from '../types/player';
-import type { TrackStatsData } from '../components/modals/TrackStatsModal';
+import type { TrackStatsData } from '../components';
 
 export type { SettingsTab } from '../types/navigation';
 import { normalizeSettingsTab, type LegacySettingsTab, type SettingsTab } from '../types/navigation';
