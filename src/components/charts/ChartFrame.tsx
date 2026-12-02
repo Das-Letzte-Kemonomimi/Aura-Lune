@@ -39,7 +39,7 @@ export function ChartFrame({ className, children }: ChartFrameProps) {
   };
 
   return (
-    <figure className={cn('relative m-0', className)} onPointerMove={onPointerMove} onPointerLeave={hide}>
+    <figure className={cn('relative', className)} onPointerMove={onPointerMove} onPointerLeave={hide}>
       {children}
       <div
         ref={tipRef}

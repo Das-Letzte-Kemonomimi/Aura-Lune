@@ -57,12 +57,7 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
       {/* Ambient theme-aware glow — pure radial-gradient, zero offscreen Gaussian passes */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(ellipse 72% 55% at 50% 42%, color-mix(in srgb, var(--accent-purple) 15%, transparent), transparent),' +
-            ' radial-gradient(ellipse 55% 45% at 30% 75%, color-mix(in srgb, var(--accent-cyan) 10%, transparent), transparent)',
-        }}
+        className="pointer-events-none absolute inset-0 bg-splash-glow"
       />
 
       <div className="relative flex flex-col items-center gap-6">
@@ -77,7 +72,7 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
               src="/icon_lineout.svg"
               alt=""
               aria-hidden="true"
-              className="size-16 select-none"
+              className="size-16"
             />
           </div>
         </div>

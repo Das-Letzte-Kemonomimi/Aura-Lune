@@ -5,6 +5,7 @@ import { normalizeFilterType, PEQ_BAND_COLORS, type ParametricBandDto, type Para
 import type { Dispatch, SetStateAction } from 'react';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
+import { cssVars } from '../../../utils/cssVars';
 import { Button, IconButton, RangeSlider, Select, TextField } from '../../ui';
 
 export type PeqBandRackProps = {
@@ -54,14 +55,10 @@ export const PeqBandRack: React.FC<PeqBandRackProps> = ({
               key={band.id}
               onClick={() => setSelectedBandId(band.id)}
               className={cn(
-                'flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-3 py-2 transition-all duration-150',
-                isSelected ? 'bg-white/8' : 'bg-white/2',
+                'flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-3 py-2 transition-all duration-150',
+                isSelected ? 'border-(--band) bg-white/8' : 'border-white/5 bg-white/2',
               )}
-              style={{
-                border: isSelected
-                  ? `1px solid ${color}`
-                  : '1px solid rgba(255, 255, 255, 0.05)',
-              }}
+              style={cssVars({ '--band': color })}
             >
               {/* Band activity */}
               <input
@@ -75,8 +72,7 @@ export const PeqBandRack: React.FC<PeqBandRackProps> = ({
 
               {/* Band number with its colour */}
               <div
-                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xxs font-extrabold text-fg"
-                style={{ background: color }}
+                className="flex size-5 shrink-0 items-center justify-center rounded-full bg-(--band) text-xxs font-extrabold text-fg"
               >
                 {idx + 1}
               </div>

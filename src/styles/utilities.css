@@ -122,3 +122,28 @@
     color-mix(in srgb, var(--accent-cyan) 15%, transparent)
   );
 }
+
+/* Ambient tint behind the startup splash: two soft radial glows in the theme accents. */
+@utility bg-splash-glow {
+  background-image:
+    radial-gradient(ellipse 72% 55% at 50% 42%, color-mix(in srgb, var(--accent-purple) 15%, transparent), transparent),
+    radial-gradient(ellipse 55% 45% at 30% 75%, color-mix(in srgb, var(--accent-cyan) 10%, transparent), transparent);
+}
+
+/* Ambient tint behind the loading-skeleton panels. */
+@utility bg-panel-glow {
+  background-image:
+    radial-gradient(ellipse 68% 52% at 18% 15%, color-mix(in srgb, var(--accent-pink) 10%, transparent), transparent),
+    radial-gradient(ellipse 60% 48% at 85% 20%, color-mix(in srgb, var(--accent-purple) 12%, transparent), transparent);
+}
+
+/* Karaoke line of the desktop lyrics overlay: white-to-accent gradient text with a neon halo. */
+@utility bg-karaoke-text {
+  background-image: linear-gradient(135deg, #fff 10%, var(--accent-pink) 60%, var(--accent-cyan) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow:
+    0 0 1rem color-mix(in srgb, var(--accent-pink) 40%, transparent),
+    0 0 1.875rem color-mix(in srgb, var(--accent-cyan) 30%, transparent);
+}

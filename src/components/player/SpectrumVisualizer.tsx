@@ -111,7 +111,7 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
       onClick={cycleMode}
       title={loc.dsp.spectrumCycleTooltip}
     >
-      <canvas ref={canvasRef} className="block h-full w-full" />
+      <canvas ref={canvasRef} className="block size-full" />
       <div
         className="pointer-events-none absolute top-1 right-2 font-mono text-2xs font-bold tracking-wider text-fg-muted uppercase opacity-60"
       >

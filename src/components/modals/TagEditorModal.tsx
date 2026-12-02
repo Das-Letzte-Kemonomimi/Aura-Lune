@@ -297,11 +297,11 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
       <ModalBody>
         {/* Audio format of the file, and AcoustID identification */}
         <Card variant="inset" padding="row" className="mb-4.5 flex flex-wrap items-center justify-between gap-3">
-          <dl className="m-0 flex flex-wrap gap-3.5 text-ui text-fg-secondary">
+          <dl className="flex flex-wrap gap-3.5 text-ui text-fg-secondary">
             {specs.map(([label, value]) => (
               <div key={label} className="flex gap-1">
                 <dt className="text-fg-muted">{label}:</dt>
-                <dd className="m-0 font-bold">{value}</dd>
+                <dd className="font-bold">{value}</dd>
               </div>
             ))}
           </dl>
@@ -363,7 +363,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
         )}
 
         {loading ? (
-          <div className="flex flex-col items-center px-0 py-10">
+          <div className="flex flex-col items-center py-10">
             <Spinner size="lg" tone="purple" />
             <p className="mt-3 text-sm text-fg-secondary">{loc.tagEditor.reading}</p>
           </div>

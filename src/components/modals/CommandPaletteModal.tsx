@@ -598,7 +598,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           className="flex flex-1 flex-col gap-1 overflow-y-auto p-2"
         >
           {filteredItems.length === 0 ? (
-            <div className="px-0 py-9 text-center text-sm text-fg-muted">
+            <div className="py-9 text-center text-sm text-fg-muted">
               {loc.commandPalette.noResults}
             </div>
           ) : (
@@ -618,7 +618,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                   <div className="flex min-w-0 items-center gap-3">
                     <div
                       className={cn(
-                        'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-all duration-150',
+                        'flex size-8 shrink-0 items-center justify-center rounded-lg transition-all duration-150',
                         isSelected ? 'bg-accent-purple' : 'bg-white/5',
                         isSelected ? 'text-fg' : 'text-fg-secondary',
                       )}

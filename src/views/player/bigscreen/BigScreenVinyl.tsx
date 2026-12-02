@@ -18,11 +18,7 @@ export const BigScreenVinyl: React.FC<BigScreenVinylProps> = ({
   tempoRatio,
 }) => (
     <div
-      className="relative flex items-center justify-center"
-      style={{
-        width: showLyrics ? 'min(340px, 36vh)' : 'min(440px, 44vh)',
-        height: showLyrics ? 'min(340px, 36vh)' : 'min(440px, 44vh)',
-      }}
+      className={cn('relative flex items-center justify-center', showLyrics ? 'size-[min(21.25rem,36vh)]' : 'size-[min(27.5rem,44vh)]')}
     >
       {/* Black vinyl record with micro-grooves */}
       <div
@@ -86,7 +82,7 @@ export const BigScreenVinyl: React.FC<BigScreenVinylProps> = ({
           />
           {/* Spindle hole */}
           <div
-            className="absolute h-3.5 w-3.5 rounded-full border-2 border-white/60 bg-black"
+            className="absolute size-3.5 rounded-full border-2 border-white/60 bg-black"
             style={{ boxShadow: 'inset 0 0 4px #000' }}
           />
         </div>
@@ -108,7 +104,7 @@ export const BigScreenVinyl: React.FC<BigScreenVinylProps> = ({
           width="130"
           height="240"
           viewBox="0 0 130 240"
-          className="h-full w-full overflow-visible"
+          className="size-full overflow-visible"
         >
           <defs>
             <linearGradient id="metalArmTube" x1="0" y1="0" x2="1" y2="0">

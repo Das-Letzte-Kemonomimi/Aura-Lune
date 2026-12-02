@@ -111,7 +111,7 @@ export const LastfmSection: React.FC<LastfmSectionProps> = ({
 
       <SettingRow compact title={loc.settings.group.advanced}>
         <details>
-          <summary className="cursor-pointer text-xs font-semibold text-fg-muted select-none">
+          <summary className="cursor-pointer text-xs font-semibold text-fg-muted">
             {loc.settings.lastfmAdvancedKeys}
           </summary>
           <div className="mt-2 flex flex-col gap-2">

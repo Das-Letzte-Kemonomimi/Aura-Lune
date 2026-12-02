@@ -194,7 +194,7 @@ export const AutoEqModal: React.FC<AutoEqModalProps> = ({
             <Badge tone="pink" size="xs">
               {activeProfile.brand} • {activeProfile.type}
             </Badge>
-            <h3 className="mx-0 mt-1.5 mb-0.5 text-lg font-bold">{activeProfile.name}</h3>
+            <h3 className="mt-1.5 mb-0.5 text-lg font-bold">{activeProfile.name}</h3>
             <div className="text-ui text-fg-secondary">
               {loc.autoEq.targetCurve} <strong className="text-fg">{activeProfile.target}</strong>
             </div>

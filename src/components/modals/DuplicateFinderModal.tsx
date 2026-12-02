@@ -136,7 +136,7 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
           <div
             className="flex flex-col items-center gap-2.5 rounded-xl bg-white/2 px-5 py-10 text-center text-fg-muted"
           >
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent-green/15 text-accent-green">
+            <div className="flex size-12 items-center justify-center rounded-xl bg-accent-green/15 text-accent-green">
               <CheckCircle2 size={24} />
             </div>
             <span className="text-md font-semibold text-fg">

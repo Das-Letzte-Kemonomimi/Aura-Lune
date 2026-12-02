@@ -25,7 +25,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({ checked, onChange, l
       checked={checked}
       disabled={disabled}
       onChange={(e) => onChange(e.target.checked)}
-      className="peer absolute inset-0 m-0 cursor-[inherit] opacity-0"
+      className="peer absolute inset-0 cursor-[inherit] opacity-0"
     />
     <span
       aria-hidden="true"

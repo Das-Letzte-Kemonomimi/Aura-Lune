@@ -18,7 +18,7 @@ const twMerge = extendTailwindMerge<'bg-surface'>({
        * Named surfaces (`@utility` gradients). They replace a whole background, so any later
        * background colour or image replaces them in turn, and they replace an earlier one.
        */
-      'bg-surface': ['bg-accent-gradient', 'bg-modal', 'bg-cover-placeholder'],
+      'bg-surface': ['bg-accent-gradient', 'bg-modal', 'bg-cover-placeholder', 'bg-splash-glow', 'bg-panel-glow', 'bg-karaoke-text'],
       animate: [
         {
           animate: [

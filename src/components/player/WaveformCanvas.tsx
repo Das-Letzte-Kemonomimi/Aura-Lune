@@ -736,14 +736,8 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
 
   return (
     <div
-      className={`waveform-wrapper ${className || ''}`}
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        width: '100%',
-        gap: '6px',
-        ...style,
-      }}
+      className={cn('flex w-full flex-col gap-1.5', className)}
+      style={style}
     >
       {/* Wave toolbar ABOVE the progress bar */}
       {(showStyleSelector || toolbarLeading || toolbarBeforeStyle || toolbarAfterStyle) && (
@@ -795,9 +789,9 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
         <div
           ref={tooltipRef}
           aria-hidden="true"
-          style={{ display: 'none', left: '0px', transform: 'translateX(-50%)' }}
+          style={{ display: 'none', left: '0px' }}
           className={cn(
-            'pointer-events-none absolute bottom-full mb-1.5 z-20 rounded-sm border bg-ink/95 px-1.5 py-0.5 font-mono text-xxs font-bold whitespace-nowrap text-fg shadow-lift',
+            'pointer-events-none absolute bottom-full -translate-x-1/2 mb-1.5 z-20 rounded-sm border bg-ink/95 px-1.5 py-0.5 font-mono text-xxs font-bold whitespace-nowrap text-fg shadow-lift',
             isDragging ? 'border-accent-pink shadow-accent-pink/55' : 'border-accent-cyan shadow-black/60',
           )}
         />
@@ -807,7 +801,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
           ref={containerRef}
           aria-busy={isLoading && !hasRealPeaks}
           className={cn(
-            'relative w-full select-none overflow-hidden rounded-xl border waveform-container',
+            'relative w-full touch-none overflow-hidden rounded-xl border waveform-container',
             isDragging ? 'border-accent-pink transition-none' : 'border-line transition-[border-color,box-shadow] duration-200',
             isDragging ? 'cursor-grabbing' : isScrolling ? 'cursor-grab' : onSeek || onSeekCommit ? 'cursor-pointer' : 'cursor-default',
           )}
@@ -817,7 +811,6 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
             boxShadow: isDragging
               ? '0 0 16px rgba(244, 63, 94, 0.35), inset 0 2px 8px rgba(0,0,0,0.4)'
               : 'inset 0 2px 8px rgba(0,0,0,0.4)',
-            touchAction: 'none',
           }}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -828,7 +821,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
         >
           <canvas
             ref={canvasRef}
-            className="block h-full w-full"
+            className="block size-full"
           />
         </div>
       </div>

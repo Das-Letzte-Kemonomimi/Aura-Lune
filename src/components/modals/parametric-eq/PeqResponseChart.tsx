@@ -60,7 +60,7 @@ export const PeqResponseChart: React.FC<PeqResponseChartProps> = ({
         ref={svgRef}
         viewBox="0 0 1000 360"
         preserveAspectRatio="none"
-        className={cn('block h-full w-full', draggingBandId ? 'cursor-grabbing' : 'cursor-default')}
+        className={cn('block size-full', draggingBandId ? 'cursor-grabbing' : 'cursor-default')}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
       >

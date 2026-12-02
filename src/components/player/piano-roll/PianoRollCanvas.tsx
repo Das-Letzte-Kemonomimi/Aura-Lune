@@ -686,7 +686,7 @@ export const PianoRollCanvas = React.memo(function PianoRollCanvas(props: PianoR
   useEffect(() => resetTooltip, [resetTooltip, index]);
 
   return (
-    <div ref={wrapRef} className="relative h-full min-h-0 w-full">
+    <div ref={wrapRef} className="relative size-full min-h-0">
       <canvas
         ref={canvasRef}
         role="img"
@@ -698,7 +698,7 @@ export const PianoRollCanvas = React.memo(function PianoRollCanvas(props: PianoR
           dragRef.current = null;
         }}
         onPointerLeave={onPointerLeave}
-        className="block h-full w-full cursor-crosshair touch-none"
+        className="block size-full cursor-crosshair touch-none"
       />
       <div
         ref={tooltipRef}

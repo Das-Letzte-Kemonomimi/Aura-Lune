@@ -197,7 +197,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
   ];
 
   return (
-    <div className="flex h-full w-full flex-col gap-4">
+    <div className="flex size-full flex-col gap-4">
       {/* Sub-view top bar */}
       <Card padding="row" className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
@@ -322,7 +322,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
             <div className="flex flex-wrap gap-3.5 text-xs text-fg-secondary">
               {legend.map(([tone, label]) => (
                 <span key={tone} className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm"
+                  <span className="size-2.5 rounded-sm"
                   style={{ background: TONE_COLORS[tone] }} />
                   {label}
                 </span>

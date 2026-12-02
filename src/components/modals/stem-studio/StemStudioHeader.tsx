@@ -51,7 +51,7 @@ export const StemStudioHeader: React.FC<StemStudioHeaderProps> = ({
       </IconTile>
       <div>
         <div className="flex items-center gap-2.5">
-          <h2 className="m-0 text-xl font-extrabold text-fg">
+          <h2 className="text-xl font-extrabold text-fg">
             {project ? project.title : loc.stems.loadingProject}
           </h2>
           {project?.status === 'separating' && (
@@ -61,7 +61,7 @@ export const StemStudioHeader: React.FC<StemStudioHeaderProps> = ({
             </Badge>
           )}
         </div>
-        <p className="m-0 text-ui text-fg-secondary">
+        <p className="text-ui text-fg-secondary">
           {project?.artist} • {project?.album} • {fmt(loc.stems.instrumentTracksCount, String(channels.length))}
         </p>
       </div>
