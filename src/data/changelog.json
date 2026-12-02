@@ -1,11 +1,10 @@
 [
   {
-    "version": "2.2.2-dev",
-    "codename": "Development Channel",
+    "version": "2.3.0",
+    "codename": "Prism & Library",
     "date": "2026-12-02",
     "author": "Das Letzte Kemonomimi",
-    "isDev": true,
-    "isLatest": false,
+    "isLatest": true,
     "added": [
       {
         "en": "The Library track list now lets you pick which columns to show (genre, BPM, key, bitrate, last played and more), drag column edges to resize them, sort by many more fields and jump between more pages at once. It also matches the look of the Now Playing queue.",
@@ -81,7 +80,7 @@
     "codename": "Station Bloom",
     "date": "2026-12-01",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isLatest": true,
+    "isLatest": false,
     "added": [
       {
         "en": "Added station cover art across the 3-column Anime Radio grid, custom cover uploads stored locally for your own streams, and live song artwork lookup (including Discord Rich Presence) that falls back cleanly to the station cover.",
