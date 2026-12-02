@@ -1,7 +1,8 @@
-import { useState, useCallback } from 'react';
+import { useCallback } from 'react';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
 import { formatVolume, type FormatVolumeOptions, type VolumeCurve } from '../utils/volumeCurve';
+import { parseOneOf, usePersistedState } from './usePersistedState';
 import { useVolumeCurve } from './useVolumeCurve';
 
 export type VolumeUnit = 'percent' | 'db';
@@ -12,22 +13,14 @@ export interface UseVolumeUnitOptions {
 }
 
 export function useVolumeUnit({ loc, showMessage }: UseVolumeUnitOptions) {
-  const [volumeUnit, setVolumeUnit] = useState<VolumeUnit>(() => {
-    try {
-      const saved = localStorage.getItem('auralune_volume_unit');
-      return saved === 'db' ? 'db' : 'percent';
-    } catch {
-      return 'percent';
-    }
+  const [volumeUnit, setVolumeUnit] = usePersistedState<VolumeUnit>('auralune_volume_unit', 'percent', {
+    parse: parseOneOf(['percent', 'db'] as const),
   });
   const [volumeCurve, setVolumeCurve] = useVolumeCurve();
 
   const handleSetVolumeUnit = useCallback(
     (unit: VolumeUnit) => {
       setVolumeUnit(unit);
-      try {
-        localStorage.setItem('auralune_volume_unit', unit);
-      } catch {}
       showMessage(
         loc.notifications.volumeUnitChanged.replace(
           '{0}',
@@ -35,7 +28,7 @@ export function useVolumeUnit({ loc, showMessage }: UseVolumeUnitOptions) {
         )
       );
     },
-    [loc.notifications.volumeUnitChanged, loc.notifications.volumeUnitDb, loc.notifications.volumeUnitPercent, showMessage]
+    [loc.notifications.volumeUnitChanged, loc.notifications.volumeUnitDb, loc.notifications.volumeUnitPercent, setVolumeUnit, showMessage]
   );
 
   // The playback status holds linear gain, so switching the curve only moves the slider

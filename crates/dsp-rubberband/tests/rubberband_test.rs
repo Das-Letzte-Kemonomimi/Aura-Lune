@@ -33,7 +33,7 @@ fn test_rubberband_pitch_shift_and_tempo_stretch() {
 
     // 1. Check the latency
     let latency = processor.latency_frames();
-    println!("Rubber Band latency: {} frames", latency);
+    println!("Rubber Band latency: {latency} frames");
 
     // 2. Pitch change test (+12 semitones, one octave up)
     let params = DspParams::new(DspEngine::RubberBand, 12.0, 1.0, 1.0).unwrap();

@@ -2,12 +2,12 @@
   <p>
     <a href="README.md">🇬🇧 English</a> &nbsp;|&nbsp; <strong>🇵🇱 Polski</strong>
   </p>
-  <img src="src-tauri/icons/128x128.png" alt="Auralune Logo" width="112" height="112" />
+  <img src="src-tauri/icons/128x128.png" alt="Auralune Logo" width="128" height="128" />
   <h1>Auralune (Kitsune Player) 🌸🎧</h1>
   <p><strong>Natywny, wysoce konfigurowalny odtwarzacz muzyki dla Linuksa łączący wygodę Powerampa, elastyczność foobar2000, wymienny silnik DSP w czasie rzeczywistym i estetykę anime.</strong></p>
 
   <p>
-    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v2.2.1"><img src="https://img.shields.io/badge/wersja-2.2.1_„Rozkwit_Stacji”-f43f5e.svg?style=for-the-badge" alt="Wersja" /></a>
+    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v2.3.0"><img src="https://img.shields.io/badge/wersja-2.3.0_„Prism_%26_Library”-f43f5e.svg?style=for-the-badge" alt="Wersja" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/licencja-GPL--3.0--or--later-a855f7.svg?style=for-the-badge" alt="Licencja" /></a>
     <a href="#"><img src="https://img.shields.io/badge/platforma-Linux_%7C_Wayland_%7C_X11-06b6d4.svg?style=for-the-badge" alt="Platforma" /></a>
     <a href="#"><img src="https://img.shields.io/badge/backend-Rust_%7C_Tauri_2-fb923c.svg?style=for-the-badge" alt="Rust Tauri 2" /></a>
@@ -57,7 +57,7 @@ Aplikacja łączy modularny workspace **Rust** oraz host **Tauri 2** z responsyw
 - **Akrylowy Glassmorphism i Motywy**: półprzezroczysty interfejs z regulacją rozmycia (`blur`) i przyciemnienia, własne tła anime z ochroną kontrastu, efekty **Anime Ambience FX** (sakura, świetliki, deszcz, śnieg), przełącznik stylu ikon (*Classic* / *Lineout Neon*), **skalowanie interfejsu (`100%`–`130%` / Ultra Wide)** oraz import/eksport motywów JSON.
 - **Interaktywne wizualizacje**:
   - **4-stylowy Waveform Canvas**: przewijanie przeciąganiem z podglądem czasu na żywo, płynne dwuetapowe przewijanie na wszystkich suwakach oraz znaczniki pętli `[A]`/`[B]` i zakładek.
-  - **16-pasmowy spektrogram FFT i wektorowy oscyloskop Lissajous**, **analogowy wskaźnik stereo VU-Meter**, interaktywny **gramofon Hi-Fi** oraz **magnetofon szpulowy** z symulatorem szumu płyty i taśmy Lo-Fi.
+  - **15 wizualizacji widma FFT** (32 pasma na kanał przy 20 Hz: klasyczny i ognisty analizator, matryca LED, podział stereo, miernik szczytowy, spektrogram, grzbiety, synthwave, iskry i więcej), **analogowy wskaźnik stereo VU-Meter**, interaktywny **gramofon Hi-Fi** oraz **magnetofon szpulowy** z symulatorem szumu płyty i taśmy Lo-Fi.
 - **Pełne wsparcie 5 języków**: **Polski (`pl`)**, **English (`en`)**, **Deutsch (`de`)**, **Suomi (`fi`)** i **Latina (`la`)**.
 
 ### 📚 Biblioteka, Tagi, Teksty, Radio i Eksport
@@ -155,7 +155,7 @@ cd Aura-Lune
 # 2. Instalacja zależności frontendu:
 npm install
 
-# 3. Przywrócenie współdzielonych skilli AI (jeśli brakuje):
+# 3. Podlinkowanie współdzielonych skilli AI lokalnie (offline, opcjonalnie):
 npm run skills:check || npm run skills:install
 
 # 4. Uruchomienie w trybie deweloperskim (Tauri 2 + Vite HMR):

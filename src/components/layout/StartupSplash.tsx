@@ -2,7 +2,7 @@ import React from 'react';
 import type { Translations } from '../../i18n';
 import type { BootStage, BootState } from '../../hooks/useAppBootstrap';
 import { cn } from '../../utils/cn';
-import { Badge, ProgressBar } from '../ui';
+import { Badge, EqBars, ProgressBar } from '../ui';
 
 export interface StartupSplashProps {
   bootState: BootState;
@@ -57,12 +57,7 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
       {/* Ambient theme-aware glow — pure radial-gradient, zero offscreen Gaussian passes */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(ellipse 72% 55% at 50% 42%, color-mix(in srgb, var(--accent-purple) 15%, transparent), transparent),' +
-            ' radial-gradient(ellipse 55% 45% at 30% 75%, color-mix(in srgb, var(--accent-cyan) 10%, transparent), transparent)',
-        }}
+        className="pointer-events-none absolute inset-0 bg-splash-glow"
       />
 
       <div className="relative flex flex-col items-center gap-6">
@@ -77,7 +72,7 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
               src="/icon_lineout.svg"
               alt=""
               aria-hidden="true"
-              className="size-16 select-none"
+              className="size-16"
             />
           </div>
         </div>
@@ -104,11 +99,7 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
           <ProgressBar value={bootState.progress} size="sm" label={stageLabel} />
           <div className="flex w-full items-center justify-between gap-2 text-xs text-fg-muted">
             <span className="flex items-center gap-2 truncate">
-              <span aria-hidden="true" className="inline-flex h-3 items-end gap-0.5">
-                <span className="h-full w-0.5 origin-bottom rounded-xs bg-accent-pink motion-safe:animate-eq-bar [animation-duration:0.8s]" />
-                <span className="h-3/5 w-0.5 origin-bottom rounded-xs bg-accent-purple motion-safe:animate-eq-bar [animation-duration:0.6s] [animation-delay:0.2s]" />
-                <span className="h-4/5 w-0.5 origin-bottom rounded-xs bg-accent-cyan motion-safe:animate-eq-bar [animation-duration:0.7s] [animation-delay:0.35s]" />
-              </span>
+              <EqBars />
               <span className="truncate">{stageLabel}</span>
             </span>
             <span className="shrink-0 font-mono text-xxs text-fg-secondary">

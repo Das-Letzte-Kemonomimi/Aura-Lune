@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+domain = { path = "../domain" }
 storage = { path = "../storage" }
 lofty.workspace = true
 walkdir.workspace = true
@@ -12,8 +13,11 @@ sha2.workspace = true
 hex.workspace = true
 tokio.workspace = true
 thiserror.workspace = true
-tracing.workspace = true
 serde.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 sqlx.workspace = true
+
+[lints]
+workspace = true

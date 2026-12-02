@@ -1,5 +1,5 @@
 import React from 'react';
-import { ToggleSwitch } from '../common/ToggleSwitch';
+import { ToggleSwitch } from '../common';
 import { Card, SectionHeader } from './Card';
 import type { Tone } from './tones';
 

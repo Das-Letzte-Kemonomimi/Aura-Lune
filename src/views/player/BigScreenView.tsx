@@ -7,7 +7,7 @@ import {
   Disc3,
   Image,
 } from '../../components/ui/icons';
-import { LyricsView } from '../../components/player/LyricsView';
+import { LyricsView } from '../../components';
 import { type Language, getTranslations } from '../../i18n';
 import { useLivePositionMs, useLiveSpectrum } from '../../state/livePlayback';
 import { parseOneOf, usePersistedState } from '../../hooks/usePersistedState';
@@ -155,7 +155,7 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
   return (
     <div
       className={cn(
-        'fixed inset-0 z-90 flex transform-gpu select-none flex-col justify-between overflow-x-hidden overflow-y-auto px-[clamp(1rem,3vw,3rem)] py-[clamp(0.875rem,3vh,2.25rem)] text-fg will-change-transform',
+        'fixed inset-0 z-90 flex transform-gpu flex-col justify-between overflow-x-hidden overflow-y-auto px-[clamp(1rem,3vw,3rem)] py-[clamp(0.875rem,3vh,2.25rem)] text-fg will-change-transform',
         showHud ? 'cursor-default' : 'cursor-none',
       )}
       style={{ background: 'radial-gradient(circle at center, #140e26 0%, #06070e 100%)' }}
@@ -189,23 +189,21 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
           {visualMode === 'cover' && (
             <div
               className={cn(
-                'relative flex items-center justify-center overflow-hidden rounded-4xl border-2 border-line-accent transition-shadow duration-300 will-change-transform',
+                'relative flex transform-gpu items-center justify-center overflow-hidden rounded-4xl border-2 border-line-accent transition-shadow duration-300 will-change-transform',
+                showLyrics ? 'size-[min(21.25rem,36vh)]' : 'size-[min(27.5rem,44vh)]',
                 isPlaying ? 'shadow-halo-2xl shadow-accent-purple/45' : 'shadow-2xl shadow-black/70',
               )}
               style={{
-                width: showLyrics ? 'min(340px, 36vh)' : 'min(440px, 44vh)',
-                height: showLyrics ? 'min(340px, 36vh)' : 'min(440px, 44vh)',
                 background: largeCoverUrl
                   ? `url("${largeCoverUrl}") center/cover no-repeat`
                   : 'radial-gradient(circle at center, #1e1b4b 0%, #0f172a 60%, #030712 100%)',
-                transform: 'translateZ(0)',
               }}
             >
               {!largeCoverUrl && (
                 <div
                   className={cn(
-                    'flex h-4/5 w-4/5 items-center justify-center rounded-full border-3 border-line',
-                    isPlaying && 'animate-spin',
+                    'flex size-4/5 items-center justify-center rounded-full border-3 border-line',
+                    isPlaying && 'motion-safe:animate-spin',
                   )}
                   style={{
                     background: 'radial-gradient(circle, #0b0f19 35%, #182032 50%, #0f172a 75%, #050811 100%)',
@@ -249,7 +247,7 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
           <div>
             <h1
               className={cn(
-                'mx-0 mt-0 mb-2 font-extrabold tracking-tight text-shadow-bigscreen',
+                'mb-2 font-extrabold tracking-tight text-shadow-bigscreen',
                 showLyrics ? 'text-3xl' : 'text-4xl',
               )}
             >
@@ -257,14 +255,14 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
             </h1>
             <p
               className={cn(
-                'mx-0 mt-0 mb-1 font-semibold text-accent-pink',
+                'mb-1 font-semibold text-accent-pink',
                 showLyrics ? 'text-lg' : 'text-xl',
               )}
             >
               {artist || t.player.unknownArtist}
             </p>
             {album && (
-              <p className="m-0 text-sm text-fg-muted">
+              <p className="text-sm text-fg-muted">
                 {album}
               </p>
             )}

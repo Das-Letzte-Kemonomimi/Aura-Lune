@@ -9,7 +9,7 @@ import { Figure, PanelHint, SectionFrame } from './SectionFrame';
 import type { SectionProps } from './sectionProps';
 
 /** The card grows with its neighbour in the row and spreads its blocks over the extra height. */
-const FILL_CARD = 'flex flex-col px-5.5 py-5';
+const FILL_CARD = 'flex flex-col';
 const RING_CX = 50;
 const RING_CY = 50;
 const RING_INNER_R = 35;
@@ -83,13 +83,13 @@ export const HabitsSection = React.memo(function HabitsSection({ recap, loc, for
     <SectionFrame icon={<Flame size={16} />} tone="red" title={loc.stats.habitsTitle} className={FILL_CARD}>
       <div className="flex flex-1 flex-col justify-between gap-4">
         <div className="grid grid-cols-3 gap-3">
-          <Card variant="inset" padding="none" className="px-3.5 py-2.5">
+          <Card variant="inset" padding="xs">
             <Figure label={loc.stats.sessions} value={format.number(habits.sessions)} />
           </Card>
-          <Card variant="inset" padding="none" className="px-3.5 py-2.5">
+          <Card variant="inset" padding="xs">
             <Figure label={loc.stats.avgSession} value={format.time(habits.avg_session_ms)} />
           </Card>
-          <Card variant="inset" padding="none" className="px-3.5 py-2.5">
+          <Card variant="inset" padding="xs">
             <Figure
               label={loc.stats.longestSession}
               value={habits.longest_session ? format.time(habits.longest_session.ms) : '–'}
@@ -121,8 +121,8 @@ export const HabitsSection = React.memo(function HabitsSection({ recap, loc, for
         </div>
 
         {(habits.most_skipped_track || habits.on_repeat) && (
-          <Card variant="inset" padding="none" className="px-4 py-3">
-            <dl className="m-0 flex flex-col gap-2 text-ui">
+          <Card variant="inset" padding="row">
+            <dl className="flex flex-col gap-2 text-ui">
               {habits.most_skipped_track && (
                 <div className="flex justify-between gap-3">
                   <dt className="text-fg-muted">{loc.stats.mostSkipped}</dt>

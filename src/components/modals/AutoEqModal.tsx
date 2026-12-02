@@ -17,7 +17,7 @@ import {
   SettingRow,
   TextField,
 } from '../ui';
-import { ToggleSwitch } from '../common/ToggleSwitch';
+import { ToggleSwitch } from '../common';
 
 /** Short labels of the ten graphic-EQ bands, low to high. */
 const BAND_LABELS = ['31', '62', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'];
@@ -103,7 +103,7 @@ export const AutoEqModal: React.FC<AutoEqModalProps> = ({
 
       {/* Search, headphone type and reset */}
       <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-line px-6 py-3">
-        <div className="relative min-w-55 flex-1">
+        <div className="min-w-55 flex-1">
           <TextField
             size="sm"
             icon={<Search size={16} />}
@@ -111,17 +111,14 @@ export const AutoEqModal: React.FC<AutoEqModalProps> = ({
             placeholder={loc.autoEq.searchPlaceholder}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            endAction={
+              searchQuery && (
+                <IconButton size="xs" label={loc.common.clear} onClick={() => setSearchQuery('')}>
+                  <X size={14} />
+                </IconButton>
+              )
+            }
           />
-          {searchQuery && (
-            <IconButton
-              size="sm"
-              label={loc.common.clear}
-              onClick={() => setSearchQuery('')}
-              className="absolute top-1/2 right-0.5 size-6 -translate-y-1/2"
-            >
-              <X size={14} />
-            </IconButton>
-          )}
         </div>
 
         <SegmentedControl
@@ -167,10 +164,10 @@ export const AutoEqModal: React.FC<AutoEqModalProps> = ({
               const isApplied = appliedProfileName === profile.name;
               return (
                 <OptionCard
+                  orientation="row"
                   key={profile.id}
                   pressed={isSelected}
                   onClick={() => setSelectedProfileId(profile.id)}
-                  className="w-full flex-row items-center justify-between px-3.5 py-3"
                 >
                   <span>
                     <span className="block text-sm font-semibold">{profile.name}</span>
@@ -197,7 +194,7 @@ export const AutoEqModal: React.FC<AutoEqModalProps> = ({
             <Badge tone="pink" size="xs">
               {activeProfile.brand} • {activeProfile.type}
             </Badge>
-            <h3 className="mx-0 mt-1.5 mb-0.5 text-lg font-bold">{activeProfile.name}</h3>
+            <h3 className="mt-1.5 mb-0.5 text-lg font-bold">{activeProfile.name}</h3>
             <div className="text-ui text-fg-secondary">
               {loc.autoEq.targetCurve} <strong className="text-fg">{activeProfile.target}</strong>
             </div>

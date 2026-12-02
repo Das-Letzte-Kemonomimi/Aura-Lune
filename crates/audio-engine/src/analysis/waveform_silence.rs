@@ -30,7 +30,7 @@ pub fn analyze_waveform_and_silence(
     cancel: Option<&AtomicBool>,
 ) -> Result<WaveformAndSilence, AnalysisError> {
     let cancelled = || cancel.is_some_and(|c| c.load(Ordering::Relaxed));
-    let session = decode::DecodeSession::open(uri_or_path, ANALYSIS_SAMPLE_RATE, 1)?;
+    let session = DecodeSession::open(uri_or_path, ANALYSIS_SAMPLE_RATE, 1)?;
     let mut waveform = SpectralWaveformAccumulator::new(ANALYSIS_SAMPLE_RATE);
     let mut silence = LimitedSilenceScanner::new(threshold_db);
     let end = session.run(MAX_DECODE, |chunk| {
@@ -44,7 +44,7 @@ pub fn analyze_waveform_and_silence(
             silence: Ok(None),
         });
     }
-    if end == decode::DecodeEnd::TimedOut {
+    if end == DecodeEnd::TimedOut {
         tracing::warn!("Waveform + silence {uri_or_path}: decode timed out, partial waveform");
     }
     let waveform = (count > 0 && !waveform.is_empty()).then(|| waveform.finish(count, track_id));

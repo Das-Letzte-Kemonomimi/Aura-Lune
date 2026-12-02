@@ -40,19 +40,22 @@ export interface OptionCardProps extends Omit<React.ComponentProps<'button'>, 'a
   /** The selected option. Rendered as `aria-pressed`, which also drives the selected look. */
   pressed: boolean;
   tone?: Tone;
+  /** `row`: a compact list row (label left, extra content right) instead of a stacked card. */
+  orientation?: 'column' | 'row';
 }
 
 /**
  * A large selectable option with a title and description (UI scale, icon style). It is the
  * card-sized sibling of `Chip`: the same pressed tint, laid out as a column.
  */
-export function OptionCard({ pressed, tone = 'pink', type = 'button', className, ...props }: OptionCardProps) {
+export function OptionCard({ pressed, tone = 'pink', orientation = 'column', type = 'button', className, ...props }: OptionCardProps) {
   return (
     <button
       type={type}
       aria-pressed={pressed}
       className={cn(
-        'flex min-w-0 flex-col items-start gap-1 rounded-xl border border-line bg-card p-4 text-left text-fg hover:border-line-accent',
+        'flex min-w-0 rounded-xl border border-line bg-card text-left text-fg hover:border-line-accent',
+        orientation === 'row' ? 'w-full flex-row items-center justify-between gap-3 px-3.5 py-3' : 'flex-col items-start gap-1 p-4',
         pressedTones[tone],
         className,
       )}

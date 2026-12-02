@@ -124,7 +124,7 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
   const content = (
     <div className="flex w-full flex-col gap-4">
       {error && (
-        <Callout tone="danger" role="alert" className="text-ui text-fg">
+        <Callout tone="danger" role="alert">
           {error}
         </Callout>
       )}
@@ -168,7 +168,7 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
                       {model.task_type}
                     </Badge>
                   </div>
-                  <p className="m-0 text-ui leading-snug text-fg-secondary">
+                  <p className="text-ui leading-snug text-fg-secondary">
                     {(t.aiModels.catalog as Record<string, string>)[model.id] ?? model.description}
                   </p>
                   <div className="flex items-center gap-3 text-xs text-fg-muted">
@@ -179,7 +179,7 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
 
                 {model.is_installed ? (
                   <div className="flex items-center gap-2.5">
-                    <Badge tone="green" className="gap-1.5 px-3 py-1.5 text-ui">
+                    <Badge size="md" tone="green" className="gap-1.5">
                       <CheckCircle2 size={14} />
                       {t.aiModels.installed}
                     </Badge>
@@ -215,7 +215,7 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
 
   if (embedded) {
     return (
-      <div className="h-full w-full overflow-y-auto p-1">
+      <div className="size-full overflow-y-auto p-1">
         {content}
       </div>
     );

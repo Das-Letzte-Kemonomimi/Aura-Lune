@@ -56,7 +56,7 @@ async fn test_generate_fingerprint_fixture() {
 
     let fixture_path = Path::new("../../tests/fixtures/08. Omnia Sol Temperat.flac");
     if !fixture_path.exists() {
-        eprintln!("Fixture not found at {:?}, skipping", fixture_path);
+        eprintln!("Fixture not found at {fixture_path:?}, skipping");
         return;
     }
 

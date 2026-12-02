@@ -51,7 +51,7 @@ async fn test_cover_art_archive_cache_hit() {
     tokio::fs::create_dir_all(&covers_dir).await.unwrap();
 
     let fake_mbid = "test-mbid-1234";
-    let fake_cover = covers_dir.join(format!("{}.jpg", fake_mbid));
+    let fake_cover = covers_dir.join(format!("{fake_mbid}.jpg"));
     tokio::fs::write(&fake_cover, b"FAKE_JPEG_IMAGE_DATA")
         .await
         .unwrap();

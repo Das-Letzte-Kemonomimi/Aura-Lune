@@ -1,10 +1,11 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
-import { invoke } from '../api/ipc';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { errorMessage, invoke } from '../api/ipc';
 import type { Playlist } from '../types/playlist';
 import type { TrackRecord } from '../types/player';
-import type { RadioStation } from '../views/playlists/RadioView';
+import type { RadioStation } from '../utils/radioStation.ts';
 import type { Language, Translations, getTranslations } from '../i18n';
 import { fmt } from '../utils/fmt';
+import { usePersistedState } from './usePersistedState';
 
 export interface UsePlaylistManagerProps {
   language: Language;
@@ -34,14 +35,17 @@ export function usePlaylistManager({
   const [showPlaylistModal, setShowPlaylistModal] = useState(false);
   const [trackToAddToPlaylist, setTrackToAddToPlaylist] = useState<TrackRecord | null>(null);
 
-  const [customRadioStations, setCustomRadioStations] = useState<RadioStation[]>(() => {
-    try {
-      const stored = localStorage.getItem('auralune_custom_radio_stations');
-      return stored ? JSON.parse(stored) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [customRadioStations, setCustomRadioStations] = usePersistedState<RadioStation[]>(
+    'auralune_custom_radio_stations',
+    [],
+    {
+      parse: (raw) => {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? (parsed as RadioStation[]) : undefined;
+      },
+      serialize: JSON.stringify,
+    },
+  );
   const [currentRadioStation, setCurrentRadioStation] = useState<RadioStation | null>(null);
 
   const refreshPlaylists = useCallback(async () => {
@@ -50,7 +54,7 @@ export function usePlaylistManager({
       setPlaylists(list);
       return list;
     } catch (e: unknown) {
-      console.warn('Failed to fetch playlists:', e);
+      console.warn('Failed to fetch playlists:', errorMessage(e));
       return [];
     }
   }, []);
@@ -74,7 +78,7 @@ export function usePlaylistManager({
       });
       showMessage(`${station.name} • ${loc.radio.buffering}`);
     } catch (err: unknown) {
-      showMessage(`${t.common.errorPrefix} ${err}`, true);
+      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
     }
   }, [initialStartupPositionRef, setTrackDirectCover, setActiveTrackId, showMessage, loc.radio.buffering, t.common.errorPrefix]);
 
@@ -88,27 +92,23 @@ export function usePlaylistManager({
     };
     const updated = [...customRadioStations, newStation];
     setCustomRadioStations(updated);
-    try {
-      localStorage.setItem('auralune_custom_radio_stations', JSON.stringify(updated));
-    } catch { }
     showMessage(`${loc.radio.saveStation}: ${newStation.name}`);
-  }, [customRadioStations, showMessage, loc.radio.saveStation]);
+  }, [customRadioStations, setCustomRadioStations, showMessage, loc.radio.saveStation]);
 
   const handleDeleteCustomStation = useCallback((id: string) => {
     if (!confirm(loc.radio.deleteStationConfirm)) return;
     const deleted = customRadioStations.find((s) => s.id === id);
     const updated = customRadioStations.filter((s) => s.id !== id);
     setCustomRadioStations(updated);
-    try {
-      localStorage.setItem('auralune_custom_radio_stations', JSON.stringify(updated));
-    } catch { }
     if (currentRadioStation?.id === id) {
       setCurrentRadioStation(null);
     }
     if (deleted?.coverUrl && !updated.some((s) => s.coverUrl === deleted.coverUrl)) {
-      invoke('delete_radio_cover', { coverUrl: deleted.coverUrl }).catch(() => {});
+      invoke('delete_radio_cover', { coverUrl: deleted.coverUrl }).catch((e: unknown) =>
+        console.warn('Failed to delete radio cover:', errorMessage(e))
+      );
     }
-  }, [customRadioStations, currentRadioStation, loc.radio.deleteStationConfirm]);
+  }, [customRadioStations, currentRadioStation, loc.radio.deleteStationConfirm, setCustomRadioStations]);
 
   const handleCreatePlaylist = useCallback(async () => {
     if (!newPlaylistName.trim()) {
@@ -121,7 +121,7 @@ export function usePlaylistManager({
       await refreshPlaylists();
       showMessage(fmt(t.notifications.playlistCreatedMsg, newPlaylistName.trim()));
     } catch (err: unknown) {
-      showMessage(`${t.common.errorPrefix} ${err}`, true);
+      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
     }
   }, [newPlaylistName, showMessage, t.notifications.playlistNamePrompt, t.notifications.playlistCreatedMsg, t.common.errorPrefix, refreshPlaylists]);
 
@@ -137,7 +137,7 @@ export function usePlaylistManager({
       await refreshPlaylists();
       showMessage(fmt(t.notifications.playlistDeletedMsg, name));
     } catch (err: unknown) {
-      showMessage(`${t.common.errorPrefix} ${err}`, true);
+      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
     }
   }, [selectedPlaylist, showMessage, t.notifications.playlistDeletedMsg, t.common.errorPrefix, refreshPlaylists]);
 
@@ -174,7 +174,7 @@ export function usePlaylistManager({
       }
       showMessage(t.notifications.addedToPlaylistMsg);
     } catch (err: unknown) {
-      showMessage(`${t.common.errorPrefix} ${err}`, true);
+      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
     }
   }, [selectedPlaylist, showMessage, t.notifications.addedToPlaylistMsg, t.common.errorPrefix, refreshPlaylists]);
 
@@ -187,7 +187,7 @@ export function usePlaylistManager({
       await refreshPlaylists();
       showMessage(t.notifications.removedFromPlaylistMsg);
     } catch (err: unknown) {
-      showMessage(`${t.common.errorPrefix} ${err}`, true);
+      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
     }
   }, [showMessage, t.notifications.removedFromPlaylistMsg, t.common.errorPrefix, refreshPlaylists]);
 
@@ -206,7 +206,7 @@ export function usePlaylistManager({
       });
       showMessage(msg);
     } catch (err: unknown) {
-      showMessage(`${t.common.errorPrefix} ${err}`, true);
+      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
     }
   }, [showMessage, t.common.errorPrefix]);
 
@@ -231,7 +231,7 @@ export function usePlaylistManager({
         fmt(loc.notifications.m3u8ImportSuccess, res.playlist_name, String(res.matched_tracks), String(res.total_entries))
       );
     } catch (err: unknown) {
-      showMessage(`${t.common.errorPrefix} ${err}`, true);
+      showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
     }
   }, [loc.playlists.importM3u8, loc.notifications.m3u8ImportSuccess, refreshPlaylists, showMessage, t.common.errorPrefix]);
 

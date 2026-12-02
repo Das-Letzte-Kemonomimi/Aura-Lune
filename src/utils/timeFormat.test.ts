@@ -7,6 +7,7 @@ import {
   formatDuration,
   parseTimeToMs,
   formatListenTime,
+  formatAlbumDuration,
 } from './timeFormat';
 
 describe('timeFormat utility', () => {
@@ -160,5 +161,22 @@ describe('formatListenTime', () => {
     expect(formatListenTime(null, units)).toBe('0 s');
     expect(formatListenTime(undefined, units)).toBe('0 s');
     expect(formatListenTime(-5, units)).toBe('0 s');
+  });
+});
+
+describe('formatAlbumDuration', () => {
+  it('returns empty string for zero, negative, or missing durations', () => {
+    expect(formatAlbumDuration(0)).toBe('');
+    expect(formatAlbumDuration(-1000)).toBe('');
+    expect(formatAlbumDuration(null)).toBe('');
+    expect(formatAlbumDuration(undefined)).toBe('');
+    expect(formatAlbumDuration(NaN)).toBe('');
+  });
+
+  it('formats minutes and seconds under an hour and hours/minutes from an hour up', () => {
+    expect(formatAlbumDuration(45_000)).toBe('0m 45s');
+    expect(formatAlbumDuration(3 * 60_000 + 5_000)).toBe('3m 5s');
+    expect(formatAlbumDuration(3_600_000)).toBe('1h 0m');
+    expect(formatAlbumDuration(2 * 3_600_000 + 14 * 60_000 + 50_000)).toBe('2h 14m');
   });
 });

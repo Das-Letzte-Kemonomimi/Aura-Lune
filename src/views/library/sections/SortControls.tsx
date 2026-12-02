@@ -1,6 +1,7 @@
 import type React from 'react';
 import { ArrowUpDown, SortAscending, SortDescending } from '../../../components/ui/icons';
 import { IconButton, Select } from '../../../components/ui';
+import { cn } from '../../../utils/cn';
 
 export interface SortControlsProps<F extends string> {
   /** Accessible name of the sort-field select. */
@@ -31,7 +32,7 @@ export function SortControls<F extends string>({
   className,
 }: SortControlsProps<F>) {
   return (
-    <div className={className ?? 'flex items-center gap-1.5'}>
+    <div className={cn('flex items-center gap-1.5', className)}>
       <ArrowUpDown size={13} className="text-fg-muted" aria-hidden="true" />
       {caption && <span className="text-xs font-semibold text-fg-muted">{caption}</span>}
       <Select

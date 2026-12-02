@@ -54,6 +54,8 @@ export interface HarmonicMatchResult {
 }
 
 // Musical key to Camelot code mapping
+export const CHROMATIC_NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
+
 export const CAMELOT_KEY_MAP: Record<string, CamelotKey> = {
   // Minor (A)
   'G#m': { number: 1, letter: 'A', raw: '1A', keyName: 'G# min' },
@@ -161,7 +163,6 @@ export function getTransposedKey(
   const roundedSt = Math.round(semitonesDelta);
   const centsOffset = Math.round((semitonesDelta - roundedSt) * 100);
 
-  const CHROMATIC_NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   const match = base.keyName.match(/^([A-Ga-g][#b]?)/);
   if (!match) return null;
 
@@ -178,7 +179,7 @@ export function getTransposedKey(
     'Bb': 'A#',
   };
   const normalizedRoot = FLAT_TO_SHARP[root] || root;
-  const rootIndex = CHROMATIC_NOTES.indexOf(normalizedRoot);
+  const rootIndex = (CHROMATIC_NOTES as readonly string[]).indexOf(normalizedRoot);
   if (rootIndex === -1) return null;
 
   const isMinor = base.letter === 'A';

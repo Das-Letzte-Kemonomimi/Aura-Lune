@@ -292,6 +292,9 @@ impl Database {
         if user_version < 10 {
             self.migrate_v10().await?;
         }
+        if user_version < 11 {
+            self.migrate_v11().await?;
+        }
 
         // Seed the default anime themes (make sure every theme exists)
         for theme in domain::default_themes() {

@@ -3,7 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { SettingsGroup } from './SettingsGroup';
 import { ToolGroup } from './ToolGroup';
 import { SettingRow } from './Card';
-import { ToggleSwitch } from '../common/ToggleSwitch';
+import { ToggleSwitch } from '../common';
 
 afterEach(cleanup);
 

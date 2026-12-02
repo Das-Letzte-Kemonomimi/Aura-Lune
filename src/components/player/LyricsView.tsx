@@ -32,7 +32,7 @@ import { cn } from '../../utils/cn';
 import { useStableCallback } from '../../hooks/useStableCallback';
 import { LyricLineRow } from './LyricLineRow';
 import { useLivePositionMs } from '../../state/livePlayback';
-import { Badge, Button, Chip, IconButton, Spinner } from '../ui';
+import { Badge, Button, Callout, Chip, IconButton, Spinner } from '../ui';
 import {
   autoDistributeTrackLyrics,
   buildLyricsTrackKey,
@@ -270,13 +270,13 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
 
   return (
     <div
-      className="relative flex h-full min-h-0 w-full min-w-0 max-w-full transform-gpu flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-panel will-change-transform"
+      className="relative flex size-full min-h-0 min-w-0 max-w-full transform-gpu flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-panel will-change-transform"
     >
       {/* Lyrics window header */}
       <div className="flex flex-wrap items-center justify-between gap-y-2 border-b border-line bg-black/35 px-5 py-3.5">
         <div className="flex min-w-0 grow basis-45 items-center gap-2.5">
           <div
-            className="flex h-8 w-8 items-center justify-center rounded-lg bg-linear-135 from-accent-purple to-accent-pink text-on-accent"
+            className="flex size-8 items-center justify-center rounded-lg bg-linear-135 from-accent-purple to-accent-pink text-on-accent"
           >
             <Mic2 size={18} />
           </div>
@@ -428,7 +428,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
       {/* Main lyrics display area */}
       <div
         ref={scrollContainerRef}
-        className="flex min-h-0 min-w-0 flex-1 select-none flex-col items-center gap-4 overflow-y-auto overflow-x-hidden px-6 py-7.5 text-center wrap-anywhere"
+        className="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-4 overflow-y-auto overflow-x-hidden px-6 py-7.5 text-center wrap-anywhere"
       >
         {loading && (
           <div className="flex h-full flex-col items-center justify-center gap-3.5 text-fg-secondary">
@@ -487,9 +487,10 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
 
         {/* Static (plain) lyrics with an option to convert them to synced lyrics */}
         {!loading && !lyrics?.is_synced && lyrics?.plain_lyrics && (
-          <div className="flex w-full max-w-170 min-w-0 flex-col gap-5 px-0 py-5">
-            <div
-              className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-accent-purple/25 bg-accent-purple/10 px-4 py-3"
+          <div className="flex w-full max-w-170 min-w-0 flex-col gap-5 py-5">
+            <Callout
+              tone="purple"
+              className="flex flex-wrap items-center justify-between gap-2.5"
             >
               <div className="text-left text-ui text-fg-secondary">
                 {loc.lyricsView.staticNotice}
@@ -497,7 +498,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
               <Button variant="primary" onClick={handleAutoDistribute}>
                 <Wand2 size={13} /> {loc.lyricsView.autoSyncAction}
               </Button>
-            </div>
+            </Callout>
 
             <div className="text-base leading-loose whitespace-pre-line wrap-anywhere text-fg opacity-90">
               {romajiMode === 'original'

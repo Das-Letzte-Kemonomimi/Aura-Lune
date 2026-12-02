@@ -32,7 +32,7 @@ impl AudioEngine {
             } else {
                 0.0
             };
-            inner.equalizer.set_property(&format!("band{}", i), val);
+            inner.equalizer.set_property(&format!("band{i}"), val);
         }
         inner.update_preamp_volume();
     }

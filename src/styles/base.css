@@ -1,60 +1,66 @@
 /*
  * Element defaults. Lives in `@layer base`, so any utility class on an element wins over
  * these rules (the few `!important` exceptions below say why).
+ *
+ * Colours read the runtime theme variables (`--accent-*`, `--text-primary`, …) or fixed tokens
+ * (`--color-field`), tinted with `color-mix()`, so every theme restyles them live.
  */
 
 @layer base {
   /* Preflight sets 1.5; the UI was designed on the browser default. */
-  html,
-  :host {
+  html {
     line-height: normal;
   }
 
-  * {
+  /*
+   * App chrome is not selectable, but the value inherits, so `select-text` on a container (an
+   * error, a path, lyrics) re-enables it for everything inside. Fields always stay editable:
+   * WebKit breaks caret placement in inputs that inherit `user-select: none`.
+   */
+  html {
+    -webkit-user-select: none;
     user-select: none;
   }
 
+  input,
+  textarea,
+  [contenteditable='true'],
+  pre,
+  code {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
   /*
-   * Restore browser defaults that preflight resets but the existing markup relies on. Remove
-   * a rule once every element of that kind carries explicit utilities (end of migration).
+   * Headings keep a bold weight and a size of their own (preflight resets both). Sizes are rem,
+   * not the browser's em, so a heading does not shrink inside a small-text container. Every
+   * heading in the app sets its size with a utility anyway; these are the fallback.
    */
   h1 {
-    font-size: 2em;
+    font-size: 2rem;
     font-weight: bold;
   }
 
   h2 {
-    font-size: 1.5em;
+    font-size: 1.5rem;
     font-weight: bold;
   }
 
   h3 {
-    font-size: 1.17em;
+    font-size: 1.125rem;
     font-weight: bold;
   }
 
-  h4 {
-    font-weight: bold;
-  }
-
-  h5 {
-    font-size: 0.83em;
-    font-weight: bold;
-  }
-
+  h4,
+  h5,
   h6 {
-    font-size: 0.67em;
     font-weight: bold;
   }
 
-  ul {
-    list-style: disc;
-  }
-
-  ol {
-    list-style: decimal;
-  }
-
+  /*
+   * Media stay inline (preflight makes them block): icons sit in running text throughout the
+   * markup, e.g. `<span><Icon /> 1:23</span>`. Add `block` where a canvas or image fills a box.
+   */
   img,
   svg,
   video,
@@ -80,9 +86,9 @@
     background-color: var(--bg-deep);
     color: var(--text-primary);
     background-image:
-      radial-gradient(circle at 15% 20%, rgba(168, 85, 247, 0.12) 0%, transparent 45%),
-      radial-gradient(circle at 85% 75%, rgba(6, 182, 212, 0.1) 0%, transparent 40%),
-      radial-gradient(circle at 50% 50%, rgba(244, 63, 94, 0.05) 0%, transparent 60%);
+      radial-gradient(circle at 15% 20%, color-mix(in srgb, var(--accent-purple) 12%, transparent) 0%, transparent 45%),
+      radial-gradient(circle at 85% 75%, color-mix(in srgb, var(--accent-cyan) 10%, transparent) 0%, transparent 40%),
+      radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--accent-pink) 5%, transparent) 0%, transparent 60%);
     transition:
       background-color 0.3s ease,
       color 0.3s ease;
@@ -93,10 +99,9 @@
     appearance: none;
     height: 0.375rem;
     border-radius: calc(infinity * 1px);
-    background: rgba(255, 255, 255, 0.1);
+    background: rgb(255 255 255 / 0.1);
     outline: none;
     cursor: pointer;
-    accent-color: var(--accent-pink);
   }
 
   input[type='range']::-webkit-slider-thumb {
@@ -105,13 +110,19 @@
     height: 1rem;
     border-radius: 50%;
     background: linear-gradient(135deg, var(--accent-pink), var(--accent-purple));
-    box-shadow: 0 0 10px rgba(244, 63, 94, 0.6);
+    box-shadow: 0 0 0.625rem color-mix(in srgb, var(--accent-pink) 60%, transparent);
     cursor: pointer;
     transition: scale 0.1s ease;
   }
 
   input[type='range']::-webkit-slider-thumb:hover {
     scale: 1.25;
+  }
+
+  /* `outline: none` above only hides the mouse-click ring; keyboard focus gets the button ring. */
+  input[type='range']:focus-visible {
+    outline: 2px solid var(--accent-purple);
+    outline-offset: 3px;
   }
 
   /* A slider whose feature is off: dimmed and inert, like a disabled button. */
@@ -125,18 +136,6 @@
     scale: none;
   }
 
-  input[type='range']::-moz-range-progress {
-    height: 0.375rem;
-    border-radius: calc(infinity * 1px);
-    background: linear-gradient(90deg, var(--accent-pink), var(--accent-purple));
-  }
-
-  input[type='range']::-moz-range-track {
-    height: 0.375rem;
-    border-radius: calc(infinity * 1px);
-    background: rgba(255, 255, 255, 0.1);
-  }
-
   /*
    * ── Selects ────────────────────────────────────────────────────────────
    * Colours are `!important` on purpose: WebKitGTK paints selects with the system GTK theme,
@@ -147,13 +146,13 @@
     padding: 0.375rem 1.875rem 0.375rem 0.75rem;
     border: 1px solid var(--border-subtle);
     border-radius: 0.5rem;
-    background-color: rgba(22, 26, 46, 0.95) !important;
+    background-color: color-mix(in srgb, var(--color-field) 95%, transparent) !important;
     background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f43f5e' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
     background-repeat: no-repeat;
     background-position: right 0.625rem center;
     background-size: 0.8125rem 0.8125rem;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-    color: #f8fafc !important;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+    color: var(--text-primary) !important;
     font-size: 0.8125rem;
     font-weight: 600;
     cursor: pointer;
@@ -165,13 +164,19 @@
       translate 0.15s ease;
   }
 
-  select:hover {
+  select:hover:not(:disabled) {
     translate: 0 -1px;
     border-color: var(--border-accent);
-    background-color: rgba(32, 38, 66, 0.98) !important;
+    background-color: color-mix(in srgb, var(--color-field), white 6%) !important;
     box-shadow:
-      0 4px 14px rgba(0, 0, 0, 0.35),
+      0 4px 14px rgb(0 0 0 / 0.35),
       0 0 10px var(--border-accent);
+  }
+
+  /* Same disabled look as a button. */
+  select:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
 
   select:focus-visible {
@@ -181,8 +186,8 @@
 
   select option {
     padding: 0.5rem 0.75rem;
-    background-color: #121424 !important;
-    color: #f8fafc !important;
+    background-color: color-mix(in srgb, var(--color-field), black 25%) !important;
+    color: var(--text-primary) !important;
   }
 
   /* ── Text fields ─────────────────────────────────────────────────────────── */
@@ -190,9 +195,11 @@
   input[type='search'],
   input[type='number'],
   input[type='password'],
+  input[type='url'],
+  input[type='email'],
   textarea {
     appearance: none;
-    color: #f8fafc;
+    color: var(--text-primary);
     transition:
       border-color 0.15s ease,
       box-shadow 0.15s ease;
@@ -263,11 +270,16 @@
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
   }
 
-  /* Inline buttons inside list/table rows stay strictly stationary (visual color change only). */
+  /*
+   * Stationary buttons: a lift and glow suit a free-standing action, not an item packed into a
+   * list. Buttons inside list/table rows, menu items and tabs only change colour.
+   */
   [role='option'] button,
   [role='option'] [role='button'],
   tbody tr button,
-  tbody tr [role='button'] {
+  tbody tr [role='button'],
+  [role^='menuitem'],
+  [role='tab'] {
     transition:
       background-color 0.15s ease,
       border-color 0.15s ease,
@@ -277,7 +289,9 @@
   [role='option'] button:hover:not(:disabled),
   [role='option'] [role='button']:hover:not([aria-disabled='true']),
   tbody tr button:hover:not(:disabled),
-  tbody tr [role='button']:hover:not([aria-disabled='true']) {
+  tbody tr [role='button']:hover:not([aria-disabled='true']),
+  [role^='menuitem']:hover:not(:disabled),
+  [role='tab']:hover:not(:disabled) {
     translate: none;
     filter: none;
     box-shadow: none;
@@ -286,37 +300,53 @@
   [role='option'] button:active:not(:disabled),
   [role='option'] [role='button']:active:not([aria-disabled='true']),
   tbody tr button:active:not(:disabled),
-  tbody tr [role='button']:active:not([aria-disabled='true']) {
+  tbody tr [role='button']:active:not([aria-disabled='true']),
+  [role^='menuitem']:active:not(:disabled),
+  [role='tab']:active:not(:disabled) {
     translate: none;
     scale: none;
     filter: none;
     box-shadow: none;
   }
 
-  /* Settings → "button glow" off. `!important` in the base layer still beats utility classes. */
+  /*
+   * Settings → "button glow" off. `filter`/`box-shadow` are `!important` so they also beat
+   * `hover:shadow-*` utilities. `translate` is not: the higher specificity already cancels the
+   * base lift, and an important `none` would also wipe positioning utilities (`-translate-y-1/2`).
+   */
   body.disable-button-glow button:hover:not(:disabled),
   body.disable-button-glow [role='button']:hover:not([aria-disabled='true']) {
-    translate: none !important;
+    translate: none;
     filter: none !important;
     box-shadow: none !important;
   }
 
+  /*
+   * Hover and press already skip disabled buttons (`:not(:disabled)`), so only glow is cleared
+   * here; `translate`/`scale` stay free for positioning utilities. No `pointer-events: none`: a
+   * disabled button fires no click anyway, and it keeps its `not-allowed` cursor and tooltip.
+   */
   button:disabled,
   [role='button'][aria-disabled='true'] {
-    translate: none !important;
-    scale: none !important;
     filter: none !important;
     box-shadow: none !important;
     opacity: 0.45;
     cursor: not-allowed;
-    pointer-events: none;
   }
 
+  /* Utilities still win over these, so positioning translates (`-translate-y-1/2`) survive. */
   @media (prefers-reduced-motion: reduce) {
     button,
-    [role='button'] {
+    [role='button'],
+    select,
+    body {
       transition: none;
       translate: none;
+      scale: none;
+    }
+
+    input[type='range']::-webkit-slider-thumb {
+      transition: none;
       scale: none;
     }
   }
@@ -333,10 +363,15 @@
 
   ::-webkit-scrollbar-thumb {
     border-radius: calc(infinity * 1px);
-    background: rgba(255, 255, 255, 0.15);
+    background: rgb(255 255 255 / 0.15);
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(168, 85, 247, 0.4);
+    background: color-mix(in srgb, var(--accent-purple) 40%, transparent);
+  }
+
+  /* Where a horizontal and a vertical scrollbar meet; the default paints a white square. */
+  ::-webkit-scrollbar-corner {
+    background: transparent;
   }
 }

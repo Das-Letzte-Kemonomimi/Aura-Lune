@@ -16,7 +16,7 @@ import {
 import type { Translations } from '../../../../i18n';
 import type { QueueCleanupAction } from '../../../../types/queue';
 import type { CurrentTrackVisibility } from '../../../../hooks/useQueueVirtualScroll';
-import { Badge, Button, IconButton, MenuItem, Popover } from '../../../../components/ui';
+import { Badge, Button, IconButton, MenuDivider, MenuItem, Popover } from '../../../../components/ui';
 import { fmt } from '../../../../utils/fmt';
 
 export interface QueueHeaderProps {
@@ -205,14 +205,14 @@ export const QueueHeader: React.FC<QueueHeaderProps> = React.memo(({
               >
                 {loc.queue.removeDuplicates}
               </MenuItem>
-              <div className="my-1 border-t border-line" />
+              <MenuDivider />
               <MenuItem
                 icon={<Trash2 size={14} className="text-accent-red" />}
                 onClick={() => {
                   setToolsOpen(false);
                   onClearQueue();
                 }}
-                className="text-accent-red hover:bg-accent-red/15 hover:text-accent-red"
+                danger
               >
                 {loc.queue.clear}
               </MenuItem>

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Bookmark, Repeat, X, Zap } from '../../../components/ui/icons';
-import { WaveformCanvas } from '../../../components/player/WaveformCanvas';
+import { WaveformCanvas } from '../../../components';
 import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { fmt } from '../../../utils/fmt';
@@ -174,7 +174,8 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = ({
           />
         )}
         {loopPointA !== null && status.duration_ms && (
-          <div
+          <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               handleSeek(loopPointA);
@@ -184,15 +185,16 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = ({
               e.stopPropagation();
               setIsLoopEditorOpen(true);
             }}
-            className="absolute -top-4 z-2 -translate-x-1/2 cursor-pointer rounded-sm border border-accent-cyan bg-deep px-1 py-0 text-2xs font-extrabold text-accent-cyan"
+            className="absolute -top-4 z-2 -translate-x-1/2 rounded-sm border border-accent-cyan bg-deep px-1 text-2xs font-extrabold text-accent-cyan"
             style={{ left: `${(loopPointA / status.duration_ms) * 100}%` }}
             title={fmt(loc.player.pointATooltip, formatTimeMs(loopPointA), String(loopPointA))}
           >
             A
-          </div>
+          </button>
         )}
         {loopPointB !== null && status.duration_ms && (
-          <div
+          <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               handleSeek(loopPointB);
@@ -202,41 +204,44 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = ({
               e.stopPropagation();
               setIsLoopEditorOpen(true);
             }}
-            className="absolute -top-4 z-2 -translate-x-1/2 cursor-pointer rounded-sm border border-accent-pink bg-deep px-1 py-0 text-2xs font-extrabold text-accent-pink"
+            className="absolute -top-4 z-2 -translate-x-1/2 rounded-sm border border-accent-pink bg-deep px-1 text-2xs font-extrabold text-accent-pink"
             style={{ left: `${(loopPointB / status.duration_ms) * 100}%` }}
             title={fmt(loc.player.pointBTooltip, formatTimeMs(loopPointB), String(loopPointB))}
           >
             B
-          </div>
+          </button>
         )}
         {/* Saved bookmark marker on the timeline */}
         {currentBookmark !== null && status.duration_ms && (
-          <div
+          <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               handleSeek(currentBookmark);
             }}
-            className="absolute -top-4.5 z-3 flex -translate-x-1/2 cursor-pointer items-center gap-0.5 rounded-sm border border-accent-amber bg-deep px-1 py-0 text-2xs font-extrabold text-accent-amber shadow-halo-sm shadow-accent-amber/40"
+            className="absolute -top-4.5 z-3 flex -translate-x-1/2 items-center gap-0.5 rounded-sm border border-accent-amber bg-deep px-1 text-2xs font-extrabold text-accent-amber shadow-halo-sm shadow-accent-amber/40"
             style={{ left: `${(currentBookmark / status.duration_ms) * 100}%` }}
             title={`${fmt(loc.player.bookmarkJump, formatTime(currentBookmark))} (${loc.player.clickToJump})`}
           >
             <Bookmark size={9} fill="currentColor" /> {formatTime(currentBookmark)}
-          </div>
+          </button>
         )}
         {/* Multi-point bookmark markers (track bookmarks / cue points) on the timeline */}
         {status.duration_ms && status.duration_ms > 0 && currentTrackBookmarks.map((bm) => {
           const leftPct = Math.min(100, Math.max(0, (bm.position_ms / status.duration_ms!) * 100));
           return (
-            <div
+            <button
+              type="button"
               key={`bm-${bm.id}`}
               onClick={(e) => {
                 e.stopPropagation();
                 handleSeek(bm.position_ms);
                 showMessage(`📌 ${bm.name} (${formatTimeMs(bm.position_ms)})`);
               }}
-              className="absolute top-1/2 z-4 h-2 w-2 cursor-pointer rounded-xs border border-white bg-accent-cyan shadow-halo-sm shadow-accent-cyan/90"
-              style={{ left: `${leftPct}%`, transform: 'translate(-50%, -50%) rotate(45deg)' }}
+              className="absolute top-1/2 z-4 size-2 -translate-1/2 rotate-45 rounded-xs border border-white bg-accent-cyan shadow-halo-sm shadow-accent-cyan/90"
+              style={{ left: `${leftPct}%` }}
               title={`📌 ${bm.name} - ${formatTimeMs(bm.position_ms)} (${loc.player.clickToJump})`}
+              aria-label={`${bm.name} ${formatTimeMs(bm.position_ms)}`}
             />
           );
         })}

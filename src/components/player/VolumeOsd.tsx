@@ -86,7 +86,7 @@ export const VolumeOsd: React.FC<VolumeOsdProps> = ({ volume: volumeProp, positi
     <div
       role="status"
       className={cn(
-        'pointer-events-none fixed z-130 flex min-w-45 flex-col items-center gap-3 rounded-2xl border border-accent-pink/35 bg-ink/85 px-6 py-4 shadow-modal backdrop-blur-xl transition-opacity duration-300 motion-safe:animate-osd-pop',
+        'pointer-events-none fixed z-130 flex min-w-45 flex-col items-center gap-3 rounded-2xl border border-accent-pink/35 bg-ink/85 px-6 py-4 shadow-modal motion-safe:animate-fade-in-scale',
         OSD_POSITIONS[position] ?? OSD_POSITIONS[DEFAULT_VOLUME_OSD_POSITION],
       )}
     >

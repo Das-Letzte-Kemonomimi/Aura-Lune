@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useId, useRef } from 'react';
 import {
   Play,
   Pause,
 } from '../ui/icons';
-import { invoke } from '../../api/ipc';
+import { errorMessage, invoke } from '../../api/ipc';
 import type {
   StemProject,
   StemChannel,
@@ -18,7 +18,7 @@ import { StemStudioWorkspace } from './stem-studio/StemStudioWorkspace';
 import { StemStudioHeader } from './stem-studio/StemStudioHeader';
 import { fmt } from '../../utils/fmt';
 import { formatTime } from '../../utils/timeFormat';
-import { Button, Callout, Card, IconButton, ModalShell, TextField } from '../ui';
+import { Button, Callout, Card, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, TextField } from '../ui';
 
 export interface StemProjectStudioModalProps {
   isOpen: boolean;
@@ -45,7 +45,6 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
     isPlaying = false,
     onPlayPause,
     onSeek,
-    onSetLoop: _onSetLoop,
     currentLang = 'en',
   } = props;
   // Live position/spectrum (livePlayback): this component renders, not the whole app.
@@ -60,6 +59,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
   const [_loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [hoveredChannelId, setHoveredChannelId] = useState<string | null>(null);
+  const saveMixTitleId = useId();
   const [newMixName, setNewMixName] = useState<string>('');
   const [isSavingMix, setIsSavingMix] = useState<boolean>(false);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
@@ -83,7 +83,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
         }
       }
     } catch (err: unknown) {
-      setError(String(err));
+      setError(errorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -126,7 +126,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
           masterVolume: masterVol,
         });
       } catch (err: unknown) {
-        console.error('Failed to sync the mix:', err);
+        console.error('Failed to sync the mix:', errorMessage(err));
       }
     },
     []
@@ -145,7 +145,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
         });
         setIsOriginalMode(false);
       } catch (err: unknown) {
-        setError(fmt(loc.stems.errLoadStems, String(err)));
+        setError(fmt(loc.stems.errLoadStems, errorMessage(err)));
       }
     },
     [projectId, masterVolume, currentTimeMs, isPlaying, loc]
@@ -157,7 +157,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
       await invoke('restore_original_track');
       setIsOriginalMode(true);
     } catch (err: unknown) {
-      setError(fmt(loc.stems.errRestoreTrack, String(err)));
+      setError(fmt(loc.stems.errRestoreTrack, errorMessage(err)));
     }
   }, [loc]);
 
@@ -166,7 +166,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
     try {
       await invoke('restore_original_track');
     } catch (err: unknown) {
-      console.warn('Failed to restore the original track:', err);
+      console.warn('Failed to restore the original track:', errorMessage(err));
     }
     onClose();
   };
@@ -176,7 +176,9 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
     if (!isOriginalMode) {
       try {
         await invoke('restore_original_track');
-      } catch {}
+      } catch (err: unknown) {
+        console.warn('Failed to restore the original track on close:', errorMessage(err));
+      }
     }
     onClose();
   };
@@ -335,9 +337,9 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
       setActiveMixName(newMixName.trim());
       setIsSavingMix(false);
       setNewMixName('');
-      fetchProjectData();
+      await fetchProjectData();
     } catch (err: unknown) {
-      setError(fmt(loc.stems.errSaveMix, String(err)));
+      setError(fmt(loc.stems.errSaveMix, errorMessage(err)));
     }
   };
 
@@ -382,7 +384,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
       setExportNotice(fmt(loc.stems.exportedZipTo, dest));
       setTimeout(() => setExportNotice(null), 5000);
     } catch (err: unknown) {
-      setError(fmt(loc.stems.errExportZip, String(err)));
+      setError(fmt(loc.stems.errExportZip, errorMessage(err)));
     }
   };
 
@@ -419,110 +421,112 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
   const anySoloActive = channels.some((c) => c.solo);
 
   return (
-    <ModalShell
-      onClose={handleClose}
-      layer="studio"
-      size="full"
-      closeOnBackdrop={false}
-      label={project ? project.title : loc.stems.loadingProject}
-      className="p-4"
-    >
-      {/* 1. TOP TOOLBAR (STUDIO HEADER) */}
-      <StemStudioHeader {...props} project={project} loc={loc} channels={channels} handleSwitchToOriginal={handleSwitchToOriginal} t={t} isOriginalMode={isOriginalMode} handleSwitchToStems={handleSwitchToStems} handleReturnToOriginalAndClose={handleReturnToOriginalAndClose} activeMixName={activeMixName} mixes={mixes} handleLoadMix={handleLoadMix} handleResetAllToUnity={handleResetAllToUnity} setIsSavingMix={setIsSavingMix} handleExportZip={handleExportZip} handleClose={handleClose} />
+    <>
+      <ModalShell
+        onClose={handleClose}
+        layer="studio"
+        size="full"
+        closeOnBackdrop={false}
+        label={project ? project.title : loc.stems.loadingProject}
+        className="p-4"
+      >
+        {/* 1. TOP TOOLBAR (STUDIO HEADER) */}
+        <StemStudioHeader {...props} project={project} loc={loc} channels={channels} handleSwitchToOriginal={handleSwitchToOriginal} t={t} isOriginalMode={isOriginalMode} handleSwitchToStems={handleSwitchToStems} handleReturnToOriginalAndClose={handleReturnToOriginalAndClose} activeMixName={activeMixName} mixes={mixes} handleLoadMix={handleLoadMix} handleResetAllToUnity={handleResetAllToUnity} setIsSavingMix={setIsSavingMix} handleExportZip={handleExportZip} handleClose={handleClose} />
 
-      {exportNotice && (
-        <Callout tone="green" className="mb-2.5 py-2 text-sm text-accent-green">
-          {exportNotice}
-        </Callout>
-      )}
+        {exportNotice && (
+          <Callout tone="green" className="mb-2.5 py-2 text-sm text-accent-green">
+            {exportNotice}
+          </Callout>
+        )}
 
-      {error && (
-        <div className="mb-2.5 rounded-xl border border-accent-red/30 bg-accent-red/15 px-4 py-2 text-sm text-red-400">
-          {error}
-        </div>
-      )}
+        {error && (
+          <Callout tone="danger" className="mb-2.5 py-2 text-sm text-accent-red">
+            {error}
+          </Callout>
+        )}
 
-      {/* 2. MAIN WORKSPACE: STEM CHANNELS + MASTER PANEL */}
-      <StemStudioWorkspace {...props} channels={channels} anySoloActive={anySoloActive} setHoveredChannelId={setHoveredChannelId} hoveredChannelId={hoveredChannelId} handleToggleSolo={handleToggleSolo} t={t} handleToggleMute={handleToggleMute} handlePanChange={handlePanChange} handleVolumeChange={handleVolumeChange} masterVolume={masterVolume} setMasterVolume={setMasterVolume} applyMixToEngine={applyMixToEngine} handleResetAllToUnity={handleResetAllToUnity} handleApplyPreset={handleApplyPreset} />
+        {/* 2. MAIN WORKSPACE: STEM CHANNELS + MASTER PANEL */}
+        <StemStudioWorkspace {...props} channels={channels} anySoloActive={anySoloActive} setHoveredChannelId={setHoveredChannelId} handleToggleSolo={handleToggleSolo} t={t} handleToggleMute={handleToggleMute} handlePanChange={handlePanChange} handleVolumeChange={handleVolumeChange} masterVolume={masterVolume} setMasterVolume={setMasterVolume} applyMixToEngine={applyMixToEngine} handleResetAllToUnity={handleResetAllToUnity} handleApplyPreset={handleApplyPreset} />
 
-      {/* 3. BOTTOM PLAYBACK CONTROL CONSOLE (TRANSPORT BAR) */}
-      <Card padding="none" className="mt-3 flex items-center justify-between rounded-2xl px-5 py-3">
-        <div className="flex items-center gap-3.5">
-          <IconButton
-            label={isPlaying ? loc.player.pause : loc.player.play}
-            onClick={async () => {
-              if (isOriginalMode) {
-                onPlayPause?.();
-              } else {
-                if (!isPlaying) {
-                  await handleSwitchToStems(true);
-                  if (!isPlaying) onPlayPause?.();
-                } else {
+        {/* 3. BOTTOM PLAYBACK CONTROL CONSOLE (TRANSPORT BAR) */}
+        <Card padding="none" className="mt-3 flex items-center justify-between rounded-2xl px-5 py-3">
+          <div className="flex items-center gap-3.5">
+            <IconButton
+              size="lg"
+              variant="primary"
+              label={isPlaying ? loc.player.pause : loc.player.play}
+              onClick={async () => {
+                if (isOriginalMode) {
                   onPlayPause?.();
+                } else {
+                  if (!isPlaying) {
+                    await handleSwitchToStems(true);
+                    if (!isPlaying) onPlayPause?.();
+                  } else {
+                    onPlayPause?.();
+                  }
                 }
-              }
-            }}
-            className="size-10 rounded-full bg-accent-gradient text-on-accent shadow-lift shadow-accent-pink/30 hover:text-on-accent"
-          >
-            {isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
-          </IconButton>
+              }}
+            >
+              {isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
+            </IconButton>
 
-          <span className="font-mono text-sm font-bold text-fg">
-            {Math.floor(currentTimeMs / 60000)}:
-            {Math.floor((currentTimeMs % 60000) / 1000)
-              .toString()
-              .padStart(2, '0')}
-            {' / '}
-            {Math.floor(durationMs / 60000)}:
-            {Math.floor((durationMs % 60000) / 1000)
-              .toString()
-              .padStart(2, '0')}
-          </span>
-        </div>
+            <span className="font-mono text-sm font-bold text-fg">
+              {Math.floor(currentTimeMs / 60000)}:
+              {Math.floor((currentTimeMs % 60000) / 1000)
+                .toString()
+                .padStart(2, '0')}
+              {' / '}
+              {Math.floor(durationMs / 60000)}:
+              {Math.floor((durationMs % 60000) / 1000)
+                .toString()
+                .padStart(2, '0')}
+            </span>
+          </div>
 
-        {/* Progress bar */}
-        <div className="my-0 min-w-40 flex-1 sm:mx-4">
-          <input
-            type="range"
-            min="0"
-            max={durationMs || 100}
-            value={currentTimeMs}
-            onChange={(e) => onSeek?.(parseFloat(e.target.value))}
-            aria-label={t.stems.seekLabel}
-            aria-valuetext={`${formatTime(currentTimeMs)} / ${formatTime(durationMs)}`}
-            className="w-full accent-accent-pink"
-          />
-        </div>
+          {/* Progress bar */}
+          <div className="min-w-40 flex-1 sm:mx-4">
+            <input
+              type="range"
+              min="0"
+              max={durationMs || 100}
+              value={currentTimeMs}
+              onChange={(e) => onSeek?.(parseFloat(e.target.value))}
+              aria-label={t.stems.seekLabel}
+              aria-valuetext={`${formatTime(currentTimeMs)} / ${formatTime(durationMs)}`}
+              className="w-full accent-accent-pink"
+            />
+          </div>
 
-        <div className="flex items-center gap-3 text-xs text-fg-secondary">
-          <span>{t.stems.shortcutsHint}</span>
-        </div>
-      </Card>
+          <div className="flex items-center gap-3 text-xs text-fg-secondary">
+            <span>{t.stems.shortcutsHint}</span>
+          </div>
+        </Card>
+      </ModalShell>
 
-      {/* Save mix modal */}
+      {/* Save mix dialog: a sibling of the studio shell, one layer above it, so Escape closes it first. */}
       {isSavingMix && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/65">
-          <Card variant="panel" padding="md" className="mx-4 w-full max-w-90">
-            <h3 className="mb-3 text-base font-bold text-fg">{t.stems.saveMixTitle}</h3>
+        <ModalShell onClose={() => setIsSavingMix(false)} layer="tool" size="sm" labelledBy={saveMixTitleId}>
+          <ModalHeader title={t.stems.saveMixTitle} titleId={saveMixTitleId} />
+          <ModalBody>
             <TextField
               autoFocus
-              aria-label={t.stems.saveMixTitle}
+              aria-labelledby={saveMixTitleId}
               placeholder={t.stems.mixNamePlaceholder}
               value={newMixName}
               onChange={(e) => setNewMixName(e.target.value)}
-              className="mb-3.5"
             />
-            <div className="flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setIsSavingMix(false)}>
-                {t.common.cancel}
-              </Button>
-              <Button variant="primary" onClick={handleSaveMix} disabled={!newMixName.trim()}>
-                {t.common.save}
-              </Button>
-            </div>
-          </Card>
-        </div>
+          </ModalBody>
+          <ModalFooter>
+            <Button variant="ghost" onClick={() => setIsSavingMix(false)}>
+              {t.common.cancel}
+            </Button>
+            <Button variant="primary" onClick={handleSaveMix} disabled={!newMixName.trim()}>
+              {t.common.save}
+            </Button>
+          </ModalFooter>
+        </ModalShell>
       )}
-    </ModalShell>
+    </>
   );
 };

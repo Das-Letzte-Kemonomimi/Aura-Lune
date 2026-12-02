@@ -101,11 +101,10 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
       <div className="flex flex-wrap items-center justify-center gap-2 @4xl:justify-self-center">
         <ToolGroup size="sm" label={loc.dsp.pitch} className={cn('flex items-center gap-0.5 py-0.5 px-1', bypass && 'opacity-75')}>
           <IconButton
-            size="sm"
+            size="xs"
             label={`${loc.dsp.pitch} -${PITCH_STEP} st`}
             disabled={pitch <= minPitch}
             onClick={() => handlePitchChange(clampPitch(pitch - PITCH_STEP))}
-            className="size-6 rounded-lg"
           >
             <Minus size={12} />
           </IconButton>
@@ -119,18 +118,17 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
               pitch !== 0 ? 'text-accent-pink hover:bg-white/5' : 'text-fg-secondary',
             )}
           >
-            <span className="text-fg-muted">Pitch</span>
+            <span className="text-fg-muted">{loc.dsp.pitchShort}</span>
             <span className="font-mono font-bold tabular-nums">
               {pitch > 0 ? `+${pitch.toFixed(1)}` : pitch.toFixed(1)} st
             </span>
             {pitch !== 0 && <RotateCcw size={10} className="opacity-80" />}
           </button>
           <IconButton
-            size="sm"
+            size="xs"
             label={`${loc.dsp.pitch} +${PITCH_STEP} st`}
             disabled={pitch >= maxPitch}
             onClick={() => handlePitchChange(clampPitch(pitch + PITCH_STEP))}
-            className="size-6 rounded-lg"
           >
             <Plus size={12} />
           </IconButton>
@@ -138,11 +136,10 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
 
         <ToolGroup size="sm" label={loc.dsp.tempo} className={cn('flex items-center gap-0.5 py-0.5 px-1', bypass && 'opacity-75')}>
           <IconButton
-            size="sm"
+            size="xs"
             label={`${loc.dsp.tempo} -${TEMPO_STEP.toFixed(2)}x`}
             disabled={tempo <= minTempo}
             onClick={() => handleTempoChange(clampTempo(tempo - TEMPO_STEP))}
-            className="size-6 rounded-lg"
           >
             <Minus size={12} />
           </IconButton>
@@ -156,16 +153,15 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
               tempo !== 1 ? 'text-accent-cyan hover:bg-white/5' : 'text-fg-secondary',
             )}
           >
-            <span className="text-fg-muted">Tempo</span>
+            <span className="text-fg-muted">{loc.dsp.tempoShort}</span>
             <span className="font-mono font-bold tabular-nums">{tempo.toFixed(2)}x</span>
             {tempo !== 1 && <RotateCcw size={10} className="opacity-80" />}
           </button>
           <IconButton
-            size="sm"
+            size="xs"
             label={`${loc.dsp.tempo} +${TEMPO_STEP.toFixed(2)}x`}
             disabled={tempo >= maxTempo}
             onClick={() => handleTempoChange(clampTempo(tempo + TEMPO_STEP))}
-            className="size-6 rounded-lg"
           >
             <Plus size={12} />
           </IconButton>

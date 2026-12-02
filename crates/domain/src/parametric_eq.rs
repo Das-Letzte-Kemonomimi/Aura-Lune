@@ -330,7 +330,7 @@ impl ParametricEqState {
                     }
                 }
 
-                let band_id = format!("band-{}", band_counter);
+                let band_id = format!("band-{band_counter}");
                 band_counter += 1;
 
                 let mut band = ParametricBand::new(band_id, filter_type, freq, gain_db, q);

@@ -494,7 +494,7 @@ pub async fn set_active_track(
     }
     let track =
         state.db.get_track_by_id(track_id).await?.ok_or_else(|| {
-            CommandError::not_found(format!("Track with ID {} not found", track_id))
+            CommandError::not_found(format!("Track with ID {track_id} not found"))
         })?;
     let item = state.db.queue_item_for_track(&track).await;
     let state_bg = state.inner().clone();

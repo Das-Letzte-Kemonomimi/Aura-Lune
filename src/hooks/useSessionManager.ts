@@ -1,5 +1,5 @@
-import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
-import { invoke } from '../api/ipc';
+import React, { useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import { errorMessage, invoke } from '../api/ipc';
 import { getSetting, setSetting } from '../api/settings';
 import { currentPositionMs } from '../state/livePlayback';
 import type { PlaybackStatus } from '../types/playback';
@@ -12,6 +12,7 @@ import {
   serializeRadioStationForSession,
   type RadioStation,
 } from '../utils/radioStation';
+import { parseBoolean, usePersistedState } from './usePersistedState';
 
 export interface UseSessionManagerOptions {
   status: PlaybackStatus;
@@ -60,33 +61,25 @@ export function useSessionManager({
   useLayoutEffect(() => {
     customRadioStationsRef.current = customRadioStations;
   });
-  const [restoreSessionOnStartup, setRestoreSessionOnStartup] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('auralune_restore_session_on_startup');
-      return saved !== 'false';
-    } catch {
-      return true;
-    }
-  });
+  const [restoreSessionOnStartup, setRestoreSessionOnStartup] = usePersistedState<boolean>(
+    'auralune_restore_session_on_startup',
+    true,
+    { parse: parseBoolean },
+  );
 
   const handleToggleRestoreSessionOnStartup = useCallback(async () => {
-    setRestoreSessionOnStartup((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('auralune_restore_session_on_startup', String(next));
-      } catch {
-        // ignore
-      }
-      setSetting('restore_session_on_startup', next ? 'true' : 'false').catch((e) => console.warn('Error saving restore_session_on_startup:', e));
+    const next = !restoreSessionOnStartup;
+    setRestoreSessionOnStartup(next);
+    setSetting('restore_session_on_startup', next ? 'true' : 'false').catch((e: unknown) =>
+      console.warn('Error saving restore_session_on_startup:', errorMessage(e))
+    );
 
-      showMessage(
-        next
-          ? loc.notifications.restoreSessionMsgOn
-          : loc.notifications.restoreSessionMsgOff
-      );
-      return next;
-    });
-  }, [loc.notifications.restoreSessionMsgOff, loc.notifications.restoreSessionMsgOn, showMessage]);
+    showMessage(
+      next
+        ? loc.notifications.restoreSessionMsgOn
+        : loc.notifications.restoreSessionMsgOff
+    );
+  }, [loc.notifications.restoreSessionMsgOff, loc.notifications.restoreSessionMsgOn, restoreSessionOnStartup, setRestoreSessionOnStartup, showMessage]);
 
   // Restore session on initial mount
   useEffect(() => {
@@ -96,10 +89,9 @@ export function useSessionManager({
           setRestoreSessionOnStartup(val !== 'false');
         }
       })
-      .catch((e) => console.warn('Error reading restore_session_on_startup:', e));
+      .catch((e: unknown) => console.warn('Error reading restore_session_on_startup:', errorMessage(e)));
 
-    const shouldRestore = localStorage.getItem('auralune_restore_session_on_startup') !== 'false';
-    if (!shouldRestore) return;
+    if (!restoreSessionRef.current) return;
 
     const savedLocal = localStorage.getItem('auralune_playback_session');
     if (!savedLocal) return;
@@ -123,13 +115,13 @@ export function useSessionManager({
           pitchSemitones: session.pitch_semitones ?? 0.0,
           tempoRatio: session.tempo_ratio ?? 1.0,
           rateRatio: session.rate_ratio ?? 1.0,
-        }).catch(() => {});
+        }).catch((e: unknown) => console.warn('Failed to restore DSP params:', errorMessage(e)));
       }
       if (session.equalizer_enabled && session.equalizer_bands) {
         invoke('set_equalizer_params', {
           enabled: true,
           bands: session.equalizer_bands,
-        }).catch(() => {});
+        }).catch((e: unknown) => console.warn('Failed to restore EQ params:', errorMessage(e)));
       }
 
       // 3. Track & position (or internet radio station)
@@ -209,10 +201,10 @@ export function useSessionManager({
           }));
         }
       }
-    } catch (err) {
-      console.warn('Error restoring session:', err);
+    } catch (err: unknown) {
+      console.warn('Error restoring session:', errorMessage(err));
     }
-  }, [initialStartupPositionRef, setActiveTrackId, setCurrentRadioStation, setFilePath, setNowPlayingVisualMode, setStatus, setVolumeUnit]);
+  }, [initialStartupPositionRef, setActiveTrackId, setCurrentRadioStation, setFilePath, setNowPlayingVisualMode, setRestoreSessionOnStartup, setStatus, setVolumeUnit]);
 
   // Throttled persistence of playback state (at most every 5 s while playing, immediate on transitions)
   const lastSavedSessionRef = useRef<string>('');
@@ -305,7 +297,9 @@ export function useSessionManager({
     } catch {
       // ignore
     }
-    setSetting('playback_session_state', serialized).catch(() => {});
+    setSetting('playback_session_state', serialized).catch((e: unknown) =>
+      console.warn('Failed to persist playback_session_state:', errorMessage(e))
+    );
   }, [buildSerializedSession]);
 
   const trackKey = `${activeTrackId ?? ''}|${status.current_track?.track_id ?? ''}|${

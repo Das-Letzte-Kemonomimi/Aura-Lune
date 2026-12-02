@@ -1,10 +1,10 @@
 import React from 'react';
 import type { Translations } from '../../../i18n';
 import { Play, Pause, SkipBack, SkipForward } from '../../../components/ui/icons';
-import { SpectrumVisualizer } from '../../../components/player/SpectrumVisualizer';
-import { VuMeterWidget } from '../../../components/player/VuMeterWidget';
-import { WaveformCanvas } from '../../../components/player/WaveformCanvas';
-import { VolumeIcon, VolumeSlider } from '../../../components/player/VolumeSlider';
+import { SpectrumVisualizer } from '../../../components';
+import { VuMeterWidget } from '../../../components';
+import { WaveformCanvas } from '../../../components';
+import { VolumeIcon, VolumeSlider } from '../../../components';
 import { useLiveVolume } from '../../../state/livePlayback';
 import { formatTime } from '../../../utils/timeFormat';
 import { clientPointToLocal } from '../../../utils/canvasDraw';
@@ -92,6 +92,7 @@ export const BigScreenControls: React.FC<BigScreenControlsProps> = ({
             <SpectrumVisualizer
               spectrum={spectrum}
               isPlaying={isPlaying}
+              currentLang={currentLang}
               className="h-18"
             />
           </div>
@@ -171,15 +172,14 @@ export const BigScreenControls: React.FC<BigScreenControlsProps> = ({
           <IconButton label={t.player.previous} onClick={onPrev} className={transportClass}>
             <SkipBack size={22} />
           </IconButton>
-          <Button
+          <IconButton
+            size="2xl"
             variant="primary"
             onClick={onPlayPause}
-            aria-label={isPlaying ? t.player.pause : t.player.play}
-            title={isPlaying ? t.player.pause : t.player.play}
-            className="size-16 rounded-full p-0 shadow-halo-xl shadow-accent-pink/55"
+            label={isPlaying ? t.player.pause : t.player.play}
           >
             {isPlaying ? <Pause size={28} /> : <Play size={28} />}
-          </Button>
+          </IconButton>
           <IconButton label={t.player.next} onClick={onNext} className={transportClass}>
             <SkipForward size={22} />
           </IconButton>

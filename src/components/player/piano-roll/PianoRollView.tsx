@@ -17,7 +17,7 @@ import {
   clampRowHeight,
 } from './pianoRollModel';
 import { cn } from '../../../utils/cn';
-import { Button, Callout, Card, Chip, IconButton } from '../../ui';
+import { Button, Callout, Card, Chip, IconButton, IconTile } from '../../ui';
 
 export interface PianoRollViewProps {
   currentLang?: Language;
@@ -170,12 +170,12 @@ export const PianoRollView = React.memo(function PianoRollView({
   const canExport = Boolean(trackId) && noteCount > 0;
 
   return (
-    <div className="flex h-full w-full flex-col gap-4">
-      <Card padding="none" className="flex flex-wrap items-center justify-between gap-3 px-4.5 py-3">
+    <div className="flex size-full flex-col gap-4">
+      <Card padding="row" className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="flex size-9 items-center justify-center rounded-lg bg-accent-purple/15 text-accent-purple">
+          <IconTile size="sm">
             <Piano size={18} />
-          </div>
+          </IconTile>
           <div>
             <span className="text-sm font-extrabold text-fg">{t.analysis.pianoRollTitle}</span>
             <p className="mt-0.5 text-xs text-fg-secondary">

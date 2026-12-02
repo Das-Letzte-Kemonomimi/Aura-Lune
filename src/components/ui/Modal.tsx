@@ -1,10 +1,11 @@
 import type React from 'react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
 import { IconButton } from './Button';
 import { X } from './icons';
-import { iconTileTones, type Tone } from './tones';
+import { IconTile } from './IconTile';
+import type { Tone } from './tones';
 
 /*
  * Stacking scale (bare z-index numbers, see the tailwind-v4 skill):
@@ -76,8 +77,23 @@ export interface ModalShellProps extends VariantProps<typeof backdropVariants>, 
   children: React.ReactNode;
 }
 
+/** z-index of each `layer`, mirroring the classes above. */
+const LAYER_Z = { modal: 60, nested: 70, system: 80, studio: 90, tool: 100, toolDialog: 110, top: 120 } as const;
+/** The volume OSD (130) and the fatal error screen (140) always stay above dialogs. */
+const MAX_MODAL_Z = 129;
+
 /** Open dialogs in mount order; the last one is on top and is the only one Escape closes. */
-const openModals: symbol[] = [];
+const openModals: { token: symbol; z: number }[] = [];
+
+/**
+ * A dialog's `layer` is a floor: one opened while a higher dialog is showing (settings from the
+ * command palette over a studio) is lifted just above it, so what is visibly on top is always the
+ * dialog that Escape closes.
+ */
+function stackedZ(layer: keyof typeof LAYER_Z): number {
+  const highestOpen = openModals.reduce((max, m) => Math.max(max, m.z), 0);
+  return Math.min(MAX_MODAL_Z, Math.max(LAYER_Z[layer], highestOpen + 1));
+}
 
 /**
  * Backdrop + dialog panel shared by every modal. Escape (topmost dialog only) and a click on the
@@ -101,21 +117,24 @@ export function ModalShell({
     onCloseRef.current = onClose;
   }, [onClose]);
 
+  // Fixed at mount: the stack only changes order when dialogs open or close.
+  const [z] = useState(() => stackedZ(layer ?? 'modal'));
+
   useEffect(() => {
-    const token = Symbol('modal');
-    openModals.push(token);
+    const entry = { token: Symbol('modal'), z };
+    openModals.push(entry);
     const onKeyDown = (e: KeyboardEvent) => {
       // Only the most recently opened dialog answers Escape, so nested dialogs close one at a time.
-      if (e.key !== 'Escape' || openModals[openModals.length - 1] !== token) return;
+      if (e.key !== 'Escape' || openModals[openModals.length - 1] !== entry) return;
       e.stopPropagation();
       onCloseRef.current();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      openModals.splice(openModals.indexOf(token), 1);
+      openModals.splice(openModals.indexOf(entry), 1);
     };
-  }, []);
+  }, [z]);
 
   // A drag that starts inside the panel (slider, text selection) and is released over the backdrop
   // still fires `click` on the backdrop; only close when the press began on the backdrop too.
@@ -124,6 +143,7 @@ export function ModalShell({
   return (
     <div
       className={backdropVariants({ layer, placement })}
+      style={z !== LAYER_Z[layer ?? 'modal'] ? { zIndex: z } : undefined}
       onPointerDown={(e) => {
         pressStartedOnBackdrop.current = e.target === e.currentTarget;
       }}
@@ -178,11 +198,7 @@ export function ModalHeader({
 }: ModalHeaderProps) {
   return (
     <div className={cn('flex shrink-0 items-center gap-3 border-b border-line px-6 py-4', className)}>
-      {icon && (
-        <div className={cn('flex size-10 shrink-0 items-center justify-center rounded-xl', iconTileTones[tone])}>
-          {icon}
-        </div>
-      )}
+      {icon && <IconTile tone={tone}>{icon}</IconTile>}
       <div className="min-w-0 flex-1">
         <h2 id={titleId} className="truncate text-lg font-bold text-fg">
           {title}

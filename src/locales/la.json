@@ -27,7 +27,10 @@
     "stemProjects": "Opera stemmatum",
     "uiScaleTooltip": "Modus UI: {0}% (Sinister: ampliare, Dexter: minuere, Compendia: Ctrl +/-, Ctrl 0)",
     "recap": "Recapitulatio",
-    "harmonicDj": "DJ Harmonicus"
+    "harmonicDj": "DJ Harmonicus",
+    "mainNavLabel": "Navigatio principalis",
+    "keyBpmBtn": "Clavis & BPM",
+    "commandPaletteTitle": "Tabula mandatorum / Quaestio (Ctrl + K)"
   },
   "player": {
     "track": "Cantus",
@@ -166,7 +169,8 @@
     "chordLegendSeventh": "Septimus",
     "chordLegendOther": "Alia",
     "chordNext": "Proximus",
-    "chordLowConfidence": "Fiducia parva ({0}%)"
+    "chordLowConfidence": "Fiducia parva ({0}%)",
+    "eqBadge": "EQ X fasciarum"
   },
   "waveform": {
     "title": "Unda Cantus",
@@ -174,7 +178,8 @@
     "styleBars": "Virgae Cyber",
     "styleSmooth": "Unda Levis",
     "styleScrolling": "Unda Volubilis DJ",
-    "styleMirror": "Speculum Undae"
+    "styleMirror": "Speculum Undae",
+    "styleGroupLabel": "Forma undae"
   },
   "queue": {
     "title": "Ordo Cantuum",
@@ -377,7 +382,25 @@
         "description": "Omnia moduli dynamicae et saturationis exstincta (bit-perfect)."
       }
     },
-    "spectrumCycleTooltip": "Preme ad stilum visualizatoris mutandum (FFT Columnae • Retro Hi-Fi VFD • Anime Core • Oscilloscopium • Unda Neon • Circulus • Stereo Speculum)",
+    "spectrumCycleTooltip": "Preme ad visualizatorem mutandum · dextra pressio indicem totum ostendit",
+    "visualizerMenu": "Visualizator",
+    "visualizerModes": {
+      "bars": "FFT Columnae",
+      "analyzer": "Analysator Classicus",
+      "fire_analyzer": "Analysator Igneus",
+      "retro_bars": "Hi-Fi VFD",
+      "led_matrix": "Matrix LED",
+      "mirrored": "Stereo Speculum",
+      "stereo_split": "Stereo Divisum",
+      "peak_meter": "Index Culminis",
+      "wave": "Unda Neon",
+      "glow_line": "Linea Fulgens",
+      "oscilloscope": "Scopium Vectorum",
+      "ridgeline": "Iuga Montium",
+      "spectrogram": "Spectrogramma",
+      "synthwave": "Synthwave",
+      "particles": "Scintillae"
+    },
     "dampingLabel": "Extenuatio",
     "stereoWidthLabel": "Latitudo Stereophonica",
     "vocalPreserveDesc": "Vox pura, custodia formantium",
@@ -406,7 +429,17 @@
     "timePitchTitle": "Tonus, Velocitas et Celeritas",
     "timePitchDesc": "Modulatio toni, temporis et celeritatis cantus in tempore reali",
     "spatialMasteringTitle": "Acustica Spatialis et Effectus",
-    "spatialMasteringDesc": "Amplificatio gravitatis, amplitudo stereophonica, limitator, crossfeed et reverberatio Freeverb"
+    "spatialMasteringDesc": "Amplificatio gravitatis, amplitudo stereophonica, limitator, crossfeed et reverberatio Freeverb",
+    "pitchShort": "Tonus",
+    "tempoShort": "Velocitas",
+    "spectrumMeta": "32 fasciae FFT per canalem | analysator FFT GStreamer (20 Hz)",
+    "reverbRoomSize": "Magnitudo conclavis",
+    "reverbWetLevel": "Gradus effectus (wet)",
+    "reverbPresetsLabel": "Praeordinationes:",
+    "reverbPresetSmallRoom": "Conclave parvum",
+    "reverbPresetAmbientHall": "Aula ambiens",
+    "reverbPresetCathedral": "Cathedralis",
+    "slowedReverbActivated": "Forma activata: Slowed + Reverb 🌌"
   },
   "library": {
     "title": "Bibliotheca Musicae",
@@ -418,6 +451,33 @@
     "addFiles": "Adde fasciculos...",
     "manualPath": "Via...",
     "refresh": "Renova",
+    "refreshLibrary": "Bibliothecam renova",
+    "refreshLibraryTooltip": "Omnes cantus iterum inspice: fasciculos absentes remove, translatos reperi, duplicata coniunge, albas et artifices denuo dispone. Numeri auditionum servantur.",
+    "refreshLibraryDone": "Bibliotheca renovata",
+    "refreshPhases": {
+      "preparing": "Paratur...",
+      "checking-files": "Fasciculi inspiciuntur",
+      "reading-tags": "Notae leguntur",
+      "relinking": "Fasciculi translati quaeruntur",
+      "merging-duplicates": "Duplicata coniunguntur",
+      "grouping-albums": "Albae disponuntur",
+      "grouping-artists": "Artifices disponuntur",
+      "finishing": "Perficitur"
+    },
+    "refreshSummaryTitle": "Bibliotheca renovata, cantus inspecti: {0}",
+    "refreshSummaryNothing": "Omnia iam in ordine erant.",
+    "refreshSummaryBackup": "Exemplar bibliothecae ante renovationem servatum est.",
+    "refreshSummary": {
+      "relinked": "Cantus translati reperti: {0}",
+      "duplicates_merged": "Duplicata coniuncta: {0} (auditiones servatae)",
+      "missing_removed": "Cantus absentes remoti: {0}",
+      "albums_regrouped": "Albae denuo dispositae: {0}",
+      "artists_merged": "Nomina artificum coniuncta: {0}",
+      "unavailable_kept": "Cantus in disco seiuncto servati: {0}",
+      "errors": "Fasciculi qui legi non potuerunt: {0}",
+      "possible_duplicates": "Duplicata fortasse inspicienda: {0}"
+    },
+    "alsoAppearsOn": "Etiam apparet in",
     "scanning": "Scrutatio fasciculorum...",
     "runScan": "Incipe scrutationem",
     "tracks": "Cantus",
@@ -455,11 +515,6 @@
     "filterArtistTracks": "Filtra cantus huius artificis",
     "artistTracksBtn": "Cantus",
     "sortDefaultTooltip": "Premito ad restituendum ordinem usitatum",
-    "sortTitleTooltip": "Premito ad ordinandum secundum nomen",
-    "sortArtistTooltip": "Premito ad ordinandum secundum artificem",
-    "sortFormatTooltip": "Premito ad ordinandum secundum formam",
-    "sortDurationTooltip": "Premito ad ordinandum secundum tempus",
-    "sortPlaysTooltip": "Premito ad ordinandum secundum auditiones",
     "scanSummary": "Perscrutati: {0} fasciculi | Notati: {1} | Praetermissi intacti: {2}",
     "collection": "Collectio:",
     "smartAll": "Omnia",
@@ -544,6 +599,18 @@
     "format": "Forma",
     "sortAdded": "Additum",
     "sortYear": "Annus",
+    "sortAlbum": "Album",
+    "sortAlbumArtist": "Artifex albi",
+    "sortGenre": "Genus",
+    "sortTrackNo": "Numerus cantus",
+    "sortQuality": "Qualitas soni",
+    "sortBitrate": "Bitrate",
+    "sortBpm": "BPM",
+    "sortKey": "Tonus",
+    "sortRating": "Aestimatio",
+    "sortLastPlayed": "Nuper auditum",
+    "sortPlayTime": "Tempus auditionis",
+    "sortFileSize": "Magnitudo fasciculi",
     "albumFilterMissingCoverHint": "Alba sine imagine",
     "alphaJumpLabel": "Ad litteram salire",
     "alphaJumpOther": "Numeri et signa",
@@ -556,14 +623,50 @@
     "pageGoTo": "Pagina {0}",
     "pageRows": "Lineae per paginam",
     "colAdded": "Additum",
-    "sortYearTooltip": "Preme ad ordinandum secundum annum",
-    "sortAddedTooltip": "Preme ad ordinandum secundum diem additum",
     "unknownAlbum": "Album ignotum",
     "moreActions": "Plura facta",
     "syncMissingCovers": "Quaere tegumenta absentia",
     "syncingMissingCovers": "Tegumenta quaeruntur...",
     "syncMissingCoversTooltip": "Tegumenta albumorum absentia in curriculo cape cum indicia certissime congruunt",
-    "syncMissingCoversUpToDate": "Omnia alba apta iam tegumenta habent aut nuper inspecta sunt."
+    "syncMissingCoversUpToDate": "Omnia alba apta iam tegumenta habent aut nuper inspecta sunt.",
+    "albumBadge": "Album",
+    "hiResAudioBadge": "Sonus Hi-Res",
+    "colIndex": "Numerus ordinis",
+    "colAlbum": "Album",
+    "colAlbumArtist": "Artifex albi",
+    "colGenre": "Genus",
+    "colTrackNo": "Num.",
+    "colSampleRate": "Frequentia",
+    "colBitDepth": "Profunditas",
+    "colBitrate": "Bitrate",
+    "colBitrateHint": "Bitrate media ex magnitudine fasciculi aestimata: {0} kbps",
+    "colChannels": "Canales",
+    "colBpm": "BPM",
+    "colKey": "Tonus",
+    "colReplayGain": "ReplayGain",
+    "colPlayTime": "Auditum",
+    "colLastPlayed": "Nuper auditum",
+    "colModified": "Mutatum",
+    "colFileSize": "Magnitudo",
+    "colPath": "Via fasciculi",
+    "columns": "Columnae",
+    "columnsTitle": "Columnae indicis cantuum",
+    "columnsDesc": "Elige quae indicia index cantuum ostendat.",
+    "columnsGroupBasic": "Fundamenta",
+    "columnsGroupAlbum": "Album",
+    "columnsGroupAudio": "Sonus",
+    "columnsGroupStats": "Auditio",
+    "columnsGroupFile": "Fasciculus",
+    "compactRows": "Ordines compacti",
+    "showCovers": "Tegumenta ostende",
+    "resetColumns": "Columnas restitue",
+    "resetWidths": "Latitudines restitue",
+    "columnsHiddenByFit": "{0} occultae: fenestra nimis angusta est",
+    "channelsMono": "Mono",
+    "channelsStereo": "Stereo",
+    "channelsCount": "{0} can.",
+    "sortColumnTooltip": "Preme ut ordines: {0}",
+    "resizeColumn": "Latitudinem columnae muta: {0}"
   },
   "playlists": {
     "title": "Indices Cantuum Tui",
@@ -1536,7 +1639,10 @@
     "quickShift": "Transpositio Celeris:",
     "saveAndClose": "Serva & Claude",
     "analyzing": "Tractatio acustica soni agitur...",
-    "camelotNotation": "Notatio rotae Camelot"
+    "camelotNotation": "Notatio rotae Camelot",
+    "bpmTempoLabel": "BPM (velocitas)",
+    "semitoneDown": "−1 semitonium",
+    "semitoneUp": "+1 semitonium"
   },
   "cueSheet": {
     "title": "Lector Chartarum CUE (.cue sheet)",
@@ -1757,7 +1863,10 @@
     "peqBypassMsg": "PEQ in modo Bypass (sopitum) — iunge vel muta fasciam",
     "filterBandsSubtitle": "Preme nodum in diagrammate ad emendandum",
     "importExportDesc": "Immitte configurationem EqualizerAPO / AutoEQ vel describe:",
-    "preamp": "Praeamplificator"
+    "preamp": "Praeamplificator",
+    "presetLabel": "Praeordinatio:",
+    "freqHzLabel": "Freq. (Hz)",
+    "gainDbLabel": "Gain (dB)"
   },
   "dynamicsStudio": {
     "title": "Studio Dynamicae & Caloris",
@@ -1832,7 +1941,8 @@
     "exportLoop": "Exporta ambitum laquei A-B",
     "saveBookmarks": "Serva A/B ut indicia",
     "exportLoopTitle": "Partem A-B selectam in fasciculum exporta (Render / Transcode)",
-    "saveBookmarksTitle": "Puncta A et B in base datorum perpetuo pro hoc carmine serva"
+    "saveBookmarksTitle": "Puncta A et B in base datorum perpetuo pro hoc carmine serva",
+    "nudgeLabel": "Move:"
   },
   "trackBookmarks": {
     "deleteAll": "Omnia dele",
@@ -1950,7 +2060,8 @@
     "presetArtistTitle": "Artifex - Titulus",
     "presetArtistAlbumTrackTitle": "Artifex - Album - 01 - Titulus",
     "presetFolderHierarchy": "Capsa: Artifex/Album/01 - Titulus",
-    "confirmOverwrite": "Monitio: Aliqui fasciculi destinati iam exstant et superscribentur! Visne pergere?"
+    "confirmOverwrite": "Monitio: Aliqui fasciculi destinati iam exstant et superscribentur! Visne pergere?",
+    "statusHeader": "Status"
   },
   "duplicateFinder": {
     "title": "Repertor duplicationum audio",
@@ -1969,10 +2080,8 @@
     "showInFolder": "In procuratore fasciculorum monstra",
     "removeFromDb": "E base bibliothecae amove (fasciculus integer manet)",
     "removeEntry": "Adnotationem amove",
-    "deleteFromDisk": "PERPETUO e disco dele",
     "removeSuccess": "Duplicatio feliciter amota: {0}",
     "removeError": "Carmen amovere non contigit: {0}",
-    "confirmDelete": "Certe visne hunc fasciculum PERPETUO e disco delere?",
     "confirmRemoveDb": "Hoc carmen duplicatum e base bibliothecae amovere?"
   },
   "downloadHub": {
@@ -2060,7 +2169,8 @@
     "btnDownloadTrack": "Extrahere et bibliothecae addere",
     "successMultiTitle": "Feliciter {0} modi extracti et inscripti sunt!",
     "successSingleTitle": "Modus sonorus feliciter extractus et inscriptus est!",
-    "successDesc": "Omnia fasciculi soni in indice Auralune inscripti sunt et statim audiri possunt."
+    "successDesc": "Omnia fasciculi soni in indice Auralune inscripti sunt et statim audiri possunt.",
+    "urlPlaceholder": "e.g. https://soundcloud.com/... vel YouTube, Bandcamp, Mixcloud"
   },
   "stems": {
     "title": "Incepta Stem",

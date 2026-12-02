@@ -60,8 +60,7 @@ fn test_detect_bpm_synthetic_clicks() {
     let bpm = detect_bpm_from_samples(&samples, sample_rate);
     assert!(
         (bpm - 120.0).abs() < 2.5,
-        "Detected tempo {} should be close to 120 BPM",
-        bpm
+        "Detected tempo {bpm} should be close to 120 BPM"
     );
 }
 
@@ -75,8 +74,7 @@ fn test_analyze_track_key_bpm_fixture() {
         let res = analyze_track_key_bpm(wav_path.to_str().unwrap());
         assert!(
             res.is_ok(),
-            "Analysing the WAV file should succeed: {:?}",
-            res
+            "Analysing the WAV file should succeed: {res:?}"
         );
         let info = res.unwrap();
         assert!(info.bpm >= 40.0 && info.bpm <= 280.0);
@@ -92,7 +90,7 @@ fn test_omnia_sol_temperat() {
 
     if flac_path.exists() {
         let res = analyze_track_key_bpm(flac_path.to_str().unwrap()).unwrap();
-        println!("Omnia Sol Temperat result: {:?}", res);
+        println!("Omnia Sol Temperat result: {res:?}");
         assert_eq!(res.key_name, "A m", "Omnia Sol Temperat is in Am");
         assert_eq!(res.camelot, "8A", "Am has Camelot code 8A");
         assert!(
@@ -111,7 +109,7 @@ fn test_skrzydla_biale() {
 
     if flac_path.exists() {
         let res = analyze_track_key_bpm(flac_path.to_str().unwrap()).unwrap();
-        println!("Skrzydła Białe result: {:?}", res);
+        println!("Skrzydła Białe result: {res:?}");
         assert!(!res.key_name.is_empty());
         assert!(!res.camelot.is_empty());
         assert!(res.bpm > 0.0);
@@ -127,7 +125,7 @@ fn test_analyze_track_replaygain_flac() {
 
     if flac_path.exists() {
         let res = analyze_track_replaygain(flac_path.to_str().unwrap()).unwrap();
-        println!("Skrzydła Białe ReplayGain result: {:?}", res);
+        println!("Skrzydła Białe ReplayGain result: {res:?}");
         // Expected track_gain around -5.2 dB, peak ~0.98, ref 89.0
         assert!(
             res.track_gain_db < 0.0,
@@ -710,8 +708,7 @@ fn test_extract_track_waveform_peaks() {
     for &p in &peaks {
         assert!(
             (0.05..=1.0).contains(&p),
-            "Waveform point {} outside the range [0.05, 1.0]",
-            p
+            "Waveform point {p} outside the range [0.05, 1.0]"
         );
     }
 

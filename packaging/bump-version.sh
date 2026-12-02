@@ -60,8 +60,8 @@ check_has README.pl.md "releases/tag/v$NEW" "version link/badge (add it in the c
 
 if [[ "$PREV_RELEASE" != "$NEW" ]]; then
     stale=$(grep -rnF --exclude-dir=node_modules --exclude-dir=target --exclude-dir=target-fedora \
-        --exclude-dir=.git --exclude-dir=worktrees --exclude-dir=skills \
-        --exclude=package-lock.json --exclude=Cargo.lock --exclude=skills-lock.json \
+        --exclude-dir=.git --exclude-dir=worktrees --exclude-dir=.agents --exclude-dir=.claude \
+        --exclude=package-lock.json --exclude=Cargo.lock \
         --exclude=CHANGELOG.md --exclude=changelog.json \
         --exclude=PKGBUILD-git --exclude-dir=locales \
         -e "$PREV_RELEASE" \

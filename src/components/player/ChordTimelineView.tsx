@@ -7,7 +7,7 @@ import {
   Repeat,
   Sparkles,
 } from '../ui/icons';
-import { invoke } from '../../api/ipc';
+import { errorMessage, invoke } from '../../api/ipc';
 import type { TrackChordsData } from '../../types/analysis';
 import { getTranslations, type Language } from '../../i18n';
 import { fmt } from '../../utils/fmt';
@@ -26,7 +26,7 @@ import {
 import { getTransposedKey } from '../../utils/harmonicMixing';
 import { ChordChart, ChordOverview } from './ChordChart';
 import { cn } from '../../utils/cn';
-import { Button, Callout, Card, Chip, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, TextArea } from '../ui';
+import { Button, Callout, Card, Chip, IconButton, IconTile, ModalBody, ModalFooter, ModalHeader, ModalShell, TextArea } from '../ui';
 
 export interface ChordTimelineViewProps {
   trackId?: number;
@@ -97,8 +97,8 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
             setData(analyzed);
           }
         }
-      } catch (err) {
-        if (isMounted) setError(String(err));
+      } catch (err: unknown) {
+        if (isMounted) setError(errorMessage(err));
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -122,8 +122,8 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
         forceRecompute: true,
       });
       setData(analyzed);
-    } catch (err) {
-      setError(String(err));
+    } catch (err: unknown) {
+      setError(errorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -165,8 +165,8 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
         trackId,
         overridesJson: JSON.stringify(updated),
       });
-    } catch (err) {
-      console.error('Failed to save the chord override:', err);
+    } catch (err: unknown) {
+      console.error('Failed to save the chord override:', errorMessage(err));
     }
   };
 
@@ -181,8 +181,8 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
         artist: trackArtist,
       });
       setExportOutput(out);
-    } catch (err) {
-      setError(String(err));
+    } catch (err: unknown) {
+      setError(errorMessage(err));
     }
   };
 
@@ -197,13 +197,13 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
   ];
 
   return (
-    <div className="flex h-full w-full flex-col gap-4">
+    <div className="flex size-full flex-col gap-4">
       {/* Sub-view top bar */}
-      <Card padding="none" className="flex flex-wrap items-center justify-between gap-3 px-4.5 py-3">
+      <Card padding="row" className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="flex size-9 items-center justify-center rounded-lg bg-accent-pink/15 text-accent-pink">
+          <IconTile size="sm" tone="pink">
             <Music size={18} />
-          </div>
+          </IconTile>
           <div>
             <span className="text-sm font-extrabold text-fg">
               {t.player.chordTimelineTitle}
@@ -302,7 +302,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
       <div className="flex min-h-55 flex-1 flex-col gap-3">
         {loading ? (
           <div className="flex flex-col items-center justify-center gap-3 p-12">
-            <Sparkles size={28} className="animate-spin text-accent-pink" />
+            <Sparkles size={28} className="text-accent-pink motion-safe:animate-spin" />
             <p className="text-sm text-fg-secondary">
               {t.player.detectingChords}
             </p>
@@ -322,7 +322,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
             <div className="flex flex-wrap gap-3.5 text-xs text-fg-secondary">
               {legend.map(([tone, label]) => (
                 <span key={tone} className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm"
+                  <span className="size-2.5 rounded-sm"
                   style={{ background: TONE_COLORS[tone] }} />
                   {label}
                 </span>

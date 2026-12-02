@@ -69,21 +69,30 @@ pub fn is_bazzite_like(os_release: &str) -> bool {
     })
 }
 
-/// Picks the AppImage: on Bazzite/Fedora the `bazzite` variant, otherwise (and when there is
-/// no such variant) the first `.AppImage` asset without "bazzite" in its name.
+/// Picks the AppImage: ignores bundler helper binaries (`linuxdeploy*`, `appimagetool*`), prefers
+/// the `bazzite` variant on Bazzite/Fedora, and otherwise prefers an `auralune` `.AppImage` asset.
 pub fn select_asset(assets: &[GhAsset], prefer_bazzite: bool) -> Option<&GhAsset> {
+    let is_bundler_tool =
+        |name: &str| name.starts_with("linuxdeploy") || name.contains("appimagetool");
     let appimages = || {
-        assets
-            .iter()
-            .filter(|a| a.name.to_ascii_lowercase().ends_with(".appimage"))
+        assets.iter().filter(|a| {
+            let lower = a.name.to_ascii_lowercase();
+            lower.ends_with(".appimage") && !is_bundler_tool(&lower)
+        })
     };
     let is_bazzite = |a: &&GhAsset| a.name.to_ascii_lowercase().contains("bazzite");
+    let is_auralune = |a: &&GhAsset| a.name.to_ascii_lowercase().contains("auralune");
     if prefer_bazzite {
+        if let Some(asset) = appimages().find(|a| is_bazzite(a) && is_auralune(a)) {
+            return Some(asset);
+        }
         if let Some(asset) = appimages().find(is_bazzite) {
             return Some(asset);
         }
     }
-    appimages().find(|a| !is_bazzite(a))
+    appimages()
+        .find(|a| !is_bazzite(a) && is_auralune(a))
+        .or_else(|| appimages().find(|a| !is_bazzite(a)))
 }
 
 /// Extracts the SHA-256 from the API `digest` field (`sha256:<64 hex characters>`).

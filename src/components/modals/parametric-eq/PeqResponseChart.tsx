@@ -15,12 +15,12 @@ export type PeqResponseChartProps = {} & {
   loc: Translations;
   svgRef: RefObject<SVGSVGElement | null>;
   draggingBandId: string | null;
-  handlePointerMove: (e: PointerEvent<Element>) => void;
-  handlePointerUp: (e: PointerEvent<Element>) => void;
+  handlePointerMove: (e: PointerEvent) => void;
+  handlePointerUp: (e: PointerEvent) => void;
   svgAreaD: string;
   svgPathD: string;
   selectedBandId: string | null;
-  handlePointerDown: (bandId: string, e: PointerEvent<Element>) => void;
+  handlePointerDown: (bandId: string, e: PointerEvent) => void;
 };
 
 export const PeqResponseChart: React.FC<PeqResponseChartProps> = ({
@@ -60,7 +60,7 @@ export const PeqResponseChart: React.FC<PeqResponseChartProps> = ({
         ref={svgRef}
         viewBox="0 0 1000 360"
         preserveAspectRatio="none"
-        className={cn('block h-full w-full', draggingBandId ? 'cursor-grabbing' : 'cursor-default')}
+        className={cn('block size-full', draggingBandId ? 'cursor-grabbing' : 'cursor-default')}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
       >

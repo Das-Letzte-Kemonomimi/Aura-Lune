@@ -37,5 +37,8 @@ pub fn make_dummy_track(path: &str, title: &str, artist: &str) -> TrackRecord {
         added_at: None,
         genre: None,
         tag_version: None,
+        album_artist_tag: None,
+        is_compilation: None,
+        audio_md5: None,
     }
 }

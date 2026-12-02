@@ -42,13 +42,11 @@ fn test_hpss_stereo_sum_reconstruction() {
         let sum_r = stems.vocals.1[i] + stems.drums.1[i] + stems.bass.1[i] + stems.other.1[i];
         assert!(
             (sum_l - left[i]).abs() < 1e-3,
-            "L reconstruction error at sample {}",
-            i
+            "L reconstruction error at sample {i}"
         );
         assert!(
             (sum_r - right[i]).abs() < 1e-3,
-            "R reconstruction error at sample {}",
-            i
+            "R reconstruction error at sample {i}"
         );
     }
 }

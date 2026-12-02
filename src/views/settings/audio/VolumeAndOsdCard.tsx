@@ -1,5 +1,5 @@
 import React from 'react';
-import { type VolumeOsdPosition } from '../../../components/player/VolumeOsd';
+import { type VolumeOsdPosition } from '../../../components';
 import { SegmentedControl, Select, SettingRow, SettingsGroup } from '../../../components/ui';
 import type { AudioSettingsProps } from './audioSettingsProps';
 

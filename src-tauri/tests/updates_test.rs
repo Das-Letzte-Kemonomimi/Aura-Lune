@@ -85,6 +85,17 @@ fn asset_selection_falls_back_and_ignores_non_appimages() {
     let bazzite_only = vec![asset("Auralune_1.2.0_bazzite_amd64.AppImage")];
     assert!(select_asset(&bazzite_only, false).is_none());
     assert!(select_asset(&[asset("SHA256SUMS")], false).is_none());
+
+    let with_bundler_tools = vec![
+        asset("linuxdeploy-plugin-appimage.AppImage"),
+        asset("linuxdeploy-07333c6-x86_64.AppImage"),
+        asset("Auralune-dev-x86_64.AppImage"),
+    ];
+    assert_eq!(
+        select_asset(&with_bundler_tools, false).unwrap().name,
+        "Auralune-dev-x86_64.AppImage"
+    );
+    assert!(select_asset(&[asset("linuxdeploy-plugin-appimage.AppImage")], false).is_none());
 }
 
 #[test]

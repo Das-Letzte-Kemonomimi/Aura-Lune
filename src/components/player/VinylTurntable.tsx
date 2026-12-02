@@ -125,25 +125,18 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
 
   return (
     <div
-      className={`glass-card ${className || ''}`}
+      className={cn(
+        'relative flex flex-col items-center justify-center overflow-hidden rounded-3xl border border-white/10 p-3.5',
+        className,
+      )}
       style={{
         width: `${size}px`,
         height: `${size}px`,
-        borderRadius: '24px',
-        padding: '14px',
+        // Hand-drawn plinth: the gradient and the playing glow stay inline (artwork).
         background: 'linear-gradient(145deg, #181528, #0d0a17)',
-        border: '1px solid rgba(255, 255, 255, 0.1)',
         boxShadow: isPlaying
           ? '0 12px 36px rgba(244, 63, 94, 0.25), inset 0 0 20px rgba(0, 0, 0, 0.8)'
           : '0 8px 24px rgba(0, 0, 0, 0.5), inset 0 0 20px rgba(0, 0, 0, 0.8)',
-        position: 'relative',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        overflow: 'hidden',
-        userSelect: 'none',
-        boxSizing: 'border-box',
         ...style,
       }}
     >
@@ -207,7 +200,7 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
 
             {/* Centre spindle hole */}
             <div
-              className="absolute h-3 w-3 rounded-full"
+              className="absolute size-3 rounded-full"
               style={{ background: '#0a0812', border: '2px solid silver', boxShadow: 'inset 0 0 4px #000' }}
             />
           </div>
@@ -221,7 +214,7 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
       >
         {/* Tonearm base & gimbal */}
         <div
-          className="absolute top-2.5 right-2.5 h-6.5 w-6.5 rounded-full shadow-md shadow-black/60"
+          className="absolute top-2.5 right-2.5 size-6.5 rounded-full shadow-md shadow-black/60"
           style={{
             background: 'radial-gradient(circle, #71717a 20%, #27272a 70%, #09090b 100%)',
             border: '2px solid #3f3f46',
@@ -313,7 +306,7 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
         <div className="flex min-w-0 items-center gap-1 text-fg-muted">
           <span
             className={cn(
-              'h-1.5 w-1.5 shrink-0 rounded-full transition-colors duration-300',
+              'size-1.5 shrink-0 rounded-full transition-colors duration-300',
               isPlaying ? rpm === 45 ? 'bg-accent-pink' : 'bg-accent-green' : 'bg-accent-red',
               isPlaying ? rpm === 45 ? 'shadow-halo-sm shadow-accent-pink' : 'shadow-halo-sm shadow-accent-green' : 'shadow-none',
             )}

@@ -41,7 +41,7 @@ export {
   type ModalHeaderProps,
   type ModalShellProps,
 } from './Modal';
-export { MenuItem, Popover, type MenuItemProps, type PopoverProps } from './Popover';
+export { MenuDivider, MenuItem, Popover, type MenuItemProps, type PopoverProps } from './Popover';
 export {
   SettingsGroup,
   type SettingsGroupProps,
@@ -70,3 +70,5 @@ export {
 export { ToolGroup, type ToolGroupProps } from './ToolGroup';
 export { ToggleCard, type ToggleCardProps } from './ToggleCard';
 export type { Tone, ToneOrNeutral } from './tones';
+export { EqBars } from './EqBars';
+export { IconTile, type IconTileProps } from './IconTile';

@@ -27,7 +27,10 @@
     "stemProjects": "Stem-Projekte",
     "uiScaleTooltip": "UI-Skalierung: {0}% (Linksklick: vergrößern, Rechtsklick: verkleinern, Kürzel: Strg +/-, Strg 0)",
     "recap": "Rückblick",
-    "harmonicDj": "Harmonischer DJ"
+    "harmonicDj": "Harmonischer DJ",
+    "mainNavLabel": "Hauptnavigation",
+    "keyBpmBtn": "Tonart & BPM",
+    "commandPaletteTitle": "Befehlspalette / Suche (Strg + K)"
   },
   "player": {
     "track": "Titel",
@@ -166,7 +169,8 @@
     "chordLegendSeventh": "Septakkord",
     "chordLegendOther": "Andere",
     "chordNext": "Nächster",
-    "chordLowConfidence": "Geringe Sicherheit ({0}%)"
+    "chordLowConfidence": "Geringe Sicherheit ({0}%)",
+    "eqBadge": "10-Band-EQ"
   },
   "waveform": {
     "title": "Wellenform",
@@ -174,7 +178,8 @@
     "styleBars": "Cyber-Balken",
     "styleSmooth": "Glatte Welle",
     "styleScrolling": "Scrollende DJ-Welle",
-    "styleMirror": "Spiegel-Spektrum"
+    "styleMirror": "Spiegel-Spektrum",
+    "styleGroupLabel": "Wellenform-Stil"
   },
   "queue": {
     "title": "Wiedergabewarteschlange",
@@ -377,7 +382,25 @@
         "description": "Alle Dynamik- und Sättigungsmodule aus (bit-perfekt)."
       }
     },
-    "spectrumCycleTooltip": "Klicken, um Visualisierer-Stil umzuschalten (FFT-Balken • Retro Hi-Fi VFD • Anime Core • Vektor-Oszilloskop • Neonwelle • Rundes Halo • Stereo-Spiegel)",
+    "spectrumCycleTooltip": "Klicken, um den Visualisierer zu wechseln · Rechtsklick für die ganze Liste",
+    "visualizerMenu": "Visualisierer",
+    "visualizerModes": {
+      "bars": "FFT-Balken",
+      "analyzer": "Klassischer Analyzer",
+      "fire_analyzer": "Feuer-Analyzer",
+      "retro_bars": "Hi-Fi VFD",
+      "led_matrix": "LED-Matrix",
+      "mirrored": "Stereo-Spiegel",
+      "stereo_split": "Stereo-Split",
+      "peak_meter": "Spitzenpegelmesser",
+      "wave": "Neonwelle",
+      "glow_line": "Leuchtlinie",
+      "oscilloscope": "Vektorskop",
+      "ridgeline": "Bergkämme",
+      "spectrogram": "Spektrogramm",
+      "synthwave": "Synthwave",
+      "particles": "Funken"
+    },
     "dampingLabel": "Dämpfung",
     "stereoWidthLabel": "Stereobreite",
     "vocalPreserveDesc": "Klarer Gesang, Formanten-Erhaltung",
@@ -406,7 +429,17 @@
     "timePitchTitle": "Tonhöhe, Tempo & Wiedergabegeschwindigkeit",
     "timePitchDesc": "Echtzeit-Tonhöhenänderung, Time-Stretching und gekoppelte Wiedergabegeschwindigkeit",
     "spatialMasteringTitle": "Raumakustik & Mastering-Effekte",
-    "spatialMasteringDesc": "Sub-Bass-Exciter, Stereobühne, True-Peak-Limiter, Crossfeed und Freeverb-Raumsimulation"
+    "spatialMasteringDesc": "Sub-Bass-Exciter, Stereobühne, True-Peak-Limiter, Crossfeed und Freeverb-Raumsimulation",
+    "pitchShort": "Tonhöhe",
+    "tempoShort": "Tempo",
+    "spectrumMeta": "32 FFT-Bänder pro Kanal | GStreamer-FFT-Analysator (20 Hz)",
+    "reverbRoomSize": "Raumgröße",
+    "reverbWetLevel": "Effektanteil (Wet)",
+    "reverbPresetsLabel": "Voreinstellungen:",
+    "reverbPresetSmallRoom": "Kleiner Raum",
+    "reverbPresetAmbientHall": "Ambient-Halle",
+    "reverbPresetCathedral": "Kathedrale",
+    "slowedReverbActivated": "Profil aktiviert: Slowed + Reverb 🌌"
   },
   "library": {
     "title": "Musikbibliothek",
@@ -418,6 +451,33 @@
     "addFiles": "Dateien hinzufügen...",
     "manualPath": "Pfad...",
     "refresh": "Aktualisieren",
+    "refreshLibrary": "Bibliothek aktualisieren",
+    "refreshLibraryTooltip": "Jeden Titel erneut prüfen: fehlende Dateien entfernen, verschobene wiederfinden, Duplikate zusammenführen und Alben sowie Künstler neu gruppieren. Wiedergabezahlen bleiben erhalten.",
+    "refreshLibraryDone": "Bibliothek aktualisiert",
+    "refreshPhases": {
+      "preparing": "Vorbereitung...",
+      "checking-files": "Dateien prüfen",
+      "reading-tags": "Tags lesen",
+      "relinking": "Verschobene Dateien suchen",
+      "merging-duplicates": "Duplikate zusammenführen",
+      "grouping-albums": "Alben gruppieren",
+      "grouping-artists": "Künstler gruppieren",
+      "finishing": "Abschluss"
+    },
+    "refreshSummaryTitle": "Bibliothek aktualisiert, geprüfte Titel: {0}",
+    "refreshSummaryNothing": "Alles war bereits in Ordnung.",
+    "refreshSummaryBackup": "Vor der Aktualisierung wurde eine Sicherung der Bibliothek gespeichert.",
+    "refreshSummary": {
+      "relinked": "Wiedergefundene verschobene Titel: {0}",
+      "duplicates_merged": "Zusammengeführte Duplikate: {0} (Wiedergaben bleiben erhalten)",
+      "missing_removed": "Entfernte fehlende Titel: {0}",
+      "albums_regrouped": "Neu gruppierte Alben: {0}",
+      "artists_merged": "Zusammengeführte Künstler-Schreibweisen: {0}",
+      "unavailable_kept": "Behaltene Titel auf getrenntem Laufwerk: {0}",
+      "errors": "Nicht lesbare Dateien: {0}",
+      "possible_duplicates": "Mögliche Duplikate zum Prüfen: {0}"
+    },
+    "alsoAppearsOn": "Auch zu hören auf",
     "scanning": "Dateien werden gescannt...",
     "runScan": "Scan starten",
     "tracks": "Titel",
@@ -455,11 +515,6 @@
     "filterArtistTracks": "Titel dieses Künstlers filtern",
     "artistTracksBtn": "Titel",
     "sortDefaultTooltip": "Klicken, um Standardreihenfolge wiederherzustellen",
-    "sortTitleTooltip": "Klicken, um nach Titel zu sortieren",
-    "sortArtistTooltip": "Klicken, um nach Künstler zu sortieren",
-    "sortFormatTooltip": "Klicken, um nach Format zu sortieren",
-    "sortDurationTooltip": "Klicken, um nach Dauer zu sortieren",
-    "sortPlaysTooltip": "Klicken, um nach Wiedergaben zu sortieren",
     "scanSummary": "Gescammt: {0} Dateien | Indexiert: {1} | Unverändert übersprungen: {2}",
     "collection": "Sammlung:",
     "smartAll": "Alle",
@@ -544,6 +599,18 @@
     "format": "Format",
     "sortAdded": "Hinzugefügt am",
     "sortYear": "Jahr",
+    "sortAlbum": "Album",
+    "sortAlbumArtist": "Album-Interpret",
+    "sortGenre": "Genre",
+    "sortTrackNo": "Titelnummer",
+    "sortQuality": "Audioqualität",
+    "sortBitrate": "Bitrate",
+    "sortBpm": "BPM",
+    "sortKey": "Tonart",
+    "sortRating": "Bewertung",
+    "sortLastPlayed": "Zuletzt gespielt",
+    "sortPlayTime": "Hördauer",
+    "sortFileSize": "Dateigröße",
     "albumFilterMissingCoverHint": "Alben ohne Cover",
     "alphaJumpLabel": "Zum Buchstaben springen",
     "alphaJumpOther": "Zahlen und Symbole",
@@ -556,14 +623,50 @@
     "pageGoTo": "Seite {0}",
     "pageRows": "Zeilen pro Seite",
     "colAdded": "Hinzugefügt",
-    "sortYearTooltip": "Klicken, um nach Erscheinungsjahr zu sortieren",
-    "sortAddedTooltip": "Klicken, um nach dem Datum des Hinzufügens zu sortieren",
     "unknownAlbum": "Unbekanntes Album",
     "moreActions": "Weitere Aktionen",
     "syncMissingCovers": "Fehlende Cover abrufen",
     "syncingMissingCovers": "Cover werden synchronisiert...",
     "syncMissingCoversTooltip": "Fehlende Albumcover im Hintergrund bei eindeutigen Metadaten-Treffern laden",
-    "syncMissingCoversUpToDate": "Alle passenden Alben haben bereits ein Cover oder wurden kürzlich geprüft."
+    "syncMissingCoversUpToDate": "Alle passenden Alben haben bereits ein Cover oder wurden kürzlich geprüft.",
+    "albumBadge": "Album",
+    "hiResAudioBadge": "Hi-Res-Audio",
+    "colIndex": "Zeilennummer",
+    "colAlbum": "Album",
+    "colAlbumArtist": "Album-Interpret",
+    "colGenre": "Genre",
+    "colTrackNo": "Titel-Nr.",
+    "colSampleRate": "Abtastrate",
+    "colBitDepth": "Bittiefe",
+    "colBitrate": "Bitrate",
+    "colBitrateHint": "Durchschnittliche Bitrate, aus der Dateigröße geschätzt: {0} kbps",
+    "colChannels": "Kanäle",
+    "colBpm": "BPM",
+    "colKey": "Tonart",
+    "colReplayGain": "ReplayGain",
+    "colPlayTime": "Gehört",
+    "colLastPlayed": "Zuletzt gespielt",
+    "colModified": "Geändert",
+    "colFileSize": "Größe",
+    "colPath": "Dateipfad",
+    "columns": "Spalten",
+    "columnsTitle": "Spalten der Titelliste",
+    "columnsDesc": "Wähle, welche Angaben die Titelliste zeigt.",
+    "columnsGroupBasic": "Grundlagen",
+    "columnsGroupAlbum": "Album",
+    "columnsGroupAudio": "Audio",
+    "columnsGroupStats": "Hören",
+    "columnsGroupFile": "Datei",
+    "compactRows": "Kompakte Zeilen",
+    "showCovers": "Cover anzeigen",
+    "resetColumns": "Spalten zurücksetzen",
+    "resetWidths": "Breiten zurücksetzen",
+    "columnsHiddenByFit": "{0} ausgeblendet: Das Fenster ist zu schmal",
+    "channelsMono": "Mono",
+    "channelsStereo": "Stereo",
+    "channelsCount": "{0} Kan.",
+    "sortColumnTooltip": "Klicken, um nach {0} zu sortieren",
+    "resizeColumn": "Spaltenbreite ändern: {0}"
   },
   "playlists": {
     "title": "Deine Wiedergabelisten",
@@ -1536,7 +1639,10 @@
     "quickShift": "Schnell-Transposition:",
     "saveAndClose": "Speichern & Schließen",
     "analyzing": "Akustische Audioanalyse läuft...",
-    "camelotNotation": "Camelot-Rad-Notation"
+    "camelotNotation": "Camelot-Rad-Notation",
+    "bpmTempoLabel": "BPM (Tempo)",
+    "semitoneDown": "−1 Halbton",
+    "semitoneUp": "+1 Halbton"
   },
   "cueSheet": {
     "title": "CUE-Sheet-Player",
@@ -1757,7 +1863,10 @@
     "peqBypassMsg": "PEQ im Bypass-Modus (aus) — Aktivieren klicken oder Band anpassen",
     "filterBandsSubtitle": "Knoten im Diagramm anklicken oder Zeile zum Bearbeiten auswählen",
     "importExportDesc": "EqualizerAPO / AutoEQ / Peace-Konfiguration einfügen oder kopieren:",
-    "preamp": "Vorverstärker"
+    "preamp": "Vorverstärker",
+    "presetLabel": "Voreinstellung:",
+    "freqHzLabel": "Freq. (Hz)",
+    "gainDbLabel": "Gain (dB)"
   },
   "dynamicsStudio": {
     "title": "Dynamik- & Röhren-Studio",
@@ -1832,7 +1941,8 @@
     "exportLoop": "A-B-Schleifenbereich exportieren",
     "saveBookmarks": "A/B als Lesezeichen speichern",
     "exportLoopTitle": "Ausgewählten A-B-Bereich in Datei exportieren (Render / Transcode)",
-    "saveBookmarksTitle": "Punkte A und B dauerhaft in der Datenbank für diesen Titel speichern"
+    "saveBookmarksTitle": "Punkte A und B dauerhaft in der Datenbank für diesen Titel speichern",
+    "nudgeLabel": "Verschieben:"
   },
   "trackBookmarks": {
     "deleteAll": "Alle löschen",
@@ -1950,7 +2060,8 @@
     "presetArtistTitle": "Künstler - Titel",
     "presetArtistAlbumTrackTitle": "Künstler - Album - 01 - Titel",
     "presetFolderHierarchy": "Ordner: Künstler/Album/01 - Titel",
-    "confirmOverwrite": "Warnung: Einige Zieldateien existieren bereits und werden überschrieben! Möchten Sie fortfahren?"
+    "confirmOverwrite": "Warnung: Einige Zieldateien existieren bereits und werden überschrieben! Möchten Sie fortfahren?",
+    "statusHeader": "Status"
   },
   "duplicateFinder": {
     "title": "Duplikat-Finder",
@@ -1969,10 +2080,8 @@
     "showInFolder": "Im Dateimanager anzeigen",
     "removeFromDb": "Aus Bibliotheksdatenbank entfernen (Datei auf Datenträger bleibt erhalten)",
     "removeEntry": "Eintrag entfernen",
-    "deleteFromDisk": "Datei DAUERHAFT von der Festplatte löschen",
     "removeSuccess": "Duplikat erfolgreich entfernt: {0}",
     "removeError": "Fehler beim Entfernen des Titels: {0}",
-    "confirmDelete": "Möchten Sie dieses Duplikat wirklich DAUERHAFT von der Festplatte löschen?",
     "confirmRemoveDb": "Diesen doppelten Titel aus der Bibliotheksdatenbank entfernen?"
   },
   "downloadHub": {
@@ -2060,7 +2169,8 @@
     "btnDownloadTrack": "Herunterladen und zur Bibliothek hinzufügen",
     "successMultiTitle": "{0} Titel erfolgreich heruntergeladen und indiziert!",
     "successSingleTitle": "Audiotrack erfolgreich heruntergeladen und indiziert!",
-    "successDesc": "Alle Audiodateien sind in der Auralune-Datenbank indiziert und sofort abspielbereit."
+    "successDesc": "Alle Audiodateien sind in der Auralune-Datenbank indiziert und sofort abspielbereit.",
+    "urlPlaceholder": "z. B. https://soundcloud.com/... oder YouTube, Bandcamp, Mixcloud"
   },
   "stems": {
     "title": "Stem-Projekte",

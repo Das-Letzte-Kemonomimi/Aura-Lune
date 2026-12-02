@@ -75,7 +75,7 @@ function AlbumCover({
   return (
     <div
       className={cn(
-        'relative flex items-center justify-center overflow-hidden border border-line bg-linear-135 from-accent-purple/20 to-accent-cyan/15',
+        'relative flex items-center justify-center overflow-hidden border border-line bg-cover-placeholder',
         className,
       )}
     >
@@ -143,36 +143,41 @@ export const AlbumTile = React.memo(function AlbumTile({
           </div>
         )}
         {/* Hover / focus artwork overlay */}
-        <div
-          className="absolute inset-0 flex items-end justify-between gap-1.5 bg-linear-to-t from-black/80 via-black/30 to-transparent p-2.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
-          onClick={(e) => e.stopPropagation()}
-        >
+        <div className="absolute inset-0 flex items-end justify-between gap-1.5 bg-linear-to-t from-black/80 via-black/30 to-transparent p-2.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
           <div className="flex items-center gap-1.5">
-            <Button
+            <IconButton
               variant="primary"
-              size="sm"
-              aria-label={`${loc.player.play} ${album.title}`}
-              onClick={() => actions.play(album)}
-              className="size-8 rounded-full p-0 shadow-halo shadow-accent-pink/40"
+              size="toolbar"
+              label={`${loc.player.play} ${album.title}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                actions.play(album);
+              }}
             >
               <Play size={14} fill="currentColor" />
-            </Button>
+            </IconButton>
             <IconButton
-              variant="secondary"
-              size="sm"
+              variant="overlay"
+              size="toolbar"
               label={loc.library.addToQueue}
-              onClick={() => actions.queue(album)}
-              className="size-8 rounded-full bg-black/70 text-accent-cyan"
+              onClick={(e) => {
+                e.stopPropagation();
+                actions.queue(album);
+              }}
+              className="text-accent-cyan"
             >
               <Plus size={14} />
             </IconButton>
           </div>
           <IconButton
-            variant="secondary"
-            size="sm"
+            variant="overlay"
+            size="toolbar"
             label={loc.covers.matchCoverTitle}
-            onClick={() => actions.coverPicker(album)}
-            className="size-8 rounded-full bg-black/70 text-accent-pink"
+            onClick={(e) => {
+              e.stopPropagation();
+              actions.coverPicker(album);
+            }}
+            className="text-accent-pink"
           >
             <Sparkles size={13} />
           </IconButton>
@@ -202,7 +207,6 @@ export const AlbumTile = React.memo(function AlbumTile({
                   size="sm"
                   label={loc.library.moreActions}
                   onClick={() => setMenuOpen((prev) => !prev)}
-                  className="size-7 text-fg-muted hover:text-fg"
                 >
                   <MoreVertical size={14} />
                 </IconButton>

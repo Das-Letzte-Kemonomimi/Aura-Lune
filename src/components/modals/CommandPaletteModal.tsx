@@ -1,6 +1,6 @@
 import type { AppTab } from '../../types/navigation';
 import type { AlbumRecord, TrackRecord } from '../../types/library';
-import type { AmbienceMode } from '../player/AnimeAmbienceFX';
+import type { AmbienceMode } from '../player';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Search,
@@ -175,7 +175,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         type: 'action',
         title: loc.commandPalette.actionHealthCheck,
         subtitle: loc.commandPalette.actionHealthCheckSubtitle,
-        icon: <Activity size={18} className="text-green-400" />,
+        icon: <Activity size={18} className="text-accent-green" />,
         badge: 'v1.0',
         onExecute: () => {
           if (onOpenHealthCheck) {
@@ -587,7 +587,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             onKeyDown={handleKeyDown}
             aria-label={loc.commandPalette.placeholder}
             placeholder={loc.commandPalette.placeholder}
-            className="w-full border-0 bg-transparent text-base font-medium text-fg outline-none"
+            className="w-full bg-transparent text-base font-medium text-fg outline-none focus-visible:shadow-none"
           />
           <Kbd size="xs">ESC</Kbd>
         </div>
@@ -598,7 +598,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           className="flex flex-1 flex-col gap-1 overflow-y-auto p-2"
         >
           {filteredItems.length === 0 ? (
-            <div className="px-0 py-9 text-center text-sm text-fg-muted">
+            <div className="py-9 text-center text-sm text-fg-muted">
               {loc.commandPalette.noResults}
             </div>
           ) : (
@@ -618,7 +618,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                   <div className="flex min-w-0 items-center gap-3">
                     <div
                       className={cn(
-                        'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-all duration-150',
+                        'flex size-8 shrink-0 items-center justify-center rounded-lg transition-all duration-150',
                         isSelected ? 'bg-accent-purple' : 'bg-white/5',
                         isSelected ? 'text-fg' : 'text-fg-secondary',
                       )}
@@ -638,7 +638,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                         <div
                           className={cn(
                             'truncate text-xs',
-                            isSelected ? 'text-purple-200' : 'text-fg-secondary',
+                            isSelected ? 'text-fg' : 'text-fg-secondary',
                           )}
                         >
                           {item.subtitle}

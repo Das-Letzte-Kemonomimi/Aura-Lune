@@ -8,6 +8,7 @@ import type { useDspManager } from '../../hooks/useDspManager';
 import type { usePlaybackController } from '../../hooks/usePlaybackController';
 import type { UpdateManager } from '../../hooks/useUpdateManager';
 import type { useAudioMasteringEffects } from '../../hooks/useAudioMasteringEffects';
+import type { useAppPreferences } from '../../hooks/useAppPreferences';
 import React from 'react';
 import type { Language, Translations } from '../../i18n';
 import type { GeneralSettingsViewProps } from './GeneralSettingsView';
@@ -32,6 +33,7 @@ export interface UseAppSettingsModalPropsParams {
   dspManager?: ReturnType<typeof useDspManager>;
   playbackController?: ReturnType<typeof usePlaybackController>;
   masteringEffects?: ReturnType<typeof useAudioMasteringEffects>;
+  preferences?: ReturnType<typeof useAppPreferences>;
   updateManager: UpdateManager;
   language: Language;
   loc: Translations;
@@ -80,7 +82,7 @@ export interface UseAppSettingsModalPropsParams {
     setCustomBgPath: React.Dispatch<React.SetStateAction<string>>;
     themeBgImage: string | null;
     handlePickWallpaperFromDisk: () => Promise<void>;
-    handleWallpaperDrop: (e: React.DragEvent<Element>) => Promise<void>;
+    handleWallpaperDrop: (e: React.DragEvent) => Promise<void>;
     handleUploadBgImage: () => Promise<void>;
     handleRemoveBgImage: () => Promise<void>;
     handleSaveBackgroundSettings: () => Promise<void>;
@@ -129,11 +131,13 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     ...(params.sessionManager || {}),
     ...(params.dspManager || {}),
     ...(params.modalManager || {}),
+    ...(params.preferences || {}),
     ...(params.audioDevices || {}),
   } as ReturnType<typeof useAudioSettings> &
     ReturnType<typeof useSessionManager> &
     ReturnType<typeof useDspManager> &
     ReturnType<typeof useModalManager> &
+    ReturnType<typeof useAppPreferences> &
     Required<NonNullable<UseAppSettingsModalPropsParams['audioDevices']>>;
   const transcode = {
     ...(params.transcodeManager || {}),
@@ -148,8 +152,10 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     Required<NonNullable<UseAppSettingsModalPropsParams['transcode']>>;
   const themes = {
     ...(params.themeManager || {}),
+    ...(params.preferences || {}),
     ...(params.themes || {}),
   } as ReturnType<typeof useThemeManager> &
+    ReturnType<typeof useAppPreferences> &
     Required<NonNullable<UseAppSettingsModalPropsParams['themes']>>;
   const about = {
     ...(params.themeManager || {}),
@@ -162,10 +168,12 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     ...(params.sessionManager || {}),
     ...(params.scrobblerManager || {}),
     ...(params.masteringEffects || {}),
+    ...(params.preferences || {}),
     ...(params.backup || {}),
   } as ReturnType<typeof useSessionManager> &
     ReturnType<typeof useScrobblerManager> &
     ReturnType<typeof useAudioMasteringEffects> &
+    ReturnType<typeof useAppPreferences> &
     Required<NonNullable<UseAppSettingsModalPropsParams['backup']>>;
 
   const generalProps: GeneralSettingsViewProps = {

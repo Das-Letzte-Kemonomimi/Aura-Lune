@@ -8,10 +8,13 @@ authors.workspace = true
 [dependencies]
 domain = { path = "../domain" }
 audio-engine = { path = "../audio-engine" }
-mpris-server = { version = "0.10", features = ["tokio"] }
+mpris-server = { version = "0.11.0", features = ["tokio"] }
 tokio = { workspace = true }
 tracing = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 libc = "0.2"
+
+[lints]
+workspace = true
 

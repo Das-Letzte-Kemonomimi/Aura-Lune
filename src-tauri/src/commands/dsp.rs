@@ -22,72 +22,7 @@ pub struct ReplayGainScanSummaryDto {
     pub errors: usize,
 }
 
-// ----------------------------------------------------------------------------
-// Internal Helpers
-// ----------------------------------------------------------------------------
-
-/// Internal helper for pitch shift adjustment in semitones (-24.0 to +24.0).
-pub fn set_pitch_internal(state: &AppState, semitones: f64) -> Result<(), CommandError> {
-    let clamped = semitones.clamp(-24.0, 24.0);
-    state
-        .engine
-        .set_pitch_semitones(clamped)
-        .map_err(CommandError::from)
-}
-
-/// Internal helper for tempo ratio adjustment (0.15 to 4.0).
-pub fn set_tempo_internal(
-    state: &AppState,
-    tempo_ratio: Option<f64>,
-    ratio: Option<f64>,
-) -> Result<(), CommandError> {
-    let r = tempo_ratio.or(ratio).unwrap_or(1.0).clamp(0.15, 4.0);
-    state.engine.set_tempo_ratio(r).map_err(CommandError::from)
-}
-
-/// Internal helper for playback rate adjustment (0.25 to 3.0).
-pub fn set_rate_internal(
-    state: &AppState,
-    rate_ratio: Option<f64>,
-    rate: Option<f64>,
-) -> Result<(), CommandError> {
-    let r = rate_ratio.or(rate).unwrap_or(1.0).clamp(0.25, 3.0);
-    state.engine.set_rate_ratio(r).map_err(CommandError::from)
-}
-
-/// Sets active DSP engine (Bypass, RubberBand, SoundTouch) with parameter preservation.
-pub fn set_dsp_engine_internal(state: &AppState, engine_str: &str) -> Result<(), CommandError> {
-    let engine = DspEngine::from_name(engine_str);
-    state
-        .engine
-        .set_dsp_engine(engine)
-        .map_err(CommandError::from)
-}
-
-/// Sets a single band of the 10-band graphic equalizer.
-pub fn set_equalizer_band_internal(
-    state: &AppState,
-    band: usize,
-    gain_db: f64,
-) -> Result<(), CommandError> {
-    if band >= 10 {
-        return Err(CommandError::validation(format!(
-            "Band number {} is invalid (allowed 0-9)",
-            band
-        )));
-    }
-    let clamped = gain_db.clamp(-24.0, 24.0);
-    state
-        .engine
-        .set_equalizer_band(band, clamped)
-        .map_err(CommandError::from)
-}
-
-/// Sets all 10 bands of the graphic equalizer.
-pub fn set_equalizer_bands_internal(
-    state: &AppState,
-    bands: &[f64; 10],
-) -> Result<(), CommandError> {
+fn set_equalizer_bands_inner(state: &AppState, bands: &[f64; 10]) -> Result<(), CommandError> {
     let mut clamped = [0.0; 10];
     for (i, &g) in bands.iter().enumerate() {
         clamped[i] = g.clamp(-24.0, 24.0);
@@ -98,65 +33,10 @@ pub fn set_equalizer_bands_internal(
         .map_err(CommandError::from)
 }
 
-/// Toggles graphic equalizer processing.
-pub fn set_equalizer_enabled_internal(state: &AppState, enabled: bool) -> Result<(), CommandError> {
-    state.engine.set_equalizer_enabled(enabled);
-    Ok(())
-}
-
-/// Sets graphic equalizer pre-amp gain in dB.
-pub fn set_equalizer_preamp_internal(state: &AppState, preamp_db: f64) -> Result<(), CommandError> {
-    let clamped = preamp_db.clamp(-24.0, 24.0);
-    state.engine.set_equalizer_preamp(clamped);
-    Ok(())
-}
-
-/// Sets the user preamp (always applied, independent of the equalizers), clamped to ±15 dB.
-pub fn set_preamp_internal(state: &AppState, preamp_db: f64) -> Result<(), CommandError> {
-    let clamped = preamp_db.clamp(
-        domain::equalizer::USER_PREAMP_MIN_DB,
-        domain::equalizer::USER_PREAMP_MAX_DB,
-    );
-    state.engine.set_user_preamp(clamped);
-    Ok(())
-}
-
-/// Applies an AutoEQ profile with pre-amp attenuation.
-pub fn apply_auto_eq_profile_internal(
-    state: &AppState,
-    profile_name: &str,
-    bands: &[f64; 10],
-    preamp_db: f64,
-) -> Result<(), CommandError> {
-    info!(
-        "Applying AutoEQ profile '{}' with preamp {} dB",
-        profile_name, preamp_db
-    );
-    set_equalizer_bands_internal(state, bands)?;
-    set_equalizer_preamp_internal(state, preamp_db)?;
-    set_equalizer_enabled_internal(state, true)?;
-    Ok(())
-}
-
-/// Returns default factory equalizer presets.
-pub fn get_equalizer_presets_internal() -> Vec<EqualizerPreset> {
-    EqualizerPreset::default_presets()
-}
-
-/// Returns current parametric equalizer state.
-pub fn get_parametric_eq_state_internal(state: &AppState) -> ParametricEqState {
-    state.engine.get_parametric_eq_state()
-}
-
-/// Updates parametric equalizer state.
-pub fn set_parametric_eq_state_internal(
-    state: &AppState,
-    eq_state: &ParametricEqState,
-) -> Result<(), CommandError> {
+fn set_equalizer_preamp_inner(state: &AppState, preamp_db: f64) {
     state
         .engine
-        .set_parametric_eq_state(eq_state)
-        .map_err(CommandError::from)
+        .set_equalizer_preamp(preamp_db.clamp(-24.0, 24.0));
 }
 
 // ----------------------------------------------------------------------------
@@ -167,7 +47,11 @@ pub fn set_parametric_eq_state_internal(
 pub async fn set_pitch(semitones: f64, state: State<'_, AppState>) -> Result<(), CommandError> {
     let state = state.inner().clone();
     tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
-        set_pitch_internal(&state, semitones)
+        let clamped = semitones.clamp(-24.0, 24.0);
+        state
+            .engine
+            .set_pitch_semitones(clamped)
+            .map_err(CommandError::from)
     })
     .await?
 }
@@ -180,7 +64,8 @@ pub async fn set_tempo(
 ) -> Result<(), CommandError> {
     let state = state.inner().clone();
     tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
-        set_tempo_internal(&state, tempo_ratio, ratio)
+        let r = tempo_ratio.or(ratio).unwrap_or(1.0).clamp(0.15, 4.0);
+        state.engine.set_tempo_ratio(r).map_err(CommandError::from)
     })
     .await?
 }
@@ -193,7 +78,8 @@ pub async fn set_rate(
 ) -> Result<(), CommandError> {
     let state = state.inner().clone();
     tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
-        set_rate_internal(&state, rate_ratio, rate)
+        let r = rate_ratio.or(rate).unwrap_or(1.0).clamp(0.25, 3.0);
+        state.engine.set_rate_ratio(r).map_err(CommandError::from)
     })
     .await?
 }
@@ -253,8 +139,8 @@ pub async fn apply_dsp_profile(
 
         state.engine.set_dsp_engine(target_engine)?;
         state.engine.set_dsp_params(params)?;
-        set_equalizer_bands_internal(&state, &equalizer_bands)?;
-        set_equalizer_enabled_internal(&state, equalizer_enabled)?;
+        set_equalizer_bands_inner(&state, &equalizer_bands)?;
+        state.engine.set_equalizer_enabled(equalizer_enabled);
 
         Ok(snapshot_status(&state))
     })
@@ -274,7 +160,7 @@ pub async fn reset_dsp(state: State<'_, AppState>) -> Result<PlaybackStatusDto, 
 }
 
 #[tauri::command]
-pub fn set_reverb_params(
+pub async fn set_reverb_params(
     enabled: bool,
     room_size: Option<f64>,
     damping: Option<f64>,
@@ -282,13 +168,17 @@ pub fn set_reverb_params(
     level: Option<f64>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
+    let state = state.inner().clone();
     let r_size = room_size.unwrap_or(0.5);
     let damp = damping.unwrap_or(0.2);
     let w = width.unwrap_or(1.0);
     let lev = level.unwrap_or(0.4);
-    state
-        .engine
-        .set_reverb_params(enabled, r_size, damp, w, lev);
+    tokio::task::spawn_blocking(move || {
+        state
+            .engine
+            .set_reverb_params(enabled, r_size, damp, w, lev);
+    })
+    .await?;
     Ok(())
 }
 
@@ -348,7 +238,7 @@ pub async fn set_dsp_engine(
 }
 
 #[tauri::command]
-pub fn set_audio_buffer_duration_ms(
+pub async fn set_audio_buffer_duration_ms(
     buffer_ms: u64,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
@@ -356,13 +246,12 @@ pub fn set_audio_buffer_duration_ms(
         "Tauri command: set_audio_buffer_duration_ms({} ms)",
         buffer_ms
     );
-    state.engine.set_audio_buffer_duration_ms(buffer_ms)?;
-    let db = state.db.clone();
-    state.rt.spawn(async move {
-        let _ = db
-            .set_app_setting("audio_buffer_ms", &buffer_ms.to_string())
-            .await;
-    });
+    let engine = state.engine.clone();
+    tokio::task::spawn_blocking(move || engine.set_audio_buffer_duration_ms(buffer_ms)).await??;
+    let _ = state
+        .db
+        .set_app_setting("audio_buffer_ms", &buffer_ms.to_string())
+        .await;
     Ok(())
 }
 
@@ -456,7 +345,15 @@ pub fn set_equalizer_band(
     gain_db: f64,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    set_equalizer_band_internal(&state, band, gain_db)
+    if band >= 10 {
+        return Err(CommandError::validation(format!(
+            "Band number {band} is invalid (allowed 0-9)"
+        )));
+    }
+    state
+        .engine
+        .set_equalizer_band(band, gain_db.clamp(-24.0, 24.0))
+        .map_err(CommandError::from)
 }
 
 #[tauri::command]
@@ -464,7 +361,7 @@ pub fn set_equalizer_bands(
     bands: [f64; 10],
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    set_equalizer_bands_internal(&state, &bands)
+    set_equalizer_bands_inner(&state, &bands)
 }
 
 #[tauri::command]
@@ -472,7 +369,8 @@ pub fn set_equalizer_enabled(
     enabled: bool,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    set_equalizer_enabled_internal(&state, enabled)
+    state.engine.set_equalizer_enabled(enabled);
+    Ok(())
 }
 
 #[tauri::command]
@@ -481,12 +379,12 @@ pub fn set_equalizer_params(
     bands: Option<Vec<f64>>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    set_equalizer_enabled_internal(&state, enabled)?;
+    state.engine.set_equalizer_enabled(enabled);
     if let Some(b) = bands {
         if b.len() == 10 {
             let mut arr = [0.0; 10];
             arr.copy_from_slice(&b);
-            set_equalizer_bands_internal(&state, &arr)?;
+            set_equalizer_bands_inner(&state, &arr)?;
         }
     }
     Ok(())
@@ -497,14 +395,20 @@ pub fn set_equalizer_preamp(
     preamp_db: f64,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    set_equalizer_preamp_internal(&state, preamp_db)
+    set_equalizer_preamp_inner(&state, preamp_db);
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn set_preamp(preamp_db: f64, state: State<'_, AppState>) -> Result<(), CommandError> {
     let state = state.inner().clone();
     tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
-        set_preamp_internal(&state, preamp_db)
+        let clamped = preamp_db.clamp(
+            domain::equalizer::USER_PREAMP_MIN_DB,
+            domain::equalizer::USER_PREAMP_MAX_DB,
+        );
+        state.engine.set_user_preamp(clamped);
+        Ok(())
     })
     .await?
 }
@@ -516,17 +420,24 @@ pub fn apply_auto_eq_profile(
     preamp_db: f64,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    apply_auto_eq_profile_internal(&state, &profile_name, &bands, preamp_db)
+    info!(
+        "Applying AutoEQ profile '{}' with preamp {} dB",
+        profile_name, preamp_db
+    );
+    set_equalizer_bands_inner(&state, &bands)?;
+    set_equalizer_preamp_inner(&state, preamp_db);
+    state.engine.set_equalizer_enabled(true);
+    Ok(())
 }
 
 #[tauri::command]
 pub fn get_equalizer_presets() -> Vec<EqualizerPreset> {
-    get_equalizer_presets_internal()
+    EqualizerPreset::default_presets()
 }
 
 #[tauri::command]
 pub fn get_parametric_eq_state(state: State<'_, AppState>) -> ParametricEqState {
-    get_parametric_eq_state_internal(&state)
+    state.engine.get_parametric_eq_state()
 }
 
 #[tauri::command]
@@ -534,7 +445,10 @@ pub fn set_parametric_eq_state(
     eq_state: ParametricEqState,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    set_parametric_eq_state_internal(&state, &eq_state)
+    state
+        .engine
+        .set_parametric_eq_state(&eq_state)
+        .map_err(CommandError::from)
 }
 
 #[tauri::command]
@@ -629,7 +543,7 @@ pub async fn scan_track_replaygain(
     );
     let track =
         state.db.get_track_by_id(track_id).await?.ok_or_else(|| {
-            CommandError::not_found(format!("Track with ID {} not found", track_id))
+            CommandError::not_found(format!("Track with ID {track_id} not found"))
         })?;
 
     // Full track decode, off the Tokio threads.

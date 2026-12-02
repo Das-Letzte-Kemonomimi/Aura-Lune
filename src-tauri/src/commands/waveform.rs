@@ -13,11 +13,85 @@ use audio_engine::{extract_track_waveform_spectrum, WAVEFORM_ANALYZER_VERSION};
 use domain::analysis::TrackWaveformData;
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use storage::Database;
 use tauri::State;
 use tokio::sync::watch;
+
+/// Shared per-`AppState` tracker for in-flight waveform decodes and non-library memory cache.
+#[derive(Default)]
+pub struct WaveformCacheState {
+    jobs: Mutex<HashMap<PathBuf, watch::Receiver<()>>>,
+    memory: Mutex<VecDeque<MemoryWaveformEntry>>,
+}
+
+impl WaveformCacheState {
+    /// Registers a waveform decode for `path`, or `None` if one is already running.
+    pub(crate) fn begin_job(self: &Arc<Self>, path: &Path) -> Option<WaveformJob> {
+        let mut jobs = self.jobs.lock().ok()?;
+        if jobs.contains_key(path) {
+            return None;
+        }
+        let (done, rx) = watch::channel(());
+        jobs.insert(path.to_path_buf(), rx);
+        Some(WaveformJob {
+            cache: Arc::clone(self),
+            path: path.to_path_buf(),
+            done,
+        })
+    }
+
+    /// Waits (up to [`SHARED_JOB_WAIT`]) for a running decode of `path`. Returns whether there was one.
+    pub(crate) async fn wait_for_job(&self, path: &Path) -> bool {
+        let rx = self
+            .jobs
+            .lock()
+            .ok()
+            .and_then(|jobs| jobs.get(path).cloned());
+        let Some(mut rx) = rx else {
+            return false;
+        };
+        // Resolves with `Err` once the job's sender is dropped; nothing is ever sent.
+        let _ = tokio::time::timeout(SHARED_JOB_WAIT, rx.changed()).await;
+        true
+    }
+
+    pub(crate) fn read_memory(
+        &self,
+        path: &Path,
+        mtime: i64,
+        sample_count: usize,
+    ) -> Option<TrackWaveformData> {
+        let guard = self.memory.lock().ok()?;
+        guard
+            .iter()
+            .find(|e| e.path == path && e.mtime == mtime && e.sample_count == sample_count)
+            .map(|e| e.data.clone())
+    }
+
+    pub(crate) fn write_memory(
+        &self,
+        path: PathBuf,
+        mtime: i64,
+        sample_count: usize,
+        data: TrackWaveformData,
+    ) {
+        let Ok(mut guard) = self.memory.lock() else {
+            return;
+        };
+        guard.retain(|e| !(e.path == path && e.sample_count == sample_count));
+        if guard.len() >= WAVEFORM_MEMORY_CACHE_CAP {
+            guard.pop_front();
+        }
+        guard.push_back(MemoryWaveformEntry {
+            path,
+            mtime,
+            sample_count,
+            data,
+        });
+    }
+}
 
 /// Bucket count the player's seekbar requests (`WAVEFORM_BUCKETS` in
 /// `src/hooks/useCurrentTrackInfo.ts`). The silence trimmer's shared decode builds this size.
@@ -57,15 +131,22 @@ pub async fn get_track_waveform(
     };
 
     if !recompute {
-        if let Some(hit) =
-            cached_waveform(&state.db, effective_track_id, &resolved, mtime, count).await
+        if let Some(hit) = cached_waveform(
+            &state.db,
+            &state.waveform_cache,
+            effective_track_id,
+            &resolved,
+            mtime,
+            count,
+        )
+        .await
         {
             return Ok(hit);
         }
         // The same file may be decoding already (the silence trimmer's shared decode on a
         // track change, or a concurrent request): wait for it rather than decode twice.
-        if wait_for_waveform_job(&resolved).await {
-            if let Some(mut mem) = read_memory_waveform(&resolved, mtime, count) {
+        if state.waveform_cache.wait_for_job(&resolved).await {
+            if let Some(mut mem) = state.waveform_cache.read_memory(&resolved, mtime, count) {
                 mem.track_id = effective_track_id;
                 return Ok(mem);
             }
@@ -73,7 +154,7 @@ pub async fn get_track_waveform(
     }
 
     // `None` only when another decode started in the meantime; decoding anyway is still correct.
-    let job = begin_waveform_job(&resolved);
+    let job = state.waveform_cache.begin_job(&resolved);
     let path_for_decode = resolved_str.clone();
     let data = tokio::task::spawn_blocking(move || {
         extract_track_waveform_spectrum(&path_for_decode, count, effective_track_id)
@@ -82,7 +163,16 @@ pub async fn get_track_waveform(
     .map_err(|e| CommandError::from(e).context("Waveform analysis thread error"))?
     .map_err(|e| CommandError::from(e).context("Waveform analysis error"))?;
 
-    store_waveform(&state.db, effective_track_id, resolved, mtime, count, &data).await;
+    store_waveform(
+        &state.db,
+        &state.waveform_cache,
+        effective_track_id,
+        resolved,
+        mtime,
+        count,
+        &data,
+    )
+    .await;
     drop(job);
     Ok(data)
 }
@@ -103,6 +193,7 @@ pub(crate) async fn file_mtime_secs(path: &Path) -> i64 {
 /// the in-memory cache (by path).
 pub(crate) async fn cached_waveform(
     db: &Database,
+    cache: &WaveformCacheState,
     track_id: Option<i64>,
     path: &Path,
     mtime: i64,
@@ -129,7 +220,7 @@ pub(crate) async fn cached_waveform(
             }
         }
     }
-    let mut mem = read_memory_waveform(path, mtime, count)?;
+    let mut mem = cache.read_memory(path, mtime, count)?;
     mem.track_id = track_id;
     Some(mem)
 }
@@ -137,6 +228,7 @@ pub(crate) async fn cached_waveform(
 /// Saves a computed waveform to the database (library tracks) and the in-memory cache.
 pub(crate) async fn store_waveform(
     db: &Database,
+    cache: &WaveformCacheState,
     track_id: Option<i64>,
     path: PathBuf,
     mtime: i64,
@@ -160,30 +252,24 @@ pub(crate) async fn store_waveform(
                 .await;
         }
     }
-    write_memory_waveform(path, mtime, count, data.clone());
+    cache.write_memory(path, mtime, count, data.clone());
 }
 
 // ---------------------------------------------------------------------------
 // In-flight decodes
 // ---------------------------------------------------------------------------
 
-type WaveformJobs = Mutex<HashMap<PathBuf, watch::Receiver<()>>>;
-
-fn waveform_jobs() -> &'static WaveformJobs {
-    static JOBS: OnceLock<WaveformJobs> = OnceLock::new();
-    JOBS.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
 /// A waveform decode in progress for one (canonical) file path. Dropping it wakes every waiter,
 /// whether the decode succeeded, failed or was cancelled.
 pub(crate) struct WaveformJob {
+    cache: Arc<WaveformCacheState>,
     path: PathBuf,
     done: watch::Sender<()>,
 }
 
 impl Drop for WaveformJob {
     fn drop(&mut self) {
-        if let Ok(mut jobs) = waveform_jobs().lock() {
+        if let Ok(mut jobs) = self.cache.jobs.lock() {
             if jobs
                 .get(&self.path)
                 .is_some_and(|rx| rx.same_channel(&self.done.subscribe()))
@@ -193,34 +279,6 @@ impl Drop for WaveformJob {
         }
         // Dropping `done` right after this closes the channel: waiters' `changed()` returns.
     }
-}
-
-/// Registers a waveform decode for `path`, or `None` if one is already running.
-pub(crate) fn begin_waveform_job(path: &Path) -> Option<WaveformJob> {
-    let mut jobs = waveform_jobs().lock().ok()?;
-    if jobs.contains_key(path) {
-        return None;
-    }
-    let (done, rx) = watch::channel(());
-    jobs.insert(path.to_path_buf(), rx);
-    Some(WaveformJob {
-        path: path.to_path_buf(),
-        done,
-    })
-}
-
-/// Waits (up to [`SHARED_JOB_WAIT`]) for a running decode of `path`. Returns whether there was one.
-pub(crate) async fn wait_for_waveform_job(path: &Path) -> bool {
-    let rx = waveform_jobs()
-        .lock()
-        .ok()
-        .and_then(|jobs| jobs.get(path).cloned());
-    let Some(mut rx) = rx else {
-        return false;
-    };
-    // Resolves with `Err` once the job's sender is dropped; nothing is ever sent.
-    let _ = tokio::time::timeout(SHARED_JOB_WAIT, rx.changed()).await;
-    true
 }
 
 // ---------------------------------------------------------------------------
@@ -233,35 +291,6 @@ struct MemoryWaveformEntry {
     mtime: i64,
     sample_count: usize,
     data: TrackWaveformData,
-}
-
-fn waveform_memory_cache() -> &'static Mutex<VecDeque<MemoryWaveformEntry>> {
-    static CACHE: OnceLock<Mutex<VecDeque<MemoryWaveformEntry>>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(VecDeque::with_capacity(WAVEFORM_MEMORY_CACHE_CAP)))
-}
-
-fn read_memory_waveform(path: &Path, mtime: i64, sample_count: usize) -> Option<TrackWaveformData> {
-    let guard = waveform_memory_cache().lock().ok()?;
-    guard
-        .iter()
-        .find(|e| e.path == path && e.mtime == mtime && e.sample_count == sample_count)
-        .map(|e| e.data.clone())
-}
-
-fn write_memory_waveform(path: PathBuf, mtime: i64, sample_count: usize, data: TrackWaveformData) {
-    let Ok(mut guard) = waveform_memory_cache().lock() else {
-        return;
-    };
-    guard.retain(|e| !(e.path == path && e.sample_count == sample_count));
-    if guard.len() >= WAVEFORM_MEMORY_CACHE_CAP {
-        guard.pop_front();
-    }
-    guard.push_back(MemoryWaveformEntry {
-        path,
-        mtime,
-        sample_count,
-        data,
-    });
 }
 
 #[cfg(test)]

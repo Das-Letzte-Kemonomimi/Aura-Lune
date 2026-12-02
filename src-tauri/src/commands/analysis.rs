@@ -49,11 +49,16 @@ pub async fn detect_track_key_bpm(
 
     // 2. If not in the database, run the analysis in the background (tokio spawn_blocking)
     let path_clone = path.clone();
-    let analysis_res =
-        tokio::task::spawn_blocking(move || audio_engine::analyze_track_key_bpm(&path_clone))
-            .await
-            .map_err(|e| CommandError::from(e).context("Analysis thread error"))?
-            .map_err(|e| CommandError::from(e).context("Analysis error"))?;
+    let analysis_res = tokio::task::spawn_blocking(move || -> Result<TrackKeyBpm, CommandError> {
+        let resolved = super::paths::ensure_readable(
+            &audio_engine::uri::local_path(&path_clone),
+            super::paths::AUDIO_EXTENSIONS,
+        )?;
+        audio_engine::analyze_track_key_bpm(&resolved.to_string_lossy())
+            .map_err(|e| CommandError::from(e).context("Analysis error"))
+    })
+    .await
+    .map_err(|e| CommandError::from(e).context("Analysis thread error"))??;
 
     // 3. If we have a track_id, store the result in the database
     if let Some(id) = track_id {
@@ -163,11 +168,16 @@ pub async fn detect_track_chords(
 
     let path_clone = path.clone();
     let id_val = track_id.unwrap_or(0);
-    let analysis_res =
-        tokio::task::spawn_blocking(move || analyze_track_chords_and_grid(&path_clone, id_val))
-            .await
-            .map_err(|e| CommandError::from(e).context("Analysis thread error"))?
-            .map_err(|e| CommandError::from(e).context("Chord analysis error"))?;
+    let analysis_res = tokio::task::spawn_blocking(move || -> Result<_, CommandError> {
+        let resolved = super::paths::ensure_readable(
+            &audio_engine::uri::local_path(&path_clone),
+            super::paths::AUDIO_EXTENSIONS,
+        )?;
+        analyze_track_chords_and_grid(&resolved.to_string_lossy(), id_val)
+            .map_err(|e| CommandError::from(e).context("Chord analysis error"))
+    })
+    .await
+    .map_err(|e| CommandError::from(e).context("Analysis thread error"))??;
 
     if let Some(id) = track_id {
         let beat_json = serde_json::to_string(&analysis_res.beat_grid).unwrap_or_default();
@@ -287,11 +297,16 @@ pub async fn detect_track_transcription(
 
     let path_clone = path.clone();
     let id_val = track_id.unwrap_or(0);
-    let analysis_res =
-        tokio::task::spawn_blocking(move || analyze_track_transcription(&path_clone, id_val))
-            .await
-            .map_err(|e| CommandError::from(e).context("Analysis thread error"))?
-            .map_err(|e| CommandError::from(e).context("Note transcription error"))?;
+    let analysis_res = tokio::task::spawn_blocking(move || -> Result<_, CommandError> {
+        let resolved = super::paths::ensure_readable(
+            &audio_engine::uri::local_path(&path_clone),
+            super::paths::AUDIO_EXTENSIONS,
+        )?;
+        analyze_track_transcription(&resolved.to_string_lossy(), id_val)
+            .map_err(|e| CommandError::from(e).context("Note transcription error"))
+    })
+    .await
+    .map_err(|e| CommandError::from(e).context("Analysis thread error"))??;
 
     if let Some(id) = track_id {
         if let Ok(json) = serde_json::to_string(&analysis_res.notes) {

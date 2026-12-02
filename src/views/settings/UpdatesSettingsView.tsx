@@ -14,8 +14,8 @@ import { errorMessage, openExternalUrl } from '../../api/ipc';
 import { type Language, type Translations } from '../../i18n';
 import type { BuildInfo, InstallKind, UpdateInfo, UpdateProgress } from '../../types/updates';
 import { fmt } from '../../utils/fmt';
-import { ToggleSwitch } from '../../components/common/ToggleSwitch';
-import { MarkdownText } from '../../components/common/MarkdownText';
+import { ToggleSwitch } from '../../components';
+import { MarkdownText } from '../../components';
 import { ChangelogView } from '../changelog/ChangelogView';
 import { cn } from '../../utils/cn';
 import { SettingsPage } from './SettingsPage';
@@ -210,7 +210,7 @@ export const UpdatesSettingsView: React.FC<UpdatesSettingsViewProps> = ({
       )}
 
       {(error || linkError) && (
-        <Callout role="alert" tone="danger" icon={<AlertTriangle size={18} />} className="text-ui text-accent-red">
+        <Callout role="alert" tone="danger" icon={<AlertTriangle size={18} />} className="text-accent-red">
           {t.errorPrefix}: {error ?? linkError}
         </Callout>
       )}

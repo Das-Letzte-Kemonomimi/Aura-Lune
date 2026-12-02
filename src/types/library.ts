@@ -25,6 +25,14 @@ export interface TrackRecord {
   initial_key?: string | null;
   /** Unix seconds when the track first entered the library. */
   added_at?: number | null;
+  /** Primary genre tag; `null` until the scanner has re-read the file. */
+  genre?: string | null;
+  /** Raw ALBUMARTIST tag; `null` when the file has none (the album artist is then resolved per folder). */
+  album_artist_tag?: string | null;
+  /** Compilation flag from the tags. */
+  is_compilation?: boolean | null;
+  /** FLAC STREAMINFO audio MD5 (hex); `null` for other formats. */
+  audio_md5?: string | null;
 }
 
 export interface AlbumRecord {
@@ -92,4 +100,46 @@ export interface CoverSyncDispatchResult {
   started: boolean;
   already_running: boolean;
   progress: CoverSyncProgress;
+}
+
+/** Steps of a library refresh, in order (`auralune://library-refresh-progress`). */
+export type LibraryRefreshPhase =
+  | 'preparing'
+  | 'checking-files'
+  | 'reading-tags'
+  | 'relinking'
+  | 'merging-duplicates'
+  | 'grouping-albums'
+  | 'grouping-artists'
+  | 'finishing';
+
+export interface LibraryRefreshProgress {
+  running: boolean;
+  /** A {@link LibraryRefreshPhase}; empty before the first refresh. */
+  phase: LibraryRefreshPhase | '';
+  processed: number;
+  total: number;
+}
+
+/** What `refresh_library` changed. */
+export interface LibraryRefreshSummary {
+  tracks_checked: number;
+  tags_reread: number;
+  missing_removed: number;
+  relinked: number;
+  duplicates_merged: number;
+  possible_duplicates: number;
+  unavailable_kept: number;
+  albums_regrouped: number;
+  artists_merged: number;
+  errors: number;
+  backup_path: string | null;
+}
+
+/** A canonical artist: tracks credited as primary artist and as featured or voice credit. */
+export interface ArtistIndexEntry {
+  id: number;
+  name: string;
+  primary_track_ids: number[];
+  other_track_ids: number[];
 }

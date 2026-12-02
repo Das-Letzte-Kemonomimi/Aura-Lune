@@ -11,37 +11,39 @@ fn unique_path(name: &str) -> PathBuf {
 
 #[test]
 fn only_one_waveform_job_runs_per_file() {
+    let cache = Arc::new(WaveformCacheState::default());
     let path = unique_path("single");
-    let job = begin_waveform_job(&path).expect("first job");
+    let job = cache.begin_job(&path).expect("first job");
     assert!(
-        begin_waveform_job(&path).is_none(),
+        cache.begin_job(&path).is_none(),
         "a second job for the same file"
     );
     assert!(
-        begin_waveform_job(&unique_path("other")).is_some(),
+        cache.begin_job(&unique_path("other")).is_some(),
         "another file is independent"
     );
     drop(job);
     assert!(
-        begin_waveform_job(&path).is_some(),
+        cache.begin_job(&path).is_some(),
         "the slot is free once the job ends"
     );
 }
 
 #[tokio::test]
 async fn waiters_wake_when_the_job_ends() {
+    let cache = Arc::new(WaveformCacheState::default());
     let path = unique_path("wait");
     assert!(
-        !wait_for_waveform_job(&path).await,
+        !cache.wait_for_job(&path).await,
         "no job: nothing to wait for"
     );
 
-    let job = begin_waveform_job(&path).expect("job");
+    let job = cache.begin_job(&path).expect("job");
     let finished = Arc::new(AtomicBool::new(false));
     let waiter = {
-        let (path, finished) = (path.clone(), finished.clone());
+        let (cache, path, finished) = (cache.clone(), path.clone(), finished.clone());
         tokio::spawn(async move {
-            let waited = wait_for_waveform_job(&path).await;
+            let waited = cache.wait_for_job(&path).await;
             finished.store(true, Ordering::SeqCst);
             waited
         })
@@ -62,6 +64,7 @@ async fn waiters_wake_when_the_job_ends() {
 
 #[test]
 fn memory_cache_is_keyed_by_path_mtime_and_count() {
+    let cache = WaveformCacheState::default();
     let path = unique_path("memory");
     let data = TrackWaveformData {
         track_id: None,
@@ -70,17 +73,17 @@ fn memory_cache_is_keyed_by_path_mtime_and_count() {
         bands: vec![[0.1, 0.2, 0.3]; 2],
         analyzer_version: WAVEFORM_ANALYZER_VERSION.to_string(),
     };
-    write_memory_waveform(path.clone(), 42, 2, data.clone());
+    cache.write_memory(path.clone(), 42, 2, data.clone());
     assert_eq!(
-        read_memory_waveform(&path, 42, 2).map(|d| d.peaks),
+        cache.read_memory(&path, 42, 2).map(|d| d.peaks),
         Some(data.peaks)
     );
     assert!(
-        read_memory_waveform(&path, 43, 2).is_none(),
+        cache.read_memory(&path, 43, 2).is_none(),
         "a newer file version"
     );
     assert!(
-        read_memory_waveform(&path, 42, 160).is_none(),
+        cache.read_memory(&path, 42, 160).is_none(),
         "another bucket count"
     );
 }

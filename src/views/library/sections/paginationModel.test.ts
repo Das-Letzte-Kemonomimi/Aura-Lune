@@ -31,11 +31,34 @@ describe('pagination model', () => {
     expect(parsePageSize('abc')).toBeUndefined();
   });
 
-  it('builds a page window with gaps', () => {
+  it('shows every page when they fit in the window', () => {
+    expect(pageWindow(1, 1)).toEqual([1]);
     expect(pageWindow(1, 3)).toEqual([1, 2, 3]);
-    expect(pageWindow(1, 10)).toEqual([1, 2, 'gap', 10]);
-    expect(pageWindow(5, 10)).toEqual([1, 'gap', 4, 5, 6, 'gap', 10]);
-    expect(pageWindow(3, 10)).toEqual([1, 2, 3, 4, 'gap', 10]);
-    expect(pageWindow(10, 10)).toEqual([1, 'gap', 9, 10]);
+    expect(pageWindow(6, 11)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  });
+
+  it('keeps the three first and last pages around a gap (12 pages)', () => {
+    expect(pageWindow(1, 12)).toEqual([1, 2, 3, 4, 5, 6, 7, 'gap', 10, 11, 12]);
+    expect(pageWindow(6, 12)).toEqual([1, 2, 3, 4, 5, 6, 7, 'gap', 10, 11, 12]);
+    expect(pageWindow(7, 12)).toEqual([1, 2, 3, 'gap', 6, 7, 8, 9, 10, 11, 12]);
+    expect(pageWindow(12, 12)).toEqual([1, 2, 3, 'gap', 6, 7, 8, 9, 10, 11, 12]);
+  });
+
+  it('puts the current page between two gaps in the middle of a long list', () => {
+    expect(pageWindow(8, 30)).toEqual([1, 2, 3, 'gap', 7, 8, 9, 'gap', 28, 29, 30]);
+    expect(pageWindow(30, 30)).toEqual([1, 2, 3, 'gap', 24, 25, 26, 27, 28, 29, 30]);
+  });
+
+  it('keeps a constant number of slots on every page, always including the current one', () => {
+    for (let page = 1; page <= 50; page += 1) {
+      const items = pageWindow(page, 50);
+      expect(items).toHaveLength(11);
+      expect(items).toContain(page);
+    }
+  });
+
+  it('accepts a narrower window', () => {
+    expect(pageWindow(5, 12, { boundary: 1, siblings: 0 })).toEqual([1, 'gap', 5, 'gap', 12]);
+    expect(pageWindow(1, 12, { boundary: 1, siblings: 1 })).toEqual([1, 2, 3, 4, 5, 'gap', 12]);
   });
 });

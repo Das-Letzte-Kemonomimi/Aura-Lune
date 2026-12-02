@@ -11,16 +11,15 @@ A practical map of the automated pipelines in Aura-Lune so both human contributo
 
 ## 1. Session Bootstrap & Skills Pipeline
 
-Third-party agent skills are **not committed** to git — only authored project skills under `skills/` and pins in `skills-lock.json` live in the repository.
+Aura-Lune commits its 5 repo-owned workflow skills inside `skills/` (paired with Context7 live docs and `scripts/agent-verify.mjs` verification hooks), and links `.agents/skills/` and `.claude/skills/` offline so Antigravity, Claude Code, and Codex share the exact same workflows:
 
 ```bash
-npm run skills:check      # Fast offline check (Claude Code + Antigravity symlinks match lock + skills/)
-npm run skills:install    # Restore missing third-party skills from skills-lock.json and relink both agents
-npm run skills:update     # Pull upstream skill updates and rewrite skills-lock.json (maintainer action)
+npm run skills:check      # Fast offline check (symlinks + frontmatter under .agents/ & .claude/)
+npm run skills:install    # Offline repair: recreate .agents/skills/* and .claude/skills/* symlinks
 ```
 
-- **When `skills:check` fails**: run `npm run skills:install` (requires network + Node ≥ 22.20), then reload skills (`/skills reload` or start a new session).
-- **Never edit `.agents/skills/` or `.claude/skills/` directly**: edit only `skills/<area>/<name>/SKILL.md` for authored skills.
+- **When `skills:check` fails**: run `npm run skills:install` (offline), then reload skills (`/skills reload` or start a new session).
+- **Single source of truth**: edit repo-owned base skills only in `skills/<area>/<name>/SKILL.md`, never through the `.agents/skills/` or `.claude/skills/` symlinks. `skills-lock.json` is committed to pin the four external reference skills (`rust-best-practices`, `tauri-v2`, `vercel-react-best-practices`, `tailwind-design-system`), while downloaded files in `.agents/skills/` and `.claude/skills/` remain gitignored.
 
 ---
 
@@ -76,7 +75,7 @@ Aura-Lune uses **`src/data/changelog.json`** as the **Single Source of Truth** f
 
 ## 4. Verification & Quality Gate Pipeline
 
-Run checks **after your final edit** (every stage must pass with 0 errors and 0 warnings):
+Both Antigravity (`.agents/plugins/auralune/hooks.json`) and Claude Code (`.claude/settings.json`) run `scripts/agent-verify.mjs` automatically as a deterministic verification loop (`PostToolUse` fast file checks in Claude Code + diff-scoped `Stop` checks across both agents). Before committing or concluding manual work, run the full CI-parity suite **after your final edit**:
 
 ```bash
 # Single command matching CI (7 stages: fmt -> oxlint + vitest -> tsc + vite -> clippy -> cargo test -> smoke -> bash -n)
@@ -84,7 +83,7 @@ Run checks **after your final edit** (every stage must pass with 0 errors and 0 
 ```
 
 Targeted checks during iteration:
-- **Rust**: `cargo fmt --all && cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features -- -D warnings && cargo test --workspace -- --test-threads=1`
+- **Rust**: `cargo fmt --all && cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features -- -D warnings && cargo nextest run --workspace --all-features` (or `cargo test --workspace -- --test-threads=1` without nextest)
 - **Frontend & Scripts**: `npm run lint && npm run typecheck && npm test` (runs both `src/` and `scripts/*.test.mjs`)
 - **Shell**: `bash -n <script>.sh`
 - **Sandbox note**: Full GStreamer/PulseAudio audio playback tests and `desktop_smoke_test` require access to a running PulseAudio/PipeWire user socket (`DummyOutput` in headless environments).
@@ -94,7 +93,7 @@ Targeted checks during iteration:
 ## 5. CI & Push-Driven Release Pipeline
 
 1. **Continuous Integration (`.github/workflows/ci.yml`)**:
-   - Runs `frontend` (`bash -n`, `lint`, `test`, `build`) and `backend-desktop` (`fmt`, `clippy`, headless PulseAudio `cargo test --workspace -- --test-threads=1`, `cargo-deny` advisory check).
+   - Runs `frontend` (`bash -n`, `lint`, `test`, `build`) plus three parallel Rust jobs: `rust-lint` (`fmt`, `clippy --profile ci`), `rust-test` (headless PulseAudio `cargo nextest run --cargo-profile ci --profile ci`, audio/desktop tests serialised via `.config/nextest.toml`) and `cargo-deny` (advisory only).
    - Pushes to `dev` run `publish-dev-release`, building the `dev` AppImage, attaching `SHA256SUMS`, and publishing the rolling `dev-build` pre-release with `dev-notes` from `changelog.json`.
    - Pushes to `main` automatically run `verify-stable-release` → `build-stable-release` (AppImage + `.deb`) → `publish-stable-release` when the version tag `vX.Y.Z` does not yet exist.
 2. **Release Preparation (`dev` → `main`)**:

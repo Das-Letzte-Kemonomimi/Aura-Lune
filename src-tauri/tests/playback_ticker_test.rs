@@ -1,5 +1,7 @@
 use auralune_desktop::commands::playback::PlaybackStatusDto;
-use auralune_desktop::setup::playback_ticker::{playback_sample, should_emit, EMIT_KEEPALIVE};
+use auralune_desktop::setup::playback_ticker::{
+    playback_sample, should_emit, EMIT_KEEPALIVE, TICK_PLAYING,
+};
 use domain::queue::{LoopMode, QueueItem};
 use domain::replaygain::ReplayGainConfig;
 use domain::PlaybackState;
@@ -74,7 +76,7 @@ fn test_should_emit_policy_visible_and_hidden() {
     assert!(should_emit(
         Some(&paused_a),
         &playing_next,
-        Duration::from_millis(100),
+        TICK_PLAYING,
         false
     ));
 

@@ -20,7 +20,7 @@ fn test_normalize_db_maps_floor_to_zero_and_full_scale_to_one() {
 }
 
 #[test]
-fn test_full_fft_is_pooled_to_16_bands_in_range() {
+fn test_full_fft_is_pooled_to_display_bands_in_range() {
     let raw: Vec<f32> = (0..BINS).map(|i| i as f32 / (BINS - 1) as f32).collect();
     let bands = log_pool_bands(&raw, RATE);
     assert_eq!(bands.len(), DISPLAY_BANDS);
@@ -58,7 +58,7 @@ fn test_band_ranges_are_ordered_non_empty_and_in_bounds() {
 
 #[test]
 fn test_bass_is_resolved_into_several_bars() {
-    // The old 64-band analyser put 0-344 Hz into a single bin. With 512 bands a
+    // The old 64-band analyser put 0-344 Hz into a single bin. With 1024 bands a
     // 100 Hz kick and a 250 Hz bass line must light different bars.
     let bin_hz = (RATE as f32 / 2.0) / BINS as f32;
     let tone = |hz: f32| {
@@ -78,14 +78,14 @@ fn test_bass_is_resolved_into_several_bars() {
         "{kick} {bass} {mid} {air}"
     );
     assert!(
-        bass <= 6,
+        bass < DISPLAY_BANDS / 2,
         "250 Hz must sit in the lower half of the bars, got {bass}"
     );
 }
 
 #[test]
 fn test_pooling_partial_spectra_never_panics() {
-    for len in 16..80 {
+    for len in DISPLAY_BANDS..DISPLAY_BANDS * 5 {
         let raw = vec![0.5f32; len];
         assert_eq!(log_pool_bands(&raw, RATE).len(), DISPLAY_BANDS, "len={len}");
     }
@@ -108,10 +108,31 @@ fn test_stereo_channels_are_kept_apart() {
 
 #[test]
 fn test_mono_and_flat_lists_are_duplicated_and_empty_is_none() {
-    let flat = vec![-37.5f32; 16];
+    let flat = vec![-37.5f32; DISPLAY_BANDS];
     let spectrum = stereo_display_spectrum(&[], &flat, RATE).unwrap();
     assert_eq!(spectrum.len(), 2 * DISPLAY_BANDS);
     assert_eq!(spectrum[..DISPLAY_BANDS], spectrum[DISPLAY_BANDS..]);
     assert_eq!(channel_display_bands(&flat, RATE).len(), DISPLAY_BANDS);
     assert_eq!(stereo_display_spectrum(&[], &[], RATE), None);
+}
+
+#[test]
+fn test_display_bands_cover_the_audible_range_at_44k() {
+    let ranges = log_band_bin_ranges(BINS, RATE);
+    let bin_hz = (RATE as f32 / 2.0) / BINS as f32;
+    assert!(
+        ranges.windows(2).all(|w| w[1].0 >= w[0].0),
+        "starts never decrease"
+    );
+    let (_, last_end) = ranges[DISPLAY_BANDS - 1];
+    assert!(
+        last_end as f32 * bin_hz >= 19_900.0,
+        "the top band reaches 20 kHz, ends at {} Hz",
+        last_end as f32 * bin_hz
+    );
+    let distinct_starts = ranges.windows(2).filter(|w| w[1].0 != w[0].0).count();
+    assert!(
+        distinct_starts >= DISPLAY_BANDS - 4,
+        "only the lowest bands may share a bin, distinct={distinct_starts}"
+    );
 }

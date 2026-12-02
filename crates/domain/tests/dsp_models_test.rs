@@ -91,7 +91,7 @@ fn test_calculate_safe_preamp() {
 fn test_deserialize_hyphenated_filter_types() {
     let json = r#"{"enabled":true,"preamp_db":0.0,"bands":[{"id":"b1","filter_type":"low-shelf","freq":80.0,"gain_db":0.0,"q":0.707,"enabled":true},{"id":"b5","filter_type":"high-shelf","freq":10000.0,"gain_db":0.0,"q":0.707,"enabled":true}]}"#;
     let res: Result<ParametricEqState, _> = serde_json::from_str(json);
-    assert!(res.is_ok(), "Failed to deserialize: {:?}", res);
+    assert!(res.is_ok(), "Failed to deserialize: {res:?}");
 }
 
 #[test]

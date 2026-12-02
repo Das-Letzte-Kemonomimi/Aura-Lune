@@ -72,7 +72,6 @@ export interface TranscodeSettingsViewProps {
 
 export const TranscodeSettingsView: React.FC<TranscodeSettingsViewProps> = (props) => {
   const {
-    language: _language,
     loc,
     currentPlayingTrack,
     status,
@@ -265,7 +264,7 @@ export const TranscodeSettingsView: React.FC<TranscodeSettingsViewProps> = (prop
       )}
 
       <Button variant="primary" size="lg" onClick={onTranscode} disabled={isTranscoding} className="w-full py-3.5">
-        {isTranscoding && <Spinner size="md" tone="neutral" className="text-on-accent" />}
+        {isTranscoding && <Spinner size="md" tone="current" />}
         {isTranscoding ? fmt(loc.settings.transcodeRenderingProgress, String(percent)) : loc.settings.exportOpus}
       </Button>
 

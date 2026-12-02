@@ -18,12 +18,13 @@ export function TrackFormatBadge({ track, suffix }: { track: TrackRecord; suffix
   );
 }
 
-/** First cell of the playing row: a bolt while it plays, a play glyph while it is paused. */
-export function NowPlayingMark({ playing }: { playing: boolean }) {
+/** Mark of the playing row: a bolt while it plays, a play glyph while it is paused. `onAccent` draws it on a pink fill. */
+export function NowPlayingMark({ playing, onAccent = false }: { playing: boolean; onAccent?: boolean }) {
+  const colour = onAccent ? 'text-on-accent' : 'text-accent-pink';
   return playing ? (
-    <Zap size={14} className="inline text-accent-pink" />
+    <Zap size={14} className={cn('inline', colour)} />
   ) : (
-    <Play size={13} fill="currentColor" className="inline text-accent-pink" />
+    <Play size={13} fill="currentColor" className={cn('inline', colour)} />
   );
 }
 
@@ -31,11 +32,12 @@ export interface TrackActionProps {
   label: string;
   tone: ToneOrNeutral;
   onClick: (e: React.MouseEvent) => void;
+  className?: string;
   children: React.ReactNode;
 }
 
 /** Small coloured icon action in a track row. Stops the click so the row does not start playing. */
-export function TrackAction({ label, tone, onClick, children }: TrackActionProps) {
+export function TrackAction({ label, tone, onClick, className, children }: TrackActionProps) {
   return (
     <IconButton
       size="sm"
@@ -44,7 +46,7 @@ export function TrackAction({ label, tone, onClick, children }: TrackActionProps
         e.stopPropagation();
         onClick(e);
       }}
-      className={cn('size-5 rounded-md', textTones[tone])}
+      className={cn('size-5 rounded-md', textTones[tone], className)}
     >
       {children}
     </IconButton>
@@ -81,15 +83,32 @@ export function StarRating({
   );
 }
 
-/** Square album cover of a track row, or a disc glyph on a tinted gradient when the album has none. */
-export const TrackCover = React.memo(function TrackCover({ src }: { src: string | null | undefined }) {
+/**
+ * Square album cover of a track row, or a disc glyph on a tinted gradient when the album has none.
+ * `overlay` is drawn centred on a pink veil (the playing row's mark).
+ */
+export const TrackCover = React.memo(function TrackCover({
+  src,
+  compact = false,
+  overlay,
+}: {
+  src: string | null | undefined;
+  compact?: boolean;
+  overlay?: React.ReactNode;
+}) {
   return (
-    <div className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line bg-linear-135 from-accent-purple/20 to-accent-cyan/15">
+    <div
+      className={cn(
+        'relative flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-cover-placeholder',
+        compact ? 'size-8' : 'size-10',
+      )}
+    >
       {src ? (
         <img src={src} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 size-full object-cover" />
       ) : (
-        <Disc size={16} className="text-fg-muted/50" aria-hidden="true" />
+        <Disc size={compact ? 14 : 16} className="text-fg-muted/50" aria-hidden="true" />
       )}
+      {overlay && <div className="absolute inset-0 grid place-items-center bg-accent-pink/60">{overlay}</div>}
     </div>
   );
 });
@@ -101,14 +120,15 @@ export interface TrackMenuEntry {
 }
 
 /** "More" button of a track row: a menu with the less frequent actions. Stops clicks from playing the row. */
-export function TrackRowMenu({ label, entries }: { label: string; entries: readonly TrackMenuEntry[] }) {
+export function TrackRowMenu({ label, entries, className }: { label: string; entries: readonly TrackMenuEntry[]; className?: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <span onClick={(e) => e.stopPropagation()}>
+    <span onClick={(e) => e.stopPropagation()} className={cn(className, open && 'opacity-100')}>
       <Popover
         open={open}
         onClose={() => setOpen(false)}
         align="end"
+        fixed
         label={label}
         trigger={
           <IconButton size="sm" label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((prev) => !prev)} className="size-5 rounded-md text-fg-muted">

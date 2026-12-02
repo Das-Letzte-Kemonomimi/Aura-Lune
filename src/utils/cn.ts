@@ -3,15 +3,42 @@ import { extendTailwindMerge } from 'tailwind-merge';
 
 /**
  * tailwind-merge only knows Tailwind's default scale names. Register the project tokens from
- * `src/styles/theme.css` so it groups them correctly: without this, `text-ui` would be read as
- * a text *colour* and `cn('text-ui', 'text-fg')` would drop one of the two classes.
+ * `src/styles/theme.css` and `utilities.css` so it groups them correctly: without this, `text-ui`
+ * would be read as a text *colour* and `cn('text-ui', 'text-fg')` would drop one of the two.
  */
-const twMerge = extendTailwindMerge({
+const twMerge = extendTailwindMerge<'bg-surface'>({
   extend: {
     theme: {
       text: ['2xs', 'xxs', 'ui', 'md'],
       shadow: ['accent-glow', 'panel', 'modal', 'halo-sm', 'halo', 'halo-md', 'halo-lg', 'halo-xl', 'halo-2xl', 'lift', 'drawer', 'dock'],
       tracking: ['label'],
+    },
+    classGroups: {
+      /*
+       * Named surfaces (`@utility` gradients). They replace a whole background, so any later
+       * background colour or image replaces them in turn, and they replace an earlier one.
+       */
+      'bg-surface': ['bg-accent-gradient', 'bg-modal', 'bg-cover-placeholder', 'bg-splash-glow', 'bg-panel-glow', 'bg-karaoke-text'],
+      animate: [
+        {
+          animate: [
+            'spin-slow',
+            'fade-in',
+            'fade-in-scale',
+            'modal-in',
+            'pulse-drop',
+            'bounce-drop',
+            'update-dot',
+            'eq-bar',
+            'skeleton-shimmer',
+          ],
+        },
+      ],
+    },
+    conflictingClassGroups: {
+      'bg-surface': ['bg-color', 'bg-image'],
+      'bg-color': ['bg-surface'],
+      'bg-image': ['bg-surface'],
     },
   },
 });

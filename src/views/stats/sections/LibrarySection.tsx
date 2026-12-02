@@ -71,7 +71,7 @@ export const LibrarySection = React.memo(function LibrarySection({
           {library.forgotten_gems.length === 0 ? (
             <PanelHint>{loc.stats.forgottenEmpty}</PanelHint>
           ) : (
-            <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            <ul className="flex flex-col gap-2 ">
               {library.forgotten_gems.map((track) => (
                 <li key={track.id} className="flex items-center justify-between gap-2 rounded-lg bg-white/2 px-2.5 py-2">
                   <div className="min-w-0">

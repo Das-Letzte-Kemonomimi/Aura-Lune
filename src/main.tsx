@@ -3,6 +3,10 @@ import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/outfit';
 import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
+// Real bold cuts for readouts styled `font-mono font-semibold|bold|extrabold` (otherwise synthesised).
+import '@fontsource/jetbrains-mono/600.css';
+import '@fontsource/jetbrains-mono/700.css';
+import '@fontsource/jetbrains-mono/800.css';
 import './index.css';
 import App from './App.tsx';
 
@@ -17,7 +21,6 @@ function applyStoredUiScale(): void {
       const parsed = parseFloat(saved);
       if (!isNaN(parsed) && parsed >= 0.85 && parsed <= 1.45) {
         document.documentElement.style.zoom = String(parsed);
-        document.documentElement.style.setProperty('--ui-scale', String(parsed));
       }
     }
   } catch {
@@ -57,7 +60,7 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
       return (
         <div className="relative z-140 min-h-screen overflow-y-auto bg-deep/95 p-8 font-mono text-fg">
           <h2 className="mb-3 text-2xl text-accent-pink">Auralune UI Runtime Error</h2>
-          <div className="mb-4 rounded-xl border border-accent-pink/40 bg-accent-pink/10 p-4 text-md text-rose-300">
+          <div className="mb-4 rounded-xl border border-accent-red/35 bg-accent-red/15 p-4 text-md text-fg">
             <strong>{this.state.error?.name}: </strong>
             {this.state.error?.message}
           </div>

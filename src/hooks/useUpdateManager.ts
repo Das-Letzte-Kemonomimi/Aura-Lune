@@ -27,16 +27,16 @@ export function useUpdateManager() {
     let cancelled = false;
     invoke<BuildInfo>('get_build_info')
       .then((b) => !cancelled && setBuildInfo(b))
-      .catch(() => {});
+      .catch((e: unknown) => console.warn('Failed to read build info:', errorMessage(e)));
     invoke<UpdateInfo | null>('get_cached_update_info')
       .then((cached) => !cancelled && cached && setInfo(cached))
-      .catch(() => {});
+      .catch((e: unknown) => console.warn('Failed to read cached update info:', errorMessage(e)));
     getSetting('update_skipped_version')
       .then((v) => !cancelled && setSkippedVersion(v || null))
-      .catch(() => {});
+      .catch((e: unknown) => console.warn('Failed to read update_skipped_version:', errorMessage(e)));
     getSetting('update_check_enabled')
       .then((v) => !cancelled && setAutoCheckEnabled(v !== 'false'))
-      .catch(() => {});
+      .catch((e: unknown) => console.warn('Failed to read update_check_enabled:', errorMessage(e)));
     return () => {
       cancelled = true;
     };

@@ -10,7 +10,7 @@
 //! 3. emits the [`PLAYBACK_STATUS_EVENT`] event to the frontend,
 //! 4. syncs MPRIS after an automatic track change,
 //! 5. records play events (listening time, skips, play counts) through the pure
-//!    [`domain::listening::ListeningTracker`] and persists them idempotently,
+//!    [`ListeningTracker`] and persists them idempotently,
 //! 6. applies silence trimming at the start and end of a track (when enabled).
 
 use crate::commands::playback::{sync_mpris_from_queue_item, tick_status, PlaybackStatusDto};
@@ -33,8 +33,9 @@ pub const PLAYBACK_ERROR_EVENT: &str = "auralune://playback-error";
 /// `{ "track_id", "play_count", "last_played_at" }`.
 pub const PLAY_RECORDED_EVENT: &str = "auralune://play-recorded";
 
-/// Tick interval while playing (smooth progress bar and visualisations).
-pub const TICK_PLAYING: Duration = Duration::from_millis(100);
+/// Tick interval while playing (smooth progress bar and visualisations). Matches
+/// `audio_engine::spectrum::SPECTRUM_INTERVAL`, so each tick shows one fresh spectrum frame.
+pub const TICK_PLAYING: Duration = Duration::from_millis(50);
 /// Tick interval while paused / stopped.
 pub const TICK_IDLE: Duration = Duration::from_millis(250);
 /// Keepalive / tray-hidden emit interval.
@@ -67,7 +68,7 @@ static TICK_IN_PROGRESS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Stops the ticker (when the app quits) and waits for the running tick to finish.
 pub fn stop_playback_ticker() {
-    STOP_REQUESTED.store(true, std::sync::atomic::Ordering::SeqCst);
+    STOP_REQUESTED.store(true, Ordering::SeqCst);
     drop(TICK_IN_PROGRESS.lock());
 }
 

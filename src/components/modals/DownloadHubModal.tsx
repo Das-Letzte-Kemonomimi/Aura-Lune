@@ -82,7 +82,9 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
         .then((dir) => {
           setDestinationFolder((prev) => prev || dir);
         })
-        .catch(() => {});
+        .catch((err: unknown) => {
+          console.warn('Failed to fetch default music dir:', describeError(err));
+        });
       fetchJobs();
     }
   }, [isOpen]);
@@ -124,7 +126,7 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
       const list = await invoke<DownloadJobDto[]>('list_download_jobs');
       setJobs(list);
     } catch (err: unknown) {
-      console.warn('Failed to fetch the job list:', err);
+      console.warn('Failed to fetch the job list:', describeError(err));
     }
   };
 
@@ -184,7 +186,7 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
       await invoke('cancel_download_job', { jobId });
       await fetchJobs();
     } catch (err: unknown) {
-      console.error('Failed to cancel the job:', err);
+      console.error('Failed to cancel the job:', describeError(err));
     }
   };
 
@@ -202,18 +204,18 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
       />
 
       <ModalBody className="flex flex-col gap-5">
-        <Callout tone="cyan" icon={<ShieldCheck size={20} />} className="text-ui text-fg-secondary">
+        <Callout tone="cyan" icon={<ShieldCheck size={20} />} className="text-fg-secondary">
           {loc.downloadHub.securityBanner}
         </Callout>
 
         {errorMessage && (
-          <Callout tone="danger" role="alert" icon={<AlertCircle size={16} />} className="text-sm text-fg">
+          <Callout tone="danger" role="alert" icon={<AlertCircle size={16} />} className="text-sm">
             {errorMessage}
           </Callout>
         )}
 
         {successMessage && (
-          <Callout tone="green" role="status" icon={<CheckCircle2 size={16} />} className="text-sm text-fg">
+          <Callout tone="green" role="status" icon={<CheckCircle2 size={16} />} className="text-sm">
             {successMessage}
           </Callout>
         )}
@@ -278,7 +280,7 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
           </div>
 
           <Button type="submit" variant="primary" size="lg" disabled={isSubmitting} className="mt-1.5">
-            {isSubmitting ? <Spinner size="sm" className="text-current" /> : <Download size={18} />}
+            {isSubmitting ? <Spinner size="sm" tone="current" /> : <Download size={18} />}
             {isSubmitting ? loc.downloadHub.starting : loc.downloadHub.startDownload}
           </Button>
         </form>

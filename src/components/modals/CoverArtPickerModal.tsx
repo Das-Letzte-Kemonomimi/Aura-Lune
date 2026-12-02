@@ -238,7 +238,7 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
             {t.settings.chooseFile}
           </Button>
           <Button variant="primary" onClick={handlePickLocalCover} disabled={isUploadingCustom}>
-            {isUploadingCustom ? <Spinner size="sm" className="text-current" /> : <Upload size={15} />}
+            {isUploadingCustom ? <Spinner size="sm" tone="current" /> : <Upload size={15} />}
             {isUploadingCustom ? t.covers.downloading : t.covers.uploadFromDisk}
           </Button>
         </div>
@@ -314,28 +314,28 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
                       className="absolute inset-0 size-full object-cover"
                     />
                     {isBestMatch && (
-                      <Badge tone="green" size="xs" className="absolute top-2 left-2 bg-black/75 backdrop-blur-xs">
+                      <Badge tone="green" size="xs" className="absolute top-2 left-2 bg-black/75">
                         {t.covers.bestMatch}
                       </Badge>
                     )}
-                    <Badge tone="cyan" size="xs" className="absolute top-2 right-2 bg-black/75 backdrop-blur-xs">
+                    <Badge tone="cyan" size="xs" className="absolute top-2 right-2 bg-black/75">
                       {cand.width ? `${cand.width}×${cand.height}` : 'HD'}
                     </Badge>
                   </div>
 
                   <div className="flex flex-1 flex-col justify-between gap-2.5 p-3">
                     <div>
-                      <h4 className="m-0 truncate text-sm font-bold text-fg" title={cand.title}>
+                      <h4 className="truncate text-sm font-bold text-fg" title={cand.title}>
                         {cand.title}
                       </h4>
-                      <p className="mx-0 mt-1 mb-0 truncate text-xs text-fg-secondary" title={cand.artist}>
+                      <p className="mt-1 truncate text-xs text-fg-secondary" title={cand.artist}>
                         {cand.artist}
                       </p>
                       <span className="mt-1.5 inline-block text-xxs font-semibold text-accent-pink">{cand.source}</span>
                     </div>
 
                     <Button variant="primary" size="sm" onClick={() => handleApply(cand)} disabled={isApplying !== null} className="w-full">
-                      {isSelected ? <Spinner size="sm" className="text-current" /> : <Check size={14} />}
+                      {isSelected ? <Spinner size="sm" tone="current" /> : <Check size={14} />}
                       {isSelected ? t.covers.downloading : t.covers.applyCover}
                     </Button>
                   </div>

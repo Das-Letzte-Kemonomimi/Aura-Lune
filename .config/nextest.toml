@@ -1,0 +1,26 @@
+# cargo-nextest configuration (https://nexte.st/docs/configuration/).
+# nextest runs every test in its own process, so in-process globals (GStreamer,
+# tracing subscribers, env vars) never leak between tests. Tests that share
+# out-of-process state still run one at a time through the `serial` group.
+
+[test-groups]
+# Shared PulseAudio sink, `$XDG_RUNTIME_DIR/auralune/` and timing-sensitive
+# playback assertions: run these one at a time, everything else in parallel.
+serial = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = "package(audio-engine) | package(auralune-desktop) | package(desktop-integration)"
+test-group = "serial"
+
+[profile.default]
+# Flag slow tests after 60 s; locally they are never killed.
+slow-timeout = "60s"
+
+[profile.ci]
+fail-fast = false
+# A hung GStreamer test is killed after 4 x 30 s instead of eating the job budget.
+slow-timeout = { period = "30s", terminate-after = 4 }
+failure-output = "immediate-final"
+
+[profile.ci.junit]
+path = "junit.xml"

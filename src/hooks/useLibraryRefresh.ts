@@ -1,0 +1,64 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { errorMessage, invoke } from '../api/ipc';
+import type { Translations } from '../i18n';
+import type { LibraryRefreshProgress, LibraryRefreshSummary } from '../types/library';
+import { useTauriEvent } from './useTauriEvent';
+
+export const LIBRARY_REFRESH_PROGRESS_EVENT = 'auralune://library-refresh-progress';
+
+const IDLE: LibraryRefreshProgress = { running: false, phase: '', processed: 0, total: 0 };
+
+export interface UseLibraryRefreshOptions {
+  loadLibrary: () => Promise<void>;
+  showMessage: (msg: string, isError?: boolean) => void;
+  loc: Translations;
+}
+
+/**
+ * "Refresh library": starts the backend refresh, follows its progress events (and picks up a
+ * refresh that is already running when the view mounts), then reloads the library and keeps
+ * the summary until it is dismissed.
+ */
+export function useLibraryRefresh({ loadLibrary, showMessage, loc }: UseLibraryRefreshOptions) {
+  const [libraryRefresh, setLibraryRefresh] = useState<LibraryRefreshProgress>(IDLE);
+  const [libraryRefreshSummary, setLibraryRefreshSummary] = useState<LibraryRefreshSummary | null>(null);
+  const startingRef = useRef(false);
+
+  useTauriEvent<LibraryRefreshProgress>(LIBRARY_REFRESH_PROGRESS_EVENT, (progress) => {
+    if (progress) setLibraryRefresh(progress);
+  });
+
+  useEffect(() => {
+    let active = true;
+    invoke<LibraryRefreshProgress>('get_library_refresh_progress')
+      .then((progress) => {
+        if (active && progress) setLibraryRefresh(progress);
+      })
+      .catch((e: unknown) => console.warn('Failed to read library refresh progress:', errorMessage(e)));
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const startLibraryRefresh = useCallback(async () => {
+    if (startingRef.current || libraryRefresh.running) return;
+    startingRef.current = true;
+    setLibraryRefreshSummary(null);
+    setLibraryRefresh({ running: true, phase: 'preparing', processed: 0, total: 0 });
+    try {
+      const summary = await invoke<LibraryRefreshSummary>('refresh_library');
+      setLibraryRefreshSummary(summary);
+      await loadLibrary();
+      showMessage(loc.library.refreshLibraryDone);
+    } catch (e: unknown) {
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+    } finally {
+      setLibraryRefresh((prev) => ({ ...prev, running: false }));
+      startingRef.current = false;
+    }
+  }, [libraryRefresh.running, loadLibrary, loc.common.errorPrefix, loc.library.refreshLibraryDone, showMessage]);
+
+  const dismissLibraryRefreshSummary = useCallback(() => setLibraryRefreshSummary(null), []);
+
+  return { libraryRefresh, libraryRefreshSummary, startLibraryRefresh, dismissLibraryRefreshSummary };
+}

@@ -14,7 +14,7 @@ const base = (overrides: Record<string, unknown> = {}) =>
   }) as unknown as PlayerVisualColumnProps;
 
 describe('arePlayerVisualColumnPropsEqual', () => {
-  it('ignores ~10 Hz position and spectrum churn within the same second', () => {
+  it('ignores ~20 Hz position and spectrum churn within the same second', () => {
     const a = base();
     const b = base({ status: { ...a.status, position_ms: 12_900, spectrum: [0.9, 0.8] }, tracks: a.tracks, loc: a.loc, handlePlayPause: a.handlePlayPause });
     expect(arePlayerVisualColumnPropsEqual(a, b)).toBe(true);

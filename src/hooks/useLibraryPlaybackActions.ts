@@ -1,11 +1,11 @@
-import { useRef } from 'react';
-import { invoke } from '../api/ipc';
+import React, { useRef } from 'react';
+import { errorMessage, invoke } from '../api/ipc';
 import { currentPositionMs } from '../state/livePlayback';
 import { useStableCallback } from './useStableCallback';
 import type { TrackRecord, AlbumRecord, PlaybackStatus } from '../types/player';
 import type { PlaybackQueue, QueueItem } from '../types/queue';
 import type { AlbumPlaybackBehavior } from '../types/playback';
-import type { TrackStatsData } from '../components/modals/TrackStatsModal';
+import type { TrackStatsData } from '../components';
 import type { Translations } from '../i18n';
 import { formatTime, formatTimeMs } from '../utils/timeFormat';
 import { vinylSimulator } from '../utils/vinylSimulator';
@@ -84,7 +84,7 @@ export function useLibraryPlaybackActions({
   const isPlayingLibraryTrackRef = useRef<boolean>(false);
 
   // Player control: load a file directly
-  const handleLoadFile = useStableCallback(async (path: string) => {
+  const handleLoadFile = useStableCallback(async (path: string): Promise<boolean> => {
     try {
       initialStartupPositionRef.current = null;
       setFilePath(path);
@@ -102,7 +102,7 @@ export function useLibraryPlaybackActions({
         artUrl: appCover,
         trackId: matchingTrack?.id ?? null,
         albumId: matchingAlbum?.id ?? matchingTrack?.album_id ?? null,
-      }).catch(() => {});
+      }).catch((e: unknown) => console.warn('Failed to update MPRIS metadata:', errorMessage(e)));
 
       await invoke('load_file', { path });
 
@@ -112,12 +112,27 @@ export function useLibraryPlaybackActions({
           title: matchingTrack?.title || filename,
           body: matchingTrack?.artist || 'Local File',
           icon: null,
-        }).catch(() => {});
+        }).catch((e: unknown) => console.warn('Failed to show desktop notification:', errorMessage(e)));
       }
 
       showMessage(fmt(loc.notifications.fileLoaded, path));
+      return true;
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+      return false;
+    }
+  });
+
+  const handleLoadAndPlay = useStableCallback(async (path: string, seekMs?: number) => {
+    const loaded = await handleLoadFile(path);
+    if (!loaded) return;
+    try {
+      await invoke('play');
+      if (seekMs !== undefined) {
+        await handleSeek(seekMs);
+      }
+    } catch (e: unknown) {
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   });
 
@@ -218,7 +233,7 @@ export function useLibraryPlaybackActions({
         artUrl: appCover,
         trackId: track.id,
         albumId: matchingAlbum?.id ?? track.album_id ?? null,
-      }).catch(() => {});
+      }).catch((e: unknown) => console.warn('Failed to update MPRIS metadata:', errorMessage(e)));
 
       // 2. Manage the playback queue according to albumPlaybackMode and the context
       const effectiveTracks = contextTracks && contextTracks.length > 0 ? contextTracks : [track];
@@ -288,7 +303,7 @@ export function useLibraryPlaybackActions({
           title: track.title,
           body: matchingAlbum?.title ? `${track.artist} • ${matchingAlbum.title}` : track.artist,
           icon: null,
-        }).catch(() => {});
+        }).catch((e: unknown) => console.warn('Failed to show desktop notification:', errorMessage(e)));
       }
 
       // ListenBrainz Scrobbler
@@ -300,7 +315,7 @@ export function useLibraryPlaybackActions({
           title: track.title,
           album: matchingAlbum?.title || null,
           durationMs: track.duration_ms || null,
-        }).catch((e) => console.warn('ListenBrainz Playing Now error:', e));
+        }).catch((e: unknown) => console.warn('ListenBrainz Playing Now error:', errorMessage(e)));
       }
 
       // Last.fm Scrobbler
@@ -317,7 +332,7 @@ export function useLibraryPlaybackActions({
             api_key: lastfmCustomKey.trim() || null,
             api_secret: lastfmCustomSecret.trim() || null,
           },
-        }).catch((e) => console.warn('Last.fm Now Playing error:', e));
+        }).catch((e: unknown) => console.warn('Last.fm Now Playing error:', errorMessage(e)));
       }
 
       // Auto ReplayGain: dynamic choice of album gain vs track gain
@@ -327,10 +342,10 @@ export function useLibraryPlaybackActions({
         invoke('apply_auto_replaygain', {
           isSameAlbum,
           isShuffle: Boolean(queue.shuffle),
-        }).catch((e) => console.warn('Auto ReplayGain error:', e));
+        }).catch((e: unknown) => console.warn('Auto ReplayGain error:', errorMessage(e)));
       }
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     } finally {
       clearTimeout(safetyTimeout);
       isPlayingLibraryTrackRef.current = false;
@@ -595,8 +610,8 @@ export function useLibraryPlaybackActions({
       const folder = await invoke<string>('open_containing_folder', { filePath: rawPath });
       showMessage(fmt(loc.notifications.openedFolder, folder));
     } catch (err: unknown) {
-      console.error('Failed to open containing folder:', err);
-      showMessage(fmt(loc.notifications.openFolderError, String(err)), true);
+      console.error('Failed to open containing folder:', errorMessage(err));
+      showMessage(fmt(loc.notifications.openFolderError, errorMessage(err)), true);
     }
   });
 
@@ -608,7 +623,7 @@ export function useLibraryPlaybackActions({
         prev.map((t) => (t.id === trackId ? { ...t, rating } : t))
       );
     } catch (err: unknown) {
-      console.error('Failed to save the track rating:', err);
+      console.error('Failed to save the track rating:', errorMessage(err));
     }
   });
 
@@ -621,13 +636,14 @@ export function useLibraryPlaybackActions({
         prev.map((t) => (t.id === trackId ? { ...t, is_favorite: isFav } : t))
       );
       showMessage(isFav ? loc.notifications.addedFavorite : loc.notifications.removedFavorite);
-    } catch (err) {
-      console.error('Failed to toggle the favourite:', err);
+    } catch (err: unknown) {
+      console.error('Failed to toggle the favourite:', errorMessage(err));
     }
   });
 
   return {
     handleLoadFile,
+    handleLoadAndPlay,
     handlePickFiles,
     handleDropPaths,
     handlePlayLibraryTrack,

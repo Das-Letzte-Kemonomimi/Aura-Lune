@@ -2,7 +2,7 @@ import React, { useEffect, useId, useState } from 'react';
 import {
   Download,
 } from '../ui/icons';
-import { invoke } from '../../api/ipc';
+import { errorMessage as formatIpcError, invoke } from '../../api/ipc';
 import type { TrackRecord } from '../../types/library';
 import { type Language, getTranslations } from '../../i18n';
 import { UrlImportResultView } from './url-import/UrlImportResultView';
@@ -38,6 +38,8 @@ export interface UrlAudioImportModalProps {
   onClose: () => void;
   onPlayTrack?: (track: TrackRecord) => void;
   onAddToQueue?: (track: TrackRecord) => void;
+  onPlayPath?: (path: string) => void;
+  onAddUriToQueue?: (path: string) => Promise<void> | void;
   onLibraryUpdated?: () => void;
 }
 
@@ -48,6 +50,8 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
     onClose,
     onPlayTrack,
     onAddToQueue,
+    onPlayPath,
+    onAddUriToQueue,
     onLibraryUpdated,
   } = props;
   const titleId = useId();
@@ -78,7 +82,9 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
         .then((dir) => {
           if (active) setTargetDir(dir);
         })
-        .catch(() => {});
+        .catch((e: unknown) => {
+          console.warn('Failed to fetch default music dir:', formatIpcError(e));
+        });
     }
     return () => {
       active = false;
@@ -119,7 +125,7 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
         setTargetDir(selected);
       }
     } catch (e: unknown) {
-      setErrorMessage(String(e));
+      setErrorMessage(formatIpcError(e));
     }
   };
 
@@ -155,7 +161,7 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
         onLibraryUpdated();
       }
     } catch (err: unknown) {
-      setErrorMessage(String(err));
+      setErrorMessage(formatIpcError(err));
     } finally {
       setIsLoading(false);
     }
@@ -164,19 +170,17 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
   const handlePlaySingle = (item: ImportedItem) => {
     if (item.track && onPlayTrack) {
       onPlayTrack(item.track);
-    } else {
-      invoke('load_file', { path: item.file_path }).then(() => {
-        invoke('play').catch(() => {});
-      });
+    } else if (onPlayPath) {
+      onPlayPath(item.file_path);
     }
     onClose();
   };
 
-  const handleQueueSingle = (item: ImportedItem) => {
+  const handleQueueSingle = async (item: ImportedItem) => {
     if (item.track && onAddToQueue) {
       onAddToQueue(item.track);
-    } else {
-      invoke('add_to_queue', { path: item.file_path }).catch(() => {});
+    } else if (onAddUriToQueue) {
+      await onAddUriToQueue(item.file_path);
     }
   };
 
@@ -185,9 +189,8 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
     const first = result.items[0];
     if (first.track && onPlayTrack) {
       onPlayTrack(first.track);
-    } else {
-      await invoke('load_file', { path: first.file_path }).catch(() => {});
-      await invoke('play').catch(() => {});
+    } else if (onPlayPath) {
+      onPlayPath(first.file_path);
     }
 
     // Add the rest to the queue
@@ -195,8 +198,8 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
       const it = result.items[i];
       if (it.track && onAddToQueue) {
         onAddToQueue(it.track);
-      } else {
-        await invoke('add_to_queue', { path: it.file_path }).catch(() => {});
+      } else if (onAddUriToQueue) {
+        await onAddUriToQueue(it.file_path);
       }
     }
     onClose();
@@ -207,8 +210,8 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
     for (const it of result.items) {
       if (it.track && onAddToQueue) {
         onAddToQueue(it.track);
-      } else {
-        await invoke('add_to_queue', { path: it.file_path }).catch(() => {});
+      } else if (onAddUriToQueue) {
+        await onAddUriToQueue(it.file_path);
       }
     }
     onClose();
@@ -217,7 +220,9 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
   const handleOpenFolder = (pathToShow?: string) => {
     const target = pathToShow || (result ? result.file_path : targetDir);
     if (target) {
-      invoke('open_containing_folder', { path: target }).catch(() => {});
+      invoke('open_containing_folder', { path: target }).catch((e: unknown) => {
+        setErrorMessage(formatIpcError(e));
+      });
     }
   };
 

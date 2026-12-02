@@ -19,7 +19,7 @@ import {
   type Tone,
 } from '../ui';
 import { textTones } from '../ui/tones';
-import { ToggleSwitch } from '../common/ToggleSwitch';
+import { ToggleSwitch } from '../common';
 import type { Translations } from '../../i18n';
 
 /** The two simulated media, each with its own tone. */
@@ -201,7 +201,7 @@ export const AnalogLoFiModal: React.FC<AnalogLoFiModalProps> = ({
         </Card>
 
         {/* Generator status and live preview */}
-        <Card variant="inset" padding="none" className="flex items-center justify-between px-3.5 py-2.5">
+        <Card variant="inset" padding="xs" className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs text-fg-secondary">
             <Radio size={14} className={isActuallyAudible ? 'text-accent-green' : 'text-fg-muted'} />
             <span>

@@ -21,17 +21,23 @@ export const DragDropOverlay: React.FC<DragDropOverlayProps> = ({
   return (
     <div
       onClick={onDismiss}
-      className="pointer-events-auto fixed inset-0 z-120 m-4 flex cursor-pointer flex-col items-center justify-center gap-6 rounded-3xl border-3 border-dashed border-accent-pink bg-deep/90 backdrop-blur-lg motion-safe:animate-pulse-drop"
+      className="pointer-events-auto fixed inset-0 z-120 m-4 flex cursor-pointer flex-col items-center justify-center gap-6 rounded-3xl border-3 border-dashed border-accent-pink bg-deep/95 motion-safe:animate-pulse-drop"
     >
+      {/* The glow pulses through opacity alone, which the compositor animates without repainting. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-halo-2xl shadow-accent-pink/40 inset-shadow-[0_0_3rem] inset-shadow-accent-purple/30 motion-safe:animate-pulse"
+      />
       {/* Close / cancel button in the top right corner */}
       <IconButton
+        size="lg"
         variant="secondary"
         label={`${loc.common.cancel} (Esc)`}
         onClick={(e) => {
           e.stopPropagation();
           onDismiss();
         }}
-        className="absolute top-6 right-6 size-10.5 rounded-full"
+        className="absolute top-6 right-6 rounded-full"
       >
         <X size={20} />
       </IconButton>

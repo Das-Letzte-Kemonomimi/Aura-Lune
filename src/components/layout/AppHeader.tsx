@@ -20,10 +20,9 @@ import {
 } from '../ui/icons';
 import { type Language, type Translations } from '../../i18n';
 import { AppNavbar, type MainTabType } from './AppNavbar';
-import { LanguageSelector } from '../common/LanguageSelector';
-import { type AmbienceMode } from '../player/AnimeAmbienceFX';
+import { type AmbienceMode } from '../player';
 import { cn } from '../../utils/cn';
-import { Badge, Button, Chip, UpdateBadge, type Tone } from '../ui';
+import { Badge, Button, Chip, ToolGroup, UpdateBadge, type Tone } from '../ui';
 import { textTones } from '../ui/tones';
 import { fmt } from '../../utils/fmt';
 
@@ -67,7 +66,6 @@ export interface AppHeaderProps {
   onToggleQueue: () => void;
   isSettingsOpen: boolean;
   onOpenSettings: () => void;
-  onLanguageChange: (lang: Language) => void;
 }
 
 interface HeaderButtonProps extends Omit<React.ComponentProps<'button'>, 'aria-pressed'> {
@@ -101,14 +99,6 @@ function HeaderButton({ tone, pressed, icon, className, children, ...props }: He
   );
 }
 
-/** Rounded rail that groups related header buttons. */
-function ToolGroup({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div role="group" aria-label={label} className="flex shrink-0 items-center gap-0.5 rounded-2xl border border-line bg-black/25 p-1">
-      {children}
-    </div>
-  );
-}
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
   appVersion,
@@ -148,12 +138,11 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onToggleQueue,
   isSettingsOpen,
   onOpenSettings,
-  onLanguageChange,
 }) => {
   const settingsHoverIntent = useHoverIntent(preloadAppSettingsModal);
   const sleepActive = sleepTimerRemainingSec !== null || sleepTimerTargetMode === 'end_of_track';
   return (
-    <header className="relative z-30 mb-3 flex min-w-0 shrink-0 flex-col gap-2 rounded-2xl border border-line bg-ink/80 px-3 py-2 shadow-card">
+    <header className="relative z-30 mb-3 flex min-w-0 shrink-0 flex-col gap-2 rounded-2xl border border-line bg-ink/80 px-3 py-2 shadow-panel">
       {/* Row 1: brand on the left, the main tabs on the right */}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
         {/* App logo and name */}
@@ -201,7 +190,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         />
       </div>
 
-      {/* Row 2: tools in groups, settings and language at the end */}
+      {/* Row 2: tools in groups, settings at the end */}
       <div className="flex min-w-0 flex-wrap items-center gap-1.5 rounded-xl border border-line bg-black/35 px-2 py-1.5">
         <Button
           onClick={onOpenRecap}
@@ -212,9 +201,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           <span className="max-nav:hidden">{loc.nav.recap}</span>
         </Button>
 
-        <ToolGroup label={loc.nav.analysisBtn}>
+        <ToolGroup label={loc.nav.analysisBtn} className="flex shrink-0 items-center gap-0.5">
           <HeaderButton icon={<Activity size={15} />} tone="cyan" onClick={onOpenKeyBpm} title={loc.nav.keyBpmTitle}>
-            <span className="max-nav:hidden">Key & BPM</span>
+            <span className="max-nav:hidden">{loc.nav.keyBpmBtn}</span>
           </HeaderButton>
           <HeaderButton icon={<BarChart2 size={15} />} tone="pink" onClick={onOpenAnalysis} title={loc.nav.analysisTitle}>
             <span className="max-nav:hidden">{loc.nav.analysisBtn}</span>
@@ -224,7 +213,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </HeaderButton>
         </ToolGroup>
 
-        <ToolGroup label={loc.nav.lyrics}>
+        <ToolGroup label={loc.nav.lyrics} className="flex shrink-0 items-center gap-0.5">
           <HeaderButton icon={<Mic2 size={15} />} tone="cyan" pressed={showLyrics} onClick={onToggleLyrics} title={loc.shortcuts.lyrics}>
             <span className="max-nav:hidden">{loc.nav.lyrics}</span>
           </HeaderButton>
@@ -239,7 +228,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </HeaderButton>
         </ToolGroup>
 
-        <ToolGroup label={loc.nav.effects}>
+        <ToolGroup label={loc.nav.effects} className="flex shrink-0 items-center gap-0.5">
           <HeaderButton icon={<Sparkles size={15} />} tone="pink" pressed={ambienceMode !== 'off'} onClick={onCycleAmbience} title={`Ambience: ${ambienceMode}`}>
             <span className="max-nav:hidden">
               {ambienceMode === 'sakura'
@@ -290,8 +279,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         {/* Pushes the view and app controls to the right edge */}
         <div className="min-w-0 flex-1" />
 
-        <ToolGroup label={loc.nav.fullscreen}>
-          <HeaderButton icon={<Search size={15} />} tone="purple" onClick={onOpenCommandPalette} title="Command Palette / Search (Ctrl + K)">
+        <ToolGroup label={loc.nav.fullscreen} className="flex shrink-0 items-center gap-0.5">
+          <HeaderButton icon={<Search size={15} />} tone="purple" onClick={onOpenCommandPalette} title={loc.nav.commandPaletteTitle}>
             <kbd className="rounded-sm border border-line bg-white/5 px-1 font-mono text-2xs">Ctrl K</kbd>
           </HeaderButton>
           <HeaderButton icon={<Maximize2 size={15} />} onClick={onOpenBigScreen} title={loc.shortcuts.fullscreen}>
@@ -316,7 +305,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </HeaderButton>
         </ToolGroup>
 
-        <ToolGroup label={loc.nav.queue}>
+        <ToolGroup label={loc.nav.queue} className="flex shrink-0 items-center gap-0.5">
           <HeaderButton icon={<ListMusic size={15} />} tone="pink" pressed={isQueueOpen} onClick={onToggleQueue} data-queue-toggle title={`${loc.nav.queue} (${queueCount})`}>
             <span className="max-nav:hidden">{loc.nav.queue}</span>
             <Badge tone="pink" size="xs" mono className="font-bold">
@@ -339,10 +328,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               </span>
             )}
           </HeaderButton>
-        </ToolGroup>
-
-        <ToolGroup label={loc.settings.language}>
-          <LanguageSelector variant="toolbar" currentLang={language} onLanguageChange={onLanguageChange} />
         </ToolGroup>
       </div>
     </header>

@@ -7,7 +7,8 @@
 //! - `auralune-media://localhost/bg/{sha256}.{ext}`
 //! - `auralune-media://localhost/radio-cover/{sha256}.{ext}`
 
-use crate::commands::library::{fnv64, thumbnail_file, thumbnail_for_audio};
+use crate::commands::paths::{media_mime_for_ext, BACKGROUND_EXTENSIONS};
+use crate::media_cache::{fnv64, thumbnail_file, thumbnail_for_audio};
 use crate::AppState;
 use std::collections::HashMap;
 use std::fs::File;
@@ -25,7 +26,6 @@ pub const DEFAULT_COVER_SIZE: u32 = 256;
 pub const LARGE_COVER_SIZE: u32 = 768;
 
 const CACHE_CONTROL_IMMUTABLE: &str = "public, max-age=31536000, immutable";
-const BACKGROUND_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "mp4", "webm"];
 
 static APP_DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
 static COVER_GENERATIONS: OnceLock<RwLock<HashMap<i64, u64>>> = OnceLock::new();
@@ -272,19 +272,10 @@ pub fn engine_local_track_path(engine: &audio_engine::AudioEngine) -> Option<Pat
 }
 
 fn content_type_for_path(path: &Path) -> &'static str {
-    let ext = path
-        .extension()
+    path.extension()
         .and_then(|e| e.to_str())
-        .unwrap_or("jpg")
-        .to_ascii_lowercase();
-    match ext.as_str() {
-        "png" => "image/png",
-        "webp" => "image/webp",
-        "gif" => "image/gif",
-        "mp4" => "video/mp4",
-        "webm" => "video/webm",
-        _ => "image/jpeg",
-    }
+        .and_then(media_mime_for_ext)
+        .unwrap_or("image/jpeg")
 }
 
 fn response_404() -> Response<Vec<u8>> {
@@ -479,7 +470,7 @@ pub fn handle_request<R: Runtime>(
         .map(str::to_string);
     let app_handle = ctx.app_handle().clone();
 
-    tauri::async_runtime::spawn_blocking(move || {
+    tauri::async_runtime::spawn(async move {
         let Some(state) = app_handle.try_state::<AppState>() else {
             responder.respond(response_404());
             return;
@@ -491,13 +482,19 @@ pub fn handle_request<R: Runtime>(
                     .get()
                     .cloned()
                     .or_else(|| app_handle.path().app_data_dir().ok());
+                let file_name = file_name.clone();
+                let range_header = range_header.clone();
                 match data_dir {
-                    Some(dir) => serve_media_file(
-                        &backgrounds_dir(&dir),
-                        file_name,
-                        BACKGROUND_EXTENSIONS,
-                        range_header.as_deref(),
-                    ),
+                    Some(dir) => tauri::async_runtime::spawn_blocking(move || {
+                        serve_media_file(
+                            &backgrounds_dir(&dir),
+                            &file_name,
+                            BACKGROUND_EXTENSIONS,
+                            range_header.as_deref(),
+                        )
+                    })
+                    .await
+                    .unwrap_or_else(|_| response_404()),
                     None => response_404(),
                 }
             }
@@ -506,27 +503,39 @@ pub fn handle_request<R: Runtime>(
                     .get()
                     .cloned()
                     .or_else(|| app_handle.path().app_data_dir().ok());
+                let file_name = file_name.clone();
+                let range_header = range_header.clone();
                 match data_dir {
-                    Some(dir) => serve_media_file(
-                        &radio_covers_dir(&dir),
-                        file_name,
-                        crate::commands::paths::IMAGE_EXTENSIONS,
-                        range_header.as_deref(),
-                    ),
+                    Some(dir) => tauri::async_runtime::spawn_blocking(move || {
+                        serve_media_file(
+                            &radio_covers_dir(&dir),
+                            &file_name,
+                            crate::commands::paths::IMAGE_EXTENSIONS,
+                            range_header.as_deref(),
+                        )
+                    })
+                    .await
+                    .unwrap_or_else(|_| response_404()),
                     None => response_404(),
                 }
             }
             ref cover_route => {
-                let thumb_path = state.rt.block_on(resolve_cover_thumbnail_path(
-                    state.inner(),
-                    cover_route,
-                    None,
-                ));
-                match thumb_path.and_then(|p| {
-                    let mime = content_type_for_path(&p);
-                    std::fs::read(&p).ok().map(|bytes| (mime, bytes))
-                }) {
-                    Some((mime, bytes)) => response_bytes(StatusCode::OK, mime, bytes),
+                let thumb_path =
+                    resolve_cover_thumbnail_path(state.inner(), cover_route, None).await;
+                match thumb_path {
+                    Some(p) => tauri::async_runtime::spawn_blocking(move || {
+                        let mime = content_type_for_path(&p);
+                        std::fs::read(&p)
+                            .ok()
+                            .map(|bytes| response_bytes(StatusCode::OK, mime, bytes))
+                    })
+                    .await
+                    .ok()
+                    .flatten()
+                    .unwrap_or_else(|| {
+                        debug!("auralune-media 404 (cover read failed): {uri_str}");
+                        response_404()
+                    }),
                     None => {
                         debug!("auralune-media 404 (cover miss): {uri_str}");
                         response_404()

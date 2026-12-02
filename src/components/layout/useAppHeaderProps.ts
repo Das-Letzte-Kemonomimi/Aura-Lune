@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { useShallowMemo } from '../../hooks/useShallowMemo';
 import type { AppHeaderProps } from './AppHeader';
 import type { useModalManager } from '../../hooks/useModalManager';
@@ -8,7 +8,7 @@ import type { PlaybackQueue } from '../../types/queue';
 import type { TrackRecord } from '../../types/library';
 import type { MainTabType } from './AppNavbar';
 import type { Playlist } from '../../types/playlist';
-import type { AmbienceMode } from '../player/AnimeAmbienceFX';
+import type { AmbienceMode } from '../player';
 import { soundscapeEngine } from '../../utils/soundscapeAudio';
 
 export interface UseAppHeaderPropsOptions {
@@ -24,7 +24,6 @@ export interface UseAppHeaderPropsOptions {
   playlists: Playlist[];
   queue: PlaybackQueue;
   language: Language;
-  setLanguage: (lang: Language) => void;
   loc: Translations;
   sleepTimerRemainingSec: number | null;
   sleepTimerTargetMode: 'time' | 'end_of_track' | null;
@@ -55,7 +54,6 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     playlists,
     queue,
     language,
-    setLanguage,
     loc,
     sleepTimerRemainingSec,
     sleepTimerTargetMode,
@@ -121,7 +119,6 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     onToggleQueue: () => setIsQueueOpen((prev) => !prev),
     isSettingsOpen,
     onOpenSettings: () => setIsSettingsOpen(true),
-    onLanguageChange: setLanguage,
   }), [
     appVersion,
     updateAvailable,
@@ -137,7 +134,6 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     playlists.length,
     queue.items.length,
     language,
-    setLanguage,
     loc,
     isSettingsOpen,
     setIsSettingsOpen,

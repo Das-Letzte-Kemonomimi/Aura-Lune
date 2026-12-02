@@ -136,6 +136,7 @@ export {
   IconTypography as Type,
   IconUpload as Upload,
   IconUser as User,
+  IconUsers as Users,
   IconVinyl as Disc3,
   IconVolume as Volume2,
   IconVolume2 as Volume1,

@@ -7,11 +7,11 @@ import {
   BarChart2,
   Sliders,
 } from '../ui/icons';
-import { ChordTimelineView } from '../player/ChordTimelineView';
-import { PianoRollView } from '../player/piano-roll/PianoRollView';
+import { ChordTimelineView } from '../player';
+import { PianoRollView } from '../player';
 import { StemMixerModal } from './StemMixerModal';
 import { ModelManagerModal } from './ModelManagerModal';
-import { StemProjectsLibraryView } from '../../views/stems/StemProjectsLibraryView';
+import { StemProjectsLibraryView } from '../../views';
 import { type Language, getTranslations } from '../../i18n';
 import { ModalBody, ModalHeader, ModalShell, SegmentedControl, type SegmentedItem } from '../ui';
 

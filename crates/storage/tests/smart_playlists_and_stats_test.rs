@@ -10,7 +10,7 @@ fn make_test_track(
 ) -> TrackRecord {
     TrackRecord {
         id: 0,
-        path: format!("/music/track_{}.flac", id_suffix),
+        path: format!("/music/track_{id_suffix}.flac"),
         title: title.to_string(),
         artist: artist.to_string(),
         album_artist: None,
@@ -36,6 +36,9 @@ fn make_test_track(
         added_at: None,
         genre: None,
         tag_version: None,
+        album_artist_tag: None,
+        is_compilation: None,
+        audio_md5: None,
     }
 }
 

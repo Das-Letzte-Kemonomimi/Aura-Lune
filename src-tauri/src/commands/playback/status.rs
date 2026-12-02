@@ -73,6 +73,9 @@ pub fn tick_status(state: &AppState, errors: &mut Vec<String>) -> PlaybackStatus
     for tag in pending_tags {
         handle_stream_tag(state, snap.current_item.as_ref(), live_stream, tag);
     }
+    if !live_stream {
+        super::clear_radio_state(state);
+    }
 
     let pos_ms = snap.position.map(|d| d.as_millis() as u64).unwrap_or(0);
     let dur_ms = snap.duration.map(|d| d.as_millis() as u64);
@@ -115,13 +118,13 @@ fn handle_stream_tag(
     }
 
     let unchanged = state
-        .latest_live_stream_tag
+        .radio
         .lock()
-        .map(|mut t| {
-            if t.as_deref() == Some(tag.as_str()) {
+        .map(|mut r| {
+            if r.latest_tag.as_deref() == Some(tag.as_str()) {
                 true
             } else {
-                *t = Some(tag.clone());
+                r.latest_tag = Some(tag.clone());
                 false
             }
         })
@@ -244,28 +247,20 @@ fn build_status_dto(
         Vec::new()
     };
     let (live_stream_title, live_stream_cover_url) = if live_stream {
-        let title = state
-            .latest_live_stream_tag
+        state
+            .radio
             .lock()
             .ok()
-            .and_then(|t| t.clone());
-        let active_stream_id = state
-            .active_radio
-            .lock()
-            .ok()
-            .and_then(|c| c.as_ref().map(|r| r.stream_id));
-        let cover = state.latest_live_stream_cover.lock().ok().and_then(|c| {
-            c.as_ref().and_then(|(sid, url)| {
-                if active_stream_id == Some(*sid) {
-                    Some(url.clone())
-                } else {
-                    None
-                }
+            .map(|r| {
+                let active_stream_id = r.active.as_ref().map(|a| a.stream_id);
+                let cover = r
+                    .latest_cover
+                    .as_ref()
+                    .and_then(|(sid, url)| (active_stream_id == Some(*sid)).then(|| url.clone()));
+                (r.latest_tag.clone(), cover)
             })
-        });
-        (title, cover)
+            .unwrap_or((None, None))
     } else {
-        super::clear_radio_state(state);
         (None, None)
     };
 

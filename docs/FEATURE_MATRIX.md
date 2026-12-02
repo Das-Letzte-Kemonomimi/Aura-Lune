@@ -1,4 +1,4 @@
-# FEATURE_MATRIX.md — Rejestr i macierz aktualnych funkcji Auralune (v2.2.1)
+# FEATURE_MATRIX.md — Rejestr i macierz aktualnych funkcji Auralune (v2.3.0)
 
 > **OBOWIĄZKOWA INSTRUKCJA DLA KAŻDEGO AGENTA I PROGRAMISTY:**
 > 1. **ZAWSZE przed proponowaniem nowych funkcji, planowaniem roadmapy lub refaktoryzacją PRZECZYTAJ TEN PLIK**, aby nigdy nie sugerować i nie dublować funkcji, które są już wdrożone w kodzie.
@@ -183,8 +183,8 @@
   - Zintegrowany z gramofonem i magnetofonem generator szumu analogowego (`vinylSimulator.ts`): szum mikrorowków, rotacyjny sweep 33⅓ / 45 RPM, trzaski kurzu (dust crackle) i pomruk igły (stylus rumble) oraz ciepły szum taśmy chromowej (Tape Hiss) z regulacją intensywności (0-100%) i auto-sync z odtwarzaniem.
 - [x] **Retro Magnetofon Szpulowy / Kaseta (`TapeDeckWidget`)**:
   - 4. tryb wizualny w sekcji Now Playing: animowane szpule NAB ze zmiennym promieniem nawoju taśmy w miarę postępu utworu ($\omega = v/r$), dynamiczną fizyką i prędkością 7½ vs 3¾ IPS, unikalnymi motywami wizualnymi dla typów taśmy (FE-I ferro-brąz/aluminium, CR-II chrom/tytan, METAL gunmetal/złoto champagne), mechanicznym licznikiem obrotów i wbudowanym panelem Lo-Fi FX.
-- [x] **Oscyloskop wektorowy fazy Lissajous**:
-  - Nowy tryb Lissajous / Stereo Vectorscope XY w `SpectrumVisualizer`, wizualizujący korelację fazową stereo w czasie rzeczywistym.
+- [x] **15 trybów wizualizacji widma (`SpectrumVisualizer`)**:
+  - Tryby zaprojektowane pod szeroki, niski pasek: słupki, klasyczny i ognisty analizator, retro, matryca LED, lustro, podział stereo L/R, miernik szczytowy, fala, świecąca linia, oscyloskop, grzbiety (ridgeline), przewijany spektrogram, synthwave i iskry. 32 pasma na kanał przy 20 Hz; menu wyboru trybu (prawy klik lub przycisk w rogu).
 - [x] **Kompaktowy Mini-Player (`MiniPlayerWidget`)**:
   - Pływające okno Picture-in-Picture do pracy w rogu ekranu z podstawowym sterowaniem.
 - [x] **Auralune Recap / Podsumowanie Odsłuchów (`AuraluneRecapModal`)**:

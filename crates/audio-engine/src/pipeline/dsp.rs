@@ -145,7 +145,7 @@ impl AudioEngine {
 
         let target = Arc::clone(&self.reverb_target);
         let pending = Arc::clone(&self.reverb_probe_pending);
-        let done = Arc::new((std::sync::Mutex::new(false), std::sync::Condvar::new()));
+        let done = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
         let done_probe = Arc::clone(&done);
         let fv_probe = fv.clone();
         let upstream_probe = upstream.clone();
@@ -309,6 +309,15 @@ impl AudioEngine {
     pub fn dsp_block_size(&self) -> usize {
         let inner = self.inner.lock_safe();
         inner.dsp_block_size
+    }
+
+    /// Returns the currently negotiated `(sample_rate, channels)` from the pipeline, if known.
+    pub fn stream_format(&self) -> Option<(u32, u32)> {
+        let dsp = {
+            let inner = self.inner.lock_safe();
+            inner.dsp.clone()
+        };
+        dsp.stream_format().map(|f| (f.sample_rate, f.channels))
     }
 
     /// Switches the DSP engine (SoundTouch, Rubber Band or Bypass).

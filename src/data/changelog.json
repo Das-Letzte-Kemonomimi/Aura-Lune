@@ -1,10 +1,86 @@
 [
   {
+    "version": "2.3.0",
+    "codename": "Prism & Library",
+    "date": "2026-12-02",
+    "author": "Das Letzte Kemonomimi",
+    "isLatest": true,
+    "added": [
+      {
+        "en": "The Library track list now lets you pick which columns to show (genre, BPM, key, bitrate, last played and more), drag column edges to resize them, sort by many more fields and jump between more pages at once. It also matches the look of the Now Playing queue.",
+        "pl": "Lista utworów w Bibliotece pozwala teraz wybrać widoczne kolumny (gatunek, BPM, tonacja, bitrate, ostatnio odtwarzane i więcej), zmieniać ich szerokość przeciągając krawędzie, sortować według wielu nowych pól i przeskakiwać między większą liczbą stron. Wygląda też tak jak kolejka w widoku Teraz odtwarzane.",
+        "de": "Die Titelliste der Bibliothek lässt dich jetzt wählen, welche Spalten angezeigt werden (Genre, BPM, Tonart, Bitrate, zuletzt gespielt und mehr), Spalten durch Ziehen der Ränder verbreitern, nach vielen weiteren Feldern sortieren und schneller zwischen Seiten springen. Außerdem sieht sie jetzt aus wie die Warteschlange unter „Läuft gerade“.",
+        "fi": "Kirjaston kappalelistassa voit nyt valita näytettävät sarakkeet (tyylilaji, BPM, sävellaji, bittinopeus, viimeksi soitettu ja muita), muuttaa niiden leveyttä vetämällä reunoista, lajitella monen uuden kentän mukaan ja hypätä useammalle sivulle kerralla. Lista näyttää nyt myös samalta kuin Nyt soi -jono.",
+        "la": "Index carminum in Bibliotheca nunc sinit te columnas eligere (genus, BPM, clavem, bitrate, nuper auditum et alia), latitudinem earum marginibus trahendis mutare, secundum multo plura genera ordinare et inter plures paginas simul salire. Etiam speciem ordinis 'Nunc sonat' imitatur."
+      },
+      {
+        "en": "Ten new visualizers for the spectrum strip (Classic and Fire analyzers, an LED dot matrix, stereo split, a peak meter, a glowing line, a ridgeline, a scrolling spectrogram, a synthwave horizon and sparks), with a menu to pick one: right-click the visualizer or use the arrow in its corner. The spectrum is now twice as detailed and twice as smooth.",
+        "pl": "Dziesięć nowych wizualizacji paska widma (klasyczny i ognisty analizator, matryca LED, podział stereo, miernik szczytowy, świecąca linia, grzbiety, przewijany spektrogram, horyzont synthwave i iskry) oraz menu do wyboru: kliknij wizualizację prawym przyciskiem albo użyj strzałki w jej rogu. Widmo jest teraz dwa razy dokładniejsze i dwa razy płynniejsze.",
+        "de": "Zehn neue Visualisierungen für die Spektrumleiste (klassischer und Feuer-Analyzer, LED-Punktmatrix, Stereo-Split, Spitzenpegelanzeige, leuchtende Linie, Bergkamm, scrollendes Spektrogramm, Synthwave-Horizont und Funken) mit einem Menü zur Auswahl: Rechtsklick auf die Visualisierung oder der Pfeil in ihrer Ecke. Das Spektrum ist jetzt doppelt so detailliert und doppelt so flüssig.",
+        "fi": "Kymmenen uutta visualisointia spektripalkkiin (klassinen ja tulianalysaattori, LED-pistematriisi, stereojako, huipputasomittari, hehkuva viiva, harjanne, vierivä spektrogrammi, synthwave-horisontti ja kipinät) sekä valikko valintaan: napsauta visualisointia hiiren oikealla tai käytä sen kulman nuolta. Spektri on nyt kaksi kertaa tarkempi ja kaksi kertaa sulavampi.",
+        "la": "Decem novae visualizationes pro taenia spectri (analysator classicus et igneus, matrix LED punctorum, divisio stereo, mensura apicum, linea lucens, iuga, spectrogramma volvens, horizon synthwave et scintillae), cum indice ad eligendum: dextro clicco visualizationem preme aut sagittam in angulo eius adhibe. Spectrum nunc bis subtilius et bis lenius est."
+      },
+      {
+        "en": "A new Refresh library button in the Library checks every song again: it drops songs whose files are gone, finds songs you moved, and merges duplicate copies into one so your play counts stay together. It also puts albums split by featured singers back together and shows each artist once, even when they are spelled differently or credited as a voice actor. A progress bar shows how far it is, and a backup of your library is saved first.",
+        "pl": "Nowy przycisk Odśwież bibliotekę w Bibliotece ponownie sprawdza każdy utwór: usuwa utwory, których pliki zniknęły, odnajduje przeniesione i scala zduplikowane kopie w jedną, żeby liczba odtworzeń była w jednym miejscu. Skleja też albumy rozbite przez gościnnych wokalistów i pokazuje każdego wykonawcę raz, nawet gdy jego nazwa jest zapisana różnie albo występuje jako aktor głosowy. Pasek postępu pokazuje, ile już zrobiono, a przed startem zapisywana jest kopia zapasowa biblioteki.",
+        "de": "Ein neuer Knopf „Bibliothek aktualisieren“ in der Bibliothek prüft jeden Titel erneut: Er entfernt Titel, deren Dateien fehlen, findet verschobene Titel wieder und führt doppelte Kopien zu einer zusammen, damit deine Wiedergabezahlen beisammen bleiben. Außerdem fügt er Alben wieder zusammen, die durch Gastsänger zerfallen waren, und zeigt jeden Künstler nur einmal an, auch bei unterschiedlicher Schreibweise oder als Synchronsprecher. Ein Fortschrittsbalken zeigt den Stand, und vorher wird eine Sicherung deiner Bibliothek gespeichert.",
+        "fi": "Kirjaston uusi Päivitä kirjasto -painike tarkistaa jokaisen kappaleen uudelleen: se poistaa kappaleet, joiden tiedostot ovat kadonneet, löytää siirtämäsi kappaleet ja yhdistää kaksoiskappaleet yhdeksi, jotta soittokertasi pysyvät yhdessä. Se myös kokoaa vierailevien laulajien takia hajonneet albumit takaisin yhteen ja näyttää jokaisen esittäjän vain kerran, vaikka nimi olisi kirjoitettu eri tavoin tai esittäjä olisi mainittu ääninäyttelijänä. Edistymispalkki näyttää tilanteen, ja kirjastosta tallennetaan ensin varmuuskopio.",
+        "la": "Novus globulus «Bibliothecam renova» in Bibliotheca omnes cantus iterum inspicit: cantus quorum fasciculi perierunt removet, cantus translatos reperit et exemplaria duplicata in unum coniungit, ut numeri auditionum tuarum simul maneant. Albas quoque a cantoribus hospitibus divisas iterum coniungit et quemque artificem semel ostendit, etiam si nomen eius varie scribitur aut ut actor vocis nominatur. Virga progressus ostendit quantum iam factum sit, et exemplar bibliothecae prius servatur."
+      }
+    ],
+    "changed": [
+      {
+        "en": "Removed the permanent disk deletion button from the Audio Duplicate Finder so duplicate cleanup only removes entries from your library.",
+        "pl": "Usunięto przycisk trwałego usuwania plików z dysku z wyszukiwarki duplikatów audio, dzięki czemu czyszczenie duplikatów usuwa teraz wyłącznie wpisy z biblioteki.",
+        "de": "Die Schaltfläche zum dauerhaften Löschen von der Festplatte wurde aus dem Audio-Duplikat-Finder entfernt, sodass die Bereinigung nur noch Einträge aus Ihrer Bibliothek entfernt.",
+        "fi": "Poistettiin tiedoston pysyvän poiston painike äänen kaksoiskappaleiden etsinnästä, joten kaksoiskappaleiden siivous poistaa nyt vain merkinnät kirjastosta.",
+        "la": "Sublata est e repertorio duplicatorum sonorum optio fasciculi perpetuo e disco delendi, ut purgatio tantum adnotationes e bibliotheca tollat."
+      },
+      {
+        "en": "Removed the language switcher button from the top bar to keep the header focused; you can still change your language in Settings → General.",
+        "pl": "Usunięto przycisk zmiany języka z górnego paska, aby zachować przejrzysty nagłówek; język nadal można zmienić w Ustawienia → Ogólne.",
+        "de": "Die Sprachauswahl-Schaltfläche wurde aus der oberen Leiste entfernt, um die Kopfzeile übersichtlich zu halten; die Sprache lässt sich weiterhin unter Einstellungen → Allgemein ändern.",
+        "fi": "Kielivalintapainike poistettiin yläpalkista otsikon selkeyttämiseksi; kielen voi edelleen vaihtaa kohdassa Asetukset → Yleiset.",
+        "la": "Globulus linguae mutandae e summo margine remotus est ut frons clara maneat; linguam adhuc in Optionibus → Generalia mutare potes."
+      }
+    ],
+    "fixed": [
+      {
+        "en": "Fixed several display glitches: the drop-files overlay now appears above open windows, the wallpaper dimming matches the value you set, track menus near the bottom of the library are no longer cut off, dialogs opened over the Stem Studio show on top, and you can now select and copy text in fields and messages.",
+        "pl": "Naprawiono kilka usterek wyświetlania: nakładka upuszczania plików pojawia się teraz nad otwartymi oknami, przyciemnienie tapety odpowiada ustawionej wartości, menu utworów na dole biblioteki nie są już ucinane, okna otwierane nad Studiem Stemów wyświetlają się na wierzchu, a tekst w polach i komunikatach można teraz zaznaczać i kopiować.",
+        "de": "Mehrere Anzeigefehler behoben: Die Overlay-Fläche zum Ablegen von Dateien erscheint jetzt über geöffneten Fenstern, die Abdunklung des Hintergrundbilds entspricht dem eingestellten Wert, Titelmenüs unten in der Bibliothek werden nicht mehr abgeschnitten, über dem Stem-Studio geöffnete Dialoge liegen oben, und Text in Feldern und Meldungen lässt sich jetzt markieren und kopieren.",
+        "fi": "Korjattiin useita näyttöongelmia: tiedostojen pudotusnäkymä näkyy nyt avoinna olevien ikkunoiden päällä, taustakuvan himmennys vastaa asettamaasi arvoa, kirjaston alareunan kappalevalikot eivät enää leikkaudu, Stem-studion päälle avatut ikkunat näkyvät päällimmäisinä, ja kenttien ja viestien tekstiä voi nyt valita ja kopioida.",
+        "la": "Plura vitia ostentationis correcta sunt: velum ad documenta demittenda nunc super fenestras apertas apparet, obscuratio imaginis fundi valori a te statuto respondet, menus cantuum in imo bibliothecae non iam truncantur, dialogi super Officinam Stemmatum aperti in summo ostenduntur, et textus in campis nuntiisque nunc seligi et exscribi potest."
+      },
+      {
+        "en": "A handful of labels that always showed in English, such as reverb presets, the album badges and the pitch and tempo controls under the player, now follow your chosen language.",
+        "pl": "Kilka etykiet, które zawsze wyświetlały się po angielsku, m.in. presety pogłosu, plakietki albumu oraz kontrolki tonu i tempa pod odtwarzaczem, jest teraz w wybranym języku.",
+        "de": "Einige Beschriftungen, die bisher immer auf Englisch erschienen, etwa die Hall-Voreinstellungen, die Album-Abzeichen und die Tonhöhen- und Tempo-Regler unter dem Player, folgen jetzt der gewählten Sprache.",
+        "fi": "Muutama aina englanniksi näkynyt teksti, kuten kaikuesiasetukset, albumimerkit sekä soittimen alla olevat sävelkorkeus- ja temposäätimet, näkyy nyt valitsemallasi kielellä.",
+        "la": "Pauci tituli qui semper Anglice apparebant, ut praeordinationes resonantiae, insignia albi et moderamina toni ac velocitatis sub lectore, nunc linguam electam sequuntur."
+      },
+      {
+        "en": "Clicking an album cover in the Library now opens its album details view while keeping the play, queue, and cover buttons working independently.",
+        "pl": "Kliknięcie okładki albumu w Bibliotece otwiera teraz widok szczegółów albumu, zachowując niezależne działanie przycisków odtwarzania, kolejki i okładki.",
+        "de": "Ein Klick auf ein Albumcover in der Bibliothek öffnet jetzt die Albumdetailansicht, während die Schaltflächen für Wiedergabe, Warteschlange und Cover weiterhin eigenständig funktionieren.",
+        "fi": "Albumin kansikuvan napsauttaminen Kirjastossa avaa nyt albumin tietonäkymän, ja toisto-, jono- ja kansikuvapainikkeet toimivat edelleen erikseen.",
+        "la": "Picturam albi in Bibliotheca premendo nunc prospectus singulorum albi aperitur, globulis ludendi, ordinis et imaginis separatim servatis."
+      },
+      {
+        "en": "Scrolling inside floating menus (such as the visualizer picker) no longer closes the menu or scrolls the player view behind it.",
+        "pl": "Przewijanie wewnątrz pływających menu (np. wyboru wizualizacji) nie zamyka już menu ani nie przewija widoku odtwarzacza pod spodem.",
+        "de": "Das Scrollen innerhalb schwebender Menüs (wie der Visualisierungsauswahl) schließt das Menü nicht mehr und scrollt nicht mehr die Player-Ansicht dahinter.",
+        "fi": "Vierittäminen kelluvien valikoiden (kuten visualisoinnin valitsimen) sisällä ei enää sulje valikkoa eikä vieritä taustalla olevaa soitinnäkymää.",
+        "la": "Volvere intra menus fluctuantes (velut indicem visualizationum) non iam menum claudit neque prospectum lectoris post eum volvit."
+      }
+    ]
+  },
+  {
     "version": "2.2.1",
     "codename": "Station Bloom",
     "date": "2026-12-01",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isLatest": true,
+    "isLatest": false,
     "added": [
       {
         "en": "Added station cover art across the 3-column Anime Radio grid, custom cover uploads stored locally for your own streams, and live song artwork lookup (including Discord Rich Presence) that falls back cleanly to the station cover.",

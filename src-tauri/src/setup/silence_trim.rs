@@ -14,7 +14,7 @@
 
 use crate::commands::playback::{seek_internal, PlaybackStatusDto};
 use crate::commands::waveform::{
-    begin_waveform_job, cached_waveform, file_mtime_secs, store_waveform, WaveformJob,
+    cached_waveform, file_mtime_secs, store_waveform, WaveformCacheState, WaveformJob,
     DEFAULT_WAVEFORM_BUCKETS,
 };
 use crate::AppState;
@@ -161,12 +161,13 @@ impl SilenceTrimmer {
         let uri = item.uri.clone();
         let track_id = item.track_id;
         let expected = duration_ms.or(Some(item.duration_ms)).filter(|d| *d > 0);
+        let waveform_cache = state.waveform_cache.clone();
         // Claimed synchronously, before the frontend's waveform request for the new track can
         // arrive, so that request waits for this decode instead of starting its own. Released
         // (dropped) as soon as it is clear the waveform is not needed from here.
         let waveform_job = std::fs::canonicalize(audio_engine::uri::local_path(&uri).as_path())
             .ok()
-            .and_then(|path| begin_waveform_job(&path).map(|job| (path, job)));
+            .and_then(|path| waveform_cache.begin_job(&path).map(|job| (path, job)));
         state.rt.spawn(async move {
             let modified = match track_id {
                 Some(id) => db
@@ -190,10 +191,13 @@ impl SilenceTrimmer {
 
             let detected = detect_bounds(
                 &db,
-                &uri,
-                track_id,
-                threshold_db,
-                expected,
+                &waveform_cache,
+                DetectTarget {
+                    uri: &uri,
+                    track_id,
+                    threshold_db,
+                    expected,
+                },
                 &cancel,
                 waveform_job,
             )
@@ -226,23 +230,41 @@ impl SilenceTrimmer {
     }
 }
 
+struct DetectTarget<'a> {
+    uri: &'a str,
+    track_id: Option<i64>,
+    threshold_db: f64,
+    expected: Option<u64>,
+}
+
 /// Detects the silence bounds; when `waveform_job` is held and the seekbar waveform of this file
 /// is not cached, the same decode also builds and stores the waveform.
 async fn detect_bounds(
     db: &Arc<storage::Database>,
-    uri: &str,
-    track_id: Option<i64>,
-    threshold_db: f64,
-    expected: Option<u64>,
+    waveform_cache: &WaveformCacheState,
+    target: DetectTarget<'_>,
     cancel: &Arc<AtomicBool>,
     waveform_job: Option<(PathBuf, WaveformJob)>,
 ) -> Result<Result<Option<SilenceBounds>, audio_engine::AnalysisError>, tokio::task::JoinError> {
+    let DetectTarget {
+        uri,
+        track_id,
+        threshold_db,
+        expected,
+    } = target;
     let shared = match waveform_job {
         Some((path, job)) => {
             let mtime = file_mtime_secs(&path).await;
-            let cached = cached_waveform(db, track_id, &path, mtime, DEFAULT_WAVEFORM_BUCKETS)
-                .await
-                .is_some();
+            let cached = cached_waveform(
+                db,
+                waveform_cache,
+                track_id,
+                &path,
+                mtime,
+                DEFAULT_WAVEFORM_BUCKETS,
+            )
+            .await
+            .is_some();
             (!cached).then_some((path, mtime, job))
         }
         None => None,
@@ -282,6 +304,7 @@ async fn detect_bounds(
             if let Some(waveform) = &result.waveform {
                 store_waveform(
                     db,
+                    waveform_cache,
                     track_id,
                     path,
                     mtime,

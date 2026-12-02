@@ -2,6 +2,69 @@
 
 use super::*;
 
+fn set_passthrough(elem: &gst::Element) {
+    if let Ok(transform) = elem.clone().dynamic_cast::<gst_base::BaseTransform>() {
+        transform.set_passthrough(true);
+    }
+}
+
+fn make_element(factory: &'static str, name: &str) -> Result<gst::Element, AudioEngineError> {
+    gst::ElementFactory::make(factory)
+        .name(name)
+        .build()
+        .map_err(|_| AudioEngineError::MissingElement(factory))
+}
+
+fn link_pair(from: &gst::Element, to: &gst::Element, label: &str) -> Result<(), AudioEngineError> {
+    from.link(to)
+        .map_err(|_| AudioEngineError::ElementLink(format!("Failed to link {label}")))
+}
+
+/// Builds the preferred audio output sink:
+/// 1. `pulsesink` (pipewire-pulse / PulseAudio) with 200 ms buffer / 10 ms latency for click-free USB DAC playback.
+/// 2. `pipewiresink` (native PipeWire fallback).
+/// 3. `autoaudiosink` (generic fallback).
+fn build_audio_sink() -> Result<gst::Element, AudioEngineError> {
+    if let Ok(pulse) = gst::ElementFactory::make("pulsesink")
+        .name("sink")
+        .property("client-name", "Auralune")
+        .property("buffer-time", 200_000i64)
+        .property("latency-time", 10_000i64)
+        .property("provide-clock", true)
+        .build()
+    {
+        let stream_props = gst::Structure::builder("application-properties")
+            .field("media.role", "music")
+            .build();
+        pulse.set_property("stream-properties", &stream_props);
+        info!(
+            "Initialised the PulseAudio / PipeWire-Pulse output (200ms buffer-time, 10ms latency)"
+        );
+        return Ok(pulse);
+    }
+
+    let pw_stream_props = gst::Structure::builder("pipewire-stream-properties")
+        .field("media.type", "Audio")
+        .field("media.category", "Playback")
+        .field("media.role", "Music")
+        .field("node.name", "Auralune")
+        .field("node.description", "Auralune Music Player")
+        .field("application.name", "Auralune")
+        .build();
+
+    if let Ok(pw_sink) = gst::ElementFactory::make("pipewiresink")
+        .name("sink")
+        .property("stream-properties", &pw_stream_props)
+        .build()
+    {
+        info!("Initialised the PipeWire output (role: Music)");
+        return Ok(pw_sink);
+    }
+
+    warn!("Neither pulsesink nor pipewiresink is available; falling back to autoaudiosink");
+    make_element("autoaudiosink", "sink")
+}
+
 impl AudioEngine {
     /// Initialises GStreamer and builds the base player pipeline.
     pub fn new() -> Result<Self, AudioEngineError> {
@@ -24,16 +87,8 @@ impl AudioEngine {
             .property("max-size-bytes", 0u32)
             .build()
             .map_err(|_| AudioEngineError::MissingElement("queue"))?;
-
-        let audioconvert_in = gst::ElementFactory::make("audioconvert")
-            .name("audioconvert_in")
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("audioconvert"))?;
-
-        let audioresample = gst::ElementFactory::make("audioresample")
-            .name("audioresample")
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("audioresample"))?;
+        let audioconvert_in = make_element("audioconvert", "audioconvert_in")?;
+        let audioresample = make_element("audioresample", "audioresample")?;
 
         // Force F32LE for the DSP processors
         let capsfilter_dsp = gst::ElementFactory::make("capsfilter")
@@ -51,31 +106,21 @@ impl AudioEngine {
         // Dedicated DSP element (Bypass / Rubber Band / SoundTouch)
         let dsp = crate::dsp_node::AuraluneDsp::new(Some("auralune_dsp"));
 
-        let equalizer = gst::ElementFactory::make("equalizer-10bands")
-            .name("equalizer_10bands")
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("equalizer-10bands"))?;
-        if let Ok(transform) = equalizer.clone().dynamic_cast::<gst_base::BaseTransform>() {
-            transform.set_passthrough(true); // Off by default (bit-perfect bypass)
-        }
+        // Off by default (bit-perfect bypass)
+        let equalizer = make_element("equalizer-10bands", "equalizer_10bands")?;
+        set_passthrough(&equalizer);
 
         let peq_preamp = gst::ElementFactory::make("volume")
             .name("peq_preamp")
             .property("volume", 1.0f64)
             .build()
             .map_err(|_| AudioEngineError::MissingElement("volume"))?;
-
         let peq_equalizer = gst::ElementFactory::make("equalizer-nbands")
             .name("peq_equalizer")
             .property("num-bands", 1u32)
             .build()
             .map_err(|_| AudioEngineError::MissingElement("equalizer-nbands"))?;
-        if let Ok(transform) = peq_equalizer
-            .clone()
-            .dynamic_cast::<gst_base::BaseTransform>()
-        {
-            transform.set_passthrough(true); // Off by default (bit-perfect bypass)
-        }
+        set_passthrough(&peq_equalizer);
 
         // Bass boost: its own 1-band low shelf, separate from the graphic EQ and the PEQ so that
         // toggling it never touches the user's EQ settings. Passthrough until a boost is set.
@@ -84,12 +129,9 @@ impl AudioEngine {
             .property("num-bands", 1u32)
             .build()
             .map_err(|_| AudioEngineError::MissingElement("equalizer-nbands"))?;
-        if let Ok(transform) = bass_boost.clone().dynamic_cast::<gst_base::BaseTransform>() {
-            transform.set_passthrough(true);
-        }
+        set_passthrough(&bass_boost);
 
-        // Dynamics Studio modules:
-        // 1. Dynamics compressor (audiodynamic)
+        // Dynamics Studio modules: compressor, makeup gain, saturator, stereo widener.
         let compressor = match gst::ElementFactory::make("audiodynamic")
             .name("compressor_dynamics")
             .property_from_str("mode", "compressor")
@@ -99,9 +141,7 @@ impl AudioEngine {
             .build()
         {
             Ok(c) => {
-                if let Ok(transform) = c.clone().dynamic_cast::<gst_base::BaseTransform>() {
-                    transform.set_passthrough(true); // Off by default (bypass)
-                }
+                set_passthrough(&c);
                 c
             }
             Err(e) => {
@@ -109,33 +149,29 @@ impl AudioEngine {
                 return Err(AudioEngineError::MissingElement("audiodynamic"));
             }
         };
-
-        // 2. Compressor makeup gain
         let compressor_makeup = gst::ElementFactory::make("volume")
             .name("compressor_makeup")
             .property("volume", 1.0f64)
             .build()
             .map_err(|_| AudioEngineError::MissingElement("volume"))?;
 
-        // 3–4. Analog saturator and stereo widener: `identity` elements with F32LE probes
-        //      (streaming-thread code in `probes.rs`).
-        let (saturator, saturator_config) = super::probes::build_saturator()?;
-        let (stereo_widener, stereo_widener_config) = super::probes::build_stereo_widener()?;
+        let (saturator, saturator_config) = probes::build_saturator()?;
+        let (stereo_widener, stereo_widener_config) = probes::build_stereo_widener()?;
 
         let spectrum = gst::ElementFactory::make("spectrum")
             .name("spectrum_analyzer")
             .property("bands", crate::spectrum::ANALYSER_BANDS)
             .property("threshold", -75i32)
-            .property("interval", 100_000_000u64)
+            .property(
+                "interval",
+                crate::spectrum::SPECTRUM_INTERVAL.as_nanos() as u64,
+            )
             .property("message-magnitude", true)
             .property("post-messages", true)
             .build()
             .map_err(|_| AudioEngineError::MissingElement("spectrum"))?;
 
-        let volume = gst::ElementFactory::make("volume")
-            .name("volume")
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("volume"))?;
+        let volume = make_element("volume", "volume")?;
 
         // Audio output queue: 600 ms without an artificial min-threshold (0 = off),
         // which removes micro-dropouts and timing stalls before the output sink.
@@ -148,60 +184,8 @@ impl AudioEngine {
             .build()
             .map_err(|_| AudioEngineError::MissingElement("queue"))?;
 
-        let audioresample_sink = gst::ElementFactory::make("audioresample")
-            .name("audioresample_sink")
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("audioresample"))?;
-
-        // Audio output preference:
-        // 1. pulsesink: connects to the pipewire-pulse / PulseAudio daemon.
-        //    It has a mature hardware ring-buffer (GstAudioBaseSink) with configurable
-        //    buffer-time (200 ms) and latency-time (10 ms), which gives click-free playback
-        //    on external USB converters (e.g. Focusrite Scarlett Solo).
-        // 2. pipewiresink: direct fallback for native PipeWire.
-        // 3. autoaudiosink: GStreamer's generic system fallback.
-        let sink = if let Ok(pulse) = gst::ElementFactory::make("pulsesink")
-            .name("sink")
-            .property("client-name", "Auralune")
-            .property("buffer-time", 200_000i64)
-            .property("latency-time", 10_000i64)
-            .property("provide-clock", true)
-            .build()
-        {
-            let stream_props = gst::Structure::builder("application-properties")
-                .field("media.role", "music")
-                .build();
-            pulse.set_property("stream-properties", &stream_props);
-            info!("Initialised the PulseAudio / PipeWire-Pulse output (200ms buffer-time, 10ms latency)");
-            pulse
-        } else {
-            let pw_stream_props = gst::Structure::builder("pipewire-stream-properties")
-                .field("media.type", "Audio")
-                .field("media.category", "Playback")
-                .field("media.role", "Music")
-                .field("node.name", "Auralune")
-                .field("node.description", "Auralune Music Player")
-                .field("application.name", "Auralune")
-                .build();
-
-            match gst::ElementFactory::make("pipewiresink")
-                .name("sink")
-                .property("stream-properties", &pw_stream_props)
-                .build()
-            {
-                Ok(pw_sink) => {
-                    info!("Initialised the PipeWire output (role: Music)");
-                    pw_sink
-                }
-                Err(_) => {
-                    warn!("Neither pulsesink nor pipewiresink is available; falling back to autoaudiosink");
-                    gst::ElementFactory::make("autoaudiosink")
-                        .name("sink")
-                        .build()
-                        .map_err(|_| AudioEngineError::MissingElement("autoaudiosink"))?
-                }
-            }
-        };
+        let audioresample_sink = make_element("audioresample", "audioresample_sink")?;
+        let sink = build_audio_sink()?;
 
         let freeverb = match gst::ElementFactory::make("freeverb")
             .name("freeverb")
@@ -218,7 +202,6 @@ impl AudioEngine {
             }
         };
 
-        // Add the static elements to the input and DSP pipeline
         pipeline.add_many([
             &queue_in,
             &audioconvert_in,
@@ -227,7 +210,6 @@ impl AudioEngine {
             dsp.upcast_ref(),
             &queue_sink,
         ])?;
-
         if let Some(ref fv) = freeverb {
             pipeline.add(fv)?;
         }
@@ -247,7 +229,7 @@ impl AudioEngine {
             .and_then(|bin| bin.by_name("rgvolume-volume"))
             .and_then(|elem| elem.dynamic_cast::<gst_base::BaseTransform>().ok());
 
-        // ReplayGain is off by default, so set passthrough to let the audio stream through unmodified
+        // ReplayGain is off by default, so set passthrough to let the audio stream through unmodified.
         if let Some(ref child) = rgvolume_child {
             child.set_passthrough(true);
         }
@@ -257,16 +239,12 @@ impl AudioEngine {
             .property("enabled", false)
             .build()
             .map_err(|_| AudioEngineError::MissingElement("rglimiter"))?;
-        let clip_latched = super::probes::install_clip_probes(&stereo_widener, &rglimiter);
+        let clip_latched = probes::install_clip_probes(&stereo_widener, &rglimiter);
 
-        let audioconvert_sink = gst::ElementFactory::make("audioconvert")
-            .name("audioconvert_sink")
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("audioconvert"))?;
+        let audioconvert_sink = make_element("audioconvert", "audioconvert_sink")?;
 
         // Crossfeed bypass wanted by the user (off by default), re-applied after every caps negotiation.
         let crossfeed_bypass = Arc::new(AtomicBool::new(true));
-        // Bauer stereophonic-to-binaural element (crossfeed, bs2b) for headphone listening
         let bs2b = match gst::ElementFactory::make("bs2b")
             .name("bs2b_crossfeed")
             .property("fcut", 700i32)
@@ -274,13 +252,8 @@ impl AudioEngine {
             .build()
         {
             Ok(el) => {
-                if let Ok(transform) = el.clone().dynamic_cast::<gst_base::BaseTransform>() {
-                    transform.set_passthrough(true); // Bypass by default
-                }
-                super::probes::install_crossfeed_passthrough_guard(
-                    &el,
-                    Arc::clone(&crossfeed_bypass),
-                );
+                set_passthrough(&el);
+                probes::install_crossfeed_passthrough_guard(&el, Arc::clone(&crossfeed_bypass));
                 Some(el)
             }
             Err(e) => {
@@ -306,12 +279,10 @@ impl AudioEngine {
             &audioresample_sink,
             &sink,
         ])?;
-
         if let Some(ref bs) = bs2b {
             pipeline.add(bs)?;
         }
 
-        // Link the audio processing elements:
         // queue_in -> audioconvert_in -> audioresample -> capsfilter_dsp -> dsp
         gst::Element::link_many([
             &queue_in,
@@ -332,56 +303,37 @@ impl AudioEngine {
         // (EQ, PEQ, dynamics, widener, crossfeed, ReplayGain, limiter, reverb) and the
         // spectrum analyser lead the listener only by the sink ring buffer, not by queue +
         // ring buffer. Pitch / tempo / rate stay before the queue: they are what it protects.
-        dsp.upcast_ref::<gst::Element>()
-            .link(&queue_sink)
-            .map_err(|_| {
-                AudioEngineError::ElementLink("Failed to link DSP to queue_sink".into())
-            })?;
-        queue_sink.link(&equalizer).map_err(|_| {
-            AudioEngineError::ElementLink("Failed to link queue_sink to equalizer".into())
-        })?;
+        link_pair(
+            dsp.upcast_ref::<gst::Element>(),
+            &queue_sink,
+            "DSP to queue_sink",
+        )?;
+        link_pair(&queue_sink, &equalizer, "queue_sink to equalizer")?;
         if let Some(ref fv) = freeverb {
             fv.set_locked_state(true);
             let _ = fv.set_state(gst::State::Null);
         }
 
-        // equalizer -> peq_preamp -> peq_equalizer
-        equalizer.link(&peq_preamp).map_err(|_| {
-            AudioEngineError::ElementLink("Failed to link equalizer to peq_preamp".into())
-        })?;
-        peq_preamp.link(&peq_equalizer).map_err(|_| {
-            AudioEngineError::ElementLink("Failed to link peq_preamp to peq_equalizer".into())
-        })?;
-
-        // peq_equalizer -> bass_boost -> compressor -> compressor_makeup -> saturator
-        peq_equalizer.link(&bass_boost).map_err(|_| {
-            AudioEngineError::ElementLink("Failed to link peq_equalizer to bass_boost".into())
-        })?;
-        bass_boost.link(&compressor).map_err(|_| {
-            AudioEngineError::ElementLink("Failed to link bass_boost to compressor".into())
-        })?;
-        compressor.link(&compressor_makeup).map_err(|_| {
-            AudioEngineError::ElementLink("Failed to link compressor to compressor_makeup".into())
-        })?;
-        compressor_makeup.link(&saturator).map_err(|_| {
-            AudioEngineError::ElementLink("Failed to link compressor_makeup to saturator".into())
-        })?;
-        saturator.link(&stereo_widener).map_err(|_| {
-            AudioEngineError::ElementLink("Failed to link saturator to stereo_widener".into())
+        gst::Element::link_many([
+            &equalizer,
+            &peq_preamp,
+            &peq_equalizer,
+            &bass_boost,
+            &compressor,
+            &compressor_makeup,
+            &saturator,
+            &stereo_widener,
+        ])
+        .map_err(|_| {
+            AudioEngineError::ElementLink("Failed to link the EQ and dynamics chain".into())
         })?;
 
         // stereo_widener -> (bs2b) -> rgvolume
         if let Some(ref bs) = bs2b {
-            stereo_widener.link(bs).map_err(|_| {
-                AudioEngineError::ElementLink("Failed to link stereo_widener to bs2b".into())
-            })?;
-            bs.link(&rgvolume).map_err(|_| {
-                AudioEngineError::ElementLink("Failed to link bs2b to rgvolume".into())
-            })?;
+            link_pair(&stereo_widener, bs, "stereo_widener to bs2b")?;
+            link_pair(bs, &rgvolume, "bs2b to rgvolume")?;
         } else {
-            stereo_widener.link(&rgvolume).map_err(|_| {
-                AudioEngineError::ElementLink("Failed to link stereo_widener to rgvolume".into())
-            })?;
+            link_pair(&stereo_widener, &rgvolume, "stereo_widener to rgvolume")?;
         }
 
         // rgvolume -> rglimiter -> spectrum -> audioconvert_sink -> audioresample_sink -> volume -> sink
@@ -442,7 +394,7 @@ impl AudioEngine {
             eq_preamp_db: 0.0,
             user_preamp_db: 0.0,
             parametric_eq_state: ParametricEqState::default(),
-            dynamics_state: domain::dynamics::DynamicsState::default(),
+            dynamics_state: DynamicsState::default(),
             replaygain_config: ReplayGainConfig::default(),
             crossfeed_config: CrossfeedConfig::default(),
             silence_trimming_config: SilenceTrimmingConfig::default(),

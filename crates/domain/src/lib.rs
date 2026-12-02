@@ -1,4 +1,6 @@
+pub mod album_grouping;
 pub mod analysis;
+pub mod artist_credit;
 pub mod bookmark;
 pub mod crossfeed;
 pub mod cue;
@@ -6,6 +8,7 @@ pub mod device;
 pub mod dynamics;
 pub mod equalizer;
 pub mod error;
+pub mod library_dedupe;
 pub mod listening;
 pub mod m3u;
 pub mod parametric_eq;

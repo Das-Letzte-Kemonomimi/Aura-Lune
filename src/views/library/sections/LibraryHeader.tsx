@@ -18,7 +18,7 @@ import {
 import type { LibraryViewProps } from '../LibraryView';
 import { Badge, Button, Chip, MenuItem, PageHeader, Popover } from '../../../components/ui';
 
-export type LibraryHeaderProps = Pick<LibraryViewProps, 'loc' | 'filteredTracks' | 'tracks' | 'albumsWithoutCoverCount' | 'coverSyncProgress' | 'handleShuffleAll' | 'setShowDownloadHub' | 'setIsUrlImportModalOpen' | 'handlePickFolder' | 'handlePickFiles' | 'setIsScanFolderOpen' | 'isScanFolderOpen' | 'loadLibrary' | 'handleTriggerBackgroundCoverFetch' | 'setIsFacetsFilterEnabled' | 'isFacetsFilterEnabled' | 'setIsDuplicateFinderOpen' | 'setIsFileRenamerOpen'>;
+export type LibraryHeaderProps = Pick<LibraryViewProps, 'loc' | 'filteredTracks' | 'tracks' | 'albumsWithoutCoverCount' | 'coverSyncProgress' | 'handleShuffleAll' | 'setShowDownloadHub' | 'setIsUrlImportModalOpen' | 'handlePickFolder' | 'handlePickFiles' | 'setIsScanFolderOpen' | 'isScanFolderOpen' | 'libraryRefresh' | 'startLibraryRefresh' | 'handleTriggerBackgroundCoverFetch' | 'setIsFacetsFilterEnabled' | 'isFacetsFilterEnabled' | 'setIsDuplicateFinderOpen' | 'setIsFileRenamerOpen'>;
 
 /** Library title with the track count, and the import, scan and tool actions. */
 export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
@@ -31,7 +31,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   handleTriggerBackgroundCoverFetch,
   isFacetsFilterEnabled,
   isScanFolderOpen,
-  loadLibrary,
+  libraryRefresh,
   loc,
   setIsDuplicateFinderOpen,
   setIsFacetsFilterEnabled,
@@ -39,10 +39,14 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   setIsScanFolderOpen,
   setIsUrlImportModalOpen,
   setShowDownloadHub,
+  startLibraryRefresh,
   tracks,
 }) => {
   const [toolsOpen, setToolsOpen] = useState(false);
   const isSyncingCovers = coverSyncProgress.running;
+  const isRefreshing = libraryRefresh.running;
+  const refreshPercent =
+    libraryRefresh.total > 0 ? Math.round((libraryRefresh.processed / libraryRefresh.total) * 100) : 0;
   const syncProgressLabel =
     coverSyncProgress.total > 0 ? `${coverSyncProgress.processed}/${coverSyncProgress.total}` : null;
 
@@ -61,6 +65,20 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
       description={loc.library.subtitle}
       actions={
         <>
+          <Button
+            variant="secondary"
+            onClick={() => void startLibraryRefresh()}
+            disabled={isRefreshing}
+            title={loc.library.refreshLibraryTooltip}
+          >
+            <RefreshCw size={15} className={isRefreshing ? 'animate-spin text-accent-cyan' : 'text-accent-cyan'} />
+            {loc.library.refreshLibrary}
+            {isRefreshing && (
+              <Badge tone="cyan" size="xs" mono>
+                {refreshPercent}%
+              </Badge>
+            )}
+          </Button>
           <Button variant="primary" onClick={() => handleShuffleAll()} title={loc.library.shuffleAllTooltip}>
             <Shuffle size={15} /> {loc.library.shuffleAll}
           </Button>
@@ -166,15 +184,6 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               }}
             >
               {loc.library.fileRenamer}
-            </MenuItem>
-            <MenuItem
-              icon={<RefreshCw size={15} className="text-fg-secondary" />}
-              onClick={() => {
-                setToolsOpen(false);
-                void loadLibrary();
-              }}
-            >
-              {loc.library.refresh}
             </MenuItem>
           </Popover>
         </>

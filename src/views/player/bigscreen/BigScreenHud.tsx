@@ -32,16 +32,16 @@ export const BigScreenHud: React.FC<BigScreenHudProps> = ({
       )}
     >
       <div className="flex items-center gap-3">
-        <Badge tone="cyan" className="gap-1.5 px-3 py-1 text-ui">
+        <Badge size="md" tone="cyan" className="gap-1.5">
           <Radio size={14} /> PipeWire Hi-Fi • {format || 'FLAC'}
         </Badge>
         {(Math.abs(pitchSemitones) > 0.05 || Math.abs(tempoRatio - 1.0) > 0.02) && (
-          <Badge tone="pink" className="px-2.5 py-1 text-ui">
+          <Badge size="md" tone="pink">
             <Zap size={12} /> DSP: {tempoRatio.toFixed(2)}x
           </Badge>
         )}
         {currentChord && (
-          <Badge tone="pink" mono title={t.player.currentChord} className="gap-1.5 px-3 py-1 text-sm font-extrabold shadow-halo shadow-accent-pink/40">
+          <Badge size="md" tone="pink" mono title={t.player.currentChord} className="gap-1.5 text-sm font-extrabold shadow-halo shadow-accent-pink/40">
             <Music size={14} /> {currentChord}
           </Badge>
         )}

@@ -4,6 +4,8 @@
 //! - [`models`]: DTOs, database entities and the [`StorageError`] errors.
 //! - [`schema`]: SQLite migrations, table schemas, indexes and default themes.
 //! - [`library`]: artists, albums, tracks and duplicate detection.
+//! - [`library_merge`]: merging duplicate tracks, path aliases and the pre-refresh backup.
+//! - [`library_reconcile`]: album regrouping and canonical artist credits.
 //! - [`bookmarks`]: playback bookmarks and multi-point markers (cue points).
 //! - [`settings`]: app settings, visual themes and DSP presets.
 //! - [`playlists`]: the user's playlists and the playback queue state.
@@ -15,16 +17,22 @@
 
 pub mod analysis;
 pub mod bookmarks;
+pub mod cover_lookup;
 pub mod library;
+pub mod library_merge;
+pub mod library_reconcile;
 pub mod models;
 pub mod play_events;
 pub mod playlists;
 pub mod recap;
 pub mod schema;
+mod schema_v11;
 pub mod settings;
 pub mod stats;
 pub mod stems;
 
+pub use library_merge::{MergeOutcome, RefreshTrackRow};
+pub use library_reconcile::ArtistIndexEntry;
 pub use models::*;
 pub use recap::*;
 
