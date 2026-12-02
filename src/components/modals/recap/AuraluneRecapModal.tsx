@@ -179,7 +179,7 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
 
         <div className="relative z-10 flex items-center gap-3 p-4">
           {showNavigation && (
-            <ol className="m-0 flex flex-1 list-none gap-1.5 p-0">
+            <ol className="flex flex-1 gap-1.5 ">
               {slides.map((id, i) => (
                 <li key={id} className="flex-1">
                   <button

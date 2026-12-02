@@ -15,7 +15,7 @@ export interface ChartLegendItem {
 /** A colour key with the numbers next to it, so a chart can be read without hovering. */
 export function ChartLegend({ items, className }: { items: readonly ChartLegendItem[]; className?: string }) {
   return (
-    <ul className={cn('flex list-none flex-col gap-1.5', className)} aria-hidden="true">
+    <ul className={cn('flex flex-col gap-1.5', className)} aria-hidden="true">
       {items.map((item) => (
         <li key={item.key} className="flex items-center gap-2 text-xs">
           <span className={cn('size-2.5 shrink-0 rounded-sm bg-current', textTones[item.tone])} />

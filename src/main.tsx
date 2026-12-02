@@ -3,6 +3,10 @@ import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/outfit';
 import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
+// Real bold cuts for readouts styled `font-mono font-semibold|bold|extrabold` (otherwise synthesised).
+import '@fontsource/jetbrains-mono/600.css';
+import '@fontsource/jetbrains-mono/700.css';
+import '@fontsource/jetbrains-mono/800.css';
 import './index.css';
 import App from './App.tsx';
 
@@ -17,7 +21,6 @@ function applyStoredUiScale(): void {
       const parsed = parseFloat(saved);
       if (!isNaN(parsed) && parsed >= 0.85 && parsed <= 1.45) {
         document.documentElement.style.zoom = String(parsed);
-        document.documentElement.style.setProperty('--ui-scale', String(parsed));
       }
     }
   } catch {

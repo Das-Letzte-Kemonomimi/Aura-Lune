@@ -94,7 +94,7 @@ export const BarList = React.memo(function BarList({
   const hasCovers = items.some((item) => item.coverUrl);
 
   return (
-    <ol aria-label={label} className={cn('m-0 flex list-none flex-col gap-2 p-0', className)}>
+    <ol aria-label={label} className={cn('flex flex-col gap-2 ', className)}>
       {items.map((item, index) => {
         const body = (
           <>

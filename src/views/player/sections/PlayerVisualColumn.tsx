@@ -154,7 +154,7 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
               <div
                 className={cn(
                   'flex size-56 items-center justify-center rounded-full border-2 border-line',
-                  status.state === 'Playing' && 'animate-spin',
+                  status.state === 'Playing' && 'motion-safe:animate-spin',
                 )}
                 style={{
                   background: 'radial-gradient(circle, #0b0f19 35%, #182032 50%, #0f172a 75%, #050811 100%)',

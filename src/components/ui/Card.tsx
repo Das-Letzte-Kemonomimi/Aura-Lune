@@ -19,7 +19,7 @@ const cardVariants = cva('border border-line', {
       md: 'p-5',
       lg: 'p-6',
     },
-    /** Hover highlight for a card that is itself clickable (the `glass-card` hover). */
+    /** Hover highlight for a card that is itself clickable. */
     interactive: {
       true: 'hover:border-line-accent hover:bg-surface-hover',
       false: '',
@@ -33,7 +33,7 @@ export interface CardProps extends React.ComponentProps<'div'>, VariantProps<typ
   highlight?: Tone | false;
 }
 
-/** Surface container. Use it instead of `glass-panel` / `glass-card` and hand-written card classes. */
+/** Surface container. Use it instead of hand-written card classes. */
 export function Card({ variant, padding, interactive, highlight, className, ...props }: CardProps) {
   return (
     <div

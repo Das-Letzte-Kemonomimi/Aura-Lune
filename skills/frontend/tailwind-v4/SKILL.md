@@ -15,8 +15,8 @@ Distilled from wshobson `tailwind-design-system`, the ofershap/asyrafhussin `tai
 | `src/index.css` | Entry: imports Tailwind and the partials below. No rules of its own. |
 | `src/styles/theme.css` | `:root` runtime theme defaults, `@theme inline` colour/shadow bridge, `@theme` scales, keyframes |
 | `src/styles/base.css` | `@layer base`: element defaults (body, range, select, buttons, scrollbars) |
-| `src/styles/utilities.css` | `@layer components` (`glass-panel`, `glass-card`, `label-caps`, `anime-*`: any utility overrides them) and `@utility` helpers (`bg-accent-gradient`, `range-fill`, `bg-modal`, `scrollbar-none`) |
-| `src/utils/cn.ts` | `cn()` = `clsx` + project-aware `tailwind-merge` |
+| `src/styles/utilities.css` | `@layer components` (`label-caps`, `skeleton-shimmer`, `anime-*`: any utility overrides them) and `@utility` helpers (`bg-accent-gradient`, `range-fill`, `bg-modal`, `scrollbar-none`) |
+| `src/utils/cn.ts` | `cn()` = `clsx` + project-aware `tailwind-merge`; `bg-accent-gradient`/`bg-modal` replace and are replaced by any `bg-*` |
 | `src/components/ui/` | `ModalShell` (every dialog), `Callout` (tinted info box), `tones.ts` |
 | `src/utils/cssVars.ts` | `cssVars()` types runtime `--*` values for `style` |
 
@@ -36,7 +36,7 @@ The theme engine (`useThemeManager`) rewrites `--bg-*`, `--accent-*`, `--text-*`
 - Text shadow: `text-shadow-soft`, `text-shadow-deep`, `text-shadow-glow` (active lyric)
 - Fonts: `font-sans` (Outfit, the default) `font-mono` (JetBrains Mono)
 
-Tints use slash opacity: `bg-accent-pink/15`, `border-accent-cyan/35`. This compiles to `color-mix()` on the live theme colour, so **never** write `rgba(244,63,94,0.15)`: that freezes the default theme. Opacity steps are multiples of 5.
+Tints use slash opacity: `bg-accent-pink/15`, `border-accent-cyan/35`. This compiles to `color-mix()` on the live theme colour, so **never** write `rgba(244,63,94,0.15)`: that freezes the default theme. Opacity steps are multiples of 5, plus `/8` for the hover surface below.
 
 Colours outside the theme come from Tailwind's default palette (`text-slate-300`, `text-sky-400`), never hex. A recurring new colour role becomes a token in `theme.css`.
 
@@ -73,7 +73,7 @@ Colours outside the theme come from Tailwind's default palette (`text-slate-300`
   | 140 | fatal error screen | |
 
   A dialog's `layer` is a floor: `ModalShell` lifts a dialog opened while a higher one is showing just above it (settings from the palette over a studio), so the visible top dialog is always the one Escape closes. Never wrap an overlay meant for a high layer in an element with its own `z-*` and `position`: that stacking context caps it (render it next to `AppModalsContainer`).
-- **Breakpoints**: header collapse points `max-nav:` (62.5rem) and `max-actions:` (113.75rem).
+- **Breakpoints**: header collapse point `max-nav:` (62.5rem).
 - **Grid tracks** in arbitrary templates use `--spacing(n)`, never px: `grid-cols-[repeat(auto-fit,minmax(--spacing(70),1fr))]`.
 - `px` only where nothing else makes sense: 1–2px borders/hairlines, shadow and blur offsets inside tokens, canvas maths in TS.
 
@@ -98,7 +98,7 @@ Colours outside the theme come from Tailwind's default palette (`text-slate-300`
 - Selected/toggled: put the state in an attribute and style it: `aria-pressed:` `aria-selected:` `aria-expanded:` `data-[active=true]:`. One source of truth for screen readers and visuals.
 - Parent-driven: `group` + `group-hover:`.
 - Disabled: `disabled:`; the base layer already dims disabled buttons.
-- Entrance animations: `motion-safe:animate-fade-in|fade-in-scale|modal-in|osd-pop`; loops: `animate-spin`, `motion-safe:animate-spin-slow|pulse|pulse-drop|bounce-drop|update-dot`.
+- Entrance animations: `motion-safe:animate-fade-in|fade-in-scale|modal-in`; loading spinners: `animate-spin` (it carries meaning, so it keeps running); decorative loops: `motion-safe:animate-spin|spin-slow|pulse|pulse-drop|bounce-drop|update-dot`.
 
 ## Primitives
 

@@ -125,25 +125,18 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
 
   return (
     <div
-      className={`glass-card ${className || ''}`}
+      className={cn(
+        'relative flex flex-col items-center justify-center overflow-hidden rounded-3xl border border-white/10 p-3.5',
+        className,
+      )}
       style={{
         width: `${size}px`,
         height: `${size}px`,
-        borderRadius: '24px',
-        padding: '14px',
+        // Hand-drawn plinth: the gradient and the playing glow stay inline (artwork).
         background: 'linear-gradient(145deg, #181528, #0d0a17)',
-        border: '1px solid rgba(255, 255, 255, 0.1)',
         boxShadow: isPlaying
           ? '0 12px 36px rgba(244, 63, 94, 0.25), inset 0 0 20px rgba(0, 0, 0, 0.8)'
           : '0 8px 24px rgba(0, 0, 0, 0.5), inset 0 0 20px rgba(0, 0, 0, 0.8)',
-        position: 'relative',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        overflow: 'hidden',
-        userSelect: 'none',
-        boxSizing: 'border-box',
         ...style,
       }}
     >
