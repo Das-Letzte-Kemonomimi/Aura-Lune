@@ -576,16 +576,20 @@ impl Database {
 
         for chunk in candidates.chunks(SQLITE_IN_CHUNK) {
             let placeholders = Self::in_placeholders(chunk.len());
-            let sql = format!("SELECT id, path FROM tracks WHERE path IN ({placeholders});");
+            let sql = format!(
+                "SELECT id, path FROM tracks WHERE path IN ({placeholders}) \
+                 UNION ALL SELECT track_id AS id, path FROM track_path_aliases WHERE path IN ({placeholders});"
+            );
             let mut query = sqlx::query(&sql);
-            for c in chunk {
+            for c in chunk.iter().chain(chunk.iter()) {
                 query = query.bind(c);
             }
             let rows = query.fetch_all(&self.pool).await?;
             for row in rows {
                 let id: i64 = row.get("id");
                 let path: String = row.get("path");
-                path_to_id.insert(path, id);
+                // A real track row wins over an alias of the same path.
+                path_to_id.entry(path).or_insert(id);
             }
         }
 
@@ -669,8 +673,19 @@ impl Database {
         .bind(&with_file_uri)
         .fetch_optional(&self.pool)
         .await?;
+        if res.is_some() {
+            return Ok(res);
+        }
 
-        Ok(res)
+        // A merged duplicate copy resolves to the track it was merged into.
+        let aliased = sqlx::query_as::<_, TrackRecord>(
+            "SELECT t.* FROM track_path_aliases al JOIN tracks t ON t.id = al.track_id WHERE al.path = ?1 OR al.path = ?2 LIMIT 1;",
+        )
+        .bind(clean_path)
+        .bind(&with_file_uri)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(aliased)
     }
 
     /// Returns a track by its ID.

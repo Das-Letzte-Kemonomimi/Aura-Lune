@@ -8,6 +8,14 @@ use sqlx::SqliteConnection;
 /// Local calendar day number of an event, from its stored UTC offset.
 pub(super) const LOCAL_DAY: &str = "((e.started_at + e.utc_offset_min * 60) / 86400)";
 
+/// Joins a track (`t`) to its canonical primary artist credits (`ar`).
+pub(super) const PRIMARY_ARTIST_JOIN: &str =
+    "LEFT JOIN track_artists ta ON ta.track_id = t.id AND ta.role = 'primary' \
+     LEFT JOIN artists ar ON ar.id = ta.artist_id";
+
+/// The canonical artist name, falling back to the raw tag for tracks without credits.
+pub(super) const ARTIST_NAME: &str = "COALESCE(ar.name, t.artist)";
+
 /// Aggregates for the half-open window `[from, to)`.
 pub(super) async fn period_totals(
     conn: &mut SqliteConnection,
@@ -19,7 +27,6 @@ pub(super) async fn period_totals(
         SELECT COALESCE(SUM(e.listened_ms), 0),
                COALESCE(SUM(e.counted), 0),
                COUNT(DISTINCT CASE WHEN e.counted = 1 THEN e.track_id END),
-               COUNT(DISTINCT CASE WHEN e.counted = 1 THEN t.artist END),
                COUNT(DISTINCT CASE WHEN e.counted = 1 THEN t.album_id END),
                COUNT(DISTINCT {LOCAL_DAY})
         FROM play_events e
@@ -27,8 +34,7 @@ pub(super) async fn period_totals(
         WHERE e.started_at >= ?1 AND e.started_at < ?2;
         "#
     );
-    let (listened_ms, plays, distinct_tracks, distinct_artists, distinct_albums, active_days): (
-        i64,
+    let (listened_ms, plays, distinct_tracks, distinct_albums, active_days): (
         i64,
         i64,
         i64,
@@ -39,6 +45,22 @@ pub(super) async fn period_totals(
         .bind(to)
         .fetch_one(&mut *conn)
         .await?;
+
+    // Artists are counted by canonical primary credit (a separate query: the credit join may
+    // give one event several rows, which must not inflate the sums above).
+    let distinct_artists: i64 = sqlx::query_scalar(&format!(
+        r#"
+        SELECT COUNT(DISTINCT {ARTIST_NAME})
+        FROM play_events e
+        JOIN tracks t ON t.id = e.track_id
+        {PRIMARY_ARTIST_JOIN}
+        WHERE e.counted = 1 AND e.started_at >= ?1 AND e.started_at < ?2;
+        "#
+    ))
+    .bind(from)
+    .bind(to)
+    .fetch_one(&mut *conn)
+    .await?;
 
     // "New" = the first-ever counted play lands in the window.
     let new_tracks: i64 = sqlx::query_scalar(
@@ -54,16 +76,17 @@ pub(super) async fn period_totals(
     .bind(to)
     .fetch_one(&mut *conn)
     .await?;
-    let new_artists: i64 = sqlx::query_scalar(
+    let new_artists: i64 = sqlx::query_scalar(&format!(
         r#"
         SELECT COUNT(*) FROM (
             SELECT MIN(e.started_at) AS first_at
             FROM play_events e JOIN tracks t ON t.id = e.track_id
-            WHERE e.counted = 1 GROUP BY t.artist
+            {PRIMARY_ARTIST_JOIN}
+            WHERE e.counted = 1 GROUP BY {ARTIST_NAME}
             HAVING first_at >= ?1 AND first_at < ?2
         );
-        "#,
-    )
+        "#
+    ))
     .bind(from)
     .bind(to)
     .fetch_one(&mut *conn)
