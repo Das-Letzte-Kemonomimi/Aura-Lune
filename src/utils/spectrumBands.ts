@@ -100,11 +100,3 @@ export function updateBands(state: BandState, bands: readonly number[], count: n
   }
   return moving;
 }
-
-/**
- * Band index for ray `i` in "circular" mode. Keeps the existing layout
- * (values 0..n/2, repeated): bands above n/2 are not shown in this mode.
- */
-export function circularBandIndex(i: number, bandCount: number): number {
-  return Math.abs((i % bandCount) - Math.floor(bandCount / 2)) % bandCount;
-}

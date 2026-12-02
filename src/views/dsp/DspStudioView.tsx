@@ -198,7 +198,12 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
           title={loc.dsp.spectrumTitle}
           actions={<span className="font-mono text-xs text-fg-muted">{loc.dsp.spectrumMeta}</span>}
         />
-        <SpectrumVisualizer spectrum={status.spectrum} isPlaying={status.state === 'Playing'} className="mt-4 h-27.5 w-full" />
+        <SpectrumVisualizer
+          spectrum={status.spectrum}
+          isPlaying={status.state === 'Playing'}
+          currentLang={props.currentLang ?? props.language}
+          className="mt-4 h-27.5 w-full"
+        />
       </Card>
     </div>
   );

@@ -169,6 +169,7 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((props) => {
                     <SpectrumVisualizer
                       spectrum={status.spectrum}
                       isPlaying={status.state === 'Playing'}
+                      currentLang={language}
                     />
 
                     {/* Quick DSP vibe profiles (Quick DSP Vibes) */}

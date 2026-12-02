@@ -92,6 +92,7 @@ export const BigScreenControls: React.FC<BigScreenControlsProps> = ({
             <SpectrumVisualizer
               spectrum={spectrum}
               isPlaying={isPlaying}
+              currentLang={currentLang}
               className="h-18"
             />
           </div>
