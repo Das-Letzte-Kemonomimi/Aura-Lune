@@ -1,5 +1,5 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
-import { invoke } from '../api/ipc';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { errorMessage, invoke } from '../api/ipc';
 import type { PlaybackStatus } from '../types/playback';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
@@ -56,7 +56,9 @@ export function useSleepTimer({
     setSleepTimerRemainingSec(null);
     setSleepTimerTargetMode(null);
     if (preFadeVolumeRef.current !== null) {
-      setVolumeSilently(preFadeVolumeRef.current).catch(() => {});
+      setVolumeSilently(preFadeVolumeRef.current).catch((e: unknown) =>
+        console.warn('Failed to restore pre-fade volume:', errorMessage(e))
+      );
       preFadeVolumeRef.current = null;
     }
     showMessage(loc.notifications.sleepTimerCancelled);
@@ -81,7 +83,9 @@ export function useSleepTimer({
 
     const restorePreFadeVolume = () => {
       if (preFadeVolumeRef.current !== null) {
-        setVolumeSilently(preFadeVolumeRef.current).catch(() => {});
+        setVolumeSilently(preFadeVolumeRef.current).catch((e: unknown) =>
+          console.warn('Failed to restore pre-fade volume:', errorMessage(e))
+        );
         preFadeVolumeRef.current = null;
       }
     };
@@ -99,7 +103,9 @@ export function useSleepTimer({
           currentStatus.duration_ms > 0 &&
           currentStatus.position_ms >= currentStatus.duration_ms - 800;
         if (trackChanged || nearEnd) {
-          invoke('pause').catch(() => {});
+          invoke('pause').catch((e: unknown) =>
+            console.warn('Sleep timer failed to pause at end of track:', errorMessage(e))
+          );
           setSleepTimerTargetMode(null);
           latest.showMessage(latest.loc.notifications.sleepTimerTrackEnded);
         }
@@ -111,7 +117,9 @@ export function useSleepTimer({
 
       if (prev <= 1) {
         remainingRef.current = null;
-        invoke('pause').catch(() => {});
+        invoke('pause').catch((e: unknown) =>
+          console.warn('Sleep timer failed to pause:', errorMessage(e))
+        );
         restorePreFadeVolume();
         setSleepTimerRemainingSec(null);
         setSleepTimerTargetMode(null);
@@ -129,7 +137,9 @@ export function useSleepTimer({
         }
         const factor = Math.max(0.02, nextSec / 30);
         const fadeVol = (preFadeVolumeRef.current || 1.0) * factor;
-        setVolumeSilently(fadeVol).catch(() => {});
+        setVolumeSilently(fadeVol).catch((e: unknown) =>
+          console.warn('Sleep timer fade volume update failed:', errorMessage(e))
+        );
       }
     }, 1000);
 

@@ -15,6 +15,7 @@ use tauri::Manager;
 use tracing::info;
 
 pub mod commands;
+pub mod media_cache;
 pub mod media_protocol;
 pub mod setup;
 pub mod updater;
@@ -27,6 +28,7 @@ pub use commands::downloads::*;
 pub use commands::dsp::*;
 pub use commands::integrations::*;
 pub use commands::library::*;
+pub use commands::library_refresh::*;
 pub use commands::metadata::*;
 pub use commands::playback::*;
 pub use commands::playlists::*;
@@ -35,8 +37,10 @@ pub use commands::recap::*;
 pub use commands::renamer::*;
 pub use commands::stems::*;
 pub use commands::system::*;
+pub use commands::system_icons::*;
 pub use commands::themes::*;
 pub use commands::updates::*;
+pub use commands::url_import::*;
 pub use commands::waveform::*;
 
 #[derive(Clone)]
@@ -53,15 +57,15 @@ pub struct AppState {
     pub lastfm: Arc<LastFmClient>,
     pub downloads: Arc<DownloadManager>,
     pub latest_spectrum: Arc<Mutex<Vec<f32>>>,
-    pub active_radio: Arc<Mutex<Option<commands::playback::ActiveRadioContext>>>,
-    pub latest_live_stream_tag: Arc<Mutex<Option<String>>>,
-    pub latest_live_stream_cover: Arc<Mutex<Option<(u64, String)>>>,
-    pub discord_cover_cache: Arc<std::sync::RwLock<std::collections::HashMap<String, String>>>,
+    /// Consolidated radio stream context, ICY tag, and resolved online cover.
+    pub radio: Arc<Mutex<RadioRuntimeState>>,
+    /// Bounded cover-URL + temporary-miss cache for Discord Rich Presence.
+    pub discord_cover_cache: Arc<std::sync::RwLock<DiscordCoverCache>>,
     pub last_reported_pos_ms: Arc<std::sync::atomic::AtomicU64>,
     pub control_ipc: Option<Arc<desktop_integration::ControlIpcServer>>,
     pub last_waybar_write: Arc<Mutex<std::time::Instant>>,
     /// The last playback status computed by the ticker (`setup::playback_ticker`).
-    pub last_status: Arc<std::sync::RwLock<Option<Arc<commands::playback::PlaybackStatusDto>>>>,
+    pub last_status: Arc<std::sync::RwLock<Option<Arc<PlaybackStatusDto>>>>,
     /// Cache of the `close_to_tray` setting (read when handling window close, without blocking).
     pub close_to_tray: Arc<std::sync::atomic::AtomicBool>,
     /// Cache of the `listening_history_enabled` setting (read every tick, so never from the database).
@@ -74,21 +78,17 @@ pub struct AppState {
     /// Whether the main window is currently hidden (minimised to tray), throttles ticker emits.
     pub window_hidden: Arc<std::sync::atomic::AtomicBool>,
     /// Coalesces rapid MPRIS volume updates to <= 10 Hz.
-    pub mpris_volume: Arc<commands::playback::MprisVolumeCoalescer>,
+    pub mpris_volume: Arc<MprisVolumeCoalescer>,
     /// The only writer of the queue state (see `persist_queue_state`).
-    pub queue_saver: commands::queue::QueueSaver,
-    /// Wakes the background high-confidence cover fetcher after scans or setting toggles.
-    pub cover_worker_notify: Arc<tokio::sync::Notify>,
-    /// Forces the next worker wake-up to run even when automatic background fetching is disabled.
-    pub cover_worker_force_run: Arc<std::sync::atomic::AtomicBool>,
-    /// Prevents concurrent or stacked background cover passes from manual triggers.
-    pub cover_worker_active: Arc<std::sync::atomic::AtomicBool>,
-    /// Snapshot of the active/latest background cover sync progress.
-    pub cover_sync_progress: Arc<std::sync::Mutex<setup::background_covers::CoverSyncProgress>>,
-    /// Serializes automatic tag-refresh passes (e.g., startup genre backfill vs. first Recap).
-    pub tag_refresh_lock: Arc<tokio::sync::Mutex<()>>,
-    /// Set to `true` once the startup tag-refresh pass has run in this session.
-    pub initial_tag_refresh_done: Arc<std::sync::atomic::AtomicBool>,
+    pub queue_saver: QueueSaver,
+    /// Background album cover synchronization worker state & progress.
+    pub cover_sync: Arc<setup::background_covers::CoverSyncState>,
+    /// Startup / on-demand tag-refresh gate.
+    pub tag_refresh: Arc<TagRefreshState>,
+    /// One library-wide job at a time (refresh, regrouping) and the last refresh progress.
+    pub library_job: Arc<commands::library_refresh::LibraryJobState>,
+    /// Shared per-instance in-flight waveform decode deduplication and non-library memory cache.
+    pub waveform_cache: Arc<WaveformCacheState>,
 }
 
 pub fn run() {
@@ -212,6 +212,9 @@ pub fn run() {
             transcode_file,
             scan_library,
             scan_paths,
+            refresh_library,
+            get_library_refresh_progress,
+            get_artist_index,
             pick_folder,
             pick_files,
             pick_image_file,

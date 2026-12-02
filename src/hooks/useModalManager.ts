@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
-import { usePersistedState } from './usePersistedState';
+import { parseBoolean, usePersistedState } from './usePersistedState';
 import type { TrackRecord } from '../types/player';
-import type { TrackStatsData } from '../components/modals/TrackStatsModal';
+import type { TrackStatsData } from '../components';
 
 export type { SettingsTab } from '../types/navigation';
 import { normalizeSettingsTab, type LegacySettingsTab, type SettingsTab } from '../types/navigation';
@@ -29,13 +29,16 @@ export function useModalManager() {
   );
   const [showDownloadHub, setShowDownloadHub] = useState<boolean>(false);
   const [isQuickLoadOpen, setIsQuickLoadOpen] = useState(false);
-  const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('auralune_onboarding_completed') !== 'true';
-    } catch {
-      return false;
-    }
-  });
+  const [onboardingCompleted, setOnboardingCompleted] = usePersistedState<boolean>(
+    'auralune_onboarding_completed',
+    false,
+    { parse: parseBoolean },
+  );
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(() => !onboardingCompleted);
+  const completeOnboarding = useCallback(() => {
+    setOnboardingCompleted(true);
+    setIsOnboardingOpen(false);
+  }, [setOnboardingCompleted]);
   const [isRecapModalOpen, setIsRecapModalOpen] = useState<boolean>(false);
   const [isKeyBpmModalOpen, setIsKeyBpmModalOpen] = useState<boolean>(false);
   const [isAnalysisModalOpen, setIsAnalysisModalOpen] = useState<boolean>(false);
@@ -171,6 +174,7 @@ export function useModalManager() {
     setIsQuickLoadOpen,
     isOnboardingOpen,
     setIsOnboardingOpen,
+    completeOnboarding,
     isRecapModalOpen,
     setIsRecapModalOpen,
     isKeyBpmModalOpen,

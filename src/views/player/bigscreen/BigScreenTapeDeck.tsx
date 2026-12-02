@@ -19,7 +19,7 @@ export const BigScreenTapeDeck: React.FC<BigScreenTapeDeckProps> = ({
   title,
 }) => (
     <div
-      className="relative flex select-none flex-col justify-between overflow-hidden rounded-2xl border-2 border-white/15 p-3.5"
+      className="relative flex flex-col justify-between overflow-hidden rounded-2xl border-2 border-white/15 p-3.5"
       style={{
         width: showLyrics ? 'min(360px, 100%)' : 'min(440px, 100%)',
         height: showLyrics ? 'min(230px, 30vh)' : 'min(280px, 34vh)',
@@ -34,7 +34,7 @@ export const BigScreenTapeDeck: React.FC<BigScreenTapeDeckProps> = ({
         <div
           key={corner}
           className={cn(
-            'absolute h-2 w-2 rounded-full border border-slate-600 bg-fg-secondary',
+            'absolute size-2 rounded-full border border-slate-600 bg-fg-secondary',
             corner.includes('top') ? 'top-1.5' : 'top-auto',
             corner.includes('bottom') ? 'bottom-1.5' : 'bottom-auto',
             corner.includes('left') ? 'left-1.5' : 'left-auto',
@@ -66,7 +66,7 @@ export const BigScreenTapeDeck: React.FC<BigScreenTapeDeckProps> = ({
 
       {/* Clear central tape window with the reels */}
       <div
-        className="relative mx-0 my-2.5 flex flex-1 items-center justify-around overflow-hidden rounded-xl border border-line bg-black/65"
+        className="relative my-2.5 flex flex-1 items-center justify-around overflow-hidden rounded-xl border border-line bg-black/65"
         style={{ boxShadow: 'inset 0 0 15px rgba(0,0,0,0.9)' }}
       >
         {/* Tape scale: 100 • 50 • 0 */}
@@ -101,7 +101,7 @@ export const BigScreenTapeDeck: React.FC<BigScreenTapeDeckProps> = ({
                 style={{ transform: `rotate(${deg}deg)` }}
               />
             ))}
-            <div className="z-3 h-3 w-3 rounded-full bg-slate-900" />
+            <div className="z-3 size-3 rounded-full bg-slate-900" />
           </div>
         </div>
 
@@ -138,16 +138,16 @@ export const BigScreenTapeDeck: React.FC<BigScreenTapeDeckProps> = ({
                 style={{ transform: `rotate(${deg}deg)` }}
               />
             ))}
-            <div className="z-3 h-3 w-3 rounded-full bg-slate-900" />
+            <div className="z-3 size-3 rounded-full bg-slate-900" />
           </div>
         </div>
       </div>
 
       {/* Bottom cassette profile with the guide rollers */}
-      <div className="flex items-center justify-between px-7.5 py-0">
-        <div className="h-3 w-3 rounded-full border border-fg-secondary bg-fg-muted" />
+      <div className="flex items-center justify-between px-7.5">
+        <div className="size-3 rounded-full border border-fg-secondary bg-fg-muted" />
         <div className="h-2.5 w-7 rounded-xs border border-slate-600 bg-slate-700" />
-        <div className="h-3 w-3 rounded-full border border-fg-secondary bg-fg-muted" />
+        <div className="size-3 rounded-full border border-fg-secondary bg-fg-muted" />
       </div>
     </div>
 );

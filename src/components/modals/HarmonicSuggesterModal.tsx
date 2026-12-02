@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { X, Disc3, Sliders, Play, ListPlus, Zap, Search, Check, Music2 } from '../ui/icons';
-import { invoke } from '../../api/ipc';
+import { errorMessage, invoke } from '../../api/ipc';
 import { type Language, getTranslations } from '../../i18n';
 import { fmt } from '../../utils/fmt';
 import {
@@ -9,6 +9,7 @@ import {
   parseCamelotKey,
   calculateBeatMatchedCrossfadeMs,
 } from '../../utils/harmonicMixing';
+import { readCachedKeyBpm } from '../../utils/keyBpmCache';
 import { cn } from '../../utils/cn';
 import {
   Badge,
@@ -96,25 +97,20 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
       return;
     }
 
-    const cacheKeyId = effectiveCurrentTrack.id ? `auralune_track_key_bpm_${effectiveCurrentTrack.id}` : null;
-    const cacheKeyUri = effectiveCurrentTrack.uri ? `auralune_track_key_bpm_${effectiveCurrentTrack.uri}` : null;
-    const stored = (cacheKeyId && localStorage.getItem(cacheKeyId)) || (cacheKeyUri && localStorage.getItem(cacheKeyUri));
-    if (stored) {
-      try {
-        const parsed = JSON.parse(stored);
-        if (typeof parsed.baseKeyIndex === 'number') {
-          const notes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-          const note = notes[parsed.baseKeyIndex] || 'C';
-          const keyStr = parsed.isMinor ? `${note}m` : `${note} Maj`;
-          setAnalyzedCurrentKey(keyStr);
-          if (effectiveCurrentTrack.id && parsed.baseBpm) {
-            onTrackKeyBpmUpdated?.(effectiveCurrentTrack.id, parsed.baseBpm, keyStr);
-          }
+    const cached = readCachedKeyBpm({
+      id: effectiveCurrentTrack.id,
+      uri: effectiveCurrentTrack.uri,
+    });
+    if (cached) {
+      if (cached.key) {
+        setAnalyzedCurrentKey(cached.key);
+        if (effectiveCurrentTrack.id && cached.bpm) {
+          onTrackKeyBpmUpdated?.(effectiveCurrentTrack.id, cached.bpm, cached.key);
         }
-        if (typeof parsed.baseBpm === 'number') {
-          setAnalyzedCurrentBpm(parsed.baseBpm);
-        }
-      } catch {}
+      }
+      if (cached.bpm !== null) {
+        setAnalyzedCurrentBpm(cached.bpm);
+      }
     }
   }, [isOpen, effectiveCurrentTrack, onTrackKeyBpmUpdated]);
 
@@ -166,8 +162,8 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
           onTrackKeyBpmUpdated?.(effectiveCurrentTrack.id, res.bpm, keyToUse);
         }
       }
-    } catch (e) {
-      console.error('Track analysis failed:', e);
+    } catch (e: unknown) {
+      console.error('Track analysis failed:', errorMessage(e));
     } finally {
       setIsAnalyzingCurrent(false);
     }
@@ -213,8 +209,8 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
           if (!matchTitle && !matchArtist) return false;
         }
         if (filterOnlyInKey && match.keyScore < 80) return false;
-        if (filterOnlyBpm && match.bpmScore < 70) return false;
-        return true;
+        return !(filterOnlyBpm && match.bpmScore < 70);
+
       })
       .sort((a, b) => b.match.score - a.match.score);
   }, [
@@ -240,7 +236,7 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
     <ModalShell onClose={onClose} layer="tool" size="2xl" labelledBy={titleId}>
       <ModalHeader
         titleId={titleId}
-        title="Harmonic Queue Assistant & DJ Crossfade"
+        title={loc.harmonicSuggester.title}
         subtitle={loc.harmonicSuggester.subtitle}
         icon={<Disc3 size={20} />}
         tone="purple"
@@ -285,14 +281,14 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             {currentCamelot ? (
-              <Badge tone="pink" className="text-ui">
+              <Badge size="md" tone="pink">
                 {currentCamelot.raw} ({currentCamelot.keyName})
               </Badge>
             ) : (
               <span className="text-ui text-fg-muted">{loc.harmonicSuggester.keyUnknown}</span>
             )}
             {effectiveBpm ? (
-              <Badge tone="cyan" className="text-ui">
+              <Badge size="md" tone="cyan">
                 {effectiveBpm.toFixed(1)} BPM
               </Badge>
             ) : (
@@ -354,7 +350,7 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
 
       {/* Search and filters */}
       <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-line px-6 py-3">
-        <div className="relative min-w-55 flex-1">
+        <div className="min-w-55 flex-1">
           <TextField
             size="sm"
             icon={<Search size={16} />}
@@ -362,17 +358,14 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
             placeholder={loc.harmonicSuggester.filterTracksPlaceholder}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            endAction={
+              searchQuery && (
+                <IconButton size="xs" label={loc.common.clear} onClick={() => setSearchQuery('')}>
+                  <X size={14} />
+                </IconButton>
+              )
+            }
           />
-          {searchQuery && (
-            <IconButton
-              size="sm"
-              label={loc.common.clear}
-              onClick={() => setSearchQuery('')}
-              className="absolute top-1/2 right-0.5 size-6 -translate-y-1/2"
-            >
-              <X size={14} />
-            </IconButton>
-          )}
         </div>
 
         <Chip tone="green" pressed={filterOnlyInKey} onClick={() => setFilterOnlyInKey(!filterOnlyInKey)}>
@@ -401,8 +394,8 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
             return (
               <Card
                 key={track.id}
-                padding="none"
-                className="flex items-center justify-between gap-4 px-4 py-3 transition-colors duration-150 hover:border-(--badge) hover:bg-surface-hover"
+                padding="row"
+                className="flex items-center justify-between gap-4 transition-colors duration-150 hover:border-(--badge) hover:bg-surface-hover"
                 // The match colour comes from the harmonic score, so it stays a CSS variable.
                 style={cssVars({ '--badge': match.badgeColor })}
               >

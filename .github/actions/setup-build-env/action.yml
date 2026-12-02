@@ -14,14 +14,15 @@ runs:
   using: composite
   steps:
     - name: Setup Node.js 22 LTS
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@v5
       with:
         node-version: 22
         cache: npm
         cache-dependency-path: package-lock.json
 
-    - name: Setup Rust toolchain
-      uses: dtolnay/rust-toolchain@stable
+    - name: Setup Rust toolchain (pinned in rust-toolchain.toml)
+      shell: bash
+      run: rustup toolchain install && rustc -V
 
     - name: Rust Cache
       uses: Swatinem/rust-cache@v2
@@ -29,38 +30,10 @@ runs:
         shared-key: ${{ inputs.cache-key }}
         cache-on-failure: true
 
-    - name: Cache APT packages
-      uses: actions/cache@v4
+    - name: Install system dependencies (GStreamer, WebKit, AppIndicator, FUSE, patchelf, mold)
+      uses: ./.github/actions/setup-system-deps
       with:
-        path: /var/cache/apt/archives
-        key: ${{ runner.os }}-apt-build-${{ hashFiles('.github/actions/setup-build-env/action.yml') }}
-        restore-keys: |
-          ${{ runner.os }}-apt-build-
-          ${{ runner.os }}-apt-
-
-    - name: Install system dependencies (GStreamer, WebKit, AppIndicator, FUSE, mold)
-      shell: bash
-      run: |
-        sudo rm -f /var/lib/man-db/auto-update
-        sudo rm -f /etc/apt/apt.conf.d/docker-clean
-        sudo apt-get update -qq
-        sudo apt-get install -y --no-install-recommends \
-          libgstreamer1.0-dev \
-          libgstreamer-plugins-base1.0-dev \
-          gstreamer1.0-plugins-base \
-          gstreamer1.0-plugins-good \
-          libasound2-dev \
-          libwebkit2gtk-4.1-dev \
-          libgtk-3-dev \
-          libayatana-appindicator3-dev \
-          librsvg2-dev \
-          librubberband-dev \
-          libsoundtouch-dev \
-          mold
-        sudo apt-get install -y --no-install-recommends libfuse2t64 2>/dev/null || sudo apt-get install -y --no-install-recommends libfuse2 || true
-        sudo rm -rf /var/cache/apt/archives/partial /var/cache/apt/archives/lock
-        # The cache only needs read access to the downloaded packages.
-        sudo chmod -R a+rX /var/cache/apt/archives
+        extra-packages: libfuse2t64 patchelf gstreamer1.0-plugins-bad gstreamer1.0-libav gstreamer1.0-alsa gstreamer1.0-pipewire
 
     - name: Install frontend dependencies
       shell: bash

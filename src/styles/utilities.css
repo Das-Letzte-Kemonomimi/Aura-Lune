@@ -7,30 +7,12 @@
  */
 
 @layer components {
-  /* Glass surfaces, tuned for smooth compositing in WebKitGTK (no backdrop-filter). */
-  .glass-panel {
-    border: 1px solid var(--border-subtle);
-    border-radius: 0.875rem;
-    background: var(--bg-surface);
-    box-shadow: var(--shadow-card);
-  }
-
-  .glass-card {
-    border: 1px solid var(--border-subtle);
-    border-radius: 0.5rem;
-    background: var(--bg-card);
-    transition:
-      background-color 0.15s ease,
-      border-color 0.15s ease;
-
-    &:hover {
-      border-color: var(--border-accent);
-      background: var(--bg-surface-hover);
-    }
-  }
-
-  /* Full-bleed blurred anime wallpaper; `--bg-blur`/`--bg-overlay` come from the theme engine.
-     Stays at z-index 0 (above html/body/#root backgrounds, below z-0 ambience FX later in DOM and z-1 UI). */
+  /*
+   * Full-bleed blurred anime wallpaper; `BackgroundLayer` sets `--bg-blur`/`--bg-overlay` inline.
+   * Stays at z-index 0 (above html/body/#root backgrounds, below z-0 ambience FX later in DOM and
+   * z-1 UI). One `translate3d` gives it its own compositing layer; the blur is not transitioned,
+   * since animating a 25px filter re-rasterises the whole window every frame in WebKitGTK.
+   */
   .anime-bg-layer {
     position: fixed;
     inset: -1.25rem;
@@ -39,26 +21,22 @@
     background-repeat: no-repeat;
     background-size: cover;
     filter: blur(var(--bg-blur, 8px));
-    transition:
-      filter 0.25s ease,
-      background-image 0.4s ease;
+    transition: background-image 0.4s ease;
     pointer-events: none;
-    will-change: transform;
     transform: translate3d(0, 0, 0);
-    backface-visibility: hidden;
   }
 
   .anime-overlay-layer {
     position: fixed;
     inset: 0;
     z-index: 0;
-    background: rgba(0, 0, 0, var(--bg-overlay, 0.4));
+    background: rgb(0 0 0 / var(--bg-overlay, 0.4));
     transition: background 0.25s ease;
     pointer-events: none;
     transform: translate3d(0, 0, 0);
   }
 
-  /* Small uppercase section label ("SETTINGS", "DSP VIBE PROFILE", …). */
+  /* Small uppercase section label ("SETTINGS", "DSP VIBE PROFILE", …), muted unless a colour utility is added. */
   .label-caps {
     font-size: var(--text-xs);
     font-weight: 700;
@@ -127,11 +105,45 @@
 
 /* Default dialog surface: deep violet glass gradient. */
 @utility bg-modal {
-  background-image: linear-gradient(145deg, rgba(28, 22, 45, 0.98), rgba(15, 12, 28, 0.98));
+  background-image: linear-gradient(145deg, rgba(28, 22, 45, 0.98), color-mix(in srgb, var(--color-ink) 98%, transparent));
 }
 
 /* An icon inside running text: sits on the text baseline like a glyph. */
 @utility icon-inline {
   display: inline-block;
   vertical-align: -0.125em;
+}
+
+/* Tile behind a missing cover (albums, artists, track rows); an inline cover `background-image` replaces it. */
+@utility bg-cover-placeholder {
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent-purple) 20%, transparent),
+    color-mix(in srgb, var(--accent-cyan) 15%, transparent)
+  );
+}
+
+/* Ambient tint behind the startup splash: two soft radial glows in the theme accents. */
+@utility bg-splash-glow {
+  background-image:
+    radial-gradient(ellipse 72% 55% at 50% 42%, color-mix(in srgb, var(--accent-purple) 15%, transparent), transparent),
+    radial-gradient(ellipse 55% 45% at 30% 75%, color-mix(in srgb, var(--accent-cyan) 10%, transparent), transparent);
+}
+
+/* Ambient tint behind the loading-skeleton panels. */
+@utility bg-panel-glow {
+  background-image:
+    radial-gradient(ellipse 68% 52% at 18% 15%, color-mix(in srgb, var(--accent-pink) 10%, transparent), transparent),
+    radial-gradient(ellipse 60% 48% at 85% 20%, color-mix(in srgb, var(--accent-purple) 12%, transparent), transparent);
+}
+
+/* Karaoke line of the desktop lyrics overlay: white-to-accent gradient text with a neon halo. */
+@utility bg-karaoke-text {
+  background-image: linear-gradient(135deg, #fff 10%, var(--accent-pink) 60%, var(--accent-cyan) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow:
+    0 0 1rem color-mix(in srgb, var(--accent-pink) 40%, transparent),
+    0 0 1.875rem color-mix(in srgb, var(--accent-cyan) 30%, transparent);
 }

@@ -407,8 +407,8 @@ impl DownloadManager {
 /// an absolute path, no `..`, outside system directories and hidden `$HOME` entries
 /// (except the app's data/cache directories, where AI models go).
 pub fn validate_safe_destination_path(path: &Path) -> Result<(), DownloadError> {
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
-    let app_roots: Vec<std::path::PathBuf> = [
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let app_roots: Vec<PathBuf> = [
         ("XDG_DATA_HOME", ".local/share"),
         ("XDG_CACHE_HOME", ".cache"),
     ]
@@ -417,7 +417,7 @@ pub fn validate_safe_destination_path(path: &Path) -> Result<(), DownloadError> 
         // The XDG variable plus the fixed location in $HOME: `install.sh` always installs the
         // AppImage into `~/.local/share/auralune{,-dev}`, regardless of `XDG_DATA_HOME`.
         [
-            std::env::var_os(var).map(std::path::PathBuf::from),
+            std::env::var_os(var).map(PathBuf::from),
             home.as_ref().map(|h| h.join(fallback)),
         ]
     })

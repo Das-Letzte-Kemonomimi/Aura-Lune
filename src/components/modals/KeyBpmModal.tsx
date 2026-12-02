@@ -5,6 +5,8 @@ import type { Language, Translations } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
 import { totalPitchShiftSemitones, transposeKeyIndex } from '../../utils/keyTranspose';
+import { CHROMATIC_NOTES } from '../../utils/harmonicMixing';
+import { readCachedKeyBpm, writeCachedKeyBpm } from '../../utils/keyBpmCache';
 import {
   Badge,
   Button,
@@ -36,21 +38,6 @@ interface KeyBpmModalProps {
   currentLang: Language;
 }
 
-const CHROMATIC_SCALE = [
-  'C',
-  'C#',
-  'D',
-  'D#',
-  'E',
-  'F',
-  'F#',
-  'G',
-  'G#',
-  'A',
-  'A#',
-  'B',
-];
-
 // Key to Camelot notation mapping (for DJs / remixers)
 const CAMELOT_MAJOR: Record<string, string> = {
   'B': '1B', 'F#': '2B', 'C#': '3B', 'G#': '4B',
@@ -65,6 +52,10 @@ const CAMELOT_MINOR: Record<string, string> = {
 };
 
 type DetectionSource = 'tag' | 'acoustic' | 'database' | 'manual';
+
+function isDetectionSource(value: string): value is DetectionSource {
+  return value === 'tag' || value === 'acoustic' || value === 'database' || value === 'manual';
+}
 
 const SOURCE_TONES: Record<DetectionSource, Tone> = {
   tag: 'green',
@@ -176,23 +167,16 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
           onTrackKeyBpmUpdatedRef.current?.(targetId, res.bpm, res.camelot || res.key_name);
         }
 
-        const cacheKey = currentTrackId
-          ? `auralune_track_key_bpm_${currentTrackId}`
-          : `auralune_track_key_bpm_${targetPath}`;
-        try {
-          localStorage.setItem(
-            cacheKey,
-            JSON.stringify({
-              baseKeyIndex: res.base_key_index,
-              isMinor: res.is_minor,
-              baseBpm: res.bpm,
-              source: res.source,
-            })
-          );
-        } catch {}
+        const cacheIdOrPath = currentTrackId ?? targetPath;
+        writeCachedKeyBpm(cacheIdOrPath, {
+          baseKeyIndex: res.base_key_index,
+          isMinor: res.is_minor,
+          baseBpm: res.bpm,
+          source: res.source,
+        });
       }
     } catch (e: unknown) {
-      console.warn('Key/BPM detection failed:', e);
+      console.warn('Key/BPM detection failed:', errorMessage(e));
       setDetectError(errorMessage(e));
     } finally {
       setIsDetecting(false);
@@ -203,29 +187,16 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
 
+    const cached = readCachedKeyBpm({ id: currentTrackId, uri: currentTrackPath });
     let hasStored = false;
-    const cacheKey = currentTrackId
-      ? `auralune_track_key_bpm_${currentTrackId}`
-      : currentTrackPath
-      ? `auralune_track_key_bpm_${currentTrackPath}`
-      : null;
-
-    if (cacheKey) {
-      try {
-        const stored = localStorage.getItem(cacheKey);
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (typeof parsed.baseKeyIndex === 'number') {
-            setBaseKeyIndex(parsed.baseKeyIndex);
-            hasStored = true;
-          }
-          if (typeof parsed.isMinor === 'boolean') setIsMinor(parsed.isMinor);
-          if (typeof parsed.baseBpm === 'number') setBaseBpm(parsed.baseBpm);
-          if (parsed.source) setDetectionSource(parsed.source);
-        }
-      } catch {
-        // Ignore parse errors
+    if (cached) {
+      if (cached.baseKeyIndex !== undefined) {
+        setBaseKeyIndex(cached.baseKeyIndex);
+        hasStored = true;
       }
+      if (cached.isMinor !== undefined) setIsMinor(cached.isMinor);
+      if (cached.bpm !== null) setBaseBpm(cached.bpm);
+      if (cached.source && isDetectionSource(cached.source)) setDetectionSource(cached.source);
     }
 
     // Not found in the cache and we have a file path: detect it automatically
@@ -237,24 +208,19 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
   if (!isOpen) return null;
 
   const handleSaveForTrack = async () => {
-    const cacheKey = currentTrackId
-      ? `auralune_track_key_bpm_${currentTrackId}`
-      : currentTrackPath
-      ? `auralune_track_key_bpm_${currentTrackPath}`
-      : null;
-
-    if (cacheKey) {
-      try {
-        localStorage.setItem(
-          cacheKey,
-          JSON.stringify({ baseKeyIndex, isMinor, baseBpm, source: 'manual' })
-        );
-      } catch {}
+    const cacheIdOrPath = currentTrackId ?? currentTrackPath;
+    if (cacheIdOrPath) {
+      writeCachedKeyBpm(cacheIdOrPath, {
+        baseKeyIndex,
+        isMinor,
+        baseBpm,
+        source: 'manual',
+      });
     }
 
     if (currentTrackId) {
       try {
-        const keyName = `${CHROMATIC_SCALE[baseKeyIndex]} ${isMinor ? 'm' : 'Maj'}`;
+        const keyName = `${CHROMATIC_NOTES[baseKeyIndex]} ${isMinor ? 'm' : 'Maj'}`;
         onTrackKeyBpmUpdated?.(currentTrackId, baseBpm, keyName);
         await invoke('save_track_key_bpm', {
           trackId: currentTrackId,
@@ -262,7 +228,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
           keyName,
         });
       } catch (err: unknown) {
-        console.warn('Failed to save Key/BPM to the database:', err);
+        console.warn('Failed to save Key/BPM to the database:', errorMessage(err));
       }
     }
   };
@@ -271,16 +237,16 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
   // Rate is tape-style (tempo and pitch together), so it shifts the key on top of the explicit pitch.
   const totalSemitones = totalPitchShiftSemitones(pitchSemitones, rateRatio);
   const transposedIndex = transposeKeyIndex(baseKeyIndex, totalSemitones);
-  const originalKeyName = `${CHROMATIC_SCALE[baseKeyIndex]} ${isMinor ? 'm' : 'Maj'}`;
-  const transposedKeyName = `${CHROMATIC_SCALE[transposedIndex]} ${isMinor ? 'm' : 'Maj'}`;
+  const originalKeyName = `${CHROMATIC_NOTES[baseKeyIndex]} ${isMinor ? 'm' : 'Maj'}`;
+  const transposedKeyName = `${CHROMATIC_NOTES[transposedIndex]} ${isMinor ? 'm' : 'Maj'}`;
 
   const originalCamelot = isMinor
-    ? CAMELOT_MINOR[CHROMATIC_SCALE[baseKeyIndex]] || '-'
-    : CAMELOT_MAJOR[CHROMATIC_SCALE[baseKeyIndex]] || '-';
+    ? CAMELOT_MINOR[CHROMATIC_NOTES[baseKeyIndex]] || '-'
+    : CAMELOT_MAJOR[CHROMATIC_NOTES[baseKeyIndex]] || '-';
 
   const transposedCamelot = isMinor
-    ? CAMELOT_MINOR[CHROMATIC_SCALE[transposedIndex]] || '-'
-    : CAMELOT_MAJOR[CHROMATIC_SCALE[transposedIndex]] || '-';
+    ? CAMELOT_MINOR[CHROMATIC_NOTES[transposedIndex]] || '-'
+    : CAMELOT_MAJOR[CHROMATIC_NOTES[transposedIndex]] || '-';
 
   // Effective BPM after tempo stretch and playback rate
   const effectiveBpm = baseBpm * (tempoRatio || 1.0) * (rateRatio || 1.0);
@@ -306,18 +272,14 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
         setBaseBpm(calculatedBpm);
         setDetectionSource('manual');
         // Remember the tapped tempo as a manual override so a reload of the cached values keeps it
-        const cacheKey = currentTrackId
-          ? `auralune_track_key_bpm_${currentTrackId}`
-          : currentTrackPath
-          ? `auralune_track_key_bpm_${currentTrackPath}`
-          : null;
-        if (cacheKey) {
-          try {
-            localStorage.setItem(
-              cacheKey,
-              JSON.stringify({ baseKeyIndex, isMinor, baseBpm: calculatedBpm, source: 'manual' })
-            );
-          } catch {}
+        const cacheIdOrPath = currentTrackId ?? currentTrackPath;
+        if (cacheIdOrPath) {
+          writeCachedKeyBpm(cacheIdOrPath, {
+            baseKeyIndex,
+            isMinor,
+            baseBpm: calculatedBpm,
+            source: 'manual',
+          });
         }
       }
     }
@@ -336,7 +298,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
 
       <ModalBody className="flex flex-col gap-5">
         {/* Where the key and BPM came from, and re-detection */}
-        <Card padding="none" className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+        <Card padding="xs" className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-ui" role="status">
             {isDetecting ? (
               <>
@@ -368,7 +330,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
             </div>
             <KeyReadout label={loc.keyBpm.baseKey} keyName={originalKeyName} camelot={originalCamelot} camelotTone="pink" camelotTitle={loc.keyBpm.camelotNotation} />
             <div className="border-t border-line pt-2.5">
-              <div className="mb-1 text-xs text-fg-muted">BPM (Tempo)</div>
+              <div className="mb-1 text-xs text-fg-muted">{loc.keyBpm.bpmTempoLabel}</div>
               <div className="text-2xl font-bold text-accent-cyan">
                 {baseBpm.toFixed(1)} <span className="text-sm font-semibold">BPM</span>
               </div>
@@ -425,7 +387,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
             />
           </div>
           <div role="group" aria-labelledby={`${titleId}-key`} className="grid grid-cols-12 gap-1">
-            {CHROMATIC_SCALE.map((note, idx) => (
+            {CHROMATIC_NOTES.map((note, idx) => (
               <Chip
                 key={note}
                 pressed={baseKeyIndex === idx}
@@ -442,7 +404,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
         </div>
 
         {/* Manual BPM and tap tempo */}
-        <Card padding="none" className="flex items-center justify-between gap-4 px-4 py-3">
+        <Card padding="row" className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <label htmlFor={`${titleId}-bpm`} className="text-sm font-semibold">
               {loc.keyBpm.baseBpm}
@@ -499,8 +461,8 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
       <ModalFooter className="justify-between">
         <div className="flex items-center gap-2">
           <span className="text-ui text-fg-muted">{loc.keyBpm.quickShift}</span>
-          <Button onClick={() => onPitchChange(pitchSemitones - 1)}>−1 semitone</Button>
-          <Button onClick={() => onPitchChange(pitchSemitones + 1)}>+1 semitone</Button>
+          <Button onClick={() => onPitchChange(pitchSemitones - 1)}>{loc.keyBpm.semitoneDown}</Button>
+          <Button onClick={() => onPitchChange(pitchSemitones + 1)}>{loc.keyBpm.semitoneUp}</Button>
           <Button
             variant="ghost"
             onClick={() => {

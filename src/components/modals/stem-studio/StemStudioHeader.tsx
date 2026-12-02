@@ -1,12 +1,10 @@
 import React from 'react';
 import type { Translations } from '../../../i18n';
 import { RotateCcw, Download, Save, X, Sliders, Music } from '../../ui/icons';
-import { Badge, Button, Card, IconButton, SegmentedControl, Select, Spinner } from '../../ui';
-import { iconTileTones } from '../../ui/tones';
+import { Badge, Button, Card, IconButton, IconTile, SegmentedControl, Select, Spinner } from '../../ui';
 import type { StemProject, StemChannel, StemProjectMix } from '../../../types/analysis';
 import type { Dispatch, SetStateAction } from 'react';
 import { fmt } from '../../../utils/fmt';
-import { cn } from '../../../utils/cn';
 
 /** Value of the built-in unity mix in the mix selector. */
 const DEFAULT_MIX = 'Default (0 dB)';
@@ -48,12 +46,12 @@ export const StemStudioHeader: React.FC<StemStudioHeaderProps> = ({
 }) => (
   <Card padding="none" className="mb-3 flex items-center justify-between px-5 py-3">
     <div className="flex items-center gap-3.5">
-      <div className={cn('flex size-10.5 items-center justify-center rounded-xl', iconTileTones.pink)}>
+      <IconTile tone="pink">
         <Sliders size={22} />
-      </div>
+      </IconTile>
       <div>
         <div className="flex items-center gap-2.5">
-          <h2 className="m-0 text-xl font-extrabold text-fg">
+          <h2 className="text-xl font-extrabold text-fg">
             {project ? project.title : loc.stems.loadingProject}
           </h2>
           {project?.status === 'separating' && (
@@ -63,7 +61,7 @@ export const StemStudioHeader: React.FC<StemStudioHeaderProps> = ({
             </Badge>
           )}
         </div>
-        <p className="m-0 text-ui text-fg-secondary">
+        <p className="text-ui text-fg-secondary">
           {project?.artist} • {project?.album} • {fmt(loc.stems.instrumentTracksCount, String(channels.length))}
         </p>
       </div>

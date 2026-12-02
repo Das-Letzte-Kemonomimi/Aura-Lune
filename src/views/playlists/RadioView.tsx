@@ -12,7 +12,7 @@ import {
   Headphones,
   Sliders,
 } from '../../components/ui/icons';
-import { openExternalUrl } from '../../api/ipc';
+import { errorMessage, openExternalUrl } from '../../api/ipc';
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
@@ -220,7 +220,7 @@ export const RadioView: React.FC<RadioViewProps> = ({
                     className="size-full object-cover"
                   />
                   {isPlaying && (
-                    <div className="absolute right-1 bottom-1 rounded-md bg-black/75 px-1.5 py-0.5 backdrop-blur-xs">
+                    <div className="absolute right-1 bottom-1 rounded-md bg-black/75 px-1.5 py-0.5">
                       <LiveBars />
                     </div>
                   )}
@@ -305,9 +305,11 @@ export const RadioView: React.FC<RadioViewProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        openExternalUrl(station.homepage!).catch(() => {});
+                        openExternalUrl(station.homepage!).catch((e: unknown) =>
+                          console.warn('Failed to open radio station homepage:', errorMessage(e))
+                        );
                       }}
-                      className="flex cursor-pointer items-center gap-1 text-xs text-fg-muted transition-colors hover:text-accent-cyan focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-cyan"
+                      className="flex items-center gap-1 text-xs text-fg-muted hover:text-accent-cyan"
                     >
                       <ExternalLink size={12} />
                       {loc.radio.website}

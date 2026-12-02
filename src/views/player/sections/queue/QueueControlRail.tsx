@@ -23,6 +23,7 @@ import {
   SectionHeader,
   SegmentedControl,
   TextField,
+  ToolGroup,
 } from '../../../../components/ui';
 import { fmt } from '../../../../utils/fmt';
 
@@ -100,7 +101,7 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
   );
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-black/20 p-1.5">
+    <ToolGroup className="flex flex-wrap items-center gap-2 p-1.5">
       <div role="group" aria-label={loc.shortcuts.loop} className="flex flex-wrap items-center gap-1">
         <Chip
           className="rounded-xl"
@@ -155,7 +156,7 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
             />
 
             <div className="relative flex items-center gap-1.5">
-              <div className="relative w-48 sm:w-52">
+              <div className="w-48 sm:w-52">
                 <TextField
                   ref={searchInputRef}
                   size="sm"
@@ -164,18 +165,14 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
                   placeholder={loc.queue.search}
                   value={searchQuery}
                   onChange={(e) => onSearchChange(e.target.value)}
-                  className="pr-7"
+                  endAction={
+                    searchQuery && (
+                      <IconButton size="xs" label={loc.common.clear} onClick={() => onSearchChange('')}>
+                        <X size={12} />
+                      </IconButton>
+                    )
+                  }
                 />
-                {searchQuery && (
-                  <IconButton
-                    size="sm"
-                    label={loc.common.clear}
-                    onClick={() => onSearchChange('')}
-                    className="absolute top-1/2 right-0.5 size-6 -translate-y-1/2"
-                  >
-                    <X size={12} />
-                  </IconButton>
-                )}
               </div>
               {isSearchFiltering && (
                 <Badge tone="cyan" size="xs" mono>
@@ -242,6 +239,6 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
           </div>
         </Popover>
       </div>
-    </div>
+    </ToolGroup>
   );
 });

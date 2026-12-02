@@ -12,12 +12,12 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
-/// Upper bound of pending frames (12.8 s at the 100 ms interval: more than the
+/// Upper bound of pending frames (12.8 s at the 50 ms interval: more than the
 /// largest 4 s queue plus a 4 s sink buffer). The oldest frame is dropped when full.
-pub const SPECTRUM_SYNC_CAPACITY: usize = 128;
+pub const SPECTRUM_SYNC_CAPACITY: usize = 256;
 /// Frames are released this much before their mid-point is heard. The ticker emits every
-/// 100 ms and each frame stays on screen for one tick, so half a tick centres it.
-pub const SPECTRUM_RELEASE_LOOKAHEAD: Duration = Duration::from_millis(50);
+/// 50 ms and each frame stays on screen for one tick, so half a tick centres it.
+pub const SPECTRUM_RELEASE_LOOKAHEAD: Duration = Duration::from_millis(25);
 /// A released frame older than this (e.g. right after a forward seek) is dropped instead of shown.
 pub const SPECTRUM_MAX_STALENESS: Duration = Duration::from_millis(250);
 

@@ -14,25 +14,18 @@ pub async fn preview_rename_tracks(
     track_ids: Vec<i64>,
     state: State<'_, AppState>,
 ) -> Result<Vec<RenamePreviewItem>, CommandError> {
+    let tracks_by_id = state
+        .db
+        .get_tracks_with_album_by_ids(&track_ids)
+        .await
+        .unwrap_or_default();
     let mut items = Vec::new();
     for id in track_ids {
-        if let Ok(Some(track)) = state.db.get_track_by_id(id).await {
+        if let Some((track, album_title)) = tracks_by_id.get(&id) {
             let ext = std::path::Path::new(&track.path)
                 .extension()
                 .and_then(|s| s.to_str())
                 .unwrap_or(&track.format);
-
-            let album_title = if let Some(a_id) = track.album_id {
-                state
-                    .db
-                    .get_album_by_id(a_id)
-                    .await
-                    .ok()
-                    .flatten()
-                    .map(|a| a.title)
-            } else {
-                None
-            };
 
             let info = RenamerTrackInfo {
                 title: &track.title,
@@ -49,10 +42,11 @@ pub async fn preview_rename_tracks(
             match resolve_renamed_path(&track.path, &formatted) {
                 Ok(new_path) => {
                     let new_path_str = new_path.to_string_lossy().to_string();
-                    let will_overwrite = new_path.exists() && new_path_str != track.path;
+                    let will_overwrite = new_path_str != track.path
+                        && tokio::fs::try_exists(&new_path).await.unwrap_or(false);
                     items.push(RenamePreviewItem {
                         track_id: track.id,
-                        old_path: track.path,
+                        old_path: track.path.clone(),
                         new_path: new_path_str,
                         will_overwrite,
                         is_valid: true,
@@ -62,7 +56,7 @@ pub async fn preview_rename_tracks(
                 Err(err) => {
                     items.push(RenamePreviewItem {
                         track_id: track.id,
-                        old_path: track.path,
+                        old_path: track.path.clone(),
                         new_path: String::new(),
                         will_overwrite: false,
                         is_valid: false,
@@ -103,31 +97,33 @@ pub async fn execute_rename_tracks(
                 continue;
             }
         };
-        if new_p.exists() && !allow_overwrite {
-            warn!(
-                "Skipped {}: the target file already exists",
-                new_p.display()
-            );
-            continue;
-        }
-
         let old_p = std::path::PathBuf::from(&track.path);
-        let renamed = tokio::task::spawn_blocking(move || {
-            if let Some(parent) = new_p.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            fs::rename(&old_p, &new_p).map(|_| new_p)
-        })
-        .await?;
+        let renamed =
+            tokio::task::spawn_blocking(move || -> std::io::Result<Option<std::path::PathBuf>> {
+                if new_p.exists() && !allow_overwrite {
+                    warn!(
+                        "Skipped {}: the target file already exists",
+                        new_p.display()
+                    );
+                    return Ok(None);
+                }
+                if let Some(parent) = new_p.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                fs::rename(&old_p, &new_p)?;
+                Ok(Some(new_p))
+            })
+            .await?;
 
         match renamed {
-            Ok(new_p) => {
+            Ok(Some(new_p)) => {
                 let new_path_str = new_p.to_string_lossy().to_string();
                 if let Err(e) = state.db.update_track_path(track_id, &new_path_str).await {
                     warn!("Failed to update the track path {}: {}", track_id, e);
                 }
                 renamed_count += 1;
             }
+            Ok(None) => {}
             Err(e) => warn!("Rename error {}: {}", track.path, e),
         }
     }

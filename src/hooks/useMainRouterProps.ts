@@ -11,6 +11,7 @@ import type { usePlaybackQueue } from './usePlaybackQueue';
 import type { usePlaylistManager } from './usePlaylistManager';
 import type { useMusicBrainzManager } from './useMusicBrainzManager';
 import type { useAudioMasteringEffects } from './useAudioMasteringEffects';
+import type { useAppPreferences } from './useAppPreferences';
 import type {
   PlayerViewProps,
   LibraryViewProps,
@@ -18,7 +19,7 @@ import type {
   PlaylistsViewProps,
   StatsDashboardViewProps,
 } from '../views';
-import type { StemProjectsRouterProps, RadioRouterProps } from '../components/layout/MainContentRouter';
+import type { StemProjectsRouterProps, RadioRouterProps } from '../components';
 
 /** All values the main view props are built from. */
 export type MainViewInputs = PlayerViewProps &
@@ -45,7 +46,8 @@ type ManagerOutputs = ReturnType<typeof useLibraryManager> &
   ReturnType<typeof usePlaylistManager> &
   ReturnType<typeof useMusicBrainzManager> &
   ReturnType<typeof useAudioMasteringEffects> &
-  ReturnType<typeof useAudioSettings>;
+  ReturnType<typeof useAudioSettings> &
+  ReturnType<typeof useAppPreferences>;
 
 export type UseMainRouterPropsParams = Partial<MainViewInputs> & {
   library?: ReturnType<typeof useLibraryManager>;
@@ -58,6 +60,7 @@ export type UseMainRouterPropsParams = Partial<MainViewInputs> & {
   musicbrainz?: ReturnType<typeof useMusicBrainzManager>;
   mastering?: ReturnType<typeof useAudioMasteringEffects>;
   audioSettings?: ReturnType<typeof useAudioSettings>;
+  preferences?: ReturnType<typeof useAppPreferences>;
 };
 
 export function useMainRouterProps(params: UseMainRouterPropsParams) {
@@ -73,6 +76,7 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     ...(params.mastering || {}),
     // Crossfeed and the single-track ReplayGain scan (previously not passed, so the buttons did nothing).
     ...(params.audioSettings || {}),
+    ...(params.preferences || {}),
     ...(params.queueManager ? {
       handlePlayQueueIndex: params.queueManager.playQueueIndex,
       handleRemoveFromQueue: params.queueManager.removeFromQueue,
@@ -333,6 +337,10 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     loadLibrary: p.loadLibrary,
     handleTriggerBackgroundCoverFetch: p.handleTriggerBackgroundCoverFetch,
     coverSyncProgress: p.coverSyncProgress,
+    libraryRefresh: p.libraryRefresh,
+    libraryRefreshSummary: p.libraryRefreshSummary,
+    startLibraryRefresh: p.startLibraryRefresh,
+    dismissLibraryRefreshSummary: p.dismissLibraryRefreshSummary,
     showMessage: p.showMessage,
     formatTime: p.formatTime,
   });

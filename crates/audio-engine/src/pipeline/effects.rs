@@ -4,7 +4,7 @@ use super::*;
 
 impl AudioEngine {
     /// Returns the current Dynamics Studio state (compressor, saturator, limiter).
-    pub fn get_dynamics_state(&self) -> domain::dynamics::DynamicsState {
+    pub fn get_dynamics_state(&self) -> DynamicsState {
         let inner = self.inner.lock_safe();
         inner.dynamics_state
     }
@@ -20,10 +20,7 @@ impl AudioEngine {
     }
 
     /// Applies a complete Dynamics Studio state on the fly, without clicks or gaps.
-    pub fn set_dynamics_state(
-        &self,
-        state: &domain::dynamics::DynamicsState,
-    ) -> Result<(), AudioEngineError> {
+    pub fn set_dynamics_state(&self, state: &DynamicsState) -> Result<(), AudioEngineError> {
         let mut inner = self.inner.lock_safe();
         inner.dynamics_state = *state;
 

@@ -17,7 +17,8 @@ function buildProps(overrides: Partial<LibraryHeaderProps> = {}): LibraryHeaderP
     handlePickFiles: vi.fn(async () => {}),
     setIsScanFolderOpen: vi.fn(),
     isScanFolderOpen: false,
-    loadLibrary: vi.fn(async () => {}),
+    libraryRefresh: { running: false, phase: '', processed: 0, total: 0 },
+    startLibraryRefresh: vi.fn(async () => {}),
     handleTriggerBackgroundCoverFetch: vi.fn(async () => {}),
     setIsFacetsFilterEnabled: vi.fn(),
     isFacetsFilterEnabled: false,
@@ -92,5 +93,31 @@ describe('LibraryHeader', () => {
 
     fireEvent.click(item);
     expect(handleTriggerBackgroundCoverFetch).not.toHaveBeenCalled();
+  });
+
+  it('puts the Refresh library button first and starts a refresh on click', () => {
+    const startLibraryRefresh = vi.fn(async () => {});
+    render(<LibraryHeader {...buildProps({ startLibraryRefresh })} />);
+
+    const buttons = screen.getAllByRole('button');
+    expect(buttons[0].textContent).toContain('Refresh library');
+    fireEvent.click(buttons[0]);
+    expect(startLibraryRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables the Refresh library button and shows the percentage while running', () => {
+    const startLibraryRefresh = vi.fn(async () => {});
+    render(
+      <LibraryHeader
+        {...buildProps({
+          startLibraryRefresh,
+          libraryRefresh: { running: true, phase: 'reading-tags', processed: 30, total: 120 },
+        })}
+      />,
+    );
+
+    const button = screen.getByRole('button', { name: /Refresh library/i }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toContain('25%');
   });
 });

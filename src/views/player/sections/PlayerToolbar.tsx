@@ -1,6 +1,6 @@
 import React from 'react';
 import { BarChart3, FileAudio, FolderOpen, Heart, Radio, X } from '../../../components/ui/icons';
-import { invoke } from '../../../api/ipc';
+import { errorMessage, invoke } from '../../../api/ipc';
 import type { PlaybackStatus, SampleTrackDto, TrackRecord } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { Badge, Button, Chip, IconButton, Popover, TextField, ToolGroup } from '../../../components/ui';
@@ -79,8 +79,8 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
         setFilePath(sample.path);
         handleLoadFile(sample.path);
       }
-    } catch (e) {
-      console.warn('Failed to load sample track Skrzydła Białe:', e);
+    } catch (e: unknown) {
+      console.warn('Failed to load sample track Skrzydła Białe:', errorMessage(e));
     }
     close();
   };
@@ -99,8 +99,8 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
         >
           <Radio size={13} /> PipeWire {bitPerfect ? 'Bit-Perfect' : 'Hi-Fi'} • {status.engine}
         </Button>
-        {status.equalizer_enabled && <Badge tone="purple">10-Band EQ</Badge>}
-        <Badge tone={stateTone} size="sm" className="rounded-full tracking-wider uppercase">
+        {status.equalizer_enabled && <Badge tone="purple">{loc.player.eqBadge}</Badge>}
+        <Badge shape="pill" tone={stateTone} size="sm" className="tracking-wider uppercase">
           {stateLabel}
         </Badge>
       </div>
@@ -185,24 +185,25 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
           </Chip>
         )}
 
-        <Chip
-          tone="amber"
-          pressed={false}
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={() => setStatsModalTrack(currentPlayingTrack ?? trackForStats(status, filePath, loc.player.unknownArtist))}
           title={loc.player.trackStats}
-          className="h-8 rounded-xl border-transparent bg-transparent px-2.5 text-accent-amber"
+          className="h-8 rounded-xl px-2.5 text-accent-amber hover:text-accent-amber"
         >
           <BarChart3 size={15} />
           <span className="font-mono tabular-nums">{currentPlayingTrack?.play_count || 0}</span>
           <span className="text-fg-muted">{loc.player.plays}</span>
-        </Chip>
+        </Button>
 
         {location && (
           <IconButton
+            size="toolbar"
             variant="secondary"
             label={loc.queue.openContainingFolder}
             onClick={(e) => handleOpenContainingFolder(location, e)}
-            className="size-8 rounded-xl text-accent-cyan"
+            className="text-accent-cyan"
           >
             <FolderOpen size={15} />
           </IconButton>

@@ -1,0 +1,264 @@
+//! AI model downloads/catalog and 4-stem separation & mixer controls.
+
+use super::super::error::CommandError;
+use crate::AppState;
+use audio_engine::{
+    list_available_model_packs, list_available_models, remove_model_file, StemSeparator,
+};
+use domain::{
+    AiModelInfo, ModelPackInfo, PlaybackState, QueueItem, StemMixerState, StemSeparationData,
+};
+use downloads::DownloadProvider;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use tauri::{Emitter, State};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StemProgressPayload {
+    pub track_id: i64,
+    pub progress: f32,
+    pub message: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct ModelDownloadProgressPayload {
+    pub model_id: String,
+    pub downloaded_bytes: u64,
+    pub total_bytes: Option<u64>,
+    pub progress: f32,
+    pub status: String,
+}
+
+/// Returns a list of installed and available AI stem separation models.
+#[tauri::command]
+pub fn list_ai_models() -> Result<Vec<AiModelInfo>, CommandError> {
+    Ok(list_available_models())
+}
+
+/// Deletes a downloaded AI model file from disk.
+#[tauri::command]
+pub async fn delete_ai_model(model_id: String) -> Result<(), CommandError> {
+    tokio::task::spawn_blocking(move || {
+        remove_model_file(&model_id)
+            .map(|_| ())
+            .map_err(CommandError::from)
+    })
+    .await?
+}
+
+/// Downloads an AI stem separation model with SHA256 integrity verification.
+#[tauri::command]
+pub async fn download_ai_model(
+    model_id: String,
+    app_handle: tauri::AppHandle,
+) -> Result<(), CommandError> {
+    let catalog = audio_engine::get_default_model_catalog();
+    let model = catalog
+        .into_iter()
+        .find(|m| m.id == model_id)
+        .ok_or_else(|| CommandError::not_found(format!("Unknown AI model: {model_id}")))?;
+
+    let url = model
+        .download_url
+        .ok_or_else(|| CommandError::validation("Model has no download URL defined"))?;
+
+    let dest_path = PathBuf::from(&model.file_path);
+    if let Some(parent) = dest_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+
+    let app_handle_clone = app_handle.clone();
+    let m_id_clone = model_id.clone();
+    let cancel_flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let started = std::time::Instant::now();
+    let last_emit = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    const PROGRESS_EMIT_INTERVAL_MS: u64 = 200;
+
+    let provider = downloads::HttpDownloadProvider::new();
+    let _ = provider
+        .download(
+            &url,
+            &dest_path,
+            Some(&model.sha256),
+            cancel_flag,
+            Some(Box::new(move |downloaded, total| {
+                let elapsed = started.elapsed().as_millis() as u64;
+                let finished = total.is_some_and(|t| downloaded >= t);
+                let previous = last_emit.load(std::sync::atomic::Ordering::Relaxed);
+                if !finished && elapsed.saturating_sub(previous) < PROGRESS_EMIT_INTERVAL_MS {
+                    return;
+                }
+                last_emit.store(elapsed, std::sync::atomic::Ordering::Relaxed);
+                let progress = if let Some(tot) = total {
+                    if tot > 0 {
+                        (downloaded as f32 / tot as f32).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    }
+                } else {
+                    0.0
+                };
+                let _ = app_handle_clone.emit(
+                    "auralune://model-download-progress",
+                    ModelDownloadProgressPayload {
+                        model_id: m_id_clone.clone(),
+                        downloaded_bytes: downloaded,
+                        total_bytes: total,
+                        progress,
+                        status: "downloading".to_string(),
+                    },
+                );
+            })),
+        )
+        .await
+        .map_err(|e| {
+            CommandError::from(e).context(format!("Failed to download model {model_id}"))
+        })?;
+
+    let _ = app_handle.emit(
+        "auralune://model-download-progress",
+        ModelDownloadProgressPayload {
+            model_id,
+            downloaded_bytes: 0,
+            total_bytes: None,
+            progress: 1.0,
+            status: "completed".to_string(),
+        },
+    );
+
+    Ok(())
+}
+
+/// Returns a list of available model pack configurations.
+#[tauri::command]
+pub async fn list_model_packs() -> Result<Vec<ModelPackInfo>, CommandError> {
+    Ok(list_available_model_packs())
+}
+
+/// Starts 4-stem separation (vocals, drums, bass, other) using an AI model.
+#[tauri::command]
+pub async fn start_stem_separation(
+    path: String,
+    track_id: i64,
+    model_id: Option<String>,
+    app_handle: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<StemSeparationData, CommandError> {
+    let m_id = model_id.unwrap_or_else(|| "htdemucs_v4".to_string());
+    let path_clone = path.clone();
+    let m_id_clone = m_id.clone();
+    let app_handle_clone = app_handle.clone();
+
+    let separation = tokio::task::spawn_blocking(move || {
+        StemSeparator::separate_track(
+            &path_clone,
+            track_id,
+            &m_id_clone,
+            Some(Box::new(move |progress, message| {
+                let _ = app_handle_clone.emit(
+                    "auralune://stem-progress",
+                    StemProgressPayload {
+                        track_id,
+                        progress,
+                        message: message.to_string(),
+                    },
+                );
+            })),
+        )
+    })
+    .await
+    .map_err(|e| CommandError::from(e).context("Separation thread error"))?
+    .map_err(|e| CommandError::from(e).context("Stem separation error"))?;
+
+    // Store in SQLite
+    let _ = state.db.save_stem_tracks(&separation).await;
+
+    Ok(separation)
+}
+
+/// Retrieves cached stem separation tracks for a track ID.
+#[tauri::command]
+pub async fn get_track_stems(
+    track_id: i64,
+    state: State<'_, AppState>,
+) -> Result<Option<StemSeparationData>, CommandError> {
+    state
+        .db
+        .get_stem_tracks(track_id)
+        .await
+        .map_err(CommandError::from)
+}
+
+/// Loads multi-track stem audio into the real-time audio pipeline.
+#[tauri::command]
+pub async fn load_track_stems(
+    track_id: i64,
+    seek_position_ms: Option<u64>,
+    start_playing: Option<bool>,
+    state: State<'_, AppState>,
+) -> Result<StemMixerState, CommandError> {
+    let stems = state.db.get_stem_tracks(track_id).await?.ok_or_else(|| {
+        CommandError::not_found("No separated stems for this track. Start the separation first.")
+    })?;
+
+    let orig_track = state.db.get_track_by_id(track_id).await.ok().flatten();
+    let orig_uri = orig_track
+        .as_ref()
+        .map(|t| t.path.clone())
+        .or_else(|| state.engine.current_uri())
+        .or_else(|| state.engine.current_item().map(|it| it.uri));
+
+    let cur_pos = seek_position_ms
+        .map(std::time::Duration::from_millis)
+        .or_else(|| state.engine.position());
+    let auto_play = start_playing.unwrap_or_else(|| state.engine.state() == PlaybackState::Playing);
+
+    let mixer_state = StemMixerState {
+        enabled: true,
+        ..state.engine.get_stem_mixer_state()
+    };
+
+    let engine = state.engine.clone();
+    let mixer_clone = mixer_state.clone();
+    let orig_uri_clone = orig_uri.clone();
+    tokio::task::spawn_blocking(move || {
+        engine.load_stems(&stems, mixer_clone, orig_uri_clone, cur_pos, auto_play)
+    })
+    .await??;
+
+    if let Some(track) = orig_track {
+        let album_title = state.db.queue_item_for_track(&track).await.album;
+        let queue_item = QueueItem {
+            id: format!("stems-track-{track_id}"),
+            track_id: Some(track.id),
+            uri: orig_uri.unwrap_or_else(|| track.path.clone()),
+            title: track.title.clone(),
+            artist: track.artist.clone(),
+            album: album_title,
+            duration_ms: track.duration_ms.max(0) as u64,
+        };
+        state.engine.set_active_item(queue_item.clone());
+        crate::commands::playback::sync_mpris_from_queue_item(&queue_item, &state);
+    }
+    Ok(mixer_state)
+}
+
+/// Updates 4-stem channel mixer volumes and solo/mute flags.
+#[tauri::command]
+pub async fn set_stem_mixer_state(
+    state_payload: StemMixerState,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    state
+        .engine
+        .set_stem_mixer_state(state_payload)
+        .map_err(CommandError::from)
+}
+
+/// Returns current stem mixer volume levels and channel routing.
+#[tauri::command]
+pub async fn get_stem_mixer_state(
+    state: State<'_, AppState>,
+) -> Result<StemMixerState, CommandError> {
+    Ok(state.engine.get_stem_mixer_state())
+}

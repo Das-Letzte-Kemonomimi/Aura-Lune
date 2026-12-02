@@ -7,7 +7,7 @@ use tauri::Manager;
 pub const TRAY_ID: &str = "main_tray";
 
 fn load_tray_icon<'a>(app: &'a tauri::AppHandle, style: &str) -> Option<tauri::image::Image<'a>> {
-    let bytes = crate::commands::themes::app_icon_bytes(style);
+    let bytes = crate::commands::system_icons::app_icon_bytes(style);
     match tauri::image::Image::from_bytes(bytes) {
         Ok(icon) => Some(icon),
         Err(e) => {
@@ -137,7 +137,7 @@ fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
 /// Updates the system tray icon on the main thread when `app_icon_style` changes.
 pub fn update_tray_icon(app: &tauri::AppHandle, style: &str) {
     let app_handle = app.clone();
-    let style = crate::commands::themes::normalize_icon_style(style).to_string();
+    let style = crate::commands::system_icons::normalize_icon_style(style).to_string();
     if let Err(e) = app.run_on_main_thread(move || {
         if let Some(tray) = app_handle.tray_by_id(TRAY_ID) {
             if let Some(icon) = load_tray_icon(&app_handle, &style) {
@@ -188,10 +188,7 @@ pub fn setup_tray_and_window_events(app: &tauri::App) -> Result<(), Box<dyn std:
                 // Value from memory (updated by `set_app_setting`), with no database query
                 // and no `block_on` on the main thread on every window close.
                 let state = app_handle.state::<AppState>();
-                if state
-                    .close_to_tray
-                    .load(std::sync::atomic::Ordering::Relaxed)
-                {
+                if state.close_to_tray.load(Ordering::Relaxed) {
                     api.prevent_close();
                     let _ = main_window_clone.hide();
                     state.window_hidden.store(true, Ordering::SeqCst);

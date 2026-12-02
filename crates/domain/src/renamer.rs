@@ -80,11 +80,11 @@ pub fn format_pattern_for_track(pattern: &str, info: &RenamerTrackInfo) -> Strin
     let clean_ext = info.ext.trim_start_matches('.').to_lowercase();
 
     let track_str = match info.track_no {
-        Some(no) if no > 0 => format!("{:02}", no),
+        Some(no) if no > 0 => format!("{no:02}"),
         _ => "00".to_string(),
     };
     let disc_str = match info.disc_no {
-        Some(no) if no > 0 => format!("{}", no),
+        Some(no) if no > 0 => format!("{no}"),
         _ => "1".to_string(),
     };
 
@@ -99,7 +99,7 @@ pub fn format_pattern_for_track(pattern: &str, info: &RenamerTrackInfo) -> Strin
     result = result.replace("%ext%", &clean_ext);
 
     // If the pattern did not end with the extension, add it automatically
-    if !result.to_lowercase().ends_with(&format!(".{}", clean_ext)) {
+    if !result.to_lowercase().ends_with(&format!(".{clean_ext}")) {
         result.push('.');
         result.push_str(&clean_ext);
     }
@@ -134,8 +134,7 @@ pub fn resolve_renamed_path(
             Component::Normal(part) => {
                 if part.len() > MAX_PATH_COMPONENT_BYTES {
                     return Err(DomainError::Validation(format!(
-                        "Path component exceeds {} bytes",
-                        MAX_PATH_COMPONENT_BYTES
+                        "Path component exceeds {MAX_PATH_COMPONENT_BYTES} bytes"
                     )));
                 }
                 new_path.push(part);

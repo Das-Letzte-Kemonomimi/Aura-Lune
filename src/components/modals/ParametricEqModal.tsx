@@ -4,7 +4,7 @@ import { PeqPresetBar } from './parametric-eq/PeqPresetBar';
 import { PeqResponseChart } from './parametric-eq/PeqResponseChart';
 import { PeqBandRack } from './parametric-eq/PeqBandRack';
 import { PeqImportExportDialog } from './parametric-eq/PeqImportExportDialog';
-import { invoke } from '../../api/ipc';
+import { errorMessage, invoke } from '../../api/ipc';
 import { ModalShell } from '../ui';
 import { createPeqSaver } from '../../utils/peqPersistence';
 import { type Language, getTranslations } from '../../i18n';
@@ -66,8 +66,8 @@ export const ParametricEqModal: React.FC<ParametricEqModalProps> = (props) => {
 
   const sendToBackend = (st: ParametricEqStateDto) => {
     peqSaverRef.current.schedule(st);
-    invoke('set_parametric_eq_state', { eqState: st }).catch((e) =>
-      console.error('Failed to save the PEQ state:', e)
+    invoke('set_parametric_eq_state', { eqState: st }).catch((e: unknown) =>
+      console.error('Failed to save the PEQ state:', errorMessage(e))
     );
   };
 
@@ -128,7 +128,7 @@ export const ParametricEqModal: React.FC<ParametricEqModalProps> = (props) => {
           sendToBackend(defaultState);
         }
       })
-      .catch((e) => console.error('Failed to fetch the PEQ state:', e));
+      .catch((e: unknown) => console.error('Failed to fetch the PEQ state:', errorMessage(e)));
 
     invoke<ParametricEqPresetDto[]>('get_parametric_eq_presets')
       .then((p) => {
@@ -144,7 +144,7 @@ export const ParametricEqModal: React.FC<ParametricEqModalProps> = (props) => {
         }));
         setPresets(normPresets);
       })
-      .catch((e) => console.error('Failed to fetch the PEQ presets:', e));
+      .catch((e: unknown) => console.error('Failed to fetch the PEQ presets:', errorMessage(e)));
   }, [isOpen]);
 
   // Enable / bypass toggle
@@ -296,7 +296,9 @@ export const ParametricEqModal: React.FC<ParametricEqModalProps> = (props) => {
     if (svgRef.current) {
       try {
         svgRef.current.setPointerCapture(e.pointerId);
-      } catch {}
+      } catch {
+        // Pointer capture may throw if the pointer is already released or synthetic.
+      }
     }
   };
 
@@ -317,7 +319,9 @@ export const ParametricEqModal: React.FC<ParametricEqModalProps> = (props) => {
       if (svgRef.current) {
         try {
           svgRef.current.releasePointerCapture(e.pointerId);
-        } catch {}
+        } catch {
+          // Pointer capture may already be released on pointerup/cancel.
+        }
       }
       setDraggingBandId(null);
       // Send the final state right after dragging ends
@@ -350,7 +354,7 @@ export const ParametricEqModal: React.FC<ParametricEqModalProps> = (props) => {
         setImportError(loc.parametricEq.noBandsError);
       }
     } catch (e: unknown) {
-      setImportError(String(e));
+      setImportError(errorMessage(e));
     }
   };
 

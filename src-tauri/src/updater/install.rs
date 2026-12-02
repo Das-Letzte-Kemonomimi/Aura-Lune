@@ -129,16 +129,11 @@ pub fn restart_target(
 /// the still running old one and exit at once.
 pub fn spawn_detached_restart(target: &Path, is_dev: bool) -> Result<(), CommandError> {
     use std::os::unix::process::CommandExt;
-    let mut cmd = std::process::Command::new("sh");
+    let mut cmd = crate::setup::host_command("sh");
     cmd.arg("-c")
         .arg("sleep 2; exec \"$0\"")
         .arg(target)
         .env("AURALUNE_CHANNEL", if is_dev { "dev" } else { "stable" })
-        // The current AppImage's environment variables must not leak into the new one.
-        .env_remove("APPDIR")
-        .env_remove("APPIMAGE")
-        .env_remove("ARGV0")
-        .env_remove("OWD")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())

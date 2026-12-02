@@ -1,8 +1,8 @@
 import type { AppTab } from '../../types/navigation';
 import React from "react";
-import { LyricsView } from '../../components/player/LyricsView';
-import type { TapeType } from '../../components/player/TapeDeckWidget';
-import { SpectrumVisualizer } from '../../components/player/SpectrumVisualizer';
+import { LyricsView } from '../../components';
+import type { TapeType } from '../../components';
+import { SpectrumVisualizer } from '../../components';
 import type { AlbumRecord, DspEngineType, TrackRecord, PlaybackStatus } from '../../types/player';
 import type { SpectralBandTriple } from '../../types/analysis';
 import { type QueueItem, type PlaybackQueue, type QueueColumnConfig, type QueueCleanupAction } from '../../types/queue';
@@ -151,7 +151,7 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((props) => {
   );
 
   return (
-            <div className="mx-auto my-0 flex flex-col gap-5 pb-6" style={{ maxWidth: layoutMaxWidth }}>
+            <div className="mx-auto flex flex-col gap-5 pb-6" style={{ maxWidth: layoutMaxWidth }}>
               <Card variant="panel" padding="lg" className="@container flex flex-col gap-3.5">
                 {/* Top toolbar: audio engine + state paired with unified file & track actions */}
                 <PlayerToolbar {...props} status={status} />
@@ -169,6 +169,7 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((props) => {
                     <SpectrumVisualizer
                       spectrum={status.spectrum}
                       isPlaying={status.state === 'Playing'}
+                      currentLang={language}
                     />
 
                     {/* Quick DSP vibe profiles (Quick DSP Vibes) */}

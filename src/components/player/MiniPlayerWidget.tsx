@@ -17,6 +17,7 @@ import { formatVolume } from '../../utils/volumeCurve';
 import { clientPointToLocal } from '../../utils/canvasDraw';
 import { VolumeIcon, VolumeSlider } from './VolumeSlider';
 import { CoverLoadingOverlay } from './CoverLoadingOverlay';
+import React from "react";
 
 interface MiniPlayerWidgetProps {
   title: string;
@@ -74,7 +75,7 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
 
   return (
     <div
-      className="flex h-screen w-screen select-none flex-col justify-between overflow-hidden rounded-xl border border-line-accent bg-deep px-3.5 py-3 text-fg"
+      className="flex h-screen w-screen flex-col justify-between overflow-hidden rounded-xl border border-line-accent bg-deep px-3.5 py-3 text-fg"
     >
       {/* Top bar: cover, title, DSP and the restore button */}
       <div className="flex items-center gap-2.5">
@@ -89,12 +90,12 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
             <img
               src={coverUrl}
               alt="Cover"
-              className="h-full w-full object-cover"
+              className="size-full object-cover"
             />
           ) : (
             <Disc
               size={22}
-              className={cn('text-accent-purple', isPlaying && 'animate-spin')}
+              className={cn('text-accent-purple', isPlaying && 'motion-safe:animate-spin')}
             />
           )}
           <CoverLoadingOverlay
@@ -129,7 +130,7 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
       </div>
 
       {/* Progress bar */}
-      <div className="mx-0 my-1">
+      <div className="my-1">
         <div
           onClick={(e) => {
             if (!durationMs || durationMs <= 0) return;
@@ -153,7 +154,7 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
       {/* Control buttons */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1">
-          <IconButton size="sm" label={liveVolume === 0 ? t.player.unmute : t.player.mute} onClick={onToggleMute} className="size-6">
+          <IconButton size="xs" label={liveVolume === 0 ? t.player.unmute : t.player.mute} onClick={onToggleMute}>
             <VolumeIcon gain={liveVolume} size={14} />
           </IconButton>
           <VolumeSlider ariaLabel={t.player.volume} gain={liveVolume} onGainChange={onVolumeChange} className="h-1 w-12.5" />
@@ -176,15 +177,14 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
           <IconButton size="sm" label={t.player.previous} onClick={onPrev} className="text-fg-secondary">
             <SkipBack size={15} />
           </IconButton>
-          <Button
+          <IconButton
+            size="sm"
             variant="primary"
             onClick={onPlayPause}
-            aria-label={isPlaying ? t.player.pause : t.player.play}
-            title={isPlaying ? t.player.pause : t.player.play}
-            className="size-7 rounded-full p-0 shadow-halo-sm"
+            label={isPlaying ? t.player.pause : t.player.play}
           >
             {isPlaying ? <Pause size={14} /> : <Play size={14} />}
-          </Button>
+          </IconButton>
           <IconButton size="sm" label={t.player.next} onClick={onNext} className="text-fg-secondary">
             <SkipForward size={15} />
           </IconButton>

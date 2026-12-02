@@ -1,22 +1,25 @@
 import type { useLibraryManager } from '../../hooks/useLibraryManager';
-import { useArtistsIndex } from '../../hooks/useArtistsIndex';
-import React, { Suspense, useCallback, useMemo, useState } from "react";
+import { countArtists, useArtistsIndex } from '../../hooks/useArtistsIndex';
+import { useCanonicalArtistIndex } from '../../hooks/useCanonicalArtistIndex';
+import React, { Suspense, useMemo, useState } from "react";
+import { formatAlbumDuration } from "../../utils/timeFormat";
 import {
   Clock,
   Disc,
   Loader2,
   Music,
 } from "../../components/ui/icons";
-import { FacetsFilterPane } from '../../components/library/FacetsFilterPane';
+import { FacetsFilterPane } from '../../components';
 import type { AlbumRecord, TrackRecord, PlaybackStatus, ReleaseCandidateDto } from '../../types/player';
-import type { CoverSyncProgress } from '../../types/library';
+import type { CoverSyncProgress, LibraryRefreshProgress, LibraryRefreshSummary } from '../../types/library';
 import { type Language, getTranslations } from '../../i18n';
 import { LibraryMusicBrainzMatchPanel } from './sections/LibraryMusicBrainzMatchPanel';
 import { LibraryToolbar } from './sections/LibraryToolbar';
 import { LibraryScanPanel } from './sections/LibraryScanPanel';
 import { LibraryHeader } from './sections/LibraryHeader';
+import { LibraryRefreshPanel } from './sections/LibraryRefreshPanel';
 import { Card } from '../../components/ui';
-import { LibraryContentSkeleton } from '../../components/layout/ViewLoadingSkeleton';
+import { LibraryContentSkeleton } from '../../components';
 
 const LibraryTracksView = React.lazy(() => import('./sections/LibraryTracksView').then((m) => ({ default: m.LibraryTracksView })));
 const LibraryAlbumGrid = React.lazy(() => import('./sections/LibraryAlbumGrid').then((m) => ({ default: m.LibraryAlbumGrid })));
@@ -28,7 +31,10 @@ type LibraryManager = ReturnType<typeof useLibraryManager>;
 
 export interface ArtistLibraryItem {
   name: string;
+  /** Tracks credited to the artist as a primary artist. */
   tracks: TrackRecord[];
+  /** Tracks where the artist is featured or credited as a voice actor. */
+  otherTracks: TrackRecord[];
   albumIds: Set<number>;
   totalDurationMs: number;
   totalPlays: number;
@@ -135,6 +141,10 @@ export interface LibraryViewProps {
   loadLibrary: () => Promise<void>;
   handleTriggerBackgroundCoverFetch: () => Promise<void>;
   coverSyncProgress: CoverSyncProgress;
+  libraryRefresh: LibraryRefreshProgress;
+  libraryRefreshSummary: LibraryRefreshSummary | null;
+  startLibraryRefresh: () => Promise<void>;
+  dismissLibraryRefreshSummary: () => void;
   showMessage: (msg: string, isError?: boolean) => void;
   formatTime: (ms: number) => string;
 }
@@ -142,7 +152,7 @@ export interface LibraryViewProps {
 /** One figure of the stats row under the library header. */
 function LibraryStat({ icon, label, value }: { icon: React.ReactNode; label: string; value: React.ReactNode }) {
   return (
-    <Card padding="none" className="flex items-center gap-3 px-4 py-3">
+    <Card padding="row" className="flex items-center gap-3">
       {icon}
       <div>
         <span className="text-xs text-fg-muted">{label}</span>
@@ -155,7 +165,6 @@ function LibraryStat({ icon, label, value }: { icon: React.ReactNode; label: str
 export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
   const {
     currentLang: _currentLang,
-    language: _language = _currentLang,
     loc,
     tracks,
     albums,
@@ -177,7 +186,9 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
   const [artistSortOrder, setArtistSortOrder] = useState<'asc' | 'desc'>('asc');
   const [selectedArtistName, setSelectedArtistName] = useState<string | null>(null);
 
+  const artistIndex = useCanonicalArtistIndex(tracks, librarySubView === 'artists');
   const filteredArtists = useArtistsIndex({
+    artistIndex,
     tracks,
     albums,
     search: props.librarySearch,
@@ -186,8 +197,8 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
   });
 
   const totalArtistCount = useMemo(
-    () => new Set(tracks.map((track) => track.artist || loc.stats.unknownArtist)).size,
-    [tracks, loc.stats.unknownArtist],
+    () => countArtists(tracks, loc.stats.unknownArtist, artistIndex),
+    [artistIndex, tracks, loc.stats.unknownArtist],
   );
 
   const totalDurationMs = useMemo(
@@ -195,24 +206,12 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
     [tracks],
   );
 
-  const formatAlbumDuration = useCallback((ms: number) => {
-    if (!ms || ms <= 0) return "";
-    const totalSec = Math.floor(ms / 1000);
-    const hrs = Math.floor(totalSec / 3600);
-    const mins = Math.floor((totalSec % 3600) / 60);
-    const secs = totalSec % 60;
-    if (hrs > 0) {
-      return `${hrs}h ${mins}m`;
-    }
-    return `${mins}m ${secs}s`;
-  }, []);
-
   return (
     <div className="flex flex-col gap-4">
       <Card variant="panel" padding="md" className="relative flex flex-col gap-4">
         {props.coverSyncProgress.running && (
           <div role="status" aria-live="polite" className="flex justify-end">
-            <div className="inline-flex items-center gap-2 rounded-full border border-accent-pink/40 bg-accent-pink/12 px-3 py-1 text-xs font-semibold text-accent-pink">
+            <div className="inline-flex items-center gap-2 rounded-full border border-accent-pink/35 bg-accent-pink/15 px-3 py-1 text-xs font-semibold text-accent-pink">
               <Loader2 size={13} className="shrink-0 animate-spin" />
               <span>{loc.library.syncingMissingCovers}</span>
               {props.coverSyncProgress.total > 0 && (
@@ -226,6 +225,9 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
 
         {/* Library header: title and consolidated action buttons */}
         <LibraryHeader {...props} />
+
+        {/* Refresh library progress, then its summary */}
+        <LibraryRefreshPanel {...props} />
 
         {/* Collapsible folder scanner panel (hidden by default, so it takes no space) */}
         {isScanFolderOpen && <LibraryScanPanel {...props} />}

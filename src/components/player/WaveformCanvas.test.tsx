@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { render, screen, cleanup, fireEvent, within } from '@testing-library/react';
 import { WaveformCanvas } from './WaveformCanvas';
 import { installCanvasMock, installFakeRaf } from '../../test/canvasMock';
+import React from "react";
 
 describe('WaveformCanvas Component', () => {
   // A style picked in one test is saved, so every test starts from empty storage.

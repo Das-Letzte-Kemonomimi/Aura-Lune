@@ -87,7 +87,7 @@ describe('useThemeManager hook', () => {
 
     expect(result.current.currentTheme?.id).toBe('cyberpunk_neon');
     expect(document.documentElement.style.getPropertyValue('--accent-pink')).toBe('#ff007f');
-    expect(document.documentElement.style.getPropertyValue('--bg-overlay')).toBe('0.5');
-    expect(document.documentElement.style.getPropertyValue('--bg-blur')).toBe('25px');
+    expect(result.current.themeOverlay).toBe(0.5);
+    expect(result.current.themeBlur).toBe(25);
   });
 });

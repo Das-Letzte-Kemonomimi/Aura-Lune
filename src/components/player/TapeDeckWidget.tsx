@@ -205,7 +205,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
     <div
       ref={rootRef}
       className={cn(
-        'relative flex flex-col justify-between overflow-hidden rounded-2xl border bg-linear-to-br from-surface via-deep to-ink p-2.5 select-none',
+        'relative flex flex-col justify-between overflow-hidden rounded-2xl border bg-linear-to-br from-surface via-deep to-ink p-2.5',
         themeClasses.border,
         themeClasses.glow,
         className,
@@ -244,7 +244,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
         <div className="relative aspect-[240/145] w-full">
           <svg
             viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`}
-            className="absolute inset-0 h-full w-full overflow-visible"
+            className="absolute inset-0 size-full overflow-visible"
           >
             <defs>
               {/* Brushed chassis plate */}
@@ -409,7 +409,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
             className="pointer-events-none absolute inset-0 will-change-transform"
             style={{ transformOrigin: viewBoxOrigin(65, 60) }}
           >
-            <svg viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`} className="h-full w-full overflow-visible">
+            <svg viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`} className="size-full overflow-visible">
               {isCassette && currentTheme.cassette ? (
                 <React.Suspense fallback={null}>
                   <LazyCassetteCogHub cx={65} cy={60} cassette={currentTheme.cassette} />
@@ -434,7 +434,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
             className="pointer-events-none absolute inset-0 will-change-transform"
             style={{ transformOrigin: viewBoxOrigin(175, 60) }}
           >
-            <svg viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`} className="h-full w-full overflow-visible">
+            <svg viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`} className="size-full overflow-visible">
               {isCassette && currentTheme.cassette ? (
                 <React.Suspense fallback={null}>
                   <LazyCassetteCogHub cx={175} cy={60} cassette={currentTheme.cassette} />
@@ -459,7 +459,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
             className="pointer-events-none absolute inset-0 will-change-transform"
             style={{ transformOrigin: viewBoxOrigin(84, 122) }}
           >
-            <svg viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`} className="h-full w-full overflow-visible">
+            <svg viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`} className="size-full overflow-visible">
               <circle cx="84" cy="122" r="5" fill="#334155" stroke="#94a3b8" strokeWidth="1" />
               <line x1="84" y1="117.8" x2="84" y2="126.2" stroke="#cbd5e1" strokeWidth="0.8" strokeOpacity="0.6" />
               <circle cx="84" cy="122" r="1.8" fill="#0f172a" />
@@ -472,7 +472,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
             className="pointer-events-none absolute inset-0 will-change-transform"
             style={{ transformOrigin: viewBoxOrigin(156, 122) }}
           >
-            <svg viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`} className="h-full w-full overflow-visible">
+            <svg viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`} className="size-full overflow-visible">
               <circle cx="156" cy="122" r="5.2" fill="#18181b" stroke="#64748b" strokeWidth="1.2" />
               <line x1="156" y1="117.5" x2="156" y2="126.5" stroke="#94a3b8" strokeWidth="0.9" strokeOpacity="0.65" />
               <circle cx="156" cy="122" r="1.8" fill="#cbd5e1" />

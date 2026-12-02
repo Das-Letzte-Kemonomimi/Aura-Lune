@@ -121,14 +121,14 @@ impl M3uPlaylist {
         use_relative_paths: bool,
     ) -> String {
         let mut out = String::from("#EXTM3U\n");
-        out.push_str(&format!("#PLAYLIST:{}\n\n", playlist_name));
+        out.push_str(&format!("#PLAYLIST:{playlist_name}\n\n"));
 
         for entry in entries {
             let dur = entry.duration_seconds.unwrap_or(-1);
             let title = entry.title.as_deref().unwrap_or("Unknown Title");
             let artist = entry.artist.as_deref().unwrap_or("Unknown Artist");
 
-            out.push_str(&format!("#EXTINF:{},{} - {}\n", dur, artist, title));
+            out.push_str(&format!("#EXTINF:{dur},{artist} - {title}\n"));
 
             let path_to_write = if use_relative_paths {
                 if let Some(base) = base_dir {
@@ -175,7 +175,7 @@ fn normalize_path(path: &Path) -> String {
 
     let joined = components.join("/");
     if is_abs {
-        format!("/{}", joined)
+        format!("/{joined}")
     } else {
         joined
     }

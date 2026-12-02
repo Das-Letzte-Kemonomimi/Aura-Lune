@@ -32,7 +32,7 @@ async fn test_mpris_controller_lifecycle_and_dbus_updates() {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         Err(e) => {
-            eprintln!("No D-Bus session bus in the test environment: {}", e);
+            eprintln!("No D-Bus session bus in the test environment: {e}");
         }
     }
 }

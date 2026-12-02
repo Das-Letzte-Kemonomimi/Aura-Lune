@@ -34,4 +34,20 @@ describe('cn', () => {
   it('treats the label tracking token as letter spacing', () => {
     expect(cn('tracking-wide', 'tracking-label')).toBe('tracking-label');
   });
+
+  it('lets a named gradient surface and any later background replace each other', () => {
+    expect(cn('bg-accent-gradient', 'bg-white/5')).toBe('bg-white/5');
+    expect(cn('bg-modal', 'bg-black')).toBe('bg-black');
+    expect(cn('bg-accent-gradient', 'bg-linear-to-r')).toBe('bg-linear-to-r');
+    expect(cn('bg-white/5', 'bg-accent-gradient')).toBe('bg-accent-gradient');
+  });
+
+  it('keeps a background colour under an unrelated gradient', () => {
+    expect(cn('bg-card', 'bg-linear-to-r from-accent-pink/25')).toBe('bg-card bg-linear-to-r from-accent-pink/25');
+  });
+
+  it('resolves conflicts between custom animations', () => {
+    expect(cn('animate-fade-in', 'animate-modal-in')).toBe('animate-modal-in');
+    expect(cn('animate-spin', 'animate-fade-in-scale')).toBe('animate-fade-in-scale');
+  });
 });

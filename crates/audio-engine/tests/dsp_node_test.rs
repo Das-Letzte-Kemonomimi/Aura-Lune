@@ -16,7 +16,7 @@ struct Output {
 
 impl Output {
     fn frames(&self) -> usize {
-        self.bytes.len() / (2 * std::mem::size_of::<f32>())
+        self.bytes.len() / (2 * size_of::<f32>())
     }
 }
 

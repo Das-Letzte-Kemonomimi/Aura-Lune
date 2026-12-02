@@ -23,22 +23,35 @@ export function pageRange(page: number, total: number, pageSize: number): { star
 /** The 1-based page that holds the item at `index`. */
 export const pageOfIndex = (index: number, pageSize: number): number => Math.floor(index / pageSize) + 1;
 
+export interface PageWindowOptions {
+  /** Pages always shown at each end. */
+  boundary?: number;
+  /** Pages shown on each side of the current one. */
+  siblings?: number;
+}
+
+const range = (from: number, to: number): number[] =>
+  Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i);
+
 /**
- * Page buttons to show: the first and last page and the current one with `siblings` on each side,
- * with `'gap'` where pages are skipped (a gap of a single page shows that page instead).
+ * Page buttons to show, with `'gap'` where pages are skipped. Short lists show every page. Longer
+ * ones always show `boundary * 2 + siblings * 2 + 3` slots (11 by default), so the bar keeps its
+ * width while paging: `1 2 3 4 5 6 7 … 10 11 12`, `1 2 3 … 7 8 9 … 28 29 30`. A gap of a single
+ * page shows that page instead of `…`.
  */
-export function pageWindow(page: number, count: number, siblings = 1): (number | 'gap')[] {
-  const wanted = new Set<number>([1, count]);
-  for (let p = page - siblings; p <= page + siblings; p += 1) {
-    if (p >= 1 && p <= count) wanted.add(p);
-  }
-  const sorted = [...wanted].sort((a, b) => a - b);
-  const out: (number | 'gap')[] = [];
-  sorted.forEach((p, i) => {
-    const prev = sorted[i - 1];
-    if (prev !== undefined && p - prev === 2) out.push(prev + 1);
-    else if (prev !== undefined && p - prev > 2) out.push('gap');
-    out.push(p);
-  });
-  return out;
+export function pageWindow(page: number, count: number, { boundary = 3, siblings = 1 }: PageWindowOptions = {}): (number | 'gap')[] {
+  if (count <= boundary * 2 + siblings * 2 + 3) return range(1, count);
+
+  const endStart = count - boundary + 1;
+  // Slide the sibling block so the window stays the same length at either end.
+  const siblingsStart = Math.max(Math.min(page - siblings, count - boundary - siblings * 2 - 1), boundary + 2);
+  const siblingsEnd = Math.min(Math.max(page + siblings, boundary + siblings * 2 + 2), count - boundary - 1);
+
+  return [
+    ...range(1, boundary),
+    siblingsStart > boundary + 2 ? 'gap' : boundary + 1,
+    ...range(siblingsStart, siblingsEnd),
+    siblingsEnd < count - boundary - 1 ? 'gap' : count - boundary,
+    ...range(endStart, count),
+  ];
 }

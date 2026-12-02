@@ -1,21 +1,31 @@
-import { useState, useMemo, useRef, useCallback, useLayoutEffect, useEffect, useDeferredValue } from 'react';
-import { invoke } from '../api/ipc';
+import React, { useState, useMemo, useRef, useCallback, useLayoutEffect, useEffect, useDeferredValue } from 'react';
+import { errorMessage, invoke } from '../api/ipc';
 import type {
   TrackRecord,
   AlbumRecord,
   ScanSummaryDto,
   SampleTrackDto,
   AlbumCoverUpdatedPayload,
+  CoverSyncDispatchResult,
+  CoverSyncProgress,
 } from '../types/library';
 import type { PlaybackStatus } from '../types/playback';
 import type { Translations } from '../i18n';
 import { normalizeStr } from '../utils/textNormalize';
 import { fmt } from '../utils/fmt';
-import { forgottenGemScore, isForgottenGem, trackComparator, type TrackSortField } from '../views/library/sections/trackModel';
-import { parseBoolean, usePersistedState } from './usePersistedState';
+import {
+  LIBRARY_SORT_FIELDS,
+  defaultSortOrder,
+  forgottenGemScore,
+  isForgottenGem,
+  trackComparator,
+  type LibrarySortField,
+} from '../views/library/sections/trackModel';
+import { parseBoolean, parseOneOf, usePersistedState } from './usePersistedState';
 import { useTauriEvent } from './useTauriEvent';
+import { useLibraryRefresh } from './useLibraryRefresh';
 
-export type LibrarySortField = 'default' | TrackSortField;
+export type { LibrarySortField };
 export type AlbumSortField = 'title' | 'artist' | 'year' | 'tracks' | 'duration';
 export type AlbumViewMode = 'grid' | 'list';
 export type AlbumGridSize = 'compact' | 'medium' | 'large';
@@ -23,6 +33,8 @@ export type SmartPlaylistFilter = 'all' | 'favorites' | 'history' | 'top_played'
 
 const parseAlbumViewMode = (raw: string): AlbumViewMode | undefined =>
   raw === 'grid' || raw === 'list' ? raw : undefined;
+const parseLibrarySortField = parseOneOf(LIBRARY_SORT_FIELDS);
+const parseSortOrder = parseOneOf(['asc', 'desc'] as const);
 const parseAlbumGridSize = (raw: string): AlbumGridSize | undefined =>
   raw === 'compact' || raw === 'medium' || raw === 'large' ? raw : undefined;
 
@@ -104,8 +116,8 @@ export function useLibraryManager({
   const [hideDuplicates, setHideDuplicates] = usePersistedState('auralune_hide_duplicates', false, { parse: parseBoolean });
 
   // 3. Sorting state
-  const [sortField, setSortField] = useState<LibrarySortField>('default');
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [sortField, setSortField] = usePersistedState<LibrarySortField>('auralune_library_sort_field', 'default', { parse: parseLibrarySortField });
+  const [sortOrder, setSortOrder] = usePersistedState<'asc' | 'desc'>('auralune_library_sort_order', 'asc', { parse: parseSortOrder });
   const [albumSortField, setAlbumSortField] = useState<AlbumSortField>('title');
   const [albumSortOrder, setAlbumSortOrder] = useState<'asc' | 'desc'>('asc');
   const [albumViewMode, setAlbumViewMode] = usePersistedState<AlbumViewMode>('auralune_album_view_mode', 'grid', { parse: parseAlbumViewMode });
@@ -117,9 +129,9 @@ export function useLibraryManager({
       setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
     } else {
       setSortField(field);
-      setSortOrder(field === 'plays' || field === 'added' ? 'desc' : 'asc');
+      setSortOrder(defaultSortOrder(field));
     }
-  }, [sortField]);
+  }, [setSortField, setSortOrder, sortField]);
 
   // 4. Scanning state
   const [isScanFolderOpen, setIsScanFolderOpen] = useState(false);
@@ -174,6 +186,29 @@ export function useLibraryManager({
       coverBatchTimerRef.current = setTimeout(flushCoverUpdates, COVER_BATCH_INTERVAL_MS);
     }
   });
+
+  const [coverSyncProgress, setCoverSyncProgress] = useState<CoverSyncProgress>({
+    running: false,
+    processed: 0,
+    total: 0,
+  });
+  const isTriggeringCoverSyncRef = useRef(false);
+
+  useTauriEvent<CoverSyncProgress>('auralune://cover-sync-progress', (progress) => {
+    if (progress) setCoverSyncProgress(progress);
+  });
+
+  useEffect(() => {
+    let active = true;
+    invoke<CoverSyncProgress>('get_cover_sync_progress')
+      .then((progress) => {
+        if (active && progress) setCoverSyncProgress(progress);
+      })
+      .catch((e: unknown) => console.warn('Failed to read cover sync progress:', errorMessage(e)));
+    return () => {
+      active = false;
+    };
+  }, []);
   const albumListScrollPosRef = useRef<number>(0);
   const isRestoringAlbumScrollRef = useRef<boolean>(false);
 
@@ -386,13 +421,7 @@ export function useLibraryManager({
       }
       return sortOrder === 'asc' ? baseList : [...baseList].reverse();
     }
-    const albumYears = new Map<number, number>();
-    if (sortField === 'year') {
-      for (const [id, meta] of albumTextById) {
-        if (meta.year) albumYears.set(id, meta.year);
-      }
-    }
-    return [...filteredTracks].sort(trackComparator(sortField, sortOrder, albumYears));
+    return [...filteredTracks].sort(trackComparator(sortField, sortOrder, (id) => albumTextById.get(id)));
   }, [albumTextById, filteredTracks, forgottenNowSeconds, smartPlaylistFilter, sortField, sortOrder]);
 
   const filteredAlbums = useMemo(() => {
@@ -506,7 +535,9 @@ export function useLibraryManager({
             const first = t[0];
             setActiveTrackId(first.id);
             setFilePath(first.path);
-            invoke('set_active_track', { trackId: first.id }).catch(() => {});
+            invoke('set_active_track', { trackId: first.id }).catch((e: unknown) =>
+              console.warn('Failed to set active track:', errorMessage(e))
+            );
             return {
               ...prev,
               position_ms: 0,
@@ -526,7 +557,7 @@ export function useLibraryManager({
         });
       }
     } catch (e: unknown) {
-      console.warn('Failed to load the library:', e);
+      console.warn('Failed to load the library:', errorMessage(e));
     }
   }, [setActiveTrackId, setFilePath, setStatus]);
 
@@ -554,7 +585,9 @@ export function useLibraryManager({
             const first = updatedTracks[0];
             setActiveTrackId(first.id);
             setFilePath(first.path);
-            invoke('set_active_track', { trackId: first.id }).catch(() => {});
+            invoke('set_active_track', { trackId: first.id }).catch((e: unknown) =>
+              console.warn('Failed to set active track:', errorMessage(e))
+            );
             return {
               ...prev,
               position_ms: 0,
@@ -586,7 +619,7 @@ export function useLibraryManager({
       }
       return { tracks: updatedTracks, albums: updatedAlbums };
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${String(e)}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
       return null;
     } finally {
       setIsScanning(false);
@@ -603,7 +636,7 @@ export function useLibraryManager({
         fmt(loc.notifications.scanFinished, String(summary.new_or_updated_tracks), String(summary.skipped_unchanged))
       );
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${String(e)}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     } finally {
       setIsScanning(false);
     }
@@ -617,11 +650,34 @@ export function useLibraryManager({
         await handleScanPaths([selected]);
       }
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${String(e)}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [handleScanPaths, loc.common.errorPrefix, showMessage]);
 
+  const libraryRefreshState = useLibraryRefresh({ loadLibrary, showMessage, loc });
+
+  const handleTriggerBackgroundCoverFetch = useCallback(async () => {
+    if (isTriggeringCoverSyncRef.current || coverSyncProgress.running) return;
+    isTriggeringCoverSyncRef.current = true;
+    setCoverSyncProgress((prev) => (prev.running ? prev : { running: true, processed: 0, total: 0 }));
+    try {
+      const res = await invoke<CoverSyncDispatchResult>('trigger_background_cover_fetch');
+      setCoverSyncProgress(res.progress);
+      if (res.started) {
+        showMessage(loc.settings.autoFetchCoversStarted);
+      } else if (!res.already_running) {
+        showMessage(loc.library.syncMissingCoversUpToDate);
+      }
+    } catch (e: unknown) {
+      setCoverSyncProgress({ running: false, processed: 0, total: 0 });
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+    } finally {
+      isTriggeringCoverSyncRef.current = false;
+    }
+  }, [coverSyncProgress.running, loc.common.errorPrefix, loc.library.syncMissingCoversUpToDate, loc.settings.autoFetchCoversStarted, showMessage]);
+
   return {
+    ...libraryRefreshState,
     tracks,
     setTracks,
     albums,
@@ -676,6 +732,8 @@ export function useLibraryManager({
     setScanFolder,
     isScanning,
     scanResult,
+    coverSyncProgress,
+    handleTriggerBackgroundCoverFetch,
     loadLibrary,
     handleScanLibrary,
     handleScanPaths,

@@ -1,6 +1,7 @@
 import React from 'react';
 import { SegmentedControl, Select } from '../../../components/ui';
 import type { Translations } from '../../../i18n';
+import { cn } from '../../../utils/cn';
 import { RANGE_PRESETS, yearOptions, type RangePreset, type RangeSelection } from '../rangeModel';
 import type { StatsFormat } from '../statsFormat';
 
@@ -37,7 +38,7 @@ export const RangePicker = React.memo(function RangePicker({
   const showYear = selection.preset === 'month' || selection.preset === 'year';
 
   return (
-    <div className={className ?? 'flex flex-wrap items-center gap-3'}>
+    <div className={cn('flex flex-wrap items-center gap-3', className)}>
       <SegmentedControl
         size="sm"
         tone="purple"

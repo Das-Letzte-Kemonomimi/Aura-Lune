@@ -50,7 +50,7 @@ export const DiscordSection: React.FC<DiscordSectionProps> = ({
       >
         {discordRpcEnabled && (
           <details>
-            <summary className="cursor-pointer text-xs font-semibold text-fg-muted select-none">
+            <summary className="cursor-pointer text-xs font-semibold text-fg-muted">
               {loc.settings.discordAdvancedClientId}
             </summary>
             <div className="mt-2.5">

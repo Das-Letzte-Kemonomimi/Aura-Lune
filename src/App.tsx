@@ -22,55 +22,51 @@ import { useVolumeUnit } from './hooks/useVolumeUnit';
 import { useAppBootstrap } from './hooks/useAppBootstrap';
 import { useMainRouterProps } from './hooks/useMainRouterProps';
 import { useAppSettingsModalProps } from './views/settings/useAppSettingsModalProps';
-import { AppModalsContainer } from './components/modals/AppModalsContainer';
-import { useAppModalsProps } from './components/modals/useAppModalsProps';
-import { MainContentRouter } from './components/layout/MainContentRouter';
-import { AppHeader } from './components/layout/AppHeader';
-import { useAppHeaderProps } from './components/layout/useAppHeaderProps';
-import { BottomPlaybackDock } from './components/layout/BottomPlaybackDock';
-import { useBottomPlaybackDockProps } from './components/layout/useBottomPlaybackDockProps';
-import { BackgroundLayer } from './components/layout/BackgroundLayer';
-import { DragDropOverlay } from './components/layout/DragDropOverlay';
-import { QueueDrawer } from './components/layout/QueueDrawer';
-import { StartupSplash } from './components/layout/StartupSplash';
+import { AppModalsContainer } from './components';
+import { useAppModalsProps } from './components';
+import { MainContentRouter } from './components';
+import { AppHeader } from './components';
+import { useAppHeaderProps } from './components';
+import { BottomPlaybackDock } from './components';
+import { useBottomPlaybackDockProps } from './components';
+import { BackgroundLayer } from './components';
+import { DragDropOverlay } from './components';
+import { QueueDrawer } from './components';
+import { StartupSplash } from './components';
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 
 import { loadAppSettingsModal } from './views/settings/loadAppSettingsModal';
 
 const AppSettingsModal = lazy(loadAppSettingsModal);
 import { currentPositionMs } from './state/livePlayback';
-import { errorMessage, invoke } from './api/ipc';
-import { setSetting } from './api/settings';
-import { useTauriEvent } from './hooks/useTauriEvent';
-import type { CoverSyncDispatchResult, CoverSyncProgress } from './types/library';
 import {
   TAPE_TYPES,
   type TapeType,
   MiniPlayerWidget,
   AnimeAmbienceFX,
   VolumeOsd,
-  DEFAULT_VOLUME_OSD_POSITION,
-  type VolumeOsdPosition,
-} from './components/player';
-import { BigScreenView } from './views/player/BigScreenView';
+} from './components';
+import { BigScreenView } from './views';
 
 import { useAmbienceMode, useAmbienceOpacity } from './hooks/useAmbienceMode';
+import { useAppPreferences } from './hooks/useAppPreferences';
 import { type Language, getTranslations } from './i18n';
 import type {
   PlaybackStatus,
   AlbumPlaybackBehavior,
 } from './types/playback';
+import { DEFAULT_PLAYBACK_STATUS } from './types/player';
 import type {
   AlbumRecord,
 } from './types/library';
 import { formatTime, formatTimeMs } from './utils/timeFormat';
-import { BackgroundExportBadge } from './components/layout/BackgroundExportBadge';
+import { BackgroundExportBadge } from './components';
 import { useSleepTimer } from './hooks/useSleepTimer';
 import { useProfileBackup } from './hooks/useProfileBackup';
 import { useMiniPlayer } from './hooks/useMiniPlayer';
 import { cn } from './utils/cn';
 import { fmt } from './utils/fmt';
-import { parseBoolean, parseOneOf, usePersistedState } from './hooks/usePersistedState';
+import { parseOneOf, usePersistedState } from './hooks/usePersistedState';
 import { useToasts } from './hooks/useToasts';
 import { useUpdateManager } from './hooks/useUpdateManager';
 import { usePlaybackErrorToasts } from './hooks/usePlaybackErrorToasts';
@@ -80,33 +76,7 @@ export type { AlbumPlaybackBehavior };
 
 export default function App() {
   const [filePath, setFilePath] = useState('');
-  const [status, setStatus] = useState<PlaybackStatus>({
-    state: 'Stopped',
-    position_ms: 0,
-    duration_ms: null,
-    volume: 1.0,
-    pitch_semitones: 0.0,
-    tempo_ratio: 1.0,
-    rate_ratio: 1.0,
-    engine: 'Bypass',
-    capabilities: {
-      engine: 'Bypass',
-      name: 'Direct Bypass (No DSP)',
-      min_pitch_semitones: -24.0,
-      max_pitch_semitones: 24.0,
-      min_tempo_ratio: 0.15,
-      max_tempo_ratio: 4.0,
-      supports_formants: false,
-      description: 'Bit-perfect direct stream without DSP (zero CPU overhead)',
-    },
-    equalizer_enabled: false,
-    equalizer_bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-    parametric_eq_enabled: false,
-    compressor_enabled: false,
-    saturator_enabled: false,
-    limiter_enabled: true,
-    spectrum: Array(16).fill(0.05),
-  });
+  const [status, setStatus] = useState<PlaybackStatus>(DEFAULT_PLAYBACK_STATUS);
 
   // Volume percentage for the slider fill (progress is computed by components through `useLiveStatus`)
 
@@ -143,6 +113,8 @@ export default function App() {
     librarySearchInputRef,
     filteredTracks,
     setIsScanFolderOpen,
+    coverSyncProgress,
+    handleTriggerBackgroundCoverFetch,
     loadLibrary,
     handleScanPaths,
   } = libraryManager;
@@ -228,37 +200,17 @@ export default function App() {
   });
 
   const [activeTab, setActiveTab] = useState<AppTab>('player');
-  const [closeToTray, setCloseToTray] = useState<boolean>(true);
-  const [autoFetchCoversBg, setAutoFetchCoversBg] = useState<boolean>(true);
-  const [coverSyncProgress, setCoverSyncProgress] = useState<CoverSyncProgress>({
-    running: false,
-    processed: 0,
-    total: 0,
-  });
-  const isTriggeringCoverSyncRef = useRef(false);
 
-  useTauriEvent<CoverSyncProgress>('auralune://cover-sync-progress', (progress) => {
-    setCoverSyncProgress(progress);
-  });
-
-  useEffect(() => {
-    let active = true;
-    invoke<CoverSyncProgress>('get_cover_sync_progress')
-      .then((progress) => {
-        if (active) setCoverSyncProgress(progress);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  // Album and playlist playback behaviour (autoplay and queue)
-  const [albumPlaybackMode, setAlbumPlaybackMode] = usePersistedState<AlbumPlaybackBehavior>(
-    'auralune_album_playback_mode',
-    'replace',
-    { parse: parseOneOf(['replace', 'append', 'single']) },
-  );
+  const preferences = useAppPreferences({ showMessage, loc: t });
+  const {
+    setCloseToTray,
+    setAutoFetchCoversBg,
+    setListeningHistoryEnabledState,
+    albumPlaybackMode,
+    volumeOsdPosition,
+    instantVolume,
+    desktopNotificationsEnabled,
+  } = preferences;
 
   // Smooth crossfade and advanced DSP / mastering effects (useAudioMasteringEffects)
   const masteringEffects = useAudioMasteringEffects({
@@ -278,33 +230,6 @@ export default function App() {
     setLimiterEnabled,
     handleCrossfadeDurationChange,
   } = masteringEffects;
-
-  // First run (onboarding) & Recap & OSD & key/BPM
-  // Backend setting `listening_history_enabled` (play-event recording); the ticker caches the flag.
-  const [listeningHistoryEnabled, setListeningHistoryEnabledState] = useState<boolean>(true);
-  const setListeningHistoryEnabled = useCallback((enabled: boolean) => {
-    setListeningHistoryEnabledState(enabled);
-    setSetting('listening_history_enabled', String(enabled)).catch((e: unknown) =>
-      console.warn('Failed to save listening_history_enabled:', e)
-    );
-  }, []);
-  const [volumeOsdPosition, setVolumeOsdPosition] = usePersistedState<VolumeOsdPosition>(
-    'auralune_volume_osd_position',
-    DEFAULT_VOLUME_OSD_POSITION,
-    { parse: parseOneOf(['center', 'top-right', 'top-left', 'bottom-center', 'bottom-right', 'bottom-left', 'off']) },
-  );
-  const [instantVolume, setInstantVolume] = usePersistedState('auralune_instant_volume', true, {
-    parse: parseBoolean,
-  });
-
-  // Button hover glow option
-  const [buttonGlowEnabled, setButtonGlowEnabled] = usePersistedState('auralune_button_glow_enabled', true, {
-    parse: parseBoolean,
-  });
-
-  useEffect(() => {
-    document.body.classList.toggle('disable-button-glow', !buttonGlowEnabled);
-  }, [buttonGlowEnabled]);
 
 
   const {
@@ -399,7 +324,6 @@ export default function App() {
     handleImportTheme,
   } = themeManager;
 
-  // Scrobbler Manager (Discord RPC, Last.fm, ListenBrainz)
   // Scrobbler Manager (Discord RPC, Last.fm, ListenBrainz)
   const scrobblerManager = useScrobblerManager({
     isSettingsOpen,
@@ -508,15 +432,6 @@ export default function App() {
 
   // Kiosk / Big Screen Now Playing full-screen mode
   const [isBigScreen, setIsBigScreen] = useState(false);
-
-  // Linux system notifications (libnotify / D-Bus)
-  // The toggle used to write `auralune_notifications_enabled` while start-up read another key,
-  // so disabling notifications did not survive a restart; the old key is migrated.
-  const [desktopNotificationsEnabled, setDesktopNotificationsEnabled] = usePersistedState(
-    'auralune_desktop_notifications',
-    true,
-    { parse: parseBoolean, legacyKeys: ['auralune_notifications_enabled'] },
-  );
 
   // Detects scrolling below the top player panel
   const [isPlayerScrolledDown, setIsPlayerScrolledDown] = useState(false);
@@ -635,6 +550,7 @@ export default function App() {
     handleDropPaths,
     stereoWidenerActive,
     stereoWidenerAmount,
+    albumPlaybackMode,
   });
 
   // Playback session and autosave (useSessionManager)
@@ -725,68 +641,12 @@ export default function App() {
     showMessage,
   });
 
-  const handleToggleCloseToTray = useCallback(async (enabled: boolean) => {
-    setCloseToTray(enabled);
-    try {
-      await setSetting('close_to_tray', String(enabled));
-      showMessage(
-        enabled
-          ? t.notifications.minimizeTrayOn
-          : t.notifications.minimizeTrayOff
-      );
-    } catch (e: unknown) {
-      console.warn('Failed to save close_to_tray:', e);
-    }
-  }, [showMessage, t]);
-
-  const handleClearListeningHistory = useCallback(async () => {
-    try {
-      await invoke('clear_listening_history');
-      showMessage(t.notifications.listeningHistoryCleared);
-    } catch (e: unknown) {
-      showMessage(`${t.common.errorPrefix} ${errorMessage(e)}`);
-    }
-  }, [showMessage, t]);
-
-  const handleToggleAutoFetchCoversBg = useCallback(async (enabled: boolean) => {
-    setAutoFetchCoversBg(enabled);
-    try {
-      await setSetting('auto_fetch_covers_bg', String(enabled));
-    } catch (e: unknown) {
-      console.warn('Failed to save auto_fetch_covers_bg:', e);
-    }
-  }, []);
-
-  const handleTriggerBackgroundCoverFetch = useCallback(async () => {
-    if (isTriggeringCoverSyncRef.current || coverSyncProgress.running) return;
-    isTriggeringCoverSyncRef.current = true;
-    setCoverSyncProgress((prev) => (prev.running ? prev : { running: true, processed: 0, total: 0 }));
-    try {
-      const res = await invoke<CoverSyncDispatchResult>('trigger_background_cover_fetch');
-      setCoverSyncProgress(res.progress);
-      if (res.started) {
-        showMessage(loc.settings.autoFetchCoversStarted);
-      } else if (!res.already_running) {
-        showMessage(loc.library.syncMissingCoversUpToDate);
-      }
-    } catch (e: unknown) {
-      setCoverSyncProgress({ running: false, processed: 0, total: 0 });
-      showMessage(`${t.common.errorPrefix} ${errorMessage(e)}`, true);
-    } finally {
-      isTriggeringCoverSyncRef.current = false;
-    }
-  }, [coverSyncProgress.running, showMessage, loc, t]);
-
   const handleTrackKeyBpmUpdated = useCallback((trackId: number, bpm: number, keyName: string) => {
     setTracks((prev) =>
       prev.map((t) => (t.id === trackId ? { ...t, bpm, initial_key: keyName } : t))
     );
   }, [setTracks]);
 
-  // ============================================
-  // ============================================
-  // GLOBAL KEYBOARD SHORTCUTS
-  // ============================================
   // ============================================
   // TRANSCODING & AUDIO EXPORT
   // ============================================
@@ -880,21 +740,12 @@ export default function App() {
     dspManager,
     playbackController,
     masteringEffects,
+    preferences,
     audioDevices: {
-      instantVolume,
-      setInstantVolume,
       volumeUnit,
       handleSetVolumeUnit,
       volumeCurve,
       handleSetVolumeCurve,
-      volumeOsdPosition,
-      setVolumeOsdPosition,
-      listeningHistoryEnabled,
-      setListeningHistoryEnabled,
-      desktopNotificationsEnabled,
-      setDesktopNotificationsEnabled,
-      albumPlaybackMode,
-      setAlbumPlaybackMode,
     },
     transcode: {
       currentPlayingTrack,
@@ -918,8 +769,6 @@ export default function App() {
     },
     themes: {
       setLanguage,
-      buttonGlowEnabled,
-      setButtonGlowEnabled,
       customBgPath,
       setCustomBgPath,
       themeBgImage,
@@ -935,11 +784,6 @@ export default function App() {
     backup: {
       handleExportProfileBackup,
       handleImportProfileBackup,
-      closeToTray,
-      handleToggleCloseToTray,
-      handleClearListeningHistory,
-      autoFetchCoversBg,
-      handleToggleAutoFetchCoversBg,
       handleTriggerBackgroundCoverFetch,
       coverSyncProgress,
       discordRpcEnabled,
@@ -1028,6 +872,7 @@ export default function App() {
     dsp: dspManager,
     queueManager: playbackQueue,
     playlistsManager: playlistManager,
+    preferences,
     handleTrackKeyBpmUpdated,
     language,
     loc,
@@ -1056,16 +901,9 @@ export default function App() {
     handleSetSleepTimer,
     handleCancelSleepTimer,
     handleCrossfadeDurationChange,
-    setStatus,
     handleExportLoopFromModal,
     handleSaveLoopAsBookmarks,
     setLanguage,
-    listeningHistoryEnabled,
-    setListeningHistoryEnabled,
-    instantVolume,
-    setInstantVolume,
-    volumeOsdPosition,
-    setVolumeOsdPosition,
     setAmbienceMode,
     setIsBigScreen,
     setActiveTab,
@@ -1123,7 +961,6 @@ export default function App() {
     playlists,
     queue,
     language,
-    setLanguage,
     loc,
     sleepTimerRemainingSec,
     sleepTimerTargetMode,
@@ -1223,12 +1060,6 @@ export default function App() {
         inert={!bootState.isReady ? true : undefined}
         className={cn('relative z-1 h-full min-h-0 flex-1 flex-col overflow-hidden', isBigScreen ? 'hidden' : 'flex')}
       >
-
-        <DragDropOverlay
-          isDraggingOver={isDraggingOver}
-          onDismiss={dismissDragOverlay}
-          loc={loc}
-        />
         {/* Top bar / header */}
         <AppHeader {...appHeaderProps} />
 
@@ -1347,6 +1178,12 @@ export default function App() {
         transcodeElapsedSeconds={transcodeElapsedSeconds}
         transcodeOutput={transcodeOutput}
         onOpenTranscodeSettings={openTranscodeSettings}
+        loc={loc}
+      />
+      {/* Outside the main container: its `z-1` stacking context would trap the overlay's `z-120`. */}
+      <DragDropOverlay
+        isDraggingOver={isDraggingOver}
+        onDismiss={dismissDragOverlay}
         loc={loc}
       />
     </div>

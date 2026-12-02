@@ -5,6 +5,7 @@ import {
   VU_PEAK_FALL_PER_SEC,
   calcDb,
   computeVuLevels,
+  weightedBandLevel,
   isVuSettled,
   meterGeometry,
   stepVuChannel,
@@ -37,18 +38,33 @@ describe('computeVuLevels', () => {
     expect(computeVuLevels([], 1, true)).toEqual({ left: 0, right: 0 });
   });
 
-  it('uses 32 bands as true stereo (0..15 = L, 16..31 = R)', () => {
-    const spectrum = [...Array(16).fill(0.8), ...Array(16).fill(0.2)];
+  it('uses 64 values as true stereo (0..31 = L, 32..63 = R)', () => {
+    const spectrum = [...Array(32).fill(0.8), ...Array(32).fill(0.2)];
     const { left, right } = computeVuLevels(spectrum, 1, true);
     expect(left).toBeGreaterThan(right);
     expect(left).toBeCloseTo(0.8 * 1.45, 6);
     expect(right).toBeCloseTo(0.2 * 1.45, 6);
   });
 
-  it('falls back to mono (same level on both channels) for fewer than 32 bands and scales with volume', () => {
+  it('falls back to mono (same level on both channels) for fewer than 64 values and scales with volume', () => {
     const { left, right } = computeVuLevels(Array(16).fill(0.5), 0.5, true);
     expect(left).toBe(right);
     expect(left).toBeCloseTo(0.5 * 0.5 * 1.45, 6);
+  });
+
+  it('gives the same level for a flat spectrum at any band count', () => {
+    const flat16 = computeVuLevels(Array(16).fill(0.6), 1, true);
+    const flat32 = computeVuLevels(Array(32).fill(0.6), 1, true);
+    const flat64 = computeVuLevels(Array(64).fill(0.6), 1, true);
+    expect(flat32.left).toBeCloseTo(flat16.left, 10);
+    expect(flat64.left).toBeCloseTo(flat32.left, 10);
+    expect(flat64.right).toBeCloseTo(flat32.right, 10);
+  });
+
+  it('weights the bass zones the same for 16 and 32 bands per channel', () => {
+    const bassOnly = (n: number) => Array.from({ length: n }, (_, i) => (i < n / 8 ? 1 : 0));
+    expect(weightedBandLevel(bassOnly(32), 0, 32)).toBeCloseTo(weightedBandLevel(bassOnly(16), 0, 16), 10);
+    expect(weightedBandLevel([], 0, 0)).toBe(0);
   });
 });
 

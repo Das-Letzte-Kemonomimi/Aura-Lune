@@ -61,6 +61,6 @@ Each crate has its own `thiserror` enum (`AudioEngineError`, `AnalysisError`, `T
 ## Testing
 
 - **Pattern A**: integration tests in `crates/<crate>/tests/*.rs` (the default). **Pattern B**: a companion `src/<module>_test.rs` included with `#[cfg(test)] #[path = "<module>_test.rs"] mod tests;` when private items are needed (`hpss_test.rs`, `sync_test.rs`). Never inline `mod tests { … }` in production files.
-- Run one crate with `cargo test -p <crate>`, and the whole workspace with `cargo test --workspace -- --test-threads=1` (GStreamer tests must not run in parallel).
+- Run one crate with `cargo test -p <crate>`, and the whole workspace with `cargo nextest run --workspace --all-features` (as CI does: `.config/nextest.toml` serialises the `audio-engine`, `auralune-desktop` and `desktop-integration` tests, which must not run in parallel, and runs the rest concurrently), or `cargo test --workspace -- --test-threads=1` without nextest. Add new tests that share PulseAudio, `$XDG_RUNTIME_DIR` or fixed temp paths to one of those crates or to the `serial` group.
 - Audio fixtures are in the root `tests/fixtures/`. Network tests use a local test server, never real services.
 - **Adding a DB column or table**: DDL + a migration step bumping `user_version` in `schema.rs` → fields in `models.rs` → queries in the domain submodule → a test in `crates/storage/tests/` (`schema_migrations_test.rs` for the migration itself).

@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef } from 'react';
 import { parseCrossfadeSetting } from '../utils/crossfade';
-import { invoke } from '../api/ipc';
+import { errorMessage, invoke } from '../api/ipc';
 import { getSetting, setSetting } from '../api/settings';
 import { clampPreampDb, parseFiniteSetting } from '../utils/preamp';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { listen } from '@tauri-apps/api/event';
 import { isSupportedLanguage, loadLocale, type Language } from '../i18n';
+import type { AlbumPlaybackBehavior } from '../types/playback';
 
 /** The browser-side "Recap" toggle of earlier versions; only an explicit `false` is an opt-out. */
 const LEGACY_RECAP_OPT_IN_KEY = 'auralune_recap_opt_in';
@@ -39,6 +40,7 @@ export interface UseAppBootstrapOptions {
   handleDropPaths: (paths: string[]) => Promise<void>;
   stereoWidenerActive: boolean;
   stereoWidenerAmount: number;
+  albumPlaybackMode?: AlbumPlaybackBehavior;
 }
 
 /** Time window in which an identical drop from another event channel is ignored. */
@@ -82,7 +84,7 @@ function triggerWindowReveal(): void {
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       invoke('reveal_main_window').catch((e: unknown) => {
-        console.warn('reveal_main_window failed:', e);
+        console.warn('reveal_main_window failed:', errorMessage(e));
       });
     });
   });
@@ -108,6 +110,7 @@ export function useAppBootstrap({
   handleDropPaths,
   stereoWidenerActive,
   stereoWidenerAmount,
+  albumPlaybackMode,
 }: UseAppBootstrapOptions) {
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [bootState, setBootState] = useState<BootState>({
@@ -136,7 +139,7 @@ export function useAppBootstrap({
           .then((val) => {
             if (!disposed) setEqAutoStartup(val === 'true');
           })
-          .catch((e) => console.warn('Failed to read eq_enabled_on_startup:', e)),
+          .catch((e: unknown) => console.warn('Failed to read eq_enabled_on_startup:', errorMessage(e))),
 
         getSetting('app_language')
           .then(async (val) => {
@@ -145,7 +148,7 @@ export function useAppBootstrap({
               if (!disposed) setLanguage(val);
             }
           })
-          .catch((e) => console.warn('Failed to read app_language:', e)),
+          .catch((e: unknown) => console.warn('Failed to read app_language:', errorMessage(e))),
 
         getSetting('seek_fade_enabled')
           .then((val) => {
@@ -153,13 +156,13 @@ export function useAppBootstrap({
               setSeekFadeEnabled(val === 'true');
             }
           })
-          .catch((e) => console.warn('Failed to read seek_fade_enabled:', e)),
+          .catch((e: unknown) => console.warn('Failed to read seek_fade_enabled:', errorMessage(e))),
 
         getSetting('close_to_tray')
           .then((val) => {
             if (!disposed) setCloseToTray(val !== 'false');
           })
-          .catch((e) => console.warn('Failed to read close_to_tray:', e)),
+          .catch((e: unknown) => console.warn('Failed to read close_to_tray:', errorMessage(e))),
 
         getSetting('listening_history_enabled')
           .then((val) => {
@@ -172,24 +175,28 @@ export function useAppBootstrap({
             // someone who switched recording off before the backend honoured it stays opted out.
             if (readLegacyRecapOptOut()) {
               setListeningHistoryEnabled(false);
-              setSetting('listening_history_enabled', 'false').catch(() => {});
+              setSetting('listening_history_enabled', 'false').catch((e: unknown) =>
+                console.warn('Failed to migrate listening_history_enabled:', errorMessage(e))
+              );
             }
           })
-          .catch((e) => console.warn('Failed to read listening_history_enabled:', e)),
+          .catch((e: unknown) => console.warn('Failed to read listening_history_enabled:', errorMessage(e))),
 
         getSetting('auto_fetch_covers_bg')
           .then((val) => {
             if (!disposed && setAutoFetchCoversBg) setAutoFetchCoversBg(val !== 'false');
           })
-          .catch((e) => console.warn('Failed to read auto_fetch_covers_bg:', e)),
+          .catch((e: unknown) => console.warn('Failed to read auto_fetch_covers_bg:', errorMessage(e))),
 
         getSetting('crossfade_duration')
           .then((val) => {
             const ms = parseCrossfadeSetting(val);
             if (!disposed) setCrossfadeDuration(ms);
-            invoke('set_crossfade_duration', { durationMs: ms }).catch(() => {});
+            invoke('set_crossfade_duration', { durationMs: ms }).catch((e: unknown) =>
+              console.warn('Failed to apply crossfade_duration:', errorMessage(e))
+            );
           })
-          .catch((e) => console.warn('Failed to read crossfade_duration:', e)),
+          .catch((e: unknown) => console.warn('Failed to read crossfade_duration:', errorMessage(e))),
 
         getSetting('bass_boost')
           .then((val) => {
@@ -197,19 +204,23 @@ export function useAppBootstrap({
               const num = parseFloat(val);
               if (!isNaN(num)) {
                 setBassBoost(num);
-                invoke('set_bass_boost', { boostDb: num }).catch(() => {});
+                invoke('set_bass_boost', { boostDb: num }).catch((e: unknown) =>
+                  console.warn('Failed to apply bass_boost:', errorMessage(e))
+                );
               }
             }
           })
-          .catch((e) => console.warn('Failed to read bass_boost:', e)),
+          .catch((e: unknown) => console.warn('Failed to read bass_boost:', errorMessage(e))),
 
         getSetting('stereo_widener_active')
           .then((val) => {
             const active = val === 'true';
             if (!disposed) setStereoWidenerActive(active);
-            invoke('set_stereo_widener', { active, amount: stereoWidenerAmount }).catch(() => {});
+            invoke('set_stereo_widener', { active, amount: stereoWidenerAmount }).catch((e: unknown) =>
+              console.warn('Failed to apply stereo_widener_active:', errorMessage(e))
+            );
           })
-          .catch((e) => console.warn('Failed to read stereo_widener_active:', e)),
+          .catch((e: unknown) => console.warn('Failed to read stereo_widener_active:', errorMessage(e))),
 
         getSetting('stereo_widener_amount')
           .then((val) => {
@@ -217,27 +228,35 @@ export function useAppBootstrap({
               const amt = parseFloat(val);
               if (!isNaN(amt)) {
                 if (!disposed) setStereoWidenerAmount(amt);
-                invoke('set_stereo_widener', { active: stereoWidenerActive, amount: amt }).catch(() => {});
+                invoke('set_stereo_widener', { active: stereoWidenerActive, amount: amt }).catch((e: unknown) =>
+                  console.warn('Failed to apply stereo_widener_amount:', errorMessage(e))
+                );
               }
             }
           })
-          .catch((e) => console.warn('Failed to read stereo_widener_amount:', e)),
+          .catch((e: unknown) => console.warn('Failed to read stereo_widener_amount:', errorMessage(e))),
 
         getSetting('limiter_enabled')
           .then((val) => {
             const enabled = val !== 'false';
             if (!disposed) setLimiterEnabled(enabled);
-            invoke('set_limiter_enabled', { enabled }).catch(() => {});
+            invoke('set_limiter_enabled', { enabled }).catch((e: unknown) =>
+              console.warn('Failed to apply limiter_enabled:', errorMessage(e))
+            );
           })
-          .catch((e) => console.warn('Failed to read limiter_enabled:', e)),
+          .catch((e: unknown) => console.warn('Failed to read limiter_enabled:', errorMessage(e))),
 
         // The always-on preamp (DSP Studio); its controls are restored by useDspManager.
         getSetting('preamp_db')
           .then((val) => {
             const preampDb = clampPreampDb(parseFiniteSetting(val, 0));
-            if (preampDb !== 0) invoke('set_preamp', { preampDb }).catch(() => {});
+            if (preampDb !== 0) {
+              invoke('set_preamp', { preampDb }).catch((e: unknown) =>
+                console.warn('Failed to apply preamp_db:', errorMessage(e))
+              );
+            }
           })
-          .catch((e) => console.warn('Failed to read preamp_db:', e)),
+          .catch((e: unknown) => console.warn('Failed to read preamp_db:', errorMessage(e))),
       ]);
 
     const beginBootExit = () => {
@@ -288,7 +307,7 @@ export function useAppBootstrap({
       let result: Promise<unknown>;
       try {
         result = Promise.resolve(task());
-      } catch (err) {
+      } catch (err: unknown) {
         result = Promise.reject(err);
       }
       return result.finally(() => {
@@ -320,7 +339,7 @@ export function useAppBootstrap({
       .then((ver) => {
         if (!disposed && ver) setAppVersion(ver);
       })
-      .catch(() => {});
+      .catch((e: unknown) => console.warn('Failed to fetch app version:', errorMessage(e)));
 
     let isInternalDragging = false;
 
@@ -438,11 +457,12 @@ export function useAppBootstrap({
         if (disposed) unlisten();
         else unlistenQueueEvent = unlisten;
       })
-      .catch(() => {});
+      .catch((e: unknown) => console.warn('Failed to subscribe to queue_changed:', errorMessage(e)));
 
-    const savedAlbumMode = localStorage.getItem('auralune_album_playback_mode');
-    if (savedAlbumMode) {
-      setSetting('album_playback_mode', savedAlbumMode).catch(() => {});
+    if (albumPlaybackMode) {
+      setSetting('album_playback_mode', albumPlaybackMode).catch((e: unknown) =>
+        console.warn('Failed to sync album_playback_mode:', errorMessage(e))
+      );
     }
 
     try {
@@ -465,11 +485,11 @@ export function useAppBootstrap({
           if (disposed) unlisten();
           else unlistenWebview = unlisten;
         })
-        .catch((err) => {
-          console.warn('getCurrentWebview.onDragDropEvent unavailable:', err);
+        .catch((err: unknown) => {
+          console.warn('getCurrentWebview.onDragDropEvent unavailable:', errorMessage(err));
         });
-    } catch (err) {
-      console.warn('getCurrentWebview error:', err);
+    } catch (err: unknown) {
+      console.warn('getCurrentWebview error:', errorMessage(err));
     }
 
     try {
@@ -492,11 +512,11 @@ export function useAppBootstrap({
           if (disposed) unlisten();
           else unlistenWindow = unlisten;
         })
-        .catch((err) => {
-          console.warn('getCurrentWindow.onDragDropEvent unavailable:', err);
+        .catch((err: unknown) => {
+          console.warn('getCurrentWindow.onDragDropEvent unavailable:', errorMessage(err));
         });
-    } catch (err) {
-      console.warn('getCurrentWindow error:', err);
+    } catch (err: unknown) {
+      console.warn('getCurrentWindow error:', errorMessage(err));
     }
 
     listen<{ paths: string[] }>('tauri://drag-drop', (event) => {
@@ -509,7 +529,7 @@ export function useAppBootstrap({
         if (disposed) unlisten();
         else unlistenTauriEvent = unlisten;
       })
-      .catch(() => {});
+      .catch((e: unknown) => console.warn('Failed to subscribe to tauri://drag-drop:', errorMessage(e)));
 
     return () => {
       disposed = true;

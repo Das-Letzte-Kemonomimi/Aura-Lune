@@ -1,5 +1,6 @@
 /** Pure VU meter maths (no canvas): L/R levels from the spectrum, ballistics, dB scale. */
 import { smoothTo, tauFromFrameLerp, fallPerSec } from '../../utils/smoothing';
+import { BAND_COUNT } from '../../utils/spectrumBands';
 
 export type VuTheme = 'amber' | 'sakura' | 'cyber';
 
@@ -60,9 +61,11 @@ export const VU_THEMES: Record<VuTheme, VuColors> = {
   },
 };
 
-/** ITU-R BS.1770 psychoacoustic weights for 16 perceptual bands. */
+/**
+ * ITU-R BS.1770 psychoacoustic weights over 16 perceptual zones (bass → air). A channel with more
+ * bands maps each band onto its zone proportionally, so 16 and 32 bands per channel weigh the same.
+ */
 export const VU_WEIGHTS = [1.2, 1.3, 1.25, 1.2, 1.15, 1.1, 1.05, 1.0, 1.0, 1.0, 1.05, 1.1, 1.05, 1.0, 0.95, 0.9];
-const WEIGHT_SUM = VU_WEIGHTS.reduce((sum, w) => sum + w, 0);
 
 /** Scale marks (position 0..1 on the arc → label). */
 export const VU_MARKS: readonly { norm: number; label: string }[] = [
@@ -107,7 +110,30 @@ export function calcDb(norm: number): string {
   return '0.0 dB';
 }
 
-/** Raw channel levels (before ballistics). 32 bands = L(0..15) + R(16..31), fewer = mono. */
+/**
+ * Weighted mean level of `count` bands starting at `offset` (one channel, `0..1` per band).
+ * Each band takes the weight of its proportional `VU_WEIGHTS` zone and the result is normalised
+ * by the weights actually used, so a flat spectrum gives the same level for any band count.
+ */
+export function weightedBandLevel(values: ArrayLike<number>, offset: number, count: number): number {
+  if (count <= 0) return 0;
+  let energy = 0;
+  let weights = 0;
+  for (let i = 0; i < count; i++) {
+    const w = VU_WEIGHTS[Math.floor((i * VU_WEIGHTS.length) / count)];
+    energy += (values[offset + i] || 0) * w;
+    weights += w;
+  }
+  return energy / weights;
+}
+
+/** Gain from the weighted band level to the needle deflection. */
+const VU_LEVEL_GAIN = 1.45;
+
+/**
+ * Raw channel levels (before ballistics). `2 * BAND_COUNT`+ values = L (first half) + R (second
+ * half); fewer = mono, shown on both channels.
+ */
 export function computeVuLevels(
   spectrum: readonly number[],
   volume: number,
@@ -115,25 +141,15 @@ export function computeVuLevels(
 ): { left: number; right: number } {
   if (!isPlaying || spectrum.length === 0) return { left: 0, right: 0 };
 
-  if (spectrum.length >= 32) {
-    let energyL = 0;
-    let energyR = 0;
-    for (let i = 0; i < 16; i++) {
-      const w = VU_WEIGHTS[i] || 1.0;
-      energyL += (spectrum[i] || 0) * w;
-      energyR += (spectrum[i + 16] || 0) * w;
-    }
+  if (spectrum.length >= 2 * BAND_COUNT) {
+    const half = Math.floor(spectrum.length / 2);
     return {
-      left: (energyL / Math.max(1, WEIGHT_SUM)) * volume * 1.45,
-      right: (energyR / Math.max(1, WEIGHT_SUM)) * volume * 1.45,
+      left: weightedBandLevel(spectrum, 0, half) * volume * VU_LEVEL_GAIN,
+      right: weightedBandLevel(spectrum, half, half) * volume * VU_LEVEL_GAIN,
     };
   }
 
-  let total = 0;
-  for (let i = 0; i < spectrum.length; i++) {
-    total += (spectrum[i] || 0) * (VU_WEIGHTS[i] || 1.0);
-  }
-  const avg = (total / Math.max(1, WEIGHT_SUM)) * volume * 1.45;
+  const avg = weightedBandLevel(spectrum, 0, spectrum.length) * volume * VU_LEVEL_GAIN;
   return { left: avg, right: avg };
 }
 

@@ -14,7 +14,7 @@ function Harness({ onPick }: { onPick?: (v: string) => void }) {
         onClose={() => setOpen(false)}
         label="Presets"
         trigger={
-          <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          <button type='button' aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             Preset
           </button>
         }
@@ -75,5 +75,46 @@ describe('Popover', () => {
   it('renders plain menu items without aria-checked', () => {
     render(<MenuItem>Rename</MenuItem>);
     expect(screen.getByRole('menuitem', { name: 'Rename' }).hasAttribute('aria-checked')).toBe(false);
+  });
+
+  describe('fixed', () => {
+    const renderFixed = (rect: Partial<DOMRect>, onClose = vi.fn()) => {
+      const original = HTMLElement.prototype.getBoundingClientRect;
+      HTMLElement.prototype.getBoundingClientRect = () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}), ...rect }) as DOMRect;
+      render(
+        <Popover open onClose={onClose} fixed align="end" label="More" trigger={<button type="button">More</button>}>
+          <MenuItem>Rename</MenuItem>
+        </Popover>,
+      );
+      HTMLElement.prototype.getBoundingClientRect = original;
+      return { panel: screen.getByRole('menu', { name: 'More' }), onClose };
+    };
+
+    it('opens below the trigger, aligned to its end, against the viewport', () => {
+      const { panel } = renderFixed({ top: 100, bottom: 120, right: 300 });
+      expect(panel.className).toContain('fixed');
+      expect(panel.style.top).toBe('128px');
+      expect(panel.style.right).toBe(`${window.innerWidth - 300}px`);
+    });
+
+    it('flips above the trigger near the bottom edge', () => {
+      const top = window.innerHeight - 40;
+      const { panel } = renderFixed({ top, bottom: top + 20, right: 300 });
+      expect(panel.style.top).toBe('');
+      expect(panel.style.bottom).toBe(`${window.innerHeight - top + 8}px`);
+    });
+
+    it('closes when the page scrolls', () => {
+      const { onClose } = renderFixed({ top: 100, bottom: 120, right: 300 });
+      fireEvent.scroll(window);
+      expect(onClose).toHaveBeenCalled();
+    });
+
+    it('stays open while its own list scrolls and keeps the wheel out of the view behind it', () => {
+      const { panel, onClose } = renderFixed({ top: 100, bottom: 120, right: 300 });
+      fireEvent.scroll(panel);
+      expect(onClose).not.toHaveBeenCalled();
+      expect(panel.className).toContain('overscroll-contain');
+    });
   });
 });

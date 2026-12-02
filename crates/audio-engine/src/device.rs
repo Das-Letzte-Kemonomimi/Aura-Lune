@@ -23,8 +23,7 @@ impl DeviceManager {
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(AudioEngineError::External(format!(
-                "Failed to query sound cards with pactl: {}",
-                stderr
+                "Failed to query sound cards with pactl: {stderr}"
             )));
         }
 
@@ -50,8 +49,7 @@ impl DeviceManager {
 
         if !status.success() {
             return Err(AudioEngineError::External(format!(
-                "Failed to activate profile '{}' on card '{}'",
-                profile_name, card_name
+                "Failed to activate profile '{profile_name}' on card '{card_name}'"
             )));
         }
 
@@ -78,7 +76,7 @@ impl DeviceManager {
         let card = cards
             .iter()
             .find(|c| c.name == card_name)
-            .ok_or_else(|| AudioEngineError::NotFound(format!("card {}", card_name)))?;
+            .ok_or_else(|| AudioEngineError::NotFound(format!("card {card_name}")))?;
 
         let fallback_profile = card
             .profiles

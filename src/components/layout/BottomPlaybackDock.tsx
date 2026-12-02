@@ -23,9 +23,9 @@ import { useLiveStatus, useLiveVolume } from '../../state/livePlayback';
 import { cn } from '../../utils/cn';
 import { cssVars } from '../../utils/cssVars';
 import { fmt } from '../../utils/fmt';
-import { Badge, Button, Chip, IconButton, MenuItem, Popover, type Tone } from '../ui';
+import { Badge, Chip, IconButton, MenuItem, Popover, ToolGroup, type Tone } from '../ui';
 import { textTones, tintedTones } from '../ui/tones';
-import { VolumeIcon, VolumeSlider } from '../player/VolumeSlider';
+import { VolumeIcon, VolumeSlider } from '../player';
 import { CoverLoadingOverlay } from '../player/CoverLoadingOverlay';
 
 export interface BottomPlaybackDockProps {
@@ -98,7 +98,7 @@ const DockVolumeCluster: React.FC<{
 }) => {
   const volume = useLiveVolume(volumeFallback);
   return (
-    <div className="flex items-center gap-1 rounded-2xl border border-line bg-black/25 p-1">
+    <ToolGroup className="flex items-center gap-1">
       <Chip
         tone="amber"
         pressed={Boolean(stopAfterCurrent)}
@@ -110,10 +110,9 @@ const DockVolumeCluster: React.FC<{
         <Square size={14} fill={stopAfterCurrent ? 'currentColor' : 'none'} />
       </Chip>
       <IconButton
-        size="md"
+        size="toolbar"
         label={volume === 0 ? loc.bottomDock.mutedTooltip : loc.bottomDock.volumeTooltip}
         onClick={onToggleMute}
-        className="size-8 rounded-xl"
       >
         <VolumeIcon gain={volume} size={18} />
       </IconButton>
@@ -124,7 +123,7 @@ const DockVolumeCluster: React.FC<{
         title={`${loc.player.volume}: ${formatVolumeValue(volume)}`}
         className="mr-2 h-1.5 w-20 max-xl:w-14 max-lg:hidden"
       />
-    </div>
+    </ToolGroup>
   );
 });
 
@@ -304,9 +303,8 @@ export const BottomPlaybackDock: React.FC<BottomPlaybackDockProps> = React.memo(
             )}
             {(currentPlayingTrack?.path || filePath || status.current_track?.uri) && (
               <IconButton
-                size="sm"
+                size="xs"
                 label={loc.queue.openContainingFolder}
-                className="size-6"
                 onClick={(e) => {
                   e.stopPropagation();
                   onOpenContainingFolder(
@@ -345,19 +343,18 @@ export const BottomPlaybackDock: React.FC<BottomPlaybackDockProps> = React.memo(
             <SkipBack size={18} />
           </IconButton>
 
-          <Button
+          <IconButton
             variant="primary"
+            size="lg"
             onClick={onPlayPause}
-            aria-label={status.state === 'Playing' ? t.bottomDock.pauseTooltip : t.bottomDock.playTooltip}
-            title={status.state === 'Playing' ? t.bottomDock.pauseTooltip : t.bottomDock.playTooltip}
-            className="size-10.5 rounded-full p-0 shadow-halo-lg shadow-accent-pink/45"
+            label={status.state === 'Playing' ? t.bottomDock.pauseTooltip : t.bottomDock.playTooltip}
           >
             {status.state === 'Playing' ? (
               <Pause size={19} fill="currentColor" />
             ) : (
               <Play size={19} fill="currentColor" />
             )}
-          </Button>
+          </IconButton>
 
           <IconButton
             size="md"
@@ -497,26 +494,24 @@ export const BottomPlaybackDock: React.FC<BottomPlaybackDockProps> = React.memo(
           formatVolumeValue={formatVolumeValue}
         />
 
-        <div className="flex items-center gap-1 rounded-2xl border border-line bg-black/25 p-1">
+        <ToolGroup className="flex items-center gap-1">
           <IconButton
             variant="ghost"
-            size="md"
+            size="toolbar"
             label={activeTab === 'player' ? t.bottomDock.scrollToTop : t.bottomDock.openFullPlayer}
             onClick={onScrollToTopOrSwitchTab}
-            className="size-8 rounded-xl"
           >
             {activeTab === 'player' ? <ChevronUp size={18} /> : <Maximize2 size={16} />}
           </IconButton>
           <IconButton
             variant="ghost"
-            size="md"
+            size="toolbar"
             label={t.bottomDock.maximizeTooltip}
             onClick={onToggleMiniPlayer}
-            className="size-8 rounded-xl"
           >
             <Minimize2 size={16} />
           </IconButton>
-        </div>
+        </ToolGroup>
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useId, useMemo, useRef, useState } from 'react';
 import { Button, Callout, EmptyState, IconButton, ModalShell, Spinner } from '../../ui';
 import { AlertTriangle, Pause, Play, Sparkles, X } from '../../ui/icons';
 import { cn } from '../../../utils/cn';
@@ -32,6 +32,7 @@ interface AuraluneRecapModalProps {
 /** The recap as a full-screen story: one slide per fact, range chosen on the first slide. */
 export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, onClose, onPlayTrackId, currentLang }) => {
   const titleId = useId();
+  const bodyRef = useRef<HTMLDivElement>(null);
   const loc = getTranslations(currentLang);
   const format = useMemo(() => createStatsFormat(loc, currentLang), [loc, currentLang]);
   const [initialSelection] = useState(() => ({ ...defaultSelection(), preset: 'last_30_days' as const }));
@@ -116,7 +117,7 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
           selection={selection}
           onSelectionChange={setSelection}
           availableYears={recap.available_years}
-          className="flex flex-wrap items-center justify-center gap-3"
+          className="justify-center"
         />
       </div>
     );
@@ -137,6 +138,13 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
         onMouseLeave={() => setPaused(false)}
         onFocus={() => setPaused(true)}
         onBlur={() => setPaused(false)}
+        onWheel={(e) => {
+          // The slide body lets clicks through to the prev/next zones, so the wheel lands on those
+          // zones instead of the body: scroll a tall slide by hand.
+          const body = bodyRef.current;
+          if (!body || body.contains(e.target as Node)) return;
+          body.scrollTop += e.deltaY;
+        }}
       >
         {cover && (
           <img
@@ -148,7 +156,7 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
           />
         )}
         <div className="absolute inset-0 bg-linear-135 from-accent-purple/30 via-black/60 to-accent-pink/25" aria-hidden="true" />
-        <div className="anime-overlay-layer absolute inset-0 opacity-40" aria-hidden="true" />
+        <div className="absolute inset-0 bg-black/15" aria-hidden="true" />
 
         {showNavigation && (
           <>
@@ -171,7 +179,7 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
 
         <div className="relative z-10 flex items-center gap-3 p-4">
           {showNavigation && (
-            <ol className="m-0 flex flex-1 list-none gap-1.5 p-0">
+            <ol className="flex flex-1 gap-1.5 ">
               {slides.map((id, i) => (
                 <li key={id} className="flex-1">
                   <button
@@ -201,8 +209,10 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
           </IconButton>
         </div>
 
-        <div className="pointer-events-none relative z-10 flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-8">
-          {body}
+        <div ref={bodyRef} className="pointer-events-none relative z-10 flex min-h-0 flex-1 overflow-y-auto p-8">
+          {/* `my-auto` centres a short slide but, unlike `items-center`, never pushes the top of a
+              tall one out of the scrollable area. */}
+          <div className="my-auto flex w-full justify-center">{body}</div>
         </div>
       </div>
     </ModalShell>

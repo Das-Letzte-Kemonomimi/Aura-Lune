@@ -27,7 +27,10 @@
     "stemProjects": "Stem-projektit",
     "uiScaleTooltip": "Käyttöliittymän mittakaava: {0}% (Vasen: lähennä, Oikea: loitonna, Pikanäppäimet: Ctrl +/-, Ctrl 0)",
     "recap": "Katsaus",
-    "harmonicDj": "Harmoninen DJ"
+    "harmonicDj": "Harmoninen DJ",
+    "mainNavLabel": "Päänavigaatio",
+    "keyBpmBtn": "Sävellaji & BPM",
+    "commandPaletteTitle": "Komentopaletti / Haku (Ctrl + K)"
   },
   "player": {
     "track": "Kappale",
@@ -166,7 +169,8 @@
     "chordLegendSeventh": "Septimi",
     "chordLegendOther": "Muut",
     "chordNext": "Seuraava",
-    "chordLowConfidence": "Matala varmuus ({0}%)"
+    "chordLowConfidence": "Matala varmuus ({0}%)",
+    "eqBadge": "10-kaistainen EQ"
   },
   "waveform": {
     "title": "Aaltomuoto",
@@ -174,7 +178,8 @@
     "styleBars": "Kyberpalkit",
     "styleSmooth": "Sileä Aalto",
     "styleScrolling": "Vierivä DJ-Aalto",
-    "styleMirror": "Peilispektri"
+    "styleMirror": "Peilispektri",
+    "styleGroupLabel": "Aaltomuodon tyyli"
   },
   "queue": {
     "title": "Toistojono",
@@ -377,7 +382,25 @@
         "description": "Kaikki dynamiikka- ja saturaatiomoduulit pois (bit-perfect)."
       }
     },
-    "spectrumCycleTooltip": "Napsauta vaihtaaksesi visualisointityyliä (FFT-palkit • Retro Hi-Fi VFD • Anime Core • Vektorioskilloskooppi • Neonaalto • Pyöreä Halo • Stereopeili)",
+    "spectrumCycleTooltip": "Napsauta vaihtaaksesi visualisointia · oikea napsautus näyttää koko listan",
+    "visualizerMenu": "Visualisointi",
+    "visualizerModes": {
+      "bars": "FFT-palkit",
+      "analyzer": "Klassinen analysaattori",
+      "fire_analyzer": "Tulianalysaattori",
+      "retro_bars": "Hi-Fi VFD",
+      "led_matrix": "LED-matriisi",
+      "mirrored": "Stereopeili",
+      "stereo_split": "Stereojako",
+      "peak_meter": "Huippumittari",
+      "wave": "Neonaalto",
+      "glow_line": "Hehkuviiva",
+      "oscilloscope": "Vektoriskooppi",
+      "ridgeline": "Harjanteet",
+      "spectrogram": "Spektrogrammi",
+      "synthwave": "Synthwave",
+      "particles": "Kipinät"
+    },
     "dampingLabel": "Vaimennus",
     "stereoWidthLabel": "Stereoleveys",
     "vocalPreserveDesc": "Puhdas laulu, formanttien säilytys",
@@ -406,7 +429,17 @@
     "timePitchTitle": "Sävelkorkeus, tempo ja toistonopeus",
     "timePitchDesc": "Reaaliaikainen sävelkorkeuden, tempon ja toistonopeuden säätö",
     "spatialMasteringTitle": "Tila-akustiikka ja masterointiefektit",
-    "spatialMasteringDesc": "Subbasso, stereokuva, true-peak-limitteri, crossfeed ja Freeverb-kaikusimulointi"
+    "spatialMasteringDesc": "Subbasso, stereokuva, true-peak-limitteri, crossfeed ja Freeverb-kaikusimulointi",
+    "pitchShort": "Sävel",
+    "tempoShort": "Tempo",
+    "spectrumMeta": "32 FFT-kaistaa kanavaa kohden | GStreamer-FFT-analysaattori (20 Hz)",
+    "reverbRoomSize": "Huoneen koko",
+    "reverbWetLevel": "Efektin taso (wet)",
+    "reverbPresetsLabel": "Esiasetukset:",
+    "reverbPresetSmallRoom": "Pieni huone",
+    "reverbPresetAmbientHall": "Ambient-sali",
+    "reverbPresetCathedral": "Katedraali",
+    "slowedReverbActivated": "Profiili otettu käyttöön: Slowed + Reverb 🌌"
   },
   "library": {
     "title": "Musiikkikirjasto",
@@ -418,6 +451,33 @@
     "addFiles": "Lisää tiedostoja...",
     "manualPath": "Polku...",
     "refresh": "Päivitä",
+    "refreshLibrary": "Päivitä kirjasto",
+    "refreshLibraryTooltip": "Tarkista jokainen kappale uudelleen: poista puuttuvat tiedostot, löydä siirretyt, yhdistä kaksoiskappaleet ja ryhmittele albumit ja esittäjät uudelleen. Soittokerrat säilyvät.",
+    "refreshLibraryDone": "Kirjasto päivitetty",
+    "refreshPhases": {
+      "preparing": "Valmistellaan...",
+      "checking-files": "Tarkistetaan tiedostoja",
+      "reading-tags": "Luetaan tunnisteita",
+      "relinking": "Etsitään siirrettyjä tiedostoja",
+      "merging-duplicates": "Yhdistetään kaksoiskappaleita",
+      "grouping-albums": "Ryhmitellään albumeja",
+      "grouping-artists": "Ryhmitellään esittäjiä",
+      "finishing": "Viimeistellään"
+    },
+    "refreshSummaryTitle": "Kirjasto päivitetty, tarkistettuja kappaleita: {0}",
+    "refreshSummaryNothing": "Kaikki oli jo kunnossa.",
+    "refreshSummaryBackup": "Kirjastosta tallennettiin varmuuskopio ennen päivitystä.",
+    "refreshSummary": {
+      "relinked": "Löydettyjä siirrettyjä kappaleita: {0}",
+      "duplicates_merged": "Yhdistettyjä kaksoiskappaleita: {0} (soittokerrat säilyivät)",
+      "missing_removed": "Poistettuja puuttuvia kappaleita: {0}",
+      "albums_regrouped": "Uudelleen ryhmiteltyjä albumeja: {0}",
+      "artists_merged": "Yhdistettyjä esittäjien kirjoitusasuja: {0}",
+      "unavailable_kept": "Säilytettyjä kappaleita irrotetulla levyllä: {0}",
+      "errors": "Lukukelvottomia tiedostoja: {0}",
+      "possible_duplicates": "Tarkistettavia mahdollisia kaksoiskappaleita: {0}"
+    },
+    "alsoAppearsOn": "Esiintyy myös",
     "scanning": "Skannataan tiedostoja...",
     "runScan": "Käynnistä skannaus",
     "tracks": "Kappaleet",
@@ -455,11 +515,6 @@
     "filterArtistTracks": "Suodata tämän esittäjän kappaleet",
     "artistTracksBtn": "Kappaleet",
     "sortDefaultTooltip": "Napsauta palauttaaksesi oletusjärjestyksen",
-    "sortTitleTooltip": "Napsauta lajitellaksesi nimen mukaan",
-    "sortArtistTooltip": "Napsauta lajitellaksesi esittäjän mukaan",
-    "sortFormatTooltip": "Napsauta lajitellaksesi formaatin mukaan",
-    "sortDurationTooltip": "Napsauta lajitellaksesi keston mukaan",
-    "sortPlaysTooltip": "Napsauta lajitellaksesi toistomäärän mukaan",
     "scanSummary": "Skannattu: {0} tiedostoa | Indeksoitu: {1} | Ohitettu muuttumattomina: {2}",
     "collection": "Kokoelma:",
     "smartAll": "Kaikki",
@@ -544,6 +599,18 @@
     "format": "Formaatti",
     "sortAdded": "Lisätty",
     "sortYear": "Vuosi",
+    "sortAlbum": "Albumi",
+    "sortAlbumArtist": "Albumin esittäjä",
+    "sortGenre": "Tyylilaji",
+    "sortTrackNo": "Kappaleen numero",
+    "sortQuality": "Äänenlaatu",
+    "sortBitrate": "Bittinopeus",
+    "sortBpm": "BPM",
+    "sortKey": "Sävellaji",
+    "sortRating": "Arvostelu",
+    "sortLastPlayed": "Viimeksi toistettu",
+    "sortPlayTime": "Kuunteluaika",
+    "sortFileSize": "Tiedostokoko",
     "albumFilterMissingCoverHint": "Albumit ilman kantta",
     "alphaJumpLabel": "Siirry kirjaimeen",
     "alphaJumpOther": "Numerot ja symbolit",
@@ -556,14 +623,50 @@
     "pageGoTo": "Sivu {0}",
     "pageRows": "Riviä sivulla",
     "colAdded": "Lisätty",
-    "sortYearTooltip": "Napsauta lajitellaksesi julkaisuvuoden mukaan",
-    "sortAddedTooltip": "Napsauta lajitellaksesi kirjastoon lisäyspäivän mukaan",
     "unknownAlbum": "Tuntematon albumi",
     "moreActions": "Lisää toimintoja",
     "syncMissingCovers": "Hae puuttuvat kansikuvat",
     "syncingMissingCovers": "Synkronoidaan kansikuvia...",
     "syncMissingCoversTooltip": "Hae puuttuvat albumien kansikuvat taustalla, kun metatiedot täsmäävät varmasti",
-    "syncMissingCoversUpToDate": "Kaikilla kelvollisilla albumeilla on jo kansikuva tai ne tarkistettiin äskettäin."
+    "syncMissingCoversUpToDate": "Kaikilla kelvollisilla albumeilla on jo kansikuva tai ne tarkistettiin äskettäin.",
+    "albumBadge": "Albumi",
+    "hiResAudioBadge": "Hi-Res-ääni",
+    "colIndex": "Rivinumero",
+    "colAlbum": "Albumi",
+    "colAlbumArtist": "Albumin esittäjä",
+    "colGenre": "Tyylilaji",
+    "colTrackNo": "Kpl nro",
+    "colSampleRate": "Näytetaajuus",
+    "colBitDepth": "Bittisyvyys",
+    "colBitrate": "Bittinopeus",
+    "colBitrateHint": "Keskimääräinen bittinopeus tiedostokoosta arvioituna: {0} kbps",
+    "colChannels": "Kanavat",
+    "colBpm": "BPM",
+    "colKey": "Sävellaji",
+    "colReplayGain": "ReplayGain",
+    "colPlayTime": "Kuunneltu",
+    "colLastPlayed": "Viimeksi toistettu",
+    "colModified": "Muokattu",
+    "colFileSize": "Koko",
+    "colPath": "Tiedostopolku",
+    "columns": "Sarakkeet",
+    "columnsTitle": "Kappalelistan sarakkeet",
+    "columnsDesc": "Valitse, mitä tietoja kappalelista näyttää.",
+    "columnsGroupBasic": "Perustiedot",
+    "columnsGroupAlbum": "Albumi",
+    "columnsGroupAudio": "Ääni",
+    "columnsGroupStats": "Kuuntelu",
+    "columnsGroupFile": "Tiedosto",
+    "compactRows": "Tiiviit rivit",
+    "showCovers": "Näytä kannet",
+    "resetColumns": "Palauta sarakkeet",
+    "resetWidths": "Palauta leveydet",
+    "columnsHiddenByFit": "{0} piilotettu: ikkuna on liian kapea",
+    "channelsMono": "Mono",
+    "channelsStereo": "Stereo",
+    "channelsCount": "{0} kan.",
+    "sortColumnTooltip": "Lajittele napsauttamalla: {0}",
+    "resizeColumn": "Muuta sarakkeen leveyttä: {0}"
   },
   "playlists": {
     "title": "Omat Soittolistat",
@@ -1536,7 +1639,10 @@
     "quickShift": "Pikasiirto:",
     "saveAndClose": "Tallenna ja sulje",
     "analyzing": "Akustinen äänianalyysi käynnissä...",
-    "camelotNotation": "Camelot-pyörän merkintätapa"
+    "camelotNotation": "Camelot-pyörän merkintätapa",
+    "bpmTempoLabel": "BPM (tempo)",
+    "semitoneDown": "−1 puolisävel",
+    "semitoneUp": "+1 puolisävel"
   },
   "cueSheet": {
     "title": "CUE-soitin",
@@ -1757,7 +1863,10 @@
     "peqBypassMsg": "PEQ Bypass-tilassa (pois) — napsauta Ota käyttöön tai säädä kaistaa",
     "filterBandsSubtitle": "Napsauta solmua kaaviossa tai valitse rivi muokattavaksi",
     "importExportDesc": "Liitä EqualizerAPO / AutoEQ / Peace -määritys tai kopioi nykyiset:",
-    "preamp": "Esivahvistin"
+    "preamp": "Esivahvistin",
+    "presetLabel": "Esiasetus:",
+    "freqHzLabel": "Taajuus (Hz)",
+    "gainDbLabel": "Gain (dB)"
   },
   "dynamicsStudio": {
     "title": "Dynamiikka- & Putkilämpö-studio",
@@ -1832,7 +1941,8 @@
     "exportLoop": "Vie A-B-silmukan alue",
     "saveBookmarks": "Tallenna A/B kirjanmerkeiksi",
     "exportLoopTitle": "Vie valittu A-B-alue tiedostoon (Render / Transcode)",
-    "saveBookmarksTitle": "Tallenna pisteet A ja B pysyvästi tämän kappaleen tietokantaan"
+    "saveBookmarksTitle": "Tallenna pisteet A ja B pysyvästi tämän kappaleen tietokantaan",
+    "nudgeLabel": "Siirrä:"
   },
   "trackBookmarks": {
     "deleteAll": "Poista kaikki",
@@ -1950,7 +2060,8 @@
     "presetArtistTitle": "Artisti - Kappale",
     "presetArtistAlbumTrackTitle": "Artisti - Albumi - 01 - Kappale",
     "presetFolderHierarchy": "Kansio: Artisti/Albumi/01 - Kappale",
-    "confirmOverwrite": "Varoitus: Jotkin kohdetiedostot ovat jo olemassa ja ne korvataan! Haluatko jatkaa?"
+    "confirmOverwrite": "Varoitus: Jotkin kohdetiedostot ovat jo olemassa ja ne korvataan! Haluatko jatkaa?",
+    "statusHeader": "Tila"
   },
   "duplicateFinder": {
     "title": "Kaksoiskappaleiden etsijä",
@@ -1969,10 +2080,8 @@
     "showInFolder": "Näytä tiedostonhallinnassa",
     "removeFromDb": "Poista kirjastotietokannasta (levyllä oleva tiedosto säilyy)",
     "removeEntry": "Poista merkintä",
-    "deleteFromDisk": "Poista tiedosto PYSYVÄSTI levyltä",
     "removeSuccess": "Kaksoiskappale poistettu onnistuneesti: {0}",
     "removeError": "Kappaleen poistaminen epäonnistui: {0}",
-    "confirmDelete": "Haluatko varmasti poistaa tämän kaksoiskappaleen PYSYVÄSTI levyltä?",
     "confirmRemoveDb": "Poistetaanko tämä kaksoiskappale kirjastotietokannasta?"
   },
   "downloadHub": {
@@ -2060,7 +2169,8 @@
     "btnDownloadTrack": "Lataa ja lisää kirjastoon",
     "successMultiTitle": "Ladattiin ja indeksoitiin onnistuneesti {0} kappaletta!",
     "successSingleTitle": "Ääniraita ladattu ja indeksoitu onnistuneesti!",
-    "successDesc": "Kaikki äänitiedostot on indeksoitu Auralune-tietokantaan ja valmiina toistettavaksi heti."
+    "successDesc": "Kaikki äänitiedostot on indeksoitu Auralune-tietokantaan ja valmiina toistettavaksi heti.",
+    "urlPlaceholder": "esim. https://soundcloud.com/... tai YouTube, Bandcamp, Mixcloud"
   },
   "stems": {
     "title": "Stem-projektit",

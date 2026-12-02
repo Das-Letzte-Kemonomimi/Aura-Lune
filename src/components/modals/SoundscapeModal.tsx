@@ -17,7 +17,7 @@ import {
   type SoundscapePreset,
 } from '../../utils/soundscapeAudio';
 import { cn } from '../../utils/cn';
-import { ToggleSwitch } from '../common/ToggleSwitch';
+import { ToggleSwitch } from '../common';
 import { Button, Card, ModalBody, ModalHeader, ModalShell, RangeSlider, SettingRow, type Tone } from '../ui';
 import { iconTileTones, textTones } from '../ui/tones';
 

@@ -1,8 +1,8 @@
 import React, { useMemo } from 'react';
 import { CassetteTape, Disc, Disc3, Sparkles, Upload } from '../../../components/ui/icons';
-import { TAPE_TYPE_LABELS, TapeDeckWidget } from '../../../components/player/TapeDeckWidget';
-import { VinylTurntable } from '../../../components/player/VinylTurntable';
-import { VuMeterWidget } from '../../../components/player/VuMeterWidget';
+import { TAPE_TYPE_LABELS, TapeDeckWidget } from '../../../components';
+import { VinylTurntable } from '../../../components';
+import { VuMeterWidget } from '../../../components';
 import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { fmt } from '../../../utils/fmt';
@@ -154,7 +154,7 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
               <div
                 className={cn(
                   'flex size-56 items-center justify-center rounded-full border-2 border-line',
-                  status.state === 'Playing' && 'animate-spin',
+                  status.state === 'Playing' && 'motion-safe:animate-spin',
                 )}
                 style={{
                   background: 'radial-gradient(circle, #0b0f19 35%, #182032 50%, #0f172a 75%, #050811 100%)',
@@ -163,7 +163,7 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
               >
                 {/* Vinyl centre with the Kitsune logo */}
                 <div
-                  className="flex h-16 w-16 items-center justify-center rounded-full border-3 border-black/60 bg-accent-gradient shadow-halo-sm shadow-accent-pink/50"
+                  className="flex size-16 items-center justify-center rounded-full border-3 border-black/60 bg-accent-gradient shadow-halo-sm shadow-accent-pink/50"
                 >
                   <Disc size={28} className="text-fg" />
                 </div>
@@ -265,7 +265,7 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
             </div>
           </div>
         ) : (
-          <div className="mt-2 flex w-full max-w-69 items-center justify-between px-1 py-0">
+          <div className="mt-2 flex w-full max-w-69 items-center justify-between px-1">
             <span className="font-mono text-xxs text-fg-muted">
               0 VU = +4 dBu (1.23V)
             </span>
@@ -285,5 +285,5 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
   );
 };
 
-/** See `statusUnchanged` in `playerVisualColumnMemo.ts`: skips the ~10 Hz position and spectrum changes. */
+/** See `statusUnchanged` in `playerVisualColumnMemo.ts`: skips the ~20 Hz position and spectrum changes. */
 export const PlayerVisualColumn = React.memo(PlayerVisualColumnBase, arePlayerVisualColumnPropsEqual);

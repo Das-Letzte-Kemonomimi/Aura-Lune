@@ -14,8 +14,7 @@ fn test_audio_engine_playback_and_dsp_modulation() {
 
     assert!(
         fixture_path.exists(),
-        "The test file should exist: {:?}",
-        fixture_path
+        "The test file should exist: {fixture_path:?}"
     );
 
     let engine = AudioEngine::new().expect("AudioEngine initialisation should succeed");
@@ -126,9 +125,7 @@ fn test_dsp_tempo_position_synchronization() {
     // should be about 150 ms (+- buffering) and must not run past the track length.
     assert!(
         pos_ms <= dur_ms,
-        "Position {} ms must not exceed the track length {} ms",
-        pos_ms,
-        dur_ms
+        "Position {pos_ms} ms must not exceed the track length {dur_ms} ms"
     );
     // Scaling: at a slowed tempo (0.50x) the track position must not run ahead of real time
     assert!(
@@ -147,8 +144,7 @@ fn test_dsp_tempo_position_synchronization() {
         .as_millis() as u64;
     assert!(
         (480..=650).contains(&seek_pos),
-        "The position after seeking to 500ms should be about 500ms, but is {}",
-        seek_pos
+        "The position after seeking to 500ms should be about 500ms, but is {seek_pos}"
     );
 
     // Check an on-the-fly tempo change (no position jump)
@@ -161,9 +157,7 @@ fn test_dsp_tempo_position_synchronization() {
         .as_millis() as u64;
     assert!(
         (after_change_pos as i64 - seek_pos as i64).abs() < 100,
-        "The position must not jump after an on-the-fly tempo change: before={}, after={}",
-        seek_pos,
-        after_change_pos
+        "The position must not jump after an on-the-fly tempo change: before={seek_pos}, after={after_change_pos}"
     );
 
     engine.stop().expect("Stop");
@@ -406,7 +400,7 @@ fn test_replaygain_pipeline_elements() {
     bin.add_many([&src, &conv, &rgv, &rgl, &sink]).unwrap();
     gstreamer::Element::link_many([&src, &conv, &rgv, &rgl, &sink]).unwrap();
     bin.set_state(gstreamer::State::Playing).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(50));
+    sleep(Duration::from_millis(50));
     bin.set_state(gstreamer::State::Null).unwrap();
 }
 
@@ -651,8 +645,7 @@ fn test_loop_mode_track_preserves_current_uri_and_replays() {
     let pos = engine.position().unwrap_or(Duration::ZERO);
     assert!(
         pos < Duration::from_millis(1000),
-        "The position after repeating should go back to the start (< 1000ms), but is {:?}",
-        pos
+        "The position after repeating should go back to the start (< 1000ms), but is {pos:?}"
     );
 
     engine.stop().expect("stop");
@@ -715,8 +708,7 @@ fn test_loop_mode_queue_single_track_eos_replays() {
     let pos = engine.position().unwrap_or(Duration::ZERO);
     assert!(
         pos < Duration::from_millis(1000),
-        "The position should restart from the beginning, but is {:?}",
-        pos
+        "The position should restart from the beginning, but is {pos:?}"
     );
 
     engine.stop().expect("stop");
@@ -921,15 +913,11 @@ fn test_bypass_to_dsp_switch_keeps_position_continuous() {
 
     assert!(
         after >= before,
-        "The position must not go back after the switch: {:?} -> {:?}",
-        before,
-        after
+        "The position must not go back after the switch: {before:?} -> {after:?}"
     );
     // 0.8 s of clock * 1.5 + headroom for buffers/rebase; a jump of several seconds would mean a timeline bug.
     assert!(
         after - before < Duration::from_millis(2500),
-        "The position skipped forward: {:?} -> {:?}",
-        before,
-        after
+        "The position skipped forward: {before:?} -> {after:?}"
     );
 }

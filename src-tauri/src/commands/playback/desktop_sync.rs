@@ -128,6 +128,69 @@ fn album_cache_key(album_id: Option<i64>) -> Option<String> {
         .map(|id| format!("album:{id}"))
 }
 
+const DISCORD_COVER_CACHE_CAP: usize = 512;
+/// How long a failed cover lookup is not repeated (the same album on every track change).
+const COVER_MISS_TTL: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// Bounded cover-URL + temporary miss cache shared across `AppState`.
+#[derive(Default)]
+pub struct DiscordCoverCache {
+    entries: std::collections::HashMap<String, String>,
+    order: std::collections::VecDeque<String>,
+    misses: std::collections::HashMap<String, std::time::Instant>,
+}
+
+impl DiscordCoverCache {
+    pub fn get(&self, key: &str) -> Option<&str> {
+        self.entries.get(key).map(String::as_str)
+    }
+
+    pub fn insert(&mut self, key: String, url: String) {
+        if !self.entries.contains_key(&key) {
+            while self.entries.len() >= DISCORD_COVER_CACHE_CAP {
+                let Some(evicted) = self.order.pop_front() else {
+                    break;
+                };
+                self.entries.remove(&evicted);
+            }
+            self.order.push_back(key.clone());
+        }
+        self.misses.remove(&key);
+        self.entries.insert(key, url);
+    }
+
+    pub fn insert_album_and_key(&mut self, album_id: Option<i64>, cache_key: &str, url: &str) {
+        if let Some(akey) = album_cache_key(album_id) {
+            self.insert(akey, url.to_string());
+        }
+        if !cache_key.is_empty() {
+            self.insert(cache_key.to_string(), url.to_string());
+        }
+    }
+
+    pub fn remove_album_and_key(&mut self, album_id: Option<i64>, cache_key: &str) {
+        if let Some(akey) = album_cache_key(album_id) {
+            self.entries.remove(&akey);
+        }
+        self.entries.remove(cache_key);
+    }
+
+    pub fn recently_missed(&mut self, cache_key: &str) -> bool {
+        match self.misses.get(cache_key) {
+            Some(at) if at.elapsed() < COVER_MISS_TTL => true,
+            Some(_) => {
+                self.misses.remove(cache_key);
+                false
+            }
+            None => false,
+        }
+    }
+
+    pub fn remember_miss(&mut self, cache_key: String) {
+        self.misses.insert(cache_key, std::time::Instant::now());
+    }
+}
+
 fn lookup_discord_cached_art(
     state: &AppState,
     keys: &ParsedMetadataKeys,
@@ -137,20 +200,23 @@ fn lookup_discord_cached_art(
     state.discord_cover_cache.read().ok().and_then(|cache| {
         if let Some(akey) = album_cache_key(album_id) {
             if let Some(hit) = cache.get(&akey) {
-                return Some(hit.clone());
+                return Some(hit.to_string());
             }
             // When album_id is known, never fall back to a generic title-only cache entry across
             // unrelated homonymous albums if the album itself had not been cached under album_id.
-            return cache.get(cache_key).cloned();
+            return cache.get(cache_key).map(str::to_string);
         }
-        cache.get(cache_key).cloned().or_else(|| {
-            let title_key = format!(
-                "{}---{}",
-                keys.effective_artist.trim().to_lowercase(),
-                keys.effective_title.trim().to_lowercase()
-            );
-            cache.get(&title_key).cloned()
-        })
+        cache
+            .get(cache_key)
+            .or_else(|| {
+                let title_key = format!(
+                    "{}---{}",
+                    keys.effective_artist.trim().to_lowercase(),
+                    keys.effective_title.trim().to_lowercase()
+                );
+                cache.get(&title_key)
+            })
+            .map(str::to_string)
     })
 }
 
@@ -236,7 +302,7 @@ pub async fn update_mpris_metadata(
     album_id: Option<i64>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    if track_id.is_none() && state.active_radio.lock().ok().is_some_and(|g| g.is_some()) {
+    if track_id.is_none() && state.radio.lock().ok().is_some_and(|r| r.active.is_some()) {
         return Ok(());
     }
     let normalized_art = resolve_art_url_for_mpris(&state, art_url.as_deref()).await;
@@ -294,12 +360,7 @@ pub async fn update_mpris_metadata(
         let mut effective_discord_art = match &normalized_art {
             Some(art) if art.starts_with("http://") || art.starts_with("https://") => {
                 if let Ok(mut cache) = state.discord_cover_cache.write() {
-                    if let Some(akey) = album_cache_key(resolved_album_id) {
-                        cache.insert(akey, art.clone());
-                    }
-                    if !keys.cache_key.is_empty() {
-                        cache.insert(keys.cache_key.clone(), art.clone());
-                    }
+                    cache.insert_album_and_key(resolved_album_id, &keys.cache_key, art);
                 }
                 Some(art.clone())
             }
@@ -314,12 +375,7 @@ pub async fn update_mpris_metadata(
                         .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
                     {
                         if let Ok(mut cache) = state.discord_cover_cache.write() {
-                            if let Some(akey) = album_cache_key(Some(aid)) {
-                                cache.insert(akey, remote_url.clone());
-                            }
-                            if !keys.cache_key.is_empty() {
-                                cache.insert(keys.cache_key.clone(), remote_url.clone());
-                            }
+                            cache.insert_album_and_key(Some(aid), &keys.cache_key, &remote_url);
                         }
                         effective_discord_art = Some(remote_url);
                     }
@@ -382,37 +438,6 @@ pub async fn update_mpris_metadata(
     Ok(())
 }
 
-/// How long a failed cover lookup is not repeated (the same album on every track change).
-const COVER_MISS_TTL: std::time::Duration = std::time::Duration::from_secs(600);
-
-fn cover_misses() -> &'static std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>
-{
-    static MISSES: std::sync::OnceLock<
-        std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>,
-    > = std::sync::OnceLock::new();
-    MISSES.get_or_init(Default::default)
-}
-
-fn cover_recently_missed(cache_key: &str) -> bool {
-    let Ok(mut misses) = cover_misses().lock() else {
-        return false;
-    };
-    match misses.get(cache_key) {
-        Some(at) if at.elapsed() < COVER_MISS_TTL => true,
-        Some(_) => {
-            misses.remove(cache_key);
-            false
-        }
-        None => false,
-    }
-}
-
-fn remember_cover_miss(cache_key: String) {
-    if let Ok(mut misses) = cover_misses().lock() {
-        misses.insert(cache_key, std::time::Instant::now());
-    }
-}
-
 /// What to search for, taken from the library when the track is in it: the album title and
 /// album artist from the database are cleaner than the queue item's track artist, and a
 /// MusicBrainz release id from the file tags identifies the cover exactly.
@@ -456,6 +481,8 @@ async fn resolve_cover_lookup(
     let Ok(Some(ctx)) = db.get_album_cover_context(album_id).await else {
         return lookup;
     };
+    lookup.context = super::super::metadata::album_lookup_context_from_storage(&ctx);
+    lookup.release_mbid = ctx.release_mbid;
     let album = ctx.album;
     lookup.album_id = Some(album.id);
     lookup.remote_cover_url = album
@@ -467,13 +494,6 @@ async fn resolve_cover_lookup(
     if !metadata::cover_query::is_neutral_artist(&album.album_artist) {
         lookup.artist = album.album_artist;
     }
-    lookup.release_mbid = ctx.release_mbid;
-    lookup.context = metadata::AlbumLookupContext {
-        year: album.year,
-        track_count: Some(ctx.track_count),
-        sample_tracks: ctx.sample_tracks,
-        release_mbid: lookup.release_mbid.clone(),
-    };
     lookup
 }
 
@@ -488,7 +508,12 @@ pub(super) fn spawn_discord_cover_search(
     cache_key: String,
     track_id: Option<i64>,
 ) {
-    if !discord.get_status().enabled || cover_recently_missed(&cache_key) {
+    let missed = state
+        .discord_cover_cache
+        .write()
+        .map(|mut c| c.recently_missed(&cache_key))
+        .unwrap_or(false);
+    if !discord.get_status().enabled || missed {
         return;
     }
     let discord = discord.clone();
@@ -502,7 +527,7 @@ pub(super) fn spawn_discord_cover_search(
             if let Ok(c) = cache.read() {
                 if let Some(cached) = c.get(&akey) {
                     discord.update_track(desktop_integration::DiscordTrackInfo {
-                        art_url: Some(cached.clone()),
+                        art_url: Some(cached.to_string()),
                         ..track
                     });
                     return;
@@ -512,12 +537,7 @@ pub(super) fn spawn_discord_cover_search(
 
         if let Some(persisted) = lookup.remote_cover_url.clone() {
             if let Ok(mut c) = cache.write() {
-                if let Some(akey) = album_cache_key(lookup.album_id) {
-                    c.insert(akey, persisted.clone());
-                }
-                if !cache_key.is_empty() {
-                    c.insert(cache_key, persisted.clone());
-                }
+                c.insert_album_and_key(lookup.album_id, &cache_key, &persisted);
             }
             discord.update_track(desktop_integration::DiscordTrackInfo {
                 art_url: Some(persisted),
@@ -551,19 +571,16 @@ pub(super) fn spawn_discord_cover_search(
 
         let best_url = found.filter(|u| u.starts_with("http://") || u.starts_with("https://"));
         let Some(best_url) = best_url else {
-            remember_cover_miss(cache_key);
+            if let Ok(mut c) = cache.write() {
+                c.remember_miss(cache_key);
+            }
             return;
         };
         if let Some(aid) = lookup.album_id {
             let _ = db.set_album_remote_cover_url(aid, Some(&best_url)).await;
         }
         if let Ok(mut c) = cache.write() {
-            if let Some(akey) = album_cache_key(lookup.album_id) {
-                c.insert(akey, best_url.clone());
-            }
-            if !cache_key.is_empty() {
-                c.insert(cache_key, best_url.clone());
-            }
+            c.insert_album_and_key(lookup.album_id, &cache_key, &best_url);
         }
         discord.update_track(desktop_integration::DiscordTrackInfo {
             art_url: Some(best_url),

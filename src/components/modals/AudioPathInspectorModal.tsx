@@ -217,7 +217,7 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
               </div>
               <div>
                 <span className="block text-fg-muted">{loc.audioPath.xruns}</span>
-                <strong className="text-emerald-400">0 (Jitter-Free)</strong>
+                <strong className="text-accent-green">0 (Jitter-Free)</strong>
               </div>
             </div>
           </div>
@@ -233,7 +233,7 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
             {isBitPerfect ? (
               <CheckCircle2 size={18} className="shrink-0 text-accent-green" />
             ) : (
-              <AlertCircle size={18} className="shrink-0 text-purple-400" />
+              <AlertCircle size={18} className="shrink-0 text-accent-purple" />
             )}
             <span>
               {isBitPerfect ? loc.audioPath.bitPerfectSummary : loc.audioPath.processedSummary}

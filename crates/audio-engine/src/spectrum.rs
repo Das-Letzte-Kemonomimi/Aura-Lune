@@ -2,14 +2,20 @@
 //!
 //! Pure functions (no GStreamer), tested in `tests/spectrum_test.rs`.
 
+use std::time::Duration;
+
 /// Lower bound of the visualisation's dynamic range (dBFS).
 pub const SPECTRUM_FLOOR_DB: f32 = -75.0;
 /// Number of bands per channel emitted to the UI.
-pub const DISPLAY_BANDS: usize = 16;
-/// Linear bands requested from the `spectrum` element (FFT size `2 * bands - 2` = 1022 points).
-/// At 44.1 kHz each bin is ~43 Hz wide, so the lowest display bars get their own bins
+pub const DISPLAY_BANDS: usize = 32;
+/// Linear bands requested from the `spectrum` element (FFT size `2 * bands - 2` = 2046 points,
+/// ~46 ms at 44.1 kHz, which fits inside one [`SPECTRUM_INTERVAL`]). Each bin is ~21.5 Hz wide,
+/// so even the lowest of the 32 logarithmic display bands mostly get bins of their own
 /// (with 64 bands one bin covered 0-344 Hz and swallowed the whole bass range).
-pub const ANALYSER_BANDS: u32 = 512;
+pub const ANALYSER_BANDS: u32 = 1024;
+/// Interval between `spectrum` analyser messages. Must match the playback ticker's
+/// playing interval, so every tick has exactly one fresh frame to show.
+pub const SPECTRUM_INTERVAL: Duration = Duration::from_millis(50);
 /// Sample rate assumed when the analyser caps are not known yet.
 pub const DEFAULT_SAMPLE_RATE: u32 = 44_100;
 /// Lowest and highest edge (Hz) of the logarithmic display bands.

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useState } from 'react';
-import { invoke } from '../../api/ipc';
-import { Copy, Trash2, FolderOpen, Play, RefreshCw, AlertTriangle, CheckCircle2 } from '../ui/icons';
+import { errorMessage, invoke } from '../../api/ipc';
+import { Copy, FolderOpen, Play, RefreshCw, AlertTriangle, CheckCircle2 } from '../ui/icons';
 import { type Language, getTranslations } from '../../i18n';
 import { fmt } from '../../utils/fmt';
 import { formatBytes } from '../../utils/fileSizeFormat';
@@ -56,9 +56,9 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
       setError(null);
       const res = await invoke<DuplicateGroupDto[]>('find_duplicate_tracks');
       setGroups(res);
-    } catch (err) {
-      console.error('Duplicate search failed:', err);
-      setError(String(err));
+    } catch (err: unknown) {
+      console.error('Duplicate search failed:', errorMessage(err));
+      setError(errorMessage(err));
     } finally {
       setIsLoading(false);
     }
@@ -68,31 +68,27 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
     loadDuplicates();
   }, [loadDuplicates]);
 
-  const handleDelete = async (trackId: number, deleteFile: boolean, title: string) => {
-    const confirmText = deleteFile
-      ? loc.duplicateFinder.confirmDelete
-      : loc.duplicateFinder.confirmRemoveDb;
-
-    if (!window.confirm(confirmText)) {
+  const handleRemoveFromDb = async (trackId: number, title: string) => {
+    if (!window.confirm(loc.duplicateFinder.confirmRemoveDb)) {
       return;
     }
 
     try {
-      await invoke('delete_track_record', { trackId, deleteFile });
+      await invoke('delete_track_record', { trackId, deleteFile: false });
       setSuccessMsg(fmt(loc.duplicateFinder.removeSuccess, title));
       setTimeout(() => setSuccessMsg(null), 3000);
       await loadDuplicates();
       onLibraryChanged?.();
-    } catch (err) {
-      setError(fmt(loc.duplicateFinder.removeError, String(err)));
+    } catch (err: unknown) {
+      setError(fmt(loc.duplicateFinder.removeError, errorMessage(err)));
     }
   };
 
   const handleOpenFolder = async (path: string) => {
     try {
       await invoke('open_containing_folder', { path });
-    } catch (err) {
-      setError(String(err));
+    } catch (err: unknown) {
+      setError(errorMessage(err));
     }
   };
 
@@ -116,12 +112,12 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
 
       <ModalBody className="flex flex-col gap-4">
         {error && (
-          <Callout tone="danger" icon={<AlertTriangle size={16} />} className="text-ui text-accent-red">
+          <Callout tone="danger" icon={<AlertTriangle size={16} />} className="text-accent-red">
             {error}
           </Callout>
         )}
         {successMsg && (
-          <Callout tone="green" icon={<CheckCircle2 size={16} />} className="text-ui text-accent-green">
+          <Callout tone="green" icon={<CheckCircle2 size={16} />} className="text-accent-green">
             {successMsg}
           </Callout>
         )}
@@ -136,7 +132,7 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
           <div
             className="flex flex-col items-center gap-2.5 rounded-xl bg-white/2 px-5 py-10 text-center text-fg-muted"
           >
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent-green/15 text-emerald-400">
+            <div className="flex size-12 items-center justify-center rounded-xl bg-accent-green/15 text-accent-green">
               <CheckCircle2 size={24} />
             </div>
             <span className="text-md font-semibold text-fg">
@@ -182,7 +178,7 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
                             className={cn(
                               'rounded-sm px-1.5 py-0.5 text-xs font-bold',
                               isLossless ? 'bg-accent-green/25' : 'bg-white/10',
-                              isLossless ? 'text-emerald-400' : 'text-fg-secondary',
+                              isLossless ? 'text-accent-green' : 'text-fg-secondary',
                             )}
                           >
                             {track.format.toUpperCase()}
@@ -222,18 +218,11 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
                             <FolderOpen size={13} />
                           </button>
                           <button
-                            onClick={() => handleDelete(track.id, false, track.title)}
+                            onClick={() => handleRemoveFromDb(track.id, track.title)}
                             title={loc.duplicateFinder.removeFromDb}
                             className="rounded-md border border-line bg-white/5 p-1.5 text-xs text-fg-muted"
                           >
                             {loc.duplicateFinder.removeEntry}
-                          </button>
-                          <button
-                            onClick={() => handleDelete(track.id, true, track.title)}
-                            title={loc.duplicateFinder.deleteFromDisk}
-                            className="flex rounded-md border border-accent-red/30 bg-accent-red/15 p-1.5 text-red-400"
-                          >
-                            <Trash2 size={13} />
                           </button>
                         </div>
                       </div>

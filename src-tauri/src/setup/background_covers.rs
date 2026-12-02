@@ -8,7 +8,6 @@
 use crate::commands::metadata::sync_cover_to_discord_cache;
 use crate::media_protocol::album_cover_url_opt;
 use crate::AppState;
-use metadata::cover_query::AlbumLookupContext;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -36,6 +35,15 @@ pub struct CoverSyncProgress {
     pub total: usize,
 }
 
+/// Shared coordination state for background album cover synchronization.
+#[derive(Default)]
+pub struct CoverSyncState {
+    pub notify: tokio::sync::Notify,
+    pub force_run: std::sync::atomic::AtomicBool,
+    pub active: std::sync::atomic::AtomicBool,
+    pub progress: std::sync::Mutex<CoverSyncProgress>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CoverSyncDispatchResult {
     pub started: bool,
@@ -60,7 +68,8 @@ impl Drop for ActiveWorkerGuard<'_> {
 
 pub fn current_cover_sync_progress(state: &AppState) -> CoverSyncProgress {
     state
-        .cover_sync_progress
+        .cover_sync
+        .progress
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clone()
@@ -69,7 +78,8 @@ pub fn current_cover_sync_progress(state: &AppState) -> CoverSyncProgress {
 fn publish_cover_sync_progress(app: &AppHandle, state: &AppState, progress: CoverSyncProgress) {
     {
         let mut guard = state
-            .cover_sync_progress
+            .cover_sync
+            .progress
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         *guard = progress.clone();
@@ -83,7 +93,8 @@ pub async fn try_dispatch_background_cover_sync(
     state: &AppState,
 ) -> CoverSyncDispatchResult {
     if state
-        .cover_worker_active
+        .cover_sync
+        .active
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
         .is_err()
     {
@@ -107,7 +118,7 @@ pub async fn try_dispatch_background_cover_sync(
             total: 0,
         };
         publish_cover_sync_progress(app, state, progress.clone());
-        state.cover_worker_active.store(false, Ordering::Release);
+        state.cover_sync.active.store(false, Ordering::Release);
         return CoverSyncDispatchResult {
             started: false,
             already_running: false,
@@ -121,8 +132,8 @@ pub async fn try_dispatch_background_cover_sync(
         total: album_ids.len(),
     };
     publish_cover_sync_progress(app, state, progress.clone());
-    state.cover_worker_force_run.store(true, Ordering::Release);
-    state.cover_worker_notify.notify_one();
+    state.cover_sync.force_run.store(true, Ordering::Release);
+    state.cover_sync.notify.notify_one();
 
     CoverSyncDispatchResult {
         started: true,
@@ -159,22 +170,23 @@ pub fn spawn_background_cover_worker(app: AppHandle) {
     rt.spawn(async move {
         tokio::select! {
             _ = tokio::time::sleep(STARTUP_DELAY) => {}
-            _ = state.cover_worker_notify.notified() => {}
+            _ = state.cover_sync.notify.notified() => {}
         }
         loop {
-            let forced = state.cover_worker_force_run.swap(false, Ordering::AcqRel);
+            let forced = state.cover_sync.force_run.swap(false, Ordering::AcqRel);
             if forced || is_background_fetch_enabled(&state).await {
                 let claimed = forced
                     || state
-                        .cover_worker_active
+                        .cover_sync
+                        .active
                         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
                         .is_ok();
                 if claimed {
-                    let _guard = ActiveWorkerGuard(&state.cover_worker_active);
+                    let _guard = ActiveWorkerGuard(&state.cover_sync.active);
                     run_pending_cover_pass(&app, &state, forced).await;
                 }
             }
-            state.cover_worker_notify.notified().await;
+            state.cover_sync.notify.notified().await;
         }
     });
 }
@@ -251,14 +263,9 @@ async fn process_one_album(
     state: &AppState,
     item: storage::AlbumCoverLookupContext,
 ) {
+    let ctx = crate::commands::metadata::album_lookup_context_from_storage(&item);
     let album = &item.album;
     let now = unix_now();
-    let ctx = AlbumLookupContext {
-        year: album.year,
-        track_count: Some(item.track_count),
-        sample_tracks: item.sample_tracks,
-        release_mbid: item.release_mbid.clone(),
-    };
 
     // 1. If the file tags (or a split sibling of this album) already carry a MusicBrainz Release ID,
     //    fetch Cover Art Archive first.

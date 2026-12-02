@@ -108,7 +108,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
 
         <div className="relative z-10 flex flex-col items-start gap-5 @lg:flex-row @lg:items-center">
           <div
-            className="relative flex size-36 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-linear-135 from-accent-purple/30 to-accent-cyan/20 bg-cover bg-center shadow-2xl shadow-black/60 @lg:size-44"
+            className="relative flex size-36 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-cover-placeholder bg-cover bg-center shadow-2xl shadow-black/60 @lg:size-44"
             style={selectedAlbumDetail.cover_path ? { backgroundImage: `url("${selectedAlbumDetail.cover_path}")` } : undefined}
           >
             {!selectedAlbumDetail.cover_path && <Disc size={56} className="text-fg-muted/50" />}
@@ -124,8 +124,8 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
 
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="pink" className="tracking-wider uppercase">ALBUM</Badge>
-              {hasHiRes && <Badge tone="cyan" className="font-bold">HI-RES AUDIO</Badge>}
+              <Badge tone="pink" className="tracking-wider uppercase">{loc.library.albumBadge}</Badge>
+              {hasHiRes && <Badge tone="cyan" className="font-bold uppercase">{loc.library.hiResAudioBadge}</Badge>}
               {uniqueFormats.map((format) => (
                 <Badge key={format} mono>{format}</Badge>
               ))}
@@ -174,8 +174,8 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
               <Popover
                 open={moreOpen}
                 onClose={() => setMoreOpen(false)}
-                side="bottom"
                 align="end"
+                fixed
                 label={loc.library.moreActions}
                 trigger={
                   <IconButton
@@ -252,7 +252,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
                     <tr
                       onClick={() => handlePlayLibraryTrack(track, albumTracks)}
                       className={cn(
-                        'glass-card h-13 cursor-pointer border-b border-white/3',
+                        'h-13 cursor-pointer border-b border-white/5 bg-card transition-colors duration-150 hover:bg-surface-hover',
                         isCurrent && 'bg-linear-to-r from-accent-pink/25 via-accent-purple/10 to-transparent',
                       )}
                     >

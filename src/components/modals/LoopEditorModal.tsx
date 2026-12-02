@@ -108,6 +108,7 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
           maxMs={maxMs}
           setNowLabel={loc.player.useCurrentPos || 'Set now'}
           jumpLabel={loc.player.jumpToA || 'Jump to A'}
+          nudgeLabel={loc.loopEditor.nudgeLabel}
           onSetNow={() => setInputA(loopPointInputText(currentPositionMs))}
           onSeek={onSeek}
         />
@@ -123,12 +124,13 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
           maxMs={maxMs}
           setNowLabel={loc.player.useCurrentPos || 'Set now'}
           jumpLabel={loc.player.jumpToA ? loc.player.jumpToA.replace('A', 'B') : 'Jump to B'}
+          nudgeLabel={loc.loopEditor.nudgeLabel}
           onSetNow={() => setInputB(loopPointInputText(currentPositionMs))}
           onSeek={onSeek}
         />
 
         {/* Loop summary / validation */}
-        <Card variant="inset" padding="none" className="flex flex-col gap-1.5 px-3.5 py-2.5 text-ui">
+        <Card variant="inset" padding="xs" className="flex flex-col gap-1.5 text-ui">
           <div className="flex items-center justify-between">
             <span className="text-fg-muted">{loc.player.loopDuration}:</span>
             <span className={cn('font-mono font-extrabold', loopDuration ? 'text-accent-amber' : 'text-fg-muted')}>
@@ -214,6 +216,7 @@ interface LoopPointCardProps {
   maxMs: number;
   setNowLabel: string;
   jumpLabel: string;
+  nudgeLabel: string;
   onSetNow: () => void;
   onSeek: (positionMs: number) => void;
 }
@@ -231,6 +234,7 @@ function LoopPointCard({
   maxMs,
   setNowLabel,
   jumpLabel,
+  nudgeLabel,
   onSetNow,
   onSeek,
 }: LoopPointCardProps) {
@@ -270,7 +274,7 @@ function LoopPointCard({
       </div>
 
       <div className="flex flex-wrap items-center gap-1">
-        <span className="mr-1 text-xxs text-fg-muted">Nudge:</span>
+        <span className="mr-1 text-xxs text-fg-muted">{nudgeLabel}</span>
         <NudgeButtons
           value={nudgeBase}
           onChange={(ms) => onInput(loopPointInputText(ms))}

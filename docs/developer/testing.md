@@ -27,8 +27,8 @@ All tests across the workspace are decoupled from production source files into d
 2. **Frontend Linting & Vitest Suite**: `oxlint` + all Vitest test suites
 3. **Frontend TypeScript & Vite Production Build**: `tsc -b && vite build`
 4. **Rust Clippy**: `cargo clippy --workspace --all-targets --all-features -- -D warnings`
-5. **Rust Workspace Tests**: `cargo test --workspace -- --test-threads=1`
-6. **Desktop Smoke Integration Test**: `desktop_smoke_test`
+5. **Rust Workspace Tests**: `cargo nextest run --workspace --all-features` (falls back to `cargo test --workspace --all-features -- --test-threads=1`)
+6. **Desktop Smoke Integration Test**: `desktop_smoke_test` (separately only with `--fast`; otherwise included in stage 5)
 7. **Shell Scripts Syntax Validation**: `bash -n` across all `.sh` scripts
 
 ### Useful Script Flags:

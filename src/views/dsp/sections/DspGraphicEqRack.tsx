@@ -3,7 +3,7 @@ import { Activity, ChevronDown, Headphones, Power, Sliders } from '../../../comp
 import { EQUALIZER_BANDS } from '../../../types/equalizer';
 import type { PlaybackStatus } from '../../../types/player';
 import type { DspStudioViewProps } from '../DspStudioView';
-import { ToggleSwitch } from '../../../components/common/ToggleSwitch';
+import { ToggleSwitch } from '../../../components';
 import {
   Badge,
   Button,
@@ -166,7 +166,7 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
           {EQUALIZER_BANDS.map((band, idx) => {
             const gain = status.equalizer_bands?.[idx] ?? 0;
             return (
-              <Card key={band.freq} variant="inset" padding="none" className="flex flex-col gap-2 px-3.5 py-2.5">
+              <Card key={band.freq} variant="inset" padding="xs" className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
                   <span>
                     <span className="mr-1.5 text-sm font-bold text-fg">{band.freq}</span>

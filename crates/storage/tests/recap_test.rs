@@ -51,6 +51,9 @@ fn track(n: i64, artist: &str) -> TrackRecord {
         added_at: None,
         genre: None,
         tag_version: None,
+        album_artist_tag: None,
+        is_compilation: None,
+        audio_md5: None,
     }
 }
 
@@ -546,4 +549,40 @@ async fn genres_group_case_insensitively_ignoring_special_chars_and_spaces() {
     assert_eq!(recap.tops.genres[0].prev_rank, Some(1));
     assert_eq!(recap.tops.genres[1].name, "Anime");
     assert_eq!(recap.tops.genres[1].plays, 1);
+}
+
+/// After the artist reconcile, credit variants count as one artist and voice actors in
+/// `X (cv: Y)` credits no longer appear as part of an artist name.
+#[tokio::test]
+async fn test_recap_groups_artists_by_canonical_credit() {
+    let (db, ids) = db_with_tracks(&[
+        "Shindou Chihiro (cv: Yanase Natsumi)",
+        "Chihiro Shindou (cv: Natsumi Yanase)",
+        "Tenmon & Eiichirou Yanagi",
+        "TENMON & Eiichiro Yanagi",
+        "TENMON & Eiichiro Yanagi",
+    ])
+    .await;
+    db.reconcile_artists().await.unwrap();
+    for (i, id) in ids.iter().enumerate() {
+        put(&db, event(*id, day(i as i64 + 1), 200_000)).await;
+    }
+
+    let recap = db.get_recap(&march(), 0, MARCH).await.unwrap();
+    let names: Vec<(&str, i64)> = recap
+        .tops
+        .artists
+        .iter()
+        .map(|a| (a.name.as_str(), a.plays))
+        .collect();
+    assert_eq!(
+        names,
+        vec![("TENMON & Eiichiro Yanagi", 3), ("Chihiro Shindou", 2)]
+    );
+    assert_eq!(recap.totals.current.distinct_artists, 2);
+    assert_eq!(recap.totals.current.new_artists, 2);
+    assert_eq!(
+        recap.totals.current.plays, 5,
+        "credit joins must not inflate plays"
+    );
 }

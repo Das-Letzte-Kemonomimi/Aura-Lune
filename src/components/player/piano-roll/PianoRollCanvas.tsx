@@ -194,7 +194,7 @@ export const PianoRollCanvas = React.memo(function PianoRollCanvas(props: PianoR
     const roll = rollRect(layout);
     if (roll.w <= 0 || roll.h <= 0) return false;
 
-    // --- position: extrapolation between backend ticks (60+ Hz instead of 10 Hz) ---
+    // --- position: extrapolation between backend ticks (60+ Hz instead of 20 Hz) ---
     const now = performance.now();
     const snap = livePlayback.getSnapshot();
     const reported = snap.ready ? snap.positionMs : p.fallbackPositionMs;
@@ -686,7 +686,7 @@ export const PianoRollCanvas = React.memo(function PianoRollCanvas(props: PianoR
   useEffect(() => resetTooltip, [resetTooltip, index]);
 
   return (
-    <div ref={wrapRef} className="relative h-full min-h-0 w-full">
+    <div ref={wrapRef} className="relative size-full min-h-0">
       <canvas
         ref={canvasRef}
         role="img"
@@ -698,7 +698,7 @@ export const PianoRollCanvas = React.memo(function PianoRollCanvas(props: PianoR
           dragRef.current = null;
         }}
         onPointerLeave={onPointerLeave}
-        className="block h-full w-full cursor-crosshair touch-none"
+        className="block size-full cursor-crosshair touch-none"
       />
       <div
         ref={tooltipRef}

@@ -165,7 +165,7 @@ export interface ModelPackInfo {
   speed_estimate_sec_per_min: number;
 }
 
-export function sliderToLinearGain(slider: number): number {
+function sliderToLinearGain(slider: number): number {
   const v = Math.max(0.0, Math.min(1.0, slider));
   if (v <= 0.0001) return 0.0;
   if (v <= 0.75) {
@@ -174,17 +174,6 @@ export function sliderToLinearGain(slider: number): number {
   } else {
     const boostNorm = (v - 0.75) / 0.25;
     return 1.0 + boostNorm * (2.0 - 1.0);
-  }
-}
-
-export function linearGainToSlider(gain: number): number {
-  const g = Math.max(0.0, gain);
-  if (g <= 0.0001) return 0.0;
-  if (g <= 1.0) {
-    return Math.sqrt(g) * 0.75;
-  } else {
-    const boostNorm = Math.min(1.0, (g - 1.0) / (2.0 - 1.0));
-    return 0.75 + boostNorm * 0.25;
   }
 }
 

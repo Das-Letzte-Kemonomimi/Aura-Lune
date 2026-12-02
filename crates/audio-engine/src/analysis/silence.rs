@@ -20,7 +20,7 @@ pub fn detect_silence_bounds(
     let cancelled = || cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed));
     // Streaming: samples go straight into the RMS scanner, so memory stays constant
     // (previously the whole track, up to ~635 MB for 2 h, was buffered in a Vec).
-    let session = decode::DecodeSession::open(uri_or_path, ANALYSIS_SAMPLE_RATE, 1)?;
+    let session = DecodeSession::open(uri_or_path, ANALYSIS_SAMPLE_RATE, 1)?;
     let mut scanner = LimitedSilenceScanner::new(threshold_db);
     let end = session.run(std::time::Duration::from_secs(20), |chunk| {
         scanner.push(chunk);
@@ -61,11 +61,11 @@ impl LimitedSilenceScanner {
     /// `expected_duration_ms`) was decoded.
     pub(super) fn finish(
         self,
-        end: decode::DecodeEnd,
+        end: DecodeEnd,
         expected_duration_ms: Option<u64>,
     ) -> Result<Option<domain::SilenceBounds>, AnalysisError> {
         let decoded = self.scanner.samples_seen();
-        let scanner = decode::finish(decoded > 0, end, self.scanner, "mono")?;
+        let scanner = finish(decoded > 0, end, self.scanner, "mono")?;
         let decoded_ms = decoded as u64 * 1000 / ANALYSIS_SAMPLE_RATE as u64;
         let Some(mut bounds) = scanner.finish() else {
             return Ok(None);

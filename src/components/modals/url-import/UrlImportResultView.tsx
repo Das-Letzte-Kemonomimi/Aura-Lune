@@ -99,7 +99,7 @@ export const UrlImportResultView: React.FC<UrlImportResultViewProps> = ({
               <Music size={28} />
             </div>
             <div className="min-w-0 flex-1">
-              <h3 className="m-0 truncate text-base font-semibold" title={result.title}>
+              <h3 className="truncate text-base font-semibold" title={result.title}>
                 {result.title}
               </h3>
               <div className="mt-0.5 truncate text-ui text-fg-secondary">

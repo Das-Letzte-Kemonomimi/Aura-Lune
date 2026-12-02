@@ -1,8 +1,10 @@
 mod desktop_sync;
+mod radio;
 mod radio_covers;
 mod status;
 
 pub use desktop_sync::*;
+pub use radio::*;
 pub use radio_covers::*;
 pub use status::*;
 
@@ -36,21 +38,19 @@ pub struct ActiveRadioContext {
     pub default_discord_cover_url: Option<String>,
 }
 
+/// Combined runtime state for live internet radio streams (single lock for atomic transitions).
+#[derive(Debug, Clone, Default)]
+pub struct RadioRuntimeState {
+    pub active: Option<ActiveRadioContext>,
+    pub latest_tag: Option<String>,
+    pub latest_cover: Option<(u64, String)>,
+}
+
 /// Clears live stream radio state (stream context, ICY tag, and resolved online cover).
 pub fn clear_radio_state(state: &AppState) {
-    if let Ok(mut ctx) = state.active_radio.lock() {
-        if ctx.is_some() {
-            *ctx = None;
-        }
-    }
-    if let Ok(mut tag) = state.latest_live_stream_tag.lock() {
-        if tag.is_some() {
-            *tag = None;
-        }
-    }
-    if let Ok(mut cover) = state.latest_live_stream_cover.lock() {
-        if cover.is_some() {
-            *cover = None;
+    if let Ok(mut radio) = state.radio.lock() {
+        if radio.active.is_some() || radio.latest_tag.is_some() || radio.latest_cover.is_some() {
+            *radio = RadioRuntimeState::default();
         }
     }
 }
@@ -255,28 +255,8 @@ pub fn normalize_path_or_url(input: &str, cwd: Option<&str>) -> Option<String> {
 
 pub fn is_supported_audio(path: &str) -> bool {
     let p = Path::new(path);
-    if let Some(ext) = p.extension().and_then(|e| e.to_str()) {
-        matches!(
-            ext.to_ascii_lowercase().as_str(),
-            "mp3"
-                | "flac"
-                | "ogg"
-                | "opus"
-                | "wav"
-                | "wave"
-                | "m4a"
-                | "aac"
-                | "alac"
-                | "aiff"
-                | "aif"
-                | "wma"
-                | "m3u"
-                | "m3u8"
-                | "cue"
-        )
-    } else {
-        false
-    }
+    domain::paths::has_allowed_extension(p, domain::paths::AUDIO_EXTENSIONS)
+        || domain::paths::has_allowed_extension(p, domain::paths::PLAYBACK_DROP_EXTENSIONS)
 }
 
 pub fn extract_audio_paths_from_args(args: &[String], cwd: Option<&str>) -> Vec<String> {
@@ -380,10 +360,10 @@ pub async fn enqueue_and_play_files(
 
     // Ensure opened/dropped local audio files are indexed in the library (with genre tags)
     // so playback history and Recap & Stats track them automatically.
-    let local_paths: Vec<std::path::PathBuf> = files
+    let local_paths: Vec<PathBuf> = files
         .iter()
         .filter(|f| !f.starts_with("http://") && !f.starts_with("https://"))
-        .map(std::path::PathBuf::from)
+        .map(PathBuf::from)
         .collect();
     if !local_paths.is_empty() {
         if let Err(err) = state.scanner.scan_paths(&local_paths, &state.db).await {
@@ -458,10 +438,10 @@ pub fn play_internal(state: &AppState) -> Result<(), CommandError> {
     state.engine.play_with_fade(true)?;
     if was_stopped {
         if let Some(ctx) = state
-            .active_radio
+            .radio
             .lock()
             .ok()
-            .and_then(|guard| guard.clone())
+            .and_then(|guard| guard.active.clone())
         {
             sync_initial_station_and_spawn_api(state, ctx);
             return Ok(());
@@ -475,14 +455,6 @@ pub fn play_internal(state: &AppState) -> Result<(), CommandError> {
 pub fn pause_internal(state: &AppState) -> Result<(), CommandError> {
     state.engine.pause_with_fade(true)?;
     sync_desktop_playback_state(state, PlaybackState::Paused);
-    Ok(())
-}
-
-/// Stops audio playback and clears desktop status.
-pub fn stop_internal(state: &AppState) -> Result<(), CommandError> {
-    clear_radio_state(state);
-    state.engine.stop()?;
-    sync_desktop_playback_state(state, PlaybackState::Stopped);
     Ok(())
 }
 
@@ -545,8 +517,13 @@ pub async fn pause(state: State<'_, AppState>) -> Result<(), CommandError> {
 #[tauri::command]
 pub async fn stop(state: State<'_, AppState>) -> Result<(), CommandError> {
     let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || -> Result<(), CommandError> { stop_internal(&state) })
-        .await?
+    tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
+        clear_radio_state(&state);
+        state.engine.stop()?;
+        sync_desktop_playback_state(&state, PlaybackState::Stopped);
+        Ok(())
+    })
+    .await?
 }
 
 #[tauri::command]
