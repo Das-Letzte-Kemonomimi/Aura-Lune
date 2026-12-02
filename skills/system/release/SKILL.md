@@ -1,8 +1,6 @@
 ---
 name: release
-description: 'Prepare and publish an Aura-Lune release via the dev->main pipeline (npm run release:prepare, push dev & main to auto-publish via ci.yml, and npm run release:aur). Use when the user asks to release, bump the version, prepare vX.Y.Z, merge dev to main for release, or update AUR. Don''t use for ordinary feature commits or for recording a dev change (use npm run changelog:add).'
-metadata:
-    namespace: system
+description: Prepare and publish an Aura-Lune release via the dev->main pipeline (npm run release:prepare, push dev & main to auto-publish via ci.yml, and npm run release:aur). Use when the user asks to release, bump the version, prepare vX.Y.Z, merge dev to main for release, or update AUR. Don't use for ordinary feature commits or for recording a dev change (use npm run changelog:add).
 ---
 # Cutting an Aura-Lune Release
 

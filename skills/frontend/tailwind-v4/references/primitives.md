@@ -1,0 +1,37 @@
+# Aura-Lune UI Primitives Reference
+
+Import primitives from `src/components/ui` (`components/ui`). Each primitive accepts `className` merged last for layout spacing/sizing, never to re-style a variant at a call site — if a variant is missing, add it to the primitive itself. Extract a new primitive only after a pattern repeats 5+ times with the same look (or use an `@layer components` class at 3+ uses).
+
+| Need | Primitive | Variants & Usage Notes |
+|---|---|---|
+| Dialog | `ModalShell` + `ModalHeader` / `ModalBody` / `ModalFooter` | `size`: `sm` (28rem) · `md` (35rem) · `lg` (42.5rem) · `xl` (51.25rem) · `2xl` (60rem) · `3xl` (67.5rem) · `full` (96vw × 90vh workspaces); `layer`, `placement` (`center` · `top`). Header: `icon`, `tone`, `title`, `subtitle`, `onClose` + `closeLabel`, `actions`. Owns radius, border, background, shadow, and `overflow-hidden`: pass only height or padding via `className`. Render nested dialogs next to the parent shell, not inside it. |
+| Action | `Button` | `variant`: `primary` · `secondary` · `tinted` · `danger` · `ghost`; `tone` (for `tinted`); `size`: `sm` · `md` · `lg`; `type="button"` by default. |
+| Icon-only action | `IconButton` | `variant`: `ghost` · `secondary` · `primary` (round gradient play button whose glow scales with size) · `danger` · `overlay` (round dark over artwork); `size`: `xs` (6) · `sm` (7) · `toolbar` (8, `rounded-xl`) · `md` (9) · `lg` (10) · `xl` (14) · `2xl` (16); **required** `label` (sets `aria-label` + tooltip). Never rebuild a round play button with `Button` + `rounded-full p-0`. |
+| On/off option | `Chip` | `pressed` (sets `aria-pressed`), `tone`, `size`: `xs` · `sm`. |
+| Large choice | `OptionCard` | `pressed`, `tone`, `orientation`: `column` · `row` (compact list row); card-sized `Chip` (UI scale, icon style). |
+| Tab / segmented bar | `SegmentedControl` | `items`, `value`, `onChange`, `label`, `tone`, `size`, `fullWidth`; keyboard arrows, `Home`, `End`. |
+| Surface | `Card` | `variant`: `panel` · `card` · `inset`; `padding`: `none` · `xs` (`px-3.5 py-2.5` tiles) · `row` (`px-4 py-3` toolbars, rows) · `sm` · `md` · `lg`; `interactive`, `highlight` (tone while active). |
+| Section / setting | `SectionHeader`, `SettingRow` | `icon`, `title`, `description`, `actions` / `control`; `compact` (flat `px-4 py-3` inside `SettingsGroup`), `htmlFor` (turns title into `<label>`). Sub-controls go in `children` and mount only when relevant. |
+| Grouped settings | `SettingsGroup` | `label` (uppercase eyebrow), `description`, `actions`; inset list whose children (`SettingRow compact`, `views/settings/ToggleRow`) are hairline-divided with no border of their own. |
+| Control cluster | `ToolGroup` | `label`, `size`: `md` · `sm`, `role`; dark `rounded-2xl border border-line bg-black/25 p-1` container for nav items and toolbar buttons. |
+| Side navigation | `SettingsNav` | `groups` (`id`, `label`, `items` with `icon`/`badge`), `value`, `onChange`, `orientation`: `vertical` · `horizontal` · `responsive`; `tablist` with solid purple active item; `responsive` becomes a side rail at `@3xl` inside `@container`. |
+| Form fields | `TextField`, `TextArea`, `Select`, `FieldLabel` | `size`: `sm` · `md`; `mono`, `icon`; `endAction` (an `IconButton size="xs"` inside the right edge, e.g. clear). |
+| Readout / status | `Badge`, `StatusDot` | `tone` (+ `neutral`), `size`: `xs` · `sm` · `md`, `shape`: `rounded` · `pill`, `mono`; `StatusDot` supports `pulse`. |
+| Key / shortcut | `Kbd` | `size`: `sm` (shortcut lists) · `xs` (inline hints). |
+| Slider | `SliderRow`, `NudgeButtons`, `RangeSlider` | `SliderRow`: `label`, `value`, `min`/`max`/`step`, `format`, `tone`, `nudges`. `RangeSlider`: bare slider for hand-laid label/readout (`aria-label` required). |
+| Menu | `Popover` + `MenuItem`, `MenuDivider` | `align`: `start` · `end`; `side`: `bottom` · `top`; `fixed` (triggers inside clipped tables/cards); `role`: `menu` · `dialog`. Focuses first item, arrow keys/`Home`/`End`, Escape restores focus; `MenuItem` supports `selected` (`menuitemradio`) and `danger`. |
+| Loading / empty | `Spinner`, `ProgressBar`, `EmptyState`, `EqBars` | `size`, `tone` (`Spinner` `current` inherits text colour), `label`. |
+| Heading icon | `IconTile` | `tone`, `size`: `sm` · `md` · `lg`, `outlined` (already embedded in `SectionHeader`, `PageHeader`, `ModalHeader`). |
+| Info box | `Callout` | `tone` (+ `danger`, announced as alert), `icon`; defaults to `text-ui text-fg`. |
+| Switch | `common/ToggleSwitch` | The only switch; visual styling comes from `peer-checked:`. |
+| Page heading | `PageHeader` | `title`, `description`, `icon`, `tone`, `actions` (the `h2` of a view or settings tab). |
+| Switchable feature | `ToggleCard` | `title`, `icon`, `tone`, `checked`, `onChange`, `badges`; dependent controls passed as `children`. |
+| Settings tab | `views/settings/SettingsPage` | `title`, `icon`, `tone`, `actions`, `SettingsGroup` children; at most one `primary` button per page. |
+
+## Primitive Token Scales
+
+- **Radius**: `rounded-md` (small controls, badges) · `rounded-lg` (buttons, fields, chips) · `rounded-xl` (cards, popovers) · `rounded-2xl` (modals, panels) · `rounded-full` (round icons, dots).
+- **Control size**: `sm` (`px-2.5 py-1 text-xs`) · `md` (`px-3.5 py-2 text-ui`) · `lg` (`px-5 py-2.5 text-sm`), weight `font-semibold`.
+- **Surface alpha**: resting `bg-white/5` · hover `bg-white/8` · inset `bg-black/30`; borders `border-line` / `border-line-accent`.
+- **Spacing**: modal sections `px-6 py-4` · cards `p-4` / `p-5` · section gaps `gap-4` / `gap-6`.
+- **Tints (`ui/tones.ts`)**: info box and tinted button `bg-X/15 border-X/35 text-accent-X`; pressed chip `bg-X/20 border-X text-accent-X`; badge `bg-X/20 text-accent-X`. Always use `accent-*` tokens rather than raw palette names (`pink-500`, `sky-400`).

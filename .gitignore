@@ -32,8 +32,9 @@ packaging/archlinux/pkg/
 packaging/archlinux/*.pkg.tar.*
 *.AppImage
 
-# Local agent state. Third-party skills and generated symlinks (.agents/, .claude/) are
-# restored on demand via `npm run skills:install`; only `skills/` and `skills-lock.json` are committed.
+# Local agent state. Base repo skills live in skills/, pinned external skills in skills-lock.json,
+# and plugin hooks in .agents/plugins/auralune/ and .claude/settings.json;
+# generated symlinks, downloaded external skills, and personal overrides stay untracked.
 .plans
 .agents/
 .claude/

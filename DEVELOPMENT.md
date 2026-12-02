@@ -151,7 +151,7 @@ sudo zypper install -y \
 ## 2. Toolchain Setup
 
 ### Node.js & npm
-Aura-Lune targets **Node.js 22 (Active LTS)** and **npm >= 10**. A `.nvmrc` file is provided in the repository root. Use a recent 22.x release (**22.20 or newer**): the `npx skills` CLI that manages the [agent skills](#6-agent-skills-claude-code-and-antigravity) requires it. npm only: never pnpm, yarn or bun.
+Aura-Lune targets **Node.js 22 (Active LTS)** and **npm >= 10**. A `.nvmrc` file is provided in the repository root. npm only: never pnpm, yarn or bun.
 
 Check your installation:
 ```bash
@@ -202,7 +202,7 @@ Verify that the Rust workspace compiles:
 cargo check --workspace
 ```
 
-Install the shared AI agent skills for Claude Code and Antigravity from `skills-lock.json` and `skills/` (they are gitignored and installed on demand; see [Agent Skills](#6-agent-skills-claude-code-and-antigravity)):
+Link the shared AI agent skills for Claude Code, Antigravity, and Codex from `skills/` (symlinks in `.agents/skills/` and `.claude/skills/` are gitignored and created offline; see [Agent Skills](#6-agent-skills-claude-code-and-antigravity)):
 ```bash
 npm run skills:check || npm run skills:install
 ```
@@ -265,7 +265,7 @@ Quality gates by language:
 | Frontend (`src/`, `scripts/`, frontend config) | `npm run lint`, `npm run typecheck`, `npm test` (there is no JS/TS auto-formatter: match the surrounding style) |
 | Changelog (`src/data/changelog.json`) | `npm run changelog:validate` (also covered by `npm test`) |
 | Shell scripts (`.sh`) | `bash -n <file>` |
-| Skills (`skills/`, `skills-lock.json`) | `npm run skills:check` |
+| Skills (`skills/`) | `npm run skills:check` |
 | Everything | `./tests/run_all_tests.sh --fix` (formats Rust first, then runs the CI-parity suite) |
 
 **Releasing** is prepared locally with one command and published automatically when pushing `main` and `dev`:
@@ -282,68 +282,62 @@ The version bump follows the commit types: `fix`, `docs`, `chore`, `style`, `ref
 
 ## 6. Agent Skills (Claude Code and Antigravity)
 
-Skills are folders with a `SKILL.md` that teach an AI coding agent a task (real-time audio safety, Tauri IPC rules, how to cut a release, …). Aura-Lune ships one curated set that **Claude Code and Antigravity load identically**. The list, with a one-line "use when" for each skill, is in the [Skills & Agents table in `AGENTS.md`](AGENTS.md#skills--agents).
+Aura-Lune uses a lean **3-piece baseline stack** shared across **Antigravity and Claude Code**:
+
+1. **Context7 for live documentation**: Version-accurate docs (`React 19`, `Vite 8`, `Vitest 5`, `Tailwind v4`, `Tauri 2`, `gstreamer 0.25`, `sqlx 0.8`) via the Antigravity Marketplace `Context7` plugin (`antigravity-plugins-partners/plugin/context7`) and root `.mcp.json` for Claude Code, replacing static third-party framework skill dumps.
+2. **Deterministic verification hooks**: `scripts/agent-verify.mjs` backs `.agents/plugins/auralune/hooks.json` (`Stop`) and `.claude/settings.json` (`PostToolUse` + `Stop`) so edits are checked automatically before an agent finishes.
+3. **5 repo-owned base workflow skills**: Procedural `SKILL.md` runbooks under `skills/<area>/<name>/`. See the table in [`AGENTS.md`](AGENTS.md#skills-live-docs--verification-hooks).
 
 ### How the shared set works
 
-Both agents already agree on a file format ([`SKILL.md`](https://agentskills.io)); they differ only in which directory they scan. The repository fills both:
+Both agents read the same [`SKILL.md`](https://agentskills.io) format; the repository commits the 5 base skills under `skills/` (plus verification hooks in `.agents/plugins/auralune/` and `.claude/settings.json`) and links `.agents/skills/` and `.claude/skills/` offline via `npm run skills:install`:
 
-| Agent | Reads project skills from | How they get there |
+| Agent | Reads skills & hooks from | How they get there |
 |---|---|---|
-| Antigravity (App and CLI) | `.agents/skills/` | Gitignored; populated by `npm run skills:install`. Third-party skills are real folders, authored skills are symlinks into `skills/`. |
-| Claude Code | `.claude/skills/` | Gitignored; symlinks into `.agents/skills/` created by `npm run skills:install`. |
+| Antigravity (App and CLI) | `.agents/skills/`, `.agents/plugins/auralune/` | Committed `skills/` symlinked into gitignored `.agents/skills/*` via `npm run skills:install`; verification `Stop` hook in `.agents/plugins/auralune/hooks.json`. |
+| Claude Code | `.claude/skills/`, `.claude/settings.json`, `.mcp.json` | `.claude/settings.json` and `.mcp.json` are committed; `.claude/skills/*` symlinks to `.agents/skills/` are gitignored and built by `npm run skills:install`. |
 
-```
-skills/<area>/<name>/SKILL.md    authored project skills (committed): the only place to edit them
-skills-lock.json                 pins every third-party skill (committed: source, commit, content hash)
-.agents/skills/<name>            gitignored · third-party: real folder · authored: symlink into skills/
+```text
+skills/<area>/<name>/            committed · canonical repo-owned base skills
+skills-lock.json                 committed · pinned external skills (source, commit, content hash)
+.agents/plugins/auralune/        committed · workspace plugin (plugin.json, hooks.json)
+.agents/skills/<name>            gitignored · symlink to ../../skills/<area>/<name> (or downloaded from skills-lock.json)
 .claude/skills/<name>            gitignored · symlink to ../../.agents/skills/<name>
+.claude/settings.json            committed · Claude Code hooks (PostToolUse + Stop -> scripts/agent-verify.mjs)
+.mcp.json                        committed · Claude Code Context7 MCP config
 ```
 
-Only `skills/` and `skills-lock.json` are committed, so the repository stays lean and agents or contributors install the third-party skills themselves on first setup (`npm run skills:install`). `npx skills` is the tool behind everything: it restores the third-party folders from `skills-lock.json` (hash-verified) and pulls newer versions, while `npm run skills:*` ([`scripts/skills.mjs`](scripts/skills.mjs)) wraps it and adds the authored-skill links so both agents always end up with the same set. Other agents that read `.agents/skills/` (Codex, Cursor, Gemini CLI, GitHub Copilot, …) get the set too.
+Other agents that scan `.agents/skills/` (Codex, Cursor, GitHub Copilot, Gemini CLI) pick up the exact same skills automatically.
 
-Two kinds of skills are deliberately **not** shared: ones that depend on one tool's API. Antigravity ships its own built-in `run-workflow` (a `run_workflow` tool that runs Python scripts), and Claude Code has its own subagent tools. The portable replacement is `dispatching-parallel-agents`.
+### Pinned external skills (`skills-lock.json`)
+
+The downloaded skill files in `.agents/skills/` and `.claude/skills/` are never committed, while `skills-lock.json` pins the four reputable external reference skills (`rust-best-practices`, `tauri-v2`, `vercel-react-best-practices`, `tailwind-design-system`) so `npm run skills:install` restores the exact same versions on any checkout.
 
 ### Everyday commands
 
 | Command | Needs network | What it does |
 |---|---|---|
-| `npm run skills:check` | no | Verifies every expected skill resolves for **both** agents and that authored skills have matching names (`scripts/skills.test.mjs` also runs under `npm test`). Exit code 1 plus the list of missing entries otherwise. |
-| `npm run skills:install` | yes | **Repair.** Restores third-party skills from `skills-lock.json` (hash-verified), recreates the Claude links and the authored-skill links, then runs the check. Run it when the check fails or after switching branches that changed skills. |
-| `npm run skills:update` | yes | Moves every locked skill to the newest upstream commit, rewrites `skills-lock.json`, relinks and checks. Review the diff before committing. |
+| `npm run skills:check` | no | Verifies every skill in `skills/` and `skills-lock.json` resolves in both `.agents/skills/` and `.claude/skills/` and that frontmatter `name` matches its directory (`scripts/skills.test.mjs` also runs under `npm test`). |
+| `npm run skills:install` | only if missing locked skills | **Repair.** Installs any missing `skills-lock.json` entries via `npx skills@1.9.0`, recreates `.agents/skills/*` and `.claude/skills/*` symlinks from `skills/`, prunes dangling links, and runs `skills:check`. |
 
-Raw `npx` equivalents (the scripts pin `skills@1.9.0`; any recent version works by hand): `npx skills list` (shows `modified`, `untracked` and `missing` skills), `npx skills check` (available updates and local changes), `npx skills experimental_install -a claude-code -a antigravity` (restore), `npx skills update -p -y` (update).
+### Adding or updating skills
 
-### Adding, removing and updating skills
+Keep the committed baseline small (3–5 core workflow skills). Add a new `SKILL.md` only when you notice yourself repeating the exact same correction twice across sessions, and keep it harness-neutral (no instructions that depend on a single client's proprietary tool names).
 
-**Add a third-party skill.** Only add one that is relevant to this stack and well rated; prefer one good skill over several overlapping ones.
+1. Create `skills/<area>/<name>/SKILL.md` with frontmatter `name: <name>` and a clear trigger `description`.
+2. Keep `SKILL.md` concise (<150 lines) and place bulky tables or reference docs in `references/` (one level deep).
+3. Run `npm run skills:install` to link both agents and pass `npm run skills:check`, then add a row to [`AGENTS.md`](AGENTS.md#skills-live-docs--verification-hooks).
 
-```bash
-npx skills find tauri                    # search, compare install counts on https://skills.sh
-npx skills add <owner/repo> --skill <name> -a claude-code -a antigravity -y
-npm run skills:check
-```
-
-Then add a row to the table in [`AGENTS.md`](AGENTS.md#skills--agents) and commit `skills-lock.json` together with `AGENTS.md`. Do not hand-edit `.agents/skills/`; change it upstream or pin another source.
-
-**Remove one:** `npx skills remove <name>`, delete its row from `AGENTS.md`, commit `skills-lock.json` and `AGENTS.md`.
-
-**Add an authored skill.** Create `skills/<area>/<name>/SKILL.md` with frontmatter whose `name` equals the folder name and a `description` that says what it does and when to use it, then run `npm run skills:install` (it creates both links) and add the `AGENTS.md` row. Keep it harness-neutral: no instructions that only one tool can follow (`run_workflow`, a specific `Agent` or `AskUserQuestion` call, …). Use the `skills/` tree, not `.agents/skills/`, so the source of truth stays in one place.
-
-**Update.** `npm run skills:update`, review the diff of the vendored files (third-party instructions are code you are choosing to trust), run `npm run skills:check`, commit.
-
-**Personal skills** that should not be shared go in your home directory (`~/.claude/skills/` for Claude Code, `~/.gemini/config/skills/` for Antigravity) and are never committed.
+**Personal skills** that should not be shared (one-off refactoring or debugging utilities) go in your home directory (`~/.claude/skills/` for Claude Code, `~/.gemini/config/skills/` for Antigravity) and are never committed.
 
 ### Skill troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| `skills:check` lists missing entries | `npm run skills:install`. |
-| `The skills CLI needs Node >= 22.20` | `nvm install 22` (the latest 22.x satisfies it), then `nvm use`. |
-| `npx skills list` shows a skill as `modified` | Someone edited a vendored file. Restore it with `npx skills experimental_install --force -a claude-code -a antigravity`, or run `npm run skills:update` if upstream changed. |
-| A new skill does not show up in Antigravity or Claude | Start a new conversation. In the Antigravity CLI run `/skills reload`. |
+| `skills:check` lists missing entries | `npm run skills:install` (offline). |
+| A new or moved skill does not show up | Start a new conversation; in the Antigravity CLI run `/skills reload`. |
 | Links are broken after cloning on a filesystem without symlinks | Enable symlinks (Windows: Developer Mode and `git config core.symlinks true`), re-clone, then `npm run skills:install`. |
-| `.claude/settings.json` or `.claude/worktrees/` shows up in `git status` | Neither `.agents/` nor `.claude/` should be tracked; check that `.gitignore` ignores `.agents/` and `.claude/`. |
+| `.claude/settings.local.json` or `.claude/worktrees/` shows up in `git status` | Check `.gitignore` ignores `.agents/skills/`, `.claude/skills/`, `.claude/settings.local.json`, and `.claude/worktrees/`. |
 
 ---
 

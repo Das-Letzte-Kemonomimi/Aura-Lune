@@ -21,43 +21,52 @@ afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-describe('expectedSkills', () => {
-  it('returns the sorted union of locked and authored skills', () => {
-    const authored = [{ name: 'release', area: 'system', dir: 'skills/system/release' }];
-    expect(expectedSkills({ vite: {}, vitest: {} }, authored)).toEqual(['release', 'vite', 'vitest']);
-  });
-
-  it('rejects a name that is both authored and locked', () => {
-    const authored = [{ name: 'vite', area: 'frontend', dir: 'skills/frontend/vite' }];
-    expect(() => expectedSkills({ vite: {} }, authored)).toThrow(/both authored/);
+describe('discoverAuthored', () => {
+  it('finds canonical skills under skills/<area>/<name> and ignores folders without SKILL.md', () => {
+    write('skills/system/release/SKILL.md', skillMd('release'));
+    write('skills/notes/README.md', 'not a skill');
+    expect(discoverAuthored(root)).toEqual([
+      { name: 'release', area: 'system', dir: 'skills/system/release' },
+    ]);
   });
 });
 
-describe('discoverAuthored', () => {
-  it('finds skills one area level deep and ignores folders without SKILL.md', () => {
-    write('skills/audio/dsp/SKILL.md', skillMd('dsp'));
-    write('skills/audio/notes/README.md', 'not a skill');
-    expect(discoverAuthored(root)).toEqual([{ name: 'dsp', area: 'audio', dir: 'skills/audio/dsp' }]);
+describe('expectedSkills', () => {
+  it('merges locked and authored skills sorted and rejects name clashes', () => {
+    expect(expectedSkills({ 'rust-best-practices': {} }, [{ name: 'release' }])).toEqual([
+      'release',
+      'rust-best-practices',
+    ]);
+    expect(() => expectedSkills({ release: {} }, [{ name: 'release' }])).toThrow(/both authored/);
   });
 });
 
 describe('linkAuthored + checkSkills', () => {
   const setup = () => {
-    write('skills/audio/dsp/SKILL.md', skillMd('dsp'));
-    write('skills-lock.json', JSON.stringify({ version: 2, skills: { vite: {} } }));
-    write('.agents/skills/vite/SKILL.md', skillMd('vite'));
+    write('skills/audio/audio-dsp-change/SKILL.md', skillMd('audio-dsp-change'));
+    write('skills-lock.json', JSON.stringify({ version: 2, skills: { 'tauri-v2': {} } }));
+    write('.agents/skills/tauri-v2/SKILL.md', skillMd('tauri-v2'));
     fs.mkdirSync(path.join(root, '.claude/skills'), { recursive: true });
-    fs.symlinkSync('../../.agents/skills/vite', path.join(root, '.claude/skills/vite'), 'dir');
+    fs.symlinkSync('../../.agents/skills/tauri-v2', path.join(root, '.claude/skills/tauri-v2'));
   };
 
-  it('links authored skills for both agents and passes the check', () => {
+  it('links repo base skills for Antigravity and Claude Code and passes the check', () => {
     setup();
     linkAuthored(root, discoverAuthored(root));
-    expect(fs.readlinkSync(path.join(root, '.agents/skills/dsp'))).toBe('../../skills/audio/dsp');
-    expect(fs.readFileSync(path.join(root, '.claude/skills/dsp/SKILL.md'), 'utf8')).toContain('name: dsp');
+    expect(fs.readlinkSync(path.join(root, '.agents/skills/audio-dsp-change'))).toBe(
+      '../../skills/audio/audio-dsp-change',
+    );
+    expect(fs.readlinkSync(path.join(root, '.claude/skills/audio-dsp-change'))).toBe(
+      '../../.agents/skills/audio-dsp-change',
+    );
+    expect(fs.readFileSync(path.join(root, '.claude/skills/audio-dsp-change/SKILL.md'), 'utf8')).toContain(
+      'name: audio-dsp-change',
+    );
     const result = checkSkills(root);
     expect(result.missing).toEqual([]);
     expect(result.problems).toEqual([]);
+    expect(result.authoredCount).toBe(1);
+    expect(result.lockCount).toBe(1);
   });
 
   it('is idempotent', () => {
@@ -69,27 +78,29 @@ describe('linkAuthored + checkSkills', () => {
   it('reports every missing entry for both agents', () => {
     setup();
     const { missing } = checkSkills(root);
-    expect(missing).toEqual(['.agents/skills/dsp', '.claude/skills/dsp']);
+    expect(missing).toEqual(['.agents/skills/audio-dsp-change', '.claude/skills/audio-dsp-change']);
   });
 
   it('refuses to replace a real directory with a symlink', () => {
     setup();
-    write('.agents/skills/dsp/SKILL.md', skillMd('dsp'));
+    write('.agents/skills/audio-dsp-change/SKILL.md', skillMd('audio-dsp-change'));
     expect(() => linkAuthored(root, discoverAuthored(root))).toThrow(/not a symlink/);
   });
 
-  it('removes dangling links left by a deleted skill', () => {
+  it('removes dangling or retired base skill symlinks while preserving locked external skills', () => {
     setup();
     linkAuthored(root, discoverAuthored(root));
-    fs.rmSync(path.join(root, 'skills/audio/dsp'), { recursive: true });
+    fs.rmSync(path.join(root, 'skills/audio/audio-dsp-change'), { recursive: true });
     linkAuthored(root, discoverAuthored(root));
-    expect(fs.existsSync(path.join(root, '.agents/skills/dsp'))).toBe(false);
-    expect(fs.lstatSync(path.join(root, '.claude/skills/dsp'), { throwIfNoEntry: false })).toBeUndefined();
+
+    expect(fs.lstatSync(path.join(root, '.agents/skills/audio-dsp-change'), { throwIfNoEntry: false })).toBeUndefined();
+    expect(fs.lstatSync(path.join(root, '.claude/skills/audio-dsp-change'), { throwIfNoEntry: false })).toBeUndefined();
+    expect(fs.existsSync(path.join(root, '.claude/skills/tauri-v2/SKILL.md'))).toBe(true);
   });
 
   it('flags a frontmatter name that differs from the folder name', () => {
     setup();
-    write('skills/audio/dsp/SKILL.md', skillMd('other-name'));
+    write('skills/audio/audio-dsp-change/SKILL.md', skillMd('other-name'));
     linkAuthored(root, discoverAuthored(root));
     expect(checkSkills(root).problems[0]).toMatch(/declares name "other-name"/);
   });
@@ -99,7 +110,7 @@ describe('linkAuthored + checkSkills', () => {
     linkAuthored(root, discoverAuthored(root));
     write('.agents/skills/stray/SKILL.md', skillMd('stray'));
     const result = checkSkills(root);
-    expect(result.extra).toEqual(['stray']);
+    expect(result.extra).toEqual(['.agents/skills/stray']);
     expect(result.missing).toEqual([]);
   });
 });
