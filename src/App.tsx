@@ -1123,7 +1123,6 @@ export default function App() {
     playlists,
     queue,
     language,
-    setLanguage,
     loc,
     sleepTimerRemainingSec,
     sleepTimerTargetMode,

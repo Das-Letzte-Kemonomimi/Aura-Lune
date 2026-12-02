@@ -24,7 +24,6 @@ export interface UseAppHeaderPropsOptions {
   playlists: Playlist[];
   queue: PlaybackQueue;
   language: Language;
-  setLanguage: (lang: Language) => void;
   loc: Translations;
   sleepTimerRemainingSec: number | null;
   sleepTimerTargetMode: 'time' | 'end_of_track' | null;
@@ -55,7 +54,6 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     playlists,
     queue,
     language,
-    setLanguage,
     loc,
     sleepTimerRemainingSec,
     sleepTimerTargetMode,
@@ -121,7 +119,6 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     onToggleQueue: () => setIsQueueOpen((prev) => !prev),
     isSettingsOpen,
     onOpenSettings: () => setIsSettingsOpen(true),
-    onLanguageChange: setLanguage,
   }), [
     appVersion,
     updateAvailable,
@@ -137,7 +134,6 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     playlists.length,
     queue.items.length,
     language,
-    setLanguage,
     loc,
     isSettingsOpen,
     setIsSettingsOpen,

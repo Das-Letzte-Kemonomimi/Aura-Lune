@@ -46,7 +46,6 @@ function makeProps(overrides: Partial<AppHeaderProps> = {}): AppHeaderProps {
     onToggleQueue: vi.fn(),
     isSettingsOpen: false,
     onOpenSettings: vi.fn(),
-    onLanguageChange: vi.fn(),
     ...overrides,
   };
 }
