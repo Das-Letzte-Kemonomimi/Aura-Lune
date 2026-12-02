@@ -557,6 +557,37 @@ export function useDspManager({
     }
   }, [status.equalizer_enabled, setStatus, showMessage, loc]);
 
+  const handleApplyAutoEqProfile = useCallback(
+    async (bands: number[], preampDb: number, profileName: string): Promise<boolean> => {
+      try {
+        await invoke('apply_auto_eq_profile', {
+          profileName,
+          bands,
+          preampDb: preampDb || 0,
+        });
+        // No locale key matches this id, so the menu shows the name as given.
+        const autoEqId = `autoeq:${profileName}`;
+        const autoEqLabel = `🎧 ${profileName} (AutoEQ)`;
+        setEqPresets((prev) => {
+          if (prev.some((p) => p.id === autoEqId)) return prev;
+          return [...prev, { id: autoEqId, name: autoEqLabel, bands }];
+        });
+        setSelectedEqPreset(autoEqId);
+        setStatus((prev) => ({ ...prev, equalizer_bands: bands, equalizer_enabled: true }));
+        showMessage(
+          preampDb !== 0
+            ? fmt(loc.notifications.autoEqAppliedWithPreamp, profileName, preampDb.toFixed(1))
+            : fmt(loc.notifications.autoEqApplied, profileName)
+        );
+        return true;
+      } catch (e: unknown) {
+        showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+        return false;
+      }
+    },
+    [loc.common.errorPrefix, loc.notifications.autoEqApplied, loc.notifications.autoEqAppliedWithPreamp, setStatus, showMessage],
+  );
+
   // Preamp Handlers
   const handlePreampChange = useCallback(async (db: number) => {
     const next = clampPreampDb(db);
@@ -690,6 +721,7 @@ export function useDspManager({
     handleEqBandChange,
     handleEqToggle,
     handleApplyEqPreset,
+    handleApplyAutoEqProfile,
     handleResetEq,
     preampDb,
     preampAuto,

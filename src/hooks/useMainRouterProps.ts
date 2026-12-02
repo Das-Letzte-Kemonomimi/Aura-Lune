@@ -11,6 +11,7 @@ import type { usePlaybackQueue } from './usePlaybackQueue';
 import type { usePlaylistManager } from './usePlaylistManager';
 import type { useMusicBrainzManager } from './useMusicBrainzManager';
 import type { useAudioMasteringEffects } from './useAudioMasteringEffects';
+import type { useAppPreferences } from './useAppPreferences';
 import type {
   PlayerViewProps,
   LibraryViewProps,
@@ -45,7 +46,8 @@ type ManagerOutputs = ReturnType<typeof useLibraryManager> &
   ReturnType<typeof usePlaylistManager> &
   ReturnType<typeof useMusicBrainzManager> &
   ReturnType<typeof useAudioMasteringEffects> &
-  ReturnType<typeof useAudioSettings>;
+  ReturnType<typeof useAudioSettings> &
+  ReturnType<typeof useAppPreferences>;
 
 export type UseMainRouterPropsParams = Partial<MainViewInputs> & {
   library?: ReturnType<typeof useLibraryManager>;
@@ -58,6 +60,7 @@ export type UseMainRouterPropsParams = Partial<MainViewInputs> & {
   musicbrainz?: ReturnType<typeof useMusicBrainzManager>;
   mastering?: ReturnType<typeof useAudioMasteringEffects>;
   audioSettings?: ReturnType<typeof useAudioSettings>;
+  preferences?: ReturnType<typeof useAppPreferences>;
 };
 
 export function useMainRouterProps(params: UseMainRouterPropsParams) {
@@ -73,6 +76,7 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     ...(params.mastering || {}),
     // Crossfeed and the single-track ReplayGain scan (previously not passed, so the buttons did nothing).
     ...(params.audioSettings || {}),
+    ...(params.preferences || {}),
     ...(params.queueManager ? {
       handlePlayQueueIndex: params.queueManager.playQueueIndex,
       handleRemoveFromQueue: params.queueManager.removeFromQueue,

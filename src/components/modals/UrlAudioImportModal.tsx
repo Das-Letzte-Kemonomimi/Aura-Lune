@@ -38,6 +38,8 @@ export interface UrlAudioImportModalProps {
   onClose: () => void;
   onPlayTrack?: (track: TrackRecord) => void;
   onAddToQueue?: (track: TrackRecord) => void;
+  onPlayPath?: (path: string) => void;
+  onAddUriToQueue?: (path: string) => Promise<void> | void;
   onLibraryUpdated?: () => void;
 }
 
@@ -48,6 +50,8 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
     onClose,
     onPlayTrack,
     onAddToQueue,
+    onPlayPath,
+    onAddUriToQueue,
     onLibraryUpdated,
   } = props;
   const titleId = useId();
@@ -166,23 +170,17 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
   const handlePlaySingle = (item: ImportedItem) => {
     if (item.track && onPlayTrack) {
       onPlayTrack(item.track);
-    } else {
-      invoke('load_file', { path: item.file_path })
-        .then(() => invoke('play'))
-        .catch((e: unknown) => {
-          console.warn('Failed to play imported track:', formatIpcError(e));
-        });
+    } else if (onPlayPath) {
+      onPlayPath(item.file_path);
     }
     onClose();
   };
 
-  const handleQueueSingle = (item: ImportedItem) => {
+  const handleQueueSingle = async (item: ImportedItem) => {
     if (item.track && onAddToQueue) {
       onAddToQueue(item.track);
-    } else {
-      invoke('add_to_queue', { path: item.file_path }).catch((e: unknown) => {
-        setErrorMessage(formatIpcError(e));
-      });
+    } else if (onAddUriToQueue) {
+      await onAddUriToQueue(item.file_path);
     }
   };
 
@@ -191,13 +189,8 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
     const first = result.items[0];
     if (first.track && onPlayTrack) {
       onPlayTrack(first.track);
-    } else {
-      try {
-        await invoke('load_file', { path: first.file_path });
-        await invoke('play');
-      } catch (e: unknown) {
-        console.warn('Failed to play first imported track:', formatIpcError(e));
-      }
+    } else if (onPlayPath) {
+      onPlayPath(first.file_path);
     }
 
     // Add the rest to the queue
@@ -205,10 +198,8 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
       const it = result.items[i];
       if (it.track && onAddToQueue) {
         onAddToQueue(it.track);
-      } else {
-        await invoke('add_to_queue', { path: it.file_path }).catch((e: unknown) => {
-          console.warn('Failed to queue imported track:', formatIpcError(e));
-        });
+      } else if (onAddUriToQueue) {
+        await onAddUriToQueue(it.file_path);
       }
     }
     onClose();
@@ -219,10 +210,8 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
     for (const it of result.items) {
       if (it.track && onAddToQueue) {
         onAddToQueue(it.track);
-      } else {
-        await invoke('add_to_queue', { path: it.file_path }).catch((e: unknown) => {
-          setErrorMessage(formatIpcError(e));
-        });
+      } else if (onAddUriToQueue) {
+        await onAddUriToQueue(it.file_path);
       }
     }
     onClose();

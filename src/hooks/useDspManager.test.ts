@@ -324,4 +324,26 @@ describe('useDspManager', () => {
     expect(mockInvoke).toHaveBeenCalledWith('reset_clip_indicator');
     expect(mockStatus.clip_detected).toBe(false);
   });
+
+  it('applies an AutoEQ profile, adds preset, updates status and notifies user', async () => {
+    const { result } = setupHook();
+    const bands = [1, 2, -1, 0, 1, 2, 0, -2, 1, 0];
+
+    let ok = false;
+    await act(async () => {
+      ok = await result.current.handleApplyAutoEqProfile(bands, -3.5, 'HD600');
+    });
+
+    expect(ok).toBe(true);
+    expect(mockInvoke).toHaveBeenCalledWith('apply_auto_eq_profile', {
+      profileName: 'HD600',
+      bands,
+      preampDb: -3.5,
+    });
+    expect(result.current.selectedEqPreset).toBe('autoeq:HD600');
+    expect(result.current.eqPresets.some((p) => p.id === 'autoeq:HD600')).toBe(true);
+    expect(mockStatus.equalizer_enabled).toBe(true);
+    expect(mockStatus.equalizer_bands).toEqual(bands);
+    expect(showMessage).toHaveBeenCalled();
+  });
 });
