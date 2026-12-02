@@ -155,7 +155,7 @@ cd Aura-Lune
 # 2. Install frontend dependencies:
 npm install
 
-# 3. Restore shared AI agent skills (if missing):
+# 3. Link shared AI agent skills locally (offline, optional):
 npm run skills:check || npm run skills:install
 
 # 4. Launch the desktop app in development mode (Tauri 2 + Vite HMR):

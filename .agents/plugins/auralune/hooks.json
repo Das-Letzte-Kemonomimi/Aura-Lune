@@ -1,0 +1,11 @@
+{
+  "auralune-verification": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ../../../scripts/agent-verify.mjs --phase stop --harness antigravity",
+        "timeout": 180
+      }
+    ]
+  }
+}

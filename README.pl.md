@@ -155,7 +155,7 @@ cd Aura-Lune
 # 2. Instalacja zależności frontendu:
 npm install
 
-# 3. Przywrócenie współdzielonych skilli AI (jeśli brakuje):
+# 3. Podlinkowanie współdzielonych skilli AI lokalnie (offline, opcjonalnie):
 npm run skills:check || npm run skills:install
 
 # 4. Uruchomienie w trybie deweloperskim (Tauri 2 + Vite HMR):

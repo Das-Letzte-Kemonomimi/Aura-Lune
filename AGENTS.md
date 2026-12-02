@@ -36,7 +36,7 @@ This file holds the rules for the whole repository. Each area has its own `AGENT
 
 - Read the `AGENTS.md` for the area you will touch and skim `docs/developer/README.md`.
 - Check `git status` and the current branch. Day-to-day work happens on `dev`.
-- Run `npm run skills:check` at session start. Third-party skills are not committed (only `skills/` and `skills-lock.json` are); if any entry is missing, run `npm run skills:install` (needs network + Node ≥ 22.20), then reload skills (`/skills reload` or start a new session).
+- Run `npm run skills:check` at session start if setting up a fresh checkout (links `.agents/skills/` and `.claude/skills/` offline from `skills/` via `npm run skills:install`).
 
 ### Development Practices
 
@@ -95,10 +95,9 @@ npm run changelog:add          # Append a humanized 5-language entry to the acti
 npm run changelog:validate     # Check changelog.json schema, dev/latest flags, and 5-language parity
 npm run changelog:promote      # Promote the active dev entry to a stable X.Y.Z release
 
-# Agent skills (Claude Code and Antigravity share one set)
-npm run skills:check           # Offline: every skill in the table below exists for both agents
-npm run skills:install         # Repair: restore from skills-lock.json and relink
-npm run skills:update          # Pull the newest upstream skill versions and rewrite the lock
+# Agent skills (offline symlink check/repair from skills/)
+npm run skills:check           # Verify both .agents/skills/ and .claude/skills/ links
+npm run skills:install         # Repair local symlinks for Antigravity, Claude Code & Codex
 
 # Builds
 npm run build                  # tsc -b && vite build
@@ -146,7 +145,7 @@ packaging/bump-version.sh X.Y.Z
 
 ## Releases: DO NOT push or publish without confirmation
 
-Aura-Lune uses a **local-prepare, push-to-publish** pipeline defined in [`docs/developer/release-pipeline.md`](docs/developer/release-pipeline.md) (overview: [`docs/RELEASING.md`](docs/RELEASING.md), [Polish](docs/RELEASING.pl.md); skill: [`skills/system/release/SKILL.md`](skills/system/release/SKILL.md)):
+Aura-Lune uses a **local-prepare, push-to-publish** pipeline defined in [`docs/developer/release-pipeline.md`](docs/developer/release-pipeline.md) (overview: [`docs/RELEASING.md`](docs/RELEASING.md), [Polish](docs/RELEASING.pl.md); skill: [`release`](skills/system/release/SKILL.md)):
 
 1. Prepare on `dev`: `npm run release:prepare -- [patch|minor|major|X.Y.Z] --codename "..."` (promotes `changelog.json`, updates README badges, bumps all manifests, runs full tests, commits, merges `dev` → `main` with `--no-ff`, and starts `X.Y.(Z+1)-dev` on `dev`).
 2. Only after user approval: `git push origin main dev`. Pushes to `main` and `dev` automatically run CI and publish (`vX.Y.Z` AppImage + `.deb` + `SHA256SUMS` from `main`, rolling `dev-build` from `dev`).
@@ -162,35 +161,18 @@ Aura-Lune uses a **local-prepare, push-to-publish** pipeline defined in [`docs/d
 
 **Rule of thumb:** only fixes, docs or internal refactors → patch. New features, views or commands that keep existing behaviour → minor. Breaking user data, installs or public behaviour → major.
 
-## Skills & Agents
+## Skills, Live Docs & Verification Hooks
 
-Claude Code and Antigravity load the same skills. Setup, update and troubleshooting: [`DEVELOPMENT.md`, Agent skills](DEVELOPMENT.md#6-agent-skills-claude-code-and-antigravity).
+Aura-Lune keeps a lean **3-piece baseline stack** shared across Antigravity and Claude Code ([`DEVELOPMENT.md`](DEVELOPMENT.md#6-agent-skills-claude-code-and-antigravity)):
 
-- **Authored skills** live in `skills/<area>/<name>/SKILL.md`. That is the only place to edit them.
-- **Third-party skills** are pinned in `skills-lock.json` (source, commit, content hash) and installed on demand with `npx skills` through `npm run skills:install` / `skills:update`. Never hand-edit `.agents/skills/`; change upstream or run `npm run skills:update`.
-- **`.agents/skills/`** (Antigravity) and **`.claude/skills/`** (Claude Code symlinks) are gitignored and populated by `npm run skills:install`. Agents should run `npm run skills:check` (and `npm run skills:install` if missing) when starting work in a fresh checkout.
-- A new project skill must be harness-neutral: no instructions that depend on one tool's API (`run_workflow`, `Agent`, `AskUserQuestion`, …). Add it under `skills/<area>/<name>/`, run `npm run skills:install` (or relink), and add a row to the table below.
-- Add a third-party skill only when it is relevant to this stack and highly rated (check installs on [skills.sh](https://skills.sh)). Prefer one good skill over several overlapping ones.
+1. **Live Docs (Context7)**: Use Context7 (`resolve-library-id` → `query-docs`) with explicit library versions (`React 19`, `Vite 8`, `Vitest 5`, `Tailwind v4`, `Tauri 2`, `gstreamer 0.25`, `sqlx 0.8`) instead of static doc dumps or memory. Configured via the Antigravity Marketplace `Context7` plugin and root `.mcp.json` for Claude Code.
+2. **Deterministic Verification Loop**: `scripts/agent-verify.mjs` drives `Stop` hooks (`.agents/plugins/auralune/hooks.json` and `.claude/settings.json`) plus fast Claude Code `PostToolUse` checks to run diff-scoped formatting, linting, typechecking, and tests before concluding.
+3. **5 Repo Base Skills** (`skills/<area>/<name>/SKILL.md`, symlinked to `.agents/skills/` and `.claude/skills/`): keep skills concise, procedural, and harness-neutral; only add a new skill after repeating the exact same correction twice. Additional external skills (Rust, Tauri, React, Tailwind) can be installed locally via `npx skills` and stay gitignored.
 
-| Skill | Origin | Use when |
-|---|---|---|
-| `audio-dsp-safety` | project | Touching `audio-engine`, `dsp-*` or GStreamer callbacks: real-time safety, underruns |
-| `tauri2-architecture` | project | Adding or changing Tauri commands, state, or module layout |
-| `react-monolith-refactor` | project | Extracting hooks or splitting large components such as `App.tsx` |
-| `tailwind-v4` | project | Writing or migrating any `className`/`style` in `src/` |
-| `i18n-sync` | project | Adding or changing user-visible strings: key parity across the five locales |
-| `release` | project | Cutting a release (changelog, badges, Prepare/Publish workflows, AUR) |
-| `tauri-v2` | `nodnarbnitram/claude-code-extensions` | `tauri.conf.json`, capabilities, permissions, plugin and IPC APIs |
-| `rust-best-practices` | `apollographql/skills` | Writing or reviewing idiomatic Rust: ownership, errors, performance |
-| `rust-async-patterns` | `wshobson/agents` | Tokio and async Rust in the host, downloads and metadata crates |
-| `rust-testing` | `affaan-m/ecc` | Writing Rust unit, integration and async tests |
-| `property-based-testing` | `trailofbits/skills` | Invariant tests for DSP maths, parsers and encode/decode pairs |
-| `vitest` | `antfu/skills` | Writing or configuring frontend tests |
-| `vite` | `antfu/skills` | `vite.config.ts`, plugins, build behaviour |
-| `vercel-react-best-practices` | `vercel-labs/agent-skills` | React performance (ignore the Next.js-only rules; this is a Vite app) |
-| `web-design-guidelines` | `vercel-labs/agent-skills` | Reviewing UI code for accessibility and interface guidelines |
-| `systematic-debugging` | `obra/superpowers` | Any bug, failing test or odd behaviour, before proposing a fix |
-| `verification-before-completion` | `obra/superpowers` | Before claiming work is done: run the gates, show the output |
-| `dispatching-parallel-agents` | `obra/superpowers` | Two or more independent tasks; the portable way to fan out work |
-| `prune-tests` | `caldoai/skills` | Removing tests that guard no behaviour (user-invoked) |
-| `untangle-codebase` | `caldoai/skills` | Whole-codebase dependency clean-up (user-invoked: `/untangle-codebase`) |
+| Skill | Use when |
+|---|---|
+| `tailwind-v4` | Writing or migrating any `className`/`style`, theme token, or `components/ui/` primitive in `src/` |
+| `tauri-ipc-feature` | Adding, renaming, or changing a Tauri command, `auralune://*` event, `SETTING_KEYS` entry, or SQLite schema migration |
+| `audio-dsp-change` | Editing `crates/audio-engine`, `crates/dsp-*`, GStreamer pad probes/pipeline, or real-time DSP / analyzer code |
+| `i18n-and-changelog` | Adding user-visible UI strings (`src/locales/*.json`) or recording listener-facing changes in `src/data/changelog.json` |
+| `release` | Preparing or publishing `vX.Y.Z` (`release:prepare`, `dev` → `main` merge, CI release, AUR sync) |
