@@ -55,10 +55,14 @@ jobs:
       - name: Typecheck and build frontend (tsc -b && vite build)
         run: npm run build
 
-  backend-desktop:
-    name: Rust Backend & Desktop Quality
+  # The Rust checks run as three parallel jobs: clippy (check/rmeta) and tests
+  # (full codegen) share almost no build artifacts, so running them serially only
+  # added their durations together. Both build with the CI cargo profile
+  # (Cargo.toml `[profile.ci]`: unoptimised deps, minimal debuginfo).
+  rust-lint:
+    name: Rust Format & Clippy
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     env:
       RUSTFLAGS: -C link-arg=-fuse-ld=mold
 
@@ -66,23 +70,58 @@ jobs:
       - name: Checkout source code
         uses: actions/checkout@v5
 
-      - name: Setup Node.js 22 LTS
-        uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: package-lock.json
-
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
 
+      - name: Check Rust formatting (cargo fmt)
+        run: cargo fmt --all --check
+
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: backend-check
+          shared-key: rust-lint
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' }}
+
+      - name: Install system dependencies (GStreamer, Rubber Band, SoundTouch, WebKit, mold)
+        timeout-minutes: 15
+        uses: ./.github/actions/setup-system-deps
+
+      # tauri::generate_context! only needs `frontendDist` to exist; the real
+      # bundle is built and checked by the frontend and AppImage jobs.
+      - name: Stub frontend bundle
+        run: mkdir -p dist && echo '<!doctype html><title>CI stub</title>' > dist/index.html
+
+      - name: Lint Rust codebase (cargo clippy)
+        run: cargo clippy --workspace --all-targets --all-features --profile ci -- -D warnings
+
+  rust-test:
+    name: Rust Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      RUSTFLAGS: -C link-arg=-fuse-ld=mold
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v5
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust-test
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' }}
 
       - name: Install system dependencies (GStreamer, Rubber Band, SoundTouch, WebKit, mold, PulseAudio)
         timeout-minutes: 15
@@ -90,26 +129,41 @@ jobs:
         with:
           extra-packages: pulseaudio pulseaudio-utils libasound2-plugins
 
-      - name: Install frontend dependencies & build bundle
-        run: |
-          npm ci
-          npm run build
+      - name: Stub frontend bundle
+        run: mkdir -p dist && echo '<!doctype html><title>CI stub</title>' > dist/index.html
 
-      - name: Check Rust formatting (cargo fmt)
-        run: cargo fmt --all --check
-
-      - name: Lint Rust codebase (cargo clippy)
-        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - name: Build test binaries
+        run: cargo nextest run --workspace --all-features --cargo-profile ci --no-run
 
       - name: Setup headless audio daemon (PulseAudio + Null Sink)
         run: |
           pulseaudio -D --exit-idle-time=-1 || pulseaudio --start || true
           pactl load-module module-null-sink sink_name=DummyOutput || true
 
-      - name: Run Rust workspace test suite (cargo test)
+      # Audio/desktop tests run one at a time (`serial` group in .config/nextest.toml),
+      # the rest in parallel; a test hanging for 2 min is killed and named.
+      - name: Run Rust workspace tests (cargo nextest)
         env:
           GST_DEBUG: 2
-        run: cargo test --workspace --all-features -- --test-threads=1
+        run: cargo nextest run --workspace --all-features --cargo-profile ci --profile ci
+
+      - name: Upload JUnit test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: rust-test-junit
+          path: target/nextest/ci/junit.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  cargo-deny:
+    name: Dependency Audit (cargo-deny)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v5
 
       - name: Dependency audit (cargo-deny, report only)
         uses: EmbarkStudios/cargo-deny-action@v2
@@ -171,7 +225,7 @@ jobs:
 
   publish-dev-release:
     name: Publish Rolling Dev AppImage
-    needs: [frontend, backend-desktop, build-dev-appimage]
+    needs: [frontend, rust-lint, rust-test, build-dev-appimage]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/develop')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -329,8 +383,8 @@ jobs:
 
   publish-stable-release:
     name: Publish Stable GitHub Release
-    needs: [frontend, backend-desktop, verify-stable-release, build-stable-release]
-    if: ${{ !cancelled() && needs.frontend.result == 'success' && needs.backend-desktop.result == 'success' && needs.verify-stable-release.outputs.should_publish == 'true' && needs.build-stable-release.result == 'success' }}
+    needs: [frontend, rust-lint, rust-test, verify-stable-release, build-stable-release]
+    if: ${{ !cancelled() && needs.frontend.result == 'success' && needs.rust-lint.result == 'success' && needs.rust-test.result == 'success' && needs.verify-stable-release.outputs.should_publish == 'true' && needs.build-stable-release.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

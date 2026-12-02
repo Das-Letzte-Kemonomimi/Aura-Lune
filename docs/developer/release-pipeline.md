@@ -24,8 +24,8 @@ Aura-Lune uses a **local-prepare, push-to-publish** release architecture:
    ├── Commit & Merge (commit dev -> merge --no-ff into main -> bump dev to X.Y.(Z+1)-dev)
    │
    ▼  git push origin main dev
-   ├──▶ origin/main ──▶ ci.yml (frontend + backend-desktop) ──▶ verify-stable-release ──▶ build (AppImage + .deb) ──▶ publish GitHub Release vX.Y.Z
-   └──▶ origin/dev  ──▶ ci.yml (frontend + backend-desktop) ──▶ publish-dev-release  ──▶ rolling dev-build pre-release + dev-notes
+   ├──▶ origin/main ──▶ ci.yml (frontend + rust-lint + rust-test) ──▶ verify-stable-release ──▶ build (AppImage + .deb) ──▶ publish GitHub Release vX.Y.Z
+   └──▶ origin/dev  ──▶ ci.yml (frontend + rust-lint + rust-test) ──▶ publish-dev-release  ──▶ rolling dev-build pre-release + dev-notes
 ```
 
 ---
