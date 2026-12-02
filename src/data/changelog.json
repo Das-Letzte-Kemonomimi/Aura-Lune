@@ -36,6 +36,13 @@
         "de": "Die Schaltfläche zum dauerhaften Löschen von der Festplatte wurde aus dem Audio-Duplikat-Finder entfernt, sodass die Bereinigung nur noch Einträge aus Ihrer Bibliothek entfernt.",
         "fi": "Poistettiin tiedoston pysyvän poiston painike äänen kaksoiskappaleiden etsinnästä, joten kaksoiskappaleiden siivous poistaa nyt vain merkinnät kirjastosta.",
         "la": "Sublata est e repertorio duplicatorum sonorum optio fasciculi perpetuo e disco delendi, ut purgatio tantum adnotationes e bibliotheca tollat."
+      },
+      {
+        "en": "Removed the language switcher button from the top bar to keep the header focused; you can still change your language in Settings → General.",
+        "pl": "Usunięto przycisk zmiany języka z górnego paska, aby zachować przejrzysty nagłówek; język nadal można zmienić w Ustawienia → Ogólne.",
+        "de": "Die Sprachauswahl-Schaltfläche wurde aus der oberen Leiste entfernt, um die Kopfzeile übersichtlich zu halten; die Sprache lässt sich weiterhin unter Einstellungen → Allgemein ändern.",
+        "fi": "Kielivalintapainike poistettiin yläpalkista otsikon selkeyttämiseksi; kielen voi edelleen vaihtaa kohdassa Asetukset → Yleiset.",
+        "la": "Globulus linguae mutandae e summo margine remotus est ut frons clara maneat; linguam adhuc in Optionibus → Generalia mutare potes."
       }
     ],
     "fixed": [
@@ -52,6 +59,20 @@
         "de": "Einige Beschriftungen, die bisher immer auf Englisch erschienen, etwa die Hall-Voreinstellungen, die Album-Abzeichen und die Tonhöhen- und Tempo-Regler unter dem Player, folgen jetzt der gewählten Sprache.",
         "fi": "Muutama aina englanniksi näkynyt teksti, kuten kaikuesiasetukset, albumimerkit sekä soittimen alla olevat sävelkorkeus- ja temposäätimet, näkyy nyt valitsemallasi kielellä.",
         "la": "Pauci tituli qui semper Anglice apparebant, ut praeordinationes resonantiae, insignia albi et moderamina toni ac velocitatis sub lectore, nunc linguam electam sequuntur."
+      },
+      {
+        "en": "Clicking an album cover in the Library now opens its album details view while keeping the play, queue, and cover buttons working independently.",
+        "pl": "Kliknięcie okładki albumu w Bibliotece otwiera teraz widok szczegółów albumu, zachowując niezależne działanie przycisków odtwarzania, kolejki i okładki.",
+        "de": "Ein Klick auf ein Albumcover in der Bibliothek öffnet jetzt die Albumdetailansicht, während die Schaltflächen für Wiedergabe, Warteschlange und Cover weiterhin eigenständig funktionieren.",
+        "fi": "Albumin kansikuvan napsauttaminen Kirjastossa avaa nyt albumin tietonäkymän, ja toisto-, jono- ja kansikuvapainikkeet toimivat edelleen erikseen.",
+        "la": "Picturam albi in Bibliotheca premendo nunc prospectus singulorum albi aperitur, globulis ludendi, ordinis et imaginis separatim servatis."
+      },
+      {
+        "en": "Scrolling inside floating menus (such as the visualizer picker) no longer closes the menu or scrolls the player view behind it.",
+        "pl": "Przewijanie wewnątrz pływających menu (np. wyboru wizualizacji) nie zamyka już menu ani nie przewija widoku odtwarzacza pod spodem.",
+        "de": "Das Scrollen innerhalb schwebender Menüs (wie der Visualisierungsauswahl) schließt das Menü nicht mehr und scrollt nicht mehr die Player-Ansicht dahinter.",
+        "fi": "Vierittäminen kelluvien valikoiden (kuten visualisoinnin valitsimen) sisällä ei enää sulje valikkoa eikä vieritä taustalla olevaa soitinnäkymää.",
+        "la": "Volvere intra menus fluctuantes (velut indicem visualizationum) non iam menum claudit neque prospectum lectoris post eum volvit."
       }
     ]
   },
