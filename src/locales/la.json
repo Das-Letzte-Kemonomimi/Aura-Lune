@@ -1994,10 +1994,8 @@
     "showInFolder": "In procuratore fasciculorum monstra",
     "removeFromDb": "E base bibliothecae amove (fasciculus integer manet)",
     "removeEntry": "Adnotationem amove",
-    "deleteFromDisk": "PERPETUO e disco dele",
     "removeSuccess": "Duplicatio feliciter amota: {0}",
     "removeError": "Carmen amovere non contigit: {0}",
-    "confirmDelete": "Certe visne hunc fasciculum PERPETUO e disco delere?",
     "confirmRemoveDb": "Hoc carmen duplicatum e base bibliothecae amovere?"
   },
   "downloadHub": {

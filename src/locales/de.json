@@ -1994,10 +1994,8 @@
     "showInFolder": "Im Dateimanager anzeigen",
     "removeFromDb": "Aus Bibliotheksdatenbank entfernen (Datei auf Datenträger bleibt erhalten)",
     "removeEntry": "Eintrag entfernen",
-    "deleteFromDisk": "Datei DAUERHAFT von der Festplatte löschen",
     "removeSuccess": "Duplikat erfolgreich entfernt: {0}",
     "removeError": "Fehler beim Entfernen des Titels: {0}",
-    "confirmDelete": "Möchten Sie dieses Duplikat wirklich DAUERHAFT von der Festplatte löschen?",
     "confirmRemoveDb": "Diesen doppelten Titel aus der Bibliotheksdatenbank entfernen?"
   },
   "downloadHub": {

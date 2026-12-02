@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useState } from 'react';
 import { invoke } from '../../api/ipc';
-import { Copy, Trash2, FolderOpen, Play, RefreshCw, AlertTriangle, CheckCircle2 } from '../ui/icons';
+import { Copy, FolderOpen, Play, RefreshCw, AlertTriangle, CheckCircle2 } from '../ui/icons';
 import { type Language, getTranslations } from '../../i18n';
 import { fmt } from '../../utils/fmt';
 import { formatBytes } from '../../utils/fileSizeFormat';
@@ -68,17 +68,13 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
     loadDuplicates();
   }, [loadDuplicates]);
 
-  const handleDelete = async (trackId: number, deleteFile: boolean, title: string) => {
-    const confirmText = deleteFile
-      ? loc.duplicateFinder.confirmDelete
-      : loc.duplicateFinder.confirmRemoveDb;
-
-    if (!window.confirm(confirmText)) {
+  const handleRemoveFromDb = async (trackId: number, title: string) => {
+    if (!window.confirm(loc.duplicateFinder.confirmRemoveDb)) {
       return;
     }
 
     try {
-      await invoke('delete_track_record', { trackId, deleteFile });
+      await invoke('delete_track_record', { trackId, deleteFile: false });
       setSuccessMsg(fmt(loc.duplicateFinder.removeSuccess, title));
       setTimeout(() => setSuccessMsg(null), 3000);
       await loadDuplicates();
@@ -222,18 +218,11 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
                             <FolderOpen size={13} />
                           </button>
                           <button
-                            onClick={() => handleDelete(track.id, false, track.title)}
+                            onClick={() => handleRemoveFromDb(track.id, track.title)}
                             title={loc.duplicateFinder.removeFromDb}
                             className="rounded-md border border-line bg-white/5 p-1.5 text-xs text-fg-muted"
                           >
                             {loc.duplicateFinder.removeEntry}
-                          </button>
-                          <button
-                            onClick={() => handleDelete(track.id, true, track.title)}
-                            title={loc.duplicateFinder.deleteFromDisk}
-                            className="flex rounded-md border border-accent-red/30 bg-accent-red/15 p-1.5 text-accent-red"
-                          >
-                            <Trash2 size={13} />
                           </button>
                         </div>
                       </div>

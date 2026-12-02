@@ -1994,10 +1994,8 @@
     "showInFolder": "Näytä tiedostonhallinnassa",
     "removeFromDb": "Poista kirjastotietokannasta (levyllä oleva tiedosto säilyy)",
     "removeEntry": "Poista merkintä",
-    "deleteFromDisk": "Poista tiedosto PYSYVÄSTI levyltä",
     "removeSuccess": "Kaksoiskappale poistettu onnistuneesti: {0}",
     "removeError": "Kappaleen poistaminen epäonnistui: {0}",
-    "confirmDelete": "Haluatko varmasti poistaa tämän kaksoiskappaleen PYSYVÄSTI levyltä?",
     "confirmRemoveDb": "Poistetaanko tämä kaksoiskappale kirjastotietokannasta?"
   },
   "downloadHub": {

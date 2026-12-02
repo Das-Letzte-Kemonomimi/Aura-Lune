@@ -1994,10 +1994,8 @@
     "showInFolder": "Show in file manager",
     "removeFromDb": "Remove from library database (file on disk remains intact)",
     "removeEntry": "Remove entry",
-    "deleteFromDisk": "PERMANENTLY delete file from disk",
     "removeSuccess": "Successfully removed duplicate: {0}",
     "removeError": "Failed to remove track: {0}",
-    "confirmDelete": "Are you sure you want to PERMANENTLY delete this duplicate file from disk?",
     "confirmRemoveDb": "Remove this duplicate track from library database?"
   },
   "downloadHub": {
