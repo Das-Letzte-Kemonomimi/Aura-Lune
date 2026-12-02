@@ -7,6 +7,7 @@ pub mod dsp;
 pub mod error;
 pub mod integrations;
 pub mod library;
+pub mod library_refresh;
 pub mod metadata;
 pub mod paths;
 pub mod playback;

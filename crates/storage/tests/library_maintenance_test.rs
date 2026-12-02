@@ -321,6 +321,42 @@ async fn test_backup_into_writes_a_database_copy() {
     }
 }
 
+#[tokio::test]
+async fn test_tag_edit_album_artist_survives_regrouping() {
+    let db = setup_test_db().await;
+    let mut ids = Vec::new();
+    for (n, artist) in ["A", "B", "C"].iter().enumerate() {
+        let track = make_dummy_track(&format!("/m/Mix/{n}.flac"), &format!("T{n}"), artist);
+        ids.push(save(&db, &track, "Mix", artist).await);
+    }
+    db.reconcile_albums().await.unwrap();
+    assert_eq!(
+        album_rows(&db).await,
+        vec![("Mix".into(), "Various Artists".into(), 3)]
+    );
+
+    for (n, id) in ids.iter().enumerate() {
+        db.update_track_metadata(
+            *id,
+            &format!("T{n}"),
+            "A",
+            Some("DJ Curator"),
+            None,
+            None,
+            Some("Mix"),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    }
+    db.reconcile_albums().await.unwrap();
+    assert_eq!(
+        album_rows(&db).await,
+        vec![("Mix".into(), "DJ Curator".into(), 3)]
+    );
+}
+
 /// Real-data check on a **copy** of a user database:
 /// `AURALUNE_TEST_DB=/path/to/copy.db cargo test -p storage --test library_maintenance_test \
 ///  real_db_reconcile_smoke -- --ignored --nocapture`

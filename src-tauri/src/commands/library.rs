@@ -41,6 +41,8 @@ pub async fn scan_library(
         .scanner
         .scan_directory(&folder_path, &state.db)
         .await?;
+    super::library_refresh::remember_scan_root(&state.db, &folder_path).await;
+    super::library_refresh::reconcile_library(&state).await;
     state.cover_sync.notify.notify_one();
 
     if summary.new_or_updated_tracks > 0 {
@@ -72,6 +74,7 @@ pub async fn scan_paths(
     info!("Scanning {} specific paths", paths.len());
     let path_bufs: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
     let summary = state.scanner.scan_paths(&path_bufs, &state.db).await?;
+    super::library_refresh::reconcile_library(&state).await;
     state.cover_sync.notify.notify_one();
 
     if summary.new_or_updated_tracks > 0 {

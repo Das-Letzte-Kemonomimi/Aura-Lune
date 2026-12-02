@@ -37,6 +37,22 @@ pub enum RefreshPhase {
     Finishing,
 }
 
+impl RefreshPhase {
+    /// The kebab-case name used in progress events.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Preparing => "preparing",
+            Self::CheckingFiles => "checking-files",
+            Self::ReadingTags => "reading-tags",
+            Self::Relinking => "relinking",
+            Self::MergingDuplicates => "merging-duplicates",
+            Self::GroupingAlbums => "grouping-albums",
+            Self::GroupingArtists => "grouping-artists",
+            Self::Finishing => "finishing",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct RefreshProgress {
     pub phase: RefreshPhase,
