@@ -3,7 +3,9 @@ import type { Drawer } from './drawState';
 import type { VisualizerMode } from './modeRegistry';
 import { drawBars, drawMirrored, drawOscilloscope, drawRetroBars, drawWave } from './modes/classic';
 import { drawAnalyzer, drawFireAnalyzer } from './modes/analyzer';
+import { drawGlowLine, drawRidgeline } from './modes/lines';
 import { drawLedMatrix } from './modes/matrix';
+import { drawSpectrogram } from './modes/spectrogram';
 import { drawPeakMeter, drawStereoSplit } from './modes/stereo';
 
 export {
@@ -28,5 +30,8 @@ export const MODE_DRAWERS: Record<VisualizerMode, Drawer> = {
   stereo_split: drawStereoSplit,
   peak_meter: drawPeakMeter,
   wave: drawWave,
+  glow_line: drawGlowLine,
   oscilloscope: drawOscilloscope,
+  ridgeline: drawRidgeline,
+  spectrogram: drawSpectrogram,
 };
