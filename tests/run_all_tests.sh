@@ -7,8 +7,8 @@
 # 2. Frontend Linting (oxlint) & Vitest Suite (Unit + i18n parity)
 # 3. Frontend TypeScript & Production Vite Build (tsc -b && vite build)
 # 4. Strict Clippy Analysis (cargo clippy --workspace --all-targets --all-features -D warnings)
-# 5. Rust Workspace Tests with GST_DEBUG=2 (cargo test --workspace --test-threads=1)
-# 6. Desktop Backend Smoke Integration Test (desktop_smoke_test)
+# 5. Rust Workspace Tests with GST_DEBUG=2 (cargo nextest; falls back to cargo test --test-threads=1)
+# 6. Desktop Backend Smoke Integration Test (desktop_smoke_test, separate only in --fast)
 # 7. Shell Script Syntax Validation (bash -n on install.sh, packaging/, tests/)
 # Optional: --bundle to test full Tauri AppImage build locally (publish-dev-release parity)
 # ==============================================================================
@@ -134,23 +134,36 @@ if [[ "$FAST_MODE" == true ]]; then
 else
     echo -e "${BLUE}[5/7] Running Rust Workspace Tests (12 Crates + Integration)...${RESET}"
     export GST_DEBUG="${GST_DEBUG:-2}"
-    if ! cargo test --workspace -- --test-threads=1; then
+    # Same runner as CI: nextest serialises the audio/desktop tests through the
+    # `serial` group in .config/nextest.toml and runs everything else in parallel.
+    if cargo nextest --version >/dev/null 2>&1; then
+        TEST_CMD=(cargo nextest run --workspace --all-features)
+    else
+        echo -e "${YELLOW}cargo-nextest not found (cargo install cargo-nextest --locked): falling back to single-threaded cargo test.${RESET}"
+        TEST_CMD=(cargo test --workspace --all-features -- --test-threads=1)
+    fi
+    if ! "${TEST_CMD[@]}"; then
         echo -e "${RED}❌ FAILED: Cargo workspace test suite reported failures!${RESET}"
-        echo -e "${YELLOW}👉 Run: GST_DEBUG=2 cargo test --workspace -- --test-threads=1 to debug.${RESET}"
+        echo -e "${YELLOW}👉 Run: GST_DEBUG=2 ${TEST_CMD[*]} to debug.${RESET}"
         exit 1
     fi
     echo -e "${GREEN}✓ All workspace unit and integration tests passed.${RESET}"
     echo ""
 fi
 
-# Stage 6: Desktop Backend Smoke Integration Test
-echo -e "${BLUE}[6/7] Running Desktop Smoke Integration Test (desktop_smoke_test)...${RESET}"
-if ! cargo test -p auralune-desktop --test desktop_smoke_test -- --nocapture; then
-    echo -e "${RED}❌ FAILED: Desktop smoke test failed!${RESET}"
-    echo -e "${YELLOW}👉 Run: cargo test -p auralune-desktop --test desktop_smoke_test -- --nocapture to debug.${RESET}"
-    exit 1
+# Stage 6: Desktop Backend Smoke Integration Test (stage 5 already includes it,
+# so it only runs on its own in --fast mode)
+if [[ "$FAST_MODE" == true ]]; then
+    echo -e "${BLUE}[6/7] Running Desktop Smoke Integration Test (desktop_smoke_test)...${RESET}"
+    if ! cargo test -p auralune-desktop --test desktop_smoke_test -- --nocapture; then
+        echo -e "${RED}❌ FAILED: Desktop smoke test failed!${RESET}"
+        echo -e "${YELLOW}👉 Run: cargo test -p auralune-desktop --test desktop_smoke_test -- --nocapture to debug.${RESET}"
+        exit 1
+    fi
+    echo -e "${GREEN}✓ Desktop smoke test passed successfully.${RESET}"
+else
+    echo -e "${GREEN}[6/7] Desktop smoke test already ran as part of stage 5.${RESET}"
 fi
-echo -e "${GREEN}✓ Desktop smoke test passed successfully.${RESET}"
 echo ""
 
 # Stage 7: Shell Script Syntax Validation (install.sh, packaging/, tests/)
@@ -185,7 +198,7 @@ echo -e "${CYAN}  1. Formatting (cargo fmt --all --check)           [PASSED]  ${
 echo -e "${CYAN}  2. Frontend Lint & Vitest Suite                   [PASSED]  ${RESET}"
 echo -e "${CYAN}  3. TypeScript & Production Vite Build             [PASSED]  ${RESET}"
 echo -e "${CYAN}  4. Rust Clippy (--all-targets -D warnings)        [PASSED]  ${RESET}"
-echo -e "${CYAN}  5. Rust Workspace Tests (test-threads=1)          [PASSED]  ${RESET}"
+echo -e "${CYAN}  5. Rust Workspace Tests (nextest)                 [PASSED]  ${RESET}"
 echo -e "${CYAN}  6. Desktop Smoke Test                             [PASSED]  ${RESET}"
 echo -e "${CYAN}  7. Shell Scripts Syntax Validation                [PASSED]  ${RESET}"
 if [[ "$RUN_BUNDLE" == true ]]; then
