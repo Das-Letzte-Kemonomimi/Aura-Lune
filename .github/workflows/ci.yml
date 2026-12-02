@@ -238,7 +238,7 @@ jobs:
       - name: Build Tauri AppImage bundle
         env:
           AURALUNE_BUILD_CHANNEL: dev
-        run: npm run tauri build -- --bundles appimage
+        run: npm run tauri build -- --bundles appimage --config '{"bundle":{"linux":{"appimage":{"bundleMediaFramework":true}}}}'
 
       - name: Stage and verify rolling dev AppImage
         env:
@@ -253,7 +253,7 @@ jobs:
           fi
           echo "Found generated AppImage: $EXPECTED_APPIMAGE"
 
-          bash packaging/appimage/verify-appimage.sh "$EXPECTED_APPIMAGE"
+          bash packaging/appimage/verify-appimage.sh --require-gstreamer "$EXPECTED_APPIMAGE"
 
           mkdir -p staged-dev-release
           cp "$EXPECTED_APPIMAGE" "staged-dev-release/$(basename "$EXPECTED_APPIMAGE")"
@@ -405,7 +405,7 @@ jobs:
       - name: Build Tauri stable bundles (AppImage + deb)
         env:
           AURALUNE_BUILD_CHANNEL: stable
-        run: npm run tauri build -- --bundles appimage,deb
+        run: npm run tauri build -- --bundles appimage,deb --config '{"bundle":{"linux":{"appimage":{"bundleMediaFramework":true}}}}'
 
       - name: Stage and verify release artifacts
         run: |
@@ -417,7 +417,7 @@ jobs:
             exit 1
           fi
 
-          bash packaging/appimage/verify-appimage.sh "$EXPECTED_APPIMAGE"
+          bash packaging/appimage/verify-appimage.sh --require-gstreamer "$EXPECTED_APPIMAGE"
 
           mkdir -p staged-release
           cp "$EXPECTED_APPIMAGE" staged-release/

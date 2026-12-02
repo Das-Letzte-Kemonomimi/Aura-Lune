@@ -139,7 +139,7 @@ pub async fn show_desktop_notification(
     icon: Option<String>,
 ) -> Result<(), CommandError> {
     tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
-        let mut cmd = std::process::Command::new("notify-send");
+        let mut cmd = crate::setup::host_command("notify-send");
         cmd.arg("-a").arg("Auralune");
         cmd.arg("-u").arg("normal");
         cmd.arg("-h").arg("string:desktop-entry:auralune");
@@ -164,7 +164,7 @@ pub async fn get_audio_system_health(
     state: State<'_, AppState>,
 ) -> Result<AudioSystemHealthDto, CommandError> {
     // 1. Check the PipeWire server
-    let pw_status = tokio::process::Command::new("pw-cli")
+    let pw_status = crate::setup::host_tokio_command("pw-cli")
         .arg("info")
         .arg("0")
         .kill_on_drop(true)

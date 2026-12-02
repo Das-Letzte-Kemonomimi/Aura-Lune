@@ -4,14 +4,36 @@ set -euo pipefail
 # Verifies that a built .AppImage is a real Auralune bundle rather than a
 # linuxdeploy/appimagetool helper binary from target/release/bundle/appimage/tools/.
 
-if [[ $# -ne 1 ]]; then
-    echo "Usage: $0 <path-to-AppImage>" >&2
+REQUIRE_GSTREAMER=false
+APPIMAGE_ARG=""
+
+for arg in "$@"; do
+    case "$arg" in
+        --require-gstreamer)
+            REQUIRE_GSTREAMER=true
+            ;;
+        -h|--help)
+            echo "Usage: $0 [--require-gstreamer] <path-to-AppImage>"
+            exit 0
+            ;;
+        *)
+            if [[ -n "$APPIMAGE_ARG" ]]; then
+                echo "Usage: $0 [--require-gstreamer] <path-to-AppImage>" >&2
+                exit 1
+            fi
+            APPIMAGE_ARG="$arg"
+            ;;
+    esac
+done
+
+if [[ -z "$APPIMAGE_ARG" ]]; then
+    echo "Usage: $0 [--require-gstreamer] <path-to-AppImage>" >&2
     exit 1
 fi
 
-APPIMAGE="$(readlink -f "$1")"
+APPIMAGE="$(readlink -f "$APPIMAGE_ARG")"
 if [[ ! -f "$APPIMAGE" ]]; then
-    echo "::error::AppImage file not found: $1" >&2
+    echo "::error::AppImage file not found: $APPIMAGE_ARG" >&2
     exit 1
 fi
 
@@ -31,15 +53,24 @@ if [[ ! -x "$TARGET_BIN" ]]; then
     chmod +x "$TARGET_BIN"
 fi
 
+PATTERNS=(
+    "AppRun"
+    "usr/bin/auralune-desktop"
+    "usr/share/applications/Auralune.desktop"
+    "usr/bin/appimagetool"
+    "usr/bin/linuxdeploy"
+)
+if [[ "$REQUIRE_GSTREAMER" == true ]]; then
+    PATTERNS+=(
+        "apprun-hooks/linuxdeploy-plugin-gstreamer.sh"
+        "usr/lib/gstreamer-1.0/libgstcoreelements.so"
+    )
+fi
+
 # Extract only the entrypoints/metadata we inspect (works without FUSE).
 (
     cd "$WORKDIR"
-    for pattern in \
-        "AppRun" \
-        "usr/bin/auralune-desktop" \
-        "usr/share/applications/Auralune.desktop" \
-        "usr/bin/appimagetool" \
-        "usr/bin/linuxdeploy"; do
+    for pattern in "${PATTERNS[@]}"; do
         "$TARGET_BIN" --appimage-extract "$pattern" >/dev/null 2>&1 || true
     done
 )
@@ -64,6 +95,17 @@ DESKTOP_FILE="$ROOT/usr/share/applications/Auralune.desktop"
 if [[ ! -f "$DESKTOP_FILE" ]] || ! grep -q "^Exec=auralune-desktop$" "$DESKTOP_FILE"; then
     echo "::error::AppImage missing valid Auralune.desktop entry: $APPIMAGE" >&2
     exit 1
+fi
+
+if [[ "$REQUIRE_GSTREAMER" == true ]]; then
+    if [[ ! -f "$ROOT/apprun-hooks/linuxdeploy-plugin-gstreamer.sh" ]]; then
+        echo "::error::AppImage missing bundled GStreamer AppRun hook: $APPIMAGE" >&2
+        exit 1
+    fi
+    if [[ ! -f "$ROOT/usr/lib/gstreamer-1.0/libgstcoreelements.so" ]]; then
+        echo "::error::AppImage missing bundled GStreamer coreelements plugin: $APPIMAGE" >&2
+        exit 1
+    fi
 fi
 
 echo "Verified Auralune AppImage payload: $(basename "$APPIMAGE")"
