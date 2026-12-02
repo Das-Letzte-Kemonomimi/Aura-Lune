@@ -6,7 +6,15 @@
     "author": "Das Letzte Kemonomimi",
     "isDev": true,
     "isLatest": false,
-    "added": [],
+    "added": [
+      {
+        "en": "The Library track list now lets you pick which columns to show (genre, BPM, key, bitrate, last played and more), drag column edges to resize them, sort by many more fields and jump between more pages at once. It also matches the look of the Now Playing queue.",
+        "pl": "Lista utworów w Bibliotece pozwala teraz wybrać widoczne kolumny (gatunek, BPM, tonacja, bitrate, ostatnio odtwarzane i więcej), zmieniać ich szerokość przeciągając krawędzie, sortować według wielu nowych pól i przeskakiwać między większą liczbą stron. Wygląda też tak jak kolejka w widoku Teraz odtwarzane.",
+        "de": "Die Titelliste der Bibliothek lässt dich jetzt wählen, welche Spalten angezeigt werden (Genre, BPM, Tonart, Bitrate, zuletzt gespielt und mehr), Spalten durch Ziehen der Ränder verbreitern, nach vielen weiteren Feldern sortieren und schneller zwischen Seiten springen. Außerdem sieht sie jetzt aus wie die Warteschlange unter „Läuft gerade“.",
+        "fi": "Kirjaston kappalelistassa voit nyt valita näytettävät sarakkeet (tyylilaji, BPM, sävellaji, bittinopeus, viimeksi soitettu ja muita), muuttaa niiden leveyttä vetämällä reunoista, lajitella monen uuden kentän mukaan ja hypätä useammalle sivulle kerralla. Lista näyttää nyt myös samalta kuin Nyt soi -jono.",
+        "la": "Index carminum in Bibliotheca nunc sinit te columnas eligere (genus, BPM, clavem, bitrate, nuper auditum et alia), latitudinem earum marginibus trahendis mutare, secundum multo plura genera ordinare et inter plures paginas simul salire. Etiam speciem ordinis 'Nunc sonat' imitatur."
+      }
+    ],
     "changed": [
       {
         "en": "Removed the permanent disk deletion button from the Audio Duplicate Finder so duplicate cleanup only removes entries from your library.",

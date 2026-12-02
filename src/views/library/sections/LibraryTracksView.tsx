@@ -96,8 +96,10 @@ function SortableHeader({
 /**
  * The track table: smart collections, then a CSS-grid table styled like the Now Playing queue. The user
  * picks its columns (`LibraryColumnPicker`); columns that do not fit the width are hidden by priority
- * (`fitColumns`). Header and rows share one `--lib-cols` grid template. Rows are paginated (page size
- * persisted), so the table never mounts more than one page of rows.
+ * (`fitColumns`). Header and rows share one `--lib-cols` grid template; dragging a column edge
+ * (`ColumnResizeHandle`) rewrites that variable live and Title absorbs the difference. Columns, widths and
+ * density persist in `useLibraryTableConfig`. Rows are paginated (page size persisted), so the table
+ * never mounts more than one page of rows.
  */
 export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
   activeTrackId,
