@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { invoke } from '../api/ipc';
+import { errorMessage, invoke } from '../api/ipc';
 import { setSetting } from '../api/settings';
 import { useStableCallback } from './useStableCallback';
 import type { PlaybackStatus } from '../types/player';
@@ -34,12 +34,12 @@ export function useAudioMasteringEffects({
       try {
         await invoke('set_crossfade_duration', { durationMs: clamped });
       } catch (e: unknown) {
-        console.warn('Failed to apply crossfade_duration:', e);
+        console.warn('Failed to apply crossfade_duration:', errorMessage(e));
       }
       try {
         await setSetting('crossfade_duration', clamped.toString());
       } catch (e: unknown) {
-        console.warn('Failed to save crossfade_duration:', e);
+        console.warn('Failed to save crossfade_duration:', errorMessage(e));
       }
     });
     crossfadeWriteChain.current = write;
@@ -56,8 +56,8 @@ export function useAudioMasteringEffects({
           ? loc.notifications.limiterOn
           : loc.notifications.limiterOff
       );
-    } catch (e) {
-      console.warn('Failed to toggle the limiter:', e);
+    } catch (e: unknown) {
+      console.warn('Failed to toggle the limiter:', errorMessage(e));
     }
   });
 
@@ -79,8 +79,8 @@ export function useAudioMasteringEffects({
           ? fmt(loc.notifications.bassBoostOn, clamped.toFixed(1))
           : loc.notifications.bassBoostOff
       );
-    } catch (e) {
-      console.warn('Failed to set Bass Boost:', e);
+    } catch (e: unknown) {
+      console.warn('Failed to set Bass Boost:', errorMessage(e));
     }
   });
 
@@ -94,8 +94,8 @@ export function useAudioMasteringEffects({
           ? fmt(loc.notifications.stereoWidenerOn, Math.round(stereoWidenerAmount * 100).toString())
           : loc.notifications.stereoWidenerOff
       );
-    } catch (e) {
-      console.warn('Failed to toggle the stereo widener:', e);
+    } catch (e: unknown) {
+      console.warn('Failed to toggle the stereo widener:', errorMessage(e));
     }
   });
 
@@ -107,8 +107,8 @@ export function useAudioMasteringEffects({
       await invoke('set_stereo_widener', { active: true, amount: clamped });
       await setSetting('stereo_widener_amount', clamped.toString());
       await setSetting('stereo_widener_active', 'true');
-    } catch (e) {
-      console.warn('Failed to set the stereo widener:', e);
+    } catch (e: unknown) {
+      console.warn('Failed to set the stereo widener:', errorMessage(e));
     }
   });
 

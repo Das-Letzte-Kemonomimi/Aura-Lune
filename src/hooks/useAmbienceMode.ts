@@ -52,7 +52,9 @@ export function useAmbienceMode({ loc, showMessage }: UseAmbienceModeOptions) {
     showMessage(loc.notifications[AMBIENCE_MESSAGE_KEYS[next]]);
     try {
       soundscapeEngine.syncWithVisualAmbience(next);
-    } catch {}
+    } catch {
+      // Web Audio API may be unavailable or blocked before a user gesture in tests/browser.
+    }
   }, [ambienceMode, setAmbienceMode, loc.notifications, showMessage]);
 
   return {

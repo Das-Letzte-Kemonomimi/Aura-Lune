@@ -3,6 +3,7 @@
  * on/off state and bands the user left it in. The host restores it at start-up; with no saved
  * value (fresh profile) the PEQ stays off.
  */
+import { errorMessage } from '../api/ipc';
 import { setSetting } from '../api/settings';
 import type { ParametricEqStateDto } from './parametricEqMath';
 
@@ -23,7 +24,7 @@ export function createPeqSaver(delayMs: number = PEQ_SAVE_DEBOUNCE_MS) {
     const next = pending;
     pending = null;
     if (!next) return;
-    savePeqState(next).catch((e: unknown) => console.warn('Failed to persist the PEQ state:', e));
+    savePeqState(next).catch((e: unknown) => console.warn('Failed to persist the PEQ state:', errorMessage(e)));
   };
 
   return {

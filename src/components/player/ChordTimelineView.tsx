@@ -7,7 +7,7 @@ import {
   Repeat,
   Sparkles,
 } from '../ui/icons';
-import { invoke } from '../../api/ipc';
+import { errorMessage, invoke } from '../../api/ipc';
 import type { TrackChordsData } from '../../types/analysis';
 import { getTranslations, type Language } from '../../i18n';
 import { fmt } from '../../utils/fmt';
@@ -97,8 +97,8 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
             setData(analyzed);
           }
         }
-      } catch (err) {
-        if (isMounted) setError(String(err));
+      } catch (err: unknown) {
+        if (isMounted) setError(errorMessage(err));
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -122,8 +122,8 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
         forceRecompute: true,
       });
       setData(analyzed);
-    } catch (err) {
-      setError(String(err));
+    } catch (err: unknown) {
+      setError(errorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -165,8 +165,8 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
         trackId,
         overridesJson: JSON.stringify(updated),
       });
-    } catch (err) {
-      console.error('Failed to save the chord override:', err);
+    } catch (err: unknown) {
+      console.error('Failed to save the chord override:', errorMessage(err));
     }
   };
 
@@ -181,8 +181,8 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
         artist: trackArtist,
       });
       setExportOutput(out);
-    } catch (err) {
-      setError(String(err));
+    } catch (err: unknown) {
+      setError(errorMessage(err));
     }
   };
 

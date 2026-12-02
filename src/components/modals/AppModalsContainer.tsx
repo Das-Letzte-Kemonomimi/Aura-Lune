@@ -1,6 +1,6 @@
 import type { AppTab } from '../../types/navigation';
 import React from 'react';
-import { invoke } from '../../api/ipc';
+import { errorMessage, invoke } from '../../api/ipc';
 import { currentPositionMs } from '../../state/livePlayback';
 import { type Language, type Translations } from '../../i18n';
 import {
@@ -751,14 +751,18 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
             setInstantVolume(inst);
             try {
               localStorage.setItem('auralune_instant_volume', String(inst));
-            } catch { }
+            } catch {
+              // Ignore localStorage quota/private-mode errors
+            }
           }}
           volumeOsdPosition={volumeOsdPosition}
           onVolumeOsdPositionChange={(pos) => {
             setVolumeOsdPosition(pos as VolumeOsdPosition);
             try {
               localStorage.setItem('auralune_volume_osd_position', pos);
-            } catch { }
+            } catch {
+              // Ignore localStorage quota/private-mode errors
+            }
           }}
         />
       )}
@@ -934,7 +938,9 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
               const updatedAlbums = await invoke<AlbumRecord[]>('get_library_albums');
               setTracks(updatedTracks);
               setAlbums(updatedAlbums);
-            } catch { }
+            } catch (e: unknown) {
+              console.warn('Failed to refresh library after URL import:', errorMessage(e));
+            }
           }}
         />
       )}

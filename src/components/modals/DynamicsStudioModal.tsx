@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
-import { invoke } from '../../api/ipc';
+import { errorMessage, invoke } from '../../api/ipc';
 import { Activity, RotateCcw, Flame, Shield, Sparkles, Sliders } from '../ui/icons';
 import { getTranslations, type Language } from '../../i18n';
 import {
@@ -136,16 +136,16 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
       .then((loaded) => {
         if (loaded) setState(loaded);
       })
-      .catch((err) => {
-        console.error('get_dynamics_state failed:', err);
+      .catch((err: unknown) => {
+        console.error('get_dynamics_state failed:', errorMessage(err));
       });
 
     invoke<DynamicsPreset[]>('get_dynamics_presets')
       .then((list) => {
         setPresets(list ?? []);
       })
-      .catch((err) => {
-        console.error('get_dynamics_presets failed:', err);
+      .catch((err: unknown) => {
+        console.error('get_dynamics_presets failed:', errorMessage(err));
       });
   }, [isOpen]);
 
@@ -154,8 +154,8 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
     setState(newState);
     try {
       await invoke('set_dynamics_state', { dynamicsState: newState });
-    } catch (err) {
-      console.error('set_dynamics_state failed:', err);
+    } catch (err: unknown) {
+      console.error('set_dynamics_state failed:', errorMessage(err));
     }
   };
 

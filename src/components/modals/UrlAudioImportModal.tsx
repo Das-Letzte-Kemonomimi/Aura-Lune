@@ -2,7 +2,7 @@ import React, { useEffect, useId, useState } from 'react';
 import {
   Download,
 } from '../ui/icons';
-import { invoke } from '../../api/ipc';
+import { errorMessage as formatIpcError, invoke } from '../../api/ipc';
 import type { TrackRecord } from '../../types/library';
 import { type Language, getTranslations } from '../../i18n';
 import { UrlImportResultView } from './url-import/UrlImportResultView';
@@ -78,7 +78,9 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
         .then((dir) => {
           if (active) setTargetDir(dir);
         })
-        .catch(() => {});
+        .catch((e: unknown) => {
+          console.warn('Failed to fetch default music dir:', formatIpcError(e));
+        });
     }
     return () => {
       active = false;
@@ -119,7 +121,7 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
         setTargetDir(selected);
       }
     } catch (e: unknown) {
-      setErrorMessage(String(e));
+      setErrorMessage(formatIpcError(e));
     }
   };
 
@@ -155,7 +157,7 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
         onLibraryUpdated();
       }
     } catch (err: unknown) {
-      setErrorMessage(String(err));
+      setErrorMessage(formatIpcError(err));
     } finally {
       setIsLoading(false);
     }
@@ -165,9 +167,11 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
     if (item.track && onPlayTrack) {
       onPlayTrack(item.track);
     } else {
-      invoke('load_file', { path: item.file_path }).then(() => {
-        invoke('play').catch(() => {});
-      });
+      invoke('load_file', { path: item.file_path })
+        .then(() => invoke('play'))
+        .catch((e: unknown) => {
+          console.warn('Failed to play imported track:', formatIpcError(e));
+        });
     }
     onClose();
   };
@@ -176,7 +180,9 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
     if (item.track && onAddToQueue) {
       onAddToQueue(item.track);
     } else {
-      invoke('add_to_queue', { path: item.file_path }).catch(() => {});
+      invoke('add_to_queue', { path: item.file_path }).catch((e: unknown) => {
+        setErrorMessage(formatIpcError(e));
+      });
     }
   };
 
@@ -186,8 +192,12 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
     if (first.track && onPlayTrack) {
       onPlayTrack(first.track);
     } else {
-      await invoke('load_file', { path: first.file_path }).catch(() => {});
-      await invoke('play').catch(() => {});
+      try {
+        await invoke('load_file', { path: first.file_path });
+        await invoke('play');
+      } catch (e: unknown) {
+        console.warn('Failed to play first imported track:', formatIpcError(e));
+      }
     }
 
     // Add the rest to the queue
@@ -196,7 +206,9 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
       if (it.track && onAddToQueue) {
         onAddToQueue(it.track);
       } else {
-        await invoke('add_to_queue', { path: it.file_path }).catch(() => {});
+        await invoke('add_to_queue', { path: it.file_path }).catch((e: unknown) => {
+          console.warn('Failed to queue imported track:', formatIpcError(e));
+        });
       }
     }
     onClose();
@@ -208,7 +220,9 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
       if (it.track && onAddToQueue) {
         onAddToQueue(it.track);
       } else {
-        await invoke('add_to_queue', { path: it.file_path }).catch(() => {});
+        await invoke('add_to_queue', { path: it.file_path }).catch((e: unknown) => {
+          setErrorMessage(formatIpcError(e));
+        });
       }
     }
     onClose();
@@ -217,7 +231,9 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
   const handleOpenFolder = (pathToShow?: string) => {
     const target = pathToShow || (result ? result.file_path : targetDir);
     if (target) {
-      invoke('open_containing_folder', { path: target }).catch(() => {});
+      invoke('open_containing_folder', { path: target }).catch((e: unknown) => {
+        setErrorMessage(formatIpcError(e));
+      });
     }
   };
 

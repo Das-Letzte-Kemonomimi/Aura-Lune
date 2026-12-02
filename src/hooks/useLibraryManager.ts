@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useCallback, useLayoutEffect, useEffect, useDeferredValue } from 'react';
-import { invoke } from '../api/ipc';
+import { errorMessage, invoke } from '../api/ipc';
 import type {
   TrackRecord,
   AlbumRecord,
@@ -506,7 +506,9 @@ export function useLibraryManager({
             const first = t[0];
             setActiveTrackId(first.id);
             setFilePath(first.path);
-            invoke('set_active_track', { trackId: first.id }).catch(() => {});
+            invoke('set_active_track', { trackId: first.id }).catch((e: unknown) =>
+              console.warn('Failed to set active track:', errorMessage(e))
+            );
             return {
               ...prev,
               position_ms: 0,
@@ -526,7 +528,7 @@ export function useLibraryManager({
         });
       }
     } catch (e: unknown) {
-      console.warn('Failed to load the library:', e);
+      console.warn('Failed to load the library:', errorMessage(e));
     }
   }, [setActiveTrackId, setFilePath, setStatus]);
 
@@ -554,7 +556,9 @@ export function useLibraryManager({
             const first = updatedTracks[0];
             setActiveTrackId(first.id);
             setFilePath(first.path);
-            invoke('set_active_track', { trackId: first.id }).catch(() => {});
+            invoke('set_active_track', { trackId: first.id }).catch((e: unknown) =>
+              console.warn('Failed to set active track:', errorMessage(e))
+            );
             return {
               ...prev,
               position_ms: 0,
@@ -586,7 +590,7 @@ export function useLibraryManager({
       }
       return { tracks: updatedTracks, albums: updatedAlbums };
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${String(e)}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
       return null;
     } finally {
       setIsScanning(false);
@@ -603,7 +607,7 @@ export function useLibraryManager({
         fmt(loc.notifications.scanFinished, String(summary.new_or_updated_tracks), String(summary.skipped_unchanged))
       );
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${String(e)}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     } finally {
       setIsScanning(false);
     }
@@ -617,7 +621,7 @@ export function useLibraryManager({
         await handleScanPaths([selected]);
       }
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${String(e)}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [handleScanPaths, loc.common.errorPrefix, showMessage]);
 

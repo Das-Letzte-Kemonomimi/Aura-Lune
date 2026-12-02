@@ -7,7 +7,7 @@ import {
   HardDrive,
   Sparkles,
 } from '../../components/ui/icons';
-import { invoke } from '../../api/ipc';
+import { errorMessage, invoke } from '../../api/ipc';
 import type { StemProject, StemProjectProgressPayload } from '../../types/analysis';
 import { formatBytes } from '../../utils/fileSizeFormat';
 import { getTranslations, type Language } from '../../i18n';
@@ -42,7 +42,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
       const list = await invoke<StemProject[]>('list_stem_projects');
       setProjects(list);
     } catch (err: unknown) {
-      setError(String(err));
+      setError(errorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -73,7 +73,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
       await invoke('delete_stem_project', { projectId: id });
       setProjects((prev) => prev.filter((p) => p.id !== id));
     } catch (err: unknown) {
-      setError(fmt(t.stems.deleteError, String(err)));
+      setError(fmt(t.stems.deleteError, errorMessage(err)));
     }
   };
 
@@ -94,7 +94,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
       );
       setEditingProjectId(null);
     } catch (err: unknown) {
-      setError(fmt(t.stems.renameError, String(err)));
+      setError(fmt(t.stems.renameError, errorMessage(err)));
     }
   };
 

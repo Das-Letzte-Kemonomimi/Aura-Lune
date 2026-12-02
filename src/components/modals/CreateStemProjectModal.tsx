@@ -9,7 +9,7 @@ import {
   Play,
   Music,
 } from '../ui/icons';
-import { invoke } from '../../api/ipc';
+import { errorMessage, invoke } from '../../api/ipc';
 import type { ModelPackInfo, AnalysisCapabilities, StemProject } from '../../types/analysis';
 import { getTranslations, type Language } from '../../i18n';
 import { fmt } from '../../utils/fmt';
@@ -78,7 +78,7 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
         setModelPacks(packs);
         setCapabilities(caps);
       } catch (err: unknown) {
-        console.error('Failed to fetch the packages:', err);
+        console.error('Failed to fetch the packages:', errorMessage(err));
       }
     };
 
@@ -123,7 +123,7 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
       onProjectCreated(project.id);
       onClose();
     } catch (err: unknown) {
-      setError(String(err));
+      setError(errorMessage(err));
     } finally {
       setIsSubmitting(false);
     }

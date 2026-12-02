@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { X, Disc3, Sliders, Play, ListPlus, Zap, Search, Check, Music2 } from '../ui/icons';
-import { invoke } from '../../api/ipc';
+import { errorMessage, invoke } from '../../api/ipc';
 import { type Language, getTranslations } from '../../i18n';
 import { fmt } from '../../utils/fmt';
 import {
@@ -162,8 +162,8 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
           onTrackKeyBpmUpdated?.(effectiveCurrentTrack.id, res.bpm, keyToUse);
         }
       }
-    } catch (e) {
-      console.error('Track analysis failed:', e);
+    } catch (e: unknown) {
+      console.error('Track analysis failed:', errorMessage(e));
     } finally {
       setIsAnalyzingCurrent(false);
     }

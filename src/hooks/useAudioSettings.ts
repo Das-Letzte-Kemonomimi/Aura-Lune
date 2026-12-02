@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { invoke } from '../api/ipc';
+import { errorMessage, invoke } from '../api/ipc';
 import { getSetting, setSetting } from '../api/settings';
 import type { AudioCard } from '../types/audioDevices';
 import type { TrackRecord } from '../types/library';
@@ -28,7 +28,7 @@ export function useAudioSettings({
       const res = await invoke<AudioCard[]>('list_devices');
       setCards(res);
     } catch (e: unknown) {
-      console.warn('Error fetching audio devices:', e);
+      console.warn('Error fetching audio devices:', errorMessage(e));
     }
   }, []);
 
@@ -38,7 +38,7 @@ export function useAudioSettings({
       showMessage(fmt(loc.notifications.proAudioEnabledMsg, cardName));
       await refreshDevices();
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${String(e)}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [loc.common.errorPrefix, loc.notifications.proAudioEnabledMsg, refreshDevices, showMessage]);
 
@@ -48,7 +48,7 @@ export function useAudioSettings({
       showMessage(fmt(loc.notifications.proAudioDisabledMsg, fallback));
       await refreshDevices();
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${String(e)}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [loc.common.errorPrefix, loc.notifications.proAudioDisabledMsg, refreshDevices, showMessage]);
 
@@ -58,7 +58,7 @@ export function useAudioSettings({
       showMessage(`Activated card profile '${cardName}': ${profile}`);
       await refreshDevices();
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${String(e)}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [loc.common.errorPrefix, refreshDevices, showMessage]);
 
@@ -68,7 +68,7 @@ export function useAudioSettings({
       showMessage(`Bluetooth codec changed to: ${codec}`);
       await refreshDevices();
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${String(e)}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [loc.common.errorPrefix, refreshDevices, showMessage]);
 
@@ -141,8 +141,8 @@ export function useAudioSettings({
         localStorage.setItem('auralune_replaygain_prevent_clipping', preventClipping.toString());
       } catch {}
     } catch (e: unknown) {
-      console.error('Failed to update ReplayGain:', e);
-      showMessage(`${loc.common.errorPrefix} ${String(e)}`, true);
+      console.error('Failed to update ReplayGain:', errorMessage(e));
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [loc.common.errorPrefix, replaygainFallbackGain, replaygainPreventClipping, showMessage]);
 
@@ -162,8 +162,8 @@ export function useAudioSettings({
         await loadLibrary();
       }
     } catch (e: unknown) {
-      console.error('ReplayGain scan failed:', e);
-      showMessage(`${loc.common.errorPrefix} ${String(e)}`, true);
+      console.error('ReplayGain scan failed:', errorMessage(e));
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     } finally {
       setIsReplaygainScanning(false);
     }
@@ -197,8 +197,8 @@ export function useAudioSettings({
         );
       }
     } catch (e: unknown) {
-      console.error('ReplayGain analysis of the track failed:', e);
-      showMessage(`${loc.common.errorPrefix} ${String(e)}`, true);
+      console.error('ReplayGain analysis of the track failed:', errorMessage(e));
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [loc.common.errorPrefix, loc.settings.scanReplayGainScanning, replaygainScanWriteTags, setTracks, showMessage]);
 
@@ -278,8 +278,8 @@ export function useAudioSettings({
           : loc.notifications.crossfeedOff
       );
     } catch (e: unknown) {
-      console.error('Failed to update Crossfeed:', e);
-      showMessage(`${loc.common.errorPrefix} ${String(e)}`, true);
+      console.error('Failed to update Crossfeed:', errorMessage(e));
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [crossfeedFcut, crossfeedFeed, loc.common.errorPrefix, loc.notifications.crossfeedOff, loc.notifications.crossfeedOn, showMessage]);
 
@@ -315,8 +315,8 @@ export function useAudioSettings({
         localStorage.setItem('auralune_silence_trimming_threshold', threshold.toString());
       } catch {}
     } catch (e: unknown) {
-      console.error('Failed to update Silence Trimming:', e);
-      showMessage(`${loc.common.errorPrefix} ${String(e)}`, true);
+      console.error('Failed to update Silence Trimming:', errorMessage(e));
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [loc.common.errorPrefix, showMessage]);
 
@@ -335,8 +335,8 @@ export function useAudioSettings({
               : loc.notifications.seekFadeDisabled
           );
         })
-        .catch((e) => {
-          showMessage(`${loc.common.errorPrefix} ${String(e)}`, true);
+        .catch((e: unknown) => {
+          showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
         });
       return newVal;
     });
@@ -353,8 +353,8 @@ export function useAudioSettings({
               : loc.notifications.eqAutostartOff
           );
         })
-        .catch((e) => {
-          showMessage(`${loc.common.errorPrefix} ${String(e)}`, true);
+        .catch((e: unknown) => {
+          showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
         });
       return newVal;
     });
@@ -375,7 +375,7 @@ export function useAudioSettings({
         fallback_gain_db: savedRgFallback,
         prevent_clipping: savedRgClipping,
       },
-    }).catch((e) => console.warn('Failed to initialise ReplayGain:', e));
+    }).catch((e: unknown) => console.warn('Failed to initialise ReplayGain:', errorMessage(e)));
 
     // 2. Crossfeed
     const savedCfEnabled = localStorage.getItem('auralune_crossfeed_enabled') === 'true';
@@ -389,7 +389,7 @@ export function useAudioSettings({
         fcut_hz: savedCfFcut,
         feed_tenth_db: savedCfFeed,
       },
-    }).catch((e) => console.warn('Failed to initialise Crossfeed:', e));
+    }).catch((e: unknown) => console.warn('Failed to initialise Crossfeed:', errorMessage(e)));
 
     // 3. Silence Trimming
     const savedStEnabled = localStorage.getItem('auralune_silence_trimming_enabled') === 'true';
@@ -399,7 +399,7 @@ export function useAudioSettings({
         enabled: savedStEnabled,
         threshold_db: savedStThreshold,
       },
-    }).catch((e) => console.warn('Failed to initialise Silence Trimming:', e));
+    }).catch((e: unknown) => console.warn('Failed to initialise Silence Trimming:', errorMessage(e)));
 
     // 4. Seek fade setting
     getSetting('seek_fade_enabled')
@@ -408,7 +408,7 @@ export function useAudioSettings({
           setSeekFadeEnabled(val !== 'false');
         }
       })
-      .catch(() => {});
+      .catch((e: unknown) => console.warn('Failed to read seek_fade_enabled:', errorMessage(e)));
 
     // 5. EQ startup setting
     getSetting('eq_enabled_on_startup')
@@ -417,7 +417,7 @@ export function useAudioSettings({
           setEqAutoStartup(val === 'true');
         }
       })
-      .catch(() => {});
+      .catch((e: unknown) => console.warn('Failed to read eq_enabled_on_startup:', errorMessage(e)));
   }, []);
 
   return {

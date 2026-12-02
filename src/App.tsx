@@ -222,7 +222,7 @@ export default function App() {
       .then((progress) => {
         if (active) setCoverSyncProgress(progress);
       })
-      .catch(() => {});
+      .catch((e: unknown) => console.warn('Failed to read cover sync progress:', errorMessage(e)));
     return () => {
       active = false;
     };
@@ -260,7 +260,7 @@ export default function App() {
   const setListeningHistoryEnabled = useCallback((enabled: boolean) => {
     setListeningHistoryEnabledState(enabled);
     setSetting('listening_history_enabled', String(enabled)).catch((e: unknown) =>
-      console.warn('Failed to save listening_history_enabled:', e)
+      console.warn('Failed to save listening_history_enabled:', errorMessage(e))
     );
   }, []);
   const [volumeOsdPosition, setVolumeOsdPosition] = usePersistedState<VolumeOsdPosition>(
@@ -709,7 +709,7 @@ export default function App() {
           : t.notifications.minimizeTrayOff
       );
     } catch (e: unknown) {
-      console.warn('Failed to save close_to_tray:', e);
+      console.warn('Failed to save close_to_tray:', errorMessage(e));
     }
   }, [showMessage, t]);
 
@@ -727,7 +727,7 @@ export default function App() {
     try {
       await setSetting('auto_fetch_covers_bg', String(enabled));
     } catch (e: unknown) {
-      console.warn('Failed to save auto_fetch_covers_bg:', e);
+      console.warn('Failed to save auto_fetch_covers_bg:', errorMessage(e));
     }
   }, []);
 

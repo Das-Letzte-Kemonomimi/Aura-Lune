@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useLayoutEffect, useRef } from 'react';
-import { invoke } from '../api/ipc';
+import { errorMessage, invoke } from '../api/ipc';
 import type {
   PlaybackQueue,
   QueueCleanupAction,
@@ -124,7 +124,7 @@ export function usePlaybackQueue({
           commitQueue(q);
         }
       } catch (e: unknown) {
-        console.warn('Failed to fetch the queue:', e);
+        console.warn('Failed to fetch the queue:', errorMessage(e));
       } finally {
         refreshInFlightRef.current = null;
       }
@@ -151,7 +151,7 @@ export function usePlaybackQueue({
         items_revision: dto.items_revision,
       }));
     } catch (e: unknown) {
-      console.warn('Failed to fetch shuffle order:', e);
+      console.warn('Failed to fetch shuffle order:', errorMessage(e));
     }
   }, [commitQueue, refreshQueue]);
 
@@ -256,7 +256,7 @@ export function usePlaybackQueue({
           current_index: prevIdx,
           shuffle_cursor: prevCursor,
         }));
-        notify(fmt(tRef.current.notifications.queuePlayError, String(e)), true);
+        notify(fmt(tRef.current.notifications.queuePlayError, errorMessage(e)), true);
         return null;
       }
     },
@@ -277,7 +277,7 @@ export function usePlaybackQueue({
         notify(tRef.current.notifications.trackRemovedFromQueue);
       } catch (err: unknown) {
         commitQueue(snapshot);
-        notify(fmt(tRef.current.notifications.queueRemoveError, String(err)), true);
+        notify(fmt(tRef.current.notifications.queueRemoveError, errorMessage(err)), true);
       } finally {
         pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
@@ -306,7 +306,7 @@ export function usePlaybackQueue({
         );
       } catch (err: unknown) {
         commitQueue(snapshot);
-        notify(fmt(tRef.current.notifications.queueRemoveError, String(err)), true);
+        notify(fmt(tRef.current.notifications.queueRemoveError, errorMessage(err)), true);
       } finally {
         pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
@@ -330,7 +330,7 @@ export function usePlaybackQueue({
         applyAck(ack, optimistic.items.length);
       } catch (err: unknown) {
         commitQueue(snapshot);
-        notify(fmt(tRef.current.notifications.queueReorderError, String(err)), true);
+        notify(fmt(tRef.current.notifications.queueReorderError, errorMessage(err)), true);
       } finally {
         pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
@@ -352,7 +352,7 @@ export function usePlaybackQueue({
         applyAck(ack, optimistic.items.length);
       } catch (err: unknown) {
         commitQueue(snapshot);
-        notify(fmt(tRef.current.notifications.queueReorderError, String(err)), true);
+        notify(fmt(tRef.current.notifications.queueReorderError, errorMessage(err)), true);
       } finally {
         pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
@@ -374,7 +374,7 @@ export function usePlaybackQueue({
         applyAck(ack, optimistic.items.length);
       } catch (err: unknown) {
         commitQueue(snapshot);
-        notify(fmt(tRef.current.notifications.queueReorderError, String(err)), true);
+        notify(fmt(tRef.current.notifications.queueReorderError, errorMessage(err)), true);
       } finally {
         pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
@@ -392,7 +392,7 @@ export function usePlaybackQueue({
           commitQueue((prev) => ({ ...prev, items_revision: ack.items_revision }));
         }
       } catch (err: unknown) {
-        notify(fmt(tRef.current.notifications.queueReorderError, String(err)), true);
+        notify(fmt(tRef.current.notifications.queueReorderError, errorMessage(err)), true);
       } finally {
         pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
@@ -416,7 +416,7 @@ export function usePlaybackQueue({
       notify(tRef.current.notifications.queueCleared);
     } catch (e: unknown) {
       commitQueue(snapshot);
-      notify(fmt(tRef.current.notifications.queueClearError, String(e)), true);
+      notify(fmt(tRef.current.notifications.queueClearError, errorMessage(e)), true);
     } finally {
       pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
     }
@@ -442,7 +442,7 @@ export function usePlaybackQueue({
         notify(fmt(tRef.current.notifications.addedToQueueEndMsg, item.title));
       } catch (err: unknown) {
         commitQueue(snapshot);
-        notify(fmt(tRef.current.notifications.queueAddError, String(err)), true);
+        notify(fmt(tRef.current.notifications.queueAddError, errorMessage(err)), true);
       } finally {
         pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
@@ -472,7 +472,7 @@ export function usePlaybackQueue({
         notify(fmt(tRef.current.notifications.setAsNextTrack, item.title));
       } catch (err: unknown) {
         commitQueue(snapshot);
-        notify(fmt(tRef.current.notifications.queueAddNextError, String(err)), true);
+        notify(fmt(tRef.current.notifications.queueAddNextError, errorMessage(err)), true);
       } finally {
         pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
@@ -486,7 +486,7 @@ export function usePlaybackQueue({
         await invoke('set_queue', { items, startIndex });
         await refreshQueue();
       } catch (err: unknown) {
-        notify(fmt(tRef.current.notifications.queueSetError, String(err)), true);
+        notify(fmt(tRef.current.notifications.queueSetError, errorMessage(err)), true);
       }
     },
     [refreshQueue, notify],
@@ -500,7 +500,7 @@ export function usePlaybackQueue({
         await refreshQueue();
         notify(fmt(tRef.current.notifications.loadedTracksToQueueMsg, String(uris.length)));
       } catch (err: unknown) {
-        notify(fmt(tRef.current.notifications.queueAddTracksError, String(err)), true);
+        notify(fmt(tRef.current.notifications.queueAddTracksError, errorMessage(err)), true);
       }
     },
     [refreshQueue, notify],
@@ -580,7 +580,7 @@ export function usePlaybackQueue({
         notify(fmt(tRef.current.notifications.setAsNextMsg, track.title));
       } catch (err: unknown) {
         commitQueue(snapshot);
-        notify(fmt(tRef.current.notifications.queueAddNextError, String(err)), true);
+        notify(fmt(tRef.current.notifications.queueAddNextError, errorMessage(err)), true);
       } finally {
         pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
@@ -597,7 +597,7 @@ export function usePlaybackQueue({
         }
         notify(fmt(tRef.current.queue.savedToPlaylist, name));
       } catch (err: unknown) {
-        notify(fmt(tRef.current.notifications.queueSavePlaylistError, String(err)), true);
+        notify(fmt(tRef.current.notifications.queueSavePlaylistError, errorMessage(err)), true);
       }
     },
     [notify],

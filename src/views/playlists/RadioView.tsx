@@ -12,7 +12,7 @@ import {
   Headphones,
   Sliders,
 } from '../../components/ui/icons';
-import { openExternalUrl } from '../../api/ipc';
+import { errorMessage, openExternalUrl } from '../../api/ipc';
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
@@ -305,7 +305,9 @@ export const RadioView: React.FC<RadioViewProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        openExternalUrl(station.homepage!).catch(() => {});
+                        openExternalUrl(station.homepage!).catch((e: unknown) =>
+                          console.warn('Failed to open radio station homepage:', errorMessage(e))
+                        );
                       }}
                       className="flex items-center gap-1 text-xs text-fg-muted hover:text-accent-cyan"
                     >

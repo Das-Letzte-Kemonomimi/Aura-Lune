@@ -1,5 +1,5 @@
 import React, { useMemo, useEffect, useRef, useState } from 'react';
-import { invoke } from '../api/ipc';
+import { errorMessage, invoke } from '../api/ipc';
 import type { TrackRecord, AlbumRecord, PlaybackStatus } from '../types/player';
 import type { SpectralBandTriple, TrackWaveformData } from '../types/analysis';
 import type { Translations } from '../i18n';
@@ -257,7 +257,7 @@ export function useCurrentTrackInfo({
       artUrl: artUrl || null,
       trackId,
       albumId,
-    }).catch(() => {});
+    }).catch((e: unknown) => console.warn('Failed to update MPRIS metadata:', errorMessage(e)));
   }, [
     currentPlayingTrack?.id,
     currentPlayingTrack?.album_id,

@@ -82,7 +82,9 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
         .then((dir) => {
           setDestinationFolder((prev) => prev || dir);
         })
-        .catch(() => {});
+        .catch((err: unknown) => {
+          console.warn('Failed to fetch default music dir:', describeError(err));
+        });
       fetchJobs();
     }
   }, [isOpen]);
@@ -124,7 +126,7 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
       const list = await invoke<DownloadJobDto[]>('list_download_jobs');
       setJobs(list);
     } catch (err: unknown) {
-      console.warn('Failed to fetch the job list:', err);
+      console.warn('Failed to fetch the job list:', describeError(err));
     }
   };
 
@@ -184,7 +186,7 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
       await invoke('cancel_download_job', { jobId });
       await fetchJobs();
     } catch (err: unknown) {
-      console.error('Failed to cancel the job:', err);
+      console.error('Failed to cancel the job:', describeError(err));
     }
   };
 
