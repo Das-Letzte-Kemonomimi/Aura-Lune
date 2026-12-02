@@ -219,29 +219,45 @@ jobs:
           cache-key: release-dev
 
       - name: Verify dev version suffix
+        id: version
         run: |
+          set -euo pipefail
           VERSION=$(grep -m1 '^version = ' Cargo.toml | cut -d '"' -f 2)
+          if [[ -z "$VERSION" ]]; then
+            echo "::error::Could not determine version from Cargo.toml."
+            exit 1
+          fi
           if [[ "$VERSION" != *-dev ]]; then
             echo "::warning::dev branch Cargo.toml version '$VERSION' does not end with -dev."
           fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Clean stale bundle outputs before build
+        run: rm -rf target/release/bundle
 
       - name: Build Tauri AppImage bundle
         env:
           AURALUNE_BUILD_CHANNEL: dev
         run: npm run tauri build -- --bundles appimage
 
-      - name: Stage rolling dev AppImage
+      - name: Stage and verify rolling dev AppImage
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          APPIMAGE_PATH=$(find target/release/bundle/appimage/ -name "*.AppImage" -type f | head -n 1)
-          if [ -z "$APPIMAGE_PATH" ]; then
-            echo "❌ Error: AppImage bundle was not generated."
+          set -euo pipefail
+          EXPECTED_APPIMAGE="target/release/bundle/appimage/Auralune_${VERSION}_amd64.AppImage"
+          if [[ ! -f "$EXPECTED_APPIMAGE" ]]; then
+            echo "::error::Missing $EXPECTED_APPIMAGE (refusing to fall back to recursive search over tools/)."
+            ls -la target/release/bundle/appimage/ || true
             exit 1
           fi
-          echo "Found generated AppImage: $APPIMAGE_PATH"
+          echo "Found generated AppImage: $EXPECTED_APPIMAGE"
+
+          bash packaging/appimage/verify-appimage.sh "$EXPECTED_APPIMAGE"
 
           mkdir -p staged-dev-release
-          cp "$APPIMAGE_PATH" "staged-dev-release/$(basename "$APPIMAGE_PATH")"
-          cp "$APPIMAGE_PATH" "staged-dev-release/Auralune-dev-x86_64.AppImage"
+          cp "$EXPECTED_APPIMAGE" "staged-dev-release/$(basename "$EXPECTED_APPIMAGE")"
+          cp "$EXPECTED_APPIMAGE" "staged-dev-release/Auralune-dev-x86_64.AppImage"
           (cd staged-dev-release && sha256sum -- *.AppImage > SHA256SUMS && cat SHA256SUMS)
 
       - name: Upload rolling dev AppImage artifact
@@ -280,6 +296,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           DEV_NOTES="$(node scripts/changelog.mjs dev-notes || true)"
 
           {
@@ -382,6 +399,9 @@ jobs:
         with:
           cache-key: release-stable
 
+      - name: Clean stale bundle outputs before build
+        run: rm -rf target/release/bundle
+
       - name: Build Tauri stable bundles (AppImage + deb)
         env:
           AURALUNE_BUILD_CHANNEL: stable
@@ -397,9 +417,16 @@ jobs:
             exit 1
           fi
 
+          bash packaging/appimage/verify-appimage.sh "$EXPECTED_APPIMAGE"
+
           mkdir -p staged-release
           cp "$EXPECTED_APPIMAGE" staged-release/
-          find target/release/bundle/deb/ -name "*.deb" -type f -exec cp {} staged-release/ \; || true
+          EXPECTED_DEB="target/release/bundle/deb/Auralune_${VERSION}_amd64.deb"
+          if [[ -f "$EXPECTED_DEB" ]]; then
+            cp "$EXPECTED_DEB" staged-release/
+          else
+            find target/release/bundle/deb/ -maxdepth 1 -name "*.deb" -type f -exec cp {} staged-release/ \; || true
+          fi
           ls -lh staged-release/
 
       - name: Upload stable release bundles
