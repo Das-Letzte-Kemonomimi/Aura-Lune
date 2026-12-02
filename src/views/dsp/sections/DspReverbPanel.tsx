@@ -21,9 +21,9 @@ const percent = (v: number) => `${Math.round(v * 100)}%`;
 
 /** Room size, damping, width and wet level, as `handleUpdateReverb` takes them. */
 const REVERB_PRESETS = [
-  { label: 'Small Room', params: [0.4, 0.5, 0.7, 0.25] },
-  { label: 'Ambient Hall', params: [0.7, 0.3, 0.9, 0.35] },
-  { label: 'Cathedral', params: [0.85, 0.15, 1.0, 0.45] },
+  { labelKey: 'reverbPresetSmallRoom', params: [0.4, 0.5, 0.7, 0.25] },
+  { labelKey: 'reverbPresetAmbientHall', params: [0.7, 0.3, 0.9, 0.35] },
+  { labelKey: 'reverbPresetCathedral', params: [0.85, 0.15, 1.0, 0.45] },
 ] as const;
 
 export const DspReverbPanel: React.FC<DspReverbPanelProps> = ({
@@ -39,7 +39,7 @@ export const DspReverbPanel: React.FC<DspReverbPanelProps> = ({
   showMessage,
 }) => {
   const sliders = [
-    { label: 'Room Size', value: reverbRoomSize, set: (v: number) => handleUpdateReverb(true, v) },
+    { label: loc.dsp.reverbRoomSize, value: reverbRoomSize, set: (v: number) => handleUpdateReverb(true, v) },
     { label: loc.dsp.dampingLabel, value: reverbDamping, set: (v: number) => handleUpdateReverb(true, undefined, v) },
     {
       label: loc.dsp.stereoWidthLabel,
@@ -47,7 +47,7 @@ export const DspReverbPanel: React.FC<DspReverbPanelProps> = ({
       set: (v: number) => handleUpdateReverb(true, undefined, undefined, v),
     },
     {
-      label: 'Wet Level',
+      label: loc.dsp.reverbWetLevel,
       value: reverbLevel,
       set: (v: number) => handleUpdateReverb(true, undefined, undefined, undefined, v),
     },
@@ -81,10 +81,10 @@ export const DspReverbPanel: React.FC<DspReverbPanelProps> = ({
 
       {/* Quick presets; each one also switches the reverb on */}
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <span className="text-xs text-fg-muted">Presets:</span>
+        <span className="text-xs text-fg-muted">{loc.dsp.reverbPresetsLabel}</span>
         {REVERB_PRESETS.map((p) => (
-          <Button key={p.label} size="sm" onClick={() => handleUpdateReverb(true, ...p.params)}>
-            {p.label}
+          <Button key={p.labelKey} size="sm" onClick={() => handleUpdateReverb(true, ...p.params)}>
+            {loc.dsp[p.labelKey]}
           </Button>
         ))}
         {/* The user's favourite profile: Slowed + Reverb */}
@@ -96,7 +96,7 @@ export const DspReverbPanel: React.FC<DspReverbPanelProps> = ({
             handleTempoChange(0.82);
             handlePitchChange(-2.0);
             handleUpdateReverb(true, 0.75, 0.35, 1.0, 0.4);
-            showMessage('Activated profile: Slowed + Reverb 🌌');
+            showMessage(loc.dsp.slowedReverbActivated);
           }}
         >
           🌌 Slowed + Reverb

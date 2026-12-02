@@ -99,7 +99,7 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
         >
           <Radio size={13} /> PipeWire {bitPerfect ? 'Bit-Perfect' : 'Hi-Fi'} • {status.engine}
         </Button>
-        {status.equalizer_enabled && <Badge tone="purple">10-Band EQ</Badge>}
+        {status.equalizer_enabled && <Badge tone="purple">{loc.player.eqBadge}</Badge>}
         <Badge shape="pill" tone={stateTone} size="sm" className="tracking-wider uppercase">
           {stateLabel}
         </Badge>

@@ -368,7 +368,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
             </div>
             <KeyReadout label={loc.keyBpm.baseKey} keyName={originalKeyName} camelot={originalCamelot} camelotTone="pink" camelotTitle={loc.keyBpm.camelotNotation} />
             <div className="border-t border-line pt-2.5">
-              <div className="mb-1 text-xs text-fg-muted">BPM (Tempo)</div>
+              <div className="mb-1 text-xs text-fg-muted">{loc.keyBpm.bpmTempoLabel}</div>
               <div className="text-2xl font-bold text-accent-cyan">
                 {baseBpm.toFixed(1)} <span className="text-sm font-semibold">BPM</span>
               </div>
@@ -499,8 +499,8 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
       <ModalFooter className="justify-between">
         <div className="flex items-center gap-2">
           <span className="text-ui text-fg-muted">{loc.keyBpm.quickShift}</span>
-          <Button onClick={() => onPitchChange(pitchSemitones - 1)}>−1 semitone</Button>
-          <Button onClick={() => onPitchChange(pitchSemitones + 1)}>+1 semitone</Button>
+          <Button onClick={() => onPitchChange(pitchSemitones - 1)}>{loc.keyBpm.semitoneDown}</Button>
+          <Button onClick={() => onPitchChange(pitchSemitones + 1)}>{loc.keyBpm.semitoneUp}</Button>
           <Button
             variant="ghost"
             onClick={() => {

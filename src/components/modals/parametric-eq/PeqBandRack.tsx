@@ -116,7 +116,7 @@ export const PeqBandRack: React.FC<PeqBandRackProps> = ({
                     handleUpdateBand(band.id, { freq: parseFloat(e.target.value) || 20 })
                   }
                   onClick={(e) => e.stopPropagation()}
-                  aria-label="Freq (Hz)"
+                  aria-label={loc.parametricEq.freqHzLabel}
                   className="w-20 text-right"
                 />
                 <span className="text-xxs text-fg-muted">Hz</span>
@@ -126,7 +126,7 @@ export const PeqBandRack: React.FC<PeqBandRackProps> = ({
               <div className="flex w-52.5 items-center gap-1.5">
                 <span className="text-xxs text-fg-muted">Gain:</span>
                 <RangeSlider
-                  aria-label="Gain (dB)"
+                  aria-label={loc.parametricEq.gainDbLabel}
                   min={-24}
                   max={12}
                   step={0.5}

@@ -100,7 +100,7 @@ export const UrlImportForm: React.FC<UrlImportFormProps> = ({
             id={`${id}-url`}
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            placeholder="e.g. https://soundcloud.com/... or YouTube, Bandcamp, Mixcloud"
+            placeholder={loc.urlImport.urlPlaceholder}
             disabled={isLoading}
             autoFocus
             aria-describedby={`${id}-url-hint`}

@@ -27,7 +27,10 @@
     "stemProjects": "Opera stemmatum",
     "uiScaleTooltip": "Modus UI: {0}% (Sinister: ampliare, Dexter: minuere, Compendia: Ctrl +/-, Ctrl 0)",
     "recap": "Recapitulatio",
-    "harmonicDj": "DJ Harmonicus"
+    "harmonicDj": "DJ Harmonicus",
+    "mainNavLabel": "Navigatio principalis",
+    "keyBpmBtn": "Clavis & BPM",
+    "commandPaletteTitle": "Tabula mandatorum / Quaestio (Ctrl + K)"
   },
   "player": {
     "track": "Cantus",
@@ -166,7 +169,8 @@
     "chordLegendSeventh": "Septimus",
     "chordLegendOther": "Alia",
     "chordNext": "Proximus",
-    "chordLowConfidence": "Fiducia parva ({0}%)"
+    "chordLowConfidence": "Fiducia parva ({0}%)",
+    "eqBadge": "EQ X fasciarum"
   },
   "waveform": {
     "title": "Unda Cantus",
@@ -174,7 +178,8 @@
     "styleBars": "Virgae Cyber",
     "styleSmooth": "Unda Levis",
     "styleScrolling": "Unda Volubilis DJ",
-    "styleMirror": "Speculum Undae"
+    "styleMirror": "Speculum Undae",
+    "styleGroupLabel": "Forma undae"
   },
   "queue": {
     "title": "Ordo Cantuum",
@@ -406,7 +411,17 @@
     "timePitchTitle": "Tonus, Velocitas et Celeritas",
     "timePitchDesc": "Modulatio toni, temporis et celeritatis cantus in tempore reali",
     "spatialMasteringTitle": "Acustica Spatialis et Effectus",
-    "spatialMasteringDesc": "Amplificatio gravitatis, amplitudo stereophonica, limitator, crossfeed et reverberatio Freeverb"
+    "spatialMasteringDesc": "Amplificatio gravitatis, amplitudo stereophonica, limitator, crossfeed et reverberatio Freeverb",
+    "pitchShort": "Tonus",
+    "tempoShort": "Velocitas",
+    "spectrumMeta": "16 fasciae FFT | analysator FFT GStreamer (60 FPS)",
+    "reverbRoomSize": "Magnitudo conclavis",
+    "reverbWetLevel": "Gradus effectus (wet)",
+    "reverbPresetsLabel": "Praeordinationes:",
+    "reverbPresetSmallRoom": "Conclave parvum",
+    "reverbPresetAmbientHall": "Aula ambiens",
+    "reverbPresetCathedral": "Cathedralis",
+    "slowedReverbActivated": "Forma activata: Slowed + Reverb 🌌"
   },
   "library": {
     "title": "Bibliotheca Musicae",
@@ -563,7 +578,9 @@
     "syncMissingCovers": "Quaere tegumenta absentia",
     "syncingMissingCovers": "Tegumenta quaeruntur...",
     "syncMissingCoversTooltip": "Tegumenta albumorum absentia in curriculo cape cum indicia certissime congruunt",
-    "syncMissingCoversUpToDate": "Omnia alba apta iam tegumenta habent aut nuper inspecta sunt."
+    "syncMissingCoversUpToDate": "Omnia alba apta iam tegumenta habent aut nuper inspecta sunt.",
+    "albumBadge": "Album",
+    "hiResAudioBadge": "Sonus Hi-Res"
   },
   "playlists": {
     "title": "Indices Cantuum Tui",
@@ -1536,7 +1553,10 @@
     "quickShift": "Transpositio Celeris:",
     "saveAndClose": "Serva & Claude",
     "analyzing": "Tractatio acustica soni agitur...",
-    "camelotNotation": "Notatio rotae Camelot"
+    "camelotNotation": "Notatio rotae Camelot",
+    "bpmTempoLabel": "BPM (velocitas)",
+    "semitoneDown": "−1 semitonium",
+    "semitoneUp": "+1 semitonium"
   },
   "cueSheet": {
     "title": "Lector Chartarum CUE (.cue sheet)",
@@ -1757,7 +1777,10 @@
     "peqBypassMsg": "PEQ in modo Bypass (sopitum) — iunge vel muta fasciam",
     "filterBandsSubtitle": "Preme nodum in diagrammate ad emendandum",
     "importExportDesc": "Immitte configurationem EqualizerAPO / AutoEQ vel describe:",
-    "preamp": "Praeamplificator"
+    "preamp": "Praeamplificator",
+    "presetLabel": "Praeordinatio:",
+    "freqHzLabel": "Freq. (Hz)",
+    "gainDbLabel": "Gain (dB)"
   },
   "dynamicsStudio": {
     "title": "Studio Dynamicae & Caloris",
@@ -1832,7 +1855,8 @@
     "exportLoop": "Exporta ambitum laquei A-B",
     "saveBookmarks": "Serva A/B ut indicia",
     "exportLoopTitle": "Partem A-B selectam in fasciculum exporta (Render / Transcode)",
-    "saveBookmarksTitle": "Puncta A et B in base datorum perpetuo pro hoc carmine serva"
+    "saveBookmarksTitle": "Puncta A et B in base datorum perpetuo pro hoc carmine serva",
+    "nudgeLabel": "Move:"
   },
   "trackBookmarks": {
     "deleteAll": "Omnia dele",
@@ -1950,7 +1974,8 @@
     "presetArtistTitle": "Artifex - Titulus",
     "presetArtistAlbumTrackTitle": "Artifex - Album - 01 - Titulus",
     "presetFolderHierarchy": "Capsa: Artifex/Album/01 - Titulus",
-    "confirmOverwrite": "Monitio: Aliqui fasciculi destinati iam exstant et superscribentur! Visne pergere?"
+    "confirmOverwrite": "Monitio: Aliqui fasciculi destinati iam exstant et superscribentur! Visne pergere?",
+    "statusHeader": "Status"
   },
   "duplicateFinder": {
     "title": "Repertor duplicationum audio",
@@ -2060,7 +2085,8 @@
     "btnDownloadTrack": "Extrahere et bibliothecae addere",
     "successMultiTitle": "Feliciter {0} modi extracti et inscripti sunt!",
     "successSingleTitle": "Modus sonorus feliciter extractus et inscriptus est!",
-    "successDesc": "Omnia fasciculi soni in indice Auralune inscripti sunt et statim audiri possunt."
+    "successDesc": "Omnia fasciculi soni in indice Auralune inscripti sunt et statim audiri possunt.",
+    "urlPlaceholder": "e.g. https://soundcloud.com/... vel YouTube, Bandcamp, Mixcloud"
   },
   "stems": {
     "title": "Incepta Stem",

@@ -27,7 +27,10 @@
     "stemProjects": "Stem Projects",
     "uiScaleTooltip": "UI Scale: {0}% (Left click: zoom in, Right click: zoom out, Shortcuts: Ctrl +/-, Ctrl 0)",
     "recap": "Recap",
-    "harmonicDj": "Harmonic DJ"
+    "harmonicDj": "Harmonic DJ",
+    "mainNavLabel": "Main",
+    "keyBpmBtn": "Key & BPM",
+    "commandPaletteTitle": "Command Palette / Search (Ctrl + K)"
   },
   "player": {
     "track": "Track",
@@ -166,7 +169,8 @@
     "chordLegendSeventh": "Seventh",
     "chordLegendOther": "Other",
     "chordNext": "Next",
-    "chordLowConfidence": "Low confidence ({0}%)"
+    "chordLowConfidence": "Low confidence ({0}%)",
+    "eqBadge": "10-Band EQ"
   },
   "waveform": {
     "title": "Track Waveform",
@@ -174,7 +178,8 @@
     "styleBars": "Cyber Bars",
     "styleSmooth": "Smooth Wave",
     "styleScrolling": "Scrolling DJ Wave",
-    "styleMirror": "Mirror Spectrum"
+    "styleMirror": "Mirror Spectrum",
+    "styleGroupLabel": "Waveform style"
   },
   "queue": {
     "title": "Playback Queue",
@@ -406,7 +411,17 @@
     "timePitchTitle": "Pitch, Tempo & Playback Speed",
     "timePitchDesc": "Real-time pitch shifting, time-stretching, and linked playback speed",
     "spatialMasteringTitle": "Spatial Acoustics & Mastering Effects",
-    "spatialMasteringDesc": "Bass exciter, stereo stage, true-peak limiter, crossfeed, and Freeverb room simulation"
+    "spatialMasteringDesc": "Bass exciter, stereo stage, true-peak limiter, crossfeed, and Freeverb room simulation",
+    "pitchShort": "Pitch",
+    "tempoShort": "Tempo",
+    "spectrumMeta": "16 FFT bands | GStreamer FFT analyzer (60 FPS)",
+    "reverbRoomSize": "Room Size",
+    "reverbWetLevel": "Wet Level",
+    "reverbPresetsLabel": "Presets:",
+    "reverbPresetSmallRoom": "Small Room",
+    "reverbPresetAmbientHall": "Ambient Hall",
+    "reverbPresetCathedral": "Cathedral",
+    "slowedReverbActivated": "Activated profile: Slowed + Reverb 🌌"
   },
   "library": {
     "title": "Music Library",
@@ -563,7 +578,9 @@
     "syncMissingCovers": "Sync Missing Covers",
     "syncingMissingCovers": "Syncing Covers...",
     "syncMissingCoversTooltip": "Fetch missing album covers in the background for high-confidence metadata matches",
-    "syncMissingCoversUpToDate": "All eligible albums already have covers or were checked recently."
+    "syncMissingCoversUpToDate": "All eligible albums already have covers or were checked recently.",
+    "albumBadge": "Album",
+    "hiResAudioBadge": "Hi-Res Audio"
   },
   "playlists": {
     "title": "Your Playlists",
@@ -1536,7 +1553,10 @@
     "quickShift": "Quick Shift:",
     "saveAndClose": "Save & Close",
     "analyzing": "Acoustic audio analysis in progress...",
-    "camelotNotation": "Camelot Wheel Notation"
+    "camelotNotation": "Camelot Wheel Notation",
+    "bpmTempoLabel": "BPM (Tempo)",
+    "semitoneDown": "−1 semitone",
+    "semitoneUp": "+1 semitone"
   },
   "cueSheet": {
     "title": "CUE Sheet Player",
@@ -1757,7 +1777,10 @@
     "peqBypassMsg": "PEQ in Bypass mode (off) — click Enable or adjust a band",
     "filterBandsSubtitle": "Click a node on the graph or select a row to edit",
     "importExportDesc": "Paste EqualizerAPO / AutoEQ / Peace config or copy current settings:",
-    "preamp": "Preamp"
+    "preamp": "Preamp",
+    "presetLabel": "Preset:",
+    "freqHzLabel": "Freq (Hz)",
+    "gainDbLabel": "Gain (dB)"
   },
   "dynamicsStudio": {
     "title": "Dynamics & Analog Warmth Studio",
@@ -1832,7 +1855,8 @@
     "exportLoop": "Export A-B Loop Range",
     "saveBookmarks": "Save A/B as Bookmarks",
     "exportLoopTitle": "Export selected A-B range to file (Render / Transcode)",
-    "saveBookmarksTitle": "Save points A and B permanently in database for this track"
+    "saveBookmarksTitle": "Save points A and B permanently in database for this track",
+    "nudgeLabel": "Nudge:"
   },
   "trackBookmarks": {
     "deleteAll": "Delete all",
@@ -1950,7 +1974,8 @@
     "presetArtistTitle": "Artist - Title",
     "presetArtistAlbumTrackTitle": "Artist - Album - 01 - Title",
     "presetFolderHierarchy": "Folder: Artist/Album/01 - Title",
-    "confirmOverwrite": "Warning: Some destination files already exist and will be overwritten! Do you want to continue?"
+    "confirmOverwrite": "Warning: Some destination files already exist and will be overwritten! Do you want to continue?",
+    "statusHeader": "Status"
   },
   "duplicateFinder": {
     "title": "Audio Duplicate Finder",
@@ -2060,7 +2085,8 @@
     "btnDownloadTrack": "Download & add to library",
     "successMultiTitle": "Successfully downloaded & indexed {0} tracks!",
     "successSingleTitle": "Audio track successfully downloaded & indexed!",
-    "successDesc": "All audio files are indexed in Auralune database and ready for immediate playback."
+    "successDesc": "All audio files are indexed in Auralune database and ready for immediate playback.",
+    "urlPlaceholder": "e.g. https://soundcloud.com/... or YouTube, Bandcamp, Mixcloud"
   },
   "stems": {
     "title": "Stem Projects",

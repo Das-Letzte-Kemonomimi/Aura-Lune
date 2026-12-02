@@ -15,6 +15,13 @@
         "de": "Mehrere Anzeigefehler behoben: Die Overlay-Fläche zum Ablegen von Dateien erscheint jetzt über geöffneten Fenstern, die Abdunklung des Hintergrundbilds entspricht dem eingestellten Wert, Titelmenüs unten in der Bibliothek werden nicht mehr abgeschnitten, über dem Stem-Studio geöffnete Dialoge liegen oben, und Text in Feldern und Meldungen lässt sich jetzt markieren und kopieren.",
         "fi": "Korjattiin useita näyttöongelmia: tiedostojen pudotusnäkymä näkyy nyt avoinna olevien ikkunoiden päällä, taustakuvan himmennys vastaa asettamaasi arvoa, kirjaston alareunan kappalevalikot eivät enää leikkaudu, Stem-studion päälle avatut ikkunat näkyvät päällimmäisinä, ja kenttien ja viestien tekstiä voi nyt valita ja kopioida.",
         "la": "Plura vitia ostentationis correcta sunt: velum ad documenta demittenda nunc super fenestras apertas apparet, obscuratio imaginis fundi valori a te statuto respondet, menus cantuum in imo bibliothecae non iam truncantur, dialogi super Officinam Stemmatum aperti in summo ostenduntur, et textus in campis nuntiisque nunc seligi et exscribi potest."
+      },
+      {
+        "en": "A handful of labels that always showed in English, such as reverb presets, the album badges and the pitch and tempo controls under the player, now follow your chosen language.",
+        "pl": "Kilka etykiet, które zawsze wyświetlały się po angielsku, m.in. presety pogłosu, plakietki albumu oraz kontrolki tonu i tempa pod odtwarzaczem, jest teraz w wybranym języku.",
+        "de": "Einige Beschriftungen, die bisher immer auf Englisch erschienen, etwa die Hall-Voreinstellungen, die Album-Abzeichen und die Tonhöhen- und Tempo-Regler unter dem Player, folgen jetzt der gewählten Sprache.",
+        "fi": "Muutama aina englanniksi näkynyt teksti, kuten kaikuesiasetukset, albumimerkit sekä soittimen alla olevat sävelkorkeus- ja temposäätimet, näkyy nyt valitsemallasi kielellä.",
+        "la": "Pauci tituli qui semper Anglice apparebant, ut praeordinationes resonantiae, insignia albi et moderamina toni ac velocitatis sub lectore, nunc linguam electam sequuntur."
       }
     ]
   },

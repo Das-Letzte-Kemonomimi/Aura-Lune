@@ -23,7 +23,7 @@ export const LibraryMusicBrainzMatchPanel: React.FC<LibraryMusicBrainzMatchPanel
     <ModalShell onClose={close} size="lg" labelledBy="mb-match-title">
       <ModalHeader
         titleId="mb-match-title"
-        title="MusicBrainz release match"
+        title={loc.covers.mbTitle}
         subtitle={loc.covers.mbSubtitle}
         icon={<Globe size={20} />}
         tone="cyan"

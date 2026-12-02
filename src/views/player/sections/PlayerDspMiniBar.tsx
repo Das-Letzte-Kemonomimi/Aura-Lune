@@ -118,7 +118,7 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
               pitch !== 0 ? 'text-accent-pink hover:bg-white/5' : 'text-fg-secondary',
             )}
           >
-            <span className="text-fg-muted">Pitch</span>
+            <span className="text-fg-muted">{loc.dsp.pitchShort}</span>
             <span className="font-mono font-bold tabular-nums">
               {pitch > 0 ? `+${pitch.toFixed(1)}` : pitch.toFixed(1)} st
             </span>
@@ -153,7 +153,7 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
               tempo !== 1 ? 'text-accent-cyan hover:bg-white/5' : 'text-fg-secondary',
             )}
           >
-            <span className="text-fg-muted">Tempo</span>
+            <span className="text-fg-muted">{loc.dsp.tempoShort}</span>
             <span className="font-mono font-bold tabular-nums">{tempo.toFixed(2)}x</span>
             {tempo !== 1 && <RotateCcw size={10} className="opacity-80" />}
           </button>
