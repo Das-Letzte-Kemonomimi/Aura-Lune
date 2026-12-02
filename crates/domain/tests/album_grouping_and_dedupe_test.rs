@@ -1,0 +1,258 @@
+use domain::album_grouping::{
+    album_dir_key, album_title_key, primary_artist_entry, resolve_album_artist, VARIOUS_ARTISTS,
+};
+use domain::artist_credit::primary_artist_name;
+use domain::library_dedupe::{
+    classify_missing, is_identical, is_relink_match, missing_anchor, pick_keeper, DedupeFacts,
+    KeeperFacts, MissingKind,
+};
+use std::path::{Path, PathBuf};
+
+fn primaries(spec: &[(&str, usize)]) -> Vec<(String, String)> {
+    spec.iter()
+        .flat_map(|(raw, n)| {
+            std::iter::repeat_n(primary_artist_entry(&primary_artist_name(raw)), *n)
+        })
+        .collect()
+}
+
+#[test]
+fn test_felice_resolves_to_majority_artist() {
+    let group = primaries(&[
+        ("TENMON & Eiichiro Yanagi", 27),
+        ("ELISA", 4),
+        ("Mizuki Hayama (cv: Mai Goto)", 2),
+        ("Yuko Amamiya (cv: Yumiko Nakajima)", 1),
+    ]);
+    assert_eq!(
+        resolve_album_artist(&vec![None; group.len()], false, &group),
+        "TENMON & Eiichiro Yanagi"
+    );
+}
+
+#[test]
+fn test_spelling_variants_count_as_one_artist() {
+    let group = primaries(&[
+        ("TENMON & Eiichiro Yanagi", 2),
+        ("Tenmon & Eiichirou Yanagi", 1),
+        ("ELISA", 2),
+    ]);
+    assert_eq!(
+        resolve_album_artist(&[], false, &group),
+        "TENMON & Eiichiro Yanagi"
+    );
+}
+
+#[test]
+fn test_even_split_and_minority_give_various_artists() {
+    let split = primaries(&[("A", 2), ("B", 2)]);
+    assert_eq!(resolve_album_artist(&[], false, &split), VARIOUS_ARTISTS);
+    let minority = primaries(&[("A", 2), ("B", 1), ("C", 1), ("D", 1)]);
+    assert_eq!(resolve_album_artist(&[], false, &minority), VARIOUS_ARTISTS);
+}
+
+#[test]
+fn test_compilation_explicit_tag_and_single_artist() {
+    let single = primaries(&[("YOASOBI", 5)]);
+    assert_eq!(resolve_album_artist(&[], false, &single), "YOASOBI");
+    assert_eq!(resolve_album_artist(&[], true, &single), VARIOUS_ARTISTS);
+    assert_eq!(
+        resolve_album_artist(
+            &[None, Some("Tagged"), Some(" Tagged "), Some("Other")],
+            true,
+            &single
+        ),
+        "Tagged"
+    );
+}
+
+#[test]
+fn test_album_dir_key_collapses_disc_folders() {
+    assert_eq!(album_dir_key("/m/Album/CD1/01.flac"), "/m/Album");
+    assert_eq!(album_dir_key("/m/Album/Disc 2/01.flac"), "/m/Album");
+    assert_eq!(album_dir_key("/m/Album/disk03/01.flac"), "/m/Album");
+    assert_eq!(album_dir_key("/m/Album/01.flac"), "/m/Album");
+    assert_eq!(
+        album_dir_key("/m/Album/CD Extras/01.flac"),
+        "/m/Album/CD Extras"
+    );
+    assert_eq!(album_dir_key("file:///m/Album/01.flac"), "/m/Album");
+}
+
+#[test]
+fn test_album_title_key_normalizes() {
+    assert_eq!(
+        album_title_key("  ef - a tale of  melodies.  "),
+        album_title_key("EF - A Tale Of Melodies.")
+    );
+    assert_eq!(album_title_key("ＡＢＣ"), "abc");
+}
+
+fn facts(md5: Option<&str>, track_no: Option<i64>, duration_ms: i64) -> DedupeFacts {
+    DedupeFacts {
+        audio_md5: md5.map(str::to_string),
+        title_key: "yuusha".into(),
+        primary_artist_key: "yoasobi".into(),
+        album_key: "the book 3".into(),
+        disc_no: Some(1),
+        track_no,
+        duration_ms,
+        format: "FLAC".into(),
+        sample_rate: 44_100,
+        channels: 2,
+        file_stem: "01 yuusha".into(),
+    }
+}
+
+#[test]
+fn test_equal_md5_is_identical_despite_track_number() {
+    assert!(is_identical(
+        &facts(Some("abc"), Some(1), 194_000),
+        &facts(Some("ABC"), Some(7), 194_000)
+    ));
+}
+
+#[test]
+fn test_different_md5_is_never_identical() {
+    assert!(!is_identical(
+        &facts(Some("abc"), Some(1), 194_000),
+        &facts(Some("def"), Some(1), 194_000)
+    ));
+}
+
+#[test]
+fn test_strict_metadata_match_without_md5() {
+    assert!(is_identical(
+        &facts(None, Some(1), 194_000),
+        &facts(None, None, 194_900)
+    ));
+    assert!(!is_identical(
+        &facts(None, Some(1), 194_000),
+        &facts(None, Some(1), 195_300)
+    ));
+    assert!(!is_identical(
+        &facts(None, Some(1), 194_000),
+        &facts(None, Some(2), 194_000)
+    ));
+    let mut mp3 = facts(None, Some(1), 194_000);
+    mp3.format = "MP3".into();
+    assert!(!is_identical(&facts(None, Some(1), 194_000), &mp3));
+    let mut other_album = facts(None, Some(1), 194_000);
+    other_album.album_key = "single".into();
+    assert!(!is_identical(&facts(None, Some(1), 194_000), &other_album));
+}
+
+#[test]
+fn test_relink_match_rules() {
+    let missing = facts(None, Some(1), 194_000);
+    let mut moved = facts(None, Some(3), 195_500);
+    moved.album_key = "best of".into();
+    assert!(is_relink_match(&missing, &moved), "same stem, Δ 1.5 s");
+    moved.file_stem = "03 yuusha".into();
+    assert!(
+        !is_relink_match(&missing, &moved),
+        "different album and stem"
+    );
+    let mut far = facts(None, Some(1), 197_000);
+    far.file_stem = "x".into();
+    assert!(!is_relink_match(&missing, &far));
+    assert!(is_relink_match(
+        &facts(Some("m"), None, 0),
+        &DedupeFacts {
+            audio_md5: Some("m".into()),
+            ..DedupeFacts::default()
+        }
+    ));
+}
+
+fn keeper(id: i64, exists: bool, bit_depth: Option<i64>, format: &str, size: i64) -> KeeperFacts {
+    KeeperFacts {
+        id,
+        file_exists: exists,
+        bit_depth,
+        sample_rate: 44_100,
+        format: format.into(),
+        file_size: size,
+    }
+}
+
+#[test]
+fn test_pick_keeper_order() {
+    assert_eq!(
+        pick_keeper(&[
+            keeper(1, false, Some(24), "FLAC", 9),
+            keeper(2, true, Some(16), "MP3", 1)
+        ]),
+        1
+    );
+    assert_eq!(
+        pick_keeper(&[
+            keeper(1, true, Some(16), "FLAC", 9),
+            keeper(2, true, Some(24), "FLAC", 1)
+        ]),
+        1
+    );
+    assert_eq!(
+        pick_keeper(&[
+            keeper(1, true, None, "MP3", 9),
+            keeper(2, true, None, "FLAC", 1)
+        ]),
+        1
+    );
+    assert_eq!(
+        pick_keeper(&[
+            keeper(5, true, None, "FLAC", 1),
+            keeper(3, true, None, "FLAC", 1)
+        ]),
+        1,
+        "lower id wins a full tie"
+    );
+    assert_eq!(pick_keeper(&[]), 0);
+}
+
+#[test]
+fn test_missing_anchor_prefers_longest_root() {
+    let roots = vec![PathBuf::from("/data"), PathBuf::from("/data/music")];
+    assert_eq!(
+        missing_anchor(Path::new("/data/music/a/b.flac"), &roots),
+        PathBuf::from("/data/music")
+    );
+    assert_eq!(
+        missing_anchor(Path::new("/home/kamu/Music/a/b.flac"), &[]),
+        PathBuf::from("/home/kamu/Music")
+    );
+    assert_eq!(
+        missing_anchor(Path::new("/run/media/kamu/USB/a/b.flac"), &[]),
+        PathBuf::from("/run/media/kamu/USB")
+    );
+    assert_eq!(
+        missing_anchor(Path::new("/mnt/nas/a/b.flac"), &[]),
+        PathBuf::from("/mnt/nas")
+    );
+    assert_eq!(
+        missing_anchor(Path::new("/home/b.flac"), &[]),
+        PathBuf::from("/home")
+    );
+}
+
+#[test]
+fn test_classify_missing_guards_unmounted_drives() {
+    let present = ["/home/kamu/Music", "/home/kamu/Music/x.flac"];
+    let exists = |p: &Path| present.iter().any(|e| Path::new(e) == p);
+    assert_eq!(
+        classify_missing(Path::new("/home/kamu/Music/x.flac"), &[], exists),
+        MissingKind::Present
+    );
+    assert_eq!(
+        classify_missing(Path::new("/home/kamu/Music/gone.flac"), &[], exists),
+        MissingKind::Missing
+    );
+    assert_eq!(
+        classify_missing(Path::new("/run/media/kamu/USB/a.flac"), &[], exists),
+        MissingKind::Unavailable
+    );
+    assert_eq!(
+        classify_missing(Path::new("https://radio/stream"), &[], exists),
+        MissingKind::Present
+    );
+}
