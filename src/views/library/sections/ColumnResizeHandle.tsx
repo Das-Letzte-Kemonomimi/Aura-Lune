@@ -42,7 +42,8 @@ interface DragState {
 /**
  * Drag handle on a column boundary of the library track table. While dragging it only rewrites the
  * table's `--lib-cols` variable (once per frame), so neither the header nor the rows re-render; the
- * widths are committed once, on release. Double-click resets the column; ←/→ resize it by 8px
+ * widths are committed once, on release. A faint divider always marks the edge; it brightens on hover,
+ * focus and drag. Double-click resets the column; ←/→ resize it by 8px
  * (Shift: 32px) and Home/End jump to its limits.
  */
 export function ColumnResizeHandle({ id, label, edge, shown, widths, available, tableRef, onCommit }: ColumnResizeHandleProps) {
@@ -143,7 +144,7 @@ export function ColumnResizeHandle({ id, label, edge, shown, widths, available, 
     >
       <span
         aria-hidden="true"
-        className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-line-accent opacity-0 transition-opacity group-hover/resize:opacity-100 group-focus-visible/resize:bg-accent-cyan group-focus-visible/resize:opacity-100 group-data-resizing/resize:bg-accent-pink group-data-resizing/resize:opacity-100"
+        className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-line transition-colors group-hover/resize:bg-line-accent group-focus-visible/resize:bg-accent-cyan group-data-resizing/resize:bg-accent-pink"
       />
     </div>
   );
