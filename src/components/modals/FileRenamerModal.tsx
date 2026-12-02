@@ -204,7 +204,7 @@ export const FileRenamerModal: React.FC<FileRenamerModalProps> = ({
               <span>{loc.fileRenamer.currentName}</span>
               <span></span>
               <span>{loc.fileRenamer.proposedName}</span>
-              <span>STATUS</span>
+              <span>{loc.fileRenamer.statusHeader}</span>
             </div>
 
             <div className="max-h-70 overflow-y-auto">

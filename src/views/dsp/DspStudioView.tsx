@@ -196,7 +196,7 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
           icon={<Activity size={18} />}
           tone="cyan"
           title={loc.dsp.spectrumTitle}
-          actions={<span className="font-mono text-xs text-fg-muted">16 FFT Bands | GStreamer FFT Analyzer (60 FPS)</span>}
+          actions={<span className="font-mono text-xs text-fg-muted">{loc.dsp.spectrumMeta}</span>}
         />
         <SpectrumVisualizer spectrum={status.spectrum} isPlaying={status.state === 'Playing'} className="mt-4 h-27.5 w-full" />
       </Card>

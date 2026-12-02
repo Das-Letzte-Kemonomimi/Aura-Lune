@@ -124,8 +124,8 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
 
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="pink" className="tracking-wider uppercase">ALBUM</Badge>
-              {hasHiRes && <Badge tone="cyan" className="font-bold">HI-RES AUDIO</Badge>}
+              <Badge tone="pink" className="tracking-wider uppercase">{loc.library.albumBadge}</Badge>
+              {hasHiRes && <Badge tone="cyan" className="font-bold uppercase">{loc.library.hiResAudioBadge}</Badge>}
               {uniqueFormats.map((format) => (
                 <Badge key={format} mono>{format}</Badge>
               ))}

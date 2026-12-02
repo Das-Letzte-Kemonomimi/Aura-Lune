@@ -25,7 +25,7 @@ export const PeqHeader: React.FC<PeqHeaderProps> = ({
 }) => (
   <ModalHeader
     titleId="peq-title"
-    title="Parametric EQ Studio"
+    title={loc.parametricEq.title}
     subtitle={loc.parametricEq.subtitle}
     icon={<Sliders size={20} />}
     tone="cyan"

@@ -753,7 +753,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
           <div className="flex flex-wrap items-center justify-end gap-1.5">
             {toolbarBeforeStyle}
             {showStyleSelector && (
-              <div role="group" aria-label="Waveform style" className="flex items-center gap-0.5 rounded-full border border-line bg-black/30 p-0.5">
+              <div role="group" aria-label={loc.waveform.styleGroupLabel} className="flex items-center gap-0.5 rounded-full border border-line bg-black/30 p-0.5">
                 {(['mirror', 'smooth', 'bars', 'scrolling'] as WaveformStyle[]).map((st) => {
                   const isSelected = activeStyle === st;
                   return (

@@ -27,7 +27,10 @@
     "stemProjects": "Projekty stemów",
     "uiScaleTooltip": "Skala interfejsu: {0}% (LPM: powiększ, PPM: pomniejsz, Skróty: Ctrl +/-, Ctrl 0)",
     "recap": "Podsumowanie",
-    "harmonicDj": "DJ Harmoniczny"
+    "harmonicDj": "DJ Harmoniczny",
+    "mainNavLabel": "Główna nawigacja",
+    "keyBpmBtn": "Tonacja i BPM",
+    "commandPaletteTitle": "Paleta poleceń / Wyszukiwanie (Ctrl + K)"
   },
   "player": {
     "track": "Utwór",
@@ -166,7 +169,8 @@
     "chordLegendSeventh": "Septymowy",
     "chordLegendOther": "Inne",
     "chordNext": "Następny",
-    "chordLowConfidence": "Niska pewność ({0}%)"
+    "chordLowConfidence": "Niska pewność ({0}%)",
+    "eqBadge": "EQ 10-pasmowy"
   },
   "waveform": {
     "title": "Przebieg utworu",
@@ -174,7 +178,8 @@
     "styleBars": "Słupki Cyber",
     "styleSmooth": "Gładka Fala",
     "styleScrolling": "Przewijana Fala DJ",
-    "styleMirror": "Lustrzane Spektrum"
+    "styleMirror": "Lustrzane Spektrum",
+    "styleGroupLabel": "Styl przebiegu fali"
   },
   "queue": {
     "title": "Kolejka odtwarzania",
@@ -406,7 +411,17 @@
     "timePitchTitle": "Wysokość tonu, tempo i prędkość",
     "timePitchDesc": "Niezależna zmiana wysokości dźwięku, tempa i prędkości odtwarzania w czasie rzeczywistym",
     "spatialMasteringTitle": "Akustyka przestrzenna i mastering",
-    "spatialMasteringDesc": "Podbicie sub-basu, baza stereo, limiter true-peak, crossfeed oraz pogłos Freeverb"
+    "spatialMasteringDesc": "Podbicie sub-basu, baza stereo, limiter true-peak, crossfeed oraz pogłos Freeverb",
+    "pitchShort": "Ton",
+    "tempoShort": "Tempo",
+    "spectrumMeta": "16 pasm FFT | analizator FFT GStreamer (60 FPS)",
+    "reverbRoomSize": "Rozmiar pomieszczenia",
+    "reverbWetLevel": "Poziom efektu (wet)",
+    "reverbPresetsLabel": "Presety:",
+    "reverbPresetSmallRoom": "Mały pokój",
+    "reverbPresetAmbientHall": "Sala ambientowa",
+    "reverbPresetCathedral": "Katedra",
+    "slowedReverbActivated": "Włączono profil: Slowed + Reverb 🌌"
   },
   "library": {
     "title": "Biblioteka Muzyczna",
@@ -563,7 +578,9 @@
     "syncMissingCovers": "Synchronizuj brakujące okładki",
     "syncingMissingCovers": "Synchronizacja okładek...",
     "syncMissingCoversTooltip": "Pobieraj brakujące okładki albumów w tle dla pewnych dopasowań metadanych",
-    "syncMissingCoversUpToDate": "Wszystkie pasujące albumy mają już okładki lub były niedawno sprawdzane."
+    "syncMissingCoversUpToDate": "Wszystkie pasujące albumy mają już okładki lub były niedawno sprawdzane.",
+    "albumBadge": "Album",
+    "hiResAudioBadge": "Hi-Res Audio"
   },
   "playlists": {
     "title": "Twoje Playlisty",
@@ -1536,7 +1553,10 @@
     "quickShift": "Szybka transpozycja:",
     "saveAndClose": "Zapisz i Zamknij",
     "analyzing": "Analizowanie akustyczne utworu w toku...",
-    "camelotNotation": "Notacja Koła Camelota"
+    "camelotNotation": "Notacja Koła Camelota",
+    "bpmTempoLabel": "BPM (tempo)",
+    "semitoneDown": "−1 półton",
+    "semitoneUp": "+1 półton"
   },
   "cueSheet": {
     "title": "Odtwarzacz arkuszy CUE (.cue sheet)",
@@ -1757,7 +1777,10 @@
     "peqBypassMsg": "PEQ w trybie Bypass (wyłączony) — kliknij Włącz lub przesuń pasmo",
     "filterBandsSubtitle": "Kliknij węzeł na wykresie lub wybierz wiersz, aby edytować",
     "importExportDesc": "Wklej konfigurację EqualizerAPO / AutoEQ / Peace lub skopiuj aktualne ustawienia:",
-    "preamp": "Przedwzmacniacz"
+    "preamp": "Przedwzmacniacz",
+    "presetLabel": "Preset:",
+    "freqHzLabel": "Częst. (Hz)",
+    "gainDbLabel": "Gain (dB)"
   },
   "dynamicsStudio": {
     "title": "Studio Dynamiki & Lampy (Dynamics Studio)",
@@ -1832,7 +1855,8 @@
     "exportLoop": "Eksportuj zakres pętli A-B",
     "saveBookmarks": "Zapisz A/B jako zakładki utworu",
     "exportLoopTitle": "Eksportuj wybrany fragment A-B do pliku (Render / Transcode)",
-    "saveBookmarksTitle": "Zapisz te punkty A i B na stałe w bazie danych dla tego utworu"
+    "saveBookmarksTitle": "Zapisz te punkty A i B na stałe w bazie danych dla tego utworu",
+    "nudgeLabel": "Przesuń:"
   },
   "trackBookmarks": {
     "deleteAll": "Usuń wszystkie",
@@ -1950,7 +1974,8 @@
     "presetArtistTitle": "Wykonawca - Tytuł",
     "presetArtistAlbumTrackTitle": "Wykonawca - Album - 01 - Tytuł",
     "presetFolderHierarchy": "Folder: Wykonawca/Album/01 - Tytuł",
-    "confirmOverwrite": "Uwaga: Niektóre pliki docelowe już istnieją i zostaną nadpisane! Czy na pewno chcesz kontynuować?"
+    "confirmOverwrite": "Uwaga: Niektóre pliki docelowe już istnieją i zostaną nadpisane! Czy na pewno chcesz kontynuować?",
+    "statusHeader": "Status"
   },
   "duplicateFinder": {
     "title": "Wyszukiwarka Duplikatów Audio (Duplicate Finder)",
@@ -2060,7 +2085,8 @@
     "btnDownloadTrack": "Pobierz i dodaj do biblioteki",
     "successMultiTitle": "Pomyślnie pobrano i zindeksowano {0} utworów!",
     "successSingleTitle": "Utwór został pomyślnie pobrany i zindeksowany!",
-    "successDesc": "Wszystkie pliki zostały natychmiast zindeksowane w bibliotece Auralune i są gotowe do odtworzenia."
+    "successDesc": "Wszystkie pliki zostały natychmiast zindeksowane w bibliotece Auralune i są gotowe do odtworzenia.",
+    "urlPlaceholder": "np. https://soundcloud.com/... albo YouTube, Bandcamp, Mixcloud"
   },
   "stems": {
     "title": "Projekty Stemów",

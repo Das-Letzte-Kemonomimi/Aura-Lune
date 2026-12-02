@@ -240,7 +240,7 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
     <ModalShell onClose={onClose} layer="tool" size="2xl" labelledBy={titleId}>
       <ModalHeader
         titleId={titleId}
-        title="Harmonic Queue Assistant & DJ Crossfade"
+        title={loc.harmonicSuggester.title}
         subtitle={loc.harmonicSuggester.subtitle}
         icon={<Disc3 size={20} />}
         tone="purple"

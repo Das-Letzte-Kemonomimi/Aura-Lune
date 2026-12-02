@@ -33,7 +33,7 @@ export const PeqPresetBar: React.FC<PeqPresetBarProps> = ({
   return (
     <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line bg-black/25 px-6 py-3">
       <label className="flex items-center gap-2 text-ui font-semibold text-fg-secondary">
-        Preset:
+        {loc.parametricEq.presetLabel}
         <Select size="sm" value={selectedPresetId} onChange={(e) => handleSelectPreset(e.target.value)} className="w-auto">
           <option value="">{loc.parametricEq.customProfile}</option>
           {presets.map((p) => (

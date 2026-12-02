@@ -203,7 +203,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
         <ToolGroup label={loc.nav.analysisBtn} className="flex shrink-0 items-center gap-0.5">
           <HeaderButton icon={<Activity size={15} />} tone="cyan" onClick={onOpenKeyBpm} title={loc.nav.keyBpmTitle}>
-            <span className="max-nav:hidden">Key & BPM</span>
+            <span className="max-nav:hidden">{loc.nav.keyBpmBtn}</span>
           </HeaderButton>
           <HeaderButton icon={<BarChart2 size={15} />} tone="pink" onClick={onOpenAnalysis} title={loc.nav.analysisTitle}>
             <span className="max-nav:hidden">{loc.nav.analysisBtn}</span>
@@ -280,7 +280,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         <div className="min-w-0 flex-1" />
 
         <ToolGroup label={loc.nav.fullscreen} className="flex shrink-0 items-center gap-0.5">
-          <HeaderButton icon={<Search size={15} />} tone="purple" onClick={onOpenCommandPalette} title="Command Palette / Search (Ctrl + K)">
+          <HeaderButton icon={<Search size={15} />} tone="purple" onClick={onOpenCommandPalette} title={loc.nav.commandPaletteTitle}>
             <kbd className="rounded-sm border border-line bg-white/5 px-1 font-mono text-2xs">Ctrl K</kbd>
           </HeaderButton>
           <HeaderButton icon={<Maximize2 size={15} />} onClick={onOpenBigScreen} title={loc.shortcuts.fullscreen}>
