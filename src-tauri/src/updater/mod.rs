@@ -161,7 +161,7 @@ pub fn current_build_info() -> BuildInfo {
     let writable = appimage
         .as_deref()
         .is_some_and(|p| appimage_is_writable(Path::new(p)));
-    let identity = crate::commands::themes::install_identity(
+    let identity = crate::commands::system_icons::install_identity(
         std::env::var("AURALUNE_CHANNEL").ok().as_deref(),
         appimage.as_deref(),
     );

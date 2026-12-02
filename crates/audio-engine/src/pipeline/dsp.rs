@@ -311,6 +311,15 @@ impl AudioEngine {
         inner.dsp_block_size
     }
 
+    /// Returns the currently negotiated `(sample_rate, channels)` from the pipeline, if known.
+    pub fn stream_format(&self) -> Option<(u32, u32)> {
+        let dsp = {
+            let inner = self.inner.lock_safe();
+            inner.dsp.clone()
+        };
+        dsp.stream_format().map(|f| (f.sample_rate, f.channels))
+    }
+
     /// Switches the DSP engine (SoundTouch, Rubber Band or Bypass).
     pub fn set_dsp_engine(&self, engine: DspEngine) -> Result<(), AudioEngineError> {
         let current = self.dsp_params();

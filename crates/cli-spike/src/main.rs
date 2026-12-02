@@ -74,7 +74,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 match event {
                     PlayerEvent::Eos => {
                         info!("Received EOS during a step!");
-                        info!("Received EOS during a step!");
                     }
                     PlayerEvent::Error(err) => {
                         error!("Playback error: {}", err);

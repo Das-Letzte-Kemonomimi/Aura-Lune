@@ -47,8 +47,9 @@ pub(crate) fn unix_now() -> u64 {
         .unwrap_or(0)
 }
 
-fn prefer_bazzite() -> bool {
-    std::fs::read_to_string("/etc/os-release")
+async fn prefer_bazzite() -> bool {
+    tokio::fs::read_to_string("/etc/os-release")
+        .await
         .map(|s| check::is_bazzite_like(&s))
         .unwrap_or(false)
 }
@@ -91,6 +92,7 @@ pub async fn perform_check(db: &Database, force: bool) -> Result<UpdateInfo, Com
         }
     }
 
+    let prefer_bazzite = prefer_bazzite().await;
     let client = metadata::http::build_client(API_TIMEOUT);
     let ctx = CheckContext {
         api_base: GITHUB_API_BASE,
@@ -98,7 +100,7 @@ pub async fn perform_check(db: &Database, force: bool) -> Result<UpdateInfo, Com
         version: &build.version,
         commit: &build.commit,
         install_kind: build.install_kind,
-        prefer_bazzite: prefer_bazzite(),
+        prefer_bazzite,
         now,
     };
     let info = check::check_release(&client, &ctx).await?;

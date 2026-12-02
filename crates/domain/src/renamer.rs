@@ -84,7 +84,7 @@ pub fn format_pattern_for_track(pattern: &str, info: &RenamerTrackInfo) -> Strin
         _ => "00".to_string(),
     };
     let disc_str = match info.disc_no {
-        Some(no) if no > 0 => format!("{}", no),
+        Some(no) if no > 0 => format!("{no}"),
         _ => "1".to_string(),
     };
 

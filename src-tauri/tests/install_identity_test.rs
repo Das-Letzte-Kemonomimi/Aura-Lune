@@ -1,4 +1,4 @@
-use auralune_desktop::commands::themes::install_identity;
+use auralune_desktop::commands::system_icons::install_identity;
 
 #[test]
 fn dev_channel_is_detected_from_env() {

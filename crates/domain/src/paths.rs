@@ -103,3 +103,6 @@ fn invalid(path: &Path, reason: &str) -> DomainError {
 pub const AUDIO_EXTENSIONS: &[&str] = &[
     "flac", "mp3", "ogg", "opus", "wav", "m4a", "aac", "alac", "aiff", "aif", "wv", "ape",
 ];
+
+/// Additional container/playlist extensions accepted by drop and CLI playback arguments.
+pub const PLAYBACK_DROP_EXTENSIONS: &[&str] = &["wave", "wma", "m3u", "m3u8", "cue"];
