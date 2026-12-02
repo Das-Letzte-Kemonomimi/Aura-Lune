@@ -15,7 +15,8 @@ const SETTLED_EPSILON = 0.001;
 /**
  * Advances `count` gravity peaks by `dt` seconds. A level at or above its peak lifts it (velocity 0,
  * hold reset); after the hold the peak falls with constant acceleration and never sinks below the
- * level. Returns `true` while any peak is above zero.
+ * level. `holdSec` overrides the hold time (level meters hold longer). Returns `true` while any
+ * peak is above zero.
  */
 export function updateGravityPeaks(
   levels: ArrayLike<number>,
@@ -24,6 +25,7 @@ export function updateGravityPeaks(
   holdLeft: BandBuffer,
   count: number,
   dt: number,
+  holdSec = PEAK_HOLD_SEC,
 ): boolean {
   let moving = false;
   for (let i = 0; i < count; i++) {
@@ -31,7 +33,7 @@ export function updateGravityPeaks(
     if (level >= peaks[i]) {
       peaks[i] = level;
       velocity[i] = 0;
-      holdLeft[i] = PEAK_HOLD_SEC;
+      holdLeft[i] = holdSec;
     } else if (holdLeft[i] > 0) {
       holdLeft[i] = Math.max(0, holdLeft[i] - dt);
     } else {

@@ -23,7 +23,11 @@ export class ColumnState {
   readonly peaks: Float32Array;
   readonly velocity: Float32Array;
   readonly hold: Float32Array;
+  /** Resampled input of the current frame (scratch). */
+  readonly target: Float32Array;
   readonly n: number;
+  /** Whether a bar or peak still moved in the last step. */
+  moving = false;
 
   constructor(n: number) {
     this.n = n;
@@ -31,6 +35,7 @@ export class ColumnState {
     this.peaks = new Float32Array(n);
     this.velocity = new Float32Array(n);
     this.hold = new Float32Array(n);
+    this.target = new Float32Array(n);
   }
 }
 
