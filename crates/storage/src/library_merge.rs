@@ -12,6 +12,26 @@ use std::path::Path;
 
 const SQLITE_IN_CHUNK: usize = 500;
 
+/// The columns the library refresh needs to decide relinks and duplicate merges.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct RefreshTrackRow {
+    pub id: i64,
+    pub path: String,
+    pub title: String,
+    pub artist: String,
+    pub album_id: Option<i64>,
+    pub album_title: Option<String>,
+    pub disc_no: Option<i64>,
+    pub track_no: Option<i64>,
+    pub duration_ms: i64,
+    pub format: String,
+    pub sample_rate: i64,
+    pub channels: i64,
+    pub bit_depth: Option<i64>,
+    pub file_size: i64,
+    pub audio_md5: Option<String>,
+}
+
 /// What [`Database::merge_tracks`] changed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MergeOutcome {
@@ -274,6 +294,19 @@ impl Database {
         }
         q.execute(&mut *conn).await?;
         Ok(())
+    }
+
+    /// Every track with its album title, for the library refresh.
+    pub async fn list_refresh_rows(&self) -> Result<Vec<RefreshTrackRow>, StorageError> {
+        let rows = sqlx::query_as::<_, RefreshTrackRow>(
+            "SELECT t.id, t.path, t.title, t.artist, t.album_id, a.title AS album_title, t.disc_no,
+                    t.track_no, t.duration_ms, t.format, t.sample_rate, t.channels, t.bit_depth,
+                    t.file_size, t.audio_md5
+             FROM tracks t LEFT JOIN albums a ON a.id = t.album_id ORDER BY t.id;",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows)
     }
 
     /// Every alias path (merged duplicate copies).

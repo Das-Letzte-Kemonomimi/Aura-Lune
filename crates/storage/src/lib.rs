@@ -31,7 +31,7 @@ pub mod settings;
 pub mod stats;
 pub mod stems;
 
-pub use library_merge::MergeOutcome;
+pub use library_merge::{MergeOutcome, RefreshTrackRow};
 pub use library_reconcile::ArtistIndexEntry;
 pub use models::*;
 pub use recap::*;
