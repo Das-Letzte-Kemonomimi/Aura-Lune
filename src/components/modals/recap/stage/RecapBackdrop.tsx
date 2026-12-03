@@ -25,7 +25,7 @@ const BLOBS = [
 export const RecapBackdrop = React.memo(function RecapBackdrop({ theme, cover }: RecapBackdropProps) {
   const palette = SLIDE_PALETTES[theme];
   return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden bg-ink" aria-hidden="true">
+    <div className="pointer-events-none absolute inset-0 overflow-hidden bg-black" aria-hidden="true">
       {cover && (
         <img
           key={cover}
@@ -52,8 +52,8 @@ export const RecapBackdrop = React.memo(function RecapBackdrop({ theme, cover }:
           </div>
         </div>
       ))}
-      {/* Keeps white text at AA contrast over the brightest blob. */}
-      <div className="absolute inset-0 bg-black/35" />
+      {/* Keeps white text at AA contrast over the brightest blob, on light themes too (the base is always black). */}
+      <div className="absolute inset-0 bg-black/45" />
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_40%,rgb(0_0_0/0.55))]" />
     </div>
   );

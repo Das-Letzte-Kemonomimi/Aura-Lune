@@ -28,18 +28,19 @@ export const RhythmSlide = React.memo(function RhythmSlide({ recap, loc, format 
           centerLabel={rhythm.peak_hour === null ? undefined : format.hour(rhythm.peak_hour)}
           centerCaption={rhythm.peak_hour === null ? undefined : loc.stats.peakHour}
           formatValue={format.time}
-          className="w-56"
+          onColour
+          className="w-72"
         />
       </Reveal>
       {peak && (
         <Reveal step={4}>
-          <p className="max-w-md text-lg font-bold text-white/85">{peak}</p>
+          <p className="max-w-md text-xl font-bold text-white">{peak}</p>
         </Reveal>
       )}
       {persona && Icon && (
         <div className="mt-1 flex flex-col items-center gap-2">
           <Reveal step={7}>
-            <p className="text-sm font-bold tracking-[0.3em] text-white/80 uppercase">{loc.recapModal.personaLead}</p>
+            <p className="text-md font-bold tracking-[0.3em] text-white/90 uppercase">{loc.recapModal.personaLead}</p>
           </Reveal>
           <Headline text={personaTitle(loc, persona.key)} offset={8} className="text-6xl" />
           <Pill step={11}>

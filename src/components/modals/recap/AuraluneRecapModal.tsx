@@ -302,7 +302,7 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
         </div>
 
         {showNavigation && index === 0 && (
-          <p className="pointer-events-none relative z-10 pb-4 text-center text-xs font-semibold text-white/70">
+          <p className="pointer-events-none relative z-10 pb-4 text-center text-sm font-semibold text-white/85">
             {loc.recapModal.holdHint}
           </p>
         )}

@@ -48,6 +48,51 @@ function fadeChannel(channel: Channel, target: number, ms: number): Promise<void
   });
 }
 
+/**
+ * A new element for `trackId`, muted, seeking to the chorus once it knows its length. With a live
+ * Web Audio graph it is loaded with CORS (a cross-origin element without it would feed the
+ * analyser silence) and routed through a gain into the analyser.
+ */
+function openChannel(trackId: number, graph: { ctx: AudioContext; analyser: AnalyserNode } | null): Channel {
+  const audio = new Audio();
+  audio.preload = 'auto';
+  const channel: Channel = { audio, gain: null, source: null, fade: null };
+  if (graph && graph.ctx.state !== 'closed') {
+    try {
+      audio.crossOrigin = 'anonymous';
+      channel.source = graph.ctx.createMediaElementSource(audio);
+      channel.gain = graph.ctx.createGain();
+      channel.source.connect(channel.gain).connect(graph.analyser);
+    } catch (e: unknown) {
+      console.warn('Recap soundtrack runs without the level meter:', errorMessage(e));
+      return openChannel(trackId, null);
+    }
+  }
+  setChannelVolume(channel, 0);
+  audio.addEventListener('loadedmetadata', () => (audio.currentTime = soundtrackStartSec(audio.duration)), {
+    once: true,
+  });
+  audio.src = soundtrackUrl(trackId);
+  return channel;
+}
+
+function closeChannel(channel: Channel) {
+  if (channel.fade !== null) cancelAnimationFrame(channel.fade);
+  channel.fade = null;
+  channel.audio.pause();
+  channel.audio.removeAttribute('src');
+  channel.audio.load();
+  channel.source?.disconnect();
+  channel.gain?.disconnect();
+}
+
+function startChannel(channel: Channel) {
+  Promise.resolve(channel.audio.play()).catch((e: unknown) =>
+    console.warn('Recap soundtrack could not start:', errorMessage(e)),
+  );
+  void fadeChannel(channel, SOUNDTRACK_VOLUME, SOUNDTRACK_FADE_MS);
+}
+
 export interface RecapSoundtrackOptions {
   /** The listener turned the soundtrack on. */
   enabled: boolean;
@@ -67,6 +112,8 @@ export interface RecapSoundtrackOptions {
 export function useRecapSoundtrack({ enabled, trackId, paused, levelTarget }: RecapSoundtrackOptions) {
   const contextRef = useRef<{ ctx: AudioContext; analyser: AnalyserNode } | null>(null);
   const channelRef = useRef<Channel | null>(null);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
 
   // Pause the main player while the soundtrack is on; resume it afterwards only if we paused it.
   useEffect(() => {
@@ -136,37 +183,26 @@ export function useRecapSoundtrack({ enabled, trackId, paused, levelTarget }: Re
   // One element per track: the new one fades in while the old one fades out.
   useEffect(() => {
     if (!enabled || trackId === null) return;
-    const audio = new Audio();
-    audio.crossOrigin = 'anonymous';
-    audio.preload = 'auto';
-    const channel: Channel = { audio, gain: null, source: null, fade: null };
-    const graph = contextRef.current;
-    if (graph) {
-      try {
-        channel.source = graph.ctx.createMediaElementSource(audio);
-        channel.gain = graph.ctx.createGain();
-        channel.source.connect(channel.gain).connect(graph.analyser);
-      } catch (e: unknown) {
-        console.warn('Recap soundtrack runs without the level meter:', errorMessage(e));
-        channel.source = null;
-        channel.gain = null;
-      }
-    }
-    setChannelVolume(channel, 0);
-    audio.addEventListener('loadedmetadata', () => (audio.currentTime = soundtrackStartSec(audio.duration)), {
-      once: true,
-    });
-    audio.src = soundtrackUrl(trackId);
-    channelRef.current = channel;
+    let current = openChannel(trackId, contextRef.current);
+    channelRef.current = current;
+
+    // A CORS load the WebView refuses (an older WebKitGTK, an unregistered scheme) fails outright;
+    // a plain element still plays the music, only without the level meter.
+    const retryPlain = () => {
+      if (!current.audio.crossOrigin || channelRef.current !== current) return;
+      console.warn('Recap soundtrack plays without the level meter: the track could not load with CORS');
+      closeChannel(current);
+      current = openChannel(trackId, null);
+      channelRef.current = current;
+      if (!pausedRef.current) startChannel(current);
+    };
+    current.audio.addEventListener('error', retryPlain, { once: true });
 
     return () => {
-      if (channelRef.current === channel) channelRef.current = null;
-      void fadeChannel(channel, 0, SOUNDTRACK_FADE_MS).then(() => {
-        audio.pause();
-        audio.removeAttribute('src');
-        channel.source?.disconnect();
-        channel.gain?.disconnect();
-      });
+      current.audio.removeEventListener('error', retryPlain);
+      if (channelRef.current === current) channelRef.current = null;
+      const channel = current;
+      void fadeChannel(channel, 0, SOUNDTRACK_FADE_MS).then(() => closeChannel(channel));
     };
   }, [enabled, trackId]);
 
@@ -178,9 +214,6 @@ export function useRecapSoundtrack({ enabled, trackId, paused, levelTarget }: Re
       channel.audio.pause();
       return;
     }
-    Promise.resolve(channel.audio.play()).catch((e: unknown) =>
-      console.warn('Recap soundtrack could not start:', errorMessage(e)),
-    );
-    void fadeChannel(channel, SOUNDTRACK_VOLUME, SOUNDTRACK_FADE_MS);
+    startChannel(channel);
   }, [enabled, trackId, paused]);
 }
