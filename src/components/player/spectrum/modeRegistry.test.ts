@@ -34,6 +34,7 @@ describe('visualizer mode registry', () => {
       'bars',
       'analyzer',
       'fire_analyzer',
+      'particles',
       'retro_bars',
       'led_matrix',
       'mirrored',
@@ -45,7 +46,6 @@ describe('visualizer mode registry', () => {
       'ridgeline',
       'spectrogram',
       'synthwave',
-      'particles',
     ]);
   });
 

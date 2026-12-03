@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { MODE_DRAWERS, VISUALIZER_MODES, VisualizerRuntime, type SpectrumDrawState } from './index';
+import { MODE_DRAWERS, SPILL_DRAWERS, VISUALIZER_MODES, VisualizerRuntime, type SpectrumDrawState } from './index';
+import { sparkEdgeAlpha } from './modes/scenes';
 import { GradientCache } from '../../../utils/canvasDraw';
 import { installCanvasMock } from '../../../test/canvasMock';
 import { columnsFor } from './modes/columns';
@@ -230,7 +231,40 @@ describe('scene modes', () => {
     for (let i = 0; i < 60; i++) MODE_DRAWERS.particles(loud(rt, i));
     mock.calls.length = 0;
     MODE_DRAWERS.particles(loud(rt, 60));
+    expect(count('fill')).toBe(1);
+    SPILL_DRAWERS.particles?.({ ...loud(rt, 60), spillTop: 48, spillX: 16 });
+    expect(count('fill')).toBeGreaterThan(1);
     expect(count('fill')).toBeLessThanOrEqual(13);
+  });
+
+  it('sparks fly above the frame and are still drawn in the spill room', () => {
+    const rt = new VisualizerRuntime();
+    let escaped = false;
+    for (let i = 0; i < 120 && !escaped; i++) {
+      MODE_DRAWERS.particles(loud(rt, i));
+      for (let p = 0; p < rt.particles.capacity; p++) {
+        if (rt.particles.life[p] > 0 && rt.particles.y[p] < -10 && rt.particles.y[p] > -30) escaped = true;
+      }
+    }
+    expect(escaped).toBe(true);
+    mock.calls.length = 0;
+    SPILL_DRAWERS.particles?.(state({ rt, spillTop: 48, spillX: 16 }));
+    expect(count('rect')).toBeGreaterThan(0);
+  });
+
+  it('spark edge alpha: full inside, dimmed outside, gone at the edge of the spill room', () => {
+    expect(sparkEdgeAlpha(100, 40, 320, 88, 48, 16)).toBe(1);
+    const justAbove = sparkEdgeAlpha(100, -1, 320, 88, 48, 16);
+    expect(justAbove).toBeGreaterThan(0.7);
+    expect(justAbove).toBeLessThan(1);
+    expect(sparkEdgeAlpha(100, -24, 320, 88, 48, 16)).toBeCloseTo(0.4);
+    expect(sparkEdgeAlpha(100, -48, 320, 88, 48, 16)).toBe(0);
+    expect(sparkEdgeAlpha(100, -60, 320, 88, 48, 16)).toBe(0);
+    expect(sparkEdgeAlpha(-8, 40, 320, 88, 48, 16)).toBeCloseTo(0.4);
+    expect(sparkEdgeAlpha(330, 40, 320, 88, 48, 16)).toBeCloseTo(0.3);
+    expect(sparkEdgeAlpha(100, 95, 320, 88, 48, 16)).toBe(0);
+    // Without spill room nothing outside the frame shows
+    expect(sparkEdgeAlpha(100, -1, 320, 88, 0, 0)).toBe(0);
   });
 
   it('synthwave builds its sky layer once per size and draws in a few batched calls', () => {

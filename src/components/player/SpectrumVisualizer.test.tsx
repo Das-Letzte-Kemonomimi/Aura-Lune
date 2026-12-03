@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { render, cleanup, act, createEvent, fireEvent, within } from '@testing-library/react';
-import { SpectrumVisualizer } from './SpectrumVisualizer';
+import { SPILL_TOP, SPILL_X, SpectrumVisualizer } from './SpectrumVisualizer';
 import { livePlayback } from '../../state/livePlayback';
 import { getTranslations } from '../../i18n';
 import { VISUALIZER_MODES } from './spectrum';
@@ -58,6 +58,16 @@ describe('SpectrumVisualizer', () => {
       expect(modeLabel(container)).toBe(names[expected]);
       expect(localStorage.getItem('auralune_visualizer_mode')).toBe(expected);
     }
+  });
+
+  it('lets clicks pass through the oversized canvas so sparks can fly out without stealing input', () => {
+    const { container } = mount({ isPlaying: false });
+    const el = container.querySelector('canvas') as HTMLCanvasElement;
+    expect(el.className).toContain('pointer-events-none');
+    expect(el.style.top).toBe(`-${SPILL_TOP}px`);
+    expect(el.style.left).toBe(`-${SPILL_X}px`);
+    fireEvent.click(container.firstElementChild as HTMLElement);
+    expect(modeLabel(container)).toBe(names[VISUALIZER_MODES[1]]);
   });
 
   it('opens the mode menu from the corner button without cycling', () => {

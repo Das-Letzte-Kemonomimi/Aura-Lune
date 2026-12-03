@@ -1,6 +1,7 @@
 /**
  * Scene visualizers: Synthwave (an outrun horizon whose sun, mountains and grid speed follow the
- * music) and Sparks (faint analyzer columns throwing off particles on rises and beats).
+ * music) and Sparks (faint analyzer columns throwing off particles on rises and beats; the
+ * particles are drawn in an unclipped spill pass so they fly out of the frame).
  */
 import type { Drawer } from '../drawState';
 import { NEON } from '../palette';
@@ -211,23 +212,51 @@ export const drawParticles: Drawer = ({ ctx, width, height, dt, bands, count, is
   ctx.fill();
   ctx.globalAlpha = 1;
 
-  if (alive > 0) {
-    for (let c = 0; c < SPARK_FILLS.length; c++) {
-      for (let b = 0; b < SPARK_BUCKETS; b++) {
-        let any = false;
-        ctx.beginPath();
-        for (let p = 0; p < pool.capacity; p++) {
-          if (pool.life[p] <= 0 || pool.color[p] !== c) continue;
-          const bucket = Math.min(SPARK_BUCKETS - 1, Math.floor((pool.life[p] / pool.maxLife[p]) * SPARK_BUCKETS));
-          if (bucket !== b) continue;
-          ctx.rect(pool.x[p] - SPARK_SIZE / 2, pool.y[p] - SPARK_SIZE / 2, SPARK_SIZE, SPARK_SIZE);
-          any = true;
-        }
-        if (!any) continue;
-        ctx.fillStyle = SPARK_FILLS[c][b];
-        ctx.fill();
+  return alive > 0 || cols.moving;
+};
+
+/** Sparks outside the frame are drawn dimmer, so they don't pull attention from the track title above. */
+const SPILL_DIM = 0.8;
+
+/**
+ * How visible a spark at (`x`, `y`) is: 1 inside the `width`×`height` frame, dimmed outside it and
+ * fading to 0 at the edge of the spill room (`spillTop` above, `spillX` on each side), so a spark
+ * never meets the hard edge of the canvas. With no spill room, anything outside the frame is hidden.
+ */
+export function sparkEdgeAlpha(x: number, y: number, width: number, height: number, spillTop: number, spillX: number): number {
+  const above = -y;
+  const beside = x < 0 ? -x : x - width;
+  if (above <= 0 && beside <= 0 && y <= height) return 1;
+  if (y > height) return 0;
+  const fadeTop = above <= 0 ? 1 : spillTop > 0 ? 1 - above / spillTop : 0;
+  const fadeSide = beside <= 0 ? 1 : spillX > 0 ? 1 - beside / spillX : 0;
+  return Math.max(0, SPILL_DIM * Math.min(fadeTop, fadeSide));
+}
+
+/**
+ * Sparks pass of the Sparks mode, run unclipped after `drawParticles` (which spawns and moves them),
+ * so sparks fly out of the frame into the spill room. Fills are batched per colour × alpha bucket.
+ */
+export const drawSparkSpill: Drawer = ({ ctx, width, height, rt, spillTop = 0, spillX = 0 }) => {
+  const pool = rt.particles;
+  for (let c = 0; c < SPARK_FILLS.length; c++) {
+    for (let b = 0; b < SPARK_BUCKETS; b++) {
+      let any = false;
+      ctx.beginPath();
+      for (let p = 0; p < pool.capacity; p++) {
+        if (pool.life[p] <= 0 || pool.color[p] !== c) continue;
+        const alpha =
+          (pool.life[p] / pool.maxLife[p]) * sparkEdgeAlpha(pool.x[p], pool.y[p], width, height, spillTop, spillX);
+        // Below half the lowest bucket the spark is effectively gone
+        if (alpha < 0.5 / SPARK_BUCKETS) continue;
+        const bucket = Math.min(SPARK_BUCKETS - 1, Math.floor(alpha * SPARK_BUCKETS));
+        if (bucket !== b) continue;
+        ctx.rect(pool.x[p] - SPARK_SIZE / 2, pool.y[p] - SPARK_SIZE / 2, SPARK_SIZE, SPARK_SIZE);
+        any = true;
       }
+      if (!any) continue;
+      ctx.fillStyle = SPARK_FILLS[c][b];
+      ctx.fill();
     }
   }
-  return alive > 0 || cols.moving;
 };
