@@ -167,6 +167,18 @@ describe('RadialClock', () => {
     expect(texts).toEqual(expect.arrayContaining(['16:00', 'Peak hour']));
   });
 
+  it('draws in white with stronger bars on a vivid background', () => {
+    const byHour = Array.from({ length: 24 }, (_, h) => (h === 16 ? 5 : h === 3 ? 0 : 1));
+    const { container } = render(
+      <RadialClock label="Clock" tableHeaders={headers} byHour={byHour} centerLabel="16:00" centerCaption="Peak hour" onColour />,
+    );
+    const paths = [...container.querySelectorAll('path')];
+    expect(paths[1].getAttribute('fill-opacity')).toBe('0.6');
+    expect(paths[3].getAttribute('fill-opacity')).toBe('0.2');
+    const texts = [...container.querySelectorAll('svg text')];
+    expect(texts.every((t) => t.getAttribute('class') === 'fill-white')).toBe(true);
+  });
+
   it('keeps the hour labels inside the drawing', () => {
     const { container } = render(<RadialClock label="Clock" tableHeaders={headers} byHour={Array.from({ length: 24 }, () => 1)} />);
     const [minX, minY, width, height] = container.querySelector('svg')!.getAttribute('viewBox')!.split(' ').map(Number);

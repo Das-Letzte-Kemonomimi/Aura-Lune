@@ -18,7 +18,7 @@ function RankColumn({ label, items, step }: { label: string; items: string[]; st
   if (items.length === 0) return null;
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <p className="text-xs font-bold tracking-wider text-white/75 uppercase">{label}</p>
+      <p className="text-xs font-bold tracking-wider text-white/85 uppercase">{label}</p>
       <ol className="flex flex-col gap-1 p-0">
         {items.map((item, i) => (
           <li key={`${item}-${i}`}>
@@ -39,7 +39,7 @@ export const SummarySlide = React.memo(function SummarySlide({ card, saveState, 
     <div className="flex w-full flex-col items-center gap-4 text-white">
       <Reveal effect="pop" className="w-full max-w-sm">
         <article className="flex aspect-9/16 max-h-[70vh] w-full flex-col gap-4 overflow-hidden rounded-3xl bg-black/35 p-6 text-left shadow-panel backdrop-blur-md">
-          <p className="text-center text-xs font-bold tracking-[0.3em] text-white/80 uppercase">{card.labels.brand}</p>
+          <p className="text-center text-xs font-bold tracking-[0.3em] text-white/90 uppercase">{card.labels.brand}</p>
           <Headline text={card.title} className="text-center text-3xl" />
           {card.cover && <img src={card.cover} alt="" className="mx-auto aspect-square w-2/5 rounded-2xl object-cover shadow-panel" />}
           <div className="grid grid-cols-2 gap-3">
@@ -48,19 +48,19 @@ export const SummarySlide = React.memo(function SummarySlide({ card, saveState, 
           </div>
           <div className="mt-auto grid grid-cols-2 gap-3">
             <div>
-              <p className="text-xs font-bold tracking-wider text-white/75 uppercase">{card.labels.minutes}</p>
+              <p className="text-xs font-bold tracking-wider text-white/85 uppercase">{card.labels.minutes}</p>
               <p className="text-3xl font-black tabular-nums">{card.minutes}</p>
             </div>
             {card.genre && (
               <div className="min-w-0">
-                <p className="text-xs font-bold tracking-wider text-white/75 uppercase">{card.labels.genre}</p>
+                <p className="text-xs font-bold tracking-wider text-white/85 uppercase">{card.labels.genre}</p>
                 <p className="truncate text-3xl font-black">{card.genre}</p>
               </div>
             )}
           </div>
           {card.persona && (
             <div className="text-center">
-              <p className="text-xs font-bold tracking-wider text-white/75 uppercase">{card.labels.persona}</p>
+              <p className="text-xs font-bold tracking-wider text-white/85 uppercase">{card.labels.persona}</p>
               <p className="text-2xl font-black">{card.persona}</p>
             </div>
           )}

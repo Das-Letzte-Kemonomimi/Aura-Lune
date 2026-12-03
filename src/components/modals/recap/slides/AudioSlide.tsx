@@ -36,7 +36,7 @@ export const AudioSlide = React.memo(function AudioSlide({ recap, loc, format }:
         <span className="text-6xl font-black tabular-nums text-shadow-deep">{format.percent(audiophile.hires_share)}</span>
       </Reveal>
       <Reveal step={4}>
-        <p className="text-lg font-bold text-white/85">
+        <p className="text-xl font-bold text-white">
           {loc.stats.hiresShare} · {loc.stats.hiresDesc}
         </p>
       </Reveal>

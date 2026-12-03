@@ -36,7 +36,7 @@ export const IntroSlide = React.memo(function IntroSlide({
       <Headline text={title} className="text-8xl" />
       <Reveal step={4}>
         <p className="text-xl font-bold text-white/85">{loc.recapModal.subtitle}</p>
-        {sinceText && <p className="mt-1 text-ui text-white/70">{sinceText}</p>}
+        {sinceText && <p className="mt-1 text-ui text-white/85">{sinceText}</p>}
       </Reveal>
       <Reveal step={6} className="pointer-events-auto mt-2">
         <RangePicker
@@ -49,7 +49,7 @@ export const IntroSlide = React.memo(function IntroSlide({
         />
       </Reveal>
       <Reveal step={9}>
-        <p className="text-sm font-bold text-white/80 motion-safe:animate-recap-breathe">{loc.recapModal.tapToStart}</p>
+        <p className="text-md font-bold text-white/90 motion-safe:animate-recap-breathe">{loc.recapModal.tapToStart}</p>
       </Reveal>
     </SlideLayout>
   );

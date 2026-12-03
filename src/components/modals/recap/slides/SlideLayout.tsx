@@ -15,7 +15,7 @@ export function SlideLayout({ lead, className, children }: SlideLayoutProps) {
     <div className={cn('flex w-full max-w-3xl flex-col items-center gap-5 text-center text-white', className)}>
       {lead && (
         <Reveal>
-          <p className="text-sm font-bold tracking-[0.3em] text-white/80 uppercase">{lead}</p>
+          <p className="text-md font-bold tracking-[0.3em] text-white/90 uppercase">{lead}</p>
         </Reveal>
       )}
       {children}
@@ -47,8 +47,8 @@ export function BigNumber({ value, unit, step = 1 }: { value: string; unit?: str
 /** A label with a value, for the grids of facts. */
 export function Fact({ label, value, step = 0 }: { label: string; value: React.ReactNode; step?: number }) {
   return (
-    <Reveal step={step} effect="pop" className="flex min-w-0 flex-col gap-1 rounded-2xl bg-white/10 px-4 py-3.5 text-left backdrop-blur-sm">
-      <span className="truncate text-xs font-bold tracking-wider text-white/70 uppercase">{label}</span>
+    <Reveal step={step} effect="pop" className="flex min-w-0 flex-col gap-1 rounded-2xl bg-black/30 px-4 py-3.5 text-left backdrop-blur-sm">
+      <span className="truncate text-sm font-bold tracking-wider text-white/85 uppercase">{label}</span>
       <span className="text-2xl font-black wrap-break-word text-white">{value}</span>
     </Reveal>
   );
