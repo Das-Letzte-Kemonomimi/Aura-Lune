@@ -53,14 +53,9 @@ export const RangePicker = React.memo(function RangePicker({
           className="w-auto"
           aria-label={loc.stats.pickMonth}
           value={selection.month}
-          onChange={(e) => onSelectionChange({ ...selection, month: Number(e.target.value) })}
-        >
-          {Array.from({ length: 12 }, (_, i) => (
-            <option key={i} value={i + 1}>
-              {format.monthName(i + 1)}
-            </option>
-          ))}
-        </Select>
+          options={Array.from({ length: 12 }, (_, i) => ({ value: i + 1, label: format.monthName(i + 1) }))}
+          onChange={(month) => onSelectionChange({ ...selection, month })}
+        />
       )}
       {showYear && (
         <Select
@@ -68,14 +63,9 @@ export const RangePicker = React.memo(function RangePicker({
           className="w-auto"
           aria-label={loc.stats.pickYear}
           value={selection.year}
-          onChange={(e) => onSelectionChange({ ...selection, year: Number(e.target.value) })}
-        >
-          {years.map((year) => (
-            <option key={year} value={year}>
-              {year}
-            </option>
-          ))}
-        </Select>
+          options={years.map((year) => ({ value: year, label: String(year) }))}
+          onChange={(year) => onSelectionChange({ ...selection, year })}
+        />
       )}
     </div>
   );

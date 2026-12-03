@@ -78,28 +78,21 @@ export const PeqBandRack: React.FC<PeqBandRackProps> = ({
               </div>
 
               {/* Filter type */}
-              <Select
-                size="sm"
-                aria-label={`#${idx + 1}`}
-                value={normalizeFilterType(band.filter_type)}
-                onChange={(e) =>
-                  handleUpdateBand(band.id, {
-                    filter_type: e.target.value as ParametricFilterType,
-                  })
-                }
-                onClick={(e) => e.stopPropagation()}
-                className="w-auto"
-              >
-                <option value="peak">
-                  {loc.parametricEq.peakBell}
-                </option>
-                <option value="low-shelf">
-                  {loc.parametricEq.lowShelf}
-                </option>
-                <option value="high-shelf">
-                  {loc.parametricEq.highShelf}
-                </option>
-              </Select>
+              {/* Choosing a type must not also select the band row. */}
+              <span onClick={(e) => e.stopPropagation()}>
+                <Select<ParametricFilterType>
+                  size="sm"
+                  aria-label={`#${idx + 1}`}
+                  value={normalizeFilterType(band.filter_type)}
+                  options={[
+                    { value: 'peak', label: loc.parametricEq.peakBell },
+                    { value: 'low-shelf', label: loc.parametricEq.lowShelf },
+                    { value: 'high-shelf', label: loc.parametricEq.highShelf },
+                  ]}
+                  onChange={(filter_type) => handleUpdateBand(band.id, { filter_type })}
+                  className="w-auto"
+                />
+              </span>
 
               {/* Frequency (Hz) */}
               <div className="flex w-37.5 items-center gap-1.5">

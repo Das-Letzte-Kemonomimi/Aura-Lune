@@ -64,6 +64,9 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
     if (!target) return;
     const onPointerDown = (e: PointerEvent) => {
       if (menuRef.current?.contains(e.target as Node)) return;
+      // The open row's own ⋮ button toggles on click; closing here would let that click reopen it.
+      const trigger = e.target instanceof Element ? e.target.closest('[data-queue-menu-trigger]') : null;
+      if (trigger?.getAttribute('data-queue-menu-trigger') === target.item.id) return;
       onClose();
     };
     const onKeyDown = (e: KeyboardEvent) => {

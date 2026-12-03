@@ -119,8 +119,8 @@ describe('StatsDashboardView', () => {
     await screen.findByText('Neon Rain');
     expect(screen.queryByLabelText('Choose month')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Month' }));
-    const month = (await screen.findByLabelText('Choose month')) as HTMLSelectElement;
-    fireEvent.change(month, { target: { value: '2' } });
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Choose month' }));
+    fireEvent.click(screen.getByRole('option', { name: 'February' }));
     await waitFor(() =>
       expect(invokeMock).toHaveBeenLastCalledWith(
         'get_recap',
