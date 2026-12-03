@@ -16,6 +16,10 @@ export const VISUALIZER_MODES = [
   'ridgeline',
   'spectrogram',
   'synthwave',
+  'aqua_bars',
+  'feedback_warp',
+  'plasma',
+  'starfield',
 ] as const;
 
 export type VisualizerMode = (typeof VISUALIZER_MODES)[number];

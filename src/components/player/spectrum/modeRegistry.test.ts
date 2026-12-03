@@ -46,6 +46,10 @@ describe('visualizer mode registry', () => {
       'ridgeline',
       'spectrogram',
       'synthwave',
+      'aqua_bars',
+      'feedback_warp',
+      'plasma',
+      'starfield',
     ]);
   });
 

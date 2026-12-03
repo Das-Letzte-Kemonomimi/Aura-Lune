@@ -399,7 +399,11 @@
       "ridgeline": "Bergkämme",
       "spectrogram": "Spektrogramm",
       "synthwave": "Synthwave",
-      "particles": "Funken"
+      "particles": "Funken",
+      "aqua_bars": "Aqua-Glas",
+      "feedback_warp": "Warp-Tunnel",
+      "plasma": "Säureplasma",
+      "starfield": "Hyperantrieb"
     },
     "dampingLabel": "Dämpfung",
     "stereoWidthLabel": "Stereobreite",

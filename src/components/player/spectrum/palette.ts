@@ -49,6 +49,25 @@ export function buildColorLut(stops: readonly string[], size: number): string[] 
   return lut;
 }
 
+/**
+ * Like `buildColorLut`, but packed as `size` × RGB bytes for pixel writes (`ImageData`), where colour
+ * strings are no use. Entry `i` is at `lut[i * 3 .. i * 3 + 2]`.
+ */
+export function buildRgbLut(stops: readonly string[], size: number): Uint8Array {
+  const rgb = stops.map(parseHex);
+  const lut = new Uint8Array(Math.max(0, size) * 3);
+  if (size <= 0 || rgb.length === 0) return lut;
+  for (let i = 0; i < size; i++) {
+    const pos = (size === 1 ? 0 : i / (size - 1)) * (rgb.length - 1);
+    const k = Math.max(0, Math.min(rgb.length - 2, Math.floor(pos)));
+    const f = rgb.length === 1 ? 0 : pos - k;
+    const a = rgb[k];
+    const b = rgb[Math.min(rgb.length - 1, k + 1)];
+    for (let ch = 0; ch < 3; ch++) lut[i * 3 + ch] = Math.round(a[ch] + (b[ch] - a[ch]) * f);
+  }
+  return lut;
+}
+
 /** Adds evenly spaced `stops` to a gradient. */
 export function addStops(gradient: CanvasGradient, stops: readonly string[]): CanvasGradient {
   const last = Math.max(1, stops.length - 1);

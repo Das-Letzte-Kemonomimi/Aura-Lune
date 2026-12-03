@@ -399,7 +399,11 @@
       "ridgeline": "Grzbiety",
       "spectrogram": "Spektrogram",
       "synthwave": "Synthwave",
-      "particles": "Iskry"
+      "particles": "Iskry",
+      "aqua_bars": "Szkło Aqua",
+      "feedback_warp": "Tunel Warp",
+      "plasma": "Kwasowa Plazma",
+      "starfield": "Nadświetlna"
     },
     "dampingLabel": "Tłumienie",
     "stereoWidthLabel": "Szerokość stereo",

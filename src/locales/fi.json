@@ -399,7 +399,11 @@
       "ridgeline": "Harjanteet",
       "spectrogram": "Spektrogrammi",
       "synthwave": "Synthwave",
-      "particles": "Kipinät"
+      "particles": "Kipinät",
+      "aqua_bars": "Aqua-lasi",
+      "feedback_warp": "Loimitunneli",
+      "plasma": "Happoplasma",
+      "starfield": "Hyperajo"
     },
     "dampingLabel": "Vaimennus",
     "stereoWidthLabel": "Stereoleveys",
