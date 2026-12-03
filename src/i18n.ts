@@ -9,6 +9,8 @@ export const supportedLanguages = [
   { code: 'de', label: 'Deutsch', flag: '🇩🇪' },
   { code: 'fi', label: 'Suomi', flag: '🇫🇮' },
   { code: 'la', label: 'Latina', flag: '🏛️' },
+  { code: 'es', label: 'Español', flag: '🇪🇸' },
+  { code: 'pt-BR', label: 'Português (Brasil)', flag: '🇧🇷' },
 ] as const;
 
 export type Language = (typeof supportedLanguages)[number]['code'];
@@ -32,6 +34,8 @@ const localeLoaders: Record<Exclude<Language, 'en'>, () => Promise<LocaleModule>
   de: () => import('./locales/de.json'),
   fi: () => import('./locales/fi.json'),
   la: () => import('./locales/la.json'),
+  es: () => import('./locales/es.json'),
+  'pt-BR': () => import('./locales/pt-BR.json'),
 };
 
 /** Lazily loads and caches a non-English locale dictionary, falling back to `en`. */
