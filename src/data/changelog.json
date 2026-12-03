@@ -1,5 +1,24 @@
 [
   {
+    "version": "2.3.1-dev",
+    "codename": "Development Channel",
+    "date": "2026-12-03",
+    "author": "Das Letzte Kemonomimi",
+    "isDev": true,
+    "isLatest": false,
+    "added": [],
+    "changed": [],
+    "fixed": [
+      {
+        "en": "The Recap & Stats page no longer scrolls into a large empty space below the last panel.",
+        "pl": "Strona Podsumowanie i statystyki nie przewija się już w dużą pustą przestrzeń pod ostatnim panelem.",
+        "de": "Die Seite mit Rückblick und Statistiken lässt sich nicht mehr in eine große leere Fläche unter dem letzten Feld scrollen.",
+        "fi": "Yhteenveto- ja tilastosivua ei voi enää vierittää suureen tyhjään tilaan viimeisen paneelin alapuolelle.",
+        "la": "Pagina summarii et statisticarum iam non volvitur in magnum spatium vacuum sub ultima tabula."
+      }
+    ]
+  },
+  {
     "version": "2.3.0",
     "codename": "Prism & Library",
     "date": "2026-12-02",
