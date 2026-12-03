@@ -115,6 +115,7 @@ export function SettingsNav<T extends string>({
                 type="button"
                 role="tab"
                 id={tabId?.(item.id)}
+                title={item.label}
                 aria-selected={selected}
                 aria-controls={selected ? panelId : undefined}
                 tabIndex={selected ? 0 : -1}

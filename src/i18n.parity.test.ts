@@ -1,19 +1,13 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import enDict from './locales/en.json';
-import plDict from './locales/pl.json';
-import deDict from './locales/de.json';
-import fiDict from './locales/fi.json';
-import laDict from './locales/la.json';
-import type { Language } from './i18n';
+import { supportedLanguages, type Language, type Translations } from './i18n';
 
-const translations: Record<Language, unknown> = {
-  en: enDict,
-  pl: plDict,
-  de: deDict,
-  fi: fiDict,
-  la: laDict,
-};
+const files = import.meta.glob<{ default: Translations }>('./locales/*.json', { eager: true });
+const translations = Object.fromEntries(
+  Object.entries(files).map(([path, mod]) => [path.slice('./locales/'.length, -'.json'.length), mod.default]),
+) as Record<Language, Translations>;
+const codes: Language[] = supportedLanguages.map((l) => l.code);
+const others = codes.filter((code) => code !== 'en');
 
 type Dict = { [key: string]: string | Dict };
 
@@ -31,7 +25,6 @@ function leaves(obj: Dict, prefix = ''): Map<string, string> {
 const placeholders = (s: string) => [...s.matchAll(/\{(\d+)\}/g)].map((m) => m[1]).sort().join(',');
 
 const en = leaves(translations.en as unknown as Dict);
-const others: Language[] = ['pl', 'de', 'fi', 'la'];
 
 describe('i18n dictionaries', () => {
   it.each(others)('%s has no keys that English lacks (stale entries)', (lang) => {
@@ -45,5 +38,21 @@ describe('i18n dictionaries', () => {
       .filter(([k, v]) => dict.has(k) && placeholders(v) !== placeholders(dict.get(k) ?? ''))
       .map(([k, v]) => `${k}: en {${placeholders(v)}} vs ${lang} {${placeholders(dict.get(k) ?? '')}}`);
     expect(mismatched).toEqual([]);
+  });
+
+  // The header and the settings rail have no room to grow: keep these labels short.
+  const NAV_KEYS = [
+    'nowPlaying', 'library', 'playlists', 'stemProjects', 'radio', 'dsp', 'stats', 'recap', 'keyBpmBtn',
+    'analysisBtn', 'harmonicDj', 'lyrics', 'desktopLrc', 'effects', 'soundscape', 'fullscreen', 'miniPlayer', 'queue',
+  ] as const;
+  const LABEL_BUDGET = 20;
+
+  it.each(codes)('%s keeps header and settings navigation labels short', (lang) => {
+    const dict = translations[lang];
+    const labels = [
+      ...NAV_KEYS.map((key) => [`nav.${key}`, dict.nav[key]]),
+      ...Object.entries(dict.settings.nav).map(([key, value]) => [`settings.nav.${key}`, value]),
+    ];
+    expect(labels.filter(([, value]) => value.length > LABEL_BUDGET)).toEqual([]);
   });
 });

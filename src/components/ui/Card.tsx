@@ -171,7 +171,7 @@ export function SettingRow({
             {description && <p className="mt-0.5 text-xs text-fg-muted">{description}</p>}
           </div>
         </div>
-        {control && <div className="shrink-0">{control}</div>}
+        {control && <div className="max-w-full min-w-0">{control}</div>}
       </div>
       {children && <div className="mt-3">{children}</div>}
     </div>
