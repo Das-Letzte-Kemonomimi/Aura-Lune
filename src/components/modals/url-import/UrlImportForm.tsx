@@ -181,15 +181,10 @@ export const UrlImportForm: React.FC<UrlImportFormProps> = ({
                 id={`${id}-limit`}
                 size="sm"
                 value={maxItems}
-                onChange={(e) => setMaxItems(Number(e.target.value))}
+                options={TRACK_LIMITS.map(([value, key]) => ({ value, label: loc.urlImport[key] }))}
+                onChange={setMaxItems}
                 disabled={isLoading}
-              >
-                {TRACK_LIMITS.map(([value, key]) => (
-                  <option key={value} value={value}>
-                    {loc.urlImport[key]}
-                  </option>
-                ))}
-              </Select>
+              />
             </div>
             <div>
               <FieldLabel htmlFor={`${id}-folders`}>{loc.urlImport.folderHierarchy}</FieldLabel>
@@ -197,13 +192,14 @@ export const UrlImportForm: React.FC<UrlImportFormProps> = ({
                 id={`${id}-folders`}
                 size="sm"
                 value={folderStructure}
-                onChange={(e) => setFolderStructure(e.target.value)}
+                options={[
+                  { value: 'playlist', label: loc.urlImport.hierarchyAlbum },
+                  { value: 'artist_album', label: loc.urlImport.hierarchyArtistAlbum },
+                  { value: 'flat', label: loc.urlImport.hierarchyFlat },
+                ]}
+                onChange={setFolderStructure}
                 disabled={isLoading}
-              >
-                <option value="playlist">{loc.urlImport.hierarchyAlbum}</option>
-                <option value="artist_album">{loc.urlImport.hierarchyArtistAlbum}</option>
-                <option value="flat">{loc.urlImport.hierarchyFlat}</option>
-              </Select>
+              />
             </div>
           </div>
         )}

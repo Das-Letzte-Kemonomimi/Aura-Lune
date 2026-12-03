@@ -14,6 +14,13 @@
         "de": "Ringdiagramme mit beschrifteten Segmenten sind jetzt größer und haben darunter eine kompakte Farblegende.",
         "fi": "Rengaskaaviot, joiden lohkoissa on nimet, ovat nyt suurempia, ja niiden alla on tiivis väriselite.",
         "la": "Diagrammata anularia cum titulis segmentorum nunc maiora sunt, brevi clave colorum subiecta."
+      },
+      {
+        "en": "Every drop-down list now uses the app's own menu style, and menus and windows appear faster.",
+        "pl": "Wszystkie listy rozwijane mają teraz wygląd menu aplikacji, a menu i okna pojawiają się szybciej.",
+        "de": "Alle Auswahllisten nutzen jetzt den Menüstil der App, und Menüs und Fenster erscheinen schneller.",
+        "fi": "Kaikki pudotusluettelot käyttävät nyt sovelluksen omaa valikkotyyliä, ja valikot ja ikkunat avautuvat nopeammin.",
+        "la": "Omnes indices demissi nunc speciem indicum applicationis habent, et indices fenestraeque celerius apparent."
       }
     ],
     "fixed": [
@@ -37,6 +44,13 @@
         "de": "Die Genre-Statistik zählt jetzt jedes Genre eines Titels, führt Namen wie アニメ und Anime zusammen und ordnet Genres nach Hörzeit; beim Bearbeiten der Tags gehen zusätzliche Genres nicht mehr verloren.",
         "fi": "Tyylilajitilastot laskevat nyt kappaleen jokaisen tyylilajin, yhdistävät nimet kuten アニメ ja Anime ja järjestävät tyylilajit kuunteluajan mukaan; tunnisteiden muokkaus ei enää poista lisätyylilajeja.",
         "la": "Rationes generum nunc omne genus carminis numerant, nomina ut アニメ et Anime coniungunt et genera secundum tempus audiendi ordinant; notis mutatis genera addita iam non pereunt."
+      },
+      {
+        "en": "Clicking the three-dot button of a queue track again now closes its menu.",
+        "pl": "Ponowne kliknięcie przycisku z trzema kropkami przy utworze w kolejce zamyka teraz jego menu.",
+        "de": "Ein erneuter Klick auf die Drei-Punkte-Taste eines Titels in der Warteschlange schließt jetzt dessen Menü.",
+        "fi": "Jonon kappaleen kolmen pisteen painikkeen painaminen uudelleen sulkee nyt sen valikon.",
+        "la": "Bulla trium punctorum carminis in ordine iterum pressa indicem eius nunc claudit."
       }
     ]
   },

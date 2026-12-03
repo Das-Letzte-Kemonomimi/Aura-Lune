@@ -32,17 +32,24 @@ export const PeqPresetBar: React.FC<PeqPresetBarProps> = ({
   const preamp = state.preamp_db;
   return (
     <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line bg-black/25 px-6 py-3">
-      <label className="flex items-center gap-2 text-ui font-semibold text-fg-secondary">
+      <div className="flex items-center gap-2 text-ui font-semibold text-fg-secondary">
         {loc.parametricEq.presetLabel}
-        <Select size="sm" value={selectedPresetId} onChange={(e) => handleSelectPreset(e.target.value)} className="w-auto">
-          <option value="">{loc.parametricEq.customProfile}</option>
-          {presets.map((p) => (
-            <option key={p.id} value={p.id} title={presetDescription(loc, 'peq', p.id, p.description)}>
-              {presetLabel(loc, 'peq', p.id, p.name)}
-            </option>
-          ))}
-        </Select>
-      </label>
+        <Select
+          size="sm"
+          aria-label={loc.parametricEq.presetLabel}
+          value={selectedPresetId}
+          options={[
+            { value: '', label: loc.parametricEq.customProfile },
+            ...presets.map((p) => ({
+              value: p.id,
+              label: presetLabel(loc, 'peq', p.id, p.name),
+              title: presetDescription(loc, 'peq', p.id, p.description),
+            })),
+          ]}
+          onChange={handleSelectPreset}
+          className="w-auto"
+        />
+      </div>
 
       {/* Preamp with clipping protection */}
       <div className="flex items-center gap-3.5">

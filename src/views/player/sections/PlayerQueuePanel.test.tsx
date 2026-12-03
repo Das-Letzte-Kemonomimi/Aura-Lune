@@ -76,6 +76,24 @@ describe('PlayerQueuePanel', () => {
     expect(screen.getByText(props.loc.queue.empty)).toBeTruthy();
   });
 
+  it('closes the row menu on a second click of its button and moves it between rows', () => {
+    const props = makeProps();
+    const { container } = render(<PlayerQueuePanel {...props} />);
+    const more = (id: string) => container.querySelector(`[data-queue-menu-trigger="${id}"]`) as HTMLElement;
+    const press = (id: string) => {
+      fireEvent.pointerDown(more(id));
+      fireEvent.click(more(id));
+    };
+
+    press('q-1');
+    expect(screen.getByRole('menu', { name: 'Alpha Song' })).toBeTruthy();
+    press('q-1');
+    expect(screen.queryByRole('menu')).toBeNull();
+    press('q-1');
+    press('q-2');
+    expect(screen.getByRole('menu', { name: 'Beta Song' })).toBeTruthy();
+  });
+
   it('filters tracks locally and displays interpolated noMatch message when nothing matches', () => {
     const props = makeProps();
     render(<PlayerQueuePanel {...props} />);

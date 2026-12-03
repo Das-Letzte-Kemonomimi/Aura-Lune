@@ -134,9 +134,9 @@
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 
   --animate-spin-slow: spin 4s linear infinite;
-  --animate-fade-in: fade-in 0.2s ease-out;
-  --animate-fade-in-scale: fade-in-scale 0.22s var(--ease-out-expo);
-  --animate-modal-in: modal-in 0.25s var(--ease-out-expo);
+  --animate-fade-in: fade-in 0.14s ease-out;
+  --animate-fade-in-scale: fade-in-scale 0.154s var(--ease-out-expo);
+  --animate-modal-in: modal-in 0.175s var(--ease-out-expo);
   --animate-pulse-drop: pulse-drop 2s ease-in-out infinite;
   --animate-bounce-drop: bounce-drop 1.5s ease-in-out infinite;
   --animate-update-dot: update-dot-pulse 1.6s ease-in-out infinite;

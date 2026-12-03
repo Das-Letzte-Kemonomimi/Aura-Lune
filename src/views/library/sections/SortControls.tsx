@@ -39,16 +39,10 @@ export function SortControls<F extends string>({
         size="sm"
         aria-label={label}
         value={field}
-        // The options are built from `options`, so the value is always one of them.
-        onChange={(e) => onFieldChange(e.target.value as F)}
+        options={options}
+        onChange={onFieldChange}
         className="w-auto"
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </Select>
+      />
       <IconButton
         variant="secondary"
         size="sm"
