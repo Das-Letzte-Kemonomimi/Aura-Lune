@@ -1,11 +1,10 @@
 [
   {
-    "version": "2.3.1-dev",
-    "codename": "Development Channel",
+    "version": "2.4.0",
+    "codename": "Hyperdrive & Recap",
     "date": "2026-12-03",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isDev": true,
-    "isLatest": false,
+    "isLatest": true,
     "added": [
       {
         "en": "Four new visualizers with a 2000s player feel: Aqua Glass (glossy glass bars with a reflection), Warp Tunnel (trails that zoom and swirl into rainbow tunnels), Acid Plasma (flowing psychedelic colour that speeds up with the music) and Hyperdrive (a star field that jumps to warp speed on every beat).",
@@ -78,7 +77,7 @@
     "codename": "Prism & Library",
     "date": "2026-12-02",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isLatest": true,
+    "isLatest": false,
     "added": [
       {
         "en": "The Library track list now lets you pick which columns to show (genre, BPM, key, bitrate, last played and more), drag column edges to resize them, sort by many more fields and jump between more pages at once. It also matches the look of the Now Playing queue.",
