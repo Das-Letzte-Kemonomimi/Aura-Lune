@@ -94,6 +94,13 @@
         "de": "Grauer Hinweistext und einige Akzentfarben in den mitgelieferten Designs waren zu dunkel, um sie bequem zu lesen. Sie sind jetzt etwas heller, und Schaltflächen und ausgewählte Reiter in Sakura Blossom, Tokyo Midnight und Lofi Chillroom zeigen dunklen Text auf ihren hellen Farben, sodass Text in jedem Design gut lesbar bleibt.",
         "fi": "Sisäänrakennettujen teemojen harmaa vihjeteksti ja jotkin korostusvärit olivat liian himmeitä luettaviksi mukavasti. Ne ovat nyt hieman kirkkaampia, ja Sakura Blossom-, Tokyo Midnight- ja Lofi Chillroom -teemojen painikkeissa ja valituissa välilehdissä on tumma teksti vaalealla pohjalla, joten teksti pysyy luettavana jokaisessa teemassa.",
         "la": "Textus subobscurus monitorum et quidam colores insignes in thematibus insitis nimis obscuri erant ad commode legendum. Nunc paulo clariores sunt, et bulla tabulaeque selectae in thematibus Sakura Blossom, Tokyo Midnight et Lofi Chillroom textum obscurum in coloribus claris habent, ut textus in omni themate legi possit."
+      },
+      {
+        "en": "The interface language you choose is now remembered after restarting, and picking one on the welcome screen switches the text right away.",
+        "pl": "Wybrany język interfejsu jest teraz pamiętany po ponownym uruchomieniu, a wybór na ekranie powitalnym od razu zmienia napisy.",
+        "de": "Die gewählte Oberflächensprache bleibt jetzt nach einem Neustart erhalten, und die Auswahl auf dem Willkommensbildschirm ändert den Text sofort.",
+        "fi": "Valittu käyttöliittymän kieli muistetaan nyt uudelleenkäynnistyksen jälkeen, ja tervetulonäytöllä tehty valinta vaihtaa tekstit heti.",
+        "la": "Lingua interfaciei electa nunc post iterum incohatum servatur, et electio in scaena salutationis textum statim mutat."
       }
     ]
   },

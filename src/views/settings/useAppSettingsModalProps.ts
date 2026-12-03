@@ -75,7 +75,7 @@ export interface UseAppSettingsModalPropsParams {
     handleUseCurrentTrackAsSource: () => void;
   }>;
   themes?: Partial<{
-    setLanguage: React.Dispatch<React.SetStateAction<import("../../i18n").Language>>;
+    setLanguage: (lang: import("../../i18n").Language) => void;
     buttonGlowEnabled: boolean;
     setButtonGlowEnabled: React.Dispatch<React.SetStateAction<boolean>>;
     customBgPath: string;
