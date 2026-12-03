@@ -40,7 +40,16 @@ export const SPILL_X = 16;
 /** The frame's border width and inner corner radius (`rounded-xl` minus the border). */
 const FRAME_BORDER = 1;
 const FRAME_INNER_RADIUS = 11;
-const CANVAS_SPILL_STYLE: React.CSSProperties = { top: -SPILL_TOP, left: -SPILL_X, right: -SPILL_X, bottom: 0 };
+/**
+ * A canvas is a replaced element: `left`+`right` do not stretch it (it would keep its intrinsic
+ * 300×150 size), so the width and height are explicit.
+ */
+const CANVAS_SPILL_STYLE: React.CSSProperties = {
+  top: -SPILL_TOP,
+  left: -SPILL_X,
+  width: `calc(100% + ${2 * SPILL_X}px)`,
+  height: `calc(100% + ${SPILL_TOP}px)`,
+};
 
 export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
   spectrum = [],
