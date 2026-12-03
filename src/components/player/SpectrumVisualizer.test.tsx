@@ -66,6 +66,9 @@ describe('SpectrumVisualizer', () => {
     expect(el.className).toContain('pointer-events-none');
     expect(el.style.top).toBe(`-${SPILL_TOP}px`);
     expect(el.style.left).toBe(`-${SPILL_X}px`);
+    // A canvas does not stretch between left/right like a div, so it needs an explicit size
+    expect(el.style.width).toBe(`calc(100% + ${2 * SPILL_X}px)`);
+    expect(el.style.height).toBe(`calc(100% + ${SPILL_TOP}px)`);
     fireEvent.click(container.firstElementChild as HTMLElement);
     expect(modeLabel(container)).toBe(names[VISUALIZER_MODES[1]]);
   });
