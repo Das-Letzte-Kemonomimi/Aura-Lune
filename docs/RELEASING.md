@@ -9,7 +9,7 @@ How an Auralune release is prepared locally and published automatically when pus
 | Channel | Trigger | Result |
 |---|---|---|
 | **dev** | Push to `dev` (`.github/workflows/ci.yml` → `publish-dev-release`) | rolling pre-release `dev-build` with dev changelog notes, installs as `auralune-dev` |
-| **stable** | Push to `main` (`.github/workflows/ci.yml` → `verify-stable-release` + `build-stable-release` + `publish-stable-release`) | GitHub Release `vX.Y.Z` with `AppImage`, `.deb`, and `SHA256SUMS` (skipped automatically if tag `vX.Y.Z` already exists) |
+| **stable** | Push to `main` (`.github/workflows/ci.yml` → `verify-stable-release` + `build-stable-release` + `publish-stable-release`) | GitHub Release `vX.Y.Z` with `AppImage`, `.deb`, portable `.tar.gz`, and `SHA256SUMS` (skipped automatically if tag `vX.Y.Z` already exists) |
 
 ```
   dev (1.1.6-dev, humanized entries in src/data/changelog.json)
@@ -20,8 +20,8 @@ How an Auralune release is prepared locally and published automatically when pus
    │    • commits on dev, merges dev ──▶ main (--no-ff), bumps dev to X.Y.(Z+1)-dev
    ▼
   git push origin main dev
-   ├──▶ origin/main ──▶ ci.yml ──▶ builds AppImage + .deb + SHA256SUMS ──▶ publishes vX.Y.Z
-   └──▶ origin/dev  ──▶ ci.yml ──▶ builds dev AppImage + SHA256SUMS    ──▶ updates dev-build
+   ├──▶ origin/main ──▶ ci.yml ──▶ builds AppImage + .deb + tar.gz + SHA256SUMS ──▶ publishes vX.Y.Z
+   └──▶ origin/dev  ──▶ ci.yml ──▶ builds dev AppImage + tar.gz + SHA256SUMS     ──▶ updates dev-build
 ```
 
 ## 2. One-Time GitHub Setup
@@ -56,7 +56,7 @@ No manual GitHub Actions trigger is needed: pushing `main` publishes `vX.Y.Z` on
 
 ### 3.3 Check the result & sync AUR
 
-- Check *Actions* and *Releases* (`gh release view vX.Y.Z`): `Auralune_X.Y.Z_amd64.AppImage`, `.deb`, and `SHA256SUMS` are present.
+- Check *Actions* and *Releases* (`gh release view vX.Y.Z`): `Auralune_X.Y.Z_amd64.AppImage`, `.deb`, `auralune-X.Y.Z-x86_64.tar.gz`, and `SHA256SUMS` are present.
 - Update the AUR package (`auralune-bin`) once GitHub Release `vX.Y.Z` is live:
   ```bash
   npm run release:aur -- X.Y.Z

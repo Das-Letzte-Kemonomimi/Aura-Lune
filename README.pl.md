@@ -111,7 +111,7 @@ Instalator pobiera najnowszy AppImage, konfiguruje ikonę, wpis menu (`auralune.
 > Samodzielne paczki deweloperskie są publikowane po każdym pushu na `dev` w sekcji **[GitHub Pre-releases (tag: `dev-build`)](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/dev-build)**.
 </details>
 
-### 2. Gotowe paczki (AppImage oraz `.deb`)
+### 2. Gotowe paczki (AppImage, `.deb` oraz przenośny `.tar.gz`)
 Pobierz pakiet i sumy `SHA256SUMS` z sekcji **[GitHub Releases](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/latest)** (lub przedpremierowe wersje AppImage z **[GitHub Pre-releases (tag: `dev-build`)](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/dev-build)**):
 - **Dowolna dystrybucja Linuksa (AppImage — Arch, Fedora / Bazzite, Ubuntu, Steam Deck, …)**:
   ```bash
@@ -122,6 +122,13 @@ Pobierz pakiet i sumy `SHA256SUMS` z sekcji **[GitHub Releases](https://github.c
   ```bash
   sudo apt install ./auralune_*_amd64.deb
   ```
+- **Przenośne archiwum (dowolna dystrybucja, bez FUSE i dodatkowych pakietów)**:
+  ```bash
+  tar xzf auralune-*-x86_64.tar.gz
+  ./auralune-*-x86_64/auralune
+  ./auralune-*-x86_64/install-desktop-entry.sh   # opcjonalnie: dodaje wpis do menu aplikacji
+  ```
+  Samowystarczalne (zawiera WebKitGTK i GStreamera). Aktualizacje ręczne: rozpakuj nowsze archiwum, uruchom jego `auralune` i usuń stary katalog (ponownie uruchom `install-desktop-entry.sh`, jeśli z niego korzystasz).
 
 ### 3. Arch Linux / EndeavourOS / CachyOS (AUR)
 ```bash
