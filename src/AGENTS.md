@@ -54,7 +54,7 @@ src/
     library/  common/      Library panes; shared widgets (ToggleSwitch, MarkdownText…)
   types/                   Backend contracts, each defined once in its domain module
   utils/                   DSP math, AutoEQ data, formatters (timeFormat, fmt, fileSizeFormat)
-  locales/  i18n.ts        en, pl, de, fi, la dictionaries + loader
+  locales/  i18n.ts        en, pl, de, fi, la, es, pt-BR, fr, ru, ja, zh-CN dictionaries + loader
   data/changelog.json      In-app changelog
   test/                    setup.ts, ipcMock.ts, canvasMock.ts
   components/ui/           Shared primitives (Button, Chip, Card, fields, ModalShell…), tones.ts, icons.ts (icon barrel)
@@ -96,7 +96,7 @@ The backend playback ticker is the clock. The frontend never polls; a watchdog f
 - **State**: component state via hooks, domain state in `use*Manager` hooks, per-frame data in `livePlayback`. UI preferences use `usePersistedState` (one key for read and write, `parse` validator), not hand-written `localStorage` pairs.
 - **Formatting values**: use `utils/timeFormat.ts`, `utils/fileSizeFormat.ts`, and `fmt(template, …args)` for `{0}` placeholders. Never chain `.replace('{0}', …)` or write a local formatter copy.
 - **Views & Modals**: All main tabs (`Now Playing`, `Library`, `DSP`, `Playlists`, `Stem Projects`, `Radio`, `Stats`) in `MainContentRouter.tsx` (`React.lazy` + `<Suspense fallback={<ViewLoadingSkeleton … />}>`), `AppSettingsModal` in `App.tsx` (`<Suspense fallback={null}>`; all ten settings tabs are statically imported into that one chunk, so switching tabs never shows a loading state), and all modal dialogs in `AppModalsContainer.tsx` (`React.lazy` + `<React.Suspense fallback={null}>`) are conditionally mounted so each screen loads its JS chunk on demand.
-- **i18n**: `en.json` is static while `pl`/`de`/`fi`/`la` load on demand via `loadLocale(lang)` (`useAppBootstrap`, `LanguageSelector`). Every user-visible string goes in all five `locales/*.json`. `i18n.test.ts` (all English keys exist everywhere) and `i18n.parity.test.ts` (no stale keys, same `{n}` placeholders) must pass. Follow the `i18n-and-changelog` skill when adding UI copy or listener-facing release notes.
+- **i18n**: `en.json` is static while the other 10 dictionaries (`pl`, `de`, `fi`, `la`, `es`, `pt-BR`, `fr`, `ru`, `ja`, `zh-CN`) load on demand via `loadLocale(lang)` (`useAppBootstrap`, `LanguageSelector`). Every user-visible string goes in all 11 `locales/*.json`. `i18n.test.ts` (all English keys exist everywhere) and `i18n.parity.test.ts` (no stale keys, same `{n}` placeholders, label budget) must pass. Follow the `i18n-and-changelog` skill when adding UI copy or listener-facing release notes.
 - **Performance**: wrap layout and player components that receive ticking props in `React.memo`. Virtualize long lists (`useVirtualScroll`, `useQueueVirtualScroll`). Update hover tooltips on canvases imperatively, not through React state. Canvas and rAF animations go through `useFrameLoop` / `useCanvasLoop` with a `maxFps` cap, cache layers and gradients instead of redrawing static parts, and never use per-frame `shadowBlur`.
 - **Conventional Commits** (`feat(player): …`, `fix(library): …`); see the root `AGENTS.md`.
 

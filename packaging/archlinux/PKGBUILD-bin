@@ -29,6 +29,8 @@ optdepends=(
     'soundtouch: Low CPU overhead DSP engine with independent tempo/pitch shifting'
     'bluez-utils: Dynamic pro-audio Bluetooth codec switching (LDAC, aptX HD, AAC, SBC-XQ)'
     'onnxruntime: Hardware-accelerated AI models for deep learning stem separation and music analysis'
+    'noto-fonts: Cyrillic and extended Latin glyphs for UI localization'
+    'noto-fonts-cjk: Japanese and Chinese glyphs for UI localization'
 )
 options=('!strip')
 source=("$pkgname-$pkgver.AppImage::$url/releases/download/v$pkgver/Auralune_${pkgver}_amd64.AppImage")

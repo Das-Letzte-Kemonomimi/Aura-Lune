@@ -70,6 +70,14 @@
       "icons/icon.png",
       "icons/icon.ico",
       "icons/icon.icns"
-    ]
+    ],
+    "linux": {
+      "deb": {
+        "recommends": [
+          "fonts-noto-core",
+          "fonts-noto-cjk"
+        ]
+      }
+    }
   }
 }
