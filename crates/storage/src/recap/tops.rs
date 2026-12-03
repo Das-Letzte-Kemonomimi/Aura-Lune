@@ -1,6 +1,7 @@
 //! Recap top lists (tracks, artists, albums, genres) with rank movement against the previous period.
 
 use super::dto::{RecapTopsDto, TopItemDto};
+use super::genres::{ranked_genres, GENRE_SQL};
 use crate::StorageError;
 use domain::recap_range::ResolvedRange;
 use sqlx::{Row, SqliteConnection};
@@ -60,122 +61,13 @@ impl Kind {
                 GROUP BY a.id
                 "#
             }
-            Kind::Genre => {
-                r#"
-                SELECT t.genre AS name,
-                       COALESCE(SUM(e.counted), 0) AS plays, SUM(e.listened_ms) AS ms
-                FROM play_events e
-                JOIN tracks t ON t.id = e.track_id
-                WHERE e.started_at >= ?1 AND e.started_at < ?2
-                  AND t.genre IS NOT NULL AND TRIM(t.genre) != ''
-                GROUP BY t.genre
-                "#
-            }
+            Kind::Genre => GENRE_SQL,
         }
     }
 }
 
-/// Normalizes a genre tag for case-insensitive, punctuation/space-insensitive grouping.
-///
-/// Strips all non-alphanumeric characters (including spaces, hyphens, slashes) and
-/// lowercases letters so variants like `J-Pop`, `JPop`, and `J-POP` share one bucket.
-fn normalize_genre_key(raw: &str) -> String {
-    raw.chars()
-        .filter(|c| c.is_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .collect()
-}
-
-/// Scores a raw genre spelling for tie-breaking between equal-weight variants.
-fn genre_spelling_rank(name: &str) -> (u8, u8) {
-    let has_upper = name.chars().any(char::is_uppercase);
-    let has_lower = name.chars().any(char::is_lowercase);
-    let mixed_case = u8::from(has_upper && has_lower);
-    let has_separator = u8::from(name.chars().any(|c| !c.is_alphanumeric()));
-    (mixed_case, has_separator)
-}
-
-async fn ranked_genres(
-    conn: &mut SqliteConnection,
-    from: i64,
-    to: i64,
-) -> Result<Vec<(String, TopItemDto)>, StorageError> {
-    struct GenreBucket {
-        plays: i64,
-        listened_ms: i64,
-        best_name: String,
-        best_score: (i64, i64, u8, u8),
-    }
-
-    let rows = sqlx::query(Kind::Genre.sql())
-        .bind(from)
-        .bind(to)
-        .fetch_all(&mut *conn)
-        .await?;
-
-    let mut buckets: HashMap<String, GenreBucket> = HashMap::new();
-    for row in rows {
-        let raw_name: String = row.try_get("name")?;
-        let trimmed = raw_name.trim();
-        let key = normalize_genre_key(trimmed);
-        if key.is_empty() {
-            continue;
-        }
-        let plays: i64 = row.try_get("plays")?;
-        let listened_ms: i64 = row.try_get("ms")?;
-        let (mixed_case, has_sep) = genre_spelling_rank(trimmed);
-        let score = (plays, listened_ms, mixed_case, has_sep);
-
-        buckets
-            .entry(key)
-            .and_modify(|bucket| {
-                bucket.plays += plays;
-                bucket.listened_ms += listened_ms;
-                if score > bucket.best_score
-                    || (score == bucket.best_score && trimmed < bucket.best_name.as_str())
-                {
-                    bucket.best_score = score;
-                    bucket.best_name = trimmed.to_string();
-                }
-            })
-            .or_insert_with(|| GenreBucket {
-                plays,
-                listened_ms,
-                best_name: trimmed.to_string(),
-                best_score: score,
-            });
-    }
-
-    let mut ranked: Vec<(String, TopItemDto)> = buckets
-        .into_iter()
-        .map(|(key, bucket)| {
-            (
-                key,
-                TopItemDto {
-                    id: None,
-                    name: bucket.best_name,
-                    subtitle: None,
-                    plays: bucket.plays,
-                    listened_ms: bucket.listened_ms,
-                    share: 0.0,
-                    prev_rank: None,
-                    album_id: None,
-                    cover_path: None,
-                },
-            )
-        })
-        .collect();
-
-    ranked.sort_by(|(ka, a), (kb, b)| {
-        b.plays
-            .cmp(&a.plays)
-            .then_with(|| b.listened_ms.cmp(&a.listened_ms))
-            .then_with(|| ka.cmp(kb))
-    });
-    Ok(ranked)
-}
-
-/// Every ranked row of the window: plays first, then listening time, then a stable key.
+/// Every ranked row of the window. Genres order by listening time; the others by plays first,
+/// then listening time, then a stable key.
 async fn ranked(
     conn: &mut SqliteConnection,
     kind: Kind,
@@ -220,7 +112,7 @@ async fn top_list(
     kind: Kind,
     range: &ResolvedRange,
     total_ms: i64,
-) -> Result<Vec<TopItemDto>, StorageError> {
+) -> Result<(Vec<TopItemDto>, i64), StorageError> {
     let current = ranked(conn, kind, range.from, range.to).await?;
     let previous: HashMap<String, u32> = if range.has_previous() {
         ranked(conn, kind, range.prev_from, range.prev_to)
@@ -234,7 +126,12 @@ async fn top_list(
     };
     let has_previous = !previous.is_empty();
 
-    Ok(current
+    let rest_ms = current
+        .iter()
+        .skip(TOP_LIMIT)
+        .map(|(_, item)| item.listened_ms)
+        .sum();
+    let top = current
         .into_iter()
         .take(TOP_LIMIT)
         .map(|(key, mut item)| {
@@ -245,7 +142,8 @@ async fn top_list(
             item.prev_rank = has_previous.then(|| previous.get(&key).copied()).flatten();
             item
         })
-        .collect())
+        .collect();
+    Ok((top, rest_ms))
 }
 
 pub(super) async fn recap_tops(
@@ -253,10 +151,12 @@ pub(super) async fn recap_tops(
     range: &ResolvedRange,
     total_ms: i64,
 ) -> Result<RecapTopsDto, StorageError> {
+    let (genres, genres_other_ms) = top_list(conn, Kind::Genre, range, total_ms).await?;
     Ok(RecapTopsDto {
-        tracks: top_list(conn, Kind::Track, range, total_ms).await?,
-        artists: top_list(conn, Kind::Artist, range, total_ms).await?,
-        albums: top_list(conn, Kind::Album, range, total_ms).await?,
-        genres: top_list(conn, Kind::Genre, range, total_ms).await?,
+        tracks: top_list(conn, Kind::Track, range, total_ms).await?.0,
+        artists: top_list(conn, Kind::Artist, range, total_ms).await?.0,
+        albums: top_list(conn, Kind::Album, range, total_ms).await?.0,
+        genres,
+        genres_other_ms,
     })
 }

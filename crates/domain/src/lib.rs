@@ -8,6 +8,7 @@ pub mod device;
 pub mod dynamics;
 pub mod equalizer;
 pub mod error;
+pub mod genre;
 pub mod library_dedupe;
 pub mod listening;
 pub mod m3u;

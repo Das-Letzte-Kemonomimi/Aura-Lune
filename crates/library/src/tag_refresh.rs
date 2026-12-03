@@ -2,10 +2,11 @@
 
 use crate::worker_pool::{run_blocking_worker_pool, SCAN_DB_BATCH_SIZE};
 use crate::{LibraryError, LibraryScanner};
+use domain::genre::join_genres;
 use lofty::config::ParseOptions;
 use lofty::file::TaggedFileExt;
 use lofty::probe::Probe;
-use lofty::tag::Accessor;
+use lofty::tag::ItemKey;
 use std::path::Path;
 use storage::{Database, CURRENT_TAG_VERSION};
 use tokio::sync::mpsc;
@@ -44,9 +45,7 @@ impl LibraryScanner {
                 let genre = tagged_file
                     .primary_tag()
                     .or_else(|| tagged_file.first_tag())
-                    .and_then(|t| t.genre())
-                    .map(|g| g.trim().to_string())
-                    .filter(|g| !g.is_empty());
+                    .and_then(|t| join_genres(t.get_strings(ItemKey::Genre)));
                 Some((track_id, genre, CURRENT_TAG_VERSION))
             },
             tx,

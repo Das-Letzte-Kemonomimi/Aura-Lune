@@ -67,3 +67,52 @@ fn test_metadata_editor_roundtrip_and_edge_cases() {
     // Clean up
     let _ = fs::remove_dir_all(&temp_dir);
 }
+
+#[test]
+fn test_metadata_editor_keeps_and_splits_multiple_genres() {
+    use lofty::file::TaggedFileExt;
+    use lofty::probe::Probe;
+    use lofty::tag::ItemKey;
+
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    let temp_dir = std::env::temp_dir().join("auralune_metadata_genres_test");
+    let _ = fs::create_dir_all(&temp_dir);
+    let file = temp_dir.join("genres.opus");
+    fs::copy(root.join("tests/fixtures/test_sine_440hz.opus"), &file).expect("copy fixture");
+    let path = file.to_str().unwrap();
+
+    let genre_fields = || -> Vec<String> {
+        let tagged = Probe::open(path).unwrap().read().unwrap();
+        let tag = tagged.primary_tag().unwrap();
+        tag.get_strings(ItemKey::Genre)
+            .map(str::to_string)
+            .collect()
+    };
+
+    let mut meta = TrackMetadataFullDto {
+        title: "Song".to_string(),
+        artist: "Artist".to_string(),
+        genre: Some("アニメ; J-Pop".to_string()),
+        ..TrackMetadataFullDto::default()
+    };
+    write_track_metadata(path, &meta).expect("write two genres");
+    assert_eq!(genre_fields(), ["アニメ", "J-Pop"]);
+
+    // Editing another tag keeps both genres.
+    meta = read_track_metadata(path).expect("read back");
+    assert_eq!(meta.genre.as_deref(), Some("アニメ; J-Pop"));
+    meta.title = "Renamed".to_string();
+    write_track_metadata(path, &meta).expect("rename");
+    assert_eq!(genre_fields(), ["アニメ", "J-Pop"]);
+
+    meta.genre = None;
+    write_track_metadata(path, &meta).expect("clear genre");
+    assert!(genre_fields().is_empty());
+
+    let _ = fs::remove_dir_all(&temp_dir);
+}

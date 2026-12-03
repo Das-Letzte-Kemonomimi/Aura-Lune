@@ -963,7 +963,7 @@ impl Database {
             album_id = Some(id);
         }
 
-        let normalized_genre = genre.map(str::trim).filter(|g| !g.is_empty());
+        let normalized_genre = genre.and_then(|g| domain::genre::join_genres([g]));
 
         sqlx::query(
             r#"

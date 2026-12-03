@@ -30,6 +30,13 @@
         "de": "Die untere Wiedergabeleiste, die Kopfzeile, Seitenleisten, Menüs, Auswahllisten und Dialoge übernehmen jetzt die Farben des gewählten Themas, statt violett zu bleiben.",
         "fi": "Alareunan soitinpalkki, ylätunniste, sivupaneelit, valikot, pudotusvalikot ja valintaikkunat saavat nyt valitsemasi teeman värit eivätkä enää jää violeteiksi.",
         "la": "Virga musica ima, caput, tabulae laterales, indices, indices demissi et dialogi nunc colores thematis electi induunt neque violacei manent."
+      },
+      {
+        "en": "Genre statistics now count every genre of a track, merge names like アニメ and Anime, and rank genres by listening time; editing a song's tags no longer drops its extra genres.",
+        "pl": "Statystyki gatunków liczą teraz każdy gatunek utworu, łączą nazwy takie jak アニメ i Anime i porządkują gatunki według czasu słuchania; edycja tagów nie usuwa już dodatkowych gatunków.",
+        "de": "Die Genre-Statistik zählt jetzt jedes Genre eines Titels, führt Namen wie アニメ und Anime zusammen und ordnet Genres nach Hörzeit; beim Bearbeiten der Tags gehen zusätzliche Genres nicht mehr verloren.",
+        "fi": "Tyylilajitilastot laskevat nyt kappaleen jokaisen tyylilajin, yhdistävät nimet kuten アニメ ja Anime ja järjestävät tyylilajit kuunteluajan mukaan; tunnisteiden muokkaus ei enää poista lisätyylilajeja.",
+        "la": "Rationes generum nunc omne genus carminis numerant, nomina ut アニメ et Anime coniungunt et genera secundum tempus audiendi ordinant; notis mutatis genera addita iam non pereunt."
       }
     ]
   },

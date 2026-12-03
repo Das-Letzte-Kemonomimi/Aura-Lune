@@ -54,6 +54,8 @@ export interface RecapTops {
   artists: TopItem[];
   albums: TopItem[];
   genres: TopItem[];
+  /** Listening time of the genres ranked below the top list. */
+  genres_other_ms: number;
 }
 
 export interface DailyListening {
