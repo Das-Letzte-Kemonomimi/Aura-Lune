@@ -13,6 +13,7 @@ export interface ThemeTokens {
   text_primary: string;
   text_secondary: string;
   text_muted: string;
+  text_on_accent: string;
   shadow_glow: string;
   shadow_card: string;
 }

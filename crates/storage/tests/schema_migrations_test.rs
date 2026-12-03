@@ -825,6 +825,17 @@ async fn test_reopen_upgrades_retired_builtin_theme_colours() {
         let mut custom = sakura.clone();
         custom.id = "my-sakura".to_string();
         db.save_theme(&custom).await.unwrap();
+
+        // Rows written before `text_on_accent` existed have no such key in their tokens.
+        sqlx::query(
+            "UPDATE themes SET tokens_json = json_remove(tokens_json, '$.text_on_accent') \
+             WHERE id = 'tokyo-midnight';",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        let legacy = db.get_theme("tokyo-midnight").await.unwrap().unwrap();
+        assert_eq!(legacy.tokens.text_on_accent, "#ffffff");
         db.pool().close().await;
     }
 
@@ -838,6 +849,12 @@ async fn test_reopen_upgrades_retired_builtin_theme_colours() {
     assert_eq!(sakura.overlay_opacity, 0.6);
     let custom = db.get_theme("my-sakura").await.unwrap().unwrap();
     assert_eq!(custom.tokens.text_muted, "#be185d");
+    let tokyo = db.get_theme("tokyo-midnight").await.unwrap().unwrap();
+    let tokyo_default = domain::default_themes()
+        .into_iter()
+        .find(|t| t.id == "tokyo-midnight")
+        .unwrap();
+    assert_eq!(tokyo.tokens, tokyo_default.tokens);
 
     drop(db);
     remove_db(&path);

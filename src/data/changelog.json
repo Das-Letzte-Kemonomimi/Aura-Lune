@@ -53,11 +53,11 @@
         "la": "Bulla trium punctorum carminis in ordine iterum pressa indicem eius nunc claudit."
       },
       {
-        "en": "Grey hint text and some accent colours in the built-in themes were too dim to read comfortably. They are now slightly brighter, so text stays readable in every theme.",
-        "pl": "Szary tekst podpowiedzi i niektóre kolory akcentu we wbudowanych motywach były zbyt ciemne, by dało się je wygodnie czytać. Są teraz nieco jaśniejsze, więc tekst jest czytelny w każdym motywie.",
-        "de": "Grauer Hinweistext und einige Akzentfarben in den mitgelieferten Designs waren zu dunkel, um sie bequem zu lesen. Sie sind jetzt etwas heller, sodass Text in jedem Design gut lesbar bleibt.",
-        "fi": "Sisäänrakennettujen teemojen harmaa vihjeteksti ja jotkin korostusvärit olivat liian himmeitä luettaviksi mukavasti. Ne ovat nyt hieman kirkkaampia, joten teksti pysyy luettavana jokaisessa teemassa.",
-        "la": "Textus subobscurus monitorum et quidam colores insignes in thematibus insitis nimis obscuri erant ad commode legendum. Nunc paulo clariores sunt, ut textus in omni themate legi possit."
+        "en": "Grey hint text and some accent colours in the built-in themes were too dim to read comfortably. They are now slightly brighter, and buttons and selected tabs in Sakura Blossom, Tokyo Midnight and Lofi Chillroom use dark text on their light colours, so text stays readable in every theme.",
+        "pl": "Szary tekst podpowiedzi i niektóre kolory akcentu we wbudowanych motywach były zbyt ciemne, by dało się je wygodnie czytać. Są teraz nieco jaśniejsze, a przyciski i wybrane karty w motywach Sakura Blossom, Tokyo Midnight i Lofi Chillroom mają ciemny tekst na jasnym tle, więc tekst jest czytelny w każdym motywie.",
+        "de": "Grauer Hinweistext und einige Akzentfarben in den mitgelieferten Designs waren zu dunkel, um sie bequem zu lesen. Sie sind jetzt etwas heller, und Schaltflächen und ausgewählte Reiter in Sakura Blossom, Tokyo Midnight und Lofi Chillroom zeigen dunklen Text auf ihren hellen Farben, sodass Text in jedem Design gut lesbar bleibt.",
+        "fi": "Sisäänrakennettujen teemojen harmaa vihjeteksti ja jotkin korostusvärit olivat liian himmeitä luettaviksi mukavasti. Ne ovat nyt hieman kirkkaampia, ja Sakura Blossom-, Tokyo Midnight- ja Lofi Chillroom -teemojen painikkeissa ja valituissa välilehdissä on tumma teksti vaalealla pohjalla, joten teksti pysyy luettavana jokaisessa teemassa.",
+        "la": "Textus subobscurus monitorum et quidam colores insignes in thematibus insitis nimis obscuri erant ad commode legendum. Nunc paulo clariores sunt, et bulla tabulaeque selectae in thematibus Sakura Blossom, Tokyo Midnight et Lofi Chillroom textum obscurum in coloribus claris habent, ut textus in omni themate legi possit."
       }
     ]
   },
