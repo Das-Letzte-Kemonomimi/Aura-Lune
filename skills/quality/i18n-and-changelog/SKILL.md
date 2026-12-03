@@ -13,6 +13,8 @@ description: Synchronize UI translations across all five Aura-Lune locales (`en`
 
 ## 2. Listener-Facing Changelog (`src/data/changelog.json`)
 
+Entries are written in English and Polish only; other UI languages show the English text.
+
 1. Check [CHANGELOG.md](../../../../CHANGELOG.md) to decide if an entry belongs:
    - **Add**: new features, audible/visual bug fixes, crash/hang fixes, noticeable speedups, security changes affecting users.
    - **Skip**: internal refactors, tests, lint/CI tweaks, documentation, or skill/hook changes.
@@ -23,10 +25,7 @@ description: Synchronize UI translations across all five Aura-Lune locales (`en`
    {
      "type": "added",
      "en": "...",
-     "pl": "...",
-     "de": "...",
-     "fi": "...",
-     "la": "..."
+     "pl": "..."
    }
    EOF
    ```

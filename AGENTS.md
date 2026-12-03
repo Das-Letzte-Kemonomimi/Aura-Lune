@@ -93,8 +93,8 @@ cargo test -p auralune-desktop --test ipc_contract_test
 
 # Code generation & changelog
 npm run gen:commands           # Refresh src/api/commands.generated.ts after adding/removing a command
-npm run changelog:add          # Append a humanized 5-language entry to the active dev entry in changelog.json
-npm run changelog:validate     # Check changelog.json schema, dev/latest flags, and 5-language parity
+npm run changelog:add          # Append a humanized en + pl entry to the active dev entry in changelog.json
+npm run changelog:validate     # Check changelog.json schema, dev/latest flags, and en/pl parity
 npm run changelog:promote      # Promote the active dev entry to a stable X.Y.Z release
 
 # Agent skills (offline symlink check/repair from skills/)
@@ -118,7 +118,7 @@ packaging/bump-version.sh X.Y.Z
 - **Formatting**: `rustfmt` defaults for Rust. TypeScript has no auto-formatter: match the surrounding style.
 - **Errors**: crates return their own `thiserror` enums, and Tauri commands return `Result<T, CommandError>`. Never `Result<_, String>` in new code. In TypeScript use `catch (e: unknown)` with `errorMessage(e)`.
 - **Tests outside production sources**: no inline `#[cfg(test)] mod tests` blocks. Use the crate's `tests/` dir, or a companion `_test.rs` referenced with `#[cfg(test)] #[path = "…"]`.
-- **Language**: everything is in English: code, identifiers, code comments, docs, error contexts and commit messages. When you edit a file that still has Polish comments, translate the ones you touch. In [`src/data/changelog.json`](src/data/changelog.json), every entry ships in all 5 UI locales (`en`, `pl`, `de`, `fi`, `la`).
+- **Language**: everything is in English: code, identifiers, code comments, docs, error contexts and commit messages. When you edit a file that still has Polish comments, translate the ones you touch. In [`src/data/changelog.json`](src/data/changelog.json), every entry ships in English and Polish only (`en`, `pl`); other UI languages show English.
 - **Toolchain**: Node.js 22 LTS (`.nvmrc`), npm ≥ 10; Rust pinned in `rust-toolchain.toml` (currently 1.100.1, edition 2021) with `rustfmt` and `clippy`; bump it deliberately, since every new rustc invalidates the CI build cache. Optional but recommended: `cargo install cargo-nextest --locked` (the CI test runner).
 
 ## Testing
@@ -142,7 +142,7 @@ packaging/bump-version.sh X.Y.Z
 
 - **Conventional Commits** with a scope, as in the history: `feat(updates): …`, `fix(player): …`, `refactor(storage): …`, `ci(release): …`, `docs(agents): …`. Imperative, lowercase summary; bullets in the body for details.
 - **Branches**: integrate on `dev`. Large changes go on a topic branch merged into `dev`. `main` only receives release PRs (`release/vX.Y.Z` → `main`, merge commit).
-- **Changelog**: read [`CHANGELOG.md`](CHANGELOG.md) and follow [`docs/developer/agent-pipelines.md`](docs/developer/agent-pipelines.md). For user-facing changes on `dev`, rewrite notes in plain, non-technical language for listeners and add them directly to [`src/data/changelog.json`](src/data/changelog.json) (`"isDev": true`) via `npm run changelog:add` (five languages: `en`, `pl`, `de`, `fi`, `la`), then verify with `npm run changelog:validate`. Do not add entries for internal-only refactors, tests, CI, or docs.
+- **Changelog**: read [`CHANGELOG.md`](CHANGELOG.md) and follow [`docs/developer/agent-pipelines.md`](docs/developer/agent-pipelines.md). For user-facing changes on `dev`, rewrite notes in plain, non-technical language for listeners and add them directly to [`src/data/changelog.json`](src/data/changelog.json) (`"isDev": true`) via `npm run changelog:add` (two languages only: `en`, `pl`), then verify with `npm run changelog:validate`. Do not add entries for internal-only refactors, tests, CI, or docs.
 - **Never** force-push `main`, push tags by hand, skip hooks (`--no-verify`) or add a second release path.
 
 ## Releases: DO NOT push or publish without confirmation

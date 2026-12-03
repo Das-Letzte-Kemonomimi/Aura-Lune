@@ -2,7 +2,7 @@
 // Single-source-of-truth changelog pipeline for `src/data/changelog.json`.
 //
 // Commands:
-//   npm run changelog:validate               Check schema, dev/latest flags, and 5-language parity
+//   npm run changelog:validate               Check schema, dev/latest flags, and en/pl parity
 //   npm run changelog:add -- ...             Append a humanized entry to the active `isDev` release
 //   npm run changelog:promote -- X.Y.Z "..." Promote the active `isDev` entry to a stable release
 //   node scripts/changelog.mjs notes <ver> <codename|date|notes>
@@ -11,7 +11,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const LANGUAGES = ['en', 'pl', 'de', 'fi', 'la'];
+/** Release notes ship in these languages only; every other UI language shows `en`. */
+export const LANGUAGES = ['en', 'pl'];
 export const SECTIONS = ['added', 'changed', 'fixed'];
 export const DEFAULT_AUTHOR = 'Das Letzte Kemonomimi';
 export const DEV_CODENAME = 'Development Channel';
@@ -32,7 +33,7 @@ export function todayIsoDate(now = new Date()) {
 /** Flags overly technical phrasing that should be simplified for non-technical listeners. */
 export function humanizeWarnings(item) {
   const warnings = [];
-  for (const lang of ['en', 'pl']) {
+  for (const lang of LANGUAGES) {
     const text = item?.[lang];
     if (typeof text !== 'string') continue;
     for (const { label, re } of TECHNICAL_PATTERNS) {
@@ -120,6 +121,11 @@ export function validateChangelog(releases) {
             errors.push(`${label}.${sec}[${itemIdx}]: missing or empty '${lang}' string.`);
           }
         }
+        for (const key of Object.keys(item)) {
+          if (!LANGUAGES.includes(key)) {
+            errors.push(`${label}.${sec}[${itemIdx}]: unsupported language '${key}' (only ${LANGUAGES.join(', ')}).`);
+          }
+        }
         if (rel.isDev === true) {
           for (const w of humanizeWarnings(item)) {
             warnings.push(`${label}.${sec}[${itemIdx}] ${w}`);
@@ -145,7 +151,7 @@ export function validateChangelog(releases) {
   return { errors, warnings };
 }
 
-/** Appends a 5-language item to the active `isDev` release (creating it at index 0 if absent). */
+/** Appends a localized item to the active `isDev` release (creating it at index 0 if absent). */
 export function addChangelogEntry(
   releases,
   { section, item, version, date = todayIsoDate(), author = DEFAULT_AUTHOR },
@@ -154,7 +160,7 @@ export function addChangelogEntry(
     throw new Error(`Invalid section "${section}". Expected one of: ${SECTIONS.join(', ')}.`);
   }
   if (!item || typeof item !== 'object') {
-    throw new Error('Item payload must be an object with pl, en, de, fi, la keys.');
+    throw new Error('Item payload must be an object with en and pl keys.');
   }
 
   const normalized = {};
@@ -355,9 +361,6 @@ function main() {
           item: {
             en: flags.en,
             pl: flags.pl,
-            de: flags.de,
-            fi: flags.fi,
-            la: flags.la,
           },
         };
       }

@@ -58,7 +58,7 @@ Because pushing to `main` triggers automatic publishing, [`.github/workflows/ci.
 1. **No `-dev` leaks on `main`**: `verify-stable-release` fails immediately if `Cargo.toml` on `main` ends in `-dev`.
 2. **Idempotent hotfix/doc pushes on `main`**: If tag `vX.Y.Z` already exists on GitHub, `verify-stable-release` sets `should_publish=false` and exits `0` so non-release commits on `main` run CI without attempting duplicate releases.
 3. **Monotonic SemVer**: Rejects any version not newer (`sort -V`) than the latest `v*` git tag.
-4. **Full parity check**: Runs `packaging/check-release-content.sh X.Y.Z --strict-versions` (all 5 changelog locales, README badges, and manifest/package alignment).
+4. **Full parity check**: Runs `packaging/check-release-content.sh X.Y.Z --strict-versions` (both changelog languages, README badges, and manifest/package alignment).
 5. **Atomic draft → publish**: Creates `vX.Y.Z` as a draft with all `.AppImage`, `.deb`, `.tar.gz`, and `SHA256SUMS` assets attached in one call, and publishes `--latest` only after uploads succeed (preserving `workflow_dispatch` `dry_run: true` for rehearsals).
 
 ---

@@ -181,10 +181,7 @@ Rules for tone and humanization live in [`CHANGELOG.md`](../../CHANGELOG.md); fu
        "added": [
          {
            "en": "Feature description",
-           "pl": "Opis funkcji",
-           "de": "Funktionsbeschreibung",
-           "fi": "Ominaisuuden kuvaus",
-           "la": "Descriptio facultatis"
+           "pl": "Opis funkcji"
          }
        ],
        "changed": [],
