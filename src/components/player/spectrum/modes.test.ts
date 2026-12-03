@@ -1,6 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { MODE_DRAWERS, SPILL_DRAWERS, VISUALIZER_MODES, VisualizerRuntime, type SpectrumDrawState } from './index';
 import { sparkEdgeAlpha } from './modes/scenes';
+import { STARFIELD_STATE_KEY, type StarfieldState } from './modes/starfield';
+import { plasmaField } from './modes/plasma';
+import { buildRgbLut } from './palette';
 import { GradientCache } from '../../../utils/canvasDraw';
 import { installCanvasMock } from '../../../test/canvasMock';
 import { columnsFor } from './modes/columns';
@@ -280,5 +283,86 @@ describe('scene modes', () => {
     expect(count('fill')).toBe(2); // sun, mountains
     expect(count('stroke')).toBe(4); // mountain glow + outline, two grid families
     expect(count('createLinearGradient')).toBe(0);
+  });
+});
+
+describe('2000s era modes', () => {
+  const beats = (rt: VisualizerRuntime, i: number, gradients = new GradientCache()) =>
+    state({ rt, gradients, bands: Array(32).fill(i % 8 < 2 ? 0.95 : 0.15), dt: 1 / 60, time: i / 60 });
+
+  it('aqua glass reuses its cached gradients and batches bars, highlights, reflection and peaks', () => {
+    const rt = new VisualizerRuntime();
+    const gradients = new GradientCache();
+    for (let i = 0; i < 10; i++) MODE_DRAWERS.aqua_bars(beats(rt, i, gradients));
+    mock.calls.length = 0;
+    MODE_DRAWERS.aqua_bars(beats(rt, 10, gradients));
+    expect(count('createLinearGradient')).toBe(0);
+    expect(count('fill')).toBe(4); // bodies, highlights, reflection, peaks
+  });
+
+  it('hyperdrive is deterministic for a fixed seed and keeps every star in front of the camera', () => {
+    const a = new VisualizerRuntime();
+    const b = new VisualizerRuntime();
+    for (let i = 0; i < 300; i++) {
+      MODE_DRAWERS.starfield(beats(a, i));
+      MODE_DRAWERS.starfield(beats(b, i));
+    }
+    const sa = a.cached<StarfieldState | null>(STARFIELD_STATE_KEY, () => null);
+    const sb = b.cached<StarfieldState | null>(STARFIELD_STATE_KEY, () => null);
+    expect(sa).not.toBeNull();
+    expect(Array.from(sa!.z)).toEqual(Array.from(sb!.z));
+    expect(Array.from(sa!.x)).toEqual(Array.from(sb!.x));
+    for (const z of sa!.z) {
+      expect(z).toBeGreaterThan(0);
+      expect(z).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('hyperdrive batches its stars into at most 9 strokes', () => {
+    const rt = new VisualizerRuntime();
+    for (let i = 0; i < 30; i++) MODE_DRAWERS.starfield(beats(rt, i));
+    mock.calls.length = 0;
+    MODE_DRAWERS.starfield(beats(rt, 30));
+    expect(count('stroke')).toBeGreaterThan(0);
+    expect(count('stroke')).toBeLessThanOrEqual(9);
+  });
+
+  it('acid plasma allocates its pixel buffer once per size and blits it with one draw', () => {
+    const rt = new VisualizerRuntime();
+    mock.calls.length = 0;
+    for (let i = 0; i < 5; i++) MODE_DRAWERS.plasma(beats(rt, i));
+    expect(count('createImageData')).toBe(1);
+    mock.calls.length = 0;
+    MODE_DRAWERS.plasma(beats(rt, 5));
+    expect(count('putImageData')).toBe(1);
+    expect(count('drawImage')).toBe(1);
+  });
+
+  it('plasma field stays within its documented range', () => {
+    for (let i = 0; i < 200; i++) {
+      const v = plasmaField((i * 7) % 13 / 12, (i * 3) % 5 / 4, i * 0.37);
+      expect(Math.abs(v)).toBeLessThanOrEqual(4);
+    }
+  });
+
+  it('warp tunnel ping-pongs two buffers built once and draws feedback plus output per frame', () => {
+    const rt = new VisualizerRuntime();
+    const create = vi.spyOn(document, 'createElement');
+    for (let i = 0; i < 10; i++) MODE_DRAWERS.feedback_warp(beats(rt, i));
+    expect(create.mock.calls.filter(([tag]) => tag === 'canvas')).toHaveLength(2);
+    create.mockRestore();
+    mock.calls.length = 0;
+    MODE_DRAWERS.feedback_warp(beats(rt, 10));
+    expect(count('drawImage')).toBe(2);
+    mock.calls.length = 0;
+    MODE_DRAWERS.feedback_warp({ ...beats(rt, 11), isPlaying: false });
+    expect(count('drawImage')).toBe(1); // paused: the last image is shown, not fed back
+  });
+
+  it('builds a packed RGB palette that hits its end stops', () => {
+    const lut = buildRgbLut(['#000000', '#ff8000'], 3);
+    expect(Array.from(lut)).toEqual([0, 0, 0, 128, 64, 0, 255, 128, 0]);
+    expect(buildRgbLut(['#123456'], 2)).toEqual(new Uint8Array([0x12, 0x34, 0x56, 0x12, 0x34, 0x56]));
+    expect(buildRgbLut([], 4).every((v) => v === 0)).toBe(true);
   });
 });

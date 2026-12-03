@@ -399,7 +399,11 @@
       "ridgeline": "Ridgeline",
       "spectrogram": "Spectrogram",
       "synthwave": "Synthwave",
-      "particles": "Sparks"
+      "particles": "Sparks",
+      "aqua_bars": "Aqua Glass",
+      "feedback_warp": "Warp Tunnel",
+      "plasma": "Acid Plasma",
+      "starfield": "Hyperdrive"
     },
     "dampingLabel": "Damping",
     "stereoWidthLabel": "Stereo Width",

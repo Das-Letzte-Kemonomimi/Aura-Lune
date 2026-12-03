@@ -399,7 +399,11 @@
       "ridgeline": "Iuga Montium",
       "spectrogram": "Spectrogramma",
       "synthwave": "Synthwave",
-      "particles": "Scintillae"
+      "particles": "Scintillae",
+      "aqua_bars": "Vitrum Aqueum",
+      "feedback_warp": "Cuniculus Vorticis",
+      "plasma": "Plasma Acre",
+      "starfield": "Cursus Hyperlucidus"
     },
     "dampingLabel": "Extenuatio",
     "stereoWidthLabel": "Latitudo Stereophonica",
