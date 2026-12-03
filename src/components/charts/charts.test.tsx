@@ -62,7 +62,8 @@ describe('shared chart behaviour', () => {
     );
     expect(container.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
     const table = screen.getByRole('table', { name: 'Listening by weekday' });
-    expect(table.classList.contains('sr-only')).toBe(true);
+    // Hidden through a wrapper: `sr-only` on the table itself would not shrink it.
+    expect(table.parentElement?.classList.contains('sr-only')).toBe(true);
     expect(within(table).getByRole('columnheader', { name: 'Value' })).not.toBeNull();
   });
 });
