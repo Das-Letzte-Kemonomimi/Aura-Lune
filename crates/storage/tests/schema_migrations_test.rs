@@ -808,3 +808,37 @@ async fn test_upsert_keeps_audio_md5_only_for_unchanged_files() {
     let stored = db.get_track_by_id(id).await.unwrap().unwrap();
     assert_eq!(stored.audio_md5, None, "a changed file drops the stale MD5");
 }
+
+/// Reopening a database whose built-in themes still hold low-contrast colours from an earlier
+/// release upgrades those colours, keeps the user's wallpaper settings, and leaves custom
+/// themes alone.
+#[tokio::test]
+async fn test_reopen_upgrades_retired_builtin_theme_colours() {
+    let path = temp_db_path("theme_upgrade");
+    {
+        let db = Database::open(&path).await.unwrap();
+        let mut sakura = db.get_theme("sakura-blossom").await.unwrap().unwrap();
+        sakura.tokens.text_muted = "#be185d".to_string();
+        sakura.overlay_opacity = 0.6;
+        db.save_theme(&sakura).await.unwrap();
+
+        let mut custom = sakura.clone();
+        custom.id = "my-sakura".to_string();
+        db.save_theme(&custom).await.unwrap();
+        db.pool().close().await;
+    }
+
+    let db = Database::open(&path).await.unwrap();
+    let current = domain::default_themes()
+        .into_iter()
+        .find(|t| t.id == "sakura-blossom")
+        .unwrap();
+    let sakura = db.get_theme("sakura-blossom").await.unwrap().unwrap();
+    assert_eq!(sakura.tokens.text_muted, current.tokens.text_muted);
+    assert_eq!(sakura.overlay_opacity, 0.6);
+    let custom = db.get_theme("my-sakura").await.unwrap().unwrap();
+    assert_eq!(custom.tokens.text_muted, "#be185d");
+
+    drop(db);
+    remove_db(&path);
+}
