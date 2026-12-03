@@ -11,6 +11,7 @@ This document provides complete instructions for setting up the development envi
    - [Arch Linux / Manjaro / EndeavourOS](#arch-linux--manjaro--endeavouros)
    - [Fedora / RHEL](#fedora--rhel)
    - [openSUSE Tumbleweed](#opensuse-tumbleweed)
+   - [Gentoo](#gentoo)
 2. [Toolchain Setup](#2-toolchain-setup)
    - [Node.js & npm](#nodejs--npm)
    - [Rust Toolchain](#rust-toolchain)
@@ -145,6 +146,38 @@ sudo zypper install -y \
   libsoundtouch-devel \
   alsa-devel
 ```
+
+### Gentoo
+Enable the GStreamer integration of PipeWire first (Vorbis and Ogg come from `gst-plugins-base`, where they are on by default):
+```bash
+echo "media-video/pipewire gstreamer" | sudo tee /etc/portage/package.use/auralune
+```
+Then install the libraries (glibc profiles only; musl is not supported):
+```bash
+sudo emerge --ask --noreplace \
+  virtual/pkgconfig \
+  dev-libs/openssl \
+  dev-libs/glib \
+  x11-libs/gtk+:3 \
+  net-libs/webkit-gtk:4.1 \
+  dev-libs/libayatana-appindicator \
+  gnome-base/librsvg \
+  media-libs/gstreamer \
+  media-libs/gst-plugins-base \
+  media-libs/gst-plugins-good \
+  media-libs/gst-plugins-bad \
+  media-libs/gst-plugins-ugly \
+  media-plugins/gst-plugins-libav \
+  media-plugins/gst-plugins-flac \
+  media-plugins/gst-plugins-opus \
+  media-plugins/gst-plugins-mpg123 \
+  media-video/pipewire \
+  media-libs/rubberband \
+  media-libs/libsoundtouch \
+  media-libs/alsa-lib \
+  net-libs/nodejs
+```
+`net-libs/nodejs` ships npm through its default `npm` USE flag. Install Rust with [rustup](https://rustup.rs) (see [Rust Toolchain](#rust-toolchain)) so the version matches `rust-toolchain.toml`. Running a prebuilt AppImage additionally needs FUSE 2: `sudo emerge --ask sys-fs/fuse:0`.
 
 ---
 
