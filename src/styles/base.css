@@ -3,7 +3,7 @@
  * these rules (the few `!important` exceptions below say why).
  *
  * Colours read the runtime theme variables (`--accent-*`, `--text-primary`, …) or fixed tokens
- * (`--color-field`), tinted with `color-mix()`, so every theme restyles them live.
+ * (`--field`), tinted with `color-mix()`, so every theme restyles them live.
  */
 
 @layer base {
@@ -146,11 +146,16 @@
     padding: 0.375rem 1.875rem 0.375rem 0.75rem;
     border: 1px solid var(--border-subtle);
     border-radius: 0.5rem;
-    background-color: color-mix(in srgb, var(--color-field) 95%, transparent) !important;
-    background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f43f5e' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+    background-color: color-mix(in srgb, var(--field) 95%, transparent) !important;
+    /* Chevron drawn as two diagonal strokes: an SVG data URL can't read the theme's accent. */
+    background-image:
+      linear-gradient(45deg, transparent calc(50% - 1px), var(--accent-pink) 0 calc(50% + 1px), transparent 0),
+      linear-gradient(-45deg, transparent calc(50% - 1px), var(--accent-pink) 0 calc(50% + 1px), transparent 0);
     background-repeat: no-repeat;
-    background-position: right 0.625rem center;
-    background-size: 0.8125rem 0.8125rem;
+    background-position:
+      right 1rem center,
+      right 0.6875rem center;
+    background-size: 0.3125rem 0.3125rem;
     box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
     color: var(--text-primary) !important;
     font-size: 0.8125rem;
@@ -167,7 +172,7 @@
   select:hover:not(:disabled) {
     translate: 0 -1px;
     border-color: var(--border-accent);
-    background-color: color-mix(in srgb, var(--color-field), white 6%) !important;
+    background-color: color-mix(in srgb, var(--field), white 6%) !important;
     box-shadow:
       0 4px 14px rgb(0 0 0 / 0.35),
       0 0 10px var(--border-accent);
@@ -186,7 +191,7 @@
 
   select option {
     padding: 0.5rem 0.75rem;
-    background-color: color-mix(in srgb, var(--color-field), black 25%) !important;
+    background-color: color-mix(in srgb, var(--field), black 25%) !important;
     color: var(--text-primary) !important;
   }
 

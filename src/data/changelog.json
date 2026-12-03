@@ -23,6 +23,13 @@
         "de": "Die Seite mit Rückblick und Statistiken lässt sich nicht mehr in eine große leere Fläche unter dem letzten Feld scrollen.",
         "fi": "Yhteenveto- ja tilastosivua ei voi enää vierittää suureen tyhjään tilaan viimeisen paneelin alapuolelle.",
         "la": "Pagina summarii et statisticarum iam non volvitur in magnum spatium vacuum sub ultima tabula."
+      },
+      {
+        "en": "The bottom player bar, header, side drawers, menus, dropdowns and dialogs now take on the colours of your chosen theme instead of staying violet.",
+        "pl": "Dolny pasek odtwarzacza, nagłówek, boczne panele, menu, listy rozwijane i okna dialogowe przyjmują teraz kolory wybranego motywu zamiast pozostawać fioletowe.",
+        "de": "Die untere Wiedergabeleiste, die Kopfzeile, Seitenleisten, Menüs, Auswahllisten und Dialoge übernehmen jetzt die Farben des gewählten Themas, statt violett zu bleiben.",
+        "fi": "Alareunan soitinpalkki, ylätunniste, sivupaneelit, valikot, pudotusvalikot ja valintaikkunat saavat nyt valitsemasi teeman värit eivätkä enää jää violeteiksi.",
+        "la": "Virga musica ima, caput, tabulae laterales, indices, indices demissi et dialogi nunc colores thematis electi induunt neque violacei manent."
       }
     ]
   },
