@@ -9,6 +9,8 @@
  * 5. Warm Cafe / Brown Noise (soothing, deep brown noise)
  */
 
+import type { Language } from '../i18n';
+
 export interface SoundscapeVolumes {
   master: number;       // 0.0 - 1.0
   rain: number;         // 0.0 - 1.0
@@ -20,7 +22,7 @@ export interface SoundscapeVolumes {
 
 export interface SoundscapePreset {
   id: string;
-  name: Record<string, string>;
+  name: Record<Language, string>;
   icon: string;
   volumes: Partial<SoundscapeVolumes>;
 }

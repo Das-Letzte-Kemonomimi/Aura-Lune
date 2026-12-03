@@ -1,40 +1,38 @@
 import en from './locales/en.json';
 
-export type Language = 'en' | 'pl' | 'de' | 'fi' | 'la';
-
 export type Translations = typeof en;
 
-const localeCache: Partial<Record<Language, Translations>> = { en };
-const pendingLocaleLoads: Partial<Record<Language, Promise<Translations>>> = {};
-
-export const supportedLanguages: { code: Language; label: string; flag: string }[] = [
+/** The single list of UI languages: `Language`, the selectors and the tests all derive from it. */
+export const supportedLanguages = [
   { code: 'en', label: 'English', flag: '🇬🇧' },
   { code: 'pl', label: 'Polski', flag: '🇵🇱' },
   { code: 'de', label: 'Deutsch', flag: '🇩🇪' },
   { code: 'fi', label: 'Suomi', flag: '🇫🇮' },
   { code: 'la', label: 'Latina', flag: '🏛️' },
-];
+] as const;
+
+export type Language = (typeof supportedLanguages)[number]['code'];
+
+const localeCache: Partial<Record<Language, Translations>> = { en };
+const pendingLocaleLoads: Partial<Record<Language, Promise<Translations>>> = {};
 
 export function isSupportedLanguage(lang: string | null | undefined): lang is Language {
-  return lang === 'en' || lang === 'pl' || lang === 'de' || lang === 'fi' || lang === 'la';
+  return supportedLanguages.some((l) => l.code === lang);
 }
 
 export function hasLoadedLocale(lang: Language): boolean {
   return Boolean(localeCache[lang]);
 }
 
-async function importLocaleModule(lang: Exclude<Language, 'en'>): Promise<{ default?: Translations } & Translations> {
-  switch (lang) {
-    case 'pl':
-      return import('./locales/pl.json');
-    case 'de':
-      return import('./locales/de.json');
-    case 'fi':
-      return import('./locales/fi.json');
-    case 'la':
-      return import('./locales/la.json');
-  }
-}
+type LocaleModule = { default?: Translations } & Translations;
+
+// A `Record` so that a language without a dictionary is a compile error.
+const localeLoaders: Record<Exclude<Language, 'en'>, () => Promise<LocaleModule>> = {
+  pl: () => import('./locales/pl.json'),
+  de: () => import('./locales/de.json'),
+  fi: () => import('./locales/fi.json'),
+  la: () => import('./locales/la.json'),
+};
 
 /** Lazily loads and caches a non-English locale dictionary, falling back to `en`. */
 export async function loadLocale(lang: Language): Promise<Translations> {
@@ -48,7 +46,7 @@ export async function loadLocale(lang: Language): Promise<Translations> {
   const inflight = pendingLocaleLoads[lang];
   if (inflight) return inflight;
 
-  const promise = importLocaleModule(lang)
+  const promise = localeLoaders[lang]()
     .then((mod) => {
       const dict = (mod.default ?? mod) as Translations;
       localeCache[lang] = dict;

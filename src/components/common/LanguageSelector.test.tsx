@@ -20,6 +20,12 @@ describe('LanguageSelector', () => {
     });
   });
 
+  it('shows the current language name on the button', () => {
+    render(<LanguageSelector currentLang="pl" onLanguageChange={vi.fn()} />);
+
+    expect(screen.getByRole('button', { expanded: false }).textContent).toContain('Polski');
+  });
+
   it('closes on Escape without changing the language', () => {
     const onLanguageChange = vi.fn();
     render(<LanguageSelector currentLang="en" onLanguageChange={onLanguageChange} />);

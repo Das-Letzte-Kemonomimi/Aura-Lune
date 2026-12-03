@@ -84,7 +84,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
   ];
 
   return (
-    <nav aria-label={loc.nav.mainNavLabel} className="flex shrink-0 gap-1 rounded-2xl border border-line bg-black/50 p-1">
+    <nav aria-label={loc.nav.mainNavLabel} className="flex max-w-full min-w-0 flex-wrap gap-1 rounded-2xl border border-line bg-black/50 p-1">
       {tabs.map((tab) => {
         const isActive = activeTab === tab.id;
         return (
@@ -92,11 +92,11 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
             key={tab.id}
             onClick={() => onSelectTab(tab.id)}
             aria-current={isActive ? 'page' : undefined}
-            className="flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-ui font-semibold text-fg-secondary hover:text-fg aria-[current=page]:bg-accent-purple aria-[current=page]:text-on-accent aria-[current=page]:shadow-halo-sm aria-[current=page]:shadow-accent-purple/40"
+            className="flex min-w-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-ui font-semibold text-fg-secondary hover:text-fg aria-[current=page]:bg-accent-purple aria-[current=page]:text-on-accent aria-[current=page]:shadow-halo-sm aria-[current=page]:shadow-accent-purple/40 [&>svg]:shrink-0"
             title={tab.title}
           >
             {tab.icon}
-            <span className="max-nav:hidden">{tab.label}</span>
+            <span className="truncate max-nav:hidden">{tab.label}</span>
             {tab.count !== undefined && (
               <span className="rounded-full bg-black/60 px-1.5 py-px font-mono text-xs font-bold tabular-nums text-fg ring-1 ring-white/15">{tab.count}</span>
             )}

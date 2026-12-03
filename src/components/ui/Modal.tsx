@@ -224,7 +224,7 @@ export function ModalBody({ className, ...props }: React.ComponentProps<'div'>) 
 export function ModalFooter({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
-      className={cn('flex shrink-0 items-center justify-end gap-2 border-t border-line px-6 py-4', className)}
+      className={cn('flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-6 py-4', className)}
       {...props}
     />
   );
