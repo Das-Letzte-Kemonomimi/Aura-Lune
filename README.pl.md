@@ -306,7 +306,7 @@ npm run typecheck             # tsc -b
 npm test                      # Vitest (frontend + testy scripts/)
 npm run build                 # tsc -b && vite build
 npm run gen:commands          # Odświeżenie src/api/commands.generated.ts po zmianach IPC
-npm run changelog:validate    # Walidacja src/data/changelog.json i 5 języków
+npm run changelog:validate    # Walidacja src/data/changelog.json (en + pl)
 npm run skills:check          # Weryfikacja współdzielonych skilli Claude Code i Antigravity
 ```
 

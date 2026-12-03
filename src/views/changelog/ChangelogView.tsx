@@ -95,7 +95,8 @@ export const ChangelogView: React.FC<ChangelogViewProps> = ({ currentLang, chann
     return releases.slice(startIndex, startIndex + pageSize);
   }, [clampedPage, pageSize, releases]);
 
-  const getLocText = (obj: ChangelogItem) => obj[currentLang] || obj.en || obj.pl;
+  // Release notes exist in Polish and English only; every other UI language reads English.
+  const getLocText = (obj: ChangelogItem) => (currentLang === 'pl' ? obj.pl : obj.en);
 
   const handlePageChange = (newPage: number) => {
     setCurrentPage(Math.min(Math.max(1, newPage), totalPages));

@@ -19,7 +19,7 @@ Never push, force-push, tag, or run AUR pushes without explicit user confirmatio
 2. Confirm anything you cannot derive:
    - Target SemVer (`patch`, `minor`, `major`, or explicit `X.Y.Z` — `scripts/release.mjs` recommends `minor` if `changelog[0].added` is non-empty, else `patch`).
    - Release **codename** (English phrase, plus optional `--codename-pl` for the Polish README badge).
-3. Ensure `src/data/changelog.json` has a non-empty `isDev: true` entry at index `0` with listener-friendly, humanized text in all 5 locales (`en`, `pl`, `de`, `fi`, `la`) — see `CHANGELOG.md`.
+3. Ensure `src/data/changelog.json` has a non-empty `isDev: true` entry at index `0` with listener-friendly, humanized text in `en` and `pl` only — see `CHANGELOG.md`.
 
 ## 1. Dry-run first, then prepare locally
 

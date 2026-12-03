@@ -1,9 +1,6 @@
 export interface ChangelogItem {
   pl: string;
   en: string;
-  de: string;
-  fi: string;
-  la: string;
 }
 
 export interface ChangelogRelease {

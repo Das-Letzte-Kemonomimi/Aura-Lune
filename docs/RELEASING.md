@@ -32,7 +32,7 @@ How an Auralune release is prepared locally and published automatically when pus
 
 ### 3.1 Prepare locally (`npm run release:prepare`)
 
-Make sure `dev` is clean and `src/data/changelog.json` contains an active `isDev: true` block with listener-friendly, 5-language entries:
+Make sure `dev` is clean and `src/data/changelog.json` contains an active `isDev: true` block with listener-friendly `en` + `pl` entries:
 
 ```bash
 # Preview without touching git or files:
@@ -76,5 +76,5 @@ No manual GitHub Actions trigger is needed: pushing `main` publishes `vX.Y.Z` on
 | `npm run release:check [X.Y.Z]` | Verifies `changelog.json` + exact version parity across Cargo, npm, Tauri, `install.sh`, Arch files, `FEATURE_MATRIX.md`, `DEVELOPMENT.md`, and `README*.md`. |
 | `npm run release:aur [X.Y.Z]` | Downloads `SHA256SUMS` from published `vX.Y.Z`, updates `PKGBUILD-bin` + `.SRCINFO`, commits, and pushes to AUR. |
 | `packaging/bump-version.sh <X.Y.Z\|X.Y.Z-dev>` | Rewrites version strings across manifests/packages (or only app manifests for `-dev`). |
-| `packaging/check-release-content.sh <X.Y.Z> [--strict-versions]` | Verifies 5-language `changelog.json`, README badges, and optionally full cross-file parity. |
+| `packaging/check-release-content.sh <X.Y.Z> [--strict-versions]` | Verifies `en` + `pl` `changelog.json`, README badges, and optionally full cross-file parity. |
 | `packaging/release-notes.sh <X.Y.Z> <codename\|date\|notes>` | Extracts release metadata from `src/data/changelog.json` via `scripts/changelog.mjs`. |

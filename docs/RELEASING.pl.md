@@ -32,7 +32,7 @@ Jak przygotować wydanie Auralune jednym poleceniem lokalnie i opublikować oba 
 
 ### 3.1 Przygotowanie lokalne (`npm run release:prepare`)
 
-Upewnij się, że gałąź `dev` jest czysta, a `src/data/changelog.json` ma aktywny blok `isDev: true` z przystępnymi opisami w 5 językach:
+Upewnij się, że gałąź `dev` jest czysta, a `src/data/changelog.json` ma aktywny blok `isDev: true` z przystępnymi opisami po angielsku i polsku:
 
 ```bash
 # Podgląd bez zmian w plikach i gicie:
