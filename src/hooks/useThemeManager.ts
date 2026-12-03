@@ -141,6 +141,7 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
     root.style.setProperty('--text-primary', t.text_primary);
     root.style.setProperty('--text-secondary', t.text_secondary);
     root.style.setProperty('--text-muted', t.text_muted);
+    root.style.setProperty('--text-on-accent', t.text_on_accent);
     root.style.setProperty('--shadow-glow', t.shadow_glow);
     root.style.setProperty('--shadow-card', t.shadow_card);
 

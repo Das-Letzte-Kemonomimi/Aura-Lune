@@ -620,7 +620,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                       className={cn(
                         'flex size-8 shrink-0 items-center justify-center rounded-lg transition-all duration-150',
                         isSelected ? 'bg-accent-purple' : 'bg-white/5',
-                        isSelected ? 'text-fg' : 'text-fg-secondary',
+                        isSelected ? 'text-on-accent' : 'text-fg-secondary',
                       )}
                     >
                       {item.icon}
@@ -638,7 +638,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                         <div
                           className={cn(
                             'truncate text-xs',
-                            isSelected ? 'text-fg' : 'text-fg-secondary',
+                            isSelected ? 'text-on-accent' : 'text-fg-secondary',
                           )}
                         >
                           {item.subtitle}

@@ -24,8 +24,16 @@ pub struct ThemeTokens {
     pub text_primary: String,
     pub text_secondary: String,
     pub text_muted: String,
+    /// Text and icons drawn on a solid accent fill (primary buttons, selected tabs).
+    /// Themes exported before this token existed fall back to white.
+    #[serde(default = "default_text_on_accent")]
+    pub text_on_accent: String,
     pub shadow_glow: String,
     pub shadow_card: String,
+}
+
+fn default_text_on_accent() -> String {
+    "#ffffff".to_string()
 }
 
 /// Full definition of a UI theme.
@@ -92,6 +100,7 @@ impl ThemeTokens {
             "text_primary" => &mut self.text_primary,
             "text_secondary" => &mut self.text_secondary,
             "text_muted" => &mut self.text_muted,
+            "text_on_accent" => &mut self.text_on_accent,
             "shadow_glow" => &mut self.shadow_glow,
             "shadow_card" => &mut self.shadow_card,
             _ => return None,
@@ -100,7 +109,7 @@ impl ThemeTokens {
 }
 
 /// Token values that earlier releases shipped in the built-in themes and that were later
-/// lightened to reach WCAG AA (4.5:1) contrast as text: `(theme id, token, retired value)`.
+/// changed to reach WCAG AA contrast: `(theme id, token, retired value)`.
 const RETIRED_BUILTIN_TOKENS: &[(&str, &str, &str)] = &[
     ("cyber-kitsune", "accent_pink", "#f43f5e"),
     ("cyber-kitsune", "accent_purple", "#a855f7"),
@@ -119,6 +128,10 @@ const RETIRED_BUILTIN_TOKENS: &[(&str, &str, &str)] = &[
     ("gothic-in-extremo", "accent_purple", "#881337"),
     ("gothic-in-extremo", "accent_amber", "#dc2626"),
     ("gothic-in-extremo", "text_muted", "#78716c"),
+    // Pastel accents: white button text was below 3:1, so these themes use dark text.
+    ("sakura-blossom", "text_on_accent", "#ffffff"),
+    ("tokyo-midnight", "text_on_accent", "#ffffff"),
+    ("lofi-chillroom", "text_on_accent", "#ffffff"),
 ];
 
 /// Brings a stored copy of a built-in theme up to the current default colours.
@@ -170,6 +183,7 @@ pub fn default_themes() -> Vec<Theme> {
                 text_primary: "#f8fafc".to_string(),
                 text_secondary: "#94a3b8".to_string(),
                 text_muted: "#7a8ba2".to_string(),
+                text_on_accent: "#ffffff".to_string(),
                 shadow_glow: "0 0 25px rgba(168, 85, 247, 0.25)".to_string(),
                 shadow_card: "0 10px 30px rgba(0, 0, 0, 0.45)".to_string(),
             },
@@ -197,6 +211,7 @@ pub fn default_themes() -> Vec<Theme> {
                 text_primary: "#fff1f2".to_string(),
                 text_secondary: "#fbcfe8".to_string(),
                 text_muted: "#f8588c".to_string(),
+                text_on_accent: "#1a0f18".to_string(),
                 shadow_glow: "0 0 25px rgba(244, 114, 182, 0.3)".to_string(),
                 shadow_card: "0 10px 30px rgba(26, 15, 24, 0.6)".to_string(),
             },
@@ -224,6 +239,7 @@ pub fn default_themes() -> Vec<Theme> {
                 text_primary: "#f0f9ff".to_string(),
                 text_secondary: "#bae6fd".to_string(),
                 text_muted: "#4597d2".to_string(),
+                text_on_accent: "#030712".to_string(),
                 shadow_glow: "0 0 25px rgba(2, 132, 199, 0.3)".to_string(),
                 shadow_card: "0 10px 30px rgba(3, 7, 18, 0.7)".to_string(),
             },
@@ -251,6 +267,7 @@ pub fn default_themes() -> Vec<Theme> {
                 text_primary: "#fffbeb".to_string(),
                 text_secondary: "#fde68a".to_string(),
                 text_muted: "#d67235".to_string(),
+                text_on_accent: "#ffffff".to_string(),
                 shadow_glow: "0 0 25px rgba(245, 158, 11, 0.35)".to_string(),
                 shadow_card: "0 10px 30px rgba(19, 9, 31, 0.65)".to_string(),
             },
@@ -278,6 +295,7 @@ pub fn default_themes() -> Vec<Theme> {
                 text_primary: "#f1f2f6".to_string(),
                 text_secondary: "#70a1ff".to_string(),
                 text_muted: "#818a99".to_string(),
+                text_on_accent: "#ffffff".to_string(),
                 shadow_glow: "0 0 28px rgba(57, 255, 20, 0.35)".to_string(),
                 shadow_card: "0 10px 30px rgba(18, 8, 36, 0.70)".to_string(),
             },
@@ -305,6 +323,7 @@ pub fn default_themes() -> Vec<Theme> {
                 text_primary: "#fffbeb".to_string(),
                 text_secondary: "#fde68a".to_string(),
                 text_muted: "#d1794d".to_string(),
+                text_on_accent: "#15100e".to_string(),
                 shadow_glow: "0 0 25px rgba(245, 158, 11, 0.28)".to_string(),
                 shadow_card: "0 10px 30px rgba(21, 16, 14, 0.65)".to_string(),
             },
@@ -332,6 +351,7 @@ pub fn default_themes() -> Vec<Theme> {
                 text_primary: "#fef2f2".to_string(),
                 text_secondary: "#fecdd3".to_string(),
                 text_muted: "#89827d".to_string(),
+                text_on_accent: "#ffffff".to_string(),
                 shadow_glow: "0 0 28px rgba(225, 29, 72, 0.40), 0 0 12px rgba(249, 115, 22, 0.30)".to_string(),
                 shadow_card: "0 10px 32px rgba(5, 3, 5, 0.90)".to_string(),
             },

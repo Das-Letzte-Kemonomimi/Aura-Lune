@@ -5,7 +5,7 @@
 use domain::{default_themes, upgrade_builtin_theme, Theme};
 
 const WCAG_AA: f64 = 4.5;
-/// White button text (`--color-on-accent`) on an accent fill: WCAG AA for large / bold text.
+/// Button text (`text_on_accent`) on an accent fill: WCAG AA for large / bold text.
 const WCAG_AA_LARGE: f64 = 3.0;
 /// Weakest surface opacity of the surface slider (`SURFACE_OPACITY_MIN` in the frontend)
 /// and the default, plus fully opaque. Each produces a different composited background.
@@ -117,19 +117,39 @@ fn builtin_text_and_accent_tokens_meet_wcag_aa_on_every_background() {
     );
 }
 
-/// Selected queue rows and chips paint white text on a solid `accent_purple` fill.
+/// Primary buttons (pink to purple gradient), selected tabs, chips and queue rows draw
+/// `text_on_accent` on a solid `accent_pink` or `accent_purple` fill.
 #[test]
-fn white_text_stays_readable_on_builtin_purple_fills() {
-    let white = [255.0; 3];
+fn button_text_stays_readable_on_builtin_accent_fills() {
     for theme in default_themes() {
-        let value = &theme.tokens.accent_purple;
-        let ratio = contrast(white, rgb(value));
-        assert!(
-            ratio >= WCAG_AA_LARGE,
-            "{}: white on accent_purple {value} = {ratio:.2}",
-            theme.id
-        );
+        let t = &theme.tokens;
+        for (token, fill) in [
+            ("accent_pink", &t.accent_pink),
+            ("accent_purple", &t.accent_purple),
+        ] {
+            let ratio = contrast(rgb(&t.text_on_accent), rgb(fill));
+            assert!(
+                ratio >= WCAG_AA_LARGE,
+                "{}: text_on_accent {} on {token} {fill} = {ratio:.2}",
+                theme.id,
+                t.text_on_accent
+            );
+        }
     }
+}
+
+#[test]
+fn theme_json_without_text_on_accent_defaults_to_white_and_upgrades() {
+    let mut value = serde_json::to_value(find_default("tokyo-midnight")).unwrap();
+    value["tokens"]
+        .as_object_mut()
+        .unwrap()
+        .remove("text_on_accent");
+    let mut legacy: Theme = serde_json::from_value(value).unwrap();
+    assert_eq!(legacy.tokens.text_on_accent, "#ffffff");
+
+    assert!(upgrade_builtin_theme(&mut legacy));
+    assert_eq!(legacy.tokens, find_default("tokyo-midnight").tokens);
 }
 
 fn find_default(id: &str) -> Theme {
