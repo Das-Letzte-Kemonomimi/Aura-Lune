@@ -589,7 +589,10 @@ pub fn get_default_music_dir() -> Result<String, CommandError> {
         }
         return Ok(home);
     }
-    Ok("/tmp".to_string())
+    // Never suggest the shared `/tmp`: the UI falls back to the folder picker instead.
+    Err(CommandError::not_found(
+        "No home directory is set; choose a music folder manually",
+    ))
 }
 
 #[tauri::command]

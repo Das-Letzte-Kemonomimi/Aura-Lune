@@ -115,6 +115,7 @@ export function SettingsNav<T extends string>({
                 type="button"
                 role="tab"
                 id={tabId?.(item.id)}
+                title={item.label}
                 aria-selected={selected}
                 aria-controls={selected ? panelId : undefined}
                 tabIndex={selected ? 0 : -1}
@@ -123,7 +124,7 @@ export function SettingsNav<T extends string>({
                 onKeyDown={(e) => onKeyDown(e, item.id)}
                 className={cn(
                   'relative flex items-center gap-2 rounded-xl px-3 py-2 text-left text-ui font-semibold whitespace-nowrap text-fg-secondary hover:text-fg',
-                  'aria-selected:bg-accent-purple aria-selected:text-fg aria-selected:shadow-halo-sm aria-selected:shadow-accent-purple/40',
+                  'aria-selected:bg-accent-purple aria-selected:text-on-accent aria-selected:shadow-halo-sm aria-selected:shadow-accent-purple/40',
                   !vertical && 'shrink-0',
                   responsive && '@3xl:shrink',
                 )}

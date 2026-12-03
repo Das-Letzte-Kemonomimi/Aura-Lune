@@ -24,7 +24,7 @@ pub fn get_models_dir() -> PathBuf {
             .join("auralune")
             .join("models");
     }
-    PathBuf::from("/tmp/auralune/models")
+    crate::private_dir::fallback_base_dir().join("models")
 }
 
 /// Returns the cache directory for separated audio tracks (stems).
@@ -40,7 +40,7 @@ pub fn get_stems_cache_dir() -> PathBuf {
             .join("auralune")
             .join("stems");
     }
-    PathBuf::from("/tmp/auralune/stems")
+    crate::private_dir::fallback_base_dir().join("stems")
 }
 
 /// Returns the cache directory for stem projects (Moises-like stem projects).
@@ -56,7 +56,7 @@ pub fn get_stem_projects_cache_dir() -> PathBuf {
             .join("auralune")
             .join("stem_projects");
     }
-    PathBuf::from("/tmp/auralune/stem_projects")
+    crate::private_dir::fallback_base_dir().join("stem_projects")
 }
 
 /// Computes the SHA-256 checksum of a file.
@@ -291,7 +291,8 @@ pub fn get_model_packs_catalog() -> Vec<domain::ModelPackInfo> {
             total_size_bytes: 68_400_000,
             license: "MIT".to_string(),
             source_url: "https://github.com/facebookresearch/demucs".to_string(),
-            sha256: "e8f9a0b1c2d3e4f5a6b7c8d9e0f123456789abcdef0123456789abcdef012345".to_string(),
+            // No published checksum yet: left empty rather than a made-up value that could never verify.
+            sha256: String::new(),
             is_installed: false,
             gpu_recommended: true,
             speed_estimate_sec_per_min: 10.0,
@@ -311,7 +312,8 @@ pub fn get_model_packs_catalog() -> Vec<domain::ModelPackInfo> {
             total_size_bytes: 94_500_000,
             license: "MIT".to_string(),
             source_url: "https://github.com/ZFTurbo/Music-Source-Separation-Training".to_string(),
-            sha256: "f9a0b1c2d3e4f5a6b7c8d9e0f123456789abcdef0123456789abcdef01234567".to_string(),
+            // No published checksum yet: left empty rather than a made-up value that could never verify.
+            sha256: String::new(),
             is_installed: false,
             gpu_recommended: true,
             speed_estimate_sec_per_min: 14.0,

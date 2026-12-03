@@ -298,8 +298,16 @@ pub fn configure_linux_webview(app: &tauri::App) {
             return;
         };
         if let Err(err) = main_window.with_webview(|webview| {
-            use webkit2gtk::{HardwareAccelerationPolicy, SettingsExt, WebViewExt};
+            use webkit2gtk::{
+                HardwareAccelerationPolicy, SecurityManagerExt, SettingsExt, WebContextExt,
+                WebViewExt,
+            };
             let wv = webview.inner();
+            // wry registers custom schemes as secure only. Without CORS, a `crossOrigin` load
+            // (the Recap soundtrack and its level meter, covers drawn on a canvas) is refused.
+            if let Some(security) = wv.context().and_then(|ctx| ctx.security_manager()) {
+                security.register_uri_scheme_as_cors_enabled(crate::media_protocol::MEDIA_SCHEME);
+            }
             if let Some(settings) = wv.settings() {
                 // Disable WebKitGTK's eased wheel interpolation so scrolling tracks input 1:1.
                 settings.set_enable_smooth_scrolling(false);

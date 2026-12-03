@@ -25,14 +25,13 @@ export {
 } from './Feedback';
 export {
   FieldLabel,
-  Select,
   TextArea,
   TextField,
   type FieldLabelProps,
-  type SelectProps,
   type TextAreaProps,
   type TextFieldProps,
 } from './Field';
+export { Select, type SelectOption, type SelectProps } from './Select';
 export {
   ModalBody,
   ModalFooter,

@@ -285,6 +285,7 @@ pub fn run() {
             toggle_favorite,
             get_recap,
             get_track_listening_stats,
+            save_recap_image,
             clear_listening_history,
             reset_track_plays,
             set_reverb_params,

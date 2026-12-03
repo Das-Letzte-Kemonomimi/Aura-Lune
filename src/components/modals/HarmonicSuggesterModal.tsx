@@ -263,19 +263,17 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
               <Select
                 id={`${titleId}-base`}
                 size="sm"
-                value={effectiveCurrentTrack?.id || ''}
-                onChange={(e) => {
-                  setSelectedTrackId(Number(e.target.value));
+                value={effectiveCurrentTrack?.id ?? 0}
+                options={libraryTracks.map((t) => ({
+                  value: t.id,
+                  label: `${t.title} — ${t.artist} ${t.bpm ? `(${t.bpm.toFixed(0)} BPM)` : ''}`,
+                }))}
+                onChange={(id) => {
+                  setSelectedTrackId(id);
                   setAnalyzedCurrentKey(null);
                   setAnalyzedCurrentBpm(null);
                 }}
-              >
-                {libraryTracks.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.title} — {t.artist} {t.bpm ? `(${t.bpm.toFixed(0)} BPM)` : ''}
-                  </option>
-                ))}
-              </Select>
+              />
             </div>
           )}
 

@@ -1,8 +1,13 @@
 import React from 'react';
-import { AlertTriangle, Copy, Disc, LayoutGrid, List, Mic2, Music, Search, X } from '../../../components/ui/icons';
+import { AlertTriangle, Clock, Copy, Disc, FileCode, Flame, Heart, LayoutGrid, List, Mic2, Moon, Music, Play, Plus, Search, Sparkles, Star, X, Zap } from '../../../components/ui/icons';
+import { invoke } from '../../../api/ipc';
+import type { SmartPlaylistFilter } from '../../../hooks/useLibraryManager';
+import type { LibraryTableConfigApi } from '../../../hooks/useLibraryTableConfig';
 import type { ArtistLibraryItem, LibraryViewProps } from '../LibraryView';
-import { Badge, Card, Chip, IconButton, SegmentedControl, TextField } from '../../../components/ui';
+import { Badge, Button, Card, Chip, IconButton, SegmentedControl, TextField, type Tone } from '../../../components/ui';
 import { fmt } from '../../../utils/fmt';
+import { LibraryColumnPicker } from './LibraryColumnPicker';
+import type { LibraryColumnId } from './libraryColumnsModel';
 import { SortControls } from './SortControls';
 import { librarySortOptions } from './libraryLabels';
 
@@ -21,11 +26,15 @@ export type LibraryToolbarProps = Pick<
   | 'setLibrarySearch'
   | 'sortedTracks'
   | 'handlePlayLibraryTrack'
+  | 'refreshQueue'
   | 'showMessage'
   | 'sortedAlbums'
   | 'tracks'
   | 'libraryFormatFilter'
   | 'setLibraryFormatFilter'
+  | 'smartPlaylistFilter'
+  | 'setSmartPlaylistFilter'
+  | 'setIsCueModalOpen'
   | 'hideDuplicates'
   | 'setHideDuplicates'
   | 'sortField'
@@ -53,9 +62,24 @@ export type LibraryToolbarProps = Pick<
   artistSortOrder: 'asc' | 'desc';
   setArtistSortOrder: React.Dispatch<React.SetStateAction<'asc' | 'desc'>>;
   onBackFromArtistDetail: () => void;
+  table: LibraryTableConfigApi;
+  hiddenByFit: readonly LibraryColumnId[];
 };
 
 const FORMAT_FILTERS = ['all', 'flac', 'mp3', 'opus', 'wav', 'lossless'] as const;
+
+const SMART_COLLECTIONS = (
+  loc: LibraryViewProps['loc'],
+): { id: SmartPlaylistFilter; label: string; icon: typeof Music; tone: Tone }[] => [
+  { id: 'all', label: loc.library.smartAll, icon: Music, tone: 'purple' },
+  { id: 'favorites', label: loc.library.smartFavorites, icon: Heart, tone: 'pink' },
+  { id: 'top_rated', label: loc.library.quickVibeTopRated, icon: Star, tone: 'amber' },
+  { id: 'history', label: loc.library.smartHistory, icon: Clock, tone: 'cyan' },
+  { id: 'top_played', label: loc.library.smartTopPlayed, icon: Flame, tone: 'amber' },
+  { id: 'hires', label: loc.library.smartHiRes, icon: Sparkles, tone: 'purple' },
+  { id: 'high_bpm', label: loc.library.quickVibeFastBpm, icon: Zap, tone: 'pink' },
+  { id: 'forgotten', label: loc.library.quickVibeForgotten, icon: Moon, tone: 'cyan' },
+];
 
 /** Tracks / albums / artists switch, live search, and context-aware filters/sorting. */
 export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
@@ -75,12 +99,14 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
   handleBackFromAlbumDetail,
   handlePlayLibraryTrack,
   hideDuplicates,
+  hiddenByFit,
   libraryFormatFilter,
   librarySearch,
   librarySearchInputRef,
   librarySubView,
   loc,
   onBackFromArtistDetail,
+  refreshQueue,
   setAlbumCoverFilter,
   setAlbumGridSize,
   setAlbumSortField,
@@ -89,16 +115,20 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
   setArtistSortField,
   setArtistSortOrder,
   setHideDuplicates,
+  setIsCueModalOpen,
   setLibraryFormatFilter,
   setLibrarySearch,
   setLibrarySubView,
+  setSmartPlaylistFilter,
   setSortField,
   setSortOrder,
   showMessage,
+  smartPlaylistFilter,
   sortField,
   sortOrder,
   sortedAlbums,
   sortedTracks,
+  table,
   totalArtistCount,
   tracks,
 }) => (
@@ -159,6 +189,24 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
         />
       </div>
 
+      {librarySubView === 'tracks' && sortedTracks.length > 0 && (
+        <div className="flex items-center gap-2">
+          <Button variant="primary" onClick={() => handlePlayLibraryTrack(sortedTracks[0], sortedTracks)}>
+            <Play size={14} /> {loc.library.playSorted}
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={async () => {
+              await invoke('add_uris_to_queue', { uris: sortedTracks.map((track) => track.path) });
+              await refreshQueue();
+              showMessage(fmt(loc.notifications.loadedTracksToQueueMsg, String(sortedTracks.length)));
+            }}
+          >
+            <Plus size={14} /> {loc.library.addToQueue}
+          </Button>
+        </div>
+      )}
+
       {librarySubView === 'albums' && (
         <div className="flex flex-wrap items-center gap-2">
           {albumViewMode === 'grid' && (
@@ -190,45 +238,66 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
     </div>
 
     {librarySubView === 'tracks' && (
-      <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
-        <SegmentedControl
-          size="sm"
-          tone="purple"
-          label={loc.library.formatFilterLabel}
-          value={libraryFormatFilter}
-          onChange={setLibraryFormatFilter}
-          items={FORMAT_FILTERS.map((format) => ({
-            value: format,
-            label: format === 'all' ? loc.library.all : format === 'lossless' ? loc.library.lossless : format.toUpperCase(),
-          }))}
-        />
+      <>
+        <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
+          <SegmentedControl
+            size="sm"
+            tone="purple"
+            label={loc.library.formatFilterLabel}
+            value={libraryFormatFilter}
+            onChange={setLibraryFormatFilter}
+            items={FORMAT_FILTERS.map((format) => ({
+              value: format,
+              label: format === 'all' ? loc.library.all : format === 'lossless' ? loc.library.lossless : format.toUpperCase(),
+            }))}
+          />
 
-        <Chip
-          pressed={hideDuplicates}
-          onClick={() => {
-            const next = !hideDuplicates;
-            setHideDuplicates(next);
-            showMessage(next ? loc.library.hideDuplicatesFilterOn : loc.library.hideDuplicatesFilterOff);
-          }}
-          title={loc.library.hideDuplicatesTooltip}
-        >
-          <Copy size={12} />
-          {hideDuplicates ? loc.library.duplicatesHidden : loc.library.duplicates}
-        </Chip>
+          <Chip
+            pressed={hideDuplicates}
+            onClick={() => {
+              const next = !hideDuplicates;
+              setHideDuplicates(next);
+              showMessage(next ? loc.library.hideDuplicatesFilterOn : loc.library.hideDuplicatesFilterOff);
+            }}
+            title={loc.library.hideDuplicatesTooltip}
+          >
+            <Copy size={12} />
+            {hideDuplicates ? loc.library.duplicatesHidden : loc.library.duplicates}
+          </Chip>
 
-        <SortControls
-          className="ml-auto"
-          caption={loc.library.sortBy}
-          label={loc.library.sortBy}
-          field={sortField}
-          onFieldChange={setSortField}
-          options={librarySortOptions(loc)}
-          order={sortOrder}
-          onToggleOrder={() => setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
-          ascLabel={loc.library.sortAscTooltip}
-          descLabel={loc.library.sortDescTooltip}
-        />
-      </div>
+          <SortControls
+            className="ml-auto"
+            caption={loc.library.sortBy}
+            label={loc.library.sortBy}
+            field={sortField}
+            onFieldChange={setSortField}
+            options={librarySortOptions(loc)}
+            order={sortOrder}
+            onToggleOrder={() => setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+            ascLabel={loc.library.sortAscTooltip}
+            descLabel={loc.library.sortDescTooltip}
+          />
+        </div>
+
+        <div role="group" aria-label={loc.library.collection} className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+          {SMART_COLLECTIONS(loc).map(({ id, label, icon: Icon, tone }) => {
+            const selected = smartPlaylistFilter === id;
+            return (
+              <Chip key={id} tone={tone} pressed={selected} onClick={() => setSmartPlaylistFilter(id)}>
+                <Icon size={13} fill={id === 'favorites' && selected ? 'currentColor' : 'none'} />
+                {label}
+              </Chip>
+            );
+          })}
+          <div className="ml-auto flex items-center gap-2">
+            <LibraryColumnPicker loc={loc} table={table} hiddenByFit={hiddenByFit} />
+            <Button variant="tinted" tone="purple" size="sm" onClick={() => setIsCueModalOpen(true)} title={loc.library.cueSheetOpenTooltip}>
+              <FileCode size={13} />
+              {loc.library.cueSheetBtn}
+            </Button>
+          </div>
+        </div>
+      </>
     )}
 
     {librarySubView === 'albums' && (

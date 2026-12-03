@@ -2,8 +2,8 @@
  * Element defaults. Lives in `@layer base`, so any utility class on an element wins over
  * these rules (the few `!important` exceptions below say why).
  *
- * Colours read the runtime theme variables (`--accent-*`, `--text-primary`, …) or fixed tokens
- * (`--color-field`), tinted with `color-mix()`, so every theme restyles them live.
+ * Colours read the runtime theme variables (`--accent-*`, `--text-primary`, …) or fixed tokens,
+ * tinted with `color-mix()`, so every theme restyles them live.
  */
 
 @layer base {
@@ -136,60 +136,6 @@
     scale: none;
   }
 
-  /*
-   * ── Selects ────────────────────────────────────────────────────────────
-   * Colours are `!important` on purpose: WebKitGTK paints selects with the system GTK theme,
-   * and a light theme would otherwise bleed through any per-component background.
-   */
-  select {
-    appearance: none;
-    padding: 0.375rem 1.875rem 0.375rem 0.75rem;
-    border: 1px solid var(--border-subtle);
-    border-radius: 0.5rem;
-    background-color: color-mix(in srgb, var(--color-field) 95%, transparent) !important;
-    background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f43f5e' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
-    background-repeat: no-repeat;
-    background-position: right 0.625rem center;
-    background-size: 0.8125rem 0.8125rem;
-    box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
-    color: var(--text-primary) !important;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    outline: none;
-    transition:
-      border-color 0.15s ease,
-      background-color 0.15s ease,
-      box-shadow 0.15s ease,
-      translate 0.15s ease;
-  }
-
-  select:hover:not(:disabled) {
-    translate: 0 -1px;
-    border-color: var(--border-accent);
-    background-color: color-mix(in srgb, var(--color-field), white 6%) !important;
-    box-shadow:
-      0 4px 14px rgb(0 0 0 / 0.35),
-      0 0 10px var(--border-accent);
-  }
-
-  /* Same disabled look as a button. */
-  select:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
-
-  select:focus-visible {
-    border-color: var(--accent-pink);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-pink) 25%, transparent);
-  }
-
-  select option {
-    padding: 0.5rem 0.75rem;
-    background-color: color-mix(in srgb, var(--color-field), black 25%) !important;
-    color: var(--text-primary) !important;
-  }
-
   /* ── Text fields ─────────────────────────────────────────────────────────── */
   input[type='text'],
   input[type='search'],
@@ -279,6 +225,7 @@
   tbody tr button,
   tbody tr [role='button'],
   [role^='menuitem'],
+  button[role='option'],
   [role='tab'] {
     transition:
       background-color 0.15s ease,
@@ -291,6 +238,7 @@
   tbody tr button:hover:not(:disabled),
   tbody tr [role='button']:hover:not([aria-disabled='true']),
   [role^='menuitem']:hover:not(:disabled),
+  button[role='option']:hover:not(:disabled),
   [role='tab']:hover:not(:disabled) {
     translate: none;
     filter: none;
@@ -302,6 +250,7 @@
   tbody tr button:active:not(:disabled),
   tbody tr [role='button']:active:not([aria-disabled='true']),
   [role^='menuitem']:active:not(:disabled),
+  button[role='option']:active:not(:disabled),
   [role='tab']:active:not(:disabled) {
     translate: none;
     scale: none;
@@ -338,7 +287,6 @@
   @media (prefers-reduced-motion: reduce) {
     button,
     [role='button'],
-    select,
     body {
       transition: none;
       translate: none;

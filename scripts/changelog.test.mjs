@@ -16,9 +16,6 @@ import {
 const ITEM_A = {
   en: 'Smooth volume transitions without clicks.',
   pl: 'Płynna zmiana głośności bez trzasków.',
-  de: 'Weiche Lautstärkeübergänge ohne Knacken.',
-  fi: 'Sulavat äänenvoimakkuuden siirtymät ilman naksahduksia.',
-  la: 'Transitus soni lenes sine strepitu.',
 };
 
 const BASE_STABLE = [
@@ -47,6 +44,11 @@ describe('scripts/changelog pipeline', () => {
     const { errors } = validateChangelog(bad);
     expect(errors.some((e) => e.includes('index 0'))).toBe(true);
     expect(errors.some((e) => e.includes('isLatest=true'))).toBe(true);
+  });
+
+  it('rejects languages other than the supported ones', () => {
+    const extra = [{ ...BASE_STABLE[0], added: [{ ...ITEM_A, de: 'Weiche Übergänge.' }] }];
+    expect(validateChangelog(extra).errors.some((e) => e.includes("unsupported language 'de'"))).toBe(true);
   });
 
   it('creates an isDev entry on add and deduplicates identical items', () => {

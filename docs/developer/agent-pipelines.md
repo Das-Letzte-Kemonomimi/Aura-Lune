@@ -44,14 +44,14 @@ Aura-Lune uses **`src/data/changelog.json`** as the **Single Source of Truth** f
 
 1. If your change affects listeners (features, fixes, UX, speed, security), humanize the description (plain language, no internal file/function/IPC jargon) and add it to the active `"isDev": true` entry:
    ```bash
-   npm run changelog:add -- --type added --en "..." --pl "..." --de "..." --fi "..." --la "..."
+   npm run changelog:add -- --type added --en "..." --pl "..."
    # or: npm run changelog:add -- --stdin < payload.json
    ```
 2. Validate the file:
    ```bash
    npm run changelog:validate
    ```
-   `scripts/changelog.test.mjs` also runs automatically as part of `npm test` to enforce schema, `"isDev"`/`"isLatest"` invariants, 5-language completeness, and jargon warnings on `isDev`.
+   `scripts/changelog.test.mjs` also runs automatically as part of `npm test` to enforce schema, `"isDev"`/`"isLatest"` invariants, `en`/`pl` completeness, and jargon warnings on `isDev`.
 
 ### How `dev` vs `stable` builds read `changelog.json`
 

@@ -23,10 +23,10 @@ There is no `tailwind.config.*`, and never `@tailwind` directives: v4 is configu
 
 The theme engine (`useThemeManager`) rewrites `--bg-*`, `--accent-*`, and `--text-*` on `<html>` at runtime:
 
-- **Surfaces**: `bg-deep`, `bg-surface`, `bg-surface-hover`, `bg-card`, `bg-ink`, `bg-modal`, `bg-accent-gradient`
+- **Surfaces**: `bg-deep`, `bg-surface`, `bg-surface-hover`, `bg-card`, `bg-ink`, `bg-field`, `bg-modal`, `bg-accent-gradient`
 - **Borders**: `border-line` (subtle), `border-line-accent` (emphasis)
 - **Text**: `text-fg`, `text-fg-secondary`, `text-fg-muted`
-- **Accents**: `{bg,text,border,fill,…}-accent-{pink,purple,cyan,green,amber}`, fixed `accent-red`, `on-accent`; fixed brands `field`, `ink`, `discord`, `lastfm`, `listenbrainz`
+- **Accents**: `{bg,text,border,fill,…}-accent-{pink,purple,cyan,green,amber}`, fixed `accent-red`, `on-accent`; fixed brands `discord`, `lastfm`, `listenbrainz`
 - **Shadows**: `shadow-panel`, `shadow-accent-glow`, `shadow-modal`, `shadow-drawer`, `shadow-dock`, tintable `shadow-halo-sm|halo|halo-md|halo-lg|halo-xl|halo-2xl` (pair with e.g. `shadow-accent-cyan/40`), `shadow-lift`
 - **Text shadows / Fonts**: `text-shadow-soft|deep|glow`; `font-sans` (Outfit), `font-mono` (JetBrains Mono)
 

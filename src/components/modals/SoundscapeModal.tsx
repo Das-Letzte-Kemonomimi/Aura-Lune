@@ -193,7 +193,7 @@ export const SoundscapeModal: React.FC<SoundscapeModalProps> = ({
           {SOUNDSCAPE_PRESETS.map((preset) => (
             <Button key={preset.id} onClick={() => handleApplyPreset(preset)}>
               <span>{preset.icon}</span>
-              <span>{preset.name[currentLang] || preset.name.en}</span>
+              <span>{preset.name[currentLang]}</span>
             </Button>
           ))}
         </div>

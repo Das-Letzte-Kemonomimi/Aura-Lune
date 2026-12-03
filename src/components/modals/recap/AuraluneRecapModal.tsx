@@ -1,6 +1,6 @@
-import React, { useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useId, useMemo, useRef, useState } from 'react';
 import { Button, Callout, EmptyState, IconButton, ModalShell, Spinner } from '../../ui';
-import { AlertTriangle, Pause, Play, Sparkles, X } from '../../ui/icons';
+import { AlertTriangle, Pause, Play, Sparkles, Volume2, VolumeX, X } from '../../ui/icons';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
 import { useRecap } from '../../../hooks/useRecap';
@@ -10,9 +10,23 @@ import type { Recap } from '../../../types/recap';
 import { defaultSelection, toRecapRange, type RangeSelection } from '../../../views/stats/rangeModel';
 import { createStatsFormat } from '../../../views/stats/statsFormat';
 import { RangePicker } from '../../../views/stats/sections/RangePicker';
-import { buildSlides, rangeTitle, slideCover, type SlideId } from './recapStoryModel';
-import { useStoryNavigation } from './useStoryNavigation';
+import {
+  buildSlides,
+  rangeTitle,
+  slideCover,
+  slideDurationMs,
+  slideThemes,
+  soundtrackFor,
+  type SlideId,
+} from './recapStoryModel';
+import { buildShareCard } from './shareCard';
+import { RecapBackdrop } from './stage/RecapBackdrop';
+import { SLIDE_PALETTES } from './stage/themes';
+import { useRecapShareCard } from './useRecapShareCard';
+import { useRecapSoundtrack } from './useRecapSoundtrack';
+import { prefersReducedMotion, useStoryNavigation } from './useStoryNavigation';
 import { AudioSlide } from './slides/AudioSlide';
+import { GenreSlide } from './slides/GenreSlide';
 import { HabitsSlide } from './slides/HabitsSlide';
 import { IntroSlide } from './slides/IntroSlide';
 import { MinutesSlide } from './slides/MinutesSlide';
@@ -20,7 +34,9 @@ import { RhythmSlide } from './slides/RhythmSlide';
 import { SoundSlide } from './slides/SoundSlide';
 import { SummarySlide } from './slides/SummarySlide';
 import { TopArtistSlide } from './slides/TopArtistSlide';
+import { TopArtistsSlide } from './slides/TopArtistsSlide';
 import { TopTrackSlide } from './slides/TopTrackSlide';
+import { TopTracksSlide } from './slides/TopTracksSlide';
 
 interface AuraluneRecapModalProps {
   isOpen: boolean;
@@ -29,9 +45,14 @@ interface AuraluneRecapModalProps {
   currentLang: Language;
 }
 
-/** The recap as a full-screen story: one slide per fact, range chosen on the first slide. */
+/**
+ * The recap as a full-screen story in the spirit of Spotify Wrapped: one bold slide per fact,
+ * progress bars that fill as it plays, tap to skip, hold to pause, an optional soundtrack of the
+ * listener's own top tracks, and a share card to save as an image. The range is chosen on the first slide.
+ */
 export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, onClose, onPlayTrackId, currentLang }) => {
   const titleId = useId();
+  const stageRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const loc = getTranslations(currentLang);
   const format = useMemo(() => createStatsFormat(loc, currentLang), [loc, currentLang]);
@@ -46,18 +67,46 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
   const recap = data ?? lastRecap;
 
   const slides = useMemo(() => (recap ? buildSlides(recap) : []), [recap]);
-  const [autoAdvance, setAutoAdvance] = useState(true);
-  const [paused, setPaused] = useState(false);
-  const { index, next, prev, goTo, autoAdvanceAvailable } = useStoryNavigation({
+  const themes = useMemo(() => slideThemes(slides), [slides]);
+  const resetKey = JSON.stringify(selection);
+  const { index, next, prev, goTo, paused, held, userPaused, togglePause, surfaceHandlers, timed } = useStoryNavigation({
     count: slides.length,
-    resetKey: JSON.stringify(selection),
-    autoAdvance,
-    paused,
+    resetKey,
   });
+  const current: SlideId | undefined = slides[index];
+  const theme = themes[index] ?? 'dusk';
+
+  const [soundtrackOn, setSoundtrackOn] = useState(false);
+  useRecapSoundtrack({
+    enabled: isOpen && soundtrackOn && slides.length > 0,
+    trackId: recap && current ? soundtrackFor(current, recap) : null,
+    paused,
+    levelTarget: stageRef,
+  });
+  const share = useRecapShareCard();
+
+  // Pointer parallax for the backdrop blobs: written straight to CSS variables, never to React state.
+  const [reducedMotion] = useState(prefersReducedMotion);
+  const pointerFrame = useRef(0);
+  const onPointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (reducedMotion || pointerFrame.current) return;
+      const { clientX, clientY } = e;
+      pointerFrame.current = requestAnimationFrame(() => {
+        pointerFrame.current = 0;
+        const stage = stageRef.current;
+        if (!stage) return;
+        const rect = stage.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        stage.style.setProperty('--px', (((clientX - rect.left) / rect.width) * 2 - 1).toFixed(3));
+        stage.style.setProperty('--py', (((clientY - rect.top) / rect.height) * 2 - 1).toFixed(3));
+      });
+    },
+    [reducedMotion],
+  );
 
   if (!isOpen) return null;
 
-  const current: SlideId | undefined = slides[index];
   const title = rangeTitle(selection, loc, currentLang);
   const cover = recap && current ? slideCover(current, recap) : null;
   const slideProps = recap ? { recap, loc, format, language: currentLang } : null;
@@ -69,20 +118,39 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
         return <IntroSlide {...slideProps} title={title} selection={selection} onSelectionChange={setSelection} />;
       case 'minutes':
         return <MinutesSlide {...slideProps} />;
+      case 'top_artists':
+        return <TopArtistsSlide {...slideProps} />;
       case 'top_artist':
         return <TopArtistSlide {...slideProps} />;
+      case 'top_tracks':
+        return <TopTracksSlide {...slideProps} />;
       case 'top_track':
         return <TopTrackSlide {...slideProps} onPlayTrackId={onPlayTrackId} />;
-      case 'rhythm':
-        return <RhythmSlide {...slideProps} />;
+      case 'genre':
+        return <GenreSlide {...slideProps} />;
       case 'sound':
         return <SoundSlide {...slideProps} />;
+      case 'rhythm':
+        return <RhythmSlide {...slideProps} />;
       case 'audio':
         return <AudioSlide {...slideProps} />;
       case 'habits':
         return <HabitsSlide {...slideProps} />;
-      case 'summary':
-        return <SummarySlide {...slideProps} title={title} />;
+      case 'summary': {
+        const card = buildShareCard(slideProps.recap, loc, format, title);
+        return (
+          <SummarySlide
+            card={card}
+            saveState={share.state}
+            onSave={() => void share.save(card, SLIDE_PALETTES[theme])}
+            saveLabels={{
+              save: loc.recapModal.saveImage,
+              saved: loc.recapModal.savedImage,
+              failed: loc.recapModal.saveImageFailed,
+            }}
+          />
+        );
+      }
     }
   };
 
@@ -102,7 +170,7 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
     );
   } else if (!recap) {
     body = (
-      <div role="status" aria-live="polite" className="flex items-center gap-3 text-fg-secondary">
+      <div role="status" aria-live="polite" className="flex items-center gap-3 text-white/85">
         <Spinner />
         <span>{loc.recapModal.generating}</span>
       </div>
@@ -122,64 +190,46 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
       </div>
     );
   } else if (current) {
-    body = <div key={current}>{renderSlide(current)}</div>;
+    body = (
+      <div key={`${resetKey}-${current}`} className="flex w-full justify-center">
+        {renderSlide(current)}
+      </div>
+    );
   }
 
   const showNavigation = slides.length > 0;
+  const duration = current ? slideDurationMs(current) : null;
+  const runsOnItsOwn = timed && duration !== null && index < slides.length - 1;
+
   return (
     <ModalShell onClose={onClose} layer="top" size="full" labelledBy={titleId} className="bg-black">
       <h2 id={titleId} className="sr-only">
         {loc.recapModal.title}
       </h2>
       <div
-        className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+        ref={stageRef}
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden select-none"
         aria-label={loc.recapModal.storyLabel}
-        onMouseEnter={() => setPaused(true)}
-        onMouseLeave={() => setPaused(false)}
-        onFocus={() => setPaused(true)}
-        onBlur={() => setPaused(false)}
+        onPointerMove={onPointerMove}
         onWheel={(e) => {
-          // The slide body lets clicks through to the prev/next zones, so the wheel lands on those
-          // zones instead of the body: scroll a tall slide by hand.
+          // The slide body lets presses through to the story surface, so the wheel lands on the
+          // surface instead of the body: scroll a tall slide by hand.
           const body = bodyRef.current;
           if (!body || body.contains(e.target as Node)) return;
           body.scrollTop += e.deltaY;
         }}
       >
-        {cover && (
-          <img
-            key={cover}
-            src={cover}
-            alt=""
-            aria-hidden="true"
-            className="absolute inset-0 size-full scale-125 object-cover opacity-40 blur-3xl motion-safe:animate-fade-in"
-          />
-        )}
-        <div className="absolute inset-0 bg-linear-135 from-accent-purple/30 via-black/60 to-accent-pink/25" aria-hidden="true" />
-        <div className="absolute inset-0 bg-black/15" aria-hidden="true" />
+        <RecapBackdrop theme={theme} cover={cover} />
 
         {showNavigation && (
-          <>
-            <button
-              type="button"
-              aria-label={loc.recapModal.prevSlide}
-              disabled={index === 0}
-              onClick={prev}
-              className="absolute inset-y-0 left-0 z-0 w-1/3 cursor-w-resize opacity-0"
-            />
-            <button
-              type="button"
-              aria-label={loc.recapModal.nextSlide}
-              disabled={index >= slides.length - 1}
-              onClick={next}
-              className="absolute inset-y-0 right-0 z-0 w-1/3 cursor-e-resize opacity-0"
-            />
-          </>
+          // Tap the left third to go back, anywhere else to go forward; press and hold to pause.
+          // Keyboard and screen-reader users have the arrow keys, Space and the buttons below.
+          <div aria-hidden="true" className="absolute inset-0 z-0 cursor-pointer touch-none" {...surfaceHandlers} />
         )}
 
-        <div className="relative z-10 flex items-center gap-3 p-4">
+        <div className={cn('relative z-10 flex items-center gap-3 p-4 transition-opacity duration-300', held && 'opacity-0')}>
           {showNavigation && (
-            <ol className="flex flex-1 gap-1.5 ">
+            <ol className="flex flex-1 gap-1.5">
               {slides.map((id, i) => (
                 <li key={id} className="flex-1">
                   <button
@@ -187,21 +237,46 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
                     aria-label={fmt(loc.recapModal.slideN, i + 1, slides.length)}
                     aria-current={i === index ? 'step' : undefined}
                     onClick={() => goTo(i)}
-                    className={cn('block h-1.5 w-full rounded-full', i <= index ? 'bg-accent-pink' : 'bg-white/25')}
-                  />
+                    className="relative block h-1.5 w-full overflow-hidden rounded-full bg-white/25"
+                  >
+                    {i === index && runsOnItsOwn ? (
+                      <span
+                        key={`${resetKey}-${index}`}
+                        data-progress="running"
+                        className="absolute inset-0 origin-left rounded-full bg-white animate-recap-bar"
+                        style={{ animationDuration: `${duration}ms`, animationPlayState: paused ? 'paused' : 'running' }}
+                        onAnimationEnd={(e) => {
+                          if (e.target === e.currentTarget) next();
+                        }}
+                      />
+                    ) : (
+                      <span
+                        className={cn(
+                          'absolute inset-0 origin-left rounded-full bg-white transition-[scale] duration-300',
+                          i <= index ? 'scale-x-100' : 'scale-x-0',
+                        )}
+                      />
+                    )}
+                  </button>
                 </li>
               ))}
             </ol>
           )}
           {!showNavigation && <span className="flex-1" />}
           {loading && recap && <Spinner size="sm" label={loc.recapModal.generating} />}
-          {showNavigation && autoAdvanceAvailable && (
+          {showNavigation && timed && (
+            <IconButton size="sm" label={userPaused ? loc.recapModal.resumeStory : loc.recapModal.pauseStory} onClick={togglePause}>
+              {userPaused ? <Play size={14} /> : <Pause size={14} />}
+            </IconButton>
+          )}
+          {showNavigation && (
             <IconButton
               size="sm"
-              label={autoAdvance ? loc.recapModal.autoplayPause : loc.recapModal.autoplayStart}
-              onClick={() => setAutoAdvance((on) => !on)}
+              label={soundtrackOn ? loc.recapModal.soundtrackOff : loc.recapModal.soundtrackOn}
+              aria-pressed={soundtrackOn}
+              onClick={() => setSoundtrackOn((on) => !on)}
             >
-              {autoAdvance ? <Pause size={14} /> : <Play size={14} />}
+              {soundtrackOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
             </IconButton>
           )}
           <IconButton size="sm" label={loc.common.close} onClick={onClose}>
@@ -209,11 +284,28 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
           </IconButton>
         </div>
 
+        {showNavigation && (
+          <div className="sr-only">
+            <button type="button" onClick={prev} disabled={index === 0}>
+              {loc.recapModal.prevSlide}
+            </button>
+            <button type="button" onClick={next} disabled={index >= slides.length - 1}>
+              {loc.recapModal.nextSlide}
+            </button>
+          </div>
+        )}
+
         <div ref={bodyRef} className="pointer-events-none relative z-10 flex min-h-0 flex-1 overflow-y-auto p-8">
           {/* `my-auto` centres a short slide but, unlike `items-center`, never pushes the top of a
               tall one out of the scrollable area. */}
           <div className="my-auto flex w-full justify-center">{body}</div>
         </div>
+
+        {showNavigation && index === 0 && (
+          <p className="pointer-events-none relative z-10 pb-4 text-center text-sm font-semibold text-white/85">
+            {loc.recapModal.holdHint}
+          </p>
+        )}
       </div>
     </ModalShell>
   );

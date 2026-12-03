@@ -18,8 +18,7 @@ describe('soundscapeAudio', () => {
       expect(ids.has(preset.id)).toBe(false);
       ids.add(preset.id);
 
-      expect(preset.name.pl.trim().length).toBeGreaterThan(0);
-      expect(preset.name.en.trim().length).toBeGreaterThan(0);
+      for (const name of Object.values(preset.name)) expect(name.trim().length).toBeGreaterThan(0);
       expect(preset.icon.trim().length).toBeGreaterThan(0);
     }
   });

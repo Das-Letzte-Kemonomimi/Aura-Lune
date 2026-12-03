@@ -55,12 +55,9 @@ Every changelog entry uses three optional/standard sections inside `ChangelogRel
 - **`changed`** — Improvements, redesigns, performance gains, or localization updates.
 - **`fixed`** — Bug fixes, crash/hang prevention, audio/timing accuracy fixes, and security hardening.
 
-Every item must provide non-empty strings in all **five** UI locales (`supportedLanguages` in `src/i18n.ts`):
-- `en` (English — also used for GitHub Release notes)
+Every item must provide non-empty strings in exactly **two** languages, which keeps the bundled file small. Validation rejects any other key.
+- `en` (English — also used for GitHub Release notes and shown to every non-Polish interface language)
 - `pl` (Polski)
-- `de` (Deutsch)
-- `fi` (Suomi)
-- `la` (Latina)
 
 ---
 
@@ -73,10 +70,7 @@ Full workflow reference: [`docs/developer/agent-pipelines.md`](docs/developer/ag
 npm run changelog:add -- \
   --type fixed \
   --en "Fixed gapless transitions stopping when the window is minimized." \
-  --pl "Naprawiono przechodzenie między utworami przy zminimalizowanym oknie." \
-  --de "Nahtlose Titelübergänge im minimierten Fenster behoben." \
-  --fi "Korjattu kappaleiden saumaton vaihto ikkunan ollessa pienennettynä." \
-  --la "Transitus continuus cantuum fenestra minima correctus."
+  --pl "Naprawiono przechodzenie między utworami przy zminimalizowanym oknie."
 
 # Or pipe JSON via stdin to avoid shell-quoting issues
 npm run changelog:add -- --stdin <<'EOF'
@@ -84,15 +78,12 @@ npm run changelog:add -- --stdin <<'EOF'
   "type": "changed",
   "item": {
     "en": "...",
-    "pl": "...",
-    "de": "...",
-    "fi": "...",
-    "la": "..."
+    "pl": "..."
   }
 }
 EOF
 
-# Validate schema, isDev / isLatest invariants, 5-language parity, and jargon checks
+# Validate schema, isDev / isLatest invariants, en/pl parity, and jargon checks
 npm run changelog:validate
 
 # At release time (/release): promote the active isDev block to X.Y.Z

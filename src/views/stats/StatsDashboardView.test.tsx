@@ -92,6 +92,16 @@ describe('StatsDashboardView', () => {
     expect(screen.getAllByText('Genres appear after the next library scan.').length).toBeGreaterThan(0);
   });
 
+  it('shows ranked genres with their listening time first', async () => {
+    const recap = richRecap();
+    recap.tops.genres = [{ ...recap.tops.artists[0], name: 'City Pop', plays: 3, listened_ms: 3_600_000 }];
+    invokeMock.mockResolvedValue(recap);
+    setup();
+    await screen.findByText('Neon Rain');
+    fireEvent.click(screen.getByRole('tab', { name: 'Genres' }));
+    expect(screen.getByText('1 h 0 min · 3 plays')).toBeTruthy();
+  });
+
   it('requests a new range and remembers it', async () => {
     invokeMock.mockResolvedValue(richRecap());
     setup();
@@ -109,8 +119,8 @@ describe('StatsDashboardView', () => {
     await screen.findByText('Neon Rain');
     expect(screen.queryByLabelText('Choose month')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Month' }));
-    const month = (await screen.findByLabelText('Choose month')) as HTMLSelectElement;
-    fireEvent.change(month, { target: { value: '2' } });
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Choose month' }));
+    fireEvent.click(screen.getByRole('option', { name: 'February' }));
     await waitFor(() =>
       expect(invokeMock).toHaveBeenLastCalledWith(
         'get_recap',

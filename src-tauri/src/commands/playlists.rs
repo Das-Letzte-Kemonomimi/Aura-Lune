@@ -208,10 +208,11 @@ pub async fn import_playlist_m3u8(
         .await
         .map_err(|e| CommandError::from(e).context("Failed to read the M3U/M3U8 file"))?;
 
-    let path_obj = std::path::Path::new(&file_path);
-    let base_dir = path_obj.parent();
+    // Relative entries are relative to the real playlist file, so a symlinked `.m3u` resolves them
+    // against its target's folder. The name stays the one the user picked.
+    let base_dir = resolved.parent();
 
-    let fallback_name = path_obj
+    let fallback_name = std::path::Path::new(&file_path)
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("Imported Playlist");

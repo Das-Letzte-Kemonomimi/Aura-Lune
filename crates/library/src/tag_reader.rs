@@ -3,6 +3,7 @@
 use crate::cover_finder::{resolve_cover_art_cached, ScanContext};
 use crate::flac_md5::read_flac_audio_md5_file;
 use crate::scanner::LibraryError;
+use domain::genre::join_genres;
 use lofty::config::ParseOptions;
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::probe::Probe;
@@ -114,11 +115,10 @@ pub(crate) fn read_track_file_cached(
     let track_no = tag.as_ref().and_then(|t| t.track()).map(|t| t as i64);
     let disc_no = tag.as_ref().and_then(|t| t.disk()).map(|d| d as i64);
     let year = tag.as_ref().and_then(|t| t.date()).map(|d| d.year as i64);
+    // A file may carry several GENRE fields: keep them all.
     let genre = tag
         .as_ref()
-        .and_then(|t| t.genre())
-        .map(|g| g.trim().to_string())
-        .filter(|g| !g.is_empty());
+        .and_then(|t| join_genres(t.get_strings(ItemKey::Genre)));
 
     // Cover detection: 1. embedded, 2. folder / ancestor root (skipped when album already has art).
     let cover_path = if already_has_cover {

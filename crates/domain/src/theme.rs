@@ -24,8 +24,16 @@ pub struct ThemeTokens {
     pub text_primary: String,
     pub text_secondary: String,
     pub text_muted: String,
+    /// Text and icons drawn on a solid accent fill (primary buttons, selected tabs).
+    /// Themes exported before this token existed fall back to white.
+    #[serde(default = "default_text_on_accent")]
+    pub text_on_accent: String,
     pub shadow_glow: String,
     pub shadow_card: String,
+}
+
+fn default_text_on_accent() -> String {
+    "#ffffff".to_string()
 }
 
 /// Full definition of a UI theme.
@@ -74,6 +82,85 @@ impl Theme {
     }
 }
 
+impl ThemeTokens {
+    /// The token named like its field (`"text_muted"`), for data-driven upgrades.
+    fn get_mut(&mut self, name: &str) -> Option<&mut String> {
+        Some(match name {
+            "bg_deep" => &mut self.bg_deep,
+            "bg_surface" => &mut self.bg_surface,
+            "bg_surface_hover" => &mut self.bg_surface_hover,
+            "bg_card" => &mut self.bg_card,
+            "border_subtle" => &mut self.border_subtle,
+            "border_accent" => &mut self.border_accent,
+            "accent_pink" => &mut self.accent_pink,
+            "accent_purple" => &mut self.accent_purple,
+            "accent_cyan" => &mut self.accent_cyan,
+            "accent_green" => &mut self.accent_green,
+            "accent_amber" => &mut self.accent_amber,
+            "text_primary" => &mut self.text_primary,
+            "text_secondary" => &mut self.text_secondary,
+            "text_muted" => &mut self.text_muted,
+            "text_on_accent" => &mut self.text_on_accent,
+            "shadow_glow" => &mut self.shadow_glow,
+            "shadow_card" => &mut self.shadow_card,
+            _ => return None,
+        })
+    }
+}
+
+/// Token values that earlier releases shipped in the built-in themes and that were later
+/// changed to reach WCAG AA contrast: `(theme id, token, retired value)`.
+const RETIRED_BUILTIN_TOKENS: &[(&str, &str, &str)] = &[
+    ("cyber-kitsune", "accent_pink", "#f43f5e"),
+    ("cyber-kitsune", "accent_purple", "#a855f7"),
+    ("cyber-kitsune", "text_muted", "#64748b"),
+    ("sakura-blossom", "accent_purple", "#db2777"),
+    ("sakura-blossom", "text_muted", "#be185d"),
+    ("tokyo-midnight", "accent_purple", "#0284c7"),
+    ("tokyo-midnight", "text_muted", "#0369a1"),
+    ("retro-synthwave", "accent_pink", "#f43f5e"),
+    ("retro-synthwave", "accent_purple", "#9333ea"),
+    ("retro-synthwave", "text_muted", "#b45309"),
+    ("evangelion-01", "accent_purple", "#9d4edd"),
+    ("evangelion-01", "text_muted", "#747d8c"),
+    ("lofi-chillroom", "text_muted", "#92400e"),
+    ("gothic-in-extremo", "accent_pink", "#e11d48"),
+    ("gothic-in-extremo", "accent_purple", "#881337"),
+    ("gothic-in-extremo", "accent_amber", "#dc2626"),
+    ("gothic-in-extremo", "text_muted", "#78716c"),
+    // Pastel accents: white button text was below 3:1, so these themes use dark text.
+    ("sakura-blossom", "text_on_accent", "#ffffff"),
+    ("tokyo-midnight", "text_on_accent", "#ffffff"),
+    ("lofi-chillroom", "text_on_accent", "#ffffff"),
+];
+
+/// Brings a stored copy of a built-in theme up to the current default colours.
+///
+/// Only tokens that still hold a retired default value are replaced, so a colour the user
+/// changed (for example through a JSON import over a built-in id) is kept. The background,
+/// overlay and blur settings are never touched. Returns `true` when a token changed.
+pub fn upgrade_builtin_theme(theme: &mut Theme) -> bool {
+    let Some(mut current) = default_themes().into_iter().find(|t| t.id == theme.id) else {
+        return false;
+    };
+    let mut changed = false;
+    for &(_, token, retired) in RETIRED_BUILTIN_TOKENS
+        .iter()
+        .filter(|(id, _, _)| *id == theme.id)
+    {
+        let (Some(stored), Some(fresh)) =
+            (theme.tokens.get_mut(token), current.tokens.get_mut(token))
+        else {
+            continue;
+        };
+        if stored.eq_ignore_ascii_case(retired) {
+            stored.clone_from(fresh);
+            changed = true;
+        }
+    }
+    changed
+}
+
 /// Default Auralune anime theme presets.
 pub fn default_themes() -> Vec<Theme> {
     vec![
@@ -88,14 +175,15 @@ pub fn default_themes() -> Vec<Theme> {
                 bg_card: "rgba(25, 28, 48, 0.6)".to_string(),
                 border_subtle: "rgba(255, 255, 255, 0.08)".to_string(),
                 border_accent: "rgba(168, 85, 247, 0.35)".to_string(),
-                accent_pink: "#f43f5e".to_string(),
-                accent_purple: "#a855f7".to_string(),
+                accent_pink: "#f94462".to_string(),
+                accent_purple: "#b163ff".to_string(),
                 accent_cyan: "#06b6d4".to_string(),
                 accent_green: "#10b981".to_string(),
                 accent_amber: "#f59e0b".to_string(),
                 text_primary: "#f8fafc".to_string(),
                 text_secondary: "#94a3b8".to_string(),
-                text_muted: "#64748b".to_string(),
+                text_muted: "#7a8ba2".to_string(),
+                text_on_accent: "#ffffff".to_string(),
                 shadow_glow: "0 0 25px rgba(168, 85, 247, 0.25)".to_string(),
                 shadow_card: "0 10px 30px rgba(0, 0, 0, 0.45)".to_string(),
             },
@@ -116,13 +204,14 @@ pub fn default_themes() -> Vec<Theme> {
                 border_subtle: "rgba(244, 114, 182, 0.15)".to_string(),
                 border_accent: "rgba(236, 72, 153, 0.45)".to_string(),
                 accent_pink: "#f472b6".to_string(),
-                accent_purple: "#db2777".to_string(),
+                accent_purple: "#ff4f94".to_string(),
                 accent_cyan: "#fbcfe8".to_string(),
                 accent_green: "#a7f3d0".to_string(),
                 accent_amber: "#fde047".to_string(),
                 text_primary: "#fff1f2".to_string(),
                 text_secondary: "#fbcfe8".to_string(),
-                text_muted: "#be185d".to_string(),
+                text_muted: "#f8588c".to_string(),
+                text_on_accent: "#1a0f18".to_string(),
                 shadow_glow: "0 0 25px rgba(244, 114, 182, 0.3)".to_string(),
                 shadow_card: "0 10px 30px rgba(26, 15, 24, 0.6)".to_string(),
             },
@@ -143,13 +232,14 @@ pub fn default_themes() -> Vec<Theme> {
                 border_subtle: "rgba(56, 189, 248, 0.12)".to_string(),
                 border_accent: "rgba(2, 132, 199, 0.45)".to_string(),
                 accent_pink: "#38bdf8".to_string(),
-                accent_purple: "#0284c7".to_string(),
+                accent_purple: "#2b98dc".to_string(),
                 accent_cyan: "#06b6d4".to_string(),
                 accent_green: "#14b8a6".to_string(),
                 accent_amber: "#38bdf8".to_string(),
                 text_primary: "#f0f9ff".to_string(),
                 text_secondary: "#bae6fd".to_string(),
-                text_muted: "#0369a1".to_string(),
+                text_muted: "#4597d2".to_string(),
+                text_on_accent: "#030712".to_string(),
                 shadow_glow: "0 0 25px rgba(2, 132, 199, 0.3)".to_string(),
                 shadow_card: "0 10px 30px rgba(3, 7, 18, 0.7)".to_string(),
             },
@@ -169,14 +259,15 @@ pub fn default_themes() -> Vec<Theme> {
                 bg_card: "rgba(40, 16, 64, 0.6)".to_string(),
                 border_subtle: "rgba(245, 158, 11, 0.15)".to_string(),
                 border_accent: "rgba(244, 63, 94, 0.45)".to_string(),
-                accent_pink: "#f43f5e".to_string(),
-                accent_purple: "#9333ea".to_string(),
+                accent_pink: "#fe4966".to_string(),
+                accent_purple: "#af6aff".to_string(),
                 accent_cyan: "#06b6d4".to_string(),
                 accent_green: "#10b981".to_string(),
                 accent_amber: "#f59e0b".to_string(),
                 text_primary: "#fffbeb".to_string(),
                 text_secondary: "#fde68a".to_string(),
-                text_muted: "#b45309".to_string(),
+                text_muted: "#d67235".to_string(),
+                text_on_accent: "#ffffff".to_string(),
                 shadow_glow: "0 0 25px rgba(245, 158, 11, 0.35)".to_string(),
                 shadow_card: "0 10px 30px rgba(19, 9, 31, 0.65)".to_string(),
             },
@@ -197,13 +288,14 @@ pub fn default_themes() -> Vec<Theme> {
                 border_subtle: "rgba(57, 255, 20, 0.20)".to_string(),
                 border_accent: "rgba(57, 255, 20, 0.55)".to_string(),
                 accent_pink: "#ff4757".to_string(),
-                accent_purple: "#9d4edd".to_string(),
+                accent_purple: "#b264f4".to_string(),
                 accent_cyan: "#39ff14".to_string(),
                 accent_green: "#2ed573".to_string(),
                 accent_amber: "#ffa502".to_string(),
                 text_primary: "#f1f2f6".to_string(),
                 text_secondary: "#70a1ff".to_string(),
-                text_muted: "#747d8c".to_string(),
+                text_muted: "#818a99".to_string(),
+                text_on_accent: "#ffffff".to_string(),
                 shadow_glow: "0 0 28px rgba(57, 255, 20, 0.35)".to_string(),
                 shadow_card: "0 10px 30px rgba(18, 8, 36, 0.70)".to_string(),
             },
@@ -230,7 +322,8 @@ pub fn default_themes() -> Vec<Theme> {
                 accent_amber: "#f59e0b".to_string(),
                 text_primary: "#fffbeb".to_string(),
                 text_secondary: "#fde68a".to_string(),
-                text_muted: "#92400e".to_string(),
+                text_muted: "#d1794d".to_string(),
+                text_on_accent: "#15100e".to_string(),
                 shadow_glow: "0 0 25px rgba(245, 158, 11, 0.28)".to_string(),
                 shadow_card: "0 10px 30px rgba(21, 16, 14, 0.65)".to_string(),
             },
@@ -250,14 +343,15 @@ pub fn default_themes() -> Vec<Theme> {
                 bg_card: "rgba(28, 15, 21, 0.75)".to_string(),
                 border_subtle: "rgba(225, 29, 72, 0.20)".to_string(),
                 border_accent: "rgba(239, 68, 68, 0.60)".to_string(),
-                accent_pink: "#e11d48".to_string(),
-                accent_purple: "#881337".to_string(),
+                accent_pink: "#f43757".to_string(),
+                accent_purple: "#d25c73".to_string(),
                 accent_cyan: "#f97316".to_string(),
                 accent_green: "#d97706".to_string(),
-                accent_amber: "#dc2626".to_string(),
+                accent_amber: "#f13f39".to_string(),
                 text_primary: "#fef2f2".to_string(),
                 text_secondary: "#fecdd3".to_string(),
-                text_muted: "#78716c".to_string(),
+                text_muted: "#89827d".to_string(),
+                text_on_accent: "#ffffff".to_string(),
                 shadow_glow: "0 0 28px rgba(225, 29, 72, 0.40), 0 0 12px rgba(249, 115, 22, 0.30)".to_string(),
                 shadow_card: "0 10px 32px rgba(5, 3, 5, 0.90)".to_string(),
             },

@@ -319,11 +319,14 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
       originalIdx: number,
       _id: string,
       anchorRect: { top: number; bottom: number; left: number; right: number },
+      e: React.MouseEvent,
     ) => {
       const item = queueRef.current.items[originalIdx];
       if (!item) return;
       const meta = resolveQueueTrackMetaFromLookup(item, queueLookup);
-      setMenuTarget({ item, originalIdx, meta, anchorRect });
+      // A second click on the ⋮ button closes the menu; a right-click moves it to the pointer.
+      const toggles = e.type === 'click';
+      setMenuTarget((open) => (toggles && open?.item.id === item.id ? null : { item, originalIdx, meta, anchorRect }));
     },
     [queueLookup],
   );

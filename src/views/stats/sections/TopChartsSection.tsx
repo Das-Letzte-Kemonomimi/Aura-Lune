@@ -37,12 +37,16 @@ export const TopChartsSection = React.memo(function TopChartsSection({
 
   const toItem = (item: TopItem, index: number): BarListItem => {
     const track = tab === 'tracks' && item.id !== null ? tracksById.get(item.id) : undefined;
-    const parts = [item.plays > 0 ? `${format.number(item.plays)} ${loc.stats.playsUnit}` : null, format.time(item.listened_ms)];
+    const plays = item.plays > 0 ? `${format.number(item.plays)} ${loc.stats.playsUnit}` : null;
+    const time = format.time(item.listened_ms);
+    // Genres are ranked by listening time, the other lists by plays: bars follow the ranking.
+    const byTime = tab === 'genres';
+    const parts = byTime ? [time, plays] : [plays, time];
     return {
       key: `${tab}-${item.id ?? item.name}`,
       label: item.name,
       sublabel: item.subtitle,
-      value: item.plays,
+      value: byTime ? item.listened_ms : item.plays,
       display: parts.filter(Boolean).join(' · '),
       coverUrl: item.cover_path,
       movement: rankMovement(index + 1, item.prev_rank, comparable),

@@ -11,7 +11,7 @@ import {
   X,
 } from '../ui/icons';
 import type { Language } from '../../i18n';
-import { getTranslations } from '../../i18n';
+import { getTranslations, supportedLanguages } from '../../i18n';
 import { cn } from '../../utils/cn';
 import { Button, Callout, Chip, IconButton, ModalBody, ModalFooter, ModalShell, OptionCard, ToggleCard } from '../ui';
 
@@ -143,21 +143,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 {loc.onboarding.interfaceLang}
               </label>
               <div className="grid grid-cols-3 gap-2">
-                {[
-                  { id: 'en', label: 'English 🇬🇧' },
-                  { id: 'pl', label: 'Polski 🇵🇱' },
-                  { id: 'de', label: 'Deutsch 🇩🇪' },
-                  { id: 'fi', label: 'Suomi 🇫🇮' },
-                  { id: 'la', label: 'Latina 🏛️' },
-                ].map((item) => (
+                {supportedLanguages.map((item) => (
                   <Chip
-                    key={item.id}
-                    pressed={currentLang === item.id}
+                    key={item.code}
+                    pressed={currentLang === item.code}
                     tone="purple"
-                    onClick={() => onLanguageChange(item.id as Language)}
-                    className="py-2 text-ui"
+                    onClick={() => onLanguageChange(item.code)}
+                    className="py-2 text-ui whitespace-normal"
                   >
-                    {item.label}
+                    {item.label} <span aria-hidden="true">{item.flag}</span>
                   </Chip>
                 ))}
               </div>

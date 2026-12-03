@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
 import { Check } from './icons';
@@ -23,7 +23,22 @@ const panelVariants = cva(`absolute ${PANEL_BASE}`, {
   defaultVariants: { align: 'start', side: 'bottom' },
 });
 
-const MENU_ITEM_SELECTOR = '[role^="menuitem"]:not(:disabled)';
+const MENU_ITEM_SELECTOR = '[role^="menuitem"]:not(:disabled), [role="option"]:not(:disabled)';
+const SELECTED_ITEM_SELECTOR = '[aria-checked="true"], [aria-selected="true"]';
+/** Typed letters older than this start a new type-to-jump search. */
+const TYPEAHEAD_RESET_MS = 500;
+
+/** Focuses the next item whose text starts with `query`, like typing in a native select. */
+function focusByPrefix(panel: HTMLElement, query: string) {
+  const items = Array.from(panel.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR));
+  const current = items.indexOf(document.activeElement as HTMLElement);
+  // A longer query may still match the focused item; a first letter moves on to the next one.
+  const from = query.length > 1 ? Math.max(current, 0) : current + 1;
+  const match = [...items.slice(from), ...items.slice(0, from)].find((item) =>
+    item.textContent?.trim().toLowerCase().startsWith(query),
+  );
+  match?.focus();
+}
 
 /** Arrow keys, Home and End move focus between the items of a menu, wrapping at the ends. */
 function moveMenuFocus(panel: HTMLElement, key: string): boolean {
@@ -45,16 +60,24 @@ function moveMenuFocus(panel: HTMLElement, key: string): boolean {
 /** Gap between the trigger and a `fixed` panel, and the room a panel needs before it flips up. */
 const FIXED_GAP_PX = 8;
 const FIXED_FLIP_ROOM_PX = 240;
+/** Tallest a `fixed` panel gets before it scrolls. */
+const FIXED_MAX_HEIGHT_PX = 320;
 
 /** Viewport coordinates of a `fixed` panel, measured from the trigger when it opens. */
-function fixedPanelPosition(anchor: DOMRect, align: 'start' | 'end'): React.CSSProperties {
+function fixedPanelPosition(anchor: DOMRect, align: 'start' | 'end', matchWidth: boolean): React.CSSProperties {
   const below = window.innerHeight - anchor.bottom;
-  const vertical =
-    below < FIXED_FLIP_ROOM_PX && anchor.top > below
-      ? { bottom: window.innerHeight - anchor.top + FIXED_GAP_PX }
-      : { top: anchor.bottom + FIXED_GAP_PX };
+  const flip = below < FIXED_FLIP_ROOM_PX && anchor.top > below;
+  const vertical = flip
+    ? { bottom: window.innerHeight - anchor.top + FIXED_GAP_PX }
+    : { top: anchor.bottom + FIXED_GAP_PX };
   const horizontal = align === 'end' ? { right: window.innerWidth - anchor.right } : { left: anchor.left };
-  return { ...vertical, ...horizontal };
+  const room = (flip ? anchor.top : below) - FIXED_GAP_PX * 2;
+  return {
+    ...vertical,
+    ...horizontal,
+    maxHeight: Math.max(0, Math.min(room, FIXED_MAX_HEIGHT_PX)),
+    ...(matchWidth && { minWidth: anchor.width }),
+  };
 }
 
 export interface PopoverProps extends VariantProps<typeof panelVariants> {
@@ -62,8 +85,8 @@ export interface PopoverProps extends VariantProps<typeof panelVariants> {
   onClose: () => void;
   /** The element that opens the popover; it stays inside the outside-click boundary. */
   trigger: React.ReactNode;
-  /** Role of the panel: `menu` for `MenuItem` lists, `dialog` for free content. */
-  role?: 'menu' | 'dialog';
+  /** Role of the panel: `menu` or `listbox` for `MenuItem` lists, `dialog` for free content. */
+  role?: 'menu' | 'listbox' | 'dialog';
   label?: string;
   /**
    * Position the panel against the viewport instead of the trigger's box, for a trigger inside an
@@ -71,6 +94,10 @@ export interface PopoverProps extends VariantProps<typeof panelVariants> {
    * or above it near the bottom edge, and closes when anything scrolls. `side` is ignored.
    */
   fixed?: boolean;
+  /** Makes a `fixed` panel at least as wide as its trigger. */
+  matchWidth?: boolean;
+  /** Classes for the wrapper around the trigger (`w-full` for a trigger that stretches). */
+  rootClassName?: string;
   /** Classes for the panel. */
   className?: string;
   children: React.ReactNode;
@@ -79,9 +106,25 @@ export interface PopoverProps extends VariantProps<typeof panelVariants> {
 /**
  * Small floating panel anchored to its trigger (preset pickers, overflow menus). A click outside
  * the trigger and panel, or Escape, calls `onClose`; Escape also hands focus back to the trigger.
- * A `menu` focuses its first item when it opens and moves between items with the arrow keys.
+ * A `menu` or `listbox` focuses its selected (or first) item when it opens, moves between items
+ * with the arrow keys and typed letters, and keeps those keys away from the player's hotkeys.
  */
-export function Popover({ open, onClose, trigger, role = 'menu', label, align, side, fixed = false, className, children }: PopoverProps) {
+export function Popover({
+  open,
+  onClose,
+  trigger,
+  role = 'menu',
+  label,
+  align,
+  side,
+  fixed = false,
+  matchWidth = false,
+  rootClassName,
+  className,
+  children,
+}: PopoverProps) {
+  const isList = role !== 'dialog';
+  const typeahead = useRef({ query: '', at: 0 });
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [fixedStyle, setFixedStyle] = useState<React.CSSProperties | null>(null);
@@ -92,8 +135,8 @@ export function Popover({ open, onClose, trigger, role = 'menu', label, align, s
       setFixedStyle(null);
       return;
     }
-    setFixedStyle(fixedPanelPosition(rootRef.current.getBoundingClientRect(), align ?? 'start'));
-  }, [open, fixed, align]);
+    setFixedStyle(fixedPanelPosition(rootRef.current.getBoundingClientRect(), align ?? 'start', matchWidth));
+  }, [open, fixed, align, matchWidth]);
 
   // A fixed panel would drift away from its trigger on scroll or resize, so it closes instead.
   // Scrolling the panel's own list moves nothing, so that scroll keeps it open.
@@ -111,6 +154,12 @@ export function Popover({ open, onClose, trigger, role = 'menu', label, align, s
     };
   }, [open, fixed, onClose]);
 
+  const focusTrigger = useCallback(() => {
+    const trigger = rootRef.current?.firstElementChild;
+    const target = trigger?.matches('button, [tabindex]') ? trigger : trigger?.querySelector('button, [tabindex]');
+    (target as HTMLElement | null | undefined)?.focus();
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: PointerEvent) => {
@@ -120,32 +169,57 @@ export function Popover({ open, onClose, trigger, role = 'menu', label, align, s
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
-      const trigger = rootRef.current?.firstElementChild;
-      const focusTarget = trigger?.matches('button, [tabindex]') ? trigger : trigger?.querySelector('button, [tabindex]');
-      if (panelRef.current?.contains(document.activeElement)) (focusTarget as HTMLElement | null | undefined)?.focus();
+      if (panelRef.current?.contains(document.activeElement)) focusTrigger();
       onClose();
     };
     document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
+    // Capture: Escape closes only this panel, not also the dialog or drawer behind it.
+    document.addEventListener('keydown', onKeyDown, true);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [open, onClose]);
+  }, [open, onClose, focusTrigger]);
 
-  // A menu takes focus on its first item, so the arrow keys work right away.
+  // A list takes focus on its selected (else first) item, so the arrow keys work right away.
   const panelShown = open && (!fixed || fixedStyle !== null);
   useEffect(() => {
-    if (!panelShown || role !== 'menu' || !panelRef.current) return;
-    panelRef.current.querySelector<HTMLElement>(MENU_ITEM_SELECTOR)?.focus();
-  }, [panelShown, role]);
+    if (!panelShown || !isList || !panelRef.current) return;
+    const panel = panelRef.current;
+    const items = Array.from(panel.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR));
+    (items.find((item) => item.matches(SELECTED_ITEM_SELECTOR)) ?? items[0])?.focus();
+  }, [panelShown, isList]);
 
   const onPanelKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (role === 'menu' && moveMenuFocus(e.currentTarget, e.key)) e.preventDefault();
+    if (!isList) return;
+    if (e.key === 'Tab') {
+      // Tabbing on continues from the trigger.
+      focusTrigger();
+      onClose();
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (moveMenuFocus(e.currentTarget, e.key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    // The focused button handles Enter and Space itself; the global hotkeys must not see them.
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.stopPropagation();
+      return;
+    }
+    if (e.key.length !== 1) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const { query, at } = typeahead.current;
+    const next = (e.timeStamp - at < TYPEAHEAD_RESET_MS ? query : '') + e.key.toLowerCase();
+    typeahead.current = { query: next, at: e.timeStamp };
+    focusByPrefix(e.currentTarget, next);
   };
 
   return (
-    <div ref={rootRef} className="relative inline-flex">
+    <div ref={rootRef} className={cn('relative inline-flex', rootClassName)}>
       {trigger}
       {panelShown && (
         <div
@@ -153,7 +227,7 @@ export function Popover({ open, onClose, trigger, role = 'menu', label, align, s
           role={role}
           aria-label={label}
           onKeyDown={onPanelKeyDown}
-          className={cn(fixed ? cn('fixed origin-top', PANEL_BASE) : panelVariants({ align, side }), className)}
+          className={cn(fixed ? cn('fixed origin-top overflow-y-auto', PANEL_BASE) : panelVariants({ align, side }), className)}
           style={fixed ? (fixedStyle ?? undefined) : undefined}
         >
           {children}
@@ -169,18 +243,21 @@ export interface MenuItemProps extends Omit<React.ComponentProps<'button'>, 'rol
   selected?: boolean;
   /** A destructive action (remove, clear): red text and hover. */
   danger?: boolean;
+  /** A row of a `listbox`: an `option` with `aria-selected` instead of a menu item. */
+  option?: boolean;
 }
 
 /** One row of a `Popover` menu. */
-export function MenuItem({ icon, selected, danger, type = 'button', className, children, ...props }: MenuItemProps) {
-  const isChoice = selected !== undefined;
+export function MenuItem({ icon, selected, danger, option, type = 'button', className, children, ...props }: MenuItemProps) {
+  const isChoice = !option && selected !== undefined;
   return (
     <button
       type={type}
-      role={isChoice ? 'menuitemradio' : 'menuitem'}
+      role={option ? 'option' : isChoice ? 'menuitemradio' : 'menuitem'}
       aria-checked={isChoice ? selected : undefined}
+      aria-selected={option ? Boolean(selected) : undefined}
       className={cn(
-        'flex w-full items-center gap-2 rounded-lg border border-transparent bg-transparent px-3 py-2 text-left text-ui text-fg-secondary hover:bg-white/8 hover:text-fg aria-checked:bg-accent-pink/15 aria-checked:text-accent-pink',
+        'flex w-full shrink-0 items-center gap-2 rounded-lg border border-transparent bg-transparent px-3 py-2 text-left text-ui text-fg-secondary hover:bg-white/8 hover:text-fg aria-checked:bg-accent-pink/15 aria-checked:text-accent-pink aria-selected:bg-accent-pink/15 aria-selected:text-accent-pink',
         danger && 'text-accent-red hover:bg-accent-red/15 hover:text-accent-red',
         className,
       )}

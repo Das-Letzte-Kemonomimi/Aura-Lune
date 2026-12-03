@@ -296,10 +296,15 @@ impl Database {
             self.migrate_v11().await?;
         }
 
-        // Seed the default anime themes (make sure every theme exists)
+        // Seed the default anime themes (make sure every theme exists) and bring stored
+        // built-in themes up to the current default colours.
         for theme in domain::default_themes() {
-            if self.get_theme(&theme.id).await?.is_none() {
+            let Some(mut stored) = self.get_theme(&theme.id).await? else {
                 self.save_theme(&theme).await?;
+                continue;
+            };
+            if domain::upgrade_builtin_theme(&mut stored) {
+                self.save_theme(&stored).await?;
             }
         }
         if self.get_app_setting("active_theme_id").await?.is_none() {

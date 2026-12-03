@@ -64,18 +64,6 @@ export function TextArea({ size, mono, className, ...props }: TextAreaProps) {
   return <textarea className={cn(fieldVariants({ size, mono }), 'resize-y', className)} {...props} />;
 }
 
-export interface SelectProps extends Omit<React.ComponentProps<'select'>, 'size'> {
-  size?: 'sm' | 'md';
-}
-
-/**
- * Native select. Its colours, arrow and hover come from `styles/base.css` (forced there so the
- * GTK theme cannot bleed through); this only sets the width and size.
- */
-export function Select({ size = 'md', className, ...props }: SelectProps) {
-  return <select className={cn('w-full', size === 'sm' && 'py-1 text-xs', className)} {...props} />;
-}
-
 export interface FieldLabelProps extends React.ComponentProps<'label'> {}
 
 /** Small uppercase label above a field. Pass `htmlFor` with the field's id. */

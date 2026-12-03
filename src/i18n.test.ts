@@ -1,31 +1,31 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import en from './locales/en.json';
-import pl from './locales/pl.json';
-import de from './locales/de.json';
 import fi from './locales/fi.json';
-import la from './locales/la.json';
 import { supportedLanguages, getTranslations, loadLocale, hasLoadedLocale, type Language, type Translations } from './i18n';
 
-const translations: Record<Language, Translations> = { en, pl, de, fi, la };
+const files = import.meta.glob<{ default: Translations }>('./locales/*.json', { eager: true });
+const translations = Object.fromEntries(
+  Object.entries(files).map(([path, mod]) => [path.slice('./locales/'.length, -'.json'.length), mod.default]),
+) as Record<Language, Translations>;
+const codes: Language[] = supportedLanguages.map((l) => l.code);
+const others = codes.filter((code) => code !== 'en');
 
 describe('i18n Localization & Translation Parity', () => {
-  it('supports all declared languages with valid labels and flags', () => {
-    expect(supportedLanguages.length).toBe(5);
-    const codes = supportedLanguages.map((l) => l.code);
-    expect(codes).toEqual(['en', 'pl', 'de', 'fi', 'la']);
+  it('has a dictionary for every registered language and no unregistered ones', () => {
+    expect(Object.keys(translations).sort()).toEqual([...codes].sort());
   });
 
-  it('provides complete translations for every supported language', () => {
+  it('gives every language a unique code, a label and a flag', () => {
+    expect(new Set(codes).size).toBe(codes.length);
     for (const lang of supportedLanguages) {
-      const dict = translations[lang.code];
-      expect(dict, `Missing translations dictionary for '${lang.code}'`).toBeDefined();
+      expect(lang.label.trim().length).toBeGreaterThan(0);
+      expect(lang.flag.trim().length).toBeGreaterThan(0);
     }
   });
 
   it('guarantees exact key parity and non-empty strings between en and other languages', () => {
     const enDict = translations.en;
-    const targetLangs: Language[] = ['pl', 'de', 'fi', 'la'];
 
     // Helper to recursively assert that all keys in reference object exist in target
     function assertDeepKeyParity(
@@ -69,7 +69,7 @@ describe('i18n Localization & Translation Parity', () => {
       }
     }
 
-    for (const lang of targetLangs) {
+    for (const lang of others) {
       assertDeepKeyParity(enDict, translations[lang], lang);
     }
   });

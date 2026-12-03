@@ -5,7 +5,7 @@ set -euo pipefail
 # Auralune: check-release-content.sh <X.Y.Z> [--strict-versions]
 #
 # Checks that the release content is ready (promoted changelog + README badges):
-#   * changelog.json passes full validation (schema, 5 locales, isDev/isLatest),
+#   * changelog.json passes full validation (schema, en + pl, isDev/isLatest),
 #   * entry 0 matches <X.Y.Z> with isLatest=true and isDev != true,
 #   * release-notes.sh produces non-empty release notes,
 #   * the README badges point at the release tag.

@@ -28,6 +28,7 @@ describe('useThemeManager hook', () => {
       text_primary: '#ffffff',
       text_secondary: '#b0b0cc',
       text_muted: '#707088',
+      text_on_accent: '#ffffff',
       shadow_glow: 'rgba(255, 0, 127, 0.4)',
       shadow_card: 'rgba(0, 0, 0, 0.6)',
     },
@@ -87,6 +88,7 @@ describe('useThemeManager hook', () => {
 
     expect(result.current.currentTheme?.id).toBe('cyberpunk_neon');
     expect(document.documentElement.style.getPropertyValue('--accent-pink')).toBe('#ff007f');
+    expect(document.documentElement.style.getPropertyValue('--text-on-accent')).toBe('#ffffff');
     expect(result.current.themeOverlay).toBe(0.5);
     expect(result.current.themeBlur).toBe(25);
   });

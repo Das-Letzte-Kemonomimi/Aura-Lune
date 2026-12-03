@@ -1,5 +1,6 @@
 import React from 'react';
 import { cn } from '../../utils/cn';
+import { cssVars } from '../../utils/cssVars';
 import { textTones } from '../ui/tones';
 import { ChartFrame } from './ChartFrame';
 import { ChartTable } from './ChartTable';
@@ -41,9 +42,20 @@ export const Sparkline = React.memo(function Sparkline({
   return (
     <ChartFrame className={cn(textTones[tone], className)}>
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="h-auto w-full" aria-hidden="true">
-        {area && <path d={area} fill="currentColor" fillOpacity={0.15} />}
+        {area && (
+          <path d={area} fill="currentColor" fillOpacity={0.15} className="chart-mark chart-mark-fade" style={cssVars({ '--i': 6 })} />
+        )}
         {coords.length > 1 && (
-          <polyline points={points} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
+          <polyline
+            points={points}
+            pathLength={1}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.5}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            className="chart-mark chart-mark-draw"
+          />
         )}
         {coords.map((c, i) => {
           const dot = coords.length > DENSE_FROM ? DOT_RADIUS_DENSE : DOT_RADIUS;
@@ -57,6 +69,9 @@ export const Sparkline = React.memo(function Sparkline({
               fill="currentColor"
               stroke="transparent"
               strokeWidth={HIT_STROKE}
+              className="chart-mark chart-mark-dot"
+              // Dots follow the line as it is drawn, whatever the length of the series.
+              style={cssVars({ '--i': i, '--stagger': `${Math.round(900 / Math.max(1, coords.length))}ms` })}
               data-tip={`${categories[i] ?? ''}: ${formatValue(values[i])}`}
             />
           );
