@@ -35,6 +35,13 @@
         "de": "Die Diagramme in der Statistik werden lebendig: Balken, Ringe und Raster erscheinen animiert, sobald du zu ihnen scrollst, und das, worauf du zeigst, leuchtet auf, während der Rest zurücktritt.",
         "fi": "Tilastojen kaaviot heräävät eloon: palkit, renkaat ja ruudukot ilmestyvät animoiden, kun vierität niiden kohdalle, ja osoittamasi kohta syttyy, kun muut himmenevät.",
         "la": "Diagrammata in Statisticis nunc vivunt: virgae, anuli et retia cum motu apparent cum ad ea devolvis, et quod indicas lucet dum cetera recedunt."
+      },
+      {
+        "en": "In the Sparks visualizer, sparks now leap out of the box and drift above it before fading away, and Sparks sits near the top of the visualizer list.",
+        "pl": "W wizualizerze Iskry iskry wyskakują teraz poza ramkę i unoszą się nad nią, zanim zgasną, a sam tryb Iskry jest teraz wysoko na liście wizualizerów.",
+        "de": "Im Visualizer „Funken“ springen die Funken jetzt aus dem Rahmen und schweben darüber, bevor sie verglühen, und „Funken“ steht nun weit oben in der Visualizer-Liste.",
+        "fi": "Kipinät-visualisoinnissa kipinät hyppäävät nyt kehyksen ulkopuolelle ja leijuvat sen yllä ennen sammumistaan, ja Kipinät löytyy nyt visualisointilistan kärjestä.",
+        "la": "In visualizatore Scintillarum scintillae nunc extra marginem exsiliunt et super eum volitant antequam exstinguantur, et Scintillae nunc prope summum indicem visualizatorum stant."
       }
     ],
     "fixed": [

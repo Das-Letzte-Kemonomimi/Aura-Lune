@@ -4,6 +4,7 @@ export const VISUALIZER_MODES = [
   'bars',
   'analyzer',
   'fire_analyzer',
+  'particles',
   'retro_bars',
   'led_matrix',
   'mirrored',
@@ -15,7 +16,6 @@ export const VISUALIZER_MODES = [
   'ridgeline',
   'spectrogram',
   'synthwave',
-  'particles',
 ] as const;
 
 export type VisualizerMode = (typeof VISUALIZER_MODES)[number];

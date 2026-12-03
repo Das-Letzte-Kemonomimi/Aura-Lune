@@ -5,7 +5,7 @@ import { drawBars, drawMirrored, drawOscilloscope, drawRetroBars, drawWave } fro
 import { drawAnalyzer, drawFireAnalyzer } from './modes/analyzer';
 import { drawGlowLine, drawRidgeline } from './modes/lines';
 import { drawLedMatrix } from './modes/matrix';
-import { drawParticles, drawSynthwave } from './modes/scenes';
+import { drawParticles, drawSparkSpill, drawSynthwave } from './modes/scenes';
 import { drawSpectrogram } from './modes/spectrogram';
 import { drawPeakMeter, drawStereoSplit } from './modes/stereo';
 
@@ -37,4 +37,12 @@ export const MODE_DRAWERS: Record<VisualizerMode, Drawer> = {
   spectrogram: drawSpectrogram,
   synthwave: drawSynthwave,
   particles: drawParticles,
+};
+
+/**
+ * Optional second pass per mode, run after the clipped drawer in the same frame coordinates but
+ * without the frame clip, so it can paint above and beside the visualizer (`spillTop`/`spillX`).
+ */
+export const SPILL_DRAWERS: Partial<Record<VisualizerMode, Drawer>> = {
+  particles: drawSparkSpill,
 };

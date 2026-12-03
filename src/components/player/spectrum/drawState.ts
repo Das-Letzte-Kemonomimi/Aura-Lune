@@ -24,6 +24,12 @@ export interface SpectrumDrawState {
   time: number;
   gradients: GradientCache;
   rt: VisualizerRuntime;
+  /**
+   * Room (CSS px) the canvas has above and on each side of the frame, for spill drawers that paint
+   * outside it. 0 or absent when nothing may leave the frame.
+   */
+  spillTop?: number;
+  spillX?: number;
 }
 
 /**
