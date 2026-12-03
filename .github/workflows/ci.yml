@@ -258,7 +258,8 @@ jobs:
           mkdir -p staged-dev-release
           cp "$EXPECTED_APPIMAGE" "staged-dev-release/$(basename "$EXPECTED_APPIMAGE")"
           cp "$EXPECTED_APPIMAGE" "staged-dev-release/Auralune-dev-x86_64.AppImage"
-          (cd staged-dev-release && sha256sum -- *.AppImage > SHA256SUMS && cat SHA256SUMS)
+          bash packaging/portable/build-portable.sh "$EXPECTED_APPIMAGE" staged-dev-release "$VERSION"
+          (cd staged-dev-release && sha256sum -- *.AppImage *.tar.gz > SHA256SUMS && cat SHA256SUMS)
 
       - name: Upload rolling dev AppImage artifact
         uses: actions/upload-artifact@v6
@@ -323,7 +324,7 @@ jobs:
           gh release delete dev-build --yes --cleanup-tag || true
 
           gh release create dev-build \
-            dist/*.AppImage dist/SHA256SUMS \
+            dist/*.AppImage dist/*.tar.gz dist/SHA256SUMS \
             --target "${{ github.sha }}" \
             --title "Auralune (Development Build)" \
             --notes-file dist/DEV_NOTES.md \
@@ -381,7 +382,7 @@ jobs:
           echo "codename=$CODENAME" >> "$GITHUB_OUTPUT"
 
   build-stable-release:
-    name: Build Stable Bundles (AppImage & .deb)
+    name: Build Stable Bundles (AppImage, .deb & tar.gz)
     needs: [verify-stable-release]
     if: needs.verify-stable-release.outputs.should_publish == 'true'
     runs-on: ubuntu-24.04
@@ -421,6 +422,7 @@ jobs:
 
           mkdir -p staged-release
           cp "$EXPECTED_APPIMAGE" staged-release/
+          bash packaging/portable/build-portable.sh "$EXPECTED_APPIMAGE" staged-release "$VERSION"
           EXPECTED_DEB="target/release/bundle/deb/Auralune_${VERSION}_amd64.deb"
           if [[ -f "$EXPECTED_DEB" ]]; then
             cp "$EXPECTED_DEB" staged-release/

@@ -111,7 +111,7 @@ The installer downloads the latest AppImage, installs icons, desktop entry (`aur
 > Standalone development packages are published on every `dev` push under **[GitHub Pre-releases (tag: `dev-build`)](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/dev-build)**.
 </details>
 
-### 2. Standalone Packages (AppImage & `.deb`)
+### 2. Standalone Packages (AppImage, `.deb` & portable `.tar.gz`)
 Download ready-to-run packages and `SHA256SUMS` from **[GitHub Releases](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/latest)** (or rolling development AppImages from **[GitHub Pre-releases (tag: `dev-build`)](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/dev-build)**):
 - **Any Linux distribution (AppImage — Arch, Fedora / Bazzite, Ubuntu, Steam Deck, …)**:
   ```bash
@@ -122,6 +122,13 @@ Download ready-to-run packages and `SHA256SUMS` from **[GitHub Releases](https:/
   ```bash
   sudo apt install ./auralune_*_amd64.deb
   ```
+- **Portable tarball (any distribution, no FUSE or extra packages needed)**:
+  ```bash
+  tar xzf auralune-*-x86_64.tar.gz
+  ./auralune-*-x86_64/auralune
+  ./auralune-*-x86_64/install-desktop-entry.sh   # optional: add it to your app menu
+  ```
+  Self-contained (bundles WebKitGTK and GStreamer). Updates are manual: unpack a newer tarball, run its `auralune` and delete the old folder (re-run `install-desktop-entry.sh` if you use it).
 
 ### 3. Arch Linux / EndeavourOS / CachyOS (AUR)
 ```bash

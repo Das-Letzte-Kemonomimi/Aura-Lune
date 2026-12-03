@@ -13,6 +13,13 @@
         "de": "Vier neue Visualizer im Stil der Player aus den 2000ern: Aqua-Glas (glänzende Glasbalken mit Spiegelung), Warp-Tunnel (Spuren, die zoomen und zu Regenbogentunneln wirbeln), Säureplasma (fließende psychedelische Farben, die mit der Musik schneller werden) und Hyperantrieb (ein Sternenfeld, das bei jedem Beat auf Warpgeschwindigkeit springt).",
         "fi": "Neljä uutta visualisointia 2000-luvun soitinten henkeen: Aqua-lasi (kiiltävät lasipalkit heijastuksineen), Loimitunneli (jäljet, jotka zoomaavat ja pyörteilevät sateenkaaritunneleiksi), Happoplasma (virtaavat psykedeeliset värit, jotka kiihtyvät musiikin mukana) ja Hyperajo (tähtikenttä, joka hyppää loiminopeuteen jokaisella iskulla).",
         "la": "Quattuor nova visualizatoria more lectorum annorum MM: Vitrum Aqueum (columnae vitreae nitidae cum imagine reflexa), Cuniculus Vorticis (vestigia quae appropinquant et in cuniculos iridis torquentur), Plasma Acre (colores psychedelici fluentes qui cum musica accelerant) et Cursus Hyperlucidus (campus stellarum qui ad omnem ictum in celeritatem hyperlucidam salit)."
+      },
+      {
+        "en": "A new portable download: a .tar.gz you unpack and run on any Linux distribution, with nothing extra to install. It also adds itself to your app menu if you want.",
+        "pl": "Nowa przenośna wersja do pobrania: archiwum .tar.gz, które rozpakowujesz i uruchamiasz na dowolnej dystrybucji Linuksa bez instalowania czegokolwiek. Jeśli chcesz, samo doda się też do menu aplikacji.",
+        "de": "Neuer portabler Download: ein .tar.gz-Archiv, das du entpackst und auf jeder Linux-Distribution startest, ohne etwas zusätzlich zu installieren. Auf Wunsch trägt es sich auch selbst ins App-Menü ein.",
+        "fi": "Uusi siirrettävä lataus: .tar.gz-paketti, jonka purat ja käynnistät missä tahansa Linux-jakelussa ilman mitään lisäasennuksia. Halutessasi se lisää itsensä myös sovellusvalikkoon.",
+        "la": "Nova versio portabilis: archivum .tar.gz quod in quavis distributione Linuxiana explicas et incipis, nihil aliud instituendo. Si vis, se ipsum quoque in indicem applicationum addit."
       }
     ],
     "changed": [

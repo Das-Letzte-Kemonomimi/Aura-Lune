@@ -6,8 +6,8 @@
 Aura-Lune uses a **local-prepare, push-to-publish** release architecture:
 1. Run one local command on `dev` (`npm run release:prepare`) to validate, promote changelog, rewrite badges, bump all version manifests, run the full verification suite, merge `dev` → `main` cleanly (`--no-ff`), and advance `dev` to the next `-dev` cycle.
 2. Simply run **`git push origin main dev`** — GitHub Actions ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) automatically runs CI, builds bundles, generates `SHA256SUMS`, and publishes both channels:
-   - **`main` push**: builds `Auralune_X.Y.Z_amd64.AppImage` + `.deb`, publishes GitHub Release `vX.Y.Z` (`--latest`), updates repo description.
-   - **`dev` push**: builds `Auralune-dev-x86_64.AppImage`, updates rolling `dev-build` pre-release with unreleased notes from `src/data/changelog.json`.
+   - **`main` push**: builds `Auralune_X.Y.Z_amd64.AppImage` + `.deb` + portable `auralune-X.Y.Z-x86_64.tar.gz` (extracted AppImage payload, `packaging/portable/build-portable.sh`), publishes GitHub Release `vX.Y.Z` (`--latest`), updates repo description.
+   - **`dev` push**: builds `Auralune-dev-x86_64.AppImage` + portable `.tar.gz`, updates rolling `dev-build` pre-release with unreleased notes from `src/data/changelog.json`.
 
 ---
 
@@ -24,7 +24,7 @@ Aura-Lune uses a **local-prepare, push-to-publish** release architecture:
    ├── Commit & Merge (commit dev -> merge --no-ff into main -> bump dev to X.Y.(Z+1)-dev)
    │
    ▼  git push origin main dev
-   ├──▶ origin/main ──▶ ci.yml (frontend + rust-lint + rust-test) ──▶ verify-stable-release ──▶ build (AppImage + .deb) ──▶ publish GitHub Release vX.Y.Z
+   ├──▶ origin/main ──▶ ci.yml (frontend + rust-lint + rust-test) ──▶ verify-stable-release ──▶ build (AppImage + .deb + tar.gz) ──▶ publish GitHub Release vX.Y.Z
    └──▶ origin/dev  ──▶ ci.yml (frontend + rust-lint + rust-test) ──▶ publish-dev-release  ──▶ rolling dev-build pre-release + dev-notes
 ```
 
@@ -59,7 +59,7 @@ Because pushing to `main` triggers automatic publishing, [`.github/workflows/ci.
 2. **Idempotent hotfix/doc pushes on `main`**: If tag `vX.Y.Z` already exists on GitHub, `verify-stable-release` sets `should_publish=false` and exits `0` so non-release commits on `main` run CI without attempting duplicate releases.
 3. **Monotonic SemVer**: Rejects any version not newer (`sort -V`) than the latest `v*` git tag.
 4. **Full parity check**: Runs `packaging/check-release-content.sh X.Y.Z --strict-versions` (all 5 changelog locales, README badges, and manifest/package alignment).
-5. **Atomic draft → publish**: Creates `vX.Y.Z` as a draft with all `.AppImage`, `.deb`, and `SHA256SUMS` assets attached in one call, and publishes `--latest` only after uploads succeed (preserving `workflow_dispatch` `dry_run: true` for rehearsals).
+5. **Atomic draft → publish**: Creates `vX.Y.Z` as a draft with all `.AppImage`, `.deb`, `.tar.gz`, and `SHA256SUMS` assets attached in one call, and publishes `--latest` only after uploads succeed (preserving `workflow_dispatch` `dry_run: true` for rehearsals).
 
 ---
 
