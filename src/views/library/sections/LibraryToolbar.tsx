@@ -1,7 +1,8 @@
 import React from 'react';
-import { AlertTriangle, Copy, Disc, LayoutGrid, List, Mic2, Music, Search, X } from '../../../components/ui/icons';
+import { AlertTriangle, Copy, Disc, LayoutGrid, List, Mic2, Music, Play, Plus, Search, X } from '../../../components/ui/icons';
+import { invoke } from '../../../api/ipc';
 import type { ArtistLibraryItem, LibraryViewProps } from '../LibraryView';
-import { Badge, Card, Chip, IconButton, SegmentedControl, TextField } from '../../../components/ui';
+import { Badge, Button, Card, Chip, IconButton, SegmentedControl, TextField } from '../../../components/ui';
 import { fmt } from '../../../utils/fmt';
 import { SortControls } from './SortControls';
 import { librarySortOptions } from './libraryLabels';
@@ -21,6 +22,7 @@ export type LibraryToolbarProps = Pick<
   | 'setLibrarySearch'
   | 'sortedTracks'
   | 'handlePlayLibraryTrack'
+  | 'refreshQueue'
   | 'showMessage'
   | 'sortedAlbums'
   | 'tracks'
@@ -81,6 +83,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
   librarySubView,
   loc,
   onBackFromArtistDetail,
+  refreshQueue,
   setAlbumCoverFilter,
   setAlbumGridSize,
   setAlbumSortField,
@@ -158,6 +161,24 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
           }
         />
       </div>
+
+      {librarySubView === 'tracks' && sortedTracks.length > 0 && (
+        <div className="flex items-center gap-2">
+          <Button variant="primary" onClick={() => handlePlayLibraryTrack(sortedTracks[0], sortedTracks)}>
+            <Play size={14} /> {loc.library.playSorted}
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={async () => {
+              await invoke('add_uris_to_queue', { uris: sortedTracks.map((track) => track.path) });
+              await refreshQueue();
+              showMessage(fmt(loc.notifications.loadedTracksToQueueMsg, String(sortedTracks.length)));
+            }}
+          >
+            <Plus size={14} /> {loc.library.addToQueue}
+          </Button>
+        </div>
+      )}
 
       {librarySubView === 'albums' && (
         <div className="flex flex-wrap items-center gap-2">
