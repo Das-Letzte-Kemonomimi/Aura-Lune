@@ -1,7 +1,19 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import en from '../../../locales/en.json';
-import { albumEquivalent, buildSlides, clampIndex, hasListening, rangeTitle, slideCover, tapZone } from './recapStoryModel';
+import {
+  albumEquivalent,
+  buildSlides,
+  clampIndex,
+  hasListening,
+  rangeTitle,
+  slideCover,
+  slideDurationMs,
+  slideThemes,
+  soundtrackFor,
+  soundtrackStartSec,
+  tapZone,
+} from './recapStoryModel';
 import { emptyRecap, listenedRecap, richRecap, topItem } from '../../../test/recapFixture';
 
 describe('buildSlides', () => {
@@ -19,9 +31,10 @@ describe('buildSlides', () => {
       'intro',
       'minutes',
       'top_artist',
+      'top_tracks',
       'top_track',
-      'rhythm',
       'sound',
+      'rhythm',
       'audio',
       'habits',
       'summary',
@@ -44,6 +57,15 @@ describe('buildSlides', () => {
       r.totals.new_tracks = 2;
     });
     expect(buildSlides(recap)).toEqual(['intro', 'minutes', 'top_artist', 'sound', 'habits', 'summary']);
+  });
+
+  it('counts down only when there is more than one entry, and reveals the top genre', () => {
+    const recap = listenedRecap((r) => {
+      r.tops.artists = [topItem('A'), topItem('B')];
+      r.tops.tracks = [topItem('T', { id: 1 })];
+      r.tops.genres = [topItem('Synthwave')];
+    });
+    expect(buildSlides(recap)).toEqual(['intro', 'minutes', 'top_artists', 'top_artist', 'top_track', 'genre', 'summary']);
   });
 });
 
@@ -75,9 +97,9 @@ describe('albumEquivalent', () => {
 });
 
 describe('tapZone and clampIndex', () => {
-  it('maps the outer thirds to navigation and the middle to nothing', () => {
+  it('goes back from the left third and forward from anywhere else', () => {
     expect(tapZone(10, 300)).toBe('prev');
-    expect(tapZone(150, 300)).toBe('none');
+    expect(tapZone(150, 300)).toBe('next');
     expect(tapZone(290, 300)).toBe('next');
     expect(tapZone(5, 0)).toBe('none');
   });
@@ -100,5 +122,65 @@ describe('slideCover', () => {
     expect(slideCover('top_track', recap)).toBe('cover://track');
     expect(slideCover('minutes', recap)).toBe('cover://track');
     expect(slideCover('minutes', emptyRecap())).toBeNull();
+  });
+});
+
+describe('slideDurationMs', () => {
+  it('waits on the intro and the end and gives countdowns the longest time', () => {
+    expect(slideDurationMs('intro')).toBeNull();
+    expect(slideDurationMs('summary')).toBeNull();
+    expect(slideDurationMs('top_artists')).toBeGreaterThan(slideDurationMs('minutes') ?? 0);
+    expect(slideDurationMs('top_track')).toBeGreaterThan(slideDurationMs('sound') ?? 0);
+  });
+});
+
+describe('slideThemes', () => {
+  it('never gives two neighbouring slides the same colours', () => {
+    const stories = [
+      buildSlides(richRecap()),
+      ['intro', 'minutes', 'summary'] as const,
+      // `top_track` and `summary` share a preferred scheme with `intro`: they must still differ from their neighbours.
+      ['intro', 'top_track', 'summary'] as const,
+      ['minutes', 'sound'] as const,
+    ];
+    for (const slides of stories) {
+      const themes = slideThemes([...slides]);
+      expect(themes).toHaveLength(slides.length);
+      themes.slice(1).forEach((theme, i) => expect(theme).not.toBe(themes[i]));
+    }
+  });
+});
+
+describe('soundtrackFor', () => {
+  it('plays nothing without a playable top track', () => {
+    expect(soundtrackFor('minutes', emptyRecap())).toBeNull();
+    expect(soundtrackFor('minutes', listenedRecap((r) => (r.tops.tracks = [topItem('No id')])))).toBeNull();
+  });
+
+  it('plays the #1 track on the track slides and falls back to the last entry of a short list', () => {
+    const recap = richRecap();
+    expect(soundtrackFor('top_track', recap)).toBe(1);
+    expect(soundtrackFor('summary', recap)).toBe(1);
+    expect(soundtrackFor('minutes', recap)).toBe(2);
+    expect(soundtrackFor('habits', recap)).toBe(2);
+  });
+
+  it("plays the top artist's own track on the artist slides", () => {
+    const recap = listenedRecap((r) => {
+      r.tops.artists = [topItem('Moon')];
+      r.tops.tracks = [topItem('A', { id: 1, subtitle: 'Sun' }), topItem('B', { id: 2, subtitle: 'Moon' })];
+    });
+    expect(soundtrackFor('top_artist', recap)).toBe(2);
+    expect(soundtrackFor('top_artists', recap)).toBe(2);
+  });
+});
+
+describe('soundtrackStartSec', () => {
+  it('starts about a third in, never in the last 20 seconds', () => {
+    expect(soundtrackStartSec(200)).toBe(60);
+    expect(soundtrackStartSec(25)).toBe(5);
+    expect(soundtrackStartSec(10)).toBe(0);
+    expect(soundtrackStartSec(Number.NaN)).toBe(0);
+    expect(soundtrackStartSec(Infinity)).toBe(0);
   });
 });

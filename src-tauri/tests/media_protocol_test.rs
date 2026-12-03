@@ -1,6 +1,7 @@
 use auralune_desktop::media_protocol::{
-    album_cover_url, bump_album_cover_version, current_cover_url, parse_media_route, parse_range,
-    radio_cover_url, track_cover_url, ByteRange, MediaRoute,
+    album_cover_url, audio_chunk_range, bump_album_cover_version, current_cover_url,
+    parse_media_route, parse_range, radio_cover_url, track_cover_url, ByteRange, MediaRoute,
+    AUDIO_CHUNK_BYTES,
 };
 
 #[test]
@@ -122,4 +123,50 @@ fn url_builders_carry_ids_and_cache_bust_versions() {
         current_cover_url("def"),
         "auralune-media://localhost/cover/current?s=256&v=def"
     );
+}
+
+#[test]
+fn parses_track_audio_route_and_rejects_bad_ids() {
+    assert_eq!(
+        parse_media_route("auralune-media://localhost/audio/track/12"),
+        Some(MediaRoute::TrackAudio { track_id: 12 })
+    );
+    assert_eq!(parse_media_route("/audio/track/0"), None);
+    assert_eq!(parse_media_route("/audio/track/-3"), None);
+    assert_eq!(parse_media_route("/audio/track/abc"), None);
+    assert_eq!(parse_media_route("/audio/track/1/extra"), None);
+    assert_eq!(parse_media_route("/audio/track/../1"), None);
+}
+
+#[test]
+fn audio_chunks_are_capped_and_follow_the_asked_range() {
+    let total = AUDIO_CHUNK_BYTES * 5;
+    // No Range header: the first chunk.
+    assert_eq!(
+        audio_chunk_range(None, total),
+        Some(ByteRange {
+            start: 0,
+            end: AUDIO_CHUNK_BYTES - 1
+        })
+    );
+    // An open-ended range is capped at one chunk.
+    assert_eq!(
+        audio_chunk_range(Some("bytes=100-"), total),
+        Some(ByteRange {
+            start: 100,
+            end: 100 + AUDIO_CHUNK_BYTES - 1
+        })
+    );
+    // A small asked range is answered as asked.
+    assert_eq!(
+        audio_chunk_range(Some("bytes=10-19"), total),
+        Some(ByteRange { start: 10, end: 19 })
+    );
+    // A small file fits in one chunk.
+    assert_eq!(
+        audio_chunk_range(None, 1000),
+        Some(ByteRange { start: 0, end: 999 })
+    );
+    assert_eq!(audio_chunk_range(Some("bytes=5000-"), 1000), None);
+    assert_eq!(audio_chunk_range(None, 0), None);
 }

@@ -21,6 +21,13 @@
         "de": "Alle Auswahllisten nutzen jetzt den Menüstil der App, und Menüs und Fenster erscheinen schneller.",
         "fi": "Kaikki pudotusluettelot käyttävät nyt sovelluksen omaa valikkotyyliä, ja valikot ja ikkunat avautuvat nopeammin.",
         "la": "Omnes indices demissi nunc speciem indicum applicationis habent, et indices fenestraeque celerius apparent."
+      },
+      {
+        "en": "Recap is now a full-screen story like the year-end music wraps: every slide has its own bold colours and moving shapes that follow your mouse, your top artists and songs count down to a big number-one reveal, and the bars at the top fill as the story plays. Tap to skip, hold to pause, turn on your own top songs as the soundtrack, and save the final card as an image to share.",
+        "pl": "Podsumowanie to teraz pełnoekranowa opowieść w stylu rocznych podsumowań muzycznych: każdy slajd ma własne, wyraziste kolory i ruchome kształty podążające za myszą, ulubieni wykonawcy i utwory odliczają do wielkiego ujawnienia numeru jeden, a paski u góry wypełniają się w trakcie. Dotknij, aby przejść dalej, przytrzymaj, aby wstrzymać, włącz swoje ulubione utwory jako ścieżkę dźwiękową i zapisz kartę końcową jako obraz do udostępnienia.",
+        "de": "Der Rückblick ist jetzt eine Vollbild-Story wie die bekannten Jahresrückblicke: Jede Folie hat eigene kräftige Farben und bewegte Formen, die deiner Maus folgen, deine Top-Künstler und -Songs zählen bis zur großen Enthüllung der Nummer eins herunter, und die Balken oben füllen sich während der Story. Tippe zum Weiterblättern, halte gedrückt zum Pausieren, lass deine eigenen Top-Songs als Soundtrack laufen und speichere die Abschlusskarte als Bild zum Teilen.",
+        "fi": "Kooste on nyt koko näytön tarina vuoden musiikkikoosteiden tapaan: jokaisella dialla on omat rohkeat värinsä ja liikkuvat muodot, jotka seuraavat hiirtä, suosikkiartistisi ja -kappaleesi lasketaan alas suureen ykkösen paljastukseen, ja yläreunan palkit täyttyvät tarinan edetessä. Napauta siirtyäksesi eteenpäin, pidä painettuna keskeyttääksesi, soita omia suosikkikappaleitasi taustamusiikkina ja tallenna loppukortti kuvana jaettavaksi.",
+        "la": "Recapitulatio nunc fabula toto in conspectu est more summarum musicarum annuarum: quaeque tabula suos colores vividos et formas mobiles murem sequentes habet, artifices cantusque tui praecipui ad magnam primi revelationem numerantur, et virgae superiores dum fabula procedit implentur. Tange ut progrediaris, tene ut consistas, cantus tuos praecipuos ut musicam fundi incita, et chartam ultimam ut imaginem communicandam serva."
       }
     ],
     "fixed": [

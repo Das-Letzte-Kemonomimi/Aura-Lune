@@ -146,6 +146,7 @@ export const COMMAND_NAMES = [
   'save_dsp_preset',
   'save_lyrics_lrc',
   'save_queue_as_playlist',
+  'save_recap_image',
   'save_stem_project_mix',
   'save_track_key_bpm',
   'scan_library',
