@@ -30,7 +30,7 @@
 
 **Auralune** (working title *Kitsune Player*) is a modern desktop music player built natively for Linux. Designed for audiophiles, sound-sculpting tinkerers, and enthusiasts of refined anime aesthetics and acrylic glassmorphism.
 
-The application pairs a modular **Rust** workspace and **Tauri 2** host with a responsive **React 19 + TypeScript + Tailwind CSS v4 + Vite** frontend, strictly isolating the real-time **GStreamer / PipeWire** audio thread from the UI, **SQLite** database, and network I/O. Available in **5 languages** (English, Polish, German, Finnish, Latin), while treating your audio files as **strictly read-only** outside explicit tag edits or file renames.
+The application pairs a modular **Rust** workspace and **Tauri 2** host with a responsive **React 19 + TypeScript + Tailwind CSS v4 + Vite** frontend, strictly isolating the real-time **GStreamer / PipeWire** audio thread from the UI, **SQLite** database, and network I/O. Available in **11 languages** (English, Polish, German, Finnish, Latin, Spanish, Brazilian Portuguese, French, Russian, Japanese, Simplified Chinese), while treating your audio files as **strictly read-only** outside explicit tag edits or file renames.
 
 ---
 
@@ -67,7 +67,7 @@ Downloads: **[latest release](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune
   <tr>
     <td width="33%" valign="top"><b>🎛️ Real-Time DSP</b><br/>Independent tempo &amp; pitch, Rubber Band / SoundTouch / bit-perfect bypass, 10- &amp; 32-band EQ, 160+ AutoEQ headphone profiles, dynamics and harmonic Auto-DJ.</td>
     <td width="33%" valign="top"><b>🔊 Pro Audio &amp; Linux</b><br/>Low-latency PipeWire output, gapless hi-res FLAC, Bluetooth LDAC / aptX HD, MPRIS, tray, Waybar / Hyprland IPC, Discord and scrobbling.</td>
-    <td width="33%" valign="top"><b>🌸 Anime Aesthetics</b><br/>Acrylic glassmorphism themes, custom wallpapers, ambience FX, 15 FFT visualizers, VU-meter, vinyl turntable and tape deck. 5 UI languages.</td>
+    <td width="33%" valign="top"><b>🌸 Anime Aesthetics</b><br/>Acrylic glassmorphism themes, custom wallpapers, ambience FX, 15 FFT visualizers, VU-meter, vinyl turntable and tape deck. 11 UI languages.</td>
   </tr>
   <tr>
     <td valign="top"><b>📚 Library &amp; Tagging</b><br/>Fast SQLite library with foobar2000-style facets, tag editor, MusicBrainz / AcoustID, synced LRC lyrics with Romaji, web radio and transcoder.</td>
@@ -117,7 +117,7 @@ Downloads: **[latest release](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune
 - **Interactive Visualizations**:
   - **4-Style Waveform Canvas**: Drag scrubbing with live time preview, smooth click-free seeking (shared with all progress sliders), and `[A]`/`[B]` loop & cue markers.
   - **15 FFT Spectrum Visualizers** (32 bands per channel at 20 Hz: classic & fire analyzers, LED matrix, stereo split, peak meter, spectrogram, ridgeline, synthwave, sparks and more), **Analog Stereo VU-Meter**, plus interactive **Hi-Fi Vinyl Turntable** and **Retro Tape Deck** with Lo-Fi Vinyl/Tape noise simulator.
-- **Multilingual UI**: Complete localization in **English (`en`)**, **Polski (`pl`)**, **Deutsch (`de`)**, **Suomi (`fi`)**, and **Latina (`la`)**.
+- **Multilingual UI**: Complete localization in **English (`en`)**, **Polski (`pl`)**, **Deutsch (`de`)**, **Suomi (`fi`)**, **Latina (`la`)**, **Español (`es`)**, **Português (Brasil) (`pt-BR`)**, **Français (`fr`)**, **Русский (`ru`)**, **日本語 (`ja`)**, and **简体中文 (`zh-CN`)**.
 
 </details>
 

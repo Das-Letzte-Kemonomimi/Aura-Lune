@@ -30,7 +30,7 @@
 
 **Auralune** (roboczo *Kitsune Player*) to nowoczesny desktopowy odtwarzacz muzyczny dla Linuksa. Został stworzony z myślą o audiofilach, entuzjastach precyzyjnego przetwarzania dźwięku oraz osobach ceniących głęboką personalizację wizualną w stylu anime/glassmorphism.
 
-Aplikacja łączy modularny workspace **Rust** oraz host **Tauri 2** z responsywnym frontendem **React 19 + TypeScript + Tailwind CSS v4 + Vite**, ściśle izolując wątek audio czasu rzeczywistego (**GStreamer / PipeWire**) od interfejsu, bazy **SQLite** i operacji sieciowych. Interfejs jest dostępny w **5 językach** (polski, angielski, niemiecki, fiński, łacina), a pliki audio użytkownika pozostają **ściśle tylko do odczytu** poza jawną edycją tagów lub zmianą nazwy.
+Aplikacja łączy modularny workspace **Rust** oraz host **Tauri 2** z responsywnym frontendem **React 19 + TypeScript + Tailwind CSS v4 + Vite**, ściśle izolując wątek audio czasu rzeczywistego (**GStreamer / PipeWire**) od interfejsu, bazy **SQLite** i operacji sieciowych. Interfejs jest dostępny w **11 językach** (polski, angielski, niemiecki, fiński, łacina, hiszpański, portugalski brazylijski, francuski, rosyjski, japoński, chiński uproszczony), a pliki audio użytkownika pozostają **ściśle tylko do odczytu** poza jawną edycją tagów lub zmianą nazwy.
 
 ---
 
@@ -68,7 +68,7 @@ Pobieranie: **[najnowsze wydanie](https://github.com/Das-Letzte-Kemonomimi/Aura-
   <tr>
     <td width="33%" valign="top"><b>🎛️ DSP czasu rzeczywistego</b><br/>Niezależne tempo i wysokość dźwięku, Rubber Band / SoundTouch / bit-perfect bypass, korektor 10- i 32-pasmowy, 160+ profili słuchawek AutoEQ, dynamika i harmoniczny Auto-DJ.</td>
     <td width="33%" valign="top"><b>🔊 Pro Audio i Linux</b><br/>Niskolatencyjne wyjście PipeWire, gapless hi-res FLAC, Bluetooth LDAC / aptX HD, MPRIS, zasobnik, IPC dla Waybar / Hyprland, Discord i scrobbling.</td>
-    <td width="33%" valign="top"><b>🌸 Estetyka anime</b><br/>Akrylowe motywy glassmorphism, własne tapety, efekty klimatu, 15 wizualizacji FFT, VU-meter, gramofon i magnetofon. 5 języków interfejsu.</td>
+    <td width="33%" valign="top"><b>🌸 Estetyka anime</b><br/>Akrylowe motywy glassmorphism, własne tapety, efekty klimatu, 15 wizualizacji FFT, VU-meter, gramofon i magnetofon. 11 języków interfejsu.</td>
   </tr>
   <tr>
     <td valign="top"><b>📚 Biblioteka i tagi</b><br/>Szybka biblioteka SQLite z fasetami w stylu foobar2000, edytor tagów, MusicBrainz / AcoustID, teksty LRC z Romaji, radio internetowe i transkoder.</td>
@@ -118,7 +118,7 @@ Pobieranie: **[najnowsze wydanie](https://github.com/Das-Letzte-Kemonomimi/Aura-
 - **Interaktywne wizualizacje**:
   - **4-stylowy Waveform Canvas**: przewijanie przeciąganiem z podglądem czasu na żywo, płynne dwuetapowe przewijanie na wszystkich suwakach oraz znaczniki pętli `[A]`/`[B]` i zakładek.
   - **15 wizualizacji widma FFT** (32 pasma na kanał przy 20 Hz: klasyczny i ognisty analizator, matryca LED, podział stereo, miernik szczytowy, spektrogram, grzbiety, synthwave, iskry i więcej), **analogowy wskaźnik stereo VU-Meter**, interaktywny **gramofon Hi-Fi** oraz **magnetofon szpulowy** z symulatorem szumu płyty i taśmy Lo-Fi.
-- **Pełne wsparcie 5 języków**: **Polski (`pl`)**, **English (`en`)**, **Deutsch (`de`)**, **Suomi (`fi`)** i **Latina (`la`)**.
+- **Pełne wsparcie 11 języków**: **Polski (`pl`)**, **English (`en`)**, **Deutsch (`de`)**, **Suomi (`fi`)**, **Latina (`la`)**, **Español (`es`)**, **Português (Brasil) (`pt-BR`)**, **Français (`fr`)**, **Русский (`ru`)**, **日本語 (`ja`)** i **简体中文 (`zh-CN`)**.
 
 </details>
 

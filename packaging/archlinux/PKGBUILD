@@ -26,6 +26,8 @@ optdepends=(
     'soundtouch: Low CPU overhead DSP engine with independent tempo/pitch shifting'
     'bluez-utils: Dynamic pro-audio Bluetooth codec switching (LDAC, aptX HD, AAC, SBC-XQ)'
     'onnxruntime: akceleracja modeli uczenia maszynowego (Music Analysis & Stem Separation)'
+    'noto-fonts: Cyrillic and extended Latin glyphs for UI localization'
+    'noto-fonts-cjk: Japanese and Chinese glyphs for UI localization'
 )
 makedepends=(
     'cargo'

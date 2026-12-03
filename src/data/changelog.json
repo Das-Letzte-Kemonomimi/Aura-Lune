@@ -14,6 +14,10 @@
       {
         "en": "A new portable download: a .tar.gz you unpack and run on any Linux distribution, with nothing extra to install. It also adds itself to your app menu if you want.",
         "pl": "Nowa przenośna wersja do pobrania: archiwum .tar.gz, które rozpakowujesz i uruchamiasz na dowolnej dystrybucji Linuksa bez instalowania czegokolwiek. Jeśli chcesz, samo doda się też do menu aplikacji."
+      },
+      {
+        "en": "Added Spanish, Brazilian Portuguese, French, Russian, Japanese, and Simplified Chinese interface translations, and updated the Settings → General language button to display the selected language name.",
+        "pl": "Dodano tłumaczenia interfejsu na język hiszpański, portugalski (Brazylia), francuski, rosyjski, japoński i chiński uproszczony oraz zaktualizowano przycisk języka w Ustawieniach → Ogólne, aby wyświetlał nazwę wybranego języka."
       }
     ],
     "changed": [
