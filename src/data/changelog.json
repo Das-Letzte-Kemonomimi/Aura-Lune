@@ -28,6 +28,13 @@
         "de": "Der Rückblick ist jetzt eine Vollbild-Story wie die bekannten Jahresrückblicke: Jede Folie hat eigene kräftige Farben und bewegte Formen, die deiner Maus folgen, deine Top-Künstler und -Songs zählen bis zur großen Enthüllung der Nummer eins herunter, und die Balken oben füllen sich während der Story. Tippe zum Weiterblättern, halte gedrückt zum Pausieren, lass deine eigenen Top-Songs als Soundtrack laufen und speichere die Abschlusskarte als Bild zum Teilen.",
         "fi": "Kooste on nyt koko näytön tarina vuoden musiikkikoosteiden tapaan: jokaisella dialla on omat rohkeat värinsä ja liikkuvat muodot, jotka seuraavat hiirtä, suosikkiartistisi ja -kappaleesi lasketaan alas suureen ykkösen paljastukseen, ja yläreunan palkit täyttyvät tarinan edetessä. Napauta siirtyäksesi eteenpäin, pidä painettuna keskeyttääksesi, soita omia suosikkikappaleitasi taustamusiikkina ja tallenna loppukortti kuvana jaettavaksi.",
         "la": "Recapitulatio nunc fabula toto in conspectu est more summarum musicarum annuarum: quaeque tabula suos colores vividos et formas mobiles murem sequentes habet, artifices cantusque tui praecipui ad magnam primi revelationem numerantur, et virgae superiores dum fabula procedit implentur. Tange ut progrediaris, tene ut consistas, cantus tuos praecipuos ut musicam fundi incita, et chartam ultimam ut imaginem communicandam serva."
+      },
+      {
+        "en": "The charts in Stats now come to life: bars, rings and grids animate in as you scroll to them, and whatever you point at lights up while the rest steps back.",
+        "pl": "Wykresy w Statystykach ożywają: słupki, pierścienie i siatki pojawiają się z animacją, gdy do nich przewiniesz, a element pod kursorem rozświetla się, podczas gdy reszta przygasa.",
+        "de": "Die Diagramme in der Statistik werden lebendig: Balken, Ringe und Raster erscheinen animiert, sobald du zu ihnen scrollst, und das, worauf du zeigst, leuchtet auf, während der Rest zurücktritt.",
+        "fi": "Tilastojen kaaviot heräävät eloon: palkit, renkaat ja ruudukot ilmestyvät animoiden, kun vierität niiden kohdalle, ja osoittamasi kohta syttyy, kun muut himmenevät.",
+        "la": "Diagrammata in Statisticis nunc vivunt: virgae, anuli et retia cum motu apparent cum ad ea devolvis, et quod indicas lucet dum cetera recedunt."
       }
     ],
     "fixed": [

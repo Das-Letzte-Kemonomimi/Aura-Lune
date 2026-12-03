@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { cn } from '../../utils/cn';
+import { cssVars } from '../../utils/cssVars';
 import { textTones } from '../ui/tones';
 import { ChartFrame } from './ChartFrame';
 import { ChartTable } from './ChartTable';
@@ -82,11 +83,14 @@ export const CalendarHeatmap = React.memo(function CalendarHeatmap({
   }, [grid, monthLabel]);
 
   return (
-    <ChartFrame className={cn(textTones[tone], className)}>
+    <ChartFrame hover="lift" className={cn(textTones[tone], className)}>
       <svg
         viewBox={`0 0 ${offsetX + Math.max(1, columns) * STEP} ${offsetY + 7 * STEP}`}
         className="h-auto w-full"
-        style={{ maxWidth: `${Math.max(1, columns) * COLUMN_PX + (offsetX ? WEEKDAY_W * 2 : 0)}px` }}
+        style={{
+          maxWidth: `${Math.max(1, columns) * COLUMN_PX + (offsetX ? WEEKDAY_W * 2 : 0)}px`,
+          ...cssVars({ '--stagger': '12ms' }),
+        }}
         aria-hidden="true"
       >
         {monthMarks.map((mark) => (
@@ -110,7 +114,8 @@ export const CalendarHeatmap = React.memo(function CalendarHeatmap({
                 width={CELL}
                 height={CELL}
                 rx={2}
-                className="fill-fg-muted"
+                className="chart-mark chart-mark-fade fill-fg-muted"
+                style={cssVars({ '--i': cell.col })}
                 fillOpacity={0.1}
               />
             );
@@ -126,8 +131,10 @@ export const CalendarHeatmap = React.memo(function CalendarHeatmap({
               rx={2}
               fill="currentColor"
               fillOpacity={HEAT_OPACITY[intensityLevel(ms, max)]}
- data-tip={`${formatDay ? formatDay(cell.date) : cell.date}: ${formatValue(ms)}`}
- />
+              className="chart-mark chart-mark-fade"
+              style={cssVars({ '--i': cell.col })}
+              data-tip={`${formatDay ? formatDay(cell.date) : cell.date}: ${formatValue(ms)}`}
+            />
           );
         })}
       </svg>

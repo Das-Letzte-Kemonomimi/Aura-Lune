@@ -151,3 +151,143 @@
     0 0 1rem color-mix(in srgb, var(--accent-pink) 40%, transparent),
     0 0 1.875rem color-mix(in srgb, var(--accent-cyan) 30%, transparent);
 }
+
+/*
+ * Charts (`components/charts`). `ChartFrame` renders `.chart-frame` with `data-hover` and, once the
+ * chart has been scrolled into view, `data-in-view`; marks carry `data-tip` (hover target) and a
+ * `.chart-mark-*` entrance kind, with `--i` (stagger index) set inline.
+ *
+ * Hover is pure CSS, so moving the pointer never re-renders a chart. CSS `opacity` multiplies with
+ * the marks' own `fill-opacity`, so dimming keeps each mark's data-driven strength.
+ */
+@layer components {
+  .chart-frame [data-tip] {
+    transition:
+      opacity 0.15s ease,
+      filter 0.15s ease;
+  }
+
+  /* Sparse charts: the hovered mark glows, the rest step back. */
+  .chart-frame[data-hover='spotlight']:has([data-tip]:hover) [data-tip]:not(:hover) {
+    opacity: 0.4;
+  }
+
+  .chart-frame[data-hover='spotlight'] [data-tip]:hover {
+    filter: brightness(1.3) drop-shadow(0 0 2px currentColor);
+  }
+
+  /* Dense grids (hundreds of cells): only the hovered cell reacts, nothing else restyles. */
+  .chart-frame[data-hover='lift'] [data-tip]:hover {
+    filter: brightness(1.5);
+  }
+
+  .chart-frame[data-hover='lift'] rect[data-tip]:hover {
+    stroke: var(--color-fg);
+    stroke-width: 1;
+  }
+
+  .chart-frame[data-hover='lift'] span[data-tip]:hover {
+    outline: 1px solid var(--color-fg);
+    outline-offset: 1px;
+  }
+
+  /* Ranked bar lists: the row lifts and its bar brightens. */
+  .chart-row-bar {
+    transition: filter 0.15s ease;
+  }
+
+  .chart-row:hover .chart-row-bar {
+    filter: brightness(1.3) drop-shadow(0 0 3px currentColor);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Hidden until the chart is seen, so the animation plays where the listener is looking. */
+  .chart-frame:not([data-in-view]) .chart-mark {
+    opacity: 0;
+  }
+
+  .chart-frame[data-in-view] .chart-mark {
+    animation-duration: 0.7s;
+    animation-timing-function: var(--ease-out-expo);
+    animation-delay: calc(var(--i, 0) * var(--stagger, 30ms));
+    /* `backwards`, not `both`: once done the animation lets go, so hover can dim the mark again. */
+    animation-fill-mode: backwards;
+  }
+
+  /* Columns rise from the baseline. */
+  .chart-frame[data-in-view] .chart-mark-grow-y {
+    transform-box: fill-box;
+    transform-origin: bottom;
+    animation-name: chart-grow-y;
+  }
+
+  /* Horizontal bars fill from the left. */
+  .chart-frame[data-in-view] .chart-mark-grow-x {
+    transform-origin: left;
+    animation-name: chart-grow-x;
+  }
+
+  /* Rings and wheels: segments burst out from the centre (`--chart-origin`, in SVG user units). */
+  .chart-frame[data-in-view] .chart-mark-radial {
+    transform-box: view-box;
+    transform-origin: var(--chart-origin, 50px 50px);
+    animation-name: chart-radial;
+  }
+
+  /* Points pop in place. */
+  .chart-frame[data-in-view] .chart-mark-dot {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation-name: chart-dot;
+  }
+
+  .chart-frame[data-in-view] .chart-mark-fade {
+    animation-name: chart-fade;
+  }
+
+  /* A line drawn from its start; the element sets `pathLength="1"`. */
+  .chart-frame[data-in-view] .chart-mark-draw {
+    stroke-dasharray: 1;
+    animation-name: chart-draw;
+    animation-duration: 1.1s;
+  }
+}
+
+@keyframes chart-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes chart-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes chart-radial {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+@keyframes chart-dot {
+  from {
+    opacity: 0;
+    transform: scale(0);
+  }
+}
+
+@keyframes chart-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes chart-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}

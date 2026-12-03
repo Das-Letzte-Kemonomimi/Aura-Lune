@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { cn } from '../../utils/cn';
+import { cssVars } from '../../utils/cssVars';
 import { textTones } from '../ui/tones';
 import { ChartFrame } from './ChartFrame';
 import { ChartTable } from './ChartTable';
@@ -55,7 +56,12 @@ export const CamelotWheel = React.memo(function CamelotWheel({
 
   return (
     <ChartFrame className={cn(textTones[tone], className)}>
-      <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="h-auto w-full" aria-hidden="true">
+      <svg
+        viewBox={`0 0 ${SIZE} ${SIZE}`}
+        className="h-auto w-full"
+        style={cssVars({ '--chart-origin': `${CENTER}px ${CENTER}px`, '--stagger': '25ms' })}
+        aria-hidden="true"
+      >
         {(['B', 'A'] as const).flatMap((letter) =>
           Array.from({ length: 12 }, (_, n) => {
             const number = n + 1;
@@ -66,13 +72,17 @@ export const CamelotWheel = React.memo(function CamelotWheel({
             const start = i * SEGMENT + 1;
             const mid = polarToCartesian(CENTER, CENTER, (inner + outer) / 2, i * SEGMENT + SEGMENT / 2);
             return (
-              <g key={`${number}${letter}`}>
+              <g
+                key={`${number}${letter}`}
+                className="chart-mark chart-mark-radial"
+                style={cssVars({ '--i': i + (letter === 'A' ? 12 : 0) })}
+              >
                 <path
                   d={ringSegmentPath(CENTER, CENTER, inner, outer, start, start + SEGMENT - 2)}
                   fill="currentColor"
                   fillOpacity={HEAT_OPACITY[intensityLevel(plays, max)]}
- data-tip={`${number}${letter}: ${formatValue(plays)}`}
- />
+                  data-tip={`${number}${letter}: ${formatValue(plays)}`}
+                />
                 {/* Light text with a dark outline: readable on an empty slice and on a fully lit one. */}
                 <text
                   x={mid.x}

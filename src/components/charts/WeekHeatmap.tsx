@@ -1,5 +1,6 @@
 import React from 'react';
 import { cn } from '../../utils/cn';
+import { cssVars } from '../../utils/cssVars';
 import { textTones } from '../ui/tones';
 import { ChartFrame } from './ChartFrame';
 import { ChartTable } from './ChartTable';
@@ -17,6 +18,8 @@ export interface WeekHeatmapProps extends ChartBaseProps {
 
 /** Hours that get a label above the grid; each label spans the six columns up to the next one. */
 const HOUR_TICKS = [0, 6, 12, 18] as const;
+
+const heatPercent = (value: number, max: number) => `${Math.round(HEAT_OPACITY[intensityLevel(value, max)] * 100)}%`;
 
 /**
  * Weekday x hour grid: when in the week the listening happens. Built as a CSS grid rather than an
@@ -36,7 +39,7 @@ export const WeekHeatmap = React.memo(function WeekHeatmap({
   const max = maxOf(cells.flat());
 
   return (
-    <ChartFrame className={cn('flex flex-col gap-3', textTones[tone], className)}>
+    <ChartFrame hover="lift" className={cn('flex flex-col gap-3', textTones[tone], className)}>
       <div
         aria-hidden="true"
         className="grid flex-1 grid-cols-[auto_repeat(24,minmax(0,1fr))] grid-rows-[auto_repeat(7,minmax(1.375rem,1fr))] gap-0.5 sm:gap-1"
@@ -53,8 +56,9 @@ export const WeekHeatmap = React.memo(function WeekHeatmap({
             {row.map((value, hour) => (
               <span
                 key={hour}
-                className="min-w-0 rounded-sm bg-current"
-                style={{ opacity: HEAT_OPACITY[intensityLevel(value, max)] }}
+                className="chart-mark chart-mark-fade min-w-0 rounded-sm bg-current/(--heat)"
+                // The level is the colour's alpha, not `opacity`, which the hover and entrance styles own.
+                style={cssVars({ '--heat': heatPercent(value, max), '--i': hour, '--stagger': '15ms' })}
                 data-tip={`${weekdayLabels[weekday] ?? ''} ${String(hour).padStart(2, '0')}:00: ${formatValue(value)}`}
               />
             ))}
