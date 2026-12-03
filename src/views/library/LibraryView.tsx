@@ -291,7 +291,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
         {/* View 1: track table */}
         {librarySubView === 'tracks' && (
           <Card variant="panel" padding="md">
-            <LibraryTracksView {...props} t={t} />
+            <LibraryTracksView {...props} />
           </Card>
         )}
 

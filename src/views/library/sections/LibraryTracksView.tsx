@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, BarChart3, Clock, FileCode, FilePlus, Flame, FolderOpen, FolderPlus, Heart, ListPlus, Moon, Music, Play, Plus, Search, Sliders, SortAscending, SortDescending, Sparkles, Star, Tag as TagIcon, Zap } from '../../../components/ui/icons';
-import { invoke } from '../../../api/ipc';
+import { Activity, BarChart3, Clock, FileCode, FilePlus, Flame, FolderOpen, FolderPlus, Heart, ListPlus, Moon, Music, Search, Sliders, SortAscending, SortDescending, Sparkles, Star, Tag as TagIcon, Zap } from '../../../components/ui/icons';
 import type { LibraryViewProps } from '../LibraryView';
 import type { SmartPlaylistFilter } from '../../../hooks/useLibraryManager';
 import { usePersistedState } from '../../../hooks/usePersistedState';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
-import { Button, Chip, EmptyState, IconButton, type Tone } from '../../../components/ui';
+import { Button, Chip, EmptyState, type Tone } from '../../../components/ui';
 import { useLibraryTableConfig } from '../../../hooks/useLibraryTableConfig';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { cssVars } from '../../../utils/cssVars';
@@ -23,9 +22,7 @@ import { buildLetterIndex } from './alphaIndexModel';
 import { LibraryPagination } from './LibraryPagination';
 import { DEFAULT_PAGE_SIZE, clampPage, pageOfIndex, pageRange, parsePageSize } from './paginationModel';
 
-export type LibraryTracksViewProps = Pick<LibraryViewProps, 'loc' | 'albums' | 'smartPlaylistFilter' | 'setSmartPlaylistFilter' | 'setIsCueModalOpen' | 'sortedTracks' | 'tracks' | 'sortField' | 'sortOrder' | 'librarySearch' | 'handlePlayLibraryTrack' | 'refreshQueue' | 'showMessage' | 'handleSort' | 'handlePickFolder' | 'handlePickFiles' | 'setLibrarySearch' | 'activeTrackId' | 'currentPlayingTrack' | 'status' | 'formatTime' | 'setStatsModalTrack' | 'handleSetTrackRating' | 'handleToggleFavorite' | 'handleAddTrackToQueue' | 'setTagEditorTrack' | 'handleScanTrackReplayGain' | 'setCreateStemProjectTrack' | 'setIsCreateStemProjectOpen' | 'handleAddTrackNextToQueue' | 'setTrackToAddToPlaylist' | 'setShowPlaylistModal' | 'handleOpenContainingFolder'> & {
-  t: LibraryViewProps['loc'];
-};
+export type LibraryTracksViewProps = Pick<LibraryViewProps, 'loc' | 'albums' | 'smartPlaylistFilter' | 'setSmartPlaylistFilter' | 'setIsCueModalOpen' | 'sortedTracks' | 'tracks' | 'sortField' | 'sortOrder' | 'librarySearch' | 'handlePlayLibraryTrack' | 'handleSort' | 'handlePickFolder' | 'handlePickFiles' | 'setLibrarySearch' | 'activeTrackId' | 'currentPlayingTrack' | 'status' | 'formatTime' | 'setStatsModalTrack' | 'handleSetTrackRating' | 'handleToggleFavorite' | 'handleAddTrackToQueue' | 'setTagEditorTrack' | 'handleScanTrackReplayGain' | 'setCreateStemProjectTrack' | 'setIsCreateStemProjectOpen' | 'handleAddTrackNextToQueue' | 'setTrackToAddToPlaylist' | 'setShowPlaylistModal' | 'handleOpenContainingFolder'>;
 
 type SortField = LibraryViewProps['sortField'];
 type Loc = LibraryViewProps['loc'];
@@ -118,7 +115,6 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
   handleToggleFavorite,
   librarySearch,
   loc,
-  refreshQueue,
   setCreateStemProjectTrack,
   setIsCreateStemProjectOpen,
   setIsCueModalOpen,
@@ -128,16 +124,13 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
   setStatsModalTrack,
   setTagEditorTrack,
   setTrackToAddToPlaylist,
-  showMessage,
   smartPlaylistFilter,
   sortField,
   sortOrder,
   sortedTracks,
   status,
-  t,
   tracks,
 }) => {
-  const isFiltered = sortField !== 'default' || sortOrder !== 'asc' || librarySearch.trim() !== '' || smartPlaylistFilter !== 'all';
   const total = sortedTracks.length;
 
   // Pagination: back to page 1 whenever the list is re-sorted, searched or filtered.
@@ -184,10 +177,14 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
     setPendingJump(null);
   }, [pendingJump, page, pageSize, start]);
 
-  const sortedSummary =
+  const summaryParts = [
+    total !== tracks.length ? fmt(loc.library.resultsCount, String(total), String(tracks.length)) : null,
     sortField !== 'default' || sortOrder !== 'asc'
-      ? ` • ${fmt(loc.library.sortedBy, sortFieldLabel(loc, sortField), sortOrder === 'asc' ? loc.library.sortedAsc : loc.library.sortedDesc)}`
-      : '';
+      ? fmt(loc.library.sortedBy, sortFieldLabel(loc, sortField), sortOrder === 'asc' ? loc.library.sortedAsc : loc.library.sortedDesc)
+      : null,
+    smartPlaylistFilter === 'history' ? loc.library.sortedNewest : null,
+    smartPlaylistFilter === 'top_played' ? loc.library.sortedPlays : null,
+  ].filter(Boolean);
 
   // Columns: the user's choice, minus what the measured width cannot hold.
   const table = useLibraryTableConfig();
@@ -273,35 +270,11 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
         </div>
       </div>
 
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-ui text-fg-muted">
-          {total !== tracks.length
-            ? fmt(loc.library.resultsCount, String(total), String(tracks.length))
-            : fmt(loc.library.totalTracksCount, String(tracks.length))}
-          {sortedSummary}
-          {smartPlaylistFilter === 'history' && ` • ${loc.library.sortedNewest}`}
-          {smartPlaylistFilter === 'top_played' && ` • ${loc.library.sortedPlays}`}
-        </span>
-        {total > 0 && isFiltered && (
-          <div className="flex gap-2">
-            <Button variant="primary" onClick={() => handlePlayLibraryTrack(sortedTracks[0], sortedTracks)}>
-              <Play size={14} /> {loc.library.playSorted}
-            </Button>
-            <IconButton
-              variant="secondary"
-              label={loc.library.addToQueue}
-              className="text-accent-cyan"
-              onClick={async () => {
-                await invoke('add_uris_to_queue', { uris: sortedTracks.map((track) => track.path) });
-                await refreshQueue();
-                showMessage(fmt(t.notifications.loadedTracksToQueueMsg, String(total)));
-              }}
-            >
-              <Plus size={14} />
-            </IconButton>
-          </div>
-        )}
-      </div>
+      {summaryParts.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-ui text-fg-muted">{summaryParts.join(' • ')}</span>
+        </div>
+      )}
 
       {total > 0 && (
         <div className="mb-2">
