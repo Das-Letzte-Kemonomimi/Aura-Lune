@@ -15,30 +15,14 @@
   </p>
 
   <p>
-    <a href="#quick-install"><b>Quick Install</b></a> ·
     <a href="#features"><b>Features</b></a> ·
+    <a href="#quick-install"><b>Quick Install</b></a> ·
     <a href="#installation"><b>Installation</b></a> ·
     <a href="#build"><b>Build</b></a> ·
     <a href="#docs"><b>Docs</b></a> ·
     <a href="#license"><b>License</b></a>
   </p>
 </div>
-
----
-
-<a id="quick-install"></a>
-## ⚡ Quick Install
-
-| Your system | Recommended | Command |
-| :--- | :--- | :--- |
-| **Any Linux distribution** | One-line installer (rootless, auto-updates) | `curl -fsSL https://raw.githubusercontent.com/Das-Letzte-Kemonomimi/Aura-Lune/main/install.sh \| bash` |
-| **Arch / CachyOS / EndeavourOS / Manjaro** | AUR | `yay -S auralune-bin` |
-| **Debian / Ubuntu / Mint / Pop!_OS** | `.deb` package | `sudo apt install ./auralune_*_amd64.deb` |
-| **Fedora / openSUSE / Bazzite / Steam Deck** | AppImage or one-line installer | `chmod +x Auralune_*_amd64.AppImage && ./Auralune_*_amd64.AppImage` |
-| **Gentoo** | Portable tarball ([details](#gentoo)) | `tar xzf auralune-*-x86_64.tar.gz && ./auralune-*-x86_64/auralune` |
-| **No FUSE / immutable / containers** | Portable tarball | `tar xzf auralune-*-x86_64.tar.gz && ./auralune-*-x86_64/auralune` |
-
-Downloads: **[latest release](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/latest)** · Requires an **x86_64 glibc** distribution (musl is not supported) with **PipeWire** or **PulseAudio**. Full steps, uninstalling and checksums: [Installation](#installation).
 
 ---
 
@@ -58,6 +42,23 @@ The application pairs a modular **Rust** workspace and **Tauri 2** host with a r
 | **🧠 Sorta (AuDHD Focus)** | Web application designed specifically for people with **AuDHD & ADHD**. Breaks through executive dysfunction and task paralysis into stress-free micro-steps, declutters mental chaos, and provides gentle, empathetic accountability without overwhelm. | [**Try Sorta App**](https://sortaofficial.lovable.app/) |
 
 ---
+
+<a id="quick-install"></a>
+## ⚡ Quick Install
+
+| Your system | Recommended | Command |
+| :--- | :--- | :--- |
+| **Any Linux distribution** | One-line installer (rootless, auto-updates) | `curl -fsSL https://raw.githubusercontent.com/Das-Letzte-Kemonomimi/Aura-Lune/main/install.sh \| bash` |
+| **Arch / CachyOS / EndeavourOS / Manjaro** | AUR | `yay -S auralune-bin` |
+| **Debian / Ubuntu / Mint / Pop!_OS** | `.deb` package | `sudo apt install ./auralune_*_amd64.deb` |
+| **Fedora / openSUSE / Bazzite / Steam Deck** | AppImage or one-line installer | `chmod +x Auralune_*_amd64.AppImage && ./Auralune_*_amd64.AppImage` |
+| **Gentoo** | Portable tarball ([details](#gentoo)) | `tar xzf auralune-*-x86_64.tar.gz && ./auralune-*-x86_64/auralune` |
+| **No FUSE / immutable / containers** | Portable tarball | `tar xzf auralune-*-x86_64.tar.gz && ./auralune-*-x86_64/auralune` |
+
+Downloads: **[latest release](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/latest)** · Requires an **x86_64 glibc** distribution (musl is not supported) with **PipeWire** or **PulseAudio**. Full steps, uninstalling and checksums: [Installation](#installation).
+
+---
+
 
 <a id="features"></a>
 ## ✨ Key Features

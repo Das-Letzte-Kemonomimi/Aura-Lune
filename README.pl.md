@@ -26,22 +26,6 @@
 
 ---
 
-<a id="quick-install"></a>
-## ⚡ Szybka instalacja
-
-| Twój system | Zalecana metoda | Polecenie |
-| :--- | :--- | :--- |
-| **Dowolna dystrybucja Linuksa** | Instalator jednym poleceniem (bez roota, aktualizuje się sam) | `curl -fsSL https://raw.githubusercontent.com/Das-Letzte-Kemonomimi/Aura-Lune/main/install.sh \| bash` |
-| **Arch / CachyOS / EndeavourOS / Manjaro** | AUR | `yay -S auralune-bin` |
-| **Debian / Ubuntu / Mint / Pop!_OS** | Pakiet `.deb` | `sudo apt install ./auralune_*_amd64.deb` |
-| **Fedora / openSUSE / Bazzite / Steam Deck** | AppImage lub instalator | `chmod +x Auralune_*_amd64.AppImage && ./Auralune_*_amd64.AppImage` |
-| **Gentoo** | Przenośne archiwum ([szczegóły](#gentoo)) | `tar xzf auralune-*-x86_64.tar.gz && ./auralune-*-x86_64/auralune` |
-| **Bez FUSE / systemy niezmienne / kontenery** | Przenośne archiwum | `tar xzf auralune-*-x86_64.tar.gz && ./auralune-*-x86_64/auralune` |
-
-Pobieranie: **[najnowsze wydanie](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/latest)** · Wymaga dystrybucji **x86_64 z glibc** (musl nie jest obsługiwany) oraz **PipeWire** lub **PulseAudio**. Pełne instrukcje, odinstalowanie i sumy kontrolne: [Instalacja](#installation).
-
----
-
 ## 🌟 O projekcie
 
 **Auralune** (roboczo *Kitsune Player*) to nowoczesny desktopowy odtwarzacz muzyczny dla Linuksa. Został stworzony z myślą o audiofilach, entuzjastach precyzyjnego przetwarzania dźwięku oraz osobach ceniących głęboką personalizację wizualną w stylu anime/glassmorphism.
@@ -56,6 +40,24 @@ Aplikacja łączy modularny workspace **Rust** oraz host **Tauri 2** z responsyw
 | :--- | :--- | :--- |
 | **🎵 Das Letzte Kemonomimi** | Autorska muzyka twórczyni Auralune (w tym oficjalny utwór startowy *„Skrzydła Białe”*, folk-rock / anime soundtrack). Posłuchaj wydań i wesprzyj twórczość! | [**Odwiedź Bandcamp**](https://dasletztekemonomimi.bandcamp.com/) |
 | **🧠 Sorta (AuDHD Focus)** | Aplikacja webowa stworzona z myślą o osobach z **AuDHD & ADHD**. Pomaga rozbijać paraliż zadaniowy na bezstresowe mikrokroki, redukuje chaos myśli i wspiera z empatią bez przytłoczenia. | [**Wypróbuj aplikację Sorta**](https://sortaofficial.lovable.app/) |
+
+
+---
+
+<a id="quick-install"></a>
+## ⚡ Szybka instalacja
+
+| Twój system | Zalecana metoda | Polecenie |
+| :--- | :--- | :--- |
+| **Dowolna dystrybucja Linuksa** | Instalator jednym poleceniem (bez roota, aktualizuje się sam) | `curl -fsSL https://raw.githubusercontent.com/Das-Letzte-Kemonomimi/Aura-Lune/main/install.sh \| bash` |
+| **Arch / CachyOS / EndeavourOS / Manjaro** | AUR | `yay -S auralune-bin` |
+| **Debian / Ubuntu / Mint / Pop!_OS** | Pakiet `.deb` | `sudo apt install ./auralune_*_amd64.deb` |
+| **Fedora / openSUSE / Bazzite / Steam Deck** | AppImage lub instalator | `chmod +x Auralune_*_amd64.AppImage && ./Auralune_*_amd64.AppImage` |
+| **Gentoo** | Przenośne archiwum ([szczegóły](#gentoo)) | `tar xzf auralune-*-x86_64.tar.gz && ./auralune-*-x86_64/auralune` |
+| **Bez FUSE / systemy niezmienne / kontenery** | Przenośne archiwum | `tar xzf auralune-*-x86_64.tar.gz && ./auralune-*-x86_64/auralune` |
+
+Pobieranie: **[najnowsze wydanie](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/latest)** · Wymaga dystrybucji **x86_64 z glibc** (musl nie jest obsługiwany) oraz **PipeWire** lub **PulseAudio**. Pełne instrukcje, odinstalowanie i sumy kontrolne: [Instalacja](#installation).
+
 
 ---
 
