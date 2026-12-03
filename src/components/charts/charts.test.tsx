@@ -366,6 +366,23 @@ describe('Donut', () => {
     expect(container.querySelectorAll('path')).toHaveLength(0);
     expect(container.querySelectorAll('circle')).toHaveLength(1);
   });
+
+  it('draws callout labels next to slices that are large enough when sliceLabels is enabled', () => {
+    const { container } = render(
+      <Donut
+        label="Genres"
+        tableHeaders={headers}
+        sliceLabels
+        data={[
+          { label: 'J-Pop', value: 60 },
+          { label: 'Rock', value: 36 },
+          { label: 'Ambient', value: 4 },
+        ]}
+      />,
+    );
+    const texts = [...container.querySelectorAll('svg text')].map((el) => el.textContent);
+    expect(texts).toEqual(['J-Pop 60%', 'Rock 36%']);
+  });
 });
 
 describe('Sparkline', () => {

@@ -1,6 +1,8 @@
 import type { useLibraryManager } from '../../hooks/useLibraryManager';
 import { countArtists, useArtistsIndex } from '../../hooks/useArtistsIndex';
 import { useCanonicalArtistIndex } from '../../hooks/useCanonicalArtistIndex';
+import { useLibraryTableConfig } from '../../hooks/useLibraryTableConfig';
+import type { LibraryColumnId } from './sections/libraryColumnsModel';
 import React, { Suspense, useMemo, useState } from "react";
 import { formatAlbumDuration } from "../../utils/timeFormat";
 import {
@@ -185,6 +187,8 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
   const [artistSortField, setArtistSortField] = useState<'name' | 'tracks' | 'albums' | 'plays'>('name');
   const [artistSortOrder, setArtistSortOrder] = useState<'asc' | 'desc'>('asc');
   const [selectedArtistName, setSelectedArtistName] = useState<string | null>(null);
+  const table = useLibraryTableConfig();
+  const [hiddenByFit, setHiddenByFit] = useState<readonly LibraryColumnId[]>([]);
 
   const artistIndex = useCanonicalArtistIndex(tracks, librarySubView === 'artists');
   const filteredArtists = useArtistsIndex({
@@ -267,6 +271,8 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
       {/* Toolbar: Tracks/Albums/Artists views, live search and context-aware filters */}
       <LibraryToolbar
         {...props}
+        table={table}
+        hiddenByFit={hiddenByFit}
         filteredArtists={filteredArtists}
         totalArtistCount={totalArtistCount}
         artistSortField={artistSortField}
@@ -291,7 +297,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
         {/* View 1: track table */}
         {librarySubView === 'tracks' && (
           <Card variant="panel" padding="md">
-            <LibraryTracksView {...props} />
+            <LibraryTracksView {...props} table={table} onHiddenByFitChange={setHiddenByFit} />
           </Card>
         )}
 

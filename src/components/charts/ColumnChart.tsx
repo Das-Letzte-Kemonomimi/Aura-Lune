@@ -20,7 +20,7 @@ export interface ColumnChartProps extends ChartBaseProps {
   /** Short value written above each bar that has room for it (a compact number); the tooltip keeps the full value. */
   formatBarLabel?: (value: number) => string;
   /** What the bars measure ("Bar height = plays"), shown under the chart. */
-  caption?: string;
+  caption?: React.ReactNode;
 }
 
 const WIDTH = 200;
@@ -100,7 +100,7 @@ export const ColumnChart = React.memo(function ColumnChart({
         })}
       </svg>
       {caption && (
-        <p className="mt-1 text-xxs text-fg-muted" aria-hidden="true">
+        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xxs text-fg-muted" aria-hidden="true">
           {caption}
         </p>
       )}

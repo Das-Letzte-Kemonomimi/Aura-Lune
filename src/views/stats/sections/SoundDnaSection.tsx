@@ -66,6 +66,7 @@ export const SoundDnaSection = React.memo(function SoundDnaSection({ recap, loc,
               data={tops.genres.map((g) => ({ label: g.name, value: g.listened_ms }))}
               formatValue={format.time}
               otherLabel={loc.stats.otherLabel}
+              sliceLabels
             />
           ) : (
             <PanelHint>{loc.stats.genresHint}</PanelHint>
@@ -74,8 +75,10 @@ export const SoundDnaSection = React.memo(function SoundDnaSection({ recap, loc,
 
         {/* Row 2: Tempo distribution & Music by era (10y / 5y / 1y) */}
         {hasTempo && (
-          <div data-testid="sound-dna-card">
-            <ChartTitle>{loc.stats.bpmLabel}</ChartTitle>
+          <div data-testid="sound-dna-card" className="flex flex-col">
+            <div className="mb-2 flex min-h-7 items-center">
+              <ChartTitle className="mb-0">{loc.stats.bpmLabel}</ChartTitle>
+            </div>
             <ColumnChart
               label={loc.stats.bpmLabel}
               tableHeaders={[loc.stats.tableBpm, loc.stats.tablePlays]}
@@ -84,16 +87,23 @@ export const SoundDnaSection = React.memo(function SoundDnaSection({ recap, loc,
               formatValue={format.number}
               labelEvery={Math.ceil(sound.bpm_histogram.length / 10)}
               formatBarLabel={format.compact}
-              caption={loc.stats.barsPlaysHint}
+              className="mt-auto"
+              caption={
+                sound.avg_bpm !== null ? (
+                  <>
+                    <span>{loc.stats.barsPlaysHint}</span>
+                    <span>{fmt(loc.stats.avgBpm, Math.round(sound.avg_bpm))}</span>
+                  </>
+                ) : (
+                  loc.stats.barsPlaysHint
+                )
+              }
             />
-            {sound.avg_bpm !== null && (
-              <p className="mt-2 text-xs text-fg-secondary">{fmt(loc.stats.avgBpm, Math.round(sound.avg_bpm))}</p>
-            )}
           </div>
         )}
         {hasEras && (
-          <div data-testid="sound-dna-card">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div data-testid="sound-dna-card" className="flex flex-col">
+            <div className="mb-2 flex min-h-7 flex-wrap items-center justify-between gap-2">
               <ChartTitle className="mb-0">{loc.stats.eraLabel}</ChartTitle>
               <SegmentedControl
                 size="sm"
@@ -116,6 +126,7 @@ export const SoundDnaSection = React.memo(function SoundDnaSection({ recap, loc,
               formatValue={format.number}
               labelEvery={eraBuckets.length > 8 ? Math.ceil(eraBuckets.length / 8) : 1}
               formatBarLabel={format.compact}
+              className="mt-auto"
               caption={loc.stats.barsPlaysHint}
             />
           </div>
