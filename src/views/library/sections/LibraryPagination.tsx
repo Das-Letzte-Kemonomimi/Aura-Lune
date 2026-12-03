@@ -14,6 +14,7 @@ export interface LibraryPaginationProps {
   page: number;
   pageSize: number;
   total: number;
+  summary?: string;
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
   loc: Translations;
@@ -27,6 +28,7 @@ export const LibraryPagination = React.memo(function LibraryPagination({
   page,
   pageSize,
   total,
+  summary,
   onPageChange,
   onPageSizeChange,
   loc,
@@ -39,9 +41,17 @@ export const LibraryPagination = React.memo(function LibraryPagination({
 
   return (
     <div ref={rootRef} className="flex flex-wrap items-center justify-between gap-3 text-xs text-fg-muted">
-      <span aria-live="polite">
-        {total === 0 ? '0' : fmt(loc.library.pageRange, String(start + 1), String(end), String(total))}
-      </span>
+      <div className="flex flex-wrap items-center gap-2">
+        <span aria-live="polite">
+          {total === 0 ? '0' : fmt(loc.library.pageRange, String(start + 1), String(end), String(total))}
+        </span>
+        {summary && (
+          <>
+            <span aria-hidden="true">•</span>
+            <span>{summary}</span>
+          </>
+        )}
+      </div>
 
       {count > 1 && (
         <nav aria-label={loc.library.pageNav} className="flex items-center gap-1">
