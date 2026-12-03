@@ -100,7 +100,6 @@ export const MusicAnalysisModal: React.FC<MusicAnalysisModalProps> = ({
             items={tabItems}
             value={activeTab}
             onChange={setActiveTab}
-            className="overflow-x-auto"
           />
         }
       />
