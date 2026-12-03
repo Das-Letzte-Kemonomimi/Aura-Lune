@@ -9,7 +9,10 @@ set -euo pipefail
 # at this folder by absolute path, so run it again after moving the folder.
 # ==============================================================================
 
-APP_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+# Logical path (no readlink -f): when run through a stable symlink such as
+# /opt/auralune -> /opt/auralune-X.Y.Z-x86_64, the entry keeps pointing at the
+# symlink and survives updates.
+APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 DESKTOP_FILE="$APPS_DIR/auralune-portable.desktop"
 
@@ -43,7 +46,7 @@ for candidate in \
     "$APP_DIR"/usr/share/icons/hicolor/256x256/apps/*.png \
     "$APP_DIR/.DirIcon"; do
     if [[ -f "$candidate" ]]; then
-        ICON="$(readlink -f "$candidate")"
+        ICON="$candidate"
         break
     fi
 done
