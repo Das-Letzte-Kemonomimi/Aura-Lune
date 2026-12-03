@@ -10,7 +10,7 @@ vi.mock('../../data/changelog.json', () => ({
       author: 'Test Author',
       isDev: true,
       isLatest: false,
-      added: [{ en: 'Dev feature', pl: 'Funkcja dev', de: 'Dev-Funktion', fi: 'Dev-ominaisuus', la: 'Res dev' }],
+      added: [{ en: 'Dev feature', pl: 'Funkcja dev' }],
     },
     {
       version: '1.1.5',
@@ -19,7 +19,7 @@ vi.mock('../../data/changelog.json', () => ({
       author: 'Test Author',
       isDev: false,
       isLatest: true,
-      added: [{ en: 'Stable feature', pl: 'Funkcja', de: 'Funktion', fi: 'Ominaisuus', la: 'Res' }],
+      added: [{ en: 'Stable feature', pl: 'Funkcja' }],
     },
     ...['1.1.4', '1.1.3', '1.1.2', '1.1.1', '1.1.0'].map((version) => ({
       version,
@@ -28,7 +28,7 @@ vi.mock('../../data/changelog.json', () => ({
       author: 'Test Author',
       isDev: false,
       isLatest: false,
-      fixed: [{ en: 'Bug fix', pl: 'Poprawka', de: 'Fehlerbehebung', fi: 'Korjaus', la: 'Correctio' }],
+      fixed: [{ en: 'Bug fix', pl: 'Poprawka' }],
     })),
   ],
 }));

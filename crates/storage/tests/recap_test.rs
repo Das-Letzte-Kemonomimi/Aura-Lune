@@ -586,3 +586,54 @@ async fn test_recap_groups_artists_by_canonical_credit() {
         "credit joins must not inflate plays"
     );
 }
+
+/// One track per genre field, each played once for the given time.
+async fn db_with_genre_plays(plays: &[(&str, i64)]) -> Database {
+    let db = Database::new_in_memory().await.unwrap();
+    for (idx, (genre, ms)) in plays.iter().enumerate() {
+        let mut t = track(idx as i64 + 1, "Artist");
+        t.genre = Some((*genre).to_string());
+        t.tag_version = Some(storage::CURRENT_TAG_VERSION);
+        let id = db.upsert_track(&t).await.unwrap();
+        put(&db, event(id, day(idx as i64 % 20), *ms)).await;
+    }
+    db
+}
+
+#[tokio::test]
+async fn multi_genre_tracks_split_time_and_merge_aliases() {
+    let db = db_with_genre_plays(&[
+        ("アニメ; J-Pop", 100_001),
+        ("上半期; J-Pop", 40_000),
+        ("Anime", 10_000),
+        ("下半期", 99_000),
+    ])
+    .await;
+
+    let tops = db.get_recap(&march(), 0, MARCH).await.unwrap().tops;
+    let rows: Vec<_> = tops
+        .genres
+        .iter()
+        .map(|g| (g.name.as_str(), g.listened_ms, g.plays))
+        .collect();
+    // 100_001 splits into 50_001 + 50_000; the label-only track counts nowhere.
+    assert_eq!(rows, [("J-Pop", 90_000, 2), ("Anime", 60_001, 2)]);
+    assert_eq!(tops.genres_other_ms, 0);
+}
+
+#[tokio::test]
+async fn genres_rank_by_time_and_report_the_time_below_the_top_list() {
+    let names: Vec<String> = (1..=12).map(|n| format!("Genre {n:02}")).collect();
+    let plays: Vec<_> = names
+        .iter()
+        .enumerate()
+        .map(|(i, name)| (name.as_str(), (i as i64 + 1) * 10_000))
+        .collect();
+    let db = db_with_genre_plays(&plays).await;
+
+    let tops = db.get_recap(&march(), 0, MARCH).await.unwrap().tops;
+    assert_eq!(tops.genres.len(), 10);
+    assert_eq!(tops.genres[0].name, "Genre 12");
+    assert_eq!(tops.genres[9].name, "Genre 03");
+    assert_eq!(tops.genres_other_ms, 30_000);
+}

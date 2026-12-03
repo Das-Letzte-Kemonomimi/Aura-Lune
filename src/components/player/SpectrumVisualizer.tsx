@@ -3,7 +3,7 @@ import { type Language, getTranslations } from '../../i18n';
 import { useCanvasLoop } from '../../hooks/useCanvasLoop';
 import { usePersistedState } from '../../hooks/usePersistedState';
 import { livePlayback, useSpectrumConsumer } from '../../state/livePlayback';
-import { GradientCache } from '../../utils/canvasDraw';
+import { GradientCache, roundRectPath } from '../../utils/canvasDraw';
 import { foldBands, splitStereo, updateBands, type BandState } from '../../utils/spectrumBands';
 import { cn } from '../../utils/cn';
 import { MenuItem, Popover } from '../ui/Popover';
@@ -11,6 +11,7 @@ import { ChevronDown } from '../ui/icons';
 import {
   DEFAULT_VISUALIZER_MODE,
   MODE_DRAWERS,
+  SPILL_DRAWERS,
   VISUALIZER_MODES,
   VisualizerRuntime,
   nextVisualizerMode,
@@ -29,6 +30,26 @@ interface SpectrumVisualizerProps {
 export type { VisualizerMode } from './spectrum';
 
 const freshBands = (): BandState => ({ smoothed: [], peaks: [] });
+
+/**
+ * The canvas reaches past the frame by this much (CSS px) so a mode's spill pass (Sparks) can throw
+ * particles out of the box. Every mode still draws clipped to the frame's inner box.
+ */
+export const SPILL_TOP = 48;
+export const SPILL_X = 16;
+/** The frame's border width and inner corner radius (`rounded-xl` minus the border). */
+const FRAME_BORDER = 1;
+const FRAME_INNER_RADIUS = 11;
+/**
+ * A canvas is a replaced element: `left`+`right` do not stretch it (it would keep its intrinsic
+ * 300×150 size), so the width and height are explicit.
+ */
+const CANVAS_SPILL_STYLE: React.CSSProperties = {
+  top: -SPILL_TOP,
+  left: -SPILL_X,
+  width: `calc(100% + ${2 * SPILL_X}px)`,
+  height: `calc(100% + ${SPILL_TOP}px)`,
+};
 
 export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
   spectrum = [],
@@ -64,8 +85,12 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
   });
 
   const { canvasRef, invalidate } = useCanvasLoop(
-    ({ ctx, width, height, dpr, dt }) => {
+    ({ ctx, width: canvasWidth, height: canvasHeight, dpr, dt }) => {
       const { spectrum: spectrumProp, isPlaying: playing, mode: currentMode } = propsRef.current;
+      // Drawers work in the frame's inner box; the canvas around it is spill room
+      const width = canvasWidth - 2 * (SPILL_X + FRAME_BORDER);
+      const height = canvasHeight - SPILL_TOP - 2 * FRAME_BORDER;
+      if (width <= 0 || height <= 0) return false;
 
       // Spectrum straight from the store (the prop is only a fallback before the first status)
       const live = livePlayback.getSnapshot();
@@ -82,7 +107,7 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
         runtime.feedHistory(monoRef.current.smoothed, count, dt);
       }
 
-      const drawerBusy = MODE_DRAWERS[currentMode]({
+      const frame = {
         ctx,
         width,
         height,
@@ -98,7 +123,21 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
         time: timeRef.current,
         gradients,
         rt: runtime,
-      });
+        spillTop: SPILL_TOP + FRAME_BORDER,
+        spillX: SPILL_X + FRAME_BORDER,
+      };
+      ctx.save();
+      ctx.translate(SPILL_X + FRAME_BORDER, SPILL_TOP + FRAME_BORDER);
+      ctx.save();
+      ctx.beginPath();
+      roundRectPath(ctx, 0, 0, width, height, FRAME_INNER_RADIUS);
+      ctx.clip();
+      let drawerBusy = MODE_DRAWERS[currentMode](frame);
+      ctx.restore();
+      // The spill pass is unclipped: it may paint above and beside the frame
+      const spill = SPILL_DRAWERS[currentMode];
+      if (spill && spill(frame) === true) drawerBusy = true;
+      ctx.restore();
 
       // The loop sleeps when nothing moves any more (paused + faded bands); `invalidate()` wakes it
       return playing || monoMoving || leftMoving || rightMoving || drawerBusy === true;
@@ -149,10 +188,9 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
       onContextMenu={openMenu}
       title={loc.dsp.spectrumCycleTooltip}
     >
-      {/* The transform and clipping live on the inner frame, so the fixed menu panel is not clipped by them */}
-      <div className="absolute inset-0 inset-shadow-well transform-gpu overflow-hidden rounded-xl border border-line bg-black/45 will-change-transform">
-        <canvas ref={canvasRef} className="block size-full" />
-      </div>
+      <div className="absolute inset-0 inset-shadow-well rounded-xl border border-line bg-black/45" />
+      {/* Larger than the frame and click-through, so particles can fly out while clicks still reach the wrapper */}
+      <canvas ref={canvasRef} className="pointer-events-none absolute block transform-gpu will-change-transform" style={CANVAS_SPILL_STYLE} />
       <div className="absolute top-1 right-1.5" onClick={(e) => e.stopPropagation()}>
         <Popover
           open={menuOpen}

@@ -11,6 +11,7 @@ This document provides complete instructions for setting up the development envi
    - [Arch Linux / Manjaro / EndeavourOS](#arch-linux--manjaro--endeavouros)
    - [Fedora / RHEL](#fedora--rhel)
    - [openSUSE Tumbleweed](#opensuse-tumbleweed)
+   - [Gentoo](#gentoo)
 2. [Toolchain Setup](#2-toolchain-setup)
    - [Node.js & npm](#nodejs--npm)
    - [Rust Toolchain](#rust-toolchain)
@@ -146,6 +147,38 @@ sudo zypper install -y \
   alsa-devel
 ```
 
+### Gentoo
+Enable the GStreamer integration of PipeWire first (Vorbis and Ogg come from `gst-plugins-base`, where they are on by default):
+```bash
+echo "media-video/pipewire gstreamer" | sudo tee /etc/portage/package.use/auralune
+```
+Then install the libraries (glibc profiles only; musl is not supported):
+```bash
+sudo emerge --ask --noreplace \
+  virtual/pkgconfig \
+  dev-libs/openssl \
+  dev-libs/glib \
+  x11-libs/gtk+:3 \
+  net-libs/webkit-gtk:4.1 \
+  dev-libs/libayatana-appindicator \
+  gnome-base/librsvg \
+  media-libs/gstreamer \
+  media-libs/gst-plugins-base \
+  media-libs/gst-plugins-good \
+  media-libs/gst-plugins-bad \
+  media-libs/gst-plugins-ugly \
+  media-plugins/gst-plugins-libav \
+  media-plugins/gst-plugins-flac \
+  media-plugins/gst-plugins-opus \
+  media-plugins/gst-plugins-mpg123 \
+  media-video/pipewire \
+  media-libs/rubberband \
+  media-libs/libsoundtouch \
+  media-libs/alsa-lib \
+  net-libs/nodejs
+```
+`net-libs/nodejs` ships npm through its default `npm` USE flag. Install Rust with [rustup](https://rustup.rs) (see [Rust Toolchain](#rust-toolchain)) so the version matches `rust-toolchain.toml`. Running a prebuilt AppImage additionally needs FUSE 2: `sudo emerge --ask sys-fs/fuse:0`.
+
 ---
 
 ## 2. Toolchain Setup
@@ -252,7 +285,7 @@ This is the path every change takes, from a clean checkout to a published releas
 | 1 | **Prepare** | `git status`, then work on `dev` (large changes: a topic branch merged into `dev`). Read the nearest `AGENTS.md` for the area you touch. Run `npm run skills:check`. |
 | 2 | **Change** | Follow the patterns in the area's `AGENTS.md` and `docs/developer/`. Write tests with the change: Rust tests in the crate's `tests/` dir (or a `_test.rs` companion), frontend tests next to the source as `*.test.ts(x)`. Everything is in English. After adding or removing a Tauri command run `npm run gen:commands`. |
 | 3 | **Quality gates** | Run them **after your last edit**; CI fails on a single unformatted line. See the table below, or run everything with `./tests/run_all_tests.sh --fix`. |
-| 4 | **Changelog** | Humanize user-facing changes and append them directly to the active `isDev` entry in `src/data/changelog.json` via `npm run changelog:add` (5 locales; rules in [`CHANGELOG.md`](CHANGELOG.md), automation in [`docs/developer/agent-pipelines.md`](docs/developer/agent-pipelines.md)). Developer tooling and pure refactors do not need an entry. |
+| 4 | **Changelog** | Humanize user-facing changes and append them directly to the active `isDev` entry in `src/data/changelog.json` via `npm run changelog:add` (`en` + `pl`; rules in [`CHANGELOG.md`](CHANGELOG.md), automation in [`docs/developer/agent-pipelines.md`](docs/developer/agent-pipelines.md)). Developer tooling and pure refactors do not need an entry. |
 | 5 | **Commit** | [Conventional Commits](https://www.conventionalcommits.org/) with a scope: `feat(updates): …`, `fix(player): …`, `refactor(storage): …`, `docs(agents): …`. Imperative, lowercase summary, bullets in the body. Never skip hooks (`--no-verify`) and never force-push `main`. |
 | 6 | **CI** | Pushes and pull requests to `main`, `dev` or `develop` run the quality jobs described in [section 11](#11-continuous-integration-cicd). A push to `dev` also publishes the rolling dev AppImage with unreleased dev notes from `changelog.json`. |
 | 7 | **Release** | Never tag or publish by hand. See below. |
@@ -464,9 +497,9 @@ After running `npm run tauri build`, the distribution artifacts are placed in th
 ```
 target/release/bundle/
 ├── appimage/
-│   └── Auralune_2.3.0_amd64.AppImage
+│   └── Auralune_2.4.0_amd64.AppImage
 └── deb/
-    └── auralune_2.3.0_amd64.deb
+    └── auralune_2.4.0_amd64.deb
 ```
 
 To test the generated AppImage:

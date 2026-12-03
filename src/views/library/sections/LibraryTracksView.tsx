@@ -1,13 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, BarChart3, Clock, FileCode, FilePlus, Flame, FolderOpen, FolderPlus, Heart, ListPlus, Moon, Music, Play, Plus, Search, Sliders, SortAscending, SortDescending, Sparkles, Star, Tag as TagIcon, Zap } from '../../../components/ui/icons';
-import { invoke } from '../../../api/ipc';
+import { Activity, BarChart3, FilePlus, FolderOpen, FolderPlus, ListPlus, Search, Sliders, SortAscending, SortDescending, Tag as TagIcon } from '../../../components/ui/icons';
 import type { LibraryViewProps } from '../LibraryView';
-import type { SmartPlaylistFilter } from '../../../hooks/useLibraryManager';
 import { usePersistedState } from '../../../hooks/usePersistedState';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
-import { Button, Chip, EmptyState, IconButton, type Tone } from '../../../components/ui';
-import { useLibraryTableConfig } from '../../../hooks/useLibraryTableConfig';
+import { Button, EmptyState } from '../../../components/ui';
+import { type LibraryTableConfigApi, useLibraryTableConfig } from '../../../hooks/useLibraryTableConfig';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { cssVars } from '../../../utils/cssVars';
 import type { TrackRecord } from '../../../types/library';
@@ -15,7 +13,6 @@ import type { TrackMenuEntry } from './trackRowParts';
 import { libraryColumnLabels, librarySortLabels } from './libraryLabels';
 import { ALIGN_CLASS, type LibraryCellEnv, type LibraryRowActions } from './libraryColumnCells';
 import { LibraryTrackRow } from './LibraryTrackRow';
-import { LibraryColumnPicker } from './LibraryColumnPicker';
 import { ColumnResizeHandle } from './ColumnResizeHandle';
 import { fitColumns, gridTemplate, libraryColumn, type LibraryColumnId } from './libraryColumnsModel';
 import { AlphaJumpRail } from './AlphaJumpRail';
@@ -23,23 +20,13 @@ import { buildLetterIndex } from './alphaIndexModel';
 import { LibraryPagination } from './LibraryPagination';
 import { DEFAULT_PAGE_SIZE, clampPage, pageOfIndex, pageRange, parsePageSize } from './paginationModel';
 
-export type LibraryTracksViewProps = Pick<LibraryViewProps, 'loc' | 'albums' | 'smartPlaylistFilter' | 'setSmartPlaylistFilter' | 'setIsCueModalOpen' | 'sortedTracks' | 'tracks' | 'sortField' | 'sortOrder' | 'librarySearch' | 'handlePlayLibraryTrack' | 'refreshQueue' | 'showMessage' | 'handleSort' | 'handlePickFolder' | 'handlePickFiles' | 'setLibrarySearch' | 'activeTrackId' | 'currentPlayingTrack' | 'status' | 'formatTime' | 'setStatsModalTrack' | 'handleSetTrackRating' | 'handleToggleFavorite' | 'handleAddTrackToQueue' | 'setTagEditorTrack' | 'handleScanTrackReplayGain' | 'setCreateStemProjectTrack' | 'setIsCreateStemProjectOpen' | 'handleAddTrackNextToQueue' | 'setTrackToAddToPlaylist' | 'setShowPlaylistModal' | 'handleOpenContainingFolder'> & {
-  t: LibraryViewProps['loc'];
+export type LibraryTracksViewProps = Pick<LibraryViewProps, 'loc' | 'albums' | 'smartPlaylistFilter' | 'sortedTracks' | 'tracks' | 'sortField' | 'sortOrder' | 'librarySearch' | 'handlePlayLibraryTrack' | 'handleSort' | 'handlePickFolder' | 'handlePickFiles' | 'setLibrarySearch' | 'activeTrackId' | 'currentPlayingTrack' | 'status' | 'formatTime' | 'setStatsModalTrack' | 'handleSetTrackRating' | 'handleToggleFavorite' | 'handleAddTrackToQueue' | 'setTagEditorTrack' | 'handleScanTrackReplayGain' | 'setCreateStemProjectTrack' | 'setIsCreateStemProjectOpen' | 'handleAddTrackNextToQueue' | 'setTrackToAddToPlaylist' | 'setShowPlaylistModal' | 'handleOpenContainingFolder'> & {
+  table?: LibraryTableConfigApi;
+  onHiddenByFitChange?: (hidden: readonly LibraryColumnId[]) => void;
 };
 
 type SortField = LibraryViewProps['sortField'];
 type Loc = LibraryViewProps['loc'];
-
-const SMART_COLLECTIONS = (loc: Loc): { id: SmartPlaylistFilter; label: string; icon: typeof Music; tone: Tone }[] => [
-  { id: 'all', label: loc.library.smartAll, icon: Music, tone: 'purple' },
-  { id: 'favorites', label: loc.library.smartFavorites, icon: Heart, tone: 'pink' },
-  { id: 'top_rated', label: loc.library.quickVibeTopRated, icon: Star, tone: 'amber' },
-  { id: 'history', label: loc.library.smartHistory, icon: Clock, tone: 'cyan' },
-  { id: 'top_played', label: loc.library.smartTopPlayed, icon: Flame, tone: 'amber' },
-  { id: 'hires', label: loc.library.smartHiRes, icon: Sparkles, tone: 'purple' },
-  { id: 'high_bpm', label: loc.library.quickVibeFastBpm, icon: Zap, tone: 'pink' },
-  { id: 'forgotten', label: loc.library.quickVibeForgotten, icon: Moon, tone: 'cyan' },
-];
 
 /** Readable name of a sort field for the "Sorting: …" summary. */
 const sortFieldLabel = (loc: Loc, field: SortField): string =>
@@ -118,26 +105,22 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
   handleToggleFavorite,
   librarySearch,
   loc,
-  refreshQueue,
+  onHiddenByFitChange,
   setCreateStemProjectTrack,
   setIsCreateStemProjectOpen,
-  setIsCueModalOpen,
   setLibrarySearch,
   setShowPlaylistModal,
-  setSmartPlaylistFilter,
   setStatsModalTrack,
   setTagEditorTrack,
   setTrackToAddToPlaylist,
-  showMessage,
   smartPlaylistFilter,
   sortField,
   sortOrder,
   sortedTracks,
   status,
-  t,
+  table: propTable,
   tracks,
 }) => {
-  const isFiltered = sortField !== 'default' || sortOrder !== 'asc' || librarySearch.trim() !== '' || smartPlaylistFilter !== 'all';
   const total = sortedTracks.length;
 
   // Pagination: back to page 1 whenever the list is re-sorted, searched or filtered.
@@ -184,18 +167,27 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
     setPendingJump(null);
   }, [pendingJump, page, pageSize, start]);
 
-  const sortedSummary =
+  const summaryParts = [
+    total !== tracks.length ? fmt(loc.library.resultsCount, String(total), String(tracks.length)) : null,
     sortField !== 'default' || sortOrder !== 'asc'
-      ? ` • ${fmt(loc.library.sortedBy, sortFieldLabel(loc, sortField), sortOrder === 'asc' ? loc.library.sortedAsc : loc.library.sortedDesc)}`
-      : '';
+      ? fmt(loc.library.sortedBy, sortFieldLabel(loc, sortField), sortOrder === 'asc' ? loc.library.sortedAsc : loc.library.sortedDesc)
+      : null,
+    smartPlaylistFilter === 'history' ? loc.library.sortedNewest : null,
+    smartPlaylistFilter === 'top_played' ? loc.library.sortedPlays : null,
+  ].filter(Boolean);
+  const summaryText = summaryParts.length > 0 ? summaryParts.join(' • ') : undefined;
 
   // Columns: the user's choice, minus what the measured width cannot hold.
-  const table = useLibraryTableConfig();
+  const localTable = useLibraryTableConfig();
+  const table = propTable ?? localTable;
   const { cfg } = table;
   const tableRef = useRef<HTMLDivElement>(null);
   const tableWidth = useElementWidth(tableRef);
   const available = tableWidth > 0 ? tableWidth - TABLE_INSET_PX : 0;
   const { shown, hiddenByFit } = useMemo(() => fitColumns(cfg.visible, cfg.widths, available), [available, cfg.visible, cfg.widths]);
+  useEffect(() => {
+    onHiddenByFitChange?.(hiddenByFit);
+  }, [hiddenByFit, onHiddenByFitChange]);
   const template = gridTemplate(shown, cfg.widths);
   const titleIndex = shown.indexOf('title');
   const labels = libraryColumnLabels(loc);
@@ -253,59 +245,23 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
 
   return (
     <div ref={topRef} className="scroll-mt-2">
-      {/* Smart collections */}
-      <div role="group" aria-label={loc.library.collection} className="mb-3.5 flex flex-wrap items-center gap-2">
-        {SMART_COLLECTIONS(loc).map(({ id, label, icon: Icon, tone }) => {
-          const selected = smartPlaylistFilter === id;
-          return (
-            <Chip key={id} tone={tone} pressed={selected} onClick={() => setSmartPlaylistFilter(id)}>
-              <Icon size={13} fill={id === 'favorites' && selected ? 'currentColor' : 'none'} />
-              {label}
-            </Chip>
-          );
-        })}
-        <div className="ml-auto flex items-center gap-2">
-          <LibraryColumnPicker loc={loc} table={table} hiddenByFit={hiddenByFit} />
-          <Button variant="tinted" tone="purple" size="sm" onClick={() => setIsCueModalOpen(true)} title={loc.library.cueSheetOpenTooltip}>
-            <FileCode size={13} />
-            {loc.library.cueSheetBtn}
-          </Button>
+      {total === 0 && summaryText && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-ui text-fg-muted">{summaryText}</span>
         </div>
-      </div>
-
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-ui text-fg-muted">
-          {total !== tracks.length
-            ? fmt(loc.library.resultsCount, String(total), String(tracks.length))
-            : fmt(loc.library.totalTracksCount, String(tracks.length))}
-          {sortedSummary}
-          {smartPlaylistFilter === 'history' && ` • ${loc.library.sortedNewest}`}
-          {smartPlaylistFilter === 'top_played' && ` • ${loc.library.sortedPlays}`}
-        </span>
-        {total > 0 && isFiltered && (
-          <div className="flex gap-2">
-            <Button variant="primary" onClick={() => handlePlayLibraryTrack(sortedTracks[0], sortedTracks)}>
-              <Play size={14} /> {loc.library.playSorted}
-            </Button>
-            <IconButton
-              variant="secondary"
-              label={loc.library.addToQueue}
-              className="text-accent-cyan"
-              onClick={async () => {
-                await invoke('add_uris_to_queue', { uris: sortedTracks.map((track) => track.path) });
-                await refreshQueue();
-                showMessage(fmt(t.notifications.loadedTracksToQueueMsg, String(total)));
-              }}
-            >
-              <Plus size={14} />
-            </IconButton>
-          </div>
-        )}
-      </div>
+      )}
 
       {total > 0 && (
         <div className="mb-2">
-          <LibraryPagination page={page} pageSize={pageSize} total={total} onPageChange={goToPage} onPageSizeChange={setPageSize} loc={loc} />
+          <LibraryPagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            summary={summaryText}
+            onPageChange={goToPage}
+            onPageSizeChange={setPageSize}
+            loc={loc}
+          />
         </div>
       )}
 

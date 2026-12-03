@@ -9,7 +9,7 @@ Jak przygotować wydanie Auralune jednym poleceniem lokalnie i opublikować oba 
 | Kanał | Wyzwalacz | Wynik |
 |---|---|---|
 | **dev** | Push na `dev` (`.github/workflows/ci.yml` → `publish-dev-release`) | ruchomy pre-release `dev-build` z notatkami z `changelog.json`, instaluje się jako `auralune-dev` |
-| **stable** | Push na `main` (`.github/workflows/ci.yml` → `verify-stable-release` + `build-stable-release` + `publish-stable-release`) | wydanie GitHub `vX.Y.Z` z `AppImage`, `.deb` i `SHA256SUMS` (pomijane bezpiecznie, jeśli tag `vX.Y.Z` już istnieje) |
+| **stable** | Push na `main` (`.github/workflows/ci.yml` → `verify-stable-release` + `build-stable-release` + `publish-stable-release`) | wydanie GitHub `vX.Y.Z` z `AppImage`, `.deb`, przenośnym `.tar.gz` i `SHA256SUMS` (pomijane bezpiecznie, jeśli tag `vX.Y.Z` już istnieje) |
 
 ```
   dev (1.1.6-dev, przystępne opisy "isDev": true w src/data/changelog.json)
@@ -20,8 +20,8 @@ Jak przygotować wydanie Auralune jednym poleceniem lokalnie i opublikować oba 
    │    • commituje dev, scala dev ──▶ main (--no-ff), podbija dev na X.Y.(Z+1)-dev
    ▼
   git push origin main dev
-   ├──▶ origin/main ──▶ ci.yml ──▶ buduje AppImage + .deb + SHA256SUMS ──▶ publikuje vX.Y.Z
-   └──▶ origin/dev  ──▶ ci.yml ──▶ buduje dev AppImage + SHA256SUMS    ──▶ aktualizuje dev-build
+   ├──▶ origin/main ──▶ ci.yml ──▶ buduje AppImage + .deb + tar.gz + SHA256SUMS ──▶ publikuje vX.Y.Z
+   └──▶ origin/dev  ──▶ ci.yml ──▶ buduje dev AppImage + tar.gz + SHA256SUMS     ──▶ aktualizuje dev-build
 ```
 
 ## 2. Jednorazowa konfiguracja GitHub
@@ -32,7 +32,7 @@ Jak przygotować wydanie Auralune jednym poleceniem lokalnie i opublikować oba 
 
 ### 3.1 Przygotowanie lokalne (`npm run release:prepare`)
 
-Upewnij się, że gałąź `dev` jest czysta, a `src/data/changelog.json` ma aktywny blok `isDev: true` z przystępnymi opisami w 5 językach:
+Upewnij się, że gałąź `dev` jest czysta, a `src/data/changelog.json` ma aktywny blok `isDev: true` z przystępnymi opisami po angielsku i polsku:
 
 ```bash
 # Podgląd bez zmian w plikach i gicie:
@@ -56,7 +56,7 @@ Nie trzeba klikać żadnych ręcznych workflowów w GitHub Actions: push na `mai
 
 ### 3.3 Sprawdzenie wyniku i AUR
 
-- Sprawdź *Actions* i *Releases* (`gh release view vX.Y.Z`): są pliki `Auralune_X.Y.Z_amd64.AppImage`, `.deb` oraz `SHA256SUMS`.
+- Sprawdź *Actions* i *Releases* (`gh release view vX.Y.Z`): są pliki `Auralune_X.Y.Z_amd64.AppImage`, `.deb`, `auralune-X.Y.Z-x86_64.tar.gz` oraz `SHA256SUMS`.
 - Po opublikowaniu wydania `vX.Y.Z` zaktualizuj pakiet AUR (`auralune-bin`):
   ```bash
   npm run release:aur -- X.Y.Z

@@ -17,24 +17,32 @@
   --border-subtle: rgba(255, 255, 255, 0.08);
   --border-accent: rgba(168, 85, 247, 0.35);
 
-  --accent-pink: #f43f5e;
-  --accent-purple: #a855f7;
+  --accent-pink: #f94462;
+  --accent-purple: #b163ff;
   --accent-cyan: #06b6d4;
   --accent-green: #10b981;
   --accent-amber: #f59e0b;
 
   --text-primary: #f8fafc;
   --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  --text-muted: #7a8ba2;
+  --text-on-accent: #ffffff;
 
   --shadow-glow: 0 0 25px rgba(168, 85, 247, 0.25);
   --shadow-card: 0 10px 30px rgba(0, 0, 0, 0.45);
+
+  /* Derived, not set by the theme engine: the dark tone behind the header, docks, drawers and menus. */
+  --ink: color-mix(in srgb, var(--bg-deep), var(--accent-purple) 5%);
+  /* Form field surface (selects, dropdown triggers, option lists): the ink, lifted slightly. */
+  --field: color-mix(in srgb, var(--ink), var(--text-primary) 5%);
 
   color-scheme: dark;
 }
 
 @theme inline {
   --color-deep: var(--bg-deep);
+  --color-ink: var(--ink);
+  --color-field: var(--field);
   --color-surface: var(--bg-surface);
   --color-surface-hover: var(--bg-surface-hover);
   --color-card: var(--bg-card);
@@ -50,6 +58,7 @@
   --color-fg: var(--text-primary);
   --color-fg-secondary: var(--text-secondary);
   --color-fg-muted: var(--text-muted);
+  --color-on-accent: var(--text-on-accent);
 
   /* Named apart from the runtime vars: `--shadow-glow: var(--shadow-glow)` would be a cycle. */
   --shadow-accent-glow: var(--shadow-glow);
@@ -70,11 +79,6 @@
 @theme {
   /* Not part of the user theme engine: fixed semantic colours. */
   --color-accent-red: #ef4444;
-  --color-on-accent: #fff;
-  /* Deep violet ink behind docks, drawers and menus. */
-  --color-ink: #0f0c1c;
-  /* Form field surface (selects, dropdown triggers, option lists). */
-  --color-field: #161a2e;
   /* Third-party brand colours (scrobbling / community services). */
   --color-listenbrainz: #eb7422;
 
@@ -122,6 +126,8 @@
   --text-5xl: 3rem;
   --text-6xl: 3.75rem;
   --text-7xl: 4.5rem;
+  --text-8xl: 6rem;
+  --text-9xl: 8rem;
 
   --tracking-label: 0.08em;
 
@@ -131,14 +137,22 @@
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 
   --animate-spin-slow: spin 4s linear infinite;
-  --animate-fade-in: fade-in 0.2s ease-out;
-  --animate-fade-in-scale: fade-in-scale 0.22s var(--ease-out-expo);
-  --animate-modal-in: modal-in 0.25s var(--ease-out-expo);
+  --animate-fade-in: fade-in 0.14s ease-out;
+  --animate-fade-in-scale: fade-in-scale 0.154s var(--ease-out-expo);
+  --animate-modal-in: modal-in 0.175s var(--ease-out-expo);
   --animate-pulse-drop: pulse-drop 2s ease-in-out infinite;
   --animate-bounce-drop: bounce-drop 1.5s ease-in-out infinite;
   --animate-update-dot: update-dot-pulse 1.6s ease-in-out infinite;
   --animate-eq-bar: eq-bar 0.8s ease-in-out infinite alternate;
   --animate-skeleton-shimmer: skeleton-shimmer 1.65s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  /* Recap story: staggered kinetic type (delay from `--i`), cover pops, drifting backdrop blobs. */
+  --animate-recap-rise: recap-rise 0.7s var(--ease-out-expo) calc(var(--i, 0) * 55ms) both;
+  --animate-recap-pop: recap-pop 0.9s var(--ease-out-expo) calc(var(--i, 0) * 55ms) both;
+  --animate-recap-slide-in: recap-slide-in 0.6s var(--ease-out-expo) calc(var(--i, 0) * 140ms) both;
+  --animate-recap-drift: recap-drift 14s ease-in-out infinite alternate;
+  --animate-recap-breathe: recap-breathe 4.5s ease-in-out infinite;
+  --animate-recap-bar: recap-bar linear both;
+  --animate-recap-gauge: recap-gauge 1.6s var(--ease-out-expo) 0.3s both;
 
   @keyframes fade-in {
     from {
@@ -197,6 +211,69 @@
   @keyframes eq-bar {
     from {
       scale: 1 0.3;
+    }
+    to {
+      scale: 1 1;
+    }
+  }
+
+  @keyframes recap-rise {
+    from {
+      opacity: 0;
+      translate: 0 0.6em;
+      rotate: 4deg;
+    }
+  }
+
+  @keyframes recap-pop {
+    0% {
+      opacity: 0;
+      scale: 0.6;
+      rotate: -6deg;
+    }
+    60% {
+      opacity: 1;
+      scale: 1.06;
+      rotate: 1deg;
+    }
+  }
+
+  @keyframes recap-slide-in {
+    from {
+      opacity: 0;
+      translate: -2.5rem 0;
+    }
+  }
+
+  @keyframes recap-drift {
+    from {
+      transform: translate(-6%, -4%) rotate(0deg) scale(1);
+    }
+    to {
+      transform: translate(8%, 6%) rotate(25deg) scale(1.15);
+    }
+  }
+
+  @keyframes recap-breathe {
+    0%,
+    100% {
+      scale: 1;
+    }
+    50% {
+      scale: 1.08;
+    }
+  }
+
+  @keyframes recap-gauge {
+    from {
+      stroke-dasharray: 0 100;
+    }
+  }
+
+  /* The story progress bar: the animation end is the page turn (see useStoryNavigation). */
+  @keyframes recap-bar {
+    from {
+      scale: 0 1;
     }
     to {
       scale: 1 1;

@@ -8,6 +8,7 @@ pub mod device;
 pub mod dynamics;
 pub mod equalizer;
 pub mod error;
+pub mod genre;
 pub mod library_dedupe;
 pub mod listening;
 pub mod m3u;
@@ -56,7 +57,7 @@ pub use stem_project::{
     slider_to_db, slider_to_linear_gain, ChannelMixSetting, ModelPackInfo, StemChannel,
     StemProject, StemProjectMix, StemProjectStatus, StemQualityTier,
 };
-pub use theme::{default_themes, Theme, ThemeTokens};
+pub use theme::{default_themes, upgrade_builtin_theme, Theme, ThemeTokens};
 pub use transcode::{DspExportSettings, ExportFormat, TimeRange};
 
 use serde::{Deserialize, Serialize};

@@ -72,3 +72,52 @@ pub async fn get_track_listening_stats(
         .await
         .map_err(CommandError::from)
 }
+
+/// The eight bytes every PNG file starts with.
+const PNG_SIGNATURE: &[u8] = &[0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'];
+/// A 1080×1920 share card is well under 4 MB; anything far larger is not one.
+pub const MAX_RECAP_IMAGE_BYTES: usize = 16 * 1024 * 1024;
+
+/// Decodes the share card sent by the UI (`data:image/png;base64,…` or bare base64) and checks
+/// that it really is a PNG of a sane size.
+pub fn decode_recap_png(data_base64: &str) -> Result<Vec<u8>, CommandError> {
+    use base64::Engine;
+    let raw = data_base64
+        .split_once(',')
+        .map_or(data_base64, |(_, b64)| b64)
+        .trim();
+    // Base64 grows the payload by a third: refuse an oversized one before decoding it.
+    if raw.len() > MAX_RECAP_IMAGE_BYTES / 3 * 4 + 4 {
+        return Err(CommandError::validation("Recap image is too large"));
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(raw)
+        .map_err(|e| CommandError::validation(format!("Invalid recap image data: {e}")))?;
+    if !bytes.starts_with(PNG_SIGNATURE) {
+        return Err(CommandError::validation("Recap image is not a PNG"));
+    }
+    Ok(bytes)
+}
+
+/// Writes a share card to a destination the user picked: it must pass `ensure_writable` and end in `.png`.
+pub fn write_recap_png(path: &std::path::Path, bytes: &[u8]) -> Result<(), CommandError> {
+    if !domain::paths::has_allowed_extension(path, &["png"]) {
+        return Err(CommandError::validation(format!(
+            "Recap image must be saved as .png: {}",
+            path.display()
+        )));
+    }
+    let target = crate::commands::paths::ensure_writable(path)?;
+    std::fs::write(&target, bytes)?;
+    Ok(())
+}
+
+/// Saves the Recap share card (a PNG drawn by the UI) to `path`.
+#[tauri::command]
+pub async fn save_recap_image(path: String, data_base64: String) -> Result<(), CommandError> {
+    tokio::task::spawn_blocking(move || {
+        let bytes = decode_recap_png(&data_base64)?;
+        write_recap_png(std::path::Path::new(&path), &bytes)
+    })
+    .await?
+}

@@ -74,7 +74,7 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
           alt="Auralune Logo"
           className="size-16 rounded-2xl border border-line bg-black/30 object-contain p-1"
         />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-64">
           <h3 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold">
             <span>Auralune</span>
             <Badge mono>v{appVersion}</Badge>

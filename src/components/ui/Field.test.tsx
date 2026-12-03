@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { FieldLabel, Select, TextArea, TextField } from './Field';
+import { FieldLabel, TextArea, TextField } from './Field';
 
 afterEach(cleanup);
 
@@ -42,17 +42,9 @@ describe('TextField', () => {
   });
 });
 
-describe('TextArea and Select', () => {
-  it('render native controls', () => {
-    render(
-      <>
-        <TextArea aria-label="Notes" mono />
-        <Select aria-label="Device" size="sm">
-          <option>Default</option>
-        </Select>
-      </>,
-    );
+describe('TextArea', () => {
+  it('renders a native control', () => {
+    render(<TextArea aria-label="Notes" mono />);
     expect(screen.getByRole('textbox', { name: 'Notes' }).className).toContain('font-mono');
-    expect(screen.getByRole('combobox', { name: 'Device' }).className).toContain('text-xs');
   });
 });

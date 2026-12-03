@@ -12,7 +12,7 @@ interface LanguageSelectorProps {
   variant?: 'default' | 'toolbar';
 }
 
-/** Flag button that opens a menu of the supported UI languages. */
+/** Button showing the current language that opens a menu of the supported UI languages. */
 export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
   currentLang,
   onLanguageChange,
@@ -51,7 +51,8 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
         onClose={close}
         align="end"
         label={loc.settings.language}
-        className="min-w-37.5"
+        // Long language lists scroll inside the menu instead of running off the window.
+        className="max-h-80 min-w-37.5 overflow-y-auto"
         trigger={
           <Button
             onClick={() => setIsOpen(!isOpen)}
@@ -63,7 +64,8 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
             className={variant === 'toolbar' ? 'h-8 gap-1.5 rounded-xl px-2.5 text-fg-secondary hover:bg-white/8 hover:text-fg' : 'px-2.5 py-1.5'}
           >
             <Globe size={14} className="text-accent-cyan" />
-            <span className="text-base leading-none">{activeOption.flag}</span>
+            <span className="text-base leading-none" aria-hidden="true">{activeOption.flag}</span>
+            <span lang={activeOption.code}>{activeOption.label}</span>
             <ChevronDown size={12} className="opacity-60" />
           </Button>
         }

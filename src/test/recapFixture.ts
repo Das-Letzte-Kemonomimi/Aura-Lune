@@ -19,7 +19,7 @@ export function emptyRecap(): Recap {
       prev: null,
       listening_since: null,
     },
-    tops: { tracks: [], artists: [], albums: [], genres: [] },
+    tops: { tracks: [], artists: [], albums: [], genres: [], genres_other_ms: 0 },
     rhythm: {
       by_hour: Array.from({ length: 24 }, () => 0),
       by_weekday: Array.from({ length: 7 }, () => 0),

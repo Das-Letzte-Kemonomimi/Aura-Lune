@@ -97,20 +97,22 @@ export const VolumeAndOsdCard: React.FC<VolumeAndOsdCardProps> = ({
       title={loc.settings.volumeOsdPosTitle}
       description={loc.settings.volumeOsdPosDesc}
       control={
-        <Select
+        <Select<VolumeOsdPosition>
           aria-label={loc.settings.volumeOsdPosTitle}
           value={volumeOsdPosition}
-          onChange={(e) => onSetVolumeOsdPosition(e.target.value as VolumeOsdPosition)}
+          options={[
+            { value: 'bottom-right', label: loc.settings.volumeOsdBottomRight },
+            { value: 'bottom-center', label: loc.settings.volumeOsdBottomCenter },
+            { value: 'center', label: loc.settings.volumeOsdCenter },
+            { value: 'top-right', label: loc.settings.volumeOsdTopRight },
+            { value: 'top-left', label: loc.settings.volumeOsdTopLeft },
+            { value: 'bottom-left', label: loc.settings.volumeOsdBottomLeft },
+            { value: 'off', label: loc.settings.volumeOsdOff },
+          ]}
+          onChange={onSetVolumeOsdPosition}
+          align="end"
           className="w-auto"
-        >
-          <option value="bottom-right">{loc.settings.volumeOsdBottomRight}</option>
-          <option value="bottom-center">{loc.settings.volumeOsdBottomCenter}</option>
-          <option value="center">{loc.settings.volumeOsdCenter}</option>
-          <option value="top-right">{loc.settings.volumeOsdTopRight}</option>
-          <option value="top-left">{loc.settings.volumeOsdTopLeft}</option>
-          <option value="bottom-left">{loc.settings.volumeOsdBottomLeft}</option>
-          <option value="off">{loc.settings.volumeOsdOff}</option>
-        </Select>
+        />
       }
     />
   </SettingsGroup>

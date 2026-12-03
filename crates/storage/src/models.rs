@@ -19,7 +19,9 @@ pub enum StorageError {
 /// Version of the tag fields the scanner extracts. Bump it when the scanner starts reading a new
 /// tag (e.g. genre): rows with an older `tag_version` are re-read on the next scan even when the
 /// file is unchanged.
-pub const CURRENT_TAG_VERSION: i64 = 1;
+///
+/// 2: every genre field is kept, not only the first.
+pub const CURRENT_TAG_VERSION: i64 = 2;
 
 /// A track record in the database.
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, PartialEq)]

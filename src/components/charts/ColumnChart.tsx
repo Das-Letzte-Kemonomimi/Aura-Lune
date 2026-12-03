@@ -1,5 +1,6 @@
 import React from 'react';
 import { cn } from '../../utils/cn';
+import { cssVars } from '../../utils/cssVars';
 import { textTones } from '../ui/tones';
 import { ChartFrame } from './ChartFrame';
 import { ChartTable } from './ChartTable';
@@ -20,7 +21,7 @@ export interface ColumnChartProps extends ChartBaseProps {
   /** Short value written above each bar that has room for it (a compact number); the tooltip keeps the full value. */
   formatBarLabel?: (value: number) => string;
   /** What the bars measure ("Bar height = plays"), shown under the chart. */
-  caption?: string;
+  caption?: React.ReactNode;
 }
 
 const WIDTH = 200;
@@ -61,7 +62,7 @@ export const ColumnChart = React.memo(function ColumnChart({
           const valueText = formatBarLabel && d.value > 0 ? formatBarLabel(d.value) : '';
           const fits = valueText.length * VALUE_FONT * GLYPH_RATIO <= slot;
           return (
-            <g key={`${i}-${d.label}`}>
+            <g key={`${i}-${d.label}`} style={cssVars({ '--i': i })}>
               <rect
                 x={x}
                 y={baseline - height}
@@ -70,6 +71,7 @@ export const ColumnChart = React.memo(function ColumnChart({
                 rx={1.5}
                 fill="currentColor"
                 fillOpacity={dimmed ? 0.4 : 0.9}
+                className="chart-mark chart-mark-grow-y"
                 data-tip={`${d.label}: ${formatValue(d.value)}`}
               />
               {valueText && fits && (
@@ -77,7 +79,7 @@ export const ColumnChart = React.memo(function ColumnChart({
                   x={i * slot + slot / 2}
                   y={baseline - height - 2}
                   textAnchor="middle"
-                  className="fill-fg-secondary"
+                  className="chart-mark chart-mark-fade fill-fg-secondary"
                   fontSize={VALUE_FONT}
                   fontWeight={600}
                 >
@@ -100,7 +102,7 @@ export const ColumnChart = React.memo(function ColumnChart({
         })}
       </svg>
       {caption && (
-        <p className="mt-1 text-xxs text-fg-muted" aria-hidden="true">
+        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xxs text-fg-muted" aria-hidden="true">
           {caption}
         </p>
       )}

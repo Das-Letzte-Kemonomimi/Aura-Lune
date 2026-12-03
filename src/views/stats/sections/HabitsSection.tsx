@@ -3,6 +3,7 @@ import { ringSegmentPath } from '../../../components/charts/scale';
 import { Card, type Tone } from '../../../components/ui';
 import { Flame } from '../../../components/ui/icons';
 import { textTones } from '../../../components/ui/tones';
+import { useInView } from '../../../hooks/useInView';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
 import { Figure, PanelHint, SectionFrame } from './SectionFrame';
@@ -33,16 +34,18 @@ function HabitRingGauge({
 }) {
   const clamped = Math.min(1, Math.max(0, Number.isFinite(share) ? share : 0));
   const displayDeg = clamped > 0 ? Math.max(3, clamped * 360) : 0;
+  const [ringRef, inView] = useInView<HTMLDivElement>();
 
   return (
     <Card
       variant="inset"
       padding="none"
-      className="flex flex-col items-center justify-center gap-3 px-3.5 py-5 text-center"
+      className="flex flex-col items-center justify-center gap-3 px-3.5 py-5 text-center transition-[translate,border-color] duration-200 hover:border-line-accent motion-safe:hover:-translate-y-0.5"
       data-testid="habit-gauge"
       aria-label={`${label}: ${valueText}${detail ? ` (${detail})` : ''}`}
     >
-      <div className="relative size-28 shrink-0">
+      {/* `chart-frame` + `data-in-view` play the ring's entrance (see styles/utilities.css). */}
+      <div ref={ringRef} className="chart-frame relative size-28 shrink-0" data-in-view={inView ? '' : undefined}>
         <svg viewBox="0 0 100 100" className="size-full" aria-hidden="true">
           <path
             d={ringSegmentPath(RING_CX, RING_CY, RING_INNER_R, RING_OUTER_R, 0, 360)}
@@ -53,12 +56,12 @@ function HabitRingGauge({
             <path
               d={ringSegmentPath(RING_CX, RING_CY, RING_INNER_R, RING_OUTER_R, 0, displayDeg)}
               fill="currentColor"
-              className={textTones[tone]}
+              className={cn('chart-mark chart-mark-radial', textTones[tone])}
             />
           )}
         </svg>
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <span className="text-base font-extrabold text-fg tabular-nums">{valueText}</span>
+          <span className="chart-mark chart-mark-fade text-base font-extrabold text-fg tabular-nums">{valueText}</span>
         </div>
       </div>
       <div className="min-w-0">

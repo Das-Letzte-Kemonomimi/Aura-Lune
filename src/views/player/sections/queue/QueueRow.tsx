@@ -300,6 +300,7 @@ export const QueueRow: React.FC<QueueRowProps> = React.memo(({
           size="sm"
           label={moreLabel}
           aria-haspopup="menu"
+          data-queue-menu-trigger={id}
           onClick={(e) => {
             e.stopPropagation();
             const r = e.currentTarget.getBoundingClientRect();

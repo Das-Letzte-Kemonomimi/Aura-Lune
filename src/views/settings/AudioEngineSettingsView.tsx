@@ -87,16 +87,18 @@ export const AudioEngineSettingsView: React.FC<AudioEngineSettingsViewProps> = (
           title={loc.settings.dspStartupTitle}
           description={loc.settings.dspStartupDesc}
           control={
-            <Select
+            <Select<DspEngineType>
               aria-label={loc.settings.dspStartupTitle}
               value={dspDefaultEngine}
-              onChange={(e) => onSetDefaultDspEngine(e.target.value as DspEngineType)}
+              options={[
+                { value: 'Bypass', label: loc.settings.dspEngineDirectBypass },
+                { value: 'RubberBand', label: 'Rubber Band (Hi-Fi R3)' },
+                { value: 'SoundTouch', label: loc.settings.dspEngineSoundTouch },
+              ]}
+              onChange={onSetDefaultDspEngine}
+              align="end"
               className="w-auto"
-            >
-              <option value="Bypass">{loc.settings.dspEngineDirectBypass}</option>
-              <option value="RubberBand">Rubber Band (Hi-Fi R3)</option>
-              <option value="SoundTouch">{loc.settings.dspEngineSoundTouch}</option>
-            </Select>
+            />
           }
         />
 

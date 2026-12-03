@@ -89,20 +89,17 @@ export const StemStudioHeader: React.FC<StemStudioHeaderProps> = ({
       <Select
         aria-label={t.stems.mixSelectLabel}
         value={activeMixName}
-        onChange={(e) => {
-          const selected = mixes.find((m) => m.name === e.target.value);
+        options={[
+          { value: DEFAULT_MIX, label: t.stems.defaultMix },
+          ...mixes.map((m) => ({ value: m.name, label: m.name })),
+        ]}
+        onChange={(name) => {
+          const selected = mixes.find((m) => m.name === name);
           if (selected) handleLoadMix(selected);
-          else if (e.target.value === DEFAULT_MIX) handleResetAllToUnity();
+          else if (name === DEFAULT_MIX) handleResetAllToUnity();
         }}
         className="w-auto"
-      >
-        <option value={DEFAULT_MIX}>{t.stems.defaultMix}</option>
-        {mixes.map((m) => (
-          <option key={m.name} value={m.name}>
-            {m.name}
-          </option>
-        ))}
-      </Select>
+      />
 
       <Button onClick={() => setIsSavingMix(true)} title={t.stems.saveMixTooltip}>
         <Save size={14} />

@@ -50,7 +50,8 @@ import { BigScreenView } from './views';
 
 import { useAmbienceMode, useAmbienceOpacity } from './hooks/useAmbienceMode';
 import { useAppPreferences } from './hooks/useAppPreferences';
-import { type Language, getTranslations } from './i18n';
+import { getTranslations } from './i18n';
+import { useLanguage } from './hooks/useLanguage';
 import type {
   PlaybackStatus,
   AlbumPlaybackBehavior,
@@ -80,8 +81,8 @@ export default function App() {
 
   // Volume percentage for the slider fill (progress is computed by components through `useLiveStatus`)
 
-  // UI language (English by default; pl, de, fi and la can be chosen)
-  const [language, setLanguage] = useState<Language>('en');
+  // UI language (`useLanguage`): English by default, saved when the listener picks another
+  const { language, setLanguage, changeLanguage } = useLanguage();
   const loc = getTranslations(language);
   const t = loc;
 
@@ -768,7 +769,7 @@ export default function App() {
       handleUseCurrentTrackAsSource,
     },
     themes: {
-      setLanguage,
+      setLanguage: changeLanguage,
       customBgPath,
       setCustomBgPath,
       themeBgImage,
@@ -903,7 +904,7 @@ export default function App() {
     handleCrossfadeDurationChange,
     handleExportLoopFromModal,
     handleSaveLoopAsBookmarks,
-    setLanguage,
+    setLanguage: changeLanguage,
     setAmbienceMode,
     setIsBigScreen,
     setActiveTab,

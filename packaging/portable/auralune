@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Auralune portable launcher. Resolves its real location, so it also works
+# when symlinked onto $PATH (e.g. ln -s /opt/auralune/auralune ~/.local/bin/).
+set -euo pipefail
+exec "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/AppRun" "$@"

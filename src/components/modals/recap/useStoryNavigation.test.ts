@@ -1,17 +1,24 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, renderHook } from '@testing-library/react';
-import { useStoryNavigation } from './useStoryNavigation';
+import type React from 'react';
+import { HOLD_THRESHOLD_MS, useStoryNavigation } from './useStoryNavigation';
 
 type Options = Parameters<typeof useStoryNavigation>[0];
-const base: Options = { count: 4, resetKey: 'a', autoAdvance: false, paused: false, intervalMs: 1000 };
+const base: Options = { count: 4, resetKey: 'a' };
 
 function mockMotion(reduce: boolean) {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: reduce && query.includes('reduce') }));
 }
 
+/** A fake pointer event on a 300 px wide surface. */
+function pointer(clientX: number, button = 0) {
+  const currentTarget = { getBoundingClientRect: () => ({ left: 0, width: 300 }) };
+  return { button, clientX, currentTarget } as unknown as React.PointerEvent<HTMLElement>;
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe('useStoryNavigation', () => {
@@ -59,31 +66,59 @@ describe('useStoryNavigation', () => {
     expect(result.current.index).toBe(0);
   });
 
-  it('advances on a timer, waits while paused and stops on the last slide', () => {
+  it('turns the page on a tap: the left third goes back, the rest forward', () => {
     mockMotion(false);
-    vi.useFakeTimers();
-    const { result, rerender } = renderHook((props: Options) => useStoryNavigation(props), {
-      initialProps: { ...base, autoAdvance: true },
-    });
-    act(() => void vi.advanceTimersByTime(1000));
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    const { result } = renderHook(() => useStoryNavigation(base));
+    const tap = (x: number) => {
+      act(() => result.current.surfaceHandlers.onPointerDown(pointer(x)));
+      expect(result.current.paused).toBe(true);
+      act(() => result.current.surfaceHandlers.onPointerUp(pointer(x)));
+    };
+    tap(250);
     expect(result.current.index).toBe(1);
-
-    rerender({ ...base, autoAdvance: true, paused: true });
-    act(() => void vi.advanceTimersByTime(5000));
+    tap(150);
+    expect(result.current.index).toBe(2);
+    tap(20);
     expect(result.current.index).toBe(1);
-
-    rerender({ ...base, autoAdvance: true, paused: false });
-    // Each step re-arms the timer after React has rendered, so tick one slide at a time.
-    for (let i = 0; i < 5; i++) act(() => void vi.advanceTimersByTime(1000));
-    expect(result.current.index).toBe(3);
+    expect(result.current.paused).toBe(false);
+    now.mockRestore();
   });
 
-  it('never advances on its own under reduced motion', () => {
-    mockMotion(true);
-    vi.useFakeTimers();
-    const { result } = renderHook(() => useStoryNavigation({ ...base, autoAdvance: true }));
-    act(() => void vi.advanceTimersByTime(10_000));
+  it('only pauses on a long press and ignores other buttons', () => {
+    mockMotion(false);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    const { result } = renderHook(() => useStoryNavigation(base));
+    act(() => result.current.surfaceHandlers.onPointerDown(pointer(250)));
+    expect(result.current.held).toBe(true);
+    now.mockReturnValue(1_000 + HOLD_THRESHOLD_MS + 50);
+    act(() => result.current.surfaceHandlers.onPointerUp(pointer(250)));
     expect(result.current.index).toBe(0);
-    expect(result.current.autoAdvanceAvailable).toBe(false);
+    expect(result.current.held).toBe(false);
+
+    act(() => result.current.surfaceHandlers.onPointerDown(pointer(250, 2)));
+    expect(result.current.held).toBe(false);
+    now.mockRestore();
+  });
+
+  it('pauses and resumes with Space, but leaves Space to a focused button', () => {
+    mockMotion(false);
+    const { result } = renderHook(() => useStoryNavigation(base));
+    fireEvent.keyDown(document, { key: ' ' });
+    expect(result.current.userPaused).toBe(true);
+    expect(result.current.paused).toBe(true);
+    const button = document.body.appendChild(document.createElement('button'));
+    fireEvent.keyDown(button, { key: ' ' });
+    expect(result.current.userPaused).toBe(true);
+    button.remove();
+    act(() => result.current.togglePause());
+    expect(result.current.paused).toBe(false);
+  });
+
+  it('runs on its own only when motion is allowed', () => {
+    mockMotion(false);
+    expect(renderHook(() => useStoryNavigation(base)).result.current.timed).toBe(true);
+    mockMotion(true);
+    expect(renderHook(() => useStoryNavigation(base)).result.current.timed).toBe(false);
   });
 });

@@ -6,7 +6,7 @@ import {
   type ChangelogRelease,
 } from './changelogModel';
 
-const SAMPLE_ITEM = { en: 'Item', pl: 'Pozycja', de: 'Punkt', fi: 'Kohta', la: 'Res' };
+const SAMPLE_ITEM = { en: 'Item', pl: 'Pozycja' };
 
 const RELEASES: ChangelogRelease[] = [
   {

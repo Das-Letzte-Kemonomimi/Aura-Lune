@@ -75,6 +75,7 @@ export {
   IconHeadphones as Headphones,
   IconHeart as Heart,
   IconHeartHandshake as HeartHandshake,
+  IconHelpCircle as HelpCircle,
   IconHistory as History,
   IconInfinity as Infinity,
   IconInfoCircle as Info,

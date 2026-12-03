@@ -55,7 +55,7 @@ interface FacetColumnProps<K> {
   onSelect: (key: K | null) => void;
 }
 
-const facetRow = 'flex w-full justify-between gap-1.5 rounded-sm px-2 py-1 text-left text-xs font-normal text-fg-secondary hover:bg-white/5 hover:text-fg aria-pressed:bg-accent-pink aria-pressed:font-bold aria-pressed:text-fg';
+const facetRow = 'flex w-full justify-between gap-1.5 rounded-sm px-2 py-1 text-left text-xs font-normal text-fg-secondary hover:bg-white/5 hover:text-fg aria-pressed:bg-accent-pink aria-pressed:font-bold aria-pressed:text-on-accent';
 
 /** One facet column: heading with the value count, a search field and the selectable values. */
 function FacetColumn<K extends string | number>({

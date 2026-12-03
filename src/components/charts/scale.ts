@@ -162,12 +162,24 @@ export interface CollapsedShares {
 /**
  * Keeps the `maxRanked` largest entries (in their original order) and sums the rest into one
  * trailing `otherLabel` entry, so a chart never needs more colours than it has. Zero and negative
- * values are dropped. With `maxRanked` or fewer positive entries nothing is merged.
+ * values are dropped. `otherValue` is a remainder the caller already left out of `data`; it always
+ * joins the merged entry. A lone leftover entry keeps its own name instead of becoming "other".
+ * `hasOther` says the last item is the remainder slice.
  */
-export function collapseSmall(data: readonly Share[], maxRanked: number, otherLabel: string): CollapsedShares {
+export function collapseSmall(
+  data: readonly Share[],
+  maxRanked: number,
+  otherLabel: string,
+  otherValue = 0,
+): CollapsedShares {
   const positive = data.filter((d) => d.value > 0);
-  if (positive.length <= maxRanked) return { items: positive, hasOther: false };
+  const extra = Math.max(0, otherValue);
+  if (positive.length <= maxRanked && extra === 0) return { items: positive, hasOther: false };
   const keep = new Set([...positive].sort((a, b) => b.value - a.value).slice(0, Math.max(1, maxRanked)));
-  const rest = positive.filter((d) => !keep.has(d)).reduce((sum, d) => sum + d.value, 0);
-  return { items: [...positive.filter((d) => keep.has(d)), { label: otherLabel, value: rest }], hasOther: true };
+  const rest = positive.filter((d) => !keep.has(d));
+  const merged =
+    rest.length === 1 && extra === 0
+      ? rest[0]
+      : { label: otherLabel, value: rest.reduce((sum, d) => sum + d.value, extra) };
+  return { items: [...positive.filter((d) => keep.has(d)), merged], hasOther: true };
 }

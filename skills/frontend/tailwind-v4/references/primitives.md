@@ -15,7 +15,7 @@ Import primitives from `src/components/ui` (`components/ui`). Each primitive acc
 | Grouped settings | `SettingsGroup` | `label` (uppercase eyebrow), `description`, `actions`; inset list whose children (`SettingRow compact`, `views/settings/ToggleRow`) are hairline-divided with no border of their own. |
 | Control cluster | `ToolGroup` | `label`, `size`: `md` · `sm`, `role`; dark `rounded-2xl border border-line bg-black/25 p-1` container for nav items and toolbar buttons. |
 | Side navigation | `SettingsNav` | `groups` (`id`, `label`, `items` with `icon`/`badge`), `value`, `onChange`, `orientation`: `vertical` · `horizontal` · `responsive`; `tablist` with solid purple active item; `responsive` becomes a side rail at `@3xl` inside `@container`. |
-| Form fields | `TextField`, `TextArea`, `Select`, `FieldLabel` | `size`: `sm` · `md`; `mono`, `icon`; `endAction` (an `IconButton size="xs"` inside the right edge, e.g. clear). |
+| Form fields | `TextField`, `TextArea`, `Select`, `FieldLabel` | `size`: `sm` · `md`; `mono`, `icon`; `endAction` (an `IconButton size="xs"` inside the right edge, e.g. clear). `Select` is the app's own drop-down (`value`, `options`, `onChange(value)`), never a native `<select>`. |
 | Readout / status | `Badge`, `StatusDot` | `tone` (+ `neutral`), `size`: `xs` · `sm` · `md`, `shape`: `rounded` · `pill`, `mono`; `StatusDot` supports `pulse`. |
 | Key / shortcut | `Kbd` | `size`: `sm` (shortcut lists) · `xs` (inline hints). |
 | Slider | `SliderRow`, `NudgeButtons`, `RangeSlider` | `SliderRow`: `label`, `value`, `min`/`max`/`step`, `format`, `tone`, `nudges`. `RangeSlider`: bare slider for hand-laid label/readout (`aria-label` required). |

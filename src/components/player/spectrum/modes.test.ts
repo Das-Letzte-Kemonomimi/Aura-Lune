@@ -1,5 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
-import { MODE_DRAWERS, VISUALIZER_MODES, VisualizerRuntime, type SpectrumDrawState } from './index';
+import { MODE_DRAWERS, SPILL_DRAWERS, VISUALIZER_MODES, VisualizerRuntime, type SpectrumDrawState } from './index';
+import { sparkEdgeAlpha } from './modes/scenes';
+import { STARFIELD_STATE_KEY, type StarfieldState } from './modes/starfield';
+import { plasmaField } from './modes/plasma';
+import { buildRgbLut } from './palette';
 import { GradientCache } from '../../../utils/canvasDraw';
 import { installCanvasMock } from '../../../test/canvasMock';
 import { columnsFor } from './modes/columns';
@@ -230,7 +234,40 @@ describe('scene modes', () => {
     for (let i = 0; i < 60; i++) MODE_DRAWERS.particles(loud(rt, i));
     mock.calls.length = 0;
     MODE_DRAWERS.particles(loud(rt, 60));
+    expect(count('fill')).toBe(1);
+    SPILL_DRAWERS.particles?.({ ...loud(rt, 60), spillTop: 48, spillX: 16 });
+    expect(count('fill')).toBeGreaterThan(1);
     expect(count('fill')).toBeLessThanOrEqual(13);
+  });
+
+  it('sparks fly above the frame and are still drawn in the spill room', () => {
+    const rt = new VisualizerRuntime();
+    let escaped = false;
+    for (let i = 0; i < 120 && !escaped; i++) {
+      MODE_DRAWERS.particles(loud(rt, i));
+      for (let p = 0; p < rt.particles.capacity; p++) {
+        if (rt.particles.life[p] > 0 && rt.particles.y[p] < -10 && rt.particles.y[p] > -30) escaped = true;
+      }
+    }
+    expect(escaped).toBe(true);
+    mock.calls.length = 0;
+    SPILL_DRAWERS.particles?.(state({ rt, spillTop: 48, spillX: 16 }));
+    expect(count('rect')).toBeGreaterThan(0);
+  });
+
+  it('spark edge alpha: full inside, dimmed outside, gone at the edge of the spill room', () => {
+    expect(sparkEdgeAlpha(100, 40, 320, 88, 48, 16)).toBe(1);
+    const justAbove = sparkEdgeAlpha(100, -1, 320, 88, 48, 16);
+    expect(justAbove).toBeGreaterThan(0.7);
+    expect(justAbove).toBeLessThan(1);
+    expect(sparkEdgeAlpha(100, -24, 320, 88, 48, 16)).toBeCloseTo(0.4);
+    expect(sparkEdgeAlpha(100, -48, 320, 88, 48, 16)).toBe(0);
+    expect(sparkEdgeAlpha(100, -60, 320, 88, 48, 16)).toBe(0);
+    expect(sparkEdgeAlpha(-8, 40, 320, 88, 48, 16)).toBeCloseTo(0.4);
+    expect(sparkEdgeAlpha(330, 40, 320, 88, 48, 16)).toBeCloseTo(0.3);
+    expect(sparkEdgeAlpha(100, 95, 320, 88, 48, 16)).toBe(0);
+    // Without spill room nothing outside the frame shows
+    expect(sparkEdgeAlpha(100, -1, 320, 88, 0, 0)).toBe(0);
   });
 
   it('synthwave builds its sky layer once per size and draws in a few batched calls', () => {
@@ -246,5 +283,86 @@ describe('scene modes', () => {
     expect(count('fill')).toBe(2); // sun, mountains
     expect(count('stroke')).toBe(4); // mountain glow + outline, two grid families
     expect(count('createLinearGradient')).toBe(0);
+  });
+});
+
+describe('2000s era modes', () => {
+  const beats = (rt: VisualizerRuntime, i: number, gradients = new GradientCache()) =>
+    state({ rt, gradients, bands: Array(32).fill(i % 8 < 2 ? 0.95 : 0.15), dt: 1 / 60, time: i / 60 });
+
+  it('aqua glass reuses its cached gradients and batches bars, highlights, reflection and peaks', () => {
+    const rt = new VisualizerRuntime();
+    const gradients = new GradientCache();
+    for (let i = 0; i < 10; i++) MODE_DRAWERS.aqua_bars(beats(rt, i, gradients));
+    mock.calls.length = 0;
+    MODE_DRAWERS.aqua_bars(beats(rt, 10, gradients));
+    expect(count('createLinearGradient')).toBe(0);
+    expect(count('fill')).toBe(4); // bodies, highlights, reflection, peaks
+  });
+
+  it('hyperdrive is deterministic for a fixed seed and keeps every star in front of the camera', () => {
+    const a = new VisualizerRuntime();
+    const b = new VisualizerRuntime();
+    for (let i = 0; i < 300; i++) {
+      MODE_DRAWERS.starfield(beats(a, i));
+      MODE_DRAWERS.starfield(beats(b, i));
+    }
+    const sa = a.cached<StarfieldState | null>(STARFIELD_STATE_KEY, () => null);
+    const sb = b.cached<StarfieldState | null>(STARFIELD_STATE_KEY, () => null);
+    expect(sa).not.toBeNull();
+    expect(Array.from(sa!.z)).toEqual(Array.from(sb!.z));
+    expect(Array.from(sa!.x)).toEqual(Array.from(sb!.x));
+    for (const z of sa!.z) {
+      expect(z).toBeGreaterThan(0);
+      expect(z).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('hyperdrive batches its stars into at most 9 strokes', () => {
+    const rt = new VisualizerRuntime();
+    for (let i = 0; i < 30; i++) MODE_DRAWERS.starfield(beats(rt, i));
+    mock.calls.length = 0;
+    MODE_DRAWERS.starfield(beats(rt, 30));
+    expect(count('stroke')).toBeGreaterThan(0);
+    expect(count('stroke')).toBeLessThanOrEqual(9);
+  });
+
+  it('acid plasma allocates its pixel buffer once per size and blits it with one draw', () => {
+    const rt = new VisualizerRuntime();
+    mock.calls.length = 0;
+    for (let i = 0; i < 5; i++) MODE_DRAWERS.plasma(beats(rt, i));
+    expect(count('createImageData')).toBe(1);
+    mock.calls.length = 0;
+    MODE_DRAWERS.plasma(beats(rt, 5));
+    expect(count('putImageData')).toBe(1);
+    expect(count('drawImage')).toBe(1);
+  });
+
+  it('plasma field stays within its documented range', () => {
+    for (let i = 0; i < 200; i++) {
+      const v = plasmaField((i * 7) % 13 / 12, (i * 3) % 5 / 4, i * 0.37);
+      expect(Math.abs(v)).toBeLessThanOrEqual(4);
+    }
+  });
+
+  it('warp tunnel ping-pongs two buffers built once and draws feedback plus output per frame', () => {
+    const rt = new VisualizerRuntime();
+    const create = vi.spyOn(document, 'createElement');
+    for (let i = 0; i < 10; i++) MODE_DRAWERS.feedback_warp(beats(rt, i));
+    expect(create.mock.calls.filter(([tag]) => tag === 'canvas')).toHaveLength(2);
+    create.mockRestore();
+    mock.calls.length = 0;
+    MODE_DRAWERS.feedback_warp(beats(rt, 10));
+    expect(count('drawImage')).toBe(2);
+    mock.calls.length = 0;
+    MODE_DRAWERS.feedback_warp({ ...beats(rt, 11), isPlaying: false });
+    expect(count('drawImage')).toBe(1); // paused: the last image is shown, not fed back
+  });
+
+  it('builds a packed RGB palette that hits its end stops', () => {
+    const lut = buildRgbLut(['#000000', '#ff8000'], 3);
+    expect(Array.from(lut)).toEqual([0, 0, 0, 128, 64, 0, 255, 128, 0]);
+    expect(buildRgbLut(['#123456'], 2)).toEqual(new Uint8Array([0x12, 0x34, 0x56, 0x12, 0x34, 0x56]));
+    expect(buildRgbLut([], 4).every((v) => v === 0)).toBe(true);
   });
 });

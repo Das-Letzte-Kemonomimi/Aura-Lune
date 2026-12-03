@@ -9,7 +9,7 @@ How an Auralune release is prepared locally and published automatically when pus
 | Channel | Trigger | Result |
 |---|---|---|
 | **dev** | Push to `dev` (`.github/workflows/ci.yml` → `publish-dev-release`) | rolling pre-release `dev-build` with dev changelog notes, installs as `auralune-dev` |
-| **stable** | Push to `main` (`.github/workflows/ci.yml` → `verify-stable-release` + `build-stable-release` + `publish-stable-release`) | GitHub Release `vX.Y.Z` with `AppImage`, `.deb`, and `SHA256SUMS` (skipped automatically if tag `vX.Y.Z` already exists) |
+| **stable** | Push to `main` (`.github/workflows/ci.yml` → `verify-stable-release` + `build-stable-release` + `publish-stable-release`) | GitHub Release `vX.Y.Z` with `AppImage`, `.deb`, portable `.tar.gz`, and `SHA256SUMS` (skipped automatically if tag `vX.Y.Z` already exists) |
 
 ```
   dev (1.1.6-dev, humanized entries in src/data/changelog.json)
@@ -20,8 +20,8 @@ How an Auralune release is prepared locally and published automatically when pus
    │    • commits on dev, merges dev ──▶ main (--no-ff), bumps dev to X.Y.(Z+1)-dev
    ▼
   git push origin main dev
-   ├──▶ origin/main ──▶ ci.yml ──▶ builds AppImage + .deb + SHA256SUMS ──▶ publishes vX.Y.Z
-   └──▶ origin/dev  ──▶ ci.yml ──▶ builds dev AppImage + SHA256SUMS    ──▶ updates dev-build
+   ├──▶ origin/main ──▶ ci.yml ──▶ builds AppImage + .deb + tar.gz + SHA256SUMS ──▶ publishes vX.Y.Z
+   └──▶ origin/dev  ──▶ ci.yml ──▶ builds dev AppImage + tar.gz + SHA256SUMS     ──▶ updates dev-build
 ```
 
 ## 2. One-Time GitHub Setup
@@ -32,7 +32,7 @@ How an Auralune release is prepared locally and published automatically when pus
 
 ### 3.1 Prepare locally (`npm run release:prepare`)
 
-Make sure `dev` is clean and `src/data/changelog.json` contains an active `isDev: true` block with listener-friendly, 5-language entries:
+Make sure `dev` is clean and `src/data/changelog.json` contains an active `isDev: true` block with listener-friendly `en` + `pl` entries:
 
 ```bash
 # Preview without touching git or files:
@@ -56,7 +56,7 @@ No manual GitHub Actions trigger is needed: pushing `main` publishes `vX.Y.Z` on
 
 ### 3.3 Check the result & sync AUR
 
-- Check *Actions* and *Releases* (`gh release view vX.Y.Z`): `Auralune_X.Y.Z_amd64.AppImage`, `.deb`, and `SHA256SUMS` are present.
+- Check *Actions* and *Releases* (`gh release view vX.Y.Z`): `Auralune_X.Y.Z_amd64.AppImage`, `.deb`, `auralune-X.Y.Z-x86_64.tar.gz`, and `SHA256SUMS` are present.
 - Update the AUR package (`auralune-bin`) once GitHub Release `vX.Y.Z` is live:
   ```bash
   npm run release:aur -- X.Y.Z
@@ -76,5 +76,5 @@ No manual GitHub Actions trigger is needed: pushing `main` publishes `vX.Y.Z` on
 | `npm run release:check [X.Y.Z]` | Verifies `changelog.json` + exact version parity across Cargo, npm, Tauri, `install.sh`, Arch files, `FEATURE_MATRIX.md`, `DEVELOPMENT.md`, and `README*.md`. |
 | `npm run release:aur [X.Y.Z]` | Downloads `SHA256SUMS` from published `vX.Y.Z`, updates `PKGBUILD-bin` + `.SRCINFO`, commits, and pushes to AUR. |
 | `packaging/bump-version.sh <X.Y.Z\|X.Y.Z-dev>` | Rewrites version strings across manifests/packages (or only app manifests for `-dev`). |
-| `packaging/check-release-content.sh <X.Y.Z> [--strict-versions]` | Verifies 5-language `changelog.json`, README badges, and optionally full cross-file parity. |
+| `packaging/check-release-content.sh <X.Y.Z> [--strict-versions]` | Verifies `en` + `pl` `changelog.json`, README badges, and optionally full cross-file parity. |
 | `packaging/release-notes.sh <X.Y.Z> <codename\|date\|notes>` | Extracts release metadata from `src/data/changelog.json` via `scripts/changelog.mjs`. |

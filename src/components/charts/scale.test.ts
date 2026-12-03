@@ -147,4 +147,15 @@ describe('collapseSmall', () => {
       { label: 'Other', value: 15 },
     ]);
   });
+
+  it('keeps the name of a lone leftover entry', () => {
+    const { items, hasOther } = collapseSmall(data, 3, 'Other');
+    expect(hasOther).toBe(true);
+    expect(items.map((i) => i.label)).toEqual(['A', 'C', 'D', 'B']);
+  });
+
+  it('merges an outside remainder into "other", even for a short list', () => {
+    expect(collapseSmall(data, 4, 'Other', 7).items.at(-1)).toEqual({ label: 'Other', value: 7 });
+    expect(collapseSmall(data, 3, 'Other', 7).items.at(-1)).toEqual({ label: 'Other', value: 12 });
+  });
 });

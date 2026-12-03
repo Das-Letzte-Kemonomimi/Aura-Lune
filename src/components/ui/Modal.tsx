@@ -199,13 +199,14 @@ export function ModalHeader({
   return (
     <div className={cn('flex shrink-0 items-center gap-3 border-b border-line px-6 py-4', className)}>
       {icon && <IconTile tone={tone}>{icon}</IconTile>}
-      <div className="min-w-0 flex-1">
+      {/* The title keeps a readable width; wide actions (tab bars) wrap instead of squeezing it out. */}
+      <div className="min-w-40 flex-1">
         <h2 id={titleId} className="truncate text-lg font-bold text-fg">
           {title}
         </h2>
         {subtitle && <p className="mt-0.5 text-xs text-fg-muted">{subtitle}</p>}
       </div>
-      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+      {actions && <div className="flex min-w-0 items-center justify-end gap-2">{actions}</div>}
       {onClose && (
         <IconButton label={closeLabel} onClick={onClose}>
           <X size={18} />
@@ -224,7 +225,7 @@ export function ModalBody({ className, ...props }: React.ComponentProps<'div'>) 
 export function ModalFooter({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
-      className={cn('flex shrink-0 items-center justify-end gap-2 border-t border-line px-6 py-4', className)}
+      className={cn('flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-6 py-4', className)}
       {...props}
     />
   );

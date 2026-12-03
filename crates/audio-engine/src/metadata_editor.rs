@@ -1,8 +1,9 @@
 use crate::TagError;
+use domain::genre::{join_genres, split_genres};
 use lofty::config::WriteOptions;
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::probe::Probe;
-use lofty::tag::{Accessor, ItemKey, ItemValue, TagItem};
+use lofty::tag::{Accessor, ItemKey, ItemValue, Tag, TagItem};
 use serde::{Deserialize, Serialize};
 
 /// DTO for reading and writing a track's full audio tags.
@@ -44,7 +45,7 @@ pub fn read_track_metadata(path: &str) -> Result<TrackMetadataFullDto, TagError>
     let title = tag.title().map(|s| s.to_string()).unwrap_or_default();
     let artist = tag.artist().map(|s| s.to_string()).unwrap_or_default();
     let album = tag.album().map(|s| s.to_string());
-    let genre = tag.genre().map(|s| s.to_string());
+    let genre = join_genres(tag.get_strings(ItemKey::Genre));
     let year = tag
         .get_string(ItemKey::Year)
         .and_then(|s| s.parse::<u32>().ok());
@@ -69,6 +70,23 @@ pub fn read_track_metadata(path: &str) -> Result<TrackMetadataFullDto, TagError>
         disc_total,
         comment,
     })
+}
+
+/// Writes one genre field per name. An unchanged genre leaves the file's fields exactly as they
+/// are, so editing another tag never rewrites them.
+fn write_genres(tag: &mut Tag, edited: Option<&str>) {
+    let genres = split_genres(edited.unwrap_or_default());
+    let current = join_genres(tag.get_strings(ItemKey::Genre)).unwrap_or_default();
+    if genres == split_genres(&current) {
+        return;
+    }
+    tag.remove_key(ItemKey::Genre);
+    for genre in genres {
+        tag.push(TagItem::new(
+            ItemKey::Genre,
+            ItemValue::Text(genre.to_string()),
+        ));
+    }
 }
 
 /// Writes the modified tags straight into the audio file.
@@ -116,11 +134,7 @@ pub fn write_track_metadata(path: &str, meta: &TrackMetadataFullDto) -> Result<(
         tag.remove_key(ItemKey::Year);
     }
 
-    if let Some(ref g) = meta.genre {
-        tag.set_genre(g.clone());
-    } else {
-        tag.remove_genre();
-    }
+    write_genres(tag, meta.genre.as_deref());
 
     if let Some(tn) = meta.track_no {
         tag.set_track(tn);

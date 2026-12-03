@@ -5,6 +5,7 @@
 //! (`counted = 1`) are plays; every event counts toward listening time.
 
 mod dto;
+mod genres;
 mod habits;
 mod library_mix;
 mod rhythm;
