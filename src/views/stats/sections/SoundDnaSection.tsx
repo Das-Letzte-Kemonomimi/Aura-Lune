@@ -66,6 +66,7 @@ export const SoundDnaSection = React.memo(function SoundDnaSection({ recap, loc,
               data={tops.genres.map((g) => ({ label: g.name, value: g.listened_ms }))}
               formatValue={format.time}
               otherLabel={loc.stats.otherLabel}
+              otherValue={tops.genres_other_ms}
               sliceLabels
             />
           ) : (

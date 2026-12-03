@@ -655,3 +655,40 @@ async fn test_refresh_outdated_tags_populates_genres_for_legacy_rows_without_res
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&cache);
 }
+
+#[tokio::test]
+async fn test_scan_keeps_every_genre_field() {
+    use lofty::config::WriteOptions;
+    use lofty::file::{AudioFile, TaggedFileExt};
+    use lofty::probe::Probe;
+    use lofty::tag::{ItemKey, ItemValue, TagItem};
+
+    let dir = temp_dir("multi_genre_scan");
+    let cache = temp_dir("multi_genre_scan_cache");
+    let file_path = dir.join("song.opus");
+    tagged_copy(&file_path, "Artist", "Album", None);
+    let mut tagged = Probe::open(&file_path).unwrap().read().unwrap();
+    let tag = tagged.primary_tag_mut().unwrap();
+    tag.remove_key(ItemKey::Genre);
+    for genre in ["アニメ", "J-Pop"] {
+        assert!(tag.push(TagItem::new(
+            ItemKey::Genre,
+            ItemValue::Text(genre.to_string())
+        )));
+    }
+    tagged
+        .save_to_path(&file_path, WriteOptions::default())
+        .unwrap();
+
+    let db = Database::new_in_memory().await.unwrap();
+    LibraryScanner::new(&cache)
+        .scan_directory(&dir, &db)
+        .await
+        .unwrap();
+    let canonical = file_path.canonicalize().unwrap().display().to_string();
+    let track = db.get_track_by_path(&canonical).await.unwrap().unwrap();
+    assert_eq!(track.genre.as_deref(), Some("アニメ; J-Pop"));
+
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&cache);
+}

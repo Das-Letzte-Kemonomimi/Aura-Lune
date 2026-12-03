@@ -362,6 +362,15 @@ describe('Donut', () => {
     expect(tableRows(container)).toHaveLength(7);
   });
 
+  it('adds a remainder given from outside to "other" and to the table', () => {
+    const { container } = render(
+      <Donut label="Genres" tableHeaders={headers} data={[{ label: 'A', value: 75 }]} otherLabel="Other" otherValue={25} />,
+    );
+    const paths = [...container.querySelectorAll('path')];
+    expect(paths[1].getAttribute('data-tip')).toBe('Other: 25 (25%)');
+    expect(tableRows(container)).toHaveLength(2);
+  });
+
   it('shows an empty ring when there is nothing to split', () => {
     const { container } = render(<Donut label="d" tableHeaders={headers} data={[{ label: 'A', value: 0 }]} />);
     expect(container.querySelectorAll('path')).toHaveLength(0);

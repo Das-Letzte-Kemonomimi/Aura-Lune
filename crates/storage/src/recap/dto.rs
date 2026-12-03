@@ -55,6 +55,8 @@ pub struct RecapTopsDto {
     pub artists: Vec<TopItemDto>,
     pub albums: Vec<TopItemDto>,
     pub genres: Vec<TopItemDto>,
+    /// Listening time of the genres ranked below the top list.
+    pub genres_other_ms: i64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

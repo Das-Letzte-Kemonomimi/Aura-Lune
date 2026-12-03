@@ -21,6 +21,8 @@ export interface DonutProps extends Omit<ChartBaseProps, 'tone'> {
   centerLabel?: string;
   /** Name of the merged remainder; without it a long list is not merged and tones repeat. */
   otherLabel?: string;
+  /** Share not listed in `data`, added to the merged remainder (needs `otherLabel`). */
+  otherValue?: number;
   /** Formats a share (`0..1`) for the legend; defaults to a rounded percent ("<1%" for slivers). */
   formatShare?: (share: number) => string;
   /** Draw callout labels next to ring segments that are large enough to read. */
@@ -49,14 +51,16 @@ export const Donut = React.memo(function Donut({
   tones = DEFAULT_TONES,
   centerLabel,
   otherLabel,
+  otherValue = 0,
   className,
   formatValue = defaultFormat,
   formatShare = defaultShare,
   sliceLabels = false,
 }: DonutProps) {
   const { items: shown, hasOther } = otherLabel
-    ? collapseSmall(data, tones.length, otherLabel)
+    ? collapseSmall(data, tones.length, otherLabel, otherValue)
     : { items: data, hasOther: false };
+  const tableData = otherLabel && otherValue > 0 ? [...data, { label: otherLabel, value: otherValue }] : data;
   const slices = sliceAngles(shown.map((d) => d.value));
   // The merged remainder is neutral gray, so it never looks like one of the ranked slices.
   const toneOf = (index: number): ToneOrNeutral =>
@@ -156,7 +160,7 @@ export const Donut = React.memo(function Donut({
           tone: toneOf(slice.index),
         }))}
       />
-      <ChartTable caption={label} headers={tableHeaders} rows={data.map((d) => [d.label, formatValue(d.value)])} />
+      <ChartTable caption={label} headers={tableHeaders} rows={tableData.map((d) => [d.label, formatValue(d.value)])} />
     </ChartFrame>
   );
 });
