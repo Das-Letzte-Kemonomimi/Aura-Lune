@@ -7,7 +7,15 @@
     "isDev": true,
     "isLatest": false,
     "added": [],
-    "changed": [],
+    "changed": [
+      {
+        "en": "Donut charts with labels on their slices are now larger, with a compact colour key underneath.",
+        "pl": "Wykresy pierścieniowe z opisami przy wycinkach są teraz większe, a pod nimi znajduje się zwarta legenda kolorów.",
+        "de": "Ringdiagramme mit beschrifteten Segmenten sind jetzt größer und haben darunter eine kompakte Farblegende.",
+        "fi": "Rengaskaaviot, joiden lohkoissa on nimet, ovat nyt suurempia, ja niiden alla on tiivis väriselite.",
+        "la": "Diagrammata anularia cum titulis segmentorum nunc maiora sunt, brevi clave colorum subiecta."
+      }
+    ],
     "fixed": [
       {
         "en": "The Recap & Stats page no longer scrolls into a large empty space below the last panel.",
