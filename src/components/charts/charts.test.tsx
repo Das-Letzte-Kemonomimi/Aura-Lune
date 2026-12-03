@@ -176,7 +176,7 @@ describe('RadialClock', () => {
     expect(paths[1].getAttribute('fill-opacity')).toBe('0.6');
     expect(paths[3].getAttribute('fill-opacity')).toBe('0.2');
     const texts = [...container.querySelectorAll('svg text')];
-    expect(texts.every((t) => t.getAttribute('class') === 'fill-white')).toBe(true);
+    expect(texts.every((t) => t.classList.contains('fill-white'))).toBe(true);
   });
 
   it('keeps the hour labels inside the drawing', () => {
@@ -210,9 +210,9 @@ describe('WeekHeatmap', () => {
     );
     const cellEls = [...container.querySelectorAll<HTMLElement>('[data-tip]')];
     expect(cellEls).toHaveLength(168);
-    expect(cellEls[9].style.opacity).toBe('1');
-    expect(cellEls[6 * 24 + 23].style.opacity).toBe('0.3');
-    expect(cellEls[0].style.opacity).toBe('0.08');
+    expect(cellEls[9].style.getPropertyValue('--heat')).toBe('100%');
+    expect(cellEls[6 * 24 + 23].style.getPropertyValue('--heat')).toBe('30%');
+    expect(cellEls[0].style.getPropertyValue('--heat')).toBe('8%');
     expect(cellEls[9].getAttribute('data-tip')).toBe('Mo 09:00: 100');
     expect(tableRows(container)[9]).toEqual(['Mo 09:00', '100']);
   });
@@ -586,5 +586,44 @@ describe('RankChip', () => {
     expect(screen.getByLabelText('same')).not.toBeNull();
     rerender(<RankChip movement={{ kind: 'none' }} labels={labels} />);
     expect(container.innerHTML).toBe('');
+  });
+});
+
+describe('hover and entrance', () => {
+  it('marks a chart as seen at once when it cannot observe scrolling, and sets its hover style', () => {
+    const { container } = render(<ColumnChart label="x" tableHeaders={headers} data={[{ label: 'a', value: 1 }]} />);
+    const frame = container.querySelector('figure')!;
+    expect(frame.classList.contains('chart-frame')).toBe(true);
+    expect(frame.hasAttribute('data-in-view')).toBe(true);
+    expect(frame.getAttribute('data-hover')).toBe('spotlight');
+  });
+
+  it('staggers the clock bars hour by hour', () => {
+    const { container } = render(
+      <RadialClock label="Clock" tableHeaders={headers} byHour={Array.from({ length: 24 }, () => 1)} />,
+    );
+    const paths = [...container.querySelectorAll<SVGPathElement>('path')];
+    expect(paths.every((p) => p.classList.contains('chart-mark-radial'))).toBe(true);
+    expect(paths.map((p) => p.style.getPropertyValue('--i'))).toEqual(paths.map((_, hour) => String(hour)));
+  });
+
+  it('grows columns from the baseline in order', () => {
+    const data = [
+      { label: 'a', value: 1 },
+      { label: 'b', value: 2 },
+    ];
+    const { container } = render(<ColumnChart label="x" tableHeaders={headers} data={data} />);
+    const rects = [...container.querySelectorAll('rect')];
+    expect(rects.every((r) => r.classList.contains('chart-mark-grow-y'))).toBe(true);
+    const groups = [...container.querySelectorAll<SVGGElement>('svg > g')];
+    expect(groups.map((g) => g.style.getPropertyValue('--i'))).toEqual(['0', '1']);
+  });
+
+  it('lights only the hovered cell on dense grids', () => {
+    const cells = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 1));
+    const { container } = render(
+      <WeekHeatmap label="Week" tableHeaders={headers} cells={cells} weekdayLabels={['a', 'b', 'c', 'd', 'e', 'f', 'g']} />,
+    );
+    expect(container.querySelector('figure')!.getAttribute('data-hover')).toBe('lift');
   });
 });

@@ -1,5 +1,7 @@
 import React from 'react';
+import { useInView } from '../../hooks/useInView';
 import { cn } from '../../utils/cn';
+import { cssVars } from '../../utils/cssVars';
 import { Badge } from '../ui';
 import { ChevronDown, ChevronUp } from '../ui/icons';
 import { solidTones, type Tone } from '../ui/tones';
@@ -90,11 +92,18 @@ export const BarList = React.memo(function BarList({
   className,
   onSelect,
 }: BarListProps) {
+  const [listRef, inView] = useInView<HTMLOListElement>();
   const max = items.reduce((m, item) => Math.max(m, item.value), 0);
   const hasCovers = items.some((item) => item.coverUrl);
 
   return (
-    <ol aria-label={label} className={cn('flex flex-col gap-2 ', className)}>
+    // `chart-frame` + `data-in-view` start the bars' entrance like a ChartFrame does (see styles/utilities.css).
+    <ol
+      ref={listRef}
+      aria-label={label}
+      data-in-view={inView ? '' : undefined}
+      className={cn('chart-frame -my-1 flex flex-col', className)}
+    >
       {items.map((item, index) => {
         const body = (
           <>
@@ -118,15 +127,21 @@ export const BarList = React.memo(function BarList({
               </span>
               <span className="h-1.5 w-full overflow-hidden rounded-full bg-white/10" aria-hidden="true">
                 <span
-                  className={cn('block h-full rounded-full', solidTones[tone])}
-                  style={{ width: `${max > 0 ? Math.max(2, (item.value / max) * 100) : 0}%` }}
+                  className={cn('chart-mark chart-mark-grow-x chart-row-bar block h-full rounded-full', solidTones[tone])}
+                  style={{
+                    width: `${max > 0 ? Math.max(2, (item.value / max) * 100) : 0}%`,
+                    ...cssVars({ '--i': index, '--stagger': '40ms' }),
+                  }}
                 />
               </span>
             </span>
           </>
         );
         return (
-          <li key={item.key} className="flex items-center gap-2">
+          <li
+            key={item.key}
+            className="chart-row -mx-1.5 flex items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-white/5"
+          >
             {onSelect ? (
               <button
                 type="button"

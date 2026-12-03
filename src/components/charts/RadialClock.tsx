@@ -1,5 +1,6 @@
 import React from 'react';
 import { cn } from '../../utils/cn';
+import { cssVars } from '../../utils/cssVars';
 import { textTones } from '../ui/tones';
 import { ChartFrame } from './ChartFrame';
 import { ChartTable } from './ChartTable';
@@ -52,6 +53,7 @@ export const RadialClock = React.memo(function RadialClock({
       <svg
         viewBox={`${-MARGIN} ${-MARGIN} ${SIZE + MARGIN * 2} ${SIZE + MARGIN * 2}`}
         className="h-auto w-full"
+        style={cssVars({ '--chart-origin': `${CENTER}px ${CENTER}px`, '--stagger': '25ms' })}
         aria-hidden="true"
       >
         <circle cx={CENTER} cy={CENTER} r={OUTER + 1} fill="none" stroke="currentColor" strokeOpacity={0.12} strokeDasharray="1 2" />
@@ -65,17 +67,19 @@ export const RadialClock = React.memo(function RadialClock({
               d={ringSegmentPath(CENTER, CENTER, INNER, INNER + length, start, start + step - 2)}
               fill="currentColor"
               fillOpacity={hour === peak ? 1 : value > 0 ? (onColour ? 0.6 : 0.5) : onColour ? 0.2 : 0.12}
- data-tip={`${hourName(hour)}: ${formatValue(value)}`}
- />
+              className="chart-mark chart-mark-radial"
+              style={cssVars({ '--i': hour })}
+              data-tip={`${hourName(hour)}: ${formatValue(value)}`}
+            />
           );
         })}
         {centerLabel && (
-          <text x={CENTER} y={centerCaption ? CENTER - 1 : CENTER} textAnchor="middle" dominantBaseline="middle" className={onColour ? 'fill-white' : 'fill-fg'} fontSize={11} fontWeight={800}>
+          <text x={CENTER} y={centerCaption ? CENTER - 1 : CENTER} textAnchor="middle" dominantBaseline="middle" className={cn('chart-mark chart-mark-fade', onColour ? 'fill-white' : 'fill-fg')} style={cssVars({ '--i': 12 })} fontSize={11} fontWeight={800}>
             {centerLabel}
           </text>
         )}
         {centerLabel && centerCaption && (
-          <text x={CENTER} y={CENTER + 8} textAnchor="middle" dominantBaseline="middle" className={onColour ? 'fill-white' : 'fill-fg-muted'} fontSize={onColour ? 5.5 : 4.5}>
+          <text x={CENTER} y={CENTER + 8} textAnchor="middle" dominantBaseline="middle" className={cn('chart-mark chart-mark-fade', onColour ? 'fill-white' : 'fill-fg-muted')} style={cssVars({ '--i': 14 })} fontSize={onColour ? 5.5 : 4.5}>
             {centerCaption}
           </text>
         )}

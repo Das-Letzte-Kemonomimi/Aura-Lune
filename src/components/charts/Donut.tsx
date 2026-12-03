@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Tone } from '../ui';
 import { cn } from '../../utils/cn';
+import { cssVars } from '../../utils/cssVars';
 import { textTones, type ToneOrNeutral } from '../ui/tones';
 import { ChartFrame } from './ChartFrame';
 import { ChartLegend } from './ChartLegend';
@@ -97,6 +98,7 @@ export const Donut = React.memo(function Donut({
       <svg
         viewBox={sliceLabels ? `-52 -6 ${SIZE + 104} ${SIZE + 12}` : `0 0 ${SIZE} ${SIZE}`}
         className={cn('mx-auto block h-auto w-full', sliceLabels ? 'max-w-lg' : 'max-w-44')}
+        style={cssVars({ '--chart-origin': `${CENTER}px ${CENTER}px`, '--stagger': '60ms' })}
         aria-hidden="true"
       >
         {slices.length === 0 && (
@@ -109,7 +111,8 @@ export const Donut = React.memo(function Donut({
               key={slice.index}
               d={ringSegmentPath(CENTER, CENTER, innerRadius, outerRadius, slice.startDeg, slice.endDeg)}
               fill="currentColor"
-              className={textTones[toneOf(slice.index)]}
+              className={cn('chart-mark chart-mark-radial', textTones[toneOf(slice.index)])}
+              style={cssVars({ '--i': slice.index })}
               data-tip={`${datum.label}: ${formatValue(datum.value)} (${formatShare(slice.fraction)})`}
             />
           );
@@ -122,7 +125,7 @@ export const Donut = React.memo(function Donut({
         {callouts.map(({ slice, datum, anchor, elbow, isRight }) => {
           const toneClass = textTones[toneOf(slice.index)];
           return (
-            <g key={`label-${slice.index}`}>
+            <g key={`label-${slice.index}`} className="chart-mark chart-mark-fade" style={cssVars({ '--i': slices.length + slice.index })}>
               <line
                 x1={anchor.x}
                 y1={anchor.y}
