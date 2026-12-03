@@ -3,6 +3,7 @@ import type { RangeSelection } from '../../../../views/stats/rangeModel';
 import { intlLocale } from '../../../../views/stats/statsFormat';
 import { RangePicker } from '../../../../views/stats/sections/RangePicker';
 import { fmt } from '../../../../utils/fmt';
+import { Reveal } from '../stage/Kinetic';
 import { Headline, SlideLayout } from './SlideLayout';
 import type { SlideProps } from './slideProps';
 
@@ -31,19 +32,25 @@ export const IntroSlide = React.memo(function IntroSlide({
           new Intl.DateTimeFormat(intlLocale(language), { dateStyle: 'long' }).format(new Date(since * 1000)),
         );
   return (
-    <SlideLayout lead={loc.recapModal.title} tone="pink">
-      <Headline className="text-5xl">{title}</Headline>
-      <p className="text-md text-fg-secondary">{loc.recapModal.subtitle}</p>
-      {sinceText && <p className="text-ui text-fg-muted">{sinceText}</p>}
-      <RangePicker
-        loc={loc}
-        format={format}
-        selection={selection}
-        onSelectionChange={onSelectionChange}
-        availableYears={recap.available_years}
-        className="pointer-events-auto mt-2 justify-center"
-      />
-      <p className="max-w-sm text-xs text-fg-muted">{loc.recapModal.introHint}</p>
+    <SlideLayout lead={loc.recapModal.title}>
+      <Headline text={title} className="text-8xl" />
+      <Reveal step={4}>
+        <p className="text-xl font-bold text-white/85">{loc.recapModal.subtitle}</p>
+        {sinceText && <p className="mt-1 text-ui text-white/70">{sinceText}</p>}
+      </Reveal>
+      <Reveal step={6} className="pointer-events-auto mt-2">
+        <RangePicker
+          loc={loc}
+          format={format}
+          selection={selection}
+          onSelectionChange={onSelectionChange}
+          availableYears={recap.available_years}
+          className="justify-center"
+        />
+      </Reveal>
+      <Reveal step={9}>
+        <p className="text-sm font-bold text-white/80 motion-safe:animate-recap-breathe">{loc.recapModal.tapToStart}</p>
+      </Reveal>
     </SlideLayout>
   );
 });

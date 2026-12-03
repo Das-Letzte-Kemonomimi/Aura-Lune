@@ -1,12 +1,13 @@
 import React from 'react';
 import { RadialClock } from '../../../charts';
-import { Badge } from '../../../ui';
 import { fmt } from '../../../../utils/fmt';
 import { derivePersonas } from '../../../../views/stats/recapModel';
 import { personaTitle, personaValue } from '../../../../views/stats/sections/personaLabels';
-import { Headline, SlideLayout } from './SlideLayout';
+import { Reveal } from '../stage/Kinetic';
+import { Headline, Pill, SlideLayout } from './SlideLayout';
 import type { SlideProps } from './slideProps';
 
+/** When the listener plays music, then the listening style it adds up to, revealed as a title. */
 export const RhythmSlide = React.memo(function RhythmSlide({ recap, loc, format }: SlideProps) {
   const { rhythm } = recap;
   const persona = derivePersonas(recap)[0];
@@ -17,25 +18,33 @@ export const RhythmSlide = React.memo(function RhythmSlide({ recap, loc, format 
   const Icon = persona?.icon;
 
   return (
-    <SlideLayout lead={loc.recapModal.rhythmLead} tone="purple">
-      <RadialClock
-        label={loc.stats.clockLabel}
-        tableHeaders={[loc.stats.tableHour, loc.stats.tableListening]}
-        byHour={rhythm.by_hour}
-        peakHour={rhythm.peak_hour}
-        centerLabel={rhythm.peak_hour === null ? undefined : format.hour(rhythm.peak_hour)}
-        centerCaption={rhythm.peak_hour === null ? undefined : loc.stats.peakHour}
-        formatValue={format.time}
-        className="w-64"
-      />
-      {peak && <p className="max-w-sm text-md text-fg-secondary">{peak}</p>}
+    <SlideLayout lead={loc.recapModal.rhythmLead}>
+      <Reveal effect="pop" step={1}>
+        <RadialClock
+          label={loc.stats.clockLabel}
+          tableHeaders={[loc.stats.tableHour, loc.stats.tableListening]}
+          byHour={rhythm.by_hour}
+          peakHour={rhythm.peak_hour}
+          centerLabel={rhythm.peak_hour === null ? undefined : format.hour(rhythm.peak_hour)}
+          centerCaption={rhythm.peak_hour === null ? undefined : loc.stats.peakHour}
+          formatValue={format.time}
+          className="w-56"
+        />
+      </Reveal>
+      {peak && (
+        <Reveal step={4}>
+          <p className="max-w-md text-lg font-bold text-white/85">{peak}</p>
+        </Reveal>
+      )}
       {persona && Icon && (
-        <div className="mt-2 flex flex-col items-center gap-1.5">
-          <p className="text-xs font-semibold text-fg-muted">{loc.recapModal.personaLead}</p>
-          <Headline className="text-3xl">{personaTitle(loc, persona.key)}</Headline>
-          <Badge tone={persona.tone} size="sm">
-            <Icon size={13} aria-hidden="true" /> {personaValue(persona, format)}
-          </Badge>
+        <div className="mt-1 flex flex-col items-center gap-2">
+          <Reveal step={7}>
+            <p className="text-sm font-bold tracking-[0.3em] text-white/80 uppercase">{loc.recapModal.personaLead}</p>
+          </Reveal>
+          <Headline text={personaTitle(loc, persona.key)} offset={8} className="text-6xl" />
+          <Pill step={11}>
+            <Icon size={16} aria-hidden="true" className="icon-inline" /> {personaValue(persona, format)}
+          </Pill>
         </div>
       )}
     </SlideLayout>

@@ -1,38 +1,64 @@
 import React from 'react';
 import { cn } from '../../../../utils/cn';
-import { textTones, type Tone } from '../../../ui/tones';
+import { Kinetic, Reveal } from '../stage/Kinetic';
 
 export interface SlideLayoutProps {
   /** A small line above the headline ("You listened for"). */
   lead?: string;
-  tone?: Tone;
   className?: string;
   children: React.ReactNode;
 }
 
-/** The common frame of a slide: centred, a lead line and an entrance that respects reduced motion. */
-export function SlideLayout({ lead, tone = 'pink', className, children }: SlideLayoutProps) {
+/** The common frame of a slide: centred poster layout with a spaced-out lead line. */
+export function SlideLayout({ lead, className, children }: SlideLayoutProps) {
   return (
-    <div className={cn('flex w-full flex-col items-center gap-4 text-center motion-safe:animate-fade-in-scale', className)}>
-      {lead && <p className={cn('label-caps text-sm', textTones[tone])}>{lead}</p>}
+    <div className={cn('flex w-full max-w-3xl flex-col items-center gap-5 text-center text-white', className)}>
+      {lead && (
+        <Reveal>
+          <p className="text-sm font-bold tracking-[0.3em] text-white/80 uppercase">{lead}</p>
+        </Reveal>
+      )}
       {children}
     </div>
   );
 }
 
-/** A glowing headline. */
-export const Headline = ({ children, className }: { children: React.ReactNode; className?: string }) => (
-  <h2 className={cn('text-4xl leading-tight font-extrabold text-fg text-shadow-glow wrap-break-word', className)}>
-    {children}
-  </h2>
-);
+/** A huge headline whose words rise in one by one. */
+export function Headline({ text, offset = 1, className }: { text: string; offset?: number; className?: string }) {
+  return (
+    <Kinetic
+      text={text}
+      offset={offset}
+      className={cn('text-6xl leading-[1.05] font-black tracking-tight text-shadow-deep', className)}
+    />
+  );
+}
+
+/** A big figure with its unit underneath, as on a poster. */
+export function BigNumber({ value, unit, step = 1 }: { value: string; unit?: string; step?: number }) {
+  return (
+    <Reveal step={step} effect="pop" className="flex flex-col items-center">
+      <span className="text-9xl leading-none font-black tracking-tighter tabular-nums text-shadow-deep">{value}</span>
+      {unit && <span className="mt-1 text-2xl font-extrabold text-white/85">{unit}</span>}
+    </Reveal>
+  );
+}
 
 /** A label with a value, for the grids of facts. */
-export function Fact({ label, value }: { label: string; value: React.ReactNode }) {
+export function Fact({ label, value, step = 0 }: { label: string; value: React.ReactNode; step?: number }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 rounded-xl bg-white/6 px-3.5 py-3 text-left">
-      <span className="truncate text-xs font-semibold text-fg-muted">{label}</span>
-      <span className="text-lg font-extrabold text-fg wrap-break-word">{value}</span>
-    </div>
+    <Reveal step={step} effect="pop" className="flex min-w-0 flex-col gap-1 rounded-2xl bg-white/10 px-4 py-3.5 text-left backdrop-blur-sm">
+      <span className="truncate text-xs font-bold tracking-wider text-white/70 uppercase">{label}</span>
+      <span className="text-2xl font-black wrap-break-word text-white">{value}</span>
+    </Reveal>
+  );
+}
+
+/** A small pill, for the change against the previous period and similar asides. */
+export function Pill({ children, step = 0 }: { children: React.ReactNode; step?: number }) {
+  return (
+    <Reveal step={step} effect="pop">
+      <p className="rounded-full bg-white px-4 py-1.5 text-md font-extrabold text-ink">{children}</p>
+    </Reveal>
   );
 }

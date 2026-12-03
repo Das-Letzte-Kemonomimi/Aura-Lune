@@ -6,8 +6,9 @@
 //! - `auralune-media://localhost/cover/current?s={256|768}&v={ver}`
 //! - `auralune-media://localhost/bg/{sha256}.{ext}`
 //! - `auralune-media://localhost/radio-cover/{sha256}.{ext}`
+//! - `auralune-media://localhost/audio/track/{track_id}` (the Recap soundtrack; Range requests, read-only)
 
-use crate::commands::paths::{media_mime_for_ext, BACKGROUND_EXTENSIONS};
+use crate::commands::paths::{media_mime_for_ext, AUDIO_EXTENSIONS, BACKGROUND_EXTENSIONS};
 use crate::media_cache::{fnv64, thumbnail_file, thumbnail_for_audio};
 use crate::AppState;
 use std::collections::HashMap;
@@ -26,6 +27,10 @@ pub const DEFAULT_COVER_SIZE: u32 = 256;
 pub const LARGE_COVER_SIZE: u32 = 768;
 
 const CACHE_CONTROL_IMMUTABLE: &str = "public, max-age=31536000, immutable";
+/// Audio can change on disk (tag edits, replaced files), so it is never cached as immutable.
+const CACHE_CONTROL_AUDIO: &str = "no-cache";
+/// Largest slice of an audio file served per request; the WebView asks for the rest with `Range`.
+pub const AUDIO_CHUNK_BYTES: u64 = 2 * 1024 * 1024;
 
 static APP_DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
 static COVER_GENERATIONS: OnceLock<RwLock<HashMap<i64, u64>>> = OnceLock::new();
@@ -116,6 +121,7 @@ pub enum MediaRoute {
     CurrentCover { size: u32 },
     Background { file_name: String },
     RadioCover { file_name: String },
+    TrackAudio { track_id: i64 },
 }
 
 /// Inclusive HTTP byte range `[start, end]`.
@@ -202,6 +208,10 @@ pub fn parse_media_route(raw: &str) -> Option<MediaRoute> {
             Some(MediaRoute::Background {
                 file_name: (*file_name).to_string(),
             })
+        }
+        ["audio", "track", id_str] => {
+            let track_id = id_str.parse::<i64>().ok().filter(|&id| id > 0)?;
+            Some(MediaRoute::TrackAudio { track_id })
         }
         ["radio-cover", file_name] => {
             if !is_valid_hashed_filename(file_name, crate::commands::paths::IMAGE_EXTENSIONS) {
@@ -294,11 +304,94 @@ fn response_416(total_len: u64) -> Response<Vec<u8>> {
         .unwrap_or_else(|_| Response::new(Vec::new()))
 }
 
+/// Covers and the Recap soundtrack are loaded with `crossOrigin="anonymous"` so the Recap can draw
+/// them on a canvas (share card) and feed them to an `AnalyserNode` without tainting either. The
+/// scheme is only reachable from inside the app's own WebView, so a wildcard exposes nothing.
+const ALLOW_ANY_ORIGIN: &str = "*";
+
+fn audio_mime_for_path(path: &Path) -> &'static str {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    match ext.as_str() {
+        "flac" => "audio/flac",
+        "mp3" => "audio/mpeg",
+        "ogg" => "audio/ogg",
+        "opus" => "audio/ogg; codecs=opus",
+        "wav" => "audio/wav",
+        "m4a" | "aac" | "alac" => "audio/mp4",
+        "aiff" | "aif" => "audio/aiff",
+        _ => "application/octet-stream",
+    }
+}
+
+/// The byte range to answer for an audio request: the asked range (or the whole file when none
+/// was asked), capped at [`AUDIO_CHUNK_BYTES`]. `None` when the asked range cannot be satisfied.
+pub fn audio_chunk_range(range_header: Option<&str>, total_len: u64) -> Option<ByteRange> {
+    if total_len == 0 {
+        return None;
+    }
+    let asked = match range_header {
+        Some(rh) => parse_range(rh, total_len)?,
+        None => ByteRange {
+            start: 0,
+            end: total_len - 1,
+        },
+    };
+    let end = asked.end.min(asked.start + AUDIO_CHUNK_BYTES - 1);
+    Some(ByteRange {
+        start: asked.start,
+        end,
+    })
+}
+
+/// Serves a slice of a library audio file (already resolved from the database by track id).
+/// Always answers `206 Partial Content`, so a long hi-res file is never read into memory at once.
+fn serve_audio_file(path: &Path, range_header: Option<&str>) -> Response<Vec<u8>> {
+    let Ok(resolved) = crate::commands::paths::ensure_readable(path, AUDIO_EXTENSIONS) else {
+        return response_404();
+    };
+    let Ok(mut file) = File::open(&resolved) else {
+        return response_404();
+    };
+    let Ok(meta) = file.metadata() else {
+        return response_404();
+    };
+    let total_len = meta.len();
+    let Some(range) = audio_chunk_range(range_header, total_len) else {
+        return response_416(total_len);
+    };
+    if file.seek(SeekFrom::Start(range.start)).is_err() {
+        return response_404();
+    }
+    let chunk_len = range.end - range.start + 1;
+    let mut buf = Vec::with_capacity(chunk_len as usize);
+    if (&mut file).take(chunk_len).read_to_end(&mut buf).is_err() {
+        return response_404();
+    }
+    Response::builder()
+        .status(StatusCode::PARTIAL_CONTENT)
+        .header(header::CONTENT_TYPE, audio_mime_for_path(&resolved))
+        .header(header::CACHE_CONTROL, CACHE_CONTROL_AUDIO)
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
+        .header(
+            header::CONTENT_RANGE,
+            format!("bytes {}-{}/{total_len}", range.start, range.end),
+        )
+        .header(header::CONTENT_LENGTH, buf.len().to_string())
+        .body(buf)
+        .unwrap_or_else(|_| response_404())
+}
+
 fn response_bytes(status: StatusCode, content_type: &str, bytes: Vec<u8>) -> Response<Vec<u8>> {
     Response::builder()
         .status(status)
         .header(header::CONTENT_TYPE, content_type)
         .header(header::CACHE_CONTROL, CACHE_CONTROL_IMMUTABLE)
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
         .header(header::CONTENT_LENGTH, bytes.len().to_string())
         .body(bytes)
         .unwrap_or_else(|_| Response::new(Vec::new()))
@@ -366,7 +459,7 @@ pub async fn resolve_cover_thumbnail_path(
             .ok()
             .flatten()
         }
-        MediaRoute::Background { .. } => None,
+        MediaRoute::Background { .. } | MediaRoute::TrackAudio { .. } => None,
         MediaRoute::RadioCover { file_name } => {
             let data_dir = APP_DATA_DIR.get()?.clone();
             let candidate = radio_covers_dir(&data_dir).join(file_name);
@@ -517,6 +610,24 @@ pub fn handle_request<R: Runtime>(
                     .await
                     .unwrap_or_else(|_| response_404()),
                     None => response_404(),
+                }
+            }
+            MediaRoute::TrackAudio { track_id } => {
+                // The path comes from the library database, never from the URL.
+                match state.db.get_track_by_id(track_id).await.ok().flatten() {
+                    Some(track) if !track.path.starts_with("http") => {
+                        let path = audio_engine::uri::local_path(&track.path);
+                        let range_header = range_header.clone();
+                        tauri::async_runtime::spawn_blocking(move || {
+                            serve_audio_file(&path, range_header.as_deref())
+                        })
+                        .await
+                        .unwrap_or_else(|_| response_404())
+                    }
+                    _ => {
+                        debug!("auralune-media 404 (audio miss): {uri_str}");
+                        response_404()
+                    }
                 }
             }
             ref cover_route => {
