@@ -17,15 +17,15 @@
   --border-subtle: rgba(255, 255, 255, 0.08);
   --border-accent: rgba(168, 85, 247, 0.35);
 
-  --accent-pink: #f43f5e;
-  --accent-purple: #a855f7;
+  --accent-pink: #f94462;
+  --accent-purple: #b163ff;
   --accent-cyan: #06b6d4;
   --accent-green: #10b981;
   --accent-amber: #f59e0b;
 
   --text-primary: #f8fafc;
   --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  --text-muted: #7a8ba2;
 
   --shadow-glow: 0 0 25px rgba(168, 85, 247, 0.25);
   --shadow-card: 0 10px 30px rgba(0, 0, 0, 0.45);
