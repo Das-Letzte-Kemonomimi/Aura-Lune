@@ -62,6 +62,9 @@ export const Donut = React.memo(function Donut({
   const toneOf = (index: number): ToneOrNeutral =>
     hasOther && index === shown.length - 1 ? 'neutral' : tones[index % tones.length];
 
+  const innerRadius = sliceLabels ? 30 : 27;
+  const outerRadius = sliceLabels ? 46 : 41;
+
   const callouts = sliceLabels
     ? (() => {
         let lastRightY = -Infinity;
@@ -70,8 +73,8 @@ export const Donut = React.memo(function Donut({
           .filter((slice) => slice.fraction >= MIN_LABEL_FRACTION)
           .flatMap((slice) => {
             const midDeg = (slice.startDeg + slice.endDeg) / 2;
-            const anchor = polarToCartesian(CENTER, CENTER, 41.5, midDeg);
-            const elbow = polarToCartesian(CENTER, CENTER, 45, midDeg);
+            const anchor = polarToCartesian(CENTER, CENTER, outerRadius + 0.5, midDeg);
+            const elbow = polarToCartesian(CENTER, CENTER, outerRadius + 4, midDeg);
             const isRight = midDeg < 180;
             if (isRight) {
               if (elbow.y - lastRightY < 8) return [];
@@ -86,10 +89,10 @@ export const Donut = React.memo(function Donut({
     : [];
 
   return (
-    <ChartFrame className={cn('flex flex-col gap-4', className)}>
+    <ChartFrame className={cn('flex flex-col gap-3', className)}>
       <svg
-        viewBox={sliceLabels ? `-54 -8 ${SIZE + 108} ${SIZE + 16}` : `0 0 ${SIZE} ${SIZE}`}
-        className={cn('mx-auto block h-auto w-full', sliceLabels ? 'max-w-md' : 'max-w-44')}
+        viewBox={sliceLabels ? `-52 -6 ${SIZE + 104} ${SIZE + 12}` : `0 0 ${SIZE} ${SIZE}`}
+        className={cn('mx-auto block h-auto w-full', sliceLabels ? 'max-w-lg' : 'max-w-44')}
         aria-hidden="true"
       >
         {slices.length === 0 && (
@@ -100,7 +103,7 @@ export const Donut = React.memo(function Donut({
           return (
             <path
               key={slice.index}
-              d={ringSegmentPath(CENTER, CENTER, 27, 41, slice.startDeg, slice.endDeg)}
+              d={ringSegmentPath(CENTER, CENTER, innerRadius, outerRadius, slice.startDeg, slice.endDeg)}
               fill="currentColor"
               className={textTones[toneOf(slice.index)]}
               data-tip={`${datum.label}: ${formatValue(datum.value)} (${formatShare(slice.fraction)})`}
@@ -131,7 +134,7 @@ export const Donut = React.memo(function Donut({
                 y={elbow.y}
                 textAnchor={isRight ? 'start' : 'end'}
                 dominantBaseline="middle"
-                fontSize={6.5}
+                fontSize={5.8}
                 className="fill-fg-secondary"
               >
                 <tspan>{truncateLabel(datum.label)} </tspan>
@@ -144,6 +147,7 @@ export const Donut = React.memo(function Donut({
         })}
       </svg>
       <ChartLegend
+        compact={sliceLabels}
         items={slices.map((slice) => ({
           key: `${slice.index}-${shown[slice.index].label}`,
           label: shown[slice.index].label,
