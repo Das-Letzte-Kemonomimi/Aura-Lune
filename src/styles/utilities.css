@@ -103,9 +103,13 @@
   }
 }
 
-/* Default dialog surface: deep violet glass gradient. */
+/* Default dialog surface: glass gradient in the theme's ink. */
 @utility bg-modal {
-  background-image: linear-gradient(145deg, rgba(28, 22, 45, 0.98), color-mix(in srgb, var(--color-ink) 98%, transparent));
+  background-image: linear-gradient(
+    145deg,
+    color-mix(in srgb, color-mix(in srgb, var(--ink), var(--accent-purple) 8%) 98%, transparent),
+    color-mix(in srgb, var(--ink) 98%, transparent)
+  );
 }
 
 /* An icon inside running text: sits on the text baseline like a glyph. */

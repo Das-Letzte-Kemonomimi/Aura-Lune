@@ -30,11 +30,18 @@
   --shadow-glow: 0 0 25px rgba(168, 85, 247, 0.25);
   --shadow-card: 0 10px 30px rgba(0, 0, 0, 0.45);
 
+  /* Derived, not set by the theme engine: the dark tone behind the header, docks, drawers and menus. */
+  --ink: color-mix(in srgb, var(--bg-deep), var(--accent-purple) 5%);
+  /* Form field surface (selects, dropdown triggers, option lists): the ink, lifted slightly. */
+  --field: color-mix(in srgb, var(--ink), var(--text-primary) 5%);
+
   color-scheme: dark;
 }
 
 @theme inline {
   --color-deep: var(--bg-deep);
+  --color-ink: var(--ink);
+  --color-field: var(--field);
   --color-surface: var(--bg-surface);
   --color-surface-hover: var(--bg-surface-hover);
   --color-card: var(--bg-card);
@@ -71,10 +78,6 @@
   /* Not part of the user theme engine: fixed semantic colours. */
   --color-accent-red: #ef4444;
   --color-on-accent: #fff;
-  /* Deep violet ink behind docks, drawers and menus. */
-  --color-ink: #0f0c1c;
-  /* Form field surface (selects, dropdown triggers, option lists). */
-  --color-field: #161a2e;
   /* Third-party brand colours (scrobbling / community services). */
   --color-listenbrainz: #eb7422;
 
