@@ -1,8 +1,9 @@
 import React, { useId, useState } from 'react';
-import { Check, FolderOpen, Palette, Save, Trash2, Upload, UploadCloud } from '../../components/ui/icons';
+import { Check, FolderOpen, Minus, Palette, Plus, Save, Trash2, Upload, UploadCloud } from '../../components/ui/icons';
 import {
   Badge,
   Button,
+  IconButton,
   OptionCard,
   SegmentedControl,
   SettingRow,
@@ -17,6 +18,8 @@ import { cn } from '../../utils/cn';
 import { ToggleSwitch } from '../../components';
 import { navTabs } from '../../components/layout/navTabs';
 import { PINNED_NAV_TAB, useNavTabs } from '../../hooks/useNavTabs';
+import { useFontSize } from '../../hooks/useTypography';
+import { FONT_SIZE_DEFAULT, FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize } from '../../utils/typography';
 import { SettingsPage } from './SettingsPage';
 import { ToggleRow } from './ToggleRow';
 import { AMBIENCE_OPACITY_MIN, useAmbienceOpacity } from '../../hooks/useAmbienceMode';
@@ -76,6 +79,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   const [ambienceOpacity, setAmbienceOpacity] = useAmbienceOpacity();
   const [surfaceOpacity, setSurfaceOpacity] = useSurfaceOpacity();
   const [pageWidth, setPageWidth] = usePageWidth();
+  const [fontSize, setFontSize] = useFontSize();
   const [isDraggingWallpaper, setIsDraggingWallpaper] = useState<boolean>(false);
   const { hiddenTabs, setTabVisible } = useNavTabs();
   const id = useId();
@@ -194,6 +198,44 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             </OptionCard>
           ))}
         </div>
+      </SettingsGroup>
+
+      {/* Text size (spacing and icons stay; UI scale zooms everything) */}
+      <SettingsGroup label={loc.settings.textGroupTitle}>
+        <SettingRow
+          compact
+          title={loc.settings.fontSizeTitle}
+          description={loc.settings.fontSizeDesc}
+          control={
+            <div className="flex items-center gap-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setFontSize(FONT_SIZE_DEFAULT)}
+                disabled={fontSize === FONT_SIZE_DEFAULT}
+              >
+                {loc.settings.fontSizeReset}
+              </Button>
+              <IconButton
+                size="sm"
+                label={loc.settings.fontSizeDecrease}
+                onClick={() => setFontSize((size) => clampFontSize(size - 1))}
+                disabled={fontSize <= FONT_SIZE_MIN}
+              >
+                <Minus size={16} />
+              </IconButton>
+              <span aria-live="polite" className="min-w-14 text-center font-mono text-sm font-bold text-fg">{fontSize} px</span>
+              <IconButton
+                size="sm"
+                label={loc.settings.fontSizeIncrease}
+                onClick={() => setFontSize((size) => clampFontSize(size + 1))}
+                disabled={fontSize >= FONT_SIZE_MAX}
+              >
+                <Plus size={16} />
+              </IconButton>
+            </div>
+          }
+        />
       </SettingsGroup>
 
       <SettingsGroup label={loc.settings.group.interface}>

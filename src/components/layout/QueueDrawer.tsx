@@ -21,6 +21,8 @@ import {
 import { cn } from '../../utils/cn';
 import { useVirtualScroll } from '../../hooks/useVirtualScroll';
 import { Badge, Button, Chip, EmptyState, IconButton, ToolGroup } from '../ui';
+import { useFontDelta } from '../../hooks/useTypography';
+import { growRowHeight } from '../../utils/typography';
 
 export interface QueueDrawerProps {
   isOpen: boolean;
@@ -172,10 +174,12 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
   );
 });
 
-/** Row box height (px) and the gap below it: a fixed stride keeps the virtual spacers exact. */
+/**
+ * Row box height (px, at the default font size) and the gap below it: a fixed stride keeps the
+ * virtual spacers exact.
+ */
 const QUEUE_ROW_HEIGHT_PX = 84;
 const QUEUE_ROW_GAP_PX = 8;
-const QUEUE_ROW_STRIDE_PX = QUEUE_ROW_HEIGHT_PX + QUEUE_ROW_GAP_PX;
 
 interface QueueDrawerListProps
   extends Pick<QueueDrawerProps, 'queue' | 'onPlayQueueIndex' | 'onMoveQueueItem' | 'onRemoveFromQueue' | 'formatTime' | 'loc'> {
@@ -195,9 +199,11 @@ function QueueDrawerList({
   loc,
 }: QueueDrawerListProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  // Three lines of text per row: title, artist, format and duration.
+  const rowHeight = growRowHeight(QUEUE_ROW_HEIGHT_PX, useFontDelta(), 3);
   const { startIndex, endIndex, topSpacerHeight, bottomSpacerHeight } = useVirtualScroll({
     itemCount: queue.items.length,
-    itemHeight: QUEUE_ROW_STRIDE_PX,
+    itemHeight: rowHeight + QUEUE_ROW_GAP_PX,
     containerRef: scrollRef,
     overscan: 8,
   });
@@ -215,7 +221,7 @@ function QueueDrawerList({
             key={item.id}
             onClick={() => onPlayQueueIndex(idx, item)}
             aria-current={isCurrent ? 'true' : undefined}
-            style={{ height: QUEUE_ROW_HEIGHT_PX, marginBottom: QUEUE_ROW_GAP_PX }}
+            style={{ height: rowHeight, marginBottom: QUEUE_ROW_GAP_PX }}
             className="group flex cursor-pointer items-center gap-3 overflow-hidden rounded-2xl border border-line bg-white/5 p-2.5 not-aria-[current=true]:hover:border-line-accent aria-[current=true]:border-accent-pink aria-[current=true]:bg-linear-to-r aria-[current=true]:from-accent-pink/25 aria-[current=true]:via-accent-purple/10 aria-[current=true]:to-transparent aria-[current=true]:shadow-halo-lg aria-[current=true]:shadow-accent-pink/25"
           >
             {/* Cover with position; the current track shows its play state over the art */}
