@@ -5,6 +5,7 @@ import { type PlaybackStatus, type TrackRecord, type DspEngineType } from '../..
 import { type PlaybackQueue } from '../../types/queue';
 import type { PlayerBarLayout } from '../../hooks/usePlayerBarLayout';
 import { cn } from '../../utils/cn';
+import { isStreamUri } from '../../utils/radioStation';
 import { DockCover } from './dock/DockCover';
 import { DockProgress } from './dock/DockProgress';
 import { DockTools } from './dock/DockTools';
@@ -74,7 +75,7 @@ export const BottomPlaybackDock: React.FC<BottomPlaybackDockProps> = React.memo(
       status={status}
       seekLabel={loc.bottomDock.seekLabel}
       liveLabel={loc.bottomDock.live}
-      isStream={/^https?:\/\//.test(status.current_track?.uri ?? filePath)}
+      isStream={isStreamUri(status.current_track?.uri ?? filePath)}
       formatTime={formatTime}
       onSeek={onSeek}
       onSeekPreview={onSeekPreview}

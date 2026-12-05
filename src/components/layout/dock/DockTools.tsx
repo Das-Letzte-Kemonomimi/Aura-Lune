@@ -64,106 +64,104 @@ export const DockTools: React.FC<DockToolsProps> = ({
   const [isDspQuickMenuOpen, setIsDspQuickMenuOpen] = useState(false);
   const closeDspMenu = () => setIsDspQuickMenuOpen(false);
   const dspBypassed = status.engine === 'Bypass';
-  const t = loc;
   const queueTitle = `${loc.nav.queue} (${queue.items.length})`;
 
   return (
     <div className="flex min-w-0 items-center justify-end gap-2.5 max-lg:gap-2">
-        <div className="flex items-center gap-1.5 max-lg:hidden">
-          <Popover
-            open={isDspQuickMenuOpen}
-            onClose={closeDspMenu}
-            side="top"
-            align="end"
-            label={loc.bottomDock.selectDspEngine}
-            className="min-w-51"
-            trigger={
-              <div
-                className={cn(
-                  'inline-flex items-center rounded-lg border',
-                  dspBypassed ? 'border-line bg-white/5 text-fg-muted opacity-60' : tintedTones[ENGINE_TONE[status.engine]],
+      <div className="flex items-center gap-1.5 max-lg:hidden">
+        <Popover
+          open={isDspQuickMenuOpen}
+          onClose={closeDspMenu}
+          side="top"
+          align="end"
+          label={loc.bottomDock.selectDspEngine}
+          className="min-w-51"
+          trigger={
+            <div
+              className={cn(
+                'inline-flex items-center rounded-lg border',
+                dspBypassed ? 'border-line bg-white/5 text-fg-muted opacity-60' : tintedTones[ENGINE_TONE[status.engine]],
+              )}
+              data-bypassed={dspBypassed || undefined}
+            >
+              <button
+                type="button"
+                onClick={onCycleDspEngine}
+                className="flex items-center gap-1.5 rounded-r-none py-2 pr-3 pl-3.5 text-ui font-bold"
+                title={fmt(
+                  loc.bottomDock.dspEngineCycleTooltip,
+                  status.engine === 'Bypass'
+                    ? `Direct Bypass (${loc.bottomDock.cleanAudio})`
+                    : status.engine === 'RubberBand'
+                      ? 'Rubber Band (Hi-Fi R3)'
+                      : status.engine
                 )}
-                data-bypassed={dspBypassed || undefined}
               >
-                <button
-                  type="button"
-                  onClick={onCycleDspEngine}
-                  className="flex items-center gap-1.5 rounded-r-none py-2 pr-3 pl-3.5 text-ui font-bold"
-                  title={fmt(
-                    loc.bottomDock.dspEngineCycleTooltip,
-                    status.engine === 'Bypass'
-                      ? `Direct Bypass (${loc.bottomDock.cleanAudio})`
-                      : status.engine === 'RubberBand'
-                        ? 'Rubber Band (Hi-Fi R3)'
-                        : status.engine
-                  )}
-                >
-                  <Zap size={16} fill={dspBypassed ? 'none' : 'currentColor'} />
-                  {status.engine === 'RubberBand' ? 'Rubber Band' : status.engine}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsDspQuickMenuOpen(!isDspQuickMenuOpen)}
-                  aria-expanded={isDspQuickMenuOpen}
-                  aria-haspopup="menu"
-                  aria-label={loc.bottomDock.selectDspEngineList}
-                  title={loc.bottomDock.selectDspEngineList}
-                  className="flex items-center rounded-l-none border-l border-line py-2 pr-2.5 pl-1.5"
-                >
-                  <ChevronUp size={15} className={cn('motion-safe:transition-transform', isDspQuickMenuOpen && 'rotate-180')} />
-                </button>
-              </div>
-            }
-          >
-            <div aria-hidden="true" className="px-2 py-1 text-xxs font-semibold text-fg-muted">
-              {loc.bottomDock.selectDspEngine}
+                <Zap size={16} fill={dspBypassed ? 'none' : 'currentColor'} />
+                {status.engine === 'RubberBand' ? 'Rubber Band' : status.engine}
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsDspQuickMenuOpen(!isDspQuickMenuOpen)}
+                aria-expanded={isDspQuickMenuOpen}
+                aria-haspopup="menu"
+                aria-label={loc.bottomDock.selectDspEngineList}
+                title={loc.bottomDock.selectDspEngineList}
+                className="flex items-center rounded-l-none border-l border-line py-2 pr-2.5 pl-1.5"
+              >
+                <ChevronUp size={15} className={cn('motion-safe:transition-transform', isDspQuickMenuOpen && 'rotate-180')} />
+              </button>
             </div>
-            {DSP_ENGINES.map((eng) => (
-              <MenuItem
-                key={eng.id}
-                selected={status.engine === eng.id}
-                icon={<Zap size={15} className={textTones[ENGINE_TONE[eng.id]]} fill={eng.id !== 'Bypass' ? 'currentColor' : 'none'} />}
-                onClick={() => {
-                  onSelectDspEngine(eng.id);
-                  closeDspMenu();
-                }}
-              >
-                <span className="flex items-center justify-between gap-2">
-                  {eng.name}
-                  <span className="text-xxs font-normal text-fg-muted">{eng.desc(loc)}</span>
-                </span>
-              </MenuItem>
-            ))}
-          </Popover>
-  
-          {!compact && status.pitch_semitones !== 0 && (
-            <Badge
-              tone={dspBypassed ? 'neutral' : 'pink'}
-              size="sm"
-              title={dspBypassed ? `${t.bottomDock.pitchTooltip}: ${t.bottomDock.bypassedTooltip}` : t.bottomDock.pitchTooltip}
-              className={cn(dspBypassed && 'opacity-60')}
+          }
+        >
+          <div aria-hidden="true" className="px-2 py-1 text-xxs font-semibold text-fg-muted">
+            {loc.bottomDock.selectDspEngine}
+          </div>
+          {DSP_ENGINES.map((eng) => (
+            <MenuItem
+              key={eng.id}
+              selected={status.engine === eng.id}
+              icon={<Zap size={15} className={textTones[ENGINE_TONE[eng.id]]} fill={eng.id !== 'Bypass' ? 'currentColor' : 'none'} />}
+              onClick={() => {
+                onSelectDspEngine(eng.id);
+                closeDspMenu();
+              }}
             >
-              {status.pitch_semitones > 0 ? `+${status.pitch_semitones}` : status.pitch_semitones} st
-            </Badge>
-          )}
-          {!compact && status.tempo_ratio !== 1.0 && (
-            <Badge
-              tone={dspBypassed ? 'neutral' : 'cyan'}
-              size="sm"
-              title={dspBypassed ? `${t.bottomDock.tempoTooltip}: ${t.bottomDock.bypassedTooltip}` : t.bottomDock.tempoTooltip}
-              className={cn(dspBypassed && 'opacity-60')}
-            >
-              {status.tempo_ratio.toFixed(2)}x
-            </Badge>
-          )}
-        </div>
+              <span className="flex items-center justify-between gap-2">
+                {eng.name}
+                <span className="text-xxs font-normal text-fg-muted">{eng.desc(loc)}</span>
+              </span>
+            </MenuItem>
+          ))}
+        </Popover>
+
+        {!compact && status.pitch_semitones !== 0 && (
+          <Badge
+            tone={dspBypassed ? 'neutral' : 'pink'}
+            size="sm"
+            title={dspBypassed ? `${loc.bottomDock.pitchTooltip}: ${loc.bottomDock.bypassedTooltip}` : loc.bottomDock.pitchTooltip}
+            className={cn(dspBypassed && 'opacity-60')}
+          >
+            {status.pitch_semitones > 0 ? `+${status.pitch_semitones}` : status.pitch_semitones} st
+          </Badge>
+        )}
+        {!compact && status.tempo_ratio !== 1.0 && (
+          <Badge
+            tone={dspBypassed ? 'neutral' : 'cyan'}
+            size="sm"
+            title={dspBypassed ? `${loc.bottomDock.tempoTooltip}: ${loc.bottomDock.bypassedTooltip}` : loc.bottomDock.tempoTooltip}
+            className={cn(dspBypassed && 'opacity-60')}
+          >
+            {status.tempo_ratio.toFixed(2)}x
+          </Badge>
+        )}
+      </div>
 
       <ToolGroup className="flex items-center gap-1">
         <IconButton
           variant="ghost"
           size="toolbar"
           label={loc.bottomDock.lyrics}
-          aria-pressed={isLyricsOpen}
           onClick={onOpenLyrics}
           className={cn(isLyricsOpen && 'text-accent-pink')}
         >
@@ -182,32 +180,32 @@ export const DockTools: React.FC<DockToolsProps> = ({
         </IconButton>
       </ToolGroup>
 
-        <DockVolumeCluster
-          volumeFallback={status.volume}
-          loc={loc}
-          onToggleMute={onToggleMute}
-          onVolumeChange={onVolumeChange}
-          formatVolumeValue={formatVolumeValue}
-        />
+      <DockVolumeCluster
+        volumeFallback={status.volume}
+        loc={loc}
+        onToggleMute={onToggleMute}
+        onVolumeChange={onVolumeChange}
+        formatVolumeValue={formatVolumeValue}
+      />
 
-        <ToolGroup className="flex items-center gap-1">
-          <IconButton
-            variant="ghost"
-            size="toolbar"
-            label={activeTab === 'player' ? t.bottomDock.scrollToTop : t.bottomDock.openFullPlayer}
-            onClick={onScrollToTopOrSwitchTab}
-          >
-            {activeTab === 'player' ? <ChevronUp size={18} /> : <Maximize2 size={16} />}
-          </IconButton>
-          <IconButton
-            variant="ghost"
-            size="toolbar"
-            label={t.bottomDock.maximizeTooltip}
-            onClick={onToggleMiniPlayer}
-          >
-            <Minimize2 size={16} />
-          </IconButton>
-        </ToolGroup>
+      <ToolGroup className="flex items-center gap-1">
+        <IconButton
+          variant="ghost"
+          size="toolbar"
+          label={activeTab === 'player' ? loc.bottomDock.scrollToTop : loc.bottomDock.openFullPlayer}
+          onClick={onScrollToTopOrSwitchTab}
+        >
+          {activeTab === 'player' ? <ChevronUp size={18} /> : <Maximize2 size={16} />}
+        </IconButton>
+        <IconButton
+          variant="ghost"
+          size="toolbar"
+          label={loc.bottomDock.maximizeTooltip}
+          onClick={onToggleMiniPlayer}
+        >
+          <Minimize2 size={16} />
+        </IconButton>
+      </ToolGroup>
     </div>
   );
 };
