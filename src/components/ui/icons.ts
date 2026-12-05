@@ -74,6 +74,7 @@ export {
   IconGripVertical as GripVertical,
   IconHeadphones as Headphones,
   IconHeart as Heart,
+  IconLayoutBottombar as PanelBottom,
   IconHeartHandshake as HeartHandshake,
   IconHelpCircle as HelpCircle,
   IconHistory as History,

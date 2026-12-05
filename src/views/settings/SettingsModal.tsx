@@ -10,6 +10,7 @@ import {
   Save,
   Download,
   Info,
+  PanelBottom,
 } from '../../components/ui/icons';
 import { type Translations } from '../../i18n';
 
@@ -27,6 +28,7 @@ import {
 const TAB_ICONS: Record<SettingsTab, React.ReactNode> = {
   general: <Settings size={15} />,
   appearance: <Palette size={15} />,
+  playerBar: <PanelBottom size={15} />,
   playback: <Play size={15} />,
   audio: <Radio size={15} />,
   library: <Music size={15} />,

@@ -1045,7 +1045,8 @@
       "export": "Exportación",
       "data": "Copias y datos",
       "updates": "Actualizaciones",
-      "about": "Acerca de"
+      "about": "Acerca de",
+      "playerBar": "Barra inferior"
     },
     "navGroup": {
       "personal": "Personal",
@@ -1074,7 +1075,12 @@
     "aboutSortaTitle": "Sorta • Enfoque para AuDHD y TDAH",
     "audioBufferPreset80": "80 ms (ultrabaja)",
     "crossfadeOffPreset": "No",
-    "themeCurrent": "Actual"
+    "themeCurrent": "Actual",
+    "playerBarLayoutTitle": "Diseño",
+    "playerBarLayoutDesc": "Cómo se organiza la barra inferior de la ventana.",
+    "playerBarClassic": "Clásico",
+    "playerBarCentered": "Centrado",
+    "playerBarCompact": "Compacto"
   },
   "shortcuts": {
     "title": "Atajos de teclado",
@@ -1364,7 +1370,12 @@
     "selectDspEngineList": "Elegir un motor DSP concreto",
     "dspEngineCycleTooltip": "Motor DSP: {0}. Clic para cambiar.",
     "cleanAudio": "Audio limpio",
-    "fastEngine": "Motor rápido"
+    "fastEngine": "Motor rápido",
+    "lyrics": "Letra",
+    "goToAlbum": "Ir al álbum",
+    "goToArtist": "Ir al artista",
+    "addFavorite": "Añadir a favoritos",
+    "removeFavorite": "Quitar de favoritos"
   },
   "dragDrop": {
     "title": "Suelta aquí archivos o carpetas de audio",

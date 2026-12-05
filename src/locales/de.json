@@ -1045,7 +1045,8 @@
       "export": "Export",
       "data": "Backup & Daten",
       "updates": "Updates",
-      "about": "Info"
+      "about": "Info",
+      "playerBar": "Wiedergabeleiste"
     },
     "navGroup": {
       "personal": "Persönlich",
@@ -1074,7 +1075,12 @@
     "aboutSortaTitle": "Sorta • AuDHD & ADHD Focus",
     "audioBufferPreset80": "80 ms (ultraniedrig)",
     "crossfadeOffPreset": "Aus",
-    "themeCurrent": "Aktuell"
+    "themeCurrent": "Aktuell",
+    "playerBarLayoutTitle": "Layout",
+    "playerBarLayoutDesc": "Anordnung der Leiste am unteren Fensterrand.",
+    "playerBarClassic": "Klassisch",
+    "playerBarCentered": "Zentriert",
+    "playerBarCompact": "Kompakt"
   },
   "shortcuts": {
     "title": "Tastaturkürzel",
@@ -1364,7 +1370,12 @@
     "selectDspEngineList": "Spezifische DSP-Engine auswählen",
     "dspEngineCycleTooltip": "DSP-Engine: {0}. Klicken, um sofort umzuschalten.",
     "cleanAudio": "Klarer Ton",
-    "fastEngine": "Schnelle Engine"
+    "fastEngine": "Schnelle Engine",
+    "lyrics": "Songtext",
+    "goToAlbum": "Zum Album",
+    "goToArtist": "Zum Interpreten",
+    "addFavorite": "Zu Favoriten hinzufügen",
+    "removeFavorite": "Aus Favoriten entfernen"
   },
   "dragDrop": {
     "title": "Audiodateien oder Ordner hier ablegen",

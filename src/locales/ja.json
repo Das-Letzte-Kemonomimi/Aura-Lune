@@ -1045,7 +1045,8 @@
       "export": "書き出し",
       "data": "バックアップ",
       "updates": "アップデート",
-      "about": "情報"
+      "about": "情報",
+      "playerBar": "プレーヤーバー"
     },
     "navGroup": {
       "personal": "個人設定",
@@ -1074,7 +1075,12 @@
     "aboutSortaTitle": "Sorta • AuDHD & ADHD フォーカス",
     "audioBufferPreset80": "80 ms (超低遅延)",
     "crossfadeOffPreset": "オフ",
-    "themeCurrent": "現在"
+    "themeCurrent": "現在",
+    "playerBarLayoutTitle": "レイアウト",
+    "playerBarLayoutDesc": "ウィンドウ下部のバーの配置です。",
+    "playerBarClassic": "クラシック",
+    "playerBarCentered": "中央揃え",
+    "playerBarCompact": "コンパクト"
   },
   "shortcuts": {
     "title": "キーボードショートカット",
@@ -1364,7 +1370,12 @@
     "selectDspEngineList": "DSP エンジンを指定",
     "dspEngineCycleTooltip": "DSP エンジン: {0}。クリックで即時切替。",
     "cleanAudio": "クリーン音声",
-    "fastEngine": "高速エンジン"
+    "fastEngine": "高速エンジン",
+    "lyrics": "歌詞",
+    "goToAlbum": "アルバムを表示",
+    "goToArtist": "アーティストを表示",
+    "addFavorite": "お気に入りに追加",
+    "removeFavorite": "お気に入りから削除"
   },
   "dragDrop": {
     "title": "音声ファイルまたはフォルダをここにドロップ",

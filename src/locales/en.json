@@ -1045,7 +1045,8 @@
       "export": "Export",
       "data": "Backup & Data",
       "updates": "Updates",
-      "about": "About"
+      "about": "About",
+      "playerBar": "Player bar"
     },
     "navGroup": {
       "personal": "Personal",
@@ -1074,7 +1075,12 @@
     "aboutSortaTitle": "Sorta • AuDHD & ADHD Focus",
     "audioBufferPreset80": "80 ms (Ultra-low)",
     "crossfadeOffPreset": "Off",
-    "themeCurrent": "Current"
+    "themeCurrent": "Current",
+    "playerBarLayoutTitle": "Layout",
+    "playerBarLayoutDesc": "How the bar at the bottom of the window is arranged.",
+    "playerBarClassic": "Classic",
+    "playerBarCentered": "Centered",
+    "playerBarCompact": "Compact"
   },
   "shortcuts": {
     "title": "Keyboard Shortcuts",
@@ -1364,7 +1370,12 @@
     "selectDspEngineList": "Select specific DSP engine",
     "dspEngineCycleTooltip": "DSP Engine: {0}. Click to cycle immediately.",
     "cleanAudio": "Clean audio",
-    "fastEngine": "Fast engine"
+    "fastEngine": "Fast engine",
+    "lyrics": "Lyrics",
+    "goToAlbum": "Go to album",
+    "goToArtist": "Go to artist",
+    "addFavorite": "Add to favorites",
+    "removeFavorite": "Remove from favorites"
   },
   "dragDrop": {
     "title": "Drop audio files or folders here",

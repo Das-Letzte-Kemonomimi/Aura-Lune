@@ -1045,7 +1045,8 @@
       "export": "Exportação",
       "data": "Backup e dados",
       "updates": "Atualizações",
-      "about": "Sobre"
+      "about": "Sobre",
+      "playerBar": "Barra do player"
     },
     "navGroup": {
       "personal": "Pessoal",
@@ -1074,7 +1075,12 @@
     "aboutSortaTitle": "Sorta • Foco para AuDHD e TDAH",
     "audioBufferPreset80": "80 ms (ultrabaixa)",
     "crossfadeOffPreset": "Não",
-    "themeCurrent": "Atual"
+    "themeCurrent": "Atual",
+    "playerBarLayoutTitle": "Layout",
+    "playerBarLayoutDesc": "Como a barra na parte inferior da janela é organizada.",
+    "playerBarClassic": "Clássico",
+    "playerBarCentered": "Centralizado",
+    "playerBarCompact": "Compacto"
   },
   "shortcuts": {
     "title": "Atalhos de teclado",
@@ -1364,7 +1370,12 @@
     "selectDspEngineList": "Escolher um motor DSP específico",
     "dspEngineCycleTooltip": "Motor DSP: {0}. Clique para trocar.",
     "cleanAudio": "Áudio limpo",
-    "fastEngine": "Motor rápido"
+    "fastEngine": "Motor rápido",
+    "lyrics": "Letra",
+    "goToAlbum": "Ir para o álbum",
+    "goToArtist": "Ir para o artista",
+    "addFavorite": "Adicionar aos favoritos",
+    "removeFavorite": "Remover dos favoritos"
   },
   "dragDrop": {
     "title": "Solte aqui arquivos ou pastas de áudio",

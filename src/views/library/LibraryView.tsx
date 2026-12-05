@@ -60,6 +60,8 @@ export interface LibraryViewProps {
   librarySubView: "tracks" | "albums" | "artists";
   setLibrarySubView: (v: "tracks" | "albums" | "artists") => void;
   librarySearch: string;
+  selectedArtistName: string | null;
+  setSelectedArtistName: (name: string | null) => void;
   setLibrarySearch: (v: string) => void;
   librarySearchInputRef: React.RefObject<HTMLInputElement | null>;
   libraryFormatFilter: LibraryManager['libraryFormatFilter'];
@@ -171,6 +173,8 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
     tracks,
     albums,
     librarySubView,
+    selectedArtistName,
+    setSelectedArtistName,
     isFacetsFilterEnabled,
     facetSelectedArtist,
     setFacetSelectedArtist,
@@ -186,7 +190,6 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
   const t = loc;
   const [artistSortField, setArtistSortField] = useState<'name' | 'tracks' | 'albums' | 'plays'>('name');
   const [artistSortOrder, setArtistSortOrder] = useState<'asc' | 'desc'>('asc');
-  const [selectedArtistName, setSelectedArtistName] = useState<string | null>(null);
   const table = useLibraryTableConfig();
   const [hiddenByFit, setHiddenByFit] = useState<readonly LibraryColumnId[]>([]);
 

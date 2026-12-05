@@ -10,6 +10,9 @@
  */
 
 :root {
+  /* Height of the bottom player bar; everything that has to clear it is calculated from this. */
+  --dock-height: 5.375rem;
+
   --bg-deep: #090a12;
   --bg-surface: rgba(18, 20, 36, 0.75);
   --bg-surface-hover: rgba(28, 32, 54, 0.85);
@@ -40,6 +43,10 @@
   --font-delta: 0px;
 
   color-scheme: dark;
+}
+
+:root[data-player-bar='compact'] {
+  --dock-height: 4rem;
 }
 
 @theme inline {

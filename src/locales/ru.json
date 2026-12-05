@@ -1045,7 +1045,8 @@
       "export": "Экспорт",
       "data": "Бэкап и данные",
       "updates": "Обновления",
-      "about": "О программе"
+      "about": "О программе",
+      "playerBar": "Панель плеера"
     },
     "navGroup": {
       "personal": "Личное",
@@ -1074,7 +1075,12 @@
     "aboutSortaTitle": "Sorta • Фокус при AuDHD и СДВГ",
     "audioBufferPreset80": "80 мс (Ультранизкая)",
     "crossfadeOffPreset": "Выкл",
-    "themeCurrent": "Текущая"
+    "themeCurrent": "Текущая",
+    "playerBarLayoutTitle": "Макет",
+    "playerBarLayoutDesc": "Расположение панели внизу окна.",
+    "playerBarClassic": "Классический",
+    "playerBarCentered": "По центру",
+    "playerBarCompact": "Компактный"
   },
   "shortcuts": {
     "title": "Горячие клавиши",
@@ -1364,7 +1370,12 @@
     "selectDspEngineList": "Выбрать конкретный движок DSP",
     "dspEngineCycleTooltip": "Движок DSP: {0}. Нажмите для переключения.",
     "cleanAudio": "Чистый звук",
-    "fastEngine": "Быстрый движок"
+    "fastEngine": "Быстрый движок",
+    "lyrics": "Текст песни",
+    "goToAlbum": "Перейти к альбому",
+    "goToArtist": "Перейти к исполнителю",
+    "addFavorite": "Добавить в избранное",
+    "removeFavorite": "Убрать из избранного"
   },
   "dragDrop": {
     "title": "Перетащите аудиофайлы или папки сюда",

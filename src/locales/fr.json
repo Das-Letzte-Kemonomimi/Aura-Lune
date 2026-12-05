@@ -1045,7 +1045,8 @@
       "export": "Export",
       "data": "Sauvegarde",
       "updates": "Mises à jour",
-      "about": "À propos"
+      "about": "À propos",
+      "playerBar": "Barre de lecture"
     },
     "navGroup": {
       "personal": "Personnel",
@@ -1074,7 +1075,12 @@
     "aboutSortaTitle": "Sorta • Concentration AuDHD & TDAH",
     "audioBufferPreset80": "80 ms (Ultra-bas)",
     "crossfadeOffPreset": "Désactivé",
-    "themeCurrent": "Actuel"
+    "themeCurrent": "Actuel",
+    "playerBarLayoutTitle": "Disposition",
+    "playerBarLayoutDesc": "Organisation de la barre en bas de la fenêtre.",
+    "playerBarClassic": "Classique",
+    "playerBarCentered": "Centrée",
+    "playerBarCompact": "Compacte"
   },
   "shortcuts": {
     "title": "Raccourcis clavier",
@@ -1364,7 +1370,12 @@
     "selectDspEngineList": "Choisir un moteur DSP précis",
     "dspEngineCycleTooltip": "Moteur DSP : {0}. Cliquer pour changer.",
     "cleanAudio": "Audio pur",
-    "fastEngine": "Moteur rapide"
+    "fastEngine": "Moteur rapide",
+    "lyrics": "Paroles",
+    "goToAlbum": "Aller à l'album",
+    "goToArtist": "Aller à l'artiste",
+    "addFavorite": "Ajouter aux favoris",
+    "removeFavorite": "Retirer des favoris"
   },
   "dragDrop": {
     "title": "Déposez vos fichiers ou dossiers audio ici",

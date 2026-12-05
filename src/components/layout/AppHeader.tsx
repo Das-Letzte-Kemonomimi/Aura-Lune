@@ -13,7 +13,7 @@ import {
   Search,
   Maximize2,
   Minimize2,
-  ListMusic,
+ 
   Settings,
   ZoomIn,
 } from '../ui/icons';
@@ -21,7 +21,7 @@ import { type Language, type Translations } from '../../i18n';
 import { AppNavbar, type MainTabType } from './AppNavbar';
 import { type AmbienceMode } from '../player';
 import { cn } from '../../utils/cn';
-import { Badge, Button, Chip, ToolGroup, UpdateBadge, type Tone } from '../ui';
+import { Button, Chip, ToolGroup, UpdateBadge, type Tone } from '../ui';
 import { textTones } from '../ui/tones';
 import { fmt } from '../../utils/fmt';
 
@@ -36,7 +36,6 @@ export interface AppHeaderProps {
   onSelectTab: (tab: MainTabType) => void;
   trackCount: number;
   playlistCount: number;
-  queueCount: number;
   language: Language;
   loc: Translations;
   onOpenKeyBpm: () => void;
@@ -60,8 +59,6 @@ export interface AppHeaderProps {
   onIncreaseScale: () => void;
   onDecreaseScale: () => void;
   onToggleMiniPlayer: () => void;
-  isQueueOpen: boolean;
-  onToggleQueue: () => void;
   isSettingsOpen: boolean;
   onOpenSettings: () => void;
 }
@@ -108,7 +105,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onSelectTab,
   trackCount,
   playlistCount,
-  queueCount,
   language,
   loc,
   onOpenKeyBpm,
@@ -131,8 +127,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onIncreaseScale,
   onDecreaseScale,
   onToggleMiniPlayer,
-  isQueueOpen,
-  onToggleQueue,
   isSettingsOpen,
   onOpenSettings,
 }) => {
@@ -293,13 +287,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </HeaderButton>
         </ToolGroup>
 
-        <ToolGroup label={loc.nav.queue} className="flex shrink-0 items-center gap-0.5">
-          <HeaderButton icon={<ListMusic size={15} />} tone="pink" pressed={isQueueOpen} onClick={onToggleQueue} data-queue-toggle title={`${loc.nav.queue} (${queueCount})`}>
-            <span className="max-nav:hidden">{loc.nav.queue}</span>
-            <Badge tone="pink" size="xs" mono className="font-bold">
-              {queueCount}
-            </Badge>
-          </HeaderButton>
+        <ToolGroup label={loc.settings.title} className="flex shrink-0 items-center gap-0.5">
           <HeaderButton
             icon={<Settings size={15} />}
             tone="purple"

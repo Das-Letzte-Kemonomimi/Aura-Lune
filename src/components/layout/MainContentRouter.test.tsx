@@ -105,12 +105,12 @@ describe('MainContentRouter component', () => {
 
   it('applies bottom dock clearance padding when dock is visible', () => {
     const { rerender } = render(<MainContentRouter {...dummyProps} activeTab="player" isPlayerScrolledDown={false} />);
-    expect(screen.getByRole('main').className).not.toContain('pb-24.5');
+    expect(screen.getByRole('main').className).not.toContain('pb-[calc(var(--dock-height)');
 
     rerender(<MainContentRouter {...dummyProps} activeTab="player" isPlayerScrolledDown />);
-    expect(screen.getByRole('main').className).toContain('pb-24.5');
+    expect(screen.getByRole('main').className).toContain('pb-[calc(var(--dock-height)');
 
     rerender(<MainContentRouter {...dummyProps} activeTab="library" isPlayerScrolledDown={false} />);
-    expect(screen.getByRole('main').className).toContain('pb-24.5');
+    expect(screen.getByRole('main').className).toContain('pb-[calc(var(--dock-height)');
   });
 });

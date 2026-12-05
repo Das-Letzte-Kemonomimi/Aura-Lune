@@ -1045,7 +1045,8 @@
       "export": "导出",
       "data": "备份与数据",
       "updates": "更新",
-      "about": "关于"
+      "about": "关于",
+      "playerBar": "播放栏"
     },
     "navGroup": {
       "personal": "个人",
@@ -1074,7 +1075,12 @@
     "aboutSortaTitle": "Sorta • AuDHD 与 ADHD 专注助手",
     "audioBufferPreset80": "80 ms (超低延迟)",
     "crossfadeOffPreset": "关闭",
-    "themeCurrent": "当前"
+    "themeCurrent": "当前",
+    "playerBarLayoutTitle": "布局",
+    "playerBarLayoutDesc": "窗口底部播放栏的排列方式。",
+    "playerBarClassic": "经典",
+    "playerBarCentered": "居中",
+    "playerBarCompact": "紧凑"
   },
   "shortcuts": {
     "title": "键盘快捷键",
@@ -1364,7 +1370,12 @@
     "selectDspEngineList": "选择特定 DSP 引擎",
     "dspEngineCycleTooltip": "DSP 引擎: {0}。点击立即切换。",
     "cleanAudio": "纯净音频",
-    "fastEngine": "快速引擎"
+    "fastEngine": "快速引擎",
+    "lyrics": "歌词",
+    "goToAlbum": "前往专辑",
+    "goToArtist": "前往艺人",
+    "addFavorite": "添加到收藏",
+    "removeFavorite": "从收藏中移除"
   },
   "dragDrop": {
     "title": "将音频文件或文件夹拖放至此",
