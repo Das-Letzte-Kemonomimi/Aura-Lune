@@ -16,7 +16,7 @@
     "fullscreen": "Полный экран",
     "miniPlayer": "Мини-плеер",
     "queue": "Очередь",
-    "radio": "Аниме-радио",
+    "radio": "Радио",
     "musicAnalysis": "Студия анализа музыки",
     "recapTitle": "Итоги Auralune (Неделя, Месяц, Год)",
     "keyBpmTitle": "Тональность и темп (BPM и Key)",
@@ -1549,7 +1549,7 @@
     "upcoming": "Далее:"
   },
   "radio": {
-    "title": "Аниме-веб-радио",
+    "title": "Радио",
     "subtitle": "Слушайте аниме, J-Pop, Touhou и Lo-Fi потоки 24/7 с нативным PipeWire и DSP",
     "featuredStations": "Подборка станций",
     "customStations": "Свои потоки",

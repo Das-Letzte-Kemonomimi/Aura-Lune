@@ -16,7 +16,7 @@
     "fullscreen": "Pełny ekran",
     "miniPlayer": "Mini-Player",
     "queue": "Kolejka",
-    "radio": "Radio Anime",
+    "radio": "Radio",
     "musicAnalysis": "Studio Analizy Muzycznej",
     "recapTitle": "Auralune Recap (Tydzień, Miesiąc, Rok)",
     "keyBpmTitle": "Klucz i Tempo utworu (BPM & Key)",
@@ -1549,7 +1549,7 @@
     "upcoming": "Następny wers:"
   },
   "radio": {
-    "title": "Radio Internetowe Anime",
+    "title": "Radio",
     "subtitle": "Słuchaj na żywo stacji anime, J-Pop, Touhou i Lo-Fi z pełnym wsparciem PipeWire i efektów DSP",
     "featuredStations": "Polecane Stacje",
     "customStations": "Własne Strumienie",

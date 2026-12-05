@@ -16,7 +16,7 @@
     "fullscreen": "Plena Facies",
     "miniPlayer": "Parvus Lusor",
     "queue": "Ordo",
-    "radio": "Radio Anime",
+    "radio": "Radio",
     "musicAnalysis": "Studium Musicae Analyticae",
     "recapTitle": "Auralune Recap (Hebdomas, Mensis, Annus)",
     "keyBpmTitle": "Clavis & Modus (BPM & Clavis)",
@@ -1549,7 +1549,7 @@
     "upcoming": "Versus insequens:"
   },
   "radio": {
-    "title": "Radio Interretiale Anime",
+    "title": "Radio",
     "subtitle": "Transmissiones anime, J-Pop, Touhou et Lo-Fi cum effectibus DSP audi",
     "featuredStations": "Stationes commendatae",
     "customStations": "Meae transmissiones",

@@ -16,7 +16,7 @@
     "fullscreen": "Full Screen",
     "miniPlayer": "Mini Player",
     "queue": "Queue",
-    "radio": "Anime Radio",
+    "radio": "Radio",
     "musicAnalysis": "Music Analysis Studio",
     "recapTitle": "Auralune Recap (Weekly, Monthly, Yearly)",
     "keyBpmTitle": "Musical Key & Tempo (BPM & Key)",
@@ -1549,7 +1549,7 @@
     "upcoming": "Upcoming:"
   },
   "radio": {
-    "title": "Anime Web Radio",
+    "title": "Radio",
     "subtitle": "Stream live 24/7 anime, J-Pop, Touhou, and chill Lo-Fi streams with native PipeWire & DSP effects",
     "featuredStations": "Curated Stations",
     "customStations": "Custom Streams",
