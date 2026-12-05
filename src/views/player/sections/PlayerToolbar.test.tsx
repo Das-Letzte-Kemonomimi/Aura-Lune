@@ -106,4 +106,15 @@ describe('PlayerToolbar', () => {
     fireEvent.click(screen.getByRole('button', { name: loc.queue.openContainingFolder }));
     expect(handleOpenContainingFolder).toHaveBeenCalledWith('/music/miniature-garden.flac', expect.anything());
   });
+
+  it('keeps the quick-load test sample buttons wrapping inside the popover', () => {
+    const loc = getTranslations('en');
+    render(<PlayerToolbar {...makeProps({ isQuickLoadOpen: true })} />);
+
+    const dialog = screen.getByRole('dialog', { name: loc.player.quickLoadTitle });
+    expect(dialog.className).toContain('max-w-[calc(100vw-2rem)]');
+
+    const opusBtn = screen.getByRole('button', { name: 'Opus 48 kHz' });
+    expect(opusBtn.parentElement?.className).toContain('flex-wrap');
+  });
 });
