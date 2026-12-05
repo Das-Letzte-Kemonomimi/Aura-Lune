@@ -8,6 +8,7 @@ import {
   QUEUE_ROW_STRIDE_COMPACT,
 } from './useQueueVirtualScroll';
 import type { PlaybackQueue, QueueItem } from '../types/queue';
+import { FONT_SIZE_KEY } from '../utils/typography';
 
 function makeQueue(items: QueueItem[], overrides: Partial<PlaybackQueue> = {}): PlaybackQueue {
   return {
@@ -176,5 +177,25 @@ describe('useQueueVirtualScroll', () => {
       result.current.scrollToDisplayIndex(25_000, 'center');
     });
     expect(scrollTopVal).toBeGreaterThan(1_000_000);
+  });
+});
+
+describe('useQueueVirtualScroll with a larger font', () => {
+  it('grows the stride by the extra pixels of each text line', () => {
+    localStorage.setItem(FONT_SIZE_KEY, '19');
+    const render = (compactMode: boolean) =>
+      renderHook(() =>
+        useQueueVirtualScroll({
+          queue: makeQueue([]),
+          searchQuery: '',
+          viewMode: 'queue',
+          compactMode,
+          containerRef: { current: null },
+        }),
+      ).result.current;
+
+    expect(render(false).rowStride).toBe(QUEUE_ROW_STRIDE_NORMAL + 6);
+    expect(render(true).rowStride).toBe(QUEUE_ROW_STRIDE_COMPACT + 3);
+    localStorage.removeItem(FONT_SIZE_KEY);
   });
 });

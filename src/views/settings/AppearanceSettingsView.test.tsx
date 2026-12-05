@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { getTranslations } from '../../i18n';
 import { HIDDEN_NAV_TABS_KEY } from '../../hooks/useNavTabs';
 import { PAGE_WIDTH_KEY } from '../../hooks/useThemeManager';
+import { FONT_SIZE_KEY } from '../../utils/typography';
 import { AppearanceSettingsView, type AppearanceSettingsViewProps } from './AppearanceSettingsView';
 
 const loc = getTranslations('en');
@@ -56,5 +57,21 @@ describe('AppearanceSettingsView page width', () => {
     fireEvent.click(wide);
     expect(wide.getAttribute('aria-pressed')).toBe('true');
     expect(localStorage.getItem(PAGE_WIDTH_KEY)).toBe('wide');
+  });
+});
+
+describe('AppearanceSettingsView font size', () => {
+  it('steps up to the limit and returns to the default', () => {
+    render(<AppearanceSettingsView {...props} />);
+    const increase = screen.getByRole<HTMLButtonElement>('button', { name: loc.settings.fontSizeIncrease });
+    const reset = screen.getByRole<HTMLButtonElement>('button', { name: loc.settings.fontSizeReset });
+    expect(reset.disabled).toBe(true);
+
+    for (let step = 0; step < 6; step += 1) fireEvent.click(increase);
+    expect(localStorage.getItem(FONT_SIZE_KEY)).toBe('20');
+    expect(increase.disabled).toBe(true);
+
+    fireEvent.click(reset);
+    expect(screen.getByText('16 px')).toBeTruthy();
   });
 });

@@ -37,6 +37,7 @@ Use slash opacity (`bg-accent-pink/15`, `border-accent-cyan/35`) in multiples of
 - **Spacing/sizing**: `--spacing: 0.25rem` in 0.5 steps (`p-1.5` = 0.375rem; `w-70` = 17.5rem; `max-w-md`).
 - **Font size** (reset `--text-*` namespace — steps outside this table compile to nothing):
   `text-2xs` (0.625) · `text-xxs` (0.6875) · `text-xs` (0.75) · `text-ui` (0.8125, default) · `text-sm` (0.875) · `text-md` (0.9375) · `text-base` (1) · `text-lg` (1.125) · `text-xl` (1.25) · `text-2xl` (1.5) · `text-3xl` (1.875) · `text-4xl` (2.25) · `text-5xl` (3) · `text-6xl` (3.75) · `text-7xl` (4.5 rem).
+  Each step moves by `--font-delta` (the user's font size, 13–20 px, floor 9 px), so a fixed height around text needs room to grow; virtualised rows use `growRowHeight()` from `utils/typography.ts`.
 - **Line height / tracking**: `leading-tight|snug|normal|relaxed`; `tracking-wide|wider|label|widest`.
 - **Radius**: `rounded-md` (small controls, badges), `rounded-lg` (buttons, fields, chips), `rounded-xl` (cards, popovers), `rounded-2xl` (modals, panels), `rounded-full` (round icons, dots).
 - **z-index** (local inside a component: `z-1`…`z-20`; app layers): `30` header · `40` dock · `50` queue drawer/popovers · `60` `modal` · `70` `nested` · `80` `system` · `90` `studio` · `100` `tool` · `110` `toolDialog` · `120` `top` (command palette, recap, key/BPM, drag-drop, desktop lyrics) · `130` volume OSD · `140` fatal error.

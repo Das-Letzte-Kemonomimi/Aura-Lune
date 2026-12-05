@@ -4,6 +4,8 @@ import type { Theme } from '../types/theme';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
 import { setCssColorOpacity } from '../utils/colorOpacity';
+import { applyTypography } from '../utils/typography';
+import { useFontSize } from './useTypography';
 import { parseOneOf, usePersistedState } from './usePersistedState';
 
 export const SURFACE_OPACITY_KEY = 'auralune_surface_opacity';
@@ -50,6 +52,11 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
       console.warn('UI scale application error:', errorMessage(e));
     }
   }, [uiScale]);
+
+  const [fontSize] = useFontSize();
+  useEffect(() => {
+    applyTypography(fontSize);
+  }, [fontSize]);
 
   const [pageWidth] = usePageWidth();
   const layoutMaxWidth = useMemo(() => {
