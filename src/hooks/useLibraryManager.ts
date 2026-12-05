@@ -98,6 +98,7 @@ export function useLibraryManager({
   const [tracks, setTracks] = useState<TrackRecord[]>([]);
   const [albums, setAlbums] = useState<AlbumRecord[]>([]);
   const [librarySubView, setLibrarySubView] = useState<'tracks' | 'albums' | 'artists'>('tracks');
+  const [selectedArtistName, setSelectedArtistName] = useState<string | null>(null);
 
   // 2. Search & Filters state
   const [librarySearch, setLibrarySearch] = useState('');
@@ -213,9 +214,10 @@ export function useLibraryManager({
   const albumListScrollPosRef = useRef<number>(0);
   const isRestoringAlbumScrollRef = useRef<boolean>(false);
 
-  const handleOpenAlbumDetail = useCallback((album: AlbumRecord) => {
+  /** `listScrollTop` is where "Back" returns to; leave it out when opening from the album list. */
+  const handleOpenAlbumDetail = useCallback((album: AlbumRecord, listScrollTop?: number) => {
     if (mainContentRef.current) {
-      albumListScrollPosRef.current = mainContentRef.current.scrollTop;
+      albumListScrollPosRef.current = listScrollTop ?? mainContentRef.current.scrollTop;
     }
     setSelectedAlbumDetail(album);
     if (mainContentRef.current) {
@@ -690,6 +692,8 @@ export function useLibraryManager({
     setAlbums,
     librarySubView,
     setLibrarySubView,
+    selectedArtistName,
+    setSelectedArtistName,
     librarySearch,
     setLibrarySearch,
     librarySearchInputRef,

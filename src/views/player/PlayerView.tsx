@@ -54,6 +54,9 @@ export interface PlayerViewProps {
   setStatsModalTrack: (t: TrackRecord | null) => void;
   setActiveTab: (tab: AppTab) => void;
   showLyrics: boolean;
+  /** One-shot request to scroll the lyrics into view. */
+  revealLyrics?: boolean;
+  onLyricsRevealed?: () => void;
   setShowLyrics: (v: boolean | ((p: boolean) => boolean)) => void;
   nowPlayingVisualMode: "cover" | "turntable" | "tape" | "vumeter";
   handleSelectNowPlayingVisualMode: (m: "cover" | "turntable" | "tape" | "vumeter") => void;
@@ -141,9 +144,18 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((props) => {
     filePath,
     showLyrics,
     setShowLyrics,
+    revealLyrics,
+    onLyricsRevealed,
     handleSeek,
   } = props;
   const t = loc;
+
+  const lyricsRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!revealLyrics || !showLyrics) return;
+    lyricsRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    onLyricsRevealed?.();
+  }, [revealLyrics, showLyrics, onLyricsRevealed]);
 
   const queueLookup = React.useMemo(
     () => buildQueueTrackLookup(tracks, albums),
@@ -189,7 +201,7 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((props) => {
 
               {/* Synced lyrics section (LRC & LRCLIB) */}
               {showLyrics && (
-                <div className="mb-1 h-105 w-full">
+                <div ref={lyricsRef} className="mb-1 h-105 w-full scroll-mb-(--dock-height)">
                   <LyricsView
                     trackTitle={effectiveDisplayTitle}
                     trackArtist={effectiveDisplayArtist}

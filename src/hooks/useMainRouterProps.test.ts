@@ -374,7 +374,7 @@ describe('useMainRouterProps', () => {
     result.current.playerProps.handleOpenAlbumInLibrary(album);
 
     expect(setLibrarySubView).toHaveBeenCalledWith('albums');
-    expect(handleOpenAlbumDetail).toHaveBeenCalledWith(album);
+    expect(handleOpenAlbumDetail).toHaveBeenCalledWith(album, 0);
     expect(setActiveTab).toHaveBeenCalledWith('library');
   });
 });

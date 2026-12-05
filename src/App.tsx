@@ -29,6 +29,8 @@ import { AppHeader } from './components';
 import { useAppHeaderProps } from './components';
 import { BottomPlaybackDock } from './components';
 import { useBottomPlaybackDockProps } from './components';
+import { usePlayerBarLayoutAttribute } from './hooks/usePlayerBarLayout';
+import { useNowPlayingNavigation } from './hooks/useNowPlayingNavigation';
 import { BackgroundLayer } from './components';
 import { DragDropOverlay } from './components';
 import { QueueDrawer } from './components';
@@ -412,6 +414,14 @@ export default function App() {
 
   // Song lyrics state (synchronized LRC / LRCLIB)
   const [showLyrics, setShowLyrics] = useState(false);
+  const [revealLyrics, setRevealLyrics] = useState(false);
+  const openLyrics = useCallback(() => {
+    setShowLyrics(true);
+    setRevealLyrics(true);
+    setActiveTab('player');
+  }, []);
+  const onLyricsRevealed = useCallback(() => setRevealLyrics(false), []);
+  const playerBarLayout = usePlayerBarLayoutAttribute();
 
   // Floating desktop lyrics widget (Desktop Lyrics Overlay)
   // By design the widget does not start on its own when the app starts;
@@ -801,6 +811,7 @@ export default function App() {
   });
 
   const mainRouterProps = useMainRouterProps({
+    activeTab,
     audioSettings,
     layoutMaxWidth,
     language,
@@ -828,6 +839,8 @@ export default function App() {
     setActiveTab,
     showLyrics,
     setShowLyrics,
+    revealLyrics,
+    onLyricsRevealed,
     nowPlayingVisualMode,
     handleSelectNowPlayingVisualMode,
     vinylRpm,
@@ -963,7 +976,6 @@ export default function App() {
     setActiveTab,
     tracks,
     playlists,
-    queue,
     language,
     loc,
     sleepTimerRemainingSec,
@@ -977,9 +989,10 @@ export default function App() {
     cycleAmbienceMode,
     setIsBigScreen,
     toggleMiniPlayer,
-    isQueueOpen,
-    setIsQueueOpen,
   });
+
+  const toggleQueue = useCallback(() => setIsQueueOpen((prev) => !prev), [setIsQueueOpen]);
+  const nowPlayingNavigation = useNowPlayingNavigation({ ...libraryManager, activeTab, setActiveTab, mainContentRef });
 
   const bottomDockProps = useBottomPlaybackDockProps({
     activeTab,
@@ -1002,6 +1015,15 @@ export default function App() {
     playbackController,
     dspManager,
     toggleMiniPlayer,
+    layout: playerBarLayout,
+    currentAlbum,
+    showLyrics,
+    isQueueOpen,
+    onOpenLyrics: openLyrics,
+    onToggleQueue: toggleQueue,
+    onToggleFavorite: libraryActions.handleToggleFavorite,
+    onOpenAlbum: nowPlayingNavigation.openAlbum,
+    onOpenArtist: nowPlayingNavigation.openArtist,
   });
 
   // Floating mini-player view (PiP)

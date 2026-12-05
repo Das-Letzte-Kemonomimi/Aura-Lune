@@ -34,6 +34,14 @@
       {
         "en": "You can now pick any font installed on your computer for the interface, with a search box, under Settings → Appearance.",
         "pl": "W Ustawieniach → Wygląd możesz teraz wybrać dowolną zainstalowaną czcionkę dla interfejsu, z wyszukiwarką."
+      },
+      {
+        "en": "Choose how the player bar looks (Classic, Centered or Compact) in Settings → Player bar. The bar also has new favorite, lyrics and queue buttons, and the queue button moved there from the top menu.",
+        "pl": "Wybierz wygląd paska odtwarzacza (klasyczny, wyśrodkowany lub kompaktowy) w Ustawienia → Pasek odtwarzacza. Pasek ma też nowe przyciski ulubionych, tekstu utworu i kolejki, a przycisk kolejki przeniósł się tam z górnego menu."
+      },
+      {
+        "en": "Click the song title in the player bar to open its album, or the artist name to open the artist.",
+        "pl": "Kliknij tytuł utworu na pasku odtwarzacza, aby otworzyć jego album, albo nazwę wykonawcy, aby przejść do wykonawcy."
       }
     ],
     "changed": [

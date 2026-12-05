@@ -1045,7 +1045,8 @@
       "export": "Eksport",
       "data": "Kopia i dane",
       "updates": "Aktualizacje",
-      "about": "O programie"
+      "about": "O programie",
+      "playerBar": "Pasek odtwarzacza"
     },
     "navGroup": {
       "personal": "Osobiste",
@@ -1074,7 +1075,12 @@
     "aboutSortaTitle": "Sorta • AuDHD i ADHD Focus",
     "audioBufferPreset80": "80 ms (ultraniskie)",
     "crossfadeOffPreset": "Wył.",
-    "themeCurrent": "Bieżący"
+    "themeCurrent": "Bieżący",
+    "playerBarLayoutTitle": "Układ",
+    "playerBarLayoutDesc": "Rozmieszczenie paska na dole okna.",
+    "playerBarClassic": "Klasyczny",
+    "playerBarCentered": "Wyśrodkowany",
+    "playerBarCompact": "Kompaktowy"
   },
   "shortcuts": {
     "title": "Skróty Klawiszowe",
@@ -1364,7 +1370,12 @@
     "selectDspEngineList": "Wybierz konkretny silnik DSP z listy",
     "dspEngineCycleTooltip": "Silnik DSP: {0}. Kliknij, aby natychmiast przełączyć.",
     "cleanAudio": "Czysty dźwięk",
-    "fastEngine": "Szybki silnik"
+    "fastEngine": "Szybki silnik",
+    "lyrics": "Tekst utworu",
+    "goToAlbum": "Przejdź do albumu",
+    "goToArtist": "Przejdź do wykonawcy",
+    "addFavorite": "Dodaj do ulubionych",
+    "removeFavorite": "Usuń z ulubionych"
   },
   "dragDrop": {
     "title": "Upuść pliki lub foldery tutaj",

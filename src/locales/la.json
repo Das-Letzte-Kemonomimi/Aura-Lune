@@ -1045,7 +1045,8 @@
       "export": "Exportatio",
       "data": "Tutela et data",
       "updates": "Renovationes",
-      "about": "De Programmate"
+      "about": "De Programmate",
+      "playerBar": "Vecta lusoris"
     },
     "navGroup": {
       "personal": "Personalia",
@@ -1074,7 +1075,12 @@
     "aboutSortaTitle": "Sorta • AuDHD & ADHD Focus",
     "audioBufferPreset80": "80 ms (minimum)",
     "crossfadeOffPreset": "Exstinctum",
-    "themeCurrent": "Praesens"
+    "themeCurrent": "Praesens",
+    "playerBarLayoutTitle": "Dispositio",
+    "playerBarLayoutDesc": "Quomodo vecta in ima fenestra disponatur.",
+    "playerBarClassic": "Classica",
+    "playerBarCentered": "Media",
+    "playerBarCompact": "Compacta"
   },
   "shortcuts": {
     "title": "Compendia Claviaturae",
@@ -1364,7 +1370,12 @@
     "selectDspEngineList": "Elige motrum DSP ex indice",
     "dspEngineCycleTooltip": "Motor DSP: {0}. Preme ut statim mutes.",
     "cleanAudio": "Sonus purus",
-    "fastEngine": "Motor celer"
+    "fastEngine": "Motor celer",
+    "lyrics": "Verba carminis",
+    "goToAlbum": "Ad album",
+    "goToArtist": "Ad artificem",
+    "addFavorite": "Ad dilecta adde",
+    "removeFavorite": "Ex dilectis remove"
   },
   "dragDrop": {
     "title": "Huc demitte fasciculos sonoros vel capsas",

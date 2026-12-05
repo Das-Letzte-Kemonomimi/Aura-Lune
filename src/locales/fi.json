@@ -1045,7 +1045,8 @@
       "export": "Vienti",
       "data": "Varmuuskopio ja data",
       "updates": "Päivitykset",
-      "about": "Tietoja"
+      "about": "Tietoja",
+      "playerBar": "Soitinpalkki"
     },
     "navGroup": {
       "personal": "Henkilökohtainen",
@@ -1074,7 +1075,12 @@
     "aboutSortaTitle": "Sorta • AuDHD & ADHD Focus",
     "audioBufferPreset80": "80 ms (erittäin matala)",
     "crossfadeOffPreset": "Pois",
-    "themeCurrent": "Nykyinen"
+    "themeCurrent": "Nykyinen",
+    "playerBarLayoutTitle": "Asettelu",
+    "playerBarLayoutDesc": "Ikkunan alareunan palkin järjestys.",
+    "playerBarClassic": "Klassinen",
+    "playerBarCentered": "Keskitetty",
+    "playerBarCompact": "Tiivis"
   },
   "shortcuts": {
     "title": "Pikanäppäimet",
@@ -1364,7 +1370,12 @@
     "selectDspEngineList": "Valitse tietty DSP-moottori listasta",
     "dspEngineCycleTooltip": "DSP-moottori: {0}. Napsauta vaihtaaksesi heti.",
     "cleanAudio": "Puhdas ääni",
-    "fastEngine": "Nopea moottori"
+    "fastEngine": "Nopea moottori",
+    "lyrics": "Sanoitukset",
+    "goToAlbum": "Siirry albumiin",
+    "goToArtist": "Siirry artistiin",
+    "addFavorite": "Lisää suosikkeihin",
+    "removeFavorite": "Poista suosikeista"
   },
   "dragDrop": {
     "title": "Pudota äänitiedostot tai kansiot tähän",

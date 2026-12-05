@@ -35,7 +35,6 @@ describe('useAppHeaderProps', () => {
         setActiveTab: vi.fn(),
         tracks: [],
         playlists: [],
-        queue: { items: [] } as any,
         language: 'en',
         loc,
         sleepTimerRemainingSec: null,
@@ -49,8 +48,6 @@ describe('useAppHeaderProps', () => {
         cycleAmbienceMode: vi.fn(),
         setIsBigScreen: vi.fn(),
         toggleMiniPlayer: vi.fn(),
-        isQueueOpen: false,
-        setIsQueueOpen: vi.fn(),
       })
     );
 
