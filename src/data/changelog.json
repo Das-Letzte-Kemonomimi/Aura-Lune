@@ -1,11 +1,10 @@
 [
   {
-    "version": "2.4.1-dev",
-    "codename": "Development Channel",
+    "version": "2.4.1",
+    "codename": "Autoplay & Folders",
     "date": "2026-12-05",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isDev": true,
-    "isLatest": false,
+    "isLatest": true,
     "added": [
       {
         "en": "Autoplay: when your album, playlist or selection ends, the music keeps going with similar songs from your library. It is on by default; you can switch it off in Settings → Playback.",
@@ -98,7 +97,7 @@
     "codename": "Hyperdrive & Recap",
     "date": "2026-12-03",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isLatest": true,
+    "isLatest": false,
     "added": [
       {
         "en": "Four new visualizers with a 2000s player feel: Aqua Glass (glossy glass bars with a reflection), Warp Tunnel (trails that zoom and swirl into rainbow tunnels), Acid Plasma (flowing psychedelic colour that speeds up with the music) and Hyperdrive (a star field that jumps to warp speed on every beat).",
