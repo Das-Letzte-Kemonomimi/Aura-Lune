@@ -42,6 +42,18 @@
       {
         "en": "The Now Playing queue now shows every track as you scroll, also right after opening the app.",
         "pl": "Kolejka w widoku Teraz odtwarzane pokazuje teraz wszystkie utwory podczas przewijania, także tuż po uruchomieniu aplikacji."
+      },
+      {
+        "en": "Playing again after the queue has ended no longer stays silent when speed or pitch processing uses Rubber Band.",
+        "pl": "Ponowne odtwarzanie po zakończeniu kolejki nie jest już nieme, gdy tempo lub wysokość dźwięku przetwarza Rubber Band."
+      },
+      {
+        "en": "Autoplay adds songs again if you clear the upcoming ones near the end of a track.",
+        "pl": "Autoodtwarzanie ponownie dodaje utwory, jeśli usuniesz kolejne pod koniec bieżącego."
+      },
+      {
+        "en": "Autoplay now continues after you remove every song from the queue while one is playing.",
+        "pl": "Autoodtwarzanie działa teraz także po usunięciu wszystkich utworów z kolejki w trakcie odtwarzania."
       }
     ]
   },

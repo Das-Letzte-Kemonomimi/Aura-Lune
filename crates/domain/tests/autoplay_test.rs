@@ -168,3 +168,34 @@ fn camelot_keys_parse_from_codes_and_names() {
     let twelve = CamelotKey::parse("12A").unwrap();
     assert!(twelve.is_compatible(CamelotKey::parse("1A").unwrap()));
 }
+
+#[test]
+fn autoplay_continues_from_the_playing_track_after_everything_is_removed() {
+    type Remove = fn(&mut PlaybackQueue);
+    let removals: [Remove; 3] = [
+        |q| q.clear(),
+        |q| {
+            let ids = q.items.iter().map(|i| i.id.clone()).collect();
+            q.remove_items(&ids);
+        },
+        |q| {
+            while let Some(id) = q.items.first().map(|i| i.id.clone()) {
+                q.remove_item(&id);
+            }
+        },
+    ];
+    for remove in removals {
+        let mut queue = PlaybackQueue::default();
+        queue.set_items(vec![item(1), item(2)], Some(0));
+        remove(&mut queue);
+
+        assert!(queue.items.is_empty());
+        let playing = queue.current_item().expect("still playing").id.clone();
+        assert!(queue.is_at_end());
+        assert_eq!(queue.recent_track_ids(5).len(), 1);
+
+        assert!(queue.extend_if_at_end(&playing, vec![item(7)]));
+        assert_eq!(queue.current_item().map(|i| i.id.clone()), Some(playing));
+        assert_eq!(queue.next().and_then(|i| i.track_id), Some(7));
+    }
+}

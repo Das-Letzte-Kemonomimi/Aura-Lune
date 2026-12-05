@@ -300,3 +300,48 @@ fn test_soundtouch_marks_first_block_after_flush_seek_as_discont() {
     assert!(first);
     assert!(after_seek);
 }
+
+#[test]
+fn test_rubberband_processes_again_when_the_pipeline_restarts_after_eos() {
+    gst::init().unwrap();
+    let _ = register_dsp_element();
+    let desc = format!("{SOURCE} ! auralune_dsp name=dsp ! appsink name=sink sync=false");
+    let pipeline = gst::parse::launch(&desc)
+        .unwrap()
+        .downcast::<gst::Pipeline>()
+        .unwrap();
+    let dsp = pipeline
+        .by_name("dsp")
+        .unwrap()
+        .downcast::<AuraluneDsp>()
+        .unwrap();
+    dsp.set_params(DspParams {
+        engine: DspEngine::RubberBand,
+        pitch_semitones: 1.0,
+        ..DspParams::default()
+    })
+    .unwrap();
+    let sink = pipeline
+        .by_name("sink")
+        .unwrap()
+        .downcast::<gst_app::AppSink>()
+        .unwrap();
+
+    let play_to_eos = || {
+        pipeline.set_state(gst::State::Playing).unwrap();
+        let mut frames = 0;
+        while let Some(sample) = sink.try_pull_sample(gst::ClockTime::from_seconds(10)) {
+            frames += sample.buffer().unwrap().size() / (2 * size_of::<f32>());
+        }
+        assert!(sink.is_eos(), "the pipeline must reach EOS");
+        pipeline.set_state(gst::State::Null).unwrap();
+        frames
+    };
+    let first = play_to_eos();
+    let second = play_to_eos();
+
+    assert!(
+        second * 10 >= first * 9,
+        "the replay produced {second} frames, the first play {first}"
+    );
+}
