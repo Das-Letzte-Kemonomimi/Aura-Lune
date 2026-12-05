@@ -2,13 +2,13 @@
 
 🇬🇧 English | [🇵🇱 Polski](RELEASING.pl.md)
 
-How an Auralune release is prepared locally and published automatically when pushing `main` and `dev`. Detailed CLI & CI architecture for contributors and agents: [`docs/developer/release-pipeline.md`](developer/release-pipeline.md).
+How an Auralune release is prepared locally and the stable release published automatically when pushing `main`, and the dev build run on demand. Detailed CLI & CI architecture for contributors and agents: [`docs/developer/release-pipeline.md`](developer/release-pipeline.md).
 
 ## 1. Overview
 
 | Channel | Trigger | Result |
 |---|---|---|
-| **dev** | Push to `dev` (`.github/workflows/ci.yml` → `publish-dev-release`) | rolling pre-release `dev-build` with dev changelog notes, installs as `auralune-dev` |
+| **dev** | Manual run on `dev`: `npm run build:dev:remote` or *Actions → Run workflow* (`.github/workflows/ci.yml` → `publish-dev-release`) | rolling pre-release `dev-build` with dev changelog notes, installs as `auralune-dev` |
 | **stable** | Push to `main` (`.github/workflows/ci.yml` → `verify-stable-release` + `build-stable-release` + `publish-stable-release`) | GitHub Release `vX.Y.Z` with `AppImage`, `.deb`, portable `.tar.gz`, and `SHA256SUMS` (skipped automatically if tag `vX.Y.Z` already exists) |
 
 ```
@@ -21,7 +21,7 @@ How an Auralune release is prepared locally and published automatically when pus
    ▼
   git push origin main dev
    ├──▶ origin/main ──▶ ci.yml ──▶ builds AppImage + .deb + tar.gz + SHA256SUMS ──▶ publishes vX.Y.Z
-   └──▶ origin/dev  ──▶ ci.yml ──▶ builds dev AppImage + tar.gz + SHA256SUMS     ──▶ updates dev-build
+   └──▶ origin/dev  ──▶ ci.yml ──▶ checks only (dev-build is a manual run)
 ```
 
 ## 2. One-Time GitHub Setup
@@ -52,7 +52,7 @@ Inspect the local commits (`git log --graph --oneline -n 6 main dev`), then push
 git push origin main dev
 ```
 
-No manual GitHub Actions trigger is needed: pushing `main` publishes `vX.Y.Z` once tests pass, and pushing `dev` refreshes `dev-build` for `X.Y.(Z+1)-dev`.
+Pushing `main` publishes `vX.Y.Z` once tests pass, with no manual step. Pushing `dev` only runs the checks; to refresh `dev-build` for `X.Y.(Z+1)-dev`, run `npm run build:dev:remote` (or *Actions → Run workflow* on `dev`).
 
 ### 3.3 Check the result & sync AUR
 
