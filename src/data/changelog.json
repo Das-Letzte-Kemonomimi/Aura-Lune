@@ -27,8 +27,12 @@
         "pl": "Sprawdzanie aktualizacji jest teraz poprawnie widoczne: czas ostatniego sprawdzenia odświeża się po każdym automatycznym sprawdzeniu, aplikacja sprawdza też przy pierwszym uruchomieniu po aktualizacji, a nieudane sprawdzenie przy starcie bez internetu jest ponawiane po 15 minutach."
       },
       {
-        "en": "A disconnected drive no longer makes a library refresh forget its songs, and cancelling a file dialog no longer opens a second one.",
-        "pl": "Odłączony dysk nie powoduje już zapomnienia jego utworów przy odświeżaniu biblioteki, a anulowanie okna wyboru pliku nie otwiera drugiego."
+        "en": "A disconnected drive no longer makes the library forget its songs, and cancelling a file dialog no longer opens a second one.",
+        "pl": "Odłączony dysk nie powoduje już, że biblioteka zapomina jego utwory, a anulowanie okna wyboru pliku nie otwiera drugiego."
+      },
+      {
+        "en": "A library scan that cannot save its results now stops with an error instead of freezing.",
+        "pl": "Skanowanie biblioteki, które nie może zapisać wyników, kończy się teraz błędem zamiast zawieszać."
       }
     ]
   },
