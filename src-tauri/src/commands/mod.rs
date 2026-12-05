@@ -5,6 +5,7 @@ pub mod dialogs;
 pub mod downloads;
 pub mod dsp;
 pub mod error;
+pub mod fonts;
 pub mod integrations;
 pub mod library;
 pub mod library_folders;

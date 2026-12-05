@@ -5,6 +5,7 @@ import {
   Button,
   IconButton,
   OptionCard,
+  SearchableSelect,
   SegmentedControl,
   SettingRow,
   SettingsGroup,
@@ -18,7 +19,7 @@ import { cn } from '../../utils/cn';
 import { ToggleSwitch } from '../../components';
 import { navTabs } from '../../components/layout/navTabs';
 import { PINNED_NAV_TAB, useNavTabs } from '../../hooks/useNavTabs';
-import { useFontSize } from '../../hooks/useTypography';
+import { useFontSize, useSystemFonts, useUiFont } from '../../hooks/useTypography';
 import { FONT_SIZE_DEFAULT, FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize } from '../../utils/typography';
 import { SettingsPage } from './SettingsPage';
 import { ToggleRow } from './ToggleRow';
@@ -80,6 +81,14 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   const [surfaceOpacity, setSurfaceOpacity] = useSurfaceOpacity();
   const [pageWidth, setPageWidth] = usePageWidth();
   const [fontSize, setFontSize] = useFontSize();
+  const [uiFont, setUiFont] = useUiFont();
+  const systemFonts = useSystemFonts();
+  // The saved family stays listed even if it cannot be found (or fonts cannot be listed).
+  const fontFamilies = uiFont && !systemFonts.includes(uiFont) ? [uiFont, ...systemFonts] : systemFonts;
+  const fontOptions = [
+    { value: '', label: loc.settings.fontDefault },
+    ...fontFamilies.map((family) => ({ value: family, label: family })),
+  ];
   const [isDraggingWallpaper, setIsDraggingWallpaper] = useState<boolean>(false);
   const { hiddenTabs, setTabVisible } = useNavTabs();
   const id = useId();
@@ -200,8 +209,24 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
         </div>
       </SettingsGroup>
 
-      {/* Text size (spacing and icons stay; UI scale zooms everything) */}
+      {/* UI font and text size (spacing and icons stay; UI scale zooms everything) */}
       <SettingsGroup label={loc.settings.textGroupTitle}>
+        <SettingRow
+          compact
+          title={loc.settings.fontTitle}
+          description={loc.settings.fontDesc}
+          control={
+            <SearchableSelect
+              aria-label={loc.settings.fontTitle}
+              value={uiFont}
+              options={fontOptions}
+              onChange={setUiFont}
+              searchLabel={loc.settings.fontSearch}
+              emptyText={loc.settings.fontNoMatch}
+              className="w-56"
+            />
+          }
+        />
         <SettingRow
           compact
           title={loc.settings.fontSizeTitle}

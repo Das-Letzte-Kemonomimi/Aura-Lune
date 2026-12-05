@@ -30,6 +30,10 @@
       {
         "en": "You can now set the text size (13–20 px) under Settings → Appearance. Only text changes; buttons, icons and spacing stay as they are.",
         "pl": "W Ustawieniach → Wygląd możesz teraz ustawić rozmiar tekstu (13–20 px). Zmienia się tylko tekst; przyciski, ikony i odstępy zostają bez zmian."
+      },
+      {
+        "en": "You can now pick any font installed on your computer for the interface, with a search box, under Settings → Appearance.",
+        "pl": "W Ustawieniach → Wygląd możesz teraz wybrać dowolną zainstalowaną czcionkę dla interfejsu, z wyszukiwarką."
       }
     ],
     "changed": [

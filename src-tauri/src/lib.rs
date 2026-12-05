@@ -26,6 +26,7 @@ pub use commands::devices::*;
 pub use commands::dialogs::*;
 pub use commands::downloads::*;
 pub use commands::dsp::*;
+pub use commands::fonts::*;
 pub use commands::integrations::*;
 pub use commands::library::*;
 pub use commands::library_folders::*;
@@ -165,6 +166,7 @@ pub fn run() {
             move |app| setup::init_app(app, rt, engine, launch_started)
         })
         .invoke_handler(tauri::generate_handler![
+            list_system_fonts,
             load_file,
             play,
             pause,
