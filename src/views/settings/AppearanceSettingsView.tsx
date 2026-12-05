@@ -20,7 +20,7 @@ import { PINNED_NAV_TAB, useNavTabs } from '../../hooks/useNavTabs';
 import { SettingsPage } from './SettingsPage';
 import { ToggleRow } from './ToggleRow';
 import { AMBIENCE_OPACITY_MIN, useAmbienceOpacity } from '../../hooks/useAmbienceMode';
-import { SURFACE_OPACITY_MIN, useSurfaceOpacity } from '../../hooks/useThemeManager';
+import { SURFACE_OPACITY_MIN, usePageWidth, useSurfaceOpacity } from '../../hooks/useThemeManager';
 
 export interface AppearanceSettingsViewProps {
   loc: Translations;
@@ -75,6 +75,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
 }) => {
   const [ambienceOpacity, setAmbienceOpacity] = useAmbienceOpacity();
   const [surfaceOpacity, setSurfaceOpacity] = useSurfaceOpacity();
+  const [pageWidth, setPageWidth] = usePageWidth();
   const [isDraggingWallpaper, setIsDraggingWallpaper] = useState<boolean>(false);
   const { hiddenTabs, setTabVisible } = useNavTabs();
   const id = useId();
@@ -97,6 +98,11 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
     { scale: 1.3, label: loc.settings.uiScale130Label, desc: loc.settings.uiScale130Desc },
   ];
   const selectedScale = scaleOptions.find((item) => Math.abs(uiScale - item.scale) < 0.03);
+
+  const pageWidthOptions = [
+    { value: 'centered', label: loc.settings.pageWidthCentered, column: 'w-1/2' },
+    { value: 'wide', label: loc.settings.pageWidthWide, column: 'w-full' },
+  ] as const;
 
   const iconStyles = [
     {
@@ -168,8 +174,30 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
         )}
       </SettingsGroup>
 
+      {/* Width of the main views */}
+      <SettingsGroup label={loc.settings.pageWidthTitle} description={loc.settings.pageWidthDesc}>
+        <div className="grid grid-cols-2 gap-2 p-3">
+          {pageWidthOptions.map((opt) => (
+            <OptionCard
+              key={opt.value}
+              pressed={pageWidth === opt.value}
+              tone="cyan"
+              onClick={() => setPageWidth(opt.value)}
+              className="items-stretch gap-2 p-3 aria-pressed:text-fg"
+            >
+              {/* A miniature window: header bar above the content column */}
+              <span aria-hidden="true" className="flex h-16 flex-col gap-1.5 rounded-lg border border-line bg-black/30 p-1.5">
+                <span className="h-1.5 w-full shrink-0 rounded-full bg-white/20" />
+                <span className={cn('mx-auto flex-1 rounded-md bg-accent-cyan/35', opt.column)} />
+              </span>
+              <span className="text-center text-sm font-bold">{opt.label}</span>
+            </OptionCard>
+          ))}
+        </div>
+      </SettingsGroup>
+
       <SettingsGroup label={loc.settings.group.interface}>
-        {/* UI scale and working width */}
+        {/* UI scale */}
         <SettingRow
           compact
           title={loc.settings.uiScaleLayoutTitle}

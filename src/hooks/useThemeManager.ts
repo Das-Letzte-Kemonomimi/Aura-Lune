@@ -4,7 +4,7 @@ import type { Theme } from '../types/theme';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
 import { setCssColorOpacity } from '../utils/colorOpacity';
-import { usePersistedState } from './usePersistedState';
+import { parseOneOf, usePersistedState } from './usePersistedState';
 
 export const SURFACE_OPACITY_KEY = 'auralune_surface_opacity';
 export const SURFACE_OPACITY_DEFAULT = 0.7;
@@ -18,6 +18,15 @@ export function useSurfaceOpacity() {
       return Number.isFinite(value) ? Math.min(1, Math.max(SURFACE_OPACITY_MIN, value)) : undefined;
     },
   });
+}
+
+export const PAGE_WIDTH_KEY = 'auralune_page_width';
+const PAGE_WIDTHS = ['centered', 'wide'] as const;
+export type PageWidth = (typeof PAGE_WIDTHS)[number];
+
+/** Width of the main views: a centred column, or all the free space. Persisted across sessions. */
+export function usePageWidth() {
+  return usePersistedState<PageWidth>(PAGE_WIDTH_KEY, 'centered', { parse: parseOneOf(PAGE_WIDTHS) });
 }
 
 export interface UseThemeManagerOptions {
@@ -42,12 +51,14 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
     }
   }, [uiScale]);
 
+  const [pageWidth] = usePageWidth();
   const layoutMaxWidth = useMemo(() => {
+    if (pageWidth === 'wide') return '100%';
     if (uiScale >= 1.28) return 'min(2350px, 98.5vw)';
     if (uiScale >= 1.18) return 'min(2050px, 98vw)';
     if (uiScale >= 1.08) return 'min(1780px, 96.5vw)';
     return 'min(1500px, 95vw)';
-  }, [uiScale]);
+  }, [pageWidth, uiScale]);
 
   const handleSelectScale = useCallback((scale: number) => {
     setUiScale(scale);

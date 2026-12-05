@@ -22,6 +22,10 @@
       {
         "en": "You can now choose which views appear in the top navigation, under Settings → Appearance.",
         "pl": "Możesz teraz wybrać, które widoki pojawiają się w górnej nawigacji (Ustawienia → Wygląd)."
+      },
+      {
+        "en": "You can now choose the page width under Settings → Appearance: Centered, as before, or Wide to use the whole window.",
+        "pl": "W Ustawieniach → Wygląd możesz teraz wybrać szerokość strony: Wyśrodkowana, jak dotąd, albo Szeroka, która wykorzystuje całe okno."
       }
     ],
     "changed": [

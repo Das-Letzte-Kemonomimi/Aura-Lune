@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useThemeManager } from './useThemeManager';
+import { usePageWidth, useThemeManager } from './useThemeManager';
 import { getTranslations } from '../i18n';
 import type { Theme } from '../types/theme';
 
@@ -77,6 +77,23 @@ describe('useThemeManager hook', () => {
     });
     expect(result.current.uiScale).toBe(1.0);
     expect(result.current.layoutMaxWidth).toBe('min(1500px, 95vw)');
+  });
+
+  it('lifts the width cap in the wide layout', () => {
+    const { result } = renderHook(() => ({
+      theme: useThemeManager({ showMessage, loc }),
+      width: usePageWidth(),
+    }));
+
+    act(() => {
+      result.current.width[1]('wide');
+    });
+    expect(result.current.theme.layoutMaxWidth).toBe('100%');
+
+    act(() => {
+      result.current.width[1]('centered');
+    });
+    expect(result.current.theme.layoutMaxWidth).not.toBe('100%');
   });
 
   it('updates DOM properties when applyThemeToDom is called', () => {
