@@ -44,13 +44,11 @@ describe('BottomPlaybackDock component', () => {
     },
     formatTime: (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`,
     onScrollToTopOrSwitchTab: vi.fn(),
-    onOpenContainingFolder: vi.fn(),
     onToggleShuffle: vi.fn(),
     onPrevious: vi.fn(),
     onPlayPause: vi.fn(),
     onNext: vi.fn(),
     onCycleLoopMode: vi.fn(),
-    onToggleStopAfterCurrent: vi.fn(),
     onSeek: vi.fn(),
     onSeekPreview: vi.fn(),
     onSeekCommit: vi.fn(),
@@ -60,6 +58,11 @@ describe('BottomPlaybackDock component', () => {
     onVolumeChange: vi.fn(),
     formatVolumeValue: (gain: number) => `${Math.round(gain * 100)}%`,
     onToggleMiniPlayer: vi.fn(),
+    layout: 'classic',
+    isLyricsOpen: false,
+    onOpenLyrics: vi.fn(),
+    isQueueOpen: false,
+    onToggleQueue: vi.fn(),
   };
 
   it('renders nothing when isVisible is false', () => {
@@ -147,11 +150,9 @@ describe('BottomPlaybackDock component', () => {
     expect(onToggleMute).toHaveBeenCalledTimes(1);
   });
 
-  it('wires transport toggles, folder action, DSP popover menu, and view controls', () => {
+  it('wires transport toggles, DSP popover menu, and view controls', () => {
     const onToggleShuffle = vi.fn();
     const onCycleLoopMode = vi.fn();
-    const onToggleStopAfterCurrent = vi.fn();
-    const onOpenContainingFolder = vi.fn();
     const onCycleDspEngine = vi.fn();
     const onSelectDspEngine = vi.fn();
     const onScrollToTopOrSwitchTab = vi.fn();
@@ -168,8 +169,6 @@ describe('BottomPlaybackDock component', () => {
         }}
         onToggleShuffle={onToggleShuffle}
         onCycleLoopMode={onCycleLoopMode}
-        onToggleStopAfterCurrent={onToggleStopAfterCurrent}
-        onOpenContainingFolder={onOpenContainingFolder}
         onCycleDspEngine={onCycleDspEngine}
         onSelectDspEngine={onSelectDspEngine}
         onScrollToTopOrSwitchTab={onScrollToTopOrSwitchTab}
@@ -183,11 +182,6 @@ describe('BottomPlaybackDock component', () => {
     fireEvent.click(screen.getByRole('button', { name: loc.player.loopOff }));
     expect(onCycleLoopMode).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole('button', { name: loc.bottomDock.stopAfterCurrentOff }));
-    expect(onToggleStopAfterCurrent).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(screen.getByRole('button', { name: loc.queue.openContainingFolder }));
-    expect(onOpenContainingFolder).toHaveBeenCalledWith('/music/song.flac', expect.anything());
 
     expect(screen.getByText('+2 st')).toBeDefined();
     expect(screen.getByText('1.15x')).toBeDefined();
@@ -261,5 +255,44 @@ describe('BottomPlaybackDock component', () => {
     );
     expect(screen.getByText(loc.bottomDock.live)).toBeDefined();
     expect(screen.queryByRole('slider', { name: loc.bottomDock.seekLabel })).toBeNull();
+  });
+
+  describe.each(['classic', 'centered', 'compact'] as const)('%s layout', (layout) => {
+    it('links the title and artist and wires the heart, lyrics and queue buttons', () => {
+      const handlers = {
+        onOpenAlbum: vi.fn(),
+        onOpenArtist: vi.fn(),
+        onToggleFavorite: vi.fn(),
+        onOpenLyrics: vi.fn(),
+        onToggleQueue: vi.fn(),
+        onScrollToTopOrSwitchTab: vi.fn(),
+      };
+      render(<BottomPlaybackDock {...defaultProps} {...handlers} layout={layout} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Echoes in the Rain' }));
+      expect(handlers.onOpenAlbum).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByRole('button', { name: 'Aura Lune' }));
+      expect(handlers.onOpenArtist).toHaveBeenCalledTimes(1);
+      expect(handlers.onScrollToTopOrSwitchTab).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: loc.bottomDock.addFavorite }));
+      expect(handlers.onToggleFavorite).toHaveBeenCalledWith(1);
+      fireEvent.click(screen.getByRole('button', { name: loc.bottomDock.lyrics }));
+      expect(handlers.onOpenLyrics).toHaveBeenCalledTimes(1);
+      const queueButton = screen.getByRole('button', { name: `${loc.nav.queue} (0)` });
+      expect(queueButton.hasAttribute('data-queue-toggle')).toBe(true);
+      fireEvent.click(queueButton);
+      expect(handlers.onToggleQueue).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(screen.getByRole('button', { name: loc.nav.nowPlaying }));
+      expect(handlers.onScrollToTopOrSwitchTab).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('slider', { name: loc.bottomDock.seekLabel })).toBeDefined();
+    });
+  });
+
+  it('shows plain title and artist when there is nowhere to go', () => {
+    render(<BottomPlaybackDock {...defaultProps} />);
+    expect(screen.getByText('Echoes in the Rain').tagName).toBe('P');
+    expect(screen.getByText('Aura Lune').tagName).toBe('P');
   });
 });

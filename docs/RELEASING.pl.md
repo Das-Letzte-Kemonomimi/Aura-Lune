@@ -2,13 +2,13 @@
 
 [🇬🇧 English](RELEASING.md) | 🇵🇱 **Polski**
 
-Jak przygotować wydanie Auralune jednym poleceniem lokalnie i opublikować oba kanały zwykłym `git push`. Szczegółowa specyfikacja dla agentów i kontrybutorów: [`docs/developer/release-pipeline.md`](developer/release-pipeline.md).
+Jak przygotować wydanie Auralune jednym poleceniem lokalnie i opublikować wydanie stabilne zwykłym `git push`, a wersję dev budować na żądanie. Szczegółowa specyfikacja dla agentów i kontrybutorów: [`docs/developer/release-pipeline.md`](developer/release-pipeline.md).
 
 ## 1. Przegląd
 
 | Kanał | Wyzwalacz | Wynik |
 |---|---|---|
-| **dev** | Push na `dev` (`.github/workflows/ci.yml` → `publish-dev-release`) | ruchomy pre-release `dev-build` z notatkami z `changelog.json`, instaluje się jako `auralune-dev` |
+| **dev** | Ręczne uruchomienie na `dev`: `npm run build:dev:remote` lub *Actions → Run workflow* (`.github/workflows/ci.yml` → `publish-dev-release`) | ruchomy pre-release `dev-build` z notatkami z `changelog.json`, instaluje się jako `auralune-dev` |
 | **stable** | Push na `main` (`.github/workflows/ci.yml` → `verify-stable-release` + `build-stable-release` + `publish-stable-release`) | wydanie GitHub `vX.Y.Z` z `AppImage`, `.deb`, przenośnym `.tar.gz` i `SHA256SUMS` (pomijane bezpiecznie, jeśli tag `vX.Y.Z` już istnieje) |
 
 ```
@@ -21,7 +21,7 @@ Jak przygotować wydanie Auralune jednym poleceniem lokalnie i opublikować oba 
    ▼
   git push origin main dev
    ├──▶ origin/main ──▶ ci.yml ──▶ buduje AppImage + .deb + tar.gz + SHA256SUMS ──▶ publikuje vX.Y.Z
-   └──▶ origin/dev  ──▶ ci.yml ──▶ buduje dev AppImage + tar.gz + SHA256SUMS     ──▶ aktualizuje dev-build
+   └──▶ origin/dev  ──▶ ci.yml ──▶ tylko testy (dev-build uruchamiasz ręcznie)
 ```
 
 ## 2. Jednorazowa konfiguracja GitHub
@@ -52,7 +52,7 @@ Sprawdź przygotowane commity (`git log --graph --oneline -n 6 main dev`), a nas
 git push origin main dev
 ```
 
-Nie trzeba klikać żadnych ręcznych workflowów w GitHub Actions: push na `main` automatycznie buduje i publikuje `vX.Y.Z`, a push na `dev` odświeża `dev-build` dla `X.Y.(Z+1)-dev`.
+Push na `main` automatycznie buduje i publikuje `vX.Y.Z`, bez ręcznych kroków. Push na `dev` uruchamia tylko testy; aby odświeżyć `dev-build` dla `X.Y.(Z+1)-dev`, uruchom `npm run build:dev:remote` (lub *Actions → Run workflow* na `dev`).
 
 ### 3.3 Sprawdzenie wyniku i AUR
 

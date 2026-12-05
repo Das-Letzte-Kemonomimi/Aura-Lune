@@ -214,9 +214,24 @@ impl AudioEngine {
         Ok(item)
     }
 
+    /// Sets the callback [`Self::play_next`] runs first, so the host can extend an ended queue
+    /// whatever asked for the next track (UI, tray, MPRIS or the control socket).
+    /// It runs on the caller's thread, without any engine lock held. Only the first call counts.
+    pub fn set_before_next_hook(&self, hook: BeforeNextHook) {
+        let _ = self.before_next_hook.set(hook);
+    }
+
+    /// [`PlaybackQueue::extend_if_at_end`] under the queue lock.
+    pub fn extend_queue_if_at_end(&self, current_id: &str, items: Vec<QueueItem>) -> bool {
+        self.queue.lock_safe().extend_if_at_end(current_id, items)
+    }
+
     /// Moves to the next track in the queue according to the loop and shuffle modes,
     /// with an equal-power transition when crossfade is enabled.
     pub fn play_next(&self) -> Result<Option<QueueItem>, AudioEngineError> {
+        if let Some(hook) = self.before_next_hook.get() {
+            hook(self);
+        }
         let ctx = self.switch_context();
         if ctx.crossfade_ms > 0 {
             let fade_out_ms = (ctx.crossfade_ms / 8).clamp(30, 150);

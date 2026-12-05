@@ -32,6 +32,7 @@ export {
   type TextFieldProps,
 } from './Field';
 export { Select, type SelectOption, type SelectProps } from './Select';
+export { SearchableSelect, type SearchableSelectProps } from './SearchableSelect';
 export {
   ModalBody,
   ModalFooter,

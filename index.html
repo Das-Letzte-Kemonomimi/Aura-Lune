@@ -15,7 +15,8 @@
         height: 100%;
         background-color: #090a12;
         color: #f8fafc;
-        font-family: 'Outfit Variable', 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        /* The font setting overrides --font-sans on <html>. */
+        font-family: var(--font-sans, 'Outfit Variable', 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
       }
 
       #auralune-boot-splash {

@@ -1,0 +1,105 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { getTranslations } from '../../i18n';
+import { HIDDEN_NAV_TABS_KEY } from '../../hooks/useNavTabs';
+import { PAGE_WIDTH_KEY } from '../../hooks/useThemeManager';
+import { FONT_SIZE_KEY, UI_FONT_KEY } from '../../utils/typography';
+import { invokeMock } from '../../test/ipcMock';
+import { AppearanceSettingsView, type AppearanceSettingsViewProps } from './AppearanceSettingsView';
+
+const loc = getTranslations('en');
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
+
+const props: AppearanceSettingsViewProps = {
+  loc,
+  buttonGlowEnabled: true,
+  onToggleGlow: vi.fn(),
+  uiScale: 1,
+  onResetScale: vi.fn(),
+  onSelectScale: vi.fn(),
+  themes: [],
+  onSelectTheme: vi.fn(),
+  customBgPath: '',
+  onCustomBgPathChange: vi.fn(),
+  themeBgImage: null,
+  onPickWallpaperFromDisk: vi.fn(),
+  onWallpaperDrop: vi.fn(),
+  onUploadBgImage: vi.fn(),
+  onRemoveBgImage: vi.fn(),
+  themeOverlay: 0.4,
+  onThemeOverlayChange: vi.fn(),
+  themeBlur: 8,
+  onThemeBlurChange: vi.fn(),
+  appIconStyle: 'classic',
+  onSelectIconStyle: vi.fn(),
+};
+
+describe('AppearanceSettingsView navigation entries', () => {
+  it('stores a switched-off view', () => {
+    render(<AppearanceSettingsView {...props} />);
+
+    fireEvent.click(screen.getByRole('switch', { name: loc.nav.radio }));
+    expect(localStorage.getItem(HIDDEN_NAV_TABS_KEY)).toBe('radio');
+  });
+});
+
+describe('AppearanceSettingsView page width', () => {
+  it('starts centred and stores the picked width', () => {
+    render(<AppearanceSettingsView {...props} />);
+    const centred = screen.getByRole('button', { name: loc.settings.pageWidthCentered });
+    const wide = screen.getByRole('button', { name: loc.settings.pageWidthWide });
+    expect(centred.getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(wide);
+    expect(wide.getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem(PAGE_WIDTH_KEY)).toBe('wide');
+  });
+});
+
+describe('AppearanceSettingsView font size', () => {
+  it('steps up to the limit and returns to the default', () => {
+    render(<AppearanceSettingsView {...props} />);
+    const increase = screen.getByRole<HTMLButtonElement>('button', { name: loc.settings.fontSizeIncrease });
+    const reset = screen.getByRole<HTMLButtonElement>('button', { name: loc.settings.fontSizeReset });
+    expect(reset.disabled).toBe(true);
+
+    for (let step = 0; step < 6; step += 1) fireEvent.click(increase);
+    expect(localStorage.getItem(FONT_SIZE_KEY)).toBe('20');
+    expect(increase.disabled).toBe(true);
+
+    fireEvent.click(reset);
+    expect(screen.getByText('16 px')).toBeTruthy();
+  });
+});
+
+describe('AppearanceSettingsView font', () => {
+  it('lists the installed fonts after the default and stores the pick', async () => {
+    invokeMock.mockResolvedValue(['DejaVu Sans', 'Noto Sans']);
+    render(<AppearanceSettingsView {...props} />);
+    await act(async () => {});
+    expect(invokeMock.mock.calls.map((call) => call[0])).toContain('list_system_fonts');
+
+    fireEvent.click(screen.getByRole('combobox', { name: loc.settings.fontTitle }));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      loc.settings.fontDefault,
+      'DejaVu Sans',
+      'Noto Sans',
+    ]);
+    fireEvent.click(screen.getByRole('option', { name: 'Noto Sans' }));
+    expect(localStorage.getItem(UI_FONT_KEY)).toBe('Noto Sans');
+  });
+
+  it('keeps the default and the saved font when fonts cannot be listed', async () => {
+    localStorage.setItem(UI_FONT_KEY, 'Gone Font');
+    invokeMock.mockRejectedValue(new Error('no fc-list'));
+    render(<AppearanceSettingsView {...props} />);
+    await act(async () => {});
+
+    fireEvent.click(screen.getByRole('combobox', { name: loc.settings.fontTitle }));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([loc.settings.fontDefault, 'Gone Font']);
+  });
+});

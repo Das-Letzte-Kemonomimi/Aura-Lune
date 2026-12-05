@@ -1,9 +1,11 @@
 import React, { useId, useState } from 'react';
-import { Check, FolderOpen, Palette, Save, Trash2, Upload, UploadCloud } from '../../components/ui/icons';
+import { Check, FolderOpen, Minus, Palette, Plus, Trash2, Upload, UploadCloud } from '../../components/ui/icons';
 import {
   Badge,
   Button,
+  IconButton,
   OptionCard,
+  SearchableSelect,
   SegmentedControl,
   SettingRow,
   SettingsGroup,
@@ -14,10 +16,15 @@ import { highlightTones, iconTileTones } from '../../components/ui/tones';
 import { type Translations } from '../../i18n';
 import { type Theme } from '../../types/theme';
 import { cn } from '../../utils/cn';
+import { ToggleSwitch } from '../../components';
+import { navTabs } from '../../components/layout/navTabs';
+import { PINNED_NAV_TAB, useNavTabs } from '../../hooks/useNavTabs';
+import { useFontSize, useSystemFonts, useUiFont } from '../../hooks/useTypography';
+import { FONT_SIZE_DEFAULT, FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize } from '../../utils/typography';
 import { SettingsPage } from './SettingsPage';
 import { ToggleRow } from './ToggleRow';
 import { AMBIENCE_OPACITY_MIN, useAmbienceOpacity } from '../../hooks/useAmbienceMode';
-import { SURFACE_OPACITY_MIN, useSurfaceOpacity } from '../../hooks/useThemeManager';
+import { SURFACE_OPACITY_MIN, usePageWidth, useSurfaceOpacity } from '../../hooks/useThemeManager';
 
 export interface AppearanceSettingsViewProps {
   loc: Translations;
@@ -36,7 +43,6 @@ export interface AppearanceSettingsViewProps {
   onWallpaperDrop: (e: React.DragEvent) => void;
   onUploadBgImage: () => void;
   onRemoveBgImage: () => void;
-  onSaveBackgroundSettings: () => void;
   themeOverlay: number;
   onThemeOverlayChange: (val: number) => void;
   themeBlur: number;
@@ -62,7 +68,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   onWallpaperDrop,
   onUploadBgImage,
   onRemoveBgImage,
-  onSaveBackgroundSettings,
   themeOverlay,
   onThemeOverlayChange,
   themeBlur,
@@ -72,7 +77,18 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
 }) => {
   const [ambienceOpacity, setAmbienceOpacity] = useAmbienceOpacity();
   const [surfaceOpacity, setSurfaceOpacity] = useSurfaceOpacity();
+  const [pageWidth, setPageWidth] = usePageWidth();
+  const [fontSize, setFontSize] = useFontSize();
+  const [uiFont, setUiFont] = useUiFont();
+  const systemFonts = useSystemFonts();
+  // The saved family stays listed even if it cannot be found (or fonts cannot be listed).
+  const fontFamilies = uiFont && !systemFonts.includes(uiFont) ? [uiFont, ...systemFonts] : systemFonts;
+  const fontOptions = [
+    { value: '', label: loc.settings.fontDefault },
+    ...fontFamilies.map((family) => ({ value: family, label: family })),
+  ];
   const [isDraggingWallpaper, setIsDraggingWallpaper] = useState<boolean>(false);
+  const { hiddenTabs, setTabVisible } = useNavTabs();
   const id = useId();
 
   const handleInternalDrop = (e: React.DragEvent) => {
@@ -93,6 +109,11 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
     { scale: 1.3, label: loc.settings.uiScale130Label, desc: loc.settings.uiScale130Desc },
   ];
   const selectedScale = scaleOptions.find((item) => Math.abs(uiScale - item.scale) < 0.03);
+
+  const pageWidthOptions = [
+    { value: 'centered', label: loc.settings.pageWidthCentered, column: 'w-1/2' },
+    { value: 'wide', label: loc.settings.pageWidthWide, column: 'w-full' },
+  ] as const;
 
   const iconStyles = [
     {
@@ -164,8 +185,84 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
         )}
       </SettingsGroup>
 
+      {/* Width of the main views */}
+      <SettingsGroup label={loc.settings.pageWidthTitle} description={loc.settings.pageWidthDesc}>
+        <div className="grid grid-cols-2 gap-2 p-3">
+          {pageWidthOptions.map((opt) => (
+            <OptionCard
+              key={opt.value}
+              pressed={pageWidth === opt.value}
+              tone="cyan"
+              onClick={() => setPageWidth(opt.value)}
+              className="items-stretch gap-2 p-3 aria-pressed:text-fg"
+            >
+              {/* A miniature window: header bar above the content column */}
+              <span aria-hidden="true" className="flex h-16 flex-col gap-1.5 rounded-lg border border-line bg-black/30 p-1.5">
+                <span className="h-1.5 w-full shrink-0 rounded-full bg-white/20" />
+                <span className={cn('mx-auto flex-1 rounded-md bg-accent-cyan/35', opt.column)} />
+              </span>
+              <span className="text-center text-sm font-bold">{opt.label}</span>
+            </OptionCard>
+          ))}
+        </div>
+      </SettingsGroup>
+
+      {/* UI font and text size (spacing and icons stay; UI scale zooms everything) */}
+      <SettingsGroup label={loc.settings.textGroupTitle}>
+        <SettingRow
+          compact
+          title={loc.settings.fontTitle}
+          description={loc.settings.fontDesc}
+          control={
+            <SearchableSelect
+              aria-label={loc.settings.fontTitle}
+              value={uiFont}
+              options={fontOptions}
+              onChange={setUiFont}
+              searchLabel={loc.settings.fontSearch}
+              emptyText={loc.settings.fontNoMatch}
+              className="w-56"
+            />
+          }
+        />
+        <SettingRow
+          compact
+          title={loc.settings.fontSizeTitle}
+          description={loc.settings.fontSizeDesc}
+          control={
+            <div className="flex items-center gap-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setFontSize(FONT_SIZE_DEFAULT)}
+                disabled={fontSize === FONT_SIZE_DEFAULT}
+              >
+                {loc.settings.fontSizeReset}
+              </Button>
+              <IconButton
+                size="sm"
+                label={loc.settings.fontSizeDecrease}
+                onClick={() => setFontSize((size) => clampFontSize(size - 1))}
+                disabled={fontSize <= FONT_SIZE_MIN}
+              >
+                <Minus size={16} />
+              </IconButton>
+              <span aria-live="polite" className="min-w-14 text-center font-mono text-sm font-bold text-fg">{fontSize} px</span>
+              <IconButton
+                size="sm"
+                label={loc.settings.fontSizeIncrease}
+                onClick={() => setFontSize((size) => clampFontSize(size + 1))}
+                disabled={fontSize >= FONT_SIZE_MAX}
+              >
+                <Plus size={16} />
+              </IconButton>
+            </div>
+          }
+        />
+      </SettingsGroup>
+
       <SettingsGroup label={loc.settings.group.interface}>
-        {/* UI scale and working width */}
+        {/* UI scale */}
         <SettingRow
           compact
           title={loc.settings.uiScaleLayoutTitle}
@@ -186,6 +283,29 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             className="flex-wrap"
           />
           {selectedScale && <p className="mt-1.5 text-xs text-fg-muted">{selectedScale.desc}</p>}
+        </SettingRow>
+
+        {/* Entries of the main navigation bar */}
+        <SettingRow compact title={loc.settings.navTabsTitle} description={loc.settings.navTabsDesc}>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(56),1fr))] gap-2">
+            {navTabs(loc).filter((tab) => tab.id !== PINNED_NAV_TAB).map((tab) => (
+              <div
+                key={tab.id}
+                className="flex items-center gap-2 rounded-xl border border-line bg-black/20 px-3 py-2 text-ui font-semibold text-fg [&>svg]:shrink-0"
+              >
+                {tab.icon}
+                <label htmlFor={`${id}-nav-${tab.id}`} className="min-w-0 flex-1 truncate">
+                  {tab.label}
+                </label>
+                <ToggleSwitch
+                  id={`${id}-nav-${tab.id}`}
+                  label={tab.label}
+                  checked={!hiddenTabs.has(tab.id)}
+                  onChange={(visible) => setTabVisible(tab.id, visible)}
+                />
+              </div>
+            ))}
+          </div>
         </SettingRow>
 
         {/* Button hover glow */}
@@ -336,13 +456,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             />
             <p className="mt-1.5 text-xs text-fg-muted">{loc.settings.blurHelp}</p>
           </div>
-        </div>
-
-        <div className="flex justify-end px-4 py-3">
-          <Button variant="primary" onClick={onSaveBackgroundSettings}>
-            <Save size={16} />
-            {loc.common.save}
-          </Button>
         </div>
       </SettingsGroup>
     </SettingsPage>

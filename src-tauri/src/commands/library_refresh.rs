@@ -4,7 +4,7 @@
 use super::error::CommandError;
 use super::library::LIBRARY_TAGS_REFRESHED_EVENT;
 use crate::AppState;
-use library::{RefreshProgress, RefreshSummary};
+use library::{RefreshMode, RefreshProgress, RefreshSummary};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -95,16 +95,23 @@ pub async fn refresh_library(
             "A library refresh is already running",
         ));
     };
+    run_refresh(RefreshMode::Full, &app, &state).await
+}
 
+/// Runs one refresh and reports its progress. The caller holds the library job lock.
+pub(super) async fn run_refresh(
+    mode: RefreshMode,
+    app: &AppHandle,
+    state: &AppState,
+) -> Result<RefreshSummary, CommandError> {
+    let job = state.library_job.clone();
     let roots = load_scan_roots(&state.db).await;
-    let backups_dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| CommandError::internal(format!("App data directory unavailable: {e}")))?
-        .join("backups");
-    let backup = tokio::task::spawn_blocking(move || next_backup_path(&backups_dir)).await??;
+    let backup = prepare_backup(app).await?;
 
-    info!("Library refresh started ({} stored roots)", roots.len());
+    info!(
+        "Library refresh ({mode:?}) started ({} stored roots)",
+        roots.len()
+    );
     let emitter = ProgressEmitter {
         app: app.clone(),
         job: job.clone(),
@@ -114,6 +121,7 @@ pub async fn refresh_library(
         &state.scanner,
         &state.db,
         &roots,
+        mode,
         Some(backup.clone()),
         move |p| emitter.publish(p),
     )
@@ -126,13 +134,30 @@ pub async fn refresh_library(
     job.store(&finished);
     let _ = app.emit(LIBRARY_REFRESH_PROGRESS_EVENT, finished);
 
+    prune_old_backups(&backup).await?;
+    let summary = result.map_err(|e| CommandError::from(e).context("Library refresh failed"))?;
+    if mode == RefreshMode::Full || summary.has_changes() {
+        state.cover_sync.notify.notify_one();
+        let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.tags_reread);
+    }
+    Ok(summary)
+}
+
+/// A new file name in `<app data>/backups/` for a copy taken before a destructive step.
+pub(super) async fn prepare_backup(app: &AppHandle) -> Result<PathBuf, CommandError> {
+    let backups_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| CommandError::internal(format!("App data directory unavailable: {e}")))?
+        .join("backups");
+    tokio::task::spawn_blocking(move || next_backup_path(&backups_dir)).await?
+}
+
+pub(super) async fn prune_old_backups(backup: &Path) -> Result<(), CommandError> {
     if let Some(dir) = backup.parent().map(Path::to_path_buf) {
         tokio::task::spawn_blocking(move || prune_backups(&dir, BACKUPS_KEPT)).await?;
     }
-    let summary = result.map_err(|e| CommandError::from(e).context("Library refresh failed"))?;
-    state.cover_sync.notify.notify_one();
-    let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.tags_reread);
-    Ok(summary)
+    Ok(())
 }
 
 #[tauri::command]
@@ -173,7 +198,7 @@ pub async fn reconcile_library(state: &AppState) {
     debug!("Library regrouping took {:?}", started.elapsed());
 }
 
-async fn load_scan_roots(db: &Database) -> Vec<PathBuf> {
+pub(super) async fn load_scan_roots(db: &Database) -> Vec<PathBuf> {
     db.get_app_setting(SETTING_LIBRARY_SCAN_ROOTS)
         .await
         .ok()
@@ -186,18 +211,49 @@ async fn load_scan_roots(db: &Database) -> Vec<PathBuf> {
 }
 
 /// Adds a scanned folder to [`SETTING_LIBRARY_SCAN_ROOTS`]; folders inside it are dropped.
+/// Anything that is not a usable library folder (a file, `/`) is ignored.
 pub async fn remember_scan_root(db: &Database, folder: &str) {
-    let Ok(canonical) = tokio::fs::canonicalize(folder).await else {
+    let path = PathBuf::from(folder);
+    let Ok(Ok(canonical)) =
+        tokio::task::spawn_blocking(move || validate_library_folder(&path)).await
+    else {
         return;
     };
     let roots = merge_scan_roots(load_scan_roots(db).await, canonical);
-    let encoded: Vec<String> = roots.iter().map(|r| r.display().to_string()).collect();
-    let Ok(json) = serde_json::to_string(&encoded) else {
-        return;
-    };
-    if let Err(err) = db.set_app_setting(SETTING_LIBRARY_SCAN_ROOTS, &json).await {
+    if let Err(err) = save_scan_roots(db, &roots).await {
         warn!("Could not remember the library folder: {err}");
     }
+}
+
+pub(super) async fn save_scan_roots(db: &Database, roots: &[PathBuf]) -> Result<(), CommandError> {
+    let encoded: Vec<String> = roots.iter().map(|r| r.display().to_string()).collect();
+    let json =
+        serde_json::to_string(&encoded).map_err(|e| CommandError::internal(e.to_string()))?;
+    db.set_app_setting(SETTING_LIBRARY_SCAN_ROOTS, &json)
+        .await?;
+    Ok(())
+}
+
+/// The canonical form of a folder that may join the library: an existing directory given by an
+/// absolute, UTF-8 path, other than `/`. Blocking.
+pub fn validate_library_folder(path: &Path) -> Result<PathBuf, CommandError> {
+    if !path.is_absolute() {
+        return Err(CommandError::validation(
+            "A library folder needs an absolute path",
+        ));
+    }
+    let canonical = path.canonicalize()?;
+    if !canonical.is_dir() {
+        return Err(CommandError::validation(
+            "A library folder must be a directory",
+        ));
+    }
+    if canonical.parent().is_none() || canonical.to_str().is_none() {
+        return Err(CommandError::validation(
+            "This folder cannot be added to the library",
+        ));
+    }
+    Ok(canonical)
 }
 
 /// Adds `root` unless a stored folder already contains it, and drops stored folders inside it.

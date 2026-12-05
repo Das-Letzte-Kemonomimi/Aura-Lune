@@ -9,6 +9,7 @@ import '@fontsource/jetbrains-mono/700.css';
 import '@fontsource/jetbrains-mono/800.css';
 import './index.css';
 import App from './App.tsx';
+import { applyStoredTypography } from './utils/typography';
 
 /**
  * Applies the user's saved UI scale to the document root *before* React mounts,
@@ -29,6 +30,7 @@ function applyStoredUiScale(): void {
 }
 
 applyStoredUiScale();
+applyStoredTypography();
 
 interface ErrorBoundaryProps {
   children: ReactNode;

@@ -1,13 +1,13 @@
 import React from 'react';
-import { Minus, Plus, RotateCcw, Sliders } from '../../../components/ui/icons';
+import { Minus, Plus, RotateCcw, Sliders, Square } from '../../../components/ui/icons';
 import type { DspEngineType, PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { cn } from '../../../utils/cn';
-import { Badge, Button, Card, IconButton, SegmentedControl, ToolGroup, type Tone } from '../../../components/ui';
+import { Badge, Button, Card, Chip, IconButton, SegmentedControl, ToolGroup, type Tone } from '../../../components/ui';
 
 export type PlayerDspMiniBarProps = Pick<
   PlayerViewProps,
-  'handleEngineChange' | 'loc' | 'handleRestoreOriginalTrack' | 'handlePitchChange' | 'handleTempoChange' | 'setActiveTab'
+  'handleEngineChange' | 'handleToggleStopAfterCurrent' | 'loc' | 'handleRestoreOriginalTrack' | 'handlePitchChange' | 'handleTempoChange' | 'setActiveTab'
 > & {
   status: PlaybackStatus;
 };
@@ -36,6 +36,7 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
   handlePitchChange,
   handleRestoreOriginalTrack,
   handleTempoChange,
+  handleToggleStopAfterCurrent,
   loc,
   setActiveTab,
   status,
@@ -53,7 +54,6 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
   const clampTempo = (next: number) => Math.max(minTempo, Math.min(maxTempo, roundHundredths(next)));
 
   const activeStages: DspStagePill[] = [];
-  if (status.clip_detected) activeStages.push({ key: 'clip', label: 'CLIP', title: '0 dBFS Clip Detected', tone: 'red' });
   if (status.equalizer_enabled) activeStages.push({ key: 'eq', label: 'EQ', title: loc.dsp.equalizer, tone: 'purple' });
   if (status.parametric_eq_enabled) activeStages.push({ key: 'peq', label: 'PEQ', title: 'Parametric EQ', tone: 'purple' });
   if (status.compressor_enabled) activeStages.push({ key: 'comp', label: 'Comp', title: 'Compressor', tone: 'cyan' });
@@ -84,6 +84,20 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
             { value: 'SoundTouch', label: 'SoundTouch', title: loc.dsp.soundtouchDesc, tone: 'cyan' },
           ]}
         />
+
+        {/* Framed like the engine switcher, but a separate on/off toggle rather than a fourth engine */}
+        <div className="inline-flex rounded-xl border border-line bg-black/30 p-1">
+          <Chip
+            tone="amber"
+            pressed={Boolean(status.stop_after_current)}
+            onClick={handleToggleStopAfterCurrent}
+            title={loc.player.stopAfterCurrentTooltip}
+            className="border-transparent bg-transparent text-fg-muted"
+          >
+            <Square size={13} fill={status.stop_after_current ? 'currentColor' : 'none'} />
+            {loc.queue.stopAfterTrack}
+          </Chip>
+        </div>
 
         {status.is_stems_active && (
           <Badge tone="pink" className="gap-1.5 py-1">

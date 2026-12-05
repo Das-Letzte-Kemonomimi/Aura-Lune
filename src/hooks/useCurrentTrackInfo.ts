@@ -320,7 +320,7 @@ export function useCurrentTrackInfo({
     if (tracks.length === 0 && (!status.current_track?.title || status.current_track.title === 'Skrzydła Białe')) {
       return 'Das Letzte Kemonomimi';
     }
-    return isPlayingRadio ? 'Anime Radio' : loc.player.unknownArtist;
+    return isPlayingRadio ? 'Radio' : loc.player.unknownArtist;
   }, [currentRadioStation, cleanLiveTitle, currentPlayingTrack?.artist, status.current_track?.artist, status.current_track?.title, tracks.length, isPlayingRadio, loc.player.unknownArtist]);
 
   // 10. Real FFT Spectral Waveform Profile (extracted via Rust/GStreamer + SQLite cache)

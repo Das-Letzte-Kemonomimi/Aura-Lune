@@ -1,7 +1,7 @@
 {
   "name": "auralune",
   "private": true,
-  "version": "2.4.0",
+  "version": "2.4.1",
   "author": "Das Letzte Kemonomimi",
   "type": "module",
   "scripts": {
@@ -13,6 +13,7 @@
     "changelog:add": "node scripts/changelog.mjs add",
     "changelog:validate": "node scripts/changelog.mjs validate",
     "changelog:promote": "node scripts/changelog.mjs promote",
+    "build:dev:remote": "gh workflow run ci.yml --ref dev",
     "release:prepare": "node scripts/release.mjs prepare",
     "release:check": "node scripts/release.mjs check",
     "release:aur": "node scripts/release.mjs aur",

@@ -8,6 +8,7 @@ import {
   QUEUE_ROW_STRIDE_COMPACT,
 } from './useQueueVirtualScroll';
 import type { PlaybackQueue, QueueItem } from '../types/queue';
+import { FONT_SIZE_KEY } from '../utils/typography';
 
 function makeQueue(items: QueueItem[], overrides: Partial<PlaybackQueue> = {}): PlaybackQueue {
   return {
@@ -100,6 +101,38 @@ describe('useQueueVirtualScroll', () => {
     });
   });
 
+  it('follows scrolling when the container mounts after the hook', async () => {
+    const items: QueueItem[] = Array.from({ length: 200 }, (_, i) => ({
+      ...sampleItems[0],
+      id: `late-${i}`,
+    }));
+    const containerRef: { current: HTMLElement | null } = { current: null };
+    const { result, rerender } = renderHook(
+      ({ queue }) =>
+        useQueueVirtualScroll({
+          queue,
+          searchQuery: '',
+          viewMode: 'queue',
+          compactMode: false,
+          containerRef,
+        }),
+      { initialProps: { queue: makeQueue([]) } },
+    );
+
+    const scrollEl = document.createElement('div');
+    containerRef.current = scrollEl;
+    rerender({ queue: makeQueue(items) });
+
+    await act(async () => {
+      scrollEl.scrollTop = 100 * QUEUE_ROW_STRIDE_NORMAL;
+      scrollEl.dispatchEvent(new Event('scroll'));
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+
+    expect(result.current.startIndex).toBeGreaterThan(80);
+    expect(result.current.endIndex).toBeGreaterThan(100);
+  });
+
   it('bounds mounted slice to a small window even on a 50,000-track queue', () => {
     const bigItems: QueueItem[] = Array.from({ length: 50_000 }, (_, i) => ({
       id: `id-${i}`,
@@ -144,5 +177,25 @@ describe('useQueueVirtualScroll', () => {
       result.current.scrollToDisplayIndex(25_000, 'center');
     });
     expect(scrollTopVal).toBeGreaterThan(1_000_000);
+  });
+});
+
+describe('useQueueVirtualScroll with a larger font', () => {
+  it('grows the stride by the extra pixels of each text line', () => {
+    localStorage.setItem(FONT_SIZE_KEY, '19');
+    const render = (compactMode: boolean) =>
+      renderHook(() =>
+        useQueueVirtualScroll({
+          queue: makeQueue([]),
+          searchQuery: '',
+          viewMode: 'queue',
+          compactMode,
+          containerRef: { current: null },
+        }),
+      ).result.current;
+
+    expect(render(false).rowStride).toBe(QUEUE_ROW_STRIDE_NORMAL + 6);
+    expect(render(true).rowStride).toBe(QUEUE_ROW_STRIDE_COMPACT + 3);
+    localStorage.removeItem(FONT_SIZE_KEY);
   });
 });

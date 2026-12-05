@@ -8,7 +8,6 @@ import {
   Settings,
   Shuffle,
   SlidersHorizontal,
-  Square,
   X,
 } from '../../../../components/ui/icons';
 import type { Translations } from '../../../../i18n';
@@ -43,7 +42,6 @@ export interface QueueControlRailProps {
   loopMode: PlaybackQueue['loop_mode'];
   shuffle: boolean;
   infinityQueue: boolean;
-  stopAfterCurrent: boolean;
   viewMode: QueueViewMode;
   onViewModeChange: (mode: QueueViewMode) => void;
   searchQuery: string;
@@ -58,7 +56,6 @@ export interface QueueControlRailProps {
   onCycleLoopMode: () => void;
   onToggleShuffle: () => void;
   onToggleInfinityQueue: () => void;
-  onToggleStopAfterCurrent: () => void;
 }
 
 export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
@@ -66,7 +63,6 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
   loopMode,
   shuffle,
   infinityQueue,
-  stopAfterCurrent,
   viewMode,
   onViewModeChange,
   searchQuery,
@@ -81,7 +77,6 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
   onCycleLoopMode,
   onToggleShuffle,
   onToggleInfinityQueue,
-  onToggleStopAfterCurrent,
 }) => {
   const [isColumnConfigOpen, setIsColumnConfigOpen] = useState(false);
 
@@ -130,16 +125,6 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
         >
           <InfinityIcon size={14} />
           {loc.queue.autoDj}
-        </Chip>
-        <Chip
-          className="rounded-xl"
-          tone="amber"
-          pressed={stopAfterCurrent}
-          onClick={onToggleStopAfterCurrent}
-          title={loc.player.stopAfterCurrentTooltip}
-        >
-          <Square size={13} fill={stopAfterCurrent ? 'currentColor' : 'none'} />
-          {loc.queue.stopAfterTrack}
         </Chip>
       </div>
 

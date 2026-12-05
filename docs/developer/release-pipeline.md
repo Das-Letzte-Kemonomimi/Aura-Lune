@@ -3,11 +3,12 @@
 > **Audience**: Contributors and AI coding agents (`AGENTS.md` links here).
 > Related docs: [`agent-pipelines.md`](agent-pipelines.md) (daily workflows), [`CHANGELOG.md`](../../CHANGELOG.md) (changelog rules), [`../RELEASING.md`](../RELEASING.md) (high-level guide).
 
-Aura-Lune uses a **local-prepare, push-to-publish** release architecture:
+Aura-Lune uses a **local-prepare, push-to-publish** release architecture (the rolling dev build is manual):
 1. Run one local command on `dev` (`npm run release:prepare`) to validate, promote changelog, rewrite badges, bump all version manifests, run the full verification suite, merge `dev` → `main` cleanly (`--no-ff`), and advance `dev` to the next `-dev` cycle.
-2. Simply run **`git push origin main dev`** — GitHub Actions ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) automatically runs CI, builds bundles, generates `SHA256SUMS`, and publishes both channels:
+2. Simply run **`git push origin main dev`** — GitHub Actions ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) runs CI for both branches and publishes the stable channel:
    - **`main` push**: builds `Auralune_X.Y.Z_amd64.AppImage` + `.deb` + portable `auralune-X.Y.Z-x86_64.tar.gz` (extracted AppImage payload, `packaging/portable/build-portable.sh`), publishes GitHub Release `vX.Y.Z` (`--latest`), updates repo description.
-   - **`dev` push**: builds `Auralune-dev-x86_64.AppImage` + portable `.tar.gz`, updates rolling `dev-build` pre-release with unreleased notes from `src/data/changelog.json`.
+   - **`dev` push**: runs the quality jobs only.
+   - **Manual run on `dev`** (`npm run build:dev:remote` or *Actions → Run workflow*): builds `Auralune-dev-x86_64.AppImage` + portable `.tar.gz`, updates rolling `dev-build` pre-release with unreleased notes from `src/data/changelog.json`.
 
 ---
 
@@ -25,7 +26,9 @@ Aura-Lune uses a **local-prepare, push-to-publish** release architecture:
    │
    ▼  git push origin main dev
    ├──▶ origin/main ──▶ ci.yml (frontend + rust-lint + rust-test) ──▶ verify-stable-release ──▶ build (AppImage + .deb + tar.gz) ──▶ publish GitHub Release vX.Y.Z
-   └──▶ origin/dev  ──▶ ci.yml (frontend + rust-lint + rust-test) ──▶ publish-dev-release  ──▶ rolling dev-build pre-release + dev-notes
+   └──▶ origin/dev  ──▶ ci.yml (frontend + rust-lint + rust-test)
+
+  npm run build:dev:remote  ──▶ ci.yml on dev (same checks + AppImage) ──▶ publish-dev-release ──▶ rolling dev-build pre-release + dev-notes
 ```
 
 ---

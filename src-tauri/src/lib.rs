@@ -26,8 +26,10 @@ pub use commands::devices::*;
 pub use commands::dialogs::*;
 pub use commands::downloads::*;
 pub use commands::dsp::*;
+pub use commands::fonts::*;
 pub use commands::integrations::*;
 pub use commands::library::*;
+pub use commands::library_folders::*;
 pub use commands::library_refresh::*;
 pub use commands::metadata::*;
 pub use commands::playback::*;
@@ -70,6 +72,8 @@ pub struct AppState {
     pub close_to_tray: Arc<std::sync::atomic::AtomicBool>,
     /// Cache of the `listening_history_enabled` setting (read every tick, so never from the database).
     pub listening_history_enabled: Arc<std::sync::atomic::AtomicBool>,
+    /// Cache of the `autoplay_enabled` setting (read every tick and on every "Next").
+    pub autoplay_enabled: Arc<std::sync::atomic::AtomicBool>,
     /// Cache of the `app_icon_style` setting (`"lineout"` or `"classic"`).
     pub app_icon_style: Arc<std::sync::RwLock<String>>,
     /// Whether the main window has already been revealed to the Wayland compositor.
@@ -162,6 +166,7 @@ pub fn run() {
             move |app| setup::init_app(app, rt, engine, launch_started)
         })
         .invoke_handler(tauri::generate_handler![
+            list_system_fonts,
             load_file,
             play,
             pause,
@@ -214,6 +219,10 @@ pub fn run() {
             scan_paths,
             refresh_library,
             get_library_refresh_progress,
+            list_library_folders,
+            add_library_folder,
+            remove_library_folder,
+            check_library_folders,
             get_artist_index,
             pick_folder,
             pick_files,

@@ -1,0 +1,79 @@
+import React from 'react';
+import { Heart } from '../../ui/icons';
+import { type BottomPlaybackDockProps } from '../BottomPlaybackDock';
+import { cn } from '../../../utils/cn';
+import { IconButton } from '../../ui';
+
+export type DockTrackTextProps = Pick<
+  BottomPlaybackDockProps,
+  | 'loc'
+  | 'currentPlayingTrack'
+  | 'effectiveDisplayTitle'
+  | 'effectiveDisplayArtist'
+  | 'onToggleFavorite'
+  | 'onOpenAlbum'
+  | 'onOpenArtist'
+>;
+
+const LINK = 'block max-w-full min-w-0 truncate rounded-md border-0 bg-transparent p-0 text-left hover:underline';
+
+/** One line of track text: a link when there is somewhere to go, plain text otherwise. */
+const TrackLine: React.FC<{ text: string; hint: string; onOpen?: () => void; className: string }> = ({
+  text,
+  hint,
+  onOpen,
+  className,
+}) =>
+  onOpen ? (
+    <button type="button" onClick={onOpen} className={cn(LINK, className)} title={`${hint}: ${text}`}>
+      {text}
+    </button>
+  ) : (
+    <p className={cn('truncate', className)} title={text}>
+      {text}
+    </p>
+  );
+
+/** Title with the favourite heart, and the artist; `centered` centres both lines. */
+export const DockTrackText: React.FC<DockTrackTextProps & { centered?: boolean }> = ({
+  centered,
+  loc,
+  currentPlayingTrack,
+  effectiveDisplayTitle,
+  effectiveDisplayArtist,
+  onToggleFavorite,
+  onOpenAlbum,
+  onOpenArtist,
+}) => {
+  const isFavorite = Boolean(currentPlayingTrack?.is_favorite);
+
+  return (
+    <div className={cn('min-w-0', centered ? 'flex w-full flex-col items-center' : 'flex-1')}>
+      <div className={cn('flex max-w-full min-w-0 items-center gap-1.5', centered && 'justify-center')}>
+        <TrackLine
+          text={effectiveDisplayTitle}
+          hint={loc.bottomDock.goToAlbum}
+          onOpen={onOpenAlbum}
+          className="text-sm leading-snug font-extrabold tracking-tight text-fg xl:text-base"
+        />
+        {onToggleFavorite && currentPlayingTrack && (
+          <IconButton
+            size="xs"
+            label={isFavorite ? loc.bottomDock.removeFavorite : loc.bottomDock.addFavorite}
+            aria-pressed={isFavorite}
+            onClick={() => onToggleFavorite(currentPlayingTrack.id)}
+            className={cn('shrink-0', isFavorite && 'text-accent-pink')}
+          >
+            <Heart size={14} fill={isFavorite ? 'currentColor' : 'none'} />
+          </IconButton>
+        )}
+      </div>
+      <TrackLine
+        text={effectiveDisplayArtist}
+        hint={loc.bottomDock.goToArtist}
+        onOpen={onOpenArtist}
+        className={cn('text-xs font-semibold text-accent-pink xl:text-ui', centered ? 'text-center' : 'mt-0.5')}
+      />
+    </div>
+  );
+};

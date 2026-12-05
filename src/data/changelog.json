@@ -1,10 +1,103 @@
 [
   {
+    "version": "2.4.1",
+    "codename": "Autoplay & Folders",
+    "date": "2026-12-05",
+    "author": "Das Letzte Kemonomimi & Kamuri",
+    "isLatest": true,
+    "added": [
+      {
+        "en": "Autoplay: when your album, playlist or selection ends, the music keeps going with similar songs from your library. It is on by default; you can switch it off in Settings → Playback.",
+        "pl": "Autoodtwarzanie: gdy skończy się album, playlista lub zaznaczenie, muzyka gra dalej, podobnymi utworami z Twojej biblioteki. Jest domyślnie włączone; wyłączysz je w Ustawieniach → Odtwarzanie."
+      },
+      {
+        "en": "Settings → Library now lists your music folders: add them with your system's folder dialog, remove them, check for changes or run a full scan with a progress bar.",
+        "pl": "Ustawienia → Biblioteka pokazują teraz foldery z muzyką: dodasz je w systemowym oknie wyboru, usuniesz, sprawdzisz zmiany lub uruchomisz pełne skanowanie z paskiem postępu."
+      },
+      {
+        "en": "Aura-Lune looks for new, changed and removed songs in your music folders when it opens, reading only what changed. You can switch this off.",
+        "pl": "Po otwarciu Aura-Lune szuka nowych, zmienionych i usuniętych utworów w folderach z muzyką, czytając tylko to, co się zmieniło. Można to wyłączyć."
+      },
+      {
+        "en": "You can now choose which views appear in the top navigation, under Settings → Appearance.",
+        "pl": "Możesz teraz wybrać, które widoki pojawiają się w górnej nawigacji (Ustawienia → Wygląd)."
+      },
+      {
+        "en": "You can now choose the page width under Settings → Appearance: Centered, as before, or Wide to use the whole window.",
+        "pl": "W Ustawieniach → Wygląd możesz teraz wybrać szerokość strony: Wyśrodkowana, jak dotąd, albo Szeroka, która wykorzystuje całe okno."
+      },
+      {
+        "en": "You can now set the text size (13–20 px) under Settings → Appearance. Only text changes; buttons, icons and spacing stay as they are.",
+        "pl": "W Ustawieniach → Wygląd możesz teraz ustawić rozmiar tekstu (13–20 px). Zmienia się tylko tekst; przyciski, ikony i odstępy zostają bez zmian."
+      },
+      {
+        "en": "You can now pick any font installed on your computer for the interface, with a search box, under Settings → Appearance.",
+        "pl": "W Ustawieniach → Wygląd możesz teraz wybrać dowolną zainstalowaną czcionkę dla interfejsu, z wyszukiwarką."
+      },
+      {
+        "en": "Choose how the player bar looks (Classic, Centered or Compact) in Settings → General. The bar also has new favorite, lyrics and queue buttons, and the queue button moved there from the top menu.",
+        "pl": "Wybierz wygląd paska odtwarzacza (klasyczny, wyśrodkowany lub kompaktowy) w Ustawieniach → Ogólne. Pasek ma też nowe przyciski ulubionych, tekstu utworu i kolejki, a przycisk kolejki przeniósł się tam z górnego menu."
+      },
+      {
+        "en": "Click the song title in the player bar to open its album, or the artist name to open the artist.",
+        "pl": "Kliknij tytuł utworu na pasku odtwarzacza, aby otworzyć jego album, albo nazwę wykonawcy, aby przejść do wykonawcy."
+      }
+    ],
+    "changed": [
+      {
+        "en": "The Anime Radio tab and its header are now simply called Radio.",
+        "pl": "Zakładka Radio Anime i jej nagłówek nazywają się teraz po prostu Radio."
+      },
+      {
+        "en": "The Recap button is gone from the top toolbar. You can still open your Recap from the Stats page.",
+        "pl": "Przycisk Podsumowanie zniknął z górnego paska. Podsumowanie nadal otworzysz na stronie statystyk."
+      },
+      {
+        "en": "The Auralune Settings button and window are now simply called Settings.",
+        "pl": "Przycisk i okno ustawień Auralune nazywają się teraz po prostu „Ustawienia”."
+      },
+      {
+        "en": "Background settings now save on their own, so there is no Save button to press.",
+        "pl": "Ustawienia tła zapisują się teraz same, więc nie trzeba już klikać przycisku Zapisz."
+      },
+      {
+        "en": "The red CLIP warning no longer appears on the Now Playing screen. You can still see and reset the clip light next to the preamp in DSP Studio.",
+        "pl": "Czerwone ostrzeżenie CLIP nie pojawia się już na ekranie Teraz odtwarzane. Kontrolkę przesterowania nadal zobaczysz i wyzerujesz obok przedwzmacniacza w Studiu DSP."
+      },
+      {
+        "en": "Stop after track is now a single button on Now Playing, next to the sound engine choices. It was removed from the bottom player bar, beside the volume and above the queue.",
+        "pl": "Zatrzymanie po utworze to teraz jeden przycisk na ekranie Teraz odtwarzane, obok wyboru silnika dźwięku. Usunięto go z dolnego paska odtwarzacza, sprzed regulacji głośności i znad kolejki."
+      }
+    ],
+    "fixed": [
+      {
+        "en": "Update checks now show up properly: the \"last checked\" time refreshes after each automatic check, the app also checks the first time you open it after an update, and a check that fails while you are offline at start-up is tried again 15 minutes later.",
+        "pl": "Sprawdzanie aktualizacji jest teraz poprawnie widoczne: czas ostatniego sprawdzenia odświeża się po każdym automatycznym sprawdzeniu, aplikacja sprawdza też przy pierwszym uruchomieniu po aktualizacji, a nieudane sprawdzenie przy starcie bez internetu jest ponawiane po 15 minutach."
+      },
+      {
+        "en": "A disconnected drive no longer makes the library forget its songs, and cancelling a file dialog no longer opens a second one.",
+        "pl": "Odłączony dysk nie powoduje już, że biblioteka zapomina jego utwory, a anulowanie okna wyboru pliku nie otwiera drugiego."
+      },
+      {
+        "en": "A library scan that cannot save its results now stops with an error instead of freezing.",
+        "pl": "Skanowanie biblioteki, które nie może zapisać wyników, kończy się teraz błędem zamiast zawieszać."
+      },
+      {
+        "en": "The Now Playing queue now shows every track as you scroll, also right after opening the app.",
+        "pl": "Kolejka w widoku Teraz odtwarzane pokazuje teraz wszystkie utwory podczas przewijania, także tuż po uruchomieniu aplikacji."
+      },
+      {
+        "en": "Playing again after the queue has ended no longer stays silent when speed or pitch processing uses Rubber Band.",
+        "pl": "Ponowne odtwarzanie po zakończeniu kolejki nie jest już nieme, gdy tempo lub wysokość dźwięku przetwarza Rubber Band."
+      }
+    ]
+  },
+  {
     "version": "2.4.0",
     "codename": "Hyperdrive & Recap",
     "date": "2026-12-03",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isLatest": true,
+    "isLatest": false,
     "added": [
       {
         "en": "Four new visualizers with a 2000s player feel: Aqua Glass (glossy glass bars with a reflection), Warp Tunnel (trails that zoom and swirl into rainbow tunnels), Acid Plasma (flowing psychedelic colour that speeds up with the music) and Hyperdrive (a star field that jumps to warp speed on every beat).",
@@ -99,7 +192,7 @@
       },
       {
         "en": "Removed the language switcher button from the top bar to keep the header focused; you can still change your language in Settings → General.",
-        "pl": "Usunięto przycisk zmiany języka z górnego paska, aby zachować przejrzysty nagłówek; język nadal można zmienić w Ustawienia → Ogólne."
+        "pl": "Usunięto przycisk zmiany języka z górnego paska, aby zachować przejrzysty nagłówek; język nadal można zmienić w Ustawieniach → Ogólne."
       }
     ],
     "fixed": [
@@ -207,7 +300,7 @@
       },
       {
         "en": "Listening history now remembers every play, including skips, finished tracks and listening sessions, and you can pause it or clear it in Settings → General. Genre statistics appear after the next library rescan.",
-        "pl": "Historia słuchania zapamiętuje teraz każde odtworzenie, w tym pominięcia, dokończone utwory i sesje słuchania, a w Ustawienia → Ogólne możesz ją wstrzymać lub wyczyścić. Statystyki gatunków pojawią się po następnym skanowaniu biblioteki."
+        "pl": "Historia słuchania zapamiętuje teraz każde odtworzenie, w tym pominięcia, dokończone utwory i sesje słuchania, a w Ustawieniach → Ogólne możesz ją wstrzymać lub wyczyścić. Statystyki gatunków pojawią się po następnym skanowaniu biblioteki."
       }
     ],
     "changed": [

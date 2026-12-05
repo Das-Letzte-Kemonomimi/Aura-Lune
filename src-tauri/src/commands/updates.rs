@@ -70,7 +70,7 @@ pub fn get_build_info() -> BuildInfo {
     updater::current_build_info()
 }
 
-async fn cached_info(db: &Database, build: &BuildInfo) -> Option<UpdateInfo> {
+pub(crate) async fn cached_info(db: &Database, build: &BuildInfo) -> Option<UpdateInfo> {
     let raw = db.get_app_setting(SETTING_LAST_RESULT).await.ok()??;
     let info: UpdateInfo = serde_json::from_str(&raw).ok()?;
     // After an update or a change of installation kind, the saved result is not for this build.

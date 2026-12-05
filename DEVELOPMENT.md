@@ -287,7 +287,7 @@ This is the path every change takes, from a clean checkout to a published releas
 | 3 | **Quality gates** | Run them **after your last edit**; CI fails on a single unformatted line. See the table below, or run everything with `./tests/run_all_tests.sh --fix`. |
 | 4 | **Changelog** | Humanize user-facing changes and append them directly to the active `isDev` entry in `src/data/changelog.json` via `npm run changelog:add` (`en` + `pl`; rules in [`CHANGELOG.md`](CHANGELOG.md), automation in [`docs/developer/agent-pipelines.md`](docs/developer/agent-pipelines.md)). Developer tooling and pure refactors do not need an entry. |
 | 5 | **Commit** | [Conventional Commits](https://www.conventionalcommits.org/) with a scope: `feat(updates): …`, `fix(player): …`, `refactor(storage): …`, `docs(agents): …`. Imperative, lowercase summary, bullets in the body. Never skip hooks (`--no-verify`) and never force-push `main`. |
-| 6 | **CI** | Pushes and pull requests to `main`, `dev` or `develop` run the quality jobs described in [section 11](#11-continuous-integration-cicd). A push to `dev` also publishes the rolling dev AppImage with unreleased dev notes from `changelog.json`. |
+| 6 | **CI** | Pushes and pull requests to `main`, `dev` or `develop` run the quality jobs described in [section 11](#11-continuous-integration-cicd). A push to `dev` runs the checks only. To publish the rolling dev AppImage (with unreleased dev notes from `changelog.json`), push first, then run `npm run build:dev:remote` or *Actions → Run workflow* on `dev`. |
 | 7 | **Release** | Never tag or publish by hand. See below. |
 
 Quality gates by language:
@@ -301,12 +301,12 @@ Quality gates by language:
 | Skills (`skills/`) | `npm run skills:check` |
 | Everything | `./tests/run_all_tests.sh --fix` (formats Rust first, then runs the CI-parity suite) |
 
-**Releasing** is prepared locally with one command and published automatically when pushing `main` and `dev`:
+**Releasing** is prepared locally with one command; the stable release publishes automatically when pushing `main`:
 
 1. On `dev`, run `npm run release:prepare -- [patch|minor|major|X.Y.Z] --codename "..."` (promotes `src/data/changelog.json`, updates README badges, bumps all version files via `packaging/bump-version.sh`, runs `./tests/run_all_tests.sh --fix`, commits on `dev`, merges `dev` → `main` with `--no-ff`, and bumps `dev` to `X.Y.(Z+1)-dev`).
 2. Push both branches: `git push origin main dev`.
    - `origin/main` automatically runs CI, builds `AppImage` + `.deb`, generates `SHA256SUMS`, and publishes GitHub Release `vX.Y.Z`.
-   - `origin/dev` automatically runs CI and updates the rolling `dev-build` pre-release.
+   - `origin/dev` runs CI only; run `npm run build:dev:remote` if the rolling `dev-build` should be refreshed.
 3. Optional post-publish (AUR): `npm run release:aur -- X.Y.Z`.
 
 The version bump follows the commit types: `fix`, `docs`, `chore`, `style`, `refactor` → patch; `feat` → minor; `feat!` or any breaking change → major. Full guides: [`docs/developer/release-pipeline.md`](docs/developer/release-pipeline.md) and [`docs/RELEASING.md`](docs/RELEASING.md).
@@ -497,9 +497,9 @@ After running `npm run tauri build`, the distribution artifacts are placed in th
 ```
 target/release/bundle/
 ├── appimage/
-│   └── Auralune_2.4.0_amd64.AppImage
+│   └── Auralune_2.4.1_amd64.AppImage
 └── deb/
-    └── auralune_2.4.0_amd64.deb
+    └── auralune_2.4.1_amd64.deb
 ```
 
 To test the generated AppImage:
@@ -575,6 +575,8 @@ The updater (Settings → Updates, `src-tauri/src/updater/`) decides everything 
 ## 11. Continuous Integration (CI/CD)
 
 The GitHub Actions workflow is defined in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and runs on all pushes, pull requests to `main`, `dev`, `develop`, and manual triggers (`workflow_dispatch`).
+
+**Rolling dev build (manual only):** pushing to `dev` never builds or publishes the dev AppImage. Push your commits, then run `npm run build:dev:remote` (needs `gh auth login` once) or use *Actions → CI/CD & Release Pipeline → Run workflow* and pick `dev`. The run repeats the quality jobs and publishes `dev-build` only if they pass. A later push does not cancel it.
 
 The pipeline runs these quality jobs concurrently (all on `ubuntu-24.04`):
 

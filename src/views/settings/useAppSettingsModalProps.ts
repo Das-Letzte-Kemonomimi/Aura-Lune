@@ -1,4 +1,5 @@
 import type { useAudioSettings } from '../../hooks/useAudioSettings';
+import type { useLibraryManager } from '../../hooks/useLibraryManager';
 import type { useTranscodeManager } from '../../hooks/useTranscodeManager';
 import type { useThemeManager } from '../../hooks/useThemeManager';
 import type { useModalManager } from '../../hooks/useModalManager';
@@ -30,6 +31,7 @@ export interface UseAppSettingsModalPropsParams {
   modalManager?: ReturnType<typeof useModalManager>;
   sessionManager?: ReturnType<typeof useSessionManager>;
   scrobblerManager?: ReturnType<typeof useScrobblerManager>;
+  libraryManager?: ReturnType<typeof useLibraryManager>;
   dspManager?: ReturnType<typeof useDspManager>;
   playbackController?: ReturnType<typeof usePlaybackController>;
   masteringEffects?: ReturnType<typeof useAudioMasteringEffects>;
@@ -85,7 +87,8 @@ export interface UseAppSettingsModalPropsParams {
     handleWallpaperDrop: (e: React.DragEvent) => Promise<void>;
     handleUploadBgImage: () => Promise<void>;
     handleRemoveBgImage: () => Promise<void>;
-    handleSaveBackgroundSettings: () => Promise<void>;
+    handleThemeOverlayChange: (value: number) => void;
+    handleThemeBlurChange: (value: number) => void;
     handleSelectIconStyle: (style: "lineout" | "classic") => Promise<void>;
     handleExportTheme: () => Promise<void>;
     handleImportTheme: () => Promise<void>;
@@ -218,11 +221,10 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     onWallpaperDrop: themes.handleWallpaperDrop,
     onUploadBgImage: themes.handleUploadBgImage,
     onRemoveBgImage: themes.handleRemoveBgImage,
-    onSaveBackgroundSettings: themes.handleSaveBackgroundSettings,
     themeOverlay: themes.themeOverlay,
-    onThemeOverlayChange: themes.setThemeOverlay,
+    onThemeOverlayChange: themes.handleThemeOverlayChange,
     themeBlur: themes.themeBlur,
-    onThemeBlurChange: themes.setThemeBlur,
+    onThemeBlurChange: themes.handleThemeBlurChange,
     appIconStyle: themes.appIconStyle,
     onSelectIconStyle: themes.handleSelectIconStyle,
   };
@@ -231,6 +233,8 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     loc,
     crossfadeDuration: backup.crossfadeDuration,
     onCrossfadeDurationChange: backup.handleCrossfadeDurationChange,
+    autoplayEnabled: audioDevices.autoplayEnabled,
+    onToggleAutoplay: audioDevices.handleToggleAutoplay,
     seekFadeEnabled: audioDevices.seekFadeEnabled,
     onToggleSeekFade: audioDevices.handleToggleSeekFade,
     silenceTrimmingEnabled: audioDevices.silenceTrimmingEnabled,
@@ -284,8 +288,23 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     onSetBluetoothCodec: audioDevices.handleSetBluetoothCodec,
   };
 
+  const library = (params.libraryManager || {}) as ReturnType<typeof useLibraryManager>;
   const libraryProps: LibrarySettingsViewProps = {
     loc,
+    libraryFolders: library.libraryFolders ?? [],
+    libraryFoldersBusy: library.libraryFoldersBusy ?? false,
+    libraryFoldersError: library.libraryFoldersError ?? null,
+    libraryFolderCoveredBy: library.libraryFolderCoveredBy ?? null,
+    onReloadLibraryFolders: library.reloadLibraryFolders,
+    onAddLibraryFolder: library.handleAddLibraryFolder,
+    onRemoveLibraryFolder: library.handleRemoveLibraryFolder,
+    onCheckLibraryFolders: library.handleCheckLibraryFolders,
+    onFullScan: library.startLibraryRefresh,
+    checkLibraryOnStartup: library.checkLibraryOnStartup ?? true,
+    onToggleCheckLibraryOnStartup: library.handleToggleCheckLibraryOnStartup,
+    libraryRefresh: library.libraryRefresh ?? { running: false, phase: '', processed: 0, total: 0 },
+    libraryRefreshSummary: library.libraryRefreshSummary ?? null,
+    dismissLibraryRefreshSummary: library.dismissLibraryRefreshSummary,
     autoFetchCoversBg: backup.autoFetchCoversBg ?? true,
     onToggleAutoFetchCoversBg: backup.handleToggleAutoFetchCoversBg,
     onTriggerBackgroundCoverFetch: backup.handleTriggerBackgroundCoverFetch,

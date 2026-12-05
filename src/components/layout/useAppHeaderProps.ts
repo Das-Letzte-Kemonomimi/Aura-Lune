@@ -4,7 +4,6 @@ import type { AppHeaderProps } from './AppHeader';
 import type { useModalManager } from '../../hooks/useModalManager';
 import type { useThemeManager } from '../../hooks/useThemeManager';
 import type { Translations, Language } from '../../i18n';
-import type { PlaybackQueue } from '../../types/queue';
 import type { TrackRecord } from '../../types/library';
 import type { MainTabType } from './AppNavbar';
 import type { Playlist } from '../../types/playlist';
@@ -22,7 +21,6 @@ export interface UseAppHeaderPropsOptions {
   setActiveTab: (tab: MainTabType) => void;
   tracks: TrackRecord[];
   playlists: Playlist[];
-  queue: PlaybackQueue;
   language: Language;
   loc: Translations;
   sleepTimerRemainingSec: number | null;
@@ -36,8 +34,6 @@ export interface UseAppHeaderPropsOptions {
   cycleAmbienceMode: () => void;
   setIsBigScreen: (big: boolean) => void;
   toggleMiniPlayer: () => void;
-  isQueueOpen: boolean;
-  setIsQueueOpen: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
 export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderProps {
@@ -52,7 +48,6 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     setActiveTab,
     tracks,
     playlists,
-    queue,
     language,
     loc,
     sleepTimerRemainingSec,
@@ -66,14 +61,11 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     cycleAmbienceMode,
     setIsBigScreen,
     toggleMiniPlayer,
-    isQueueOpen,
-    setIsQueueOpen,
   } = options;
 
   const {
     isSettingsOpen,
     setIsSettingsOpen,
-    setIsRecapModalOpen,
     setIsKeyBpmModalOpen,
     setIsAnalysisModalOpen,
     setIsSoundscapeOpen,
@@ -91,10 +83,8 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     onSelectTab: (tab) => setActiveTab(tab),
     trackCount: tracks.length,
     playlistCount: playlists.length,
-    queueCount: queue.items.length,
     language,
     loc,
-    onOpenRecap: () => setIsRecapModalOpen(true),
     onOpenKeyBpm: () => setIsKeyBpmModalOpen(true),
     onOpenAnalysis: () => setIsAnalysisModalOpen(true),
     onOpenSleepTimer: () => setIsSleepTimerOpen(true),
@@ -115,8 +105,6 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     onIncreaseScale: themeManager.handleIncreaseScale,
     onDecreaseScale: themeManager.handleDecreaseScale,
     onToggleMiniPlayer: toggleMiniPlayer,
-    isQueueOpen,
-    onToggleQueue: () => setIsQueueOpen((prev) => !prev),
     isSettingsOpen,
     onOpenSettings: () => setIsSettingsOpen(true),
   }), [
@@ -132,12 +120,10 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     setActiveTab,
     tracks.length,
     playlists.length,
-    queue.items.length,
     language,
     loc,
     isSettingsOpen,
     setIsSettingsOpen,
-    setIsRecapModalOpen,
     setIsKeyBpmModalOpen,
     setIsAnalysisModalOpen,
     setIsSoundscapeOpen,
@@ -154,8 +140,6 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     cycleAmbienceMode,
     setIsBigScreen,
     toggleMiniPlayer,
-    isQueueOpen,
-    setIsQueueOpen,
   ]);
 
   return useShallowMemo(props);

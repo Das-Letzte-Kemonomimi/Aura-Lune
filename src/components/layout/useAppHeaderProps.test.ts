@@ -14,7 +14,6 @@ describe('useAppHeaderProps', () => {
       handleDecreaseScale: vi.fn(),
     };
     const mockModalManager: any = {
-      setIsRecapModalOpen: vi.fn(),
       setIsKeyBpmModalOpen: vi.fn(),
       setIsAnalysisModalOpen: vi.fn(),
       setIsSoundscapeOpen: vi.fn(),
@@ -36,7 +35,6 @@ describe('useAppHeaderProps', () => {
         setActiveTab: vi.fn(),
         tracks: [],
         playlists: [],
-        queue: { items: [] } as any,
         language: 'en',
         loc,
         sleepTimerRemainingSec: null,
@@ -50,8 +48,6 @@ describe('useAppHeaderProps', () => {
         cycleAmbienceMode: vi.fn(),
         setIsBigScreen: vi.fn(),
         toggleMiniPlayer: vi.fn(),
-        isQueueOpen: false,
-        setIsQueueOpen: vi.fn(),
       })
     );
 
@@ -62,8 +58,5 @@ describe('useAppHeaderProps', () => {
 
     result.current.onOpenSettings();
     expect(mockModalManager.setIsSettingsOpen).toHaveBeenCalledWith(true);
-
-    result.current.onOpenRecap();
-    expect(mockModalManager.setIsRecapModalOpen).toHaveBeenCalledWith(true);
   });
 });

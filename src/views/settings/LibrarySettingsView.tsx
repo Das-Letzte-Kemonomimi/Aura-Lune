@@ -4,9 +4,10 @@ import { Badge, Button, SettingsGroup } from '../../components/ui';
 import type { Translations } from '../../i18n';
 import type { CoverSyncProgress } from '../../types/library';
 import { SettingsPage } from './SettingsPage';
+import { MusicFoldersGroup, type MusicFoldersGroupProps } from './MusicFoldersGroup';
 import { ToggleRow } from './ToggleRow';
 
-export interface LibrarySettingsViewProps {
+export interface LibrarySettingsViewProps extends MusicFoldersGroupProps {
   loc: Translations;
   autoFetchCoversBg: boolean;
   onToggleAutoFetchCoversBg: (enabled: boolean) => void;
@@ -14,15 +15,18 @@ export interface LibrarySettingsViewProps {
   coverSyncProgress?: CoverSyncProgress;
 }
 
-/** Library: background cover art fetching. */
+/** Library: music folders and background cover art fetching. */
 export const LibrarySettingsView: React.FC<LibrarySettingsViewProps> = ({
   loc,
   autoFetchCoversBg,
   onToggleAutoFetchCoversBg,
   onTriggerBackgroundCoverFetch,
   coverSyncProgress,
+  ...folderProps
 }) => (
   <SettingsPage title={loc.settings.nav.library} icon={<Music size={22} />} tone="cyan">
+    <MusicFoldersGroup loc={loc} {...folderProps} />
+
     <SettingsGroup label={loc.settings.group.coverArt}>
       {/* Automatic background high-confidence cover art fetching */}
       <ToggleRow

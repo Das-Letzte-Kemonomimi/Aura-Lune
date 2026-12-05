@@ -10,6 +10,9 @@
  */
 
 :root {
+  /* Height of the bottom player bar; everything that has to clear it is calculated from this. */
+  --dock-height: 5.375rem;
+
   --bg-deep: #090a12;
   --bg-surface: rgba(18, 20, 36, 0.75);
   --bg-surface-hover: rgba(28, 32, 54, 0.85);
@@ -36,7 +39,14 @@
   /* Form field surface (selects, dropdown triggers, option lists): the ink, lifted slightly. */
   --field: color-mix(in srgb, var(--ink), var(--text-primary) 5%);
 
+  /* Set on <html> by the font size setting (`utils/typography.ts`). */
+  --font-delta: 0px;
+
   color-scheme: dark;
+}
+
+:root[data-player-bar='compact'] {
+  --dock-height: 4rem;
 }
 
 @theme inline {
@@ -109,25 +119,28 @@
    * Type scale on a 1/16rem grid (whole pixels at a 16px root). The namespace is reset so no
    * step carries Tailwind's bundled line-height: text inherits `line-height: normal` exactly as
    * before the migration. Use `leading-*` where a block needs explicit rhythm.
+   *
+   * Every step moves by `--font-delta` (the font size setting), never below 9px (0.5625rem).
+   * These vars resolve on `:root`, so keep this block non-inline.
    */
   --text-*: initial;
-  --text-2xs: 0.625rem;
-  --text-xxs: 0.6875rem;
-  --text-xs: 0.75rem;
-  --text-ui: 0.8125rem;
-  --text-sm: 0.875rem;
-  --text-md: 0.9375rem;
-  --text-base: 1rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.25rem;
-  --text-2xl: 1.5rem;
-  --text-3xl: 1.875rem;
-  --text-4xl: 2.25rem;
-  --text-5xl: 3rem;
-  --text-6xl: 3.75rem;
-  --text-7xl: 4.5rem;
-  --text-8xl: 6rem;
-  --text-9xl: 8rem;
+  --text-2xs: max(0.5625rem, calc(0.625rem + var(--font-delta)));
+  --text-xxs: max(0.5625rem, calc(0.6875rem + var(--font-delta)));
+  --text-xs: max(0.5625rem, calc(0.75rem + var(--font-delta)));
+  --text-ui: max(0.5625rem, calc(0.8125rem + var(--font-delta)));
+  --text-sm: max(0.5625rem, calc(0.875rem + var(--font-delta)));
+  --text-md: max(0.5625rem, calc(0.9375rem + var(--font-delta)));
+  --text-base: max(0.5625rem, calc(1rem + var(--font-delta)));
+  --text-lg: max(0.5625rem, calc(1.125rem + var(--font-delta)));
+  --text-xl: max(0.5625rem, calc(1.25rem + var(--font-delta)));
+  --text-2xl: max(0.5625rem, calc(1.5rem + var(--font-delta)));
+  --text-3xl: max(0.5625rem, calc(1.875rem + var(--font-delta)));
+  --text-4xl: max(0.5625rem, calc(2.25rem + var(--font-delta)));
+  --text-5xl: max(0.5625rem, calc(3rem + var(--font-delta)));
+  --text-6xl: max(0.5625rem, calc(3.75rem + var(--font-delta)));
+  --text-7xl: max(0.5625rem, calc(4.5rem + var(--font-delta)));
+  --text-8xl: max(0.5625rem, calc(6rem + var(--font-delta)));
+  --text-9xl: max(0.5625rem, calc(8rem + var(--font-delta)));
 
   --tracking-label: 0.08em;
 
