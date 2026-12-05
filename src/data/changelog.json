@@ -13,7 +13,12 @@
       }
     ],
     "changed": [],
-    "fixed": []
+    "fixed": [
+      {
+        "en": "Update checks now show up properly: the \"last checked\" time refreshes after each automatic check, the app also checks the first time you open it after an update, and a check that fails while you are offline at start-up is tried again 15 minutes later.",
+        "pl": "Sprawdzanie aktualizacji jest teraz poprawnie widoczne: czas ostatniego sprawdzenia odświeża się po każdym automatycznym sprawdzeniu, aplikacja sprawdza też przy pierwszym uruchomieniu po aktualizacji, a nieudane sprawdzenie przy starcie bez internetu jest ponawiane po 15 minutach."
+      }
+    ]
   },
   {
     "version": "2.4.0",

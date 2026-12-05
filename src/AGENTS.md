@@ -7,7 +7,7 @@ This file gives agents the essentials for the React frontend. The repository-wid
 The Aura-Lune UI is a React 19 + TypeScript (strict) + Vite single-page app rendered in the Tauri 2 WebView. It never touches files, audio or the network itself. Everything goes through typed IPC to the Rust host in `src-tauri/`, and the Rust host pushes live state back as events:
 
 - **Commands** (React → Rust): `invoke()` from `src/api/ipc.ts`.
-- **Events** (Rust → React): `auralune://playback-status` (every 50 ms while playing, 250 ms otherwise), `auralune://playback-error`, `auralune://update-available`, `auralune://update-progress`, …
+- **Events** (Rust → React): `auralune://playback-status` (every 50 ms while playing, 250 ms otherwise), `auralune://playback-error`, `auralune://update-checked`, `auralune://update-progress`, …
 
 ## Commands
 

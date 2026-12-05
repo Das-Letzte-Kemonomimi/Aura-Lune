@@ -60,22 +60,31 @@ describe('useUpdateManager', () => {
     await waitFor(() => expect(result.current.buildInfo).toEqual(build));
     expect(result.current.hasUpdate).toBe(false);
 
-    await waitFor(() => expect(listeners.has('auralune://update-available')).toBe(true));
-    act(() => listeners.get('auralune://update-available')!({ payload: updateInfo() }));
+    await waitFor(() => expect(listeners.has('auralune://update-checked')).toBe(true));
+    act(() => listeners.get('auralune://update-checked')!({ payload: updateInfo() }));
     expect(result.current.info?.latest_version).toBe('dev-bbbbbbb');
     expect(result.current.hasUpdate).toBe(true);
+  });
+
+  it('refreshes the last check time when the background check finds nothing new', async () => {
+    mockBackend();
+    const { result } = renderHook(() => useUpdateManager());
+    await waitFor(() => expect(listeners.has('auralune://update-checked')).toBe(true));
+    act(() => listeners.get('auralune://update-checked')!({ payload: updateInfo({ available: false, checked_at: 2000 }) }));
+    expect(result.current.info?.checked_at).toBe(2000);
+    expect(result.current.hasUpdate).toBe(false);
   });
 
   it('hides the badge for a skipped version and stores the choice', async () => {
     mockBackend({ update_skipped_version: 'dev-bbbbbbb' });
     const { result } = renderHook(() => useUpdateManager());
-    await waitFor(() => expect(listeners.has('auralune://update-available')).toBe(true));
+    await waitFor(() => expect(listeners.has('auralune://update-checked')).toBe(true));
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('get_app_setting', { key: 'update_skipped_version' }));
-    act(() => listeners.get('auralune://update-available')!({ payload: updateInfo() }));
+    act(() => listeners.get('auralune://update-checked')!({ payload: updateInfo() }));
     await waitFor(() => expect(result.current.isSkipped).toBe(true));
     expect(result.current.hasUpdate).toBe(false);
 
-    act(() => listeners.get('auralune://update-available')!({ payload: updateInfo({ latest_version: 'dev-ccccccc' }) }));
+    act(() => listeners.get('auralune://update-checked')!({ payload: updateInfo({ latest_version: 'dev-ccccccc' }) }));
     expect(result.current.hasUpdate).toBe(true);
 
     await act(() => result.current.skip());

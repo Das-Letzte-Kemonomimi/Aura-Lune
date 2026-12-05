@@ -21,8 +21,8 @@ pub const DEV_RELEASE_TAG: &str = "dev-build";
 /// Name of the asset with the SHA-256 checksums (`sha256sum *.AppImage`).
 pub const CHECKSUMS_ASSET: &str = "SHA256SUMS";
 
-/// Event: update available (`UpdateInfo`).
-pub const UPDATE_AVAILABLE_EVENT: &str = "auralune://update-available";
+/// Event: a background check finished (`UpdateInfo`), whether or not there is an update.
+pub const UPDATE_CHECKED_EVENT: &str = "auralune://update-checked";
 /// Event: download progress (`{ downloaded, total }`).
 pub const UPDATE_PROGRESS_EVENT: &str = "auralune://update-progress";
 
@@ -41,9 +41,9 @@ pub const CHECK_INTERVAL_SECS: u64 = 6 * 60 * 60;
 pub const POLL_INTERVAL_SECS: u64 = 60;
 /// Pause after a failed background check (offline, rate limit) before the next attempt.
 pub const RETRY_AFTER_FAILURE_SECS: u64 = 15 * 60;
-/// Delay of the first check after start-up, so it does not slow the launch.
-pub const STARTUP_DELAY_SECS: u64 = 30;
-/// Opening the app always checks, unless a check already succeeded this recently (quick re-opens).
+/// Delay of the first check after start-up, so it does not compete with the launch.
+pub const STARTUP_DELAY_SECS: u64 = 5;
+/// Opening the app always checks, unless this build was already checked this recently (quick re-opens).
 pub const STARTUP_MIN_GAP_SECS: u64 = 5 * 60;
 
 /// Version and commit of this build (`build.rs`).
@@ -203,18 +203,21 @@ pub fn background_check_due(
     last_checked: Option<u64>,
     retry_not_before: Option<u64>,
 ) -> bool {
-    if retry_not_before.is_some_and(|until| now < until) {
-        return false;
-    }
-    should_check(now, last_checked, false)
+    !retry_paused(now, retry_not_before) && should_check(now, last_checked, false)
 }
 
-/// Whether the check made right after opening the app should run: always, except when the last
-/// successful check is less than [`STARTUP_MIN_GAP_SECS`] old, so several quick re-opens query GitHub
-/// once. A clock set back before the last check (`now < last`) counts as expired.
-pub fn startup_check_due(now: u64, last_checked: Option<u64>) -> bool {
+/// Whether the pause after a failed attempt is still running.
+pub fn retry_paused(now: u64, retry_not_before: Option<u64>) -> bool {
+    retry_not_before.is_some_and(|until| now < until)
+}
+
+/// Whether the check made after opening the app is needed: always, except when this very build was
+/// checked less than [`STARTUP_MIN_GAP_SECS`] ago, so several quick re-opens query GitHub once.
+/// `has_current_result` is false right after an update (the saved result is for the old build), which
+/// therefore always checks. A clock set back before the last check (`now < last`) counts as expired.
+pub fn startup_check_due(now: u64, last_checked: Option<u64>, has_current_result: bool) -> bool {
     match last_checked {
-        Some(last) if now >= last => now - last >= STARTUP_MIN_GAP_SECS,
+        Some(last) if has_current_result && now >= last => now - last >= STARTUP_MIN_GAP_SECS,
         _ => true,
     }
 }
@@ -236,7 +239,7 @@ pub struct UpdateAsset {
     pub checksums_url: Option<String>,
 }
 
-/// Update check result (the `auralune://update-available` event and the cache in the settings).
+/// Update check result (the `auralune://update-checked` event and the cache in the settings).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateInfo {
     pub available: bool,
