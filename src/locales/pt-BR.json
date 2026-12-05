@@ -16,7 +16,7 @@
     "fullscreen": "Tela cheia",
     "miniPlayer": "Miniplayer",
     "queue": "Fila",
-    "radio": "Rádio anime",
+    "radio": "Rádio",
     "musicAnalysis": "Estúdio de análise musical",
     "recapTitle": "Retrospectiva Auralune (semanal, mensal, anual)",
     "keyBpmTitle": "Tom e andamento (BPM e tonalidade)",
@@ -1549,7 +1549,7 @@
     "upcoming": "A seguir:"
   },
   "radio": {
-    "title": "Rádio web anime",
+    "title": "Rádio",
     "subtitle": "Transmissões 24/7 de anime, J-Pop, Touhou e Lo-Fi relaxante com efeitos PipeWire e DSP",
     "featuredStations": "Estações em destaque",
     "customStations": "Estações próprias",

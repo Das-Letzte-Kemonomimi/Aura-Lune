@@ -20,7 +20,12 @@
         "pl": "Po otwarciu Aura-Lune szuka nowych, zmienionych i usuniętych utworów w folderach z muzyką, czytając tylko to, co się zmieniło. Można to wyłączyć."
       }
     ],
-    "changed": [],
+    "changed": [
+      {
+        "en": "The Anime Radio tab and its header are now simply called Radio.",
+        "pl": "Zakładka Radio Anime i jej nagłówek nazywają się teraz po prostu Radio."
+      }
+    ],
     "fixed": [
       {
         "en": "Update checks now show up properly: the \"last checked\" time refreshes after each automatic check, the app also checks the first time you open it after an update, and a check that fails while you are offline at start-up is tried again 15 minutes later.",

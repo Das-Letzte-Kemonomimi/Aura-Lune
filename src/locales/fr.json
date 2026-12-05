@@ -16,7 +16,7 @@
     "fullscreen": "Plein écran",
     "miniPlayer": "Mini-lecteur",
     "queue": "File d'attente",
-    "radio": "Radio Anime",
+    "radio": "Radio",
     "musicAnalysis": "Studio d'analyse musicale",
     "recapTitle": "Récap Auralune (Hebdo, Mensuel, Annuel)",
     "keyBpmTitle": "Tonalité & Tempo (BPM & Key)",
@@ -1549,7 +1549,7 @@
     "upcoming": "À suivre :"
   },
   "radio": {
-    "title": "Radio Web Anime",
+    "title": "Radio",
     "subtitle": "Écoutez des flux anime, J-Pop, Touhou et Lo-Fi 24/7 avec PipeWire natif & effets DSP",
     "featuredStations": "Stations sélectionnées",
     "customStations": "Flux personnalisés",

@@ -16,7 +16,7 @@
     "fullscreen": "Koko näyttö",
     "miniPlayer": "Mini-soitin",
     "queue": "Jono",
-    "radio": "Anime-radio",
+    "radio": "Radio",
     "musicAnalysis": "Musiikkianalyysistudio",
     "recapTitle": "Auralune Recap (Viikko, Kuukausi, Vuosi)",
     "keyBpmTitle": "Sävellaji & Tempo (BPM & Key)",
@@ -1549,7 +1549,7 @@
     "upcoming": "Seuraava säe:"
   },
   "radio": {
-    "title": "Anime-nettiradio",
+    "title": "Radio",
     "subtitle": "Kuuntele anime-, J-Pop-, Touhou- ja Lo-Fi-lähetyksiä PipeWiren ja DSP-efektien kera",
     "featuredStations": "Suositellut kanavat",
     "customStations": "Omat streamit",

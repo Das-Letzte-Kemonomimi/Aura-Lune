@@ -16,7 +16,7 @@
     "fullscreen": "全画面",
     "miniPlayer": "ミニプレーヤー",
     "queue": "キュー",
-    "radio": "アニメラジオ",
+    "radio": "ラジオ",
     "musicAnalysis": "音楽解析スタジオ",
     "recapTitle": "Auralune リキャップ (週間・月間・年間)",
     "keyBpmTitle": "キー & テンポ (BPM & Key)",
@@ -1549,7 +1549,7 @@
     "upcoming": "次:"
   },
   "radio": {
-    "title": "アニメ Web ラジオ",
+    "title": "ラジオ",
     "subtitle": "24時間配信のアニメ・J-Pop・東方・Lo-Fi ストリームを PipeWire & DSP 効果付きで再生",
     "featuredStations": "おすすめ局",
     "customStations": "カスタム局",

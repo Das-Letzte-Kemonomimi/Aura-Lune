@@ -16,7 +16,7 @@
     "fullscreen": "全屏",
     "miniPlayer": "迷你播放器",
     "queue": "播放队列",
-    "radio": "动漫电台",
+    "radio": "电台",
     "musicAnalysis": "音乐分析工作室",
     "recapTitle": "Auralune 年度回顾 (周/月/年)",
     "keyBpmTitle": "调性与速度 (BPM & Key)",
@@ -1549,7 +1549,7 @@
     "upcoming": "即将播放:"
   },
   "radio": {
-    "title": "动漫网络电台",
+    "title": "电台",
     "subtitle": "通过原生 PipeWire 与 DSP 效果 24/7 收听动漫、J-Pop、东方与 Lo-Fi 电台流",
     "featuredStations": "精选电台",
     "customStations": "自定义电台",
