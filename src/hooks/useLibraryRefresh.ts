@@ -58,7 +58,29 @@ export function useLibraryRefresh({ loadLibrary, showMessage, loc }: UseLibraryR
     }
   }, [libraryRefresh.running, loadLibrary, loc.common.errorPrefix, loc.library.refreshLibraryDone, showMessage]);
 
+  /**
+   * Quick check of the library folders: only new and changed files are read. The backend queues
+   * it behind a running job, so it is never skipped. Errors are thrown for the caller to show.
+   */
+  const startLibraryCheck = useCallback(
+    async ({ onlyIfChanged = false }: { onlyIfChanged?: boolean } = {}) => {
+      setLibraryRefreshSummary(null);
+      const summary = await invoke<LibraryRefreshSummary | undefined>('check_library_folders');
+      if (!summary) return;
+      const changed = summary.tags_reread + summary.relinked + summary.missing_removed > 0;
+      if (changed) await loadLibrary();
+      if (changed || !onlyIfChanged) setLibraryRefreshSummary({ ...summary, quick: true });
+    },
+    [loadLibrary],
+  );
+
   const dismissLibraryRefreshSummary = useCallback(() => setLibraryRefreshSummary(null), []);
 
-  return { libraryRefresh, libraryRefreshSummary, startLibraryRefresh, dismissLibraryRefreshSummary };
+  return {
+    libraryRefresh,
+    libraryRefreshSummary,
+    startLibraryRefresh,
+    startLibraryCheck,
+    dismissLibraryRefreshSummary,
+  };
 }

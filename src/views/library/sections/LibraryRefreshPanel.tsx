@@ -7,10 +7,13 @@ import { Button, Card, IconButton, ProgressBar } from '../../../components/ui';
 
 export type LibraryRefreshPanelProps = Pick<
   LibraryViewProps,
-  'loc' | 'libraryRefresh' | 'libraryRefreshSummary' | 'dismissLibraryRefreshSummary' | 'setIsDuplicateFinderOpen'
->;
+  'loc' | 'libraryRefresh' | 'libraryRefreshSummary' | 'dismissLibraryRefreshSummary'
+> & {
+  /** Without it (the settings window) the duplicate finder button is left out. */
+  setIsDuplicateFinderOpen?: LibraryViewProps['setIsDuplicateFinderOpen'];
+};
 
-type SummaryCount = Exclude<keyof LibraryRefreshSummary, 'backup_path' | 'tracks_checked' | 'tags_reread' | 'possible_duplicates'>;
+type SummaryCount = Exclude<keyof LibraryRefreshSummary, 'backup_path' | 'tracks_checked' | 'tags_reread' | 'possible_duplicates' | 'quick'>;
 
 /** Summary lines in display order; only non-zero counts are listed. */
 const SUMMARY_LINES: SummaryCount[] = [
@@ -55,31 +58,36 @@ export const LibraryRefreshPanel: React.FC<LibraryRefreshPanelProps> = ({
   if (!libraryRefreshSummary) return null;
   const summary = libraryRefreshSummary;
   const lines = SUMMARY_LINES.filter((key) => summary[key] > 0);
+  const added = summary.quick ? summary.tags_reread : 0;
+  const title = summary.quick ? loc.library.checkSummaryTitle : loc.library.refreshSummaryTitle;
   return (
     <Card highlight="cyan">
       <div className="mb-2 flex items-center justify-between gap-3">
         <p className="flex items-center gap-2 text-ui font-semibold text-accent-green">
           <Check size={14} />
-          {fmt(loc.library.refreshSummaryTitle, String(summary.tracks_checked))}
+          {fmt(title, String(summary.tracks_checked))}
         </p>
         <IconButton size="sm" label={loc.common.close} onClick={dismissLibraryRefreshSummary}>
           <X size={14} />
         </IconButton>
       </div>
-      {lines.length === 0 && summary.possible_duplicates === 0 ? (
+      {lines.length === 0 && added === 0 && summary.possible_duplicates === 0 ? (
         <p className="text-ui text-fg-muted">{loc.library.refreshSummaryNothing}</p>
       ) : (
         <ul className="flex flex-col gap-1 text-ui">
+          {added > 0 && <li>{fmt(loc.library.checkSummaryAdded, String(added))}</li>}
           {lines.map((key) => (
             <li key={key}>{fmt(loc.library.refreshSummary[key], String(summary[key]))}</li>
           ))}
           {summary.possible_duplicates > 0 && (
             <li className="flex flex-wrap items-center gap-2">
               {fmt(loc.library.refreshSummary.possible_duplicates, String(summary.possible_duplicates))}
-              <Button size="sm" onClick={() => setIsDuplicateFinderOpen(true)}>
-                <Copy size={13} className="text-accent-cyan" />
-                {loc.library.duplicateFinder}
-              </Button>
+              {setIsDuplicateFinderOpen && (
+                <Button size="sm" onClick={() => setIsDuplicateFinderOpen(true)}>
+                  <Copy size={13} className="text-accent-cyan" />
+                  {loc.library.duplicateFinder}
+                </Button>
+              )}
             </li>
           )}
         </ul>

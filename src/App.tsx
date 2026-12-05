@@ -738,6 +738,7 @@ export default function App() {
     modalManager,
     sessionManager,
     scrobblerManager,
+    libraryManager,
     dspManager,
     playbackController,
     masteringEffects,

@@ -45,6 +45,37 @@ beforeEach(() => {
 });
 
 describe('useLibraryRefresh', () => {
+  const unchanged: LibraryRefreshSummary = {
+    ...summary,
+    tags_reread: 0,
+    missing_removed: 0,
+    relinked: 0,
+    duplicates_merged: 0,
+    backup_path: null,
+  };
+
+  it('keeps quiet after an unchanged startup check but reports a manual one', async () => {
+    const { result, loadLibrary } = setup();
+    invokeMock.mockImplementation(async (cmd: string) => (cmd === 'check_library_folders' ? unchanged : undefined));
+
+    await act(() => result.current.startLibraryCheck({ onlyIfChanged: true }));
+    expect(result.current.libraryRefreshSummary).toBeNull();
+
+    await act(() => result.current.startLibraryCheck());
+    expect(result.current.libraryRefreshSummary).toEqual({ ...unchanged, quick: true });
+    expect(loadLibrary).not.toHaveBeenCalled();
+  });
+
+  it('reloads the library when a check found changes', async () => {
+    const { result, loadLibrary } = setup();
+    invokeMock.mockImplementation(async (cmd: string) => (cmd === 'check_library_folders' ? summary : undefined));
+
+    await act(() => result.current.startLibraryCheck({ onlyIfChanged: true }));
+
+    expect(loadLibrary).toHaveBeenCalledTimes(1);
+    expect(result.current.libraryRefreshSummary?.quick).toBe(true);
+  });
+
   it('picks up a refresh that is already running when it mounts', async () => {
     const running: LibraryRefreshProgress = { running: true, phase: 'reading-tags', processed: 4, total: 10 };
     invokeMock.mockResolvedValueOnce(running);

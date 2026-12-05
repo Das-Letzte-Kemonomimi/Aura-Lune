@@ -24,6 +24,7 @@ import {
 import { parseBoolean, parseOneOf, usePersistedState } from './usePersistedState';
 import { useTauriEvent } from './useTauriEvent';
 import { useLibraryRefresh } from './useLibraryRefresh';
+import { useLibraryFolders } from './useLibraryFolders';
 
 export type { LibrarySortField };
 export type AlbumSortField = 'title' | 'artist' | 'year' | 'tracks' | 'duration';
@@ -655,6 +656,10 @@ export function useLibraryManager({
   }, [handleScanPaths, loc.common.errorPrefix, showMessage]);
 
   const libraryRefreshState = useLibraryRefresh({ loadLibrary, showMessage, loc });
+  const libraryFoldersState = useLibraryFolders({
+    startLibraryCheck: libraryRefreshState.startLibraryCheck,
+    loadLibrary,
+  });
 
   const handleTriggerBackgroundCoverFetch = useCallback(async () => {
     if (isTriggeringCoverSyncRef.current || coverSyncProgress.running) return;
@@ -678,6 +683,7 @@ export function useLibraryManager({
 
   return {
     ...libraryRefreshState,
+    ...libraryFoldersState,
     tracks,
     setTracks,
     albums,
