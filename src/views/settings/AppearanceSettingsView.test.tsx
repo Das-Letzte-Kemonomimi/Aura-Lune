@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { getTranslations } from '../../i18n';
 import { HIDDEN_NAV_TABS_KEY } from '../../hooks/useNavTabs';
 import { PAGE_WIDTH_KEY } from '../../hooks/useThemeManager';
@@ -50,8 +50,9 @@ describe('AppearanceSettingsView navigation entries', () => {
 describe('AppearanceSettingsView page width', () => {
   it('starts centred and stores the picked width', () => {
     render(<AppearanceSettingsView {...props} />);
-    const centred = screen.getByRole('button', { name: loc.settings.pageWidthCentered });
-    const wide = screen.getByRole('button', { name: loc.settings.pageWidthWide });
+    const group = within(screen.getByRole('region', { name: loc.settings.pageWidthTitle }));
+    const centred = group.getByRole('button', { name: loc.settings.pageWidthCentered });
+    const wide = group.getByRole('button', { name: loc.settings.pageWidthWide });
     expect(centred.getAttribute('aria-pressed')).toBe('true');
 
     fireEvent.click(wide);
@@ -101,5 +102,12 @@ describe('AppearanceSettingsView font', () => {
 
     fireEvent.click(screen.getByRole('combobox', { name: loc.settings.fontTitle }));
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([loc.settings.fontDefault, 'Gone Font']);
+  });
+});
+
+describe('AppearanceSettingsView player bar', () => {
+  it('offers the player bar layouts', () => {
+    render(<AppearanceSettingsView {...props} />);
+    expect(screen.getByRole('button', { name: props.loc.settings.playerBarCompact })).toBeTruthy();
   });
 });

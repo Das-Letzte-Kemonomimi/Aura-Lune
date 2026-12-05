@@ -1,5 +1,21 @@
 [
   {
+    "version": "2.4.2-dev",
+    "codename": "Development Channel",
+    "date": "2026-12-05",
+    "author": "Das Letzte Kemonomimi & Kamuri",
+    "isDev": true,
+    "isLatest": false,
+    "added": [],
+    "changed": [
+      {
+        "en": "The Player bar layout setting moved from Settings → General to Settings → Appearance.",
+        "pl": "Wybór wyglądu paska odtwarzacza przeniósł się z Ustawienia → Ogólne do Ustawienia → Wygląd."
+      }
+    ],
+    "fixed": []
+  },
+  {
     "version": "2.4.1",
     "codename": "Autoplay & Folders",
     "date": "2026-12-05",
