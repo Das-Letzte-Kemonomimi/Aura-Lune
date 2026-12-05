@@ -718,7 +718,7 @@
     "uploadError": "Erreur lors de l'importation de la pochette"
   },
   "settings": {
-    "title": "Paramètres d'Auralune",
+    "title": "Paramètres",
     "subtitle": "Préférences, lecture, intégrations et informations",
     "language": "Langue",
     "themes": "Thèmes & apparence",

@@ -32,6 +32,10 @@
       {
         "en": "The Recap button is gone from the top toolbar. You can still open your Recap from the Stats page.",
         "pl": "Przycisk Podsumowanie zniknął z górnego paska. Podsumowanie nadal otworzysz na stronie statystyk."
+      },
+      {
+        "en": "The Auralune Settings button and window are now simply called Settings.",
+        "pl": "Przycisk i okno ustawień Auralune nazywają się teraz po prostu „Ustawienia”."
       }
     ],
     "fixed": [

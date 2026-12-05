@@ -718,7 +718,7 @@
     "uploadError": "カスタムカバーのアップロードエラー"
   },
   "settings": {
-    "title": "Auralune 設定",
+    "title": "設定",
     "subtitle": "設定・再生・外部連携・アプリ情報",
     "language": "言語",
     "themes": "テーマ & 外観",

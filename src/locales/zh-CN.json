@@ -718,7 +718,7 @@
     "uploadError": "上传自定义封面出错"
   },
   "settings": {
-    "title": "Auralune 设置",
+    "title": "设置",
     "subtitle": "偏好设置、播放、集成与应用信息",
     "language": "语言",
     "themes": "主题与外观",
