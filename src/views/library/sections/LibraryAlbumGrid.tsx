@@ -22,7 +22,7 @@ const GRID_LAYOUT = {
   large: 'grid-cols-[repeat(auto-fill,minmax(--spacing(56),1fr))] gap-4.5',
 } as const;
 
-const EMPTY_STATS: AlbumStats = { trackCount: 0, durationMs: 0, format: '', hiRes: false, playCount: 0, heardCount: 0 };
+const EMPTY_STATS: AlbumStats = { trackCount: 0, durationMs: 0, format: '', hiRes: false, playCount: 0, heardCount: 0, years: [] };
 
 /** Albums in grid or list layout. */
 export const LibraryAlbumGrid: React.FC<LibraryAlbumGridProps> = ({

@@ -27,6 +27,8 @@ export interface TrackRecord {
   added_at?: number | null;
   /** Primary genre tag; `null` until the scanner has re-read the file. */
   genre?: string | null;
+  /** Release year tag from the file; `null` when absent or not yet re-read. */
+  year?: number | null;
   /** Raw ALBUMARTIST tag; `null` when the file has none (the album artist is then resolved per folder). */
   album_artist_tag?: string | null;
   /** Compilation flag from the tags. */

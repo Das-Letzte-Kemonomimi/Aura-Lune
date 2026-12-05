@@ -52,6 +52,35 @@ fn extract_basic_album_tags(tag: Option<&lofty::tag::Tag>) -> BasicAlbumTags {
     }
 }
 
+fn parse_four_digit_year(raw: &str) -> Option<i64> {
+    let trimmed = raw.trim();
+    let bytes = trimmed.as_bytes();
+    if bytes.len() < 4 || !bytes[..4].iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    // SAFETY/UTF-8: all 4 leading bytes are ASCII digits, so `0..4` is a valid char boundary.
+    let year: i64 = trimmed[..4].parse().ok()?;
+    (1000..=9999).contains(&year).then_some(year)
+}
+
+/// Extracts the release year from a lofty tag, falling back to raw year/date string keys
+/// when `Accessor::date()` cannot parse the tag's format.
+pub(crate) fn extract_track_year(tag: Option<&lofty::tag::Tag>) -> Option<i64> {
+    let t = tag?;
+    t.date()
+        .map(|d| i64::from(d.year))
+        .filter(|&y| (1..=9999).contains(&y))
+        .or_else(|| {
+            [
+                ItemKey::Year,
+                ItemKey::RecordingDate,
+                ItemKey::OriginalReleaseDate,
+            ]
+            .into_iter()
+            .find_map(|key| t.get_string(key).and_then(parse_four_digit_year))
+        })
+}
+
 /// Blocking read of one file's tags (lofty) and cover, reusing scan-wide album/dir caches.
 pub(crate) fn read_track_file_cached(
     cache_dir: &Path,
@@ -114,7 +143,7 @@ pub(crate) fn read_track_file_cached(
 
     let track_no = tag.as_ref().and_then(|t| t.track()).map(|t| t as i64);
     let disc_no = tag.as_ref().and_then(|t| t.disk()).map(|d| d as i64);
-    let year = tag.as_ref().and_then(|t| t.date()).map(|d| d.year as i64);
+    let year = extract_track_year(tag);
     // A file may carry several GENRE fields: keep them all.
     let genre = tag
         .as_ref()
@@ -209,6 +238,7 @@ pub(crate) fn read_track_file_cached(
         album_artist_tag: basic.album_artist_tag,
         is_compilation: Some(is_compilation),
         audio_md5,
+        year,
     };
 
     Ok(ScannedTrack {

@@ -11,6 +11,10 @@
       {
         "en": "The Player bar layout setting moved from Settings → General to Settings → Appearance.",
         "pl": "Wybór wyglądu paska odtwarzacza przeniósł się z Ustawienia → Ogólne do Ustawienia → Wygląd."
+      },
+      {
+        "en": "Album cards and rows in the Library now show each album's release year or year range alongside its track count and duration, and sorting albums by release year puts albums without a year at the end.",
+        "pl": "Karty i wiersze albumów w Bibliotece wyświetlają teraz rok lub zakres lat wydania obok liczby utworów i czasu trwania, a sortowanie albumów po roku wydania umieszcza albumy bez podanego roku na końcu."
       }
     ],
     "fixed": []

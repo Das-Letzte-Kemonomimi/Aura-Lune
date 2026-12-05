@@ -21,6 +21,7 @@ import { cn } from '../../../utils/cn';
 import { Badge, Button, Card, IconButton, MenuItem, Popover } from '../../../components/ui';
 import { NowPlayingMark, TrackAction, TrackFormatBadge, TrackRowMenu, type TrackMenuEntry } from './trackRowParts';
 import { isHiRes } from './trackModel';
+import { buildAlbumStats, formatAlbumYears, resolveAlbumYears } from './albumModel';
 
 export type LibraryAlbumDetailProps = Pick<LibraryViewProps, 'handleBackFromAlbumDetail' | 'loc' | 'tracks' | 'handleOpenCoverPicker' | 'formatTime' | 'handlePlayAlbum' | 'handleShuffleAll' | 'refreshQueue' | 'showMessage' | 'handleOpenContainingFolder' | 'activeTrackId' | 'currentPlayingTrack' | 'handlePlayLibraryTrack' | 'status' | 'handleToggleFavorite' | 'handleAddTrackToQueue' | 'setTagEditorTrack' | 'setCreateStemProjectTrack' | 'setIsCreateStemProjectOpen'> & {
   selectedAlbumDetail: NonNullable<LibraryViewProps['selectedAlbumDetail']>;
@@ -59,18 +60,22 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
         .sort((a, b) => (a.disc_no || 1) - (b.disc_no || 1) || (a.track_no || 0) - (b.track_no || 0)),
     [selectedAlbumDetail.id, tracks],
   );
-  const { totalDurationMs, uniqueFormats, hasHiRes, hasMultiDisc } = useMemo(() => {
+  const { totalDurationMs, uniqueFormats, hasHiRes, hasMultiDisc, years } = useMemo(() => {
     const duration = albumTracks.reduce((acc, track) => acc + (track.duration_ms || 0), 0);
     const formats = Array.from(new Set(albumTracks.map((track) => track.format).filter(Boolean)));
     const hiRes = albumTracks.some(isHiRes);
     const multiDisc = new Set(albumTracks.map((t) => t.disc_no || 1)).size > 1;
+    const stats = buildAlbumStats(albumTracks).get(selectedAlbumDetail.id);
     return {
       totalDurationMs: duration,
       uniqueFormats: formats,
       hasHiRes: hiRes,
       hasMultiDisc: multiDisc,
+      years: resolveAlbumYears(selectedAlbumDetail, stats),
     };
-  }, [albumTracks]);
+  }, [albumTracks, selectedAlbumDetail]);
+  const yearText = formatAlbumYears(years);
+  const yearTooltip = years.length > 1 ? `${loc.library.sortYear}: ${years.join(', ')}` : undefined;
   const empty = albumTracks.length === 0;
 
   const menuEntries = (track: (typeof albumTracks)[number]): TrackMenuEntry[] => [
@@ -138,7 +143,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
 
             <p className="text-sm font-semibold text-accent-pink @lg:text-base">
               {selectedAlbumDetail.album_artist}
-              {selectedAlbumDetail.year ? ` • ${selectedAlbumDetail.year}` : ''}
+              {yearText ? <span title={yearTooltip}>{` • ${yearText}`}</span> : ''}
             </p>
 
             <div className="mt-0.5 flex flex-wrap items-center gap-3 text-ui text-fg-muted">

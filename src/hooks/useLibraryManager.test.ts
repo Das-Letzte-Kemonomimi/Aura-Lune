@@ -452,5 +452,89 @@ describe('useLibraryManager hook', () => {
     expect(result.current.sortedTracks).toBe(prevSortedTracks);
     vi.useRealTimers();
   });
+
+  it('sorts albums by release year with unknown years last in both directions', () => {
+    const { result } = renderHook(() => useLibraryManager(defaultProps));
+    act(() => {
+      result.current.setAlbums([
+        { id: 1, title: 'No Year', album_artist: 'A', year: null, cover_path: null },
+        { id: 2, title: 'Track Years', album_artist: 'B', year: null, cover_path: null },
+        { id: 3, title: 'Album Year', album_artist: 'C', year: 2015, cover_path: null },
+      ]);
+      result.current.setTracks([
+        {
+          id: 10,
+          path: '/music/t1.flac',
+          title: 'T1',
+          artist: 'B',
+          album_artist: 'B',
+          album_id: 2,
+          disc_no: 1,
+          track_no: 1,
+          duration_ms: 1000,
+          format: 'FLAC',
+          sample_rate: 44100,
+          channels: 2,
+          bit_depth: 16,
+          file_size: 1000,
+          modified_time: 1000,
+          year: 2010,
+        },
+        {
+          id: 11,
+          path: '/music/t2.flac',
+          title: 'T2',
+          artist: 'B',
+          album_artist: 'B',
+          album_id: 2,
+          disc_no: 1,
+          track_no: 2,
+          duration_ms: 1000,
+          format: 'FLAC',
+          sample_rate: 44100,
+          channels: 2,
+          bit_depth: 16,
+          file_size: 1000,
+          modified_time: 1000,
+          year: 2012,
+        },
+      ]);
+      result.current.setAlbumSortField('year');
+      result.current.setAlbumSortOrder('asc');
+    });
+
+    expect(result.current.sortedAlbums.map((a) => a.id)).toEqual([2, 3, 1]);
+
+    act(() => {
+      result.current.setAlbumSortOrder('desc');
+    });
+
+    expect(result.current.sortedAlbums.map((a) => a.id)).toEqual([3, 2, 1]);
+  });
+
+  it('reloads library when auralune://library-tags-refreshed fires with updates', async () => {
+    eventListeners.clear();
+    const refreshedAlbums: AlbumRecord[] = [
+      { id: 1, title: 'Album', album_artist: 'Artist', year: 2018, cover_path: null },
+    ];
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_library_tracks') return [];
+      if (cmd === 'get_library_albums') return refreshedAlbums;
+      return null;
+    });
+
+    const { result } = renderHook(() => useLibraryManager(defaultProps));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      const cb = eventListeners.get('auralune://library-tags-refreshed');
+      cb?.({ payload: 4 });
+      await Promise.resolve();
+    });
+
+    expect(result.current.albums).toEqual(refreshedAlbums);
+  });
 });
 

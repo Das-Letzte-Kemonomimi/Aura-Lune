@@ -178,7 +178,7 @@ export function renderLibraryCell(id: LibraryColumnId, row: LibraryCellRow, env:
     case 'genre':
       return text(track.genre);
     case 'year':
-      return mono(album?.year);
+      return mono(track.year ?? album?.year);
     case 'trackNo':
       return mono(formatTrackNumber(track));
     case 'quality':
