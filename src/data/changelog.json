@@ -18,6 +18,10 @@
       {
         "en": "Aura-Lune looks for new, changed and removed songs in your music folders when it opens, reading only what changed. You can switch this off.",
         "pl": "Po otwarciu Aura-Lune szuka nowych, zmienionych i usuniętych utworów w folderach z muzyką, czytając tylko to, co się zmieniło. Można to wyłączyć."
+      },
+      {
+        "en": "You can now choose which views appear in the top navigation, under Settings → Appearance.",
+        "pl": "Możesz teraz wybrać, które widoki pojawiają się w górnej nawigacji (Ustawienia → Wygląd)."
       }
     ],
     "changed": [

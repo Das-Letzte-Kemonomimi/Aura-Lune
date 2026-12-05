@@ -14,6 +14,9 @@ import { highlightTones, iconTileTones } from '../../components/ui/tones';
 import { type Translations } from '../../i18n';
 import { type Theme } from '../../types/theme';
 import { cn } from '../../utils/cn';
+import { ToggleSwitch } from '../../components';
+import { navTabs } from '../../components/layout/navTabs';
+import { PINNED_NAV_TAB, useNavTabs } from '../../hooks/useNavTabs';
 import { SettingsPage } from './SettingsPage';
 import { ToggleRow } from './ToggleRow';
 import { AMBIENCE_OPACITY_MIN, useAmbienceOpacity } from '../../hooks/useAmbienceMode';
@@ -73,6 +76,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   const [ambienceOpacity, setAmbienceOpacity] = useAmbienceOpacity();
   const [surfaceOpacity, setSurfaceOpacity] = useSurfaceOpacity();
   const [isDraggingWallpaper, setIsDraggingWallpaper] = useState<boolean>(false);
+  const { hiddenTabs, setTabVisible } = useNavTabs();
   const id = useId();
 
   const handleInternalDrop = (e: React.DragEvent) => {
@@ -186,6 +190,29 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             className="flex-wrap"
           />
           {selectedScale && <p className="mt-1.5 text-xs text-fg-muted">{selectedScale.desc}</p>}
+        </SettingRow>
+
+        {/* Entries of the main navigation bar */}
+        <SettingRow compact title={loc.settings.navTabsTitle} description={loc.settings.navTabsDesc}>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(56),1fr))] gap-2">
+            {navTabs(loc).filter((tab) => tab.id !== PINNED_NAV_TAB).map((tab) => (
+              <div
+                key={tab.id}
+                className="flex items-center gap-2 rounded-xl border border-line bg-black/20 px-3 py-2 text-ui font-semibold text-fg [&>svg]:shrink-0"
+              >
+                {tab.icon}
+                <label htmlFor={`${id}-nav-${tab.id}`} className="min-w-0 flex-1 truncate">
+                  {tab.label}
+                </label>
+                <ToggleSwitch
+                  id={`${id}-nav-${tab.id}`}
+                  label={tab.label}
+                  checked={!hiddenTabs.has(tab.id)}
+                  onChange={(visible) => setTabVisible(tab.id, visible)}
+                />
+              </div>
+            ))}
+          </div>
         </SettingRow>
 
         {/* Button hover glow */}

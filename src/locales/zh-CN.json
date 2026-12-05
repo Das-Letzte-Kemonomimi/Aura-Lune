@@ -981,6 +981,8 @@
     "uiScaleLayoutTitle": "界面缩放与布局宽度",
     "uiScaleLayoutDesc": "调整元素缩放并适配宽屏（快捷键: Ctrl + +, Ctrl + -, Ctrl + 0）",
     "uiScaleReset": "重置 (100%)",
+    "navTabsTitle": "导航栏",
+    "navTabsDesc": "选择顶部导航中显示的页面",
     "uiScale100Label": "100% 标准",
     "uiScale100Desc": "原始大小 (最大 1500px)",
     "uiScale110Label": "110% 舒适",

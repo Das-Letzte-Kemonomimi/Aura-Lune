@@ -981,6 +981,8 @@
     "uiScaleLayoutTitle": "Skala interfejsu i szerokość robocza",
     "uiScaleLayoutDesc": "Dopasuj rozmiar elementów i wykorzystaj pełną szerokość ekranu (skróty: Ctrl + +, Ctrl + -, Ctrl + 0)",
     "uiScaleReset": "Resetuj (100%)",
+    "navTabsTitle": "Pasek nawigacji",
+    "navTabsDesc": "Wybierz widoki widoczne w górnej nawigacji",
     "uiScale100Label": "100% Standard",
     "uiScale100Desc": "Oryginalny rozmiar (max 1500px)",
     "uiScale110Label": "110% Komfortowy",

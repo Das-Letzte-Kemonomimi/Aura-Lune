@@ -981,6 +981,8 @@
     "uiScaleLayoutTitle": "Escala de la interfaz y anchura",
     "uiScaleLayoutDesc": "Ajusta el tamaño de los elementos y llena pantallas anchas (atajos: Ctrl + +, Ctrl + -, Ctrl + 0)",
     "uiScaleReset": "Restablecer (100%)",
+    "navTabsTitle": "Barra de navegación",
+    "navTabsDesc": "Elige qué vistas aparecen en la navegación superior",
     "uiScale100Label": "100% Estándar",
     "uiScale100Desc": "Tamaño original (máx. 1500px)",
     "uiScale110Label": "110% Cómodo",

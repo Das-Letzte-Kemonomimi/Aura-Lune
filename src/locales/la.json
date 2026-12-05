@@ -981,6 +981,8 @@
     "uiScaleLayoutTitle": "Modus UI & Latitudo Tabulae",
     "uiScaleLayoutDesc": "Apta elementorum scalam et imple scrinia ampla (Compendia: Ctrl + +, Ctrl + -, Ctrl + 0)",
     "uiScaleReset": "Restituere (100%)",
+    "navTabsTitle": "Tabula navigationis",
+    "navTabsDesc": "Elige quae conspectus in navigatione superiore appareant",
     "uiScale100Label": "100% Communitas",
     "uiScale100Desc": "Magnitudo originalis (max 1500px)",
     "uiScale110Label": "110% Commodus",

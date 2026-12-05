@@ -981,6 +981,8 @@
     "uiScaleLayoutTitle": "Échelle UI & largeur d'affichage",
     "uiScaleLayoutDesc": "Ajuster l'échelle des éléments sur grands écrans (Raccourcis : Ctrl + +, Ctrl + -, Ctrl + 0)",
     "uiScaleReset": "Réinitialiser (100%)",
+    "navTabsTitle": "Barre de navigation",
+    "navTabsDesc": "Choisissez les vues affichées dans la navigation du haut",
     "uiScale100Label": "100% Standard",
     "uiScale100Desc": "Taille d'origine (max 1500px)",
     "uiScale110Label": "110% Confortable",
