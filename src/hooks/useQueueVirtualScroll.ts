@@ -1,4 +1,4 @@
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PlaybackQueue, QueueItem } from '../types/queue';
 import { getTranslations, type Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
@@ -130,8 +130,16 @@ export function useQueueVirtualScroll({
     );
   }, [containerRef]);
 
+  // The scroll container can mount after this hook (the panel shows an empty state until the
+  // queue loads), and filling a ref re-runs no effect, so track the node itself.
+  const [containerEl, setContainerEl] = useState<HTMLElement | null>(null);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- runs every render on purpose; an unchanged node bails out
+  useLayoutEffect(() => {
+    setContainerEl(containerRef.current);
+  });
+
   useEffect(() => {
-    const el = containerRef.current;
+    const el = containerEl;
     if (!el) return;
 
     const scheduleMeasure = () => {
@@ -165,7 +173,7 @@ export function useQueueVirtualScroll({
         window.removeEventListener('resize', scheduleMeasure);
       }
     };
-  }, [containerRef, measureViewport]);
+  }, [containerEl, measureViewport]);
 
   // Re-measure if item count changes (e.g. search collapses scrollHeight).
   useEffect(() => {
