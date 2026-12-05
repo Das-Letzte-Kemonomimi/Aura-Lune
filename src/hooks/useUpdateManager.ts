@@ -4,12 +4,12 @@ import { getSetting, setSetting } from '../api/settings';
 import type { BuildInfo, UpdateInfo, UpdateProgress } from '../types/updates';
 import { useTauriEvent } from './useTauriEvent';
 
-export const UPDATE_AVAILABLE_EVENT = 'auralune://update-available';
+export const UPDATE_CHECKED_EVENT = 'auralune://update-checked';
 export const UPDATE_PROGRESS_EVENT = 'auralune://update-progress';
 
 /**
- * App update state. The backend checks in the background (start-up + every 6 h) and signals it
- * with an event; a manual "Check now" forces a request. Installation is available only for the
+ * App update state. The backend checks in the background (start-up + every 6 h) and sends every
+ * result as an event; a manual "Check now" forces a request. Installation is available only for the
  * AppImage from `install.sh` (`info.can_install`).
  */
 export function useUpdateManager() {
@@ -42,7 +42,7 @@ export function useUpdateManager() {
     };
   }, []);
 
-  useTauriEvent<UpdateInfo>(UPDATE_AVAILABLE_EVENT, setInfo);
+  useTauriEvent<UpdateInfo>(UPDATE_CHECKED_EVENT, setInfo);
   useTauriEvent<UpdateProgress>(UPDATE_PROGRESS_EVENT, setProgress, installing);
 
   const checkNow = useCallback(async () => {

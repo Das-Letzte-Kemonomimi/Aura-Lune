@@ -9,8 +9,8 @@ use auralune_desktop::updater::install::{
     looks_like_appimage, restart_target, staging_path, validate_asset_url,
 };
 use auralune_desktop::updater::{
-    background_check_due, is_skipped, should_check, startup_check_due, InstallKind, UpdateAsset,
-    CHECK_INTERVAL_SECS, RETRY_AFTER_FAILURE_SECS, STARTUP_MIN_GAP_SECS,
+    background_check_due, is_skipped, retry_paused, should_check, startup_check_due, InstallKind,
+    UpdateAsset, CHECK_INTERVAL_SECS, RETRY_AFTER_FAILURE_SECS, STARTUP_MIN_GAP_SECS,
 };
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -238,18 +238,46 @@ fn background_loop_follows_the_saved_last_check_not_its_own_timer() {
 #[test]
 fn startup_check_runs_on_every_open_but_not_twice_within_five_minutes() {
     let now = 1_000_000;
-    assert!(startup_check_due(now, None), "never checked");
+    assert!(startup_check_due(now, None, false), "never checked");
     assert!(
-        startup_check_due(now, Some(now - 60 * 60)),
+        startup_check_due(now, Some(now - 60 * 60), true),
         "opened within the 6 h window still checks"
     );
-    assert!(!startup_check_due(now, Some(now - 60)), "quick re-open");
+    assert!(
+        !startup_check_due(now, Some(now - 60), true),
+        "quick re-open"
+    );
     assert!(!startup_check_due(
         now,
-        Some(now - STARTUP_MIN_GAP_SECS + 1)
+        Some(now - STARTUP_MIN_GAP_SECS + 1),
+        true
     ));
-    assert!(startup_check_due(now, Some(now - STARTUP_MIN_GAP_SECS)));
-    assert!(startup_check_due(now, Some(now + 500)), "clock set back");
+    assert!(startup_check_due(
+        now,
+        Some(now - STARTUP_MIN_GAP_SECS),
+        true
+    ));
+    assert!(
+        startup_check_due(now, Some(now + 500), true),
+        "clock set back"
+    );
+}
+
+#[test]
+fn first_open_after_an_update_checks_even_right_after_the_previous_check() {
+    let now = 1_000_000;
+    assert!(
+        startup_check_due(now, Some(now - 60), false),
+        "installing checks just before the restart, but that result is for the old build"
+    );
+}
+
+#[test]
+fn retry_pause_ends_at_its_deadline() {
+    let now = 1_000_000;
+    assert!(!retry_paused(now, None));
+    assert!(retry_paused(now, Some(now + 1)));
+    assert!(!retry_paused(now, Some(now)));
 }
 
 #[test]
