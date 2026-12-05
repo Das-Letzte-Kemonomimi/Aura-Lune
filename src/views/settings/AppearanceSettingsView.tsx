@@ -1,5 +1,5 @@
 import React, { useId, useState } from 'react';
-import { Check, FolderOpen, Minus, Palette, Plus, Save, Trash2, Upload, UploadCloud } from '../../components/ui/icons';
+import { Check, FolderOpen, Minus, Palette, Plus, Trash2, Upload, UploadCloud } from '../../components/ui/icons';
 import {
   Badge,
   Button,
@@ -43,7 +43,6 @@ export interface AppearanceSettingsViewProps {
   onWallpaperDrop: (e: React.DragEvent) => void;
   onUploadBgImage: () => void;
   onRemoveBgImage: () => void;
-  onSaveBackgroundSettings: () => void;
   themeOverlay: number;
   onThemeOverlayChange: (val: number) => void;
   themeBlur: number;
@@ -69,7 +68,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   onWallpaperDrop,
   onUploadBgImage,
   onRemoveBgImage,
-  onSaveBackgroundSettings,
   themeOverlay,
   onThemeOverlayChange,
   themeBlur,
@@ -458,13 +456,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             />
             <p className="mt-1.5 text-xs text-fg-muted">{loc.settings.blurHelp}</p>
           </div>
-        </div>
-
-        <div className="flex justify-end px-4 py-3">
-          <Button variant="primary" onClick={onSaveBackgroundSettings}>
-            <Save size={16} />
-            {loc.common.save}
-          </Button>
         </div>
       </SettingsGroup>
     </SettingsPage>

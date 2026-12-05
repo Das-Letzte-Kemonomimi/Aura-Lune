@@ -1398,7 +1398,6 @@
     "themeSelectImage": "Informe o caminho de uma imagem PNG/JPG/WebP",
     "themeBgUpdated": "Fundo anime atualizado a partir do arquivo!",
     "themeBgRemoved": "Fundo removido, voltou o degradê do tema",
-    "themeBgSaved": "Parâmetros do fundo salvos no tema",
     "themeJsonExported": "JSON do tema '{0}' exportado",
     "themeJsonPaste": "Cole o JSON do tema para importar",
     "themeImported": "Tema '{0}' importado e ativado",

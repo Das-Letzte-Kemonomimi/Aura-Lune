@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { usePageWidth, useThemeManager } from './useThemeManager';
+import { BACKGROUND_SAVE_DELAY_MS, usePageWidth, useThemeManager } from './useThemeManager';
 import { getTranslations } from '../i18n';
 import type { Theme } from '../types/theme';
+import { invokeMock } from '../test/ipcMock';
 
 
 describe('useThemeManager hook', () => {
@@ -108,5 +109,26 @@ describe('useThemeManager hook', () => {
     expect(document.documentElement.style.getPropertyValue('--text-on-accent')).toBe('#ffffff');
     expect(result.current.themeOverlay).toBe(0.5);
     expect(result.current.themeBlur).toBe(25);
+  });
+
+  it('saves overlay and blur once the sliders settle', async () => {
+    vi.useFakeTimers();
+    invokeMock.mockResolvedValue({ ...sampleTheme, overlay_opacity: 0.7, blur_radius: 12 });
+    const { result } = renderHook(() => useThemeManager({ showMessage, loc }));
+    act(() => result.current.applyThemeToDom(sampleTheme));
+
+    act(() => result.current.handleThemeOverlayChange(0.7));
+    act(() => result.current.handleThemeBlurChange(12));
+    expect(invokeMock).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(BACKGROUND_SAVE_DELAY_MS));
+
+    expect(invokeMock).toHaveBeenCalledTimes(1);
+    expect(invokeMock).toHaveBeenCalledWith('update_theme_background', {
+      themeId: sampleTheme.id,
+      backgroundRef: null,
+      overlayOpacity: 0.7,
+      blurRadius: 12,
+    });
+    vi.useRealTimers();
   });
 });
