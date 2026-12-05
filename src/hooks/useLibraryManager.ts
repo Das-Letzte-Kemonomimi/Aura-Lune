@@ -24,6 +24,7 @@ import {
 import { parseBoolean, parseOneOf, usePersistedState } from './usePersistedState';
 import { useTauriEvent } from './useTauriEvent';
 import { useLibraryRefresh } from './useLibraryRefresh';
+import { useLibraryFolders } from './useLibraryFolders';
 
 export type { LibrarySortField };
 export type AlbumSortField = 'title' | 'artist' | 'year' | 'tracks' | 'duration';
@@ -97,6 +98,7 @@ export function useLibraryManager({
   const [tracks, setTracks] = useState<TrackRecord[]>([]);
   const [albums, setAlbums] = useState<AlbumRecord[]>([]);
   const [librarySubView, setLibrarySubView] = useState<'tracks' | 'albums' | 'artists'>('tracks');
+  const [selectedArtistName, setSelectedArtistName] = useState<string | null>(null);
 
   // 2. Search & Filters state
   const [librarySearch, setLibrarySearch] = useState('');
@@ -212,9 +214,10 @@ export function useLibraryManager({
   const albumListScrollPosRef = useRef<number>(0);
   const isRestoringAlbumScrollRef = useRef<boolean>(false);
 
-  const handleOpenAlbumDetail = useCallback((album: AlbumRecord) => {
+  /** `listScrollTop` is where "Back" returns to; leave it out when opening from the album list. */
+  const handleOpenAlbumDetail = useCallback((album: AlbumRecord, listScrollTop?: number) => {
     if (mainContentRef.current) {
-      albumListScrollPosRef.current = mainContentRef.current.scrollTop;
+      albumListScrollPosRef.current = listScrollTop ?? mainContentRef.current.scrollTop;
     }
     setSelectedAlbumDetail(album);
     if (mainContentRef.current) {
@@ -655,6 +658,10 @@ export function useLibraryManager({
   }, [handleScanPaths, loc.common.errorPrefix, showMessage]);
 
   const libraryRefreshState = useLibraryRefresh({ loadLibrary, showMessage, loc });
+  const libraryFoldersState = useLibraryFolders({
+    startLibraryCheck: libraryRefreshState.startLibraryCheck,
+    loadLibrary,
+  });
 
   const handleTriggerBackgroundCoverFetch = useCallback(async () => {
     if (isTriggeringCoverSyncRef.current || coverSyncProgress.running) return;
@@ -678,12 +685,15 @@ export function useLibraryManager({
 
   return {
     ...libraryRefreshState,
+    ...libraryFoldersState,
     tracks,
     setTracks,
     albums,
     setAlbums,
     librarySubView,
     setLibrarySubView,
+    selectedArtistName,
+    setSelectedArtistName,
     librarySearch,
     setLibrarySearch,
     librarySearchInputRef,

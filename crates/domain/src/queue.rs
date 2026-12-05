@@ -191,6 +191,9 @@ impl PlaybackQueue {
     /// Removes an item from the queue by its unique ID.
     pub fn remove_item(&mut self, id: &str) -> Option<QueueItem> {
         let pos = self.items.iter().position(|i| i.id == id)?;
+        if self.items.len() == 1 {
+            self.keep_playing_track();
+        }
         let removed = self.items.remove(pos);
 
         if self.items.is_empty() {
@@ -214,6 +217,9 @@ impl PlaybackQueue {
             return 0;
         }
         let old_len = self.items.len();
+        if self.items.iter().all(|i| ids.contains(&i.id)) {
+            self.keep_playing_track();
+        }
         let mut old_to_new: Vec<Option<usize>> = Vec::with_capacity(old_len);
         let mut kept: Vec<QueueItem> = Vec::with_capacity(old_len);
 
@@ -432,11 +438,20 @@ impl PlaybackQueue {
         }
     }
 
+    /// Emptying the queue does not stop the audio, so the current track stays known as a
+    /// stream outside the queue (and Autoplay can continue from it).
+    fn keep_playing_track(&mut self) {
+        if let Some(item) = self.current_index.and_then(|i| self.items.get(i)) {
+            self.active_stream = Some(item.clone());
+        }
+    }
+
     /// Clears the whole playback queue.
     pub fn clear(&mut self) {
         if self.items.is_empty() && self.current_index.is_none() {
             return;
         }
+        self.keep_playing_track();
         self.items.clear();
         self.current_index = None;
         self.shuffle_order.clear();
@@ -449,6 +464,74 @@ impl PlaybackQueue {
         self.current_index
             .and_then(|idx| self.items.get(idx))
             .or(self.active_stream.as_ref())
+    }
+
+    /// Whether the current track is the last one that will play: [`Self::next`] would return `None`.
+    ///
+    /// A track playing over an empty queue is the last one too. Always `false` with a repeat
+    /// mode, or for a stream beside a queue that has tracks.
+    pub fn is_at_end(&self) -> bool {
+        if self.loop_mode != LoopMode::None {
+            return false;
+        }
+        if self.items.is_empty() {
+            return self.active_stream.is_some();
+        }
+        let Some(index) = self.current_index else {
+            return false;
+        };
+        if self.shuffle && !self.shuffle_order.is_empty() {
+            return self.shuffle_cursor + 1 >= self.shuffle_order.len();
+        }
+        index + 1 >= self.items.len()
+    }
+
+    /// Library ids of up to `limit` tracks in play order, ending with the current one.
+    pub fn recent_track_ids(&self, limit: usize) -> Vec<i64> {
+        if self.items.is_empty() {
+            let playing = self.active_stream.as_ref().and_then(|item| item.track_id);
+            return playing.into_iter().take(limit).collect();
+        }
+        let Some(index) = self.current_index else {
+            return Vec::new();
+        };
+        let played: Vec<usize> = if self.shuffle && !self.shuffle_order.is_empty() {
+            self.shuffle_order
+                .iter()
+                .take(self.shuffle_cursor + 1)
+                .copied()
+                .collect()
+        } else {
+            (0..=index).collect()
+        };
+        let mut ids: Vec<i64> = played
+            .iter()
+            .rev()
+            .filter_map(|&i| self.items.get(i).and_then(|item| item.track_id))
+            .take(limit)
+            .collect();
+        ids.reverse();
+        ids
+    }
+
+    /// Appends `items` only while `current_id` is still the last track that will play, so a
+    /// batch picked in the background never lands in a queue the user has since changed.
+    pub fn extend_if_at_end(&mut self, current_id: &str, items: Vec<QueueItem>) -> bool {
+        let still_current = self.current_item().is_some_and(|i| i.id == current_id);
+        if items.is_empty() || !still_current || !self.is_at_end() {
+            return false;
+        }
+        // The track playing over an emptied queue goes back in, ahead of what follows it.
+        if self.items.is_empty() {
+            if let Some(playing) = self.active_stream.take() {
+                self.add_item(playing);
+            }
+        }
+        // One by one: `extend` would reshuffle the already played tracks back into the queue.
+        for item in items {
+            self.add_item(item);
+        }
+        true
     }
 
     /// Moves to the next track in the queue according to the loop and shuffle modes.
@@ -745,14 +828,14 @@ fn fresh_shuffle_seed() -> u64 {
 }
 
 /// A small, fast pseudo-random generator (SplitMix64), good enough for shuffling the queue.
-struct SplitMix64(u64);
+pub(crate) struct SplitMix64(u64);
 
 impl SplitMix64 {
-    fn new(seed: u64) -> Self {
+    pub(crate) fn new(seed: u64) -> Self {
         Self(seed)
     }
 
-    fn next_u64(&mut self) -> u64 {
+    pub(crate) fn next_u64(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);

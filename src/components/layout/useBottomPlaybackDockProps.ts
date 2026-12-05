@@ -1,10 +1,13 @@
 import type { AppTab } from '../../types/navigation';
 import React, { useMemo } from 'react';
 import { useShallowMemo } from '../../hooks/useShallowMemo';
+import { isStreamUri } from '../../utils/radioStation';
 import type { BottomPlaybackDockProps } from './BottomPlaybackDock';
 import type { usePlaybackController } from '../../hooks/usePlaybackController';
 import type { useDspManager } from '../../hooks/useDspManager';
 import type { PlaybackStatus, TrackRecord } from '../../types/player';
+import type { AlbumRecord } from '../../types/library';
+import type { PlayerBarLayout } from '../../hooks/usePlayerBarLayout';
 import type { PlaybackQueue } from '../../types/queue';
 import type { Language, Translations } from '../../i18n';
 
@@ -25,10 +28,18 @@ export interface UseBottomPlaybackDockPropsOptions {
   formatVolumeValue: (gain: number) => string;
   mainContentRef: React.RefObject<HTMLElement | null>;
   setActiveTab: (tab: AppTab) => void;
-  handleOpenContainingFolder: (path: string, e: React.MouseEvent) => void;
   playbackController: ReturnType<typeof usePlaybackController>;
   dspManager: ReturnType<typeof useDspManager>;
   toggleMiniPlayer: () => void;
+  layout: PlayerBarLayout;
+  currentAlbum: AlbumRecord | null;
+  showLyrics: boolean;
+  isQueueOpen: boolean;
+  onOpenLyrics: () => void;
+  onToggleQueue: () => void;
+  onToggleFavorite: (trackId: number) => void;
+  onOpenAlbum: (album: AlbumRecord) => void;
+  onOpenArtist: (track: TrackRecord) => void;
 }
 
 export function useBottomPlaybackDockProps(
@@ -51,11 +62,24 @@ export function useBottomPlaybackDockProps(
     formatVolumeValue,
     mainContentRef,
     setActiveTab,
-    handleOpenContainingFolder,
     playbackController,
     dspManager,
     toggleMiniPlayer,
+    layout,
+    currentAlbum,
+    showLyrics,
+    isQueueOpen,
+    onOpenLyrics,
+    onToggleQueue,
+    onToggleFavorite,
+    onOpenAlbum,
+    onOpenArtist,
   } = options;
+
+  // A stream is not a library track, even if the last played track is still known.
+  const isStream = isStreamUri(status.current_track?.uri ?? filePath);
+  const libraryTrack = isStream ? null : currentPlayingTrack;
+  const isLyricsOpen = showLyrics && activeTab === 'player';
 
   const isVisible =
     (activeTab !== 'player' || isPlayerScrolledDown) &&
@@ -90,13 +114,11 @@ export function useBottomPlaybackDockProps(
           setActiveTab('player');
         }
       },
-      onOpenContainingFolder: handleOpenContainingFolder,
       onToggleShuffle: playbackController.handleToggleShuffle,
       onPrevious: playbackController.handlePrevious,
       onPlayPause: playbackController.handlePlayPause,
       onNext: playbackController.handleNext,
       onCycleLoopMode: playbackController.handleCycleLoopMode,
-      onToggleStopAfterCurrent: playbackController.handleToggleStopAfterCurrent,
       onSeek: playbackController.handleSeek,
       onSeekPreview: playbackController.handleSeekPreview,
       onSeekCommit: playbackController.handleSeekCommit,
@@ -105,6 +127,14 @@ export function useBottomPlaybackDockProps(
       onToggleMute: playbackController.handleToggleMute,
       onVolumeChange: playbackController.handleVolumeChange,
       onToggleMiniPlayer: toggleMiniPlayer,
+      layout,
+      isLyricsOpen,
+      isQueueOpen,
+      onOpenLyrics,
+      onToggleQueue,
+      onToggleFavorite: libraryTrack ? onToggleFavorite : undefined,
+      onOpenAlbum: libraryTrack && currentAlbum ? () => onOpenAlbum(currentAlbum) : undefined,
+      onOpenArtist: libraryTrack?.artist ? () => onOpenArtist(libraryTrack) : undefined,
     }),
     [
       isVisible,
@@ -123,13 +153,11 @@ export function useBottomPlaybackDockProps(
       formatVolumeValue,
       mainContentRef,
       setActiveTab,
-      handleOpenContainingFolder,
       playbackController.handleToggleShuffle,
       playbackController.handlePrevious,
       playbackController.handlePlayPause,
       playbackController.handleNext,
       playbackController.handleCycleLoopMode,
-      playbackController.handleToggleStopAfterCurrent,
       playbackController.handleSeek,
       playbackController.handleSeekPreview,
       playbackController.handleSeekCommit,
@@ -138,6 +166,16 @@ export function useBottomPlaybackDockProps(
       dspManager.handleCycleDspEngine,
       dspManager.handleEngineChange,
       toggleMiniPlayer,
+      layout,
+      isLyricsOpen,
+      isQueueOpen,
+      onOpenLyrics,
+      onToggleQueue,
+      onToggleFavorite,
+      libraryTrack,
+      currentAlbum,
+      onOpenAlbum,
+      onOpenArtist,
     ]
   );
 

@@ -24,7 +24,6 @@ export type PlayerQueuePanelProps = Pick<
   | 'handleToggleShuffle'
   | 'handleToggleInfinityQueue'
   | 'infinityQueue'
-  | 'handleToggleStopAfterCurrent'
   | 'queueColumns'
   | 'toggleQueueColumn'
   | 'resetQueueColumns'
@@ -49,7 +48,6 @@ export type PlayerQueuePanelProps = Pick<
   | 'handleRemoveQueueItems'
 > & {
   isPlaybackPlaying: boolean;
-  stopAfterCurrent: boolean;
   queueLookup: QueueTrackLookup;
 };
 
@@ -70,7 +68,6 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
   handleRemoveQueueItems,
   handleToggleInfinityQueue,
   handleToggleShuffle,
-  handleToggleStopAfterCurrent,
   handleUploadCustomCoverDirect,
   infinityQueue,
   isPlaybackPlaying,
@@ -84,7 +81,6 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
   setShowPlaylistModal,
   setStatsModalTrack,
   setTrackToAddToPlaylist,
-  stopAfterCurrent,
   toggleQueueColumn,
 }) => {
   const t = loc;
@@ -596,7 +592,6 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
         loopMode={queue.loop_mode}
         shuffle={queue.shuffle}
         infinityQueue={infinityQueue}
-        stopAfterCurrent={stopAfterCurrent}
         viewMode={viewMode}
         onViewModeChange={setViewMode}
         searchQuery={searchQuery}
@@ -611,7 +606,6 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
         onCycleLoopMode={handleCycleLoopMode}
         onToggleShuffle={handleToggleShuffle}
         onToggleInfinityQueue={handleToggleInfinityQueue}
-        onToggleStopAfterCurrent={handleToggleStopAfterCurrent}
       />
 
       <QueueBulkActionBar

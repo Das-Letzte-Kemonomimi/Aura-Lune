@@ -432,6 +432,7 @@ impl AudioEngine {
             inner,
             queue,
             stop_after_current,
+            before_next_hook: Arc::new(OnceLock::new()),
             fade_generation,
             dsp_resync_gen: Arc::new(AtomicU64::new(0)),
             is_fading_in,

@@ -1,12 +1,13 @@
-//! Background update check: first ~30 s after every start-up (so it does not slow the launch; skipped if a
-//! check succeeded within the last 5 min, so quick re-opens query GitHub once), then whenever
-//! 6 h have passed since the last successful check (also across restarts and suspend). A failed check is
-//! retried after 15 min. Turned off with the `update_check_enabled = false` setting. The result is only a
-//! signal (`auralune://update-available`): nothing is downloaded without the user's decision.
+//! Background update check: first a few seconds after every start-up and always after an app update
+//! (skipped only if this build was checked within the last 5 min, so quick re-opens query GitHub once),
+//! then whenever 6 h have passed since the last successful check (also across restarts and suspend).
+//! A failed check, including the start-up one, is retried after 15 min. Turned off with the
+//! `update_check_enabled = false` setting. Every result is sent to the UI (`auralune://update-checked`):
+//! nothing is downloaded without the user's decision.
 
-use crate::commands::updates::{perform_check, unix_now};
+use crate::commands::updates::{cached_info, perform_check, unix_now};
 use crate::updater::{
-    self, InstallKind, SETTING_ENABLED, SETTING_LAST_CHECKED, UPDATE_AVAILABLE_EVENT,
+    self, InstallKind, SETTING_ENABLED, SETTING_LAST_CHECKED, UPDATE_CHECKED_EVENT,
 };
 use crate::AppState;
 use std::time::Duration;
@@ -28,7 +29,8 @@ pub fn spawn_update_checker(app: AppHandle) {
     rt.spawn(async move {
         tokio::time::sleep(Duration::from_secs(updater::STARTUP_DELAY_SECS)).await;
         let mut retry_not_before: Option<u64> = None;
-        let mut first_pass = true;
+        // Stays set until the start-up check succeeds or turns out to be unnecessary.
+        let mut launch_pending = true;
         loop {
             let now = unix_now();
             let last_checked = state
@@ -38,24 +40,32 @@ pub fn spawn_update_checker(app: AppHandle) {
                 .ok()
                 .flatten()
                 .and_then(|v| v.parse::<u64>().ok());
-            // The first pass after opening checks regardless of the 6 h throttle (but not twice within
-            // 5 min); later passes follow the 6 h cadence measured from the last successful check.
-            let due = if first_pass {
-                updater::startup_check_due(now, last_checked)
+            if launch_pending {
+                let build = updater::current_build_info();
+                let has_current_result = cached_info(&state.db, &build).await.is_some();
+                launch_pending = updater::startup_check_due(now, last_checked, has_current_result);
+            }
+            // The start-up check ignores the 6 h throttle; later passes follow the 6 h cadence
+            // measured from the last successful check.
+            let due = if launch_pending {
+                !updater::retry_paused(now, retry_not_before)
             } else {
                 updater::background_check_due(now, last_checked, retry_not_before)
             };
-            first_pass = false;
             if due && is_enabled(&state).await {
                 // The throttle is decided here, so `perform_check` always queries GitHub.
                 match perform_check(&state.db, true).await {
                     Ok(update) => {
                         retry_not_before = None;
+                        launch_pending = false;
                         if update.available {
                             info!("Update available: {:?}", update.latest_version);
-                            let _ = app.emit(UPDATE_AVAILABLE_EVENT, &update);
                         } else {
-                            debug!("The app is up to date");
+                            info!("Update check: the app is up to date");
+                        }
+                        // Also when up to date, so the UI shows the time of this check.
+                        if let Err(e) = app.emit(UPDATE_CHECKED_EVENT, &update) {
+                            warn!("Update check: failed to notify the UI: {}", e);
                         }
                     }
                     Err(e) => {

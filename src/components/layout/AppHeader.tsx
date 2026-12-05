@@ -2,7 +2,6 @@ import React from 'react';
 import { useHoverIntent } from '../../hooks/useHoverIntent';
 import { preloadAppSettingsModal } from '../../views/settings/loadAppSettingsModal';
 import {
-  Flame,
   Activity,
   BarChart2,
   Moon,
@@ -14,7 +13,7 @@ import {
   Search,
   Maximize2,
   Minimize2,
-  ListMusic,
+ 
   Settings,
   ZoomIn,
 } from '../ui/icons';
@@ -22,7 +21,7 @@ import { type Language, type Translations } from '../../i18n';
 import { AppNavbar, type MainTabType } from './AppNavbar';
 import { type AmbienceMode } from '../player';
 import { cn } from '../../utils/cn';
-import { Badge, Button, Chip, ToolGroup, UpdateBadge, type Tone } from '../ui';
+import { Button, Chip, ToolGroup, UpdateBadge, type Tone } from '../ui';
 import { textTones } from '../ui/tones';
 import { fmt } from '../../utils/fmt';
 
@@ -37,10 +36,8 @@ export interface AppHeaderProps {
   onSelectTab: (tab: MainTabType) => void;
   trackCount: number;
   playlistCount: number;
-  queueCount: number;
   language: Language;
   loc: Translations;
-  onOpenRecap: () => void;
   onOpenKeyBpm: () => void;
   onOpenAnalysis: () => void;
   isSleepTimerOpen?: boolean;
@@ -62,8 +59,6 @@ export interface AppHeaderProps {
   onIncreaseScale: () => void;
   onDecreaseScale: () => void;
   onToggleMiniPlayer: () => void;
-  isQueueOpen: boolean;
-  onToggleQueue: () => void;
   isSettingsOpen: boolean;
   onOpenSettings: () => void;
 }
@@ -110,10 +105,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onSelectTab,
   trackCount,
   playlistCount,
-  queueCount,
   language,
   loc,
-  onOpenRecap,
   onOpenKeyBpm,
   onOpenAnalysis,
   onOpenSleepTimer,
@@ -134,8 +127,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onIncreaseScale,
   onDecreaseScale,
   onToggleMiniPlayer,
-  isQueueOpen,
-  onToggleQueue,
   isSettingsOpen,
   onOpenSettings,
 }) => {
@@ -192,15 +183,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
       {/* Row 2: tools in groups, settings at the end */}
       <div className="flex min-w-0 flex-wrap items-center gap-1.5 rounded-xl border border-line bg-black/35 px-2 py-1.5">
-        <Button
-          onClick={onOpenRecap}
-          title={loc.nav.recapTitle}
-          className="h-9 shrink-0 gap-1.5 rounded-2xl border-accent-pink/45 bg-linear-135 from-accent-pink/25 to-accent-purple/25 px-3 text-xs font-bold text-fg shadow-halo-sm shadow-accent-pink/20"
-        >
-          <Flame size={15} className="text-accent-pink" />
-          <span className="max-nav:hidden">{loc.nav.recap}</span>
-        </Button>
-
         <ToolGroup label={loc.nav.analysisBtn} className="flex shrink-0 items-center gap-0.5">
           <HeaderButton icon={<Activity size={15} />} tone="cyan" onClick={onOpenKeyBpm} title={loc.nav.keyBpmTitle}>
             <span className="max-nav:hidden">{loc.nav.keyBpmBtn}</span>
@@ -305,13 +287,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </HeaderButton>
         </ToolGroup>
 
-        <ToolGroup label={loc.nav.queue} className="flex shrink-0 items-center gap-0.5">
-          <HeaderButton icon={<ListMusic size={15} />} tone="pink" pressed={isQueueOpen} onClick={onToggleQueue} data-queue-toggle title={`${loc.nav.queue} (${queueCount})`}>
-            <span className="max-nav:hidden">{loc.nav.queue}</span>
-            <Badge tone="pink" size="xs" mono className="font-bold">
-              {queueCount}
-            </Badge>
-          </HeaderButton>
+        <ToolGroup label={loc.settings.title} className="flex shrink-0 items-center gap-0.5">
           <HeaderButton
             icon={<Settings size={15} />}
             tone="purple"

@@ -5,6 +5,7 @@ import { LanguageSelector } from '../../components';
 import { type Language, supportedLanguages } from '../../i18n';
 import type { AlbumPlaybackBehavior } from '../../types/player';
 import type { AudioSettingsProps } from './audio/audioSettingsProps';
+import { PlayerBarSettingsGroup } from './PlayerBarSettingsGroup';
 import { SettingsPage } from './SettingsPage';
 import { ToggleRow } from './ToggleRow';
 
@@ -28,7 +29,7 @@ export type GeneralSettingsViewProps = Pick<
   onOpenOnboarding: () => void;
 };
 
-/** General: language, start-up and window behaviour, notifications, album click mode, Recap and the welcome wizard. */
+/** General: language, start-up and window behaviour, notifications, album click mode, Recap, the welcome wizard and the player bar. */
 export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
   loc,
   language,
@@ -137,6 +138,8 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
           control={<Button onClick={onOpenOnboarding}>{loc.settings.aboutOnboardingBtn}</Button>}
         />
       </SettingsGroup>
+
+      <PlayerBarSettingsGroup loc={loc} />
     </SettingsPage>
   );
 };

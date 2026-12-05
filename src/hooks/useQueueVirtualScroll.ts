@@ -1,7 +1,9 @@
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PlaybackQueue, QueueItem } from '../types/queue';
 import { getTranslations, type Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
+import { growRowHeight } from '../utils/typography';
+import { useFontDelta } from './useTypography';
 import {
   buildQueueSearchIndex,
   buildShufflePositionLookup,
@@ -12,10 +14,12 @@ import {
 
 export const QUEUE_ROW_HEIGHT_NORMAL = 60;
 export const QUEUE_ROW_GAP_NORMAL = 4;
+/** Stride at the default font size. */
 export const QUEUE_ROW_STRIDE_NORMAL = QUEUE_ROW_HEIGHT_NORMAL + QUEUE_ROW_GAP_NORMAL;
 
 export const QUEUE_ROW_HEIGHT_COMPACT = 44;
 export const QUEUE_ROW_GAP_COMPACT = 4;
+/** Stride at the default font size. */
 export const QUEUE_ROW_STRIDE_COMPACT = QUEUE_ROW_HEIGHT_COMPACT + QUEUE_ROW_GAP_COMPACT;
 
 const QUEUE_OVERSCAN_ROWS = 7;
@@ -54,8 +58,12 @@ export function useQueueVirtualScroll({
   const formatDuration = useCallback((ms: number) => formatTotalDuration(ms, loc), [loc]);
   const deferredSearch = useDeferredValue(searchQuery);
 
-  const rowHeight = compactMode ? QUEUE_ROW_HEIGHT_COMPACT : QUEUE_ROW_HEIGHT_NORMAL;
-  const rowStride = compactMode ? QUEUE_ROW_STRIDE_COMPACT : QUEUE_ROW_STRIDE_NORMAL;
+  const fontDelta = useFontDelta();
+  // Compact rows hold one line of text, normal rows two.
+  const rowHeight = compactMode
+    ? growRowHeight(QUEUE_ROW_HEIGHT_COMPACT, fontDelta, 1)
+    : growRowHeight(QUEUE_ROW_HEIGHT_NORMAL, fontDelta, 2);
+  const rowStride = rowHeight + (compactMode ? QUEUE_ROW_GAP_COMPACT : QUEUE_ROW_GAP_NORMAL);
 
   const durationStats = useMemo(
     () =>
@@ -130,8 +138,16 @@ export function useQueueVirtualScroll({
     );
   }, [containerRef]);
 
+  // The scroll container can mount after this hook (the panel shows an empty state until the
+  // queue loads), and filling a ref re-runs no effect, so track the node itself.
+  const [containerEl, setContainerEl] = useState<HTMLElement | null>(null);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- runs every render on purpose; an unchanged node bails out
+  useLayoutEffect(() => {
+    setContainerEl(containerRef.current);
+  });
+
   useEffect(() => {
-    const el = containerRef.current;
+    const el = containerEl;
     if (!el) return;
 
     const scheduleMeasure = () => {
@@ -165,7 +181,7 @@ export function useQueueVirtualScroll({
         window.removeEventListener('resize', scheduleMeasure);
       }
     };
-  }, [containerRef, measureViewport]);
+  }, [containerEl, measureViewport]);
 
   // Re-measure if item count changes (e.g. search collapses scrollHeight).
   useEffect(() => {

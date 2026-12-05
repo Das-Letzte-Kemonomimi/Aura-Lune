@@ -1,6 +1,8 @@
 import type { useAudioSettings } from './useAudioSettings';
 import { useShallowMemo } from './useShallowMemo';
 import { useStableCallback } from './useStableCallback';
+import { openAlbumInLibrary } from './useNowPlayingNavigation';
+import type { AppTab } from '../types/navigation';
 import type { AlbumRecord, TrackRecord } from '../types/library';
 import type { useLibraryManager } from './useLibraryManager';
 import type { useLibraryPlaybackActions } from './useLibraryPlaybackActions';
@@ -50,6 +52,8 @@ type ManagerOutputs = ReturnType<typeof useLibraryManager> &
   ReturnType<typeof useAppPreferences>;
 
 export type UseMainRouterPropsParams = Partial<MainViewInputs> & {
+  /** The main tab the handlers are called from. */
+  activeTab?: AppTab;
   library?: ReturnType<typeof useLibraryManager>;
   libraryActions?: ReturnType<typeof useLibraryPlaybackActions>;
   modals?: ReturnType<typeof useModalManager>;
@@ -101,9 +105,7 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     p.setIsStemStudioOpen(true);
   });
   const handleOpenAlbumInLibrary = useStableCallback((album: AlbumRecord) => {
-    p.setLibrarySubView('albums');
-    p.handleOpenAlbumDetail(album);
-    p.setActiveTab('library');
+    openAlbumInLibrary({ ...p, activeTab: params.activeTab ?? 'player' }, album);
   });
   const handleOpenCreateStemProject = useStableCallback(() => {
     p.setCreateStemProjectTrack(p.currentPlayingTrack || null);
@@ -166,6 +168,8 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     setActiveTab: p.setActiveTab,
     showLyrics: p.showLyrics,
     setShowLyrics: p.setShowLyrics,
+    revealLyrics: p.revealLyrics,
+    onLyricsRevealed: p.onLyricsRevealed,
     nowPlayingVisualMode: p.nowPlayingVisualMode,
     handleSelectNowPlayingVisualMode: p.handleSelectNowPlayingVisualMode,
     vinylRpm: p.vinylRpm,
@@ -252,6 +256,8 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     currentPlayingTrack: p.currentPlayingTrack,
     status: p.status,
     librarySubView: p.librarySubView,
+    selectedArtistName: p.selectedArtistName,
+    setSelectedArtistName: p.setSelectedArtistName,
     setLibrarySubView: p.setLibrarySubView,
     librarySearch: p.librarySearch,
     setLibrarySearch: p.setLibrarySearch,

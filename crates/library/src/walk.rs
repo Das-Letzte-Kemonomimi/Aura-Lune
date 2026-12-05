@@ -1,5 +1,6 @@
 //! Directory walk: collects supported audio files with their size and modification time.
 
+use crate::folders::is_folder_available;
 use crate::LibraryScanner;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -18,6 +19,8 @@ pub(crate) struct ScannedFile {
 pub(crate) struct WalkResult {
     pub root_canon: PathBuf,
     pub root_str: String,
+    /// `false` also for an empty directory, which is what an unmounted drive leaves behind:
+    /// nothing under such a root may be removed as stale.
     pub root_is_dir: bool,
     pub files: Vec<ScannedFile>,
     pub walk_errors: usize,
@@ -36,7 +39,7 @@ pub(crate) fn unix_seconds(time: std::io::Result<SystemTime>) -> i64 {
 
 /// Collects the supported audio files in a directory with their size and modification time.
 pub(crate) fn walk_audio_files(root: &Path) -> WalkResult {
-    let root_is_dir = root.is_dir();
+    let root_is_dir = is_folder_available(root);
     let root_canon = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
     let root_str = root_canon.display().to_string();
     let mut out = WalkResult {

@@ -94,7 +94,7 @@ Targeted checks during iteration:
 
 1. **Continuous Integration (`.github/workflows/ci.yml`)**:
    - Runs `frontend` (`bash -n`, `lint`, `test`, `build`) plus three parallel Rust jobs: `rust-lint` (`fmt`, `clippy --profile ci`), `rust-test` (headless PulseAudio `cargo nextest run --cargo-profile ci --profile ci`, audio/desktop tests serialised via `.config/nextest.toml`) and `cargo-deny` (advisory only).
-   - Pushes to `dev` run `publish-dev-release`, building the `dev` AppImage, attaching `SHA256SUMS`, and publishing the rolling `dev-build` pre-release with `dev-notes` from `changelog.json`.
+   - Pushes to `dev` run the checks only. A manual run on `dev` (`npm run build:dev:remote`) runs `publish-dev-release`, building the `dev` AppImage, attaching `SHA256SUMS`, and publishing the rolling `dev-build` pre-release with `dev-notes` from `changelog.json`.
    - Pushes to `main` automatically run `verify-stable-release` → `build-stable-release` (AppImage + `.deb`) → `publish-stable-release` when the version tag `vX.Y.Z` does not yet exist.
 2. **Release Preparation (`dev` → `main`)**:
    - Full guide: [`release-pipeline.md`](release-pipeline.md).

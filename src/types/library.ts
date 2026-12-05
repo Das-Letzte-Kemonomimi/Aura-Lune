@@ -121,7 +121,7 @@ export interface LibraryRefreshProgress {
   total: number;
 }
 
-/** What `refresh_library` changed. */
+/** What `refresh_library` or `check_library_folders` changed. */
 export interface LibraryRefreshSummary {
   tracks_checked: number;
   tags_reread: number;
@@ -134,6 +134,16 @@ export interface LibraryRefreshSummary {
   artists_merged: number;
   errors: number;
   backup_path: string | null;
+  /** Set by the UI: the summary of a quick "check for changes". */
+  quick?: boolean;
+}
+
+/** A music folder of the library (`list_library_folders`). */
+export interface LibraryFolder {
+  path: string;
+  track_count: number;
+  /** `false` when the folder is gone or empty (an unmounted drive). */
+  available: boolean;
 }
 
 /** A canonical artist: tracks credited as primary artist and as featured or voice credit. */

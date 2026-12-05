@@ -23,7 +23,6 @@ function makeProps(overrides: Partial<PlayerTransportControlsProps> = {}): Playe
     handleToggleMute: vi.fn(),
     handlePrevious: vi.fn(),
     handleToggleShuffle: vi.fn(),
-    handleToggleStopAfterCurrent: vi.fn(),
     handleToggleVolumeUnit: vi.fn(),
     handleVolumeChange: vi.fn(),
     loc: getTranslations('en'),

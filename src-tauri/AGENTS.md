@@ -15,7 +15,7 @@ src-tauri/
 ├── src/
 │   ├── main.rs           # Entry point, calls lib::run()
 │   ├── lib.rs            # Builder: plugins, AppState, generate_handler![…], run events
-│   ├── setup/            # app_init, linux_env, playback_ticker, silence_trim, tray,
+│   ├── setup/            # app_init, autoplay, linux_env, playback_ticker, silence_trim, tray,
 │   │                     # update_checker, shutdown, fatal
 │   ├── commands/         # Command handlers by domain (playback, queue, dsp, library,
 │   │                     # playlists, metadata, stems, analysis, themes, updates, …)
@@ -67,7 +67,7 @@ Commands that write a file the UI names call `paths::ensure_writable`. Commands 
 - All GitHub traffic runs in Rust. The WebView CSP blocks it, and `tests/security_config_test.rs` must keep passing: never loosen `connect-src`.
 - **Channels never cross**: stable compares the `releases/latest` tag with the version (`domain::version`); dev compares the `dev-build` release commit with the embedded commit. An `unknown` commit never reports an update.
 - Only https asset URLs on `github.com` / `*.githubusercontent.com`. A SHA-256 (the asset `digest` or a `SHA256SUMS` line) is required, otherwise `install_update` refuses with `validation`. The download is verified, ELF-checked, `chmod 755`'d and atomically renamed over `$APPIMAGE`.
-- Self-install only for `app_image_managed` (and `dev_server` on the dev channel); other install kinds get a notice. The background check (`setup/update_checker.rs`) only emits `auralune://update-available`; nothing downloads without the user.
+- Self-install only for `app_image_managed` (and `dev_server` on the dev channel); other install kinds get a notice. The background check (`setup/update_checker.rs`) only emits `auralune://update-checked` (every result, also "up to date"); nothing downloads without the user.
 
 ## Platform & Plugins
 

@@ -32,6 +32,8 @@ use tracing::info;
 pub const VOLUME_SETTING_KEY: &str = "playback_volume";
 /// Backend setting that switches play-event recording on (default) or off.
 pub const LISTENING_HISTORY_SETTING: &str = "listening_history_enabled";
+/// Append similar library tracks when the queue runs out (on unless set to "false").
+pub const AUTOPLAY_SETTING: &str = "autoplay_enabled";
 
 /// Saved radio station metadata nested inside `playback_session_state`.
 #[derive(serde::Deserialize, Debug, Clone, Default)]
@@ -523,6 +525,12 @@ fn build_app_state(
                 .map(|v| v != "false")
                 .unwrap_or(true),
         )),
+        autoplay_enabled: Arc::new(std::sync::atomic::AtomicBool::new(
+            settings
+                .get(AUTOPLAY_SETTING)
+                .map(|v| v != "false")
+                .unwrap_or(true),
+        )),
         app_icon_style: Arc::new(std::sync::RwLock::new(
             normalize_icon_style(icon_style).to_string(),
         )),
@@ -700,6 +708,7 @@ pub fn init_app(
         &icon_style,
     );
 
+    crate::setup::autoplay::install_next_hook(&app_state);
     app.manage(app_state.clone());
     spawn_startup_tasks(&rt, app.handle().clone(), &app_state, data_dir, icon_style);
     setup_tray_and_window_events(app)?;

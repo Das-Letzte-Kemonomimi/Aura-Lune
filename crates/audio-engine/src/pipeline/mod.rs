@@ -38,7 +38,7 @@ use gst_base::prelude::BaseTransformExt;
 use gstreamer as gst;
 use gstreamer_base as gst_base;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tracing::{debug, error, info, warn};
 
@@ -180,12 +180,17 @@ impl PipelineInner {
     }
 }
 
+/// A callback run before every manual move to the next track.
+pub type BeforeNextHook = Box<dyn Fn(&AudioEngine) + Send + Sync>;
+
 /// Thread-safe audio pipeline controller.
 #[derive(Clone)]
 pub struct AudioEngine {
     inner: Arc<Mutex<PipelineInner>>,
     queue: Arc<Mutex<PlaybackQueue>>,
     stop_after_current: Arc<AtomicBool>,
+    /// Host callback run by `play_next` before it moves, see [`AudioEngine::set_before_next_hook`].
+    before_next_hook: Arc<OnceLock<BeforeNextHook>>,
     fade_generation: Arc<AtomicU64>,
     /// Bumped on every DSP parameter change; the debounced flush resync runs only for the latest.
     dsp_resync_gen: Arc<AtomicU64>,

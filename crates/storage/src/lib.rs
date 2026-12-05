@@ -12,10 +12,12 @@
 //! - [`stats`]: favourites, ratings, play counters and smart queries (smart playlists).
 //! - [`play_events`]: one row per play, written by the playback ticker.
 //! - [`recap`]: Recap and Stats queries over `play_events` (ranges, tops, rhythm, habits, sound).
+//! - [`autoplay`]: candidate tracks that continue an ended queue.
 //! - [`analysis`]: music analysis results (chords, transcription, waveform peaks, AI models).
 //! - [`stems`]: stem separation results and multitrack mix projects (Moises-like).
 
 pub mod analysis;
+pub mod autoplay;
 pub mod bookmarks;
 pub mod cover_lookup;
 pub mod library;

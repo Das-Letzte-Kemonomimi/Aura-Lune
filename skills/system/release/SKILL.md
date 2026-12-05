@@ -1,6 +1,6 @@
 ---
 name: release
-description: Prepare and publish an Aura-Lune release via the dev->main pipeline (npm run release:prepare, push dev & main to auto-publish via ci.yml, and npm run release:aur). Use when the user asks to release, bump the version, prepare vX.Y.Z, merge dev to main for release, or update AUR. Don't use for ordinary feature commits or for recording a dev change (use npm run changelog:add).
+description: Prepare and publish an Aura-Lune release via the dev->main pipeline (npm run release:prepare, push dev & main, ci.yml auto-publishes from main, and npm run release:aur). Use when the user asks to release, bump the version, prepare vX.Y.Z, merge dev to main for release, or update AUR. Don't use for ordinary feature commits or for recording a dev change (use npm run changelog:add).
 ---
 # Cutting an Aura-Lune Release
 
@@ -8,7 +8,7 @@ Full architecture reference: `docs/developer/release-pipeline.md` (overview: `do
 
 Aura-Lune uses a **local-prepare, push-to-publish** workflow:
 1. Run `npm run release:prepare` locally on `dev` (promotes changelog, updates README badges, bumps versions, runs `./tests/run_all_tests.sh --fix`, commits, merges `dev` → `main`, and bumps `dev` to `X.Y.(Z+1)-dev`).
-2. Only **after explicit user approval**, run `git push origin main dev` (pushing triggers `.github/workflows/ci.yml` to test, build AppImage + `.deb`, generate `SHA256SUMS`, and publish `vX.Y.Z` from `main` while refreshing `dev-build` from `dev`).
+2. Only **after explicit user approval**, run `git push origin main dev` (pushing triggers `.github/workflows/ci.yml` to test, build AppImage + `.deb`, generate `SHA256SUMS`, and publish `vX.Y.Z` from `main`; `dev` only runs the checks — refresh `dev-build` with `npm run build:dev:remote` only if the user asks).
 3. Optional post-publish AUR sync: `npm run release:aur -- X.Y.Z`.
 
 Never push, force-push, tag, or run AUR pushes without explicit user confirmation.
@@ -41,7 +41,7 @@ Use `--pr` instead if GitHub branch protection forbids direct pushes to `main`. 
 
 Show the user:
 - The promoted changelog summary and `git log --graph --oneline -n 6 main dev`
-- Notice that `git push origin main dev` will trigger CI + automatic release publishing for `vX.Y.Z` (and `dev-build` on `dev`).
+- Notice that `git push origin main dev` will trigger CI + automatic release publishing for `vX.Y.Z` (`dev-build` is not rebuilt by the push).
 
 Only push once the user confirms:
 

@@ -254,6 +254,12 @@ impl AuraluneDspImpl {
     fn sink_event(shared: &Shared, event: gst::Event) -> bool {
         use gst::EventView;
         match event.view() {
+            // A new stream also follows a plain stop and replay. The processors were drained at
+            // the previous EOS and reject any more audio until they are reset.
+            EventView::StreamStart(..) => {
+                shared.state.lock_safe().reset();
+                shared.srcpad.push_event(event)
+            }
             EventView::FlushStop(..) => {
                 shared.state.lock_safe().reset();
                 shared.srcpad.push_event(event)

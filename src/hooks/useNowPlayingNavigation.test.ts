@@ -1,0 +1,47 @@
+import { describe, it, expect, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import { openAlbumInLibrary, useNowPlayingNavigation, type UseNowPlayingNavigationOptions } from './useNowPlayingNavigation';
+import { invokeMock } from '../test/ipcMock';
+
+const makeOptions = (overrides: Partial<UseNowPlayingNavigationOptions> = {}): UseNowPlayingNavigationOptions => ({
+  activeTab: 'player',
+  setActiveTab: vi.fn(),
+  librarySubView: 'albums',
+  setLibrarySubView: vi.fn(),
+  selectedAlbumDetail: null,
+  handleOpenAlbumDetail: vi.fn(),
+  setLibrarySearch: vi.fn(),
+  setSelectedArtistName: vi.fn(),
+  mainContentRef: { current: null },
+  ...overrides,
+});
+
+describe('openAlbumInLibrary', () => {
+  const album = { id: 3, title: 'Album' } as any;
+
+  it('returns to the top on "Back" when opened from another tab', () => {
+    const options = makeOptions();
+    openAlbumInLibrary(options, album);
+    expect(options.handleOpenAlbumDetail).toHaveBeenCalledWith(album, 0);
+    expect(options.setActiveTab).toHaveBeenCalledWith('library');
+  });
+
+  it('keeps the grid position when opened from the album grid', () => {
+    const options = makeOptions({ activeTab: 'library' });
+    openAlbumInLibrary(options, album);
+    expect(options.handleOpenAlbumDetail).toHaveBeenCalledWith(album, undefined);
+  });
+});
+
+describe('useNowPlayingNavigation', () => {
+  it('opens the artists view on the primary artist and clears the search', async () => {
+    invokeMock.mockResolvedValue([{ id: 1, name: 'Host', primary_track_ids: [7], other_track_ids: [] }]);
+    const options = makeOptions();
+    const { result } = renderHook(() => useNowPlayingNavigation(options));
+    await act(() => result.current.openArtist({ id: 7, artist: 'Host feat. Guest' } as any));
+    expect(options.setLibrarySearch).toHaveBeenCalledWith('');
+    expect(options.setLibrarySubView).toHaveBeenCalledWith('artists');
+    expect(options.setSelectedArtistName).toHaveBeenCalledWith('Host');
+    expect(options.setActiveTab).toHaveBeenCalledWith('library');
+  });
+});
