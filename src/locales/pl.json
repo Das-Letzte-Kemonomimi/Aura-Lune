@@ -1045,8 +1045,7 @@
       "export": "Eksport",
       "data": "Kopia i dane",
       "updates": "Aktualizacje",
-      "about": "O programie",
-      "playerBar": "Pasek odtwarzacza"
+      "about": "O programie"
     },
     "navGroup": {
       "personal": "Osobiste",
@@ -1076,7 +1075,7 @@
     "audioBufferPreset80": "80 ms (ultraniskie)",
     "crossfadeOffPreset": "Wył.",
     "themeCurrent": "Bieżący",
-    "playerBarLayoutTitle": "Układ",
+    "playerBarLayoutTitle": "Pasek odtwarzacza",
     "playerBarLayoutDesc": "Rozmieszczenie paska na dole okna.",
     "playerBarClassic": "Klasyczny",
     "playerBarCentered": "Wyśrodkowany",

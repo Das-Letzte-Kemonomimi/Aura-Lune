@@ -1,18 +1,15 @@
 import React from 'react';
-import { FolderOpen, Heart } from '../../ui/icons';
+import { Heart } from '../../ui/icons';
 import { type BottomPlaybackDockProps } from '../BottomPlaybackDock';
 import { cn } from '../../../utils/cn';
-import { Badge, IconButton } from '../../ui';
+import { IconButton } from '../../ui';
 
 export type DockTrackTextProps = Pick<
   BottomPlaybackDockProps,
   | 'loc'
-  | 'status'
   | 'currentPlayingTrack'
   | 'effectiveDisplayTitle'
   | 'effectiveDisplayArtist'
-  | 'filePath'
-  | 'onOpenContainingFolder'
   | 'onToggleFavorite'
   | 'onOpenAlbum'
   | 'onOpenArtist'
@@ -37,42 +34,18 @@ const TrackLine: React.FC<{ text: string; hint: string; onOpen?: () => void; cla
     </p>
   );
 
-/**
- * Title with the favourite heart, and the artist.
- * `layout`: `stacked` puts the format badge and folder button on a third line, `centered`
- * centres both lines and keeps them beside the heart, `compact` leaves them out.
- */
-export const DockTrackText: React.FC<DockTrackTextProps & { layout: 'stacked' | 'centered' | 'compact' }> = ({
-  layout,
+/** Title with the favourite heart, and the artist; `centered` centres both lines. */
+export const DockTrackText: React.FC<DockTrackTextProps & { centered?: boolean }> = ({
+  centered,
   loc,
-  status,
   currentPlayingTrack,
   effectiveDisplayTitle,
   effectiveDisplayArtist,
-  filePath,
-  onOpenContainingFolder,
   onToggleFavorite,
   onOpenAlbum,
   onOpenArtist,
 }) => {
-  const centered = layout === 'centered';
-  const path = currentPlayingTrack?.path || filePath || status.current_track?.uri || '';
   const isFavorite = Boolean(currentPlayingTrack?.is_favorite);
-
-  const extras = layout !== 'compact' && (
-    <>
-      {currentPlayingTrack?.format && (
-        <Badge tone="cyan" size="xs" mono>
-          {currentPlayingTrack.format}
-        </Badge>
-      )}
-      {path && (
-        <IconButton size="xs" label={loc.queue.openContainingFolder} onClick={(e) => onOpenContainingFolder(path, e)}>
-          <FolderOpen size={14} />
-        </IconButton>
-      )}
-    </>
-  );
 
   return (
     <div className={cn('min-w-0', centered ? 'flex w-full flex-col items-center' : 'flex-1')}>
@@ -94,7 +67,6 @@ export const DockTrackText: React.FC<DockTrackTextProps & { layout: 'stacked' | 
             <Heart size={14} fill={isFavorite ? 'currentColor' : 'none'} />
           </IconButton>
         )}
-        {centered && <span className="flex shrink-0 items-center gap-1.5 max-md:hidden">{extras}</span>}
       </div>
       <TrackLine
         text={effectiveDisplayArtist}
@@ -102,7 +74,6 @@ export const DockTrackText: React.FC<DockTrackTextProps & { layout: 'stacked' | 
         onOpen={onOpenArtist}
         className={cn('text-xs font-semibold text-accent-pink xl:text-ui', centered ? 'text-center' : 'mt-0.5')}
       />
-      {layout === 'stacked' && <div className="mt-1 flex items-center gap-1.5 max-md:hidden">{extras}</div>}
     </div>
   );
 };

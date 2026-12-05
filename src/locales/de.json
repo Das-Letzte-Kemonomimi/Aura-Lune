@@ -1045,8 +1045,7 @@
       "export": "Export",
       "data": "Backup & Daten",
       "updates": "Updates",
-      "about": "Info",
-      "playerBar": "Wiedergabeleiste"
+      "about": "Info"
     },
     "navGroup": {
       "personal": "Persönlich",
@@ -1076,7 +1075,7 @@
     "audioBufferPreset80": "80 ms (ultraniedrig)",
     "crossfadeOffPreset": "Aus",
     "themeCurrent": "Aktuell",
-    "playerBarLayoutTitle": "Layout",
+    "playerBarLayoutTitle": "Wiedergabeleiste",
     "playerBarLayoutDesc": "Anordnung der Leiste am unteren Fensterrand.",
     "playerBarClassic": "Klassisch",
     "playerBarCentered": "Zentriert",

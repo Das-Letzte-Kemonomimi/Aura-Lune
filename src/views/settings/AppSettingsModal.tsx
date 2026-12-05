@@ -1,7 +1,6 @@
 import React from 'react';
 import { SettingsModal, type SettingsTab } from './SettingsModal';
 import { GeneralSettingsView, type GeneralSettingsViewProps } from './GeneralSettingsView';
-import { PlayerBarSettingsView } from './PlayerBarSettingsView';
 import { AppearanceSettingsView, type AppearanceSettingsViewProps } from './AppearanceSettingsView';
 import { PlaybackSettingsView, type PlaybackSettingsViewProps } from './PlaybackSettingsView';
 import { AudioEngineSettingsView, type AudioEngineSettingsViewProps } from './AudioEngineSettingsView';
@@ -61,7 +60,6 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
     >
       {activeTab === 'general' && <GeneralSettingsView {...generalProps} />}
       {activeTab === 'appearance' && <AppearanceSettingsView {...appearanceProps} />}
-      {activeTab === 'playerBar' && <PlayerBarSettingsView loc={appearanceProps.loc} />}
       {activeTab === 'playback' && <PlaybackSettingsView {...playbackProps} />}
       {activeTab === 'audio' && <AudioEngineSettingsView {...audioProps} />}
       {activeTab === 'library' && <LibrarySettingsView {...libraryProps} />}

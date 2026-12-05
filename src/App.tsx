@@ -1011,7 +1011,6 @@ export default function App() {
     formatVolumeValue,
     mainContentRef,
     setActiveTab,
-    handleOpenContainingFolder,
     playbackController,
     dspManager,
     toggleMiniPlayer,

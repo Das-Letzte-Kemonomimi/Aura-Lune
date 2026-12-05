@@ -26,7 +26,6 @@ export interface BottomPlaybackDockProps {
   queue: PlaybackQueue;
   formatTime: (ms: number) => string;
   onScrollToTopOrSwitchTab: () => void;
-  onOpenContainingFolder: (path: string, e: React.MouseEvent) => void;
   onToggleShuffle: () => void;
   onPrevious: () => void;
   onPlayPause: () => void;
@@ -88,7 +87,7 @@ export const BottomPlaybackDock: React.FC<BottomPlaybackDockProps> = React.memo(
       <div className={cn(BAR, 'flex')} data-layout={layout}>
         <div className="flex w-72 min-w-0 shrink items-center gap-3 max-xl:w-56">
           <DockCover {...props} compact />
-          <DockTrackText {...props} layout="compact" />
+          <DockTrackText {...props} />
         </div>
         <div className="shrink-0">
           <DockTransport {...props} />
@@ -109,7 +108,7 @@ export const BottomPlaybackDock: React.FC<BottomPlaybackDockProps> = React.memo(
           <DockTransport {...props} />
         </div>
         <div className="flex min-w-0 flex-col items-center gap-1">
-          <DockTrackText {...props} layout="centered" />
+          <DockTrackText {...props} centered />
           {progress}
         </div>
         <DockTools {...props} />
@@ -121,7 +120,7 @@ export const BottomPlaybackDock: React.FC<BottomPlaybackDockProps> = React.memo(
     <div className={cn(BAR, THREE_ZONES, 'max-lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.5fr)_auto]')} data-layout={layout}>
       <div className="flex min-w-0 items-center gap-3">
         <DockCover {...props} />
-        <DockTrackText {...props} layout="stacked" />
+        <DockTrackText {...props} />
       </div>
       <div className="flex min-w-0 flex-col items-center gap-1.5">
         <DockTransport {...props} />
