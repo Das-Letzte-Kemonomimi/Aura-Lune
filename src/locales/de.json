@@ -1364,9 +1364,7 @@
     "selectDspEngineList": "Spezifische DSP-Engine auswählen",
     "dspEngineCycleTooltip": "DSP-Engine: {0}. Klicken, um sofort umzuschalten.",
     "cleanAudio": "Klarer Ton",
-    "fastEngine": "Schnelle Engine",
-    "stopAfterCurrentOn": "Nach aktuellem Titel stoppen: EIN (foobar2000)",
-    "stopAfterCurrentOff": "Nach aktuellem Titel stoppen: AUS"
+    "fastEngine": "Schnelle Engine"
   },
   "dragDrop": {
     "title": "Audiodateien oder Ordner hier ablegen",

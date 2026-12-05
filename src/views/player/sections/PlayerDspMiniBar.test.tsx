@@ -27,6 +27,7 @@ function makeProps(overrides: Partial<PlayerDspMiniBarProps> = {}): PlayerDspMin
     handleEngineChange: vi.fn(),
     handlePitchChange: vi.fn(),
     handleTempoChange: vi.fn(),
+    handleToggleStopAfterCurrent: vi.fn(),
     handleRestoreOriginalTrack: vi.fn(),
     setActiveTab: vi.fn(),
     ...overrides,
@@ -47,6 +48,14 @@ describe('PlayerDspMiniBar', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'SoundTouch' }));
     expect(handleEngineChange).toHaveBeenCalledWith('SoundTouch');
+  });
+
+  it('toggles stop after current track', () => {
+    const handleToggleStopAfterCurrent = vi.fn();
+    render(<PlayerDspMiniBar {...makeProps({ handleToggleStopAfterCurrent })} />);
+
+    fireEvent.click(screen.getByRole('button', { name: getTranslations('en').queue.stopAfterTrack, pressed: false }));
+    expect(handleToggleStopAfterCurrent).toHaveBeenCalledTimes(1);
   });
 
   it('nudges and resets pitch and tempo with clamped steppers', () => {

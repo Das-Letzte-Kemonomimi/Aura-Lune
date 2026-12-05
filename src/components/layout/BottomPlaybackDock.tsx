@@ -8,7 +8,6 @@ import {
   Shuffle,
   Repeat,
   Repeat1,
-  Square,
   Disc,
   FolderOpen,
   Zap,
@@ -49,7 +48,6 @@ export interface BottomPlaybackDockProps {
   onPlayPause: () => void;
   onNext: () => void;
   onCycleLoopMode: () => void;
-  onToggleStopAfterCurrent: () => void;
   onSeek: (ms: number) => void;
   onSeekPreview?: (ms: number) => void;
   onSeekCommit?: (ms: number) => void;
@@ -62,7 +60,7 @@ export interface BottomPlaybackDockProps {
   onToggleMiniPlayer: () => void;
 }
 
-/** Round transport toggle (shuffle, loop, stop after current). */
+/** Round transport toggle (shuffle, loop). */
 const ROUND_TOGGLE = 'relative size-9 rounded-full p-0';
 
 /** Colour of each DSP engine (pill, menu icon). */
@@ -80,18 +78,14 @@ const DSP_ENGINES: readonly { id: DspEngineType; name: string; desc: (loc: Trans
 
 /** Volume + mute controls: reads `livePlayback` volume so drag/smooth fades avoid dock re-renders. */
 const DockVolumeCluster: React.FC<{
-  stopAfterCurrent: boolean | undefined;
   volumeFallback: number;
   loc: Translations;
-  onToggleStopAfterCurrent: () => void;
   onToggleMute: () => void;
   onVolumeChange: (val: number, immediate?: boolean) => void;
   formatVolumeValue: (gain: number) => string;
 }> = React.memo(({
-  stopAfterCurrent,
   volumeFallback,
   loc,
-  onToggleStopAfterCurrent,
   onToggleMute,
   onVolumeChange,
   formatVolumeValue,
@@ -99,16 +93,6 @@ const DockVolumeCluster: React.FC<{
   const volume = useLiveVolume(volumeFallback);
   return (
     <ToolGroup className="flex items-center gap-1">
-      <Chip
-        tone="amber"
-        pressed={Boolean(stopAfterCurrent)}
-        onClick={onToggleStopAfterCurrent}
-        aria-label={stopAfterCurrent ? loc.bottomDock.stopAfterCurrentOn : loc.bottomDock.stopAfterCurrentOff}
-        title={stopAfterCurrent ? loc.bottomDock.stopAfterCurrentOn : loc.bottomDock.stopAfterCurrentOff}
-        className="size-8 rounded-xl p-0 max-md:hidden"
-      >
-        <Square size={14} fill={stopAfterCurrent ? 'currentColor' : 'none'} />
-      </Chip>
       <IconButton
         size="toolbar"
         label={volume === 0 ? loc.bottomDock.mutedTooltip : loc.bottomDock.volumeTooltip}
@@ -240,7 +224,6 @@ export const BottomPlaybackDock: React.FC<BottomPlaybackDockProps> = React.memo(
   onPlayPause,
   onNext,
   onCycleLoopMode,
-  onToggleStopAfterCurrent,
   onSeek,
   onSeekPreview,
   onSeekCommit,
@@ -485,10 +468,8 @@ export const BottomPlaybackDock: React.FC<BottomPlaybackDockProps> = React.memo(
         </div>
 
         <DockVolumeCluster
-          stopAfterCurrent={status.stop_after_current}
           volumeFallback={status.volume}
           loc={loc}
-          onToggleStopAfterCurrent={onToggleStopAfterCurrent}
           onToggleMute={onToggleMute}
           onVolumeChange={onVolumeChange}
           formatVolumeValue={formatVolumeValue}

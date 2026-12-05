@@ -31,8 +31,6 @@ function makeProps(overrides: Partial<PlayerQueuePanelProps> = {}): PlayerQueueP
     handleToggleShuffle: vi.fn(),
     handleToggleInfinityQueue: vi.fn(),
     infinityQueue: false,
-    handleToggleStopAfterCurrent: vi.fn(),
-    stopAfterCurrent: false,
     isPlaybackPlaying: true,
     queueLookup: buildQueueTrackLookup([], []),
     handlePickFiles: vi.fn(),

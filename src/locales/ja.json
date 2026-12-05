@@ -1364,9 +1364,7 @@
     "selectDspEngineList": "DSP エンジンを指定",
     "dspEngineCycleTooltip": "DSP エンジン: {0}。クリックで即時切替。",
     "cleanAudio": "クリーン音声",
-    "fastEngine": "高速エンジン",
-    "stopAfterCurrentOn": "1曲停止: ON (foobar2000)",
-    "stopAfterCurrentOff": "1曲停止: OFF"
+    "fastEngine": "高速エンジン"
   },
   "dragDrop": {
     "title": "音声ファイルまたはフォルダをここにドロップ",

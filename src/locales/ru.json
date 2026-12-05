@@ -1364,9 +1364,7 @@
     "selectDspEngineList": "Выбрать конкретный движок DSP",
     "dspEngineCycleTooltip": "Движок DSP: {0}. Нажмите для переключения.",
     "cleanAudio": "Чистый звук",
-    "fastEngine": "Быстрый движок",
-    "stopAfterCurrentOn": "Стоп после трека: ВКЛ (foobar2000)",
-    "stopAfterCurrentOff": "Стоп после трека: ВЫКЛ"
+    "fastEngine": "Быстрый движок"
   },
   "dragDrop": {
     "title": "Перетащите аудиофайлы или папки сюда",

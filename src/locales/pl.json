@@ -1364,9 +1364,7 @@
     "selectDspEngineList": "Wybierz konkretny silnik DSP z listy",
     "dspEngineCycleTooltip": "Silnik DSP: {0}. Kliknij, aby natychmiast przełączyć.",
     "cleanAudio": "Czysty dźwięk",
-    "fastEngine": "Szybki silnik",
-    "stopAfterCurrentOn": "Zatrzymaj po bieżącym utworze: WŁĄCZONE (foobar2000)",
-    "stopAfterCurrentOff": "Zatrzymaj po bieżącym utworze: Wyłączone"
+    "fastEngine": "Szybki silnik"
   },
   "dragDrop": {
     "title": "Upuść pliki lub foldery tutaj",

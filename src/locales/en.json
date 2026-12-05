@@ -1364,9 +1364,7 @@
     "selectDspEngineList": "Select specific DSP engine",
     "dspEngineCycleTooltip": "DSP Engine: {0}. Click to cycle immediately.",
     "cleanAudio": "Clean audio",
-    "fastEngine": "Fast engine",
-    "stopAfterCurrentOn": "Stop After Current Track: ON (foobar2000)",
-    "stopAfterCurrentOff": "Stop After Current Track: OFF"
+    "fastEngine": "Fast engine"
   },
   "dragDrop": {
     "title": "Drop audio files or folders here",

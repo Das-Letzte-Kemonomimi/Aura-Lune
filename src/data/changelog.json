@@ -56,6 +56,10 @@
       {
         "en": "The red CLIP warning no longer appears on the Now Playing screen. You can still see and reset the clip light next to the preamp in DSP Studio.",
         "pl": "Czerwone ostrzeżenie CLIP nie pojawia się już na ekranie Teraz odtwarzane. Kontrolkę przesterowania nadal zobaczysz i wyzerujesz obok przedwzmacniacza w Studiu DSP."
+      },
+      {
+        "en": "Stop after track is now a single button on Now Playing, next to the sound engine choices. It was removed from the bottom player bar, beside the volume and above the queue.",
+        "pl": "Zatrzymanie po utworze to teraz jeden przycisk na ekranie Teraz odtwarzane, obok wyboru silnika dźwięku. Usunięto go z dolnego paska odtwarzacza, sprzed regulacji głośności i znad kolejki."
       }
     ],
     "fixed": [

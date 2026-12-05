@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bookmark, ChevronDown, Keyboard, Mic2, Pause, Play, Repeat, Repeat1, Shuffle, Sliders, SkipBack, SkipForward, Square, X } from '../../../components/ui/icons';
+import { Bookmark, ChevronDown, Keyboard, Mic2, Pause, Play, Repeat, Repeat1, Shuffle, Sliders, SkipBack, SkipForward, X } from '../../../components/ui/icons';
 import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { currentPositionMs, useLiveVolume } from '../../../state/livePlayback';
@@ -8,28 +8,24 @@ import { cn } from '../../../utils/cn';
 import { Button, Chip, IconButton, ToolGroup } from '../../../components/ui';
 import { VolumeIcon, VolumeSlider } from '../../../components';
 
-export type PlayerTransportControlsProps = Pick<PlayerViewProps, 'currentBookmark' | 'handleSaveBookmark' | 'loc' | 'activeTrackId' | 'handleJumpToBookmark' | 'formatTime' | 'handleDeleteBookmark' | 'showMessage' | 'setIsBookmarksModalOpen' | 'currentTrackBookmarks' | 'setLoopPointA' | 'formatTimeMs' | 'loopPointA' | 'setLoopPointB' | 'loopPointB' | 'setIsLoopEditorOpen' | 'setIsShortcutsModalOpen' | 'setShowLyrics' | 'showLyrics' | 'handleToggleShuffle' | 'queue' | 'handlePrevious' | 'handleToggleStopAfterCurrent' | 'handlePlayPause' | 'handleNext' | 'handleCycleLoopMode' | 'handleToggleMute' | 'handleVolumeChange' | 'formatVolumeValue' | 'handleToggleVolumeUnit' | 'volumeUnit'> & {
+export type PlayerTransportControlsProps = Pick<PlayerViewProps, 'currentBookmark' | 'handleSaveBookmark' | 'loc' | 'activeTrackId' | 'handleJumpToBookmark' | 'formatTime' | 'handleDeleteBookmark' | 'showMessage' | 'setIsBookmarksModalOpen' | 'currentTrackBookmarks' | 'setLoopPointA' | 'formatTimeMs' | 'loopPointA' | 'setLoopPointB' | 'loopPointB' | 'setIsLoopEditorOpen' | 'setIsShortcutsModalOpen' | 'setShowLyrics' | 'showLyrics' | 'handleToggleShuffle' | 'queue' | 'handlePrevious' | 'handlePlayPause' | 'handleNext' | 'handleCycleLoopMode' | 'handleToggleMute' | 'handleVolumeChange' | 'formatVolumeValue' | 'handleToggleVolumeUnit' | 'volumeUnit'> & {
   status: PlaybackStatus;
 };
 
 
 /** Leaf volume cluster reading live volume from `livePlayback` so drag/smooth fades avoid `PlayerTransportControls` re-renders. */
 const PlayerVolumeCluster: React.FC<{
-  stopAfterCurrent: boolean | undefined;
   volumeFallback: number;
   volumeUnit: PlayerViewProps['volumeUnit'];
   loc: PlayerViewProps['loc'];
-  handleToggleStopAfterCurrent: PlayerViewProps['handleToggleStopAfterCurrent'];
   handleToggleMute: PlayerViewProps['handleToggleMute'];
   handleVolumeChange: PlayerViewProps['handleVolumeChange'];
   handleToggleVolumeUnit: PlayerViewProps['handleToggleVolumeUnit'];
   formatVolumeValue: PlayerViewProps['formatVolumeValue'];
 }> = React.memo(({
-  stopAfterCurrent,
   volumeFallback,
   volumeUnit,
   loc,
-  handleToggleStopAfterCurrent,
   handleToggleMute,
   handleVolumeChange,
   handleToggleVolumeUnit,
@@ -38,16 +34,6 @@ const PlayerVolumeCluster: React.FC<{
   const volume = useLiveVolume(volumeFallback);
   return (
     <ToolGroup className="order-3 flex items-center gap-2 px-1.5 py-1 lg:justify-self-end">
-      <Chip
-        tone="amber"
-        pressed={Boolean(stopAfterCurrent)}
-        onClick={handleToggleStopAfterCurrent}
-        aria-label={stopAfterCurrent ? loc.bottomDock.stopAfterCurrentOn : loc.bottomDock.stopAfterCurrentOff}
-        title={stopAfterCurrent ? loc.bottomDock.stopAfterCurrentOn : loc.bottomDock.stopAfterCurrentOff}
-        className="size-8 rounded-xl p-0"
-      >
-        <Square size={14} fill={stopAfterCurrent ? 'currentColor' : 'none'} />
-      </Chip>
       <IconButton
         size="sm"
         label={volume === 0 ? loc.player.unmute : loc.player.mute}
@@ -100,7 +86,6 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
   handleSaveBookmark,
   handleToggleMute,
   handleToggleShuffle,
-  handleToggleStopAfterCurrent,
   handleToggleVolumeUnit,
   handleVolumeChange,
   loc,
@@ -314,11 +299,9 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
 
       {/* Volume */}
       <PlayerVolumeCluster
-        stopAfterCurrent={status.stop_after_current}
         volumeFallback={status.volume}
         volumeUnit={volumeUnit}
         loc={loc}
-        handleToggleStopAfterCurrent={handleToggleStopAfterCurrent}
         handleToggleMute={handleToggleMute}
         handleVolumeChange={handleVolumeChange}
         handleToggleVolumeUnit={handleToggleVolumeUnit}

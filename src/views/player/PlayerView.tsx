@@ -208,7 +208,6 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((props) => {
               <PlayerQueuePanel
                 {...props}
                 isPlaybackPlaying={status.state === 'Playing'}
-                stopAfterCurrent={Boolean(status.stop_after_current)}
                 queueLookup={queueLookup}
               />
             </div>

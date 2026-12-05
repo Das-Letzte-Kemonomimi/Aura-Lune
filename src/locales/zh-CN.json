@@ -1364,9 +1364,7 @@
     "selectDspEngineList": "选择特定 DSP 引擎",
     "dspEngineCycleTooltip": "DSP 引擎: {0}。点击立即切换。",
     "cleanAudio": "纯净音频",
-    "fastEngine": "快速引擎",
-    "stopAfterCurrentOn": "当前曲后停止: 开 (foobar2000)",
-    "stopAfterCurrentOff": "当前曲后停止: 关"
+    "fastEngine": "快速引擎"
   },
   "dragDrop": {
     "title": "将音频文件或文件夹拖放至此",
