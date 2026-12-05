@@ -33,6 +33,10 @@
       {
         "en": "A library scan that cannot save its results now stops with an error instead of freezing.",
         "pl": "Skanowanie biblioteki, które nie może zapisać wyników, kończy się teraz błędem zamiast zawieszać."
+      },
+      {
+        "en": "The Now Playing queue now shows every track as you scroll, also right after opening the app.",
+        "pl": "Kolejka w widoku Teraz odtwarzane pokazuje teraz wszystkie utwory podczas przewijania, także tuż po uruchomieniu aplikacji."
       }
     ]
   },

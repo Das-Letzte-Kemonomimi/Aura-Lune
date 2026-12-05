@@ -100,6 +100,38 @@ describe('useQueueVirtualScroll', () => {
     });
   });
 
+  it('follows scrolling when the container mounts after the hook', async () => {
+    const items: QueueItem[] = Array.from({ length: 200 }, (_, i) => ({
+      ...sampleItems[0],
+      id: `late-${i}`,
+    }));
+    const containerRef: { current: HTMLElement | null } = { current: null };
+    const { result, rerender } = renderHook(
+      ({ queue }) =>
+        useQueueVirtualScroll({
+          queue,
+          searchQuery: '',
+          viewMode: 'queue',
+          compactMode: false,
+          containerRef,
+        }),
+      { initialProps: { queue: makeQueue([]) } },
+    );
+
+    const scrollEl = document.createElement('div');
+    containerRef.current = scrollEl;
+    rerender({ queue: makeQueue(items) });
+
+    await act(async () => {
+      scrollEl.scrollTop = 100 * QUEUE_ROW_STRIDE_NORMAL;
+      scrollEl.dispatchEvent(new Event('scroll'));
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+
+    expect(result.current.startIndex).toBeGreaterThan(80);
+    expect(result.current.endIndex).toBeGreaterThan(100);
+  });
+
   it('bounds mounted slice to a small window even on a 50,000-track queue', () => {
     const bigItems: QueueItem[] = Array.from({ length: 50_000 }, (_, i) => ({
       id: `id-${i}`,
