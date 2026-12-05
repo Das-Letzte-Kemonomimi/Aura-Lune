@@ -228,3 +228,21 @@ async fn removing_a_folder_keeps_a_track_that_has_a_copy_elsewhere() {
     assert_eq!(lib.paths().await, vec![copy.display().to_string()]);
     assert_eq!(lib.id_of(&copy).await, keeper);
 }
+
+#[tokio::test]
+async fn plain_scan_keeps_the_tracks_of_an_empty_mount_point() {
+    let lib = Lib::new("plain_mount").await;
+    let root = lib.work.join("drive");
+    tagged_copy(&root.join("one.opus"), "One");
+    lib.scanner.scan_directory(&root, &lib.db).await.unwrap();
+
+    std::fs::remove_file(root.join("one.opus")).unwrap();
+    let summary = lib
+        .scanner
+        .scan_paths(std::slice::from_ref(&root), &lib.db)
+        .await
+        .unwrap();
+
+    assert_eq!(summary.removed_stale, 0);
+    assert_eq!(lib.paths().await.len(), 1);
+}
