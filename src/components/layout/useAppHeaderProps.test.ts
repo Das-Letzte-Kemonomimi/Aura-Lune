@@ -14,7 +14,6 @@ describe('useAppHeaderProps', () => {
       handleDecreaseScale: vi.fn(),
     };
     const mockModalManager: any = {
-      setIsRecapModalOpen: vi.fn(),
       setIsKeyBpmModalOpen: vi.fn(),
       setIsAnalysisModalOpen: vi.fn(),
       setIsSoundscapeOpen: vi.fn(),
@@ -62,8 +61,5 @@ describe('useAppHeaderProps', () => {
 
     result.current.onOpenSettings();
     expect(mockModalManager.setIsSettingsOpen).toHaveBeenCalledWith(true);
-
-    result.current.onOpenRecap();
-    expect(mockModalManager.setIsRecapModalOpen).toHaveBeenCalledWith(true);
   });
 });

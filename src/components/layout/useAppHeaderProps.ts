@@ -73,7 +73,6 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
   const {
     isSettingsOpen,
     setIsSettingsOpen,
-    setIsRecapModalOpen,
     setIsKeyBpmModalOpen,
     setIsAnalysisModalOpen,
     setIsSoundscapeOpen,
@@ -94,7 +93,6 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     queueCount: queue.items.length,
     language,
     loc,
-    onOpenRecap: () => setIsRecapModalOpen(true),
     onOpenKeyBpm: () => setIsKeyBpmModalOpen(true),
     onOpenAnalysis: () => setIsAnalysisModalOpen(true),
     onOpenSleepTimer: () => setIsSleepTimerOpen(true),
@@ -137,7 +135,6 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     loc,
     isSettingsOpen,
     setIsSettingsOpen,
-    setIsRecapModalOpen,
     setIsKeyBpmModalOpen,
     setIsAnalysisModalOpen,
     setIsSoundscapeOpen,
