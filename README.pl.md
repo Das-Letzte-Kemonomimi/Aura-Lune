@@ -2,9 +2,11 @@
   <p>
     <a href="README.md">🇬🇧 English</a> &nbsp;|&nbsp; <strong>🇵🇱 Polski</strong>
   </p>
-  <img src="src-tauri/icons/128x128.png" alt="Auralune Logo" width="128" height="128" />
+
+  <img src="docs/media/banner.png" alt="Auralune — Baner Kitsune Music Player" width="880" />
+
   <h1>Auralune (Kitsune Player) 🌸🎧</h1>
-  <p><strong>Natywny, wysoce konfigurowalny odtwarzacz muzyki dla Linuksa łączący wygodę Powerampa, elastyczność foobar2000, wymienny silnik DSP w czasie rzeczywistym i estetykę anime.</strong></p>
+  <p><strong>Natywny, wysoce konfigurowalny odtwarzacz muzyki dla Linuksa łączący wygodę Powerampa, elastyczność foobar2000, wymienny silnik DSP w czasie rzeczywistym, separację stemów AI i estetykę anime.</strong></p>
 
   <p>
     <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v2.4.0"><img src="https://img.shields.io/badge/wersja-2.4.0_„Hyperdrive_%26_Recap”-f43f5e.svg?style=for-the-badge" alt="Wersja" /></a>
@@ -15,13 +17,21 @@
   </p>
 
   <p>
+    <a href="#gallery"><b>Galeria</b></a> ·
     <a href="#quick-install"><b>Szybka instalacja</b></a> ·
     <a href="#features"><b>Funkcje</b></a> ·
     <a href="#installation"><b>Instalacja</b></a> ·
     <a href="#build"><b>Budowanie</b></a> ·
+    <a href="#architecture"><b>Architektura</b></a> ·
     <a href="#docs"><b>Dokumentacja</b></a> ·
     <a href="#license"><b>Licencja</b></a>
   </p>
+
+  <br />
+
+  <img src="docs/media/demo_nowplaying.gif" alt="Prezentacja działania Auralune z utworem Skrzydła Białe, wizualizatorem Aqua Glass FFT i efektem Sakura" width="820" />
+  <br />
+  <sub><b>Odtwarzanie na żywo:</b> utwór <i>Skrzydła Białe</i> (Das Letzte Kemonomimi) na wyjściu PipeWire Bit-Perfect z wizualizatorem FFT <b>Aqua Glass</b>, wykresem fali <b>Mirror Spectrum</b> i płatkami <b>Sakury</b>.</sub>
 </div>
 
 ---
@@ -41,6 +51,103 @@ Aplikacja łączy modularny workspace **Rust** oraz host **Tauri 2** z responsyw
 | **🎵 Das Letzte Kemonomimi** | Autorska muzyka twórczyni Auralune (w tym oficjalny utwór startowy *„Skrzydła Białe”*, folk-rock / anime soundtrack). Posłuchaj wydań i wesprzyj twórczość! | [**Odwiedź Bandcamp**](https://dasletztekemonomimi.bandcamp.com/) |
 | **🧠 Sorta (AuDHD Focus)** | Aplikacja webowa stworzona z myślą o osobach z **AuDHD & ADHD**. Pomaga rozbijać paraliż zadaniowy na bezstresowe mikrokroki, redukuje chaos myśli i wspiera z empatią bez przytłoczenia. | [**Wypróbuj aplikację Sorta**](https://sortaofficial.lovable.app/) |
 
+---
+
+<a id="gallery"></a>
+## 📸 Zrzuty ekranu i działanie na żywo
+
+<div align="center">
+  <img src="docs/media/demo_visualizers.gif" alt="Pokaz wizualizatorów i magnetofonu szpulowego Auralune na utworze Pawane (In Extremo)" width="760" />
+  <br />
+  <sub><b>Wizualizatory i analogowe decki w ruchu:</b> <i>Pawane</i> (In Extremo, 1999) w trybie <b>Studio Tape Deck</b> przełączający się między wizualizatorami <b>Hyperdrive</b>, <b>Aqua Glass</b>, <b>Warp Tunnel</b>, <b>Acid Plasma</b> oraz <b>Iskry (Sparks)</b>.</sub>
+</div>
+
+<br />
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/media/screenshot_skrzydla_biale.png" alt="Teraz odtwarzane Skrzydła Białe — Das Letzte Kemonomimi" width="100%" />
+      <br /><sub><b>Teraz odtwarzane (<i>Skrzydła Białe</i>):</b> bezstratny FLAC na wyjściu PipeWire Bit-Perfect Bypass z wizualizatorem Aqua Glass FFT i wykresem fali Mirror Spectrum.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/media/screenshot_pawane.png" alt="Teraz odtwarzane Pawane — In Extremo w trybie gramofonu winylowego Hi-Fi" width="100%" />
+      <br /><sub><b>Gramofon Hi-Fi (<i>Pawane</i>):</b> symulacja napędu Direct-Drive (33⅓ / 45 RPM) z wizualizatorem Synthwave oraz symulatorem szumu płyty Lo-Fi.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/media/screenshot_pawane_tape.png" alt="Magnetofon szpulowy i wizualizator Hyperdrive na utworze Pawane" width="100%" />
+      <br /><sub><b>Magnetofon szpulowy i Hyperdrive:</b> animowane szpule NAB (FE-I, CR-II, METAL) z działającym silnikiem DSP Rubber Band i gwiezdnym polem Hyperdrive.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/media/screenshot_library.png" alt="Biblioteka muzyczna SQLite z filtrami i plakietkami FLAC Hi-Res" width="100%" />
+      <br /><sub><b>Biblioteka muzyczna SQLite:</b> szybkie skanowanie przyrostowe, 3-kolumnowe fasety w stylu foobar2000, inteligentne playlisty, filtr duplikatów i konfigurowalne kolumny.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/media/screenshot_dsp_studio.png" alt="Studio DSP czasu rzeczywistego z silnikiem Rubber Band R3" width="100%" />
+      <br /><sub><b>Studio DSP czasu rzeczywistego:</b> przełączane w locie silniki <b>Bypass</b>, <b>Rubber Band R3</b> i <b>SoundTouch</b> z niezależną zmianą tonacji, tempa, prędkości oraz pogłosem Freeverb.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/media/screenshot_peq.png" alt="32-pasmowy Korektor Parametryczny PEQ Studio z interaktywną krzywą" width="100%" />
+      <br /><sub><b>Korektor Parametryczny (PEQ Studio):</b> interaktywna krzywa biquad SVG (do 32 pasm), ochrona headroomu oraz import i eksport profili EqualizerAPO / AutoEQ.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/media/screenshot_bigscreen_lyrics.png" alt="Tryb kinowy F11 z zsynchronizowanym tekstem LRC i wizualizatorem Iskry" width="100%" />
+      <br /><sub><b>Tryb kinowy (<code>F11</code>) i teksty LRC:</b> widok pełnoekranowy na utworze <i>Omnia Sol Temperat</i> z lokalnym plikiem <code>.lrc</code>, silnikiem Romaji i wizualizatorem Iskry.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/media/screenshot_stats.png" alt="Auralune Recap i przegląd statystyk odsłuchów" width="100%" />
+      <br /><sub><b>Auralune Recap i statystyki:</b> pełny przegląd odsłuchów z rankingami utworów, seriami dni, nawykami (skip/completion) i trybem Story.</sub>
+    </td>
+  </tr>
+</table>
+
+<details open>
+<summary><b>📊 Szczegółowe wykresy Recap, Sound DNA i analityka biblioteki</b></summary>
+
+<br />
+
+<table>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="docs/media/stats_listening_rhythm.png" alt="Rytm słuchania: 24-godzinny zegar kołowy i mapa ciepła tygodnia" width="100%" />
+      <br /><sub><b>Rytm słuchania:</b> 24-godzinny zegar aktywności oraz tygodniowa mapa ciepła według godzin.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/media/stats_sound_dna.png" alt="Sound DNA: koło Camelot Wheel i rozkład gatunków" width="100%" />
+      <br /><sub><b>Sound DNA:</b> interaktywne koło harmoniczne <b>Camelot Wheel</b> oraz udział gatunków liczony według czasu odsłuchu.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/media/stats_audio_quality.png" alt="Jakość audio: formaty, częstotliwości próbkowania i użycie DSP" width="100%" />
+      <br /><sub><b>Jakość audio i telemetria DSP:</b> udział formatów (FLAC/WAV/Opus/MP3), udział Hi-Res, próbkowanie oraz czas z DSP.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/media/stats_tempo_era.png" alt="Rozkład tempa BPM i muzyka według dekad" width="100%" />
+      <br /><sub><b>Rozkład tempa i dekady:</b> histogram BPM oraz zestawienie odsłuchów według dekad wydania utworów.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/media/stats_library.png" alt="Analityka biblioteki: przyrost miesięczny, formaty i zapomniane perełki" width="100%" />
+      <br /><sub><b>Analityka biblioteki i Zapomniane perełki:</b> miesięczny przyrost kolekcji, podsumowanie kodeków i rzadko odtwarzane utwory.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="docs/media/stats_heatmap_year.png" alt="Roczna mapa ciepła aktywności odsłuchowej" width="100%" />
+      <br /><sub><b>Roczna mapa aktywności:</b> kalendarz codziennych odsłuchów ze zliczaniem aktywnych dni i rekordowej sesji.</sub>
+    </td>
+  </tr>
+</table>
+
+</details>
 
 ---
 
@@ -58,7 +165,6 @@ Aplikacja łączy modularny workspace **Rust** oraz host **Tauri 2** z responsyw
 
 Pobieranie: **[najnowsze wydanie](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/latest)** · Wymaga dystrybucji **x86_64 z glibc** (musl nie jest obsługiwany) oraz **PipeWire** lub **PulseAudio**. Pełne instrukcje, odinstalowanie i sumy kontrolne: [Instalacja](#installation).
 
-
 ---
 
 <a id="features"></a>
@@ -68,7 +174,7 @@ Pobieranie: **[najnowsze wydanie](https://github.com/Das-Letzte-Kemonomimi/Aura-
   <tr>
     <td width="33%" valign="top"><b>🎛️ DSP czasu rzeczywistego</b><br/>Niezależne tempo i wysokość dźwięku, Rubber Band / SoundTouch / bit-perfect bypass, korektor 10- i 32-pasmowy, 160+ profili słuchawek AutoEQ, dynamika i harmoniczny Auto-DJ.</td>
     <td width="33%" valign="top"><b>🔊 Pro Audio i Linux</b><br/>Niskolatencyjne wyjście PipeWire, gapless hi-res FLAC, Bluetooth LDAC / aptX HD, MPRIS, zasobnik, IPC dla Waybar / Hyprland, Discord i scrobbling.</td>
-    <td width="33%" valign="top"><b>🌸 Estetyka anime</b><br/>Akrylowe motywy glassmorphism, własne tapety, efekty klimatu, 15 wizualizacji FFT, VU-meter, gramofon i magnetofon. 11 języków interfejsu.</td>
+    <td width="33%" valign="top"><b>🌸 Estetyka anime</b><br/>Akrylowe motywy glassmorphism, własne tapety, efekty klimatu, 19 wizualizacji FFT, VU-meter, gramofon i magnetofon. 11 języków interfejsu.</td>
   </tr>
   <tr>
     <td valign="top"><b>📚 Biblioteka i tagi</b><br/>Szybka biblioteka SQLite z fasetami w stylu foobar2000, edytor tagów, MusicBrainz / AcoustID, teksty LRC z Romaji, radio internetowe i transkoder.</td>
@@ -92,7 +198,7 @@ Pobieranie: **[najnowsze wydanie](https://github.com/Das-Letzte-Kemonomimi/Aura-
 - **Korekcja barwy, AutoEQ i Studio Dynamiki**:
   - **10-pasmowy Korektor Graficzny** (`31 Hz`–`16 kHz`) oraz **32-pasmowy Korektor Parametryczny (PEQ Studio)** z interaktywną krzywą i importem/eksportem **EqualizerAPO / AutoEQ** (`.txt`).
   - **160+ wbudowanych profili słuchawkowych AutoEQ** (Harman Target, Sennheiser, Sony, Moondrop, Beyerdynamic, HiFiMAN i inne).
-  - **Studio Dynamiki** (kompresor, saturator lampowy/taśmowy, limiter True-Peak), **Stereo Widener (M/S)**, **Crossfeed (BS2B)**, pogłos **Freeverb** oraz **ReplayGain 2.0** (Track/Album + wbudowany skaner).
+  - **Studio Dynamiki** (kompresor, saturator lampowy/taśmowy, limiter/ochrona przed przesterowaniem), **Stereo Widener (M/S)**, **Crossfeed (BS2B)**, pogłos **Freeverb** oraz **ReplayGain 2.0** (Track/Album + wbudowany skaner).
 - **Miksowanie DJ i Auto-DJ Harmoniczny**: przejścia crossfade dopasowane do bitu, asystent koła **Camelot Wheel** oraz ciągła kolejka **Smart Auto-DJ / Infinity Queue**.
 
 </details>
@@ -117,7 +223,7 @@ Pobieranie: **[najnowsze wydanie](https://github.com/Das-Letzte-Kemonomimi/Aura-
 - **Akrylowy Glassmorphism i Motywy**: półprzezroczysty interfejs z regulacją rozmycia (`blur`) i przyciemnienia, własne tła anime z ochroną kontrastu, efekty **Anime Ambience FX** (sakura, świetliki, deszcz, śnieg), przełącznik stylu ikon (*Classic* / *Lineout Neon*), **skalowanie interfejsu (`100%`–`130%` / Ultra Wide)** oraz import/eksport motywów JSON.
 - **Interaktywne wizualizacje**:
   - **4-stylowy Waveform Canvas**: przewijanie przeciąganiem z podglądem czasu na żywo, płynne dwuetapowe przewijanie na wszystkich suwakach oraz znaczniki pętli `[A]`/`[B]` i zakładek.
-  - **15 wizualizacji widma FFT** (32 pasma na kanał przy 20 Hz: klasyczny i ognisty analizator, matryca LED, podział stereo, miernik szczytowy, spektrogram, grzbiety, synthwave, iskry i więcej), **analogowy wskaźnik stereo VU-Meter**, interaktywny **gramofon Hi-Fi** oraz **magnetofon szpulowy** z symulatorem szumu płyty i taśmy Lo-Fi.
+  - **19 wizualizacji widma FFT** (32 pasma na kanał przy 20 Hz: klasyczny i ognisty analizator, matryca LED, podział stereo, miernik szczytowy, spektrogram, grzbiety, synthwave, iskry, Szkło Aqua, Tunel Warp, Kwasowa Plazma, Nadświetlna i więcej), **analogowy wskaźnik stereo VU-Meter**, interaktywny **gramofon Hi-Fi** oraz **magnetofon szpulowy** z symulatorem szumu płyty i taśmy Lo-Fi.
 - **Pełne wsparcie 11 języków**: **Polski (`pl`)**, **English (`en`)**, **Deutsch (`de`)**, **Suomi (`fi`)**, **Latina (`la`)**, **Español (`es`)**, **Português (Brasil) (`pt-BR`)**, **Français (`fr`)**, **Русский (`ru`)**, **日本語 (`ja`)** i **简体中文 (`zh-CN`)**.
 
 </details>
@@ -150,7 +256,7 @@ Pobieranie: **[najnowsze wydanie](https://github.com/Das-Letzte-Kemonomimi/Aura-
 - **Zakładki odtwarzania (Bookmarks)**: zapisywanie nazwanych pozycji w utworze z możliwością skoku 1-kliknięciem.
 - **Elastyczny Sleep Timer**: wyłącznik czasowy z szybkimi presetami, suwakiem, ręcznym wpisywaniem minut (`1–720 min`) oraz łagodnym wygaszaniem głośności.
 - **Mini-Player (PiP) i Tryb kinowy (`F11`)**: pływające okno Picture-in-Picture oraz widok pełnoekranowy z okładką, waveformem, wskaźnikiem VU-Meter/FFT i plakietką akordu.
-- **Paleta Komend (`Ctrl+K`) i Auralune Recap**: błyskawiczna nawigacja z klawiatury oraz tygodniowe, miesięczne i roczne statystyki odsłuchów.
+- **Paleta Komend (`Ctrl+K`) i Auralune Recap**: błyskawiczna nawigacja z klawiatury oraz pełnoekranowe podsumowanie Story, tygodniowe, miesięczne i roczne statystyki odsłuchów ze ścieżką dźwiękową i kartą podsumowania do zapisu.
 
 </details>
 
@@ -233,7 +339,7 @@ Aktualizacja: rozpakuj nowe archiwum do `/opt`, uruchom ponownie linię `ln -sfn
 <a id="build"></a>
 ## 🔧 Budowanie ze źródeł (Development)
 
-Wymaga **Node.js 22 LTS** (≥ 22.20, `.nvmrc`, **wyłącznie npm**) oraz **Rust stable** (`rust-toolchain.toml` z `rustfmt` i `clippy`).
+Wymaga **Node.js 22 LTS** (≥ 22.0, `.nvmrc`, **wyłącznie npm**) oraz **Rust 1.100.1** (`rust-toolchain.toml` z `rustfmt` i `clippy`).
 
 ### Wymagania systemowe
 
@@ -314,8 +420,19 @@ npm run skills:check          # Weryfikacja współdzielonych skilli Claude Code
 
 ---
 
+<a id="architecture"></a>
 <a id="docs"></a>
 ## 📐 Dokumentacja, Pipeline'y i Architektura
+
+```mermaid
+flowchart LR
+    UI["React 19 + TypeScript + Tailwind v4<br/>(Widoki, Wizualizacje Canvas, Modale)"] -->|"Typowane IPC Tauri 2"| Host["Natywny Host Tauri 2 (auralune-desktop)<br/>Komendy, Cykl życia, Ticker i Updater"]
+    Host --> Engine["audio-engine (GStreamer 0.25)<br/>Bezblokujący Wątek Audio Real-Time"]
+    Engine --> DSP["dsp-rubberband / dsp-soundtouch<br/>Tempo, Tonacja, EQ, Dynamika i Stemy"]
+    Host --> Storage["storage (SQLite / SQLx WAL)<br/>Biblioteka, Playlisty, Statystyki i Presety"]
+    Host --> Meta["metadata & downloads<br/>MusicBrainz, AcoustID, LRCLIB, Modele"]
+    Host --> Desktop["desktop-integration<br/>MPRIS v2, Waybar JSON, FIFO/Socket, RPC"]
+```
 
 - **Środowisko, kompilacja i testy**: [`DEVELOPMENT.md`](DEVELOPMENT.md)
 - **Zasady historii zmian (Changelog)**: [`CHANGELOG.md`](CHANGELOG.md) (wpisy znajdują się w [`src/data/changelog.json`](src/data/changelog.json) oraz w **Ustawieniach → Aktualizacje i zmiany**)
