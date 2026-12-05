@@ -1,9 +1,11 @@
-//! "Refresh library": re-validate every row, re-read every tag, relink moved files, merge
-//! duplicate copies and regroup albums and artists.
+//! "Refresh library": re-validate every row, re-read tags, relink moved files, merge duplicate
+//! copies and regroup albums and artists. [`RefreshMode::Quick`] is the cheap variant that only
+//! opens new and changed files.
 //!
 //! Every destructive step runs after an optional `VACUUM INTO` backup, and rows whose drive or
 //! library folder is missing (unmounted) are never touched.
 
+use crate::folders::is_folder_available;
 use crate::scan_options::ScanOptions;
 use crate::{LibraryError, LibraryScanner};
 use domain::album_grouping::{album_dir_key, album_title_key};
@@ -22,6 +24,17 @@ use tracing::info;
 
 /// How often (in rows) the file check reports progress.
 const CHECK_PROGRESS_EVERY: usize = 200;
+
+/// How much work a refresh does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefreshMode {
+    /// Check for changes: walk the library folders, read only new and changed files, relink
+    /// moved files and drop vanished ones. A backup is written only if a row is about to move
+    /// or go.
+    Quick,
+    /// Re-read every tag, also in album folders outside the library folders, and merge duplicates.
+    Full,
+}
 
 /// The step a running refresh is in, in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -80,6 +93,13 @@ pub struct RefreshSummary {
     pub backup_path: Option<PathBuf>,
 }
 
+impl RefreshSummary {
+    /// Whether any track was added, re-read, moved, merged or removed.
+    pub fn has_changes(&self) -> bool {
+        self.tags_reread + self.missing_removed + self.relinked + self.duplicates_merged > 0
+    }
+}
+
 type Reporter = Arc<dyn Fn(RefreshProgress) + Send + Sync>;
 
 fn report(reporter: &Reporter, phase: RefreshPhase, processed: usize, total: usize) {
@@ -90,12 +110,14 @@ fn report(reporter: &Reporter, phase: RefreshPhase, processed: usize, total: usi
     });
 }
 
-/// Runs a full library refresh. `roots` are the stored library folders (anchors for the
-/// unmounted-drive check); `backup_path`, when set, receives a database copy first.
+/// Runs a library refresh. `roots` are the stored library folders (anchors for the
+/// unmounted-drive check); `backup_path`, when set, receives a database copy before anything
+/// destructive happens.
 pub async fn refresh_library(
     scanner: &LibraryScanner,
     db: &Database,
     roots: &[PathBuf],
+    mode: RefreshMode,
     backup_path: Option<PathBuf>,
     progress: impl Fn(RefreshProgress) + Send + Sync + 'static,
 ) -> Result<RefreshSummary, LibraryError> {
@@ -104,10 +126,8 @@ pub async fn refresh_library(
     let roots: Vec<PathBuf> = roots.iter().filter(|r| r.is_absolute()).cloned().collect();
 
     report(&reporter, RefreshPhase::Preparing, 0, 0);
-    if let Some(dest) = backup_path {
-        db.library_backup_into(&dest).await?;
-        info!("Library backup written to {}", dest.display());
-        summary.backup_path = Some(dest);
+    if mode == RefreshMode::Full {
+        write_backup(db, backup_path.as_deref(), &mut summary).await?;
     }
     let rows = db.list_refresh_rows().await?;
     let aliases = db.list_track_aliases().await?;
@@ -115,8 +135,16 @@ pub async fn refresh_library(
 
     let check = {
         let (reporter, roots) = (reporter.clone(), roots.clone());
-        tokio::task::spawn_blocking(move || check_files(&rows, &aliases, &roots, &reporter)).await?
+        tokio::task::spawn_blocking(move || check_files(&rows, &aliases, &roots, mode, &reporter))
+            .await?
     };
+    let destructive = !check.promotions.is_empty()
+        || !check.dead_aliases.is_empty()
+        || check.statuses.values().any(|k| *k == MissingKind::Missing);
+    if mode == RefreshMode::Quick && destructive {
+        write_backup(db, backup_path.as_deref(), &mut summary).await?;
+    }
+    summary.relinked += check.promotions.len();
     for (track_id, alias) in &check.promotions {
         db.promote_alias(*track_id, alias).await?;
     }
@@ -130,19 +158,40 @@ pub async fn refresh_library(
         .filter(|k| **k == MissingKind::Unavailable)
         .count();
 
-    read_tags(scanner, db, &check.walk_dirs, &reporter, &mut summary).await?;
+    read_tags(scanner, db, &check.walk_dirs, mode, &reporter, &mut summary).await?;
     relink_missing(db, &statuses, &reporter, &mut summary).await?;
-    merge_duplicates(db, &statuses, &reporter, &mut summary).await?;
+    if mode == RefreshMode::Full {
+        merge_duplicates(db, &statuses, &reporter, &mut summary).await?;
+    }
 
-    report(&reporter, RefreshPhase::GroupingAlbums, 0, 0);
-    summary.albums_regrouped = db.reconcile_albums().await?;
-    report(&reporter, RefreshPhase::GroupingArtists, 0, 0);
-    summary.artists_merged = db.reconcile_artists().await?;
+    // A quick check that found nothing leaves the grouping as it is.
+    if mode == RefreshMode::Full || summary.has_changes() {
+        report(&reporter, RefreshPhase::GroupingAlbums, 0, 0);
+        summary.albums_regrouped = db.reconcile_albums().await?;
+        report(&reporter, RefreshPhase::GroupingArtists, 0, 0);
+        summary.artists_merged = db.reconcile_artists().await?;
+    }
     report(&reporter, RefreshPhase::Finishing, 0, 0);
-    db.optimize().await?;
+    if mode == RefreshMode::Full {
+        db.optimize().await?;
+    }
 
-    info!("Library refresh finished: {summary:?}");
+    info!("Library refresh ({mode:?}) finished: {summary:?}");
     Ok(summary)
+}
+
+async fn write_backup(
+    db: &Database,
+    dest: Option<&Path>,
+    summary: &mut RefreshSummary,
+) -> Result<(), LibraryError> {
+    let Some(dest) = dest else {
+        return Ok(());
+    };
+    db.library_backup_into(dest).await?;
+    info!("Library backup written to {}", dest.display());
+    summary.backup_path = Some(dest.to_path_buf());
+    Ok(())
 }
 
 struct FileCheck {
@@ -151,7 +200,7 @@ struct FileCheck {
     promotions: Vec<(i64, String)>,
     /// Aliases whose files are gone from a mounted drive.
     dead_aliases: Vec<String>,
-    /// Folders to re-read: existing roots plus album folders of tracks outside them.
+    /// Folders to walk: existing roots, plus (full mode) album folders of tracks outside them.
     walk_dirs: Vec<PathBuf>,
 }
 
@@ -160,8 +209,11 @@ fn check_files(
     rows: &[RefreshTrackRow],
     aliases: &[(String, i64)],
     roots: &[PathBuf],
+    mode: RefreshMode,
     reporter: &Reporter,
 ) -> FileCheck {
+    // A quick check must not import the neighbours of single files added outside the folders.
+    let walk_albums = mode == RefreshMode::Full;
     let anchors: RefCell<HashMap<PathBuf, bool>> = RefCell::new(HashMap::new());
     let classify = |path: &Path| {
         classify_missing(path, roots, |p| {
@@ -171,7 +223,7 @@ fn check_files(
             *anchors
                 .borrow_mut()
                 .entry(p.to_path_buf())
-                .or_insert_with(|| p.is_dir())
+                .or_insert_with(|| is_folder_available(p))
         })
     };
 
@@ -182,7 +234,7 @@ fn check_files(
             report(reporter, RefreshPhase::CheckingFiles, i, rows.len());
         }
         let kind = classify(Path::new(&row.path));
-        if kind == MissingKind::Present {
+        if kind == MissingKind::Present && walk_albums {
             dirs.insert(PathBuf::from(album_dir_key(&row.path)));
         }
         statuses.insert(row.id, kind);
@@ -199,7 +251,9 @@ fn check_files(
                     .is_some_and(|k| *k != MissingKind::Present);
                 if own_file_gone && promoted.insert(*track_id, ()).is_none() {
                     promotions.push((*track_id, alias.clone()));
-                    dirs.insert(PathBuf::from(album_dir_key(alias)));
+                    if walk_albums {
+                        dirs.insert(PathBuf::from(album_dir_key(alias)));
+                    }
                 }
             }
             MissingKind::Missing => dead_aliases.push(alias.clone()),
@@ -233,11 +287,13 @@ fn collapse_dirs(dirs: BTreeSet<PathBuf>) -> Vec<PathBuf> {
     out
 }
 
-/// Force-rescans every folder without deleting anything; progress adds up across folders.
+/// Scans every folder without deleting anything (full mode re-reads unchanged files too);
+/// progress adds up across folders.
 async fn read_tags(
     scanner: &LibraryScanner,
     db: &Database,
     dirs: &[PathBuf],
+    mode: RefreshMode,
     reporter: &Reporter,
     summary: &mut RefreshSummary,
 ) -> Result<(), LibraryError> {
@@ -247,7 +303,7 @@ async fn read_tags(
         let reporter = reporter.clone();
         let offset = done_before;
         let options = ScanOptions {
-            force: true,
+            force: mode == RefreshMode::Full,
             remove_stale: false,
             progress: Some(Arc::new(move |p| {
                 report(
