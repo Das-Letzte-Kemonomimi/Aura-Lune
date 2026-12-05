@@ -1,7 +1,5 @@
 import React from 'react';
-import { PanelBottom } from '../../components/ui/icons';
 import { OptionCard, SettingsGroup } from '../../components/ui';
-import { SettingsPage } from './SettingsPage';
 import { PLAYER_BAR_LAYOUTS, usePlayerBarLayout, type PlayerBarLayout } from '../../hooks/usePlayerBarLayout';
 import type { Translations } from '../../i18n';
 
@@ -60,7 +58,8 @@ const PREVIEWS: Record<PlayerBarLayout, React.ReactNode> = {
   ),
 };
 
-export const PlayerBarSettingsView: React.FC<{ loc: Translations }> = ({ loc }) => {
+/** Picker of the bottom player bar's layout, with a miniature of each. */
+export const PlayerBarSettingsGroup: React.FC<{ loc: Translations }> = ({ loc }) => {
   const [layout, setLayout] = usePlayerBarLayout();
   const labels: Record<PlayerBarLayout, string> = {
     classic: loc.settings.playerBarClassic,
@@ -69,31 +68,29 @@ export const PlayerBarSettingsView: React.FC<{ loc: Translations }> = ({ loc }) 
   };
 
   return (
-    <SettingsPage title={loc.settings.nav.playerBar} icon={<PanelBottom size={22} />} tone="cyan">
-      <SettingsGroup label={loc.settings.playerBarLayoutTitle} description={loc.settings.playerBarLayoutDesc}>
-        <div className="grid grid-cols-3 gap-2 p-3">
-          {PLAYER_BAR_LAYOUTS.map((value) => (
-            <OptionCard
-              key={value}
-              pressed={layout === value}
-              tone="cyan"
-              onClick={() => setLayout(value)}
-              className="min-w-0 items-stretch gap-2 p-2 aria-pressed:text-fg"
-            >
-              {/* A miniature window with the bar at its bottom edge */}
-              <span aria-hidden="true" className="flex h-20 flex-col justify-end overflow-hidden rounded-lg border border-line bg-black/30">
-                <span className="grid flex-1 grid-cols-4 gap-1.5 p-1.5">
-                  {[0, 1, 2, 3].map((i) => (
-                    <span key={i} className="rounded-sm bg-white/10" />
-                  ))}
-                </span>
-                {PREVIEWS[value]}
+    <SettingsGroup label={loc.settings.playerBarLayoutTitle} description={loc.settings.playerBarLayoutDesc}>
+      <div className="grid grid-cols-3 gap-2 p-3">
+        {PLAYER_BAR_LAYOUTS.map((value) => (
+          <OptionCard
+            key={value}
+            pressed={layout === value}
+            tone="cyan"
+            onClick={() => setLayout(value)}
+            className="min-w-0 items-stretch gap-2 p-2 aria-pressed:text-fg"
+          >
+            {/* A miniature window with the bar at its bottom edge */}
+            <span aria-hidden="true" className="flex h-20 flex-col justify-end overflow-hidden rounded-lg border border-line bg-black/30">
+              <span className="grid flex-1 grid-cols-4 gap-1.5 p-1.5">
+                {[0, 1, 2, 3].map((i) => (
+                  <span key={i} className="rounded-sm bg-white/10" />
+                ))}
               </span>
-              <span className="text-center text-sm font-bold">{labels[value]}</span>
-            </OptionCard>
-          ))}
-        </div>
-      </SettingsGroup>
-    </SettingsPage>
+              {PREVIEWS[value]}
+            </span>
+            <span className="text-center text-sm font-bold">{labels[value]}</span>
+          </OptionCard>
+        ))}
+      </div>
+    </SettingsGroup>
   );
 };

@@ -1045,8 +1045,7 @@
       "export": "Export",
       "data": "Sauvegarde",
       "updates": "Mises à jour",
-      "about": "À propos",
-      "playerBar": "Barre de lecture"
+      "about": "À propos"
     },
     "navGroup": {
       "personal": "Personnel",
@@ -1076,7 +1075,7 @@
     "audioBufferPreset80": "80 ms (Ultra-bas)",
     "crossfadeOffPreset": "Désactivé",
     "themeCurrent": "Actuel",
-    "playerBarLayoutTitle": "Disposition",
+    "playerBarLayoutTitle": "Barre de lecture",
     "playerBarLayoutDesc": "Organisation de la barre en bas de la fenêtre.",
     "playerBarClassic": "Classique",
     "playerBarCentered": "Centrée",

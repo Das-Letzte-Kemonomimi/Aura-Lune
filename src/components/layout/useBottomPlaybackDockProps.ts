@@ -27,7 +27,6 @@ export interface UseBottomPlaybackDockPropsOptions {
   formatVolumeValue: (gain: number) => string;
   mainContentRef: React.RefObject<HTMLElement | null>;
   setActiveTab: (tab: AppTab) => void;
-  handleOpenContainingFolder: (path: string, e: React.MouseEvent) => void;
   playbackController: ReturnType<typeof usePlaybackController>;
   dspManager: ReturnType<typeof useDspManager>;
   toggleMiniPlayer: () => void;
@@ -62,7 +61,6 @@ export function useBottomPlaybackDockProps(
     formatVolumeValue,
     mainContentRef,
     setActiveTab,
-    handleOpenContainingFolder,
     playbackController,
     dspManager,
     toggleMiniPlayer,
@@ -115,7 +113,6 @@ export function useBottomPlaybackDockProps(
           setActiveTab('player');
         }
       },
-      onOpenContainingFolder: handleOpenContainingFolder,
       onToggleShuffle: playbackController.handleToggleShuffle,
       onPrevious: playbackController.handlePrevious,
       onPlayPause: playbackController.handlePlayPause,
@@ -155,7 +152,6 @@ export function useBottomPlaybackDockProps(
       formatVolumeValue,
       mainContentRef,
       setActiveTab,
-      handleOpenContainingFolder,
       playbackController.handleToggleShuffle,
       playbackController.handlePrevious,
       playbackController.handlePlayPause,

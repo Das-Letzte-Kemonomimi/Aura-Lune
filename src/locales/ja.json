@@ -1045,8 +1045,7 @@
       "export": "書き出し",
       "data": "バックアップ",
       "updates": "アップデート",
-      "about": "情報",
-      "playerBar": "プレーヤーバー"
+      "about": "情報"
     },
     "navGroup": {
       "personal": "個人設定",
@@ -1076,7 +1075,7 @@
     "audioBufferPreset80": "80 ms (超低遅延)",
     "crossfadeOffPreset": "オフ",
     "themeCurrent": "現在",
-    "playerBarLayoutTitle": "レイアウト",
+    "playerBarLayoutTitle": "プレーヤーバー",
     "playerBarLayoutDesc": "ウィンドウ下部のバーの配置です。",
     "playerBarClassic": "クラシック",
     "playerBarCentered": "中央揃え",

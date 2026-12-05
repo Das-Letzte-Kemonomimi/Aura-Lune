@@ -1045,8 +1045,7 @@
       "export": "Vienti",
       "data": "Varmuuskopio ja data",
       "updates": "Päivitykset",
-      "about": "Tietoja",
-      "playerBar": "Soitinpalkki"
+      "about": "Tietoja"
     },
     "navGroup": {
       "personal": "Henkilökohtainen",
@@ -1076,7 +1075,7 @@
     "audioBufferPreset80": "80 ms (erittäin matala)",
     "crossfadeOffPreset": "Pois",
     "themeCurrent": "Nykyinen",
-    "playerBarLayoutTitle": "Asettelu",
+    "playerBarLayoutTitle": "Soitinpalkki",
     "playerBarLayoutDesc": "Ikkunan alareunan palkin järjestys.",
     "playerBarClassic": "Klassinen",
     "playerBarCentered": "Keskitetty",

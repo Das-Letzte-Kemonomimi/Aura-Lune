@@ -1045,8 +1045,7 @@
       "export": "导出",
       "data": "备份与数据",
       "updates": "更新",
-      "about": "关于",
-      "playerBar": "播放栏"
+      "about": "关于"
     },
     "navGroup": {
       "personal": "个人",
@@ -1076,7 +1075,7 @@
     "audioBufferPreset80": "80 ms (超低延迟)",
     "crossfadeOffPreset": "关闭",
     "themeCurrent": "当前",
-    "playerBarLayoutTitle": "布局",
+    "playerBarLayoutTitle": "播放栏",
     "playerBarLayoutDesc": "窗口底部播放栏的排列方式。",
     "playerBarClassic": "经典",
     "playerBarCentered": "居中",

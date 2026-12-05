@@ -36,8 +36,8 @@
         "pl": "W Ustawieniach → Wygląd możesz teraz wybrać dowolną zainstalowaną czcionkę dla interfejsu, z wyszukiwarką."
       },
       {
-        "en": "Choose how the player bar looks (Classic, Centered or Compact) in Settings → Player bar. The bar also has new favorite, lyrics and queue buttons, and the queue button moved there from the top menu.",
-        "pl": "Wybierz wygląd paska odtwarzacza (klasyczny, wyśrodkowany lub kompaktowy) w Ustawienia → Pasek odtwarzacza. Pasek ma też nowe przyciski ulubionych, tekstu utworu i kolejki, a przycisk kolejki przeniósł się tam z górnego menu."
+        "en": "Choose how the player bar looks (Classic, Centered or Compact) in Settings → General. The bar also has new favorite, lyrics and queue buttons, and the queue button moved there from the top menu.",
+        "pl": "Wybierz wygląd paska odtwarzacza (klasyczny, wyśrodkowany lub kompaktowy) w Ustawieniach → Ogólne. Pasek ma też nowe przyciski ulubionych, tekstu utworu i kolejki, a przycisk kolejki przeniósł się tam z górnego menu."
       },
       {
         "en": "Click the song title in the player bar to open its album, or the artist name to open the artist.",
@@ -201,7 +201,7 @@
       },
       {
         "en": "Removed the language switcher button from the top bar to keep the header focused; you can still change your language in Settings → General.",
-        "pl": "Usunięto przycisk zmiany języka z górnego paska, aby zachować przejrzysty nagłówek; język nadal można zmienić w Ustawienia → Ogólne."
+        "pl": "Usunięto przycisk zmiany języka z górnego paska, aby zachować przejrzysty nagłówek; język nadal można zmienić w Ustawieniach → Ogólne."
       }
     ],
     "fixed": [
@@ -309,7 +309,7 @@
       },
       {
         "en": "Listening history now remembers every play, including skips, finished tracks and listening sessions, and you can pause it or clear it in Settings → General. Genre statistics appear after the next library rescan.",
-        "pl": "Historia słuchania zapamiętuje teraz każde odtworzenie, w tym pominięcia, dokończone utwory i sesje słuchania, a w Ustawienia → Ogólne możesz ją wstrzymać lub wyczyścić. Statystyki gatunków pojawią się po następnym skanowaniu biblioteki."
+        "pl": "Historia słuchania zapamiętuje teraz każde odtworzenie, w tym pominięcia, dokończone utwory i sesje słuchania, a w Ustawieniach → Ogólne możesz ją wstrzymać lub wyczyścić. Statystyki gatunków pojawią się po następnym skanowaniu biblioteki."
       }
     ],
     "changed": [

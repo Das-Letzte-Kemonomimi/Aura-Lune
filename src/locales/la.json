@@ -1045,8 +1045,7 @@
       "export": "Exportatio",
       "data": "Tutela et data",
       "updates": "Renovationes",
-      "about": "De Programmate",
-      "playerBar": "Vecta lusoris"
+      "about": "De Programmate"
     },
     "navGroup": {
       "personal": "Personalia",
@@ -1076,7 +1075,7 @@
     "audioBufferPreset80": "80 ms (minimum)",
     "crossfadeOffPreset": "Exstinctum",
     "themeCurrent": "Praesens",
-    "playerBarLayoutTitle": "Dispositio",
+    "playerBarLayoutTitle": "Vecta lusoris",
     "playerBarLayoutDesc": "Quomodo vecta in ima fenestra disponatur.",
     "playerBarClassic": "Classica",
     "playerBarCentered": "Media",

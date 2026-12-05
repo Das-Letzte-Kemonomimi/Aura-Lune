@@ -1045,8 +1045,7 @@
       "export": "Exportação",
       "data": "Backup e dados",
       "updates": "Atualizações",
-      "about": "Sobre",
-      "playerBar": "Barra do player"
+      "about": "Sobre"
     },
     "navGroup": {
       "personal": "Pessoal",
@@ -1076,7 +1075,7 @@
     "audioBufferPreset80": "80 ms (ultrabaixa)",
     "crossfadeOffPreset": "Não",
     "themeCurrent": "Atual",
-    "playerBarLayoutTitle": "Layout",
+    "playerBarLayoutTitle": "Barra do player",
     "playerBarLayoutDesc": "Como a barra na parte inferior da janela é organizada.",
     "playerBarClassic": "Clássico",
     "playerBarCentered": "Centralizado",

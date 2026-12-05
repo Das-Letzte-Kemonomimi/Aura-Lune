@@ -44,7 +44,6 @@ describe('BottomPlaybackDock component', () => {
     },
     formatTime: (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`,
     onScrollToTopOrSwitchTab: vi.fn(),
-    onOpenContainingFolder: vi.fn(),
     onToggleShuffle: vi.fn(),
     onPrevious: vi.fn(),
     onPlayPause: vi.fn(),
@@ -151,10 +150,9 @@ describe('BottomPlaybackDock component', () => {
     expect(onToggleMute).toHaveBeenCalledTimes(1);
   });
 
-  it('wires transport toggles, folder action, DSP popover menu, and view controls', () => {
+  it('wires transport toggles, DSP popover menu, and view controls', () => {
     const onToggleShuffle = vi.fn();
     const onCycleLoopMode = vi.fn();
-    const onOpenContainingFolder = vi.fn();
     const onCycleDspEngine = vi.fn();
     const onSelectDspEngine = vi.fn();
     const onScrollToTopOrSwitchTab = vi.fn();
@@ -171,7 +169,6 @@ describe('BottomPlaybackDock component', () => {
         }}
         onToggleShuffle={onToggleShuffle}
         onCycleLoopMode={onCycleLoopMode}
-        onOpenContainingFolder={onOpenContainingFolder}
         onCycleDspEngine={onCycleDspEngine}
         onSelectDspEngine={onSelectDspEngine}
         onScrollToTopOrSwitchTab={onScrollToTopOrSwitchTab}
@@ -185,9 +182,6 @@ describe('BottomPlaybackDock component', () => {
     fireEvent.click(screen.getByRole('button', { name: loc.player.loopOff }));
     expect(onCycleLoopMode).toHaveBeenCalledTimes(1);
 
-
-    fireEvent.click(screen.getByRole('button', { name: loc.queue.openContainingFolder }));
-    expect(onOpenContainingFolder).toHaveBeenCalledWith('/music/song.flac', expect.anything());
 
     expect(screen.getByText('+2 st')).toBeDefined();
     expect(screen.getByText('1.15x')).toBeDefined();

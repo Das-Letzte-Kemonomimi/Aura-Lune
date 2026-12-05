@@ -1045,8 +1045,7 @@
       "export": "Экспорт",
       "data": "Бэкап и данные",
       "updates": "Обновления",
-      "about": "О программе",
-      "playerBar": "Панель плеера"
+      "about": "О программе"
     },
     "navGroup": {
       "personal": "Личное",
@@ -1076,7 +1075,7 @@
     "audioBufferPreset80": "80 мс (Ультранизкая)",
     "crossfadeOffPreset": "Выкл",
     "themeCurrent": "Текущая",
-    "playerBarLayoutTitle": "Макет",
+    "playerBarLayoutTitle": "Панель плеера",
     "playerBarLayoutDesc": "Расположение панели внизу окна.",
     "playerBarClassic": "Классический",
     "playerBarCentered": "По центру",
