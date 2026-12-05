@@ -61,8 +61,12 @@ impl AutoplayFiller {
             self.filled_item = None;
             return false;
         }
+        if !queue_at_end {
+            // Tracks follow (perhaps our own batch): if they are cleared, fill again.
+            self.filled_item = None;
+            return false;
+        }
         let wanted = enabled
-            && queue_at_end
             && status.state == PlaybackState::Playing
             && !status.stop_after_current
             && item.track_id.is_some()
@@ -141,7 +145,12 @@ fn queue_end(engine: &AudioEngine) -> Option<QueueEnd> {
         Some(QueueEnd {
             current_id: current.id.clone(),
             seed_ids: queue.recent_track_ids(SEED_TRACKS),
-            queued_ids: queue.items.iter().filter_map(|i| i.track_id).collect(),
+            queued_ids: queue
+                .items
+                .iter()
+                .chain([current])
+                .filter_map(|i| i.track_id)
+                .collect(),
         })
     })
 }

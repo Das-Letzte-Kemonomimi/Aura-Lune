@@ -165,3 +165,13 @@ async fn picks_nothing_when_the_whole_library_is_queued() {
 
     assert!(items.is_empty());
 }
+
+#[test]
+fn fills_again_when_the_added_tracks_are_cleared_near_the_end() {
+    let mut filler = AutoplayFiller::default();
+    assert!(filler.should_fill(&status(165_000, "a"), None, true, true));
+    // The batch landed, so the track is no longer the last one.
+    assert!(!filler.should_fill(&status(170_000, "a"), None, true, false));
+    // The user cleared the upcoming tracks again.
+    assert!(filler.should_fill(&status(175_000, "a"), None, true, true));
+}
