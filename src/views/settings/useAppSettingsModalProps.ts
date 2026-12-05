@@ -1,4 +1,5 @@
 import type { useAudioSettings } from '../../hooks/useAudioSettings';
+import type { useLibraryManager } from '../../hooks/useLibraryManager';
 import type { useTranscodeManager } from '../../hooks/useTranscodeManager';
 import type { useThemeManager } from '../../hooks/useThemeManager';
 import type { useModalManager } from '../../hooks/useModalManager';
@@ -30,6 +31,7 @@ export interface UseAppSettingsModalPropsParams {
   modalManager?: ReturnType<typeof useModalManager>;
   sessionManager?: ReturnType<typeof useSessionManager>;
   scrobblerManager?: ReturnType<typeof useScrobblerManager>;
+  libraryManager?: ReturnType<typeof useLibraryManager>;
   dspManager?: ReturnType<typeof useDspManager>;
   playbackController?: ReturnType<typeof usePlaybackController>;
   masteringEffects?: ReturnType<typeof useAudioMasteringEffects>;
@@ -286,8 +288,23 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     onSetBluetoothCodec: audioDevices.handleSetBluetoothCodec,
   };
 
+  const library = (params.libraryManager || {}) as ReturnType<typeof useLibraryManager>;
   const libraryProps: LibrarySettingsViewProps = {
     loc,
+    libraryFolders: library.libraryFolders ?? [],
+    libraryFoldersBusy: library.libraryFoldersBusy ?? false,
+    libraryFoldersError: library.libraryFoldersError ?? null,
+    libraryFolderCoveredBy: library.libraryFolderCoveredBy ?? null,
+    onReloadLibraryFolders: library.reloadLibraryFolders,
+    onAddLibraryFolder: library.handleAddLibraryFolder,
+    onRemoveLibraryFolder: library.handleRemoveLibraryFolder,
+    onCheckLibraryFolders: library.handleCheckLibraryFolders,
+    onFullScan: library.startLibraryRefresh,
+    checkLibraryOnStartup: library.checkLibraryOnStartup ?? true,
+    onToggleCheckLibraryOnStartup: library.handleToggleCheckLibraryOnStartup,
+    libraryRefresh: library.libraryRefresh ?? { running: false, phase: '', processed: 0, total: 0 },
+    libraryRefreshSummary: library.libraryRefreshSummary ?? null,
+    dismissLibraryRefreshSummary: library.dismissLibraryRefreshSummary,
     autoFetchCoversBg: backup.autoFetchCoversBg ?? true,
     onToggleAutoFetchCoversBg: backup.handleToggleAutoFetchCoversBg,
     onTriggerBackgroundCoverFetch: backup.handleTriggerBackgroundCoverFetch,

@@ -10,6 +10,14 @@
       {
         "en": "Autoplay: when your album, playlist or selection ends, the music keeps going with similar songs from your library. It is on by default; you can switch it off in Settings → Playback.",
         "pl": "Autoodtwarzanie: gdy skończy się album, playlista lub zaznaczenie, muzyka gra dalej, podobnymi utworami z Twojej biblioteki. Jest domyślnie włączone; wyłączysz je w Ustawieniach → Odtwarzanie."
+      },
+      {
+        "en": "Settings → Library now lists your music folders: add them with your system's folder dialog, remove them, check for changes or run a full scan with a progress bar.",
+        "pl": "Ustawienia → Biblioteka pokazują teraz foldery z muzyką: dodasz je w systemowym oknie wyboru, usuniesz, sprawdzisz zmiany lub uruchomisz pełne skanowanie z paskiem postępu."
+      },
+      {
+        "en": "Aura-Lune looks for new, changed and removed songs in your music folders when it opens, reading only what changed. You can switch this off.",
+        "pl": "Po otwarciu Aura-Lune szuka nowych, zmienionych i usuniętych utworów w folderach z muzyką, czytając tylko to, co się zmieniło. Można to wyłączyć."
       }
     ],
     "changed": [],
@@ -17,6 +25,10 @@
       {
         "en": "Update checks now show up properly: the \"last checked\" time refreshes after each automatic check, the app also checks the first time you open it after an update, and a check that fails while you are offline at start-up is tried again 15 minutes later.",
         "pl": "Sprawdzanie aktualizacji jest teraz poprawnie widoczne: czas ostatniego sprawdzenia odświeża się po każdym automatycznym sprawdzeniu, aplikacja sprawdza też przy pierwszym uruchomieniu po aktualizacji, a nieudane sprawdzenie przy starcie bez internetu jest ponawiane po 15 minutach."
+      },
+      {
+        "en": "A disconnected drive no longer makes a library refresh forget its songs, and cancelling a file dialog no longer opens a second one.",
+        "pl": "Odłączony dysk nie powoduje już zapomnienia jego utworów przy odświeżaniu biblioteki, a anulowanie okna wyboru pliku nie otwiera drugiego."
       }
     ]
   },

@@ -28,6 +28,7 @@ export const SETTING_KEYS = [
   'listening_history_enabled',
   'listenbrainz_enabled',
   'listenbrainz_token',
+  'library_check_on_startup',
   'parametric_eq_state',
   'playback_session_state',
   'playback_volume',
