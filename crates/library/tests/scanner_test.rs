@@ -692,3 +692,69 @@ async fn test_scan_keeps_every_genre_field() {
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&cache);
 }
+
+#[tokio::test]
+async fn test_scan_and_refresh_preserve_per_track_release_years() {
+    use lofty::config::WriteOptions;
+    use lofty::file::{AudioFile, TaggedFileExt};
+    use lofty::probe::Probe;
+    use lofty::tag::{ItemKey, ItemValue, TagItem};
+
+    let dir = temp_dir("multi_year_scan");
+    let cache = temp_dir("multi_year_scan_cache");
+    let track1 = dir.join("01.opus");
+    let track2 = dir.join("02.opus");
+    tagged_copy(&track1, "Various", "Compilation", None);
+    tagged_copy(&track2, "Various", "Compilation", None);
+
+    for (path, year_str) in [(&track1, "2010"), (&track2, "2012-06-01")] {
+        let mut tagged = Probe::open(path).unwrap().read().unwrap();
+        let tag = tagged.primary_tag_mut().unwrap();
+        tag.insert(TagItem::new(
+            ItemKey::Year,
+            ItemValue::Text(year_str.to_string()),
+        ));
+        tagged.save_to_path(path, WriteOptions::default()).unwrap();
+    }
+
+    let db = Database::new_in_memory().await.unwrap();
+    let scanner = LibraryScanner::new(&cache);
+    scanner.scan_directory(&dir, &db).await.unwrap();
+
+    let c1 = track1.canonicalize().unwrap().display().to_string();
+    let c2 = track2.canonicalize().unwrap().display().to_string();
+    let t1 = db.get_track_by_path(&c1).await.unwrap().unwrap();
+    let t2 = db.get_track_by_path(&c2).await.unwrap().unwrap();
+    assert_eq!(t1.year, Some(2010));
+    assert_eq!(t2.year, Some(2012));
+
+    // Simulate pre-v12 rows (`tracks.year = NULL`, `albums.year = NULL`, `tag_version = 2`)
+    // and verify background tag refresh populates both track years and missing album year.
+    sqlx::query("UPDATE tracks SET year = NULL, tag_version = 2;")
+        .execute(db.pool())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE albums SET year = NULL;")
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+    let refreshed = scanner.refresh_outdated_tags(&db).await.unwrap();
+    assert_eq!(refreshed, 2);
+
+    let t1_refreshed = db.get_track_by_path(&c1).await.unwrap().unwrap();
+    let t2_refreshed = db.get_track_by_path(&c2).await.unwrap().unwrap();
+    assert_eq!(t1_refreshed.year, Some(2010));
+    assert_eq!(t2_refreshed.year, Some(2012));
+    assert_eq!(t1_refreshed.tag_version, Some(storage::CURRENT_TAG_VERSION));
+
+    let album = db
+        .get_album_by_id(t1_refreshed.album_id.unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(album.year, Some(2010 | 2012)));
+
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&cache);
+}

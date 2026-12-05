@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { AlbumTile, type AlbumActions } from './AlbumTiles';
+import { AlbumRow, AlbumTile, type AlbumActions } from './AlbumTiles';
 import { getTranslations } from '../../../i18n';
 import type { AlbumRecord } from '../../../types/library';
 import type { AlbumStats } from './albumModel';
@@ -25,6 +25,7 @@ const stats: AlbumStats = {
   hiRes: true,
   playCount: 0,
   heardCount: 0,
+  years: [2024],
 };
 
 function makeActions(): AlbumActions {
@@ -85,5 +86,70 @@ describe('AlbumTile', () => {
     expect(actions.coverPicker).toHaveBeenCalledWith(album);
 
     expect(actions.open).not.toHaveBeenCalled();
+  });
+
+  it('shows single and multi-year badges in the bottom metadata row', () => {
+    const actions = makeActions();
+    const { rerender } = render(
+      <AlbumTile
+        album={album}
+        stats={stats}
+        durText="3:00"
+        playback={null}
+        loc={loc}
+        actions={actions}
+        size="medium"
+      />,
+    );
+
+    expect(screen.getByText('Test Artist')).toBeTruthy();
+    expect(screen.getByText('2024')).toBeTruthy();
+
+    rerender(
+      <AlbumTile
+        album={{ ...album, year: null }}
+        stats={{ ...stats, years: [2010, 2011, 2013] }}
+        durText="3:00"
+        playback={null}
+        loc={loc}
+        actions={actions}
+        size="medium"
+      />,
+    );
+
+    const rangeBadge = screen.getByText('2010–2013');
+    expect(rangeBadge.getAttribute('title')).toBe(`${loc.library.sortYear}: 2010, 2011, 2013`);
+
+    rerender(
+      <AlbumTile
+        album={{ ...album, year: null }}
+        stats={{ ...stats, years: [] }}
+        durText="3:00"
+        playback={null}
+        loc={loc}
+        actions={actions}
+        size="medium"
+      />,
+    );
+
+    expect(screen.queryByText('2024')).toBeNull();
+    expect(screen.queryByText('2010–2013')).toBeNull();
+  });
+
+  it('renders multi-year badges in AlbumRow list layout', () => {
+    const actions = makeActions();
+    render(
+      <AlbumRow
+        album={{ ...album, year: null }}
+        stats={{ ...stats, years: [2010, 2015] }}
+        durText="3:00"
+        playback={null}
+        loc={loc}
+        actions={actions}
+      />,
+    );
+
+    const badge = screen.getByText('2010, 2015');
+    expect(badge.getAttribute('title')).toBe(`${loc.library.sortYear}: 2010, 2015`);
   });
 });

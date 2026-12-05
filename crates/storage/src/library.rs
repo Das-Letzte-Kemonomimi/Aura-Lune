@@ -73,9 +73,9 @@ impl Database {
                 path, title, artist, album_artist, album_id, disc_no, track_no,
                 duration_ms, format, sample_rate, channels, bit_depth, file_size, modified_time,
                 bpm, initial_key, replaygain_track_gain, replaygain_track_peak, added_at,
-                genre, tag_version, album_artist_tag, is_compilation, audio_md5
+                genre, tag_version, album_artist_tag, is_compilation, audio_md5, year
             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-                CAST(strftime('%s', 'now') AS INTEGER), ?19, ?20, ?21, ?22, ?23)
+                CAST(strftime('%s', 'now') AS INTEGER), ?19, ?20, ?21, ?22, ?23, ?24)
             ON CONFLICT(path) DO UPDATE SET
                 title = excluded.title,
                 artist = excluded.artist,
@@ -105,7 +105,8 @@ impl Database {
                          AND tracks.modified_time = excluded.modified_time
                     THEN tracks.audio_md5
                     ELSE excluded.audio_md5
-                END
+                END,
+                year = CASE WHEN excluded.tag_version > 0 THEN excluded.year ELSE COALESCE(excluded.year, tracks.year) END
             RETURNING id;
             "#,
         )
@@ -132,6 +133,7 @@ impl Database {
         .bind(&track.album_artist_tag)
         .bind(track.is_compilation.unwrap_or(false))
         .bind(&track.audio_md5)
+        .bind(track.year)
         .fetch_one(conn)
         .await?;
 
@@ -385,31 +387,49 @@ impl Database {
             .collect())
     }
 
-    /// Updates `genre` and bumps `tag_version` for a batch of existing track IDs.
-    pub async fn update_track_genres_batch(
+    /// Updates `genre`, `year`, and bumps `tag_version` for a batch of existing track IDs.
+    /// Also fills `albums.year` when an album currently has no release year.
+    pub async fn update_track_tags_batch(
         &self,
-        updates: &[(i64, Option<String>, i64)],
+        updates: &[(i64, Option<String>, Option<i64>, i64)],
     ) -> Result<usize, StorageError> {
         if updates.is_empty() {
             return Ok(0);
         }
         let mut tx = self.pool.begin().await?;
         let mut updated = 0usize;
-        for (track_id, genre, tag_version) in updates {
+        for (track_id, genre, year, tag_version) in updates {
             let res = sqlx::query(
                 r#"
                 UPDATE tracks
                 SET genre = ?1,
-                    tag_version = MAX(tag_version, ?2)
-                WHERE id = ?3;
+                    year = ?2,
+                    tag_version = MAX(tag_version, ?3)
+                WHERE id = ?4;
                 "#,
             )
             .bind(genre)
+            .bind(*year)
             .bind(*tag_version)
             .bind(*track_id)
             .execute(&mut *tx)
             .await?;
             updated += res.rows_affected() as usize;
+
+            if let Some(y) = *year {
+                sqlx::query(
+                    r#"
+                    UPDATE albums
+                    SET year = ?1
+                    WHERE id = (SELECT album_id FROM tracks WHERE id = ?2)
+                      AND year IS NULL;
+                    "#,
+                )
+                .bind(y)
+                .bind(*track_id)
+                .execute(&mut *tx)
+                .await?;
+            }
         }
         tx.commit().await?;
         Ok(updated)
@@ -995,8 +1015,9 @@ impl Database {
                 track_no = ?5,
                 disc_no = ?6,
                 genre = ?7,
-                tag_version = MAX(tag_version, ?8)
-            WHERE id = ?9;
+                year = ?8,
+                tag_version = MAX(tag_version, ?9)
+            WHERE id = ?10;
             "#,
         )
         .bind(title)
@@ -1006,6 +1027,7 @@ impl Database {
         .bind(track_no)
         .bind(disc_no)
         .bind(normalized_genre)
+        .bind(year)
         .bind(crate::CURRENT_TAG_VERSION)
         .bind(track_id)
         .execute(&mut *tx)

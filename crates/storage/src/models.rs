@@ -21,7 +21,8 @@ pub enum StorageError {
 /// file is unchanged.
 ///
 /// 2: every genre field is kept, not only the first.
-pub const CURRENT_TAG_VERSION: i64 = 2;
+/// 3: per-track release year is stored in `tracks.year`.
+pub const CURRENT_TAG_VERSION: i64 = 3;
 
 /// A track record in the database.
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, PartialEq)]
@@ -83,6 +84,10 @@ pub struct TrackRecord {
     #[sqlx(default)]
     #[serde(default)]
     pub audio_md5: Option<String>,
+    /// Release year from the track's tags, `None` when absent.
+    #[sqlx(default)]
+    #[serde(default)]
+    pub year: Option<i64>,
 }
 
 impl TrackRecord {

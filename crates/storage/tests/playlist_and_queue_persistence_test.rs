@@ -33,6 +33,7 @@ fn make_dummy_track(path: &str, title: &str, artist: &str) -> TrackRecord {
         album_artist_tag: None,
         is_compilation: None,
         audio_md5: None,
+        year: None,
     }
 }
 
