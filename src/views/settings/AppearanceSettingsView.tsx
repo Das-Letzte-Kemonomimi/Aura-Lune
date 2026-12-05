@@ -21,6 +21,7 @@ import { navTabs } from '../../components/layout/navTabs';
 import { PINNED_NAV_TAB, useNavTabs } from '../../hooks/useNavTabs';
 import { useFontSize, useSystemFonts, useUiFont } from '../../hooks/useTypography';
 import { FONT_SIZE_DEFAULT, FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize } from '../../utils/typography';
+import { PlayerBarSettingsGroup } from './PlayerBarSettingsGroup';
 import { SettingsPage } from './SettingsPage';
 import { ToggleRow } from './ToggleRow';
 import { AMBIENCE_OPACITY_MIN, useAmbienceOpacity } from '../../hooks/useAmbienceMode';
@@ -206,6 +207,8 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
           ))}
         </div>
       </SettingsGroup>
+
+      <PlayerBarSettingsGroup loc={loc} />
 
       {/* UI font and text size (spacing and icons stay; UI scale zooms everything) */}
       <SettingsGroup label={loc.settings.textGroupTitle}>
