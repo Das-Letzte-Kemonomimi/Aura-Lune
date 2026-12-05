@@ -113,7 +113,7 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
           role="dialog"
           label={loc.player.quickLoadTitle}
           align="end"
-          className="w-95 gap-3 p-4"
+          className="w-108 max-w-[calc(100vw-2rem)] gap-3 p-4"
           trigger={
             <Chip
               pressed={isQuickLoadOpen}
@@ -148,7 +148,7 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
               value={filePath || ''}
               onChange={(e) => setFilePath(e.target.value)}
               placeholder={SINE_WAV}
-              className="flex-1"
+              className="min-w-0 flex-1"
             />
             <Button type="submit" variant="primary">
               {loc.player.load}
@@ -157,7 +157,7 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
 
           <div>
             <span className="mb-1.5 block text-xs text-fg-muted">{loc.player.testSamples}</span>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button variant="tinted" tone="pink" size="sm" onClick={loadSample} className="flex-1">
                 🌸 Skrzydła Białe
               </Button>
