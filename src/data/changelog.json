@@ -52,6 +52,10 @@
       {
         "en": "Background settings now save on their own, so there is no Save button to press.",
         "pl": "Ustawienia tła zapisują się teraz same, więc nie trzeba już klikać przycisku Zapisz."
+      },
+      {
+        "en": "The red CLIP warning no longer appears on the Now Playing screen. You can still see and reset the clip light next to the preamp in DSP Studio.",
+        "pl": "Czerwone ostrzeżenie CLIP nie pojawia się już na ekranie Teraz odtwarzane. Kontrolkę przesterowania nadal zobaczysz i wyzerujesz obok przedwzmacniacza w Studiu DSP."
       }
     ],
     "fixed": [

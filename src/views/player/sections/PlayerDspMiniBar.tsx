@@ -53,7 +53,6 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
   const clampTempo = (next: number) => Math.max(minTempo, Math.min(maxTempo, roundHundredths(next)));
 
   const activeStages: DspStagePill[] = [];
-  if (status.clip_detected) activeStages.push({ key: 'clip', label: 'CLIP', title: '0 dBFS Clip Detected', tone: 'red' });
   if (status.equalizer_enabled) activeStages.push({ key: 'eq', label: 'EQ', title: loc.dsp.equalizer, tone: 'purple' });
   if (status.parametric_eq_enabled) activeStages.push({ key: 'peq', label: 'PEQ', title: 'Parametric EQ', tone: 'purple' });
   if (status.compressor_enabled) activeStages.push({ key: 'comp', label: 'Comp', title: 'Compressor', tone: 'cyan' });
