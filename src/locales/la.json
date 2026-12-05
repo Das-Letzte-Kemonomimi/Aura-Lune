@@ -1364,9 +1364,7 @@
     "selectDspEngineList": "Elige motrum DSP ex indice",
     "dspEngineCycleTooltip": "Motor DSP: {0}. Preme ut statim mutes.",
     "cleanAudio": "Sonus purus",
-    "fastEngine": "Motor celer",
-    "stopAfterCurrentOn": "Siste post cantum hodiernum: ACTIVUM",
-    "stopAfterCurrentOff": "Siste post cantum hodiernum: INACTIVUM"
+    "fastEngine": "Motor celer"
   },
   "dragDrop": {
     "title": "Huc demitte fasciculos sonoros vel capsas",

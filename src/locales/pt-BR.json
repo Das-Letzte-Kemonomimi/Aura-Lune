@@ -1364,9 +1364,7 @@
     "selectDspEngineList": "Escolher um motor DSP específico",
     "dspEngineCycleTooltip": "Motor DSP: {0}. Clique para trocar.",
     "cleanAudio": "Áudio limpo",
-    "fastEngine": "Motor rápido",
-    "stopAfterCurrentOn": "Parar após a faixa atual: LIG. (foobar2000)",
-    "stopAfterCurrentOff": "Parar após a faixa atual: DESL."
+    "fastEngine": "Motor rápido"
   },
   "dragDrop": {
     "title": "Solte aqui arquivos ou pastas de áudio",

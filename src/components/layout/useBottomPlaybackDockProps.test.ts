@@ -14,7 +14,6 @@ describe('useBottomPlaybackDockProps', () => {
       handlePlayPause: vi.fn(),
       handleNext: vi.fn(),
       handleCycleLoopMode: vi.fn(),
-      handleToggleStopAfterCurrent: vi.fn(),
       handleSeek: vi.fn(),
       handleToggleMute: vi.fn(),
       handleVolumeChange: vi.fn(),

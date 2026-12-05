@@ -1364,9 +1364,7 @@
     "selectDspEngineList": "Elegir un motor DSP concreto",
     "dspEngineCycleTooltip": "Motor DSP: {0}. Clic para cambiar.",
     "cleanAudio": "Audio limpio",
-    "fastEngine": "Motor rápido",
-    "stopAfterCurrentOn": "Parar tras la pista actual: SÍ (foobar2000)",
-    "stopAfterCurrentOff": "Parar tras la pista actual: NO"
+    "fastEngine": "Motor rápido"
   },
   "dragDrop": {
     "title": "Suelta aquí archivos o carpetas de audio",

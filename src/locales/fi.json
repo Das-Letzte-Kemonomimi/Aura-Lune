@@ -1364,9 +1364,7 @@
     "selectDspEngineList": "Valitse tietty DSP-moottori listasta",
     "dspEngineCycleTooltip": "DSP-moottori: {0}. Napsauta vaihtaaksesi heti.",
     "cleanAudio": "Puhdas ääni",
-    "fastEngine": "Nopea moottori",
-    "stopAfterCurrentOn": "Pysäytä nykyisen kappaleen jälkeen: PÄÄLLÄ (foobar2000)",
-    "stopAfterCurrentOff": "Pysäytä nykyisen kappaleen jälkeen: POIS"
+    "fastEngine": "Nopea moottori"
   },
   "dragDrop": {
     "title": "Pudota äänitiedostot tai kansiot tähän",

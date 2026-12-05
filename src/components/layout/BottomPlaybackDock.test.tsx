@@ -50,7 +50,6 @@ describe('BottomPlaybackDock component', () => {
     onPlayPause: vi.fn(),
     onNext: vi.fn(),
     onCycleLoopMode: vi.fn(),
-    onToggleStopAfterCurrent: vi.fn(),
     onSeek: vi.fn(),
     onSeekPreview: vi.fn(),
     onSeekCommit: vi.fn(),
@@ -150,7 +149,6 @@ describe('BottomPlaybackDock component', () => {
   it('wires transport toggles, folder action, DSP popover menu, and view controls', () => {
     const onToggleShuffle = vi.fn();
     const onCycleLoopMode = vi.fn();
-    const onToggleStopAfterCurrent = vi.fn();
     const onOpenContainingFolder = vi.fn();
     const onCycleDspEngine = vi.fn();
     const onSelectDspEngine = vi.fn();
@@ -168,7 +166,6 @@ describe('BottomPlaybackDock component', () => {
         }}
         onToggleShuffle={onToggleShuffle}
         onCycleLoopMode={onCycleLoopMode}
-        onToggleStopAfterCurrent={onToggleStopAfterCurrent}
         onOpenContainingFolder={onOpenContainingFolder}
         onCycleDspEngine={onCycleDspEngine}
         onSelectDspEngine={onSelectDspEngine}
@@ -183,8 +180,6 @@ describe('BottomPlaybackDock component', () => {
     fireEvent.click(screen.getByRole('button', { name: loc.player.loopOff }));
     expect(onCycleLoopMode).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole('button', { name: loc.bottomDock.stopAfterCurrentOff }));
-    expect(onToggleStopAfterCurrent).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole('button', { name: loc.queue.openContainingFolder }));
     expect(onOpenContainingFolder).toHaveBeenCalledWith('/music/song.flac', expect.anything());
