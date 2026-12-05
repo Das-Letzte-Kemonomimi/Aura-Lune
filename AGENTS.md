@@ -103,6 +103,7 @@ npm run skills:install         # Repair local symlinks for Antigravity, Claude C
 
 # Builds
 npm run build                  # tsc -b && vite build
+npm run build:dev:remote       # CI: build & publish the rolling dev-build from origin/dev (gh CLI)
 npm run tauri build -- --bundles appimage
 ./tests/run_all_tests.sh --bundle
 
@@ -150,7 +151,7 @@ packaging/bump-version.sh X.Y.Z
 Aura-Lune uses a **local-prepare, push-to-publish** pipeline defined in [`docs/developer/release-pipeline.md`](docs/developer/release-pipeline.md) (overview: [`docs/RELEASING.md`](docs/RELEASING.md), [Polish](docs/RELEASING.pl.md); skill: [`release`](skills/system/release/SKILL.md)):
 
 1. Prepare on `dev`: `npm run release:prepare -- [patch|minor|major|X.Y.Z] --codename "..."` (promotes `changelog.json`, updates README badges, bumps all manifests, runs full tests, commits, merges `dev` → `main` with `--no-ff`, and starts `X.Y.(Z+1)-dev` on `dev`).
-2. Only after user approval: `git push origin main dev`. Pushes to `main` and `dev` automatically run CI and publish (`vX.Y.Z` AppImage + `.deb` + `SHA256SUMS` from `main`, rolling `dev-build` from `dev`).
+2. Only after user approval: `git push origin main dev`. Both pushes run CI. `main` publishes `vX.Y.Z` (AppImage + `.deb` + `SHA256SUMS`) automatically. `dev` only runs the checks: the rolling `dev-build` is built manually (`npm run build:dev:remote`, or *Actions → Run workflow* on `dev`).
 3. Optional post-publish (AUR): `npm run release:aur -- X.Y.Z`.
 
 ### Version bump keywords (semantic versioning)

@@ -14,8 +14,9 @@ on:
         default: false
   workflow_call:
 
+# Grouped by event too, so a push never cancels a manually started build.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 permissions:
@@ -172,11 +173,11 @@ jobs:
   # rust-cache keys end in a Cargo.lock hash, so every release:prepare version
   # bump saves a new ~1 GB entry while the old one lingers for 7 days; that pushed
   # the repo past GitHub's 10 GB cache limit and caused random evictions (cold
-  # builds). Keep only the newest entry of each cache family on the pushed branch.
+  # builds). Keep only the newest entry of each cache family on the built branch.
   prune-caches:
     name: Prune Superseded Caches
     needs: [frontend, rust-lint, rust-test, build-dev-appimage, build-stable-release]
-    if: ${{ !cancelled() && github.event_name == 'push' }}
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -200,9 +201,11 @@ jobs:
                 gh cache delete "$id" || echo "::warning::could not delete cache $id"
               done
 
+  # The rolling dev build is manual only: a push to dev runs the checks above.
+  # Start it with `npm run build:dev:remote` or Actions → Run workflow on `dev`.
   build-dev-appimage:
     name: Build Rolling Dev AppImage
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/develop')
+    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/develop')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -272,7 +275,7 @@ jobs:
   publish-dev-release:
     name: Publish Rolling Dev AppImage
     needs: [frontend, rust-lint, rust-test, build-dev-appimage]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/develop')
+    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/develop')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

@@ -285,7 +285,7 @@ The installer downloads the latest AppImage, installs icons, desktop entry (`aur
 > ```bash
 > curl -fsSL https://raw.githubusercontent.com/Das-Letzte-Kemonomimi/Aura-Lune/dev/install.sh | bash -s -- --dev
 > ```
-> Standalone development packages are published on every `dev` push under **[GitHub Pre-releases (tag: `dev-build`)](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/dev-build)**.
+> Standalone development packages are built on demand from `dev` and published under **[GitHub Pre-releases (tag: `dev-build`)](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/dev-build)**.
 </details>
 
 ### 2. AppImage (any distribution)

@@ -285,7 +285,7 @@ Instalator pobiera najnowszy AppImage, konfiguruje ikonę, wpis menu (`auralune.
 > ```bash
 > curl -fsSL https://raw.githubusercontent.com/Das-Letzte-Kemonomimi/Aura-Lune/dev/install.sh | bash -s -- --dev
 > ```
-> Samodzielne paczki deweloperskie są publikowane po każdym pushu na `dev` w sekcji **[GitHub Pre-releases (tag: `dev-build`)](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/dev-build)**.
+> Samodzielne paczki deweloperskie są budowane na żądanie z gałęzi `dev` i publikowane w sekcji **[GitHub Pre-releases (tag: `dev-build`)](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/dev-build)**.
 </details>
 
 ### 2. AppImage (dowolna dystrybucja)
