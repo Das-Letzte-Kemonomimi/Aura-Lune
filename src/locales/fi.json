@@ -718,7 +718,7 @@
     "uploadError": "Virhe kansikuvan latauksessa"
   },
   "settings": {
-    "title": "Auralune-asetukset",
+    "title": "Asetukset",
     "subtitle": "Asetukset, toisto, integraatiot ja sovelluksen tiedot",
     "language": "Kieli / Language",
     "themes": "Teemat & Ulkoasu",

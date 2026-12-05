@@ -718,7 +718,7 @@
     "uploadError": "Error uploading custom cover"
   },
   "settings": {
-    "title": "Auralune Settings",
+    "title": "Settings",
     "subtitle": "Preferences, playback, integrations and app information",
     "language": "Language",
     "themes": "Themes & Appearance",
