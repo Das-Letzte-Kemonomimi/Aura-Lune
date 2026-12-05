@@ -21,7 +21,6 @@ function makeProps(overrides: Partial<AppHeaderProps> = {}): AppHeaderProps {
     queueCount: 3,
     language: 'en',
     loc,
-    onOpenRecap: vi.fn(),
     onOpenKeyBpm: vi.fn(),
     onOpenAnalysis: vi.fn(),
     onOpenSleepTimer: vi.fn(),

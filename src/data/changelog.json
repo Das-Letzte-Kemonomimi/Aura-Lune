@@ -24,6 +24,10 @@
       {
         "en": "The Anime Radio tab and its header are now simply called Radio.",
         "pl": "Zakładka Radio Anime i jej nagłówek nazywają się teraz po prostu Radio."
+      },
+      {
+        "en": "The Recap button is gone from the top toolbar. You can still open your Recap from the Stats page.",
+        "pl": "Przycisk Podsumowanie zniknął z górnego paska. Podsumowanie nadal otworzysz na stronie statystyk."
       }
     ],
     "fixed": [
