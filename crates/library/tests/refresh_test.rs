@@ -1,4 +1,4 @@
-use library::{refresh_library, LibraryScanner, RefreshPhase, RefreshSummary};
+use library::{refresh_library, LibraryScanner, RefreshMode, RefreshPhase, RefreshSummary};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use storage::Database;
@@ -54,7 +54,7 @@ async fn refresh(
 ) -> (RefreshSummary, Vec<RefreshPhase>) {
     let phases = Arc::new(Mutex::new(Vec::new()));
     let sink = phases.clone();
-    let summary = refresh_library(scanner, db, roots, backup, move |p| {
+    let summary = refresh_library(scanner, db, roots, RefreshMode::Full, backup, move |p| {
         let mut seen = sink.lock().unwrap();
         if seen.last() != Some(&p.phase) {
             seen.push(p.phase);

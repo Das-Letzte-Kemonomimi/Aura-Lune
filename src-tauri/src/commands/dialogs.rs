@@ -1,6 +1,6 @@
 //! Dialogs and the file manager (KDE Dolphin, Zenity, xdg-open).
 
-use super::error::CommandError;
+use super::error::{CommandError, ErrorCode};
 use crate::setup::host_command;
 use tracing::info;
 
@@ -15,23 +15,57 @@ const AUDIO_FILTER_GLOBS: &str =
     "*.flac *.mp3 *.ogg *.opus *.wav *.m4a *.aac *.alac *.aiff *.aif *.wv *.ape";
 const BG_FILTER_GLOBS: &str = "*.png *.jpg *.jpeg *.webp *.gif *.mp4 *.webm";
 
-fn run_dialog_command(program: &str, args: &[&str]) -> Option<String> {
-    let output = host_command(program).args(args).output().ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let out = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    (!out.is_empty()).then_some(out)
+/// How one run of a dialog program ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DialogOutcome {
+    Picked(String),
+    /// The user closed the dialog: no other program may be opened.
+    Cancelled,
+    /// The program is missing or broke: the other one gets a try.
+    Failed,
 }
 
-fn pick_with_desktop_dialog(kdialog_args: &[&str], zenity_args: &[&str]) -> Option<String> {
-    if is_kde_environment() {
-        run_dialog_command("kdialog", kdialog_args)
-            .or_else(|| run_dialog_command("zenity", zenity_args))
-    } else {
-        run_dialog_command("zenity", zenity_args)
-            .or_else(|| run_dialog_command("kdialog", kdialog_args))
+/// Both kdialog and zenity exit with 1 when the user cancels.
+pub fn dialog_outcome(exit_code: Option<i32>, stdout: &str) -> DialogOutcome {
+    let picked = stdout.trim();
+    match exit_code {
+        Some(0) if !picked.is_empty() => DialogOutcome::Picked(picked.to_string()),
+        Some(0 | 1) => DialogOutcome::Cancelled,
+        _ => DialogOutcome::Failed,
     }
+}
+
+fn run_dialog_command(program: &str, args: &[&str]) -> DialogOutcome {
+    match host_command(program).args(args).output() {
+        Ok(output) => dialog_outcome(
+            output.status.code(),
+            &String::from_utf8_lossy(&output.stdout),
+        ),
+        Err(_) => DialogOutcome::Failed,
+    }
+}
+
+/// Opens the desktop's own dialog, falling back to the other program only if the first one
+/// cannot run. `Ok(None)` means the user cancelled.
+fn pick_with_desktop_dialog(
+    kdialog_args: &[&str],
+    zenity_args: &[&str],
+) -> Result<Option<String>, CommandError> {
+    let mut programs = [("kdialog", kdialog_args), ("zenity", zenity_args)];
+    if !is_kde_environment() {
+        programs.reverse();
+    }
+    for (program, args) in programs {
+        match run_dialog_command(program, args) {
+            DialogOutcome::Picked(out) => return Ok(Some(out)),
+            DialogOutcome::Cancelled => return Ok(None),
+            DialogOutcome::Failed => {}
+        }
+    }
+    Err(CommandError::new(
+        ErrorCode::NotFound,
+        "No file dialog available: install kdialog or zenity",
+    ))
 }
 
 fn home_dir_or_dot() -> String {
@@ -56,8 +90,7 @@ pub async fn pick_folder() -> Result<Option<String>, CommandError> {
             ],
         )
     })
-    .await
-    .map_err(CommandError::from)
+    .await?
 }
 
 #[tauri::command]
@@ -82,28 +115,19 @@ pub async fn pick_files() -> Result<Vec<String>, CommandError> {
         let zenity_args = [
             "--file-selection",
             "--multiple",
-            "--separator=|",
+            "--separator=\n",
             "--title=Choose audio files",
             &zenity_filter,
         ];
-        let split_lines = |raw: String, sep: char| -> Vec<String> {
-            raw.split(sep)
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect()
-        };
-        let try_k = || run_dialog_command("kdialog", &kdialog_args).map(|s| split_lines(s, '\n'));
-        let try_z = || run_dialog_command("zenity", &zenity_args).map(|s| split_lines(s, '|'));
-
-        if is_kde_environment() {
-            try_k().or_else(try_z)
-        } else {
-            try_z().or_else(try_k)
-        }
-        .unwrap_or_default()
+        let picked = pick_with_desktop_dialog(&kdialog_args, &zenity_args)?;
+        Ok(picked
+            .unwrap_or_default()
+            .lines()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect())
     })
-    .await
-    .map_err(CommandError::from)
+    .await?
 }
 
 #[tauri::command]
@@ -133,8 +157,7 @@ pub async fn pick_image_file() -> Result<Option<String>, CommandError> {
             ],
         )
     })
-    .await
-    .map_err(CommandError::from)
+    .await?
 }
 
 #[tauri::command]
@@ -162,8 +185,7 @@ pub async fn pick_single_audio_file() -> Result<Option<String>, CommandError> {
             ],
         )
     })
-    .await
-    .map_err(CommandError::from)
+    .await?
 }
 
 #[tauri::command]
@@ -193,8 +215,7 @@ pub async fn pick_save_destination(
             ],
         )
     })
-    .await
-    .map_err(CommandError::from)
+    .await?
 }
 
 #[tauri::command]
@@ -217,8 +238,7 @@ pub async fn pick_custom_file(
             &["--file-selection", &title_arg, &filter_arg],
         )
     })
-    .await
-    .map_err(CommandError::from)
+    .await?
 }
 
 #[tauri::command]

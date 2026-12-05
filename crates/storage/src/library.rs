@@ -906,6 +906,31 @@ impl Database {
         Ok(stale_ids.len())
     }
 
+    /// `(track_id, path, album_id)` of every track inside the `root` directory.
+    pub async fn tracks_under(
+        &self,
+        root: &str,
+    ) -> Result<Vec<(i64, String, Option<i64>)>, StorageError> {
+        let prefix = format!("{}/", root.trim_end_matches('/'));
+        Ok(sqlx::query_as(
+            "SELECT id, path, album_id FROM tracks WHERE path >= ?1 AND path < ?1 || char(0x10FFFF);",
+        )
+        .bind(&prefix)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    /// Number of tracks inside the `root` directory.
+    pub async fn count_tracks_under(&self, root: &str) -> Result<i64, StorageError> {
+        let prefix = format!("{}/", root.trim_end_matches('/'));
+        Ok(sqlx::query_scalar(
+            "SELECT COUNT(*) FROM tracks WHERE path >= ?1 AND path < ?1 || char(0x10FFFF);",
+        )
+        .bind(&prefix)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     /// Removes the tracks under the `root` directory whose paths are no longer in the list of
     /// active files. Tracks outside `root` (other library folders) are not touched.
     /// Also prunes any affected albums that are left with zero tracks.
@@ -915,13 +940,7 @@ impl Database {
         root: &str,
         active_paths: &[String],
     ) -> Result<usize, StorageError> {
-        let prefix = format!("{}/", root.trim_end_matches('/'));
-        let candidates: Vec<(i64, String, Option<i64>)> = sqlx::query_as(
-            "SELECT id, path, album_id FROM tracks WHERE path >= ?1 AND path < ?1 || char(0x10FFFF);",
-        )
-        .bind(&prefix)
-        .fetch_all(&self.pool)
-        .await?;
+        let candidates = self.tracks_under(root).await?;
 
         let active_set: HashSet<&str> = active_paths.iter().map(|s| s.as_str()).collect();
         let mut stale: Vec<(i64, Option<i64>)> = Vec::new();

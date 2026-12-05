@@ -28,6 +28,7 @@ pub use commands::downloads::*;
 pub use commands::dsp::*;
 pub use commands::integrations::*;
 pub use commands::library::*;
+pub use commands::library_folders::*;
 pub use commands::library_refresh::*;
 pub use commands::metadata::*;
 pub use commands::playback::*;
@@ -216,6 +217,10 @@ pub fn run() {
             scan_paths,
             refresh_library,
             get_library_refresh_progress,
+            list_library_folders,
+            add_library_folder,
+            remove_library_folder,
+            check_library_folders,
             get_artist_index,
             pick_folder,
             pick_files,

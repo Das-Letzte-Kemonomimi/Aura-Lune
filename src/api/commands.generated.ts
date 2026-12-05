@@ -3,6 +3,7 @@
 
 export const COMMAND_NAMES = [
   'add_download_job',
+  'add_library_folder',
   'add_next_to_queue',
   'add_to_queue',
   'add_track_bookmark',
@@ -18,6 +19,7 @@ export const COMMAND_NAMES = [
   'auto_fetch_album_cover',
   'cancel_download_job',
   'check_for_update',
+  'check_library_folders',
   'cleanup_queue',
   'clear_listening_history',
   'clear_queue',
@@ -102,6 +104,7 @@ export const COMMAND_NAMES = [
   'list_devices',
   'list_download_jobs',
   'list_dsp_presets',
+  'list_library_folders',
   'list_model_packs',
   'list_playlists',
   'list_stem_projects',
@@ -131,6 +134,7 @@ export const COMMAND_NAMES = [
   'preview_rename_tracks',
   'refresh_library',
   'remove_from_queue',
+  'remove_library_folder',
   'remove_queue_items',
   'remove_track_from_playlist',
   'rename_stem_project',
