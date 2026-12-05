@@ -1398,7 +1398,6 @@
     "themeSelectImage": "Bitte Pfad zu einer PNG/JPG/WebP-Bilddatei angeben",
     "themeBgUpdated": "Anime-Hintergrundbild erfolgreich aus Datei aktualisiert!",
     "themeBgRemoved": "Hintergrund entfernt, reiner Farbverlauf wiederhergestellt",
-    "themeBgSaved": "Hintergrundparameter (Überlagerung und Weichzeichner) gespeichert",
     "themeJsonExported": "JSON für Design '{0}' generiert",
     "themeJsonPaste": "Bitte Design-JSON zum Importieren einfügen",
     "themeImported": "Design '{0}' erfolgreich importiert und aktiviert",

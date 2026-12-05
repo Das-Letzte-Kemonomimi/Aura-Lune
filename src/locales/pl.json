@@ -1398,7 +1398,6 @@
     "themeSelectImage": "Podaj ścieżkę do pliku graficznego PNG/JPG/WebP",
     "themeBgUpdated": "Zaktualizowano tło anime z pliku!",
     "themeBgRemoved": "Usunięto tło, przywrócono czysty gradient motywu",
-    "themeBgSaved": "Zapisano parametry tła (overlay i blur) w motywie",
     "themeJsonExported": "Wygenerowano JSON dla motywu '{0}'",
     "themeJsonPaste": "Wklej treść JSON motywu do zaimportowania",
     "themeImported": "Pomyślnie zaimportowano i aktywowano motyw '{0}'",

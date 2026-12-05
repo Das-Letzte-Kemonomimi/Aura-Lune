@@ -1398,7 +1398,6 @@
     "themeSelectImage": "Määritä PNG/JPG/WebP-kuvatiedoston polku",
     "themeBgUpdated": "Anime-tausta päivitetty tiedostosta!",
     "themeBgRemoved": "Tausta poistettu, liukuväri palautettu",
-    "themeBgSaved": "Taustan parametrit tallennettu teemaan",
     "themeJsonExported": "Teeman '{0}' JSON viety",
     "themeJsonPaste": "Liitä teeman JSON tuontia varten",
     "themeImported": "Teema '{0}' tuotu ja aktivoitu onnistuneesti",

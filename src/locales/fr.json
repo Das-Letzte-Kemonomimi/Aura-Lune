@@ -1398,7 +1398,6 @@
     "themeSelectImage": "Veuillez fournir le chemin d'une image PNG/JPG/WebP",
     "themeBgUpdated": "Fond anime mis à jour depuis le fichier !",
     "themeBgRemoved": "Fond supprimé, dégradé du thème rétabli",
-    "themeBgSaved": "Paramètres de fond (opacité et flou) enregistrés",
     "themeJsonExported": "JSON exporté pour le thème « {0} »",
     "themeJsonPaste": "Veuillez coller le JSON du thème à importer",
     "themeImported": "Thème « {0} » importé et activé avec succès",

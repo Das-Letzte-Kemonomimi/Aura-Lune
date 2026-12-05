@@ -1398,7 +1398,6 @@
     "themeSelectImage": "PNG/JPG/WebP 画像のパスを指定してください",
     "themeBgUpdated": "ファイルからアニメ背景を更新しました！",
     "themeBgRemoved": "背景を削除し、テーマのグラデーションに戻しました",
-    "themeBgSaved": "背景パラメータ（不透明度とぼかし）を保存しました",
     "themeJsonExported": "テーマ「{0}」の JSON を書き出しました",
     "themeJsonPaste": "インポートするテーマ JSON を貼り付けてください",
     "themeImported": "テーマ「{0}」をインポートして有効にしました",

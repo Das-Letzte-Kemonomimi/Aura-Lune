@@ -1398,7 +1398,6 @@
     "themeSelectImage": "Please provide a path to a PNG/JPG/WebP image",
     "themeBgUpdated": "Updated anime background from file!",
     "themeBgRemoved": "Removed background, restored clean theme gradient",
-    "themeBgSaved": "Saved background parameters (overlay and blur) in theme",
     "themeJsonExported": "Exported JSON for theme '{0}'",
     "themeJsonPaste": "Please paste theme JSON to import",
     "themeImported": "Successfully imported and activated theme '{0}'",

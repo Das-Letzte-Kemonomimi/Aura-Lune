@@ -87,7 +87,8 @@ export interface UseAppSettingsModalPropsParams {
     handleWallpaperDrop: (e: React.DragEvent) => Promise<void>;
     handleUploadBgImage: () => Promise<void>;
     handleRemoveBgImage: () => Promise<void>;
-    handleSaveBackgroundSettings: () => Promise<void>;
+    handleThemeOverlayChange: (value: number) => void;
+    handleThemeBlurChange: (value: number) => void;
     handleSelectIconStyle: (style: "lineout" | "classic") => Promise<void>;
     handleExportTheme: () => Promise<void>;
     handleImportTheme: () => Promise<void>;
@@ -220,11 +221,10 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     onWallpaperDrop: themes.handleWallpaperDrop,
     onUploadBgImage: themes.handleUploadBgImage,
     onRemoveBgImage: themes.handleRemoveBgImage,
-    onSaveBackgroundSettings: themes.handleSaveBackgroundSettings,
     themeOverlay: themes.themeOverlay,
-    onThemeOverlayChange: themes.setThemeOverlay,
+    onThemeOverlayChange: themes.handleThemeOverlayChange,
     themeBlur: themes.themeBlur,
-    onThemeBlurChange: themes.setThemeBlur,
+    onThemeBlurChange: themes.handleThemeBlurChange,
     appIconStyle: themes.appIconStyle,
     onSelectIconStyle: themes.handleSelectIconStyle,
   };

@@ -48,7 +48,6 @@ describe('AppSettingsModal', () => {
       onWallpaperDrop: vi.fn(),
       onUploadBgImage: vi.fn(),
       onRemoveBgImage: vi.fn(),
-      onSaveBackgroundSettings: vi.fn(),
       themeOverlay: 0.4,
       onThemeOverlayChange: vi.fn(),
       themeBlur: 10,

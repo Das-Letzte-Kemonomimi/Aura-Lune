@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import type { Theme } from '../types/theme';
 import type { Translations } from '../i18n';
@@ -30,6 +30,9 @@ export type PageWidth = (typeof PAGE_WIDTHS)[number];
 export function usePageWidth() {
   return usePersistedState<PageWidth>(PAGE_WIDTH_KEY, 'centered', { parse: parseOneOf(PAGE_WIDTHS) });
 }
+
+/** Quiet time after the last slider change before the background settings are written. */
+export const BACKGROUND_SAVE_DELAY_MS = 400;
 
 export interface UseThemeManagerOptions {
   showMessage: (msg: string, isError?: boolean) => void;
@@ -187,15 +190,65 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
     }
   }, [applyThemeToDom]);
 
+  // Overlay and blur save themselves once a slider settles.
+  const pendingSaveRef = useRef<{ timer: number; save: () => Promise<void> } | null>(null);
+
+  const cancelPendingSave = useCallback(() => {
+    if (!pendingSaveRef.current) return;
+    window.clearTimeout(pendingSaveRef.current.timer);
+    pendingSaveRef.current = null;
+  }, []);
+
+  const flushPendingSave = useCallback(async () => {
+    const pending = pendingSaveRef.current;
+    if (!pending) return;
+    cancelPendingSave();
+    await pending.save();
+  }, [cancelPendingSave]);
+
+  const scheduleBackgroundSave = useCallback((overlayOpacity: number, blurRadius: number) => {
+    if (!currentTheme) return;
+    cancelPendingSave();
+    const themeId = currentTheme.id;
+    const save = async () => {
+      try {
+        const updated = await invoke<Theme>('update_theme_background', {
+          themeId,
+          backgroundRef: themeBgImage,
+          overlayOpacity,
+          blurRadius,
+        });
+        // Not applyThemeToDom: a late reply must not move a slider the user is still dragging.
+        setCurrentTheme((theme) => (theme?.id === updated.id ? updated : theme));
+        setThemes((all) => all.map((theme) => (theme.id === updated.id ? updated : theme)));
+      } catch (e: unknown) {
+        showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+      }
+    };
+    const timer = window.setTimeout(() => void flushPendingSave(), BACKGROUND_SAVE_DELAY_MS);
+    pendingSaveRef.current = { timer, save };
+  }, [cancelPendingSave, currentTheme, flushPendingSave, loc.common.errorPrefix, showMessage, themeBgImage]);
+
+  const handleThemeOverlayChange = useCallback((value: number) => {
+    setThemeOverlay(value);
+    scheduleBackgroundSave(value, themeBlur);
+  }, [scheduleBackgroundSave, themeBlur]);
+
+  const handleThemeBlurChange = useCallback((value: number) => {
+    setThemeBlur(value);
+    scheduleBackgroundSave(themeOverlay, value);
+  }, [scheduleBackgroundSave, themeOverlay]);
+
   const handleSelectTheme = useCallback(async (themeId: string) => {
     try {
+      await flushPendingSave();
       const th = await invoke<Theme>('set_active_theme', { themeId });
       applyThemeToDom(th);
       showMessage(fmt(loc.notifications.themeActivated, th.name));
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
-  }, [applyThemeToDom, loc.common.errorPrefix, loc.notifications.themeActivated, showMessage]);
+  }, [applyThemeToDom, flushPendingSave, loc.common.errorPrefix, loc.notifications.themeActivated, showMessage]);
 
   const handleSelectIconStyle = useCallback(async (style: 'lineout' | 'classic') => {
     try {
@@ -216,6 +269,7 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
       const dataUri = await invoke<string>('upload_background_image', { filePath: filePath.trim() });
       setThemeBgImage(dataUri);
       if (currentTheme) {
+        cancelPendingSave();
         const updated = await invoke<Theme>('update_theme_background', {
           themeId: currentTheme.id,
           backgroundRef: dataUri,
@@ -229,7 +283,7 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
-  }, [applyThemeToDom, currentTheme, loadThemes, loc.common.errorPrefix, loc.notifications.themeBgUpdated, showMessage, themeBlur, themeOverlay]);
+  }, [applyThemeToDom, cancelPendingSave, currentTheme, loadThemes, loc.common.errorPrefix, loc.notifications.themeBgUpdated, showMessage, themeBlur, themeOverlay]);
 
   const handlePickWallpaperFromDisk = useCallback(async () => {
     try {
@@ -257,6 +311,7 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
         const dataUri = reader.result as string;
         setThemeBgImage(dataUri);
         if (currentTheme) {
+          cancelPendingSave();
           const updated = await invoke<Theme>('update_theme_background', {
             themeId: currentTheme.id,
             backgroundRef: dataUri,
@@ -270,7 +325,7 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
       };
       reader.readAsDataURL(file);
     }
-  }, [applyThemeToDom, applyWallpaperFromPath, currentTheme, loadThemes, loc.notifications.themeBgUpdated, showMessage, themeBlur, themeOverlay]);
+  }, [applyThemeToDom, applyWallpaperFromPath, cancelPendingSave, currentTheme, loadThemes, loc.notifications.themeBgUpdated, showMessage, themeBlur, themeOverlay]);
 
   const handleUploadBgImage = useCallback(async () => {
     if (!customBgPath.trim()) {
@@ -284,6 +339,7 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
     if (!currentTheme) return;
     try {
       setThemeBgImage(null);
+      cancelPendingSave();
       const updated = await invoke<Theme>('update_theme_background', {
         themeId: currentTheme.id,
         backgroundRef: null,
@@ -296,24 +352,7 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
-  }, [applyThemeToDom, currentTheme, loadThemes, loc.common.errorPrefix, loc.notifications.themeBgRemoved, showMessage, themeBlur, themeOverlay]);
-
-  const handleSaveBackgroundSettings = useCallback(async () => {
-    if (!currentTheme) return;
-    try {
-      const updated = await invoke<Theme>('update_theme_background', {
-        themeId: currentTheme.id,
-        backgroundRef: themeBgImage,
-        overlayOpacity: themeOverlay,
-        blurRadius: themeBlur,
-      });
-      applyThemeToDom(updated);
-      await loadThemes();
-      showMessage(loc.notifications.themeBgSaved);
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-    }
-  }, [applyThemeToDom, currentTheme, loadThemes, loc.common.errorPrefix, loc.notifications.themeBgSaved, showMessage, themeBgImage, themeBlur, themeOverlay]);
+  }, [applyThemeToDom, cancelPendingSave, currentTheme, loadThemes, loc.common.errorPrefix, loc.notifications.themeBgRemoved, showMessage, themeBlur, themeOverlay]);
 
   const handleExportTheme = useCallback(async () => {
     if (!currentTheme) return;
@@ -377,7 +416,8 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
     handleWallpaperDrop,
     handleUploadBgImage,
     handleRemoveBgImage,
-    handleSaveBackgroundSettings,
+    handleThemeOverlayChange,
+    handleThemeBlurChange,
     handleExportTheme,
     handleImportTheme,
   };

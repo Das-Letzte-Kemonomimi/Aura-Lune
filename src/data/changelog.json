@@ -48,6 +48,10 @@
       {
         "en": "The Auralune Settings button and window are now simply called Settings.",
         "pl": "Przycisk i okno ustawień Auralune nazywają się teraz po prostu „Ustawienia”."
+      },
+      {
+        "en": "Background settings now save on their own, so there is no Save button to press.",
+        "pl": "Ustawienia tła zapisują się teraz same, więc nie trzeba już klikać przycisku Zapisz."
       }
     ],
     "fixed": [

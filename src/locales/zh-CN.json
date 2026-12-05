@@ -1398,7 +1398,6 @@
     "themeSelectImage": "请提供 PNG/JPG/WebP 图片路径",
     "themeBgUpdated": "已从文件更新动漫背景！",
     "themeBgRemoved": "已移除背景，恢复纯净主题渐变",
-    "themeBgSaved": "已保存背景参数（透明度与模糊）",
     "themeJsonExported": "已导出主题“{0}”的 JSON",
     "themeJsonPaste": "请粘贴要导入的主题 JSON",
     "themeImported": "已成功导入并激活主题“{0}”",

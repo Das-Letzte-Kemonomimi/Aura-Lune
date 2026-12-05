@@ -1398,7 +1398,6 @@
     "themeSelectImage": "Indica viam ad fasciculum PNG/JPG/WebP",
     "themeBgUpdated": "Imago fundi anime ex fasciculo renovata!",
     "themeBgRemoved": "Fundus remotus, gradus thematis purus restitutus",
-    "themeBgSaved": "Parametri fundi in themate servati",
     "themeJsonExported": "JSON pro themate '{0}' creatum",
     "themeJsonPaste": "Huc inserere JSON thematis ad importandum",
     "themeImported": "Thema '{0}' prospere importatum et activatum",
