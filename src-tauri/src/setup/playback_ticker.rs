@@ -11,9 +11,11 @@
 //! 4. syncs MPRIS after an automatic track change,
 //! 5. records play events (listening time, skips, play counts) through the pure
 //!    [`ListeningTracker`] and persists them idempotently,
-//! 6. applies silence trimming at the start and end of a track (when enabled).
+//! 6. applies silence trimming at the start and end of a track (when enabled),
+//! 7. fills the queue with similar tracks before it runs out (Autoplay).
 
 use crate::commands::playback::{sync_mpris_from_queue_item, tick_status, PlaybackStatusDto};
+use crate::setup::autoplay::AutoplayFiller;
 use crate::setup::silence_trim::SilenceTrimmer;
 use crate::AppState;
 use domain::listening::{EndReason, ListeningTracker, PlaybackSample};
@@ -92,6 +94,7 @@ fn run(app: AppHandle) {
     let started = Instant::now();
     let mut track_watch = TrackChangeWatcher::default();
     let mut trimmer = SilenceTrimmer::default();
+    let mut autoplay = AutoplayFiller::default();
     let mut last_emitted: Option<Arc<PlaybackStatusDto>> = None;
     let mut last_emitted_at = Instant::now();
 
@@ -138,6 +141,7 @@ fn run(app: AppHandle) {
         record_listening(&app, &state, &status, now_ms);
 
         trimmer.on_tick(&state, &status);
+        autoplay.on_tick(&state, &status, trimmer.audible_end_ms());
         drop(tick_guard);
 
         std::thread::sleep(next_interval(&status));

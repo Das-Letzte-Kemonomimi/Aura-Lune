@@ -1,5 +1,21 @@
 [
   {
+    "version": "2.4.1-dev",
+    "codename": "Development Channel",
+    "date": "2026-12-05",
+    "author": "Das Letzte Kemonomimi",
+    "isDev": true,
+    "isLatest": false,
+    "added": [
+      {
+        "en": "Autoplay: when your album, playlist or selection ends, the music keeps going with similar songs from your library. It is on by default; you can switch it off in Settings → Playback.",
+        "pl": "Autoodtwarzanie: gdy skończy się album, playlista lub zaznaczenie, muzyka gra dalej, podobnymi utworami z Twojej biblioteki. Jest domyślnie włączone; wyłączysz je w Ustawieniach → Odtwarzanie."
+      }
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "2.4.0",
     "codename": "Hyperdrive & Recap",
     "date": "2026-12-03",

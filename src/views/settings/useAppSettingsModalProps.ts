@@ -231,6 +231,8 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     loc,
     crossfadeDuration: backup.crossfadeDuration,
     onCrossfadeDurationChange: backup.handleCrossfadeDurationChange,
+    autoplayEnabled: audioDevices.autoplayEnabled,
+    onToggleAutoplay: audioDevices.handleToggleAutoplay,
     seekFadeEnabled: audioDevices.seekFadeEnabled,
     onToggleSeekFade: audioDevices.handleToggleSeekFade,
     silenceTrimmingEnabled: audioDevices.silenceTrimmingEnabled,

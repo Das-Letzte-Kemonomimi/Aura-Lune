@@ -43,6 +43,11 @@ pub struct SilenceTrimmer {
 }
 
 impl SilenceTrimmer {
+    /// Where the current track stops being audible, once detected (trimming enabled only).
+    pub fn audible_end_ms(&self) -> Option<u64> {
+        self.bounds.and_then(|bounds| bounds.end_ms)
+    }
+
     pub fn on_tick(&mut self, state: &AppState, status: &PlaybackStatusDto) {
         if !state.engine.is_silence_trimming_enabled() {
             if self.track_key.is_some() {

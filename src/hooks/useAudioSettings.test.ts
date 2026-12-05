@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
 import { useAudioSettings } from './useAudioSettings';
 import { getTranslations } from '../i18n';
 import type { AudioCard } from '../types/audioDevices';
@@ -142,5 +142,27 @@ describe('useAudioSettings hook', () => {
     });
 
     expect(result.current.seekFadeEnabled).toBe(false);
+  });
+
+  it('has Autoplay on by default and saves it when toggled', async () => {
+    const { result } = renderHook(() => useAudioSettings({ showMessage, loc }));
+    expect(result.current.autoplayEnabled).toBe(true);
+
+    await act(async () => {
+      await result.current.handleToggleAutoplay();
+    });
+
+    expect(result.current.autoplayEnabled).toBe(false);
+    expect(mockInvoke).toHaveBeenCalledWith('set_app_setting', { key: 'autoplay_enabled', value: 'false' });
+    expect(showMessage).toHaveBeenCalledWith(loc.notifications.autoplayDisabled);
+  });
+
+  it('loads a saved Autoplay off', async () => {
+    mockInvoke.mockImplementation(async (command: string, args?: unknown) =>
+      command === 'get_app_setting' && (args as { key: string }).key === 'autoplay_enabled' ? 'false' : null,
+    );
+    const { result } = renderHook(() => useAudioSettings({ showMessage, loc }));
+
+    await waitFor(() => expect(result.current.autoplayEnabled).toBe(false));
   });
 });

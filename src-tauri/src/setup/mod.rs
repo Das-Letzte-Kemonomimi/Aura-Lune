@@ -1,6 +1,7 @@
 //! App initialisation and lifecycle (Linux environment, app state, tray, lifecycle).
 
 pub mod app_init;
+pub mod autoplay;
 pub mod background_covers;
 pub mod fatal;
 pub mod linux_env;

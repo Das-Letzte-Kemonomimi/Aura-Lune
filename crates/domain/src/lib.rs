@@ -1,6 +1,7 @@
 pub mod album_grouping;
 pub mod analysis;
 pub mod artist_credit;
+pub mod autoplay;
 pub mod bookmark;
 pub mod crossfeed;
 pub mod cue;
@@ -29,6 +30,7 @@ pub use analysis::{
     AiModelInfo, AiTaskType, AnalysisCapabilities, BeatPoint, ChordSegment, DetectedNote,
     StemMixerState, StemSeparationData, TrackChordsData, TrackTranscriptionData,
 };
+pub use autoplay::{rank_candidates, AutoplayCandidate, AutoplaySeed, CamelotKey};
 pub use bookmark::TrackBookmark;
 pub use crossfeed::{CrossfeedConfig, CrossfeedPreset};
 pub use cue::{CueSheet, CueTrack};

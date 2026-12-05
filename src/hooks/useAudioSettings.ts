@@ -303,9 +303,22 @@ export function useAudioSettings({
     }
   }, [loc.common.errorPrefix, setSilenceTrimmingEnabled, setSilenceTrimmingThreshold, showMessage]);
 
-  // 5. Seek Fade & EQ Auto Startup
+  // 5. Autoplay, Seek Fade & EQ Auto Startup
+  const [autoplayEnabled, setAutoplayEnabled] = useState<boolean>(true);
   const [seekFadeEnabled, setSeekFadeEnabled] = useState<boolean>(true);
   const [eqAutoStartup, setEqAutoStartup] = useState<boolean>(false);
+
+  const handleToggleAutoplay = useCallback(async () => {
+    const newVal = !autoplayEnabled;
+    setAutoplayEnabled(newVal);
+    try {
+      await setSetting('autoplay_enabled', newVal ? 'true' : 'false');
+      showMessage(newVal ? loc.notifications.autoplayEnabled : loc.notifications.autoplayDisabled);
+    } catch (e: unknown) {
+      setAutoplayEnabled(!newVal);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+    }
+  }, [autoplayEnabled, loc.common.errorPrefix, loc.notifications.autoplayDisabled, loc.notifications.autoplayEnabled, showMessage]);
 
   const handleToggleSeekFade = useCallback(async () => {
     setSeekFadeEnabled((prev) => {
@@ -387,6 +400,15 @@ export function useAudioSettings({
       },
     }).catch((e: unknown) => console.warn('Failed to initialise Silence Trimming:', errorMessage(e)));
 
+    // Autoplay is on unless switched off (the backend reads the same setting).
+    getSetting('autoplay_enabled')
+      .then((val) => {
+        if (val !== null && val !== undefined) {
+          setAutoplayEnabled(val !== 'false');
+        }
+      })
+      .catch((e: unknown) => console.warn('Failed to read autoplay_enabled:', errorMessage(e)));
+
     // 4. Seek fade setting
     getSetting('seek_fade_enabled')
       .then((val) => {
@@ -453,6 +475,8 @@ export function useAudioSettings({
     handleSetSilenceTrimming,
 
     // Seek fade & EQ startup
+    autoplayEnabled,
+    handleToggleAutoplay,
     seekFadeEnabled,
     setSeekFadeEnabled,
     handleToggleSeekFade,

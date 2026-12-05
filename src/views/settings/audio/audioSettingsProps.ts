@@ -9,6 +9,8 @@ export interface AudioSettingsProps {
   loc: Translations;
   onOpenHealthCheck: () => void;
   onRefreshDevices: () => void;
+  autoplayEnabled: boolean;
+  onToggleAutoplay: () => void;
   seekFadeEnabled: boolean;
   onToggleSeekFade: () => void;
   instantVolume: boolean;

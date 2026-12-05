@@ -13,6 +13,8 @@ const CROSSFADE_PRESETS_MS = [0, 1000, 1500, 3000, 5000] as const;
 export type PlaybackSettingsViewProps = Pick<
   AudioSettingsProps,
   | 'loc'
+  | 'autoplayEnabled'
+  | 'onToggleAutoplay'
   | 'seekFadeEnabled'
   | 'onToggleSeekFade'
   | 'silenceTrimmingEnabled'
@@ -41,10 +43,12 @@ export type PlaybackSettingsViewProps = Pick<
   onCrossfadeDurationChange: (durationMs: number) => void;
 };
 
-/** Playback: crossfade, seek fade, silence trimming, loudness normalisation and volume behaviour. */
+/** Playback: autoplay, crossfade, seek fade, silence trimming, loudness normalisation and volume behaviour. */
 export const PlaybackSettingsView: React.FC<PlaybackSettingsViewProps> = (props) => {
   const {
     loc,
+    autoplayEnabled,
+    onToggleAutoplay,
     seekFadeEnabled,
     onToggleSeekFade,
     silenceTrimmingEnabled,
@@ -56,6 +60,16 @@ export const PlaybackSettingsView: React.FC<PlaybackSettingsViewProps> = (props)
 
   return (
     <SettingsPage title={loc.settings.nav.playback} icon={<Play size={22} />} tone="green">
+      <SettingsGroup label={loc.settings.group.continuousPlay}>
+        {/* Keep playing similar tracks when the queue ends */}
+        <ToggleRow
+          title={loc.settings.autoplayTitle}
+          description={loc.settings.autoplayDesc}
+          checked={autoplayEnabled}
+          onChange={onToggleAutoplay}
+        />
+      </SettingsGroup>
+
       <SettingsGroup label={loc.settings.group.transitions}>
         {/* Smooth crossfade between tracks */}
         <SettingRow compact title={loc.settings.crossfadeTitle} description={loc.settings.crossfadeDesc}>
