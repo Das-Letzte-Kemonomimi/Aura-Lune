@@ -28,7 +28,7 @@ impl LibraryScanner {
             pending.len()
         );
 
-        let (tx, mut rx) = mpsc::channel::<(i64, Option<String>, i64)>(SCAN_DB_BATCH_SIZE * 2);
+        let (tx, rx) = mpsc::channel::<(i64, Option<String>, i64)>(SCAN_DB_BATCH_SIZE * 2);
 
         let producer = run_blocking_worker_pool(
             pending,
@@ -52,6 +52,8 @@ impl LibraryScanner {
         );
 
         let writer = async {
+            // Owned here so that a failed write drops it, which unblocks the tag readers.
+            let mut rx = rx;
             let mut batch: Vec<(i64, Option<String>, i64)> = Vec::with_capacity(SCAN_DB_BATCH_SIZE);
             let mut total_updated = 0usize;
             while let Some(update) = rx.recv().await {
