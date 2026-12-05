@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { getTranslations } from '../../i18n';
 import { HIDDEN_NAV_TABS_KEY } from '../../hooks/useNavTabs';
 import { PAGE_WIDTH_KEY } from '../../hooks/useThemeManager';
-import { FONT_SIZE_KEY } from '../../utils/typography';
+import { FONT_SIZE_KEY, UI_FONT_KEY } from '../../utils/typography';
+import { invokeMock } from '../../test/ipcMock';
 import { AppearanceSettingsView, type AppearanceSettingsViewProps } from './AppearanceSettingsView';
 
 const loc = getTranslations('en');
@@ -73,5 +74,33 @@ describe('AppearanceSettingsView font size', () => {
 
     fireEvent.click(reset);
     expect(screen.getByText('16 px')).toBeTruthy();
+  });
+});
+
+describe('AppearanceSettingsView font', () => {
+  it('lists the installed fonts after the default and stores the pick', async () => {
+    invokeMock.mockResolvedValue(['DejaVu Sans', 'Noto Sans']);
+    render(<AppearanceSettingsView {...props} />);
+    await act(async () => {});
+    expect(invokeMock.mock.calls.map((call) => call[0])).toContain('list_system_fonts');
+
+    fireEvent.click(screen.getByRole('combobox', { name: loc.settings.fontTitle }));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      loc.settings.fontDefault,
+      'DejaVu Sans',
+      'Noto Sans',
+    ]);
+    fireEvent.click(screen.getByRole('option', { name: 'Noto Sans' }));
+    expect(localStorage.getItem(UI_FONT_KEY)).toBe('Noto Sans');
+  });
+
+  it('keeps the default and the saved font when fonts cannot be listed', async () => {
+    localStorage.setItem(UI_FONT_KEY, 'Gone Font');
+    invokeMock.mockRejectedValue(new Error('no fc-list'));
+    render(<AppearanceSettingsView {...props} />);
+    await act(async () => {});
+
+    fireEvent.click(screen.getByRole('combobox', { name: loc.settings.fontTitle }));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([loc.settings.fontDefault, 'Gone Font']);
   });
 });

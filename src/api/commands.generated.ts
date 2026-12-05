@@ -108,6 +108,7 @@ export const COMMAND_NAMES = [
   'list_model_packs',
   'list_playlists',
   'list_stem_projects',
+  'list_system_fonts',
   'list_themes',
   'load_dsp_preset',
   'load_file',

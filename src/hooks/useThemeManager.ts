@@ -4,8 +4,8 @@ import type { Theme } from '../types/theme';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
 import { setCssColorOpacity } from '../utils/colorOpacity';
-import { applyTypography } from '../utils/typography';
-import { useFontSize } from './useTypography';
+import { applyTypography, applyUiFont } from '../utils/typography';
+import { useFontSize, useUiFont } from './useTypography';
 import { parseOneOf, usePersistedState } from './usePersistedState';
 
 export const SURFACE_OPACITY_KEY = 'auralune_surface_opacity';
@@ -57,6 +57,10 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
   useEffect(() => {
     applyTypography(fontSize);
   }, [fontSize]);
+  const [uiFont] = useUiFont();
+  useEffect(() => {
+    applyUiFont(uiFont);
+  }, [uiFont]);
 
   const [pageWidth] = usePageWidth();
   const layoutMaxWidth = useMemo(() => {

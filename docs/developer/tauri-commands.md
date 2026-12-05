@@ -59,6 +59,7 @@ Add context with `.map_err(|e| CommandError::from(e).context("Błąd …"))` —
 | [`renamer.rs`](../../src-tauri/src/commands/renamer.rs) | File renamer pattern engine | `preview_rename_tracks`, `execute_rename_tracks` |
 | [`integrations.rs`](../../src-tauri/src/commands/integrations.rs) | Discord RPC & Waybar status | `get_discord_rpc_status`, `set_discord_rpc_enabled`, `trigger_waybar_refresh` |
 | [`dialogs.rs`](../../src-tauri/src/commands/dialogs.rs) | Native file & folder pickers | `pick_folder`, `pick_files`, `pick_save_destination`, `pick_custom_file` (kdialog or zenity; cancelling returns nothing, neither installed is `not_found`) |
+| [`fonts.rs`](../../src-tauri/src/commands/fonts.rs) | Installed fonts for the UI font setting | `list_system_fonts` (family names from `fc-list`, sorted, without hidden families) |
 | [`system.rs`](../../src-tauri/src/commands/system.rs) | Diagnostics & system info | `get_system_audio_health`, `get_app_memory_stats`, `show_in_file_manager` |
 | [`updates.rs`](../../src-tauri/src/commands/updates.rs) | Channel-aware updates (see below) | `get_build_info`, `get_cached_update_info`, `check_for_update(force)`, `install_update`, `restart_after_update` |
 

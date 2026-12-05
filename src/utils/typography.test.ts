@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { FONT_SIZE_KEY, applyStoredTypography, applyTypography, growRowHeight, parseFontSize } from './typography';
+import { FONT_SIZE_KEY, UI_FONT_KEY, applyStoredTypography, applyTypography, applyUiFont, growRowHeight, parseFontSize } from './typography';
 
 const delta = () => document.documentElement.style.getPropertyValue('--font-delta');
 
@@ -33,5 +33,28 @@ describe('typography', () => {
   it('grows fixed rows with larger text only', () => {
     expect(growRowHeight(84, 4, 3)).toBe(96);
     expect(growRowHeight(84, -3, 3)).toBe(84);
+  });
+});
+
+describe('applyUiFont', () => {
+  const family = () => document.documentElement.style.getPropertyValue('--font-sans');
+
+  afterEach(() => document.documentElement.style.removeProperty('--font-sans'));
+
+  it('puts the quoted family before the default stack', () => {
+    applyUiFont('My "Odd" Font');
+    expect(family().startsWith('"My \\"Odd\\" Font", \'Outfit Variable\'')).toBe(true);
+  });
+
+  it('removes the override for the default', () => {
+    applyUiFont('Noto Sans');
+    applyUiFont('');
+    expect(family()).toBe('');
+  });
+
+  it('applies the stored family before mount', () => {
+    localStorage.setItem(UI_FONT_KEY, 'Noto Sans');
+    applyStoredTypography();
+    expect(family()).toContain('"Noto Sans"');
   });
 });
