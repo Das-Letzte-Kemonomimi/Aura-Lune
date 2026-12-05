@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { PlaybackSettingsView, type PlaybackSettingsViewProps } from './PlaybackSettingsView';
 import { getTranslations } from '../../i18n';
 
@@ -10,6 +10,8 @@ afterEach(cleanup);
 function renderView(overrides: Partial<PlaybackSettingsViewProps> = {}) {
   const props: PlaybackSettingsViewProps = {
     loc,
+    autoplayEnabled: true,
+    onToggleAutoplay: vi.fn(),
     crossfadeDuration: 0,
     onCrossfadeDurationChange: vi.fn(),
     seekFadeEnabled: true,
@@ -42,6 +44,14 @@ function renderView(overrides: Partial<PlaybackSettingsViewProps> = {}) {
 }
 
 describe('PlaybackSettingsView', () => {
+  it('offers Autoplay as the first switch', () => {
+    const props = renderView();
+    const [first] = screen.getAllByRole('switch');
+    expect(first).toBe(screen.getByRole('switch', { name: loc.settings.autoplayTitle }));
+    fireEvent.click(first);
+    expect(props.onToggleAutoplay).toHaveBeenCalledOnce();
+  });
+
   it('shows the silence threshold only while trimming is on', () => {
     renderView({ silenceTrimmingEnabled: false });
     expect(screen.queryByText(loc.settings.silenceTrimmingThreshold)).toBeNull();

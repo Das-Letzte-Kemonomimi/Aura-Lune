@@ -451,6 +451,60 @@ impl PlaybackQueue {
             .or(self.active_stream.as_ref())
     }
 
+    /// Whether the current track is the last one that will play: [`Self::next`] would return `None`.
+    ///
+    /// Always `false` with a repeat mode, an empty queue or a stream outside the queue.
+    pub fn is_at_end(&self) -> bool {
+        let Some(index) = self.current_index else {
+            return false;
+        };
+        if self.loop_mode != LoopMode::None || self.items.is_empty() {
+            return false;
+        }
+        if self.shuffle && !self.shuffle_order.is_empty() {
+            return self.shuffle_cursor + 1 >= self.shuffle_order.len();
+        }
+        index + 1 >= self.items.len()
+    }
+
+    /// Library ids of up to `limit` tracks in play order, ending with the current one.
+    pub fn recent_track_ids(&self, limit: usize) -> Vec<i64> {
+        let Some(index) = self.current_index else {
+            return Vec::new();
+        };
+        let played: Vec<usize> = if self.shuffle && !self.shuffle_order.is_empty() {
+            self.shuffle_order
+                .iter()
+                .take(self.shuffle_cursor + 1)
+                .copied()
+                .collect()
+        } else {
+            (0..=index).collect()
+        };
+        let mut ids: Vec<i64> = played
+            .iter()
+            .rev()
+            .filter_map(|&i| self.items.get(i).and_then(|item| item.track_id))
+            .take(limit)
+            .collect();
+        ids.reverse();
+        ids
+    }
+
+    /// Appends `items` only while `current_id` is still the last track that will play, so a
+    /// batch picked in the background never lands in a queue the user has since changed.
+    pub fn extend_if_at_end(&mut self, current_id: &str, items: Vec<QueueItem>) -> bool {
+        let still_current = self.current_item().is_some_and(|i| i.id == current_id);
+        if items.is_empty() || !still_current || !self.is_at_end() {
+            return false;
+        }
+        // One by one: `extend` would reshuffle the already played tracks back into the queue.
+        for item in items {
+            self.add_item(item);
+        }
+        true
+    }
+
     /// Moves to the next track in the queue according to the loop and shuffle modes.
     #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> Option<&QueueItem> {
@@ -745,14 +799,14 @@ fn fresh_shuffle_seed() -> u64 {
 }
 
 /// A small, fast pseudo-random generator (SplitMix64), good enough for shuffling the queue.
-struct SplitMix64(u64);
+pub(crate) struct SplitMix64(u64);
 
 impl SplitMix64 {
-    fn new(seed: u64) -> Self {
+    pub(crate) fn new(seed: u64) -> Self {
         Self(seed)
     }
 
-    fn next_u64(&mut self) -> u64 {
+    pub(crate) fn next_u64(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);

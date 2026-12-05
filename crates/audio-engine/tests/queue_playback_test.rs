@@ -108,3 +108,34 @@ fn test_audio_engine_queue_integration() {
 
     engine.stop().expect("stop");
 }
+
+#[test]
+fn before_next_hook_can_extend_an_ended_queue() {
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/test_sine_440hz.wav")
+        .canonicalize()
+        .expect("fixture");
+    let item = |id: &str| QueueItem {
+        id: id.to_string(),
+        track_id: Some(1),
+        uri: format!("file://{}", fixture.display()),
+        title: id.to_string(),
+        artist: "Auralune Synth".to_string(),
+        album: None,
+        duration_ms: 1000,
+    };
+
+    let engine = AudioEngine::new().expect("AudioEngine init");
+    engine
+        .set_queue(vec![item("last")], Some(0))
+        .expect("set_queue");
+    let appended = item("appended");
+    engine.set_before_next_hook(Box::new(move |engine| {
+        engine.extend_queue_if_at_end("last", vec![appended.clone()]);
+    }));
+
+    let next = engine.play_next().expect("play_next");
+
+    assert_eq!(next.map(|i| i.id), Some("appended".to_string()));
+    engine.stop().expect("stop");
+}

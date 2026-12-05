@@ -11,6 +11,7 @@ export const SETTING_KEYS = [
   'album_playback_mode',
   'app_language',
   'auto_fetch_covers_bg',
+  'autoplay_enabled',
   'bass_boost',
   'close_to_tray',
   'crossfade_duration',

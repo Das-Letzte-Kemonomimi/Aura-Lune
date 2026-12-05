@@ -15,7 +15,7 @@ src-tauri/
 ├── src/
 │   ├── main.rs           # Entry point, calls lib::run()
 │   ├── lib.rs            # Builder: plugins, AppState, generate_handler![…], run events
-│   ├── setup/            # app_init, linux_env, playback_ticker, silence_trim, tray,
+│   ├── setup/            # app_init, autoplay, linux_env, playback_ticker, silence_trim, tray,
 │   │                     # update_checker, shutdown, fatal
 │   ├── commands/         # Command handlers by domain (playback, queue, dsp, library,
 │   │                     # playlists, metadata, stems, analysis, themes, updates, …)
