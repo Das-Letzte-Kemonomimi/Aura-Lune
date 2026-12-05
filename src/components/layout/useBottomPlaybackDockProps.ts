@@ -1,6 +1,7 @@
 import type { AppTab } from '../../types/navigation';
 import React, { useMemo } from 'react';
 import { useShallowMemo } from '../../hooks/useShallowMemo';
+import { isStreamUri } from '../../utils/radioStation';
 import type { BottomPlaybackDockProps } from './BottomPlaybackDock';
 import type { usePlaybackController } from '../../hooks/usePlaybackController';
 import type { useDspManager } from '../../hooks/useDspManager';
@@ -76,7 +77,7 @@ export function useBottomPlaybackDockProps(
   } = options;
 
   // A stream is not a library track, even if the last played track is still known.
-  const isStream = /^https?:\/\//.test(status.current_track?.uri ?? filePath);
+  const isStream = isStreamUri(status.current_track?.uri ?? filePath);
   const libraryTrack = isStream ? null : currentPlayingTrack;
   const isLyricsOpen = showLyrics && activeTab === 'player';
 
