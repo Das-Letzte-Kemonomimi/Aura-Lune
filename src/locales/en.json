@@ -981,6 +981,8 @@
     "uiScaleLayoutTitle": "UI Scale & Layout Width",
     "uiScaleLayoutDesc": "Adjust element scaling and fill wide screens (Shortcuts: Ctrl + +, Ctrl + -, Ctrl + 0)",
     "uiScaleReset": "Reset (100%)",
+    "navTabsTitle": "Navigation bar",
+    "navTabsDesc": "Choose which views appear in the top navigation",
     "uiScale100Label": "100% Standard",
     "uiScale100Desc": "Original size (max 1500px)",
     "uiScale110Label": "110% Comfortable",

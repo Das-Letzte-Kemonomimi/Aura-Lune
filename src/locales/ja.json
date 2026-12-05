@@ -981,6 +981,8 @@
     "uiScaleLayoutTitle": "UI スケール & レイアウト幅",
     "uiScaleLayoutDesc": "要素の拡大率とワイド画面の表示幅を調整（ショートカット: Ctrl + +, Ctrl + -, Ctrl + 0）",
     "uiScaleReset": "リセット (100%)",
+    "navTabsTitle": "ナビゲーションバー",
+    "navTabsDesc": "上部のナビゲーションに表示する画面を選びます",
     "uiScale100Label": "100% 標準",
     "uiScale100Desc": "元のサイズ (最大 1500px)",
     "uiScale110Label": "110% 快適",

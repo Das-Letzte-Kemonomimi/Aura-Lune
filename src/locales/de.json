@@ -981,6 +981,8 @@
     "uiScaleLayoutTitle": "UI-Skalierung & Layoutbreite",
     "uiScaleLayoutDesc": "Elementskalierung anpassen und breite Bildschirme ausfüllen (Kürzel: Strg + +, Strg + -, Strg + 0)",
     "uiScaleReset": "Zurücksetzen (100%)",
+    "navTabsTitle": "Navigationsleiste",
+    "navTabsDesc": "Lege fest, welche Ansichten in der oberen Navigation erscheinen",
     "uiScale100Label": "100% Standard",
     "uiScale100Desc": "Originalgröße (max 1500px)",
     "uiScale110Label": "110% Komfortabel",

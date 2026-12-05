@@ -981,6 +981,8 @@
     "uiScaleLayoutTitle": "Käyttöliittymän mittakaava & asettelun leveys",
     "uiScaleLayoutDesc": "Säädä elementtien skaalausta ja täytä leveät näytöt (Pikanäppäimet: Ctrl + +, Ctrl + -, Ctrl + 0)",
     "uiScaleReset": "Palauta (100%)",
+    "navTabsTitle": "Navigointipalkki",
+    "navTabsDesc": "Valitse, mitkä näkymät näkyvät ylänavigoinnissa",
     "uiScale100Label": "100% Normaali",
     "uiScale100Desc": "Alkuperäinen koko (enintään 1500px)",
     "uiScale110Label": "110% Mukava",
