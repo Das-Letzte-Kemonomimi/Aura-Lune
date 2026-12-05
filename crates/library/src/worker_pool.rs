@@ -9,6 +9,7 @@ pub(crate) const SCAN_DB_BATCH_SIZE: usize = 256;
 
 /// Runs a bounded pool of `spawn_blocking` workers over `items` and streams each
 /// non-`None` result into `tx`, keeping at most `2 * parallelism` tasks in flight.
+/// Stops taking new items once the receiver is gone.
 pub(crate) async fn run_blocking_worker_pool<I, O, F>(items: Vec<I>, work: F, tx: mpsc::Sender<O>)
 where
     I: Send + 'static,
@@ -27,6 +28,10 @@ where
         let Ok(permit) = sem.clone().acquire_owned().await else {
             break;
         };
+        // Checked after the wait for a permit: the consumer may have failed meanwhile.
+        if tx.is_closed() {
+            break;
+        }
         let work = Arc::clone(&work);
         let tx = tx.clone();
         join_set.spawn_blocking(move || {
@@ -42,3 +47,7 @@ where
     while join_set.join_next().await.is_some() {}
     drop(tx);
 }
+
+#[cfg(test)]
+#[path = "worker_pool_test.rs"]
+mod tests;

@@ -284,7 +284,7 @@ impl LibraryScanner {
         root_canon: &Path,
         progress: &mut ProgressThrottle,
     ) -> Result<(usize, usize), LibraryError> {
-        let (tx, mut rx) = mpsc::channel::<Option<ScannedTrack>>(SCAN_DB_BATCH_SIZE * 2);
+        let (tx, rx) = mpsc::channel::<Option<ScannedTrack>>(SCAN_DB_BATCH_SIZE * 2);
         let cache_dir = self.cache_dir.clone();
         let ctx = state.context.clone();
         let canon_root = root_canon.to_path_buf();
@@ -321,6 +321,8 @@ impl LibraryScanner {
         );
 
         let writer = async {
+            // Owned here so that a failed write drops it, which unblocks the tag readers.
+            let mut rx = rx;
             let mut batch: Vec<ScannedTrack> = Vec::with_capacity(SCAN_DB_BATCH_SIZE);
             let mut indexed = 0usize;
             let mut errors = 0usize;
