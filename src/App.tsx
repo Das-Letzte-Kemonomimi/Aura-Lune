@@ -49,7 +49,7 @@ import {
   AnimeAmbienceFX,
   VolumeOsd,
 } from './components';
-import { BigScreenView } from './views';
+import { BigScreenView } from './views/player/BigScreenView';
 
 import { useAmbienceMode, useAmbienceOpacity } from './hooks/useAmbienceMode';
 import { useAppPreferences } from './hooks/useAppPreferences';

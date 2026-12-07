@@ -147,12 +147,18 @@ impl BrowseDiskCache {
         }
     }
 
+    fn lock_inner(&self) -> std::sync::MutexGuard<'_, PersistedBrowseCache> {
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     pub fn load_fresh_categories(&self) -> Option<Vec<BrowseCategory>> {
         if !self.enabled {
             return None;
         }
         let now = now_epoch_ms();
-        let guard = self.inner.lock().ok()?;
+        let guard = self.lock_inner();
         if guard.categories.is_empty()
             || !is_fresh(guard.categories_fetched_at_ms, CATEGORY_BROWSE_TTL_MS, now)
         {
@@ -176,9 +182,7 @@ impl BrowseDiskCache {
             return;
         }
         let now = now_epoch_ms();
-        let Ok(mut guard) = self.inner.lock() else {
-            return;
-        };
+        let mut guard = self.lock_inner();
         for cat in categories.iter_mut() {
             if let Some(ref url) = cat.cover_url {
                 if !url.is_empty() {
@@ -208,9 +212,7 @@ impl BrowseDiskCache {
             return HashMap::new();
         }
         let now = now_epoch_ms();
-        let Ok(guard) = self.inner.lock() else {
-            return HashMap::new();
-        };
+        let guard = self.lock_inner();
         guard
             .category_covers
             .iter()
@@ -226,9 +228,7 @@ impl BrowseDiskCache {
             return;
         }
         let now = now_epoch_ms();
-        let Ok(mut guard) = self.inner.lock() else {
-            return;
-        };
+        let mut guard = self.lock_inner();
         let mut changed = false;
         for (cat_id, url) in covers {
             if url.is_empty() {
@@ -268,7 +268,7 @@ impl BrowseDiskCache {
             return None;
         }
         let now = now_epoch_ms();
-        let mut guard = self.inner.lock().ok()?;
+        let mut guard = self.lock_inner();
         let entry = guard.category_sections.get_mut(category_key)?;
         if !is_fresh(entry.fetched_at_ms, CATEGORY_DETAIL_TTL_MS, now) {
             return None;
@@ -282,9 +282,7 @@ impl BrowseDiskCache {
             return;
         }
         let now = now_epoch_ms();
-        let Ok(mut guard) = self.inner.lock() else {
-            return;
-        };
+        let mut guard = self.lock_inner();
         if guard.category_sections.len() >= MAX_CACHED_CATEGORY_SECTIONS
             && !guard.category_sections.contains_key(category_key)
         {
@@ -315,7 +313,7 @@ impl BrowseDiskCache {
             return None;
         }
         let now = now_epoch_ms();
-        let guard = self.inner.lock().ok()?;
+        let guard = self.lock_inner();
         let entry = guard.user_library.as_ref()?;
         if !is_fresh(entry.fetched_at_ms, USER_LIBRARY_TTL_MS, now) {
             return None;
@@ -328,9 +326,7 @@ impl BrowseDiskCache {
             return;
         }
         let now = now_epoch_ms();
-        let Ok(mut guard) = self.inner.lock() else {
-            return;
-        };
+        let mut guard = self.lock_inner();
         guard.user_library = Some(CachedSectionsEntry {
             sections: sections.to_vec(),
             fetched_at_ms: now,
@@ -342,7 +338,8 @@ impl BrowseDiskCache {
     }
 
     pub fn clear(&self) {
-        if let Ok(mut guard) = self.inner.lock() {
+        {
+            let mut guard = self.lock_inner();
             let scope = guard.scope_hash.clone();
             *guard = PersistedBrowseCache {
                 version: BROWSE_CACHE_VERSION,

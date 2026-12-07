@@ -135,7 +135,10 @@ impl SilenceTrimmer {
         let Some(slot) = &self.detection else {
             return;
         };
-        let ready = slot.lock().ok().and_then(|mut s| s.take());
+        let ready = slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
         if let Some(result) = ready {
             self.bounds = result;
             // A track with no detectable sound (or an analysis error): skip nothing and do not
