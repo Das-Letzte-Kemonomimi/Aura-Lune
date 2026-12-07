@@ -2,6 +2,94 @@
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+static APP_RESOURCE_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// Records Tauri's resolved resource directory once during app startup.
+pub fn set_app_resource_dir(dir: PathBuf) {
+    let _ = APP_RESOURCE_DIR.set(dir);
+}
+
+fn is_executable_file(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        path.metadata()
+            .map(|m| m.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false)
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+/// Pure resolver for the bundled `yt-dlp` binary across Tauri resource dirs, `.deb`, and AppImage layouts.
+pub fn resolve_ytdlp_executable_from(
+    resource_dir: Option<&Path>,
+    current_exe: Option<&Path>,
+    appdir: Option<&OsStr>,
+) -> PathBuf {
+    let mut candidates = Vec::new();
+    if let Some(res) = resource_dir {
+        candidates.push(res.join("bin").join("yt-dlp"));
+    }
+    if let Some(exe_dir) = current_exe.and_then(Path::parent) {
+        candidates.push(exe_dir.join("bin").join("yt-dlp"));
+        candidates.push(exe_dir.join("resources").join("bin").join("yt-dlp"));
+        if let Some(prefix) = exe_dir.parent() {
+            candidates.push(prefix.join("lib/Auralune/bin/yt-dlp"));
+        }
+        candidates.push(exe_dir.join("auralune-yt-dlp"));
+    }
+    if let Some(dir) = appdir.filter(|s| !s.is_empty()) {
+        let base = Path::new(dir);
+        candidates.push(base.join("usr/lib/Auralune/bin/yt-dlp"));
+        candidates.push(base.join("usr/bin/auralune-yt-dlp"));
+        candidates.push(base.join("usr/bin/yt-dlp"));
+    }
+
+    candidates
+        .into_iter()
+        .find(|p| is_executable_file(p))
+        .unwrap_or_else(|| PathBuf::from("yt-dlp"))
+}
+
+/// Resolves the bundled `yt-dlp` binary shipped with Auralune, falling back to `yt-dlp` on `PATH`.
+pub fn resolve_ytdlp_executable() -> PathBuf {
+    resolve_ytdlp_executable_from(
+        APP_RESOURCE_DIR.get().map(PathBuf::as_path),
+        std::env::current_exe().ok().as_deref(),
+        std::env::var_os("APPDIR").as_deref(),
+    )
+}
+
+/// Returns host `PATH` with any mounted `APPDIR` entries removed.
+pub fn host_path_without_appdir() -> Option<OsString> {
+    let appdir = std::env::var_os("APPDIR").filter(|s| !s.is_empty());
+    let raw = std::env::var_os("PATH")?;
+    let Some(appdir_val) = appdir.as_deref() else {
+        return Some(raw);
+    };
+    let appdir_path = Path::new(appdir_val);
+    let kept: Vec<PathBuf> = std::env::split_paths(&raw)
+        .filter(|p| !path_is_inside_appdir(p, appdir_path))
+        .collect();
+    std::env::join_paths(kept).ok()
+}
+
+/// Returns whether a bundled or system `yt-dlp` executable is available.
+pub fn is_ytdlp_available() -> bool {
+    let bin = resolve_ytdlp_executable();
+    if bin.components().count() > 1 {
+        return is_executable_file(&bin);
+    }
+    providers::youtube::find_executable_in_path(host_path_without_appdir().as_deref(), &["yt-dlp"])
+}
 
 const APPIMAGE_PATH_LIST_VARS: &[&str] = &[
     "LD_LIBRARY_PATH",
@@ -193,6 +281,11 @@ pub fn host_tokio_command(program: impl AsRef<OsStr>) -> tokio::process::Command
     let mut cmd = tokio::process::Command::new(program);
     strip_appimage_env_tokio(&mut cmd);
     cmd
+}
+
+/// Builds a host-sanitized `tokio::process::Command` pointing at the bundled (or system) `yt-dlp`.
+pub fn ytdlp_tokio_command() -> tokio::process::Command {
+    host_tokio_command(resolve_ytdlp_executable())
 }
 
 /// Initialises the Linux environment variables (GStreamer, WebKit2GTK, glib).

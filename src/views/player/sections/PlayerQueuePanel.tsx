@@ -3,6 +3,7 @@ import { Check, FolderOpen, Image as ImageIcon, ListMusic, Music } from '../../.
 import { getQueueGridTemplate, type QueueCleanupAction, type QueueItem } from '../../../types/queue';
 import type { PlayerViewProps } from '../PlayerView';
 import { resolveQueueTrackMetaFromLookup, type QueueTrackLookup, type QueueTrackMeta } from '../queueTrackMeta';
+import { useQueueProviderMeta } from '../../../hooks/useQueueProviderMeta';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
 import { parseBoolean, usePersistedState } from '../../../hooks/usePersistedState';
@@ -70,7 +71,6 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
   handleToggleShuffle,
   handleUploadCustomCoverDirect,
   infinityQueue,
-  isPlaybackPlaying,
   loc,
   queue,
   queueColumns,
@@ -84,6 +84,7 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
   toggleQueueColumn,
 }) => {
   const t = loc;
+  const providerMetaByUri = useQueueProviderMeta(queue.items);
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<QueueViewMode>('queue');
   const [isExpanded, setIsExpanded] = usePersistedState('auralune_queue_expanded_v1', false, {
@@ -319,12 +320,12 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
     ) => {
       const item = queueRef.current.items[originalIdx];
       if (!item) return;
-      const meta = resolveQueueTrackMetaFromLookup(item, queueLookup);
+      const meta = resolveQueueTrackMetaFromLookup(item, queueLookup, providerMetaByUri);
       // A second click on the ⋮ button closes the menu; a right-click moves it to the pointer.
       const toggles = e.type === 'click';
       setMenuTarget((open) => (toggles && open?.item.id === item.id ? null : { item, originalIdx, meta, anchorRect }));
     },
-    [queueLookup],
+    [providerMetaByUri, queueLookup],
   );
 
   const selectedOriginalIndices = useMemo(() => {
@@ -555,11 +556,11 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
         displayIdx: d,
         originalIdx: resolved.originalIdx,
         item: resolved.item,
-        meta: resolveQueueTrackMetaFromLookup(resolved.item, queueLookup),
+        meta: resolveQueueTrackMetaFromLookup(resolved.item, queueLookup, providerMetaByUri),
       });
     }
     return rows;
-  }, [startIndex, endIndex, getItemAtDisplay, queueLookup]);
+  }, [startIndex, endIndex, getItemAtDisplay, providerMetaByUri, queueLookup]);
 
   const totalDurationText = formatTotalDuration(totalQueueDurationMs);
   const remainingDurationText = formatTotalDuration(remainingDurationMs);
@@ -705,7 +706,6 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
             >
               {visibleRows.map(({ displayIdx, originalIdx, item, meta }) => {
                 const isCurrent = originalIdx === queue.current_index;
-                const isPlaying = isCurrent && isPlaybackPlaying;
                 const shufflePos = shufflePosLookup ? shufflePosLookup[originalIdx] : -1;
                 const isPlayed = isShuffledOrder
                   ? viewMode === 'queue' && shufflePos >= 0 && shufflePos < queue.shuffle_cursor
@@ -723,14 +723,13 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
                     trackNumber={trackNumber}
                     title={item.title}
                     artist={item.artist}
-                    album={meta.album?.title || item.album}
+                    album={meta.album?.title || meta.albumTitle || item.album}
                     uri={item.uri}
                     cover={meta.cover}
                     format={meta.format}
                     bitDepth={meta.bitDepth}
                     formattedDuration={formatTime(item.duration_ms)}
                     isCurrent={isCurrent}
-                    isPlaying={isPlaying}
                     isPlayed={isPlayed}
                     isSelected={isSelected}
                     isFocused={isFocused}

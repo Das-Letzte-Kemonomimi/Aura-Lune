@@ -169,11 +169,9 @@ echo ""
 # Stage 7: Shell Script Syntax Validation (install.sh, packaging/, tests/)
 echo -e "${BLUE}[7/7] Validating Shell Scripts Syntax (bash -n)...${RESET}"
 bash -n "${ROOT_DIR}/install.sh"
-for script in "${ROOT_DIR}"/packaging/*.sh "${ROOT_DIR}"/tests/*.sh; do
-    if [[ -f "$script" ]]; then
-        bash -n "$script"
-    fi
-done
+while IFS= read -r -d '' script; do
+    bash -n "$script"
+done < <(find "${ROOT_DIR}/packaging" "${ROOT_DIR}/tests" -name '*.sh' -print0)
 echo -e "${GREEN}✓ All shell scripts have valid syntax.${RESET}"
 echo ""
 

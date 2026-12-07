@@ -2,7 +2,7 @@
 
 use auralune_desktop::setup::linux_env::{
     appimage_gst_registry_path, bundled_gst_plugins_dir, bundled_gst_scanner,
-    sanitize_host_env_from_iter,
+    resolve_ytdlp_executable_from, sanitize_host_env_from_iter,
 };
 use std::collections::HashMap;
 use std::ffi::OsStr;
@@ -126,4 +126,49 @@ fn sanitize_host_env_removes_appimage_gst_registry_override() {
     let (_to_set, to_remove) = sanitize_host_env_from_iter(vars, Some(appdir.as_os_str()));
     assert!(to_remove.contains(&"GST_REGISTRY_1_0"));
     assert!(to_remove.contains(&"GST_REGISTRY"));
+}
+
+#[test]
+fn resolve_ytdlp_executable_prefers_bundled_layouts_before_system_fallback() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let base = std::env::temp_dir().join(format!("auralune-ytdlp-res-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+
+    // Fallback when nothing bundled exists.
+    assert_eq!(
+        resolve_ytdlp_executable_from(Some(&base), None, None),
+        PathBuf::from("yt-dlp")
+    );
+
+    // .deb / relative lib layout from current_exe (/usr/bin/auralune-desktop -> /usr/lib/Auralune/bin/yt-dlp)
+    let deb_bin_dir = base.join("usr/bin");
+    let deb_res_bin = base.join("usr/lib/Auralune/bin");
+    std::fs::create_dir_all(&deb_bin_dir).unwrap();
+    std::fs::create_dir_all(&deb_res_bin).unwrap();
+    let exe_path = deb_bin_dir.join("auralune-desktop");
+    let bundled_deb = deb_res_bin.join("yt-dlp");
+    std::fs::write(&exe_path, b"bin").unwrap();
+    std::fs::write(&bundled_deb, b"#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(&bundled_deb, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    assert_eq!(
+        resolve_ytdlp_executable_from(None, Some(&exe_path), None),
+        bundled_deb
+    );
+
+    // Explicit resource_dir wins first.
+    let res_root = base.join("res");
+    let res_bin_dir = res_root.join("bin");
+    std::fs::create_dir_all(&res_bin_dir).unwrap();
+    let res_ytdlp = res_bin_dir.join("yt-dlp");
+    std::fs::write(&res_ytdlp, b"#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(&res_ytdlp, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    assert_eq!(
+        resolve_ytdlp_executable_from(Some(&res_root), Some(&exe_path), None),
+        res_ytdlp
+    );
+
+    let _ = std::fs::remove_dir_all(&base);
 }

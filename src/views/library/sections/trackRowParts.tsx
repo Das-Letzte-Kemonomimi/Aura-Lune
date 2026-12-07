@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Disc, MoreVertical, Play, Star, Zap } from '../../../components/ui/icons';
+import { Disc, MoreVertical, Star } from '../../../components/ui/icons';
 import type { TrackRecord } from '../../../types/library';
 import { Badge, IconButton, MenuItem, Popover, type ToneOrNeutral } from '../../../components/ui';
 import { textTones } from '../../../components/ui/tones';
@@ -15,16 +15,6 @@ export function TrackFormatBadge({ track, suffix }: { track: TrackRecord; suffix
       {track.format}
       {suffix}
     </Badge>
-  );
-}
-
-/** Mark of the playing row: a bolt while it plays, a play glyph while it is paused. `onAccent` draws it on a pink fill. */
-export function NowPlayingMark({ playing, onAccent = false }: { playing: boolean; onAccent?: boolean }) {
-  const colour = onAccent ? 'text-on-accent' : 'text-accent-pink';
-  return playing ? (
-    <Zap size={14} className={cn('inline', colour)} />
-  ) : (
-    <Play size={13} fill="currentColor" className={cn('inline', colour)} />
   );
 }
 
@@ -85,16 +75,13 @@ export function StarRating({
 
 /**
  * Square album cover of a track row, or a disc glyph on a tinted gradient when the album has none.
- * `overlay` is drawn centred on a pink veil (the playing row's mark).
  */
 export const TrackCover = React.memo(function TrackCover({
   src,
   compact = false,
-  overlay,
 }: {
   src: string | null | undefined;
   compact?: boolean;
-  overlay?: React.ReactNode;
 }) {
   return (
     <div
@@ -108,7 +95,6 @@ export const TrackCover = React.memo(function TrackCover({
       ) : (
         <Disc size={compact ? 14 : 16} className="text-fg-muted/50" aria-hidden="true" />
       )}
-      {overlay && <div className="absolute inset-0 grid place-items-center bg-accent-pink/60">{overlay}</div>}
     </div>
   );
 });

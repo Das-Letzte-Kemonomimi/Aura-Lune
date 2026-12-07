@@ -307,3 +307,38 @@ fn test_move_shuffle_items_reorders_shuffle_order_and_aligns_cursor() {
     assert_eq!(q.current_index, Some(3));
     assert_eq!(q.shuffle_cursor, 0);
 }
+
+#[test]
+fn test_peek_next_matches_next_without_mutating_state() {
+    let mut empty = PlaybackQueue::new();
+    assert!(empty.peek_next().is_none());
+    assert!(empty.next().is_none());
+
+    let mut q = PlaybackQueue::new();
+    q.set_items(items(3), Some(1));
+    assert_eq!(q.peek_next().map(|i| i.id.as_str()), Some("q-2"));
+    assert_eq!(q.current_index, Some(1));
+    assert_eq!(q.next().map(|i| i.id.as_str()), Some("q-2"));
+
+    // End of sequential queue without loop
+    assert!(q.peek_next().is_none());
+
+    // Wrap around with LoopMode::Queue
+    q.set_loop_mode(LoopMode::Queue);
+    assert_eq!(q.peek_next().map(|i| i.id.as_str()), Some("q-0"));
+    assert_eq!(q.current_index, Some(2));
+
+    // LoopMode::Track peeks at current item without advancing
+    q.set_loop_mode(LoopMode::Track);
+    assert_eq!(q.peek_next().map(|i| i.id.as_str()), Some("q-2"));
+
+    // Shuffle mode peeks at next shuffle slot without incrementing shuffle_cursor
+    let mut sq = shuffled_queue(4, 0);
+    let expected = sq.items[sq.shuffle_order[1]].id.clone();
+    assert_eq!(
+        sq.peek_next().map(|i| i.id.as_str()),
+        Some(expected.as_str())
+    );
+    assert_eq!(sq.shuffle_cursor, 0);
+    assert_eq!(sq.next().map(|i| i.id.as_str()), Some(expected.as_str()));
+}

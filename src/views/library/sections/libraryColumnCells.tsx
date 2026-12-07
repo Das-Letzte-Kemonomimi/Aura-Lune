@@ -8,7 +8,7 @@ import { fmt } from '../../../utils/fmt';
 import { formatBytes } from '../../../utils/fileSizeFormat';
 import { formatListenTime, formatRelativeTime, type ListenTimeUnits, type RelativeTimeLabels } from '../../../utils/timeFormat';
 import { parseCamelotKey } from '../../../utils/harmonicMixing';
-import { NowPlayingMark, StarRating, TrackAction, TrackCover, TrackFormatBadge, TrackRowMenu, type TrackMenuEntry } from './trackRowParts';
+import { StarRating, TrackAction, TrackCover, TrackFormatBadge, TrackRowMenu, type TrackMenuEntry } from './trackRowParts';
 import { formatAddedDate, formatReplayGain, formatSampleRate, formatTrackNumber, isHiRes, trackBitrateKbps } from './trackModel';
 import type { LibraryColumnDef, LibraryColumnId } from './libraryColumnsModel';
 
@@ -41,7 +41,6 @@ export interface LibraryCellRow {
   index: number;
   album: AlbumRecord | undefined;
   isCurrent: boolean;
-  isPlaying: boolean;
   compact: boolean;
   showCovers: boolean;
   /** The title subline repeats what the Artist / Album columns would show when they are not on screen. */
@@ -79,7 +78,7 @@ function channelLabel(channels: number, loc: Translations): string {
 }
 
 function titleCell(row: LibraryCellRow, loc: Translations): React.ReactNode {
-  const { track, album, isCurrent, isPlaying, compact, showCovers, artistShown, albumShown } = row;
+  const { track, album, isCurrent, compact, showCovers, artistShown, albumShown } = row;
   const subline = [artistShown ? null : track.artist, albumShown ? null : (album?.title ?? loc.library.unknownAlbum)]
     .filter(Boolean)
     .join(' • ');
@@ -89,7 +88,6 @@ function titleCell(row: LibraryCellRow, loc: Translations): React.ReactNode {
         <TrackCover
           src={album?.cover_path}
           compact={compact}
-          overlay={isCurrent ? <NowPlayingMark playing={isPlaying} onAccent /> : undefined}
         />
       )}
       <div className="min-w-0">
@@ -162,10 +160,10 @@ export function renderLibraryCell(id: LibraryColumnId, row: LibraryCellRow, env:
 
   switch (id) {
     case 'index':
-      return isCurrent ? (
-        <NowPlayingMark playing={row.isPlaying} />
-      ) : (
-        <span className="font-mono text-xs text-fg-muted tabular-nums">{row.index + 1}</span>
+      return (
+        <span className={cn('font-mono text-xs tabular-nums', isCurrent ? 'font-bold text-accent-pink' : 'font-semibold text-fg-muted')}>
+          {row.index + 1}
+        </span>
       );
     case 'title':
       return titleCell(row, loc);

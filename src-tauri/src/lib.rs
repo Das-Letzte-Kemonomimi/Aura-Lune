@@ -93,6 +93,27 @@ pub struct AppState {
     pub library_job: Arc<commands::library_refresh::LibraryJobState>,
     /// Shared per-instance in-flight waveform decode deduplication and non-library memory cache.
     pub waveform_cache: Arc<WaveformCacheState>,
+    /// Streaming/self-hosted search provider registry (YouTube Music, Navidrome, Jellyfin).
+    pub providers: Arc<std::sync::RwLock<Arc<providers::ProviderRegistry>>>,
+    /// Currently selected provider ID for the Search tab.
+    pub active_search_provider: Arc<std::sync::RwLock<String>>,
+    /// User-enabled provider IDs shown in the Search dropdown (`youtube`, `navidrome`, `jellyfin`).
+    pub enabled_search_providers: Arc<std::sync::RwLock<Vec<String>>>,
+    /// Maps `auralune-provider://...` URIs to cover art URLs for the active queue.
+    pub provider_covers: Arc<std::sync::RwLock<std::collections::HashMap<String, String>>>,
+    /// Cached & asynchronously enriched metadata / quality pills for remote provider items.
+    pub provider_track_meta:
+        Arc<std::sync::RwLock<std::collections::HashMap<String, providers::ProviderTrackMeta>>>,
+    /// Persistent app data root for provider audio/metadata/artwork caching.
+    pub provider_data_dir: std::path::PathBuf,
+    /// Shared InnerTube client preserving Guest `VisitorData` + API key bootstrap across reloads.
+    pub youtube_innertube: Arc<providers::youtube::innertube::InnerTubeClient>,
+    /// Live mirror of `provider_cache_enabled` (read by media protocol & enrichment without DB hits).
+    pub provider_cache_enabled: Arc<std::sync::atomic::AtomicBool>,
+    /// Live mirror of `provider_cache_max_mb` (used by background cache pruning).
+    pub provider_cache_max_mb: Arc<std::sync::atomic::AtomicU64>,
+    /// AppHandle hook so background provider enrichment can emit UI update events.
+    pub provider_events: Arc<std::sync::OnceLock<tauri::AppHandle>>,
 }
 
 pub fn run() {
@@ -327,6 +348,27 @@ pub fn run() {
             get_discord_rpc_status,
             set_discord_rpc_enabled,
             set_discord_rpc_client_id,
+            search_providers_list,
+            search_set_active_provider,
+            search_set_provider_enabled,
+            search_browse_categories,
+            search_fetch_category_covers,
+            search_browse_category_detail,
+            search_get_user_library,
+            search_clear_stream_cache,
+            search_get_cache_stats,
+            search_update_cache_settings,
+            search_get_queue_provider_meta,
+            search_query,
+            search_get_collection,
+            search_play_items,
+            search_queue_items,
+            search_configure_navidrome,
+            search_configure_jellyfin,
+            search_sign_in_youtube,
+            search_open_youtube_auth_browser,
+            search_import_youtube_browser_cookies,
+            search_provider_sign_out,
             get_track_bookmarks,
             add_track_bookmark,
             update_track_bookmark,

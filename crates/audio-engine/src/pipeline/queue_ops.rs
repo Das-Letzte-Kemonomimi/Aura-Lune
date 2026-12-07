@@ -47,8 +47,9 @@ impl AudioEngine {
 
         if let Some(item) = &active_item {
             self.fade_out_before_switch(&ctx, ANTI_POP_FADE);
-            self.load_uri(&item.uri)?;
-            self.play_with_fade(true)?;
+            if self.load_uri_checked(&item.uri)? {
+                self.play_with_fade(true)?;
+            }
         }
         Ok(active_item)
     }
@@ -57,6 +58,19 @@ impl AudioEngine {
     pub fn restore_queue(&self, items: Vec<QueueItem>, current_index: Option<usize>) {
         let mut q = self.queue.lock_safe();
         q.set_items(items, current_index);
+    }
+
+    /// Updates missing/placeholder metadata (`title`, `artist`, `album`, `duration_ms`) on queue items matching `uri`.
+    pub fn update_item_metadata_by_uri(
+        &self,
+        uri: &str,
+        title: Option<&str>,
+        artist: Option<&str>,
+        album: Option<&str>,
+        duration_ms: Option<u64>,
+    ) -> bool {
+        let mut q = self.queue.lock_safe();
+        q.update_item_metadata_by_uri(uri, title, artist, album, duration_ms)
     }
 
     /// Sets or adds the current active track to the queue.
@@ -207,8 +221,9 @@ impl AudioEngine {
                     },
                     ANTI_POP_FADE,
                 );
-                self.load_uri(&item.uri)?;
-                self.play_with_fade(true)?;
+                if self.load_uri_checked(&item.uri)? {
+                    self.play_with_fade(true)?;
+                }
             }
         }
         Ok(item)
@@ -348,7 +363,9 @@ impl AudioEngine {
     /// Loads a new track and starts it: with a crossfade ramp-in (half the duration) if enabled,
     /// otherwise with a micro fade-in.
     fn start_switched_track(&self, ctx: &SwitchContext, uri: &str) -> Result<(), AudioEngineError> {
-        self.load_uri(uri)?;
+        if !self.load_uri_checked(uri)? {
+            return Ok(());
+        }
         if ctx.crossfade_ms > 0 && ctx.user_vol > 0.001 {
             self.play_with_fade_duration(Duration::from_millis(ctx.crossfade_ms / 2))
         } else {

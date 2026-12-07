@@ -150,6 +150,70 @@ impl PlaybackQueue {
         self.current_item()
     }
 
+    /// Updates missing or richer metadata (title, artist, album, duration) on all queue entries
+    /// matching `uri`, bumping `items_revision` if any field changed.
+    pub fn update_item_metadata_by_uri(
+        &mut self,
+        uri: &str,
+        title: Option<&str>,
+        artist: Option<&str>,
+        album: Option<&str>,
+        duration_ms: Option<u64>,
+    ) -> bool {
+        let mut changed = false;
+        let apply = |item: &mut QueueItem, dirty: &mut bool| {
+            if let Some(t) = title.map(str::trim).filter(|s| !s.is_empty()) {
+                if item.title.trim().is_empty() || item.title != t {
+                    item.title = t.to_string();
+                    *dirty = true;
+                }
+            }
+            if let Some(a) = artist.map(str::trim).filter(|s| !s.is_empty()) {
+                if item.artist.trim().is_empty()
+                    || matches!(
+                        item.artist.as_str(),
+                        "YouTube Music" | "Navidrome" | "Jellyfin" | "Unknown Artist"
+                    )
+                {
+                    item.artist = a.to_string();
+                    *dirty = true;
+                }
+            }
+            if let Some(alb) = album.map(str::trim).filter(|s| !s.is_empty()) {
+                if item
+                    .album
+                    .as_deref()
+                    .map(str::trim)
+                    .is_none_or(str::is_empty)
+                {
+                    item.album = Some(alb.to_string());
+                    *dirty = true;
+                }
+            }
+            if let Some(ms) = duration_ms.filter(|&d| d > 0) {
+                if item.duration_ms == 0 {
+                    item.duration_ms = ms;
+                    *dirty = true;
+                }
+            }
+        };
+
+        for item in &mut self.items {
+            if item.uri == uri {
+                apply(item, &mut changed);
+            }
+        }
+        if let Some(ref mut active) = self.active_stream {
+            if active.uri == uri {
+                apply(active, &mut changed);
+            }
+        }
+        if changed {
+            self.bump_items_revision();
+        }
+        changed
+    }
+
     /// Appends a track to the end of the queue.
     pub fn add_item(&mut self, item: QueueItem) {
         let inserted_idx = self.items.len();
@@ -532,6 +596,39 @@ impl PlaybackQueue {
             self.add_item(item);
         }
         true
+    }
+
+    /// Returns the next track that [`Self::next`] would select without mutating the queue.
+    pub fn peek_next(&self) -> Option<&QueueItem> {
+        if self.items.is_empty() {
+            return None;
+        }
+        if self.loop_mode == LoopMode::Track && self.current_index.is_some() {
+            return self.current_item();
+        }
+        if self.shuffle && !self.shuffle_order.is_empty() {
+            return if self.shuffle_cursor + 1 < self.shuffle_order.len() {
+                self.items.get(self.shuffle_order[self.shuffle_cursor + 1])
+            } else if self.loop_mode == LoopMode::Queue {
+                self.shuffle_order
+                    .first()
+                    .and_then(|&idx| self.items.get(idx))
+            } else {
+                None
+            };
+        }
+        match self.current_index {
+            Some(idx) => {
+                if idx + 1 < self.items.len() {
+                    self.items.get(idx + 1)
+                } else if self.loop_mode == LoopMode::Queue {
+                    self.items.first()
+                } else {
+                    None
+                }
+            }
+            None => self.items.first(),
+        }
     }
 
     /// Moves to the next track in the queue according to the loop and shuffle modes.

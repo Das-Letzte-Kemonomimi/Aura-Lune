@@ -7,13 +7,18 @@ use std::time::Duration;
 use tracing::{error, info};
 
 /// Whether the current source is a live stream (internet radio).
+/// Finite remote tracks from search providers (`auralune-provider://` / `provider-*`) are NOT live streams.
 pub(super) fn is_live_stream(current_track: Option<&QueueItem>, current_uri: Option<&str>) -> bool {
     if let Some(item) = current_track {
+        if item.id.starts_with("provider-") || item.uri.starts_with("auralune-provider://") {
+            return false;
+        }
         item.id.starts_with("radio-")
             || (item.track_id.is_none()
                 && (item.uri.starts_with("http://") || item.uri.starts_with("https://")))
     } else if let Some(uri) = current_uri {
-        uri.starts_with("http://") || uri.starts_with("https://")
+        !uri.starts_with("auralune-provider://")
+            && (uri.starts_with("http://") || uri.starts_with("https://"))
     } else {
         false
     }
@@ -27,6 +32,7 @@ pub fn tick_status(state: &AppState, errors: &mut Vec<String>) -> PlaybackStatus
     let mut latest_spectrum_event: Option<Vec<f32>> = None;
     let mut pending_tags: Vec<String> = Vec::new();
 
+    let active_item_before_poll = state.engine.current_item();
     for event in state.engine.poll_events() {
         match event {
             PlayerEvent::Spectrum(mags) => {
@@ -49,6 +55,15 @@ pub fn tick_status(state: &AppState, errors: &mut Vec<String>) -> PlaybackStatus
             }
             PlayerEvent::Error(message) => {
                 error!("Playback error: {message}");
+                if message.contains("403") || message.contains("Forbidden") {
+                    if let Some(ref item) = active_item_before_poll {
+                        if item.uri.starts_with("auralune-provider://") {
+                            crate::commands::integrations::invalidate_provider_stream(
+                                state, &item.uri,
+                            );
+                        }
+                    }
+                }
                 errors.push(message);
             }
             _ => {}
@@ -264,6 +279,32 @@ fn build_status_dto(
         (None, None)
     };
 
+    let provider_cover_url = snap
+        .current_item
+        .as_ref()
+        .filter(|item| item.uri.starts_with("auralune-provider://"))
+        .and_then(|item| {
+            state
+                .provider_covers
+                .read()
+                .ok()
+                .and_then(|cache| cache.get(&item.uri).cloned())
+                .or_else(|| {
+                    state
+                        .provider_track_meta
+                        .read()
+                        .ok()
+                        .and_then(|meta| meta.get(&item.uri).and_then(|m| m.cover_url.clone()))
+                })
+                .or_else(|| {
+                    providers::parse_logical_uri(&item.uri).and_then(|(pid, kind, ext_id)| {
+                        crate::commands::integrations::search::cache_meta::effective_provider_cover_url(
+                            &pid, kind, &ext_id, None,
+                        )
+                    })
+                })
+        });
+
     PlaybackStatusDto {
         state: snap.state,
         position_ms: pos_ms,
@@ -293,7 +334,9 @@ fn build_status_dto(
         replaygain_status: snap.replaygain_status,
         live_stream_title,
         live_stream_cover_url,
+        provider_cover_url,
         is_stems_active: snap.is_stems_active,
         active_stem_project_id: snap.active_stem_project_id,
+        is_loading: snap.is_loading,
     }
 }

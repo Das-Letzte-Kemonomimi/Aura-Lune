@@ -14,11 +14,13 @@ import type { usePlaylistManager } from './usePlaylistManager';
 import type { useMusicBrainzManager } from './useMusicBrainzManager';
 import type { useAudioMasteringEffects } from './useAudioMasteringEffects';
 import type { useAppPreferences } from './useAppPreferences';
+import type { useSearchIntegrations } from './useSearchIntegrations';
 import type {
   PlayerViewProps,
   LibraryViewProps,
   DspStudioViewProps,
   PlaylistsViewProps,
+  SearchViewProps,
   StatsDashboardViewProps,
 } from '../views';
 import type { StemProjectsRouterProps, RadioRouterProps } from '../components';
@@ -65,6 +67,7 @@ export type UseMainRouterPropsParams = Partial<MainViewInputs> & {
   mastering?: ReturnType<typeof useAudioMasteringEffects>;
   audioSettings?: ReturnType<typeof useAudioSettings>;
   preferences?: ReturnType<typeof useAppPreferences>;
+  searchManager?: ReturnType<typeof useSearchIntegrations>;
 };
 
 export function useMainRouterProps(params: UseMainRouterPropsParams) {
@@ -110,6 +113,10 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
   const handleOpenCreateStemProject = useStableCallback(() => {
     p.setCreateStemProjectTrack(p.currentPlayingTrack || null);
     p.setIsCreateStemProjectOpen(true);
+  });
+  const handleOpenProvidersSettings = useStableCallback(() => {
+    p.setSettingsTab?.('providers');
+    p.setIsSettingsOpen?.(true);
   });
   const handleOpenAddRadioStation = useStableCallback(() => {
     p.setIsAddStationModalOpen(true);
@@ -441,6 +448,16 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     onOpenPlaylist: p.handleOpenPlaylist,
   });
 
+  const searchProps = useShallowMemo<SearchViewProps>({
+    loc: p.loc,
+    currentPlayingUri: p.status?.current_track?.uri ?? null,
+    refreshQueue: p.refreshQueue,
+    refreshStatus: p.refreshStatus,
+    showMessage: p.showMessage,
+    onOpenProvidersSettings: params.modals ? handleOpenProvidersSettings : undefined,
+    searchManager: params.searchManager,
+  });
+
   const stemProjectsProps = useShallowMemo<StemProjectsRouterProps>({
     currentLang: p.language,
     onOpenProject: handleOpenStemProject,
@@ -474,6 +491,7 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     libraryProps,
     dspProps,
     playlistsProps,
+    searchProps,
     stemProjectsProps,
     radioProps,
     statsProps,

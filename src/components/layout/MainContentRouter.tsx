@@ -6,6 +6,7 @@ import type { PlayerViewProps } from '../../views';
 import type { LibraryViewProps } from '../../views';
 import type { DspStudioViewProps } from '../../views';
 import type { PlaylistsViewProps } from '../../views';
+import type { SearchViewProps } from '../../views';
 import type { RadioStation } from '../../utils/radioStation.ts';
 import type { StatsDashboardViewProps } from '../../views';
 import { ViewLoadingSkeleton } from './ViewLoadingSkeleton';
@@ -14,6 +15,7 @@ const PlayerView = React.lazy(() => import('../../views/player/PlayerView').then
 const LibraryView = React.lazy(() => import('../../views/library/LibraryView').then((m) => ({ default: m.LibraryView })));
 const DspStudioView = React.lazy(() => import('../../views/dsp/DspStudioView').then((m) => ({ default: m.DspStudioView })));
 const PlaylistsView = React.lazy(() => import('../../views/playlists/PlaylistsView').then((m) => ({ default: m.PlaylistsView })));
+const SearchView = React.lazy(() => import('../../views/search/SearchView').then((m) => ({ default: m.SearchView })));
 const StemProjectsLibraryView = React.lazy(() => import('../../views/stems/StemProjectsLibraryView').then((m) => ({ default: m.StemProjectsLibraryView })));
 const RadioView = React.lazy(() => import('../../views/playlists/RadioView').then((m) => ({ default: m.RadioView })));
 const StatsDashboardView = React.lazy(() => import('../../views/stats/StatsDashboardView').then((m) => ({ default: m.StatsDashboardView })));
@@ -46,6 +48,7 @@ export interface MainContentRouterProps {
   libraryProps: LibraryViewProps;
   dspProps: DspStudioViewProps;
   playlistsProps: PlaylistsViewProps;
+  searchProps?: SearchViewProps;
   stemProjectsProps: StemProjectsRouterProps;
   radioProps: RadioRouterProps;
   statsProps?: StatsDashboardViewProps;
@@ -60,6 +63,7 @@ export const MainContentRouter: React.FC<MainContentRouterProps> = React.memo(({
   libraryProps,
   dspProps,
   playlistsProps,
+  searchProps,
   stemProjectsProps,
   radioProps,
   statsProps,
@@ -100,6 +104,11 @@ export const MainContentRouter: React.FC<MainContentRouterProps> = React.memo(({
             {activeTab === 'library' && <LibraryView {...libraryProps} />}
             {activeTab === 'dsp' && <DspStudioView {...dspProps} />}
             {activeTab === 'playlists' && <PlaylistsView {...playlistsProps} />}
+            {activeTab === 'search' && (
+              <SearchView
+                {...(searchProps ?? { loc })}
+              />
+            )}
             {activeTab === 'stem-projects' && (
               <StemProjectsLibraryView
                 currentLang={stemProjectsProps.currentLang}

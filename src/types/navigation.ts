@@ -3,6 +3,7 @@ export type MainTabType =
   | 'player'
   | 'library'
   | 'playlists'
+  | 'search'
   | 'stem-projects'
   | 'radio'
   | 'dsp'
@@ -22,6 +23,7 @@ export type SettingsTab =
   | 'audio'
   | 'library'
   | 'integrations'
+  | 'providers'
   | 'export'
   | 'data'
   | 'updates'
@@ -40,6 +42,7 @@ export const SETTINGS_TABS: readonly { id: SettingsTab; group: SettingsNavGroupI
   { id: 'audio', group: 'audio' },
   { id: 'library', group: 'libraryServices' },
   { id: 'integrations', group: 'libraryServices' },
+  { id: 'providers', group: 'libraryServices' },
   { id: 'export', group: 'libraryServices' },
   { id: 'data', group: 'system' },
   { id: 'updates', group: 'system' },
@@ -67,6 +70,7 @@ const MAIN_TABS: ReadonlySet<string> = new Set<MainTabType>([
   'player',
   'library',
   'playlists',
+  'search',
   'stem-projects',
   'radio',
   'dsp',

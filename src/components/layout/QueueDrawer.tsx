@@ -5,8 +5,6 @@ import {
   Trash2,
   X,
   Music,
-  Zap,
-  Play,
   Disc,
   ChevronUp,
   ChevronDown,
@@ -18,6 +16,8 @@ import {
   buildQueueTrackLookup,
   resolveQueueTrackMetaFromLookup,
 } from '../../views/player/queueTrackMeta';
+import type { ProviderTrackMeta } from '../../types/integrations';
+import { useQueueProviderMeta } from '../../hooks/useQueueProviderMeta';
 import { cn } from '../../utils/cn';
 import { useVirtualScroll } from '../../hooks/useVirtualScroll';
 import { Badge, Button, Chip, EmptyState, IconButton, ToolGroup } from '../ui';
@@ -91,7 +91,6 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
   isOpen,
   onClose,
   queue,
-  status,
   tracks,
   albums,
   infinityQueue,
@@ -104,6 +103,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
   loc,
 }) => {
   const queueLookup = useQueueLookup(tracks, albums, isOpen);
+  const providerMetaByUri = useQueueProviderMeta(queue.items, isOpen);
   const panelRef = useRef<HTMLDivElement>(null);
   useOutsideClose(panelRef, isOpen, onClose);
   if (!isOpen) return null;
@@ -161,8 +161,8 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
       ) : (
         <QueueDrawerList
           queue={queue}
-          isPlaybackActive={status.state === 'Playing'}
           queueLookup={queueLookup}
+          providerMetaByUri={providerMetaByUri}
           onPlayQueueIndex={onPlayQueueIndex}
           onMoveQueueItem={onMoveQueueItem}
           onRemoveFromQueue={onRemoveFromQueue}
@@ -183,15 +183,15 @@ const QUEUE_ROW_GAP_PX = 8;
 
 interface QueueDrawerListProps
   extends Pick<QueueDrawerProps, 'queue' | 'onPlayQueueIndex' | 'onMoveQueueItem' | 'onRemoveFromQueue' | 'formatTime' | 'loc'> {
-  isPlaybackActive: boolean;
   queueLookup: ReturnType<typeof useQueueLookup>;
+  providerMetaByUri: Record<string, ProviderTrackMeta>;
 }
 
 /** The scrolling item list: renders only the visible rows (plus overscan) of a long queue. */
 function QueueDrawerList({
   queue,
-  isPlaybackActive,
   queueLookup,
+  providerMetaByUri,
   onPlayQueueIndex,
   onMoveQueueItem,
   onRemoveFromQueue,
@@ -214,8 +214,7 @@ function QueueDrawerList({
       {queue.items.slice(startIndex, endIndex).map((item, offset) => {
         const idx = startIndex + offset;
         const isCurrent = idx === queue.current_index;
-        const isPlaying = isCurrent && isPlaybackActive;
-        const meta = queueLookup ? resolveQueueTrackMetaFromLookup(item, queueLookup) : undefined;
+        const meta = queueLookup ? resolveQueueTrackMetaFromLookup(item, queueLookup, providerMetaByUri) : undefined;
         return (
           <div
             key={item.id}
@@ -224,7 +223,7 @@ function QueueDrawerList({
             style={{ height: rowHeight, marginBottom: QUEUE_ROW_GAP_PX }}
             className="group flex cursor-pointer items-center gap-3 overflow-hidden rounded-2xl border border-line bg-white/5 p-2.5 not-aria-[current=true]:hover:border-line-accent aria-[current=true]:border-accent-pink aria-[current=true]:bg-linear-to-r aria-[current=true]:from-accent-pink/25 aria-[current=true]:via-accent-purple/10 aria-[current=true]:to-transparent aria-[current=true]:shadow-halo-lg aria-[current=true]:shadow-accent-pink/25"
           >
-            {/* Cover with position; the current track shows its play state over the art */}
+            {/* Cover with position; keep the artwork unobstructed */}
             <div
               className={cn(
                 'relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl border bg-linear-135 from-accent-pink/30 to-accent-purple/30',
@@ -233,23 +232,29 @@ function QueueDrawerList({
               style={meta?.cover ? { background: `url("${meta.cover}") center/cover no-repeat` } : undefined}
             >
               {!meta?.cover && <Disc size={24} className="text-fg-muted" />}
-              {isCurrent ? (
-                <span className="absolute inset-0 grid place-items-center bg-black/55 text-accent-pink">
-                  {isPlaying ? <Zap size={20} /> : <Play size={18} />}
-                </span>
-              ) : (
-                <span className="absolute top-0.5 left-0.5 rounded-md bg-black/85 px-1.5 py-px font-mono text-xs font-bold text-fg shadow-sm ring-1 ring-white/15">{idx + 1}</span>
-              )}
+              <span
+                className={cn(
+                  'absolute top-0.5 left-0.5 rounded-md px-1.5 py-px font-mono text-xs font-bold shadow-sm ring-1 ring-white/15',
+                  isCurrent ? 'bg-accent-pink text-on-accent' : 'bg-black/85 text-fg',
+                )}
+              >
+                {idx + 1}
+              </span>
             </div>
 
             <div className="min-w-0 flex-1">
               <p className={cn('truncate text-sm text-fg', isCurrent ? 'font-bold' : 'font-semibold')}>{item.title}</p>
               <p className="truncate text-xs text-fg-muted group-aria-[current=true]:text-accent-cyan">
-                {item.artist || loc.player.unknownArtist} {item.album ? `• ${item.album}` : ''}
+                {item.artist || loc.player.unknownArtist} {(meta?.album?.title || meta?.albumTitle || item.album) ? `• ${meta?.album?.title || meta?.albumTitle || item.album}` : ''}
               </p>
-              <div className="mt-1 flex items-center gap-1.5">
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 {meta && (
-                  <Badge mono size="xs" tone={/FLAC|WAV/i.test(meta.format) ? 'cyan' : 'purple'}>
+                  <Badge
+                    mono
+                    size="xs"
+                    tone={/FLAC|WAV|ALAC|96kHz|192kHz|88\.2kHz/i.test(meta.format) ? 'cyan' : 'purple'}
+                    className="max-w-full whitespace-normal wrap-break-word text-left leading-tight"
+                  >
                     {meta.format}
                     {meta.bitDepth ? ` ${meta.bitDepth}b` : ''}
                   </Badge>

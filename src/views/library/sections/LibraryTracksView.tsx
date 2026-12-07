@@ -117,7 +117,6 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
   sortField,
   sortOrder,
   sortedTracks,
-  status,
   table: propTable,
   tracks,
 }) => {
@@ -241,7 +240,6 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
       oneDayAgo: loc.stats.relativeOneDayAgo,
     },
   }), [actions, formatTime, loc, nowSec]);
-  const isPlaying = status.state === 'Playing';
 
   return (
     <div ref={topRef} className="scroll-mt-2">
@@ -348,7 +346,6 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
                       album={track.album_id != null ? albumById.get(track.album_id) : undefined}
                       shown={shown}
                       isCurrent={isCurrent}
-                      isPlaying={isCurrent && isPlaying}
                       compact={cfg.compact}
                       showCovers={cfg.showCovers}
                       env={env}

@@ -665,5 +665,35 @@ describe('usePlaybackController', () => {
       expect(mockInvoke).not.toHaveBeenCalledWith('load_file', expect.anything());
       expect(mockInvoke).not.toHaveBeenCalledWith('seek', expect.anything());
     });
+
+    it('replays a stopped auralune-provider track via play instead of calling load_file', async () => {
+      const providerUri = 'auralune-provider://youtube/track/abc123';
+      mockStatus = {
+        ...mockStatus,
+        state: 'Stopped',
+        duration_ms: null,
+        current_track: {
+          id: 'provider-1',
+          uri: providerUri,
+          track_id: null,
+          title: 'Saiyaara',
+          artist: 'Artist',
+          album: 'Movie',
+          duration_ms: 0,
+        },
+      };
+
+      const { result } = setupHook({
+        filePath: providerUri,
+        activeTrackId: null,
+      });
+
+      await act(async () => {
+        await result.current.handlePlayPause();
+      });
+
+      expect(mockInvoke).toHaveBeenCalledWith('play');
+      expect(mockInvoke).not.toHaveBeenCalledWith('load_file', expect.anything());
+    });
   });
 });

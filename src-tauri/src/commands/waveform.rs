@@ -101,6 +101,19 @@ const MAX_WAVEFORM_BUCKETS: usize = 512;
 const WAVEFORM_MEMORY_CACHE_CAP: usize = 32;
 /// Longest wait for a waveform decode started by someone else (the decode itself stops at 60 s).
 const SHARED_JOB_WAIT: Duration = Duration::from_secs(75);
+/// Container/audio extensions accepted when decoding cached remote provider streams (e.g. yt-dlp `.webm`).
+pub(crate) const WAVEFORM_PROVIDER_EXTENSIONS: &[&str] = &[
+    "flac", "mp3", "ogg", "opus", "wav", "m4a", "aac", "alac", "aiff", "aif", "wv", "ape", "webm",
+    "weba", "mka", "mp4",
+];
+
+pub(crate) fn allowed_waveform_extensions(is_provider_uri: bool) -> &'static [&'static str] {
+    if is_provider_uri {
+        WAVEFORM_PROVIDER_EXTENSIONS
+    } else {
+        super::paths::AUDIO_EXTENSIONS
+    }
+}
 
 /// Computes (or returns from cache) the real FFT spectral waveform profile for an audio track.
 #[tauri::command]
@@ -111,7 +124,19 @@ pub async fn get_track_waveform(
     force_recompute: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<TrackWaveformData, CommandError> {
-    let resolved = super::paths::ensure_readable(Path::new(&path), super::paths::AUDIO_EXTENSIONS)?;
+    let is_provider_uri = path.starts_with("auralune-provider://");
+    let target_local_path = if is_provider_uri {
+        crate::commands::integrations::search::cache_meta::resolve_provider_audio_path_for_waveform(
+            &state, &path,
+        )
+        .await?
+    } else {
+        PathBuf::from(&path)
+    };
+    let resolved = super::paths::ensure_readable(
+        &target_local_path,
+        allowed_waveform_extensions(is_provider_uri),
+    )?;
     let resolved_str = resolved.to_string_lossy().into_owned();
     let count = sample_count
         .unwrap_or(DEFAULT_WAVEFORM_BUCKETS)
@@ -119,15 +144,19 @@ pub async fn get_track_waveform(
     let recompute = force_recompute.unwrap_or(false);
     let mtime = file_mtime_secs(&resolved).await;
 
-    let effective_track_id = match track_id {
-        Some(id) => Some(id),
-        None => state
-            .db
-            .find_track_by_path_or_uri(&resolved_str)
-            .await
-            .ok()
-            .flatten()
-            .map(|t| t.id),
+    let effective_track_id = if is_provider_uri {
+        None
+    } else {
+        match track_id {
+            Some(id) => Some(id),
+            None => state
+                .db
+                .find_track_by_path_or_uri(&resolved_str)
+                .await
+                .ok()
+                .flatten()
+                .map(|t| t.id),
+        }
     };
 
     if !recompute {
@@ -142,6 +171,18 @@ pub async fn get_track_waveform(
         .await
         {
             return Ok(hit);
+        }
+        if is_provider_uri {
+            if let Some(sidecar) =
+                crate::commands::integrations::search::cache_meta::read_provider_waveform_sidecar(
+                    &resolved, count,
+                )
+            {
+                state
+                    .waveform_cache
+                    .write_memory(resolved, mtime, count, sidecar.clone());
+                return Ok(sidecar);
+            }
         }
         // The same file may be decoding already (the silence trimmer's shared decode on a
         // track change, or a concurrent request): wait for it rather than decode twice.
@@ -163,6 +204,11 @@ pub async fn get_track_waveform(
     .map_err(|e| CommandError::from(e).context("Waveform analysis thread error"))?
     .map_err(|e| CommandError::from(e).context("Waveform analysis error"))?;
 
+    if is_provider_uri {
+        crate::commands::integrations::search::cache_meta::write_provider_waveform_sidecar(
+            &resolved, &data,
+        );
+    }
     store_waveform(
         &state.db,
         &state.waveform_cache,

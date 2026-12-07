@@ -31,6 +31,7 @@ export interface BigScreenViewProps {
   format?: string;
   coverUrl?: string | null;
   isCoverLoading?: boolean;
+  isTrackLoading?: boolean;
   trackPath?: string | null;
   isPlaying: boolean;
   positionMs: number;
@@ -70,6 +71,7 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
     album,
     coverUrl,
     isCoverLoading = false,
+    isTrackLoading = false,
     trackPath,
     isPlaying,
     positionMs: positionMsProp,
@@ -213,10 +215,10 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
                 </div>
               )}
               <CoverLoadingOverlay
-                isLoading={isCoverLoading}
+                isLoading={isCoverLoading || isTrackLoading}
                 size="lg"
                 pill
-                label={t.radio.loadingCover}
+                label={isTrackLoading ? t.bottomDock.processingTrack : t.radio.loadingCover}
               />
             </div>
           )}

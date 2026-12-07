@@ -9,20 +9,26 @@ impl AudioEngine {
         &self,
         initial_volume_zero: bool,
     ) -> Result<Option<(gst::Pipeline, gst::Element, f64)>, AudioEngineError> {
-        let uri_to_load = {
-            let inner = self.inner.lock_safe();
+        let (uri_to_load, deferred_seek) = {
+            let mut inner = self.inner.lock_safe();
             if inner.current_uri.is_none() {
-                self.queue
-                    .lock_safe()
-                    .current_item()
-                    .map(|it| it.uri.clone())
+                (
+                    self.queue
+                        .lock_safe()
+                        .current_item()
+                        .map(|it| it.uri.clone()),
+                    inner.pending_seek.take(),
+                )
             } else {
-                None
+                (None, None)
             }
         };
 
         if let Some(uri) = uri_to_load {
             self.load_uri(&uri)?;
+            if let Some(pos) = deferred_seek {
+                self.inner.lock_safe().pending_seek = Some(pos);
+            }
         }
 
         let (pipeline, pending_seek) = {

@@ -183,6 +183,28 @@ impl PipelineInner {
 /// A callback run before every manual move to the next track.
 pub type BeforeNextHook = Box<dyn Fn(&AudioEngine) + Send + Sync>;
 
+/// Resolved playable URI plus HTTP User-Agent/headers forwarded to GStreamer `souphttpsrc`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedSourceUri {
+    pub uri: String,
+    pub user_agent: Option<String>,
+    pub headers: Vec<(String, String)>,
+}
+
+impl ResolvedSourceUri {
+    pub fn from_uri(uri: impl Into<String>) -> Self {
+        Self {
+            uri: uri.into(),
+            user_agent: None,
+            headers: Vec::new(),
+        }
+    }
+}
+
+/// Host callback resolving logical `auralune-provider://` URIs into playable HTTP(S) stream URIs + headers.
+pub type StreamUriResolver =
+    Box<dyn Fn(&str) -> Result<ResolvedSourceUri, AudioEngineError> + Send + Sync>;
+
 /// Thread-safe audio pipeline controller.
 #[derive(Clone)]
 pub struct AudioEngine {
@@ -191,7 +213,13 @@ pub struct AudioEngine {
     stop_after_current: Arc<AtomicBool>,
     /// Host callback run by `play_next` before it moves, see [`AudioEngine::set_before_next_hook`].
     before_next_hook: Arc<OnceLock<BeforeNextHook>>,
+    /// Host callback resolving `auralune-provider://` logical URIs before loading into GStreamer.
+    stream_uri_resolver: Arc<OnceLock<StreamUriResolver>>,
     fade_generation: Arc<AtomicU64>,
+    /// Bumped on every `load_uri` call so superseded async provider resolutions never overwrite a newer track switch.
+    load_generation: Arc<AtomicU64>,
+    /// Generation of the latest in-flight track/stream load (0 when idle), so superseded loads don't pin `is_loading`.
+    loading_gen: Arc<AtomicU64>,
     /// Bumped on every DSP parameter change; the debounced flush resync runs only for the latest.
     dsp_resync_gen: Arc<AtomicU64>,
     is_fading_in: Arc<AtomicBool>,

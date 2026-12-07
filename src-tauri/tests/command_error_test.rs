@@ -105,6 +105,18 @@ fn test_crate_errors_map_to_meaningful_codes() {
         code_of(downloads::DownloadError::PathTraversal("../x".into())),
         ErrorCode::Validation
     );
+    assert_eq!(
+        code_of(providers::ProviderError::ToolMissing("yt-dlp".into())),
+        ErrorCode::NotFound
+    );
+    assert_eq!(
+        code_of(providers::ProviderError::Auth("bad cookie".into())),
+        ErrorCode::Network
+    );
+    assert_eq!(
+        code_of(providers::ProviderError::Validation("empty query".into())),
+        ErrorCode::Validation
+    );
     assert_eq!(code_of("anything"), ErrorCode::Internal);
 }
 
