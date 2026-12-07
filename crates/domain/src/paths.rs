@@ -18,16 +18,19 @@ const SYSTEM_PREFIXES: &[&str] = &[
 const ALLOWED_UNDER_SYSTEM: &[&str] = &["/run/media"];
 
 /// App files the UI may never overwrite, even inside the app's data directory
-/// (the library database and its WAL/SHM files).
-const PROTECTED_FILE_PREFIXES: &[&str] = &["auralune_library.db"];
+/// (the library database and its WAL/SHM files, and provider credential files).
+const PROTECTED_FILE_PREFIXES: &[&str] = &["auralune_library.db", ".secrets.json"];
+
+/// Subdirectories under app roots reserved for internal backend state (credentials, cookies, caches).
+const PROTECTED_APP_SUBDIRS: &[&str] = &["providers"];
 
 /// Checks whether `path` is an allowed write target.
 ///
 /// - the path must be absolute and must not contain `..`,
-/// - it must not overwrite protected app files (the library database),
+/// - it must not overwrite protected app files (the library database, provider secrets),
 /// - it must not lie in a system directory ([`SYSTEM_PREFIXES`]),
 /// - inside the `home` directory it must not touch a hidden entry (`~/.anything/...`),
-///   unless it lies in one of the `allowed_roots` (e.g. the app's data directory).
+///   unless it lies in one of the `allowed_roots` (outside reserved internal subdirs).
 pub fn check_write_target(
     path: &Path,
     home: Option<&Path>,
@@ -49,8 +52,21 @@ pub fn check_write_target(
             "overwriting application data files is not allowed",
         ));
     }
-    if allowed_roots.iter().any(|root| path.starts_with(root)) {
-        return Ok(());
+    for root in allowed_roots {
+        if let Ok(rel) = path.strip_prefix(root) {
+            let in_protected_subdir = rel
+                .components()
+                .next()
+                .and_then(|c| c.as_os_str().to_str())
+                .is_some_and(|first| PROTECTED_APP_SUBDIRS.contains(&first));
+            if in_protected_subdir {
+                return Err(invalid(
+                    path,
+                    "writing to protected application directories is not allowed",
+                ));
+            }
+            return Ok(());
+        }
     }
     let under_system = SYSTEM_PREFIXES.iter().any(|p| path.starts_with(p))
         && !ALLOWED_UNDER_SYSTEM.iter().any(|p| path.starts_with(p));

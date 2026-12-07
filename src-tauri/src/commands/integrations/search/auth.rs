@@ -20,19 +20,12 @@ use tauri::{Manager, State};
 use tracing::info;
 
 pub(super) fn write_private_cookie_file(path: &Path, raw_cookie: &str) -> Result<(), CommandError> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| CommandError::from(e).context("Failed to create provider data dir"))?;
-    }
     let content = to_netscape_cookies_txt(raw_cookie);
-    std::fs::write(path, content)
-        .map_err(|e| CommandError::from(e).context("Failed to store provider cookie file"))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
-    }
-    Ok(())
+    secrets::write_private_file_0600(
+        path,
+        content.as_bytes(),
+        "Failed to store provider cookie file",
+    )
 }
 
 async fn activate_configured_provider(

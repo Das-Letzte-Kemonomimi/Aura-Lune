@@ -200,3 +200,80 @@ async fn single_track_falls_back_to_deezer_when_itunes_misses() {
     assert_eq!(picked.full_url, "https://cdn.example/dz/1000.jpg");
     assert_eq!(picked.thumbnail_url, "https://cdn.example/dz/250.jpg");
 }
+
+#[tokio::test]
+async fn single_flight_dedupes_concurrent_searches_and_wakes_waiters_cleanly() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    let requests = Arc::new(AtomicUsize::new(0));
+    let requests_srv = Arc::clone(&requests);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base_url = format!("http://{}", listener.local_addr().unwrap());
+
+    let srv = tokio::spawn(async move {
+        loop {
+            let Ok((mut stream, _)) = listener.accept().await else {
+                break;
+            };
+            let req_cnt = Arc::clone(&requests_srv);
+            tokio::spawn(async move {
+                req_cnt.fetch_add(1, Ordering::SeqCst);
+                let mut buf = [0u8; 4096];
+                let _ = stream.read(&mut buf).await;
+                // Delay response slightly so concurrent callers overlap in flight.
+                tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+                let body = r#"{"data":[{"title":"Single Flight Album","artist":{"name":"Auralune"},"cover_xl":"https://cdn.example/sf/1000.jpg","cover_medium":"https://cdn.example/sf/250.jpg"}]}"#;
+                let _ = stream
+                    .write_all(
+                        format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                            body.len()
+                        )
+                        .as_bytes(),
+                    )
+                    .await;
+            });
+        }
+    });
+
+    let client = client(&base_url, "single_flight");
+    let mut handles = Vec::new();
+    for _ in 0..6 {
+        let c = client.clone();
+        handles.push(tokio::spawn(async move {
+            c.search_cover_candidates("Single Flight Album", "Auralune")
+                .await
+        }));
+    }
+
+    for h in handles {
+        let res = tokio::time::timeout(std::time::Duration::from_secs(5), h)
+            .await
+            .expect("concurrent search must not hang on single-flight waiter")
+            .unwrap();
+        assert!(!res.is_empty());
+    }
+    // Without single-flight, 6 callers * 2 endpoints = 12 requests; single-flight keeps it to 1 run.
+    assert!(requests.load(Ordering::SeqCst) <= 4);
+
+    // Dropping an aborted leader mid-flight must not wedge a subsequent caller either.
+    let c1 = client.clone();
+    let leader = tokio::spawn(async move {
+        c1.search_cover_candidates("Aborted Album", "Auralune")
+            .await
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    leader.abort();
+    let _ = leader.await;
+
+    let recovered = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        client.search_cover_candidates("Aborted Album", "Auralune"),
+    )
+    .await
+    .expect("subsequent search after aborted leader must not hang");
+    assert!(recovered.iter().all(|c| !c.full_url.is_empty()));
+
+    srv.abort();
+}

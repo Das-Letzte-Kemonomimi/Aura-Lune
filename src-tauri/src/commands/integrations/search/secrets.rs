@@ -6,15 +6,61 @@
 
 use crate::commands::error::CommandError;
 use std::collections::HashMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use tracing::warn;
 
 const KEYRING_ATTR_APP_KEY: &str = "application";
 const KEYRING_ATTR_APP_VAL: &str = "com.auralune.player";
 const KEYRING_ATTR_SECRET_KEY: &str = "secret_key";
 
+static FALLBACK_SECRETS_LOCK: Mutex<()> = Mutex::new(());
+static PRIVATE_FILE_SEQ: AtomicU64 = AtomicU64::new(1);
+
 pub fn private_secrets_file(data_dir: &Path) -> PathBuf {
     data_dir.join("providers").join(".secrets.json")
+}
+
+/// Atomically writes a private `0600` file via a freshly created `0600` sibling temp file so
+/// there is never a world-readable permission window between creation and `chmod`.
+pub fn write_private_file_0600(
+    path: &Path,
+    bytes: &[u8],
+    context: &str,
+) -> Result<(), CommandError> {
+    let parent = path.parent().ok_or_else(|| {
+        CommandError::validation(format!(
+            "Private file path has no parent: {}",
+            path.display()
+        ))
+    })?;
+    std::fs::create_dir_all(parent)
+        .map_err(|e| CommandError::from(e).context("Failed to create provider data dir"))?;
+    let seq = PRIVATE_FILE_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp_path = parent.join(format!(".tmp.{}.{seq}", std::process::id()));
+
+    let write_res = (|| -> std::io::Result<()> {
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut file = opts.open(&tmp_path)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        std::fs::rename(&tmp_path, path)?;
+        Ok(())
+    })();
+
+    if let Err(err) = write_res {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(CommandError::from(err).context(context));
+    }
+    Ok(())
 }
 
 fn read_fallback_map(path: &Path) -> HashMap<String, String> {
@@ -26,25 +72,20 @@ fn read_fallback_map(path: &Path) -> HashMap<String, String> {
 
 fn write_fallback_map(path: &Path, map: &HashMap<String, String>) -> Result<(), CommandError> {
     if map.is_empty() {
-        if path.exists() {
-            let _ = std::fs::remove_file(path);
+        if let Err(e) = std::fs::remove_file(path) {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                return Err(CommandError::from(e).context("Failed to remove empty secrets file"));
+            }
         }
         return Ok(());
     }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| CommandError::from(e).context("Failed to create provider secrets dir"))?;
-    }
     let json = serde_json::to_string_pretty(map)
         .map_err(|e| CommandError::internal(format!("Failed to serialize secrets: {e}")))?;
-    std::fs::write(path, json)
-        .map_err(|e| CommandError::from(e).context("Failed to write private provider secrets"))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
-    }
-    Ok(())
+    write_private_file_0600(
+        path,
+        json.as_bytes(),
+        "Failed to write private provider secrets",
+    )
 }
 
 #[cfg(target_os = "linux")]
@@ -146,8 +187,12 @@ pub fn store_provider_secret_sync(
     value: &str,
 ) -> Result<(), CommandError> {
     let fallback_path = private_secrets_file(data_dir);
+    let stored_in_keyring = keyring_set(key, value);
+    let _guard = FALLBACK_SECRETS_LOCK
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
     let mut map = read_fallback_map(&fallback_path);
-    if keyring_set(key, value) {
+    if stored_in_keyring {
         if map.remove(key).is_some() {
             let _ = write_fallback_map(&fallback_path, &map);
         }
@@ -169,6 +214,9 @@ pub async fn delete_provider_secret(data_dir: &Path, key: &str) -> Result<(), Co
 pub fn delete_provider_secret_sync(data_dir: &Path, key: &str) -> Result<(), CommandError> {
     keyring_delete(key);
     let fallback_path = private_secrets_file(data_dir);
+    let _guard = FALLBACK_SECRETS_LOCK
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
     let mut map = read_fallback_map(&fallback_path);
     if map.remove(key).is_some() {
         write_fallback_map(&fallback_path, &map)?;
@@ -199,7 +247,12 @@ pub async fn hydrate_and_migrate_provider_secrets(
     let dir = data_dir.to_path_buf();
     let resolved_res = tokio::task::spawn_blocking(move || {
         let mut out = HashMap::new();
-        let fallback_map = read_fallback_map(&private_secrets_file(&dir));
+        let fallback_map = {
+            let _guard = FALLBACK_SECRETS_LOCK
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            read_fallback_map(&private_secrets_file(&dir))
+        };
         let mut scrub_keys = Vec::new();
         for key in keys_owned {
             if let Some(secret) = keyring_get(&key).or_else(|| fallback_map.get(&key).cloned()) {

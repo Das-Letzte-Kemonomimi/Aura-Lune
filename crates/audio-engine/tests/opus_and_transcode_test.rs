@@ -493,3 +493,20 @@ fn test_range_export_with_fast_tempo_and_rate_scales_duration() {
         "A 2000 ms range at 1.25x tempo * 1.2x rate must last ~{expected:.0} ms, got {ms:.0} ms"
     );
 }
+
+#[test]
+fn test_transcode_rejects_same_input_and_output_path() {
+    let temp = TempTestDir::new("self_overwrite");
+    let input = fixture_path("test_sine_440hz.wav");
+    let copy_path = temp.child("track.wav");
+    fs::copy(&input, &copy_path).unwrap();
+    let original_bytes = fs::read(&copy_path).unwrap();
+
+    let err = Transcoder::transcode(&copy_path, &copy_path, ExportFormat::Wav)
+        .expect_err("transcoding into the input path itself must be rejected");
+    assert!(
+        matches!(err, audio_engine::AudioEngineError::Validation(_)),
+        "expected validation error, got: {err:?}"
+    );
+    assert_eq!(fs::read(&copy_path).unwrap(), original_bytes);
+}
