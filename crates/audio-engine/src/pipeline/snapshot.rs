@@ -30,6 +30,7 @@ pub struct EngineStatusSnapshot {
     pub replaygain_status: (f64, f64, bool),
     pub is_stems_active: bool,
     pub active_stem_project_id: Option<i64>,
+    pub is_loading: bool,
 }
 
 impl AudioEngine {
@@ -100,6 +101,7 @@ impl AudioEngine {
             replaygain_status,
             is_stems_active,
             active_stem_project_id,
+            is_loading: self.loading_gen.load(Ordering::SeqCst) != 0,
         }
     }
 }

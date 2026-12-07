@@ -39,11 +39,12 @@ const props: AppearanceSettingsViewProps = {
 };
 
 describe('AppearanceSettingsView navigation entries', () => {
-  it('stores a switched-off view', () => {
+  it('stores a switched-off view including search', () => {
     render(<AppearanceSettingsView {...props} />);
 
     fireEvent.click(screen.getByRole('switch', { name: loc.nav.radio }));
-    expect(localStorage.getItem(HIDDEN_NAV_TABS_KEY)).toBe('radio');
+    fireEvent.click(screen.getByRole('switch', { name: loc.nav.search }));
+    expect(localStorage.getItem(HIDDEN_NAV_TABS_KEY)).toBe('radio,search');
   });
 });
 

@@ -65,6 +65,9 @@ pub struct SavedSessionState {
 /// streams are never replaced by the first library track on startup.
 pub fn is_radio_session_state(session: &SavedSessionState, uri: &str) -> bool {
     let trimmed = uri.trim();
+    if trimmed.starts_with("auralune-provider://") {
+        return false;
+    }
     trimmed.starts_with("http://")
         || trimmed.starts_with("https://")
         || session.radio_station.is_some()
@@ -374,10 +377,11 @@ fn restore_playback_session(
                             };
 
                             // Check whether the old session's track is the demo while the library has user tracks.
-                            let is_demo_session = session.title.as_deref()
-                                == Some("Skrzydła Białe")
-                                || uri.contains("Skrzydła Białe")
-                                || session.track_id.is_none();
+                            let is_provider_uri = uri.trim().starts_with("auralune-provider://");
+                            let is_demo_session = !is_provider_uri
+                                && (session.title.as_deref() == Some("Skrzydła Białe")
+                                    || uri.contains("Skrzydła Białe")
+                                    || session.track_id.is_none());
 
                             let has_user_tracks = rt
                                 .block_on(db.count_tracks())
@@ -408,7 +412,12 @@ fn restore_playback_session(
                             } else {
                                 engine.set_active_item(queue_item.clone());
 
-                                if let Err(e) = engine.load_uri(uri) {
+                                if is_provider_uri {
+                                    // Defer network/yt-dlp resolution until the user presses Play so startup never blocks.
+                                    if let Some(pos) = session.position_ms.filter(|&p| p > 0) {
+                                        let _ = engine.seek(Duration::from_millis(pos));
+                                    }
+                                } else if let Err(e) = engine.load_uri(uri) {
                                     tracing::warn!(
                                         "Failed to load the session file into the pipeline: {}",
                                         e
@@ -468,7 +477,14 @@ fn build_app_state(
     settings: &HashMap<String, String>,
     restored_radio: Option<ActiveRadioContext>,
     icon_style: &str,
+    providers_registry: Arc<providers::ProviderRegistry>,
+    active_search_provider: String,
+    enabled_search_providers: Vec<String>,
+    provider_data_dir: PathBuf,
+    youtube_innertube: Arc<providers::youtube::innertube::InnerTubeClient>,
 ) -> AppState {
+    let (provider_cache_enabled, provider_cache_max_mb) =
+        crate::commands::integrations::search::cache_meta::parse_cache_policy(settings);
     let discord_enabled = settings
         .get("discord_rpc_enabled")
         .map(|v| v == "true")
@@ -541,6 +557,18 @@ fn build_app_state(
         tag_refresh: Arc::new(TagRefreshState::default()),
         library_job: Arc::new(LibraryJobState::default()),
         waveform_cache: Arc::new(WaveformCacheState::default()),
+        providers: Arc::new(std::sync::RwLock::new(providers_registry)),
+        active_search_provider: Arc::new(std::sync::RwLock::new(active_search_provider)),
+        enabled_search_providers: Arc::new(std::sync::RwLock::new(enabled_search_providers)),
+        provider_covers: Arc::new(std::sync::RwLock::new(HashMap::new())),
+        provider_track_meta: Arc::new(std::sync::RwLock::new(HashMap::new())),
+        provider_data_dir,
+        youtube_innertube,
+        provider_cache_enabled: Arc::new(std::sync::atomic::AtomicBool::new(
+            provider_cache_enabled,
+        )),
+        provider_cache_max_mb: Arc::new(std::sync::atomic::AtomicU64::new(provider_cache_max_mb)),
+        provider_events: Arc::new(std::sync::OnceLock::new()),
     }
 }
 
@@ -660,7 +688,15 @@ pub fn init_app(
     }
 
     // All settings in one query instead of a dozen blocking reads on the main thread.
-    let settings = rt.block_on(db.list_app_settings()).unwrap_or_default();
+    let mut settings = rt.block_on(db.list_app_settings()).unwrap_or_default();
+    rt.block_on(
+        crate::commands::integrations::search::secrets::hydrate_and_migrate_provider_secrets(
+            &db,
+            &data_dir,
+            &mut settings,
+            &crate::commands::integrations::search::PROVIDER_SECRET_KEYS,
+        ),
+    );
     let mpris = rt.block_on(async {
         match desktop_integration::MprisController::start(engine.clone()).await {
             Ok(controller) => {
@@ -697,18 +733,57 @@ pub fn init_app(
         .cloned()
         .unwrap_or_else(|| "lineout".to_string());
 
+    let active_search_provider = settings
+        .get(crate::commands::integrations::SEARCH_ACTIVE_PROVIDER_KEY)
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| providers::DEFAULT_PROVIDER_ID.to_string());
+    if let Ok(resource_dir) = app.path().resource_dir() {
+        crate::setup::set_app_resource_dir(resource_dir);
+    }
+
+    let youtube_innertube = Arc::new(providers::youtube::innertube::InnerTubeClient::new());
+    let providers_registry =
+        crate::commands::integrations::search::build_provider_registry_with_innertube(
+            &settings,
+            &data_dir,
+            Some(Arc::clone(&youtube_innertube)),
+        );
+    let enabled_search_providers =
+        crate::commands::integrations::resolve_enabled_providers(&settings, &providers_registry);
+    let active_search_provider = crate::commands::integrations::pick_effective_active_provider(
+        &active_search_provider,
+        &enabled_search_providers,
+    );
+
     let app_state = build_app_state(
         rt.clone(),
-        engine,
+        engine.clone(),
         db,
         &cache_dir,
         mpris,
         &settings,
         restored_radio,
         &icon_style,
+        providers_registry,
+        active_search_provider,
+        enabled_search_providers,
+        data_dir.clone(),
+        youtube_innertube,
     );
 
+    {
+        let resolver_state = app_state.clone();
+        engine.set_stream_uri_resolver(Box::new(move |logical_uri| {
+            crate::commands::integrations::resolve_provider_uri_blocking(
+                &resolver_state,
+                logical_uri,
+            )
+        }));
+    }
+
     crate::setup::autoplay::install_next_hook(&app_state);
+    let _ = app_state.provider_events.set(app.handle().clone());
     app.manage(app_state.clone());
     spawn_startup_tasks(&rt, app.handle().clone(), &app_state, data_dir, icon_style);
     setup_tray_and_window_events(app)?;

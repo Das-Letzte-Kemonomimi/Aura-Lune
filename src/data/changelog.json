@@ -2,12 +2,33 @@
   {
     "version": "2.4.2-dev",
     "codename": "Development Channel",
-    "date": "2026-12-05",
+    "date": "2026-12-06",
     "author": "Das Letzte Kemonomimi & Kamuri",
     "isDev": true,
     "isLatest": false,
-    "added": [],
+    "added": [
+      {
+        "en": "Added a new Search tab with free account-free YouTube Music browsing and playback (plus optional sign-in) and self-hosted Navidrome support.",
+        "pl": "Dodano nową zakładkę Szukaj z darmowym przeglądaniem i odtwarzaniem YouTube Music bez konta (z opcją logowania) oraz obsługą własnego serwera Navidrome."
+      },
+      {
+        "en": "Search providers now include self-hosted Jellyfin libraries, YouTube Music sign-in via your default browser with system keyring storage, and personal playlists and favorites on the Search home view.",
+        "pl": "Źródła wyszukiwania obsługują teraz własne serwery Jellyfin, logowanie do YouTube Music przez domyślną przeglądarkę z zapisem w systemowym pęku kluczy oraz Twoje playlisty i ulubione na ekranie głównym Szukaj."
+      },
+      {
+        "en": "Added a dedicated Settings → Providers tab for managing music source accounts alongside an offline stream cache limit (2 GB default) that automatically removes the oldest songs when full.",
+        "pl": "Dodano dedykowaną zakładkę Ustawienia → Dostawcy do zarządzania kontami źródeł muzyki oraz konfiguracją limitu pamięci podręcznej strumieni (domyślnie 2 GB) z automatycznym usuwaniem najstarszych utworów."
+      },
+      {
+        "en": "Desktop AppImage, portable archive, and Debian packages now bundle standalone yt-dlp out of the box so YouTube Music playback and URL importing work without manual setup.",
+        "pl": "Pakiety AppImage, archiwum przenośne oraz paczki Debiana zawierają teraz wbudowane narzędzie yt-dlp, dzięki czemu odtwarzanie YouTube Music i import z adresów URL działają od razu po instalacji."
+      }
+    ],
     "changed": [
+      {
+        "en": "Search providers now have enable/disable switches in Settings → Providers, the Search toolbar switches between enabled sources from a dropdown, and a Home button returns directly from search results to browsing.",
+        "pl": "Dostawcy w Ustawienia → Dostawcy mają teraz przełączniki włączania i wyłączania, pasek Szukaj pozwala wybierać aktywne źródło z rozwijanej listy, a przycisk Start pozwala wrócić z wyników do ekranu przeglądania."
+      },
       {
         "en": "The Player bar layout setting moved from Settings → General to Settings → Appearance.",
         "pl": "Wybór wyglądu paska odtwarzacza przeniósł się z Ustawienia → Ogólne do Ustawienia → Wygląd."
@@ -15,9 +36,26 @@
       {
         "en": "Album cards and rows in the Library now show each album's release year or year range alongside its track count and duration, and sorting albums by release year puts albums without a year at the end.",
         "pl": "Karty i wiersze albumów w Bibliotece wyświetlają teraz rok lub zakres lat wydania obok liczby utworów i czasu trwania, a sortowanie albumów po roku wydania umieszcza albumy bez podanego roku na końcu."
+      },
+      {
+        "en": "Search categories, category covers, and personal shelves now cache locally across restarts within the configured offline cache limit, while Settings → Providers focuses exclusively on YouTube Music, Navidrome, and Jellyfin.",
+        "pl": "Kategorie wyszukiwania, ich okładki oraz osobiste listy zapisują się teraz lokalnie w ramach ustawionego limitu pamięci podręcznej, a zakładka Ustawienia → Dostawcy skupia się wyłącznie na YouTube Music, Navidrome i Jellyfin."
+      },
+      {
+        "en": "Removed the lightning icon overlay from playing tracks and albums in the Queue and Library so cover art stays completely unobstructed.",
+        "pl": "Usunięto ikonę błyskawicy nakładaną na odtwarzane utwory i albumy w Kolejce oraz Bibliotece, dzięki czemu okładki nie są już zasłaniane."
       }
     ],
-    "fixed": []
+    "fixed": [
+      {
+        "en": "YouTube Music browser sign-in now opens the Google account sign-in prompt directly in your default browser and completes session import automatically when you return to Auralune.",
+        "pl": "Logowanie do YouTube Music przez przeglądarkę otwiera teraz bezpośrednio ekran logowania konta Google w domyślnej przeglądarce i automatycznie kończy import sesji po powrocie do aplikacji."
+      },
+      {
+        "en": "Queued and playing streams now load artwork and audio quality badges (for example YT - OPUS 160kbps 48kHz) automatically, display spectral waveforms from cached audio, and show a loading indicator on the bottom player bar while buffering.",
+        "pl": "Strumieniowane utwory w kolejce i odtwarzaczu automatycznie pobierają okładki oraz etykiety jakości (np. YT - OPUS 160kbps 48kHz), generują falę widmową z pamięci podręcznej i pokazują stan ładowania na dolnym pasku odtwarzania."
+      }
+    ]
   },
   {
     "version": "2.4.1",

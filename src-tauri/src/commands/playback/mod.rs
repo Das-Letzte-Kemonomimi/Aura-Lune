@@ -143,8 +143,11 @@ pub struct PlaybackStatusDto {
     pub replaygain_status: (f64, f64, bool),
     pub live_stream_title: Option<String>,
     pub live_stream_cover_url: Option<String>,
+    pub provider_cover_url: Option<String>,
     pub is_stems_active: bool,
     pub active_stem_project_id: Option<i64>,
+    #[serde(default)]
+    pub is_loading: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -430,11 +433,6 @@ pub async fn enqueue_and_play_files(
 /// Plays audio via the audio engine and updates desktop status.
 pub fn play_internal(state: &AppState) -> Result<(), CommandError> {
     let was_stopped = state.engine.state() == PlaybackState::Stopped;
-    if state.engine.current_uri().is_none() {
-        if let Some(item) = state.engine.current_item() {
-            let _ = state.engine.load_uri(&item.uri);
-        }
-    }
     state.engine.play_with_fade(true)?;
     if was_stopped {
         if let Some(ctx) = state
@@ -492,7 +490,28 @@ pub async fn load_file(path: String, state: State<'_, AppState>) -> Result<(), C
 
     clear_radio_state(&state);
 
-    let queue_item = resolve_queue_item(&path, &state).await;
+    let queue_item = if path.starts_with("auralune-provider://") {
+        state
+            .engine
+            .current_item()
+            .filter(|it| it.uri == path)
+            .or_else(|| {
+                state
+                    .engine
+                    .with_queue(|q| q.items.iter().find(|it| it.uri == path).cloned())
+            })
+            .unwrap_or_else(|| QueueItem {
+                id: crate::commands::queue::new_queue_item_id("provider"),
+                track_id: None,
+                uri: path.clone(),
+                title: path.clone(),
+                artist: "Streaming".to_string(),
+                album: None,
+                duration_ms: 0,
+            })
+    } else {
+        resolve_queue_item(&path, &state).await
+    };
 
     state.engine.set_active_item(queue_item.clone());
     sync_mpris_from_queue_item(&queue_item, &state);

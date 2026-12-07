@@ -295,4 +295,16 @@ describe('BottomPlaybackDock component', () => {
     expect(screen.getByText('Echoes in the Rain').tagName).toBe('P');
     expect(screen.getByText('Aura Lune').tagName).toBe('P');
   });
+
+  it('shows processing badge and loading progress bar while remote track loads', () => {
+    render(
+      <BottomPlaybackDock
+        {...defaultProps}
+        status={{ ...defaultProps.status, is_loading: true }}
+      />
+    );
+    expect(screen.getByTestId('dock-processing-badge')).toBeDefined();
+    expect(screen.getByTestId('dock-loading-progress')).toBeDefined();
+    expect(screen.queryByRole('slider', { name: loc.bottomDock.seekLabel })).toBeNull();
+  });
 });

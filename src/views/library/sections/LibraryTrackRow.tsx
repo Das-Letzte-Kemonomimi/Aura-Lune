@@ -11,7 +11,6 @@ export interface LibraryTrackRowProps {
   album: AlbumRecord | undefined;
   shown: readonly LibraryColumnId[];
   isCurrent: boolean;
-  isPlaying: boolean;
   compact: boolean;
   showCovers: boolean;
   env: LibraryCellEnv;
@@ -27,7 +26,6 @@ export const LibraryTrackRow = React.memo(function LibraryTrackRow({
   album,
   shown,
   isCurrent,
-  isPlaying,
   compact,
   showCovers,
   env,
@@ -37,7 +35,6 @@ export const LibraryTrackRow = React.memo(function LibraryTrackRow({
     index,
     album,
     isCurrent,
-    isPlaying,
     compact,
     showCovers,
     artistShown: shown.includes('artist'),

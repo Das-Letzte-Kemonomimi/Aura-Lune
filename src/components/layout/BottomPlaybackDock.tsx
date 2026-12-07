@@ -75,6 +75,7 @@ export const BottomPlaybackDock: React.FC<BottomPlaybackDockProps> = React.memo(
       status={status}
       seekLabel={loc.bottomDock.seekLabel}
       liveLabel={loc.bottomDock.live}
+      processingLabel={loc.bottomDock.processingTrack}
       isStream={isStreamUri(status.current_track?.uri ?? filePath)}
       formatTime={formatTime}
       onSeek={onSeek}

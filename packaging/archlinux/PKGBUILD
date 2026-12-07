@@ -18,6 +18,7 @@ depends=(
     'cairo'
     'pango'
     'openssl'
+    'yt-dlp'
 )
 optdepends=(
     'gst-plugins-bad: Support for Opus, AAC, and modern container formats'

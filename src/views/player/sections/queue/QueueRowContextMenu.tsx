@@ -16,6 +16,8 @@ import {
 import type { Translations } from '../../../../i18n';
 import type { QueueItem } from '../../../../types/queue';
 import type { QueueTrackMeta } from '../../queueTrackMeta';
+import { isProviderUri } from '../../../../utils/providerUri';
+import { isStreamUri } from '../../../../utils/radioStation';
 import { MenuDivider, MenuItem } from '../../../../components/ui';
 
 export interface QueueRowMenuTarget {
@@ -99,6 +101,8 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
 
   const isCurrent = originalIdx === currentIndex;
   const isAlreadyNext = currentIndex !== null && originalIdx === currentIndex + 1;
+  const isRemoteItem = isProviderUri(item.uri) || isStreamUri(item.uri);
+  const hasDetailActions = Boolean(meta.album || meta.track || !isRemoteItem);
 
   return (
     <div
@@ -171,7 +175,7 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
         {loc.queue.moveToBottom}
       </MenuItem>
 
-      <MenuDivider />
+      {hasDetailActions && <MenuDivider />}
 
       {meta.album && (
         <MenuItem
@@ -206,24 +210,28 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
           </MenuItem>
         </>
       )}
-      <MenuItem
-        icon={<ImageIcon size={14} className="text-accent-pink" />}
-        onClick={() => {
-          onClose();
-          onMatchCover(meta);
-        }}
-      >
-        {loc.covers.matchCoverTitle}
-      </MenuItem>
-      <MenuItem
-        icon={<FolderOpen size={14} className="text-accent-cyan" />}
-        onClick={() => {
-          onClose();
-          onOpenFolder(item.uri);
-        }}
-      >
-        {loc.queue.openContainingFolder}
-      </MenuItem>
+      {!isRemoteItem && (
+        <>
+          <MenuItem
+            icon={<ImageIcon size={14} className="text-accent-pink" />}
+            onClick={() => {
+              onClose();
+              onMatchCover(meta);
+            }}
+          >
+            {loc.covers.matchCoverTitle}
+          </MenuItem>
+          <MenuItem
+            icon={<FolderOpen size={14} className="text-accent-cyan" />}
+            onClick={() => {
+              onClose();
+              onOpenFolder(item.uri);
+            }}
+          >
+            {loc.queue.openContainingFolder}
+          </MenuItem>
+        </>
+      )}
 
       <MenuDivider />
 

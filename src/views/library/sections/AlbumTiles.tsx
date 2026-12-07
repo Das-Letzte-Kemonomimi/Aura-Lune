@@ -6,7 +6,6 @@ import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
 import { Badge, Button, Card, IconButton, MenuItem, Popover, ProgressBar } from '../../../components/ui';
 import { formatAlbumYears, MIXED_FORMAT, resolveAlbumYears, type AlbumStats } from './albumModel';
-import { NowPlayingMark } from './trackRowParts';
 
 export type AlbumTileSize = 'compact' | 'medium' | 'large';
 
@@ -167,11 +166,6 @@ export const AlbumTile = React.memo(function AlbumTile({
     >
       <AlbumCover album={album} iconSize={compact ? 36 : 46} className="aspect-square w-full overflow-hidden rounded-xl">
         <AlbumFormatBadge stats={stats} mixedLabel={loc.library.albumFormatMixed} className="absolute top-2 left-2 bg-black/75" />
-        {current && (
-          <div className="absolute top-2 right-2 flex size-6 items-center justify-center rounded-full bg-black/75">
-            <NowPlayingMark playing={playback === 'playing'} />
-          </div>
-        )}
         {/* Hover / focus artwork overlay */}
         <div className="absolute inset-0 flex items-end justify-between gap-1.5 bg-linear-to-t from-black/80 via-black/30 to-transparent p-2.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
           <div className="flex items-center gap-1.5">
@@ -291,8 +285,7 @@ export const AlbumRow = React.memo(function AlbumRow({ album, stats, durText, pl
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          {current && <NowPlayingMark playing={playback === 'playing'} />}
-          <span className="truncate text-md font-bold text-fg">{album.title}</span>
+          <span className={cn('truncate text-md font-bold', current ? 'text-accent-pink' : 'text-fg')}>{album.title}</span>
           <AlbumYearBadge album={album} stats={stats} yearLabel={loc.library.sortYear} />
           <AlbumFormatBadge stats={stats} mixedLabel={loc.library.albumFormatMixed} />
           {album.release_mbid && (

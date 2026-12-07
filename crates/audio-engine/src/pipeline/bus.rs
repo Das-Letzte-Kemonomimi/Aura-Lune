@@ -101,7 +101,7 @@ impl AudioEngine {
                     err.debug()
                 );
                 error!("{}", error_msg);
-                self.mark_stopped();
+                self.mark_errored();
                 events.push(PlayerEvent::Error(error_msg));
             }
             MessageView::Warning(warn) => {
@@ -225,6 +225,19 @@ impl AudioEngine {
 
     fn mark_stopped(&self) {
         self.inner.lock_safe().state = PlaybackState::Stopped;
+    }
+
+    /// Resets pipeline + `current_uri` after a fatal source/stream error while preserving the queue,
+    /// so a subsequent Play cleanly re-invokes `load_uri` and re-resolves dynamic stream URLs.
+    fn mark_errored(&self) {
+        let pipeline = {
+            let mut inner = self.inner.lock_safe();
+            inner.state = PlaybackState::Stopped;
+            inner.current_uri = None;
+            inner.cached_duration = None;
+            inner.pipeline.clone()
+        };
+        let _ = pipeline.set_state(gst::State::Null);
     }
 
     fn pre_eos_probe_pos_dur(&self) -> (Option<Duration>, Option<Duration>) {

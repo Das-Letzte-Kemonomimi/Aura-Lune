@@ -16,7 +16,8 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{OnceLock, RwLock};
+use std::sync::{OnceLock, RwLock, Weak};
+use std::time::Duration;
 use tauri::http::{header, Request, Response, StatusCode};
 use tauri::{Manager, Runtime, UriSchemeContext, UriSchemeResponder};
 use tracing::debug;
@@ -49,6 +50,11 @@ pub fn backgrounds_dir(data_dir: &Path) -> PathBuf {
 /// Directory storing content-addressed custom radio station cover images.
 pub fn radio_covers_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("radio-covers")
+}
+
+/// Directory storing cached remote provider cover artwork (e.g. Navidrome).
+pub fn provider_covers_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("provider-covers")
 }
 
 /// Bumps the session cache-buster generation for an album whose cover file was overwritten.
@@ -116,12 +122,30 @@ pub fn radio_cover_url(file_name: &str) -> String {
 /// Parsed route targets accepted by the `auralune-media` protocol.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MediaRoute {
-    AlbumCover { album_id: i64, size: u32 },
-    TrackCover { track_id: i64, size: u32 },
-    CurrentCover { size: u32 },
-    Background { file_name: String },
-    RadioCover { file_name: String },
-    TrackAudio { track_id: i64 },
+    AlbumCover {
+        album_id: i64,
+        size: u32,
+    },
+    TrackCover {
+        track_id: i64,
+        size: u32,
+    },
+    CurrentCover {
+        size: u32,
+    },
+    Background {
+        file_name: String,
+    },
+    RadioCover {
+        file_name: String,
+    },
+    ProviderCover {
+        provider_id: String,
+        cover_id: String,
+    },
+    TrackAudio {
+        track_id: i64,
+    },
 }
 
 /// Inclusive HTTP byte range `[start, end]`.
@@ -219,6 +243,23 @@ pub fn parse_media_route(raw: &str) -> Option<MediaRoute> {
             }
             Some(MediaRoute::RadioCover {
                 file_name: (*file_name).to_string(),
+            })
+        }
+        ["provider-cover", provider_id, encoded_id] => {
+            if provider_id.is_empty()
+                || !provider_id
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            {
+                return None;
+            }
+            let cover_id = providers::decode_uri_segment(encoded_id)?;
+            if cover_id.trim().is_empty() || cover_id.contains('\\') || cover_id.contains("..") {
+                return None;
+            }
+            Some(MediaRoute::ProviderCover {
+                provider_id: (*provider_id).to_string(),
+                cover_id,
             })
         }
         _ => None,
@@ -387,10 +428,19 @@ fn serve_audio_file(path: &Path, range_header: Option<&str>) -> Response<Vec<u8>
 }
 
 fn response_bytes(status: StatusCode, content_type: &str, bytes: Vec<u8>) -> Response<Vec<u8>> {
+    response_bytes_with_cache(status, content_type, CACHE_CONTROL_IMMUTABLE, bytes)
+}
+
+fn response_bytes_with_cache(
+    status: StatusCode,
+    content_type: &str,
+    cache_control: &str,
+    bytes: Vec<u8>,
+) -> Response<Vec<u8>> {
     Response::builder()
         .status(status)
         .header(header::CONTENT_TYPE, content_type)
-        .header(header::CACHE_CONTROL, CACHE_CONTROL_IMMUTABLE)
+        .header(header::CACHE_CONTROL, cache_control)
         .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
         .header(header::CONTENT_LENGTH, bytes.len().to_string())
         .body(bytes)
@@ -474,7 +524,137 @@ pub async fn resolve_cover_thumbnail_path(
             .ok()
             .flatten()
         }
+        MediaRoute::ProviderCover {
+            provider_id,
+            cover_id,
+        } => resolve_provider_cover_path(state, provider_id, cover_id).await,
     }
+}
+
+async fn acquire_provider_cover_lock(key: &str) -> std::sync::Arc<tokio::sync::Mutex<()>> {
+    static LOCKS: OnceLock<tokio::sync::Mutex<HashMap<String, Weak<tokio::sync::Mutex<()>>>>> =
+        OnceLock::new();
+    let map = LOCKS.get_or_init(|| tokio::sync::Mutex::new(HashMap::new()));
+    let mut guard = map.lock().await;
+    guard.retain(|_, weak| weak.strong_count() > 0);
+    if let Some(existing) = guard.get(key).and_then(Weak::upgrade) {
+        return existing;
+    }
+    let fresh = std::sync::Arc::new(tokio::sync::Mutex::new(()));
+    guard.insert(key.to_string(), std::sync::Arc::downgrade(&fresh));
+    fresh
+}
+
+fn find_cached_provider_cover(dir: &Path, hash: &str) -> Option<PathBuf> {
+    for ext in ["jpg", "png", "webp", "gif"] {
+        let candidate = dir.join(format!("{hash}.{ext}"));
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+async fn resolve_provider_cover_path(
+    state: &AppState,
+    provider_id: &str,
+    cover_id: &str,
+) -> Option<PathBuf> {
+    let data_dir = APP_DATA_DIR
+        .get()
+        .cloned()
+        .unwrap_or_else(|| state.provider_data_dir.clone());
+    let dir = provider_covers_dir(&data_dir);
+    let key = format!("{provider_id}:{cover_id}");
+    let hash = format!("{:016x}", fnv64(&key));
+
+    if let Some(candidate) = find_cached_provider_cover(&dir, &hash) {
+        let touch_path = candidate.clone();
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            providers::youtube::cache::touch_cache_file_if_stale(
+                &touch_path,
+                Duration::from_secs(300),
+            );
+        })
+        .await;
+        return Some(candidate);
+    }
+
+    let lock = acquire_provider_cover_lock(&hash).await;
+    let _singleflight = lock.lock().await;
+    if let Some(candidate) = find_cached_provider_cover(&dir, &hash) {
+        return Some(candidate);
+    }
+
+    let registry = state
+        .providers
+        .read()
+        .ok()
+        .map(|g| std::sync::Arc::clone(&g))?;
+    let provider = registry.get(provider_id).ok()?;
+    let (bytes, mime) = provider.fetch_cover_bytes(cover_id).await.ok()?;
+    if bytes.is_empty() || (bytes.len() as u64) > metadata::MAX_COVER_BYTES {
+        return None;
+    }
+    let normalized_mime = mime.split(';').next().unwrap_or("image/jpeg").trim();
+    let ext = match normalized_mime {
+        "image/png" => "png",
+        "image/webp" => "webp",
+        "image/gif" => "gif",
+        _ => "jpg",
+    };
+    let target = dir.join(format!("{hash}.{ext}"));
+    static COVER_SEQ: AtomicU64 = AtomicU64::new(1);
+    let seq = COVER_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp_target = dir.join(format!("{hash}.{ext}.tmp.{}.{seq}", std::process::id()));
+    let max_bytes = crate::commands::integrations::search::cache_meta::max_bytes_for_mb(
+        state.provider_cache_max_mb.load(Ordering::Relaxed),
+    );
+    let cover_budget =
+        crate::commands::integrations::search::cache_meta::cover_cache_budget_bytes(max_bytes);
+    tauri::async_runtime::spawn_blocking(move || {
+        let _ = std::fs::create_dir_all(&dir);
+        if std::fs::write(&tmp_target, &bytes).is_err() {
+            let _ = std::fs::remove_file(&tmp_target);
+            return None;
+        }
+        if std::fs::rename(&tmp_target, &target).is_err() {
+            let _ = std::fs::remove_file(&tmp_target);
+            return None;
+        }
+        providers::youtube::cache::prune_files_to_budget(&dir, Some(&target), cover_budget);
+        Some(target)
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+async fn fetch_uncached_provider_cover(
+    state: &AppState,
+    provider_id: &str,
+    cover_id: &str,
+) -> Option<(Vec<u8>, String)> {
+    let key = format!("nocache:{provider_id}:{cover_id}");
+    let lock = acquire_provider_cover_lock(&key).await;
+    let _singleflight = lock.lock().await;
+    let registry = state
+        .providers
+        .read()
+        .ok()
+        .map(|g| std::sync::Arc::clone(&g))?;
+    let provider = registry.get(provider_id).ok()?;
+    let (bytes, mime) = provider.fetch_cover_bytes(cover_id).await.ok()?;
+    if bytes.is_empty() || (bytes.len() as u64) > metadata::MAX_COVER_BYTES {
+        return None;
+    }
+    let normalized = mime
+        .split(';')
+        .next()
+        .unwrap_or("image/jpeg")
+        .trim()
+        .to_string();
+    Some((bytes, normalized))
 }
 
 fn serve_media_file(
@@ -626,6 +806,20 @@ pub fn handle_request<R: Runtime>(
                     }
                     _ => {
                         debug!("auralune-media 404 (audio miss): {uri_str}");
+                        response_404()
+                    }
+                }
+            }
+            MediaRoute::ProviderCover {
+                ref provider_id,
+                ref cover_id,
+            } if !state.provider_cache_enabled.load(Ordering::Relaxed) => {
+                match fetch_uncached_provider_cover(state.inner(), provider_id, cover_id).await {
+                    Some((bytes, mime)) => {
+                        response_bytes_with_cache(StatusCode::OK, &mime, "no-store", bytes)
+                    }
+                    None => {
+                        debug!("auralune-media 404 (uncached provider cover miss): {uri_str}");
                         response_404()
                     }
                 }

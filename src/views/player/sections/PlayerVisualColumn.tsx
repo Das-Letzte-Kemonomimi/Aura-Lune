@@ -55,6 +55,7 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
 }) => {
   // BPM of the current track: looked up in the library only when the track/library changes, not on every tick
   const largeCover = coverUrlWithSize(currentCover, 768);
+  const isTrackLoading = Boolean(status.is_loading);
   const currentTrackId = status.current_track?.track_id;
   const currentTrackUri = status.current_track?.uri;
   const isPlayingRadioTrack = Boolean(
@@ -178,10 +179,10 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
             </div>
 
             <CoverLoadingOverlay
-              isLoading={isCoverLoading}
+              isLoading={isCoverLoading || isTrackLoading}
               size="lg"
               pill
-              label={loc.radio.loadingCover}
+              label={isTrackLoading ? loc.bottomDock.processingTrack : loc.radio.loadingCover}
             />
           </div>
         )}

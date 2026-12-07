@@ -19,7 +19,7 @@ import type { LibraryViewProps } from '../LibraryView';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
 import { Badge, Button, Card, IconButton, MenuItem, Popover } from '../../../components/ui';
-import { NowPlayingMark, TrackAction, TrackFormatBadge, TrackRowMenu, type TrackMenuEntry } from './trackRowParts';
+import { TrackAction, TrackFormatBadge, TrackRowMenu, type TrackMenuEntry } from './trackRowParts';
 import { isHiRes } from './trackModel';
 import { buildAlbumStats, formatAlbumYears, resolveAlbumYears } from './albumModel';
 
@@ -48,7 +48,6 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
   setIsCreateStemProjectOpen,
   setTagEditorTrack,
   showMessage,
-  status,
   t,
   tracks,
 }) => {
@@ -261,12 +260,8 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
                         isCurrent && 'bg-linear-to-r from-accent-pink/25 via-accent-purple/10 to-transparent',
                       )}
                     >
-                      <td className="px-3 py-2 text-center font-mono whitespace-nowrap text-fg-muted">
-                        {isCurrent ? (
-                          <NowPlayingMark playing={status.state === 'Playing'} />
-                        ) : (
-                          track.track_no || idx + 1
-                        )}
+                      <td className={cn('px-3 py-2 text-center font-mono whitespace-nowrap', isCurrent ? 'font-bold text-accent-pink' : 'text-fg-muted')}>
+                        {track.track_no || idx + 1}
                       </td>
                       <td className={cn('min-w-0 px-3 py-2 font-semibold', isCurrent ? 'text-accent-pink' : 'text-fg')}>
                         <div className="flex items-center gap-1.5 truncate">

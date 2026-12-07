@@ -29,18 +29,22 @@ export const SETTING_KEYS = [
   'listenbrainz_enabled',
   'listenbrainz_token',
   'library_check_on_startup',
+  'navidrome_server_url',
+  'navidrome_username',
   'parametric_eq_state',
   'playback_session_state',
   'playback_volume',
   'preamp_auto',
   'preamp_db',
   'restore_session_on_startup',
+  'search_active_provider',
   'seek_fade_enabled',
   'stereo_widener_active',
   'stereo_widener_amount',
   'update_check_enabled',
   'update_last_checked',
   'update_skipped_version',
+  'youtube_account_label',
 ] as const;
 
 export type SettingKey = (typeof SETTING_KEYS)[number];

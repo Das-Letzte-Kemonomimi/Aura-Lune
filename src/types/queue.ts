@@ -62,7 +62,7 @@ export function getQueueGridTemplate(cfg: QueueColumnConfig): string {
   if (cfg.showCover) parts.push(cfg.compactMode ? '36px' : '44px');
   parts.push('minmax(150px, 1.45fr)');
   if (cfg.showAlbum) parts.push('minmax(120px, 1.35fr)');
-  if (cfg.showFormatBadge) parts.push('96px');
+  if (cfg.showFormatBadge) parts.push('minmax(104px, 128px)');
   if (cfg.showPath) parts.push('minmax(110px, 1.25fr)');
   if (cfg.showDuration) parts.push('56px');
   parts.push('92px');

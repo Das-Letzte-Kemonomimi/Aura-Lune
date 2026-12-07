@@ -16,6 +16,9 @@ vi.mock('../../views/dsp/DspStudioView', () => ({
 vi.mock('../../views/playlists/PlaylistsView', () => ({
   PlaylistsView: () => <div data-testid="playlists-view">Playlists View</div>,
 }));
+vi.mock('../../views/search/SearchView', () => ({
+  SearchView: () => <div data-testid="search-view">Search View</div>,
+}));
 vi.mock('../../views/stems/StemProjectsLibraryView', () => ({
   StemProjectsLibraryView: () => <div data-testid="stem-projects-view">Stem Projects View</div>,
 }));
@@ -86,6 +89,11 @@ describe('MainContentRouter component', () => {
   it('renders PlaylistsView when activeTab is playlists', async () => {
     render(<MainContentRouter {...dummyProps} activeTab="playlists" />);
     expect(await screen.findByTestId('playlists-view')).toBeTruthy();
+  });
+
+  it('renders SearchView when activeTab is search', async () => {
+    render(<MainContentRouter {...dummyProps} activeTab="search" />);
+    expect(await screen.findByTestId('search-view')).toBeTruthy();
   });
 
   it('renders StemProjectsLibraryView when activeTab is stem-projects', async () => {

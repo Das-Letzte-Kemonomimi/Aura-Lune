@@ -55,6 +55,9 @@ export interface PlaybackStatus {
   replaygain_status?: [number, number, boolean];
   live_stream_title?: string | null;
   live_stream_cover_url?: string | null;
+  provider_cover_url?: string | null;
   is_stems_active?: boolean;
   active_stem_project_id?: number | null;
+  /** True while a track (e.g. remote YouTube / cached stream) is resolving or downloading. */
+  is_loading?: boolean;
 }

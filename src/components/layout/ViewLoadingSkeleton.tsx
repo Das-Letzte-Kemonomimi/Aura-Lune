@@ -40,6 +40,8 @@ function resolveTabLabel(tab: MainTabType, loc: Translations): string {
       return loc.nav.library;
     case 'playlists':
       return loc.nav.playlists;
+    case 'search':
+      return loc.nav.search;
     case 'stem-projects':
       return loc.nav.stemProjects;
     case 'radio':
@@ -960,6 +962,34 @@ export const ViewLoadingSkeleton: React.FC<ViewLoadingSkeletonProps> = ({
           loadingLabel={loadingLabel}
           hasSelectedPlaylist={hasSelectedPlaylist}
         />
+      );
+    case 'search':
+      return (
+        <div
+          role="status"
+          aria-busy="true"
+          aria-live="polite"
+          aria-label={loadingLabel}
+          className="flex flex-col gap-5 pb-6 motion-safe:animate-fade-in"
+        >
+          <ViewHeaderSkeleton tone="cyan" loadingLabel={loadingLabel} />
+          <Card variant="panel" padding="md" className="flex flex-col gap-3">
+            <Skeleton className="h-10 w-full rounded-xl" />
+            <div className="flex gap-2">
+              {Array.from({ length: 5 }).map((_, idx) => (
+                <Skeleton key={idx} shape="pill" className="h-7 w-20" />
+              ))}
+            </div>
+          </Card>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+            {Array.from({ length: 10 }).map((_, idx) => (
+              <Card key={idx} padding="sm" className="flex items-center gap-3 rounded-xl">
+                <Skeleton className="size-11 shrink-0 rounded-lg" />
+                <Skeleton className="h-4 w-24 rounded-md" />
+              </Card>
+            ))}
+          </div>
+        </div>
       );
     case 'stem-projects':
       return <StemProjectsViewSkeleton loadingLabel={loadingLabel} />;

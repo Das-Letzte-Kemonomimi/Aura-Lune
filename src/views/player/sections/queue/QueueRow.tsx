@@ -5,12 +5,12 @@ import {
   GripVertical,
   ListPlus,
   MoreVertical,
-  Play,
   X,
-  Zap,
 } from '../../../../components/ui/icons';
 import { Badge, IconButton } from '../../../../components/ui';
 import { cn } from '../../../../utils/cn';
+import { isProviderUri } from '../../../../utils/providerUri';
+import { isStreamUri } from '../../../../utils/radioStation';
 
 export interface QueueRowProps {
   id: string;
@@ -26,7 +26,6 @@ export interface QueueRowProps {
   bitDepth: number | null | undefined;
   formattedDuration: string;
   isCurrent: boolean;
-  isPlaying: boolean;
   isPlayed: boolean;
   isSelected: boolean;
   isFocused: boolean;
@@ -74,7 +73,6 @@ export const QueueRow: React.FC<QueueRowProps> = React.memo(({
   bitDepth,
   formattedDuration,
   isCurrent,
-  isPlaying,
   isPlayed,
   isSelected,
   isFocused,
@@ -108,7 +106,8 @@ export const QueueRow: React.FC<QueueRowProps> = React.memo(({
   onOpenMenu,
 }) => {
   const path = showPath ? uri.replace(/^file:\/\//, '') : '';
-  const isHiResFormat = format.includes('FLAC') || format.includes('WAV');
+  const isRemoteItem = isProviderUri(uri) || isStreamUri(uri);
+  const isHiResFormat = /FLAC|WAV|ALAC|96kHz|192kHz|88\.2kHz/i.test(format);
 
   return (
     <div
@@ -185,7 +184,7 @@ export const QueueRow: React.FC<QueueRowProps> = React.memo(({
               isCurrent ? 'font-bold text-accent-pink' : 'font-semibold text-fg-secondary',
             )}
           >
-            {isPlaying ? <Zap size={13} className="inline text-accent-pink" /> : trackNumber}
+            {trackNumber}
           </span>
         )}
       </div>
@@ -211,11 +210,6 @@ export const QueueRow: React.FC<QueueRowProps> = React.memo(({
           ) : (
             <Disc size={compactMode ? 14 : 18} className="text-fg-muted/70" aria-hidden="true" />
           )}
-          {isCurrent && (
-            <span className="absolute inset-0 grid place-items-center bg-black/55 text-accent-pink">
-              {isPlaying ? <Zap size={compactMode ? 12 : 15} /> : <Play size={compactMode ? 11 : 14} fill="currentColor" />}
-            </span>
-          )}
         </div>
       )}
 
@@ -236,24 +230,38 @@ export const QueueRow: React.FC<QueueRowProps> = React.memo(({
       )}
 
       {showFormatBadge && (
-        <div>
-          <Badge mono size="xs" tone={isHiResFormat ? 'cyan' : 'purple'}>
+        <div className="min-w-0">
+          <Badge
+            mono
+            size="xs"
+            tone={isHiResFormat ? 'cyan' : 'purple'}
+            className="max-w-full whitespace-normal wrap-break-word text-left leading-tight"
+          >
             {format} {bitDepth ? `${bitDepth}b` : ''}
           </Badge>
         </div>
       )}
 
       {showPath && (
-        <span
-          title={openFolderTitle}
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpenFolder(uri, e);
-          }}
-          className="cursor-pointer truncate font-mono text-xs text-fg-muted underline decoration-line decoration-dotted hover:text-accent-cyan"
-        >
-          {path}
-        </span>
+        isRemoteItem ? (
+          <span
+            title={path}
+            className="truncate font-mono text-xs text-fg-muted"
+          >
+            {path}
+          </span>
+        ) : (
+          <span
+            title={openFolderTitle}
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenFolder(uri, e);
+            }}
+            className="cursor-pointer truncate font-mono text-xs text-fg-muted underline decoration-line decoration-dotted hover:text-accent-cyan"
+          >
+            {path}
+          </span>
+        )
       )}
 
       {showDuration && (

@@ -204,3 +204,16 @@ impl From<dsp_api::DspError> for CommandError {
         Self::validation(e.to_string())
     }
 }
+
+impl From<providers::ProviderError> for CommandError {
+    fn from(e: providers::ProviderError) -> Self {
+        use providers::ProviderError as E;
+        let code = match &e {
+            E::Validation(_) | E::Unsupported(_) => ErrorCode::Validation,
+            E::NotFound(_) | E::ToolMissing(_) => ErrorCode::NotFound,
+            E::Auth(_) | E::Network(_) => ErrorCode::Network,
+            E::Internal(_) => ErrorCode::Internal,
+        };
+        Self::new(code, e.to_string())
+    }
+}

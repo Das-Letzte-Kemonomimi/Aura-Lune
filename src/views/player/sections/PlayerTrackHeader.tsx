@@ -2,13 +2,14 @@ import React from 'react';
 import { Disc } from '../../../components/ui/icons';
 import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
-import { Badge, StatusDot } from '../../../components/ui';
+import { Badge, Spinner, StatusDot } from '../../../components/ui';
 
 export type PlayerTrackHeaderProps = Pick<
   PlayerViewProps,
   'currentAlbum' | 'cleanLiveTitle' | 'effectiveDisplayTitle' | 'effectiveDisplayArtist' | 'handleOpenAlbumInLibrary'
 > & {
   status: PlaybackStatus;
+  loc?: PlayerViewProps['loc'];
 };
 
 // Memo: only track metadata matters here, not playback position or actions.
@@ -18,6 +19,7 @@ export const PlayerTrackHeader: React.FC<PlayerTrackHeaderProps> = React.memo(({
   effectiveDisplayArtist,
   effectiveDisplayTitle,
   handleOpenAlbumInLibrary,
+  loc,
   status,
 }) => {
   const albumTitle = currentAlbum?.title || status.current_track?.album || '';
@@ -50,6 +52,12 @@ export const PlayerTrackHeader: React.FC<PlayerTrackHeaderProps> = React.memo(({
           )
         )}
       </div>
+      {status.is_loading && (
+        <Badge tone="cyan" size="sm" className="mt-1.5 gap-1.5">
+          <Spinner size="sm" tone="cyan" />
+          {loc?.bottomDock.processingTrack ?? 'Loading track…'}
+        </Badge>
+      )}
       {cleanLiveTitle && (
         <Badge tone="pink" size="sm" className="mt-1.5 gap-1.5">
           <StatusDot tone="red" pulse className="size-1.5" />

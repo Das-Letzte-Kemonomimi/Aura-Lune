@@ -31,4 +31,41 @@ describe('resolveQueueTrackMetaFromLookup', () => {
     const meta = resolveQueueTrackMetaFromLookup(item({ uri: '' }), buildQueueTrackLookup([], []));
     expect(meta).toMatchObject({ album: null, cover: null, format: 'AUDIO' });
   });
+
+  it('derives provider fallback cover and YT - STREAM label for un-enriched YouTube items', () => {
+    const meta = resolveQueueTrackMetaFromLookup(
+      item({ uri: 'auralune-provider://youtube/track/dQw4w9WgXcQ' }),
+      buildQueueTrackLookup([], []),
+    );
+    expect(meta.cover).toBe('auralune-media://localhost/provider-cover/youtube/dQw4w9WgXcQ');
+    expect(meta.format).toBe('YT - STREAM');
+  });
+
+  it('applies enriched provider metadata (quality label, sample rate, cover, album)', () => {
+    const uri = 'auralune-provider://youtube/track/abc123';
+    const meta = resolveQueueTrackMetaFromLookup(
+      item({ uri }),
+      buildQueueTrackLookup([], []),
+      {
+        [uri]: {
+          uri,
+          provider_id: 'youtube',
+          title: 'Track',
+          artist: 'Artist',
+          album: 'Live EP',
+          duration_ms: 190000,
+          cover_url: 'auralune-media://localhost/provider-cover/youtube/abc123',
+          codec: 'OPUS',
+          bitrate_kbps: 160,
+          sample_rate_hz: 48000,
+          quality_label: 'YT - OPUS 160kbps 48kHz',
+          is_cached: true,
+        },
+      },
+    );
+    expect(meta.format).toBe('YT - OPUS 160kbps 48kHz');
+    expect(meta.sampleRate).toBe(48000);
+    expect(meta.albumTitle).toBe('Live EP');
+    expect(meta.cover).toBe('auralune-media://localhost/provider-cover/youtube/abc123');
+  });
 });

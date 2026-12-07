@@ -327,5 +327,7 @@ async fn detect_bounds(
 }
 
 fn is_stream(uri: &str) -> bool {
-    uri.starts_with("http://") || uri.starts_with("https://")
+    uri.starts_with("http://")
+        || uri.starts_with("https://")
+        || uri.starts_with("auralune-provider://")
 }

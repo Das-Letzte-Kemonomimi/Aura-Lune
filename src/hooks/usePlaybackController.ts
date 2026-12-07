@@ -12,6 +12,7 @@ import type { TrackBookmarkDto } from '../types/player';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
 import { clampSeekToLoop } from '../utils/abLoop';
+import { isProviderUri } from '../utils/providerUri';
 import { isStreamUri, resolveRestoredRadioStation, type RadioStation } from '../utils/radioStation';
 
 /** Payload of `auralune://play-recorded`. */
@@ -415,7 +416,10 @@ export function usePlaybackController({
               .catch((e: unknown) => console.warn('Failed to send the Last.fm scrobble:', errorMessage(e)));
           }
         }
-      } else if (isStreamUri(res.current_track.uri)) {
+      } else if (
+        isStreamUri(res.current_track.uri) ||
+        isProviderUri(res.current_track.uri)
+      ) {
         curSetActiveTrackId(null);
       }
     }
@@ -552,6 +556,12 @@ export function usePlaybackController({
       } else {
         const currentUri = currentStatus.current_track?.uri || filePath;
         const targetResumePos = initialStartupPositionRef.current;
+
+        if (isProviderUri(currentUri)) {
+          initialStartupPositionRef.current = null;
+          await invoke('play');
+          return;
+        }
 
         if (isStreamUri(currentUri) && currentUri) {
           initialStartupPositionRef.current = null;
@@ -782,7 +792,7 @@ export function usePlaybackController({
       if (nextItem) {
         showMessage(fmt(loc.notifications.nextTrackMsg, nextItem.title));
         if (nextItem.uri) setFilePath(nextItem.uri);
-        if (nextItem.track_id) setActiveTrackId(nextItem.track_id);
+        setActiveTrackId(nextItem.track_id ?? null);
       } else {
         showMessage(loc.notifications.queueEndMsg);
       }
@@ -800,7 +810,7 @@ export function usePlaybackController({
       if (prevItem) {
         showMessage(fmt(loc.notifications.prevTrackMsg, prevItem.title));
         if (prevItem.uri) setFilePath(prevItem.uri);
-        if (prevItem.track_id) setActiveTrackId(prevItem.track_id);
+        setActiveTrackId(prevItem.track_id ?? null);
       }
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${e}`, true);
@@ -861,7 +871,17 @@ export function usePlaybackController({
     }
   }, [setStatus, showMessage, loc]);
 
+  const refreshStatus = useCallback(async () => {
+    try {
+      const res = await invoke<PlaybackStatus>('get_status');
+      if (res) applyStatus(res);
+    } catch {
+      // The backend is still initialising
+    }
+  }, [applyStatus]);
+
   return {
+    refreshStatus,
     handlePlayPause,
     handleStop,
     handleSeek,

@@ -69,17 +69,8 @@ pub async fn import_audio_from_url(
         clean_url, format, bitrate, download_playlist, max_items
     );
 
-    // 1. Check that yt-dlp is installed
-    let which_res = crate::setup::host_tokio_command("which")
-        .arg("yt-dlp")
-        .output()
-        .await;
-    let has_ytdlp = match which_res {
-        Ok(out) => out.status.success(),
-        Err(_) => false,
-    };
-
-    if !has_ytdlp {
+    // 1. Check that bundled or system yt-dlp is available
+    if !crate::setup::is_ytdlp_available() {
         return Err(CommandError::not_found("The 'yt-dlp' tool was not found on your system.\n\nTo use the URL audio importer, install 'yt-dlp' and 'ffmpeg':\n• Arch Linux / EndeavourOS / CachyOS: sudo pacman -S yt-dlp ffmpeg\n• Debian / Ubuntu: sudo apt install yt-dlp ffmpeg\n• Fedora: sudo dnf install yt-dlp ffmpeg"));
     }
 
@@ -152,7 +143,7 @@ pub async fn import_audio_from_url(
 
     let start_time = std::time::SystemTime::now();
 
-    let mut cmd = crate::setup::host_tokio_command("yt-dlp");
+    let mut cmd = crate::setup::ytdlp_tokio_command();
     if is_playlist {
         cmd.arg("--yes-playlist");
         if let Some(max) = max_items {

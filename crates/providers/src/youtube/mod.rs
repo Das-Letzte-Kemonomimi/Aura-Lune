@@ -1,0 +1,715 @@
+//! YouTube Music provider implementing `MusicProvider` (Guest Mode default + optional Sign-In).
+
+pub mod cache;
+pub mod innertube;
+pub mod parser;
+pub mod ytdlp;
+
+pub use cache::{
+    cached_dir_stats, clear_cached_audio_dir, prune_audio_cache_to_budget, read_sidecar_meta,
+    sanitize_cache_id, sidecar_meta_path, touch_cache_file, write_sidecar_meta,
+    CachedYouTubeSidecar, DEFAULT_MAX_CACHED_AUDIO_BYTES,
+};
+pub use ytdlp::{
+    detect_ytdlp_tool_limitation, detect_ytdlp_tool_limitation_in_path, find_executable_in_path,
+    run_ytdlp_command, DefaultYtDlpRunner, YtDlpRunner,
+};
+
+use crate::browse_cache::{compute_scope_hash, BrowseDiskCache};
+use crate::model::{
+    encode_uri_segment, BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind,
+    CollectionDetail, ProviderAuthKind, ProviderAuthStatus, ProviderCapabilities,
+    ProviderLimitation, ResolvedStream,
+};
+use crate::provider::MusicProvider;
+use crate::shared::{
+    hydrate_category_covers, now_epoch_ms, proxy_browse_section_covers, proxy_catalog_item_covers,
+    proxy_cover_url_if_remote, read_bounded_image_response, resolve_cached_category_covers,
+    ProviderHttp, StreamUrlCache,
+};
+use crate::ProviderError;
+use async_trait::async_trait;
+use innertube::{extract_sapisid, to_cookie_header, InnerTubeClient};
+use metadata::net_guard::ensure_public_https_url;
+use serde_json::json;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::{Arc, RwLock, Weak};
+use std::time::Duration;
+use ytdlp::run_ytdlp_download;
+
+const STREAM_TTL_MS: u64 = 4 * 60 * 60 * 1000;
+const CATEGORY_COVER_CONCURRENCY: usize = 6;
+
+#[derive(Clone)]
+pub struct YouTubeConfig {
+    pub session_cookie: Option<String>,
+    pub account_label: Option<String>,
+    pub cookies_file_path: Option<PathBuf>,
+    pub stream_cache_dir: Option<PathBuf>,
+    pub browse_cache_dir: Option<PathBuf>,
+    pub shared_innertube: Option<Arc<InnerTubeClient>>,
+    pub ytdlp_runner: Option<Arc<dyn YtDlpRunner>>,
+    pub tool_limitation: Option<ProviderLimitation>,
+    pub cache_enabled: bool,
+    pub cache_max_bytes: u64,
+}
+
+impl Default for YouTubeConfig {
+    fn default() -> Self {
+        Self {
+            session_cookie: None,
+            account_label: None,
+            cookies_file_path: None,
+            stream_cache_dir: None,
+            browse_cache_dir: None,
+            shared_innertube: None,
+            ytdlp_runner: None,
+            tool_limitation: None,
+            cache_enabled: true,
+            cache_max_bytes: DEFAULT_MAX_CACHED_AUDIO_BYTES,
+        }
+    }
+}
+
+pub struct YouTubeMusicProvider {
+    config: YouTubeConfig,
+    innertube: Arc<InnerTubeClient>,
+    cover_http: ProviderHttp,
+    stream_cache: StreamUrlCache,
+    browse_cache: BrowseDiskCache,
+    fallback_clients: RwLock<HashSet<String>>,
+    category_covers: Arc<RwLock<HashMap<String, String>>>,
+    known_cover_urls: RwLock<HashMap<String, String>>,
+    in_flight_downloads: Arc<tokio::sync::Mutex<HashMap<String, Weak<tokio::sync::Mutex<()>>>>>,
+}
+
+impl YouTubeMusicProvider {
+    pub fn new(config: YouTubeConfig) -> Self {
+        let innertube = config
+            .shared_innertube
+            .clone()
+            .unwrap_or_else(|| Arc::new(InnerTubeClient::new()));
+        let auth_scope = if config
+            .session_cookie
+            .as_deref()
+            .is_some_and(|s| !s.trim().is_empty())
+        {
+            config.account_label.as_deref().unwrap_or("signed-in")
+        } else {
+            "guest"
+        };
+        let scope_hash = compute_scope_hash(&["youtube", auth_scope]);
+        let browse_cache = BrowseDiskCache::new(
+            config.browse_cache_dir.as_deref(),
+            "youtube",
+            scope_hash,
+            config.cache_enabled,
+        );
+        Self {
+            config,
+            innertube,
+            cover_http: ProviderHttp::new(Duration::from_secs(12), None),
+            stream_cache: StreamUrlCache::new(),
+            browse_cache,
+            fallback_clients: RwLock::new(HashSet::new()),
+            category_covers: Arc::new(RwLock::new(HashMap::new())),
+            known_cover_urls: RwLock::new(HashMap::new()),
+            in_flight_downloads: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
+        }
+    }
+
+    fn record_items_covers(&self, items: &[CatalogItem]) {
+        let Ok(mut map) = self.known_cover_urls.write() else {
+            return;
+        };
+        if map.len() > 2048 {
+            let remove_keys: Vec<String> = map.keys().take(map.len() / 2).cloned().collect();
+            for k in remove_keys {
+                map.remove(&k);
+            }
+        }
+        for item in items {
+            if let Some(ref url) = item.cover_url {
+                if url.starts_with("https://") {
+                    map.insert(item.id.clone(), url.clone());
+                }
+            }
+        }
+    }
+
+    fn effective_cache_dir(&self) -> PathBuf {
+        self.config
+            .stream_cache_dir
+            .clone()
+            .unwrap_or_else(|| std::env::temp_dir().join("auralune-ytdlp-streams"))
+    }
+
+    async fn per_video_lock(&self, video_id: &str) -> Arc<tokio::sync::Mutex<()>> {
+        let mut map = self.in_flight_downloads.lock().await;
+        map.retain(|_, weak| weak.strong_count() > 0);
+        if let Some(existing) = map.get(video_id).and_then(Weak::upgrade) {
+            return existing;
+        }
+        let fresh = Arc::new(tokio::sync::Mutex::new(()));
+        map.insert(video_id.to_string(), Arc::downgrade(&fresh));
+        fresh
+    }
+
+    fn cookie_opt(&self) -> Option<&str> {
+        self.config
+            .session_cookie
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    }
+
+    /// Verifies an imported Google/YouTube cookie by calling `account/account_menu`.
+    pub async fn verify_cookie(&self, raw_cookie: &str) -> Result<String, ProviderError> {
+        let header = to_cookie_header(raw_cookie);
+        if header.is_empty() || extract_sapisid(&header).is_none() {
+            return Err(ProviderError::Validation(
+                "Cookie must come from an active music.youtube.com session (missing SAPISID / __Secure-3PAPISID).".to_string(),
+            ));
+        }
+        let body = self
+            .innertube
+            .post_ytm("account/account_menu", json!({}), Some(&header))
+            .await?;
+        let label = parser::parse_account_name(&body).ok_or_else(|| {
+            ProviderError::Auth(
+                "YouTube Music did not recognize an active signed-in session from these cookies."
+                    .to_string(),
+            )
+        })?;
+        Ok(label)
+    }
+}
+
+fn search_filter_params(kind: Option<CatalogItemKind>) -> Option<&'static str> {
+    match kind {
+        None => None,
+        Some(CatalogItemKind::Track) => Some("EgWKAQIIAWoKEAMQBBAJEAoQBQ%3D%3D"),
+        Some(CatalogItemKind::Album) => Some("EgWKAQIYAWoKEAMQBBAJEAoQBQ%3D%3D"),
+        Some(CatalogItemKind::Artist) => Some("EgWKAQIgAWoKEAMQBBAJEAoQBQ%3D%3D"),
+        Some(CatalogItemKind::Playlist) => Some("EgWKAQIoAWoKEAMQBBAJEAoQBQ%3D%3D"),
+    }
+}
+
+#[async_trait]
+impl MusicProvider for YouTubeMusicProvider {
+    fn id(&self) -> &'static str {
+        "youtube"
+    }
+
+    fn display_name(&self) -> &'static str {
+        "YouTube Music"
+    }
+
+    fn description(&self) -> &'static str {
+        "Free streaming with Guest mode by default; optional sign-in for personal libraries."
+    }
+
+    fn capabilities(&self) -> ProviderCapabilities {
+        ProviderCapabilities {
+            supports_guest: true,
+            supports_sign_in: true,
+            requires_account: false,
+            supports_browse: true,
+            supports_collections: true,
+            supports_user_library: true,
+            supports_seek: true,
+            auth_kinds: vec![ProviderAuthKind::Guest, ProviderAuthKind::CookieSession],
+        }
+    }
+
+    fn auth_status(&self) -> ProviderAuthStatus {
+        if self.cookie_opt().is_some() {
+            ProviderAuthStatus::SignedIn {
+                account_label: self
+                    .config
+                    .account_label
+                    .clone()
+                    .unwrap_or_else(|| "YouTube Account".to_string()),
+            }
+        } else {
+            ProviderAuthStatus::Guest {
+                label: "youtube-guest".to_string(),
+            }
+        }
+    }
+
+    fn limitation(&self) -> Option<ProviderLimitation> {
+        self.config.tool_limitation.clone()
+    }
+
+    async fn search(
+        &self,
+        query: &str,
+        kind: Option<CatalogItemKind>,
+        limit: usize,
+    ) -> Result<Vec<CatalogItem>, ProviderError> {
+        let trimmed = query.trim();
+        if trimmed.is_empty() {
+            return Ok(Vec::new());
+        }
+        let limit = limit.clamp(1, 50);
+        let mut payload = json!({ "query": trimmed });
+        if let Some(params) = search_filter_params(kind) {
+            payload["params"] = serde_json::Value::String(params.to_string());
+        }
+
+        let ytm_res = self
+            .innertube
+            .post_ytm("search", payload, self.cookie_opt())
+            .await;
+        let mut items = match &ytm_res {
+            Ok(body) => parser::parse_search_response(body, limit),
+            Err(err @ ProviderError::Auth(_)) => return Err(ProviderError::Auth(err.to_string())),
+            Err(_) => Vec::new(),
+        };
+
+        if items.is_empty() {
+            match self
+                .innertube
+                .post_web_search(trimmed, self.cookie_opt())
+                .await
+            {
+                Ok(web_body) => items = parser::parse_search_response(&web_body, limit),
+                Err(web_err) => {
+                    ytm_res?;
+                    return Err(web_err);
+                }
+            }
+        }
+
+        if let Some(target_kind) = kind {
+            items.retain(|i| i.kind == target_kind);
+        }
+        items.truncate(limit);
+        self.record_items_covers(&items);
+        proxy_catalog_item_covers("youtube", &mut items);
+        Ok(items)
+    }
+
+    async fn resolve_stream(
+        &self,
+        kind: CatalogItemKind,
+        external_id: &str,
+    ) -> Result<ResolvedStream, ProviderError> {
+        let video_id = match kind {
+            CatalogItemKind::Track => external_id.to_string(),
+            CatalogItemKind::Album | CatalogItemKind::Playlist => {
+                let detail = self.get_collection_tracks(kind, external_id, None).await?;
+                detail
+                    .tracks
+                    .into_iter()
+                    .next()
+                    .ok_or_else(|| {
+                        ProviderError::NotFound("No playable tracks found in collection.".into())
+                    })?
+                    .id
+            }
+            CatalogItemKind::Artist => {
+                return Err(ProviderError::Validation(
+                    "Open the artist to pick a track or album to play.".to_string(),
+                ));
+            }
+        };
+
+        let video_lock = self.per_video_lock(&video_id).await;
+        let _singleflight = video_lock.lock().await;
+
+        if let Some(cached) = self.stream_cache.get(&video_id) {
+            let valid = reqwest::Url::parse(&cached.url)
+                .ok()
+                .and_then(|u| u.to_file_path().ok())
+                .is_none_or(|p| p.is_file());
+            if valid {
+                return Ok(cached);
+            }
+            self.stream_cache.invalidate(&video_id);
+        }
+
+        let use_fallback_client = self
+            .fallback_clients
+            .read()
+            .map(|guard| guard.contains(&video_id))
+            .unwrap_or(false);
+
+        let watch_url = format!(
+            "https://music.youtube.com/watch?v={}",
+            encode_uri_segment(&video_id)
+        );
+        let cache_dir = self.effective_cache_dir();
+        let cookies_path = self
+            .config
+            .cookies_file_path
+            .as_deref()
+            .filter(|_| self.cookie_opt().is_some());
+
+        let mut resolved = match run_ytdlp_download(
+            self.config.ytdlp_runner.as_deref(),
+            &video_id,
+            &watch_url,
+            &cache_dir,
+            cookies_path,
+            use_fallback_client,
+        )
+        .await
+        {
+            Ok(stream) => stream,
+            Err(_) if !use_fallback_client => {
+                if let Ok(mut guard) = self.fallback_clients.write() {
+                    guard.insert(video_id.clone());
+                }
+                run_ytdlp_download(
+                    self.config.ytdlp_runner.as_deref(),
+                    &video_id,
+                    &watch_url,
+                    &cache_dir,
+                    cookies_path,
+                    true,
+                )
+                .await?
+            }
+            Err(err) => return Err(err),
+        };
+        resolved.expires_at_epoch_ms = Some(now_epoch_ms().saturating_add(STREAM_TTL_MS));
+        let budget = if self.config.cache_enabled {
+            self.config.cache_max_bytes
+        } else {
+            0
+        };
+        if let Some(ref lp) = resolved.local_path {
+            let path = PathBuf::from(lp);
+            let dir = cache_dir.clone();
+            let cache_enabled = self.config.cache_enabled;
+            let vid = video_id.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                cache::prune_audio_cache_to_budget(&dir, Some(&path), budget);
+                if !cache_enabled {
+                    let _ = std::fs::remove_file(cache::sidecar_meta_path(
+                        &dir,
+                        &cache::sanitize_cache_id(&vid),
+                    ));
+                }
+            })
+            .await;
+        }
+        if self.config.cache_enabled {
+            self.stream_cache.insert(video_id, resolved.clone());
+        }
+        Ok(resolved)
+    }
+
+    async fn invalidate_stream(&self, kind: CatalogItemKind, external_id: &str) {
+        if kind != CatalogItemKind::Track {
+            return;
+        }
+        self.stream_cache.invalidate(external_id);
+        let safe_id = sanitize_cache_id(external_id);
+        cache::remove_cached_audio_files(&self.effective_cache_dir(), &safe_id);
+        if let Ok(mut guard) = self.fallback_clients.write() {
+            guard.insert(external_id.to_string());
+        }
+    }
+
+    async fn cached_audio_path(&self, external_id: &str) -> Option<PathBuf> {
+        let safe_id = sanitize_cache_id(external_id);
+        cache::find_cached_audio_file(&self.effective_cache_dir(), &safe_id)
+    }
+
+    async fn browse_categories(&self) -> Result<Vec<BrowseCategory>, ProviderError> {
+        if let Some(mut cached) = self.browse_cache.load_fresh_categories() {
+            hydrate_category_covers(&self.category_covers, Some(&self.browse_cache), &mut cached);
+            return Ok(cached);
+        }
+        let body = self
+            .innertube
+            .post_ytm(
+                "browse",
+                json!({ "browseId": "FEmusic_moods_and_genres" }),
+                self.cookie_opt(),
+            )
+            .await?;
+        let mut categories = parser::parse_moods_and_genres(&body);
+        for cat in &mut categories {
+            cat.cover_url = proxy_cover_url_if_remote("youtube", cat.cover_url.take());
+        }
+        hydrate_category_covers(
+            &self.category_covers,
+            Some(&self.browse_cache),
+            &mut categories,
+        );
+        self.browse_cache.save_categories(&mut categories);
+        Ok(categories)
+    }
+
+    async fn resolve_category_covers(
+        &self,
+        categories: &[BrowseCategory],
+    ) -> HashMap<String, String> {
+        let innertube = Arc::clone(&self.innertube);
+        let cookie = self.cookie_opt().map(str::to_string);
+        resolve_cached_category_covers(
+            &self.category_covers,
+            Some(&self.browse_cache),
+            categories,
+            CATEGORY_COVER_CONCURRENCY,
+            move |cat| {
+                let innertube = Arc::clone(&innertube);
+                let cookie = cookie.clone();
+                async move {
+                    let category_params = cat.params.as_deref().unwrap_or(&cat.id);
+                    let res = innertube
+                        .post_ytm(
+                            "browse",
+                            json!({
+                                "browseId": "FEmusic_moods_and_genres_category",
+                                "params": category_params,
+                            }),
+                            cookie.as_deref(),
+                        )
+                        .await;
+                    let raw = res
+                        .ok()
+                        .and_then(|body| parser::parse_first_playlist_cover(&body));
+                    proxy_cover_url_if_remote("youtube", raw)
+                }
+            },
+        )
+        .await
+    }
+
+    async fn browse_category_items(
+        &self,
+        category_id: &str,
+        params: Option<&str>,
+    ) -> Result<Vec<BrowseSection>, ProviderError> {
+        let cache_key = params.unwrap_or(category_id);
+        if let Some(cached) = self.browse_cache.load_fresh_category_sections(cache_key) {
+            return Ok(cached);
+        }
+        let body = self
+            .innertube
+            .post_ytm(
+                "browse",
+                json!({
+                    "browseId": "FEmusic_moods_and_genres_category",
+                    "params": cache_key,
+                }),
+                self.cookie_opt(),
+            )
+            .await?;
+        let mut sections = parser::parse_category_sections(&body);
+        for sec in &mut sections {
+            self.record_items_covers(&sec.items);
+        }
+        proxy_browse_section_covers("youtube", &mut sections);
+        self.browse_cache
+            .save_category_sections(cache_key, &sections);
+        Ok(sections)
+    }
+
+    async fn get_collection_tracks(
+        &self,
+        kind: CatalogItemKind,
+        external_id: &str,
+        params: Option<&str>,
+    ) -> Result<CollectionDetail, ProviderError> {
+        let browse_id = match kind {
+            CatalogItemKind::Playlist if !external_id.starts_with("VL") => {
+                format!("VL{external_id}")
+            }
+            CatalogItemKind::Track => {
+                return Err(ProviderError::Validation(
+                    "A track cannot be opened as a collection.".to_string(),
+                ));
+            }
+            _ => external_id.to_string(),
+        };
+        let mut payload = json!({ "browseId": browse_id });
+        if let Some(p) = params.filter(|s| !s.is_empty()) {
+            payload["params"] = serde_json::Value::String(p.to_string());
+        }
+        let body = self
+            .innertube
+            .post_ytm("browse", payload, self.cookie_opt())
+            .await?;
+        let mut detail = parser::parse_collection_detail(&body, kind, external_id);
+        self.record_items_covers(&detail.tracks);
+        detail.cover_url = proxy_cover_url_if_remote("youtube", detail.cover_url.take());
+        proxy_catalog_item_covers("youtube", &mut detail.tracks);
+        Ok(detail)
+    }
+
+    async fn get_track_info(
+        &self,
+        kind: CatalogItemKind,
+        external_id: &str,
+    ) -> Result<CatalogItem, ProviderError> {
+        if kind != CatalogItemKind::Track {
+            return Err(ProviderError::Validation(
+                "Only track metadata lookup is supported.".to_string(),
+            ));
+        }
+        let cache_dir = self.effective_cache_dir();
+        if self.config.cache_enabled {
+            if let Some(sidecar) = cache::read_sidecar_meta(&cache_dir, external_id) {
+                if let Some(title) = sidecar.title.clone() {
+                    if let Some(ref c) = sidecar.cover_url {
+                        if let Ok(mut map) = self.known_cover_urls.write() {
+                            map.insert(external_id.to_string(), c.clone());
+                        }
+                    }
+                    return Ok(CatalogItem {
+                        id: external_id.to_string(),
+                        provider_id: "youtube".to_string(),
+                        kind: CatalogItemKind::Track,
+                        title,
+                        subtitle: sidecar.artist,
+                        album: sidecar.album,
+                        duration_ms: sidecar.duration_ms,
+                        cover_url: sidecar.cover_url,
+                        explicit: false,
+                        browse_params: None,
+                    });
+                }
+            }
+        }
+        let body = self
+            .innertube
+            .post_ytm(
+                "player",
+                json!({ "videoId": external_id }),
+                self.cookie_opt(),
+            )
+            .await?;
+        let item = parser::parse_player_track_info(&body, external_id).ok_or_else(|| {
+            ProviderError::NotFound("Could not read track metadata from YouTube Music.".to_string())
+        })?;
+        self.record_items_covers(std::slice::from_ref(&item));
+        if self.config.cache_enabled {
+            let mut sidecar = cache::read_sidecar_meta(&cache_dir, external_id).unwrap_or_default();
+            sidecar.title = Some(item.title.clone());
+            if item.subtitle.is_some() {
+                sidecar.artist = item.subtitle.clone();
+            }
+            if item.album.is_some() {
+                sidecar.album = item.album.clone();
+            }
+            if item.duration_ms.is_some() {
+                sidecar.duration_ms = item.duration_ms;
+            }
+            if item.cover_url.is_some() {
+                sidecar.cover_url = item.cover_url.clone();
+            }
+            cache::write_sidecar_meta(&cache_dir, external_id, &sidecar);
+        }
+        Ok(item)
+    }
+
+    async fn fetch_cover_bytes(&self, cover_id: &str) -> Result<(Vec<u8>, String), ProviderError> {
+        let trimmed = cover_id.trim();
+        let target_url = if trimmed.starts_with("https://") {
+            trimmed.to_string()
+        } else {
+            let mem_hit = self
+                .known_cover_urls
+                .read()
+                .ok()
+                .and_then(|m| m.get(trimmed).cloned());
+            let sidecar_hit = mem_hit.or_else(|| {
+                cache::read_sidecar_meta(&self.effective_cache_dir(), trimmed)
+                    .and_then(|s| s.cover_url)
+            });
+            let info_hit = if let Some(url) = sidecar_hit {
+                Some(url)
+            } else {
+                self.get_track_info(CatalogItemKind::Track, trimmed)
+                    .await
+                    .ok()
+                    .and_then(|i| i.cover_url)
+            };
+            info_hit.unwrap_or_else(|| {
+                format!(
+                    "https://i.ytimg.com/vi/{}/hqdefault.jpg",
+                    sanitize_cache_id(trimmed)
+                )
+            })
+        };
+        ensure_public_https_url(&target_url).await.map_err(|e| {
+            ProviderError::Validation(format!("Invalid YouTube cover image URL: {e}"))
+        })?;
+        let resp = self
+            .cover_http
+            .send(self.cover_http.client().get(&target_url))
+            .await?;
+        read_bounded_image_response(resp, "YouTube").await
+    }
+
+    async fn get_user_library(&self) -> Result<Vec<BrowseSection>, ProviderError> {
+        let Some(cookie) = self.cookie_opt() else {
+            return Ok(Vec::new());
+        };
+        if let Some(cached) = self.browse_cache.load_fresh_user_library() {
+            return Ok(cached);
+        }
+        let landing = self
+            .innertube
+            .post_ytm(
+                "browse",
+                json!({ "browseId": "FEmusic_library_landing" }),
+                Some(cookie),
+            )
+            .await;
+        let mut sections = match &landing {
+            Ok(body) => parser::parse_category_sections(body),
+            Err(err @ ProviderError::Auth(_)) => return Err(ProviderError::Auth(err.to_string())),
+            Err(_) => Vec::new(),
+        };
+        if sections.is_empty() {
+            let playlists_body = self
+                .innertube
+                .post_ytm(
+                    "browse",
+                    json!({ "browseId": "FEmusic_liked_playlists" }),
+                    Some(cookie),
+                )
+                .await;
+            sections = match playlists_body {
+                Ok(body) => parser::parse_category_sections(&body),
+                Err(err) => {
+                    return match landing {
+                        Err(landing_err) => Err(landing_err),
+                        Ok(_) => Err(err),
+                    };
+                }
+            };
+        }
+        for sec in &mut sections {
+            self.record_items_covers(&sec.items);
+        }
+        proxy_browse_section_covers("youtube", &mut sections);
+        self.browse_cache.save_user_library(&sections);
+        Ok(sections)
+    }
+
+    async fn clear_stream_cache(&self) -> Result<u64, ProviderError> {
+        self.stream_cache.clear();
+        self.browse_cache.clear();
+        if let Ok(mut guard) = self.category_covers.write() {
+            guard.clear();
+        }
+        if let Ok(mut guard) = self.fallback_clients.write() {
+            guard.clear();
+        }
+        let cache_dir = self.effective_cache_dir();
+        Ok(
+            tokio::task::spawn_blocking(move || clear_cached_audio_dir(&cache_dir))
+                .await
+                .unwrap_or(0),
+        )
+    }
+}

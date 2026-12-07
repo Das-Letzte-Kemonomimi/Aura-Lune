@@ -4,7 +4,7 @@ import { cn } from '../../../utils/cn';
 import type { AlbumRecord, TrackRecord } from '../../../types/library';
 import { Card } from '../../../components/ui';
 import type { LibraryViewProps } from '../LibraryView';
-import { NowPlayingMark, TrackAction, TrackCover, TrackFormatBadge } from './trackRowParts';
+import { TrackAction, TrackCover, TrackFormatBadge } from './trackRowParts';
 
 export type ArtistTrackTableProps = Pick<
   LibraryViewProps,
@@ -33,7 +33,6 @@ export const ArtistTrackTable: React.FC<ArtistTrackTableProps> = ({
   handlePlayLibraryTrack,
   handleToggleFavorite,
   loc,
-  status,
   title,
   tracks,
 }) => (
@@ -63,8 +62,8 @@ export const ArtistTrackTable: React.FC<ArtistTrackTableProps> = ({
                   isCurrent && 'bg-linear-to-r from-accent-pink/25 via-accent-purple/10 to-transparent',
                 )}
               >
-                <td className="px-3 py-2 text-center font-mono text-fg-muted">
-                  {isCurrent ? <NowPlayingMark playing={status.state === 'Playing'} /> : idx + 1}
+                <td className={cn('px-3 py-2 text-center font-mono', isCurrent ? 'font-bold text-accent-pink' : 'text-fg-muted')}>
+                  {idx + 1}
                 </td>
                 <td className="px-3 py-2">
                   <div className="flex items-center gap-2.5">

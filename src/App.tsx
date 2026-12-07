@@ -11,6 +11,7 @@ import { useSessionManager } from './hooks/useSessionManager';
 import { useAudioSettings } from './hooks/useAudioSettings';
 import { useLibraryManager } from './hooks/useLibraryManager';
 import { usePlaybackController } from './hooks/usePlaybackController';
+import { useSearchIntegrations } from './hooks/useSearchIntegrations';
 import { useDspManager } from './hooks/useDspManager';
 import { useModalManager } from './hooks/useModalManager';
 import { usePlaybackQueue } from './hooks/usePlaybackQueue';
@@ -70,6 +71,7 @@ import { useMiniPlayer } from './hooks/useMiniPlayer';
 import { cn } from './utils/cn';
 import { fmt } from './utils/fmt';
 import { parseOneOf, usePersistedState } from './hooks/usePersistedState';
+import { resolveActiveTabAfterNavVisibilityChange, useNavTabs } from './hooks/useNavTabs';
 import { useToasts } from './hooks/useToasts';
 import { useUpdateManager } from './hooks/useUpdateManager';
 import { usePlaybackErrorToasts } from './hooks/usePlaybackErrorToasts';
@@ -203,6 +205,13 @@ export default function App() {
   });
 
   const [activeTab, setActiveTab] = useState<AppTab>('player');
+  const [hasOpenedSearch, setHasOpenedSearch] = useState(false);
+
+  useEffect(() => {
+    if (activeTab === 'search') {
+      setHasOpenedSearch(true);
+    }
+  }, [activeTab]);
 
   const preferences = useAppPreferences({ showMessage, loc: t });
   const {
@@ -404,8 +413,16 @@ export default function App() {
     setCurrentBookmark,
     currentTrackBookmarks,
     refreshTrackBookmarks,
+    refreshStatus,
     statusRef,
   } = playbackController;
+
+  const searchManager = useSearchIntegrations({
+    enabled: hasOpenedSearch,
+    refreshQueue,
+    refreshStatus,
+    showMessage,
+  });
 
   // Dynamic app version (from package.json / Cargo.toml)
   const [appVersion, setAppVersion] = useState<string>(
@@ -538,6 +555,18 @@ export default function App() {
       setActiveTab('player');
     }
   }, [activeTab, setIsSettingsOpen, setSettingsTab]);
+
+  // If the user hides the currently active view in Settings, return to Now Playing immediately.
+  const { hiddenTabs } = useNavTabs();
+  const prevHiddenTabsRef = useRef(hiddenTabs);
+  useEffect(() => {
+    const prev = prevHiddenTabsRef.current;
+    prevHiddenTabsRef.current = hiddenTabs;
+    const nextTab = resolveActiveTabAfterNavVisibilityChange(activeTab, prev, hiddenTabs);
+    if (nextTab !== activeTab) {
+      setActiveTab(nextTab);
+    }
+  }, [activeTab, hiddenTabs]);
 
 
 
@@ -879,6 +908,7 @@ export default function App() {
     playlistsManager: playlistManager,
     musicbrainz: musicBrainzManager,
     mastering: masteringEffects,
+    searchManager,
   });
 
   const appModalsProps = useAppModalsProps({
@@ -1140,6 +1170,7 @@ export default function App() {
           format={currentPlayingTrack?.format || 'FLAC'}
           coverUrl={currentCover}
           isCoverLoading={isCoverLoading}
+          isTrackLoading={Boolean(status.is_loading)}
           trackPath={currentPlayingTrack?.path || status.current_track?.uri || filePath || null}
           isPlaying={status.state === 'Playing'}
           positionMs={currentPositionMs(status.position_ms)}
@@ -1184,6 +1215,7 @@ export default function App() {
             audioProps={settingsModalProps.audioProps}
             libraryProps={settingsModalProps.libraryProps}
             integrationsProps={settingsModalProps.integrationsProps}
+            providersProps={settingsModalProps.providersProps}
             transcodeProps={settingsModalProps.transcodeProps}
             dataProps={settingsModalProps.dataProps}
             updatesProps={settingsModalProps.updatesProps}

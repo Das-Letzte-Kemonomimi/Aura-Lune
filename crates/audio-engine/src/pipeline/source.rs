@@ -2,18 +2,98 @@
 
 use super::*;
 
+struct LoadingGuard<'a> {
+    target: &'a AtomicU64,
+    gen: u64,
+}
+
+impl Drop for LoadingGuard<'_> {
+    fn drop(&mut self) {
+        let _ = self
+            .target
+            .compare_exchange(self.gen, 0, Ordering::SeqCst, Ordering::SeqCst);
+    }
+}
+
 impl AudioEngine {
+    /// Registers the host resolver for `auralune-provider://` logical URIs.
+    pub fn set_stream_uri_resolver(&self, resolver: StreamUriResolver) {
+        let _ = self.stream_uri_resolver.set(resolver);
+    }
+
     /// Loads a local file or URI for playback, including Japanese characters and spaces in the URI.
     pub fn load_uri(&self, uri_or_path: &str) -> Result<(), AudioEngineError> {
-        let uri = crate::uri::media_uri_checked(uri_or_path)?;
+        let _ = self.load_uri_checked(uri_or_path)?;
+        Ok(())
+    }
+
+    /// Loads `uri_or_path` unless a newer `load_uri*` call superseded it while resolving
+    /// a remote `auralune-provider://` stream. Returns `true` when loaded, `false` if superseded.
+    pub(crate) fn load_uri_checked(&self, uri_or_path: &str) -> Result<bool, AudioEngineError> {
+        let req_gen = self.load_generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let is_provider_uri = uri_or_path.starts_with("auralune-provider://");
+        self.loading_gen.store(req_gen, Ordering::SeqCst);
+        let _loading_guard = LoadingGuard {
+            target: &self.loading_gen,
+            gen: req_gen,
+        };
+        let (stored_uri, resolved_source) = if is_provider_uri {
+            let resolver = self.stream_uri_resolver.get().ok_or_else(|| {
+                AudioEngineError::Validation(
+                    "No provider stream resolver is configured for remote playback.".to_string(),
+                )
+            })?;
+            let resolved = resolver(uri_or_path)?;
+            (uri_or_path.to_string(), resolved)
+        } else {
+            let uri = crate::uri::media_uri_checked(uri_or_path)?;
+            (uri.clone(), ResolvedSourceUri::from_uri(uri))
+        };
         let _source_guard = self.source_lock.lock_safe();
+
+        if self.load_generation.load(Ordering::SeqCst) != req_gen {
+            info!("Skipping superseded source load for URI: {}", stored_uri);
+            return Ok(false);
+        }
 
         let (pipeline, queue_sink_pad) = self.teardown_source_unlocked()?;
 
         let uri_decoder = gst::ElementFactory::make("uridecodebin")
-            .property("uri", &uri)
+            .property("uri", &resolved_source.uri)
             .build()
             .map_err(|_| AudioEngineError::MissingElement("uridecodebin"))?;
+
+        let source_ua = resolved_source.user_agent.clone();
+        let source_headers = resolved_source.headers.clone();
+        if is_provider_uri || source_ua.is_some() || !source_headers.is_empty() {
+            uri_decoder.connect("source-setup", false, move |values| {
+                if let Some(src_val) = values.get(1) {
+                    if let Ok(src_elem) = src_val.get::<gst::Element>() {
+                        if is_provider_uri && src_elem.find_property("iradio-mode").is_some() {
+                            src_elem.set_property("iradio-mode", false);
+                        }
+                        if src_elem.find_property("location-trusted").is_some() {
+                            src_elem.set_property("location-trusted", true);
+                        }
+                        if let Some(ref ua) = source_ua {
+                            if src_elem.find_property("user-agent").is_some() {
+                                src_elem.set_property("user-agent", ua.as_str());
+                            }
+                        }
+                        if !source_headers.is_empty()
+                            && src_elem.find_property("extra-headers").is_some()
+                        {
+                            let mut st = gst::Structure::new_empty("extra-headers");
+                            for (key, value) in &source_headers {
+                                st.set(key.as_str(), value.as_str());
+                            }
+                            src_elem.set_property("extra-headers", &st);
+                        }
+                    }
+                }
+                None
+            });
+        }
 
         pipeline.add(&uri_decoder)?;
 
@@ -52,16 +132,16 @@ impl AudioEngine {
         {
             let mut inner = self.inner.lock_safe();
             inner.uri_decoder = Some(uri_decoder);
-            inner.current_uri = Some(uri.to_string());
-            if !uri.starts_with("stem") {
-                inner.original_track_uri = Some(uri.to_string());
+            inner.current_uri = Some(stored_uri.clone());
+            if !stored_uri.starts_with("stem") {
+                inner.original_track_uri = Some(stored_uri.clone());
                 inner.active_stem_project_id = None;
             }
             inner.state = PlaybackState::Stopped;
         }
 
-        info!("Loaded URI: {}", uri);
-        Ok(())
+        info!("Loaded URI: {}", stored_uri);
+        Ok(true)
     }
 
     /// Loads a track's separated stems into the pipeline with a synchronous multitrack mixer (audiomixer).
