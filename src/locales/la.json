@@ -2586,6 +2586,17 @@
     "ytWaitingTitle": "Exspectatur inscriptio Google...",
     "ytWaitingDesc": "Perfice inscriptionem in tabula navigatri aperta, deinde ad Auralune redi aut preme Perfice.",
     "ytCompleteSignInBtn": "Perfice inscriptionem",
-    "ytReopenBrowserBtn": "Iterum aperi navigatrum"
+    "ytReopenBrowserBtn": "Iterum aperi navigatrum",
+    "ytdlpEngineLabel": "Machina yt-dlp",
+    "ytdlpSourceManaged": "In applicatione renovatum",
+    "ytdlpSourceBundled": "Inclusum",
+    "ytdlpSourceSystem": "Systematis PATH",
+    "ytdlpSourceMissing": "Non inventum",
+    "ytdlpUpdateBtn": "Renova yt-dlp",
+    "ytdlpUpdatingBtn": "Renovatur...",
+    "ytdlpResetBtn": "Utere praecepto",
+    "ytdlpUpdatedMsg": "yt-dlp ad {0} renovatum est.",
+    "ytdlpJsRuntimeLabel": "Ambitus JS: {0}",
+    "ytdlpJsRuntimeMissing": "Nullus ambitus JS inventus (installe deno vel node)"
   }
 }

@@ -1,7 +1,7 @@
 import React, { useId } from 'react';
 import { Plug } from '../../../components/ui/icons';
 import { ModalBody, ModalHeader, ModalShell } from '../../../components/ui';
-import type { ProviderCacheStats, ProviderStatus } from '../../../types/integrations';
+import type { ProviderCacheStats, ProviderStatus, YtDlpStatus } from '../../../types/integrations';
 import type { Translations } from '../../../i18n';
 import { resolveSearchCopy } from '../searchCopy';
 import { ProvidersPanel } from './ProvidersPanel';
@@ -12,7 +12,9 @@ interface ProvidersModalProps {
   providers: ProviderStatus[];
   activeProvider: ProviderStatus | null;
   cacheStats?: ProviderCacheStats | null;
+  ytdlpStatus?: YtDlpStatus | null;
   isSubmitting: boolean;
+  isUpdatingYtdlp?: boolean;
   authError: string | null;
   onClearError: () => void;
   onToggleProviderEnabled: (providerId: string, enabled: boolean) => Promise<unknown>;
@@ -25,6 +27,8 @@ interface ProvidersModalProps {
   onSwitchToGuestMode: () => Promise<void>;
   onUpdateCacheSettings?: (cacheEnabled: boolean, maxCacheMb: number) => Promise<unknown>;
   onClearStreamCache?: () => Promise<void>;
+  onUpdateYtdlp?: () => Promise<unknown>;
+  onResetYtdlp?: () => Promise<unknown>;
 }
 
 export const ProvidersModal: React.FC<ProvidersModalProps> = ({
@@ -33,7 +37,9 @@ export const ProvidersModal: React.FC<ProvidersModalProps> = ({
   providers,
   activeProvider,
   cacheStats,
+  ytdlpStatus,
   isSubmitting,
+  isUpdatingYtdlp,
   authError,
   onClearError,
   onToggleProviderEnabled,
@@ -46,6 +52,8 @@ export const ProvidersModal: React.FC<ProvidersModalProps> = ({
   onSwitchToGuestMode,
   onUpdateCacheSettings,
   onClearStreamCache,
+  onUpdateYtdlp,
+  onResetYtdlp,
 }) => {
   const copy = resolveSearchCopy(loc);
   const id = useId();
@@ -67,7 +75,9 @@ export const ProvidersModal: React.FC<ProvidersModalProps> = ({
           providers={providers}
           activeProvider={activeProvider}
           cacheStats={cacheStats}
+          ytdlpStatus={ytdlpStatus}
           isSubmitting={isSubmitting}
+          isUpdatingYtdlp={isUpdatingYtdlp}
           authError={authError}
           onClearError={onClearError}
           onToggleProviderEnabled={onToggleProviderEnabled}
@@ -80,6 +90,8 @@ export const ProvidersModal: React.FC<ProvidersModalProps> = ({
           onSwitchToGuestMode={onSwitchToGuestMode}
           onUpdateCacheSettings={onUpdateCacheSettings}
           onClearStreamCache={onClearStreamCache}
+          onUpdateYtdlp={onUpdateYtdlp}
+          onResetYtdlp={onResetYtdlp}
         />
       </ModalBody>
     </ModalShell>

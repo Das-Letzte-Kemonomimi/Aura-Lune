@@ -2586,6 +2586,17 @@
     "ytWaitingTitle": "Warte auf Google-Anmeldung...",
     "ytWaitingDesc": "Schließe die Anmeldung im geöffneten Browser-Tab ab und kehre zu Auralune zurück oder klicke auf Anmeldung abschließen.",
     "ytCompleteSignInBtn": "Anmeldung abschließen",
-    "ytReopenBrowserBtn": "Browser erneut öffnen"
+    "ytReopenBrowserBtn": "Browser erneut öffnen",
+    "ytdlpEngineLabel": "yt-dlp-Engine",
+    "ytdlpSourceManaged": "In-App-Update",
+    "ytdlpSourceBundled": "Mitgeliefert",
+    "ytdlpSourceSystem": "System-PATH",
+    "ytdlpSourceMissing": "Nicht gefunden",
+    "ytdlpUpdateBtn": "yt-dlp aktualisieren",
+    "ytdlpUpdatingBtn": "Wird aktualisiert...",
+    "ytdlpResetBtn": "Standard verwenden",
+    "ytdlpUpdatedMsg": "yt-dlp auf {0} aktualisiert.",
+    "ytdlpJsRuntimeLabel": "JS-Laufzeit: {0}",
+    "ytdlpJsRuntimeMissing": "Keine JS-Laufzeit gefunden (deno oder node installieren)"
   }
 }

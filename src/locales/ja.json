@@ -2586,6 +2586,17 @@
     "ytWaitingTitle": "Google サインインを待機中...",
     "ytWaitingDesc": "開いたブラウザタブでサインインを完了し、Auralune に戻るか「サインインを完了」をクリックしてください。",
     "ytCompleteSignInBtn": "サインインを完了",
-    "ytReopenBrowserBtn": "ブラウザを再度開く"
+    "ytReopenBrowserBtn": "ブラウザを再度開く",
+    "ytdlpEngineLabel": "yt-dlp エンジン",
+    "ytdlpSourceManaged": "アプリ内更新",
+    "ytdlpSourceBundled": "同梱版",
+    "ytdlpSourceSystem": "システム PATH",
+    "ytdlpSourceMissing": "見つかりません",
+    "ytdlpUpdateBtn": "yt-dlp を更新",
+    "ytdlpUpdatingBtn": "更新中...",
+    "ytdlpResetBtn": "デフォルトに戻す",
+    "ytdlpUpdatedMsg": "yt-dlp を {0} に更新しました。",
+    "ytdlpJsRuntimeLabel": "JS ランタイム: {0}",
+    "ytdlpJsRuntimeMissing": "JS ランタイムが見つかりません (deno または node を導入)"
   }
 }

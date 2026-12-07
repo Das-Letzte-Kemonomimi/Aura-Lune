@@ -95,7 +95,7 @@ fn run(app: AppHandle) {
     let mut track_watch = TrackChangeWatcher::default();
     let mut trimmer = SilenceTrimmer::default();
     let mut autoplay = AutoplayFiller::default();
-    let mut last_prewarmed_uri: Option<String> = None;
+    let mut last_prewarmed_uris: Vec<String> = Vec::new();
     let mut last_emitted: Option<Arc<PlaybackStatusDto>> = None;
     let mut last_emitted_at = Instant::now();
 
@@ -143,7 +143,7 @@ fn run(app: AppHandle) {
 
         trimmer.on_tick(&state, &status);
         autoplay.on_tick(&state, &status, trimmer.audible_end_ms());
-        maybe_prewarm_next_provider_track(&state, &status, &mut last_prewarmed_uri);
+        maybe_prewarm_next_provider_track(&state, &status, &mut last_prewarmed_uris);
         drop(tick_guard);
 
         std::thread::sleep(next_interval(&status));
@@ -159,13 +159,14 @@ fn next_interval(status: &PlaybackStatusDto) -> Duration {
 }
 
 const PREWARM_MIN_PLAY_MS: u64 = 2_000;
+const PREWARM_LOOKAHEAD: usize = 2;
 
-/// Pre-warms the next queued `auralune-provider://` item shortly after playback starts
+/// Pre-warms up to two upcoming queued `auralune-provider://` items shortly after playback starts
 /// so manual skips and automatic track transitions stay smooth without cold stalls.
 fn maybe_prewarm_next_provider_track(
     state: &AppState,
     status: &PlaybackStatusDto,
-    last_prewarmed_uri: &mut Option<String>,
+    last_prewarmed_uris: &mut Vec<String>,
 ) {
     if status.state != PlaybackState::Playing || status.is_loading {
         return;
@@ -173,24 +174,33 @@ fn maybe_prewarm_next_provider_track(
     if status.position_ms < PREWARM_MIN_PLAY_MS {
         return;
     }
-    let next_uri = state.engine.with_queue(|q| {
+    let upcoming_uris: Vec<String> = state.engine.with_queue(|q| {
         if q.loop_mode == domain::queue::LoopMode::Track {
-            return None;
+            return Vec::new();
         }
-        q.peek_next()
+        q.peek_upcoming(PREWARM_LOOKAHEAD)
+            .into_iter()
             .map(|it| it.uri.clone())
             .filter(|uri| uri.starts_with("auralune-provider://"))
+            .collect()
     });
-    let Some(uri) = next_uri else {
-        return;
-    };
-    if last_prewarmed_uri.as_deref() == Some(uri.as_str()) {
+    if upcoming_uris.is_empty() {
         return;
     }
-    *last_prewarmed_uri = Some(uri.clone());
+    let to_prewarm: Vec<String> = upcoming_uris
+        .iter()
+        .filter(|uri| !last_prewarmed_uris.contains(uri))
+        .cloned()
+        .collect();
+    if to_prewarm.is_empty() {
+        return;
+    }
+    *last_prewarmed_uris = upcoming_uris;
     let st = state.clone();
     state.rt.spawn(async move {
-        crate::commands::integrations::prewarm_provider_uri(&st, &uri).await;
+        for uri in to_prewarm {
+            crate::commands::integrations::prewarm_provider_uri(&st, &uri).await;
+        }
     });
 }
 

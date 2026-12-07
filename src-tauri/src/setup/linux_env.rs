@@ -2,16 +2,40 @@
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{OnceLock, RwLock};
 
 static APP_RESOURCE_DIR: OnceLock<PathBuf> = OnceLock::new();
+static APP_DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
+static PREFERRED_YTDLP_OVERRIDE: RwLock<Option<PathBuf>> = RwLock::new(None);
 
 /// Records Tauri's resolved resource directory once during app startup.
 pub fn set_app_resource_dir(dir: PathBuf) {
     let _ = APP_RESOURCE_DIR.set(dir);
 }
 
-fn is_executable_file(path: &Path) -> bool {
+/// Records Tauri's resolved app data directory once during app startup.
+pub fn set_app_data_dir(dir: PathBuf) {
+    let _ = APP_DATA_DIR.set(dir);
+}
+
+/// Returns the user-writable managed `yt-dlp` binary path inside `data_dir`.
+pub fn managed_ytdlp_path_in(data_dir: &Path) -> PathBuf {
+    data_dir.join("bin").join("yt-dlp")
+}
+
+/// Returns the configured user-writable managed `yt-dlp` binary path, if `app_data_dir` was initialized.
+pub fn managed_ytdlp_path() -> Option<PathBuf> {
+    APP_DATA_DIR.get().map(|d| managed_ytdlp_path_in(d))
+}
+
+/// Updates the cached preferred `yt-dlp` binary path computed after version probing.
+pub fn set_preferred_ytdlp_override(path: Option<PathBuf>) {
+    if let Ok(mut guard) = PREFERRED_YTDLP_OVERRIDE.write() {
+        *guard = path;
+    }
+}
+
+pub fn is_executable_file(path: &Path) -> bool {
     if !path.is_file() {
         return false;
     }
@@ -28,12 +52,32 @@ fn is_executable_file(path: &Path) -> bool {
     }
 }
 
-/// Pure resolver for the bundled `yt-dlp` binary across Tauri resource dirs, `.deb`, and AppImage layouts.
-pub fn resolve_ytdlp_executable_from(
+/// Resolves the first executable matching any name in `names` within a `PATH`-formatted string.
+pub fn find_executable_path_in_path(
+    path_var: Option<&OsStr>,
+    names: &[&str],
+) -> Option<(String, PathBuf)> {
+    let raw_path = path_var?;
+    for dir in std::env::split_paths(raw_path) {
+        if dir.as_os_str().is_empty() {
+            continue;
+        }
+        for name in names {
+            let candidate = dir.join(name);
+            if is_executable_file(&candidate) {
+                return Some(((*name).to_string(), candidate));
+            }
+        }
+    }
+    None
+}
+
+/// Resolves the bundled `yt-dlp` binary from explicit app paths (`resource_dir`, `current_exe`, `APPDIR`).
+pub fn resolve_bundled_ytdlp_executable_from(
     resource_dir: Option<&Path>,
     current_exe: Option<&Path>,
     appdir: Option<&OsStr>,
-) -> PathBuf {
+) -> Option<PathBuf> {
     let mut candidates = Vec::new();
     if let Some(res) = resource_dir {
         candidates.push(res.join("bin").join("yt-dlp"));
@@ -53,15 +97,58 @@ pub fn resolve_ytdlp_executable_from(
         candidates.push(base.join("usr/bin/yt-dlp"));
     }
 
-    candidates
-        .into_iter()
-        .find(|p| is_executable_file(p))
+    candidates.into_iter().find(|p| is_executable_file(p))
+}
+
+/// Pure resolver checking an optional managed override first, then bundled layouts, then `yt-dlp` on `PATH`.
+pub fn resolve_ytdlp_executable_with_managed(
+    managed_bin: Option<&Path>,
+    resource_dir: Option<&Path>,
+    current_exe: Option<&Path>,
+    appdir: Option<&OsStr>,
+) -> PathBuf {
+    if let Some(managed) = managed_bin.filter(|p| is_executable_file(p)) {
+        return managed.to_path_buf();
+    }
+    resolve_bundled_ytdlp_executable_from(resource_dir, current_exe, appdir)
         .unwrap_or_else(|| PathBuf::from("yt-dlp"))
 }
 
-/// Resolves the bundled `yt-dlp` binary shipped with Auralune, falling back to `yt-dlp` on `PATH`.
+/// Pure resolver for the bundled `yt-dlp` binary across Tauri resource dirs, `.deb`, and AppImage layouts.
+pub fn resolve_ytdlp_executable_from(
+    resource_dir: Option<&Path>,
+    current_exe: Option<&Path>,
+    appdir: Option<&OsStr>,
+) -> PathBuf {
+    resolve_ytdlp_executable_with_managed(None, resource_dir, current_exe, appdir)
+}
+
+/// Returns the bundled `yt-dlp` executable for the running process, if present.
+pub fn resolve_bundled_ytdlp_executable() -> Option<PathBuf> {
+    resolve_bundled_ytdlp_executable_from(
+        APP_RESOURCE_DIR.get().map(PathBuf::as_path),
+        std::env::current_exe().ok().as_deref(),
+        std::env::var_os("APPDIR").as_deref(),
+    )
+}
+
+/// Resolves the active `yt-dlp` binary (managed user update first, then version-checked system/bundled winner).
 pub fn resolve_ytdlp_executable() -> PathBuf {
-    resolve_ytdlp_executable_from(
+    let managed = managed_ytdlp_path();
+    if let Some(ref m) = managed {
+        if is_executable_file(m) {
+            return m.clone();
+        }
+    }
+    if let Ok(guard) = PREFERRED_YTDLP_OVERRIDE.read() {
+        if let Some(ref chosen) = *guard {
+            if is_executable_file(chosen) {
+                return chosen.clone();
+            }
+        }
+    }
+    resolve_ytdlp_executable_with_managed(
+        managed.as_deref(),
         APP_RESOURCE_DIR.get().map(PathBuf::as_path),
         std::env::current_exe().ok().as_deref(),
         std::env::var_os("APPDIR").as_deref(),

@@ -342,3 +342,55 @@ fn test_peek_next_matches_next_without_mutating_state() {
     assert_eq!(sq.shuffle_cursor, 0);
     assert_eq!(sq.next().map(|i| i.id.as_str()), Some(expected.as_str()));
 }
+
+#[test]
+fn test_peek_upcoming_returns_distinct_lookahead_across_modes() {
+    let mut q = PlaybackQueue::new();
+    q.set_items(items(4), Some(1));
+    let ids: Vec<&str> = q
+        .peek_upcoming(2)
+        .into_iter()
+        .map(|i| i.id.as_str())
+        .collect();
+    assert_eq!(ids, vec!["q-2", "q-3"]);
+
+    // Near end without loop returns only remaining track
+    q.select_index(2);
+    let tail_ids: Vec<&str> = q
+        .peek_upcoming(2)
+        .into_iter()
+        .map(|i| i.id.as_str())
+        .collect();
+    assert_eq!(tail_ids, vec!["q-3"]);
+
+    // With LoopMode::Queue wraps cleanly around without duplicating current
+    q.set_loop_mode(LoopMode::Queue);
+    let wrap_ids: Vec<&str> = q
+        .peek_upcoming(2)
+        .into_iter()
+        .map(|i| i.id.as_str())
+        .collect();
+    assert_eq!(wrap_ids, vec!["q-3", "q-0"]);
+
+    // LoopMode::Track keeps only current track
+    q.set_loop_mode(LoopMode::Track);
+    let track_ids: Vec<&str> = q
+        .peek_upcoming(2)
+        .into_iter()
+        .map(|i| i.id.as_str())
+        .collect();
+    assert_eq!(track_ids, vec!["q-2"]);
+
+    // Shuffle mode peeks up to 2 upcoming slots from shuffle_cursor (0)
+    let sq = shuffled_queue(5, 1);
+    let expected: Vec<&str> = vec![
+        sq.items[sq.shuffle_order[1]].id.as_str(),
+        sq.items[sq.shuffle_order[2]].id.as_str(),
+    ];
+    let got: Vec<&str> = sq
+        .peek_upcoming(2)
+        .into_iter()
+        .map(|i| i.id.as_str())
+        .collect();
+    assert_eq!(got, expected);
+}

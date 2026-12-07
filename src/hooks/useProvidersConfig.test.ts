@@ -89,4 +89,49 @@ describe('useProvidersConfig', () => {
     expect(calls).toContain('search_set_active_provider');
     expect(result.current.activeProvider?.id).toBe('youtube');
   });
+
+  it('loads yt-dlp status and supports updating and resetting managed binary', async () => {
+    const bundledStatus = {
+      source: 'bundled',
+      available: true,
+      version: '2026.01.01',
+      executable_path: '/app/bin/yt-dlp',
+      has_managed_override: false,
+      js_runtime: 'node',
+    };
+    const managedStatus = {
+      source: 'managed',
+      available: true,
+      version: '2026.04.01',
+      executable_path: '/data/bin/yt-dlp',
+      has_managed_override: true,
+      js_runtime: 'node',
+    };
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') return [YT_GUEST];
+      if (cmd === 'search_get_cache_stats') {
+        return { cache_enabled: true, max_mb: 2048, used_bytes: 0, cached_tracks: 0 };
+      }
+      if (cmd === 'search_get_ytdlp_status') return bundledStatus;
+      if (cmd === 'search_update_ytdlp') return managedStatus;
+      if (cmd === 'search_reset_ytdlp') return bundledStatus;
+      return null;
+    });
+
+    const { result } = renderHook(() => useProvidersConfig());
+    await waitFor(() => expect(result.current.ytdlpStatus?.version).toBe('2026.01.01'));
+
+    await act(async () => {
+      await result.current.updateYtDlp();
+    });
+    expect(invokeMock).toHaveBeenCalledWith('search_update_ytdlp');
+    expect(result.current.ytdlpStatus?.source).toBe('managed');
+    expect(result.current.ytdlpStatus?.has_managed_override).toBe(true);
+
+    await act(async () => {
+      await result.current.resetYtDlp();
+    });
+    expect(invokeMock).toHaveBeenCalledWith('search_reset_ytdlp');
+    expect(result.current.ytdlpStatus?.source).toBe('bundled');
+  });
 });

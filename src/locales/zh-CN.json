@@ -2586,6 +2586,17 @@
     "ytWaitingTitle": "等待 Google 登录...",
     "ytWaitingDesc": "请在打开的浏览器标签页中完成登录，然后返回 Auralune 或点击“完成登录”。",
     "ytCompleteSignInBtn": "完成登录",
-    "ytReopenBrowserBtn": "重新打开浏览器"
+    "ytReopenBrowserBtn": "重新打开浏览器",
+    "ytdlpEngineLabel": "yt-dlp 引擎",
+    "ytdlpSourceManaged": "应用内更新",
+    "ytdlpSourceBundled": "内置",
+    "ytdlpSourceSystem": "系统 PATH",
+    "ytdlpSourceMissing": "未找到",
+    "ytdlpUpdateBtn": "更新 yt-dlp",
+    "ytdlpUpdatingBtn": "更新中...",
+    "ytdlpResetBtn": "恢复默认",
+    "ytdlpUpdatedMsg": "已将 yt-dlp 更新至 {0}。",
+    "ytdlpJsRuntimeLabel": "JS 运行时: {0}",
+    "ytdlpJsRuntimeMissing": "未找到 JS 运行时（请安装 deno 或 node）"
   }
 }

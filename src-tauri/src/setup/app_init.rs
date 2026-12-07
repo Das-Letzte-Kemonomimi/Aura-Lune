@@ -580,6 +580,7 @@ fn spawn_startup_tasks(
     icon_style: String,
 ) {
     let bg_db = app_state.db.clone();
+    let bg_data_dir = data_dir.clone();
     rt.spawn(async move {
         let Ok(themes) = bg_db.list_themes().await else {
             return;
@@ -593,7 +594,7 @@ fn spawn_startup_tasks(
             else {
                 continue;
             };
-            let dir = data_dir.clone();
+            let dir = bg_data_dir.clone();
             match tokio::task::spawn_blocking(move || {
                 crate::commands::themes::normalize_background_ref_for_storage(&dir, Some(raw))
             })
@@ -635,6 +636,21 @@ fn spawn_startup_tasks(
     rt.spawn(async move {
         crate::commands::library::run_startup_tag_refresh(&state_for_tags, &app_handle_for_tags)
             .await;
+    });
+
+    let state_for_ytdlp = app_state.clone();
+    let ytdlp_data_dir = data_dir.clone();
+    rt.spawn(async move {
+        let dir = ytdlp_data_dir.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            crate::commands::integrations::search::refresh_ytdlp_resolution_sync(&dir)
+        })
+        .await;
+        let _ = crate::commands::integrations::search::reload_registry_from_db(
+            &state_for_ytdlp,
+            &ytdlp_data_dir,
+        )
+        .await;
     });
 
     let cli_args = std::env::args().collect::<Vec<String>>();
@@ -741,6 +757,7 @@ pub fn init_app(
     if let Ok(resource_dir) = app.path().resource_dir() {
         crate::setup::set_app_resource_dir(resource_dir);
     }
+    crate::setup::set_app_data_dir(data_dir.clone());
 
     let youtube_innertube = Arc::new(providers::youtube::innertube::InnerTubeClient::new());
     let providers_registry =

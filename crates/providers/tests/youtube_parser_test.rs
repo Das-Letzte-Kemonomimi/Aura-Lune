@@ -4,7 +4,7 @@ use providers::youtube::innertube::{
 };
 use providers::youtube::parser::{
     parse_account_name, parse_category_sections, parse_first_playlist_cover,
-    parse_moods_and_genres, parse_search_response, parse_ytdlp_json,
+    parse_moods_and_genres, parse_search_response,
 };
 use serde_json::json;
 
@@ -379,28 +379,4 @@ fn parses_category_headlines_colors_playlist_cover_and_ytdlp_json() {
         parse_first_playlist_cover(&detail).as_deref(),
         Some("https://img.example/playlist.jpg")
     );
-
-    let ytdlp_raw = json!({
-        "url": "https://rr2.googlevideo.com/videoplayback?itag=251",
-        "ext": "webm",
-        "abr": 128.4,
-        "duration": 213.6,
-        "http_headers": {
-            "User-Agent": "Mozilla/5.0 TestAgent",
-            "Referer": "https://music.youtube.com/"
-        }
-    })
-    .to_string();
-    let stream = parse_ytdlp_json(&ytdlp_raw).unwrap();
-    assert_eq!(
-        stream.url,
-        "https://rr2.googlevideo.com/videoplayback?itag=251"
-    );
-    assert_eq!(stream.mime_type.as_deref(), Some("audio/webm"));
-    assert_eq!(stream.bitrate_kbps, Some(128));
-    assert_eq!(stream.duration_ms, Some(213_600));
-    assert!(stream
-        .headers
-        .iter()
-        .any(|(k, v)| k == "User-Agent" && v == "Mozilla/5.0 TestAgent"));
 }

@@ -5,6 +5,7 @@ pub mod auth_browser;
 pub mod cache_meta;
 pub mod resolution;
 pub mod secrets;
+pub mod ytdlp_manager;
 
 pub(crate) use auth::persist_verified_youtube_session;
 pub use auth::{
@@ -17,6 +18,10 @@ pub use cache_meta::{
 };
 pub use resolution::{
     invalidate_provider_stream, prewarm_provider_uri, resolve_provider_uri_blocking,
+};
+pub use ytdlp_manager::{
+    refresh_ytdlp_resolution_sync, search_get_ytdlp_status, search_reset_ytdlp,
+    search_update_ytdlp, YtDlpBinarySource, YtDlpStatus,
 };
 
 use super::super::error::CommandError;
@@ -92,15 +97,31 @@ pub fn youtube_cookies_file(data_dir: &Path) -> PathBuf {
         .join("cookies.txt")
 }
 
+static TOOL_LIMITATION_CACHE: std::sync::RwLock<Option<Option<ProviderLimitation>>> =
+    std::sync::RwLock::new(None);
+
+fn compute_youtube_tool_limitation() -> Option<ProviderLimitation> {
+    let has_ytdlp = crate::setup::is_ytdlp_available();
+    let host_path = crate::setup::host_path_without_appdir();
+    detect_ytdlp_tool_limitation(has_ytdlp, host_path.as_deref())
+}
+
+/// Recomputes and stores YouTube external-tool warnings (`yt-dlp` / JS runtime) after runtime updates.
+pub fn refresh_youtube_tool_limitation() -> Option<ProviderLimitation> {
+    let computed = compute_youtube_tool_limitation();
+    if let Ok(mut guard) = TOOL_LIMITATION_CACHE.write() {
+        *guard = Some(computed.clone());
+    }
+    computed
+}
+
 fn cached_youtube_tool_limitation() -> Option<ProviderLimitation> {
-    static CACHED: std::sync::OnceLock<Option<ProviderLimitation>> = std::sync::OnceLock::new();
-    CACHED
-        .get_or_init(|| {
-            let has_ytdlp = crate::setup::is_ytdlp_available();
-            let host_path = crate::setup::host_path_without_appdir();
-            detect_ytdlp_tool_limitation(has_ytdlp, host_path.as_deref())
-        })
-        .clone()
+    if let Ok(guard) = TOOL_LIMITATION_CACHE.read() {
+        if let Some(ref existing) = *guard {
+            return existing.clone();
+        }
+    }
+    refresh_youtube_tool_limitation()
 }
 
 /// Builds a fresh `ProviderRegistry` from persisted `app_settings` and `app_data_dir`.
@@ -179,7 +200,7 @@ pub fn build_provider_registry_with_innertube(
     ))
 }
 
-pub(super) async fn reload_registry_from_db(
+pub async fn reload_registry_from_db(
     state: &AppState,
     data_dir: &Path,
 ) -> Result<(), CommandError> {
@@ -660,10 +681,13 @@ pub async fn search_play_items(
     let start = start_index
         .unwrap_or(0)
         .min(queue_items.len().saturating_sub(1));
-    let next_prewarm_uri = queue_items
-        .get(start.saturating_add(1))
+    let upcoming_prewarm_uris: Vec<String> = queue_items
+        .iter()
+        .skip(start.saturating_add(1))
+        .take(2)
         .map(|it| it.uri.clone())
-        .filter(|uri| uri.starts_with("auralune-provider://"));
+        .filter(|uri| uri.starts_with("auralune-provider://"))
+        .collect();
     let state_clone = state.inner().clone();
     let state_prewarm = state_clone.clone();
     let active = tokio::task::spawn_blocking(move || -> Result<Option<QueueItem>, CommandError> {
@@ -677,9 +701,11 @@ pub async fn search_play_items(
     })
     .await??;
 
-    if let Some(next_uri) = next_prewarm_uri {
+    if !upcoming_prewarm_uris.is_empty() {
         state.rt.spawn(async move {
-            prewarm_provider_uri(&state_prewarm, &next_uri).await;
+            for next_uri in upcoming_prewarm_uris {
+                prewarm_provider_uri(&state_prewarm, &next_uri).await;
+            }
         });
     }
 

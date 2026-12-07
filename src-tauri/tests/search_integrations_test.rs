@@ -276,3 +276,25 @@ fn provider_cache_stats_and_sidecars_include_covers_and_self_hosted_providers() 
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn ytdlp_version_comparison_orders_calendar_versions_correctly() {
+    use auralune_desktop::commands::integrations::search::ytdlp_manager::{
+        is_version_newer, parse_ytdlp_version_tuple,
+    };
+
+    assert_eq!(
+        parse_ytdlp_version_tuple("2026.03.17"),
+        Some((2026, 3, 17, 0))
+    );
+    assert_eq!(
+        parse_ytdlp_version_tuple("2026.03.17.post1"),
+        Some((2026, 3, 17, 0))
+    );
+    assert_eq!(parse_ytdlp_version_tuple("invalid"), None);
+
+    assert!(is_version_newer("2026.04.01", "2026.03.17"));
+    assert!(is_version_newer("2026.03.17.1", "2026.03.17"));
+    assert!(!is_version_newer("2026.03.17", "2026.03.17"));
+    assert!(!is_version_newer("2025.12.08", "2026.01.01"));
+}

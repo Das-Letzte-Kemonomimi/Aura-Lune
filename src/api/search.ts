@@ -10,6 +10,7 @@ import type {
   ProviderTrackMeta,
   QueueInsertMode,
   SearchResults,
+  YtDlpStatus,
 } from '../types/integrations';
 import type { QueueItem, QueueMutationAck } from '../types/queue';
 
@@ -165,4 +166,16 @@ export function getQueueProviderMeta(
   uris: string[],
 ): Promise<Record<string, ProviderTrackMeta>> {
   return invoke<Record<string, ProviderTrackMeta>>('search_get_queue_provider_meta', { uris });
+}
+
+export function getYtDlpStatus(): Promise<YtDlpStatus> {
+  return invoke<YtDlpStatus>('search_get_ytdlp_status');
+}
+
+export function updateYtDlpBinary(): Promise<YtDlpStatus> {
+  return invoke<YtDlpStatus>('search_update_ytdlp');
+}
+
+export function resetYtDlpBinary(): Promise<YtDlpStatus> {
+  return invoke<YtDlpStatus>('search_reset_ytdlp');
 }

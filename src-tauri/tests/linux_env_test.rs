@@ -2,7 +2,8 @@
 
 use auralune_desktop::setup::linux_env::{
     appimage_gst_registry_path, bundled_gst_plugins_dir, bundled_gst_scanner,
-    resolve_ytdlp_executable_from, sanitize_host_env_from_iter,
+    resolve_ytdlp_executable_from, resolve_ytdlp_executable_with_managed,
+    sanitize_host_env_from_iter,
 };
 use std::collections::HashMap;
 use std::ffi::OsStr;
@@ -168,6 +169,21 @@ fn resolve_ytdlp_executable_prefers_bundled_layouts_before_system_fallback() {
     assert_eq!(
         resolve_ytdlp_executable_from(Some(&res_root), Some(&exe_path), None),
         res_ytdlp
+    );
+
+    // Managed override wins even over explicit resource_dir / bundled layouts.
+    let managed_ytdlp = base.join("data/bin/yt-dlp");
+    std::fs::create_dir_all(managed_ytdlp.parent().unwrap()).unwrap();
+    std::fs::write(&managed_ytdlp, b"#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(&managed_ytdlp, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(
+        resolve_ytdlp_executable_with_managed(
+            Some(&managed_ytdlp),
+            Some(&res_root),
+            Some(&exe_path),
+            None
+        ),
+        managed_ytdlp
     );
 
     let _ = std::fs::remove_dir_all(&base);

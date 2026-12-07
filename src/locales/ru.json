@@ -2586,6 +2586,17 @@
     "ytWaitingTitle": "Ожидание входа Google...",
     "ytWaitingDesc": "Завершите вход в открытой вкладке браузера, затем вернитесь в Auralune или нажмите Завершить вход.",
     "ytCompleteSignInBtn": "Завершить вход",
-    "ytReopenBrowserBtn": "Открыть браузер снова"
+    "ytReopenBrowserBtn": "Открыть браузер снова",
+    "ytdlpEngineLabel": "Движок yt-dlp",
+    "ytdlpSourceManaged": "Обновлено в приложении",
+    "ytdlpSourceBundled": "Встроенный",
+    "ytdlpSourceSystem": "Системный PATH",
+    "ytdlpSourceMissing": "Не найден",
+    "ytdlpUpdateBtn": "Обновить yt-dlp",
+    "ytdlpUpdatingBtn": "Обновление...",
+    "ytdlpResetBtn": "По умолчанию",
+    "ytdlpUpdatedMsg": "yt-dlp обновлён до {0}.",
+    "ytdlpJsRuntimeLabel": "Среда JS: {0}",
+    "ytdlpJsRuntimeMissing": "Среда JS не найдена (установите deno или node)"
   }
 }

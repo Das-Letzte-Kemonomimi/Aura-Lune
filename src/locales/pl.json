@@ -2586,6 +2586,17 @@
     "ytWaitingTitle": "Oczekiwanie na logowanie Google...",
     "ytWaitingDesc": "Dokończ logowanie w otwartej karcie przeglądarki, a następnie wróć do Auralune lub kliknij Dokończ logowanie.",
     "ytCompleteSignInBtn": "Dokończ logowanie",
-    "ytReopenBrowserBtn": "Otwórz ponownie"
+    "ytReopenBrowserBtn": "Otwórz ponownie",
+    "ytdlpEngineLabel": "Silnik yt-dlp",
+    "ytdlpSourceManaged": "Zaktualizowano w aplikacji",
+    "ytdlpSourceBundled": "Wbudowany",
+    "ytdlpSourceSystem": "Systemowy PATH",
+    "ytdlpSourceMissing": "Nie znaleziono",
+    "ytdlpUpdateBtn": "Aktualizuj yt-dlp",
+    "ytdlpUpdatingBtn": "Aktualizowanie...",
+    "ytdlpResetBtn": "Przywróć domyślny",
+    "ytdlpUpdatedMsg": "Zaktualizowano yt-dlp do {0}.",
+    "ytdlpJsRuntimeLabel": "Środowisko JS: {0}",
+    "ytdlpJsRuntimeMissing": "Brak środowiska JS (zainstaluj deno lub node)"
   }
 }
