@@ -91,6 +91,13 @@ fn write_thumbnail_atomically(disk_path: &Path, jpeg: &[u8]) {
     }
 }
 
+/// Verified `0700` per-user directory fallback when `THUMBNAIL_DISK_DIR` is unset (e.g. unit tests).
+fn fallback_thumbnail_temp_path(kind: &str, edge: u32, key: &str) -> Option<PathBuf> {
+    let dir = audio_engine::private_dir::fallback_base_dir().join("thumbs");
+    audio_engine::private_dir::ensure_private_dir(&dir).ok()?;
+    Some(dir.join(format!("auralune_{kind}_thumb_{edge}_{}.jpg", fnv64(key))))
+}
+
 /// Returns the on-disk cached JPEG thumbnail for `src` downscaled to `edge` pixels,
 /// generating it on miss. Falls back to the validated original file if image decoding fails.
 pub fn thumbnail_file(src: &Path, edge: u32) -> Option<PathBuf> {
@@ -112,13 +119,11 @@ pub fn thumbnail_file(src: &Path, edge: u32) -> Option<PathBuf> {
             }
         }
         // Fallback when THUMBNAIL_DISK_DIR is not configured (e.g., isolated unit tests).
-        let temp_dp = std::env::temp_dir().join(format!(
-            "auralune_thumb_{}_{}.jpg",
-            edge,
-            fnv64(&path.to_string_lossy())
-        ));
-        write_thumbnail_atomically(&temp_dp, &jpeg);
-        return temp_dp.exists().then_some(temp_dp);
+        if let Some(temp_dp) = fallback_thumbnail_temp_path("cover", edge, &path.to_string_lossy())
+        {
+            write_thumbnail_atomically(&temp_dp, &jpeg);
+            return temp_dp.exists().then_some(temp_dp);
+        }
     }
 
     Some(path)
@@ -159,13 +164,12 @@ pub fn thumbnail_for_audio(audio_path: &Path, edge: u32) -> Option<PathBuf> {
                             return Some(dp);
                         }
                     }
-                    let temp_dp = std::env::temp_dir().join(format!(
-                        "auralune_audio_thumb_{}_{}.jpg",
-                        edge,
-                        fnv64(&resolved.to_string_lossy())
-                    ));
-                    write_thumbnail_atomically(&temp_dp, &jpeg);
-                    return temp_dp.exists().then_some(temp_dp);
+                    if let Some(temp_dp) =
+                        fallback_thumbnail_temp_path("audio", edge, &resolved.to_string_lossy())
+                    {
+                        write_thumbnail_atomically(&temp_dp, &jpeg);
+                        return temp_dp.exists().then_some(temp_dp);
+                    }
                 }
             }
         }

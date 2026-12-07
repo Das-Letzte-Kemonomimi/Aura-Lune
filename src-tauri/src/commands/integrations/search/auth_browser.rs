@@ -335,7 +335,10 @@ pub async fn search_import_youtube_browser_cookies(
         .map_err(|e| CommandError::internal(format!("Browser detection task failed: {e}")))??;
 
     let data_dir = app.path().app_data_dir()?;
-    let temp_guard = create_private_temp_cookie_path(&data_dir)?;
+    let temp_guard =
+        tokio::task::spawn_blocking(move || create_private_temp_cookie_path(&data_dir))
+            .await
+            .map_err(|e| CommandError::internal(format!("Cookie temp path task failed: {e}")))??;
     let temp_path = temp_guard.0.clone();
 
     let mut cmd = crate::setup::ytdlp_tokio_command();

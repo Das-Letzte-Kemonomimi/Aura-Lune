@@ -26,10 +26,16 @@ pub struct WaveformCacheState {
     memory: Mutex<VecDeque<MemoryWaveformEntry>>,
 }
 
+fn lock_safe<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 impl WaveformCacheState {
     /// Registers a waveform decode for `path`, or `None` if one is already running.
     pub(crate) fn begin_job(self: &Arc<Self>, path: &Path) -> Option<WaveformJob> {
-        let mut jobs = self.jobs.lock().ok()?;
+        let mut jobs = lock_safe(&self.jobs);
         if jobs.contains_key(path) {
             return None;
         }
@@ -44,11 +50,7 @@ impl WaveformCacheState {
 
     /// Waits (up to [`SHARED_JOB_WAIT`]) for a running decode of `path`. Returns whether there was one.
     pub(crate) async fn wait_for_job(&self, path: &Path) -> bool {
-        let rx = self
-            .jobs
-            .lock()
-            .ok()
-            .and_then(|jobs| jobs.get(path).cloned());
+        let rx = lock_safe(&self.jobs).get(path).cloned();
         let Some(mut rx) = rx else {
             return false;
         };
@@ -63,7 +65,7 @@ impl WaveformCacheState {
         mtime: i64,
         sample_count: usize,
     ) -> Option<TrackWaveformData> {
-        let guard = self.memory.lock().ok()?;
+        let guard = lock_safe(&self.memory);
         guard
             .iter()
             .find(|e| e.path == path && e.mtime == mtime && e.sample_count == sample_count)
@@ -77,9 +79,7 @@ impl WaveformCacheState {
         sample_count: usize,
         data: TrackWaveformData,
     ) {
-        let Ok(mut guard) = self.memory.lock() else {
-            return;
-        };
+        let mut guard = lock_safe(&self.memory);
         guard.retain(|e| !(e.path == path && e.sample_count == sample_count));
         if guard.len() >= WAVEFORM_MEMORY_CACHE_CAP {
             guard.pop_front();
@@ -173,10 +173,14 @@ pub async fn get_track_waveform(
             return Ok(hit);
         }
         if is_provider_uri {
-            if let Some(sidecar) =
+            let resolved_for_sidecar = resolved.clone();
+            if let Ok(Some(sidecar)) = tokio::task::spawn_blocking(move || {
                 crate::commands::integrations::search::cache_meta::read_provider_waveform_sidecar(
-                    &resolved, count,
+                    &resolved_for_sidecar,
+                    count,
                 )
+            })
+            .await
             {
                 state
                     .waveform_cache
@@ -205,9 +209,15 @@ pub async fn get_track_waveform(
     .map_err(|e| CommandError::from(e).context("Waveform analysis error"))?;
 
     if is_provider_uri {
-        crate::commands::integrations::search::cache_meta::write_provider_waveform_sidecar(
-            &resolved, &data,
-        );
+        let resolved_for_sidecar = resolved.clone();
+        let data_for_sidecar = data.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            crate::commands::integrations::search::cache_meta::write_provider_waveform_sidecar(
+                &resolved_for_sidecar,
+                &data_for_sidecar,
+            );
+        })
+        .await;
     }
     store_waveform(
         &state.db,

@@ -64,7 +64,7 @@ pub async fn download_ai_model(
 
     let dest_path = PathBuf::from(&model.file_path);
     if let Some(parent) = dest_path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+        let _ = tokio::fs::create_dir_all(parent).await;
     }
 
     let app_handle_clone = app_handle.clone();

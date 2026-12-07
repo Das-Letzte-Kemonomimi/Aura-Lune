@@ -240,18 +240,14 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
           }}
         >
           {/* Counterweight (at the top) */}
-          <div
-            className="absolute -top-3 -left-2 h-3.5 w-5 rounded-sm bg-zinc-800"
-            style={{ border: '1px solid #52525b' }}
-          />
+          <div className="border-zinc-600 absolute -top-3 -left-2 h-3.5 w-5 rounded-sm border bg-zinc-800" />
 
           {/* Headshell with the cartridge and stylus (at the bottom) */}
           <div
             className={cn(
-              'absolute -bottom-3.5 -left-1 h-5 w-3 rounded-xs bg-rose-600',
+              'border-rose-800 absolute -bottom-3.5 -left-1 h-5 w-3 rotate-15 rounded-xs border bg-rose-600',
               isPlaying ? 'shadow-halo-sm shadow-rose-600/80' : 'shadow-none',
             )}
-            style={{ border: '1px solid #9f1239', transform: 'rotate(15deg)' }}
           />
         </div>
       </div>
