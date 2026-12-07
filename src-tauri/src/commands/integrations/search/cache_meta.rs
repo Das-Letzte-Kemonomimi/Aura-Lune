@@ -153,6 +153,40 @@ fn sidecar_dir_and_key(data_dir: &Path, provider_id: &str, external_id: &str) ->
     }
 }
 
+static SIDECAR_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn acquire_sidecar_lock(path: &Path) -> Arc<std::sync::Mutex<()>> {
+    static LOCKS: OnceLock<std::sync::Mutex<HashMap<PathBuf, Weak<std::sync::Mutex<()>>>>> =
+        OnceLock::new();
+    let map = LOCKS.get_or_init(|| std::sync::Mutex::new(HashMap::new()));
+    let mut guard = map.lock().unwrap_or_else(|e| e.into_inner());
+    guard.retain(|_, weak| weak.strong_count() > 0);
+    if let Some(existing) = guard.get(path).and_then(Weak::upgrade) {
+        return existing;
+    }
+    let fresh = Arc::new(std::sync::Mutex::new(()));
+    guard.insert(path.to_path_buf(), Arc::downgrade(&fresh));
+    fresh
+}
+
+fn write_json_atomically<T: serde::Serialize>(path: &Path, value: &T) {
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let Ok(json) = serde_json::to_string_pretty(value) else {
+        return;
+    };
+    let seq = SIDECAR_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("sidecar.json");
+    let tmp = path.with_file_name(format!("{name}.tmp.{}.{seq}", std::process::id()));
+    if std::fs::write(&tmp, json).is_err() || std::fs::rename(&tmp, path).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+}
+
 pub fn read_any_sidecar_meta(
     data_dir: &Path,
     provider_id: &str,
@@ -171,14 +205,27 @@ pub fn write_any_sidecar_meta(
     meta: &CachedProviderSidecar,
 ) {
     let (dir, key) = sidecar_dir_and_key(data_dir, provider_id, external_id);
-    let _ = std::fs::create_dir_all(&dir);
     let path = sidecar_meta_path(&dir, &key);
-    if let Ok(json) = serde_json::to_string_pretty(meta) {
-        let tmp = path.with_extension("json.tmp");
-        if std::fs::write(&tmp, json).is_ok() {
-            let _ = std::fs::rename(&tmp, &path);
-        }
-    }
+    let lock = acquire_sidecar_lock(&path);
+    let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    write_json_atomically(&path, meta);
+}
+
+/// Atomically reads, mutates, and persists the metadata sidecar under a per-file mutex.
+pub fn update_any_sidecar_meta<F>(data_dir: &Path, provider_id: &str, external_id: &str, update: F)
+where
+    F: FnOnce(&mut CachedProviderSidecar),
+{
+    let (dir, key) = sidecar_dir_and_key(data_dir, provider_id, external_id);
+    let path = sidecar_meta_path(&dir, &key);
+    let lock = acquire_sidecar_lock(&path);
+    let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    let mut sidecar = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<CachedProviderSidecar>(&raw).ok())
+        .unwrap_or_default();
+    update(&mut sidecar);
+    write_json_atomically(&path, &sidecar);
 }
 
 pub fn find_any_cached_audio(
@@ -433,32 +480,32 @@ pub fn spawn_async_track_enrichment(
             let eid = external_id.clone();
             let meta_snap = meta.clone();
             let _ = tokio::task::spawn_blocking(move || {
-                let mut sidecar = read_any_sidecar_meta(&data_dir, &pid, &eid).unwrap_or_default();
-                if sidecar.title.is_none() {
-                    sidecar.title = meta_snap.title;
-                }
-                if sidecar.artist.is_none() {
-                    sidecar.artist = meta_snap.artist;
-                }
-                if sidecar.album.is_none() {
-                    sidecar.album = meta_snap.album;
-                }
-                if sidecar.duration_ms.is_none() {
-                    sidecar.duration_ms = meta_snap.duration_ms;
-                }
-                if sidecar.cover_url.is_none() {
-                    sidecar.cover_url = meta_snap.cover_url;
-                }
-                if sidecar.codec.is_none() {
-                    sidecar.codec = meta_snap.codec;
-                }
-                if sidecar.bitrate_kbps.is_none() {
-                    sidecar.bitrate_kbps = meta_snap.bitrate_kbps;
-                }
-                if sidecar.sample_rate_hz.is_none() {
-                    sidecar.sample_rate_hz = meta_snap.sample_rate_hz;
-                }
-                write_any_sidecar_meta(&data_dir, &pid, &eid, &sidecar);
+                update_any_sidecar_meta(&data_dir, &pid, &eid, |sidecar| {
+                    if sidecar.title.is_none() {
+                        sidecar.title = meta_snap.title;
+                    }
+                    if sidecar.artist.is_none() {
+                        sidecar.artist = meta_snap.artist;
+                    }
+                    if sidecar.album.is_none() {
+                        sidecar.album = meta_snap.album;
+                    }
+                    if sidecar.duration_ms.is_none() {
+                        sidecar.duration_ms = meta_snap.duration_ms;
+                    }
+                    if sidecar.cover_url.is_none() {
+                        sidecar.cover_url = meta_snap.cover_url;
+                    }
+                    if sidecar.codec.is_none() {
+                        sidecar.codec = meta_snap.codec;
+                    }
+                    if sidecar.bitrate_kbps.is_none() {
+                        sidecar.bitrate_kbps = meta_snap.bitrate_kbps;
+                    }
+                    if sidecar.sample_rate_hz.is_none() {
+                        sidecar.sample_rate_hz = meta_snap.sample_rate_hz;
+                    }
+                });
             })
             .await;
         }
@@ -687,7 +734,17 @@ pub fn read_provider_waveform_sidecar(
 pub fn write_provider_waveform_sidecar(audio_path: &Path, data: &TrackWaveformData) {
     if let Some(path) = waveform_sidecar_path(audio_path) {
         if let Ok(json) = serde_json::to_string(data) {
-            let _ = std::fs::write(path, json);
+            let lock = acquire_sidecar_lock(&path);
+            let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+            let seq = SIDECAR_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+            let name = path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("wave.json");
+            let tmp = path.with_file_name(format!("{name}.tmp.{}.{seq}", std::process::id()));
+            if std::fs::write(&tmp, json).is_err() || std::fs::rename(&tmp, &path).is_err() {
+                let _ = std::fs::remove_file(&tmp);
+            }
         }
     }
 }

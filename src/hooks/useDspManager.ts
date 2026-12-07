@@ -124,6 +124,19 @@ export function useDspManager({
       .catch((e: unknown) => console.warn('Failed to read preamp_auto:', errorMessage(e)));
   }, [loadPresets]);
 
+  useEffect(() => {
+    const pitchRef = pitchThrottleRef;
+    const tempoRef = tempoThrottleRef;
+    const rateRef = rateThrottleRef;
+    return () => {
+      if (dspSaveTimeoutRef.current) clearTimeout(dspSaveTimeoutRef.current);
+      if (preampSaveTimeoutRef.current) clearTimeout(preampSaveTimeoutRef.current);
+      if (pitchRef.current.timer !== null) clearTimeout(pitchRef.current.timer);
+      if (tempoRef.current.timer !== null) clearTimeout(tempoRef.current.timer);
+      if (rateRef.current.timer !== null) clearTimeout(rateRef.current.timer);
+    };
+  }, []);
+
   // Persist DSP settings debounced
   const persistDspSettings = useCallback((engine: string, pitch: number, tempo: number, rate: number) => {
     if (!dspAutoStartupRef.current) return;

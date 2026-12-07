@@ -2040,7 +2040,8 @@
     "seekAndPlay": "Ir ao marcador e tocar",
     "footerNote": "Marcadores e pontos cue ficam no banco local e são exportados para CUE sheets.",
     "rangeFirstToLast": "Trecho do primeiro ({0}) ao último ({1})",
-    "quickAddTip": "Dica: pressione Shift+B no player para adicionar um marcador."
+    "quickAddTip": "Dica: pressione Shift+B no player para adicionar um marcador.",
+    "defaultMarkerName": "Ponto {0}"
   },
   "harmonicSuggester": {
     "title": "Assistente DJ harmônico e Camelot",

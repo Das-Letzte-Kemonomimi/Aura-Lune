@@ -14,7 +14,7 @@ import {
   Sparkles,
   Tag as TagIcon,
 } from '../../../components/ui/icons';
-import { invoke } from '../../../api/ipc';
+import { errorMessage, invoke } from '../../../api/ipc';
 import type { LibraryViewProps } from '../LibraryView';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
@@ -168,9 +168,13 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
                 disabled={empty}
                 title={loc.library.addToQueue}
                 onClick={async () => {
-                  await invoke('add_uris_to_queue', { uris: albumTracks.map((track) => track.path) });
-                  await refreshQueue();
-                  showMessage(fmt(t.notifications.loadedTracksToQueueMsg, String(albumTracks.length)));
+                  try {
+                    await invoke('add_uris_to_queue', { uris: albumTracks.map((track) => track.path) });
+                    await refreshQueue();
+                    showMessage(fmt(t.notifications.loadedTracksToQueueMsg, String(albumTracks.length)));
+                  } catch (e: unknown) {
+                    showMessage(`${t.common.errorPrefix} ${errorMessage(e)}`, true);
+                  }
                 }}
               >
                 <Plus size={15} /> {loc.library.addAlbumToQueue}

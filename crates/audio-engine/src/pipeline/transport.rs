@@ -5,7 +5,7 @@ use super::*;
 impl AudioEngine {
     /// Ensures a URI is loaded (from the active queue item if needed) and applies any deferred
     /// initial seek silently in `State::Paused` before transitioning the sink to `Playing`.
-    fn prepare_for_playback(
+    pub(super) fn prepare_for_playback(
         &self,
         initial_volume_zero: bool,
     ) -> Result<Option<(gst::Pipeline, gst::Element, f64)>, AudioEngineError> {
@@ -277,9 +277,17 @@ impl AudioEngine {
     }
 
     /// Seeks to the given position (an immediate jump).
+    /// Seeks to the given position in the current track.
     pub fn seek(&self, position: Duration) -> Result<(), AudioEngineError> {
+        self.seek_inner(position, true)
+    }
+
+    fn seek_inner(&self, position: Duration, bump_seek_seq: bool) -> Result<(), AudioEngineError> {
         let (pipeline, source_gen) = {
             let mut inner = self.inner.lock_safe();
+            if bump_seek_seq {
+                inner.seek_seq = inner.seek_seq.wrapping_add(1);
+            }
             // If no URI is loaded yet or the pipeline is idle (Null),
             // remember the position to apply silently during preroll before playing.
             if inner.current_uri.is_none() || inner.pipeline.current_state() == gst::State::Null {
@@ -342,7 +350,7 @@ impl AudioEngine {
         };
 
         if !is_playing || target_vol <= 0.001 {
-            return self.seek(position);
+            return self.seek_inner(position, false);
         }
 
         let step_delay = Duration::from_millis(8);
@@ -354,7 +362,7 @@ impl AudioEngine {
             let curve = factor * factor; // Natural quadratic fade curve
             {
                 let inner = self.inner.lock_safe();
-                if inner.seek_seq != current_seq {
+                if inner.seek_seq != current_seq || inner.state != PlaybackState::Playing {
                     return Ok(());
                 }
                 inner.volume.set_property("volume", target_vol * curve);
@@ -364,14 +372,14 @@ impl AudioEngine {
 
         {
             let inner = self.inner.lock_safe();
-            if inner.seek_seq != current_seq {
+            if inner.seek_seq != current_seq || inner.state != PlaybackState::Playing {
                 return Ok(());
             }
             inner.volume.set_property("volume", 0.0f64);
         }
 
         // 2. The actual seek in the GStreamer pipeline
-        self.seek(position)?;
+        self.seek_inner(position, false)?;
 
         // 3. Short buffer settling after the seek (10 ms)
         std::thread::sleep(Duration::from_millis(10));
@@ -383,7 +391,7 @@ impl AudioEngine {
             let curve = (factor * std::f64::consts::FRAC_PI_2).sin(); // Smooth sine ramp-in
             {
                 let inner = self.inner.lock_safe();
-                if inner.seek_seq != current_seq {
+                if inner.seek_seq != current_seq || inner.state != PlaybackState::Playing {
                     return Ok(());
                 }
                 inner.volume.set_property("volume", target_vol * curve);
@@ -394,7 +402,7 @@ impl AudioEngine {
         // 5. Finally make sure the volume is back at the user's setting
         {
             let inner = self.inner.lock_safe();
-            if inner.seek_seq == current_seq {
+            if inner.seek_seq == current_seq && inner.state == PlaybackState::Playing {
                 inner.volume.set_property("volume", target_vol);
             }
         }

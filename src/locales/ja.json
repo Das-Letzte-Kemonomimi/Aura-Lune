@@ -2040,7 +2040,8 @@
     "seekAndPlay": "ブックマーク位置へ移動して再生",
     "footerNote": "ブックマークとキューポイントはローカル DB に保存され CUE シートへ書き出せます。",
     "rangeFirstToLast": "最初から ({0}) 最後 ({1}) までの範囲",
-    "quickAddTip": "ヒント: プレーヤーで Shift+B を押すと素早くブックマークを追加できます。"
+    "quickAddTip": "ヒント: プレーヤーで Shift+B を押すと素早くブックマークを追加できます。",
+    "defaultMarkerName": "ポイント {0}"
   },
   "harmonicSuggester": {
     "title": "ハーモニック DJ アシスタント & Camelot 照合",

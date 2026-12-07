@@ -31,9 +31,16 @@ fn test_cents_conversion() {
 #[test]
 fn test_params_validation() {
     assert!(DspParams::new(DspEngine::SoundTouch, 0.0, 1.0, 1.0).is_ok());
+    assert!(DspParams::new(DspEngine::SoundTouch, 12.0, 2.0, 1.0).is_ok());
+    assert!(DspParams::new(DspEngine::SoundTouch, -12.0, 0.5, 1.0).is_ok());
+    assert!(DspParams::new(DspEngine::SoundTouch, 13.0, 1.0, 1.0).is_err());
+    assert!(DspParams::new(DspEngine::SoundTouch, 0.0, 0.4, 1.0).is_err());
+    assert!(DspParams::new(DspEngine::SoundTouch, 0.0, 2.5, 1.0).is_err());
     assert!(DspParams::new(DspEngine::SoundTouch, 25.0, 1.0, 1.0).is_err());
     assert!(DspParams::new(DspEngine::SoundTouch, 0.0, 0.1, 1.0).is_err());
     assert!(DspParams::new(DspEngine::SoundTouch, 0.0, 1.0, 5.0).is_err());
+    assert!(DspParams::new(DspEngine::RubberBand, -24.0, 0.15, 4.0).is_ok());
+    assert!(DspParams::new(DspEngine::RubberBand, 24.0, 4.0, 0.15).is_ok());
 }
 
 #[test]

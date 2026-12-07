@@ -311,7 +311,7 @@ pub fn set_mini_player_mode(mini: bool, window: tauri::Window) -> Result<(), Com
         let _ = window.set_size(tauri::LogicalSize::new(360.0, 150.0));
         let _ = window.set_always_on_top(true);
     } else {
-        let _ = window.set_min_size(Some(tauri::LogicalSize::new(320.0, 120.0)));
+        let _ = window.set_min_size(Some(tauri::LogicalSize::new(880.0, 560.0)));
         let _ = window.set_size(tauri::LogicalSize::new(1080.0, 760.0));
         let _ = window.set_always_on_top(false);
     }

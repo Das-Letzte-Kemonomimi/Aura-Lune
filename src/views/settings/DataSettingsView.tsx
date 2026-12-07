@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Save, Download, Upload, Check, Copy } from '../../components/ui/icons';
 import { Button, SettingRow, SettingsGroup, TextArea } from '../../components/ui';
 import type { Translations } from '../../i18n';
@@ -27,13 +27,32 @@ export const DataSettingsView: React.FC<DataSettingsViewProps> = ({
   onImportTheme,
 }) => {
   const [copiedJson, setCopiedJson] = useState<boolean>(false);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const id = useId();
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleCopyJson = () => {
     if (!jsonExportContent) return;
-    navigator.clipboard.writeText(jsonExportContent);
-    setCopiedJson(true);
-    setTimeout(() => setCopiedJson(false), 2000);
+    navigator.clipboard
+      .writeText(jsonExportContent)
+      .then(() => {
+        setCopiedJson(true);
+        if (copiedTimerRef.current !== null) {
+          clearTimeout(copiedTimerRef.current);
+        }
+        copiedTimerRef.current = setTimeout(() => {
+          setCopiedJson(false);
+          copiedTimerRef.current = null;
+        }, 2000);
+      })
+      .catch(() => {});
   };
 
   return (

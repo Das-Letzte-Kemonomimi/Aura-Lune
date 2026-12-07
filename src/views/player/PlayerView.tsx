@@ -71,7 +71,7 @@ export interface PlayerViewProps {
   dspBadgeText: string;
   dspBadgeTitle: string;
   dspCombination: DspCombinationInfo;
-  lastActiveDspEngineRef: React.MutableRefObject<'RubberBand' | 'SoundTouch'>;
+  lastActiveDspEngineRef: React.RefObject<'RubberBand' | 'SoundTouch'>;
   trackWaveformPeaks: number[] | null;
   trackWaveformBands?: SpectralBandTriple[] | null;
   isWaveformLoading?: boolean;

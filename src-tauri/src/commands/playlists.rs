@@ -4,7 +4,7 @@ use domain::{CueSheet, ImportM3uResult, M3uEntry, M3uPlaylist, Playlist};
 use serde::{Deserialize, Serialize};
 use storage::TrackRecord;
 use tauri::State;
-use tracing::{error, info};
+use tracing::info;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlaylistExportDto {
@@ -33,8 +33,6 @@ pub async fn save_queue_as_playlist(
         return Err(CommandError::validation("The playback queue is empty"));
     }
 
-    let pl_id = state.db.create_playlist(&name).await?;
-
     let unresolved_uris: Vec<String> = entries
         .iter()
         .filter_map(|e| e.as_ref().err().cloned())
@@ -46,7 +44,7 @@ pub async fn save_queue_as_playlist(
             .db
             .get_tracks_with_album_by_paths(&unresolved_uris)
             .await
-            .unwrap_or_default()
+            .map_err(|e| CommandError::from(e).context("Failed to resolve queue tracks"))?
     };
 
     let track_ids: Vec<i64> = entries
@@ -56,8 +54,11 @@ pub async fn save_queue_as_playlist(
             Err(uri) => resolved_map.get(&uri).map(|(t, _)| t.id),
         })
         .collect();
+
+    let pl_id = state.db.create_playlist(&name).await?;
     if let Err(e) = state.db.add_tracks_to_playlist(pl_id, &track_ids).await {
-        error!("Failed to save queue tracks to playlist {}: {}", pl_id, e);
+        let _ = state.db.delete_playlist(pl_id).await;
+        return Err(CommandError::from(e).context("Failed to save queue tracks to the playlist"));
     }
     Ok(pl_id)
 }
@@ -223,16 +224,12 @@ pub async fn import_playlist_m3u8(
 
     let m3u = M3uPlaylist::parse(&content, &playlist_name, base_dir)?;
 
-    let playlist_id = state.db.create_playlist(&m3u.name).await.map_err(|e| {
-        CommandError::from(e).context("Failed to create the playlist in the database")
-    })?;
-
     let lookup_keys: Vec<String> = m3u.entries.iter().map(|e| e.path_or_uri.clone()).collect();
     let matched_map = state
         .db
         .find_track_ids_by_paths_or_uris(&lookup_keys)
         .await
-        .unwrap_or_default();
+        .map_err(|e| CommandError::from(e).context("Failed to match imported playlist tracks"))?;
 
     let mut matched_ids = Vec::with_capacity(m3u.entries.len());
     let mut missing_tracks = Vec::new();
@@ -244,6 +241,10 @@ pub async fn import_playlist_m3u8(
         }
     }
 
+    let playlist_id = state.db.create_playlist(&m3u.name).await.map_err(|e| {
+        CommandError::from(e).context("Failed to create the playlist in the database")
+    })?;
+
     let matched_tracks = match state
         .db
         .add_tracks_to_playlist(playlist_id, &matched_ids)
@@ -251,8 +252,10 @@ pub async fn import_playlist_m3u8(
     {
         Ok(n) => n,
         Err(e) => {
-            error!("Failed to add tracks to playlist {}: {}", playlist_id, e);
-            0
+            let _ = state.db.delete_playlist(playlist_id).await;
+            return Err(
+                CommandError::from(e).context("Failed to add imported tracks to the playlist")
+            );
         }
     };
 

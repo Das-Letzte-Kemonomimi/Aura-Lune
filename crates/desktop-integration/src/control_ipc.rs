@@ -325,7 +325,7 @@ impl ControlIpcServer {
                     if let Ok(offset_secs) = arg.parse::<i64>() {
                         let curr_pos = engine.position().map(|d| d.as_secs() as i64).unwrap_or(0);
                         let dur = engine.duration().map(|d| d.as_secs() as i64).unwrap_or(3600);
-                        let target = (curr_pos + offset_secs).clamp(0, dur) as u64;
+                        let target = curr_pos.saturating_add(offset_secs).clamp(0, dur.max(0)) as u64;
                         let _ = engine.seek(std::time::Duration::from_secs(target));
                         "OK: SEEK"
                     } else {

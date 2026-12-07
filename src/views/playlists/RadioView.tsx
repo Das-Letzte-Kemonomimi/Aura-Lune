@@ -1,4 +1,4 @@
-import React from 'react';
+import { useState } from 'react';
 import {
   Radio,
   Wifi,
@@ -16,7 +16,7 @@ import { errorMessage, openExternalUrl } from '../../api/ipc';
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
-import { Badge, Button, Card, EmptyState, IconButton, PageHeader, SectionHeader } from '../../components/ui';
+import { Badge, Button, Card, ConfirmDialog, EmptyState, IconButton, PageHeader, SectionHeader } from '../../components/ui';
 import { CoverLoadingOverlay } from '../../components/player/CoverLoadingOverlay';
 import { usePreloadedCover } from '../../hooks/usePreloadedCover';
 import {
@@ -153,7 +153,7 @@ function StationCard({ station, playing, tone, title, body, footerStart, onPlay,
   );
 }
 
-export const RadioView: React.FC<RadioViewProps> = ({
+export function RadioView({
   currentLang,
   currentStation,
   isPlaying,
@@ -164,8 +164,9 @@ export const RadioView: React.FC<RadioViewProps> = ({
   onStop,
   onOpenAddModal,
   onDeleteCustomStation,
-}) => {
+}: RadioViewProps) {
   const loc = getTranslations(currentLang);
+  const [pendingDeleteStation, setPendingDeleteStation] = useState<RadioStation | null>(null);
   const isStationPlaying = (station: RadioStation) => currentStation?.url === station.url && isPlaying;
   const rawHeroCoverUrl = currentStation ? (liveStreamCoverUrl || currentStation.coverUrl || null) : null;
   const { coverUrl: heroCoverUrl, isLoading: isHeroCoverLoading } = usePreloadedCover({
@@ -366,7 +367,7 @@ export const RadioView: React.FC<RadioViewProps> = ({
                   <IconButton
                     size="sm"
                     label={loc.radio.deleteStation}
-                    onClick={() => onDeleteCustomStation(station.id)}
+                    onClick={() => setPendingDeleteStation(station)}
                     className="hover:text-accent-red"
                   >
                     <Trash2 size={16} />
@@ -377,6 +378,23 @@ export const RadioView: React.FC<RadioViewProps> = ({
           </div>
         )}
       </section>
+
+      <ConfirmDialog
+        open={pendingDeleteStation !== null}
+        onClose={() => setPendingDeleteStation(null)}
+        onConfirm={() => {
+          if (pendingDeleteStation) {
+            onDeleteCustomStation(pendingDeleteStation.id);
+          }
+          setPendingDeleteStation(null);
+        }}
+        title={loc.radio.deleteStation}
+        message={loc.radio.deleteStationConfirm}
+        confirmLabel={loc.common.remove}
+        cancelLabel={loc.common.cancel}
+        icon={<Trash2 size={18} />}
+        layer="modal"
+      />
     </div>
   );
-};
+}

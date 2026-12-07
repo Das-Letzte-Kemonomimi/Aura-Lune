@@ -76,7 +76,8 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
   }, [loadBookmarks]);
 
   const handleAddBookmark = async () => {
-    const name = newBookmarkName.trim() || `Punkt ${bookmarks.length + 1}`;
+    const name =
+      newBookmarkName.trim() || fmt(loc.trackBookmarks.defaultMarkerName, String(bookmarks.length + 1));
     let posMs = currentPositionMs;
 
     const rawTime = newBookmarkTime.trim();

@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Radio, Check, Link, Tag, Upload, Trash2 } from '../ui/icons';
 import { invoke, errorMessage } from '../../api/ipc';
 import type { Language } from '../../i18n';
@@ -24,7 +24,15 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
   const [isUploadingCover, setIsUploadingCover] = useState<boolean>(false);
   const [coverError, setCoverError] = useState<string | null>(null);
+  const isActiveRef = useRef(isOpen);
   const id = useId();
+
+  useEffect(() => {
+    isActiveRef.current = isOpen;
+    return () => {
+      isActiveRef.current = false;
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -48,17 +56,25 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
     setCoverError(null);
     try {
       const selectedPath = await invoke<string | null>('pick_image_file');
-      if (!selectedPath) return;
+      if (!selectedPath || !isActiveRef.current) return;
       setIsUploadingCover(true);
       const storedUrl = await invoke<string>('upload_radio_cover', { filePath: selectedPath });
+      if (!isActiveRef.current) {
+        cleanupStagedCover(storedUrl);
+        return;
+      }
       if (coverUrl && coverUrl !== storedUrl) {
         cleanupStagedCover(coverUrl);
       }
       setCoverUrl(storedUrl);
     } catch (err: unknown) {
-      setCoverError(errorMessage(err));
+      if (isActiveRef.current) {
+        setCoverError(errorMessage(err));
+      }
     } finally {
-      setIsUploadingCover(false);
+      if (isActiveRef.current) {
+        setIsUploadingCover(false);
+      }
     }
   };
 

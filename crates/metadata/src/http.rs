@@ -51,7 +51,7 @@ fn is_local_target(url: &reqwest::Url) -> bool {
     let Some(host) = url.host_str() else {
         return true;
     };
-    let host = host.trim_matches(['[', ']']);
+    let host = host.trim_matches(['[', ']']).trim_end_matches('.');
     match host.parse::<std::net::IpAddr>() {
         Ok(ip) => !crate::net_guard::is_public_ip(ip),
         Err(_) => {

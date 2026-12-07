@@ -388,42 +388,53 @@ pub async fn enqueue_and_play_files(
 
     clear_radio_state(state);
 
-    if playback_mode == "append" {
+    let played = if playback_mode == "append" {
+        let first_item = new_items.first().cloned();
         let state_bg = state.clone();
         tokio::task::spawn_blocking(move || {
             let mut items = state_bg.engine.with_queue(|q| q.items.clone());
             let start_index = items.len();
             items.extend(new_items);
-            let _ = state_bg.engine.set_queue(items, Some(start_index));
-            let _ = state_bg.engine.play_with_fade(true);
-        })
-        .await
-        .map_err(|e| tracing::warn!("enqueue_and_play_files failed: {}", e))
-        .ok();
-    } else {
-        let first_item = new_items.first().cloned();
-        let state_bg = state.clone();
-        let played = tokio::task::spawn_blocking(move || {
-            let _ = state_bg.engine.set_queue(new_items, Some(0));
+            if let Err(e) = state_bg.engine.set_queue(items, Some(start_index)) {
+                tracing::warn!("enqueue_and_play_files set_queue failed: {e}");
+            }
             if let Some(ref first) = first_item {
                 state_bg.engine.set_active_item(first.clone());
             }
-            let _ = state_bg.engine.play_with_fade(true);
+            if let Err(e) = state_bg.engine.play_with_fade(true) {
+                tracing::warn!("enqueue_and_play_files play failed: {e}");
+            }
             first_item
         })
         .await
+        .map_err(|e| tracing::warn!("enqueue_and_play_files failed: {e}"))
         .ok()
-        .flatten();
-        if let Some(first) = played {
-            sync_mpris_from_queue_item(&first, state);
-        }
-    }
+        .flatten()
+    } else {
+        let first_item = new_items.first().cloned();
+        let state_bg = state.clone();
+        tokio::task::spawn_blocking(move || {
+            if let Err(e) = state_bg.engine.set_queue(new_items, Some(0)) {
+                tracing::warn!("enqueue_and_play_files set_queue failed: {e}");
+            }
+            if let Some(ref first) = first_item {
+                state_bg.engine.set_active_item(first.clone());
+            }
+            if let Err(e) = state_bg.engine.play_with_fade(true) {
+                tracing::warn!("enqueue_and_play_files play failed: {e}");
+            }
+            first_item
+        })
+        .await
+        .map_err(|e| tracing::warn!("enqueue_and_play_files failed: {e}"))
+        .ok()
+        .flatten()
+    };
 
-    if let Some(mpris) = &state.mpris {
-        let m = mpris.clone();
-        state.rt.spawn(async move {
-            m.update_playback_status(PlaybackState::Playing).await;
-        });
+    if let Some(first) = played {
+        sync_mpris_from_queue_item(&first, state);
+    } else if let Some(mpris) = &state.mpris {
+        mpris.enqueue_playback_status(PlaybackState::Playing);
     }
 
     persist_queue_state(state);
@@ -468,10 +479,7 @@ pub fn seek_internal(
         .seek_with_fade(Duration::from_millis(position_ms), should_fade)?;
 
     if let Some(mpris) = &state.mpris {
-        let m = mpris.clone();
-        state.rt.spawn(async move {
-            m.emit_seeked(position_ms).await;
-        });
+        mpris.enqueue_seeked(position_ms);
     }
 
     if let Some(discord) = &state.discord_rpc {

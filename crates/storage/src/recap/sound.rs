@@ -65,12 +65,13 @@ pub(super) async fn recap_sound(
 
     let year_rows: Vec<(i64, i64)> = sqlx::query_as(
         r#"
-        SELECT a.year AS year, COUNT(*)
+        SELECT COALESCE(NULLIF(t.year, 0), a.year) AS release_year, COUNT(*)
         FROM play_events e
         JOIN tracks t ON t.id = e.track_id
-        JOIN albums a ON a.id = t.album_id
-        WHERE e.started_at >= ?1 AND e.started_at < ?2 AND e.counted = 1 AND a.year > 0
-        GROUP BY a.year ORDER BY a.year;
+        LEFT JOIN albums a ON a.id = t.album_id
+        WHERE e.started_at >= ?1 AND e.started_at < ?2 AND e.counted = 1
+          AND COALESCE(NULLIF(t.year, 0), a.year) > 0
+        GROUP BY release_year ORDER BY release_year;
         "#,
     )
     .bind(range.from)

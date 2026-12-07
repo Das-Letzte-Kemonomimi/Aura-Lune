@@ -7,7 +7,7 @@ import { fmt } from '../utils/fmt';
 import { stepVolumeGain, volumeStepSize, type VolumeCurve } from '../utils/volumeCurve';
 
 export interface UseHotkeysManagerProps {
-  statusRef: React.MutableRefObject<PlaybackStatus>;
+  statusRef: React.RefObject<PlaybackStatus>;
   handlePlayPause: () => void;
   handleNext: () => void;
   handlePrevious: () => void;
@@ -55,6 +55,7 @@ export function useHotkeysManager(props: UseHotkeysManagerProps) {
   });
 
   useEffect(() => {
+    let focusTimer: ReturnType<typeof setTimeout> | null = null;
     const handleKeyDown = (e: KeyboardEvent) => {
       const {
         statusRef,
@@ -95,7 +96,12 @@ export function useHotkeysManager(props: UseHotkeysManagerProps) {
       const activeEl = document.activeElement as HTMLElement | null;
       const activeTag = (activeEl?.tagName || '').toLowerCase();
       const isRangeInput = activeTag === 'input' && (activeEl as HTMLInputElement)?.type === 'range';
-      const isTextInput = (activeTag === 'input' && !isRangeInput) || activeTag === 'textarea' || activeEl?.isContentEditable;
+      const isTextInput =
+        (activeTag === 'input' && !isRangeInput) ||
+        activeTag === 'textarea' ||
+        activeTag === 'select' ||
+        activeEl?.isContentEditable;
+      const hasControlModifier = e.ctrlKey || e.metaKey || e.altKey;
 
       // Escape closes modals, the queue drawer and full-screen mode, or removes focus from text fields
       if (e.key === 'Escape') {
@@ -135,14 +141,14 @@ export function useHotkeysManager(props: UseHotkeysManagerProps) {
       }
 
       // Space: play / pause
-      if (e.code === 'Space' || e.key === ' ') {
+      if (!hasControlModifier && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault();
         handlePlayPause();
         return;
       }
 
       // Right arrow: seek forward 5 s (or Next with Ctrl)
-      if (e.code === 'ArrowRight' || e.key === 'ArrowRight') {
+      if (!e.altKey && (e.code === 'ArrowRight' || e.key === 'ArrowRight')) {
         e.preventDefault();
         if (e.ctrlKey || e.metaKey) {
           handleNext();
@@ -157,7 +163,7 @@ export function useHotkeysManager(props: UseHotkeysManagerProps) {
       }
 
       // Left arrow: seek back 5 s (or Previous with Ctrl)
-      if (e.code === 'ArrowLeft' || e.key === 'ArrowLeft') {
+      if (!e.altKey && (e.code === 'ArrowLeft' || e.key === 'ArrowLeft')) {
         e.preventDefault();
         if (e.ctrlKey || e.metaKey) {
           handlePrevious();
@@ -171,7 +177,7 @@ export function useHotkeysManager(props: UseHotkeysManagerProps) {
       }
 
       // Up / Down arrow: slider position ±2% (Shift 0.5%, Ctrl 5%) on the user's volume curve
-      if (e.code === 'ArrowUp' || e.key === 'ArrowUp') {
+      if (!e.altKey && (e.code === 'ArrowUp' || e.key === 'ArrowUp')) {
         e.preventDefault();
         const newVol = stepVolumeGain(currentVolume(statusRef.current.volume), volumeStepSize(e), volumeCurve);
         handleVolumeChange(newVol);
@@ -179,7 +185,7 @@ export function useHotkeysManager(props: UseHotkeysManagerProps) {
         return;
       }
 
-      if (e.code === 'ArrowDown' || e.key === 'ArrowDown') {
+      if (!e.altKey && (e.code === 'ArrowDown' || e.key === 'ArrowDown')) {
         e.preventDefault();
         const newVol = stepVolumeGain(currentVolume(statusRef.current.volume), -volumeStepSize(e), volumeCurve);
         handleVolumeChange(newVol);
@@ -188,7 +194,7 @@ export function useHotkeysManager(props: UseHotkeysManagerProps) {
       }
 
       // F2 or Shift + M: toggle the mini-player
-      if (e.code === 'F2' || (e.code === 'KeyM' && e.shiftKey) || (e.key === 'M' && e.shiftKey)) {
+      if (e.code === 'F2' || (!hasControlModifier && e.shiftKey && (e.code === 'KeyM' || e.key === 'M'))) {
         e.preventDefault();
         toggleMiniPlayer();
         return;
@@ -202,7 +208,7 @@ export function useHotkeysManager(props: UseHotkeysManagerProps) {
       }
 
       // M: mute / unmute, restoring the level from before the mute
-      if (e.code === 'KeyM' || e.key === 'm' || e.key === 'M') {
+      if (!hasControlModifier && (e.code === 'KeyM' || e.key === 'm' || e.key === 'M')) {
         e.preventDefault();
         const wasMuted = currentVolume(statusRef.current.volume) === 0;
         handleToggleMute();
@@ -211,62 +217,62 @@ export function useHotkeysManager(props: UseHotkeysManagerProps) {
       }
 
       // [ and ]: pitch shift -1 / +1 semitone
-      if (e.key === '[' || e.code === 'BracketLeft') {
+      if (!hasControlModifier && (e.key === '[' || e.code === 'BracketLeft')) {
         e.preventDefault();
         handlePitchChange(Math.max(-12, (statusRef.current.pitch_semitones ?? 0) - 1.0));
         return;
       }
-      if (e.key === ']' || e.code === 'BracketRight') {
+      if (!hasControlModifier && (e.key === ']' || e.code === 'BracketRight')) {
         e.preventDefault();
         handlePitchChange(Math.min(12, (statusRef.current.pitch_semitones ?? 0) + 1.0));
         return;
       }
 
       // - and +: tempo change (tempo stretch -5% / +5%)
-      if (e.key === '-' || e.key === '_' || e.code === 'Minus') {
+      if (!hasControlModifier && (e.key === '-' || e.key === '_' || e.code === 'Minus')) {
         e.preventDefault();
         handleTempoChange(Math.max(0.25, Math.round(((statusRef.current.tempo_ratio ?? 1.0) - 0.05) * 100) / 100));
         return;
       }
-      if (e.key === '=' || e.key === '+' || e.code === 'Equal') {
+      if (!hasControlModifier && (e.key === '=' || e.key === '+' || e.code === 'Equal')) {
         e.preventDefault();
         handleTempoChange(Math.min(3.0, Math.round(((statusRef.current.tempo_ratio ?? 1.0) + 0.05) * 100) / 100));
         return;
       }
 
       // 0: reset the DSP parameters to neutral
-      if (e.key === '0' || e.code === 'Digit0') {
+      if (!hasControlModifier && (e.key === '0' || e.code === 'Digit0')) {
         e.preventDefault();
         handleResetDsp();
         return;
       }
 
       // S: toggle shuffle
-      if (e.code === 'KeyS' || e.key === 's' || e.key === 'S') {
+      if (!hasControlModifier && (e.code === 'KeyS' || e.key === 's' || e.key === 'S')) {
         e.preventDefault();
         handleToggleShuffle();
         return;
       }
 
       // L: cycle the loop mode (Off -> Track -> Queue)
-      if (e.code === 'KeyL' || e.key === 'l' || e.key === 'L') {
+      if (!hasControlModifier && (e.code === 'KeyL' || e.key === 'l' || e.key === 'L')) {
         e.preventDefault();
         handleCycleLoopMode();
         return;
       }
 
       // A, B, C: A-B loop points and clearing them
-      if (e.code === 'KeyA' || e.key === 'a' || e.key === 'A') {
+      if (!hasControlModifier && (e.code === 'KeyA' || e.key === 'a' || e.key === 'A')) {
         e.preventDefault();
         setLoopPointA(currentPositionMs(statusRef.current.position_ms));
         return;
       }
-      if (e.code === 'KeyB' || e.key === 'b' || e.key === 'B') {
+      if (!hasControlModifier && (e.code === 'KeyB' || e.key === 'b' || e.key === 'B')) {
         e.preventDefault();
         setLoopPointB(currentPositionMs(statusRef.current.position_ms));
         return;
       }
-      if (e.code === 'KeyC' || e.key === 'c' || e.key === 'C') {
+      if (!hasControlModifier && (e.code === 'KeyC' || e.key === 'c' || e.key === 'C')) {
         e.preventDefault();
         setLoopPointA(null);
         setLoopPointB(null);
@@ -274,35 +280,35 @@ export function useHotkeysManager(props: UseHotkeysManagerProps) {
       }
 
       // ?: keyboard shortcuts window
-      if (e.key === '?' || (e.key === '/' && e.shiftKey) || (e.code === 'Slash' && e.shiftKey)) {
+      if (!hasControlModifier && (e.key === '?' || (e.key === '/' && e.shiftKey) || (e.code === 'Slash' && e.shiftKey))) {
         e.preventDefault();
         setIsShortcutsModalOpen((prev) => !prev);
         return;
       }
 
       // T: toggle lyrics
-      if (e.code === 'KeyT' || e.key === 't' || e.key === 'T') {
+      if (!hasControlModifier && (e.code === 'KeyT' || e.key === 't' || e.key === 'T')) {
         e.preventDefault();
         setShowLyrics((prev) => !prev);
         return;
       }
 
       // N: next track
-      if (e.code === 'KeyN' || e.key === 'n' || e.key === 'N') {
+      if (!hasControlModifier && (e.code === 'KeyN' || e.key === 'n' || e.key === 'N')) {
         e.preventDefault();
         handleNext();
         return;
       }
 
       // P: previous track
-      if (e.code === 'KeyP' || e.key === 'p' || e.key === 'P') {
+      if (!hasControlModifier && (e.code === 'KeyP' || e.key === 'p' || e.key === 'P')) {
         e.preventDefault();
         handlePrevious();
         return;
       }
 
       // Q: toggle the queue drawer
-      if (e.code === 'KeyQ' || e.key === 'q' || e.key === 'Q') {
+      if (!hasControlModifier && (e.code === 'KeyQ' || e.key === 'q' || e.key === 'Q')) {
         e.preventDefault();
         setIsQueueOpen((prev) => !prev);
         return;
@@ -337,28 +343,37 @@ export function useHotkeysManager(props: UseHotkeysManagerProps) {
       }
 
       // F or Ctrl+F: jump to the Library search
-      if (((e.code === 'KeyF' || e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey) || ((e.ctrlKey || e.metaKey) && (e.code === 'KeyF' || e.key === 'f' || e.key === 'F'))) {
+      if ((!hasControlModifier && (e.code === 'KeyF' || e.key === 'f' || e.key === 'F')) || ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyF' || e.key === 'f' || e.key === 'F'))) {
         e.preventDefault();
         setActiveTab('library');
-        setTimeout(() => {
+        if (focusTimer !== null) clearTimeout(focusTimer);
+        focusTimer = setTimeout(() => {
+          focusTimer = null;
           librarySearchInputRef?.current?.focus();
         }, 50);
         return;
       }
 
       // Digits 1-4: quickly switch app views
-      if (e.key === '1') {
-        setActiveTab('player');
-      } else if (e.key === '2') {
-        setActiveTab('library');
-      } else if (e.key === '3') {
-        setActiveTab('playlists');
-      } else if (e.key === '4') {
-        setActiveTab('dsp');
+      if (!hasControlModifier) {
+        if (e.key === '1') {
+          setActiveTab('player');
+        } else if (e.key === '2') {
+          setActiveTab('library');
+        } else if (e.key === '3') {
+          setActiveTab('playlists');
+        } else if (e.key === '4') {
+          setActiveTab('dsp');
+        }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      if (focusTimer !== null) {
+        clearTimeout(focusTimer);
+      }
+    };
   }, []);
 }

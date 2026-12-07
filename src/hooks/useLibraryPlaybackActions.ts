@@ -43,7 +43,7 @@ export interface UseLibraryPlaybackActionsOptions {
   filteredTracks: TrackRecord[];
   statsModalTrack: TrackStatsData | null;
   setStatsModalTrack: React.Dispatch<React.SetStateAction<TrackStatsData | null>>;
-  initialStartupPositionRef: React.MutableRefObject<number | null>;
+  initialStartupPositionRef: React.RefObject<number | null>;
   showMessage: (msg: string, isError?: boolean) => void;
   loc: Translations;
 }

@@ -2040,7 +2040,8 @@
     "seekAndPlay": "Ad signaculum accede et sonum ede",
     "footerNote": "Signacula et puncta CUE in base datorum servantur et in tabulas CUE exportantur.",
     "rangeFirstToLast": "Ambitus a primo ({0}) ad ultimum ({1})",
-    "quickAddTip": "Consilium: Preme Shift+B in sonatore ut cito signaculum addas."
+    "quickAddTip": "Consilium: Preme Shift+B in sonatore ut cito signaculum addas.",
+    "defaultMarkerName": "Punctum {0}"
   },
   "harmonicSuggester": {
     "title": "Adiutor Harmonicum Lineae & Rota Camelot",

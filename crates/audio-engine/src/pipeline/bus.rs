@@ -280,12 +280,15 @@ impl AudioEngine {
             return;
         }
         let fade_out_ms = crossfade_ms / 2;
+        if fade_out_ms == 0 {
+            return;
+        }
         let remaining_ms = (dur - pos).as_millis() as u64;
         if remaining_ms <= fade_out_ms {
             let t = remaining_ms as f64 / fade_out_ms as f64;
             let gain = (t * std::f64::consts::FRAC_PI_2).sin();
             volume.set_property("volume", user_vol * gain);
-        } else {
+        } else if !self.is_fading_in.load(Ordering::Relaxed) {
             let cur_vol: f64 = volume.property("volume");
             if (cur_vol - user_vol).abs() > 0.01 {
                 volume.set_property("volume", user_vol);

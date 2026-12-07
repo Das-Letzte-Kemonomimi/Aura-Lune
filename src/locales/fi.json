@@ -2040,7 +2040,8 @@
     "seekAndPlay": "Siirry kirjanmerkkiin ja toista",
     "footerNote": "Kirjanmerkit tallennetaan paikalliseen tietokantaan ja viedään CUE-arkkeihin.",
     "rangeFirstToLast": "Alue ensimmäisestä ({0}) viimeiseen ({1})",
-    "quickAddTip": "Vinkki: Paina Shift+B toistimessa lisätäksesi kirjanmerkin nopeasti."
+    "quickAddTip": "Vinkki: Paina Shift+B toistimessa lisätäksesi kirjanmerkin nopeasti.",
+    "defaultMarkerName": "Piste {0}"
   },
   "harmonicSuggester": {
     "title": "Harmoninen DJ-jonoavustaja & Camelot-haku",

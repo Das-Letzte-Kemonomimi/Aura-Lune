@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Cpu, Trash2, CheckCircle2, Zap, Download } from '../ui/icons';
 import { errorMessage, invoke } from '../../api/ipc';
 import type { AiModelInfo, AnalysisCapabilities } from '../../types/analysis';
@@ -10,6 +10,7 @@ import {
   Button,
   Callout,
   Card,
+  ConfirmDialog,
   IconButton,
   ModalBody,
   ModalHeader,
@@ -26,12 +27,12 @@ export interface ModelManagerModalProps {
   currentLang?: Language;
 }
 
-export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
+export function ModelManagerModal({
   isOpen,
   onClose,
   embedded = false,
   currentLang = 'en',
-}) => {
+}: ModelManagerModalProps) {
   const t = getTranslations(currentLang);
   const titleId = useId();
   const [capabilities, setCapabilities] = useState<AnalysisCapabilities | null>(null);
@@ -39,6 +40,7 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
   const [downloading, setDownloading] = useState<{ [id: string]: number }>({});
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingDeleteModelId, setPendingDeleteModelId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -108,8 +110,14 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm(t.aiModels.deleteConfirm)) return;
+  const handleDelete = (id: string) => {
+    setPendingDeleteModelId(id);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!pendingDeleteModelId) return;
+    const id = pendingDeleteModelId;
+    setPendingDeleteModelId(null);
     setError(null);
     try {
       await invoke('delete_ai_model', { modelId: id });
@@ -213,26 +221,44 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
     </div>
   );
 
+  const confirmDialog = (
+    <ConfirmDialog
+      open={pendingDeleteModelId !== null}
+      onClose={() => setPendingDeleteModelId(null)}
+      onConfirm={handleConfirmDelete}
+      title={t.aiModels.deleteWeightsTooltip}
+      message={t.aiModels.deleteConfirm}
+      confirmLabel={t.common.remove}
+      cancelLabel={t.common.cancel}
+      icon={<Trash2 size={18} />}
+      layer={embedded ? 'nested' : 'toolDialog'}
+    />
+  );
+
   if (embedded) {
     return (
       <div className="size-full overflow-y-auto p-1">
         {content}
+        {confirmDialog}
       </div>
     );
   }
 
   return (
-    <ModalShell onClose={onClose} layer="studio" size="lg" labelledBy={titleId}>
-      <ModalHeader
-        titleId={titleId}
-        title={t.aiModels.title}
-        subtitle={t.aiModels.subtitle}
-        icon={<Cpu size={20} />}
-        tone="purple"
-        onClose={onClose}
-        closeLabel={t.common.close}
-      />
-      <ModalBody>{content}</ModalBody>
-    </ModalShell>
+    <>
+      <ModalShell onClose={onClose} layer="studio" size="lg" labelledBy={titleId}>
+        <ModalHeader
+          titleId={titleId}
+          title={t.aiModels.title}
+          subtitle={t.aiModels.subtitle}
+          icon={<Cpu size={20} />}
+          tone="purple"
+          onClose={onClose}
+          closeLabel={t.common.close}
+        />
+        <ModalBody>{content}</ModalBody>
+      </ModalShell>
+      {confirmDialog}
+    </>
   );
-};
+}

@@ -1,6 +1,6 @@
 import React from 'react';
 import { AlertTriangle, Clock, Copy, Disc, FileCode, Flame, Heart, LayoutGrid, List, Mic2, Moon, Music, Play, Plus, Search, Sparkles, Star, X, Zap } from '../../../components/ui/icons';
-import { invoke } from '../../../api/ipc';
+import { errorMessage, invoke } from '../../../api/ipc';
 import type { SmartPlaylistFilter } from '../../../hooks/useLibraryManager';
 import type { LibraryTableConfigApi } from '../../../hooks/useLibraryTableConfig';
 import type { ArtistLibraryItem, LibraryViewProps } from '../LibraryView';
@@ -197,9 +197,13 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
           <Button
             variant="secondary"
             onClick={async () => {
-              await invoke('add_uris_to_queue', { uris: sortedTracks.map((track) => track.path) });
-              await refreshQueue();
-              showMessage(fmt(loc.notifications.loadedTracksToQueueMsg, String(sortedTracks.length)));
+              try {
+                await invoke('add_uris_to_queue', { uris: sortedTracks.map((track) => track.path) });
+                await refreshQueue();
+                showMessage(fmt(loc.notifications.loadedTracksToQueueMsg, String(sortedTracks.length)));
+              } catch (e: unknown) {
+                showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+              }
             }}
           >
             <Plus size={14} /> {loc.library.addToQueue}

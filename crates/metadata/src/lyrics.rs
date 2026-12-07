@@ -279,7 +279,7 @@ pub async fn fetch_lyrics_online_or_local(
 
     let dur_str;
     if let Some(dur) = duration_sec {
-        if dur > 0.0 {
+        if dur.is_finite() && dur > 0.0 {
             dur_str = (dur.round() as u64).to_string();
             query.push(("duration", dur_str));
         }

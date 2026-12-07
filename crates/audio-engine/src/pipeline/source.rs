@@ -495,16 +495,20 @@ impl AudioEngine {
         seek_pos: Option<Duration>,
         start_playing: bool,
     ) {
-        inner.pending_seek = None;
-        if let Some(pos) = seek_pos {
+        if start_playing {
+            inner.pending_seek = None;
+            if let Some(pos) = seek_pos {
+                inner.base_media_pos = pos;
+                inner.base_sink_pts = pos;
+            }
+            inner.state = PlaybackState::Playing;
+        } else {
+            let pos = seek_pos.unwrap_or(Duration::ZERO);
             inner.base_media_pos = pos;
             inner.base_sink_pts = pos;
+            inner.pending_seek = seek_pos.filter(|p| !p.is_zero());
+            inner.state = PlaybackState::Stopped;
         }
-        inner.state = if start_playing {
-            PlaybackState::Playing
-        } else {
-            PlaybackState::Stopped
-        };
     }
 
     fn finish_stem_start_unlocked(

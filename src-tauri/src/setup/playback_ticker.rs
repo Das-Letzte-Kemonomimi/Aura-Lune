@@ -168,7 +168,10 @@ fn maybe_prewarm_next_provider_track(
     status: &PlaybackStatusDto,
     last_prewarmed_uris: &mut Vec<String>,
 ) {
-    if status.state != PlaybackState::Playing || status.is_loading {
+    if STOP_REQUESTED.load(Ordering::Relaxed)
+        || status.state != PlaybackState::Playing
+        || status.is_loading
+    {
         return;
     }
     if status.position_ms < PREWARM_MIN_PLAY_MS {
@@ -185,6 +188,7 @@ fn maybe_prewarm_next_provider_track(
             .collect()
     });
     if upcoming_uris.is_empty() {
+        last_prewarmed_uris.clear();
         return;
     }
     let to_prewarm: Vec<String> = upcoming_uris

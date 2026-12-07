@@ -236,4 +236,21 @@ describe('useHotkeysManager', () => {
     expect(props.handleVolumeChange).not.toHaveBeenCalled();
     expect(props.showMessage).toHaveBeenCalledWith(props.t.notifications.unmutedMsg);
   });
+
+  it('does not hijack modifier chords or <select> elements for bare hotkeys', () => {
+    const props = renderWithVolume(0.5);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 't', code: 'KeyT', ctrlKey: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', code: 'Digit1', ctrlKey: true }));
+    expect(props.setShowLyrics).not.toHaveBeenCalled();
+    expect(props.handleToggleShuffle).not.toHaveBeenCalled();
+    expect(props.setActiveTab).not.toHaveBeenCalled();
+
+    const select = document.createElement('select');
+    document.body.appendChild(select);
+    select.focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space' }));
+    expect(props.handlePlayPause).not.toHaveBeenCalled();
+    select.remove();
+  });
 });

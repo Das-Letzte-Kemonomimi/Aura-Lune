@@ -33,7 +33,11 @@ fn onset_envelope(samples: &[f32]) -> Vec<f64> {
 ///
 /// The beat period is computed in `f64` and rounded only when milliseconds are written.
 pub fn extract_beat_grid(samples: &[f32], sample_rate: f64, bpm: f64) -> Vec<BeatPoint> {
-    if samples.is_empty() || !(10.0..=400.0).contains(&bpm) {
+    if samples.is_empty()
+        || !sample_rate.is_finite()
+        || sample_rate <= 0.0
+        || !(10.0..=400.0).contains(&bpm)
+    {
         return Vec::new();
     }
     let period = 60.0 / bpm;
