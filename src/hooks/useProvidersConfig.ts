@@ -5,17 +5,20 @@ import {
   configureJellyfinProvider,
   configureNavidromeProvider,
   getSearchCacheStats,
+  getYtDlpStatus,
   importYouTubeBrowserCookies,
   listSearchProviders,
   openYouTubeAuthBrowser,
+  resetYtDlpBinary,
   setActiveSearchProvider,
   setSearchProviderEnabled,
   signInYouTubeProvider,
   signOutSearchProvider,
   updateSearchCacheSettings,
+  updateYtDlpBinary,
 } from '../api/search';
 import { useTauriEvent } from './useTauriEvent';
-import type { ProviderCacheStats, ProviderStatus } from '../types/integrations';
+import type { ProviderCacheStats, ProviderStatus, YtDlpStatus } from '../types/integrations';
 
 export const PROVIDERS_CHANGED_EVENT = 'auralune:providers-changed';
 let nextInstanceToken = 1;
@@ -49,7 +52,9 @@ export function useProvidersConfig({
   const [isLoadingProviders, setIsLoadingProviders] = useState(enabled);
   const [activeProviderId, setActiveProviderId] = useState<string>('youtube');
   const [isSubmittingAuth, setIsSubmittingAuth] = useState(false);
+  const [isUpdatingYtdlp, setIsUpdatingYtdlp] = useState(false);
   const [cacheStats, setCacheStats] = useState<ProviderCacheStats | null>(null);
+  const [ytdlpStatus, setYtdlpStatus] = useState<YtDlpStatus | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [instanceToken] = useState(() => nextInstanceToken++);
 
@@ -77,10 +82,23 @@ export function useProvidersConfig({
     }
   }, []);
 
+  const refreshYtDlpStatus = useCallback(async () => {
+    try {
+      const status = await getYtDlpStatus();
+      if (status) setYtdlpStatus(status);
+    } catch {
+      // Non-fatal: older mocks or non-Tauri environments may not return yt-dlp status.
+    }
+  }, []);
+
   const refreshProviders = useCallback(async () => {
     setIsLoadingProviders(true);
     try {
-      const [list] = await Promise.all([listSearchProviders(), refreshCacheStats()]);
+      const [list] = await Promise.all([
+        listSearchProviders(),
+        refreshCacheStats(),
+        refreshYtDlpStatus(),
+      ]);
       setProviders(list);
       const enabledList = list.filter((p) => p.is_enabled);
       const active = enabledList.find((p) => p.is_active) ?? enabledList[0] ?? null;
@@ -91,7 +109,7 @@ export function useProvidersConfig({
     } finally {
       setIsLoadingProviders(false);
     }
-  }, [onActiveProviderChanged, refreshCacheStats, showMessage]);
+  }, [onActiveProviderChanged, refreshCacheStats, refreshYtDlpStatus, showMessage]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -342,6 +360,46 @@ export function useProvidersConfig({
     await selectProvider('youtube');
   }, [providers, selectProvider, signOutProvider, toggleProviderEnabled]);
 
+  const updateYtDlp = useCallback(async (): Promise<YtDlpStatus | null> => {
+    setIsUpdatingYtdlp(true);
+    setAuthError(null);
+    try {
+      const status = await updateYtDlpBinary();
+      if (status) setYtdlpStatus(status);
+      const list = await listSearchProviders();
+      setProviders(list);
+      notifyProvidersChanged(instanceToken);
+      return status;
+    } catch (e: unknown) {
+      const msg = errorMessage(e);
+      setAuthError(msg);
+      showMessage?.(msg, true);
+      return null;
+    } finally {
+      setIsUpdatingYtdlp(false);
+    }
+  }, [instanceToken, showMessage]);
+
+  const resetYtDlp = useCallback(async (): Promise<YtDlpStatus | null> => {
+    setIsUpdatingYtdlp(true);
+    setAuthError(null);
+    try {
+      const status = await resetYtDlpBinary();
+      if (status) setYtdlpStatus(status);
+      const list = await listSearchProviders();
+      setProviders(list);
+      notifyProvidersChanged(instanceToken);
+      return status;
+    } catch (e: unknown) {
+      const msg = errorMessage(e);
+      setAuthError(msg);
+      showMessage?.(msg, true);
+      return null;
+    } finally {
+      setIsUpdatingYtdlp(false);
+    }
+  }, [instanceToken, showMessage]);
+
   return useMemo(
     () => ({
       providers,
@@ -349,8 +407,10 @@ export function useProvidersConfig({
       activeProvider,
       activeProviderId,
       cacheStats,
+      ytdlpStatus,
       isLoadingProviders,
       isSubmittingAuth,
+      isUpdatingYtdlp,
       authError,
       setAuthError,
       refreshProviders,
@@ -365,6 +425,8 @@ export function useProvidersConfig({
       switchToGuestMode,
       updateCacheSettings,
       clearStreamCache,
+      updateYtDlp,
+      resetYtDlp,
     }),
     [
       activeProvider,
@@ -378,15 +440,19 @@ export function useProvidersConfig({
       importYouTubeFromBrowser,
       isLoadingProviders,
       isSubmittingAuth,
+      isUpdatingYtdlp,
       openYouTubeBrowserAuth,
       providers,
       refreshProviders,
+      resetYtDlp,
       selectProvider,
       signInYouTube,
       signOutProvider,
       switchToGuestMode,
       toggleProviderEnabled,
       updateCacheSettings,
+      updateYtDlp,
+      ytdlpStatus,
     ],
   );
 }

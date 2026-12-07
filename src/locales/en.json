@@ -2586,6 +2586,17 @@
     "ytWaitingTitle": "Waiting for Google sign-in...",
     "ytWaitingDesc": "Complete sign-in in the opened browser tab, then return to Auralune or click Complete sign-in.",
     "ytCompleteSignInBtn": "Complete sign-in",
-    "ytReopenBrowserBtn": "Re-open browser"
+    "ytReopenBrowserBtn": "Re-open browser",
+    "ytdlpEngineLabel": "yt-dlp engine",
+    "ytdlpSourceManaged": "Managed update",
+    "ytdlpSourceBundled": "Bundled",
+    "ytdlpSourceSystem": "System PATH",
+    "ytdlpSourceMissing": "Not found",
+    "ytdlpUpdateBtn": "Update yt-dlp",
+    "ytdlpUpdatingBtn": "Updating...",
+    "ytdlpResetBtn": "Use default",
+    "ytdlpUpdatedMsg": "Updated yt-dlp to {0}.",
+    "ytdlpJsRuntimeLabel": "JS runtime: {0}",
+    "ytdlpJsRuntimeMissing": "No JS runtime found (install deno or node)"
   }
 }

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const YTDLP_RESOLVE_TIMEOUT: Duration = Duration::from_secs(45);
+const CACHE_TOUCH_MIN_AGE: Duration = Duration::from_secs(5 * 60);
 const YTDLP_PRINT_FORMAT: &str =
     "%(acodec)s\t%(abr)s\t%(asr)s\t%(ext)s\t%(title)s\t%(artist,uploader,channel)s\t%(album)s\t%(duration)s\t%(thumbnail)s";
 
@@ -149,6 +150,45 @@ fn path_to_resolved_stream(
     })
 }
 
+/// Returns a locally cached audio stream when present on disk, refreshing its LRU mtime when stale.
+pub fn resolve_cached_local_stream(cache_dir: &Path, video_id: &str) -> Option<ResolvedStream> {
+    let safe_id = cache::sanitize_cache_id(video_id);
+    let existing = cache::find_cached_audio_file(cache_dir, &safe_id)?;
+    cache::touch_cache_file_if_stale(&existing, CACHE_TOUCH_MIN_AGE);
+    let sidecar = cache::read_sidecar_meta(cache_dir, &safe_id);
+    path_to_resolved_stream(&existing, sidecar.as_ref()).ok()
+}
+
+pub fn classify_ytdlp_error(stderr: &str) -> ProviderError {
+    let msg = stderr.trim();
+    if msg.is_empty() {
+        return ProviderError::Network(
+            "yt-dlp could not download a playable audio stream.".to_string(),
+        );
+    }
+    let lower = msg.to_ascii_lowercase();
+    if lower.contains("sign in to confirm you")
+        || lower.contains("not a bot")
+        || lower.contains("cookies are required")
+        || lower.contains("login required")
+    {
+        return ProviderError::Auth(
+            "YouTube requested account verification for this track. Sign in to YouTube Music in Settings -> Providers (or refresh your cookies)."
+                .to_string(),
+        );
+    }
+    if lower.contains("signature extraction failed")
+        || lower.contains("nsig extraction failed")
+        || lower.contains("only images are available")
+        || lower.contains("requested format is not available")
+    {
+        return ProviderError::Network(format!(
+            "yt-dlp stream extraction failed ({msg}). Try updating yt-dlp in Settings -> Providers or checking that deno/node is installed."
+        ));
+    }
+    ProviderError::Network(format!("yt-dlp download failed: {msg}"))
+}
+
 /// Shared `yt-dlp` download invocation using `yt-dlp` directly as the transport base so
 /// YouTube anti-bot checks, PoTokens, retries, and cookies work reliably and GStreamer
 /// plays a local `file://` audio stream with full timeline seeking.
@@ -162,10 +202,8 @@ pub async fn run_ytdlp_command(
 ) -> Result<ResolvedStream, ProviderError> {
     let safe_id = cache::sanitize_cache_id(video_id);
     if !use_fallback_client {
-        if let Some(existing) = cache::find_cached_audio_file(cache_dir, &safe_id) {
-            cache::touch_cache_file(&existing);
-            let sidecar = cache::read_sidecar_meta(cache_dir, &safe_id);
-            return path_to_resolved_stream(&existing, sidecar.as_ref());
+        if let Some(cached) = resolve_cached_local_stream(cache_dir, video_id) {
+            return Ok(cached);
         }
     } else {
         cache::remove_cached_audio_files(cache_dir, &safe_id);
@@ -218,12 +256,7 @@ pub async fn run_ytdlp_command(
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        let msg = stderr.trim();
-        return Err(ProviderError::Network(if msg.is_empty() {
-            "yt-dlp could not download a playable audio stream.".to_string()
-        } else {
-            format!("yt-dlp download failed: {msg}")
-        }));
+        return Err(classify_ytdlp_error(&stderr));
     }
 
     let stdout = String::from_utf8_lossy(&output.stdout);

@@ -2,7 +2,7 @@
   {
     "version": "2.4.2-dev",
     "codename": "Development Channel",
-    "date": "2026-12-06",
+    "date": "2026-12-07",
     "author": "Das Letzte Kemonomimi & Kamuri",
     "isDev": true,
     "isLatest": false,
@@ -22,6 +22,10 @@
       {
         "en": "Desktop AppImage, portable archive, and Debian packages now bundle standalone yt-dlp out of the box so YouTube Music playback and URL importing work without manual setup.",
         "pl": "Pakiety AppImage, archiwum przenośne oraz paczki Debiana zawierają teraz wbudowane narzędzie yt-dlp, dzięki czemu odtwarzanie YouTube Music i import z adresów URL działają od razu po instalacji."
+      },
+      {
+        "en": "Added in-app yt-dlp version status and one-click verified updates in Providers settings, plus automatic preference for newer system yt-dlp and two-track queue pre-buffering.",
+        "pl": "Dodano podgląd wersji i aktualizację yt-dlp jednym kliknięciem w ustawieniach Dostawców, automatyczny wybór nowszego systemowego yt-dlp oraz wyprzedzające buforowanie dwóch kolejnych utworów w kolejce."
       }
     ],
     "changed": [

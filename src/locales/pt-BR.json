@@ -2586,6 +2586,17 @@
     "ytWaitingTitle": "Aguardando login do Google...",
     "ytWaitingDesc": "Conclua o login na aba do navegador aberta e volte ao Auralune ou clique em Concluir login.",
     "ytCompleteSignInBtn": "Concluir login",
-    "ytReopenBrowserBtn": "Reabrir navegador"
+    "ytReopenBrowserBtn": "Reabrir navegador",
+    "ytdlpEngineLabel": "Motor yt-dlp",
+    "ytdlpSourceManaged": "Atualizado no app",
+    "ytdlpSourceBundled": "Integrado",
+    "ytdlpSourceSystem": "PATH do sistema",
+    "ytdlpSourceMissing": "Não encontrado",
+    "ytdlpUpdateBtn": "Atualizar yt-dlp",
+    "ytdlpUpdatingBtn": "Atualizando...",
+    "ytdlpResetBtn": "Usar padrão",
+    "ytdlpUpdatedMsg": "yt-dlp atualizado para {0}.",
+    "ytdlpJsRuntimeLabel": "Runtime JS: {0}",
+    "ytdlpJsRuntimeMissing": "Nenhum runtime JS encontrado (instale deno ou node)"
   }
 }

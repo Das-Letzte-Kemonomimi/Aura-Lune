@@ -465,3 +465,70 @@ fn dir_file_stats_and_prune_files_to_budget_evicts_oldest_covers() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn classify_ytdlp_error_distinguishes_auth_and_extraction_errors() {
+    use providers::youtube::classify_ytdlp_error;
+    use providers::ProviderError;
+
+    let bot = classify_ytdlp_error("ERROR: Sign in to confirm you're not a bot.");
+    assert!(matches!(bot, ProviderError::Auth(_)));
+
+    let sig = classify_ytdlp_error("ERROR: nsig extraction failed: some players may fail");
+    assert!(matches!(sig, ProviderError::Network(_)));
+    assert!(sig.to_string().contains("Settings -> Providers"));
+}
+
+#[tokio::test]
+async fn youtube_resolve_stream_serves_disk_cache_without_invoking_runner() {
+    use providers::youtube::{YouTubeConfig, YouTubeMusicProvider, YtDlpRunner};
+    use providers::{MusicProvider, ProviderError};
+    use std::path::Path;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    struct CountingRunner(Arc<AtomicUsize>);
+    #[async_trait::async_trait]
+    impl YtDlpRunner for CountingRunner {
+        async fn resolve_audio_stream(
+            &self,
+            _video_id: &str,
+            _watch_url: &str,
+            _cache_dir: &Path,
+            _cookies_path: Option<&Path>,
+            _use_fallback_client: bool,
+        ) -> Result<ResolvedStream, ProviderError> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Err(ProviderError::Internal("should not be called".into()))
+        }
+    }
+
+    let dir = std::env::temp_dir().join(format!(
+        "auralune_disk_cache_hit_test_{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let cached_file = dir.join("diskhit11.webm");
+    std::fs::write(&cached_file, vec![0x55_u8; 8192]).unwrap();
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let provider = YouTubeMusicProvider::new(YouTubeConfig {
+        stream_cache_dir: Some(dir.clone()),
+        ytdlp_runner: Some(Arc::new(CountingRunner(Arc::clone(&calls)))),
+        ..Default::default()
+    });
+
+    let stream = provider
+        .resolve_stream(CatalogItemKind::Track, "diskhit11")
+        .await
+        .expect("cached disk file should resolve");
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert_eq!(stream.local_path.as_deref(), cached_file.to_str());
+    assert_eq!(stream.mime_type.as_deref(), Some("audio/webm"));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

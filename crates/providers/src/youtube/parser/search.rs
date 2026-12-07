@@ -2,9 +2,8 @@ use super::helpers::{
     detect_kind_from_browse_id, largest_thumbnail, normalize_playlist_id, parse_responsive_item,
     runs_text, text_or_simple, PROVIDER_ID,
 };
-use crate::model::{CatalogItem, CatalogItemKind, ResolvedStream};
+use crate::model::{CatalogItem, CatalogItemKind};
 use crate::shared::parse_duration_text_ms;
-use crate::ProviderError;
 use serde_json::Value;
 
 /// Parses `WEB_REMIX` search results, falling back to `WEB` renderers if present.
@@ -207,120 +206,6 @@ fn parse_web_playlist_renderer(p: &Value) -> Option<CatalogItem> {
         cover_url,
         explicit: false,
         browse_params: None,
-    })
-}
-
-fn collect_http_headers(obj: &Value, out: &mut Vec<(String, String)>) {
-    let Some(map) = obj.get("http_headers").and_then(Value::as_object) else {
-        return;
-    };
-    for (k, v) in map {
-        if let Some(val) = v.as_str().map(str::trim).filter(|s| !s.is_empty()) {
-            out.push((k.clone(), val.to_string()));
-        }
-    }
-}
-
-fn ext_to_mime(ext: Option<&str>, acodec: Option<&str>) -> Option<String> {
-    match ext.unwrap_or("").trim().to_ascii_lowercase().as_str() {
-        "webm" => Some("audio/webm".to_string()),
-        "m4a" | "mp4" => Some("audio/mp4".to_string()),
-        "opus" => Some("audio/opus".to_string()),
-        "ogg" => Some("audio/ogg".to_string()),
-        "mp3" => Some("audio/mpeg".to_string()),
-        _ => acodec.and_then(|c| {
-            let lower = c.to_ascii_lowercase();
-            if lower.contains("opus") {
-                Some("audio/webm".to_string())
-            } else if lower.contains("mp4a") {
-                Some("audio/mp4".to_string())
-            } else {
-                None
-            }
-        }),
-    }
-}
-
-/// Parses `yt-dlp -J` JSON output into a `ResolvedStream` carrying exact URL, headers, and metadata.
-pub fn parse_ytdlp_json(raw: &str) -> Result<ResolvedStream, ProviderError> {
-    let trimmed = raw.trim();
-    let json_line = trimmed
-        .lines()
-        .rev()
-        .map(str::trim)
-        .find(|l| l.starts_with('{'))
-        .unwrap_or(trimmed);
-    let val: Value = serde_json::from_str(json_line)
-        .map_err(|e| ProviderError::Network(format!("Invalid yt-dlp JSON response: {e}")))?;
-
-    let selected_fmt = val
-        .get("requested_formats")
-        .and_then(Value::as_array)
-        .and_then(|arr| arr.first())
-        .or_else(|| {
-            val.get("requested_downloads")
-                .and_then(Value::as_array)
-                .and_then(|arr| arr.first())
-        });
-
-    let url = selected_fmt
-        .and_then(|f| f.get("url"))
-        .and_then(Value::as_str)
-        .or_else(|| val.get("url").and_then(Value::as_str))
-        .map(str::trim)
-        .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
-        .ok_or_else(|| {
-            ProviderError::NotFound("yt-dlp JSON did not include a playable HTTP audio URL.".into())
-        })?
-        .to_string();
-
-    let mut headers = Vec::new();
-    if let Some(fmt) = selected_fmt {
-        collect_http_headers(fmt, &mut headers);
-    }
-    if headers.is_empty() {
-        collect_http_headers(&val, &mut headers);
-    }
-
-    let ext = selected_fmt
-        .and_then(|f| f.get("ext"))
-        .and_then(Value::as_str)
-        .or_else(|| val.get("ext").and_then(Value::as_str));
-    let acodec = selected_fmt
-        .and_then(|f| f.get("acodec"))
-        .and_then(Value::as_str)
-        .or_else(|| val.get("acodec").and_then(Value::as_str));
-    let abr = selected_fmt
-        .and_then(|f| f.get("abr"))
-        .or_else(|| val.get("abr"))
-        .and_then(Value::as_f64)
-        .filter(|v| *v > 0.0)
-        .map(|v| v.round() as u32);
-    let asr = selected_fmt
-        .and_then(|f| f.get("asr"))
-        .or_else(|| val.get("asr"))
-        .and_then(Value::as_u64)
-        .filter(|v| *v > 0)
-        .map(|v| v as u32);
-    let duration_ms = val
-        .get("duration")
-        .and_then(Value::as_f64)
-        .filter(|d| *d > 0.0)
-        .map(|d| (d * 1000.0).round() as u64);
-
-    Ok(ResolvedStream {
-        url,
-        mime_type: ext_to_mime(ext, acodec),
-        bitrate_kbps: abr,
-        codec: acodec
-            .map(str::trim)
-            .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("none"))
-            .map(|s| s.to_ascii_uppercase()),
-        sample_rate_hz: asr,
-        local_path: None,
-        headers,
-        expires_at_epoch_ms: None,
-        duration_ms,
     })
 }
 

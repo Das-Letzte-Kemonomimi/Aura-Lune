@@ -11,8 +11,9 @@ pub use cache::{
     CachedYouTubeSidecar, DEFAULT_MAX_CACHED_AUDIO_BYTES,
 };
 pub use ytdlp::{
-    detect_ytdlp_tool_limitation, detect_ytdlp_tool_limitation_in_path, find_executable_in_path,
-    run_ytdlp_command, DefaultYtDlpRunner, YtDlpRunner,
+    classify_ytdlp_error, detect_ytdlp_tool_limitation, detect_ytdlp_tool_limitation_in_path,
+    find_executable_in_path, resolve_cached_local_stream, run_ytdlp_command, DefaultYtDlpRunner,
+    YtDlpRunner,
 };
 
 use crate::browse_cache::{compute_scope_hash, BrowseDiskCache};
@@ -337,11 +338,26 @@ impl MusicProvider for YouTubeMusicProvider {
             .map(|guard| guard.contains(&video_id))
             .unwrap_or(false);
 
+        let cache_dir = self.effective_cache_dir();
+        if self.config.cache_enabled && !use_fallback_client {
+            let disk_dir = cache_dir.clone();
+            let disk_id = video_id.clone();
+            if let Ok(Some(mut disk_stream)) = tokio::task::spawn_blocking(move || {
+                resolve_cached_local_stream(&disk_dir, &disk_id)
+            })
+            .await
+            {
+                disk_stream.expires_at_epoch_ms =
+                    Some(now_epoch_ms().saturating_add(STREAM_TTL_MS));
+                self.stream_cache.insert(video_id, disk_stream.clone());
+                return Ok(disk_stream);
+            }
+        }
+
         let watch_url = format!(
             "https://music.youtube.com/watch?v={}",
             encode_uri_segment(&video_id)
         );
-        let cache_dir = self.effective_cache_dir();
         let cookies_path = self
             .config
             .cookies_file_path

@@ -2586,6 +2586,17 @@
     "ytWaitingTitle": "Odotetaan Google-kirjautumista...",
     "ytWaitingDesc": "Viimeistele kirjautuminen avatussa selaimessa ja palaa Auraluneen tai napsauta Viimeistele kirjautuminen.",
     "ytCompleteSignInBtn": "Viimeistele kirjautuminen",
-    "ytReopenBrowserBtn": "Avaa selain uudelleen"
+    "ytReopenBrowserBtn": "Avaa selain uudelleen",
+    "ytdlpEngineLabel": "yt-dlp-moottori",
+    "ytdlpSourceManaged": "Sovelluksen päivittämä",
+    "ytdlpSourceBundled": "Sisäänrakennettu",
+    "ytdlpSourceSystem": "Järjestelmän PATH",
+    "ytdlpSourceMissing": "Ei löytynyt",
+    "ytdlpUpdateBtn": "Päivitä yt-dlp",
+    "ytdlpUpdatingBtn": "Päivitetään...",
+    "ytdlpResetBtn": "Käytä oletusta",
+    "ytdlpUpdatedMsg": "yt-dlp päivitetty versioon {0}.",
+    "ytdlpJsRuntimeLabel": "JS-ajoympäristö: {0}",
+    "ytdlpJsRuntimeMissing": "JS-ajoympäristöä ei löydy (asenna deno tai node)"
   }
 }

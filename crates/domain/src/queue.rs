@@ -598,6 +598,66 @@ impl PlaybackQueue {
         true
     }
 
+    /// Returns up to `count` upcoming distinct tracks in play order without mutating the queue.
+    pub fn peek_upcoming(&self, count: usize) -> Vec<&QueueItem> {
+        if count == 0 || self.items.is_empty() {
+            return Vec::new();
+        }
+        if self.loop_mode == LoopMode::Track && self.current_index.is_some() {
+            return self.current_item().into_iter().collect();
+        }
+
+        let mut out = Vec::with_capacity(count);
+        if self.shuffle && !self.shuffle_order.is_empty() {
+            let len = self.shuffle_order.len();
+            for offset in 1..=count {
+                let target_pos = self.shuffle_cursor + offset;
+                let idx_opt = if target_pos < len {
+                    Some(self.shuffle_order[target_pos])
+                } else if self.loop_mode == LoopMode::Queue {
+                    Some(self.shuffle_order[target_pos % len])
+                } else {
+                    None
+                };
+                if let Some(item) = idx_opt.and_then(|idx| self.items.get(idx)) {
+                    if !out
+                        .iter()
+                        .any(|existing: &&QueueItem| existing.id == item.id)
+                    {
+                        out.push(item);
+                    }
+                }
+            }
+            return out;
+        }
+
+        let len = self.items.len();
+        for offset in 1..=count {
+            let target_idx = match self.current_index {
+                Some(idx) => {
+                    let pos = idx + offset;
+                    if pos < len {
+                        Some(pos)
+                    } else if self.loop_mode == LoopMode::Queue {
+                        Some(pos % len)
+                    } else {
+                        None
+                    }
+                }
+                None => (offset - 1 < len).then_some(offset - 1),
+            };
+            if let Some(item) = target_idx.and_then(|idx| self.items.get(idx)) {
+                if !out
+                    .iter()
+                    .any(|existing: &&QueueItem| existing.id == item.id)
+                {
+                    out.push(item);
+                }
+            }
+        }
+        out
+    }
+
     /// Returns the next track that [`Self::next`] would select without mutating the queue.
     pub fn peek_next(&self) -> Option<&QueueItem> {
         if self.items.is_empty() {

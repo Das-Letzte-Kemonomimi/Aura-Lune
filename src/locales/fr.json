@@ -2586,6 +2586,17 @@
     "ytWaitingTitle": "En attente de connexion Google...",
     "ytWaitingDesc": "Terminez la connexion dans l’onglet du navigateur puis revenez dans Auralune ou cliquez sur Terminer la connexion.",
     "ytCompleteSignInBtn": "Terminer la connexion",
-    "ytReopenBrowserBtn": "Rouvrir le navigateur"
+    "ytReopenBrowserBtn": "Rouvrir le navigateur",
+    "ytdlpEngineLabel": "Moteur yt-dlp",
+    "ytdlpSourceManaged": "Mis à jour dans l’app",
+    "ytdlpSourceBundled": "Intégré",
+    "ytdlpSourceSystem": "PATH système",
+    "ytdlpSourceMissing": "Introuvable",
+    "ytdlpUpdateBtn": "Mettre à jour yt-dlp",
+    "ytdlpUpdatingBtn": "Mise à jour...",
+    "ytdlpResetBtn": "Version par défaut",
+    "ytdlpUpdatedMsg": "yt-dlp mis à jour vers {0}.",
+    "ytdlpJsRuntimeLabel": "Runtime JS : {0}",
+    "ytdlpJsRuntimeMissing": "Aucun runtime JS trouvé (installez deno ou node)"
   }
 }

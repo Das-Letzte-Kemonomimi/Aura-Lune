@@ -19,7 +19,9 @@ export const ProvidersSettingsView: React.FC<ProvidersSettingsViewProps> = ({ lo
     providers,
     activeProvider,
     cacheStats,
+    ytdlpStatus,
     isSubmittingAuth,
+    isUpdatingYtdlp,
     authError,
     setAuthError,
     toggleProviderEnabled,
@@ -32,12 +34,21 @@ export const ProvidersSettingsView: React.FC<ProvidersSettingsViewProps> = ({ lo
     switchToGuestMode,
     updateCacheSettings,
     clearStreamCache,
+    updateYtDlp,
+    resetYtDlp,
   } = useProvidersConfig({ showMessage });
 
   const handleClearStreamCache = async () => {
     const freed = await clearStreamCache();
     const mb = (freed / (1024 * 1024)).toFixed(1);
     showMessage?.(fmt(copy.clearedCacheMsg, mb));
+  };
+
+  const handleUpdateYtdlp = async () => {
+    const status = await updateYtDlp();
+    if (status?.version) {
+      showMessage?.(fmt(copy.ytdlpUpdatedMsg, status.version));
+    }
   };
 
   return (
@@ -47,7 +58,9 @@ export const ProvidersSettingsView: React.FC<ProvidersSettingsViewProps> = ({ lo
         providers={providers}
         activeProvider={activeProvider}
         cacheStats={cacheStats}
+        ytdlpStatus={ytdlpStatus}
         isSubmitting={isSubmittingAuth}
+        isUpdatingYtdlp={isUpdatingYtdlp}
         authError={authError}
         onClearError={() => setAuthError(null)}
         onToggleProviderEnabled={toggleProviderEnabled}
@@ -60,6 +73,8 @@ export const ProvidersSettingsView: React.FC<ProvidersSettingsViewProps> = ({ lo
         onSwitchToGuestMode={switchToGuestMode}
         onUpdateCacheSettings={updateCacheSettings}
         onClearStreamCache={handleClearStreamCache}
+        onUpdateYtdlp={handleUpdateYtdlp}
+        onResetYtdlp={resetYtDlp}
       />
     </SettingsPage>
   );

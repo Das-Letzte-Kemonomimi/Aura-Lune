@@ -187,4 +187,43 @@ describe('ProvidersPanel', () => {
     expect(jfUrlInput.value).toBe('');
     expect(jfUserInput.value).toBe('');
   });
+
+  it('renders yt-dlp status and update/reset controls inside the YouTube card', () => {
+    const onUpdateYtdlp = vi.fn().mockResolvedValue(undefined);
+    const onResetYtdlp = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <ProvidersPanel
+        loc={loc}
+        providers={[YT_GUEST]}
+        activeProvider={YT_GUEST}
+        ytdlpStatus={{
+          source: 'managed',
+          available: true,
+          version: '2026.04.01',
+          executable_path: '/home/user/.local/share/auralune/bin/yt-dlp',
+          has_managed_override: true,
+          js_runtime: 'deno',
+        }}
+        isSubmitting={false}
+        authError={null}
+        onClearError={vi.fn()}
+        onToggleProviderEnabled={vi.fn().mockResolvedValue([])}
+        onSignInYouTube={vi.fn().mockResolvedValue(true)}
+        onConfigureNavidrome={vi.fn().mockResolvedValue(true)}
+        onSignOutProvider={vi.fn().mockResolvedValue(true)}
+        onSwitchToGuestMode={vi.fn().mockResolvedValue(undefined)}
+        onUpdateYtdlp={onUpdateYtdlp}
+        onResetYtdlp={onResetYtdlp}
+      />,
+    );
+
+    expect(screen.getByText('Managed update · 2026.04.01')).toBeTruthy();
+    expect(screen.getByText('JS runtime: deno')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update yt-dlp' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use default' }));
+    expect(onUpdateYtdlp).toHaveBeenCalledTimes(1);
+    expect(onResetYtdlp).toHaveBeenCalledTimes(1);
+  });
 });
