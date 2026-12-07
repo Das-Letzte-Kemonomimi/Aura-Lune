@@ -1,7 +1,7 @@
 use auralune_desktop::media_protocol::{
     album_cover_url, audio_chunk_range, bump_album_cover_version, current_cover_url,
-    parse_media_route, parse_range, radio_cover_url, track_cover_url, ByteRange, MediaRoute,
-    AUDIO_CHUNK_BYTES,
+    parse_media_route, parse_range, radio_cover_url, response_options, serve_media_file,
+    track_cover_url, ByteRange, MediaRoute, AUDIO_CHUNK_BYTES,
 };
 
 #[test]
@@ -169,4 +169,52 @@ fn audio_chunks_are_capped_and_follow_the_asked_range() {
     );
     assert_eq!(audio_chunk_range(Some("bytes=5000-"), 1000), None);
     assert_eq!(audio_chunk_range(None, 0), None);
+}
+
+#[test]
+fn preflight_head_and_range_cap_set_cors_and_lengths() {
+    let preflight = response_options();
+    assert_eq!(preflight.status(), 204);
+    assert_eq!(
+        preflight
+            .headers()
+            .get("access-control-allow-origin")
+            .unwrap(),
+        "*"
+    );
+
+    let tmp = std::env::temp_dir().join(format!("auralune_proto_test_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let img_path = tmp.join("bg.png");
+    std::fs::write(&img_path, vec![0x89u8, 0x50, 0x4E, 0x47, 1, 2, 3, 4]).unwrap();
+
+    let get_resp = serve_media_file(&tmp, "bg.png", &["png"], None, false);
+    assert_eq!(get_resp.status(), 200);
+    assert_eq!(
+        get_resp
+            .headers()
+            .get("access-control-allow-origin")
+            .unwrap(),
+        "*"
+    );
+    assert_eq!(get_resp.body().len(), 8);
+
+    let head_resp = serve_media_file(&tmp, "bg.png", &["png"], None, true);
+    assert_eq!(head_resp.status(), 200);
+    assert_eq!(head_resp.headers().get("content-length").unwrap(), "8");
+    assert!(head_resp.body().is_empty());
+
+    let large_path = tmp.join("video.mp4");
+    let total = (AUDIO_CHUNK_BYTES + 1024) as usize;
+    std::fs::write(&large_path, vec![0x55u8; total]).unwrap();
+    let ranged = serve_media_file(&tmp, "video.mp4", &["mp4"], Some("bytes=0-"), false);
+    assert_eq!(ranged.status(), 206);
+    assert_eq!(ranged.body().len(), AUDIO_CHUNK_BYTES as usize);
+    assert_eq!(
+        ranged.headers().get("content-range").unwrap(),
+        &format!("bytes 0-{}/{total}", AUDIO_CHUNK_BYTES - 1)
+    );
+
+    let _ = std::fs::remove_dir_all(&tmp);
 }

@@ -437,3 +437,50 @@ fn test_parametric_eq_corrupt_saved_state_is_rejected() {
     assert!(ParametricEqState::from_saved_json("not json").is_none());
     assert!(ParametricEqState::from_saved_json("{}").is_none());
 }
+
+#[test]
+fn test_dsp_models_sanitize_non_finite_inputs() {
+    use domain::dynamics::{CompressorConfig, SaturatorConfig, SaturatorMode};
+    use domain::equalizer::{combined_preamp_db, EqualizerState};
+    use domain::parametric_eq::{ParametricBand, ParametricFilterType};
+
+    assert_eq!(EqualizerState::clamp_gain(f64::NAN), 0.0);
+    assert_eq!(EqualizerState::clamp_gain(f64::INFINITY), 0.0);
+
+    let preamp = combined_preamp_db(f64::NAN, true, f64::INFINITY, true, f64::NEG_INFINITY);
+    assert_eq!(preamp, 0.0);
+
+    let band = ParametricBand::new(
+        "b",
+        ParametricFilterType::Peak,
+        f64::NAN,
+        f64::NAN,
+        f64::NAN,
+    );
+    assert!(band.freq.is_finite());
+    assert!(band.gain_db.is_finite());
+    assert!(band.q.is_finite());
+    assert!(band.bandwidth_hz().is_finite());
+
+    let comp = CompressorConfig {
+        enabled: true,
+        threshold_db: f32::NAN,
+        ratio: f32::INFINITY,
+        soft_knee: true,
+        makeup_gain_db: f32::NEG_INFINITY,
+    }
+    .clamped();
+    assert!(comp.threshold_db.is_finite());
+    assert!(comp.ratio.is_finite());
+    assert!(comp.makeup_gain_db.is_finite());
+
+    let sat = SaturatorConfig {
+        enabled: true,
+        mode: SaturatorMode::TubeWarmth,
+        drive: f32::NAN,
+        warmth: f32::NAN,
+        mix: f32::NAN,
+    };
+    assert_eq!(sat.process_sample(f32::NAN), 0.0);
+    assert!(sat.process_sample(0.5).is_finite());
+}

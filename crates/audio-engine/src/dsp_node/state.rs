@@ -131,10 +131,15 @@ impl DspNodeState {
     fn reserve_processing_buffers(&mut self, format: AudioFormat) {
         let channels = format.channels as usize;
         let max_out = TYPICAL_INPUT_FRAMES.max(self.block_size) * channels * MAX_STRETCH_FACTOR;
-        let want = max_out.saturating_sub(self.out_buffer.capacity());
-        self.out_buffer.reserve(want);
-        let fifo_want = (2 * max_out).saturating_sub(self.fifo.capacity());
-        self.fifo.reserve(fifo_want);
+        if self.out_buffer.capacity() < max_out {
+            self.out_buffer
+                .reserve(max_out.saturating_sub(self.out_buffer.len()));
+        }
+        let fifo_target = 2 * max_out;
+        if self.fifo.capacity() < fifo_target {
+            self.fifo
+                .reserve(fifo_target.saturating_sub(self.fifo.len()));
+        }
     }
 
     /// Swaps in a single processor prepared outside the lock and reserves buffers for active processing.

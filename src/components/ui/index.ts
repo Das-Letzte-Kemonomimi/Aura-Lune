@@ -34,10 +34,12 @@ export {
 export { Select, type SelectOption, type SelectProps } from './Select';
 export { SearchableSelect, type SearchableSelectProps } from './SearchableSelect';
 export {
+  ConfirmDialog,
   ModalBody,
   ModalFooter,
   ModalHeader,
   ModalShell,
+  type ConfirmDialogProps,
   type ModalHeaderProps,
   type ModalShellProps,
 } from './Modal';

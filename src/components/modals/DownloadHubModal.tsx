@@ -74,19 +74,40 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [jobs, setJobs] = useState<DownloadJobDto[]>([]);
   const pollTimerRef = useRef<number | null>(null);
+  const isOpenRef = useRef(isOpen);
+  const jobsSeqRef = useRef(0);
+
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+  }, [isOpen]);
+
+  const fetchJobs = async () => {
+    const seq = ++jobsSeqRef.current;
+    try {
+      const list = await invoke<DownloadJobDto[]>('list_download_jobs');
+      if (!isOpenRef.current || jobsSeqRef.current !== seq) return;
+      setJobs(list);
+    } catch (err: unknown) {
+      console.warn('Failed to fetch the job list:', describeError(err));
+    }
+  };
 
   // Fetch the default music folder on first open
   useEffect(() => {
-    if (isOpen) {
-      invoke<string>('get_default_music_dir')
-        .then((dir) => {
+    if (!isOpen) return;
+    let cancelled = false;
+    invoke<string>('get_default_music_dir')
+      .then((dir) => {
+        if (!cancelled) {
           setDestinationFolder((prev) => prev || dir);
-        })
-        .catch((err: unknown) => {
-          console.warn('Failed to fetch default music dir:', describeError(err));
-        });
-      fetchJobs();
-    }
+        }
+      })
+      .catch((err: unknown) => {
+        console.warn('Failed to fetch default music dir:', describeError(err));
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen]);
 
   // Suggest a file name automatically from the URL being typed
@@ -109,26 +130,25 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
   // Poll the download state periodically (every 1 s while the modal is open)
   useEffect(() => {
     if (!isOpen) {
-      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+      if (pollTimerRef.current) {
+        clearInterval(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
       return;
     }
 
-    fetchJobs();
-    pollTimerRef.current = window.setInterval(fetchJobs, 1000);
+    void fetchJobs();
+    pollTimerRef.current = window.setInterval(() => {
+      void fetchJobs();
+    }, 1000);
 
     return () => {
-      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+      if (pollTimerRef.current) {
+        clearInterval(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
     };
   }, [isOpen]);
-
-  const fetchJobs = async () => {
-    try {
-      const list = await invoke<DownloadJobDto[]>('list_download_jobs');
-      setJobs(list);
-    } catch (err: unknown) {
-      console.warn('Failed to fetch the job list:', describeError(err));
-    }
-  };
 
   const handlePickFolder = async () => {
     try {

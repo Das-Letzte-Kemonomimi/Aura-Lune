@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { invokeMock } from '../../test/ipcMock';
+import { getTranslations } from '../../i18n';
 import { DuplicateFinderModal, type DuplicateGroupDto } from './DuplicateFinderModal';
 
 const sampleGroups: DuplicateGroupDto[] = [
@@ -72,6 +73,32 @@ describe('DuplicateFinderModal', () => {
     await waitFor(() => {
       expect(invokeMock).toHaveBeenCalledWith('open_containing_folder', {
         filePath: '/music/artist-song-1.flac',
+      });
+    });
+  });
+
+  it('prompts via ConfirmDialog before removing a duplicate track from the database', async () => {
+    const loc = getTranslations('en');
+    render(
+      <DuplicateFinderModal
+        onClose={vi.fn()}
+        onPlayTrack={vi.fn()}
+        currentLang="en"
+      />
+    );
+
+    const removeButtons = await waitFor(() =>
+      screen.getAllByTitle(loc.duplicateFinder.removeFromDb)
+    );
+    fireEvent.click(removeButtons[0]);
+
+    expect(invokeMock).not.toHaveBeenCalledWith('delete_track_record', expect.anything());
+    fireEvent.click(screen.getByRole('button', { name: loc.common.remove }));
+
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith('delete_track_record', {
+        trackId: 1,
+        deleteFile: false,
       });
     });
   });

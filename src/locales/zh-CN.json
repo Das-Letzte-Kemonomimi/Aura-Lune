@@ -2040,7 +2040,8 @@
     "seekAndPlay": "跳转到书签并播放",
     "footerNote": "书签与 Cue 点保存在本地数据库中，并支持导出至 CUE 列表。",
     "rangeFirstToLast": "从第一个 ({0}) 到最后一个 ({1}) 的范围",
-    "quickAddTip": "提示: 在播放器中按 Shift+B 可快速添加书签。"
+    "quickAddTip": "提示: 在播放器中按 Shift+B 可快速添加书签。",
+    "defaultMarkerName": "标记点 {0}"
   },
   "harmonicSuggester": {
     "title": "和声 DJ 队列助手与 Camelot 匹配",

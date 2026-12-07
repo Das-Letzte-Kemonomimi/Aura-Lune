@@ -92,9 +92,9 @@ impl LastFmClient {
     /// Fetches a new `auth.getToken` token for authorisation in the browser.
     pub async fn get_auth_token(&self, api_key: Option<&str>) -> Result<String, ScrobbleError> {
         let key = api_key.unwrap_or(DEFAULT_LASTFM_API_KEY).trim();
+        let base = self.base_url.trim_end_matches('/');
         let url = format!(
-            "{}/?method=auth.getToken&api_key={}&format=json",
-            self.base_url,
+            "{base}/?method=auth.getToken&api_key={}&format=json",
             crate::urlencoding::encode(key)
         );
 
@@ -297,6 +297,8 @@ impl LastFmClient {
                 "Last.fm returned HTTP error {status}: {text}"
             )));
         }
+        let body = res.text().await.unwrap_or_default();
+        check_lastfm_json_error(&body)?;
 
         debug!(
             "Sent the Now Playing status to Last.fm: {} - {}",
@@ -365,6 +367,8 @@ impl LastFmClient {
                 "Last.fm returned HTTP error {status}: {text}"
             )));
         }
+        let body = res.text().await.unwrap_or_default();
+        check_lastfm_json_error(&body)?;
 
         info!(
             "Scrobble submitted to Last.fm: {} - {}",
@@ -372,4 +376,20 @@ impl LastFmClient {
         );
         Ok(())
     }
+}
+
+fn check_lastfm_json_error(body: &str) -> Result<(), ScrobbleError> {
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(body) else {
+        return Ok(());
+    };
+    if let Some(code) = json.get("error").and_then(|v| v.as_i64()) {
+        let message = json
+            .get("message")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Unknown Last.fm error");
+        return Err(ScrobbleError::Service(format!(
+            "Last.fm API error {code}: {message}"
+        )));
+    }
+    Ok(())
 }

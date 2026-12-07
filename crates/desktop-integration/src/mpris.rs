@@ -365,24 +365,54 @@ impl PlayerInterface for AuraluneMprisHandler {
     }
 }
 
+enum MprisOp {
+    Track(MprisTrackInfo),
+    PlaybackStatus(PlaybackState),
+    Seeked(u64),
+}
+
 /// D-Bus MPRIS controller that manages the server and sends PropertiesChanged signals.
 pub struct MprisController {
-    server: Server<AuraluneMprisHandler>,
+    server: Arc<Server<AuraluneMprisHandler>>,
     handler: AuraluneMprisHandler,
+    tx: tokio::sync::mpsc::UnboundedSender<MprisOp>,
 }
 
 impl MprisController {
     /// Initialises and registers the player on the D-Bus session bus as org.mpris.MediaPlayer2.auralune.
     pub async fn start(engine: Arc<AudioEngine>) -> Result<Self, mpris_server::zbus::Error> {
         let handler = AuraluneMprisHandler::new(engine);
-        let server = Server::new("auralune", handler.clone()).await?;
+        let server = Arc::new(Server::new("auralune", handler.clone()).await?);
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let bg_server = Arc::clone(&server);
+        let bg_handler = handler.clone();
+        tokio::spawn(async move {
+            while let Some(op) = rx.recv().await {
+                match op {
+                    MprisOp::Track(info) => Self::apply_track(&bg_server, &bg_handler, info).await,
+                    MprisOp::PlaybackStatus(state) => {
+                        Self::apply_playback_status(&bg_server, state).await;
+                    }
+                    MprisOp::Seeked(position_ms) => {
+                        Self::apply_seeked(&bg_server, position_ms).await;
+                    }
+                }
+            }
+        });
 
         info!("Registered the MPRIS D-Bus service: org.mpris.MediaPlayer2.auralune");
-        Ok(Self { server, handler })
+        Ok(Self {
+            server,
+            handler,
+            tx,
+        })
     }
 
-    /// Updates the metadata of the playing track and emits PropertiesChanged on the D-Bus bus.
-    pub async fn update_track(&self, info: MprisTrackInfo) {
+    async fn apply_track(
+        server: &Server<AuraluneMprisHandler>,
+        handler: &AuraluneMprisHandler,
+        info: MprisTrackInfo,
+    ) {
         let mut builder = Metadata::builder()
             .title(&info.title)
             .artist([&info.artist])
@@ -394,10 +424,9 @@ impl MprisController {
         }
 
         let metadata = builder.build();
-        self.handler.set_track_info(info);
+        handler.set_track_info(info);
 
-        if let Err(e) = self
-            .server
+        if let Err(e) = server
             .properties_changed([Property::Metadata(metadata)])
             .await
         {
@@ -405,16 +434,14 @@ impl MprisController {
         }
     }
 
-    /// Updates the playback status on the D-Bus bus.
-    pub async fn update_playback_status(&self, state: PlaybackState) {
+    async fn apply_playback_status(server: &Server<AuraluneMprisHandler>, state: PlaybackState) {
         let mpris_status = match state {
             PlaybackState::Playing => PlaybackStatus::Playing,
             PlaybackState::Paused => PlaybackStatus::Paused,
             PlaybackState::Stopped => PlaybackStatus::Stopped,
         };
 
-        if let Err(e) = self
-            .server
+        if let Err(e) = server
             .properties_changed([Property::PlaybackStatus(mpris_status)])
             .await
         {
@@ -422,23 +449,52 @@ impl MprisController {
         }
     }
 
-    /// Tells the desktop environment that a seek happened (Seeked signal).
-    pub async fn emit_seeked(&self, position_ms: u64) {
+    async fn apply_seeked(server: &Server<AuraluneMprisHandler>, position_ms: u64) {
         let time = Time::from_millis(position_ms as i64);
-        if let Err(e) = self.server.emit(Signal::Seeked { position: time }).await {
+        if let Err(e) = server.emit(Signal::Seeked { position: time }).await {
             debug!("Failed to send the Seeked signal: {}", e);
         }
     }
 
-    /// Updates the volume on the D-Bus bus.
-    pub async fn update_volume(&self, volume: f64) {
-        if let Err(e) = self
-            .server
-            .properties_changed([Property::Volume(volume)])
-            .await
-        {
+    async fn apply_volume(server: &Server<AuraluneMprisHandler>, volume: f64) {
+        if let Err(e) = server.properties_changed([Property::Volume(volume)]).await {
             debug!("Failed to send PropertiesChanged(Volume): {}", e);
         }
+    }
+
+    /// Enqueues a metadata update in strict FIFO order without spawning a separate task.
+    pub fn enqueue_track(&self, info: MprisTrackInfo) {
+        let _ = self.tx.send(MprisOp::Track(info));
+    }
+
+    /// Enqueues a playback status update in strict FIFO order without spawning a separate task.
+    pub fn enqueue_playback_status(&self, state: PlaybackState) {
+        let _ = self.tx.send(MprisOp::PlaybackStatus(state));
+    }
+
+    /// Enqueues a seek signal in strict FIFO order without spawning a separate task.
+    pub fn enqueue_seeked(&self, position_ms: u64) {
+        let _ = self.tx.send(MprisOp::Seeked(position_ms));
+    }
+
+    /// Updates the metadata of the playing track and emits PropertiesChanged on the D-Bus bus.
+    pub async fn update_track(&self, info: MprisTrackInfo) {
+        Self::apply_track(&self.server, &self.handler, info).await;
+    }
+
+    /// Updates the playback status on the D-Bus bus.
+    pub async fn update_playback_status(&self, state: PlaybackState) {
+        Self::apply_playback_status(&self.server, state).await;
+    }
+
+    /// Tells the desktop environment that a seek happened (Seeked signal).
+    pub async fn emit_seeked(&self, position_ms: u64) {
+        Self::apply_seeked(&self.server, position_ms).await;
+    }
+
+    /// Updates the volume on the D-Bus bus.
+    pub async fn update_volume(&self, volume: f64) {
+        Self::apply_volume(&self.server, volume).await;
     }
 }
 

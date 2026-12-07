@@ -6,7 +6,7 @@ import { fmt } from '../utils/fmt';
 import { silenceVolumeOsdFor } from '../state/volumeOsdSilence';
 
 interface UseSleepTimerOptions {
-  statusRef: React.MutableRefObject<PlaybackStatus>;
+  statusRef: React.RefObject<PlaybackStatus>;
   filePath: string;
   showMessage: (msg: string) => void;
   loc: Translations;

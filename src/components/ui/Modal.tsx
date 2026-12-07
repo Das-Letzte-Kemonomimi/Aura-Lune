@@ -1,8 +1,8 @@
 import type React from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
-import { IconButton } from './Button';
+import { Button, IconButton } from './Button';
 import { X } from './icons';
 import { IconTile } from './IconTile';
 import type { Tone } from './tones';
@@ -228,5 +228,63 @@ export function ModalFooter({ className, ...props }: React.ComponentProps<'div'>
       className={cn('flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-6 py-4', className)}
       {...props}
     />
+  );
+}
+
+export interface ConfirmDialogProps {
+  open: boolean;
+  onClose: () => void;
+  onConfirm: () => void | Promise<void>;
+  title: React.ReactNode;
+  message: React.ReactNode;
+  confirmLabel: string;
+  cancelLabel: string;
+  icon?: React.ReactNode;
+  tone?: Tone;
+  confirmVariant?: 'primary' | 'danger';
+  layer?: ModalShellProps['layer'];
+  busy?: boolean;
+}
+
+/** Non-blocking confirmation modal replacing native window.confirm(). */
+export function ConfirmDialog({
+  open,
+  onClose,
+  onConfirm,
+  title,
+  message,
+  confirmLabel,
+  cancelLabel,
+  icon,
+  tone = 'red',
+  confirmVariant = 'danger',
+  layer = 'nested',
+  busy = false,
+}: ConfirmDialogProps) {
+  const titleId = useId();
+  if (!open) return null;
+
+  return (
+    <ModalShell onClose={onClose} layer={layer} size="sm" labelledBy={titleId}>
+      <ModalHeader
+        titleId={titleId}
+        title={title}
+        icon={icon}
+        tone={tone}
+        onClose={onClose}
+        closeLabel={cancelLabel}
+      />
+      <ModalBody>
+        <p className="text-ui text-fg-secondary">{message}</p>
+      </ModalBody>
+      <ModalFooter>
+        <Button onClick={onClose} disabled={busy}>
+          {cancelLabel}
+        </Button>
+        <Button variant={confirmVariant} onClick={onConfirm} disabled={busy}>
+          {confirmLabel}
+        </Button>
+      </ModalFooter>
+    </ModalShell>
   );
 }

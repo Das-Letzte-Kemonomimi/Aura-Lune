@@ -12,7 +12,7 @@ export interface UsePlaylistManagerProps {
   loc: Translations;
   t: ReturnType<typeof getTranslations>;
   showMessage: (msg: string, isError?: boolean) => void;
-  initialStartupPositionRef?: React.MutableRefObject<number | null>;
+  initialStartupPositionRef?: React.RefObject<number | null>;
   setTrackDirectCover?: (c: string | null) => void;
   setActiveTrackId?: (id: number | null) => void;
 }
@@ -31,6 +31,10 @@ export function usePlaylistManager({
   const [playlistTracks, setPlaylistTracks] = useState<TrackRecord[]>([]);
   const [isPlaylistTracksLoading, setIsPlaylistTracksLoading] = useState(false);
   const playlistTracksRequestRef = useRef(0);
+  const selectedPlaylistIdRef = useRef<number | null>(selectedPlaylist?.id ?? null);
+  useEffect(() => {
+    selectedPlaylistIdRef.current = selectedPlaylist?.id ?? null;
+  }, [selectedPlaylist]);
   const [newPlaylistName, setNewPlaylistName] = useState('');
   const [showPlaylistModal, setShowPlaylistModal] = useState(false);
   const [trackToAddToPlaylist, setTrackToAddToPlaylist] = useState<TrackRecord | null>(null);
@@ -96,7 +100,6 @@ export function usePlaylistManager({
   }, [customRadioStations, setCustomRadioStations, showMessage, loc.radio.saveStation]);
 
   const handleDeleteCustomStation = useCallback((id: string) => {
-    if (!confirm(loc.radio.deleteStationConfirm)) return;
     const deleted = customRadioStations.find((s) => s.id === id);
     const updated = customRadioStations.filter((s) => s.id !== id);
     setCustomRadioStations(updated);
@@ -108,7 +111,7 @@ export function usePlaylistManager({
         console.warn('Failed to delete radio cover:', errorMessage(e))
       );
     }
-  }, [customRadioStations, currentRadioStation, loc.radio.deleteStationConfirm, setCustomRadioStations]);
+  }, [customRadioStations, currentRadioStation, setCustomRadioStations]);
 
   const handleCreatePlaylist = useCallback(async () => {
     if (!newPlaylistName.trim()) {
@@ -130,6 +133,7 @@ export function usePlaylistManager({
       await invoke('delete_playlist', { playlistId });
       if (selectedPlaylist?.id === playlistId) {
         playlistTracksRequestRef.current += 1;
+        selectedPlaylistIdRef.current = null;
         setIsPlaylistTracksLoading(false);
         setSelectedPlaylist(null);
         setPlaylistTracks([]);
@@ -143,6 +147,7 @@ export function usePlaylistManager({
 
   const handleOpenPlaylist = useCallback(async (pl: Playlist) => {
     const requestId = ++playlistTracksRequestRef.current;
+    selectedPlaylistIdRef.current = pl.id;
     setSelectedPlaylist(pl);
     setPlaylistTracks([]);
     setIsPlaylistTracksLoading(true);
@@ -153,7 +158,7 @@ export function usePlaylistManager({
       }
     } catch (err: unknown) {
       if (playlistTracksRequestRef.current === requestId) {
-        showMessage(`${t.common.errorPrefix} ${err}`, true);
+        showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
       }
     } finally {
       if (playlistTracksRequestRef.current === requestId) {
@@ -168,22 +173,28 @@ export function usePlaylistManager({
       setShowPlaylistModal(false);
       setTrackToAddToPlaylist(null);
       await refreshPlaylists();
-      if (selectedPlaylist?.id === playlistId) {
+      if (selectedPlaylistIdRef.current === playlistId) {
+        const reqId = ++playlistTracksRequestRef.current;
         const tr = await invoke<TrackRecord[]>('get_playlist_tracks', { playlistId });
-        setPlaylistTracks(tr);
+        if (playlistTracksRequestRef.current === reqId && selectedPlaylistIdRef.current === playlistId) {
+          setPlaylistTracks(tr);
+        }
       }
       showMessage(t.notifications.addedToPlaylistMsg);
     } catch (err: unknown) {
       showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
     }
-  }, [selectedPlaylist, showMessage, t.notifications.addedToPlaylistMsg, t.common.errorPrefix, refreshPlaylists]);
+  }, [showMessage, t.notifications.addedToPlaylistMsg, t.common.errorPrefix, refreshPlaylists]);
 
   const handleRemoveTrackFromPlaylist = useCallback(async (playlistId: number, trackId: number, e?: React.MouseEvent) => {
     e?.stopPropagation();
     try {
       await invoke('remove_track_from_playlist', { playlistId, trackId });
+      const reqId = ++playlistTracksRequestRef.current;
       const tr = await invoke<TrackRecord[]>('get_playlist_tracks', { playlistId });
-      setPlaylistTracks(tr);
+      if (playlistTracksRequestRef.current === reqId && selectedPlaylistIdRef.current === playlistId) {
+        setPlaylistTracks(tr);
+      }
       await refreshPlaylists();
       showMessage(t.notifications.removedFromPlaylistMsg);
     } catch (err: unknown) {

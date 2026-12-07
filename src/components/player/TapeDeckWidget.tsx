@@ -229,7 +229,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
         {/* Mechanical digital counter */}
         <div
           className={cn(
-            'shrink-0 rounded-sm border bg-ink px-1.5 py-px font-mono text-xs tracking-widest shadow-inner',
+            'shrink-0 rounded-sm border bg-ink px-1.5 py-px font-mono text-xs tracking-widest inset-shadow-well',
             themeClasses.border,
             themeClasses.text,
           )}

@@ -1,7 +1,7 @@
 import type { Playlist } from '../../types/playlist';
 export type { Playlist } from '../../types/playlist';
 import React from 'react';
-import { invoke } from '../../api/ipc';
+import { errorMessage, invoke } from '../../api/ipc';
 import {
   ArrowLeft,
   ArrowRight,
@@ -150,9 +150,13 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                     tone="cyan"
                     disabled={noTracks}
                     onClick={async () => {
-                      await invoke('add_uris_to_queue', { uris: playlistTracks.map((t) => t.path) });
-                      await refreshQueue();
-                      showMessage(fmt(loc.notifications.loadedTracksToQueueMsg, String(playlistTracks.length)));
+                      try {
+                        await invoke('add_uris_to_queue', { uris: playlistTracks.map((t) => t.path) });
+                        await refreshQueue();
+                        showMessage(fmt(loc.notifications.loadedTracksToQueueMsg, String(playlistTracks.length)));
+                      } catch (e: unknown) {
+                        showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+                      }
                     }}
                   >
                     <Plus size={15} /> {loc.library.addToQueue}

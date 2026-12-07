@@ -4,13 +4,14 @@ use domain::queue::QueueItem;
 use domain::PlaybackState;
 use tauri::State;
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static MPRIS_METADATA_SEQ: AtomicU64 = AtomicU64::new(1);
+
 /// Synchronizes playback state changes to desktop integrations (MPRIS D-Bus and Discord RPC).
 pub fn sync_desktop_playback_state(state: &AppState, new_state: PlaybackState) {
     if let Some(mpris) = &state.mpris {
-        let m = mpris.clone();
-        state.rt.spawn(async move {
-            m.update_playback_status(new_state).await;
-        });
+        mpris.enqueue_playback_status(new_state);
     }
 
     let Some(discord) = &state.discord_rpc else {
@@ -222,6 +223,7 @@ fn lookup_discord_cached_art(
 
 /// Synchronizes currently playing track metadata to MPRIS and Discord Rich Presence.
 pub fn sync_mpris_from_queue_item(item: &QueueItem, state: &AppState) {
+    MPRIS_METADATA_SEQ.fetch_add(1, Ordering::Relaxed);
     let title = item.title.clone();
     let artist = item.artist.clone();
     let album = item.album.clone().unwrap_or_default();
@@ -239,7 +241,6 @@ pub fn sync_mpris_from_queue_item(item: &QueueItem, state: &AppState) {
     let cached_art = lookup_discord_cached_art(state, &keys, None, &keys.cache_key);
 
     if let Some(mpris) = &state.mpris {
-        let m = mpris.clone();
         let track_info = desktop_integration::MprisTrackInfo {
             title: title.clone(),
             artist: artist.clone(),
@@ -247,10 +248,8 @@ pub fn sync_mpris_from_queue_item(item: &QueueItem, state: &AppState) {
             duration_ms,
             art_url: cached_art.clone(),
         };
-        state.rt.spawn(async move {
-            m.update_track(track_info).await;
-            m.update_playback_status(PlaybackState::Playing).await;
-        });
+        mpris.enqueue_track(track_info);
+        mpris.enqueue_playback_status(state.engine.state());
     }
 
     if let Some(discord) = &state.discord_rpc {
@@ -305,23 +304,19 @@ pub async fn update_mpris_metadata(
     if track_id.is_none() && state.radio.lock().ok().is_some_and(|r| r.active.is_some()) {
         return Ok(());
     }
+    let meta_seq = MPRIS_METADATA_SEQ.fetch_add(1, Ordering::Relaxed) + 1;
     let normalized_art = resolve_art_url_for_mpris(&state, art_url.as_deref()).await;
+    if MPRIS_METADATA_SEQ.load(Ordering::Relaxed) != meta_seq {
+        return Ok(());
+    }
 
     if let Some(mpris) = &state.mpris {
-        let m = mpris.clone();
-        let t_clone = title.clone();
-        let a_clone = artist.clone();
-        let al_clone = album.clone();
-        let art_clone = normalized_art.clone();
-        state.rt.spawn(async move {
-            m.update_track(desktop_integration::MprisTrackInfo {
-                title: t_clone,
-                artist: a_clone,
-                album: al_clone,
-                duration_ms,
-                art_url: art_clone,
-            })
-            .await;
+        mpris.enqueue_track(desktop_integration::MprisTrackInfo {
+            title: title.clone(),
+            artist: artist.clone(),
+            album: album.clone(),
+            duration_ms,
+            art_url: normalized_art.clone(),
         });
     }
 

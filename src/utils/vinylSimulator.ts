@@ -145,12 +145,9 @@ class VinylSimulatorEngine {
 
   private initContext() {
     if (this.ctx) return;
-    // Older WebKitGTK builds only expose the prefixed constructor.
-    const AudioCtx: typeof AudioContext | undefined =
-      window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
+    if (typeof window.AudioContext !== 'function') return;
 
-    this.ctx = new AudioCtx();
+    this.ctx = new window.AudioContext();
     this.masterGain = this.ctx.createGain();
     this.masterGain.gain.setValueAtTime(0, this.ctx.currentTime);
     this.masterGain.connect(this.ctx.destination);

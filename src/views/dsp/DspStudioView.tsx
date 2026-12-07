@@ -43,7 +43,7 @@ export interface DspStudioViewProps {
   dspBlockSize: number;
   dspCombination: DspCombinationInfo;
   bassBoost: number;
-  lastBassBoostRef?: React.MutableRefObject<number>;
+  lastBassBoostRef?: React.RefObject<number>;
   stereoWidenerActive: boolean;
   stereoWidenerAmount: number;
   limiterEnabled: boolean;

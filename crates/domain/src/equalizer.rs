@@ -32,9 +32,13 @@ impl EqualizerState {
         Self::default()
     }
 
-    /// Clamps a band gain to the allowed range [-24.0 dB, +12.0 dB].
+    /// Clamps a band gain to the allowed range [-24.0 dB, +12.0 dB]. Non-finite maps to 0.0 dB.
     pub fn clamp_gain(gain: f64) -> f64 {
-        gain.clamp(MIN_BAND_GAIN_DB, MAX_BAND_GAIN_DB)
+        if gain.is_finite() {
+            gain.clamp(MIN_BAND_GAIN_DB, MAX_BAND_GAIN_DB)
+        } else {
+            0.0
+        }
     }
 
     /// Sets the gain of the given band.
@@ -133,14 +137,15 @@ pub fn combined_preamp_db(
     parametric_eq_enabled: bool,
     parametric_eq_preamp_db: f64,
 ) -> f64 {
-    let user = user_preamp_db.clamp(USER_PREAMP_MIN_DB, USER_PREAMP_MAX_DB);
+    let finite = |v: f64| if v.is_finite() { v } else { 0.0 };
+    let user = finite(user_preamp_db).clamp(USER_PREAMP_MIN_DB, USER_PREAMP_MAX_DB);
     let geq = if graphic_eq_enabled {
-        graphic_eq_preamp_db
+        finite(graphic_eq_preamp_db)
     } else {
         0.0
     };
     let peq = if parametric_eq_enabled {
-        parametric_eq_preamp_db
+        finite(parametric_eq_preamp_db)
     } else {
         0.0
     };

@@ -30,6 +30,10 @@ fn test_soundtouch_pitch_shift_and_tempo_stretch() {
         .expect("prepare failed");
 
     assert_eq!(processor.name(), "SoundTouch");
+    assert!(
+        processor.latency_frames() > 0,
+        "SoundTouch must report non-zero initial latency once prepared"
+    );
 
     // 1. Pitch change test (+6 semitones)
     let params = DspParams::new(DspEngine::SoundTouch, 6.0, 1.0, 1.0).unwrap();

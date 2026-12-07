@@ -2040,7 +2040,8 @@
     "seekAndPlay": "Przejdź do tego znacznika i odtwórz",
     "footerNote": "Punkty podziału i znaczniki są zapisywane w lokalnej bazie danych i eksportowane do arkuszy CUE.",
     "rangeFirstToLast": "Zakres od pierwszego ({0}) do ostatniego ({1})",
-    "quickAddTip": "Wskazówka: Naciśnij Shift+B w odtwarzaczu, aby szybko dodać punkt."
+    "quickAddTip": "Wskazówka: Naciśnij Shift+B w odtwarzaczu, aby szybko dodać punkt.",
+    "defaultMarkerName": "Punkt {0}"
   },
   "harmonicSuggester": {
     "title": "Harmonic Queue Assistant & DJ Crossfade",

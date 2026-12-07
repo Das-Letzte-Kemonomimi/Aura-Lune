@@ -53,21 +53,22 @@ impl CueSheet {
 
             if cmd == "REM" && parts.len() >= 3 {
                 let rem_type = parts[1].to_uppercase();
-                let rem_val = clean_quotes(&trimmed[trimmed.find(parts[2]).unwrap_or(0)..]);
+                let after_rem = rest_after_first_token(trimmed);
+                let rem_val = clean_quotes(rest_after_first_token(after_rem));
                 if rem_type == "GENRE" {
                     genre = Some(rem_val);
                 } else if rem_type == "DATE" || rem_type == "YEAR" {
                     date = Some(rem_val);
                 }
             } else if cmd == "PERFORMER" {
-                let val = extract_quoted_or_rest(trimmed, "PERFORMER");
+                let val = extract_quoted_or_rest(trimmed);
                 if current_track_num.is_some() {
                     current_performer = Some(val);
                 } else {
                     album_artist = Some(val);
                 }
             } else if cmd == "TITLE" {
-                let val = extract_quoted_or_rest(trimmed, "TITLE");
+                let val = extract_quoted_or_rest(trimmed);
                 if current_track_num.is_some() {
                     current_title = Some(val);
                 } else {
@@ -159,13 +160,20 @@ fn clean_quotes(s: &str) -> String {
     }
 }
 
-fn extract_quoted_or_rest(line: &str, keyword: &str) -> String {
-    let after = line.trim().strip_prefix(keyword).unwrap_or("").trim();
-    clean_quotes(after)
+fn rest_after_first_token(line: &str) -> &str {
+    let trimmed = line.trim_start();
+    match trimmed.find(char::is_whitespace) {
+        Some(idx) => trimmed[idx..].trim(),
+        None => "",
+    }
+}
+
+fn extract_quoted_or_rest(line: &str) -> String {
+    clean_quotes(rest_after_first_token(line))
 }
 
 fn extract_file_target(line: &str) -> String {
-    let after = line.trim().strip_prefix("FILE").unwrap_or("").trim();
+    let after = rest_after_first_token(line);
     if let Some(start_idx) = after.find('"') {
         if let Some(end_idx) = after[start_idx + 1..].find('"') {
             return after[start_idx + 1..start_idx + 1 + end_idx].to_string();

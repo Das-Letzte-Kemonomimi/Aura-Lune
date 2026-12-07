@@ -35,7 +35,7 @@ export interface UsePlaybackControllerOptions {
   onRefreshShuffleOrder?: () => Promise<void>;
   seekFadeEnabled: boolean;
   instantVolume?: boolean;
-  initialStartupPositionRef: React.MutableRefObject<number | null>;
+  initialStartupPositionRef: React.RefObject<number | null>;
   tracks: TrackRecord[];
   setTracks: React.Dispatch<React.SetStateAction<TrackRecord[]>>;
   albums: AlbumRecord[];
@@ -479,13 +479,26 @@ export function usePlaybackController({
       setCurrentTrackBookmarks([]);
       return;
     }
+    let cancelled = false;
     invoke<number | null>('get_bookmark', { trackId: activeTrackId })
-      .then((b) => setCurrentBookmark(b ?? null))
-      .catch(() => setCurrentBookmark(null));
+      .then((b) => {
+        if (!cancelled) setCurrentBookmark(b ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setCurrentBookmark(null);
+      });
 
     invoke<TrackBookmarkDto[]>('get_track_bookmarks', { trackId: activeTrackId })
-      .then((bms) => setCurrentTrackBookmarks(bms ?? []))
-      .catch(() => setCurrentTrackBookmarks([]));
+      .then((bms) => {
+        if (!cancelled) setCurrentTrackBookmarks(bms ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setCurrentTrackBookmarks([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [activeTrackId]);
 
   const refreshTrackBookmarks = useCallback(() => {
@@ -525,7 +538,7 @@ export function usePlaybackController({
         const shouldFade = typeof fade === 'boolean' ? fade : seekFadeEnabled;
         await invoke('seek', { positionMs: val, fade: shouldFade });
       } catch (e: unknown) {
-        showMessage(`${loc.common.errorPrefix} ${e}`, true);
+        showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
       } finally {
         seekReleaseTimerRef.current = setTimeout(() => {
           isSeekingRef.current = false;
@@ -606,7 +619,7 @@ export function usePlaybackController({
         await invoke('play');
       }
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [filePath, initialStartupPositionRef, showMessage, loc]);
 
@@ -614,7 +627,7 @@ export function usePlaybackController({
     try {
       await invoke('stop');
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [showMessage, loc]);
 

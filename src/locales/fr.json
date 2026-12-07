@@ -2040,7 +2040,8 @@
     "seekAndPlay": "Aller au marqueur et lire",
     "footerNote": "Les marqueurs et points Cue sont stockés localement et exportés dans les feuilles CUE.",
     "rangeFirstToLast": "Plage du premier ({0}) au dernier ({1})",
-    "quickAddTip": "Astuce : appuyez sur Maj+B dans le lecteur pour ajouter rapidement un marqueur."
+    "quickAddTip": "Astuce : appuyez sur Maj+B dans le lecteur pour ajouter rapidement un marqueur.",
+    "defaultMarkerName": "Point {0}"
   },
   "harmonicSuggester": {
     "title": "Assistant DJ Harmonique & Camelot",

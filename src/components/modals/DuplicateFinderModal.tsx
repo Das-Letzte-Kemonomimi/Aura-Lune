@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
 import { Copy, FolderOpen, Play, RefreshCw, AlertTriangle, CheckCircle2 } from '../ui/icons';
 import { type Language, getTranslations } from '../../i18n';
@@ -6,7 +6,7 @@ import { fmt } from '../../utils/fmt';
 import { formatBytes } from '../../utils/fileSizeFormat';
 import { formatTime } from '../../utils/timeFormat';
 import { cn } from '../../utils/cn';
-import { Button, Callout, ModalBody, ModalFooter, ModalHeader, ModalShell } from '../ui';
+import { Button, Callout, ConfirmDialog, ModalBody, ModalFooter, ModalHeader, ModalShell } from '../ui';
 
 export interface TrackRecordDto {
   id: number;
@@ -37,18 +37,19 @@ interface DuplicateFinderModalProps {
   currentLang?: Language;
 }
 
-export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
+export function DuplicateFinderModal({
   onClose,
   onPlayTrack,
   onLibraryChanged,
   currentLang = 'pl',
-}) => {
+}: DuplicateFinderModalProps) {
   const loc = getTranslations(currentLang);
   const titleId = useId();
   const [groups, setGroups] = useState<DuplicateGroupDto[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [pendingDeleteTrack, setPendingDeleteTrack] = useState<{ id: number; title: string } | null>(null);
 
   const loadDuplicates = useCallback(async () => {
     try {
@@ -68,10 +69,14 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
     loadDuplicates();
   }, [loadDuplicates]);
 
-  const handleRemoveFromDb = async (trackId: number, title: string) => {
-    if (!window.confirm(loc.duplicateFinder.confirmRemoveDb)) {
-      return;
-    }
+  const handleRemoveFromDb = (trackId: number, title: string) => {
+    setPendingDeleteTrack({ id: trackId, title });
+  };
+
+  const handleConfirmRemoveFromDb = async () => {
+    if (!pendingDeleteTrack) return;
+    const { id: trackId, title } = pendingDeleteTrack;
+    setPendingDeleteTrack(null);
 
     try {
       await invoke('delete_track_record', { trackId, deleteFile: false });
@@ -93,7 +98,8 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
   };
 
   return (
-    <ModalShell onClose={onClose} layer="studio" size="xl" labelledBy={titleId}>
+    <>
+      <ModalShell onClose={onClose} layer="studio" size="xl" labelledBy={titleId}>
       <ModalHeader
         titleId={titleId}
         title={loc.duplicateFinder.title}
@@ -239,5 +245,18 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
         <Button onClick={onClose}>{loc.common.close}</Button>
       </ModalFooter>
     </ModalShell>
+
+    <ConfirmDialog
+      open={pendingDeleteTrack !== null}
+      onClose={() => setPendingDeleteTrack(null)}
+      onConfirm={handleConfirmRemoveFromDb}
+      title={loc.duplicateFinder.removeFromDb}
+      message={loc.duplicateFinder.confirmRemoveDb}
+      confirmLabel={loc.common.remove}
+      cancelLabel={loc.common.cancel}
+      icon={<AlertTriangle size={18} />}
+      layer="toolDialog"
+    />
+  </>
   );
-};
+}

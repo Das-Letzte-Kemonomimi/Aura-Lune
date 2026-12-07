@@ -2040,7 +2040,8 @@
     "seekAndPlay": "Zu Lesezeichen springen und abspielen",
     "footerNote": "Lesezeichen und Cue-Punkte werden in der lokalen Datenbank gespeichert und in CUE-Sheets exportiert.",
     "rangeFirstToLast": "Bereich vom ersten ({0}) bis zum letzten ({1})",
-    "quickAddTip": "Tipp: Drücken Sie Umschalt+B im Player, um schnell ein Lesezeichen hinzuzufügen."
+    "quickAddTip": "Tipp: Drücken Sie Umschalt+B im Player, um schnell ein Lesezeichen hinzuzufügen.",
+    "defaultMarkerName": "Punkt {0}"
   },
   "harmonicSuggester": {
     "title": "Harmonischer DJ-Queue-Assistent & Camelot-Matcher",

@@ -186,35 +186,43 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
 
   const handlePlayAll = async () => {
     if (!result || !result.items || result.items.length === 0) return;
-    const first = result.items[0];
-    if (first.track && onPlayTrack) {
-      onPlayTrack(first.track);
-    } else if (onPlayPath) {
-      onPlayPath(first.file_path);
-    }
-
-    // Add the rest to the queue
-    for (let i = 1; i < result.items.length; i++) {
-      const it = result.items[i];
-      if (it.track && onAddToQueue) {
-        onAddToQueue(it.track);
-      } else if (onAddUriToQueue) {
-        await onAddUriToQueue(it.file_path);
+    try {
+      const first = result.items[0];
+      if (first.track && onPlayTrack) {
+        onPlayTrack(first.track);
+      } else if (onPlayPath) {
+        onPlayPath(first.file_path);
       }
+
+      // Add the rest to the queue
+      for (let i = 1; i < result.items.length; i++) {
+        const it = result.items[i];
+        if (it.track && onAddToQueue) {
+          onAddToQueue(it.track);
+        } else if (onAddUriToQueue) {
+          await onAddUriToQueue(it.file_path);
+        }
+      }
+      onClose();
+    } catch (e: unknown) {
+      setErrorMessage(formatIpcError(e));
     }
-    onClose();
   };
 
   const handleQueueAll = async () => {
     if (!result || !result.items || result.items.length === 0) return;
-    for (const it of result.items) {
-      if (it.track && onAddToQueue) {
-        onAddToQueue(it.track);
-      } else if (onAddUriToQueue) {
-        await onAddUriToQueue(it.file_path);
+    try {
+      for (const it of result.items) {
+        if (it.track && onAddToQueue) {
+          onAddToQueue(it.track);
+        } else if (onAddUriToQueue) {
+          await onAddUriToQueue(it.file_path);
+        }
       }
+      onClose();
+    } catch (e: unknown) {
+      setErrorMessage(formatIpcError(e));
     }
-    onClose();
   };
 
   const handleOpenFolder = (pathToShow?: string) => {

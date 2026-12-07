@@ -79,20 +79,30 @@ impl ParametricBand {
         gain_db: f64,
         q: f64,
     ) -> Self {
+        let finite = |v: f64, fallback: f64| if v.is_finite() { v } else { fallback };
         Self {
             id: id.into(),
             filter_type,
-            freq: freq.clamp(MIN_PARAMETRIC_FREQ, MAX_PARAMETRIC_FREQ),
-            gain_db: gain_db.clamp(MIN_PARAMETRIC_GAIN_DB, MAX_PARAMETRIC_GAIN_DB),
-            q: q.clamp(MIN_PARAMETRIC_Q, MAX_PARAMETRIC_Q),
+            freq: finite(freq, 1000.0).clamp(MIN_PARAMETRIC_FREQ, MAX_PARAMETRIC_FREQ),
+            gain_db: finite(gain_db, 0.0).clamp(MIN_PARAMETRIC_GAIN_DB, MAX_PARAMETRIC_GAIN_DB),
+            q: finite(q, 1.0).clamp(MIN_PARAMETRIC_Q, MAX_PARAMETRIC_Q),
             enabled: true,
         }
     }
 
     /// Computes the bandwidth in Hz (bandwidth = freq / Q) for GStreamer.
     pub fn bandwidth_hz(&self) -> f64 {
-        let q = self.q.max(MIN_PARAMETRIC_Q);
-        (self.freq / q).clamp(1.0, 20000.0)
+        let freq = if self.freq.is_finite() {
+            self.freq.clamp(MIN_PARAMETRIC_FREQ, MAX_PARAMETRIC_FREQ)
+        } else {
+            1000.0
+        };
+        let q = if self.q.is_finite() {
+            self.q.clamp(MIN_PARAMETRIC_Q, MAX_PARAMETRIC_Q)
+        } else {
+            1.0
+        };
+        (freq / q).clamp(1.0, 20000.0)
     }
 }
 

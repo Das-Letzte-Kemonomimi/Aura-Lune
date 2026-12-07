@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   Activity,
   CheckCircle2,
@@ -62,6 +62,15 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
   const [health, setHealth] = useState<AudioSystemHealth | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
 
   const fetchHealth = async () => {
     setLoading(true);
@@ -110,10 +119,21 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
       '==================================================',
     ].join('\n');
 
-    navigator.clipboard.writeText(report).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    });
+    navigator.clipboard
+      .writeText(report)
+      .then(() => {
+        setCopied(true);
+        if (copiedTimerRef.current !== null) {
+          clearTimeout(copiedTimerRef.current);
+        }
+        copiedTimerRef.current = setTimeout(() => {
+          setCopied(false);
+          copiedTimerRef.current = null;
+        }, 2500);
+      })
+      .catch((err: unknown) => {
+        setError(errorMessage(err));
+      });
   };
 
   return (

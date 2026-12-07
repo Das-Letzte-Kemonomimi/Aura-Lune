@@ -57,7 +57,6 @@ describe('usePlaylistManager', () => {
   });
 
   it('forwards stationId, defaultCoverUrl, and defaultDiscordCoverUrl when playing radio, and cleans up orphaned custom covers on delete', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     invokeMock.mockResolvedValue(null);
     const { result } = renderHook(() => usePlaylistManager(defaultProps));
 

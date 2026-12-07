@@ -10,8 +10,15 @@ use metadata::http::{build_client, send_with_retry};
 use metadata::net_guard::ensure_public_https_url;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
+
+static YTDLP_MUTATION_LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+static STAGING_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn ytdlp_mutation_lock() -> &'static tokio::sync::Mutex<()> {
+    YTDLP_MUTATION_LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
+}
 use std::time::Duration;
 use tauri::{AppHandle, Manager, State};
 
@@ -250,10 +257,32 @@ async fn fetch_expected_ytdlp_sha256(
             "yt-dlp SHA2-256SUMS exceeded maximum allowed size",
         ));
     }
-    let body = resp.text().await.map_err(|e| {
+    let mut raw = Vec::new();
+    let mut resp = resp;
+    while let Some(chunk) = resp.chunk().await.map_err(|e| {
         CommandError::new(
             ErrorCode::Network,
             format!("Failed to read yt-dlp SHA2-256SUMS: {e}"),
+        )
+    })? {
+        let next_len = raw.len().checked_add(chunk.len()).ok_or_else(|| {
+            CommandError::new(
+                ErrorCode::Network,
+                "yt-dlp SHA2-256SUMS exceeded maximum allowed size",
+            )
+        })?;
+        if (next_len as u64) > MAX_CHECKSUMS_BYTES {
+            return Err(CommandError::new(
+                ErrorCode::Network,
+                "yt-dlp SHA2-256SUMS exceeded maximum allowed size",
+            ));
+        }
+        raw.extend_from_slice(&chunk);
+    }
+    let body = String::from_utf8(raw).map_err(|e| {
+        CommandError::new(
+            ErrorCode::Network,
+            format!("Failed to decode yt-dlp SHA2-256SUMS: {e}"),
         )
     })?;
     parse_sha256sums(&body, asset_name).ok_or_else(|| {
@@ -284,10 +313,12 @@ pub async fn search_update_ytdlp(
     let client = build_client(FETCH_TIMEOUT);
     let expected_sha256 = fetch_expected_ytdlp_sha256(&client, asset_name).await?;
 
+    let _mutation_guard = ytdlp_mutation_lock().lock().await;
     let data_dir = app.path().app_data_dir()?;
     let target_path = crate::setup::managed_ytdlp_path_in(&data_dir);
+    let seq = STAGING_SEQ.fetch_add(1, Ordering::Relaxed);
     let staging_path =
-        target_path.with_file_name(format!("yt-dlp.download.{}", std::process::id()));
+        target_path.with_file_name(format!("yt-dlp.download.{}.{seq}", std::process::id()));
     let _ = tokio::fs::remove_file(&staging_path).await;
 
     let download_res = HttpDownloadProvider::new()
@@ -340,6 +371,7 @@ pub async fn search_reset_ytdlp(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<YtDlpStatus, CommandError> {
+    let _mutation_guard = ytdlp_mutation_lock().lock().await;
     let data_dir = app.path().app_data_dir()?;
     let managed = crate::setup::managed_ytdlp_path_in(&data_dir);
     if managed.exists() {

@@ -175,7 +175,11 @@ pub async fn start_stem_separation(
     .map_err(|e| CommandError::from(e).context("Separation thread error"))??;
 
     // Store in SQLite
-    let _ = state.db.save_stem_tracks(&separation).await;
+    state
+        .db
+        .save_stem_tracks(&separation)
+        .await
+        .map_err(|e| CommandError::from(e).context("Failed to save separated stem tracks"))?;
 
     Ok(separation)
 }

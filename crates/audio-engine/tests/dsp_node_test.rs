@@ -150,7 +150,7 @@ fn test_very_slow_tempo_keeps_all_audio_and_monotonic_timestamps() {
     // call; all output must arrive in order, without lost samples.
     let input_frames = run(None, None).frames();
     let params = DspParams {
-        engine: DspEngine::SoundTouch,
+        engine: DspEngine::RubberBand,
         tempo_ratio: 0.25,
         ..DspParams::default()
     };

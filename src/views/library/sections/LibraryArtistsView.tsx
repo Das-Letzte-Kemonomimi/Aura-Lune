@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { ArrowLeft, Clock, Disc, Flame, Mic2, Play, Plus, Shuffle, Users } from '../../../components/ui/icons';
-import { invoke } from '../../../api/ipc';
+import { errorMessage, invoke } from '../../../api/ipc';
 import type { ArtistLibraryItem, LibraryViewProps } from '../LibraryView';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
@@ -163,9 +163,13 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
                   tone="cyan"
                   onClick={async () => {
                     if (playTracks.length === 0) return;
-                    await invoke('add_uris_to_queue', { uris: playTracks.map((track) => track.path) });
-                    await refreshQueue();
-                    showMessage(fmt(t.notifications.loadedTracksToQueueMsg, String(playTracks.length)));
+                    try {
+                      await invoke('add_uris_to_queue', { uris: playTracks.map((track) => track.path) });
+                      await refreshQueue();
+                      showMessage(fmt(t.notifications.loadedTracksToQueueMsg, String(playTracks.length)));
+                    } catch (e: unknown) {
+                      showMessage(`${t.common.errorPrefix} ${errorMessage(e)}`, true);
+                    }
                   }}
                 >
                   <Plus size={15} /> {loc.library.addToQueue}

@@ -119,7 +119,7 @@ fn test_dsp_flac_soundtouch() {
 
     let params = DspParams {
         engine: DspEngine::SoundTouch,
-        tempo_ratio: 0.35,
+        tempo_ratio: 0.5,
         ..Default::default()
     };
     proc.set_params(params).unwrap();

@@ -30,7 +30,7 @@ export interface UseSessionManagerOptions {
   currentRadioStation?: RadioStation | null;
   setCurrentRadioStation?: (station: RadioStation | null) => void;
   customRadioStations?: RadioStation[];
-  initialStartupPositionRef: React.MutableRefObject<number | null>;
+  initialStartupPositionRef: React.RefObject<number | null>;
   showMessage: (msg: string, isError?: boolean) => void;
   loc: Translations;
 }

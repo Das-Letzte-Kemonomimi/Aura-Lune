@@ -2040,7 +2040,8 @@
     "seekAndPlay": "Seek to bookmark and play",
     "footerNote": "Bookmarks and Cue Points are stored in the local database and exported to CUE sheets.",
     "rangeFirstToLast": "Range from first ({0}) to last ({1})",
-    "quickAddTip": "Tip: Press Shift+B in player to quickly add a bookmark."
+    "quickAddTip": "Tip: Press Shift+B in player to quickly add a bookmark.",
+    "defaultMarkerName": "Point {0}"
   },
   "harmonicSuggester": {
     "title": "Harmonic DJ Queue Assistant & Camelot Matcher",

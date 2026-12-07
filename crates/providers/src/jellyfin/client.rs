@@ -26,10 +26,14 @@ impl JellyfinConfig {
 }
 
 pub fn build_media_browser_header(token: Option<&str>) -> String {
-    let base = r#"MediaBrowser Client="Auralune", Device="Desktop", DeviceId="auralune-desktop", Version="2.4.2""#;
+    const BASE: &str = concat!(
+        r#"MediaBrowser Client="Auralune", Device="Desktop", DeviceId="auralune-desktop", Version=""#,
+        env!("CARGO_PKG_VERSION"),
+        r#"""#
+    );
     match token.map(str::trim).filter(|t| !t.is_empty()) {
-        Some(t) => format!(r#"{base}, Token="{t}""#),
-        None => base.to_string(),
+        Some(t) => format!(r#"{BASE}, Token="{t}""#),
+        None => BASE.to_string(),
     }
 }
 

@@ -328,18 +328,22 @@ impl Database {
     ) -> Result<i64, StorageError> {
         let name_holder = by_name.get(display).cloned();
         if let Some(&id) = by_key.get(key) {
-            if let Some((holder_id, _)) = name_holder.filter(|(hid, _)| *hid != id) {
+            if let Some((holder_id, holder_key)) = name_holder.filter(|(hid, _)| *hid != id) {
                 sqlx::query("DELETE FROM artists WHERE id = ?1;")
                     .bind(holder_id)
                     .execute(&mut *conn)
                     .await?;
                 by_name.remove(display);
+                if let Some(hk) = holder_key {
+                    by_key.remove(&hk);
+                }
             }
             sqlx::query("UPDATE artists SET name = ?1 WHERE id = ?2 AND name != ?1;")
                 .bind(display)
                 .bind(id)
                 .execute(&mut *conn)
                 .await?;
+            by_name.retain(|_, (nid, _)| *nid != id);
             by_name.insert(display.to_string(), (id, Some(key.to_string())));
             return Ok(id);
         }

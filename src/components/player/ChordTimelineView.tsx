@@ -379,8 +379,10 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
             <Button
               variant="primary"
               onClick={() => {
-                navigator.clipboard.writeText(exportOutput);
-                setExportOutput(null);
+                navigator.clipboard
+                  .writeText(exportOutput)
+                  .then(() => setExportOutput(null))
+                  .catch(() => setExportOutput(null));
               }}
             >
               {t.common.copyToClipboard}

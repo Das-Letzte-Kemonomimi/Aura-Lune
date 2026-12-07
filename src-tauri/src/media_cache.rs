@@ -74,13 +74,20 @@ fn thumbnail_jpeg_bytes(bytes: &[u8], edge: u32) -> Option<Vec<u8>> {
     Some(jpeg)
 }
 
+static THUMB_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 fn write_thumbnail_atomically(disk_path: &Path, jpeg: &[u8]) {
     if let Some(parent) = disk_path.parent() {
         let _ = fs::create_dir_all(parent);
     }
-    let tmp = disk_path.with_extension("tmp");
-    if fs::write(&tmp, jpeg).is_ok() {
-        let _ = fs::rename(&tmp, disk_path);
+    let seq = THUMB_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let stem = disk_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("thumb");
+    let tmp = disk_path.with_file_name(format!("{stem}.tmp.{}.{seq}", std::process::id()));
+    if fs::write(&tmp, jpeg).is_err() || fs::rename(&tmp, disk_path).is_err() {
+        let _ = fs::remove_file(&tmp);
     }
 }
 

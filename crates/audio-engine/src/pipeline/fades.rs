@@ -157,6 +157,11 @@ impl VolumeFader {
 impl AudioEngine {
     /// Sets the volume (range 0.0 to 1.0+) immediately, without blocking on the main pipeline mutex.
     pub fn set_volume(&self, volume: f64) -> Result<(), AudioEngineError> {
+        if !volume.is_finite() {
+            return Err(AudioEngineError::Validation(
+                "Volume must be a finite number".into(),
+            ));
+        }
         self.fade_generation.fetch_add(1, Ordering::SeqCst);
         self.is_fading_in.store(false, Ordering::SeqCst);
         if let Some(fader) = &self.volume_fader {
@@ -176,6 +181,11 @@ impl AudioEngine {
         volume: f64,
         duration: Duration,
     ) -> Result<(), AudioEngineError> {
+        if !volume.is_finite() {
+            return Err(AudioEngineError::Validation(
+                "Volume must be a finite number".into(),
+            ));
+        }
         let current_gen = self.fade_generation.fetch_add(1, Ordering::SeqCst) + 1;
         self.is_fading_in.store(false, Ordering::SeqCst);
         let clamped = volume.clamp(0.0, 2.0);
@@ -270,7 +280,6 @@ impl AudioEngine {
 
         for i in 1..=steps {
             if fade_gen.load(Ordering::Relaxed) != current_gen {
-                is_fading_in.store(false, Ordering::SeqCst);
                 return;
             }
             let t = (i as f64) / (steps as f64);
@@ -281,22 +290,16 @@ impl AudioEngine {
         }
         if fade_gen.load(Ordering::Relaxed) == current_gen {
             volume.set_property("volume", target_vol);
+            is_fading_in.store(false, Ordering::SeqCst);
         }
-        is_fading_in.store(false, Ordering::SeqCst);
     }
 
     /// Resumes playback with an equal-power fade-in of the given duration.
     pub fn play_with_fade_duration(&self, duration: Duration) -> Result<(), AudioEngineError> {
         let current_gen = self.fade_generation.fetch_add(1, Ordering::SeqCst) + 1;
-        let (pipeline, volume, target_vol) = {
-            let mut inner = self.inner.lock_safe();
-            if inner.current_uri.is_none() {
-                debug!("No file loaded and no active track in the queue; skipping play_with_fade");
-                return Ok(());
-            }
-            inner.volume.set_property("volume", 0.0f64);
-            inner.state = PlaybackState::Playing;
-            (inner.pipeline.clone(), inner.volume.clone(), self.volume())
+        let Some((pipeline, volume, target_vol)) = self.prepare_for_playback(true)? else {
+            debug!("No file loaded and no active track in the queue; skipping play_with_fade");
+            return Ok(());
         };
 
         // Change the pipeline state outside the `inner` mutex

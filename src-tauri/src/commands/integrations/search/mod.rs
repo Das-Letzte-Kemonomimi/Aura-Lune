@@ -309,7 +309,14 @@ async fn persist_enabled_providers(
     Ok(())
 }
 
-pub(super) async fn ensure_provider_enabled(
+static PROVIDER_SETTINGS_LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> =
+    std::sync::OnceLock::new();
+
+pub(super) fn provider_settings_lock() -> &'static tokio::sync::Mutex<()> {
+    PROVIDER_SETTINGS_LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
+}
+
+async fn ensure_provider_enabled_locked(
     state: &AppState,
     provider_id: &str,
 ) -> Result<(), CommandError> {
@@ -318,10 +325,11 @@ pub(super) async fn ensure_provider_enabled(
         return Ok(());
     }
     updated.push(provider_id.to_string());
+    persist_enabled_providers(state, &updated).await?;
     if let Ok(mut guard) = state.enabled_search_providers.write() {
-        *guard = updated.clone();
+        *guard = updated;
     }
-    persist_enabled_providers(state, &updated).await
+    Ok(())
 }
 
 async fn record_provider_covers(state: &AppState, items: Vec<CatalogItem>) {
@@ -345,27 +353,25 @@ async fn record_provider_covers(state: &AppState, items: Vec<CatalogItem>) {
                 raw_cover,
             );
             if cache_enabled && item.kind == CatalogItemKind::Track {
-                let mut sc =
-                    cache_meta::read_any_sidecar_meta(&data_dir, &item.provider_id, &item.id)
-                        .unwrap_or_default();
-                if sc.title.is_none() && !item.title.trim().is_empty() {
-                    sc.title = Some(item.title.clone());
-                }
-                if sc.artist.is_none() {
-                    sc.artist = item.subtitle.clone();
-                }
-                if sc.album.is_none() {
-                    sc.album = item.album.clone();
-                }
-                if sc.duration_ms.is_none() {
-                    sc.duration_ms = item.duration_ms;
-                }
-                if let Some(c) = effective_cover.as_deref().or(raw_cover) {
-                    if sc.cover_url.is_none() {
-                        sc.cover_url = Some(c.to_string());
+                cache_meta::update_any_sidecar_meta(&data_dir, &item.provider_id, &item.id, |sc| {
+                    if sc.title.is_none() && !item.title.trim().is_empty() {
+                        sc.title = Some(item.title.clone());
                     }
-                }
-                cache_meta::write_any_sidecar_meta(&data_dir, &item.provider_id, &item.id, &sc);
+                    if sc.artist.is_none() {
+                        sc.artist = item.subtitle.clone();
+                    }
+                    if sc.album.is_none() {
+                        sc.album = item.album.clone();
+                    }
+                    if sc.duration_ms.is_none() {
+                        sc.duration_ms = item.duration_ms;
+                    }
+                    if let Some(c) = effective_cover.as_deref().or(raw_cover) {
+                        if sc.cover_url.is_none() {
+                            sc.cover_url = Some(c.to_string());
+                        }
+                    }
+                });
             }
             let meta = cache_meta::build_cached_track_meta(&st, &logical_uri, None)
                 .map(|mut m| {
@@ -459,6 +465,7 @@ pub async fn search_set_active_provider(
     provider_id: String,
     state: State<'_, AppState>,
 ) -> Result<ProviderStatus, CommandError> {
+    let _settings_guard = provider_settings_lock().lock().await;
     let registry = current_registry(&state);
     let target = registry.get(&provider_id)?;
     let id = target.id().to_string();
@@ -469,13 +476,13 @@ pub async fn search_set_active_provider(
         ));
     }
 
-    if let Ok(mut guard) = state.active_search_provider.write() {
-        *guard = id.clone();
-    }
     state
         .db
         .set_app_setting(SEARCH_ACTIVE_PROVIDER_KEY, &id)
         .await?;
+    if let Ok(mut guard) = state.active_search_provider.write() {
+        *guard = id.clone();
+    }
 
     registry
         .list_statuses_with_enabled(&id, &enabled)
@@ -490,6 +497,7 @@ pub async fn search_set_provider_enabled(
     enabled: bool,
     state: State<'_, AppState>,
 ) -> Result<Vec<ProviderStatus>, CommandError> {
+    let _settings_guard = provider_settings_lock().lock().await;
     let registry = current_registry(&state);
     let target = registry.get(&provider_id)?;
     let id = target.id().to_string();
@@ -503,21 +511,21 @@ pub async fn search_set_provider_enabled(
         next_enabled.retain(|entry| entry != &id);
     }
 
+    persist_enabled_providers(&state, &next_enabled).await?;
     if let Ok(mut guard) = state.enabled_search_providers.write() {
         *guard = next_enabled.clone();
     }
-    persist_enabled_providers(&state, &next_enabled).await?;
 
     let current_active = current_active_provider_id(&state);
     let next_active = pick_effective_active_provider(&current_active, &next_enabled);
     if next_active != current_active {
-        if let Ok(mut guard) = state.active_search_provider.write() {
-            *guard = next_active.clone();
-        }
         state
             .db
             .set_app_setting(SEARCH_ACTIVE_PROVIDER_KEY, &next_active)
             .await?;
+        if let Ok(mut guard) = state.active_search_provider.write() {
+            *guard = next_active.clone();
+        }
     }
 
     Ok(registry.list_statuses_with_enabled(&next_active, &next_enabled))

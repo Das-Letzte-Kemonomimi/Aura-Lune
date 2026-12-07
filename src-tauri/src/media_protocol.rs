@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{OnceLock, RwLock, Weak};
 use std::time::Duration;
-use tauri::http::{header, Request, Response, StatusCode};
+use tauri::http::{header, Method, Request, Response, StatusCode};
 use tauri::{Manager, Runtime, UriSchemeContext, UriSchemeResponder};
 use tracing::debug;
 
@@ -333,6 +333,16 @@ fn response_404() -> Response<Vec<u8>> {
     Response::builder()
         .status(StatusCode::NOT_FOUND)
         .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
+        .body(Vec::new())
+        .unwrap_or_else(|_| Response::new(Vec::new()))
+}
+
+fn response_405() -> Response<Vec<u8>> {
+    Response::builder()
+        .status(StatusCode::METHOD_NOT_ALLOWED)
+        .header(header::ALLOW, "GET, HEAD, OPTIONS")
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
         .body(Vec::new())
         .unwrap_or_else(|_| Response::new(Vec::new()))
 }
@@ -341,6 +351,19 @@ fn response_416(total_len: u64) -> Response<Vec<u8>> {
     Response::builder()
         .status(StatusCode::RANGE_NOT_SATISFIABLE)
         .header(header::CONTENT_RANGE, format!("bytes */{total_len}"))
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
+        .body(Vec::new())
+        .unwrap_or_else(|_| Response::new(Vec::new()))
+}
+
+/// Builds a CORS preflight response for `OPTIONS` requests against `auralune-media`.
+pub fn response_options() -> Response<Vec<u8>> {
+    Response::builder()
+        .status(StatusCode::NO_CONTENT)
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
+        .header(header::ACCESS_CONTROL_ALLOW_METHODS, "GET, HEAD, OPTIONS")
+        .header(header::ACCESS_CONTROL_ALLOW_HEADERS, "Range, Content-Type")
+        .header(header::ACCESS_CONTROL_MAX_AGE, "86400")
         .body(Vec::new())
         .unwrap_or_else(|_| Response::new(Vec::new()))
 }
@@ -390,7 +413,7 @@ pub fn audio_chunk_range(range_header: Option<&str>, total_len: u64) -> Option<B
 
 /// Serves a slice of a library audio file (already resolved from the database by track id).
 /// Always answers `206 Partial Content`, so a long hi-res file is never read into memory at once.
-fn serve_audio_file(path: &Path, range_header: Option<&str>) -> Response<Vec<u8>> {
+fn serve_audio_file(path: &Path, range_header: Option<&str>, head_only: bool) -> Response<Vec<u8>> {
     let Ok(resolved) = crate::commands::paths::ensure_readable(path, AUDIO_EXTENSIONS) else {
         return response_404();
     };
@@ -404,14 +427,20 @@ fn serve_audio_file(path: &Path, range_header: Option<&str>) -> Response<Vec<u8>
     let Some(range) = audio_chunk_range(range_header, total_len) else {
         return response_416(total_len);
     };
-    if file.seek(SeekFrom::Start(range.start)).is_err() {
-        return response_404();
-    }
     let chunk_len = range.end - range.start + 1;
-    let mut buf = Vec::with_capacity(chunk_len as usize);
-    if (&mut file).take(chunk_len).read_to_end(&mut buf).is_err() {
-        return response_404();
-    }
+    let (actual_len, actual_end, body) = if head_only {
+        (chunk_len as usize, range.end, Vec::new())
+    } else {
+        if file.seek(SeekFrom::Start(range.start)).is_err() {
+            return response_404();
+        }
+        let mut buf = Vec::with_capacity(chunk_len as usize);
+        if (&mut file).take(chunk_len).read_to_end(&mut buf).is_err() || buf.is_empty() {
+            return response_404();
+        }
+        let actual_end = range.start + (buf.len() as u64) - 1;
+        (buf.len(), actual_end, buf)
+    };
     Response::builder()
         .status(StatusCode::PARTIAL_CONTENT)
         .header(header::CONTENT_TYPE, audio_mime_for_path(&resolved))
@@ -420,15 +449,26 @@ fn serve_audio_file(path: &Path, range_header: Option<&str>) -> Response<Vec<u8>
         .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
         .header(
             header::CONTENT_RANGE,
-            format!("bytes {}-{}/{total_len}", range.start, range.end),
+            format!("bytes {}-{actual_end}/{total_len}", range.start),
         )
-        .header(header::CONTENT_LENGTH, buf.len().to_string())
-        .body(buf)
+        .header(header::CONTENT_LENGTH, actual_len.to_string())
+        .body(body)
         .unwrap_or_else(|_| response_404())
 }
 
-fn response_bytes(status: StatusCode, content_type: &str, bytes: Vec<u8>) -> Response<Vec<u8>> {
-    response_bytes_with_cache(status, content_type, CACHE_CONTROL_IMMUTABLE, bytes)
+fn response_bytes(
+    status: StatusCode,
+    content_type: &str,
+    bytes: Vec<u8>,
+    head_only: bool,
+) -> Response<Vec<u8>> {
+    response_bytes_with_cache(
+        status,
+        content_type,
+        CACHE_CONTROL_IMMUTABLE,
+        bytes,
+        head_only,
+    )
 }
 
 fn response_bytes_with_cache(
@@ -436,14 +476,17 @@ fn response_bytes_with_cache(
     content_type: &str,
     cache_control: &str,
     bytes: Vec<u8>,
+    head_only: bool,
 ) -> Response<Vec<u8>> {
+    let len = bytes.len();
+    let body = if head_only { Vec::new() } else { bytes };
     Response::builder()
         .status(status)
         .header(header::CONTENT_TYPE, content_type)
         .header(header::CACHE_CONTROL, cache_control)
         .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
-        .header(header::CONTENT_LENGTH, bytes.len().to_string())
-        .body(bytes)
+        .header(header::CONTENT_LENGTH, len.to_string())
+        .body(body)
         .unwrap_or_else(|_| Response::new(Vec::new()))
 }
 
@@ -657,11 +700,13 @@ async fn fetch_uncached_provider_cover(
     Some((bytes, normalized))
 }
 
-fn serve_media_file(
+/// Serves a media file from a validated directory with CORS headers and chunked range support.
+pub fn serve_media_file(
     dir: &Path,
     file_name: &str,
     allowed_extensions: &[&str],
     range_header: Option<&str>,
+    head_only: bool,
 ) -> Response<Vec<u8>> {
     let candidate = dir.join(file_name);
     let Ok(resolved) = crate::commands::paths::ensure_readable(&candidate, allowed_extensions)
@@ -679,47 +724,56 @@ fn serve_media_file(
     let total_len = meta.len();
     let mime = content_type_for_path(&resolved);
 
-    if let Some(rh) = range_header {
-        let Some(range) = parse_range(rh, total_len) else {
+    if range_header.is_some() || total_len > AUDIO_CHUNK_BYTES {
+        let Some(range) = audio_chunk_range(range_header, total_len) else {
             return response_416(total_len);
         };
-        let chunk_len = (range.end - range.start + 1) as usize;
-        if file.seek(SeekFrom::Start(range.start)).is_err() {
-            return response_404();
-        }
-        let mut buf = Vec::with_capacity(chunk_len);
-        if (&mut file)
-            .take(chunk_len as u64)
-            .read_to_end(&mut buf)
-            .is_err()
-        {
-            return response_404();
-        }
+        let chunk_len = range.end - range.start + 1;
+        let (actual_len, actual_end, body) = if head_only {
+            (chunk_len as usize, range.end, Vec::new())
+        } else {
+            if file.seek(SeekFrom::Start(range.start)).is_err() {
+                return response_404();
+            }
+            let mut buf = Vec::with_capacity(chunk_len as usize);
+            if (&mut file).take(chunk_len).read_to_end(&mut buf).is_err() || buf.is_empty() {
+                return response_404();
+            }
+            let actual_end = range.start + (buf.len() as u64) - 1;
+            (buf.len(), actual_end, buf)
+        };
         return Response::builder()
             .status(StatusCode::PARTIAL_CONTENT)
             .header(header::CONTENT_TYPE, mime)
             .header(header::CACHE_CONTROL, CACHE_CONTROL_IMMUTABLE)
             .header(header::ACCEPT_RANGES, "bytes")
+            .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
             .header(
                 header::CONTENT_RANGE,
-                format!("bytes {}-{}/{total_len}", range.start, range.end),
+                format!("bytes {}-{actual_end}/{total_len}", range.start),
             )
-            .header(header::CONTENT_LENGTH, buf.len().to_string())
-            .body(buf)
+            .header(header::CONTENT_LENGTH, actual_len.to_string())
+            .body(body)
             .unwrap_or_else(|_| response_404());
     }
 
-    let mut bytes = Vec::with_capacity(total_len.min(16 * 1024 * 1024) as usize);
-    if file.read_to_end(&mut bytes).is_err() {
-        return response_404();
-    }
+    let (len, body) = if head_only {
+        (total_len as usize, Vec::new())
+    } else {
+        let mut bytes = Vec::with_capacity(total_len as usize);
+        if file.read_to_end(&mut bytes).is_err() {
+            return response_404();
+        }
+        (bytes.len(), bytes)
+    };
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, mime)
         .header(header::CACHE_CONTROL, CACHE_CONTROL_IMMUTABLE)
         .header(header::ACCEPT_RANGES, "bytes")
-        .header(header::CONTENT_LENGTH, bytes.len().to_string())
-        .body(bytes)
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
+        .header(header::CONTENT_LENGTH, len.to_string())
+        .body(body)
         .unwrap_or_else(|_| response_404())
 }
 
@@ -729,6 +783,19 @@ pub fn handle_request<R: Runtime>(
     request: Request<Vec<u8>>,
     responder: UriSchemeResponder,
 ) {
+    match *request.method() {
+        Method::OPTIONS => {
+            responder.respond(response_options());
+            return;
+        }
+        Method::GET | Method::HEAD => {}
+        _ => {
+            responder.respond(response_405());
+            return;
+        }
+    }
+    let head_only = *request.method() == Method::HEAD;
+
     let uri_str = request.uri().to_string();
     let Some(route) = parse_media_route(&uri_str) else {
         debug!("auralune-media 404 (invalid route): {uri_str}");
@@ -764,6 +831,7 @@ pub fn handle_request<R: Runtime>(
                             &file_name,
                             BACKGROUND_EXTENSIONS,
                             range_header.as_deref(),
+                            head_only,
                         )
                     })
                     .await
@@ -785,6 +853,7 @@ pub fn handle_request<R: Runtime>(
                             &file_name,
                             crate::commands::paths::IMAGE_EXTENSIONS,
                             range_header.as_deref(),
+                            head_only,
                         )
                     })
                     .await
@@ -799,7 +868,7 @@ pub fn handle_request<R: Runtime>(
                         let path = audio_engine::uri::local_path(&track.path);
                         let range_header = range_header.clone();
                         tauri::async_runtime::spawn_blocking(move || {
-                            serve_audio_file(&path, range_header.as_deref())
+                            serve_audio_file(&path, range_header.as_deref(), head_only)
                         })
                         .await
                         .unwrap_or_else(|_| response_404())
@@ -815,9 +884,13 @@ pub fn handle_request<R: Runtime>(
                 ref cover_id,
             } if !state.provider_cache_enabled.load(Ordering::Relaxed) => {
                 match fetch_uncached_provider_cover(state.inner(), provider_id, cover_id).await {
-                    Some((bytes, mime)) => {
-                        response_bytes_with_cache(StatusCode::OK, &mime, "no-store", bytes)
-                    }
+                    Some((bytes, mime)) => response_bytes_with_cache(
+                        StatusCode::OK,
+                        &mime,
+                        "no-store",
+                        bytes,
+                        head_only,
+                    ),
                     None => {
                         debug!("auralune-media 404 (uncached provider cover miss): {uri_str}");
                         response_404()
@@ -830,9 +903,22 @@ pub fn handle_request<R: Runtime>(
                 match thumb_path {
                     Some(p) => tauri::async_runtime::spawn_blocking(move || {
                         let mime = content_type_for_path(&p);
-                        std::fs::read(&p)
-                            .ok()
-                            .map(|bytes| response_bytes(StatusCode::OK, mime, bytes))
+                        if head_only {
+                            std::fs::metadata(&p).ok().map(|meta| {
+                                Response::builder()
+                                    .status(StatusCode::OK)
+                                    .header(header::CONTENT_TYPE, mime)
+                                    .header(header::CACHE_CONTROL, CACHE_CONTROL_IMMUTABLE)
+                                    .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
+                                    .header(header::CONTENT_LENGTH, meta.len().to_string())
+                                    .body(Vec::new())
+                                    .unwrap_or_else(|_| Response::new(Vec::new()))
+                            })
+                        } else {
+                            std::fs::read(&p)
+                                .ok()
+                                .map(|bytes| response_bytes(StatusCode::OK, mime, bytes, false))
+                        }
                     })
                     .await
                     .ok()

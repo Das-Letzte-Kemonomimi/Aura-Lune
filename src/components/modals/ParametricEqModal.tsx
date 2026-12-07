@@ -57,10 +57,22 @@ export const ParametricEqModal: React.FC<ParametricEqModalProps> = (props) => {
 
   // IPC throttling to the backend (smooth 60/120 FPS without flooding GStreamer)
   const throttleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copiedExportTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestStateRef = useRef<ParametricEqStateDto>(state);
   useEffect(() => {
     latestStateRef.current = state;
   }, [state]);
+
+  useEffect(() => {
+    return () => {
+      if (throttleTimeoutRef.current !== null) {
+        clearTimeout(throttleTimeoutRef.current);
+      }
+      if (copiedExportTimerRef.current !== null) {
+        clearTimeout(copiedExportTimerRef.current);
+      }
+    };
+  }, []);
 
   const peqSaverRef = useRef(createPeqSaver());
 
@@ -374,9 +386,19 @@ export const ParametricEqModal: React.FC<ParametricEqModalProps> = (props) => {
   }, [state]);
 
   const handleCopyExport = () => {
-    navigator.clipboard.writeText(exportedApoText);
-    setCopiedExport(true);
-    setTimeout(() => setCopiedExport(false), 2000);
+    navigator.clipboard
+      .writeText(exportedApoText)
+      .then(() => {
+        setCopiedExport(true);
+        if (copiedExportTimerRef.current !== null) {
+          clearTimeout(copiedExportTimerRef.current);
+        }
+        copiedExportTimerRef.current = setTimeout(() => {
+          setCopiedExport(false);
+          copiedExportTimerRef.current = null;
+        }, 2000);
+      })
+      .catch(() => {});
   };
 
   if (!isOpen) return null;

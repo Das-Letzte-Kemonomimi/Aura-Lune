@@ -406,16 +406,18 @@ pub async fn export_stem_project_zip(
 
         // `zip -r` appends to an existing archive, so we pack into a fresh temp file
         // and replace the target only on success (no old entries or half-written files).
-        let partial = format!("{target}.partial.zip");
+        static ZIP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let seq = ZIP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let partial = format!("{target}.partial.{}.{seq}.zip", std::process::id());
         let _ = std::fs::remove_file(&partial);
-        let output = std::process::Command::new("zip")
+        let output = crate::setup::host_command("zip")
             .arg("-q")
             .arg("-r")
             .arg(&partial)
             .arg(".")
             .current_dir(&proj_dir)
             .output()
-            .map_err(|e| CommandError::from(e).context("Failed to run /usr/bin/zip"))?;
+            .map_err(|e| CommandError::from(e).context("Failed to run zip"))?;
 
         if !output.status.success() {
             let _ = std::fs::remove_file(&partial);
