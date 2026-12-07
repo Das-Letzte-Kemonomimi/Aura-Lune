@@ -191,11 +191,20 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
   const currentLine = activeIndex >= 0 && activeIndex < lines.length ? lines[activeIndex] : null;
   const nextLine = activeIndex + 1 < lines.length ? lines[activeIndex + 1] : null;
 
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+    };
+  }, []);
+
   // Drag handling
   const handleMouseDown = (e: React.MouseEvent) => {
     if (isLocked) return;
     if ((e.target as HTMLElement).closest('button, input, a')) return;
 
+    dragCleanupRef.current?.();
     isDraggingRef.current = true;
     dragStartRef.current = {
       mouseX: e.clientX,
@@ -219,18 +228,26 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
       setDragPos(lastDragPosRef.current);
     };
 
+    const cleanupDrag = () => {
+      isDraggingRef.current = false;
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+      if (dragCleanupRef.current === cleanupDrag) {
+        dragCleanupRef.current = null;
+      }
+    };
+
     const handleMouseUp = () => {
       if (isDraggingRef.current) {
-        isDraggingRef.current = false;
         // Save where the widget was dropped (a moved-by-nothing click saves nothing).
         if (lastDragPosRef.current) setSavedPos(lastDragPosRef.current);
         lastDragPosRef.current = null;
         setDragPos(null);
       }
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
+      cleanupDrag();
     };
 
+    dragCleanupRef.current = cleanupDrag;
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
   };

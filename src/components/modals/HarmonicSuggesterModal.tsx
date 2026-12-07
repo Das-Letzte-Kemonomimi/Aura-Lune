@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { X, Disc3, Sliders, Play, ListPlus, Zap, Search, Check, Music2 } from '../ui/icons';
 import { errorMessage, invoke } from '../../api/ipc';
 import { type Language, getTranslations } from '../../i18n';
@@ -169,15 +169,21 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
     }
   }, [effectiveCurrentTrack, onTrackKeyBpmUpdated]);
 
-  const hasCamelot = Boolean(currentCamelot);
-  const hasBpm = Boolean(effectiveBpm);
+  const attemptedAutoAnalysisRef = useRef<Set<string>>(new Set());
 
-  // Try to detect the key and BPM automatically on open for a track that has none
+  // Try to detect the key and BPM automatically once per track per modal session.
   useEffect(() => {
-    if (isOpen && effectiveCurrentTrack && (!currentCamelot || !effectiveBpm) && !isAnalyzingCurrent) {
-      handleAnalyzeCurrent();
+    if (!isOpen) {
+      attemptedAutoAnalysisRef.current.clear();
+      return;
     }
-  }, [isOpen, effectiveCurrentTrack, currentCamelot, effectiveBpm, hasCamelot, hasBpm, isAnalyzingCurrent, handleAnalyzeCurrent]);
+    if (!effectiveCurrentTrack || isAnalyzingCurrent) return;
+    if (currentCamelot && effectiveBpm) return;
+    const trackKey = `${effectiveCurrentTrack.id ?? ''}:${effectiveCurrentTrack.uri}`;
+    if (attemptedAutoAnalysisRef.current.has(trackKey)) return;
+    attemptedAutoAnalysisRef.current.add(trackKey);
+    void handleAnalyzeCurrent();
+  }, [isOpen, effectiveCurrentTrack, currentCamelot, effectiveBpm, isAnalyzingCurrent, handleAnalyzeCurrent]);
 
   // Ranking of library tracks
   const rankedTracks = useMemo(() => {

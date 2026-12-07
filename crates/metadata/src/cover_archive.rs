@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::Mutex;
+use tokio::sync::{watch, Mutex};
 use tokio::task::JoinSet;
 use tracing::debug;
 
@@ -82,29 +82,22 @@ pub struct CoverArtArchiveClient {
     deezer_base_url: String,
     itunes_base_url: String,
     search_cache: Arc<Mutex<HashMap<String, SearchCacheEntry>>>,
-    in_flight_searches: Arc<Mutex<HashMap<String, Arc<tokio::sync::Notify>>>>,
+    in_flight_searches: Arc<std::sync::Mutex<HashMap<String, watch::Sender<bool>>>>,
 }
 
 struct InFlightSearchGuard {
     key: String,
-    notify: Arc<tokio::sync::Notify>,
-    map: Arc<Mutex<HashMap<String, Arc<tokio::sync::Notify>>>>,
+    tx: watch::Sender<bool>,
+    map: Arc<std::sync::Mutex<HashMap<String, watch::Sender<bool>>>>,
 }
 
 impl Drop for InFlightSearchGuard {
     fn drop(&mut self) {
-        if let Ok(mut map) = self.map.try_lock() {
+        {
+            let mut map = self.map.lock().unwrap_or_else(|p| p.into_inner());
             map.remove(&self.key);
-        } else {
-            let map = Arc::clone(&self.map);
-            let key = std::mem::take(&mut self.key);
-            if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                handle.spawn(async move {
-                    map.lock().await.remove(&key);
-                });
-            }
         }
-        self.notify.notify_waiters();
+        let _ = self.tx.send(true);
     }
 }
 
@@ -130,7 +123,7 @@ impl CoverArtArchiveClient {
             deezer_base_url: deezer_base_url.into().trim_end_matches('/').to_string(),
             itunes_base_url: itunes_base_url.into().trim_end_matches('/').to_string(),
             search_cache: Arc::new(Mutex::new(HashMap::new())),
-            in_flight_searches: Arc::new(Mutex::new(HashMap::new())),
+            in_flight_searches: Arc::new(std::sync::Mutex::new(HashMap::new())),
         }
     }
 
@@ -366,15 +359,18 @@ impl CoverArtArchiveClient {
         // its result to populate `search_cache` instead of repeating identical HTTP requests.
         let _in_flight_guard = loop {
             let existing = {
-                let mut map = self.in_flight_searches.lock().await;
-                if let Some(notify) = map.get(&cache_key) {
-                    Err(Arc::clone(notify))
+                let mut map = self
+                    .in_flight_searches
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner());
+                if let Some(tx) = map.get(&cache_key) {
+                    Err(tx.subscribe())
                 } else {
-                    let notify = Arc::new(tokio::sync::Notify::new());
-                    map.insert(cache_key.clone(), Arc::clone(&notify));
+                    let (tx, _rx) = watch::channel(false);
+                    map.insert(cache_key.clone(), tx.clone());
                     Ok(InFlightSearchGuard {
                         key: cache_key.clone(),
-                        notify,
+                        tx,
                         map: Arc::clone(&self.in_flight_searches),
                     })
                 }
@@ -386,8 +382,10 @@ impl CoverArtArchiveClient {
                     }
                     break guard;
                 }
-                Err(notify) => {
-                    notify.notified().await;
+                Err(mut rx) => {
+                    if !*rx.borrow() {
+                        let _ = rx.changed().await;
+                    }
                     if let Some(cached) = self.read_search_cache(&cache_key).await {
                         debug!("Cover art search single-flight hit for: '{album}' / '{artist}'");
                         return cached;

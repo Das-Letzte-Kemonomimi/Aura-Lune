@@ -220,7 +220,7 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
   const handleOpenFolder = (pathToShow?: string) => {
     const target = pathToShow || (result ? result.file_path : targetDir);
     if (target) {
-      invoke('open_containing_folder', { path: target }).catch((e: unknown) => {
+      invoke('open_containing_folder', { filePath: target }).catch((e: unknown) => {
         setErrorMessage(formatIpcError(e));
       });
     }

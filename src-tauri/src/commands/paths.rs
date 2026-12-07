@@ -37,30 +37,55 @@ pub fn app_dirs() -> Vec<PathBuf> {
 
 /// Resolves the symlinks of the nearest existing ancestor (the target file usually
 /// does not exist yet) and appends the remaining components.
-fn resolve_for_write(path: &Path) -> PathBuf {
+///
+/// Inspects entries with `symlink_metadata` so dangling symlinks are detected and rejected
+/// rather than treated as missing files.
+fn resolve_for_write(path: &Path) -> Result<PathBuf, CommandError> {
     let mut existing = path;
     let mut rest = Vec::new();
-    while !existing.exists() {
-        match (existing.parent(), existing.file_name()) {
-            (Some(parent), Some(name)) => {
-                rest.push(name.to_owned());
-                existing = parent;
+    loop {
+        match std::fs::symlink_metadata(existing) {
+            Ok(meta) => {
+                let canonical = existing.canonicalize().map_err(|e| {
+                    let reason = if meta.file_type().is_symlink() {
+                        "dangling or unresolvable symlink"
+                    } else {
+                        "path cannot be resolved"
+                    };
+                    CommandError::validation(format!(
+                        "Path not allowed {}: {} ({e})",
+                        path.display(),
+                        reason
+                    ))
+                })?;
+                let mut resolved = canonical;
+                for part in rest.into_iter().rev() {
+                    resolved.push(part);
+                }
+                return Ok(resolved);
             }
-            _ => return path.to_path_buf(),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                match (existing.parent(), existing.file_name()) {
+                    (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => {
+                        rest.push(name.to_owned());
+                        existing = parent;
+                    }
+                    _ => return Ok(path.to_path_buf()),
+                }
+            }
+            Err(err) => {
+                return Err(CommandError::validation(format!(
+                    "Path not allowed {}: cannot inspect path ({err})",
+                    path.display()
+                )));
+            }
         }
     }
-    let mut resolved = existing
-        .canonicalize()
-        .unwrap_or_else(|_| existing.to_path_buf());
-    for part in rest.into_iter().rev() {
-        resolved.push(part);
-    }
-    resolved
 }
 
 /// Checks a write target chosen by the UI (exports, rendering, downloads).
 pub fn ensure_writable(path: &Path) -> Result<PathBuf, CommandError> {
-    let resolved = resolve_for_write(path);
+    let resolved = resolve_for_write(path)?;
     let roots = app_dirs();
     let roots: Vec<&Path> = roots.iter().map(PathBuf::as_path).collect();
     domain::paths::check_write_target(&resolved, home_dir().as_deref(), &roots)?;

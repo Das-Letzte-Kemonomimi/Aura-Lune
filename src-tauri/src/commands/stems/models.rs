@@ -150,8 +150,12 @@ pub async fn start_stem_separation(
     let app_handle_clone = app_handle.clone();
 
     let separation = tokio::task::spawn_blocking(move || {
+        let resolved = crate::commands::paths::ensure_readable(
+            std::path::Path::new(&path_clone),
+            crate::commands::paths::AUDIO_EXTENSIONS,
+        )?;
         StemSeparator::separate_track(
-            &path_clone,
+            &resolved,
             track_id,
             &m_id_clone,
             Some(Box::new(move |progress, message| {
@@ -165,10 +169,10 @@ pub async fn start_stem_separation(
                 );
             })),
         )
+        .map_err(|e| CommandError::from(e).context("Stem separation error"))
     })
     .await
-    .map_err(|e| CommandError::from(e).context("Separation thread error"))?
-    .map_err(|e| CommandError::from(e).context("Stem separation error"))?;
+    .map_err(|e| CommandError::from(e).context("Separation thread error"))??;
 
     // Store in SQLite
     let _ = state.db.save_stem_tracks(&separation).await;

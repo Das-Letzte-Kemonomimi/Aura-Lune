@@ -64,28 +64,55 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
   const [isSavingMix, setIsSavingMix] = useState<boolean>(false);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [isOriginalMode, setIsOriginalMode] = useState<boolean>(false);
-  const hasAutoLoadedRef = useRef(false);
+  const autoLoadedProjectIdRef = useRef<number | null>(null);
+  const channelsRef = useRef<StemChannel[]>(channels);
+  const isMountedRef = useRef(true);
+  const fetchSeqRef = useRef(0);
+  const exportNoticeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    channelsRef.current = channels;
+  }, [channels]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (exportNoticeTimerRef.current !== null) {
+        window.clearTimeout(exportNoticeTimerRef.current);
+        exportNoticeTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Fetch the project data
   const fetchProjectData = useCallback(async () => {
     if (!projectId) return;
+    const reqId = ++fetchSeqRef.current;
+    const targetProjectId = projectId;
     setLoading(true);
     setError(null);
     try {
-      const p = await invoke<StemProject | null>('get_stem_project', { projectId });
+      const p = await invoke<StemProject | null>('get_stem_project', { projectId: targetProjectId });
+      if (!isMountedRef.current || fetchSeqRef.current !== reqId) return;
       if (p) {
+        channelsRef.current = p.channels;
         setProject(p);
         setChannels(p.channels);
-        const m = await invoke<StemProjectMix[]>('get_stem_project_mixes', { projectId });
+        const m = await invoke<StemProjectMix[]>('get_stem_project_mixes', { projectId: targetProjectId });
+        if (!isMountedRef.current || fetchSeqRef.current !== reqId) return;
         setMixes(m);
         if (p.active_mix_name) {
           setActiveMixName(p.active_mix_name);
         }
       }
     } catch (err: unknown) {
+      if (!isMountedRef.current || fetchSeqRef.current !== reqId) return;
       setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      if (isMountedRef.current && fetchSeqRef.current === reqId) {
+        setLoading(false);
+      }
     }
   }, [projectId]);
 
@@ -183,83 +210,81 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
     onClose();
   };
 
-  // Load the stems live automatically when a finished project is opened
+  // Load the stems live automatically once per opened project when ready
   useEffect(() => {
-    if (isOpen && projectId && project?.status === 'ready' && !hasAutoLoadedRef.current) {
-      hasAutoLoadedRef.current = true;
-      handleSwitchToStems(isPlaying);
-    }
     if (!isOpen) {
-      hasAutoLoadedRef.current = false;
+      autoLoadedProjectIdRef.current = null;
+      return;
     }
-  }, [isOpen, projectId, project?.status, handleSwitchToStems, isPlaying]);
+    if (
+      projectId &&
+      project?.id === projectId &&
+      project.status === 'ready' &&
+      autoLoadedProjectIdRef.current !== projectId
+    ) {
+      autoLoadedProjectIdRef.current = projectId;
+      void handleSwitchToStems(isPlaying);
+    }
+  }, [isOpen, projectId, project?.id, project?.status, handleSwitchToStems, isPlaying]);
+
+  const updateChannelsAndSync = useCallback(
+    (nextMasterVolume: number, transform: (prev: StemChannel[]) => StemChannel[]) => {
+      const updated = transform(channelsRef.current);
+      channelsRef.current = updated;
+      setChannels(updated);
+      void applyMixToEngine(updated, nextMasterVolume);
+    },
+    [applyMixToEngine],
+  );
 
   // Change a single channel's volume slider
   const handleVolumeChange = (channelId: string, newVolume: number) => {
-    setChannels((prev) => {
-      const updated = prev.map((ch) =>
-        ch.id === channelId ? { ...ch, volume: newVolume } : ch
-      );
-      applyMixToEngine(updated, masterVolume);
-      return updated;
-    });
+    updateChannelsAndSync(masterVolume, (prev) =>
+      prev.map((ch) => (ch.id === channelId ? { ...ch, volume: newVolume } : ch)),
+    );
   };
 
   // Change the pan
   const handlePanChange = (channelId: string, newPan: number) => {
-    setChannels((prev) => {
-      const updated = prev.map((ch) =>
-        ch.id === channelId ? { ...ch, pan: newPan } : ch
-      );
-      applyMixToEngine(updated, masterVolume);
-      return updated;
-    });
+    updateChannelsAndSync(masterVolume, (prev) =>
+      prev.map((ch) => (ch.id === channelId ? { ...ch, pan: newPan } : ch)),
+    );
   };
 
   // Toggle Solo
   const handleToggleSolo = (channelId: string) => {
-    setChannels((prev) => {
-      const updated = prev.map((ch) =>
-        ch.id === channelId ? { ...ch, solo: !ch.solo } : ch
-      );
-      applyMixToEngine(updated, masterVolume);
-      return updated;
-    });
+    updateChannelsAndSync(masterVolume, (prev) =>
+      prev.map((ch) => (ch.id === channelId ? { ...ch, solo: !ch.solo } : ch)),
+    );
   };
 
   // Toggle Mute
   const handleToggleMute = (channelId: string) => {
-    setChannels((prev) => {
-      const updated = prev.map((ch) =>
-        ch.id === channelId ? { ...ch, mute: !ch.mute } : ch
-      );
-      applyMixToEngine(updated, masterVolume);
-      return updated;
-    });
+    updateChannelsAndSync(masterVolume, (prev) =>
+      prev.map((ch) => (ch.id === channelId ? { ...ch, mute: !ch.mute } : ch)),
+    );
   };
 
   // Reset do 75% (0 dB unity gain)
   const handleResetAllToUnity = () => {
-    setChannels((prev) => {
-      const updated = prev.map((ch) => ({
+    updateChannelsAndSync(masterVolume, (prev) =>
+      prev.map((ch) => ({
         ...ch,
         volume: 0.75,
         pan: 0.0,
         mute: false,
         solo: false,
-      }));
-      applyMixToEngine(updated, masterVolume);
-      return updated;
-    });
+      })),
+    );
   };
 
   // Quick presets
   const handleApplyPreset = (presetType: string) => {
-    setChannels((prev) => {
-      const updated = prev.map((ch) => {
+    updateChannelsAndSync(masterVolume, (prev) =>
+      prev.map((ch) => {
         let mute = false;
         let solo = false;
-        let volume = 0.75;
+        const volume = 0.75;
 
         switch (presetType) {
           case 'karaoke':
@@ -303,11 +328,8 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
         }
 
         return { ...ch, volume, mute, solo };
-      });
-
-      applyMixToEngine(updated, masterVolume);
-      return updated;
-    });
+      }),
+    );
   };
 
   // Save the mix as a preset
@@ -345,10 +367,11 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
 
   // Load a saved mix
   const handleLoadMix = (mix: StemProjectMix) => {
+    const nextMasterVol = mix.master_volume || 1.0;
     setActiveMixName(mix.name);
-    setMasterVolume(mix.master_volume || 1.0);
-    setChannels((prev) => {
-      const updated = prev.map((ch) => {
+    setMasterVolume(nextMasterVol);
+    updateChannelsAndSync(nextMasterVol, (prev) =>
+      prev.map((ch) => {
         const setting = mix.channels[ch.id];
         if (setting) {
           return {
@@ -360,10 +383,8 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
           };
         }
         return ch;
-      });
-      applyMixToEngine(updated, mix.master_volume || 1.0);
-      return updated;
-    });
+      }),
+    );
   };
 
   // Export the whole project to ZIP
@@ -374,17 +395,28 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
         defaultName: `${project.title.replace(/\s+/g, '_')}_stems.zip`,
         extension: 'zip',
       });
-      if (!dest) return;
+      if (!dest || !isMountedRef.current) return;
 
       setExportNotice(loc.stems.creatingZip);
       await invoke('export_stem_project_zip', {
         projectId,
         exportPath: dest,
       });
+      if (!isMountedRef.current) return;
       setExportNotice(fmt(loc.stems.exportedZipTo, dest));
-      setTimeout(() => setExportNotice(null), 5000);
+      if (exportNoticeTimerRef.current !== null) {
+        window.clearTimeout(exportNoticeTimerRef.current);
+      }
+      exportNoticeTimerRef.current = window.setTimeout(() => {
+        exportNoticeTimerRef.current = null;
+        if (isMountedRef.current) {
+          setExportNotice(null);
+        }
+      }, 5000);
     } catch (err: unknown) {
-      setError(fmt(loc.stems.errExportZip, errorMessage(err)));
+      if (isMountedRef.current) {
+        setError(fmt(loc.stems.errExportZip, errorMessage(err)));
+      }
     }
   };
 

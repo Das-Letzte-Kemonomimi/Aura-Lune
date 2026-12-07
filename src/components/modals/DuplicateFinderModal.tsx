@@ -86,7 +86,7 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
 
   const handleOpenFolder = async (path: string) => {
     try {
-      await invoke('open_containing_folder', { path });
+      await invoke('open_containing_folder', { filePath: path });
     } catch (err: unknown) {
       setError(errorMessage(err));
     }

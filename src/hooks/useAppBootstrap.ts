@@ -1,12 +1,12 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { parseCrossfadeSetting } from '../utils/crossfade';
 import { errorMessage, invoke } from '../api/ipc';
 import { getSetting, setSetting } from '../api/settings';
 import { clampPreampDb, parseFiniteSetting } from '../utils/preamp';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { listen } from '@tauri-apps/api/event';
 import { isSupportedLanguage, loadLocale, type Language } from '../i18n';
+import { useTauriEvent } from './useTauriEvent';
 import type { AlbumPlaybackBehavior } from '../types/playback';
 
 /** The browser-side "Recap" toggle of earlier versions; only an explicit `false` is an opt-out. */
@@ -80,14 +80,24 @@ const BOOT_STAGE_ORDER: Exclude<BootStage, 'ready'>[] = [
  * Uses a double requestAnimationFrame so WebKitGTK has committed at least one full-size
  * composited frame before GTK calls gtk_widget_show.  Never awaited — fire-and-forget.
  */
-function triggerWindowReveal(): void {
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
+function scheduleWindowReveal(): () => void {
+  let raf1 = 0;
+  let raf2 = 0;
+  let cancelled = false;
+  raf1 = requestAnimationFrame(() => {
+    if (cancelled) return;
+    raf2 = requestAnimationFrame(() => {
+      if (cancelled) return;
       invoke('reveal_main_window').catch((e: unknown) => {
         console.warn('reveal_main_window failed:', errorMessage(e));
       });
     });
   });
+  return () => {
+    cancelled = true;
+    cancelAnimationFrame(raf1);
+    cancelAnimationFrame(raf2);
+  };
 }
 
 export function useAppBootstrap({
@@ -125,6 +135,32 @@ export function useAppBootstrap({
   useEffect(() => {
     handleDropPathsRef.current = handleDropPaths;
   }, [handleDropPaths]);
+
+  // The same drop can arrive through several channels (webview event, window event, raw
+  // `tauri://drag-drop` and HTML5 `drop`, depending on the platform/WebKitGTK). An identical
+  // set of paths within a short time window is handled only once.
+  const lastDropRef = useRef<{ key: string; at: number }>({ key: '', at: 0 });
+  const dispatchDrop = useCallback((paths: string[]) => {
+    if (!paths || paths.length === 0) return;
+    const key = [...paths].sort().join('\n');
+    const now = Date.now();
+    if (key === lastDropRef.current.key && now - lastDropRef.current.at < DUPLICATE_DROP_WINDOW_MS) {
+      return;
+    }
+    lastDropRef.current = { key, at: now };
+    void handleDropPathsRef.current(paths);
+  }, []);
+
+  useTauriEvent('queue_changed', () => {
+    void refreshQueue();
+  });
+
+  useTauriEvent<{ paths?: string[] }>('tauri://drag-drop', (payload) => {
+    setIsDraggingOver(false);
+    if (payload?.paths && payload.paths.length > 0) {
+      dispatchDrop(payload.paths);
+    }
+  });
 
   // Initialise settings, services, the library, themes and the queue, and register drag & drop events
   useEffect(() => {
@@ -212,29 +248,24 @@ export function useAppBootstrap({
           })
           .catch((e: unknown) => console.warn('Failed to read bass_boost:', errorMessage(e))),
 
-        getSetting('stereo_widener_active')
-          .then((val) => {
-            const active = val === 'true';
-            if (!disposed) setStereoWidenerActive(active);
-            invoke('set_stereo_widener', { active, amount: stereoWidenerAmount }).catch((e: unknown) =>
-              console.warn('Failed to apply stereo_widener_active:', errorMessage(e))
+        Promise.all([
+          getSetting('stereo_widener_active'),
+          getSetting('stereo_widener_amount'),
+        ])
+          .then(([activeVal, amountVal]) => {
+            const active = activeVal !== null ? activeVal === 'true' : stereoWidenerActive;
+            const parsedAmt = amountVal ? parseFloat(amountVal) : NaN;
+            const hasAmt = !Number.isNaN(parsedAmt);
+            const amount = hasAmt ? parsedAmt : stereoWidenerAmount;
+            if (!disposed) {
+              setStereoWidenerActive(active);
+              if (hasAmt) setStereoWidenerAmount(parsedAmt);
+            }
+            invoke('set_stereo_widener', { active, amount }).catch((e: unknown) =>
+              console.warn('Failed to apply stereo_widener:', errorMessage(e))
             );
           })
-          .catch((e: unknown) => console.warn('Failed to read stereo_widener_active:', errorMessage(e))),
-
-        getSetting('stereo_widener_amount')
-          .then((val) => {
-            if (val) {
-              const amt = parseFloat(val);
-              if (!isNaN(amt)) {
-                if (!disposed) setStereoWidenerAmount(amt);
-                invoke('set_stereo_widener', { active: stereoWidenerActive, amount: amt }).catch((e: unknown) =>
-                  console.warn('Failed to apply stereo_widener_amount:', errorMessage(e))
-                );
-              }
-            }
-          })
-          .catch((e: unknown) => console.warn('Failed to read stereo_widener_amount:', errorMessage(e))),
+          .catch((e: unknown) => console.warn('Failed to read stereo_widener settings:', errorMessage(e))),
 
         getSetting('limiter_enabled')
           .then((val) => {
@@ -322,7 +353,7 @@ export function useAppBootstrap({
 
     // Ask the Rust host to show the main window once WebKitGTK has committed a full frame.
     // Double rAF ensures layout and style are flushed before gtk_widget_show maps the surface.
-    triggerWindowReveal();
+    const cancelWindowReveal = scheduleWindowReveal();
 
     // DSP presets and playlists are loaded by their own hooks (useDspManager / usePlaylistManager).
     Promise.allSettled([
@@ -342,24 +373,6 @@ export function useAppBootstrap({
       .catch((e: unknown) => console.warn('Failed to fetch app version:', errorMessage(e)));
 
     let isInternalDragging = false;
-
-    // The same drop can arrive through several channels (webview event, window event, raw
-    // `tauri://drag-drop` and HTML5 `drop`, depending on the platform/WebKitGTK). An identical
-    // set of paths within a short time window is handled only once.
-    const createDropDispatcher = () => {
-      let lastKey = '';
-      let lastAt = 0;
-      return (paths: string[]) => {
-        if (!paths || paths.length === 0) return;
-        const key = [...paths].sort().join('\n');
-        const now = Date.now();
-        if (key === lastKey && now - lastAt < DUPLICATE_DROP_WINDOW_MS) return;
-        lastKey = key;
-        lastAt = now;
-        handleDropPathsRef.current(paths);
-      };
-    };
-    const dispatchDrop = createDropDispatcher();
     const handleDragStart = () => {
       isInternalDragging = true;
     };
@@ -447,17 +460,6 @@ export function useAppBootstrap({
     // Cleanup can happen before the registrations resolve; in that case we unregister right away.
     let unlistenWebview: (() => void) | null = null;
     let unlistenWindow: (() => void) | null = null;
-    let unlistenTauriEvent: (() => void) | null = null;
-    let unlistenQueueEvent: (() => void) | null = null;
-
-    listen('queue_changed', () => {
-      refreshQueue();
-    })
-      .then((unlisten) => {
-        if (disposed) unlisten();
-        else unlistenQueueEvent = unlisten;
-      })
-      .catch((e: unknown) => console.warn('Failed to subscribe to queue_changed:', errorMessage(e)));
 
     if (albumPlaybackMode) {
       setSetting('album_playback_mode', albumPlaybackMode).catch((e: unknown) =>
@@ -468,6 +470,7 @@ export function useAppBootstrap({
     try {
       getCurrentWebview()
         .onDragDropEvent((event) => {
+          if (disposed) return;
           if (event.payload.type === 'enter' || event.payload.type === 'over') {
             if (!isInternalDragging) {
               setIsDraggingOver(true);
@@ -495,6 +498,7 @@ export function useAppBootstrap({
     try {
       getCurrentWindow()
         .onDragDropEvent((event) => {
+          if (disposed) return;
           if (event.payload.type === 'enter' || event.payload.type === 'over') {
             if (!isInternalDragging) {
               setIsDraggingOver(true);
@@ -519,20 +523,9 @@ export function useAppBootstrap({
       console.warn('getCurrentWindow error:', errorMessage(err));
     }
 
-    listen<{ paths: string[] }>('tauri://drag-drop', (event) => {
-      setIsDraggingOver(false);
-      if (event.payload?.paths && event.payload.paths.length > 0) {
-        dispatchDrop(event.payload.paths);
-      }
-    })
-      .then((unlisten) => {
-        if (disposed) unlisten();
-        else unlistenTauriEvent = unlisten;
-      })
-      .catch((e: unknown) => console.warn('Failed to subscribe to tauri://drag-drop:', errorMessage(e)));
-
     return () => {
       disposed = true;
+      cancelWindowReveal();
       if (safetyTimer !== null) clearTimeout(safetyTimer);
       if (exitTimer !== null) clearTimeout(exitTimer);
       window.removeEventListener('dragstart', handleDragStart);
@@ -543,8 +536,6 @@ export function useAppBootstrap({
       window.removeEventListener('keydown', handleKeyDown);
       if (unlistenWebview) unlistenWebview();
       if (unlistenWindow) unlistenWindow();
-      if (unlistenTauriEvent) unlistenTauriEvent();
-      if (unlistenQueueEvent) unlistenQueueEvent();
     };
     // Initialise services and register the drag & drop listeners exactly once (the handler is read from a ref).
     // oxlint-disable-next-line react-hooks/exhaustive-deps

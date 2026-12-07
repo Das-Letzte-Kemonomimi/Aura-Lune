@@ -113,7 +113,21 @@ export function useRecapSoundtrack({ enabled, trackId, paused, levelTarget }: Re
   const contextRef = useRef<{ ctx: AudioContext; analyser: AnalyserNode } | null>(null);
   const channelRef = useRef<Channel | null>(null);
   const pausedRef = useRef(paused);
-  pausedRef.current = paused;
+  const pendingClosersRef = useRef<Array<{ timer: number; ctx: AudioContext }>>([]);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
+
+  useEffect(() => {
+    return () => {
+      for (const entry of pendingClosersRef.current) {
+        window.clearTimeout(entry.timer);
+        void entry.ctx.close().catch(() => {});
+      }
+      pendingClosersRef.current = [];
+    };
+  }, []);
 
   // Pause the main player while the soundtrack is on; resume it afterwards only if we paused it.
   useEffect(() => {
@@ -176,7 +190,14 @@ export function useRecapSoundtrack({ enabled, trackId, paused, levelTarget }: Re
       target?.style.setProperty('--level', '0');
       contextRef.current = null;
       // Let the last fade-out finish before the graph goes away.
-      window.setTimeout(() => void ctx.close().catch(() => {}), SOUNDTRACK_FADE_MS + 100);
+      const entry = {
+        ctx,
+        timer: window.setTimeout(() => {
+          pendingClosersRef.current = pendingClosersRef.current.filter((item) => item !== entry);
+          void ctx.close().catch(() => {});
+        }, SOUNDTRACK_FADE_MS + 100),
+      };
+      pendingClosersRef.current.push(entry);
     };
   }, [enabled, levelTarget]);
 
