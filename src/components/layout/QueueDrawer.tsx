@@ -223,7 +223,7 @@ function QueueDrawerList({
               {!meta?.cover && <Disc size={24} className="text-fg-muted" />}
               <span
                 className={cn(
-                  'absolute top-0.5 left-0.5 rounded-md px-1.5 py-px font-mono text-xs font-bold shadow-sm ring-1 ring-white/15',
+                  'absolute top-0.5 left-0.5 rounded-md px-1.5 py-px font-mono text-xs font-bold shadow-lift ring-1 ring-white/15',
                   isCurrent ? 'bg-accent-pink text-on-accent' : 'bg-black/85 text-fg',
                 )}
               >

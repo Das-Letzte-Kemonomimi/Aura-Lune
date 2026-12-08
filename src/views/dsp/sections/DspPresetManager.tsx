@@ -51,7 +51,7 @@ export const DspPresetManager: React.FC<DspPresetManagerProps> = ({
 
       {/* Signature profiles 1.0 */}
       <div className="mt-4 mb-2 flex items-center gap-1.5 text-xs font-bold text-accent-pink">
-        <Sparkles size={14} /> Auralune Signature Profiles 1.0 (Mastering Profiles)
+        <Sparkles size={14} /> {loc.dsp.signatureProfiles}
       </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(45),1fr))] gap-2">
         {profiles.map((p) => (

@@ -64,6 +64,8 @@ const iconButtonVariants = cva('inline-flex shrink-0 items-center justify-center
       danger: 'border-accent-red/35 bg-accent-red/15 text-accent-red hover:bg-accent-red/25 hover:text-accent-red',
       /** Round dark button floating over artwork (cover tiles, hero images). */
       overlay: 'rounded-full border-transparent bg-black/70 text-fg hover:bg-black/80',
+      /** Round skip buttons flanking a play button. */
+      transport: 'rounded-full border-transparent bg-white/8 text-fg',
     },
     size: {
       /** Inline actions inside a field, a mini bar or a row. */
@@ -84,7 +86,7 @@ const iconButtonVariants = cva('inline-flex shrink-0 items-center justify-center
     { variant: 'primary', size: ['md', 'lg'], className: 'shadow-halo-lg' },
     { variant: 'primary', size: ['xl', '2xl'], className: 'shadow-halo-xl shadow-accent-pink/55' },
     // `toolbar` sets the radius of square buttons; round variants keep their circle.
-    { variant: ['primary', 'overlay'], size: 'toolbar', className: 'rounded-full' },
+    { variant: ['primary', 'overlay', 'transport'], size: 'toolbar', className: 'rounded-full' },
   ],
   defaultVariants: { variant: 'ghost', size: 'md' },
 });

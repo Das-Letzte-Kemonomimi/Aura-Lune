@@ -358,7 +358,7 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
           icon={<Sliders size={18} />}
           tone="pink"
           title={loc.dynamicsStudio.drcTitle}
-          badges={<Badge tone={state.compressor.enabled ? 'pink' : 'neutral'} size="xs">{state.compressor.enabled ? 'ACTIVE' : 'BYPASS'}</Badge>}
+          badges={<Badge tone={state.compressor.enabled ? 'pink' : 'neutral'} size="xs" className="uppercase">{state.compressor.enabled ? loc.dynamicsStudio.active : loc.dynamicsStudio.bypass}</Badge>}
           checked={state.compressor.enabled}
           onChange={(on) => setCompressor({ enabled: on })}
         >
@@ -392,7 +392,7 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
                       onClick={() => setCompressor({ ratio: r })}
                       className="flex-1 justify-center"
                     >
-                      {r === 20 ? 'Limit' : `${r}:1`}
+                      {r === 20 ? loc.dynamicsStudio.limit : `${r}:1`}
                     </Chip>
                   ))}
                 </div>
@@ -408,7 +408,7 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
                     onClick={() => setCompressor({ soft_knee: !state.compressor.soft_knee })}
                     className="w-full justify-center"
                   >
-                    {state.compressor.soft_knee ? 'Soft Knee' : 'Hard Knee'}
+                    {state.compressor.soft_knee ? loc.dynamicsStudio.softKnee : loc.dynamicsStudio.hardKnee}
                   </Chip>
                 </div>
                 <SliderRow
@@ -442,7 +442,7 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
           icon={<Flame size={18} />}
           tone="amber"
           title={loc.dynamicsStudio.saturatorTitle}
-          badges={<Badge tone={saturatorOn ? 'amber' : 'neutral'} size="xs">{saturatorOn ? state.saturator.mode.toUpperCase() : 'BYPASS'}</Badge>}
+          badges={<Badge tone={saturatorOn ? 'amber' : 'neutral'} size="xs" className="uppercase">{saturatorOn ? state.saturator.mode : loc.dynamicsStudio.bypass}</Badge>}
           checked={state.saturator.enabled}
           onChange={(on) =>
             setSaturator({ enabled: on, mode: on && state.saturator.mode === 'Off' ? 'TubeWarmth' : state.saturator.mode })

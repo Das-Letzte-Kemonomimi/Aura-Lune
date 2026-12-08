@@ -402,7 +402,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
                 id={`${formId}-genre`}
                 value={genre}
                 onChange={(e) => setGenre(e.target.value)}
-                placeholder="Anime, J-Pop, OST..."
+                placeholder={loc.tagEditor.genrePlaceholder}
               />
             </TagField>
             <TagField id={`${formId}-track`} label={loc.tagEditor.trackNumber}>

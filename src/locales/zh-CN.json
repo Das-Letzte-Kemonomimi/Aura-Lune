@@ -172,7 +172,14 @@
     "chordLegendOther": "其他",
     "chordNext": "下一个",
     "chordLowConfidence": "低置信度 ({0}%)",
-    "eqBadge": "10段 EQ"
+    "eqBadge": "10段 EQ",
+    "bitPerfect": "比特完美",
+    "ambienceSakura": "樱花 🌸",
+    "ambienceNeonRain": "霓虹 🌧️",
+    "ambienceMatrix": "矩阵 🟩",
+    "ambienceMomiji": "红叶 🍁",
+    "soundscapeTooltip": "声景（lofi 氛围）",
+    "jumpToB": "跳至 B 点"
   },
   "waveform": {
     "title": "曲目波形",
@@ -445,7 +452,11 @@
     "reverbPresetSmallRoom": "小房间",
     "reverbPresetAmbientHall": "大厅混响",
     "reverbPresetCathedral": "大教堂",
-    "slowedReverbActivated": "已启用配置: Slowed + Reverb 🌌"
+    "slowedReverbActivated": "已启用配置: Slowed + Reverb 🌌",
+    "startupShort": "启动",
+    "signatureProfiles": "Auralune 招牌配置 1.0",
+    "peqStudioBtn": "PEQ 工作室",
+    "dynamicsStudioBtn": "动态工作室"
   },
   "library": {
     "title": "音乐库",
@@ -673,7 +684,8 @@
     "channelsStereo": "立体声",
     "channelsCount": "{0} 声道",
     "sortColumnTooltip": "点击按 {0} 排序",
-    "resizeColumn": "调整列宽: {0}"
+    "resizeColumn": "调整列宽: {0}",
+    "discHeader": "碟片 {0}"
   },
   "playlists": {
     "title": "您的播放列表",
@@ -1082,7 +1094,8 @@
     "playerBarLayoutDesc": "窗口底部播放栏的排列方式。",
     "playerBarClassic": "经典",
     "playerBarCentered": "居中",
-    "playerBarCompact": "紧凑"
+    "playerBarCompact": "紧凑",
+    "transcodeStartPlaceholder": "例如 0:00.000、0:22.449、860ms"
   },
   "shortcuts": {
     "title": "键盘快捷键",
@@ -1298,7 +1311,8 @@
     "startTimer": "启动定时器",
     "timerPill": "定时",
     "endOfTrackPill": "曲目结束",
-    "customDuration": "自定义时长"
+    "customDuration": "自定义时长",
+    "minutesShort": "{0} 分钟"
   },
   "lyricsView": {
     "title": "同步歌词",
@@ -1338,7 +1352,10 @@
     "romajiModeRomaji": "罗马音",
     "romajiModeDual": "双语 (假名 + 罗马音)",
     "romajiModeTooltip": "歌词罗马音注音 (假名 / 罗马音 / 卡拉OK双语)",
-    "desktopLyricsToggle": "桌面悬浮歌词"
+    "desktopLyricsToggle": "桌面悬浮歌词",
+    "romajiShortKana": "假名",
+    "romajiShortRomaji": "罗马字",
+    "romajiShortDual": "双语"
   },
   "quickVibes": {
     "label": "DSP 氛围预设:",
@@ -1611,7 +1628,9 @@
     "changeCover": "更换封面",
     "removeCover": "移除封面",
     "coverStoredLocallyHint": "本地保存在 Aura-Lune 中；仅接受本地图片文件 (PNG, JPG, WebP, GIF)。",
-    "loadingCover": "正在加载封面..."
+    "loadingCover": "正在加载封面...",
+    "dspRealtime": "实时 DSP",
+    "addStationSubtitle": "Icecast、Shoutcast 或直接音频流地址"
   },
   "onboarding": {
     "title": "欢迎使用 Auralune",
@@ -1670,7 +1689,8 @@
     "acoustIdIdentified": "已识别: {0} – {1} (匹配度 {2}%)",
     "acoustIdError": "AcoustID 识别出错（请检查是否安装了 fpcalc / chromaprint）。",
     "emptyTitleArtistError": "标题和艺人不能为空。",
-    "selectReleaseCandidate": "选择发行版本（找到 {0} 个匹配）:"
+    "selectReleaseCandidate": "选择发行版本（找到 {0} 个匹配）:",
+    "genrePlaceholder": "Anime, J-Pop, OST..."
   },
   "keyBpm": {
     "title": "调性与速度 (BPM)",
@@ -1934,7 +1954,9 @@
     "preamp": "前级增益",
     "presetLabel": "预设:",
     "freqHzLabel": "频率 (Hz)",
-    "gainDbLabel": "增益 (dB)"
+    "gainDbLabel": "增益 (dB)",
+    "resetFlat": "重置为平直",
+    "importExportBtn": "导入 / 导出"
   },
   "dynamicsStudio": {
     "title": "动态与模拟暖声工作室",
@@ -1965,7 +1987,10 @@
     "limiterDesc": "ISP 前瞻限幅器可防止失真并保护听力",
     "active": "已启用",
     "off": "关闭",
-    "realTimeTip": "所有动态处理器均在原生 DSP 管线中实时运行。"
+    "realTimeTip": "所有动态处理器均在原生 DSP 管线中实时运行。",
+    "limit": "限幅",
+    "softKnee": "软拐点",
+    "hardKnee": "硬拐点"
   },
   "soundscape": {
     "title": "Lo-Fi 白噪音混音器",
@@ -2090,7 +2115,10 @@
     "bpmShortUnknown": "BPM ?",
     "crossfadeOff": "关闭",
     "syncTempoTooltip": "将 DSP 节奏滑块同步到此曲目速度 ({0} BPM)",
-    "smartShuffle": "智能随机"
+    "smartShuffle": "智能随机",
+    "beatCrossfadeTitle": "DJ 对拍交叉淡化",
+    "syncBpm": "同步 BPM",
+    "mixNow": "立即混音"
   },
   "facetsFilter": {
     "title": "Facets 筛选器 (foobar2000 Facets)",
@@ -2387,7 +2415,8 @@
     "fallbackAlsa": "回退 ALSA/Pulse",
     "desktopIpc": "桌面与 IPC",
     "copyReport": "复制诊断报告",
-    "copiedReport": "已复制报告到剪贴板！"
+    "copiedReport": "已复制报告到剪贴板！",
+    "fifoControl": "FIFO 控制"
   },
   "aiModels": {
     "title": "AI 模型与硬件加速",
@@ -2596,6 +2625,10 @@
     "ytdlpResetBtn": "恢复默认",
     "ytdlpUpdatedMsg": "已将 yt-dlp 更新至 {0}。",
     "ytdlpJsRuntimeLabel": "JS 运行时: {0}",
-    "ytdlpJsRuntimeMissing": "未找到 JS 运行时（请安装 deno 或 node）"
+    "ytdlpJsRuntimeMissing": "未找到 JS 运行时（请安装 deno 或 node）",
+    "kindTrack": "歌曲",
+    "kindAlbum": "专辑",
+    "kindArtist": "艺人",
+    "kindPlaylist": "歌单"
   }
 }

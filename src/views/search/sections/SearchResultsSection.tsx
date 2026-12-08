@@ -7,7 +7,7 @@ import { formatDuration } from '../../../utils/timeFormat';
 import { cn } from '../../../utils/cn';
 import { AlbumCard, albumGridClass } from '../../../components/library/AlbumCard';
 import { buildProviderTrackUri } from '../../../utils/providerUri';
-import { resolveSearchCopy } from '../searchCopy';
+import { catalogKindLabel, resolveSearchCopy } from '../searchCopy';
 
 interface SearchResultsSectionProps {
   loc: Translations;
@@ -151,7 +151,7 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
                 title={item.title}
                 subtitle={
                   <>
-                    <Badge tone="neutral" size="sm">{item.kind}</Badge>
+                    <Badge tone="neutral" size="sm">{catalogKindLabel(copy, item.kind)}</Badge>
                     {item.subtitle && <span className="truncate">{item.subtitle}</span>}
                   </>
                 }

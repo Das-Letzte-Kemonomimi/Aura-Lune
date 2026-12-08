@@ -529,8 +529,8 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
                 isPlaying ? themeClasses.dot : 'bg-fg-muted/50',
               )}
             />
-            <span className={cn('font-mono text-2xs font-bold', isPlaying ? themeClasses.text : 'text-fg-muted')}>
-              {isPlaying ? 'PLAY' : 'STOP'}
+            <span className={cn('font-mono text-2xs font-bold uppercase', isPlaying ? themeClasses.text : 'text-fg-muted')}>
+              {isPlaying ? t.player.play : t.player.stop}
             </span>
           </div>
         </div>
@@ -582,7 +582,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
                   title={swatch.label}
                   onClick={() => setTapeType(swatch.type)}
                   className={cn(
-                    'size-4.5 rounded-full border transition-transform',
+                    'size-4.5 rounded-full border motion-safe:transition-transform',
                     swatch.swatchClass,
                     selected ? 'scale-110 border-white ring-1 ring-white/80' : 'border-white/25 opacity-80 hover:opacity-100',
                   )}

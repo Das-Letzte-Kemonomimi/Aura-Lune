@@ -97,7 +97,7 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
           className="rounded-full px-3"
           title={loc.player.audioPathInspectorTooltip}
         >
-          <Radio /> PipeWire {bitPerfect ? 'Bit-Perfect' : 'Hi-Fi'} • {status.engine}
+          <Radio /> PipeWire {bitPerfect ? loc.player.bitPerfect : 'Hi-Fi'} • {status.engine}
         </Button>
         {status.equalizer_enabled && <Badge tone="purple">{loc.player.eqBadge}</Badge>}
         <Badge shape="pill" tone={stateTone} size="sm" className="tracking-wider uppercase">

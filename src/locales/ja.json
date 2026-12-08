@@ -172,7 +172,14 @@
     "chordLegendOther": "その他",
     "chordNext": "次",
     "chordLowConfidence": "低信頼度 ({0}%)",
-    "eqBadge": "10バンド EQ"
+    "eqBadge": "10バンド EQ",
+    "bitPerfect": "ビットパーフェクト",
+    "ambienceSakura": "桜 🌸",
+    "ambienceNeonRain": "ネオン 🌧️",
+    "ambienceMatrix": "マトリックス 🟩",
+    "ambienceMomiji": "紅葉 🍁",
+    "soundscapeTooltip": "サウンドスケープ（ローファイ環境音）",
+    "jumpToB": "B へ移動"
   },
   "waveform": {
     "title": "トラック波形",
@@ -445,7 +452,11 @@
     "reverbPresetSmallRoom": "小部屋",
     "reverbPresetAmbientHall": "アンビエントホール",
     "reverbPresetCathedral": "大聖堂",
-    "slowedReverbActivated": "プロファイル有効: Slowed + Reverb 🌌"
+    "slowedReverbActivated": "プロファイル有効: Slowed + Reverb 🌌",
+    "startupShort": "起動時",
+    "signatureProfiles": "Auralune シグネチャープロファイル 1.0",
+    "peqStudioBtn": "PEQ スタジオ",
+    "dynamicsStudioBtn": "ダイナミクススタジオ"
   },
   "library": {
     "title": "ミュージックライブラリ",
@@ -673,7 +684,8 @@
     "channelsStereo": "ステレオ",
     "channelsCount": "{0} ch",
     "sortColumnTooltip": "クリックして {0} で並び替え",
-    "resizeColumn": "列幅を変更: {0}"
+    "resizeColumn": "列幅を変更: {0}",
+    "discHeader": "ディスク {0}"
   },
   "playlists": {
     "title": "プレイリスト",
@@ -1082,7 +1094,8 @@
     "playerBarLayoutDesc": "ウィンドウ下部のバーの配置です。",
     "playerBarClassic": "クラシック",
     "playerBarCentered": "中央揃え",
-    "playerBarCompact": "コンパクト"
+    "playerBarCompact": "コンパクト",
+    "transcodeStartPlaceholder": "例: 0:00.000、0:22.449、860ms"
   },
   "shortcuts": {
     "title": "キーボードショートカット",
@@ -1298,7 +1311,8 @@
     "startTimer": "タイマー開始",
     "timerPill": "タイマー",
     "endOfTrackPill": "曲の終わり",
-    "customDuration": "カスタム時間"
+    "customDuration": "カスタム時間",
+    "minutesShort": "{0}分"
   },
   "lyricsView": {
     "title": "同期歌詞",
@@ -1338,7 +1352,10 @@
     "romajiModeRomaji": "ローマ字",
     "romajiModeDual": "両方 (かな + ローマ字)",
     "romajiModeTooltip": "歌詞のローマ字表示 (かな / ローマ字 / カラオケ)",
-    "desktopLyricsToggle": "デスクトップ歌詞オーバーレイ"
+    "desktopLyricsToggle": "デスクトップ歌詞オーバーレイ",
+    "romajiShortKana": "かな",
+    "romajiShortRomaji": "ローマ字",
+    "romajiShortDual": "併記"
   },
   "quickVibes": {
     "label": "DSP バイブ:",
@@ -1611,7 +1628,9 @@
     "changeCover": "変更",
     "removeCover": "削除",
     "coverStoredLocallyHint": "Aura-Lune 内にローカル保存されます（PNG, JPG, WebP, GIF のみ対応）。",
-    "loadingCover": "カバー読み込み中..."
+    "loadingCover": "カバー読み込み中...",
+    "dspRealtime": "リアルタイム DSP",
+    "addStationSubtitle": "Icecast / Shoutcast / 直接音声ストリームの URL"
   },
   "onboarding": {
     "title": "Auralune へようこそ",
@@ -1670,7 +1689,8 @@
     "acoustIdIdentified": "識別完了: {0} – {1} (一致率 {2}%)",
     "acoustIdError": "AcoustID 識別エラー（fpcalc / chromaprint が導入されているか確認してください）。",
     "emptyTitleArtistError": "タイトルとアーティストは空にできません。",
-    "selectReleaseCandidate": "リリース候補を選択（{0} 件一致）:"
+    "selectReleaseCandidate": "リリース候補を選択（{0} 件一致）:",
+    "genrePlaceholder": "Anime, J-Pop, OST..."
   },
   "keyBpm": {
     "title": "キー & テンポ (BPM)",
@@ -1934,7 +1954,9 @@
     "preamp": "プリアンプ",
     "presetLabel": "プリセット:",
     "freqHzLabel": "周波数 (Hz)",
-    "gainDbLabel": "ゲイン (dB)"
+    "gainDbLabel": "ゲイン (dB)",
+    "resetFlat": "フラットに戻す",
+    "importExportBtn": "読み込み / 書き出し"
   },
   "dynamicsStudio": {
     "title": "ダイナミクス & アナログ温感スタジオ",
@@ -1965,7 +1987,10 @@
     "limiterDesc": "ISP 先読みリミッターが歪みを防ぎ聴覚を保護します",
     "active": "有効",
     "off": "オフ",
-    "realTimeTip": "すべてのダイナミクス処理はネイティブ DSP パイプラインでリアルタイム動作します。"
+    "realTimeTip": "すべてのダイナミクス処理はネイティブ DSP パイプラインでリアルタイム動作します。",
+    "limit": "リミット",
+    "softKnee": "ソフトニー",
+    "hardKnee": "ハードニー"
   },
   "soundscape": {
     "title": "Lo-Fi サウンドスケープミキサー",
@@ -2090,7 +2115,10 @@
     "bpmShortUnknown": "BPM ?",
     "crossfadeOff": "オフ",
     "syncTempoTooltip": "DSP テンポスライダーをこの曲のテンポ ({0} BPM) に合わせる",
-    "smartShuffle": "スマートシャッフル"
+    "smartShuffle": "スマートシャッフル",
+    "beatCrossfadeTitle": "DJ ビートマッチ・クロスフェード",
+    "syncBpm": "BPM を同期",
+    "mixNow": "今すぐミックス"
   },
   "facetsFilter": {
     "title": "Facets フィルター (foobar2000 Facets)",
@@ -2387,7 +2415,8 @@
     "fallbackAlsa": "フォールバック ALSA/Pulse",
     "desktopIpc": "デスクトップ & IPC",
     "copyReport": "診断レポートをコピー",
-    "copiedReport": "レポートをコピーしました！"
+    "copiedReport": "レポートをコピーしました！",
+    "fifoControl": "FIFO 制御"
   },
   "aiModels": {
     "title": "AI モデル & ハードウェアアクセラレーション",
@@ -2596,6 +2625,10 @@
     "ytdlpResetBtn": "デフォルトに戻す",
     "ytdlpUpdatedMsg": "yt-dlp を {0} に更新しました。",
     "ytdlpJsRuntimeLabel": "JS ランタイム: {0}",
-    "ytdlpJsRuntimeMissing": "JS ランタイムが見つかりません (deno または node を導入)"
+    "ytdlpJsRuntimeMissing": "JS ランタイムが見つかりません (deno または node を導入)",
+    "kindTrack": "曲",
+    "kindAlbum": "アルバム",
+    "kindArtist": "アーティスト",
+    "kindPlaylist": "プレイリスト"
   }
 }

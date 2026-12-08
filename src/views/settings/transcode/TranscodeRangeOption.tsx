@@ -184,7 +184,7 @@ export const TranscodeRangeOption: React.FC<TranscodeRangeOptionProps> = ({
               resolved={formatTimeMs(parsedA)}
               tone="cyan"
               value={transcodeRangeA}
-              placeholder="e.g. 0:00.000, 0:22.449, 860ms"
+              placeholder={loc.settings.transcodeStartPlaceholder}
               onChange={onTranscodeRangeAChange}
               onSetCurrent={() => onTranscodeRangeAChange(formatTimeMs(currentPositionMs(status.position_ms)))}
               setCurrentLabel={loc.settings.transcodeSetCurrentTime}

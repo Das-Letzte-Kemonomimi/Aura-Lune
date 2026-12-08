@@ -179,7 +179,7 @@ export const PeqResponseChart: React.FC<PeqResponseChartProps> = ({
                 fill="#101420"
                 stroke={band.enabled ? color : 'rgba(255, 255, 255, 0.3)'}
                 strokeWidth={isSelected ? 3 : 2}
-                className="transition-[r] duration-150"
+                className="motion-safe:transition-[r] motion-safe:duration-150"
                 style={{ filter: `drop-shadow(0 0 4px ${color})` }}
               />
               {/* Band number label */}

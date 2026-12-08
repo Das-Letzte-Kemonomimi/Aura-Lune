@@ -225,7 +225,7 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
           {/* Summary */}
           <div
             className={cn(
-              'flex items-center gap-2.5 rounded-xl border px-3.5 py-3 text-ui text-slate-300',
+              'flex items-center gap-2.5 rounded-xl border px-3.5 py-3 text-ui text-fg-secondary',
               isBitPerfect ? 'bg-accent-green/10' : 'bg-accent-purple/10',
               isBitPerfect ? 'border-accent-green/25' : 'border-accent-purple/25',
             )}

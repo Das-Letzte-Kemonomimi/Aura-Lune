@@ -172,7 +172,14 @@
     "chordLegendOther": "Muut",
     "chordNext": "Seuraava",
     "chordLowConfidence": "Matala varmuus ({0}%)",
-    "eqBadge": "10-kaistainen EQ"
+    "eqBadge": "10-kaistainen EQ",
+    "bitPerfect": "Bit-Perfect",
+    "ambienceSakura": "Sakura 🌸",
+    "ambienceNeonRain": "Neon 🌧️",
+    "ambienceMatrix": "Matrix 🟩",
+    "ambienceMomiji": "Momiji 🍁",
+    "soundscapeTooltip": "Äänimaisema (lofi-tunnelma)",
+    "jumpToB": "Hyppää kohtaan B"
   },
   "waveform": {
     "title": "Aaltomuoto",
@@ -445,7 +452,11 @@
     "reverbPresetSmallRoom": "Pieni huone",
     "reverbPresetAmbientHall": "Ambient-sali",
     "reverbPresetCathedral": "Katedraali",
-    "slowedReverbActivated": "Profiili otettu käyttöön: Slowed + Reverb 🌌"
+    "slowedReverbActivated": "Profiili otettu käyttöön: Slowed + Reverb 🌌",
+    "startupShort": "Käynnistys",
+    "signatureProfiles": "Auralune-nimikkoprofiilit 1.0",
+    "peqStudioBtn": "PEQ-studio",
+    "dynamicsStudioBtn": "Dynamiikkastudio"
   },
   "library": {
     "title": "Musiikkikirjasto",
@@ -673,7 +684,8 @@
     "channelsStereo": "Stereo",
     "channelsCount": "{0} kan.",
     "sortColumnTooltip": "Lajittele napsauttamalla: {0}",
-    "resizeColumn": "Muuta sarakkeen leveyttä: {0}"
+    "resizeColumn": "Muuta sarakkeen leveyttä: {0}",
+    "discHeader": "Levy {0}"
   },
   "playlists": {
     "title": "Omat Soittolistat",
@@ -1082,7 +1094,8 @@
     "playerBarLayoutDesc": "Ikkunan alareunan palkin järjestys.",
     "playerBarClassic": "Klassinen",
     "playerBarCentered": "Keskitetty",
-    "playerBarCompact": "Tiivis"
+    "playerBarCompact": "Tiivis",
+    "transcodeStartPlaceholder": "esim. 0:00.000, 0:22.449, 860ms"
   },
   "shortcuts": {
     "title": "Pikanäppäimet",
@@ -1298,7 +1311,8 @@
     "startTimer": "Käynnistä ajastin",
     "timerPill": "Ajastin",
     "endOfTrackPill": "Kappaleen loppu",
-    "customDuration": "Mukautettu kesto"
+    "customDuration": "Mukautettu kesto",
+    "minutesShort": "{0} min"
   },
   "lyricsView": {
     "title": "Synkronoidut sanoitukset",
@@ -1338,7 +1352,10 @@
     "romajiModeRomaji": "Romaji",
     "romajiModeDual": "Kaksoisrivi (Kana + Romaji)",
     "romajiModeTooltip": "Hepburn-latinisointi (Kana / Romaji / Karaoke)",
-    "desktopLyricsToggle": "Kelluva työpöydän sanoituspalkki"
+    "desktopLyricsToggle": "Kelluva työpöydän sanoituspalkki",
+    "romajiShortKana": "Kana",
+    "romajiShortRomaji": "Romaji",
+    "romajiShortDual": "Molemmat"
   },
   "quickVibes": {
     "label": "DSP-TUNNELMAPROFIILI:",
@@ -1611,7 +1628,9 @@
     "changeCover": "Vaihda kansikuva",
     "removeCover": "Poista kansikuva",
     "coverStoredLocallyHint": "Tallennetaan paikallisesti Aura-Luneen; vain paikalliset kuvatiedostot (PNG, JPG, WebP, GIF).",
-    "loadingCover": "Ladataan kansikuvaa..."
+    "loadingCover": "Ladataan kansikuvaa...",
+    "dspRealtime": "Reaaliaikainen DSP",
+    "addStationSubtitle": "Icecast-, Shoutcast- tai suoran äänivirran osoite"
   },
   "onboarding": {
     "title": "Tervetuloa Auraluneen",
@@ -1670,7 +1689,8 @@
     "acoustIdIdentified": "Tunnistettu: {0} – {1} ({2}% vastaavuus)",
     "acoustIdError": "AcoustID-tunnistusvirhe (varmista, että fpcalc / chromaprint on asennettu).",
     "emptyTitleArtistError": "Kappale ja esittäjä eivät voi olla tyhjiä.",
-    "selectReleaseCandidate": "Valitse julkaisuvaihtoehto ({0} osumaa löytyi):"
+    "selectReleaseCandidate": "Valitse julkaisuvaihtoehto ({0} osumaa löytyi):",
+    "genrePlaceholder": "Anime, J-Pop, OST..."
   },
   "keyBpm": {
     "title": "Sävellaji & Tempo (BPM)",
@@ -1934,7 +1954,9 @@
     "preamp": "Esivahvistin",
     "presetLabel": "Esiasetus:",
     "freqHzLabel": "Taajuus (Hz)",
-    "gainDbLabel": "Gain (dB)"
+    "gainDbLabel": "Gain (dB)",
+    "resetFlat": "Palauta suoraksi",
+    "importExportBtn": "Tuo / vie"
   },
   "dynamicsStudio": {
     "title": "Dynamiikka- & Putkilämpö-studio",
@@ -1965,7 +1987,10 @@
     "limiterDesc": "True-Peak-rajoitin estää digitaalisen särön ja suojaa kuuloa",
     "active": "Aktiivinen",
     "off": "Pois",
-    "realTimeTip": "Kaikki dynamiikkaprosessorit toimivat reaaliaikaisesti natiivissa DSP-ääniputkessa."
+    "realTimeTip": "Kaikki dynamiikkaprosessorit toimivat reaaliaikaisesti natiivissa DSP-ääniputkessa.",
+    "limit": "Rajoitus",
+    "softKnee": "Pehmeä polvi",
+    "hardKnee": "Kova polvi"
   },
   "soundscape": {
     "title": "Lofi-äänimaisemasekoitin",
@@ -2090,7 +2115,10 @@
     "bpmShortUnknown": "BPM ?",
     "crossfadeOff": "Pois",
     "syncTempoTooltip": "Sovita DSP-tempon liukusäädin tämän kappaleen tempoon ({0} BPM)",
-    "smartShuffle": "Älykäs sekoitus"
+    "smartShuffle": "Älykäs sekoitus",
+    "beatCrossfadeTitle": "DJ-ristihäivytys tahdissa",
+    "syncBpm": "Synkkaa BPM",
+    "mixNow": "Miksaa nyt"
   },
   "facetsFilter": {
     "title": "Fasettisuodattimet (foobar2000 Facets)",
@@ -2387,7 +2415,8 @@
     "fallbackAlsa": "Varayhteys ALSA/Pulse",
     "desktopIpc": "Työpöytä ja IPC",
     "copyReport": "Kopioi vianmääritysraportti",
-    "copiedReport": "Raportti kopioitu leikepöydälle!"
+    "copiedReport": "Raportti kopioitu leikepöydälle!",
+    "fifoControl": "FIFO-ohjaus"
   },
   "aiModels": {
     "title": "Tekoälymallit & Laitekiihdytys",
@@ -2596,6 +2625,10 @@
     "ytdlpResetBtn": "Käytä oletusta",
     "ytdlpUpdatedMsg": "yt-dlp päivitetty versioon {0}.",
     "ytdlpJsRuntimeLabel": "JS-ajoympäristö: {0}",
-    "ytdlpJsRuntimeMissing": "JS-ajoympäristöä ei löydy (asenna deno tai node)"
+    "ytdlpJsRuntimeMissing": "JS-ajoympäristöä ei löydy (asenna deno tai node)",
+    "kindTrack": "Kappale",
+    "kindAlbum": "Albumi",
+    "kindArtist": "Artisti",
+    "kindPlaylist": "Soittolista"
   }
 }

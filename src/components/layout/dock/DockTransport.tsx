@@ -40,10 +40,9 @@ export const DockTransport: React.FC<DockTransportProps> = ({
       </Chip>
 
       <IconButton
-        size="md"
+        variant="transport"
         label={t.bottomDock.prevTooltip}
         onClick={onPrevious}
-        className="size-9 rounded-full border-transparent bg-white/8 text-fg"
       >
         <SkipBack />
       </IconButton>
@@ -62,10 +61,9 @@ export const DockTransport: React.FC<DockTransportProps> = ({
       </IconButton>
 
       <IconButton
-        size="md"
+        variant="transport"
         label={t.bottomDock.nextTooltip}
         onClick={onNext}
-        className="size-9 rounded-full border-transparent bg-white/8 text-fg"
       >
         <SkipForward />
       </IconButton>

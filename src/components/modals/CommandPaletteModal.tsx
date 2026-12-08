@@ -610,7 +610,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                   onClick={item.onExecute}
                   onMouseEnter={() => setSelectedIndex(idx)}
                   className={cn(
-                    'flex cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2.5 transition-all duration-100',
+                    'flex cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2.5 transition-colors duration-150',
                     isSelected ? 'bg-accent-purple/20' : 'bg-transparent',
                     isSelected ? 'border-accent-purple/45' : 'border-transparent',
                   )}
@@ -618,7 +618,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                   <div className="flex min-w-0 items-center gap-3">
                     <div
                       className={cn(
-                        'flex size-8 shrink-0 items-center justify-center rounded-lg transition-all duration-150',
+                        'flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-150',
                         isSelected ? 'bg-accent-purple' : 'bg-white/5',
                         isSelected ? 'text-on-accent' : 'text-fg-secondary',
                       )}
@@ -629,7 +629,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                       <div
                         className={cn(
                           'truncate text-md font-semibold',
-                          isSelected ? 'text-fg' : 'text-slate-200',
+                          isSelected ? 'text-fg' : 'text-fg-secondary',
                         )}
                       >
                         {item.title}
@@ -649,7 +649,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
 
                   {item.badge && (
                     <span
-                      className="ml-3 shrink-0 rounded-md bg-white/8 px-2 py-1 text-xs font-semibold text-slate-300"
+                      className="ml-3 shrink-0 rounded-md bg-white/8 px-2 py-1 text-xs font-semibold text-fg-secondary"
                     >
                       {item.badge}
                     </span>

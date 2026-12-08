@@ -190,7 +190,7 @@ export function RadioView({
             <span className="flex flex-wrap items-center gap-2.5">
               {loc.radio.title}
               <Badge tone="pink">
-                <Wifi size={12} /> Live ICY / PipeWire
+                <Wifi size={12} /> {loc.radio.live} ICY / PipeWire
               </Badge>
             </span>
           }
@@ -259,8 +259,8 @@ export function RadioView({
           </div>
 
           <div className="flex items-center gap-3">
-            <Badge tone="cyan" size="sm" title="PipeWire DSP Real-Time">
-              <Sliders size={14} /> DSP Real-Time
+            <Badge tone="cyan" size="sm" title={`PipeWire • ${loc.radio.dspRealtime}`}>
+              <Sliders size={14} /> {loc.radio.dspRealtime}
             </Badge>
             <PlayStopButton
               size="lg"

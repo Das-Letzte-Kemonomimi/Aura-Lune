@@ -336,7 +336,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
             }`}
           >
             <Languages />
-            {romajiMode === 'original' ? 'あ Kana' : romajiMode === 'romaji' ? 'A Romaji' : 'あ/A Dual'}
+            {romajiMode === 'original' ? `あ ${loc.lyricsView.romajiShortKana}` : romajiMode === 'romaji' ? `A ${loc.lyricsView.romajiShortRomaji}` : `あ/A ${loc.lyricsView.romajiShortDual}`}
           </Chip>
 
           <IconButton variant="secondary" size="sm" label={loc.lyricsView.refreshTooltip} onClick={() => void loadLyrics(true)}>

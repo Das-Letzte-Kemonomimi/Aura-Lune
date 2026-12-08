@@ -50,7 +50,7 @@ function HabitRingGauge({
           <path
             d={ringSegmentPath(RING_CX, RING_CY, RING_INNER_R, RING_OUTER_R, 0, 360)}
             fill="currentColor"
-            className={remainderTone ? cn(textTones[remainderTone], 'opacity-25') : 'text-white/10'}
+            className={remainderTone ? cn(textTones[remainderTone], 'opacity-25') : 'text-fg/10'}
           />
           {displayDeg > 0 && (
             <path

@@ -153,7 +153,6 @@ export const ChordChart: React.FC<ChordChartProps> = ({
                       ...cssVars({ '--chord': color }),
                       flex: `${Math.max(1, cell.end_ms - cell.start_ms)} 1 0`,
                       minWidth: `${chordMinWidth(label, fontRem)}px`,
-                      background: `${color}${isActive ? '33' : '1a'}`,
                       borderLeft: `4px ${lowConfidence ? 'dotted' : 'solid'} ${color}`,
                     }}
                   >
@@ -161,8 +160,8 @@ export const ChordChart: React.FC<ChordChartProps> = ({
                       <>
                         {/* Background fill: how much of the chord has already sounded */}
                         <div
-                          className="pointer-events-none absolute top-0 bottom-0 left-0"
-                          style={{ width: `${progress * 100}%`, background: `${color}55` }}
+                          className="pointer-events-none absolute top-0 bottom-0 left-0 bg-(--chord)/35"
+                          style={{ width: `${progress * 100}%` }}
                         />
                         {/* Thick progress bar with a glow and a position marker */}
                         <div
