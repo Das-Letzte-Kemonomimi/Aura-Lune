@@ -21,7 +21,7 @@ export const DragDropOverlay: React.FC<DragDropOverlayProps> = ({
   return (
     <div
       onClick={onDismiss}
-      className="pointer-events-auto fixed inset-0 z-120 m-4 flex cursor-pointer flex-col items-center justify-center gap-6 rounded-3xl border-3 border-dashed border-accent-pink bg-deep/95 motion-safe:animate-pulse-drop"
+      className="pointer-events-auto fixed inset-0 z-124 m-4 flex cursor-pointer flex-col items-center justify-center gap-6 rounded-3xl border-3 border-dashed border-accent-pink bg-deep/95 motion-safe:animate-pulse-drop"
     >
       {/* The glow pulses through opacity alone, which the compositor animates without repainting. */}
       <div

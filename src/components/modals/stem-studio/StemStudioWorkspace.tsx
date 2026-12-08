@@ -8,7 +8,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { cn } from '../../../utils/cn';
 import { cssVars } from '../../../utils/cssVars';
 import { fmt } from '../../../utils/fmt';
-import { Button, Card, Chip, SectionHeader, SliderRow, type Tone } from '../../ui';
+import { Button, Card, Chip, RangeSlider, SectionHeader, SliderRow, type Tone } from '../../ui';
 
 /** One-click stem mixes, in the order of the preset grid. */
 const QUICK_MODES = [
@@ -128,33 +128,31 @@ export const StemStudioWorkspace: React.FC<StemStudioWorkspaceProps> = ({
                 </Button>
                 <span aria-hidden="true">R</span>
               </div>
-              <input
-                type="range"
+              <RangeSlider
                 aria-label={fmt(t.stems.panLabel, ch.name)}
                 min={-1}
                 max={1}
                 step={0.05}
                 value={ch.pan}
-                onChange={(e) => handlePanChange(ch.id, Number(e.target.value))}
+                onChange={(v) => handlePanChange(ch.id, v)}
                 onDoubleClick={() => handlePanChange(ch.id, 0)}
-                className="w-full"
-                style={{ accentColor: ch.color_hex }}
+                fillColor={ch.color_hex}
               />
             </div>
 
             {/* Volume fader (0 to 100 %, 75 % = 0 dB) */}
             <div className="relative flex flex-1 flex-col items-center justify-center">
-              <input
-                type="range"
+              <RangeSlider
+                orientation="vertical"
                 aria-label={fmt(t.stems.faderLabel, ch.name)}
                 min={0}
                 max={1}
                 step={0.01}
                 value={ch.volume}
-                onChange={(e) => handleVolumeChange(ch.id, Number(e.target.value))}
+                onChange={(v) => handleVolumeChange(ch.id, v)}
                 onDoubleClick={() => handleVolumeChange(ch.id, 0.75)}
-                className="h-45 w-8 [writing-mode:vertical-lr] [direction:rtl]"
-                style={{ accentColor: ch.color_hex }}
+                className="h-45"
+                fillColor={ch.color_hex}
                 title={t.stems.volumeResetTooltip}
               />
             </div>

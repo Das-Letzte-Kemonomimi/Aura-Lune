@@ -4,7 +4,7 @@ import { FileEdit, CheckCircle2, AlertTriangle, ArrowRight, RefreshCw } from '..
 import { type Language, getTranslations } from '../../i18n';
 import { fmt } from '../../utils/fmt';
 import { cn } from '../../utils/cn';
-import { Button, Callout, ConfirmDialog, ModalBody, ModalFooter, ModalHeader, ModalShell } from '../ui';
+import { Button, Callout, Chip, ConfirmDialog, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell } from '../ui';
 
 export interface RenamePreviewItemDto {
   track_id: number;
@@ -179,14 +179,14 @@ export function FileRenamerModal({
               placeholder="%track% - %artist% - %title%"
               className="flex-1 rounded-lg border border-line-accent bg-black/40 px-3 py-2 font-mono text-sm text-fg"
             />
-            <button
-              type="button"
+            <IconButton
+              variant="secondary"
+              label={loc.fileRenamer.refreshPreview}
               onClick={() => updatePreview(pattern)}
-              title={loc.fileRenamer.refreshPreview}
-              className="flex items-center rounded-lg border border-line bg-white/8 px-3 py-2 text-fg-secondary"
+              className="self-center"
             >
               <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
-            </button>
+            </IconButton>
           </div>
 
           {/* Presets */}
@@ -195,19 +195,9 @@ export function FileRenamerModal({
               {loc.fileRenamer.presets}
             </span>
             {presetPatterns.map((p, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => setPattern(p.pattern)}
-                className={cn(
-                  'rounded-md border px-2 py-1 text-xs',
-                  pattern === p.pattern ? 'bg-accent-pink/25' : 'bg-white/5',
-                  pattern === p.pattern ? 'border-accent-pink' : 'border-line',
-                  pattern === p.pattern ? 'text-fg' : 'text-fg-secondary',
-                )}
-              >
+              <Chip key={idx} pressed={pattern === p.pattern} onClick={() => setPattern(p.pattern)}>
                 {p.label}
-              </button>
+              </Chip>
             ))}
           </div>
         </div>

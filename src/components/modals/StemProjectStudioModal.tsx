@@ -18,7 +18,7 @@ import { StemStudioWorkspace } from './stem-studio/StemStudioWorkspace';
 import { StemStudioHeader } from './stem-studio/StemStudioHeader';
 import { fmt } from '../../utils/fmt';
 import { formatTime } from '../../utils/timeFormat';
-import { Button, Callout, Card, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, TextField } from '../ui';
+import { Button, Callout, Card, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, RangeSlider, TextField } from '../ui';
 
 export interface StemProjectStudioModalProps {
   isOpen: boolean;
@@ -518,15 +518,13 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
 
           {/* Progress bar */}
           <div className="min-w-40 flex-1 sm:mx-4">
-            <input
-              type="range"
-              min="0"
+            <RangeSlider
+              min={0}
               max={durationMs || 100}
               value={currentTimeMs}
-              onChange={(e) => onSeek?.(parseFloat(e.target.value))}
+              onChange={(v) => onSeek?.(v)}
               aria-label={t.stems.seekLabel}
               aria-valuetext={`${formatTime(currentTimeMs)} / ${formatTime(durationMs)}`}
-              className="w-full accent-accent-pink"
             />
           </div>
 

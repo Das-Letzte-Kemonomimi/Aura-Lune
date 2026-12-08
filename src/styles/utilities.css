@@ -83,13 +83,14 @@
 
 /*
  * Filled track for range inputs: set `--fill` (a percentage) inline, e.g.
- * `style={{ '--fill': `${pct}%` }}`.
+ * `style={{ '--fill': `${pct}%` }}`. `--range-color` replaces the pink-to-purple fill (and the thumb,
+ * see base.css) with one colour; `--fill-direction: to top` is for vertical sliders.
  */
 @utility range-fill {
   background: linear-gradient(
-    to right,
-    var(--accent-pink) 0%,
-    var(--accent-purple) var(--fill, 0%),
+    var(--fill-direction, to right),
+    var(--range-color, var(--accent-pink)) 0%,
+    var(--range-color, var(--accent-purple)) var(--fill, 0%),
     rgba(255, 255, 255, 0.12) var(--fill, 0%),
     rgba(255, 255, 255, 0.12) 100%
   );

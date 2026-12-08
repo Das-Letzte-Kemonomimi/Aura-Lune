@@ -274,7 +274,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
     <div
       onMouseDown={handleMouseDown}
       className={cn(
-        'fixed z-120 max-w-[92vw] overflow-hidden rounded-3xl border border-accent-purple/40 text-fg shadow-modal transition-[width,box-shadow] duration-300',
+        'fixed z-115 max-w-[92vw] overflow-hidden rounded-3xl border border-accent-purple/40 text-fg shadow-modal transition-[width,box-shadow] duration-300',
         isCollapsed ? 'w-95' : 'w-155',
         isLocked ? 'cursor-default' : 'cursor-grab',
       )}

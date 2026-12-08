@@ -138,13 +138,13 @@ export function ColumnResizeHandle({ id, label, edge, shown, widths, available, 
       onDoubleClick={onDoubleClick}
       onKeyDown={onKeyDown}
       className={cn(
-        'group/resize absolute inset-y-1 z-1 w-2 cursor-col-resize touch-none outline-none',
+        'group/resize absolute inset-y-1 z-1 w-2 cursor-col-resize touch-none rounded-sm focus-visible:outline-2 focus-visible:outline-accent-purple',
         edge === 'end' ? '-right-1' : '-left-1',
       )}
     >
       <span
         aria-hidden="true"
-        className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-line transition-colors group-hover/resize:bg-line-accent group-focus-visible/resize:bg-accent-cyan group-data-resizing/resize:bg-accent-pink"
+        className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-line transition-colors group-hover/resize:bg-line-accent group-focus-visible/resize:bg-accent-purple group-data-resizing/resize:bg-accent-pink"
       />
     </div>
   );
