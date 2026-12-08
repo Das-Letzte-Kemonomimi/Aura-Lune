@@ -8,6 +8,7 @@ import type { TrackRecord } from '../../../types/library';
 import { Badge, Button, Card, DetailHero, EmptyState, IconButton } from '../../../components/ui';
 import type { ArtistSortField } from './LibraryToolbar';
 import { ArtistTrackTable } from './ArtistTrackTable';
+import { AlbumCard, albumGridClass } from '../../../components/library/AlbumCard';
 import { useProgressiveCount } from '../../../hooks/useProgressiveCount';
 
 /** Off-screen artist cards skip layout and paint until scrolled near (height estimate of one card). */
@@ -167,29 +168,19 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
             <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-fg">
               <Disc size={16} className="text-accent-purple" /> {loc.library.albums} ({artistAlbums.length})
             </h3>
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(40),1fr))] gap-3">
+            <div className={albumGridClass}>
               {artistAlbums.map((album) => (
-                <Card
+                <AlbumCard
                   key={album.id}
-                  interactive
-                  padding="sm"
-                  onClick={() => {
+                  title={album.title}
+                  subtitle={album.year}
+                  coverUrl={album.cover_path}
+                  fallbackIcon={<Disc />}
+                  onOpen={() => {
                     setLibrarySubView('albums');
                     handleOpenAlbumDetail(album);
                   }}
-                  className="flex cursor-pointer flex-col gap-2"
-                >
-                  <div
-                    className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl border border-line bg-cover-placeholder bg-cover bg-center"
-                    style={album.cover_path ? { backgroundImage: `url("${album.cover_path}")` } : undefined}
-                  >
-                    {!album.cover_path && <Disc size={32} className="text-fg-muted/50" />}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="truncate text-ui font-bold text-fg" title={album.title}>{album.title}</div>
-                    {album.year && <div className="text-xs text-fg-muted">{album.year}</div>}
-                  </div>
-                </Card>
+                />
               ))}
             </div>
           </Card>
@@ -228,7 +219,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
               interactive
               padding="sm"
               onClick={() => setSelectedArtistName(artist.name)}
-              className={cn('flex cursor-pointer flex-col gap-3 rounded-2xl', CARD_OFFSCREEN_SKIP)}
+              className={cn('flex cursor-pointer flex-col gap-3', CARD_OFFSCREEN_SKIP)}
             >
               <div className="flex items-center gap-3.5">
                 <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-accent-pink/40 bg-linear-135 from-accent-pink/25 to-accent-purple/25 shadow-lift shadow-accent-pink/20">

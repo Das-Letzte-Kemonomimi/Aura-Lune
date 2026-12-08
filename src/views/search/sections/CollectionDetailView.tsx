@@ -1,6 +1,6 @@
 import React from 'react';
 import { ArrowLeft, Disc, ListPlus, Play, Plus, Shuffle } from '../../../components/ui/icons';
-import { Badge, Button, Card, DetailHero, EmptyState, IconButton, Skeleton } from '../../../components/ui';
+import { Badge, Button, Card, DetailHero, EmptyState, IconButton, Skeleton, trackCardRow, trackRowHeight } from '../../../components/ui';
 import type { CatalogItem, CollectionDetail, QueueInsertMode } from '../../../types/integrations';
 import type { Translations } from '../../../i18n';
 import { formatDuration } from '../../../utils/timeFormat';
@@ -112,12 +112,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
             return (
               <div
                 key={`${track.id}-${idx}`}
-                className={cn(
-                  'group flex items-center gap-3 rounded-xl border bg-card px-3 py-2 transition-colors',
-                  isActive
-                    ? 'border-accent-pink/60 bg-accent-pink/15'
-                    : 'border-line hover:border-accent-purple/50 hover:bg-surface-hover',
-                )}
+                className={trackCardRow(isActive, cn('group flex items-center gap-3 px-3', trackRowHeight.normal))}
               >
                 <span className="w-6 shrink-0 text-center font-mono text-xs text-fg-muted tabular-nums">
                   {idx + 1}

@@ -150,7 +150,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(66),1fr))] gap-4">
           {projects.map((project) => (
-            <Card key={project.id} padding="sm" className="flex flex-col gap-3 rounded-2xl">
+            <Card key={project.id} padding="sm" className="flex flex-col gap-3">
               {/* Title and status */}
               <div className="flex items-start justify-between gap-2.5">
                 <div className="min-w-0 flex-1">

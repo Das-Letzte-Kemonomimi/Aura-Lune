@@ -36,7 +36,7 @@ export function TrackAction({ label, tone, onClick, className, children }: Track
         e.stopPropagation();
         onClick(e);
       }}
-      className={cn('size-5 rounded-md', textTones[tone], className)}
+      className={cn(textTones[tone], className)}
     >
       {children}
     </IconButton>
@@ -117,7 +117,7 @@ export function TrackRowMenu({ label, entries, className }: { label: string; ent
         fixed
         label={label}
         trigger={
-          <IconButton size="sm" label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((prev) => !prev)} className="size-5 rounded-md text-fg-muted">
+          <IconButton size="sm" label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((prev) => !prev)} className="text-fg-muted">
             <MoreVertical />
           </IconButton>
         }

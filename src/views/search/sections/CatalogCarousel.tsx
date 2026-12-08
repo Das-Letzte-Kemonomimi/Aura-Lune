@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Disc, ListMusic, Play, User } from '../../../components/ui/icons';
+import { ChevronLeft, ChevronRight, Disc, ListMusic, User } from '../../../components/ui/icons';
 import { Card, SectionHeader } from '../../../components/ui';
 import type { CatalogItem } from '../../../types/integrations';
 import type { Translations } from '../../../i18n';
 import { cn } from '../../../utils/cn';
+import { AlbumCard } from '../../../components/library/AlbumCard';
 import { resolveSearchCopy } from '../searchCopy';
 
 interface CatalogCarouselProps {
@@ -241,58 +242,17 @@ export const CatalogCarousel: React.FC<CatalogCarouselProps> = React.memo(({
           {items.map((item) => {
             const isTrack = item.kind === 'track';
             return (
-              <div
+              <AlbumCard
                 key={`${item.kind}-${item.id}`}
-                className={cn(
-                  'group flex w-40 shrink-0 flex-col gap-2 rounded-2xl border border-line bg-card p-2.5 transition-colors hover:border-accent-purple/55 hover:bg-surface-hover contain-[layout_style]',
-                  isDragging && 'pointer-events-none',
-                )}
-              >
-                <div className="relative aspect-square w-full overflow-hidden rounded-xl border border-line bg-black/40">
-                  <button
-                    type="button"
-                    onClick={() => (isTrack ? onPlayItem(item) : onOpenCollection(item))}
-                    className="flex size-full items-center justify-center"
-                    aria-label={item.title}
-                  >
-                    {item.cover_url ? (
-                      <img
-                        src={item.cover_url}
-                        alt={item.title}
-                        draggable={false}
-                        className="size-full object-cover"
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    ) : item.kind === 'artist' ? (
-                      <User size={28} className="text-fg-muted" />
-                    ) : (
-                      <Disc size={28} className="text-fg-muted" />
-                    )}
-                  </button>
-                  {item.kind !== 'artist' && (
-                    <button
-                      type="button"
-                      onClick={() => onPlayItem(item)}
-                      aria-label={`${copy.playNow}: ${item.title}`}
-                      className="absolute right-2 bottom-2 flex size-8 items-center justify-center rounded-full bg-accent-pink text-on-accent opacity-0 shadow-halo-sm shadow-accent-pink/40 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-                    >
-                      <Play size={14} fill="currentColor" />
-                    </button>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => (isTrack ? onPlayItem(item) : onOpenCollection(item))}
-                  className="flex min-w-0 flex-col text-left"
-                >
-                  <span className="truncate text-ui font-semibold text-fg">{item.title}</span>
-                  <span className="truncate text-xs text-fg-muted">
-                    {item.subtitle || item.album || ''}
-                  </span>
-                </button>
-              </div>
+                title={item.title}
+                subtitle={<span className="truncate">{item.subtitle || item.album || ''}</span>}
+                coverUrl={item.cover_url}
+                fallbackIcon={item.kind === 'artist' ? <User /> : <Disc />}
+                onOpen={() => (isTrack ? onPlayItem(item) : onOpenCollection(item))}
+                onPlay={item.kind !== 'artist' ? () => onPlayItem(item) : undefined}
+                playLabel={`${copy.playNow}: ${item.title}`}
+                className={cn('w-40 shrink-0 contain-[layout_style]', isDragging && 'pointer-events-none')}
+              />
             );
           })}
         </div>

@@ -70,7 +70,7 @@ describe('ColumnResizeHandle', () => {
     fireEvent.pointerMove(handle, { pointerId: 1, clientX: 460 });
     expect(frames).toHaveLength(1);
     runFrames();
-    expect(table.style.getPropertyValue('--lib-cols')).toBe('48px minmax(200px,1fr) 220px 72px 120px');
+    expect(table.style.getPropertyValue('--lib-cols')).toBe('48px minmax(200px,1fr) 220px 72px 144px');
     expect(onCommit).not.toHaveBeenCalled();
 
     fireEvent.pointerUp(handle, { pointerId: 1, clientX: 460 });

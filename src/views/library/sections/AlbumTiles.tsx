@@ -157,7 +157,7 @@ export const AlbumTile = React.memo(function AlbumTile({
       aria-current={current ? 'true' : undefined}
       title={progressLabelOf(loc, stats)}
       className={cn(
-        'group flex cursor-pointer flex-col rounded-2xl',
+        'group flex cursor-pointer flex-col',
         compact ? 'gap-2 p-2.5' : 'gap-2.5 p-3',
         OFFSCREEN_SKIP,
         PLAYING_CARD,
