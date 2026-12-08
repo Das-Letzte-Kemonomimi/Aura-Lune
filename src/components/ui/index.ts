@@ -76,6 +76,7 @@ export { ToggleCard, type ToggleCardProps } from './ToggleCard';
 export type { Tone, ToneOrNeutral } from './tones';
 export { EqBars } from './EqBars';
 export { ViewPage } from './ViewPage';
+export { trackCardRow, trackRowHeight, trackTableRow } from './trackRow';
 export { DetailHero, type DetailHeroProps } from './DetailHero';
 export { iconSize } from './iconSize';
 export { IconTile, type IconTileProps } from './IconTile';

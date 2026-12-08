@@ -16,7 +16,7 @@ import {
 import { type Translations } from '../../i18n';
 import { type TrackRecord } from '../../types/player';
 import { fmt } from '../../utils/fmt';
-import { Badge, Button, Card, DetailHero, EmptyState, IconButton, MenuItem, PageHeader, Popover, TextField, ToolGroup, ViewPage } from '../../components/ui';
+import { Badge, Button, Card, DetailHero, EmptyState, IconButton, MenuItem, PageHeader, Popover, TextField, ToolGroup, ViewPage, trackTableRow } from '../../components/ui';
 import { PlaylistTracksSkeleton } from '../../components';
 import { TrackAction, TrackFormatBadge } from '../library/sections/trackRowParts';
 
@@ -204,7 +204,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                       <th className="hidden px-3 py-2.5 md:table-cell">{loc.player.artist}</th>
                       <th className="hidden px-3 py-2.5 sm:table-cell">{loc.library.format}</th>
                       <th className="px-3 py-2.5 text-right">{loc.queue.duration}</th>
-                      <th className="w-32 px-3 py-2.5 text-center">{loc.common.edit}</th>
+                      <th className="w-36 px-3 py-2.5 text-center">{loc.common.edit}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -212,7 +212,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                       <tr
                         key={`${item.id}-${idx}`}
                         onClick={() => onPlayLibraryTrack(item, playlistTracks)}
-                        className="h-13 cursor-pointer border-b border-white/5 bg-card transition-colors duration-150 hover:bg-surface-hover"
+                        className={trackTableRow(false)}
                       >
                         <td className="px-3 py-2 text-center font-mono text-fg-muted">{idx + 1}</td>
                         <td className="min-w-0 px-3 py-2 font-semibold text-fg">
@@ -265,7 +265,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
               {playlists.map((pl) => (
                 // The title button is stretched over the whole card (`after:inset-0`), so the card opens
                 // on click and from the keyboard while the export/delete buttons stay separate buttons.
-                <Card key={pl.id} interactive padding="md" className="relative flex flex-col justify-between gap-3.5 rounded-2xl">
+                <Card key={pl.id} interactive padding="md" className="relative flex flex-col justify-between gap-3.5">
                   <div className="flex items-start gap-3">
                     <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-accent-pink/30 bg-linear-135 from-accent-pink/25 to-accent-purple/20">
                       <ListMusic size={18} className="text-accent-pink" />
@@ -276,7 +276,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onOpenPlaylist(pl)}
-                            className="max-w-full truncate text-left after:absolute after:inset-0 after:rounded-2xl"
+                            className="max-w-full truncate text-left after:absolute after:inset-0 after:rounded-xl"
                           >
                             {pl.name}
                           </button>
@@ -294,12 +294,17 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                       {loc.playlists.playAll} <ArrowRight size={14} />
                     </span>
                     <div className="relative flex gap-1.5">
-                      <TrackAction tone="pink" label={loc.playlists.exportM3u8} onClick={() => onExportPlaylistM3u8(pl)}>
+                      <IconButton size="sm" label={loc.playlists.exportM3u8} onClick={() => onExportPlaylistM3u8(pl)}>
                         <Download />
-                      </TrackAction>
-                      <TrackAction tone="neutral" label={loc.playlists.delete} onClick={() => onDeletePlaylist(pl.id, pl.name)}>
+                      </IconButton>
+                      <IconButton
+                        size="sm"
+                        label={loc.playlists.delete}
+                        onClick={() => onDeletePlaylist(pl.id, pl.name)}
+                        className="text-accent-red hover:text-accent-red"
+                      >
                         <Trash2 />
-                      </TrackAction>
+                      </IconButton>
                     </div>
                   </div>
                 </Card>

@@ -1,10 +1,11 @@
 import React from 'react';
 import { Disc, ListMusic, ListPlus, Music2, Play, Plus, Search, User } from '../../../components/ui/icons';
-import { Badge, Card, EmptyState, IconButton, SectionHeader, Skeleton } from '../../../components/ui';
+import { Badge, Card, EmptyState, IconButton, SectionHeader, Skeleton, trackCardRow, trackRowHeight } from '../../../components/ui';
 import type { CatalogItem, QueueInsertMode, SearchResults } from '../../../types/integrations';
 import type { Translations } from '../../../i18n';
 import { formatDuration } from '../../../utils/timeFormat';
 import { cn } from '../../../utils/cn';
+import { AlbumCard, albumGridClass } from '../../../components/library/AlbumCard';
 import { buildProviderTrackUri } from '../../../utils/providerUri';
 import { resolveSearchCopy } from '../searchCopy';
 
@@ -72,12 +73,7 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
               return (
                 <div
                   key={`${track.id}-${idx}`}
-                  className={cn(
-                    'flex items-center gap-3 rounded-xl border bg-card px-3 py-2 transition-colors',
-                    isActive
-                      ? 'border-accent-pink/60 bg-accent-pink/15'
-                      : 'border-line hover:border-accent-purple/50 hover:bg-surface-hover',
-                  )}
+                  className={trackCardRow(isActive, cn('flex items-center gap-3 px-3', trackRowHeight.normal))}
                 >
                   <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-black/35">
                     {track.cover_url ? (
@@ -148,58 +144,23 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
             tone="cyan"
             title={`${copy.collectionsSection} (${collections.length})`}
           />
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+          <div className={albumGridClass}>
             {collections.map((item, idx) => (
-              <div
+              <AlbumCard
                 key={`${item.kind}-${item.id}-${idx}`}
-                className="group flex flex-col gap-2 rounded-2xl border border-line bg-card p-2.5 transition-colors hover:border-accent-cyan/55 hover:bg-surface-hover"
-              >
-                <div className="relative aspect-square w-full overflow-hidden rounded-xl border border-line bg-black/40">
-                  <button
-                    type="button"
-                    onClick={() => onOpenCollection(item)}
-                    className="flex size-full items-center justify-center"
-                    aria-label={item.title}
-                  >
-                    {item.cover_url ? (
-                      <img
-                        src={item.cover_url}
-                        alt={item.title}
-                        className="size-full object-cover"
-                        loading="lazy"
-                      />
-                    ) : item.kind === 'artist' ? (
-                      <User size={28} className="text-fg-muted" />
-                    ) : (
-                      <Disc size={28} className="text-fg-muted" />
-                    )}
-                  </button>
-                  {item.kind !== 'artist' && (
-                    <button
-                      type="button"
-                      onClick={() => onPlaySingle(item)}
-                      aria-label={`${copy.playNow}: ${item.title}`}
-                      className="absolute right-2 bottom-2 flex size-8 items-center justify-center rounded-full bg-accent-cyan text-on-accent opacity-0 shadow-halo-sm shadow-accent-cyan/40 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-                    >
-                      <Play size={14} fill="currentColor" />
-                    </button>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => onOpenCollection(item)}
-                  className="flex min-w-0 flex-col text-left"
-                >
-                  <span className="truncate text-ui font-semibold text-fg">{item.title}</span>
-                  <div className="mt-0.5 flex items-center gap-1.5">
+                title={item.title}
+                subtitle={
+                  <>
                     <Badge tone="neutral" size="sm">{item.kind}</Badge>
-                    {item.subtitle && (
-                      <span className="truncate text-xs text-fg-muted">{item.subtitle}</span>
-                    )}
-                  </div>
-                </button>
-              </div>
+                    {item.subtitle && <span className="truncate">{item.subtitle}</span>}
+                  </>
+                }
+                coverUrl={item.cover_url}
+                fallbackIcon={item.kind === 'artist' ? <User /> : <Disc />}
+                onOpen={() => onOpenCollection(item)}
+                onPlay={item.kind !== 'artist' ? () => onPlaySingle(item) : undefined}
+                playLabel={`${copy.playNow}: ${item.title}`}
+              />
             ))}
           </div>
         </Card>

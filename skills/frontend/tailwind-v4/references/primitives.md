@@ -23,7 +23,7 @@ Import primitives from `src/components/ui` (`components/ui`). Each primitive acc
 | Checkbox | `Checkbox` | Native checkbox in the theme accent. With `label`: a selectable option row; without: bare (`aria-label` required). Use `ToggleSwitch` for on/off settings. |
 | Icon sizes | `iconSize` | Controls size their direct `<svg>` children (`Button` 12/14/16/18, `IconButton` 12/14/16/18/20/24/28, `Chip` 12/14/16/18, `PageHeader` 20). Do not pass `size` to those icons; override with a `size-*` class on the icon. |
 | Notifications | `Toaster` | Floating bottom-right stack on the toast layer: `toasts`, `onDismiss`, `closeLabel`, `aboveDock`; `children` stack other floating notices. Rendered once, in `App`. |
-| Menu | `Popover` + `MenuItem`, `MenuDivider` | `align`: `start` · `end`; `side`: `bottom` · `top`; `fixed` (triggers inside clipped tables/cards); `role`: `menu` · `dialog`. Focuses first item, arrow keys/`Home`/`End`, Escape restores focus; `MenuItem` supports `selected` (`menuitemradio`) and `danger`. |
+| Menu | `Popover` + `MenuItem`, `MenuDivider` | `align`: `start` · `end`; `side`: `bottom` · `top`; `fixed` (triggers inside clipped tables/cards); `role`: `menu` · `dialog`. `anchor` + `trigger={null}` makes it a context menu at a pointer rectangle (`isOwnTrigger` for outside toggle buttons). Focuses first item, arrow keys/`Home`/`End`, Escape restores focus; `MenuItem` supports `selected` (`menuitemradio`) and `danger`. |
 | Loading / empty | `Spinner`, `ProgressBar`, `EmptyState`, `EqBars` | `size`, `tone` (`Spinner` `current` inherits text colour), `label`. |
 | Heading icon | `IconTile` | `tone`, `size`: `sm` · `md` · `lg`, `outlined` (already embedded in `SectionHeader`, `PageHeader`, `ModalHeader`). |
 | Info box | `Callout` | `tone` (+ `danger`, announced as alert), `icon`; defaults to `text-ui text-fg`. |
@@ -31,6 +31,8 @@ Import primitives from `src/components/ui` (`components/ui`). Each primitive acc
 | Page heading | `PageHeader` | `title`, `description`, `icon`, `tone`, `actions` (the `h2` of a view or settings tab). |
 | Main tab wrapper | `ViewPage` | The column every main tab renders in (`gap-5`, bottom room, fade-in). Settings and Now Playing keep their own layout. |
 | Detail page header | `DetailHero` | Album, artist, playlist, collection and category pages: `onBack` + `backLabel`, `title`, `coverUrl` + `fallbackIcon`, `coverShape` (`round` for artists), `coverOverlay`, `backdrop`, `eyebrow`, `subtitle`, `meta`, `actions` (play, shuffle, queue, then an overflow menu). |
+| Track row | `trackCardRow`, `trackTableRow`, `trackRowHeight` | Surface, hover and current-track highlight of every track row. Row actions are `IconButton size="sm"` (`TrackAction` in library tables). |
+| Album tile | `components/library/AlbumCard`, `albumGridClass` | Artwork, title, subtitle, optional play button; the whole card opens it. The library grid uses `AlbumTiles` for its stats and menu. |
 | Switchable feature | `ToggleCard` | `title`, `icon`, `tone`, `checked`, `onChange`, `badges`; dependent controls passed as `children`. |
 | Settings tab | `views/settings/SettingsPage` | `title`, `description`, `icon`, `tone`, `actions`, `SettingsGroup` children; at most one `primary` button per page. |
 

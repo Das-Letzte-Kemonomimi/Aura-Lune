@@ -1,6 +1,7 @@
 import React from 'react';
 import type { AlbumRecord, TrackRecord } from '../../../types/library';
 import { cn } from '../../../utils/cn';
+import { trackCardRow, trackRowHeight } from '../../../components/ui';
 import { ALIGN_CLASS, renderLibraryCell, type LibraryCellEnv, type LibraryCellRow } from './libraryColumnCells';
 import { libraryColumn, type LibraryColumnId } from './libraryColumnsModel';
 
@@ -47,12 +48,12 @@ export const LibraryTrackRow = React.memo(function LibraryTrackRow({
       aria-rowindex={index + 2}
       aria-current={isCurrent || undefined}
       onClick={() => env.actions.play(track)}
-      className={cn(
-        'group grid scroll-mt-11 cursor-pointer items-center rounded-xl border transition-colors duration-150 [grid-template-columns:var(--lib-cols)]',
-        compact ? 'h-11' : 'h-14',
-        isCurrent
-          ? 'border-accent-pink/70 bg-linear-to-r from-accent-pink/20 via-accent-purple/10 to-transparent'
-          : 'border-line bg-white/3 hover:border-line-accent hover:bg-surface-hover',
+      className={trackCardRow(
+        isCurrent,
+        cn(
+          'group grid scroll-mt-11 cursor-pointer items-center [grid-template-columns:var(--lib-cols)]',
+          compact ? trackRowHeight.compact : trackRowHeight.normal,
+        ),
       )}
     >
       {shown.map((id) => (

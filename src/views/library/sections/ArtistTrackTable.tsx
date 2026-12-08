@@ -2,7 +2,7 @@ import React from 'react';
 import { Heart, Play, Plus } from '../../../components/ui/icons';
 import { cn } from '../../../utils/cn';
 import type { AlbumRecord, TrackRecord } from '../../../types/library';
-import { Card } from '../../../components/ui';
+import { Card, trackTableRow } from '../../../components/ui';
 import type { LibraryViewProps } from '../LibraryView';
 import { TrackAction, TrackCover, TrackFormatBadge } from './trackRowParts';
 
@@ -42,11 +42,11 @@ export const ArtistTrackTable: React.FC<ArtistTrackTableProps> = ({
       <table className="w-full border-collapse text-left text-sm">
         <thead>
           <tr className="border-b border-line text-fg-muted">
-            <th className="w-11 px-3 py-2 text-center">#</th>
-            <th className="px-3 py-2">{loc.library.sortTitle}</th>
-            <th className="hidden px-3 py-2 sm:table-cell">{loc.library.sortFormat}</th>
-            <th className="px-3 py-2 text-right">{loc.queue.duration}</th>
-            <th className="w-28 px-3 py-2 text-center">{loc.library.actions}</th>
+            <th className="w-11 px-3 py-2.5 text-center">#</th>
+            <th className="px-3 py-2.5">{loc.library.sortTitle}</th>
+            <th className="hidden px-3 py-2.5 sm:table-cell">{loc.library.sortFormat}</th>
+            <th className="px-3 py-2.5 text-right">{loc.queue.duration}</th>
+            <th className="w-28 px-3 py-2.5 text-center">{loc.library.actions}</th>
           </tr>
         </thead>
         <tbody>
@@ -57,10 +57,7 @@ export const ArtistTrackTable: React.FC<ArtistTrackTableProps> = ({
               <tr
                 key={track.id}
                 onClick={() => handlePlayLibraryTrack(track, tracks)}
-                className={cn(
-                  'h-13 cursor-pointer border-b border-white/5 bg-card transition-colors duration-150 hover:bg-surface-hover',
-                  isCurrent && 'bg-linear-to-r from-accent-pink/25 via-accent-purple/10 to-transparent',
-                )}
+                className={trackTableRow(isCurrent)}
               >
                 <td className={cn('px-3 py-2 text-center font-mono', isCurrent ? 'font-bold text-accent-pink' : 'text-fg-muted')}>
                   {idx + 1}

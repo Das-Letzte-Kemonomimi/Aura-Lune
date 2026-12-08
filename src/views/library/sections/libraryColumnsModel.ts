@@ -79,7 +79,7 @@ const SPECS: Record<LibraryColumnId, ColumnSpec> = {
   modified: { group: 'file', sortField: 'date', defaultWidth: 110, minWidth: 90, maxWidth: 160, align: 'start' },
   fileSize: { group: 'file', sortField: 'file_size', defaultWidth: 84, minWidth: 64, maxWidth: 120, align: 'end' },
   path: { group: 'file', defaultWidth: 240, minWidth: 120, maxWidth: 600, align: 'start' },
-  actions: { group: 'basic', defaultWidth: 120, minWidth: 120, maxWidth: 120, align: 'center', required: true, resizable: false },
+  actions: { group: 'basic', defaultWidth: 144, minWidth: 144, maxWidth: 144, align: 'center', required: true, resizable: false },
 };
 
 /** Optional columns from the first to be hidden for lack of space to the last. */

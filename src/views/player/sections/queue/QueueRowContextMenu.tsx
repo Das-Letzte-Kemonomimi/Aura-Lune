@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -18,7 +18,10 @@ import type { QueueItem } from '../../../../types/queue';
 import type { QueueTrackMeta } from '../../queueTrackMeta';
 import { isProviderUri } from '../../../../utils/providerUri';
 import { isStreamUri } from '../../../../utils/radioStation';
-import { MenuDivider, MenuItem } from '../../../../components/ui';
+import { MenuDivider, MenuItem, Popover } from '../../../../components/ui';
+
+/** Width of the menu (`w-56`) plus a margin. */
+const MENU_WIDTH_PX = 240;
 
 export interface QueueRowMenuTarget {
   item: QueueItem;
@@ -60,57 +63,35 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
   onOpenFolder,
   onRemove,
 }) => {
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!target) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (menuRef.current?.contains(e.target as Node)) return;
-      // The open row's own ⋮ button toggles on click; closing here would let that click reopen it.
-      const trigger = e.target instanceof Element ? e.target.closest('[data-queue-menu-trigger]') : null;
-      if (trigger?.getAttribute('data-queue-menu-trigger') === target.item.id) return;
-      onClose();
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    document.addEventListener('pointerdown', onPointerDown, true);
-    document.addEventListener('keydown', onKeyDown, true);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true);
-      document.removeEventListener('keydown', onKeyDown, true);
-    };
-  }, [target, onClose]);
+  const targetId = target?.item.id;
+  // The open row's own ⋮ button toggles on click; closing on its press would let that click reopen it.
+  const isRowTrigger = useCallback(
+    (el: Element) => el.closest('[data-queue-menu-trigger]')?.getAttribute('data-queue-menu-trigger') === targetId,
+    [targetId],
+  );
 
   if (!target) return null;
 
   const { item, originalIdx, meta, anchorRect } = target;
-  const menuWidth = 224;
-  const menuHeightEst = 360;
-  const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
-  const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-
-  const left = Math.max(8, Math.min(vw - menuWidth - 8, anchorRect.right - menuWidth));
-  const openUpward = anchorRect.bottom + menuHeightEst > vh && anchorRect.top > menuHeightEst * 0.6;
-  const top = openUpward
-    ? Math.max(8, anchorRect.top - menuHeightEst)
-    : Math.min(vh - 80, anchorRect.bottom + 4);
-
   const isCurrent = originalIdx === currentIndex;
   const isAlreadyNext = currentIndex !== null && originalIdx === currentIndex + 1;
   const isRemoteItem = isProviderUri(item.uri) || isStreamUri(item.uri);
   const hasDetailActions = Boolean(meta.album || meta.track || !isRemoteItem);
 
   return (
-    <div
-      ref={menuRef}
-      role="menu"
-      aria-label={item.title}
-      style={{ top, left, width: menuWidth }}
-      className="fixed z-50 flex flex-col gap-0.5 rounded-xl border border-line-accent bg-modal p-1.5 shadow-modal motion-safe:animate-fade-in-scale"
+    <Popover
+      key={item.id}
+      open
+      onClose={onClose}
+      trigger={null}
+      fixed
+      anchor={anchorRect}
+      // Opens leftwards from the pointer, except near the left edge of the window.
+      align={anchorRect.right < MENU_WIDTH_PX ? 'start' : 'end'}
+      isOwnTrigger={isRowTrigger}
+      label={item.title}
+      rootClassName="absolute"
+      className="w-56"
     >
       <MenuItem
         icon={<Play size={14} className="text-accent-pink" />}
@@ -245,6 +226,6 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
       >
         {loc.queue.remove}
       </MenuItem>
-    </div>
+    </Popover>
   );
 };

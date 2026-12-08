@@ -17,7 +17,7 @@ import { errorMessage, invoke } from '../../../api/ipc';
 import type { LibraryViewProps } from '../LibraryView';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
-import { Badge, Button, Card, DetailHero, IconButton, MenuItem, Popover } from '../../../components/ui';
+import { Badge, Button, Card, DetailHero, IconButton, MenuItem, Popover, trackTableRow } from '../../../components/ui';
 import { TrackAction, TrackFormatBadge, TrackRowMenu, type TrackMenuEntry } from './trackRowParts';
 import { isHiRes } from './trackModel';
 import { buildAlbumStats, formatAlbumYears, resolveAlbumYears } from './albumModel';
@@ -215,7 +215,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
               <th className="hidden px-3 py-2.5 md:table-cell">{loc.library.sortArtist}</th>
               <th className="hidden px-3 py-2.5 sm:table-cell">{loc.library.sortFormat}</th>
               <th className="px-3 py-2.5 text-right">{loc.queue.duration}</th>
-              <th className="w-32 px-3 py-2.5 text-center">{loc.library.actions}</th>
+              <th className="w-36 px-3 py-2.5 text-center">{loc.library.actions}</th>
             </tr>
           </thead>
           <tbody>
@@ -242,10 +242,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
                     )}
                     <tr
                       onClick={() => handlePlayLibraryTrack(track, albumTracks)}
-                      className={cn(
-                        'h-13 cursor-pointer border-b border-white/5 bg-card transition-colors duration-150 hover:bg-surface-hover',
-                        isCurrent && 'bg-linear-to-r from-accent-pink/25 via-accent-purple/10 to-transparent',
-                      )}
+                      className={trackTableRow(isCurrent)}
                     >
                       <td className={cn('px-3 py-2 text-center font-mono whitespace-nowrap', isCurrent ? 'font-bold text-accent-pink' : 'text-fg-muted')}>
                         {track.track_no || idx + 1}

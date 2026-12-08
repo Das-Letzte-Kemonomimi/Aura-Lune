@@ -126,13 +126,13 @@ describe('fitColumns', () => {
 
 describe('gridTemplate', () => {
   it('gives fixed px tracks and a flexible title', () => {
-    expect(gridTemplate(['index', 'title', 'artist', 'actions'], { artist: 220 })).toBe('48px minmax(200px,1fr) 220px 120px');
+    expect(gridTemplate(['index', 'title', 'artist', 'actions'], { artist: 220 })).toBe('48px minmax(200px,1fr) 220px 144px');
   });
 });
 
 describe('resizeColumn', () => {
   const shown: LibraryColumnId[] = ['index', 'title', 'artist', 'duration', 'actions'];
-  // 48 + 180 + 72 + 120 = 420 fixed; with Title at its 200px minimum the table needs 620px.
+  // 48 + 180 + 72 + 144 = 444 fixed; with Title at its 200px minimum the table needs 644px.
   const roomy = 2000;
 
   it('grows a column left of Title with the pointer (handle on its right edge)', () => {
@@ -156,8 +156,8 @@ describe('resizeColumn', () => {
   });
 
   it('stops growing when Title reaches its minimum width', () => {
-    // 50px to spare above the 620px the table needs.
-    expect(resizeColumn(shown, {}, 'artist', -200, 670)).toEqual({ artist: 230 });
+    // 50px to spare above the 644px the table needs.
+    expect(resizeColumn(shown, {}, 'artist', -200, 694)).toEqual({ artist: 230 });
   });
 
   it('never forces a shrink when the table is already too narrow, but still allows one', () => {
