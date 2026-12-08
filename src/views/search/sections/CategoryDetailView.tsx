@@ -1,6 +1,6 @@
 import React from 'react';
-import { ArrowLeft, Sparkles } from '../../../components/ui/icons';
-import { Button, Card, EmptyState, PageHeader, Skeleton } from '../../../components/ui';
+import { Sparkles } from '../../../components/ui/icons';
+import { Card, DetailHero, EmptyState, Skeleton } from '../../../components/ui';
 import type { BrowseCategory, BrowseSection, CatalogItem } from '../../../types/integrations';
 import type { Translations } from '../../../i18n';
 import { resolveSearchCopy } from '../searchCopy';
@@ -29,18 +29,7 @@ export const CategoryDetailView: React.FC<CategoryDetailViewProps> = React.memo(
 
   return (
     <div className="flex flex-col gap-5 motion-safe:animate-fade-in">
-      <Card variant="panel" padding="md">
-        <PageHeader
-          icon={<Sparkles />}
-          title={category.title}
-          actions={
-            <Button variant="tinted" tone="cyan" onClick={onBack}>
-              <ArrowLeft />
-              {copy.backBtn}
-            </Button>
-          }
-        />
-      </Card>
+      <DetailHero onBack={onBack} backLabel={copy.backBtn} fallbackIcon={<Sparkles />} title={category.title} />
 
       {isLoading ? (
         <div className="flex flex-col gap-4">

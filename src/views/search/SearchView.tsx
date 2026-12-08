@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AlertCircle, Globe, HardDrive, Search } from '../../components/ui/icons';
-import { Badge, Button, Callout, Card, EmptyState, PageHeader } from '../../components/ui';
+import { Badge, Button, Callout, Card, EmptyState, PageHeader, ViewPage } from '../../components/ui';
 import { useSearchIntegrations } from '../../hooks/useSearchIntegrations';
 import type { Translations } from '../../i18n';
 import { resolveSearchCopy } from './searchCopy';
@@ -119,7 +119,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-5 pb-6 motion-safe:animate-fade-in">
+    <ViewPage>
       <Card variant="panel" padding="md">
         <PageHeader
           icon={<Search />}
@@ -272,6 +272,6 @@ export const SearchView: React.FC<SearchViewProps> = ({
           onResetYtdlp={resetYtDlp}
         />
       )}
-    </div>
+    </ViewPage>
   );
 };

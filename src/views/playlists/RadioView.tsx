@@ -16,7 +16,7 @@ import { errorMessage, openExternalUrl } from '../../api/ipc';
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
-import { Badge, Button, Card, ConfirmDialog, EmptyState, IconButton, PageHeader, SectionHeader } from '../../components/ui';
+import { Badge, Button, Card, ConfirmDialog, EmptyState, IconButton, PageHeader, SectionHeader, ViewPage } from '../../components/ui';
 import { CoverLoadingOverlay } from '../../components/player/CoverLoadingOverlay';
 import { usePreloadedCover } from '../../hooks/usePreloadedCover';
 import {
@@ -181,7 +181,7 @@ export function RadioView({
   );
 
   return (
-    <div className="flex flex-col gap-5 pb-6 motion-safe:animate-fade-in">
+    <ViewPage>
       {/* Radio tab header */}
       <Card variant="panel" padding="md">
         <PageHeader
@@ -395,6 +395,6 @@ export function RadioView({
         icon={<Trash2 />}
         layer="modal"
       />
-    </div>
+    </ViewPage>
   );
 }

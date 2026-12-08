@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  ArrowLeft,
   Clock,
   Disc,
   FolderOpen,
@@ -18,7 +17,7 @@ import { errorMessage, invoke } from '../../../api/ipc';
 import type { LibraryViewProps } from '../LibraryView';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
-import { Badge, Button, Card, IconButton, MenuItem, Popover } from '../../../components/ui';
+import { Badge, Button, Card, DetailHero, IconButton, MenuItem, Popover } from '../../../components/ui';
 import { TrackAction, TrackFormatBadge, TrackRowMenu, type TrackMenuEntry } from './trackRowParts';
 import { isHiRes } from './trackModel';
 import { buildAlbumStats, formatAlbumYears, resolveAlbumYears } from './albumModel';
@@ -91,135 +90,119 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
   ];
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* Hero header */}
-      <Card variant="panel" padding="md" className="@container relative overflow-hidden rounded-3xl">
-        {selectedAlbumDetail.cover_path && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -inset-8 bg-cover bg-center opacity-15 blur-3xl"
-            style={{ backgroundImage: `url("${selectedAlbumDetail.cover_path}")` }}
-          />
-        )}
-
-        <div className="relative z-10 mb-4 flex items-center justify-between gap-3">
-          <Button size="sm" onClick={handleBackFromAlbumDetail}>
-            <ArrowLeft className="text-accent-cyan" />
-            {loc.library.backToAlbums}
-          </Button>
-          <span className="truncate text-xs font-medium text-fg-muted">{selectedAlbumDetail.album_artist}</span>
-        </div>
-
-        <div className="relative z-10 flex flex-col items-start gap-5 @lg:flex-row @lg:items-center">
-          <div
-            className="relative flex size-36 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-cover-placeholder bg-cover bg-center shadow-2xl shadow-black/60 @lg:size-44"
-            style={selectedAlbumDetail.cover_path ? { backgroundImage: `url("${selectedAlbumDetail.cover_path}")` } : undefined}
+    <div className="flex flex-col gap-5">
+      <DetailHero
+        onBack={handleBackFromAlbumDetail}
+        backLabel={loc.library.backToAlbums}
+        backdrop
+        coverUrl={selectedAlbumDetail.cover_path}
+        fallbackIcon={<Disc />}
+        coverOverlay={
+          <IconButton
+            variant="overlay"
+            size="sm"
+            label={loc.covers.matchCover}
+            onClick={() => handleOpenCoverPicker(selectedAlbumDetail)}
+            className="absolute right-1.5 bottom-1.5 text-accent-pink"
           >
-            {!selectedAlbumDetail.cover_path && <Disc size={56} className="text-fg-muted/50" />}
-            <button
-              type="button"
-              onClick={() => handleOpenCoverPicker(selectedAlbumDetail)}
-              title={loc.covers.matchCover}
-              className="absolute right-2 bottom-2 flex items-center gap-1 rounded-md border border-white/20 bg-black/75 px-2 py-1 text-xxs text-accent-pink"
+            <Sparkles />
+          </IconButton>
+        }
+        eyebrow={
+          <>
+            <Badge tone="pink" className="tracking-wider uppercase">{loc.library.albumBadge}</Badge>
+            {hasHiRes && <Badge tone="cyan" className="font-bold uppercase">{loc.library.hiResAudioBadge}</Badge>}
+            {uniqueFormats.map((format) => (
+              <Badge key={format} mono>{format}</Badge>
+            ))}
+            {selectedAlbumDetail.release_mbid && (
+              <Badge tone="cyan" mono>MBID: {selectedAlbumDetail.release_mbid.slice(0, 8)}...</Badge>
+            )}
+          </>
+        }
+        title={selectedAlbumDetail.title}
+        subtitle={
+          <>
+            {selectedAlbumDetail.album_artist}
+            {yearText ? <span title={yearTooltip}>{` • ${yearText}`}</span> : ''}
+          </>
+        }
+        meta={
+          <>
+            <span className="flex items-center gap-1.5">
+              <Music size={14} className="text-accent-cyan" /> {albumTracks.length} {loc.library.tracks}
+            </span>
+            <span aria-hidden="true">•</span>
+            <span className="flex items-center gap-1.5 font-mono tabular-nums">
+              <Clock size={14} /> {formatTime(totalDurationMs)}
+            </span>
+          </>
+        }
+        actions={
+          <>
+            <Button variant="primary" onClick={() => handlePlayAlbum(albumTracks, 0)} disabled={empty}>
+              <Play fill="currentColor" /> {loc.library.playFromStart}
+            </Button>
+            <Button variant="tinted" tone="pink" onClick={() => handleShuffleAll(albumTracks)} disabled={empty} title={loc.library.shuffleAlbumTooltip}>
+              <Shuffle /> {loc.library.shuffleAlbum}
+            </Button>
+            <Button
+              variant="tinted"
+              tone="cyan"
+              disabled={empty}
+              title={loc.library.addToQueue}
+              onClick={async () => {
+                try {
+                  await invoke('add_uris_to_queue', { uris: albumTracks.map((track) => track.path) });
+                  await refreshQueue();
+                  showMessage(fmt(t.notifications.loadedTracksToQueueMsg, String(albumTracks.length)));
+                } catch (e: unknown) {
+                  showMessage(`${t.common.errorPrefix} ${errorMessage(e)}`, true);
+                }
+              }}
             >
-              <Sparkles size={12} /> {loc.covers.matchCover}
-            </button>
-          </div>
-
-          <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="pink" className="tracking-wider uppercase">{loc.library.albumBadge}</Badge>
-              {hasHiRes && <Badge tone="cyan" className="font-bold uppercase">{loc.library.hiResAudioBadge}</Badge>}
-              {uniqueFormats.map((format) => (
-                <Badge key={format} mono>{format}</Badge>
-              ))}
-              {selectedAlbumDetail.release_mbid && (
-                <Badge tone="cyan" mono>MBID: {selectedAlbumDetail.release_mbid.slice(0, 8)}...</Badge>
-              )}
-            </div>
-
-            <h2 className="text-2xl leading-tight font-extrabold text-fg text-shadow-soft @lg:text-3xl">{selectedAlbumDetail.title}</h2>
-
-            <p className="text-sm font-semibold text-accent-pink @lg:text-base">
-              {selectedAlbumDetail.album_artist}
-              {yearText ? <span title={yearTooltip}>{` • ${yearText}`}</span> : ''}
-            </p>
-
-            <div className="mt-0.5 flex flex-wrap items-center gap-3 text-ui text-fg-muted">
-              <span className="flex items-center gap-1.5">
-                <Music size={14} className="text-accent-cyan" /> {albumTracks.length} {loc.library.tracks}
-              </span>
-              <span aria-hidden="true">•</span>
-              <span className="flex items-center gap-1.5 font-mono tabular-nums">
-                <Clock size={14} /> {formatTime(totalDurationMs)}
-              </span>
-            </div>
-
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <Button variant="primary" onClick={() => handlePlayAlbum(albumTracks, 0)} disabled={empty}>
-                <Play fill="currentColor" /> {loc.library.playFromStart}
-              </Button>
-              <Button variant="tinted" tone="pink" onClick={() => handleShuffleAll(albumTracks)} disabled={empty} title={loc.library.shuffleAlbumTooltip}>
-                <Shuffle /> {loc.library.shuffleAlbum}
-              </Button>
-              <Button
-                variant="tinted"
-                tone="cyan"
-                disabled={empty}
-                title={loc.library.addToQueue}
-                onClick={async () => {
-                  try {
-                    await invoke('add_uris_to_queue', { uris: albumTracks.map((track) => track.path) });
-                    await refreshQueue();
-                    showMessage(fmt(t.notifications.loadedTracksToQueueMsg, String(albumTracks.length)));
-                  } catch (e: unknown) {
-                    showMessage(`${t.common.errorPrefix} ${errorMessage(e)}`, true);
-                  }
+              <Plus /> {loc.library.addAlbumToQueue}
+            </Button>
+            <Popover
+              open={moreOpen}
+              onClose={() => setMoreOpen(false)}
+              align="end"
+              fixed
+              label={loc.library.moreActions}
+              trigger={
+                <IconButton
+                  variant="secondary"
+                  label={loc.library.moreActions}
+                  onClick={() => setMoreOpen((prev) => !prev)}
+                >
+                  <MoreVertical />
+                </IconButton>
+              }
+            >
+              <MenuItem
+                icon={<Sparkles size={15} className="text-accent-pink" />}
+                onClick={() => {
+                  setMoreOpen(false);
+                  handleOpenCoverPicker(selectedAlbumDetail);
                 }}
               >
-                <Plus /> {loc.library.addAlbumToQueue}
-              </Button>
-              <Popover
-                open={moreOpen}
-                onClose={() => setMoreOpen(false)}
-                align="end"
-                fixed
-                label={loc.library.moreActions}
-                trigger={
-                  <IconButton
-                    variant="secondary"
-                    label={loc.library.moreActions}
-                    onClick={() => setMoreOpen((prev) => !prev)}
-                  >
-                    <MoreVertical />
-                  </IconButton>
-                }
-              >
+                {loc.covers.matchCover}
+              </MenuItem>
+              {!empty && (
                 <MenuItem
-                  icon={<Sparkles size={15} className="text-accent-pink" />}
-                  onClick={() => {
+                  icon={<FolderOpen size={15} className="text-accent-cyan" />}
+                  onClick={(e) => {
                     setMoreOpen(false);
-                    handleOpenCoverPicker(selectedAlbumDetail);
+                    handleOpenContainingFolder(albumTracks[0].path, e);
                   }}
                 >
-                  {loc.covers.matchCover}
+                  {loc.library.openContainingFolder}
                 </MenuItem>
-                {!empty && (
-                  <MenuItem
-                    icon={<FolderOpen size={15} className="text-accent-cyan" />}
-                    onClick={(e) => {
-                      setMoreOpen(false);
-                      handleOpenContainingFolder(albumTracks[0].path, e);
-                    }}
-                  >
-                    {loc.library.openContainingFolder}
-                  </MenuItem>
-                )}
-              </Popover>
-            </div>
-          </div>
-        </div>
-      </Card>
+              )}
+            </Popover>
+          </>
+        }
+      />
 
       {/* Track table */}
       <Card variant="panel" padding="md" className="overflow-x-auto">

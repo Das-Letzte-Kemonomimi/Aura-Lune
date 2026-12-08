@@ -29,8 +29,10 @@ Import primitives from `src/components/ui` (`components/ui`). Each primitive acc
 | Info box | `Callout` | `tone` (+ `danger`, announced as alert), `icon`; defaults to `text-ui text-fg`. |
 | Switch | `common/ToggleSwitch` | The only switch; visual styling comes from `peer-checked:`. |
 | Page heading | `PageHeader` | `title`, `description`, `icon`, `tone`, `actions` (the `h2` of a view or settings tab). |
+| Main tab wrapper | `ViewPage` | The column every main tab renders in (`gap-5`, bottom room, fade-in). Settings and Now Playing keep their own layout. |
+| Detail page header | `DetailHero` | Album, artist, playlist, collection and category pages: `onBack` + `backLabel`, `title`, `coverUrl` + `fallbackIcon`, `coverShape` (`round` for artists), `coverOverlay`, `backdrop`, `eyebrow`, `subtitle`, `meta`, `actions` (play, shuffle, queue, then an overflow menu). |
 | Switchable feature | `ToggleCard` | `title`, `icon`, `tone`, `checked`, `onChange`, `badges`; dependent controls passed as `children`. |
-| Settings tab | `views/settings/SettingsPage` | `title`, `icon`, `tone`, `actions`, `SettingsGroup` children; at most one `primary` button per page. |
+| Settings tab | `views/settings/SettingsPage` | `title`, `description`, `icon`, `tone`, `actions`, `SettingsGroup` children; at most one `primary` button per page. |
 
 ## Primitive Token Scales
 

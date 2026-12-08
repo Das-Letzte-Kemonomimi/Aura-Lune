@@ -1,11 +1,11 @@
 import React, { useMemo } from 'react';
-import { ArrowLeft, Clock, Disc, Flame, Mic2, Play, Plus, Shuffle, Users } from '../../../components/ui/icons';
+import { Clock, Disc, Flame, Mic2, Play, Plus, Shuffle, Users } from '../../../components/ui/icons';
 import { errorMessage, invoke } from '../../../api/ipc';
 import type { ArtistLibraryItem, LibraryViewProps } from '../LibraryView';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
 import type { TrackRecord } from '../../../types/library';
-import { Badge, Button, Card, EmptyState, IconButton } from '../../../components/ui';
+import { Badge, Button, Card, DetailHero, EmptyState, IconButton } from '../../../components/ui';
 import type { ArtistSortField } from './LibraryToolbar';
 import { ArtistTrackTable } from './ArtistTrackTable';
 import { useProgressiveCount } from '../../../hooks/useProgressiveCount';
@@ -100,84 +100,67 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
     const artistAlbums = albums.filter((a) => selectedArtist.albumIds.has(a.id));
 
     return (
-      <div className="flex flex-col gap-4">
-        <Card variant="panel" padding="md" className="@container relative overflow-hidden rounded-3xl">
-          {selectedArtist.sampleCover && (
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -inset-8 bg-cover bg-center opacity-15 blur-3xl"
-              style={{ backgroundImage: `url("${selectedArtist.sampleCover}")` }}
-            />
-          )}
-
-          <div className="relative z-10 mb-4 flex items-center justify-between gap-3">
-            <Button size="sm" onClick={() => setSelectedArtistName(null)}>
-              <ArrowLeft className="text-accent-cyan" />
-              {loc.library.artists}
-            </Button>
-          </div>
-
-          <div className="relative z-10 flex flex-col items-start gap-5 @lg:flex-row @lg:items-center">
-            <div
-              className="flex size-28 shrink-0 items-center justify-center rounded-2xl border-2 border-accent-pink/40 bg-linear-135 from-accent-pink/25 to-accent-purple/25 bg-cover bg-center shadow-halo-lg shadow-accent-pink/20 @lg:size-36"
-              style={selectedArtist.sampleCover ? { backgroundImage: `url("${selectedArtist.sampleCover}")` } : undefined}
-            >
-              {!selectedArtist.sampleCover && <Mic2 size={44} className="text-accent-pink" />}
-            </div>
-
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone="pink" className="tracking-wider uppercase">{loc.library.artists}</Badge>
-                {selectedArtist.totalPlays > 0 && (
-                  <Badge tone="amber" mono>
-                    <Flame size={11} /> {selectedArtist.totalPlays}
-                  </Badge>
-                )}
-              </div>
-
-              <h2 className="truncate text-2xl font-extrabold text-fg text-shadow-soft @lg:text-3xl">{selectedArtist.name}</h2>
-
-              <div className="flex flex-wrap items-center gap-3 text-ui text-fg-muted">
-                <span>{fmt(loc.library.artistTracksCount, String(artistTracks.length + otherTracks.length))}</span>
-                {artistAlbums.length > 0 && (
-                  <>
-                    <span aria-hidden="true">•</span>
-                    <span>{fmt(loc.library.artistAlbumsCount, String(artistAlbums.length))}</span>
-                  </>
-                )}
-                <span aria-hidden="true">•</span>
-                <span className="flex items-center gap-1 font-mono tabular-nums">
-                  <Clock size={14} /> {formatTime(selectedArtist.totalDurationMs)}
-                </span>
-              </div>
-
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <Button variant="primary" onClick={() => playTracks.length > 0 && handlePlayLibraryTrack(playTracks[0], playTracks)}>
-                  <Play fill="currentColor" /> {loc.player.play}
-                </Button>
-                <Button variant="tinted" tone="pink" onClick={() => handleShuffleAll(playTracks)}>
-                  <Shuffle /> {loc.library.shuffleAlbum}
-                </Button>
-                <Button
-                  variant="tinted"
-                  tone="cyan"
-                  onClick={async () => {
-                    if (playTracks.length === 0) return;
-                    try {
-                      await invoke('add_uris_to_queue', { uris: playTracks.map((track) => track.path) });
-                      await refreshQueue();
-                      showMessage(fmt(t.notifications.loadedTracksToQueueMsg, String(playTracks.length)));
-                    } catch (e: unknown) {
-                      showMessage(`${t.common.errorPrefix} ${errorMessage(e)}`, true);
-                    }
-                  }}
-                >
-                  <Plus /> {loc.library.addToQueue}
-                </Button>
-              </div>
-            </div>
-          </div>
-        </Card>
+      <div className="flex flex-col gap-5">
+        <DetailHero
+          onBack={() => setSelectedArtistName(null)}
+          backLabel={loc.library.artists}
+          backdrop
+          coverShape="round"
+          coverUrl={selectedArtist.sampleCover}
+          fallbackIcon={<Mic2 />}
+          eyebrow={
+            <>
+              <Badge tone="pink" className="tracking-wider uppercase">{loc.library.artists}</Badge>
+              {selectedArtist.totalPlays > 0 && (
+                <Badge tone="amber" mono>
+                  <Flame size={11} /> {selectedArtist.totalPlays}
+                </Badge>
+              )}
+            </>
+          }
+          title={selectedArtist.name}
+          meta={
+            <>
+              <span>{fmt(loc.library.artistTracksCount, String(artistTracks.length + otherTracks.length))}</span>
+              {artistAlbums.length > 0 && (
+                <>
+                  <span aria-hidden="true">•</span>
+                  <span>{fmt(loc.library.artistAlbumsCount, String(artistAlbums.length))}</span>
+                </>
+              )}
+              <span aria-hidden="true">•</span>
+              <span className="flex items-center gap-1 font-mono tabular-nums">
+                <Clock size={14} /> {formatTime(selectedArtist.totalDurationMs)}
+              </span>
+            </>
+          }
+          actions={
+            <>
+              <Button variant="primary" onClick={() => playTracks.length > 0 && handlePlayLibraryTrack(playTracks[0], playTracks)}>
+                <Play fill="currentColor" /> {loc.player.play}
+              </Button>
+              <Button variant="tinted" tone="pink" onClick={() => handleShuffleAll(playTracks)}>
+                <Shuffle /> {loc.library.shuffleAlbum}
+              </Button>
+              <Button
+                variant="tinted"
+                tone="cyan"
+                onClick={async () => {
+                  if (playTracks.length === 0) return;
+                  try {
+                    await invoke('add_uris_to_queue', { uris: playTracks.map((track) => track.path) });
+                    await refreshQueue();
+                    showMessage(fmt(t.notifications.loadedTracksToQueueMsg, String(playTracks.length)));
+                  } catch (e: unknown) {
+                    showMessage(`${t.common.errorPrefix} ${errorMessage(e)}`, true);
+                  }
+                }}
+              >
+                <Plus /> {loc.library.addToQueue}
+              </Button>
+            </>
+          }
+        />
 
         {artistAlbums.length > 0 && (
           <Card variant="panel" padding="md">

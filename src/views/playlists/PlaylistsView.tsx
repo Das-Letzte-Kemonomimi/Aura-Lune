@@ -1,9 +1,8 @@
 import type { Playlist } from '../../types/playlist';
 export type { Playlist } from '../../types/playlist';
-import React from 'react';
+import React, { useState } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
 import {
-  ArrowLeft,
   ArrowRight,
   ListMusic,
   Plus,
@@ -12,11 +11,12 @@ import {
   Download,
   Trash2,
   FolderOpen,
+  MoreVertical,
 } from '../../components/ui/icons';
 import { type Translations } from '../../i18n';
 import { type TrackRecord } from '../../types/player';
 import { fmt } from '../../utils/fmt';
-import { Badge, Button, Card, EmptyState, PageHeader, TextField, ToolGroup } from '../../components/ui';
+import { Badge, Button, Card, DetailHero, EmptyState, IconButton, MenuItem, PageHeader, Popover, TextField, ToolGroup, ViewPage } from '../../components/ui';
 import { PlaylistTracksSkeleton } from '../../components';
 import { TrackAction, TrackFormatBadge } from '../library/sections/trackRowParts';
 
@@ -70,11 +70,12 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   onRemoveTrackFromPlaylist,
   onOpenPlaylist,
 }) => {
+  const [moreOpen, setMoreOpen] = useState(false);
   const noTracks = playlistTracks.length === 0;
   const totalPlaylistDurationMs = playlistTracks.reduce((acc, t) => acc + (t.duration_ms || 0), 0);
 
   return (
-    <div className="flex flex-col gap-4">
+    <ViewPage>
       {/* Header panel */}
       <Card variant="panel" padding="md">
         <PageHeader
@@ -106,71 +107,86 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
 
       {/* Playlist grid or the details of the selected playlist */}
       {selectedPlaylist ? (
-        <div className="flex flex-col gap-4">
-          <Card variant="panel" padding="md" className="@container">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <Button
-                size="sm"
-                onClick={() => {
-                  onSelectPlaylist(null);
-                  onSetPlaylistTracks([]);
-                }}
-              >
-                <ArrowLeft className="text-accent-cyan" /> {loc.playlists.backToList}
-              </Button>
-              <span className="text-xs text-fg-muted">{formatDate(selectedPlaylist.created_at)}</span>
-            </div>
-
-            <div className="flex flex-col items-start gap-5 @lg:flex-row @lg:items-center">
-              <div className="flex size-24 shrink-0 items-center justify-center rounded-2xl border border-accent-pink/35 bg-linear-135 from-accent-pink/25 to-accent-purple/25 shadow-halo-lg shadow-accent-pink/20 @lg:size-28">
-                <ListMusic size={36} className="text-accent-pink" />
-              </div>
-
-              <div className="flex min-w-0 flex-1 flex-col gap-2">
-                <h3 className="truncate text-2xl font-extrabold text-fg @lg:text-3xl">{selectedPlaylist.name}</h3>
-                <div className="flex flex-wrap items-center gap-2.5 text-ui text-fg-muted">
-                  <Badge tone="purple">
-                    {playlistTracks.length} {loc.library.tracks}
-                  </Badge>
-                  {totalPlaylistDurationMs > 0 && (
-                    <span className="font-mono tabular-nums">{formatTime(totalPlaylistDurationMs)}</span>
-                  )}
-                </div>
-
-                <div className="mt-1 flex flex-wrap gap-2">
-                  <Button
-                    variant="primary"
-                    disabled={noTracks}
-                    onClick={() => onPlayLibraryTrack(playlistTracks[0], playlistTracks)}
-                  >
-                    <Play fill="currentColor" /> {loc.player.play}
-                  </Button>
-                  <Button
-                    variant="tinted"
-                    tone="cyan"
-                    disabled={noTracks}
-                    onClick={async () => {
-                      try {
-                        await invoke('add_uris_to_queue', { uris: playlistTracks.map((t) => t.path) });
-                        await refreshQueue();
-                        showMessage(fmt(loc.notifications.loadedTracksToQueueMsg, String(playlistTracks.length)));
-                      } catch (e: unknown) {
-                        showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-                      }
+        <div className="flex flex-col gap-5">
+          <DetailHero
+            onBack={() => {
+              onSelectPlaylist(null);
+              onSetPlaylistTracks([]);
+            }}
+            backLabel={loc.playlists.backToList}
+            fallbackIcon={<ListMusic />}
+            title={selectedPlaylist.name}
+            meta={
+              <>
+                <Badge tone="purple">
+                  {playlistTracks.length} {loc.library.tracks}
+                </Badge>
+                {totalPlaylistDurationMs > 0 && (
+                  <span className="font-mono tabular-nums">{formatTime(totalPlaylistDurationMs)}</span>
+                )}
+                <span>{formatDate(selectedPlaylist.created_at)}</span>
+              </>
+            }
+            actions={
+              <>
+                <Button
+                  variant="primary"
+                  disabled={noTracks}
+                  onClick={() => onPlayLibraryTrack(playlistTracks[0], playlistTracks)}
+                >
+                  <Play fill="currentColor" /> {loc.player.play}
+                </Button>
+                <Button
+                  variant="tinted"
+                  tone="cyan"
+                  disabled={noTracks}
+                  onClick={async () => {
+                    try {
+                      await invoke('add_uris_to_queue', { uris: playlistTracks.map((t) => t.path) });
+                      await refreshQueue();
+                      showMessage(fmt(loc.notifications.loadedTracksToQueueMsg, String(playlistTracks.length)));
+                    } catch (e: unknown) {
+                      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+                    }
+                  }}
+                >
+                  <Plus /> {loc.library.addToQueue}
+                </Button>
+                <Popover
+                  open={moreOpen}
+                  onClose={() => setMoreOpen(false)}
+                  align="end"
+                  fixed
+                  label={loc.library.moreActions}
+                  trigger={
+                    <IconButton variant="secondary" label={loc.library.moreActions} onClick={() => setMoreOpen((prev) => !prev)}>
+                      <MoreVertical />
+                    </IconButton>
+                  }
+                >
+                  <MenuItem
+                    icon={<Download size={15} className="text-accent-pink" />}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      onExportPlaylistM3u8(selectedPlaylist);
                     }}
                   >
-                    <Plus /> {loc.library.addToQueue}
-                  </Button>
-                  <Button variant="tinted" tone="pink" onClick={() => onExportPlaylistM3u8(selectedPlaylist)}>
-                    <Download /> {loc.playlists.exportM3u8}
-                  </Button>
-                  <Button variant="danger" onClick={() => onDeletePlaylist(selectedPlaylist.id, selectedPlaylist.name)}>
-                    <Trash2 /> {loc.playlists.delete}
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </Card>
+                    {loc.playlists.exportM3u8}
+                  </MenuItem>
+                  <MenuItem
+                    danger
+                    icon={<Trash2 size={15} />}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      onDeletePlaylist(selectedPlaylist.id, selectedPlaylist.name);
+                    }}
+                  >
+                    {loc.playlists.delete}
+                  </MenuItem>
+                </Popover>
+              </>
+            }
+          />
 
           {/* Track table of the selected playlist */}
           <Card variant="panel" padding="md">
@@ -292,6 +308,6 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
           )}
         </Card>
       )}
-    </div>
+    </ViewPage>
   );
 };
