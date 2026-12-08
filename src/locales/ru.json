@@ -172,7 +172,14 @@
     "chordLegendOther": "Другое",
     "chordNext": "Далее",
     "chordLowConfidence": "Низкая точность ({0}%)",
-    "eqBadge": "10-пол. EQ"
+    "eqBadge": "10-пол. EQ",
+    "bitPerfect": "Бит-в-бит",
+    "ambienceSakura": "Сакура 🌸",
+    "ambienceNeonRain": "Неон 🌧️",
+    "ambienceMatrix": "Матрица 🟩",
+    "ambienceMomiji": "Момидзи 🍁",
+    "soundscapeTooltip": "Звуковой фон (lofi-атмосфера)",
+    "jumpToB": "Перейти к B"
   },
   "waveform": {
     "title": "Волновая форма",
@@ -445,7 +452,11 @@
     "reverbPresetSmallRoom": "Малая комната",
     "reverbPresetAmbientHall": "Концертный зал",
     "reverbPresetCathedral": "Собор",
-    "slowedReverbActivated": "Активирован профиль: Slowed + Reverb 🌌"
+    "slowedReverbActivated": "Активирован профиль: Slowed + Reverb 🌌",
+    "startupShort": "Запуск",
+    "signatureProfiles": "Фирменные профили Auralune 1.0",
+    "peqStudioBtn": "Студия PEQ",
+    "dynamicsStudioBtn": "Студия динамики"
   },
   "library": {
     "title": "Музыкальная библиотека",
@@ -673,7 +684,8 @@
     "channelsStereo": "Стерео",
     "channelsCount": "{0} кан.",
     "sortColumnTooltip": "Нажмите для сортировки: {0}",
-    "resizeColumn": "Изменить ширину: {0}"
+    "resizeColumn": "Изменить ширину: {0}",
+    "discHeader": "Диск {0}"
   },
   "playlists": {
     "title": "Ваши плейлисты",
@@ -1082,7 +1094,8 @@
     "playerBarLayoutDesc": "Расположение панели внизу окна.",
     "playerBarClassic": "Классический",
     "playerBarCentered": "По центру",
-    "playerBarCompact": "Компактный"
+    "playerBarCompact": "Компактный",
+    "transcodeStartPlaceholder": "напр. 0:00.000, 0:22.449, 860ms"
   },
   "shortcuts": {
     "title": "Горячие клавиши",
@@ -1298,7 +1311,8 @@
     "startTimer": "Запустить таймер",
     "timerPill": "Таймер",
     "endOfTrackPill": "Конец трека",
-    "customDuration": "Своё время"
+    "customDuration": "Своё время",
+    "minutesShort": "{0} мин"
   },
   "lyricsView": {
     "title": "Синхронизированный текст",
@@ -1338,7 +1352,10 @@
     "romajiModeRomaji": "Ромадзи",
     "romajiModeDual": "Двойной (Кана + Ромадзи)",
     "romajiModeTooltip": "Романизация текста (Кана / Ромадзи / Караоке)",
-    "desktopLyricsToggle": "Плавающий текст на рабочем столе"
+    "desktopLyricsToggle": "Плавающий текст на рабочем столе",
+    "romajiShortKana": "Кана",
+    "romajiShortRomaji": "Ромадзи",
+    "romajiShortDual": "Оба"
   },
   "quickVibes": {
     "label": "ПРОФИЛЬ DSP:",
@@ -1611,7 +1628,9 @@
     "changeCover": "Изменить",
     "removeCover": "Удалить",
     "coverStoredLocallyHint": "Хранится локально в Aura-Lune; принимаются только локальные изображения (PNG, JPG, WebP, GIF).",
-    "loadingCover": "Загрузка обложки..."
+    "loadingCover": "Загрузка обложки...",
+    "dspRealtime": "DSP в реальном времени",
+    "addStationSubtitle": "URL Icecast, Shoutcast или прямого аудиопотока"
   },
   "onboarding": {
     "title": "Добро пожаловать в Auralune",
@@ -1670,7 +1689,8 @@
     "acoustIdIdentified": "Определено: {0} – {1} (совпадение {2}%)",
     "acoustIdError": "Ошибка AcoustID (проверьте, установлен ли fpcalc / chromaprint).",
     "emptyTitleArtistError": "Название и исполнитель не могут быть пустыми.",
-    "selectReleaseCandidate": "Выберите вариант релиза (найдено {0}):"
+    "selectReleaseCandidate": "Выберите вариант релиза (найдено {0}):",
+    "genrePlaceholder": "Anime, J-Pop, OST..."
   },
   "keyBpm": {
     "title": "Тональность и темп (BPM)",
@@ -1934,7 +1954,9 @@
     "preamp": "Предусилитель",
     "presetLabel": "Пресет:",
     "freqHzLabel": "Част. (Гц)",
-    "gainDbLabel": "Усил. (дБ)"
+    "gainDbLabel": "Усил. (дБ)",
+    "resetFlat": "Сбросить в ноль",
+    "importExportBtn": "Импорт / экспорт"
   },
   "dynamicsStudio": {
     "title": "Студия динамики и аналоговой теплоты",
@@ -1965,7 +1987,10 @@
     "limiterDesc": "Предиктивный лимитер ISP предотвращает искажения и бережёт слух",
     "active": "Активен",
     "off": "Выкл",
-    "realTimeTip": "Все модули динамики работают в реальном времени в нативном DSP-конвейере."
+    "realTimeTip": "Все модули динамики работают в реальном времени в нативном DSP-конвейере.",
+    "limit": "Лимит",
+    "softKnee": "Мягкое колено",
+    "hardKnee": "Жёсткое колено"
   },
   "soundscape": {
     "title": "Микшер Lo-Fi звукового фона",
@@ -2090,7 +2115,10 @@
     "bpmShortUnknown": "BPM ?",
     "crossfadeOff": "Выкл",
     "syncTempoTooltip": "Подстроить ползунок темпа DSP под этот трек ({0} BPM)",
-    "smartShuffle": "Умный шаффл"
+    "smartShuffle": "Умный шаффл",
+    "beatCrossfadeTitle": "DJ-кроссфейд в такт",
+    "syncBpm": "Синхр. BPM",
+    "mixNow": "Свести сейчас"
   },
   "facetsFilter": {
     "title": "Фильтры Facets (foobar2000 Facets)",
@@ -2387,7 +2415,8 @@
     "fallbackAlsa": "Резервный ALSA/Pulse",
     "desktopIpc": "Рабочий стол и IPC",
     "copyReport": "Копировать отчёт",
-    "copiedReport": "Отчёт скопирован!"
+    "copiedReport": "Отчёт скопирован!",
+    "fifoControl": "Управление FIFO"
   },
   "aiModels": {
     "title": "ИИ-модели и аппаратное ускорение",
@@ -2596,6 +2625,10 @@
     "ytdlpResetBtn": "По умолчанию",
     "ytdlpUpdatedMsg": "yt-dlp обновлён до {0}.",
     "ytdlpJsRuntimeLabel": "Среда JS: {0}",
-    "ytdlpJsRuntimeMissing": "Среда JS не найдена (установите deno или node)"
+    "ytdlpJsRuntimeMissing": "Среда JS не найдена (установите deno или node)",
+    "kindTrack": "Трек",
+    "kindAlbum": "Альбом",
+    "kindArtist": "Исполнитель",
+    "kindPlaylist": "Плейлист"
   }
 }

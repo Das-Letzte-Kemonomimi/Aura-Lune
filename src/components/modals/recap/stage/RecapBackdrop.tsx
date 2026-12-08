@@ -37,7 +37,7 @@ export const RecapBackdrop = React.memo(function RecapBackdrop({ theme, cover }:
       {BLOBS.map((blob, i) => (
         <div
           key={blob.colour}
-          className="absolute inset-0 transition-transform duration-700 ease-out"
+          className="absolute inset-0 motion-safe:transition-transform motion-safe:duration-700 motion-safe:ease-out"
           style={{
             ...cssVars({ '--depth': blob.depth }),
             transform: 'translate(calc(var(--px, 0) * var(--depth) * 3vmax), calc(var(--py, 0) * var(--depth) * 3vmax))',

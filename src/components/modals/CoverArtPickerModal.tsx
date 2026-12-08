@@ -302,7 +302,7 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
                   padding="none"
                   highlight={isSelected ? 'pink' : isBestMatch ? 'green' : false}
                   className={cn(
-                    'relative flex flex-col overflow-hidden rounded-2xl shadow-xl shadow-black/40 transition-opacity',
+                    'relative flex flex-col overflow-hidden rounded-2xl shadow-panel transition-opacity',
                     isLowScore && !isSelected && 'opacity-65 hover:opacity-100',
                   )}
                 >

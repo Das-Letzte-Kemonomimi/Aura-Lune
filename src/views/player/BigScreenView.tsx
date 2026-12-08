@@ -193,7 +193,7 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
               className={cn(
                 'relative flex transform-gpu items-center justify-center overflow-hidden rounded-4xl border-2 border-line-accent transition-shadow duration-300 will-change-transform',
                 showLyrics ? 'size-[min(21.25rem,36vh)]' : 'size-[min(27.5rem,44vh)]',
-                isPlaying ? 'shadow-halo-2xl shadow-accent-purple/45' : 'shadow-2xl shadow-black/70',
+                isPlaying ? 'shadow-halo-2xl shadow-accent-purple/45' : 'shadow-panel',
               )}
               style={{
                 background: largeCoverUrl

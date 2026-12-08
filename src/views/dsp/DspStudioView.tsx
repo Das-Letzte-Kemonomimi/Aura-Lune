@@ -141,7 +141,7 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
               </Button>
               {/* Default start-up engine */}
               <Badge title={loc.dsp.defaultEngineStartup}>
-                Start: <strong className={dspDefaultEngine === 'Bypass' ? 'text-accent-green' : 'text-accent-pink'}>{dspDefaultEngine}</strong>
+                {loc.dsp.startupShort}: <strong className={dspDefaultEngine === 'Bypass' ? 'text-accent-green' : 'text-accent-pink'}>{dspDefaultEngine}</strong>
               </Badge>
               <Button onClick={handleResetDsp}>
                 <RotateCcw /> {loc.dsp.reset}

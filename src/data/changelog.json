@@ -48,6 +48,10 @@
       {
         "en": "Removed the lightning icon overlay from playing tracks and albums in the Queue and Library so cover art stays completely unobstructed.",
         "pl": "Usunięto ikonę błyskawicy nakładaną na odtwarzane utwory i albumy w Kolejce oraz Bibliotece, dzięki czemu okładki nie są już zasłaniane."
+      },
+      {
+        "en": "The look is now consistent across the app: lists, album and artist pages, dialogs, buttons and loading spinners match, and more of the interface is translated.",
+        "pl": "Wygląd jest teraz spójny w całej aplikacji: listy, strony albumów i wykonawców, okna, przyciski i wskaźniki ładowania wyglądają tak samo, a większa część interfejsu jest przetłumaczona."
       }
     ],
     "fixed": [
@@ -70,6 +74,10 @@
       {
         "en": "Fixed large custom wallpapers failing to load and improved video wallpaper previews, drag-and-drop highlighting, and pasted file paths in Settings → Appearance.",
         "pl": "Naprawiono ładowanie dużych własnych tapet oraz usprawniono podgląd tapet wideo, podświetlanie upuszczania i wklejanie ścieżek plików w Ustawienia → Wygląd."
+      },
+      {
+        "en": "Notifications now appear above open dialogs and in big-screen mode, and the stem mixer sliders show their colours again.",
+        "pl": "Powiadomienia pojawiają się teraz nad otwartymi oknami i w trybie pełnoekranowym, a suwaki miksera ścieżek znów pokazują swoje kolory."
       }
     ]
   },

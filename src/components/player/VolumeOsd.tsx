@@ -107,7 +107,7 @@ export const VolumeOsd: React.FC<VolumeOsdProps> = ({ volume: volumeProp, positi
       {/* Volume bar indicator */}
       <div className="relative h-2 w-35 overflow-hidden rounded-sm bg-white/10">
         <div
-          className="h-full rounded-sm bg-linear-to-r from-accent-cyan to-accent-pink shadow-halo-sm shadow-accent-pink/50 transition-[width] duration-75"
+          className="h-full rounded-sm bg-linear-to-r from-accent-cyan to-accent-pink shadow-halo-sm shadow-accent-pink/50 transition-[width] duration-150"
           style={{ width: `${Math.min(100, percentage)}%` }}
         />
       </div>

@@ -172,7 +172,14 @@
     "chordLegendOther": "Alia",
     "chordNext": "Proximus",
     "chordLowConfidence": "Fiducia parva ({0}%)",
-    "eqBadge": "EQ X fasciarum"
+    "eqBadge": "EQ X fasciarum",
+    "bitPerfect": "Bit-Perfect",
+    "ambienceSakura": "Sakura 🌸",
+    "ambienceNeonRain": "Neon 🌧️",
+    "ambienceMatrix": "Matrix 🟩",
+    "ambienceMomiji": "Momiji 🍁",
+    "soundscapeTooltip": "Paesagium sonorum (lofi)",
+    "jumpToB": "Sali ad B"
   },
   "waveform": {
     "title": "Unda Cantus",
@@ -445,7 +452,11 @@
     "reverbPresetSmallRoom": "Conclave parvum",
     "reverbPresetAmbientHall": "Aula ambiens",
     "reverbPresetCathedral": "Cathedralis",
-    "slowedReverbActivated": "Forma activata: Slowed + Reverb 🌌"
+    "slowedReverbActivated": "Forma activata: Slowed + Reverb 🌌",
+    "startupShort": "Initium",
+    "signatureProfiles": "Formae propriae Auralune 1.0",
+    "peqStudioBtn": "PEQ Studium",
+    "dynamicsStudioBtn": "Studium Dynamicum"
   },
   "library": {
     "title": "Bibliotheca Musicae",
@@ -673,7 +684,8 @@
     "channelsStereo": "Stereo",
     "channelsCount": "{0} can.",
     "sortColumnTooltip": "Preme ut ordines: {0}",
-    "resizeColumn": "Latitudinem columnae muta: {0}"
+    "resizeColumn": "Latitudinem columnae muta: {0}",
+    "discHeader": "Discus {0}"
   },
   "playlists": {
     "title": "Indices Cantuum Tui",
@@ -1082,7 +1094,8 @@
     "playerBarLayoutDesc": "Quomodo vecta in ima fenestra disponatur.",
     "playerBarClassic": "Classica",
     "playerBarCentered": "Media",
-    "playerBarCompact": "Compacta"
+    "playerBarCompact": "Compacta",
+    "transcodeStartPlaceholder": "e.g. 0:00.000, 0:22.449, 860ms"
   },
   "shortcuts": {
     "title": "Compendia Claviaturae",
@@ -1298,7 +1311,8 @@
     "startTimer": "Incipe temporizatorem",
     "timerPill": "Temporizator",
     "endOfTrackPill": "Finis cantus",
-    "customDuration": "Tempus Proprium"
+    "customDuration": "Tempus Proprium",
+    "minutesShort": "{0} min"
   },
   "lyricsView": {
     "title": "Carmina synchronizata",
@@ -1338,7 +1352,10 @@
     "romajiModeRomaji": "Romaji",
     "romajiModeDual": "Bilinearis (Kana + Romaji)",
     "romajiModeTooltip": "Translatio Hepburniana (Kana / Romaji / Karaoke)",
-    "desktopLyricsToggle": "Tabula versuum fluctuans"
+    "desktopLyricsToggle": "Tabula versuum fluctuans",
+    "romajiShortKana": "Kana",
+    "romajiShortRomaji": "Romaji",
+    "romajiShortDual": "Utrumque"
   },
   "quickVibes": {
     "label": "MODUS DSP CELER:",
@@ -1611,7 +1628,9 @@
     "changeCover": "Mutare imaginem",
     "removeCover": "Removere imaginem",
     "coverStoredLocallyHint": "In Aura-Lune localiter servatur; solum fasciculi imaginum locales (PNG, JPG, WebP, GIF) accipiuntur.",
-    "loadingCover": "Imago oneratur..."
+    "loadingCover": "Imago oneratur...",
+    "dspRealtime": "DSP in tempore reali",
+    "addStationSubtitle": "Inscriptio Icecast, Shoutcast vel fluminis directi"
   },
   "onboarding": {
     "title": "Salve in Auralune",
@@ -1670,7 +1689,8 @@
     "acoustIdIdentified": "Agnotum: {0} – {1} ({2}% congruentia)",
     "acoustIdError": "Error agnitionis AcoustID (cura ut fpcalc / chromaprint institutum sit).",
     "emptyTitleArtistError": "Titulus et artifex vacui esse non possunt.",
-    "selectReleaseCandidate": "Elige exemplum editionis ({0} congruentiae inventae):"
+    "selectReleaseCandidate": "Elige exemplum editionis ({0} congruentiae inventae):",
+    "genrePlaceholder": "Anime, J-Pop, OST..."
   },
   "keyBpm": {
     "title": "Clavis & Modus Musicae (BPM)",
@@ -1934,7 +1954,9 @@
     "preamp": "Praeamplificator",
     "presetLabel": "Praeordinatio:",
     "freqHzLabel": "Freq. (Hz)",
-    "gainDbLabel": "Gain (dB)"
+    "gainDbLabel": "Gain (dB)",
+    "resetFlat": "Complanare",
+    "importExportBtn": "Importare / exportare"
   },
   "dynamicsStudio": {
     "title": "Studio Dynamicae & Caloris",
@@ -1965,7 +1987,10 @@
     "limiterDesc": "Limiter sonos nimios reprimit auditumque custodit",
     "active": "Actuosum",
     "off": "Extinctum",
-    "realTimeTip": "Omnes dynamici processores in tempore reali intra fistulam DSP operantur."
+    "realTimeTip": "Omnes dynamici processores in tempore reali intra fistulam DSP operantur.",
+    "limit": "Limes",
+    "softKnee": "Genu molle",
+    "hardKnee": "Genu durum"
   },
   "soundscape": {
     "title": "Sonorum Ambiendi Mixtor (Lofi)",
@@ -2090,7 +2115,10 @@
     "bpmShortUnknown": "BPM ?",
     "crossfadeOff": "Off",
     "syncTempoTooltip": "Tempus DSP ad tempus huius carminis accommoda ({0} BPM)",
-    "smartShuffle": "Mixtio sollers"
+    "smartShuffle": "Mixtio sollers",
+    "beatCrossfadeTitle": "Transitus DJ ad pulsum",
+    "syncBpm": "BPM congruere",
+    "mixNow": "Misce nunc"
   },
   "facetsFilter": {
     "title": "Filtra facietalia (foobar2000 Facets)",
@@ -2387,7 +2415,8 @@
     "fallbackAlsa": "ALSA/Pulse subsidiarium",
     "desktopIpc": "Mensa & IPC",
     "copyReport": "Effer relationem diagnosticam",
-    "copiedReport": "Relatio in capsam transcripta est!"
+    "copiedReport": "Relatio in capsam transcripta est!",
+    "fifoControl": "Regimen FIFO"
   },
   "aiModels": {
     "title": "Moduli AI & Acceleratio",
@@ -2596,6 +2625,10 @@
     "ytdlpResetBtn": "Utere praecepto",
     "ytdlpUpdatedMsg": "yt-dlp ad {0} renovatum est.",
     "ytdlpJsRuntimeLabel": "Ambitus JS: {0}",
-    "ytdlpJsRuntimeMissing": "Nullus ambitus JS inventus (installe deno vel node)"
+    "ytdlpJsRuntimeMissing": "Nullus ambitus JS inventus (installe deno vel node)",
+    "kindTrack": "Carmen",
+    "kindAlbum": "Album",
+    "kindArtist": "Artifex",
+    "kindPlaylist": "Index carminum"
   }
 }

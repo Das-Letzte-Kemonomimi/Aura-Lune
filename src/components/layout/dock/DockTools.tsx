@@ -5,7 +5,7 @@ import { type DspEngineType } from '../../../types/player';
 import { type BottomPlaybackDockProps } from '../BottomPlaybackDock';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
-import { Badge, IconButton, MenuItem, Popover, ToolGroup, type Tone } from '../../ui';
+import { Badge, Button, IconButton, MenuItem, Popover, ToolGroup, type Tone } from '../../ui';
 import { textTones, tintedTones } from '../../ui/tones';
 import { QUEUE_TOGGLE_ATTR } from '../QueueDrawer';
 import { DockVolumeCluster } from './DockVolumeCluster';
@@ -79,15 +79,15 @@ export const DockTools: React.FC<DockToolsProps> = ({
           trigger={
             <div
               className={cn(
-                'inline-flex items-center rounded-lg border',
+                'inline-flex h-8 items-stretch rounded-lg border',
                 dspBypassed ? 'border-line bg-white/5 text-fg-muted opacity-60' : tintedTones[ENGINE_TONE[status.engine]],
               )}
               data-bypassed={dspBypassed || undefined}
             >
-              <button
-                type="button"
+              <Button
+                variant="ghost"
                 onClick={onCycleDspEngine}
-                className="flex items-center gap-1.5 rounded-r-none py-2 pr-3 pl-3.5 text-ui font-bold"
+                className="gap-1.5 rounded-r-none border-0 py-0 pr-3 font-bold text-inherit hover:text-inherit"
                 title={fmt(
                   loc.bottomDock.dspEngineCycleTooltip,
                   status.engine === 'Bypass'
@@ -97,20 +97,20 @@ export const DockTools: React.FC<DockToolsProps> = ({
                       : status.engine
                 )}
               >
-                <Zap size={16} fill={dspBypassed ? 'none' : 'currentColor'} />
+                <Zap fill={dspBypassed ? 'none' : 'currentColor'} />
                 {status.engine === 'RubberBand' ? 'Rubber Band' : status.engine}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="ghost"
                 onClick={() => setIsDspQuickMenuOpen(!isDspQuickMenuOpen)}
                 aria-expanded={isDspQuickMenuOpen}
                 aria-haspopup="menu"
                 aria-label={loc.bottomDock.selectDspEngineList}
                 title={loc.bottomDock.selectDspEngineList}
-                className="flex items-center rounded-l-none border-l border-line py-2 pr-2.5 pl-1.5"
+                className="rounded-l-none border-0 border-l border-line py-0 pr-2.5 pl-1.5 text-inherit hover:text-inherit"
               >
-                <ChevronUp size={15} className={cn('motion-safe:transition-transform', isDspQuickMenuOpen && 'rotate-180')} />
-              </button>
+                <ChevronUp className={cn('motion-safe:transition-transform', isDspQuickMenuOpen && 'rotate-180')} />
+              </Button>
             </div>
           }
         >

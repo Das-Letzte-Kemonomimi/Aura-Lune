@@ -92,7 +92,7 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
               <Sliders className="text-accent-pink" />
               {selectedLabel}
               <ChevronDown
-                className={cn('text-fg-muted transition-transform duration-200', isPresetMenuOpen && 'rotate-180')}
+                className={cn('text-fg-muted motion-safe:transition-transform motion-safe:duration-200', isPresetMenuOpen && 'rotate-180')}
               />
             </Button>
           }
@@ -137,7 +137,7 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
           onClick={() => setIsParametricEqOpen(true)}
           title={loc.parametricEq.subtitle}
         >
-          <Sliders /> PEQ Studio
+          <Sliders /> {loc.dsp.peqStudioBtn}
           {status.parametric_eq_enabled && <StatusDot tone="purple" />}
         </Button>
 
@@ -149,7 +149,7 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
           onClick={() => setIsDynamicsStudioOpen(true)}
           title={loc.dsp.dynamicsStudioTooltip}
         >
-          <Activity /> Dynamics Studio
+          <Activity /> {loc.dsp.dynamicsStudioBtn}
           {dynamicsOn && <StatusDot tone="pink" />}
         </Button>
 

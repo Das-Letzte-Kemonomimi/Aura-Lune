@@ -111,7 +111,7 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
       <ModalHeader
         titleId={`${id}-title`}
         title={loc.radio.addCustomStation}
-        subtitle="Icecast / Shoutcast / Direct Audio Stream URL"
+        subtitle={loc.radio.addStationSubtitle}
         icon={<Radio size={20} />}
         tone="cyan"
         onClose={handleClose}

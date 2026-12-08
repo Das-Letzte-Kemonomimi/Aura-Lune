@@ -90,7 +90,7 @@ export const BigScreenVinyl: React.FC<BigScreenVinylProps> = ({
 
       {/* Tonearm gliding along the grooves as the track progresses */}
       <div
-        className="pointer-events-none absolute -top-4 -right-4 z-10 h-60 w-32.5 transition-transform duration-500"
+        className="pointer-events-none absolute -top-4 -right-4 z-10 h-60 w-32.5 motion-safe:transition-transform motion-safe:duration-700"
         style={{
           transformOrigin: '95px 25px',
           transform: isPlaying

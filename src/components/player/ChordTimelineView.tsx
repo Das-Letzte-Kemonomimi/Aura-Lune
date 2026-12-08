@@ -25,6 +25,7 @@ import {
 import { getTransposedKey } from '../../utils/harmonicMixing';
 import { ChordChart, ChordOverview } from './ChordChart';
 import { cn } from '../../utils/cn';
+import { cssVars } from '../../utils/cssVars';
 import { Button, Callout, Card, Chip, IconButton, IconTile, ModalBody, ModalFooter, ModalHeader, ModalShell, TextArea, Spinner } from '../ui';
 
 export interface ChordTimelineViewProps {
@@ -249,11 +250,8 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
 
       {/* Current and next chord */}
       <div
-        className="flex flex-wrap items-center justify-between gap-4 rounded-2xl px-5 py-4"
-        style={{
-          background: `linear-gradient(135deg, ${activeColor}1f, rgba(15, 20, 34, 0.4))`,
-          border: `1px solid ${activeColor}55`,
-        }}
+        className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-(--chord)/35 bg-linear-135 from-(--chord)/10 to-ink/40 px-5 py-4"
+        style={cssVars({ '--chord': activeColor })}
       >
         <div className="flex flex-wrap items-center gap-7">
           <div>
@@ -262,8 +260,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
             </div>
             <div className="flex items-baseline gap-2.5">
               <span
-                className="font-mono text-5xl leading-none font-black"
-                style={{ color: activeColor, textShadow: `0 0 22px ${activeColor}80` }}
+                className="font-mono text-5xl leading-none font-black text-(--chord) text-shadow-[0_0_--spacing(5.5)] text-shadow-(color:--chord)/50"
               >
                 {currentDisplayChord}
               </span>

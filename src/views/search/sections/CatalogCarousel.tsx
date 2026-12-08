@@ -212,7 +212,7 @@ export const CatalogCarousel: React.FC<CatalogCarouselProps> = React.memo(({
             type="button"
             aria-label={copy.scrollLeft}
             onClick={() => scrollByStep(-1)}
-            className="absolute top-1/2 left-2 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border-2 border-accent-purple/80 bg-deep/90 text-fg shadow-halo-md transition-transform hover:scale-105 hover:border-accent-pink hover:bg-accent-pink hover:text-on-accent"
+            className="absolute top-1/2 left-2 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border-2 border-accent-purple/80 bg-deep/90 text-fg shadow-halo-md motion-safe:transition-transform motion-safe:hover:scale-105 hover:border-accent-pink hover:bg-accent-pink hover:text-on-accent"
           >
             <ChevronLeft size={20} />
           </button>
@@ -223,7 +223,7 @@ export const CatalogCarousel: React.FC<CatalogCarouselProps> = React.memo(({
             type="button"
             aria-label={copy.scrollRight}
             onClick={() => scrollByStep(1)}
-            className="absolute top-1/2 right-2 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border-2 border-accent-purple/80 bg-deep/90 text-fg shadow-halo-md transition-transform hover:scale-105 hover:border-accent-pink hover:bg-accent-pink hover:text-on-accent"
+            className="absolute top-1/2 right-2 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border-2 border-accent-purple/80 bg-deep/90 text-fg shadow-halo-md motion-safe:transition-transform motion-safe:hover:scale-105 hover:border-accent-pink hover:bg-accent-pink hover:text-on-accent"
           >
             <ChevronRight size={20} />
           </button>

@@ -42,7 +42,7 @@ export const DockCover: React.FC<DockCoverProps> = ({
       )}
       <span
         aria-hidden="true"
-        className="absolute inset-0 flex items-center justify-center bg-black/55 text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 motion-safe:transition-opacity"
+        className="absolute inset-0 flex items-center justify-center bg-black/55 text-fg opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 motion-safe:transition-opacity"
       >
         {activeTab === 'player' ? <ChevronUp size={20} /> : <Maximize2 size={18} />}
       </span>

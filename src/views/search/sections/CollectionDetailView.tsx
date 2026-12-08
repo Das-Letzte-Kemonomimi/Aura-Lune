@@ -7,7 +7,7 @@ import { formatDuration } from '../../../utils/timeFormat';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
 import { buildProviderTrackUri } from '../../../utils/providerUri';
-import { resolveSearchCopy } from '../searchCopy';
+import { catalogKindLabel, resolveSearchCopy } from '../searchCopy';
 
 interface CollectionDetailViewProps {
   loc: Translations;
@@ -72,7 +72,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
         backLabel={copy.backBtn}
         coverUrl={collection.cover_url}
         fallbackIcon={<Disc />}
-        eyebrow={<Badge tone="purple">{collection.kind}</Badge>}
+        eyebrow={<Badge tone="purple">{catalogKindLabel(copy, collection.kind)}</Badge>}
         title={collection.title}
         subtitle={collection.subtitle}
         meta={<Badge tone="neutral">{fmt(copy.tracksCount, playable.length)}</Badge>}

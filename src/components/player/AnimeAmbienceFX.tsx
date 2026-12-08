@@ -684,7 +684,7 @@ export const AnimeAmbienceFX: React.FC<AnimeAmbienceFXProps> = ({ mode, opacity 
   return (
     <canvas
       ref={canvasRef}
-      className="pointer-events-none fixed inset-0 z-0 size-full transition-opacity duration-500"
+      className="pointer-events-none fixed inset-0 z-0 size-full transition-opacity duration-700"
       style={{ opacity }}
     />
   );

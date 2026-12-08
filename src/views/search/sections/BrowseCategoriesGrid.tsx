@@ -215,7 +215,7 @@ export const BrowseCategoriesGrid: React.FC<BrowseCategoriesGridProps> = React.m
                     onClick={() => onSelectCategory(cat)}
                     style={cat.accent_color ? cssVars({ '--cat-accent': cat.accent_color }) : undefined}
                     className={cn(
-                      'group flex cursor-pointer flex-col gap-2.5 rounded-2xl border border-t-4 bg-card p-2.5 text-left transition-all hover:bg-surface-hover',
+                      'group flex cursor-pointer flex-col gap-2.5 rounded-2xl border border-t-4 bg-card p-2.5 text-left transition-colors hover:bg-surface-hover',
                       cat.accent_color
                         ? 'border-(--cat-accent)/55 border-t-(--cat-accent) hover:border-(--cat-accent)'
                         : style.border,
@@ -234,7 +234,7 @@ export const BrowseCategoriesGrid: React.FC<BrowseCategoriesGridProps> = React.m
                           loading="lazy"
                           decoding="async"
                           draggable={false}
-                          className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          className="absolute inset-0 size-full object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105"
                         />
                       ) : isLoadingCovers ? (
                         <Skeleton className="absolute inset-0 size-full rounded-none opacity-65" />

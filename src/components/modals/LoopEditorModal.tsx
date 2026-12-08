@@ -106,8 +106,8 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
           placeholder="m:ss.mmm"
           nudgeBase={parsedA ?? currentPositionMs}
           maxMs={maxMs}
-          setNowLabel={loc.player.useCurrentPos || 'Set now'}
-          jumpLabel={loc.player.jumpToA || 'Jump to A'}
+          setNowLabel={loc.player.useCurrentPos}
+          jumpLabel={loc.player.jumpToA}
           nudgeLabel={loc.loopEditor.nudgeLabel}
           onSetNow={() => setInputA(loopPointInputText(currentPositionMs))}
           onSeek={onSeek}
@@ -122,8 +122,8 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
           placeholder="m:ss.mmm"
           nudgeBase={parsedB ?? currentPositionMs}
           maxMs={maxMs}
-          setNowLabel={loc.player.useCurrentPos || 'Set now'}
-          jumpLabel={loc.player.jumpToA ? loc.player.jumpToA.replace('A', 'B') : 'Jump to B'}
+          setNowLabel={loc.player.useCurrentPos}
+          jumpLabel={loc.player.jumpToB}
           nudgeLabel={loc.loopEditor.nudgeLabel}
           onSetNow={() => setInputB(loopPointInputText(currentPositionMs))}
           onSeek={onSeek}

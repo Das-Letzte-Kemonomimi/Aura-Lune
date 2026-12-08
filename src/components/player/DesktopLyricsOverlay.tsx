@@ -33,6 +33,7 @@ import {
 } from './lyricsModel';
 import { useLivePositionMs } from '../../state/livePlayback';
 import { cn } from '../../utils/cn';
+import { cssVars } from '../../utils/cssVars';
 import { Chip, IconButton, SegmentedControl, Spinner } from '../ui';
 
 const FONT_SIZES = ['sm', 'md', 'lg'] as const;
@@ -263,7 +264,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
   const handleSelectOpacity = (op: OpacityLevel) => setOpacityLevel(op);
 
   // Compute the background and styles
-  const bgAlpha = opacityLevel === 'low' ? '0.45' : opacityLevel === 'med' ? '0.78' : '0.94';
+  const panelAlpha = opacityLevel === 'low' ? '45%' : opacityLevel === 'med' ? '78%' : '94%';
   const blurPx = opacityLevel === 'low' ? '12px' : '20px';
   const fontSizeMain = fontSize === 'sm' ? '1.1rem' : fontSize === 'md' ? '1.4rem' : '1.85rem';
   const fontSizeRomaji = fontSize === 'sm' ? '0.78rem' : fontSize === 'md' ? '0.92rem' : '1.15rem';
@@ -274,14 +275,14 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
     <div
       onMouseDown={handleMouseDown}
       className={cn(
-        'fixed z-115 max-w-[92vw] overflow-hidden rounded-3xl border border-accent-purple/40 text-fg shadow-modal transition-[width,box-shadow] duration-300',
+        'fixed z-115 max-w-[92vw] overflow-hidden rounded-3xl border border-accent-purple/40 bg-ink/(--panel-alpha) text-fg shadow-modal motion-safe:transition-[width,box-shadow] motion-safe:duration-300',
         isCollapsed ? 'w-95' : 'w-155',
         isLocked ? 'cursor-default' : 'cursor-grab',
       )}
       style={{
         left: `${pos.x}px`,
         top: `${pos.y}px`,
-        background: `rgba(10, 8, 22, ${bgAlpha})`,
+        ...cssVars({ '--panel-alpha': panelAlpha }),
         backdropFilter: `blur(${blurPx}) saturate(180%)`,
         WebkitBackdropFilter: `blur(${blurPx}) saturate(180%)`,
       }}
@@ -298,7 +299,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
         title={loc.waveform.hint}
       >
         <div
-          className="h-full bg-linear-to-r from-accent-pink to-accent-cyan shadow-halo-sm shadow-accent-cyan transition-[width] duration-100"
+          className="h-full bg-linear-to-r from-accent-pink to-accent-cyan shadow-halo-sm shadow-accent-cyan transition-[width] duration-150"
           style={{ width: `${progress}%` }}
         />
       </div>
@@ -336,7 +337,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
             title={`${loc.lyricsView.romajiModeTooltip}: ${romajiMode}`}
           >
             <Languages />
-            {romajiMode === 'original' ? 'Kana' : romajiMode === 'romaji' ? 'Romaji' : 'Dual'}
+            {romajiMode === 'original' ? loc.lyricsView.romajiShortKana : romajiMode === 'romaji' ? loc.lyricsView.romajiShortRomaji : loc.lyricsView.romajiShortDual}
           </Chip>
 
           {/* Appearance options */}

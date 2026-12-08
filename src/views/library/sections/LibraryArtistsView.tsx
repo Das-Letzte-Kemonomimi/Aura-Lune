@@ -141,7 +141,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
                 <Play fill="currentColor" /> {loc.player.play}
               </Button>
               <Button variant="tinted" tone="pink" onClick={() => handleShuffleAll(playTracks)}>
-                <Shuffle /> {loc.library.shuffleAlbum}
+                <Shuffle /> {loc.library.shuffleAll}
               </Button>
               <Button
                 variant="tinted"

@@ -310,7 +310,7 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
         <Card padding="none" className="flex flex-col justify-between p-3.5">
           <div>
             <div className="label-caps mb-1.5 flex items-center gap-1.5 text-accent-purple">
-              <Sliders size={14} /> DJ Beat-Matched Crossfade
+              <Sliders size={14} /> {loc.harmonicSuggester.beatCrossfadeTitle}
             </div>
             <div className="mb-2 text-ui text-fg-muted">
               {loc.harmonicSuggester.beatMatchedTransition}{' '}
@@ -440,14 +440,14 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
                       onClick={() => onSyncTempo(track.bpm!)}
                       title={fmt(loc.harmonicSuggester.syncTempoTooltip, track.bpm.toFixed(1))}
                     >
-                      <Zap /> Sync BPM
+                      <Zap /> {loc.harmonicSuggester.syncBpm}
                     </Button>
                   )}
                   <Button size="sm" onClick={() => onEnqueueTrack(track, true)} title={loc.harmonicSuggester.enqueueNext}>
                     <ListPlus /> {loc.harmonicSuggester.nextBtn}
                   </Button>
                   <Button variant="primary" size="sm" onClick={() => onPlayTrack(track)} title={loc.harmonicSuggester.playNowCrossfade}>
-                    <Play fill="currentColor" /> Mix Now
+                    <Play fill="currentColor" /> {loc.harmonicSuggester.mixNow}
                   </Button>
                 </div>
               </Card>

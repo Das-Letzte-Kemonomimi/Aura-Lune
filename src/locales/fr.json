@@ -172,7 +172,14 @@
     "chordLegendOther": "Autre",
     "chordNext": "Suivant",
     "chordLowConfidence": "Confiance faible ({0}%)",
-    "eqBadge": "EQ 10 bandes"
+    "eqBadge": "EQ 10 bandes",
+    "bitPerfect": "Bit-Perfect",
+    "ambienceSakura": "Sakura 🌸",
+    "ambienceNeonRain": "Néon 🌧️",
+    "ambienceMatrix": "Matrice 🟩",
+    "ambienceMomiji": "Momiji 🍁",
+    "soundscapeTooltip": "Paysage sonore (ambiance lofi)",
+    "jumpToB": "Aller à B"
   },
   "waveform": {
     "title": "Forme d'onde",
@@ -445,7 +452,11 @@
     "reverbPresetSmallRoom": "Petite pièce",
     "reverbPresetAmbientHall": "Grande salle",
     "reverbPresetCathedral": "Cathédrale",
-    "slowedReverbActivated": "Profil activé : Slowed + Reverb 🌌"
+    "slowedReverbActivated": "Profil activé : Slowed + Reverb 🌌",
+    "startupShort": "Démarrage",
+    "signatureProfiles": "Profils signature Auralune 1.0",
+    "peqStudioBtn": "Studio PEQ",
+    "dynamicsStudioBtn": "Studio dynamique"
   },
   "library": {
     "title": "Bibliothèque musicale",
@@ -673,7 +684,8 @@
     "channelsStereo": "Stéréo",
     "channelsCount": "{0} cx",
     "sortColumnTooltip": "Cliquer pour trier par {0}",
-    "resizeColumn": "Redimensionner la colonne : {0}"
+    "resizeColumn": "Redimensionner la colonne : {0}",
+    "discHeader": "Disque {0}"
   },
   "playlists": {
     "title": "Vos playlists",
@@ -1082,7 +1094,8 @@
     "playerBarLayoutDesc": "Organisation de la barre en bas de la fenêtre.",
     "playerBarClassic": "Classique",
     "playerBarCentered": "Centrée",
-    "playerBarCompact": "Compacte"
+    "playerBarCompact": "Compacte",
+    "transcodeStartPlaceholder": "ex. 0:00.000, 0:22.449, 860ms"
   },
   "shortcuts": {
     "title": "Raccourcis clavier",
@@ -1298,7 +1311,8 @@
     "startTimer": "Démarrer le minuteur",
     "timerPill": "Minuteur",
     "endOfTrackPill": "Fin de piste",
-    "customDuration": "Durée personnalisée"
+    "customDuration": "Durée personnalisée",
+    "minutesShort": "{0} min"
   },
   "lyricsView": {
     "title": "Paroles synchronisées",
@@ -1338,7 +1352,10 @@
     "romajiModeRomaji": "Romaji",
     "romajiModeDual": "Double (Kana + Romaji)",
     "romajiModeTooltip": "Romanisation des paroles (Kana / Romaji / Karaoké double)",
-    "desktopLyricsToggle": "Incrustation paroles bureau"
+    "desktopLyricsToggle": "Incrustation paroles bureau",
+    "romajiShortKana": "Kana",
+    "romajiShortRomaji": "Romaji",
+    "romajiShortDual": "Double"
   },
   "quickVibes": {
     "label": "PROFIL DSP :",
@@ -1611,7 +1628,9 @@
     "changeCover": "Changer",
     "removeCover": "Retirer",
     "coverStoredLocallyHint": "Stockée localement dans Aura-Lune ; seuls les fichiers image locaux (PNG, JPG, WebP, GIF) sont acceptés.",
-    "loadingCover": "Chargement..."
+    "loadingCover": "Chargement...",
+    "dspRealtime": "DSP en temps réel",
+    "addStationSubtitle": "URL Icecast, Shoutcast ou flux audio direct"
   },
   "onboarding": {
     "title": "Bienvenue dans Auralune",
@@ -1670,7 +1689,8 @@
     "acoustIdIdentified": "Identifié : {0} – {1} ({2}% de correspondance)",
     "acoustIdError": "Erreur d'identification AcoustID (vérifiez si fpcalc / chromaprint est installé).",
     "emptyTitleArtistError": "Le titre et l'artiste ne peuvent pas être vides.",
-    "selectReleaseCandidate": "Choisir l'édition ({0} résultats trouvés) :"
+    "selectReleaseCandidate": "Choisir l'édition ({0} résultats trouvés) :",
+    "genrePlaceholder": "Anime, J-Pop, OST..."
   },
   "keyBpm": {
     "title": "Tonalité & Tempo (BPM)",
@@ -1934,7 +1954,9 @@
     "preamp": "Préampli",
     "presetLabel": "Préréglage :",
     "freqHzLabel": "Fréq (Hz)",
-    "gainDbLabel": "Gain (dB)"
+    "gainDbLabel": "Gain (dB)",
+    "resetFlat": "Remettre à plat",
+    "importExportBtn": "Importer / exporter"
   },
   "dynamicsStudio": {
     "title": "Studio Dynamique & Chaleur Analogique",
@@ -1965,7 +1987,10 @@
     "limiterDesc": "Le limiteur prédictif ISP évite la distorsion et protège l'audition",
     "active": "Actif",
     "off": "Off",
-    "realTimeTip": "Tous les processeurs de dynamique tournent en temps réel dans le pipeline DSP natif."
+    "realTimeTip": "Tous les processeurs de dynamique tournent en temps réel dans le pipeline DSP natif.",
+    "limit": "Limite",
+    "softKnee": "Coude doux",
+    "hardKnee": "Coude dur"
   },
   "soundscape": {
     "title": "Mixeur Paysage Sonore Lo-Fi",
@@ -2090,7 +2115,10 @@
     "bpmShortUnknown": "BPM ?",
     "crossfadeOff": "Off",
     "syncTempoTooltip": "Caler le curseur tempo DSP sur cette piste ({0} BPM)",
-    "smartShuffle": "Aléatoire malin"
+    "smartShuffle": "Aléatoire malin",
+    "beatCrossfadeTitle": "Fondu DJ calé sur le tempo",
+    "syncBpm": "Synchroniser le BPM",
+    "mixNow": "Mixer maintenant"
   },
   "facetsFilter": {
     "title": "Filtres Facets (foobar2000 Facets)",
@@ -2387,7 +2415,8 @@
     "fallbackAlsa": "Repli ALSA/Pulse",
     "desktopIpc": "Bureau & IPC",
     "copyReport": "Copier le rapport",
-    "copiedReport": "Rapport copié !"
+    "copiedReport": "Rapport copié !",
+    "fifoControl": "Contrôle FIFO"
   },
   "aiModels": {
     "title": "Modèles IA & accélération matérielle",
@@ -2596,6 +2625,10 @@
     "ytdlpResetBtn": "Version par défaut",
     "ytdlpUpdatedMsg": "yt-dlp mis à jour vers {0}.",
     "ytdlpJsRuntimeLabel": "Runtime JS : {0}",
-    "ytdlpJsRuntimeMissing": "Aucun runtime JS trouvé (installez deno ou node)"
+    "ytdlpJsRuntimeMissing": "Aucun runtime JS trouvé (installez deno ou node)",
+    "kindTrack": "Titre",
+    "kindAlbum": "Album",
+    "kindArtist": "Artiste",
+    "kindPlaylist": "Playlist"
   }
 }

@@ -89,7 +89,7 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
           {coverUrl ? (
             <img
               src={coverUrl}
-              alt="Cover"
+              alt={t.player.displayCover}
               className="size-full object-cover"
             />
           ) : (

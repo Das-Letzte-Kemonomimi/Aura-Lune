@@ -311,7 +311,7 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
                     health.fifo_ipc_active ? 'bg-accent-green/20' : 'bg-white/5',
                     health.fifo_ipc_active ? 'text-accent-green' : 'text-fg-muted',
                   )}>
-                    FIFO Control
+                    {t.healthCheck.fifoControl}
                   </span>
                 </div>
               </div>

@@ -236,7 +236,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
                     {showDiscHeader && (
                       <tr>
                         <td colSpan={6} className="border-b border-line bg-black/20 px-3 py-1.5 label-caps text-accent-cyan">
-                          Disc {disc}
+                          {fmt(loc.library.discHeader, String(disc))}
                         </td>
                       </tr>
                     )}

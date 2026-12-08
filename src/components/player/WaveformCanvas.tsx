@@ -801,13 +801,12 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
           ref={containerRef}
           aria-busy={isLoading && !hasRealPeaks}
           className={cn(
-            'relative w-full touch-none overflow-hidden rounded-xl border waveform-container',
+            'relative w-full touch-none overflow-hidden rounded-xl border bg-ink/70 waveform-container',
             isDragging ? 'border-accent-pink transition-none' : 'border-line transition-[border-color,box-shadow] duration-200',
             isDragging ? 'cursor-grabbing' : isScrolling ? 'cursor-grab' : onSeek || onSeekCommit ? 'cursor-pointer' : 'cursor-default',
           )}
           style={{
             height: `${height}px`,
-            background: 'rgba(10, 12, 22, 0.72)',
             boxShadow: isDragging
               ? '0 0 16px rgba(244, 63, 94, 0.35), inset 0 2px 8px rgba(0,0,0,0.4)'
               : 'inset 0 2px 8px rgba(0,0,0,0.4)',

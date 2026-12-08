@@ -71,6 +71,22 @@ interface HeaderButtonProps extends Omit<React.ComponentProps<'button'>, 'aria-p
   icon: React.ReactNode;
 }
 
+/** Button label for each ambience effect; `off` shows the group name. */
+function ambienceName(loc: Translations, mode: AmbienceMode): string {
+  const names: Record<AmbienceMode, string> = {
+    off: loc.nav.effects,
+    sakura: loc.player.ambienceSakura,
+    neon_rain: loc.player.ambienceNeonRain,
+    fireflies: loc.player.ambienceFireflies,
+    snow: loc.player.ambienceSnow,
+    meteor_shower: loc.player.ambienceMeteors,
+    matrix_rain: loc.player.ambienceMatrix,
+    momiji: loc.player.ambienceMomiji,
+    embers: loc.player.ambienceEmbers,
+  };
+  return names[mode];
+}
+
 /** Toolbar button: coloured icon with a quiet label; a toggle lights up in its tone when on. */
 function HeaderButton({ tone, pressed, icon, className, children, ...props }: HeaderButtonProps) {
   const cls = cn('h-8 shrink-0 gap-1.5 rounded-xl px-2.5 text-xs font-semibold', className);
@@ -204,40 +220,28 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             tone="purple"
             pressed={showDesktopLyrics}
             onClick={onToggleDesktopLyrics}
-            title={loc.lyricsView?.desktopLyricsToggle || 'Pulpit HUD / Tekst (Desktop Lyrics)'}
+            title={loc.lyricsView.desktopLyricsToggle}
           >
             <span className="max-nav:hidden">{loc.nav.desktopLrc}</span>
           </HeaderButton>
         </ToolGroup>
 
         <ToolGroup label={loc.nav.effects} className="flex shrink-0 items-center gap-0.5">
-          <HeaderButton icon={<Sparkles size={15} />} tone="pink" pressed={ambienceMode !== 'off'} onClick={onCycleAmbience} title={`Ambience: ${ambienceMode}`}>
-            <span className="max-nav:hidden">
-              {ambienceMode === 'sakura'
-              ? 'Sakura 🌸'
-              : ambienceMode === 'neon_rain'
-                ? 'Neon 🌧️'
-                : ambienceMode === 'fireflies'
-                  ? loc.player.ambienceFireflies
-                  : ambienceMode === 'snow'
-                    ? loc.player.ambienceSnow
-                    : ambienceMode === 'meteor_shower'
-                      ? loc.player.ambienceMeteors
-                      : ambienceMode === 'matrix_rain'
-                        ? 'Matrix 🟩'
-                        : ambienceMode === 'momiji'
-                          ? 'Momiji 🍁'
-                          : ambienceMode === 'embers'
-                            ? loc.player.ambienceEmbers
-                            : loc.nav.effects}
-            </span>
+          <HeaderButton
+            icon={<Sparkles size={15} />}
+            tone="pink"
+            pressed={ambienceMode !== 'off'}
+            onClick={onCycleAmbience}
+            title={ambienceMode === 'off' ? loc.nav.effects : `${loc.nav.effects}: ${ambienceName(loc, ambienceMode)}`}
+          >
+            <span className="max-nav:hidden">{ambienceName(loc, ambienceMode)}</span>
           </HeaderButton>
           <HeaderButton
             icon={<Waves size={15} />}
             tone="green"
             pressed={isSoundscapeActive}
             onClick={onOpenSoundscape}
-            title={loc.nav.soundscape + ' (Lofi Ambience)'}
+            title={loc.player.soundscapeTooltip}
           >
             <span className="max-nav:hidden">{loc.nav.soundscape}</span>
           </HeaderButton>
@@ -253,7 +257,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 ? `${Math.floor(sleepTimerRemainingSec / 60)}:${(sleepTimerRemainingSec % 60) < 10 ? '0' : ''}${sleepTimerRemainingSec % 60}`
                 : sleepTimerTargetMode === 'end_of_track'
                   ? loc.player.timerEnd
-                  : 'Timer'}
+                  : loc.sleepTimerModal.timerPill}
             </span>
           </HeaderButton>
         </ToolGroup>

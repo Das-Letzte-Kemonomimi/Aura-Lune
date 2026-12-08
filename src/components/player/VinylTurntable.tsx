@@ -230,7 +230,7 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
 
         {/* Moving arm with the counterweight and the headshell */}
         <div
-          className="absolute top-6 right-6 w-1 rounded-xs transition-transform duration-700"
+          className="absolute top-6 right-6 w-1 rounded-xs motion-safe:transition-transform motion-safe:duration-700"
           style={{
             height: `${size - 110}px`,
             transformOrigin: 'top center',
@@ -294,7 +294,7 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
             className="gap-1 text-2xs"
           >
             <Sparkles />
-            <span>{simConfig.enabled ? `${simConfig.mode === 'vinyl' ? 'VINYL' : 'TAPE'} ${Math.round(simConfig.intensity * 100)}%` : 'LO-FI'}</span>
+            <span className="uppercase">{simConfig.enabled ? `${simConfig.mode === 'vinyl' ? t.player.displayVinyl : t.player.displayTape} ${Math.round(simConfig.intensity * 100)}%` : 'LO-FI'}</span>
           </Chip>
         </div>
 

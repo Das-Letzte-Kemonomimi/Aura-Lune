@@ -55,7 +55,7 @@ export const PeqBandRack: React.FC<PeqBandRackProps> = ({
               key={band.id}
               onClick={() => setSelectedBandId(band.id)}
               className={cn(
-                'flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-3 py-2 transition-all duration-150',
+                'flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-3 py-2 transition-colors duration-150',
                 isSelected ? 'border-(--band) bg-white/8' : 'border-white/5 bg-white/2',
               )}
               style={cssVars({ '--band': color })}

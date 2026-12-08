@@ -3,6 +3,7 @@ import { Moon, Clock, VolumeX, Check, BellOff, Sliders } from '../ui/icons';
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
+import { fmt } from '../../utils/fmt';
 import { ToggleSwitch } from '../common';
 import {
   Button,
@@ -203,10 +204,10 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
             fillColor={custom ? undefined : 'var(--text-muted)'}
           />
           <div className="mt-1 flex justify-between font-mono text-2xs text-fg-muted">
-            <span>1 min</span>
-            <span>45 min</span>
-            <span>90 min (1.5h)</span>
-            <span>180 min (3h)</span>
+            <span>{fmt(loc.sleepTimerModal.minutesShort, '1')}</span>
+            <span>{fmt(loc.sleepTimerModal.minutesShort, '45')}</span>
+            <span>{fmt(loc.sleepTimerModal.minutesShort, '90')} (1.5h)</span>
+            <span>{fmt(loc.sleepTimerModal.minutesShort, '180')} (3h)</span>
           </div>
         </Card>
 
