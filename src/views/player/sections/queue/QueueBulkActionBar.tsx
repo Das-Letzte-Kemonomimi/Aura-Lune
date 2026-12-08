@@ -36,23 +36,23 @@ export const QueueBulkActionBar: React.FC<QueueBulkActionBarProps> = React.memo(
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         <Button variant="tinted" tone="cyan" size="sm" onClick={onPlayNextSelected}>
-          <ListPlus size={13} />
+          <ListPlus />
           {loc.queue.playNext}
         </Button>
         <Button variant="secondary" size="sm" onClick={onMoveSelectedTop}>
-          <ArrowUp size={13} />
+          <ArrowUp />
           {loc.queue.moveToTop}
         </Button>
         <Button variant="secondary" size="sm" onClick={onMoveSelectedBottom}>
-          <ArrowDown size={13} />
+          <ArrowDown />
           {loc.queue.moveToBottom}
         </Button>
         <Button variant="danger" size="sm" onClick={onRemoveSelected}>
-          <Trash2 size={13} />
+          <Trash2 />
           {loc.queue.remove}
         </Button>
         <IconButton size="sm" label={loc.queue.clearSelection} onClick={onClearSelection}>
-          <X size={14} />
+          <X />
         </IconButton>
       </div>
     </div>

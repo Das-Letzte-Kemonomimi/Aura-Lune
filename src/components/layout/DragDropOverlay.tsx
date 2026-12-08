@@ -39,7 +39,7 @@ export const DragDropOverlay: React.FC<DragDropOverlayProps> = ({
         }}
         className="absolute top-6 right-6 rounded-full"
       >
-        <X size={20} />
+        <X />
       </IconButton>
 
       <div
@@ -67,7 +67,7 @@ export const DragDropOverlay: React.FC<DragDropOverlayProps> = ({
               onDismiss();
             }}
           >
-            <X size={16} />
+            <X />
             {loc.common.cancel} (Esc)
           </Button>
         </div>

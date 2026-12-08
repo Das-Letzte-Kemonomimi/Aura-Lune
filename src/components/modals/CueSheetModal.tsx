@@ -147,7 +147,7 @@ export const CueSheetModal: React.FC<CueSheetModalProps> = ({
                       onClick={() => onPlayCueTrack(audioTargetOverride, track)}
                       className={iconTileTones.purple}
                     >
-                      <Play size={14} />
+                      <Play />
                     </IconButton>
                   </div>
                 </Card>
@@ -175,7 +175,7 @@ export const CueSheetModal: React.FC<CueSheetModalProps> = ({
               onClose();
             }}
           >
-            <ListPlus size={16} />
+            <ListPlus />
             {loc.cueSheet.addAllToQueue}
           </Button>
         </ModalFooter>

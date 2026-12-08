@@ -69,10 +69,10 @@ function SortableHeader({
           variant="ghost"
           onClick={() => onSort(field)}
           title={tooltip}
-          className={cn('min-w-0 gap-1 p-0 text-xs font-bold tracking-wider uppercase', active ? 'text-accent-pink' : 'text-fg-muted')}
+          className={cn('label-caps min-w-0 gap-1 p-0 text-xs font-bold', active ? 'text-accent-pink' : 'text-fg-muted')}
         >
           <span className="truncate">{label}</span>
-          {active && (sortOrder === 'asc' ? <SortAscending size={13} className="shrink-0" /> : <SortDescending size={13} className="shrink-0" />)}
+          {active && (sortOrder === 'asc' ? <SortAscending className="shrink-0" /> : <SortDescending className="shrink-0" />)}
         </Button>
       )}
       {resizeHandle}
@@ -277,7 +277,7 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
               <div
                 role="row"
                 aria-rowindex={1}
-                className="grid h-9 items-center border-x border-transparent text-xs font-bold tracking-wider text-fg-muted uppercase [grid-template-columns:var(--lib-cols)]"
+                className="grid h-9 items-center border-x border-transparent label-caps [grid-template-columns:var(--lib-cols)]"
               >
                 {shown.map((id, i) => (
                   <SortableHeader
@@ -318,10 +318,10 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
                         action={
                           <div className="flex flex-wrap justify-center gap-2.5">
                             <Button variant="primary" onClick={handlePickFolder}>
-                              <FolderPlus size={14} /> {loc.library.addFolder}...
+                              <FolderPlus /> {loc.library.addFolder}...
                             </Button>
                             <Button onClick={handlePickFiles}>
-                              <FilePlus size={14} className="text-accent-cyan" /> {loc.library.addFiles}...
+                              <FilePlus className="text-accent-cyan" /> {loc.library.addFiles}...
                             </Button>
                           </div>
                         }

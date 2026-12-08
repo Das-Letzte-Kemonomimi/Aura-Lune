@@ -252,7 +252,7 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
                           disabled={isSubmitting || isUpdatingYtdlp}
                           onClick={() => void onResetYtdlp()}
                         >
-                          <RotateCcw size={13} />
+                          <RotateCcw />
                           {copy.ytdlpResetBtn}
                         </Button>
                       )}
@@ -264,7 +264,7 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
                           disabled={isSubmitting || isUpdatingYtdlp}
                           onClick={() => void onUpdateYtdlp()}
                         >
-                          <RefreshCw size={13} className={cn(isUpdatingYtdlp && 'animate-spin')} />
+                          <RefreshCw className={cn(isUpdatingYtdlp && 'animate-spin')} />
                           {isUpdatingYtdlp ? copy.ytdlpUpdatingBtn : copy.ytdlpUpdateBtn}
                         </Button>
                       )}

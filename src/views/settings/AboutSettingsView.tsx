@@ -91,11 +91,11 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" onClick={onOpenHealthCheck}>
-            <Activity size={14} />
+            <Activity />
             {loc.healthCheck.title}
           </Button>
           <Button size="sm" onClick={onOpenChangelog}>
-            <History size={14} />
+            <History />
             {loc.settings.changelog}
           </Button>
         </div>
@@ -118,7 +118,7 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
               size="sm"
               onClick={() => handleOpenExternalUrl('https://dasletztekemonomimi.bandcamp.com/track/skrzyd-a-bia-e')}
             >
-              <ExternalLink size={14} />
+              <ExternalLink />
               {loc.settings.aboutBandcampBtn}
             </Button>
           }
@@ -135,7 +135,7 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
           description={loc.settings.aboutSortaDesc}
           control={
             <Button size="sm" onClick={() => handleOpenExternalUrl('https://sortaofficial.lovable.app/')}>
-              <ExternalLink size={14} />
+              <ExternalLink />
               {loc.settings.aboutSortaBtn}
             </Button>
           }

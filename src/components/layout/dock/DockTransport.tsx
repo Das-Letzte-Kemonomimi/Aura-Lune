@@ -36,7 +36,7 @@ export const DockTransport: React.FC<DockTransportProps> = ({
         title={queue.shuffle ? loc.player.shuffleOn : loc.player.shuffleOff}
         className={ROUND_TOGGLE}
       >
-        <Shuffle size={16} />
+        <Shuffle className="size-4" />
       </Chip>
 
       <IconButton
@@ -45,7 +45,7 @@ export const DockTransport: React.FC<DockTransportProps> = ({
         onClick={onPrevious}
         className="size-9 rounded-full border-transparent bg-white/8 text-fg"
       >
-        <SkipBack size={18} />
+        <SkipBack />
       </IconButton>
 
       <IconButton
@@ -55,9 +55,9 @@ export const DockTransport: React.FC<DockTransportProps> = ({
         label={status.state === 'Playing' ? t.bottomDock.pauseTooltip : t.bottomDock.playTooltip}
       >
         {status.state === 'Playing' ? (
-          <Pause size={19} fill="currentColor" />
+          <Pause fill="currentColor" />
         ) : (
-          <Play size={19} fill="currentColor" />
+          <Play fill="currentColor" />
         )}
       </IconButton>
 
@@ -67,7 +67,7 @@ export const DockTransport: React.FC<DockTransportProps> = ({
         onClick={onNext}
         className="size-9 rounded-full border-transparent bg-white/8 text-fg"
       >
-        <SkipForward size={18} />
+        <SkipForward />
       </IconButton>
 
       <Chip
@@ -78,7 +78,7 @@ export const DockTransport: React.FC<DockTransportProps> = ({
         title={loopTitle}
         className={ROUND_TOGGLE}
       >
-        {queue.loop_mode === 'Track' ? <Repeat1 size={16} /> : <Repeat size={16} />}
+        {queue.loop_mode === 'Track' ? <Repeat1 className="size-4" /> : <Repeat className="size-4" />}
         {queue.loop_mode === 'Queue' && (
           <span aria-hidden="true" className="absolute right-1 bottom-1 size-1 rounded-full bg-accent-pink" />
         )}

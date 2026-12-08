@@ -80,7 +80,7 @@ export const DockTrackText: React.FC<DockTrackTextProps & { centered?: boolean }
             onClick={() => onToggleFavorite(currentPlayingTrack.id)}
             className={cn('shrink-0', isFavorite && 'text-accent-pink')}
           >
-            <Heart size={14} fill={isFavorite ? 'currentColor' : 'none'} />
+            <Heart fill={isFavorite ? 'currentColor' : 'none'} />
           </IconButton>
         )}
       </div>

@@ -110,7 +110,7 @@ export function DuplicateFinderModal({
         closeLabel={loc.common.close}
         actions={
           <Button size="sm" onClick={loadDuplicates} disabled={isLoading} title={loc.duplicateFinder.refreshSearch}>
-            <RefreshCw size={14} className={cn(isLoading && 'motion-safe:animate-spin')} />
+            <RefreshCw className={cn(isLoading && 'motion-safe:animate-spin')} />
             {loc.duplicateFinder.refresh}
           </Button>
         }
@@ -207,7 +207,7 @@ export function DuplicateFinderModal({
                             onClick={() => onPlayTrack(track.path)}
                             className="border-accent-cyan/35 bg-accent-cyan/15 text-accent-cyan hover:text-accent-cyan"
                           >
-                            <Play size={14} />
+                            <Play />
                           </IconButton>
                           <IconButton
                             size="sm"
@@ -215,7 +215,7 @@ export function DuplicateFinderModal({
                             label={loc.duplicateFinder.showInFolder}
                             onClick={() => handleOpenFolder(track.path)}
                           >
-                            <FolderOpen size={14} />
+                            <FolderOpen />
                           </IconButton>
                           <Button
                             size="sm"

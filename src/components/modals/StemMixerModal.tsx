@@ -234,18 +234,18 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
 
         <div className="flex items-center gap-2.5">
           <Chip pressed={mixerState.karaoke_mode} onClick={toggleKaraoke} className="px-3.5 py-2">
-            <Mic size={14} />
+            <Mic />
             {t.stems.karaokeMode}
           </Chip>
 
           {!mixerState.enabled ? (
             <Button variant="tinted" tone="green" onClick={handleLoadStemsToPlayer} disabled={!stems}>
-              <Play size={14} />
+              <Play />
               {t.stems.loadStemsBtn}
             </Button>
           ) : (
             <Button variant="tinted" tone="cyan" onClick={handleRestoreOriginalTrack} title={t.stems.restoreOriginalTooltip}>
-              <RotateCcw size={14} />
+              <RotateCcw />
               {t.stems.returnToTrackBtn}
             </Button>
           )}
@@ -278,7 +278,7 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
             </div>
           ) : (
             <Button variant="primary" size="lg" onClick={handleStartSeparation}>
-              <Sparkles size={18} />
+              <Sparkles />
               {t.stems.startSeparation}
             </Button>
           )}

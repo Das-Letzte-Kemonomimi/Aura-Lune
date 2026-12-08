@@ -58,7 +58,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
   ];
 
   return (
-    <SettingsPage title={loc.settings.nav.general} icon={<Settings size={22} />} tone="purple">
+    <SettingsPage title={loc.settings.nav.general} icon={<Settings />} tone="purple">
       <SettingsGroup label={loc.settings.language}>
         <SettingRow
           compact

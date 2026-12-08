@@ -121,13 +121,13 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
       {/* Library section header */}
       <Card variant="panel" padding="md">
         <PageHeader
-          icon={<Layers size={20} />}
+          icon={<Layers />}
           title={t.stems.title}
           description={t.stems.subtitle}
           actions={
             onOpenCreateProject && (
               <Button variant="primary" onClick={onOpenCreateProject}>
-                <Layers size={16} />
+                <Layers />
                 {t.stems.newProject}
               </Button>
             )
@@ -200,13 +200,13 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
               {/* Action buttons */}
               <div className="mt-auto flex items-center justify-between pt-1.5">
                 <Button variant="primary" onClick={() => onOpenProject(project.id)}>
-                  <Play size={14} fill="currentColor" />
+                  <Play fill="currentColor" />
                   {t.stems.openStudio}
                 </Button>
 
                 <div className="flex gap-1">
                   <IconButton size="sm" label={t.stems.renameProject} onClick={() => handleStartRename(project)}>
-                    <Edit3 size={15} />
+                    <Edit3 />
                   </IconButton>
                   <IconButton
                     size="sm"
@@ -214,7 +214,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
                     onClick={() => setPendingDelete({ id: project.id, title: project.title })}
                     className="text-accent-red hover:text-accent-red"
                   >
-                    <Trash2 size={15} />
+                    <Trash2 />
                   </IconButton>
                 </div>
               </div>
@@ -227,7 +227,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
         <ModalShell onClose={() => setPendingDelete(null)} size="sm" labelledBy="stem-delete-title">
           <ModalHeader
             titleId="stem-delete-title"
-            icon={<Trash2 size={18} />}
+            icon={<Trash2 />}
             tone="red"
             title={t.stems.deleteProject}
             onClose={() => setPendingDelete(null)}
@@ -240,7 +240,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
           <ModalFooter>
             <Button onClick={() => setPendingDelete(null)}>{t.common.cancel}</Button>
             <Button variant="danger" onClick={handleConfirmDelete}>
-              <Trash2 size={14} /> {t.stems.deleteProject}
+              <Trash2 /> {t.stems.deleteProject}
             </Button>
           </ModalFooter>
         </ModalShell>

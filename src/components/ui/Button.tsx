@@ -1,6 +1,7 @@
 import type React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
+import { iconSize } from './iconSize';
 import { tintedTones, type Tone } from './tones';
 
 /*
@@ -25,9 +26,11 @@ const buttonVariants = cva(
         ghost: 'border-transparent bg-transparent text-fg-muted hover:text-fg',
       },
       size: {
-        sm: 'gap-1.5 px-2.5 py-1 text-xs',
-        md: 'gap-2 px-3.5 py-2 text-ui',
-        lg: 'gap-2 px-5 py-2.5 text-sm',
+        /** Dense readouts and jump rails (nudges, pan reset, A–Z). */
+        xs: cn('gap-1 rounded-md px-1.5 py-0.5 text-xxs', iconSize.button.xs),
+        sm: cn('gap-1.5 px-2.5 py-1 text-xs', iconSize.button.sm),
+        md: cn('gap-2 px-3.5 py-2 text-ui', iconSize.button.md),
+        lg: cn('gap-2 px-5 py-2.5 text-sm', iconSize.button.lg),
       },
     },
     defaultVariants: { variant: 'secondary', size: 'md' },
@@ -64,16 +67,16 @@ const iconButtonVariants = cva('inline-flex shrink-0 items-center justify-center
     },
     size: {
       /** Inline actions inside a field, a mini bar or a row. */
-      xs: 'size-6',
-      sm: 'size-7',
+      xs: cn('size-6', iconSize.iconButton.xs),
+      sm: cn('size-7', iconSize.iconButton.sm),
       /** Toolbar and dock buttons. */
-      toolbar: 'size-8 rounded-xl',
-      md: 'size-9',
-      lg: 'size-10',
+      toolbar: cn('size-8 rounded-xl', iconSize.iconButton.toolbar),
+      md: cn('size-9', iconSize.iconButton.md),
+      lg: cn('size-10', iconSize.iconButton.lg),
       /** Transport play button. */
-      xl: 'size-14',
+      xl: cn('size-14', iconSize.iconButton.xl),
       /** Big-screen play button. */
-      '2xl': 'size-16',
+      '2xl': cn('size-16', iconSize.iconButton['2xl']),
     },
   },
   compoundVariants: [

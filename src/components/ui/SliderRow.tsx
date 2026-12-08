@@ -3,6 +3,7 @@ import { useId } from 'react';
 import { cn } from '../../utils/cn';
 import { cssVars } from '../../utils/cssVars';
 import { Badge } from './Badge';
+import { Button } from './Button';
 import { textTones, type Tone } from './tones';
 
 function clamp(value: number, min: number, max: number): number {
@@ -53,15 +54,15 @@ export function NudgeButtons({
       {steps.map((step) => {
         const next = clamp(roundNudge(value + step, value, step), min, max);
         return (
-          <button
+          <Button
             key={step}
-            type="button"
+            size="xs"
             disabled={disabled || next === value}
             onClick={() => onChange(next)}
-            className="rounded-md border border-line bg-white/5 px-2 py-0.5 font-mono text-xxs font-semibold text-fg-secondary hover:bg-white/8 hover:text-fg"
+            className="px-2 font-mono text-fg-secondary hover:text-fg"
           >
             {formatStep(step)}
-          </button>
+          </Button>
         );
       })}
     </div>

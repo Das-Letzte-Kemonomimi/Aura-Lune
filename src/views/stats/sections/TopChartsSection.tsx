@@ -53,7 +53,7 @@ export const TopChartsSection = React.memo(function TopChartsSection({
       actions: track && (
         <>
           <IconButton size="sm" label={loc.stats.viewTrackStatsTooltip} onClick={() => onOpenStatsModal(track)}>
-            <BarChart3 size={13} />
+            <BarChart3 />
           </IconButton>
           <IconButton
             variant="primary"
@@ -61,7 +61,7 @@ export const TopChartsSection = React.memo(function TopChartsSection({
             label={loc.stats.playTrackTooltip}
             onClick={() => onPlayTrack(track)}
           >
-            <Play size={12} fill="currentColor" />
+            <Play fill="currentColor" />
           </IconButton>
         </>
       ),

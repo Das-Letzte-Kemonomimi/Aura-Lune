@@ -39,7 +39,7 @@ export const TopTrackSlide = React.memo(function TopTrackSlide({ recap, loc, for
       {onPlayTrackId && top.id !== null && (
         <Reveal step={13} className="pointer-events-auto">
           <Button variant="primary" onClick={() => onPlayTrackId(top.id as number)}>
-            <Play size={14} fill="currentColor" /> {loc.recapModal.playAgain}
+            <Play fill="currentColor" /> {loc.recapModal.playAgain}
           </Button>
         </Reveal>
       )}

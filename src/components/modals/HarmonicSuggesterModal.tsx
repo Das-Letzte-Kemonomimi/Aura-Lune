@@ -300,7 +300,7 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
             )}
             {(!currentCamelot || !effectiveBpm) && effectiveCurrentTrack && (
               <Button size="sm" onClick={handleAnalyzeCurrent} disabled={isAnalyzingCurrent}>
-                {isAnalyzingCurrent ? <Spinner size="sm" /> : <Zap size={12} />}
+                {isAnalyzingCurrent ? <Spinner size="sm" /> : <Zap />}
                 {loc.harmonicSuggester.detectNow}
               </Button>
             )}
@@ -365,7 +365,7 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
             endAction={
               searchQuery && (
                 <IconButton size="xs" label={loc.common.clear} onClick={() => setSearchQuery('')}>
-                  <X size={14} />
+                  <X />
                 </IconButton>
               )
             }
@@ -373,10 +373,10 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
         </div>
 
         <Chip tone="green" pressed={filterOnlyInKey} onClick={() => setFilterOnlyInKey(!filterOnlyInKey)}>
-          {filterOnlyInKey && <Check size={14} />} {loc.harmonicSuggester.compatibleCamelotOnly}
+          {filterOnlyInKey && <Check />} {loc.harmonicSuggester.compatibleCamelotOnly}
         </Chip>
         <Chip tone="cyan" pressed={filterOnlyBpm} onClick={() => setFilterOnlyBpm(!filterOnlyBpm)}>
-          {filterOnlyBpm && <Check size={14} />} {loc.harmonicSuggester.compatibleBpmOnly}
+          {filterOnlyBpm && <Check />} {loc.harmonicSuggester.compatibleBpmOnly}
         </Chip>
 
         <div className="ml-auto text-ui text-fg-muted" role="status">
@@ -440,14 +440,14 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
                       onClick={() => onSyncTempo(track.bpm!)}
                       title={fmt(loc.harmonicSuggester.syncTempoTooltip, track.bpm.toFixed(1))}
                     >
-                      <Zap size={12} /> Sync BPM
+                      <Zap /> Sync BPM
                     </Button>
                   )}
                   <Button size="sm" onClick={() => onEnqueueTrack(track, true)} title={loc.harmonicSuggester.enqueueNext}>
-                    <ListPlus size={14} /> {loc.harmonicSuggester.nextBtn}
+                    <ListPlus /> {loc.harmonicSuggester.nextBtn}
                   </Button>
                   <Button variant="primary" size="sm" onClick={() => onPlayTrack(track)} title={loc.harmonicSuggester.playNowCrossfade}>
-                    <Play size={13} fill="currentColor" /> Mix Now
+                    <Play fill="currentColor" /> Mix Now
                   </Button>
                 </div>
               </Card>

@@ -322,7 +322,7 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
 
       <ModalFooter className="justify-between">
         <Button onClick={fetchHealth} disabled={loading}>
-          <RefreshCw size={13} className={cn(loading && 'motion-safe:animate-spin')} />
+          <RefreshCw className={cn(loading && 'motion-safe:animate-spin')} />
           {t.healthCheck.recheckBtn}
         </Button>
         <Button
@@ -331,7 +331,7 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
           onClick={handleCopyReport}
           disabled={!health}
         >
-          {copied ? <Check size={14} /> : <Copy size={14} />}
+          {copied ? <Check /> : <Copy />}
           {copied ? t.healthCheck.copiedReport : t.healthCheck.copyReport}
         </Button>
       </ModalFooter>

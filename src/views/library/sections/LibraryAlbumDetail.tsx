@@ -104,7 +104,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
 
         <div className="relative z-10 mb-4 flex items-center justify-between gap-3">
           <Button size="sm" onClick={handleBackFromAlbumDetail}>
-            <ArrowLeft size={15} className="text-accent-cyan" />
+            <ArrowLeft className="text-accent-cyan" />
             {loc.library.backToAlbums}
           </Button>
           <span className="truncate text-xs font-medium text-fg-muted">{selectedAlbumDetail.album_artist}</span>
@@ -157,10 +157,10 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
 
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <Button variant="primary" onClick={() => handlePlayAlbum(albumTracks, 0)} disabled={empty}>
-                <Play size={15} fill="currentColor" /> {loc.library.playFromStart}
+                <Play fill="currentColor" /> {loc.library.playFromStart}
               </Button>
               <Button variant="tinted" tone="pink" onClick={() => handleShuffleAll(albumTracks)} disabled={empty} title={loc.library.shuffleAlbumTooltip}>
-                <Shuffle size={15} /> {loc.library.shuffleAlbum}
+                <Shuffle /> {loc.library.shuffleAlbum}
               </Button>
               <Button
                 variant="tinted"
@@ -177,7 +177,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
                   }
                 }}
               >
-                <Plus size={15} /> {loc.library.addAlbumToQueue}
+                <Plus /> {loc.library.addAlbumToQueue}
               </Button>
               <Popover
                 open={moreOpen}
@@ -191,7 +191,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
                     label={loc.library.moreActions}
                     onClick={() => setMoreOpen((prev) => !prev)}
                   >
-                    <MoreVertical size={15} />
+                    <MoreVertical />
                   </IconButton>
                 }
               >
@@ -252,7 +252,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
                   <React.Fragment key={track.id}>
                     {showDiscHeader && (
                       <tr>
-                        <td colSpan={6} className="border-b border-line bg-black/20 px-3 py-1.5 text-xs font-bold tracking-wider text-accent-cyan uppercase">
+                        <td colSpan={6} className="border-b border-line bg-black/20 px-3 py-1.5 label-caps text-accent-cyan">
                           Disc {disc}
                         </td>
                       </tr>
@@ -288,13 +288,13 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
                             tone={track.is_favorite ? 'pink' : 'neutral'}
                             onClick={(e) => handleToggleFavorite(track.id, e)}
                           >
-                            <Heart size={15} fill={track.is_favorite ? 'currentColor' : 'none'} />
+                            <Heart fill={track.is_favorite ? 'currentColor' : 'none'} />
                           </TrackAction>
                           <TrackAction label={loc.player.play} tone="pink" onClick={() => handlePlayLibraryTrack(track, albumTracks)}>
-                            <Play size={15} />
+                            <Play />
                           </TrackAction>
                           <TrackAction label={loc.library.addToQueue} tone="cyan" onClick={(e) => handleAddTrackToQueue(track, e)}>
-                            <Plus size={15} />
+                            <Plus />
                           </TrackAction>
                           <TrackRowMenu label={loc.library.moreActions} entries={menuEntries(track)} />
                         </div>

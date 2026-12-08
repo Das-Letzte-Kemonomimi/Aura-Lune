@@ -197,7 +197,7 @@ export function ModelManagerModal({
                       onClick={() => handleDelete(model.id)}
                       className="text-accent-red"
                     >
-                      <Trash2 size={14} />
+                      <Trash2 />
                     </IconButton>
                   </div>
                 ) : isDown ? (
@@ -209,7 +209,7 @@ export function ModelManagerModal({
                   </div>
                 ) : (
                   <Button variant="primary" onClick={() => handleDownload(model.id)}>
-                    <Download size={14} />
+                    <Download />
                     {fmt(t.aiModels.downloadBtn, sizeMb)}
                   </Button>
                 )}

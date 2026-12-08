@@ -165,7 +165,7 @@ export const DockTools: React.FC<DockToolsProps> = ({
           onClick={onOpenLyrics}
           className={cn(isLyricsOpen && 'text-accent-pink')}
         >
-          <Mic size={17} />
+          <Mic />
         </IconButton>
         <IconButton
           variant="ghost"
@@ -176,7 +176,7 @@ export const DockTools: React.FC<DockToolsProps> = ({
           className={cn(isQueueOpen && 'text-accent-pink')}
           {...{ [QUEUE_TOGGLE_ATTR]: true }}
         >
-          <ListMusic size={17} />
+          <ListMusic />
         </IconButton>
       </ToolGroup>
 
@@ -195,7 +195,7 @@ export const DockTools: React.FC<DockToolsProps> = ({
           label={activeTab === 'player' ? loc.bottomDock.scrollToTop : loc.bottomDock.openFullPlayer}
           onClick={onScrollToTopOrSwitchTab}
         >
-          {activeTab === 'player' ? <ChevronUp size={18} /> : <Maximize2 size={16} />}
+          {activeTab === 'player' ? <ChevronUp /> : <Maximize2 />}
         </IconButton>
         <IconButton
           variant="ghost"
@@ -203,7 +203,7 @@ export const DockTools: React.FC<DockToolsProps> = ({
           label={loc.bottomDock.maximizeTooltip}
           onClick={onToggleMiniPlayer}
         >
-          <Minimize2 size={16} />
+          <Minimize2 />
         </IconButton>
       </ToolGroup>
     </div>

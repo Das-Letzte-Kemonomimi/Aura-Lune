@@ -285,7 +285,7 @@ export const PreampControl: React.FC<PreampControlProps> = ({
         </div>
         <div className="flex w-full items-center justify-center gap-1.5">
           <Chip size="xs" pressed={preampAuto} tone="cyan" onClick={onToggleAuto} title={loc.dsp.preampAutoTooltip}>
-            <Sparkles size={12} /> {loc.dsp.preampAuto}
+            <Sparkles /> {loc.dsp.preampAuto}
           </Chip>
           <Button size="sm" onClick={() => onPreampChange(0)} title={loc.dsp.preampResetTooltip}>
             0 dB

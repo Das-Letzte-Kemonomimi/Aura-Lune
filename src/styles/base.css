@@ -101,7 +101,7 @@
     appearance: none;
     height: 0.375rem;
     border-radius: calc(infinity * 1px);
-    background: rgb(255 255 255 / 0.1);
+    background: rgb(255 255 255 / 0.12);
     outline: none;
     cursor: pointer;
   }
@@ -154,8 +154,8 @@
   }
 
   /*
-   * One focus ring for every text field. It is a box-shadow rather than an outline, so a
-   * stray `outline-none` or a border utility on the field cannot hide it.
+   * Text fields show the same purple ring as buttons and sliders. Theirs is a box-shadow rather
+   * than an outline, so a stray `outline-none` on a field cannot hide it.
    */
   input[type='text']:focus-visible,
   input[type='search']:focus-visible,
@@ -164,8 +164,16 @@
   input[type='url']:focus-visible,
   input[type='email']:focus-visible,
   textarea:focus-visible {
-    border-color: var(--accent-pink);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-pink) 25%, transparent);
+    outline: none;
+    border-color: var(--accent-purple);
+    box-shadow: 0 0 0 2px var(--accent-purple);
+  }
+
+  /* Same dimming as a disabled button or slider. */
+  input:not([type='checkbox'], [type='radio'], [type='range']):disabled,
+  textarea:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
 
   input::placeholder,

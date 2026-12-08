@@ -12,7 +12,7 @@ description: Styling Aura-Lune React components with Tailwind CSS v4: theme toke
 | `src/index.css` | Entry importing Tailwind and the partials below. No rules of its own. |
 | `src/styles/theme.css` | `:root` runtime theme defaults, `@theme inline` colour/shadow bridge, `@theme` scales, keyframes |
 | `src/styles/base.css` | `@layer base`: element defaults (body, range, select, buttons, scrollbars) |
-| `src/styles/utilities.css` | `@layer components` (`label-caps`, `skeleton-shimmer`, `anime-*`) and `@utility` helpers (`bg-accent-gradient`, `range-fill`, `bg-modal`, `bg-cover-placeholder`, `scrollbar-none`) |
+| `src/styles/utilities.css` | `@layer components` (`label-caps`, `skeleton-shimmer`, `anime-*`) and `@utility` helpers (`bg-accent-gradient`, `range-fill`, `bg-modal`, `bg-cover-placeholder`, `bottom-above-dock-*`, `pb-above-dock-*`, `scrollbar-none`) |
 | `src/utils/cn.ts` | `cn()` = `clsx` + project-aware `tailwind-merge` |
 | `src/components/ui/` | Shared primitives (`ModalShell`, `Button`, `IconButton`, `Card`, `SettingRow`, `TextField`, `Badge`, `Popover`, `Callout`, `tones.ts`, …) |
 | `src/utils/cssVars.ts` | `cssVars()` types runtime `--*` custom properties for `style` |
@@ -27,7 +27,7 @@ The theme engine (`useThemeManager`) rewrites `--bg-*`, `--accent-*`, and `--tex
 - **Borders**: `border-line` (subtle), `border-line-accent` (emphasis)
 - **Text**: `text-fg`, `text-fg-secondary`, `text-fg-muted`
 - **Accents**: `{bg,text,border,fill,…}-accent-{pink,purple,cyan,green,amber}`, fixed `accent-red`, `on-accent`; fixed brands `discord`, `lastfm`, `listenbrainz`
-- **Shadows**: `shadow-panel`, `shadow-accent-glow`, `shadow-modal`, `shadow-drawer`, `shadow-dock`, tintable `shadow-halo-sm|halo|halo-md|halo-lg|halo-xl|halo-2xl` (pair with e.g. `shadow-accent-cyan/40`), `shadow-lift`
+- **Shadows**: `shadow-panel`, `shadow-modal`, `shadow-drawer`, `shadow-dock`, tintable `shadow-halo-sm|halo|halo-md|halo-lg|halo-xl|halo-2xl` (pair with e.g. `shadow-accent-cyan/40`), `shadow-lift`
 - **Text shadows / Fonts**: `text-shadow-soft|deep|glow`; `font-sans` (Outfit), `font-mono` (JetBrains Mono)
 
 Use slash opacity (`bg-accent-pink/15`, `border-accent-cyan/35`) in multiples of 5 (plus `/8` for hover surfaces) so utilities compile to live `color-mix()`. Colours outside the theme use Tailwind defaults (`text-slate-300`, `text-sky-400`), never hex. Tints come from `components/ui/tones.ts`.

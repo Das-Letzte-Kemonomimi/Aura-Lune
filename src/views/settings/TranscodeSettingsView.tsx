@@ -136,7 +136,7 @@ export const TranscodeSettingsView: React.FC<TranscodeSettingsViewProps> = (prop
   const formatLabels = { Opus: 'Ogg Opus', Flac: loc.settings.losslessFlac, Wav: loc.settings.wavPcm } as const;
 
   return (
-    <SettingsPage title={loc.settings.exportOpus} icon={<FileAudio size={22} />} tone="cyan">
+    <SettingsPage title={loc.settings.exportOpus} icon={<FileAudio />} tone="cyan">
       {/* Safety banner */}
       <Callout tone="green" icon={<ShieldCheck size={20} />}>
         <strong className="text-sm text-accent-green">{loc.settings.transcodeIntegrity}</strong>
@@ -151,7 +151,7 @@ export const TranscodeSettingsView: React.FC<TranscodeSettingsViewProps> = (prop
             </FieldLabel>
             {(currentPlayingTrack?.path || status.current_track?.uri) && (
               <Button variant="tinted" tone="pink" size="sm" onClick={onUseCurrentTrackAsSource}>
-                <Music size={14} />
+                <Music />
                 {loc.settings.useCurrentTrack}
               </Button>
             )}
@@ -159,7 +159,7 @@ export const TranscodeSettingsView: React.FC<TranscodeSettingsViewProps> = (prop
           <div className="flex gap-2">
             <TextField id={`${id}-source`} mono value={filePath} onChange={(e) => onFilePathChange(e.target.value)} />
             <Button disabled={isPickingSource} onClick={onPickTranscodeSource} title={loc.settings.chooseSource}>
-              {isPickingSource ? <Spinner size="sm" tone="cyan" /> : <FolderOpen size={16} className="text-accent-cyan" />}
+              {isPickingSource ? <Spinner size="sm" tone="cyan" /> : <FolderOpen className="text-accent-cyan" />}
               {loc.settings.chooseFile}
             </Button>
           </div>
@@ -179,7 +179,7 @@ export const TranscodeSettingsView: React.FC<TranscodeSettingsViewProps> = (prop
               onClick={onPickTranscodeDestination}
               title={loc.settings.chooseDestination}
             >
-              {isPickingDestination ? <Spinner size="sm" /> : <Save size={16} className="text-accent-pink" />}
+              {isPickingDestination ? <Spinner size="sm" /> : <Save className="text-accent-pink" />}
               {loc.settings.chooseDestination}
             </Button>
           </div>
@@ -256,7 +256,7 @@ export const TranscodeSettingsView: React.FC<TranscodeSettingsViewProps> = (prop
           />
           <div className="flex justify-end">
             <Button variant="tinted" tone="cyan" size="sm" onClick={onMinimizeToBackground}>
-              <ArrowRight size={14} />
+              <ArrowRight />
               {loc.settings.transcodeRunInBackground}
             </Button>
           </div>

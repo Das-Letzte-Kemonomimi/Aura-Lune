@@ -169,7 +169,7 @@ export const SoundscapeModal: React.FC<SoundscapeModalProps> = ({
               {`${Math.round(volumes.master * 100)}%`}
             </span>
             <Button size="sm" onClick={handleResetAll}>
-              <RotateCcw size={12} /> {loc.soundscape.resetZero}
+              <RotateCcw /> {loc.soundscape.resetZero}
             </Button>
           </div>
         </div>

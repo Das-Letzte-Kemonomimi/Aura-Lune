@@ -31,11 +31,11 @@ export const CategoryDetailView: React.FC<CategoryDetailViewProps> = React.memo(
     <div className="flex flex-col gap-5 motion-safe:animate-fade-in">
       <Card variant="panel" padding="md">
         <PageHeader
-          icon={<Sparkles size={20} />}
+          icon={<Sparkles />}
           title={category.title}
           actions={
             <Button variant="tinted" tone="cyan" onClick={onBack}>
-              <ArrowLeft size={15} />
+              <ArrowLeft />
               {copy.backBtn}
             </Button>
           }

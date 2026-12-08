@@ -35,7 +35,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
       <Card variant="panel" padding="md" className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <Button variant="tinted" tone="cyan" onClick={onBack}>
-            <ArrowLeft size={15} />
+            <ArrowLeft />
             {copy.backBtn}
           </Button>
         </div>
@@ -70,7 +70,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
       <Card variant="panel" padding="md" className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <Button variant="tinted" tone="cyan" onClick={onBack}>
-            <ArrowLeft size={15} />
+            <ArrowLeft />
             {copy.backBtn}
           </Button>
           <Badge tone="purple">{collection.kind}</Badge>
@@ -100,11 +100,11 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
             {playable.length > 0 && (
               <div className="mt-1 flex flex-wrap gap-2">
                 <Button variant="primary" onClick={() => onPlayTracks(playable, 0)}>
-                  <Play size={15} fill="currentColor" />
+                  <Play fill="currentColor" />
                   {copy.playAll}
                 </Button>
                 <Button variant="tinted" tone="pink" onClick={handleShufflePlay}>
-                  <Shuffle size={15} />
+                  <Shuffle />
                   {copy.shuffleAll}
                 </Button>
                 <Button
@@ -112,7 +112,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
                   tone="cyan"
                   onClick={() => onQueueTracks(playable, 'append')}
                 >
-                  <ListPlus size={15} />
+                  <ListPlus />
                   {copy.addToQueue}
                 </Button>
               </div>
@@ -184,14 +184,14 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
                     label={copy.playNext}
                     onClick={() => onQueueTracks([track], 'play_next')}
                   >
-                    <Plus size={15} />
+                    <Plus />
                   </IconButton>
                   <IconButton
                     size="sm"
                     label={copy.addToQueue}
                     onClick={() => onQueueTracks([track], 'append')}
                   >
-                    <ListPlus size={15} />
+                    <ListPlus />
                   </IconButton>
                   <IconButton
                     size="sm"
@@ -199,7 +199,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
                     onClick={() => onPlayTracks(playable, idx)}
                     className="text-accent-pink hover:bg-accent-pink/15"
                   >
-                    <Play size={15} fill="currentColor" />
+                    <Play fill="currentColor" />
                   </IconButton>
                 </div>
               </div>

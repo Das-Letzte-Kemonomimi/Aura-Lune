@@ -83,7 +83,7 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
         <div
           className={cn(
             'relative flex size-10.5 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-card transition-shadow duration-300',
-            isPlaying && 'shadow-accent-glow',
+            isPlaying && 'shadow-halo-xl shadow-accent-purple/25',
           )}
         >
           {coverUrl ? (
@@ -125,7 +125,7 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
 
         {/* Back to the full window */}
         <IconButton variant="secondary" size="sm" label={`${t.nav.miniPlayer} (${t.common.close})`} onClick={onRestore}>
-          <Maximize2 size={13} />
+          <Maximize2 />
         </IconButton>
       </div>
 
@@ -155,7 +155,7 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1">
           <IconButton size="xs" label={liveVolume === 0 ? t.player.unmute : t.player.mute} onClick={onToggleMute}>
-            <VolumeIcon gain={liveVolume} size={14} />
+            <VolumeIcon gain={liveVolume} />
           </IconButton>
           <VolumeSlider ariaLabel={t.player.volume} gain={liveVolume} onGainChange={onVolumeChange} className="h-1 w-12.5" />
           <Button
@@ -175,7 +175,7 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
 
         <div className="flex items-center gap-1.5">
           <IconButton size="sm" label={t.player.previous} onClick={onPrev} className="text-fg-secondary">
-            <SkipBack size={15} />
+            <SkipBack />
           </IconButton>
           <IconButton
             size="sm"
@@ -183,10 +183,10 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
             onClick={onPlayPause}
             label={isPlaying ? t.player.pause : t.player.play}
           >
-            {isPlaying ? <Pause size={14} /> : <Play size={14} />}
+            {isPlaying ? <Pause /> : <Play />}
           </IconButton>
           <IconButton size="sm" label={t.player.next} onClick={onNext} className="text-fg-secondary">
-            <SkipForward size={15} />
+            <SkipForward />
           </IconButton>
         </div>
       </div>

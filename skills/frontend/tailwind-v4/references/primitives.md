@@ -5,9 +5,9 @@ Import primitives from `src/components/ui` (`components/ui`). Each primitive acc
 | Need | Primitive | Variants & Usage Notes |
 |---|---|---|
 | Dialog | `ModalShell` + `ModalHeader` / `ModalBody` / `ModalFooter` | `size`: `sm` (28rem) · `md` (35rem) · `lg` (42.5rem) · `xl` (51.25rem) · `2xl` (60rem) · `3xl` (67.5rem) · `full` (96vw × 90vh workspaces); `layer`, `placement` (`center` · `top`). Header: `icon`, `tone`, `title`, `subtitle`, `onClose` + `closeLabel`, `actions`. Owns radius, border, background, shadow, and `overflow-hidden`: pass only height or padding via `className`. Render nested dialogs next to the parent shell, not inside it. |
-| Action | `Button` | `variant`: `primary` · `secondary` · `tinted` · `danger` · `ghost`; `tone` (for `tinted`); `size`: `sm` · `md` · `lg`; `type="button"` by default. |
+| Action | `Button` | `variant`: `primary` · `secondary` · `tinted` · `danger` · `ghost`; `tone` (for `tinted`); `size`: `xs` · `sm` · `md` · `lg`; `type="button"` by default. |
 | Icon-only action | `IconButton` | `variant`: `ghost` · `secondary` · `primary` (round gradient play button whose glow scales with size) · `danger` · `overlay` (round dark over artwork); `size`: `xs` (6) · `sm` (7) · `toolbar` (8, `rounded-xl`) · `md` (9) · `lg` (10) · `xl` (14) · `2xl` (16); **required** `label` (sets `aria-label` + tooltip). Never rebuild a round play button with `Button` + `rounded-full p-0`. |
-| On/off option | `Chip` | `pressed` (sets `aria-pressed`), `tone`, `size`: `xs` · `sm`. |
+| On/off option | `Chip` | `pressed` (sets `aria-pressed`), `tone`, `size`: `xs` · `sm` · `md` (level with `Button`) · `lg`. |
 | Large choice | `OptionCard` | `pressed`, `tone`, `orientation`: `column` · `row` (compact list row); card-sized `Chip` (UI scale, icon style). |
 | Tab / segmented bar | `SegmentedControl` | `items`, `value`, `onChange`, `label`, `tone`, `size`, `fullWidth`; keyboard arrows, `Home`, `End`. |
 | Surface | `Card` | `variant`: `panel` · `card` · `inset`; `padding`: `none` · `xs` (`px-3.5 py-2.5` tiles) · `row` (`px-4 py-3` toolbars, rows) · `sm` · `md` · `lg`; `interactive`, `highlight` (tone while active). |
@@ -20,6 +20,8 @@ Import primitives from `src/components/ui` (`components/ui`). Each primitive acc
 | Readout / status | `Badge`, `StatusDot` | `tone` (+ `neutral`), `size`: `xs` · `sm` · `md`, `shape`: `rounded` · `pill`, `mono`; `StatusDot` supports `pulse`. |
 | Key / shortcut | `Kbd` | `size`: `sm` (shortcut lists) · `xs` (inline hints). |
 | Slider | `SliderRow`, `NudgeButtons`, `RangeSlider` | `SliderRow`: `label`, `value`, `min`/`max`/`step`, `format`, `tone`, `nudges`. `RangeSlider`: bare slider for hand-laid label/readout (`aria-label` required); `fillColor` (one colour for fill and thumb), `orientation`: `horizontal` · `vertical`. Never use a raw range input with `accent-color`: base.css removes the native appearance. |
+| Checkbox | `Checkbox` | Native checkbox in the theme accent. With `label`: a selectable option row; without: bare (`aria-label` required). Use `ToggleSwitch` for on/off settings. |
+| Icon sizes | `iconSize` | Controls size their direct `<svg>` children (`Button` 12/14/16/18, `IconButton` 12/14/16/18/20/24/28, `Chip` 12/14/16/18, `PageHeader` 20). Do not pass `size` to those icons; override with a `size-*` class on the icon. |
 | Notifications | `Toaster` | Floating bottom-right stack on the toast layer: `toasts`, `onDismiss`, `closeLabel`, `aboveDock`; `children` stack other floating notices. Rendered once, in `App`. |
 | Menu | `Popover` + `MenuItem`, `MenuDivider` | `align`: `start` · `end`; `side`: `bottom` · `top`; `fixed` (triggers inside clipped tables/cards); `role`: `menu` · `dialog`. Focuses first item, arrow keys/`Home`/`End`, Escape restores focus; `MenuItem` supports `selected` (`menuitemradio`) and `danger`. |
 | Loading / empty | `Spinner`, `ProgressBar`, `EmptyState`, `EqBars` | `size`, `tone` (`Spinner` `current` inherits text colour), `label`. |

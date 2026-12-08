@@ -628,11 +628,11 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
           action={
             <div className="mt-1.5 flex gap-2.5">
               <Button variant="primary" onClick={() => setActiveTab('library')}>
-                <Music size={15} />
+                <Music />
                 {t.queue.browseLibrary}
               </Button>
               <Button onClick={handlePickFiles}>
-                <FolderOpen size={15} />
+                <FolderOpen />
                 {t.queue.pickFromDisk}
               </Button>
             </div>
@@ -648,7 +648,7 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
         >
           {/* Sticky column header bar */}
           <div
-            className="sticky top-0 z-10 grid items-center gap-3 border-b border-line bg-surface/95 px-3 py-2 text-xs font-bold tracking-wider text-fg-muted uppercase"
+            className="sticky top-0 z-10 grid items-center gap-3 border-b border-line bg-surface/95 px-3 py-2 label-caps"
             style={{ gridTemplateColumns }}
           >
             <div className="flex items-center gap-1">

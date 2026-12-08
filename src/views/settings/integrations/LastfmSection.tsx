@@ -70,12 +70,12 @@ export const LastfmSection: React.FC<LastfmSectionProps> = ({
           <div className="flex flex-wrap justify-end gap-2">
             {!lastfmPendingToken ? (
               <Button variant="tinted" tone="cyan" disabled={lastfmTesting} onClick={onConnectLastfm}>
-                <ExternalLink size={16} />
+                <ExternalLink />
                 {loc.settings.lastfmConnectBtn}
               </Button>
             ) : (
               <Button variant="tinted" tone="green" disabled={lastfmTesting} onClick={onConfirmLastfmAuth}>
-                <CheckCircle size={16} />
+                <CheckCircle />
                 {loc.settings.lastfmConfirmAuthBtn}
               </Button>
             )}

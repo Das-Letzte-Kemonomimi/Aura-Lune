@@ -65,7 +65,7 @@ export function StarRating({
             onClick={() => onRate(rating === star ? 0 : star)}
             className={cn('size-4 rounded-sm', active ? 'text-accent-amber' : 'text-fg-muted/40')}
           >
-            <Star size={12} fill={active ? 'currentColor' : 'none'} />
+            <Star className="size-3" fill={active ? 'currentColor' : 'none'} />
           </IconButton>
         );
       })}
@@ -118,7 +118,7 @@ export function TrackRowMenu({ label, entries, className }: { label: string; ent
         label={label}
         trigger={
           <IconButton size="sm" label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((prev) => !prev)} className="size-5 rounded-md text-fg-muted">
-            <MoreVertical size={15} />
+            <MoreVertical />
           </IconButton>
         }
       >

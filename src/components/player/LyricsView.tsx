@@ -306,7 +306,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
 
           {/* Edit/sync mode button */}
           <Chip pressed={isSyncMode} onClick={() => setIsSyncMode(!isSyncMode)} title={loc.lyricsView.syncModeTitle}>
-            <Clock size={13} />
+            <Clock />
             {isSyncMode ? loc.lyricsView.syncToggleClose : loc.lyricsView.syncToggleOpen}
           </Chip>
 
@@ -317,7 +317,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
               onClick={handleToggleAutoScroll}
               title={autoScroll ? loc.lyricsView.autoScrollOn : loc.lyricsView.autoScrollOff}
             >
-              {autoScroll ? <Lock size={13} /> : <Unlock size={13} />}
+              {autoScroll ? <Lock /> : <Unlock />}
               {loc.lyricsView.autoScroll}
             </Chip>
           )}
@@ -335,15 +335,15 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
                 : loc.lyricsView.romajiModeDual
             }`}
           >
-            <Languages size={13} />
+            <Languages />
             {romajiMode === 'original' ? 'あ Kana' : romajiMode === 'romaji' ? 'A Romaji' : 'あ/A Dual'}
           </Chip>
 
           <IconButton variant="secondary" size="sm" label={loc.lyricsView.refreshTooltip} onClick={() => void loadLyrics(true)}>
-            <RefreshCw size={14} className={cn(loading && 'motion-safe:animate-spin')} />
+            <RefreshCw className={cn(loading && 'motion-safe:animate-spin')} />
           </IconButton>
           <IconButton variant="secondary" size="sm" label={loc.lyricsView.closeTooltip} onClick={onClose}>
-            <X size={15} />
+            <X />
           </IconButton>
         </div>
       </div>
@@ -381,16 +381,16 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
         <div className="flex items-center gap-2">
           {previousLyrics && (
             <Button variant="tinted" tone="pink" size="sm" onClick={handleRevertAutoDistribute}>
-              <RotateCcw size={13} /> {loc.lyricsView.undoAutoDistribute}
+              <RotateCcw /> {loc.lyricsView.undoAutoDistribute}
             </Button>
           )}
           <Button variant="tinted" tone="purple" size="sm" onClick={handleAutoDistribute}>
-            <Wand2 size={13} /> {loc.lyricsView.autoDistribute}
+            <Wand2 /> {loc.lyricsView.autoDistribute}
           </Button>
 
           {trackPath && (
             <Button variant="tinted" tone="green" size="sm" onClick={handleSaveLrc}>
-              <Save size={13} /> {loc.lyricsView.saveLrc}
+              <Save /> {loc.lyricsView.saveLrc}
             </Button>
           )}
         </div>
@@ -411,7 +411,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
           className="flex items-center justify-between gap-3 border-b border-accent-pink/25 bg-accent-pink/10 px-4.5 py-2.5"
         >
           <div className="flex-1 overflow-hidden">
-            <span className="text-xs font-bold text-accent-pink uppercase">
+            <span className="label-caps text-accent-pink">
               {loc.lyricsView.syncTargetLabel.replace('{i}', String(syncTargetIndex + 1)).replace('{n}', String(lyrics.lines.length))}:
             </span>
             <div className="truncate text-sm font-semibold text-fg">
@@ -420,7 +420,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
           </div>
 
           <Button variant="primary" onClick={() => handleSetLineTime(syncTargetIndex, currentPositionMs)}>
-            <Clock size={14} /> {loc.lyricsView.clickAtTime}: {formatTimeLrc(currentPositionMs)}
+            <Clock /> {loc.lyricsView.clickAtTime}: {formatTimeLrc(currentPositionMs)}
           </Button>
         </div>
       )}
@@ -496,7 +496,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
                 {loc.lyricsView.staticNotice}
               </div>
               <Button variant="primary" onClick={handleAutoDistribute}>
-                <Wand2 size={13} /> {loc.lyricsView.autoSyncAction}
+                <Wand2 /> {loc.lyricsView.autoSyncAction}
               </Button>
             </Callout>
 

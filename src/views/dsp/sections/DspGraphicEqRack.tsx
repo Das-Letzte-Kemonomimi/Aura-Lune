@@ -89,10 +89,9 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
               title={loc.dsp.eqPresets}
               onClick={() => setIsPresetMenuOpen((open) => !open)}
             >
-              <Sliders size={13} className="text-accent-pink" />
+              <Sliders className="text-accent-pink" />
               {selectedLabel}
               <ChevronDown
-                size={12}
                 className={cn('text-fg-muted transition-transform duration-200', isPresetMenuOpen && 'rotate-180')}
               />
             </Button>
@@ -127,7 +126,7 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
           onClick={() => setIsAutoEqOpen(true)}
           title={loc.dsp.autoEqHarmanTooltip}
         >
-          <Headphones size={13} /> AutoEQ
+          <Headphones /> AutoEQ
         </Button>
 
         {/* Multi-band parametric equalizer; the dot shows it is processing */}
@@ -138,7 +137,7 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
           onClick={() => setIsParametricEqOpen(true)}
           title={loc.parametricEq.subtitle}
         >
-          <Sliders size={13} /> PEQ Studio
+          <Sliders /> PEQ Studio
           {status.parametric_eq_enabled && <StatusDot tone="purple" />}
         </Button>
 
@@ -150,12 +149,12 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
           onClick={() => setIsDynamicsStudioOpen(true)}
           title={loc.dsp.dynamicsStudioTooltip}
         >
-          <Activity size={13} /> Dynamics Studio
+          <Activity /> Dynamics Studio
           {dynamicsOn && <StatusDot tone="pink" />}
         </Button>
 
         <Chip pressed={eqAutoStartup} tone="green" onClick={handleToggleEqAutoStartup} title={loc.dsp.eqAutostart}>
-          <Power size={12} /> {loc.dsp.eqAutostartShort}
+          <Power /> {loc.dsp.eqAutostartShort}
         </Chip>
       </div>
 

@@ -76,7 +76,7 @@ export const LyricLineRow = React.memo(function LyricLineRow({
             title={syncTooltip}
             className="text-xxs"
           >
-            <Clock size={11} /> {syncActionLabel}
+            <Clock /> {syncActionLabel}
           </Button>
         </div>
       )}

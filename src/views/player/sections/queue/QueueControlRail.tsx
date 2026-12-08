@@ -23,6 +23,7 @@ import {
   SegmentedControl,
   TextField,
   ToolGroup,
+  Checkbox,
 } from '../../../../components/ui';
 import { fmt } from '../../../../utils/fmt';
 
@@ -104,7 +105,7 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
           onClick={onCycleLoopMode}
           title={`${loc.shortcuts.loop}: ${loopLabel}`}
         >
-          {loopMode === 'Track' ? <Repeat1 size={14} /> : <Repeat size={14} />}
+          {loopMode === 'Track' ? <Repeat1 /> : <Repeat />}
           {loopLabel}
         </Chip>
         <Chip
@@ -114,7 +115,7 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
           onClick={onToggleShuffle}
           title={`${loc.shortcuts.shuffle}: ${shuffle ? loc.queue.shuffleOn : loc.queue.shuffleOff}`}
         >
-          <Shuffle size={14} />
+          <Shuffle />
           {shuffle ? loc.queue.shuffleOn : loc.queue.shuffleOff}
         </Chip>
         <Chip
@@ -123,7 +124,7 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
           onClick={onToggleInfinityQueue}
           title={loc.queue.autoDjHint}
         >
-          <InfinityIcon size={14} />
+          <InfinityIcon />
           {loc.queue.autoDj}
         </Chip>
       </div>
@@ -153,7 +154,7 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
                   endAction={
                     searchQuery && (
                       <IconButton size="xs" label={loc.common.clear} onClick={() => onSearchChange('')}>
-                        <X size={12} />
+                        <X />
                       </IconButton>
                     )
                   }
@@ -183,7 +184,7 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
               onClick={() => setIsColumnConfigOpen((prev) => !prev)}
               aria-haspopup="dialog"
             >
-              <SlidersHorizontal size={14} />
+              <SlidersHorizontal />
               {loc.queue.customizeView}
             </Chip>
           }
@@ -194,29 +195,23 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
             description={loc.queue.customizeDesc}
             actions={
               <IconButton size="sm" label={loc.common.close} onClick={() => setIsColumnConfigOpen(false)}>
-                <X size={15} />
+                <X />
               </IconButton>
             }
           />
           <div className="flex flex-col gap-1">
             {QUEUE_COLUMN_OPTIONS.map((col) => (
-              <label
+              <Checkbox
                 key={col.key}
-                className="flex cursor-pointer items-center justify-between rounded-lg border border-transparent px-2.5 py-2 text-ui text-fg-muted hover:bg-white/5 has-checked:border-accent-purple/35 has-checked:bg-accent-purple/15 has-checked:text-fg"
-              >
-                {col.label(loc)}
-                <input
-                  type="checkbox"
-                  checked={queueColumns[col.key]}
-                  onChange={() => onToggleQueueColumn(col.key)}
-                  className="accent-accent-purple"
-                />
-              </label>
+                label={col.label(loc)}
+                checked={queueColumns[col.key]}
+                onChange={() => onToggleQueueColumn(col.key)}
+              />
             ))}
           </div>
           <div className="flex items-center justify-between border-t border-line pt-3">
             <Button variant="ghost" size="sm" onClick={onResetQueueColumns}>
-              <RotateCcw size={12} /> {loc.queue.resetDefaults}
+              <RotateCcw /> {loc.queue.resetDefaults}
             </Button>
             <Button variant="tinted" tone="purple" size="sm" onClick={() => setIsColumnConfigOpen(false)}>
               {loc.queue.done}

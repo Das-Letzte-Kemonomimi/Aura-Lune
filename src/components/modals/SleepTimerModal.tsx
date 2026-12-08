@@ -119,7 +119,7 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
               </div>
             </div>
             <Button variant="danger" size="sm" onClick={cancelAndClose}>
-              <BellOff size={13} /> {loc.sleepTimerModal.cancel}
+              <BellOff /> {loc.sleepTimerModal.cancel}
             </Button>
           </Callout>
         )}
@@ -145,12 +145,12 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
                 key={mins}
                 pressed={!isEndOfTrack && selectedMinutes === mins}
                 onClick={() => setMinutes(mins)}
-                className="py-2 text-ui"
+                size="md"
               >
                 {mins} {loc.stats.minsUnit}
               </Chip>
             ))}
-            <Chip pressed={isEndOfTrack} onClick={() => setIsEndOfTrack(true)} className="py-2 text-ui">
+            <Chip size="md" pressed={isEndOfTrack} onClick={() => setIsEndOfTrack(true)}>
               {loc.sleepTimerModal.endOfTrack}
             </Chip>
           </div>
@@ -231,7 +231,7 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
             onClose();
           }}
         >
-          <Check size={15} /> {loc.sleepTimerModal.startTimer}
+          <Check /> {loc.sleepTimerModal.startTimer}
         </Button>
       </ModalFooter>
     </ModalShell>

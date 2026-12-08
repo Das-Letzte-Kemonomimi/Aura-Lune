@@ -236,12 +236,12 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
           <div className="flex flex-wrap gap-2">
             {onFetchCover && (
               <Button variant="tinted" tone="cyan" onClick={onFetchCover}>
-                <Download size={13} /> {t.player.fetchCover}
+                <Download /> {t.player.fetchCover}
               </Button>
             )}
             {onUploadCover && (
               <Button variant="tinted" tone="pink" onClick={onUploadCover}>
-                <Upload size={13} /> {t.covers.uploadCustomCover}
+                <Upload /> {t.covers.uploadCustomCover}
               </Button>
             )}
           </div>

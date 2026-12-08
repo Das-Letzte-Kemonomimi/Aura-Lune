@@ -193,14 +193,14 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                 onClick={() => setNewBookmarkTime(`${currentPositionMs}ms`)}
                 className="text-accent-cyan"
               >
-                <Clock size={15} />
+                <Clock />
               </IconButton>
             </div>
           </div>
 
           <div className="mt-1 flex justify-end">
             <Button variant="primary" onClick={handleAddBookmark}>
-              <Plus size={15} />
+              <Plus />
               {loc.trackBookmarks.addBookmark}
             </Button>
           </div>
@@ -214,7 +214,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
             </span>
             {bookmarks.length > 0 && !confirmingDeleteAll && (
               <Button variant="danger" size="sm" onClick={() => setConfirmingDeleteAll(true)}>
-                <Trash2 size={13} />
+                <Trash2 />
                 {loc.trackBookmarks.deleteAll}
               </Button>
             )}
@@ -262,7 +262,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                     onClose();
                   }}
                 >
-                  <Scissors size={13} /> {loc.trackBookmarks.export}
+                  <Scissors /> {loc.trackBookmarks.export}
                 </Button>
               </div>
             </Callout>
@@ -281,7 +281,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                   onClick={() => onSeek(bm.position_ms)}
                   className={iconTileTones.cyan}
                 >
-                  <Play size={14} />
+                  <Play />
                 </IconButton>
 
                 {editingId === bm.id ? (
@@ -300,10 +300,10 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                       onClick={() => handleUpdateName(bm.id)}
                       className="text-accent-pink"
                     >
-                      <Check size={14} />
+                      <Check />
                     </IconButton>
                     <IconButton size="sm" label={loc.common.cancel} onClick={() => setEditingId(null)}>
-                      <X size={14} />
+                      <X />
                     </IconButton>
                   </div>
                 ) : (
@@ -347,7 +347,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                     }}
                     className="text-accent-cyan"
                   >
-                    <Scissors size={13} />
+                    <Scissors />
                   </IconButton>
                 )}
                 {editingId !== bm.id && (
@@ -359,7 +359,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                       setEditingName(bm.name);
                     }}
                   >
-                    <Edit2 size={14} />
+                    <Edit2 />
                   </IconButton>
                 )}
                 <IconButton
@@ -368,7 +368,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                   onClick={() => handleDeleteBookmark(bm.id)}
                   className="text-accent-red hover:text-accent-red"
                 >
-                  <Trash2 size={14} />
+                  <Trash2 />
                 </IconButton>
               </div>
             </Card>

@@ -324,7 +324,7 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
         closeLabel={loc.common.close}
         actions={
           <Button size="sm" onClick={handleReset} title={loc.dynamicsStudio.resetToBypass}>
-            <RotateCcw size={14} /> {loc.dynamicsStudio.bypass}
+            <RotateCcw /> {loc.dynamicsStudio.bypass}
           </Button>
         }
       />

@@ -293,7 +293,7 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
             title={t.player.vinylLoFiTooltip}
             className="gap-1 text-2xs"
           >
-            <Sparkles size={10} />
+            <Sparkles />
             <span>{simConfig.enabled ? `${simConfig.mode === 'vinyl' ? 'VINYL' : 'TAPE'} ${Math.round(simConfig.intensity * 100)}%` : 'LO-FI'}</span>
           </Chip>
         </div>

@@ -168,7 +168,7 @@ export const StreamCacheCard: React.FC<StreamCacheCardProps> = ({
                 disabled={isSubmitting}
                 onClick={() => void onClearStreamCache()}
               >
-                <Trash2 size={14} />
+                <Trash2 />
                 {copy.clearCacheBtn}
               </Button>
             </div>

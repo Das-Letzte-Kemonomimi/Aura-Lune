@@ -94,7 +94,7 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
             title={loc.player.stopAfterCurrentTooltip}
             className="border-transparent bg-transparent text-fg-muted"
           >
-            <Square size={13} fill={status.stop_after_current ? 'currentColor' : 'none'} />
+            <Square fill={status.stop_after_current ? 'currentColor' : 'none'} />
             {loc.queue.stopAfterTrack}
           </Chip>
         </div>
@@ -103,8 +103,8 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
           <Badge tone="pink" className="gap-1.5 py-1">
             <Sliders size={12} />
             {loc.player.stemMix}
-            <Button size="sm" onClick={handleRestoreOriginalTrack} title={loc.player.returnToOriginalTooltip} className="px-1.5 py-0.5 text-xxs">
-              <RotateCcw size={11} />
+            <Button size="xs" onClick={handleRestoreOriginalTrack} title={loc.player.returnToOriginalTooltip}>
+              <RotateCcw />
               {loc.player.restoreOriginal}
             </Button>
           </Badge>
@@ -113,14 +113,14 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
 
       {/* Center: Tactile Pitch & Tempo micro-steppers (always centered in the middle grid track) */}
       <div className="flex flex-wrap items-center justify-center gap-2 @4xl:justify-self-center">
-        <ToolGroup size="sm" label={loc.dsp.pitch} className={cn('flex items-center gap-0.5 py-0.5 px-1', bypass && 'opacity-75')}>
+        <ToolGroup size="sm" label={loc.dsp.pitch} className={cn('flex items-center gap-0.5 py-0.5 px-1', bypass && 'opacity-60')}>
           <IconButton
             size="xs"
             label={`${loc.dsp.pitch} -${PITCH_STEP} st`}
             disabled={pitch <= minPitch}
             onClick={() => handlePitchChange(clampPitch(pitch - PITCH_STEP))}
           >
-            <Minus size={12} />
+            <Minus />
           </IconButton>
           <button
             type="button"
@@ -144,18 +144,18 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
             disabled={pitch >= maxPitch}
             onClick={() => handlePitchChange(clampPitch(pitch + PITCH_STEP))}
           >
-            <Plus size={12} />
+            <Plus />
           </IconButton>
         </ToolGroup>
 
-        <ToolGroup size="sm" label={loc.dsp.tempo} className={cn('flex items-center gap-0.5 py-0.5 px-1', bypass && 'opacity-75')}>
+        <ToolGroup size="sm" label={loc.dsp.tempo} className={cn('flex items-center gap-0.5 py-0.5 px-1', bypass && 'opacity-60')}>
           <IconButton
             size="xs"
             label={`${loc.dsp.tempo} -${TEMPO_STEP.toFixed(2)}x`}
             disabled={tempo <= minTempo}
             onClick={() => handleTempoChange(clampTempo(tempo - TEMPO_STEP))}
           >
-            <Minus size={12} />
+            <Minus />
           </IconButton>
           <button
             type="button"
@@ -177,7 +177,7 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
             disabled={tempo >= maxTempo}
             onClick={() => handleTempoChange(clampTempo(tempo + TEMPO_STEP))}
           >
-            <Plus size={12} />
+            <Plus />
           </IconButton>
         </ToolGroup>
       </div>
@@ -208,12 +208,12 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
             title={loc.dsp.resetAll}
             className="h-7 px-2 text-xs text-fg-muted hover:text-fg"
           >
-            <RotateCcw size={12} />
+            <RotateCcw />
             {loc.dsp.reset}
           </Button>
         )}
         <Button variant="tinted" tone="purple" size="sm" onClick={() => setActiveTab('dsp')}>
-          <Sliders size={13} />
+          <Sliders />
           {loc.nav.dsp} &rarr;
         </Button>
       </div>

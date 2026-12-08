@@ -85,13 +85,13 @@ export const ArtistTrackTable: React.FC<ArtistTrackTableProps> = ({
                       tone={track.is_favorite ? 'pink' : 'neutral'}
                       onClick={(e) => handleToggleFavorite(track.id, e)}
                     >
-                      <Heart size={15} fill={track.is_favorite ? 'currentColor' : 'none'} />
+                      <Heart fill={track.is_favorite ? 'currentColor' : 'none'} />
                     </TrackAction>
                     <TrackAction label={loc.player.play} tone="pink" onClick={() => handlePlayLibraryTrack(track, tracks)}>
-                      <Play size={15} />
+                      <Play />
                     </TrackAction>
                     <TrackAction label={loc.library.addToQueue} tone="cyan" onClick={(e) => handleAddTrackToQueue(track, e)}>
-                      <Plus size={15} />
+                      <Plus />
                     </TrackAction>
                   </div>
                 </td>

@@ -111,7 +111,7 @@ export const SearchToolbar: React.FC<SearchToolbarProps> = React.memo(({
           title={copy.homeBtn}
           className="h-10 shrink-0 gap-1.5 rounded-xl px-3"
         >
-          <Home size={16} />
+          <Home />
           <span className="hidden sm:inline">{copy.homeBtn}</span>
         </Button>
 
@@ -147,7 +147,7 @@ export const SearchToolbar: React.FC<SearchToolbarProps> = React.memo(({
                 {activeProvider?.display_name ?? copy.noActiveProviderLabel}
               </span>
               {authBadge}
-              <ChevronDown size={14} className="text-fg-muted" />
+              <ChevronDown className="text-fg-muted" />
             </Button>
           }
         >
@@ -208,7 +208,7 @@ export const SearchToolbar: React.FC<SearchToolbarProps> = React.memo(({
                 onClick={onClearSearch}
                 className="absolute top-1/2 right-1.5 -translate-y-1/2"
               >
-                <X size={14} />
+                <X />
               </IconButton>
             )}
           </div>
@@ -218,7 +218,7 @@ export const SearchToolbar: React.FC<SearchToolbarProps> = React.memo(({
             disabled={!hasEnabledProviders || isSearching || !searchQuery.trim()}
             className="h-10 shrink-0 px-4"
           >
-            <Search size={15} />
+            <Search />
             <span>{isSearching ? copy.searching : copy.searchBtn}</span>
           </Button>
         </form>

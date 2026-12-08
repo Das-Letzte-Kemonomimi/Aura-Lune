@@ -1,6 +1,7 @@
 import type React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
+import { iconSize } from './iconSize';
 import { IconTile } from './IconTile';
 import { highlightTones, type Tone } from './tones';
 
@@ -115,7 +116,7 @@ export function PageHeader({ title, description, icon, tone = 'pink', size, acti
     <div className={cn('flex flex-wrap items-center justify-between gap-3', className)}>
       <div className="flex min-w-0 items-center gap-3">
         {icon && (
-          <IconTile size={size === 'lg' ? 'lg' : 'md'} tone={tone} outlined>
+          <IconTile size={size === 'lg' ? 'lg' : 'md'} tone={tone} outlined className={iconSize.pageHeader}>
             {icon}
           </IconTile>
         )}
