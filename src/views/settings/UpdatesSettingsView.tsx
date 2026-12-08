@@ -215,12 +215,7 @@ export const UpdatesSettingsView: React.FC<UpdatesSettingsViewProps> = ({
         </Callout>
       )}
 
-      <section aria-labelledby="settings-changelog" className="flex flex-col gap-2">
-        <h3 id="settings-changelog" className="label-caps px-1 text-fg-muted">
-          {loc.settings.changelog}
-        </h3>
-        <ChangelogView currentLang={language} channel={buildInfo?.channel} />
-      </section>
+      <ChangelogView currentLang={language} channel={buildInfo?.channel} />
     </SettingsPage>
   );
 };

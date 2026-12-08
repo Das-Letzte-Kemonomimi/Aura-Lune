@@ -66,41 +66,44 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
   ];
 
   return (
-    <SettingsPage>
-      {/* Compact hero */}
-      <div className="flex flex-wrap items-center gap-4">
+    <SettingsPage
+      title={
+        <span className="flex flex-wrap items-center gap-2">
+          Auralune
+          <Badge mono>v{appVersion}</Badge>
+        </span>
+      }
+      icon={
         <img
           src={appIconStyle === 'classic' ? '/icon_classic.png' : '/icon_lineout.png'}
           alt="Auralune Logo"
-          className="size-16 rounded-2xl border border-line bg-black/30 object-contain p-1"
+          className="size-8 object-contain"
         />
-        <div className="min-w-0 flex-1 basis-64">
-          <h3 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold">
-            <span>Auralune</span>
-            <Badge mono>v{appVersion}</Badge>
-          </h3>
-          <p className="mt-0.5 text-ui text-fg-secondary">
-            {loc.settings.version} {appVersion}
-            {buildInfo ? ` (${buildInfo.channel} • ${buildInfo.commit_short})` : ''} • {loc.settings.author}:{' '}
-            {resolveAuthor(appVersion)}
-          </p>
-          <p className="mt-1 text-xs leading-normal text-fg-muted">
+      }
+      description={
+        <>
+          {loc.settings.version} {appVersion}
+          {buildInfo ? ` (${buildInfo.channel} • ${buildInfo.commit_short})` : ''} • {loc.settings.author}:{' '}
+          {resolveAuthor(appVersion)}
+          <span className="mt-1 block text-xs leading-normal text-fg-muted">
             Linux High-Fidelity DSP & PipeWire Audio Engine • Extensible foobar2000-like flexibility, anime aesthetics &
             real-time pitch/tempo modulation.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" onClick={onOpenHealthCheck}>
+          </span>
+        </>
+      }
+      actions={
+        <>
+          <Button onClick={onOpenHealthCheck}>
             <Activity />
             {loc.healthCheck.title}
           </Button>
-          <Button size="sm" onClick={onOpenChangelog}>
+          <Button onClick={onOpenChangelog}>
             <History />
             {loc.settings.changelog}
           </Button>
-        </div>
-      </div>
-
+        </>
+      }
+    >
       {/* Creator links: Bandcamp & the Sorta app for AuDHD / ADHD */}
       <SettingsGroup label={loc.settings.group.links}>
         <SettingRow

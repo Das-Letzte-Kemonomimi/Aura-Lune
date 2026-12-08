@@ -99,7 +99,7 @@ export const SearchToolbar: React.FC<SearchToolbarProps> = React.memo(({
   const hasEnabledProviders = enabledProviders.length > 0;
 
   return (
-    <Card variant="panel" padding="md" className="flex flex-col gap-3">
+    <Card variant="panel" padding="row" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"

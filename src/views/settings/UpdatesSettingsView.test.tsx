@@ -148,7 +148,7 @@ describe('UpdatesSettingsView layout', () => {
     render(<UpdatesSettingsView {...p} />);
     fireEvent.click(screen.getByRole('switch', { name: loc.updates.autoCheck }));
     expect(p.onToggleAutoCheck).toHaveBeenCalledWith(false);
-    expect(screen.getByText(loc.settings.changelog)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: loc.changelog.title })).toBeTruthy();
     expect(screen.queryByText(loc.changelog.devBadge)).toBeNull();
   });
 

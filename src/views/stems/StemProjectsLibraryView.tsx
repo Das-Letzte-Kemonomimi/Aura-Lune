@@ -13,7 +13,7 @@ import { formatBytes } from '../../utils/fileSizeFormat';
 import { getTranslations, type Language } from '../../i18n';
 import { useTauriEvent } from '../../hooks/useTauriEvent';
 import { fmt } from '../../utils/fmt';
-import { Badge, Button, Callout, Card, EmptyState, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, PageHeader, TextField } from '../../components/ui';
+import { Badge, Button, Callout, Card, EmptyState, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, PageHeader, TextField, ViewPage } from '../../components/ui';
 import { StemProjectsCardSkeleton } from '../../components';
 
 interface StemProjectsLibraryViewProps {
@@ -117,7 +117,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
   };
 
   return (
-    <div className="flex w-full flex-col gap-4">
+    <ViewPage className="w-full">
       {/* Library section header */}
       <Card variant="panel" padding="md">
         <PageHeader
@@ -245,6 +245,6 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
           </ModalFooter>
         </ModalShell>
       )}
-    </div>
+    </ViewPage>
   );
 };

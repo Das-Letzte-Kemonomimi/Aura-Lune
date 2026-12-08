@@ -16,7 +16,7 @@ import {
   SlidersHorizontal,
 } from '../../../components/ui/icons';
 import type { LibraryViewProps } from '../LibraryView';
-import { Badge, Button, Chip, MenuItem, PageHeader, Popover } from '../../../components/ui';
+import { Badge, Button, MenuItem, PageHeader, Popover } from '../../../components/ui';
 
 export type LibraryHeaderProps = Pick<LibraryViewProps, 'loc' | 'filteredTracks' | 'tracks' | 'albumsWithoutCoverCount' | 'coverSyncProgress' | 'handleShuffleAll' | 'setShowDownloadHub' | 'setIsUrlImportModalOpen' | 'handlePickFolder' | 'handlePickFiles' | 'setIsScanFolderOpen' | 'isScanFolderOpen' | 'libraryRefresh' | 'startLibraryRefresh' | 'handleTriggerBackgroundCoverFetch' | 'setIsFacetsFilterEnabled' | 'isFacetsFilterEnabled' | 'setIsDuplicateFinderOpen' | 'setIsFileRenamerOpen'>;
 
@@ -85,9 +85,14 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
           <Button variant="tinted" tone="pink" onClick={handlePickFolder}>
             <FolderPlus /> {loc.library.addFolder}
           </Button>
-          <Chip size="md" tone="pink" pressed={isFacetsFilterEnabled} onClick={() => setIsFacetsFilterEnabled((prev) => !prev)}>
+          <Button
+            variant={isFacetsFilterEnabled ? 'tinted' : 'secondary'}
+            tone="pink"
+            aria-pressed={isFacetsFilterEnabled}
+            onClick={() => setIsFacetsFilterEnabled((prev) => !prev)}
+          >
             <Layers /> {loc.library.facetsToggle}
-          </Chip>
+          </Button>
           <Popover
             open={toolsOpen}
             onClose={() => setToolsOpen(false)}

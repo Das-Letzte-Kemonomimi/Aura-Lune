@@ -20,7 +20,7 @@ import { LibraryToolbar } from './sections/LibraryToolbar';
 import { LibraryScanPanel } from './sections/LibraryScanPanel';
 import { LibraryHeader } from './sections/LibraryHeader';
 import { LibraryRefreshPanel } from './sections/LibraryRefreshPanel';
-import { Card } from '../../components/ui';
+import { Card, ViewPage } from '../../components/ui';
 import { LibraryContentSkeleton } from '../../components';
 
 const LibraryTracksView = React.lazy(() => import('./sections/LibraryTracksView').then((m) => ({ default: m.LibraryTracksView })));
@@ -214,7 +214,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
   );
 
   return (
-    <div className="flex flex-col gap-4">
+    <ViewPage>
       <Card variant="panel" padding="md" className="relative flex flex-col gap-4">
         {props.coverSyncProgress.running && (
           <div role="status" aria-live="polite" className="flex justify-end">
@@ -331,6 +331,6 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
 
       {/* MusicBrainz release matching modal */}
       {selectedAlbumForMb && <LibraryMusicBrainzMatchPanel {...props} />}
-    </div>
+    </ViewPage>
   );
 });

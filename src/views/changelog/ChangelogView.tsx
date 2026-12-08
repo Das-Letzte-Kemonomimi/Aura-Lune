@@ -16,7 +16,7 @@ import { type Language, getTranslations } from '../../i18n';
 import rawReleases from '../../data/changelog.json';
 import { fmt } from '../../utils/fmt';
 import { cn } from '../../utils/cn';
-import { Badge, Button, Card, Chip, IconButton, SectionHeader } from '../../components/ui';
+import { Badge, Button, Card, Chip, IconButton, PageHeader } from '../../components/ui';
 import {
   headerRelease,
   pageItems,
@@ -111,22 +111,19 @@ export const ChangelogView: React.FC<ChangelogViewProps> = ({ currentLang, chann
   };
 
   return (
-    <div ref={containerRef} className="mx-auto flex max-w-210 flex-col gap-5">
-      {/* Section header */}
-      <Card padding="none" className="border-l-4 border-l-accent-pink px-6 py-5">
-        <SectionHeader
-          icon={<Sparkles size={16} />}
-          title={loc.changelog.title}
-          description={loc.changelog.subtitle}
-          actions={
-            highlightedRelease ? (
-              <Badge tone={highlightedRelease.isDev ? 'cyan' : 'purple'} size="sm" mono className="font-bold">
-                <Tag size={12} /> v{highlightedRelease.version} • {highlightedRelease.codename}
-              </Badge>
-            ) : undefined
-          }
-        />
-      </Card>
+    <div ref={containerRef} className="flex flex-col gap-5">
+      <PageHeader
+        icon={<Sparkles />}
+        title={loc.changelog.title}
+        description={loc.changelog.subtitle}
+        actions={
+          highlightedRelease ? (
+            <Badge tone={highlightedRelease.isDev ? 'cyan' : 'purple'} size="sm" mono className="font-bold">
+              <Tag size={12} /> v{highlightedRelease.version} • {highlightedRelease.codename}
+            </Badge>
+          ) : undefined
+        }
+      />
 
       {/* Page navigation / filter bar at the top */}
       <Card variant="inset" padding="none" className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 text-ui">
