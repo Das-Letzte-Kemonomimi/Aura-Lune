@@ -141,6 +141,8 @@ export const ChordChart: React.FC<ChordChartProps> = ({
                     tabIndex={0}
                     onClick={() => !isEditing && onSeek(cell.start_ms)}
                     onKeyDown={(e) => {
+                      // Keys from the edit button or field inside the cell belong to them, not to seeking.
+                      if (e.target !== e.currentTarget) return;
                       if (!isEditing && (e.key === 'Enter' || e.key === ' ')) {
                         e.preventDefault();
                         onSeek(cell.start_ms);

@@ -482,7 +482,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
       </div>
 
       {/* Bottom control bar: two compact rows that fit cleanly inside 265px */}
-      <div className="z-20 flex flex-col gap-1 border-t border-line pt-1.5 text-2xs font-bold">
+      <div className="flex flex-col gap-1 border-t border-line pt-1.5 text-2xs font-bold">
         {/* Row 1: Tape speed, Lo-Fi FX, and transport LED */}
         <div className="flex items-center justify-between gap-1">
           <div className="flex items-center gap-1 rounded-md bg-black/45 p-0.5">

@@ -3,7 +3,6 @@ import { Moon, Clock, VolumeX, Check, BellOff, Sliders } from '../ui/icons';
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
-import { cssVars } from '../../utils/cssVars';
 import { ToggleSwitch } from '../common';
 import {
   Button,
@@ -16,6 +15,7 @@ import {
   ModalHeader,
   ModalShell,
   NudgeButtons,
+  RangeSlider,
   SettingRow,
   TextField,
 } from '../ui';
@@ -94,7 +94,6 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
   };
 
   const custom = !isEndOfTrack;
-  const sliderPercent = Math.min(100, Math.max(0, ((Math.min(SLIDER_MAX, selectedMinutes) - 1) / (SLIDER_MAX - 1)) * 100));
 
   return (
     <ModalShell onClose={onClose} layer="nested" size="sm" labelledBy={`${id}-title`}>
@@ -194,15 +193,14 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
             className="mb-3 *:flex-1 *:py-1"
           />
 
-          <input
-            type="range"
+          <RangeSlider
             aria-label={loc.sleepTimerModal.customDuration}
             min={MIN_MINUTES}
             max={SLIDER_MAX}
             value={Math.min(SLIDER_MAX, selectedMinutes)}
-            onChange={(e) => setMinutes(Number(e.target.value))}
-            className={cn('w-full', custom && 'range-fill')}
-            style={custom ? cssVars({ '--fill': `${sliderPercent}%` }) : undefined}
+            onChange={setMinutes}
+            // Greyed while "end of track" is chosen instead of a custom duration.
+            fillColor={custom ? undefined : 'var(--text-muted)'}
           />
           <div className="mt-1 flex justify-between font-mono text-2xs text-fg-muted">
             <span>1 min</span>

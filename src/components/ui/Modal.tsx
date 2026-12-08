@@ -9,8 +9,11 @@ import type { Tone } from './tones';
 
 /*
  * Stacking scale (bare z-index numbers, see the tailwind-v4 skill):
- *   30 header · 40 dock · 50 drawer · 60 modal · 70 nested · 80 system · 90 studio ·
- *   100 tool · 110 tool dialog · 120 top (palette, recap) · 130 OSD · 140 fatal
+ *   30 header · 40 dock · 50 drawer & popovers · 60 modal · 70 nested · 80 system · 90 studio ·
+ *   100 tool · 110 tool dialog · 115 desktop lyrics · 120 top (palette, recap, key/BPM) ·
+ *   124 drag-and-drop overlay · 125 toast · 130 volume OSD · 140 startup splash & fatal error
+ * Dialogs stacked on one another never rise past 122 (`MAX_MODAL_Z`). The big-screen view
+ * shares 90 with the studios, which mount after it.
  */
 const backdropVariants = cva(
   'fixed inset-0 flex justify-center bg-black/75 p-5 motion-safe:animate-fade-in',
@@ -79,8 +82,8 @@ export interface ModalShellProps extends VariantProps<typeof backdropVariants>, 
 
 /** z-index of each `layer`, mirroring the classes above. */
 const LAYER_Z = { modal: 60, nested: 70, system: 80, studio: 90, tool: 100, toolDialog: 110, top: 120 } as const;
-/** The volume OSD (130) and the fatal error screen (140) always stay above dialogs. */
-const MAX_MODAL_Z = 129;
+/** The drag-and-drop overlay (124), toasts (125) and everything higher always stay above dialogs. */
+const MAX_MODAL_Z = 122;
 
 /** Open dialogs in mount order; the last one is on top and is the only one Escape closes. */
 const openModals: { token: symbol; z: number }[] = [];

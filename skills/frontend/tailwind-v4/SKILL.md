@@ -40,7 +40,7 @@ Use slash opacity (`bg-accent-pink/15`, `border-accent-cyan/35`) in multiples of
   Each step moves by `--font-delta` (the user's font size, 13–20 px, floor 9 px), so a fixed height around text needs room to grow; virtualised rows use `growRowHeight()` from `utils/typography.ts`.
 - **Line height / tracking**: `leading-tight|snug|normal|relaxed`; `tracking-wide|wider|label|widest`.
 - **Radius**: `rounded-md` (small controls, badges), `rounded-lg` (buttons, fields, chips), `rounded-xl` (cards, popovers), `rounded-2xl` (modals, panels), `rounded-full` (round icons, dots).
-- **z-index** (local inside a component: `z-1`…`z-20`; app layers): `30` header · `40` dock · `50` queue drawer/popovers · `60` `modal` · `70` `nested` · `80` `system` · `90` `studio` · `100` `tool` · `110` `toolDialog` · `120` `top` (command palette, recap, key/BPM, drag-drop, desktop lyrics) · `130` volume OSD · `140` fatal error.
+- **z-index** (local inside a component: `z-1`…`z-20`; app layers): `30` header · `40` dock · `50` queue drawer/popovers · `60` `modal` · `70` `nested` · `80` `system` · `90` `studio` · `100` `tool` · `110` `toolDialog` · `115` desktop lyrics · `120` `top` (command palette, recap, key/BPM) · `124` drag-and-drop overlay · `125` toast (`Toaster`) · `130` volume OSD · `140` startup splash and fatal error.
   `ModalShell`'s `layer` acts as a floor so nested dialogs stay above parent studios and Escape closes the topmost dialog. Render nested dialogs next to the parent shell, not inside a `z-*` + `position` wrapper.
 - **Breakpoints & Grids**: `max-nav:` (62.5rem); arbitrary grid tracks use `--spacing(n)` (`grid-cols-[repeat(auto-fit,minmax(--spacing(70),1fr))]`). Reserve `px` only for 1–2px hairlines, shadow/blur offsets inside tokens, or canvas math.
 

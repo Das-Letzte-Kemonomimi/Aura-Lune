@@ -111,8 +111,8 @@
     width: 1rem;
     height: 1rem;
     border-radius: 50%;
-    background: linear-gradient(135deg, var(--accent-pink), var(--accent-purple));
-    box-shadow: 0 0 0.625rem color-mix(in srgb, var(--accent-pink) 60%, transparent);
+    background: var(--range-color, linear-gradient(135deg, var(--accent-pink), var(--accent-purple)));
+    box-shadow: 0 0 0.625rem color-mix(in srgb, var(--range-color, var(--accent-pink)) 60%, transparent);
     cursor: pointer;
     transition: scale 0.1s ease;
   }

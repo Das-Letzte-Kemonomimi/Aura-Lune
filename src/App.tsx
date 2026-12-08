@@ -75,7 +75,7 @@ import { resolveActiveTabAfterNavVisibilityChange, useNavTabs } from './hooks/us
 import { useToasts } from './hooks/useToasts';
 import { useUpdateManager } from './hooks/useUpdateManager';
 import { usePlaybackErrorToasts } from './hooks/usePlaybackErrorToasts';
-import { AlertTriangle } from './components/ui/icons';
+import { Toaster } from './components/ui';
 
 export type { AlbumPlaybackBehavior };
 
@@ -1090,19 +1090,6 @@ export default function App() {
         {/* Top bar / header */}
         <AppHeader {...appHeaderProps} />
 
-        {/* Notification message */}
-        {toasts.map((toast) => (
-          <div
-            key={toast.id}
-            role={toast.level === 'error' ? 'alert' : 'status'}
-            onClick={() => dismissToast(toast.id)}
-            className="mb-2 cursor-pointer rounded-xl border border-accent-purple bg-accent-purple/20 px-4 py-2.5 text-sm text-fg"
-          >
-            {toast.level === 'error' && <AlertTriangle size={14} className="icon-inline mr-1.5" />}
-            {toast.text}
-          </div>
-        ))}
-
         {/* Main content */}
         <MainContentRouter
           mainContentRef={mainContentRef}
@@ -1198,18 +1185,23 @@ export default function App() {
       )}
 
       <AppModalsContainer {...appModalsProps} />
-      {/* Floating Background Export Badge */}
-      <BackgroundExportBadge
-        isTranscoding={isTranscoding}
-        activeTab={activeTab}
-        isPlayerScrolledDown={isPlayerScrolledDown}
-        transcodeProgress={transcodeProgress}
-        transcodeElapsedSeconds={transcodeElapsedSeconds}
-        transcodeOutput={transcodeOutput}
-        onOpenTranscodeSettings={openTranscodeSettings}
-        loc={loc}
-      />
-      {/* Outside the main container: its `z-1` stacking context would trap the overlay's `z-120`. */}
+      {/* Notifications float above dialogs and the big-screen view, so they sit outside both. */}
+      <Toaster
+        toasts={toasts}
+        onDismiss={dismissToast}
+        closeLabel={loc.common.close}
+        aboveDock={!isBigScreen && (activeTab !== 'player' || isPlayerScrolledDown)}
+      >
+        <BackgroundExportBadge
+          isTranscoding={isTranscoding}
+          transcodeProgress={transcodeProgress}
+          transcodeElapsedSeconds={transcodeElapsedSeconds}
+          transcodeOutput={transcodeOutput}
+          onOpenTranscodeSettings={openTranscodeSettings}
+          loc={loc}
+        />
+      </Toaster>
+      {/* Outside the main container: its `z-1` stacking context would trap the overlay's `z-124`. */}
       <DragDropOverlay
         isDraggingOver={isDraggingOver}
         onDismiss={dismissDragOverlay}
