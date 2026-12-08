@@ -4,16 +4,21 @@ use crate::commands::library::TagRefreshState;
 use crate::commands::library_refresh::LibraryJobState;
 use crate::commands::playback::{
     enqueue_and_play_files, extract_audio_paths_from_args, resolve_or_extract_sample_track,
-    ActiveRadioContext, DiscordCoverCache, MprisVolumeCoalescer, RadioRuntimeState,
+    ActiveRadioContext, DiscordCoverCache, HostPlaybackBridge, MprisVolumeCoalescer,
+    RadioRuntimeState,
 };
 use crate::commands::queue::QueueSaver;
 use crate::commands::system_icons::{normalize_icon_style, update_system_icons};
 use crate::commands::waveform::WaveformCacheState;
 use crate::setup::background_covers::CoverSyncState;
+pub use crate::setup::session::{
+    is_demo_session_state, is_radio_session_state, restore_radio_session_item, SavedRadioStation,
+    SavedSessionState, SessionSaver, DEFAULT_SAMPLE_ITEM_ID,
+};
 use crate::setup::tray::setup_tray_and_window_events;
 use crate::AppState;
 use audio_engine::AudioEngine;
-use domain::queue::QueueItem;
+use domain::queue::{PlaybackQueue, QueueItem};
 use domain::{ParametricEqState, PlaybackState};
 use downloads::DownloadManager;
 use dsp_api::{DspEngine, DspParams};
@@ -35,114 +40,8 @@ pub const LISTENING_HISTORY_SETTING: &str = "listening_history_enabled";
 /// Append similar library tracks when the queue runs out (on unless set to "false").
 pub const AUTOPLAY_SETTING: &str = "autoplay_enabled";
 
-/// Saved radio station metadata nested inside `playback_session_state`.
-#[derive(serde::Deserialize, Debug, Clone, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct SavedRadioStation {
-    pub id: Option<String>,
-    pub name: Option<String>,
-    #[serde(alias = "cover_url")]
-    pub cover_url: Option<String>,
-    #[serde(alias = "discord_cover_url")]
-    pub discord_cover_url: Option<String>,
-}
-
-/// Persisted `playback_session_state` payload deserialized on startup.
-#[derive(serde::Deserialize, Debug, Default)]
-pub struct SavedSessionState {
-    pub volume: Option<f64>,
-    pub position_ms: Option<u64>,
-    pub uri: Option<String>,
-    pub track_id: Option<i64>,
-    pub title: Option<String>,
-    pub artist: Option<String>,
-    pub album: Option<String>,
-    pub duration_ms: Option<u64>,
-    pub radio_station: Option<SavedRadioStation>,
-}
-
-/// Distinguishes persisted radio sessions from local/demo sessions so internet
-/// streams are never replaced by the first library track on startup.
-pub fn is_radio_session_state(session: &SavedSessionState, uri: &str) -> bool {
-    let trimmed = uri.trim();
-    if trimmed.starts_with("auralune-provider://") {
-        return false;
-    }
-    trimmed.starts_with("http://")
-        || trimmed.starts_with("https://")
-        || session.radio_station.is_some()
-        || session.album.as_deref() == Some("Internet Radio")
-}
-
-/// Builds the restored radio `QueueItem` and `ActiveRadioContext` from a saved session.
-pub fn restore_radio_session_item(
-    session: &SavedSessionState,
-    uri: &str,
-) -> (QueueItem, ActiveRadioContext) {
-    let clean_non_url = |opt: &Option<String>| {
-        opt.as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty() && !s.starts_with("http://") && !s.starts_with("https://"))
-            .map(str::to_string)
-    };
-
-    let station_name = session
-        .radio_station
-        .as_ref()
-        .and_then(|r| clean_non_url(&r.name))
-        .or_else(|| {
-            clean_non_url(&session.artist).filter(|a| a != "Unknown Artist" && a != "Local File")
-        })
-        .or_else(|| clean_non_url(&session.title))
-        .unwrap_or_else(|| "Internet Radio".to_string());
-
-    let station_id = session
-        .radio_station
-        .as_ref()
-        .and_then(|r| r.id.as_deref())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or("restored-radio")
-        .to_string();
-
-    let default_cover_url = session
-        .radio_station
-        .as_ref()
-        .and_then(|r| r.cover_url.as_deref())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string);
-
-    let default_discord_cover_url = session
-        .radio_station
-        .as_ref()
-        .and_then(|r| r.discord_cover_url.as_deref())
-        .map(str::trim)
-        .filter(|s| s.starts_with("https://") || s.starts_with("http://"))
-        .map(str::to_string);
-
-    let queue_item = QueueItem {
-        id: crate::commands::queue::new_queue_item_id("radio"),
-        track_id: None,
-        uri: uri.to_string(),
-        title: station_name.clone(),
-        artist: station_name.clone(),
-        album: Some("Internet Radio".to_string()),
-        duration_ms: 0,
-    };
-
-    let ctx = ActiveRadioContext {
-        stream_id: crate::commands::playback::next_stream_id(),
-        tag_seq: 0,
-        station_id,
-        station_name,
-        stream_url: uri.to_string(),
-        default_cover_url,
-        default_discord_cover_url,
-    };
-
-    (queue_item, ctx)
-}
+/// Backend setting that enables/disables restoring the previous playback session on startup.
+pub const RESTORE_SESSION_SETTING: &str = "restore_session_on_startup";
 
 fn init_storage_and_paths(
     app: &tauri::App,
@@ -267,28 +166,129 @@ fn apply_startup_audio_settings(
 
 fn push_paused_mpris(
     rt: &tokio::runtime::Runtime,
+    db: &Database,
     mpris: &Option<Arc<desktop_integration::MprisController>>,
     queue_item: &QueueItem,
     duration_ms: u64,
+    radio_cover: Option<&str>,
 ) {
     let Some(ref m) = mpris else {
         return;
     };
     let m_clone = m.clone();
+    let initial_art = radio_cover
+        .map(str::trim)
+        .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
+        .map(str::to_string);
+    let uri = queue_item.uri.clone();
+    let track_id = queue_item.track_id;
+    let db_cover_path = if initial_art.is_none() {
+        track_id.and_then(|tid| {
+            let aid = rt
+                .block_on(db.get_track_by_id(tid))
+                .ok()
+                .flatten()
+                .and_then(|t| t.album_id)?;
+            rt.block_on(db.get_album_by_id(aid))
+                .ok()
+                .flatten()
+                .and_then(|a| a.cover_path)
+        })
+    } else {
+        None
+    };
+
     let track_info = desktop_integration::MprisTrackInfo {
         title: queue_item.title.clone(),
         artist: queue_item.artist.clone(),
         album: queue_item.album.clone().unwrap_or_default(),
         duration_ms,
-        art_url: None,
+        art_url: initial_art.clone(),
     };
+
     rt.spawn(async move {
-        m_clone.update_track(track_info).await;
+        let resolved_art = if initial_art.is_some() {
+            initial_art
+        } else {
+            tokio::task::spawn_blocking(move || {
+                if let Some(cover_p) = db_cover_path {
+                    if let Some(thumb) = crate::media_cache::thumbnail_file(
+                        Path::new(&cover_p),
+                        crate::media_protocol::LARGE_COVER_SIZE,
+                    ) {
+                        return Some(audio_engine::uri::media_uri(&thumb.to_string_lossy()));
+                    }
+                }
+                if !uri.starts_with("http://")
+                    && !uri.starts_with("https://")
+                    && !uri.starts_with("auralune-provider://")
+                {
+                    let local = audio_engine::uri::local_path(&uri);
+                    if let Some(thumb) = crate::media_cache::thumbnail_for_audio(
+                        &local,
+                        crate::media_protocol::LARGE_COVER_SIZE,
+                    ) {
+                        return Some(audio_engine::uri::media_uri(&thumb.to_string_lossy()));
+                    }
+                }
+                None
+            })
+            .await
+            .ok()
+            .flatten()
+        };
+
+        m_clone
+            .update_track(desktop_integration::MprisTrackInfo {
+                art_url: resolved_art,
+                ..track_info
+            })
+            .await;
         m_clone.update_playback_status(PlaybackState::Paused).await;
     });
 }
 
-fn restore_playback_session(
+/// Restores saved queue cursor and session state on startup (or leaves active session empty when
+/// `restore_session_on_startup == "false"`). Public for integration tests.
+#[allow(clippy::too_many_arguments)]
+pub fn restore_startup_state(
+    rt: &tokio::runtime::Runtime,
+    db: &Database,
+    engine: &AudioEngine,
+    data_dir: &Path,
+    settings: &HashMap<String, String>,
+    saved_queue: Option<PlaybackQueue>,
+    saved_volume: Option<f64>,
+    mpris: &Option<Arc<desktop_integration::MprisController>>,
+) -> Option<ActiveRadioContext> {
+    let should_restore_session =
+        settings.get(RESTORE_SESSION_SETTING).map(String::as_str) != Some("false");
+
+    if let Some(q) = saved_queue {
+        let start_idx = if should_restore_session {
+            q.current_index
+        } else {
+            None
+        };
+        engine.restore_queue(q.items, start_idx);
+        engine.set_loop_mode(q.loop_mode);
+        engine.set_shuffle(q.shuffle);
+    }
+
+    restore_playback_session_inner(
+        rt,
+        db,
+        engine,
+        data_dir,
+        settings,
+        saved_volume,
+        mpris,
+        should_restore_session,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn restore_playback_session_inner(
     rt: &tokio::runtime::Runtime,
     db: &Database,
     engine: &AudioEngine,
@@ -296,11 +296,8 @@ fn restore_playback_session(
     settings: &HashMap<String, String>,
     saved_volume: Option<f64>,
     mpris: &Option<Arc<desktop_integration::MprisController>>,
+    should_restore_session: bool,
 ) -> Option<ActiveRadioContext> {
-    let should_restore_session = settings
-        .get("restore_session_on_startup")
-        .map(String::as_str)
-        != Some("false");
     let mut restored_radio: Option<ActiveRadioContext> = None;
 
     if should_restore_session {
@@ -332,8 +329,13 @@ fn restore_playback_session(
                                     e
                                 );
                             }
+                            let radio_art = radio_ctx
+                                .default_discord_cover_url
+                                .as_deref()
+                                .or(radio_ctx.default_cover_url.as_deref())
+                                .map(str::to_string);
                             restored_radio = Some(radio_ctx);
-                            push_paused_mpris(rt, mpris, &queue_item, 0);
+                            push_paused_mpris(rt, db, mpris, &queue_item, 0, radio_art.as_deref());
                         } else {
                             let track_and_album = rt.block_on(async {
                                 db.get_track_with_album_by_path(uri).await.ok().flatten()
@@ -345,7 +347,11 @@ fn restore_playback_session(
 
                             let queue_item = if let Some(ref t) = track_opt {
                                 QueueItem {
-                                    id: format!("track-{}", t.id),
+                                    id: session
+                                        .queue_item_id
+                                        .clone()
+                                        .filter(|id| !id.is_empty())
+                                        .unwrap_or_else(|| format!("track-{}", t.id)),
                                     track_id: Some(t.id),
                                     uri: uri.clone(),
                                     title: t.title.clone(),
@@ -355,9 +361,15 @@ fn restore_playback_session(
                                 }
                             } else {
                                 QueueItem {
-                                    id: crate::commands::queue::new_queue_item_id(
-                                        "restored-session",
-                                    ),
+                                    id: session
+                                        .queue_item_id
+                                        .clone()
+                                        .filter(|id| !id.is_empty())
+                                        .unwrap_or_else(|| {
+                                            crate::commands::queue::new_queue_item_id(
+                                                "restored-session",
+                                            )
+                                        }),
                                     track_id: session.track_id,
                                     uri: uri.clone(),
                                     title: session.title.clone().unwrap_or_else(|| {
@@ -376,12 +388,24 @@ fn restore_playback_session(
                                 }
                             };
 
-                            // Check whether the old session's track is the demo while the library has user tracks.
+                            // Reconcile queue index if `queue_item_id` identifies an exact duplicate row.
+                            if let Some(ref target_qid) = session.queue_item_id {
+                                let matched_idx = engine.with_queue(|q| {
+                                    q.items.iter().position(|it| &it.id == target_qid)
+                                });
+                                if let Some(idx) = matched_idx {
+                                    let cur_matches =
+                                        engine.with_queue(|q| q.current_index == Some(idx));
+                                    if !cur_matches {
+                                        let mut q_state = engine.queue();
+                                        q_state.select_index(idx);
+                                        engine.restore_queue(q_state.items, q_state.current_index);
+                                    }
+                                }
+                            }
+
                             let is_provider_uri = uri.trim().starts_with("auralune-provider://");
-                            let is_demo_session = !is_provider_uri
-                                && (session.title.as_deref() == Some("Skrzydła Białe")
-                                    || uri.contains("Skrzydła Białe")
-                                    || session.track_id.is_none());
+                            let is_demo_session = is_demo_session_state(&session, uri);
 
                             let has_user_tracks = rt
                                 .block_on(db.count_tracks())
@@ -401,11 +425,20 @@ fn restore_playback_session(
                                         album: first_album,
                                         duration_ms: first_track.duration_ms.max(0) as u64,
                                     };
-                                    engine.set_active_item(user_queue_item);
+                                    engine.set_active_item(user_queue_item.clone());
                                     if let Err(e) = engine.load_uri(&first_track.path) {
                                         tracing::warn!(
                                             "Failed to load the user's file into the pipeline: {}",
                                             e
+                                        );
+                                    } else {
+                                        push_paused_mpris(
+                                            rt,
+                                            db,
+                                            mpris,
+                                            &user_queue_item,
+                                            user_queue_item.duration_ms,
+                                            None,
                                         );
                                     }
                                 }
@@ -417,18 +450,32 @@ fn restore_playback_session(
                                     if let Some(pos) = session.position_ms.filter(|&p| p > 0) {
                                         let _ = engine.seek(Duration::from_millis(pos));
                                     }
+                                    push_paused_mpris(
+                                        rt,
+                                        db,
+                                        mpris,
+                                        &queue_item,
+                                        queue_item.duration_ms,
+                                        None,
+                                    );
                                 } else if let Err(e) = engine.load_uri(uri) {
                                     tracing::warn!(
                                         "Failed to load the session file into the pipeline: {}",
                                         e
                                     );
-                                } else if let Some(pos) = session.position_ms {
-                                    if pos > 0 {
+                                } else {
+                                    if let Some(pos) = session.position_ms.filter(|&p| p > 0) {
                                         let _ = engine.seek(Duration::from_millis(pos));
                                     }
+                                    push_paused_mpris(
+                                        rt,
+                                        db,
+                                        mpris,
+                                        &queue_item,
+                                        queue_item.duration_ms,
+                                        None,
+                                    );
                                 }
-
-                                push_paused_mpris(rt, mpris, &queue_item, queue_item.duration_ms);
                             }
                         }
                     }
@@ -437,7 +484,8 @@ fn restore_playback_session(
         }
     }
 
-    // Demo track when the library is empty
+    // Demo track when the library is empty (never replaces an explicitly cleared or disabled startup state,
+    // wait: keep the first-run demo experience ONLY when the library has 0 tracks).
     if engine.current_queue_item().is_none() {
         let track_count = rt.block_on(db.count_tracks()).unwrap_or(0);
         if track_count == 0 {
@@ -447,7 +495,7 @@ fn restore_playback_session(
                     sample.title, sample.artist
                 );
                 let queue_item = QueueItem {
-                    id: "default-sample-track-skrzydla-biale".to_string(),
+                    id: DEFAULT_SAMPLE_ITEM_ID.to_string(),
                     track_id: None,
                     uri: sample.path.clone(),
                     title: sample.title.clone(),
@@ -459,7 +507,7 @@ fn restore_playback_session(
                 if let Err(e) = engine.load_uri(&sample.path) {
                     tracing::warn!("Failed to load the test track into the pipeline: {}", e);
                 }
-                push_paused_mpris(rt, mpris, &queue_item, queue_item.duration_ms);
+                push_paused_mpris(rt, db, mpris, &queue_item, queue_item.duration_ms, None);
             }
         }
     }
@@ -474,6 +522,7 @@ fn build_app_state(
     db: Arc<Database>,
     cache_dir: &Path,
     mpris: Option<Arc<desktop_integration::MprisController>>,
+    host_bridge: Arc<HostPlaybackBridge>,
     settings: &HashMap<String, String>,
     restored_radio: Option<ActiveRadioContext>,
     icon_style: &str,
@@ -498,17 +547,27 @@ fn build_app_state(
     ));
 
     let control_ipc = {
-        let server = Arc::new(desktop_integration::ControlIpcServer::new(engine.clone()));
+        let server = Arc::new(desktop_integration::ControlIpcServer::with_bridge(
+            engine.clone(),
+            host_bridge,
+        ));
         server.start(&rt);
         Some(server)
     };
 
+    let radio = Arc::new(Mutex::new(RadioRuntimeState {
+        active: restored_radio,
+        latest_tag: None,
+        latest_cover: None,
+    }));
     let queue_saver = QueueSaver::spawn(&rt, engine.clone(), db.clone());
+    let session_saver = SessionSaver::spawn(&rt, engine.clone(), db.clone(), radio.clone());
 
     AppState {
         engine,
         db,
         queue_saver,
+        session_saver,
         scanner: Arc::new(LibraryScanner::new(cache_dir)),
         rt,
         mpris,
@@ -519,13 +578,10 @@ fn build_app_state(
         lastfm: Arc::new(LastFmClient::new()),
         downloads: Arc::new(DownloadManager::new()),
         latest_spectrum: Arc::new(Mutex::new(vec![0.0f32; 16])),
-        radio: Arc::new(Mutex::new(RadioRuntimeState {
-            active: restored_radio,
-            latest_tag: None,
-            latest_cover: None,
-        })),
+        radio,
         discord_cover_cache: Arc::new(std::sync::RwLock::new(DiscordCoverCache::default())),
         last_reported_pos_ms: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+        last_reported_track_id: Arc::new(Mutex::new(None)),
         control_ipc,
         last_waybar_write: Arc::new(Mutex::new(std::time::Instant::now())),
         last_status: Arc::new(std::sync::RwLock::new(None)),
@@ -691,16 +747,15 @@ pub fn init_app(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let init_started = std::time::Instant::now();
     let (data_dir, cache_dir, db) = init_storage_and_paths(app, &rt)?;
+    engine.set_defer_remote_eos(true);
 
-    // Restore the last playback queue state from the database
-    if let Ok(Some(saved_queue)) = rt.block_on(async { db.load_queue_state().await }) {
-        info!(
-            "Loaded the saved queue state ({} tracks)",
-            saved_queue.items.len()
-        );
-        engine.restore_queue(saved_queue.items, saved_queue.current_index);
-        engine.set_loop_mode(saved_queue.loop_mode);
-        engine.set_shuffle(saved_queue.shuffle);
+    // Load saved queue state + settings before reconciling session restore.
+    let saved_queue = rt
+        .block_on(async { db.load_queue_state().await })
+        .ok()
+        .flatten();
+    if let Some(ref q) = saved_queue {
+        info!("Loaded the saved queue state ({} tracks)", q.items.len());
     }
 
     // All settings in one query instead of a dozen blocking reads on the main thread.
@@ -713,8 +768,14 @@ pub fn init_app(
             &crate::commands::integrations::search::PROVIDER_SECRET_KEYS,
         ),
     );
+    let host_bridge = Arc::new(HostPlaybackBridge::new(engine.clone()));
     let mpris = rt.block_on(async {
-        match desktop_integration::MprisController::start(engine.clone()).await {
+        match desktop_integration::MprisController::start_with_bridge(
+            engine.clone(),
+            host_bridge.clone(),
+        )
+        .await
+        {
             Ok(controller) => {
                 info!("Initialised the MPRIS D-Bus service: org.mpris.MediaPlayer2.auralune");
                 Some(Arc::new(controller))
@@ -727,12 +788,13 @@ pub fn init_app(
     });
 
     let saved_volume = apply_startup_audio_settings(&engine, &settings);
-    let restored_radio = restore_playback_session(
+    let restored_radio = restore_startup_state(
         &rt,
         &db,
         &engine,
         &data_dir,
         &settings,
+        saved_queue,
         saved_volume,
         &mpris,
     );
@@ -779,6 +841,7 @@ pub fn init_app(
         db,
         &cache_dir,
         mpris,
+        host_bridge.clone(),
         &settings,
         restored_radio,
         &icon_style,
@@ -788,6 +851,7 @@ pub fn init_app(
         data_dir.clone(),
         youtube_innertube,
     );
+    host_bridge.attach(app_state.clone(), app.handle().clone());
 
     {
         let resolver_state = app_state.clone();

@@ -2,7 +2,7 @@
   {
     "version": "2.4.2-dev",
     "codename": "Development Channel",
-    "date": "2026-12-07",
+    "date": "2026-12-08",
     "author": "Das Letzte Kemonomimi & Kamuri",
     "isDev": true,
     "isLatest": false,
@@ -58,6 +58,18 @@
       {
         "en": "Queued and playing streams now load artwork and audio quality badges (for example YT - OPUS 160kbps 48kHz) automatically, display spectral waveforms from cached audio, and show a loading indicator on the bottom player bar while buffering.",
         "pl": "Strumieniowane utwory w kolejce i odtwarzaczu automatycznie pobierają okładki oraz etykiety jakości (np. YT - OPUS 160kbps 48kHz), generują falę widmową z pamięci podręcznej i pokazują stan ładowania na dolnym pasku odtwarzania."
+      },
+      {
+        "en": "Playback now resumes at the exact queued track and saved timestamp on restart—including unindexed local files—without jumping back to zero or another library track.",
+        "pl": "Odtwarzanie po ponownym uruchomieniu aplikacji wznawia się dokładnie na zapisanym utworze w kolejce i w zapisanym czasie (także dla plików spoza biblioteki), bez przeskoku na początek ani do innego nagrania."
+      },
+      {
+        "en": "Smoothed playback volume fades during rapid track switches and seeks, synced desktop MPRIS controls and artwork with the active queue, and skipped unavailable stream tracks automatically.",
+        "pl": "Wygładzono przejścia głośności podczas szybkiej zmiany lub przewijania utworów, zsynchronizowano sterowanie systemowe MPRIS i okładki z kolejką oraz dodano automatyczne pomijanie niedostępnych utworów strumieniowych."
+      },
+      {
+        "en": "Fixed large custom wallpapers failing to load and improved video wallpaper previews, drag-and-drop highlighting, and pasted file paths in Settings → Appearance.",
+        "pl": "Naprawiono ładowanie dużych własnych tapet oraz usprawniono podgląd tapet wideo, podświetlanie upuszczania i wklejanie ścieżek plików w Ustawienia → Wygląd."
       }
     ]
   },

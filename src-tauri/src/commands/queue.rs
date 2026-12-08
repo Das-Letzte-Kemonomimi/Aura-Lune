@@ -131,15 +131,65 @@ pub fn get_queue_shuffle_order(
 pub async fn set_queue(
     items: Vec<QueueItem>,
     start_index: Option<usize>,
+    start_position_ms: Option<u64>,
     state: State<'_, AppState>,
 ) -> Result<Option<QueueItem>, CommandError> {
     let state = state.inner().clone();
     tokio::task::spawn_blocking(move || -> Result<Option<QueueItem>, CommandError> {
         info!("Tauri command: set_queue ({} tracks)", items.len());
-        let active = state.engine.set_queue(items, start_index)?;
+        let start_pos = start_position_ms
+            .filter(|&ms| ms > 0)
+            .map(std::time::Duration::from_millis);
+        let active = state
+            .engine
+            .set_queue_with_position(items, start_index, start_pos)?;
         after_track_switch(&state, active.as_ref());
         persist_queue_state(&state);
         Ok(active)
+    })
+    .await?
+}
+
+/// Atomically appends `items` to the end of the queue without resetting shuffle history
+/// and starts playing `offset` inside the appended slice (optionally at `start_position_ms`).
+#[tauri::command]
+pub async fn extend_and_play_queue(
+    items: Vec<QueueItem>,
+    offset: usize,
+    start_position_ms: Option<u64>,
+    state: State<'_, AppState>,
+) -> Result<Option<QueueItem>, CommandError> {
+    let state = state.inner().clone();
+    tokio::task::spawn_blocking(move || -> Result<Option<QueueItem>, CommandError> {
+        info!(
+            "Tauri command: extend_and_play_queue ({} tracks, offset {})",
+            items.len(),
+            offset
+        );
+        let start_pos = start_position_ms
+            .filter(|&ms| ms > 0)
+            .map(std::time::Duration::from_millis);
+        let active = state.engine.append_and_play(items, offset, start_pos)?;
+        after_track_switch(&state, active.as_ref());
+        persist_queue_state(&state);
+        Ok(active)
+    })
+    .await?
+}
+
+/// Appends multiple `QueueItem`s to the queue in a single IPC call and returns the mutation ack.
+#[tauri::command]
+pub async fn add_items_to_queue(
+    items: Vec<QueueItem>,
+    state: State<'_, AppState>,
+) -> Result<QueueMutationAck, CommandError> {
+    let state = state.inner().clone();
+    tokio::task::spawn_blocking(move || -> Result<QueueMutationAck, CommandError> {
+        info!("Tauri command: add_items_to_queue ({} items)", items.len());
+        state.engine.extend_queue(items);
+        let ack = state.engine.queue_ack();
+        persist_queue_state(&state);
+        Ok(ack)
     })
     .await?
 }
@@ -351,6 +401,7 @@ pub async fn clear_queue(state: State<'_, AppState>) -> Result<QueueMutationAck,
         info!("Tauri command: clear_queue()");
         let ack = state.engine.clear_queue();
         persist_queue_state(&state);
+        state.session_saver.request_save();
         Ok(ack)
     })
     .await?
@@ -360,13 +411,14 @@ pub async fn clear_queue(state: State<'_, AppState>) -> Result<QueueMutationAck,
 pub async fn play_queue_index(
     index: usize,
     expected_id: Option<String>,
+    start_position_ms: Option<u64>,
     state: State<'_, AppState>,
 ) -> Result<Option<QueueItem>, CommandError> {
     let state = state.inner().clone();
     tokio::task::spawn_blocking(move || -> Result<Option<QueueItem>, CommandError> {
         info!(
-            "Tauri command: play_queue_index({}, expected_id: {:?})",
-            index, expected_id
+            "Tauri command: play_queue_index({}, expected_id: {:?}, start_position_ms: {:?})",
+            index, expected_id, start_position_ms
         );
         let target_index = if let Some(ref target_id) = expected_id {
             state.engine.with_queue(|q| {
@@ -386,7 +438,10 @@ pub async fn play_queue_index(
             index
         };
 
-        let active = state.engine.play_index(target_index)?;
+        let start_pos = start_position_ms
+            .filter(|&ms| ms > 0)
+            .map(std::time::Duration::from_millis);
+        let active = state.engine.play_index_at(target_index, start_pos)?;
         after_track_switch(&state, active.as_ref());
         Ok(active)
     })
@@ -428,7 +483,7 @@ pub fn play_previous_internal(state: &AppState) -> Result<Option<QueueItem>, Com
 }
 
 /// Shared handling after a track switch: clears the stream tag (except for radio),
-/// syncs MPRIS and saves the queue.
+/// syncs MPRIS and saves the queue + session.
 fn after_track_switch(state: &AppState, item: Option<&QueueItem>) {
     if let Some(item) = item {
         if !item.id.starts_with("radio-") {
@@ -437,6 +492,7 @@ fn after_track_switch(state: &AppState, item: Option<&QueueItem>) {
         crate::commands::playback::sync_mpris_from_queue_item(item, state);
     }
     persist_queue_cursor(state);
+    state.session_saver.request_save();
 }
 
 #[tauri::command]
@@ -507,5 +563,6 @@ pub async fn set_active_track(
     })
     .await??;
     persist_queue_state(&state);
+    state.session_saver.request_save();
     Ok(())
 }

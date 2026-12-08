@@ -1,8 +1,8 @@
 /**
  * Fast-changing playback status fields (position, spectrum) outside the `App` React state.
  *
- * The backend sends the status ~10×/s. If every frame went into `useState` in `App`, the whole
- * app would render 10×/s. Instead:
+ * The backend sends the status ~20×/s (50 ms while playing, 250 ms idle). If every frame went into `useState` in `App`, the whole
+ * app would render 20×/s. Instead:
  * - `App` gets the status only on meaningful changes (state, track, volume, DSP…) and
  *   with the position refreshed at most once a second (enough for bookmarks, session saving etc.),
  * - components drawing progress / visualisations subscribe to this store through `useLiveStatus`,

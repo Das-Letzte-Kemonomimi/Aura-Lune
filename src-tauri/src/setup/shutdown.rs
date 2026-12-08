@@ -14,6 +14,7 @@ pub fn on_exit(app: &AppHandle) {
     info!("Quitting Auralune: saving state and releasing resources");
     crate::setup::playback_ticker::stop_playback_ticker();
     crate::setup::playback_ticker::flush_listening_on_exit(&state);
+    crate::setup::session::save_session_sync(&state.db, &state.rt, &state.engine, &state.radio);
     let queue = state.engine.queue();
     if let Err(e) = state.rt.block_on(state.db.save_queue_state(&queue)) {
         warn!("Failed to save the queue on quit: {}", e);

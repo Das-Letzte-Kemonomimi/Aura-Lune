@@ -2,13 +2,50 @@
 
 use super::*;
 
+pub(super) struct PreparedPlayback {
+    pub pipeline: gst::Pipeline,
+    pub volume: gst::Element,
+    pub target_vol: f64,
+    pub deferred_seek: bool,
+}
+
 impl AudioEngine {
+    /// Transitions the pipeline to `Paused` and attempts to seek to `pos` within `timeout`.
+    /// Returns `Ok(true)` if the seek completed synchronously, or `Ok(false)` if preroll has not
+    /// completed yet so the caller can keep `pending_seek` for `MessageView::AsyncDone`.
+    pub(super) fn preroll_and_seek_unlocked(
+        pipeline: &gst::Pipeline,
+        pos: Duration,
+        timeout: Duration,
+    ) -> Result<bool, AudioEngineError> {
+        pipeline.set_state(gst::State::Paused)?;
+        let (state_res, current, pending) =
+            pipeline.state(gst::ClockTime::from_mseconds(timeout.as_millis() as u64));
+        debug!(
+            "Preroll before initial seek {:?}: {:?} (current={:?}, pending={:?})",
+            pos, state_res, current, pending
+        );
+        let position_ns = gst::ClockTime::from_nseconds(pos.as_nanos() as u64);
+        if let Err(err) = pipeline.seek_simple(
+            gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT,
+            position_ns,
+        ) {
+            debug!(
+                "Initial seek to {:?} deferred until preroll AsyncDone: {:?}",
+                pos, err
+            );
+            return Ok(false);
+        }
+        let _ = pipeline.state(gst::ClockTime::from_mseconds(1000));
+        Ok(true)
+    }
+
     /// Ensures a URI is loaded (from the active queue item if needed) and applies any deferred
     /// initial seek silently in `State::Paused` before transitioning the sink to `Playing`.
     pub(super) fn prepare_for_playback(
         &self,
         initial_volume_zero: bool,
-    ) -> Result<Option<(gst::Pipeline, gst::Element, f64)>, AudioEngineError> {
+    ) -> Result<Option<PreparedPlayback>, AudioEngineError> {
         let (uri_to_load, deferred_seek) = {
             let mut inner = self.inner.lock_safe();
             if inner.current_uri.is_none() {
@@ -27,40 +64,46 @@ impl AudioEngine {
         if let Some(uri) = uri_to_load {
             self.load_uri(&uri)?;
             if let Some(pos) = deferred_seek {
-                self.inner.lock_safe().pending_seek = Some(pos);
+                let mut inner = self.inner.lock_safe();
+                inner.pending_seek = Some(pos);
+                inner.base_media_pos = pos;
+                inner.base_sink_pts = pos;
             }
         }
 
-        let (pipeline, pending_seek) = {
+        let (pipeline, pending_seek, start_source_gen) = {
             let mut inner = self.inner.lock_safe();
             if inner.current_uri.is_none() {
                 return Ok(None);
             }
-            (inner.pipeline.clone(), inner.pending_seek.take())
+            (
+                inner.pipeline.clone(),
+                inner.pending_seek.take(),
+                inner.source_gen,
+            )
         };
 
+        let mut is_deferred = false;
         if let Some(pos) = pending_seek {
-            // Preroll silently to Paused so GStreamer can seek to `pos` before emitting any audio.
-            pipeline.set_state(gst::State::Paused)?;
-            let (state_res, current, pending) = pipeline.state(gst::ClockTime::from_mseconds(1500));
-            debug!(
-                "Preroll before initial seek {:?}: {:?} (current={:?}, pending={:?})",
-                pos, state_res, current, pending
-            );
-            let position_ns = gst::ClockTime::from_nseconds(pos.as_nanos() as u64);
-            if let Err(err) = pipeline.seek_simple(
-                gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT,
-                position_ns,
-            ) {
-                warn!("Initial seek to {:?} failed: {:?}", pos, err);
+            if Self::preroll_and_seek_unlocked(&pipeline, pos, Duration::from_millis(1500))? {
                 let mut inner = self.inner.lock_safe();
-                inner.base_media_pos = Duration::ZERO;
-                inner.base_sink_pts = Duration::ZERO;
+                if inner.source_gen == start_source_gen {
+                    inner.base_media_pos = pos;
+                    inner.base_sink_pts = pos;
+                    inner.deferred_seek_muted = false;
+                    inner.deferred_seek_started_at = None;
+                }
             } else {
-                let _ = pipeline.state(gst::ClockTime::from_mseconds(1000));
                 let mut inner = self.inner.lock_safe();
-                inner.base_media_pos = pos;
-                inner.base_sink_pts = pos;
+                if inner.source_gen == start_source_gen {
+                    // Keep the seek target and stay muted until `MessageView::AsyncDone`.
+                    inner.pending_seek = Some(pos);
+                    inner.base_media_pos = pos;
+                    inner.base_sink_pts = pos;
+                    inner.deferred_seek_muted = true;
+                    inner.deferred_seek_started_at = Some(Instant::now());
+                    is_deferred = true;
+                }
             }
         }
 
@@ -69,34 +112,35 @@ impl AudioEngine {
         if inner.current_uri.is_none() {
             return Ok(None);
         }
-        inner.volume.set_property(
-            "volume",
-            if initial_volume_zero {
-                0.0f64
-            } else {
-                target_vol
-            },
-        );
+        let muted = initial_volume_zero || inner.deferred_seek_muted || is_deferred;
+        inner
+            .volume
+            .set_property("volume", if muted { 0.0f64 } else { target_vol });
         inner.state = PlaybackState::Playing;
-        Ok(Some((
-            inner.pipeline.clone(),
-            inner.volume.clone(),
+        Ok(Some(PreparedPlayback {
+            pipeline: inner.pipeline.clone(),
+            volume: inner.volume.clone(),
             target_vol,
-        )))
+            deferred_seek: inner.deferred_seek_muted,
+        }))
     }
 
     /// Starts or resumes playback.
     pub fn play(&self) -> Result<(), AudioEngineError> {
-        let Some((pipeline, volume, user_vol)) = self.prepare_for_playback(false)? else {
+        let current_gen = self.bump_fade_generation();
+        let Some(prep) = self.prepare_for_playback(false)? else {
             debug!("No file loaded and no active track in the queue; skipping play");
             return Ok(());
         };
-        pipeline.set_state(gst::State::Playing)?;
-        volume.set_property("volume", user_vol);
-        debug!(
-            "Pipeline state changed to Playing (volume: {:.2})",
-            user_vol
-        );
+        prep.pipeline.set_state(gst::State::Playing)?;
+        if !prep.deferred_seek && self.fade_generation.load(Ordering::SeqCst) == current_gen {
+            let user_vol = self.volume();
+            prep.volume.set_property("volume", user_vol);
+            debug!(
+                "Pipeline state changed to Playing (volume: {:.2})",
+                user_vol
+            );
+        }
         Ok(())
     }
 
@@ -106,21 +150,36 @@ impl AudioEngine {
             return self.play();
         }
 
-        let Some((pipeline, volume, target_vol)) = self.prepare_for_playback(true)? else {
+        let current_gen = self.bump_fade_generation();
+        let Some(prep) = self.prepare_for_playback(true)? else {
             debug!("No file loaded and no active track in the queue; skipping play_with_fade");
             return Ok(());
         };
+        let start_source_gen = self.source_gen.load(Ordering::SeqCst);
 
         // Change the pipeline state outside the `inner` mutex
-        pipeline.set_state(gst::State::Playing)?;
+        prep.pipeline.set_state(gst::State::Playing)?;
+
+        if prep.deferred_seek {
+            return Ok(());
+        }
 
         let steps = 4;
         for i in 1..=steps {
+            if self.fade_generation.load(Ordering::SeqCst) != current_gen
+                || self.source_gen.load(Ordering::SeqCst) != start_source_gen
+            {
+                return Ok(());
+            }
             let factor = (i as f64) / (steps as f64);
-            volume.set_property("volume", target_vol * factor);
+            prep.volume.set_property("volume", prep.target_vol * factor);
             std::thread::sleep(Duration::from_millis(8));
         }
-        volume.set_property("volume", target_vol);
+        if self.fade_generation.load(Ordering::SeqCst) == current_gen
+            && self.source_gen.load(Ordering::SeqCst) == start_source_gen
+        {
+            prep.volume.set_property("volume", self.volume());
+        }
 
         debug!("Pipeline state changed to Playing with a micro fade-in");
         Ok(())
@@ -128,6 +187,7 @@ impl AudioEngine {
 
     /// Pauses playback.
     pub fn pause(&self) -> Result<(), AudioEngineError> {
+        self.bump_fade_generation();
         let pipeline = {
             let mut inner = self.inner.lock_safe();
             inner.state = PlaybackState::Paused;
@@ -144,23 +204,42 @@ impl AudioEngine {
             return self.pause();
         }
 
-        let (pipeline, volume, target_vol) = {
+        let current_gen = self.bump_fade_generation();
+        let (pipeline, volume, target_vol, start_source_gen) = {
             let inner = self.inner.lock_safe();
-            (inner.pipeline.clone(), inner.volume.clone(), self.volume())
+            (
+                inner.pipeline.clone(),
+                inner.volume.clone(),
+                self.volume(),
+                inner.source_gen,
+            )
         };
 
         let steps = 4;
         for i in (0..steps).rev() {
+            if self.source_gen.load(Ordering::SeqCst) != start_source_gen {
+                return Ok(());
+            }
+            if self.fade_generation.load(Ordering::SeqCst) != current_gen {
+                break;
+            }
             let factor = (i as f64) / (steps as f64);
             volume.set_property("volume", target_vol * factor);
             std::thread::sleep(Duration::from_millis(8));
         }
+        if self.source_gen.load(Ordering::SeqCst) != start_source_gen {
+            return Ok(());
+        }
 
         pipeline.set_state(gst::State::Paused)?;
-        volume.set_property("volume", target_vol);
         {
             let mut inner = self.inner.lock_safe();
             inner.state = PlaybackState::Paused;
+            if !inner.deferred_seek_muted
+                && self.fade_generation.load(Ordering::SeqCst) == current_gen
+            {
+                volume.set_property("volume", self.volume());
+            }
         }
         debug!("Pipeline state changed to Paused with a micro fade-out");
         Ok(())
@@ -246,6 +325,7 @@ impl AudioEngine {
 
     /// Stops playback and resets the position.
     pub fn stop(&self) -> Result<(), AudioEngineError> {
+        self.bump_fade_generation();
         let _source_guard = self.source_lock.lock_safe();
         let (pipeline, unlinked_fv) = {
             let mut inner = self.inner.lock_safe();
@@ -254,7 +334,10 @@ impl AudioEngine {
             inner.base_media_pos = Duration::ZERO;
             inner.base_sink_pts = Duration::ZERO;
             inner.pending_seek = None;
+            inner.deferred_seek_muted = false;
+            inner.deferred_seek_started_at = None;
             inner.source_gen = inner.source_gen.wrapping_add(1);
+            self.source_gen.store(inner.source_gen, Ordering::SeqCst);
             let unlinked_fv = if !self.reverb_target.load(Ordering::Acquire) {
                 inner
                     .freeverb
@@ -288,6 +371,8 @@ impl AudioEngine {
             if bump_seek_seq {
                 inner.seek_seq = inner.seek_seq.wrapping_add(1);
             }
+            inner.deferred_seek_muted = false;
+            inner.deferred_seek_started_at = None;
             // If no URI is loaded yet or the pipeline is idle (Null),
             // remember the position to apply silently during preroll before playing.
             if inner.current_uri.is_none() || inner.pipeline.current_state() == gst::State::Null {
@@ -342,11 +427,12 @@ impl AudioEngine {
             return self.seek(position);
         }
 
-        let (is_playing, target_vol, current_seq) = {
+        let fade_gen = self.bump_fade_generation();
+        let (is_playing, target_vol, current_seq, start_source_gen) = {
             let mut inner = self.inner.lock_safe();
             inner.seek_seq = inner.seek_seq.wrapping_add(1);
-            let is_playing = inner.pipeline.current_state() == gst::State::Playing;
-            (is_playing, self.volume(), inner.seek_seq)
+            let is_playing = inner.state == PlaybackState::Playing;
+            (is_playing, self.volume(), inner.seek_seq, inner.source_gen)
         };
 
         if !is_playing || target_vol <= 0.001 {
@@ -362,8 +448,14 @@ impl AudioEngine {
             let curve = factor * factor; // Natural quadratic fade curve
             {
                 let inner = self.inner.lock_safe();
-                if inner.seek_seq != current_seq || inner.state != PlaybackState::Playing {
+                if inner.seek_seq != current_seq
+                    || inner.source_gen != start_source_gen
+                    || inner.state != PlaybackState::Playing
+                {
                     return Ok(());
+                }
+                if self.fade_generation.load(Ordering::SeqCst) != fade_gen {
+                    break;
                 }
                 inner.volume.set_property("volume", target_vol * curve);
             }
@@ -372,10 +464,15 @@ impl AudioEngine {
 
         {
             let inner = self.inner.lock_safe();
-            if inner.seek_seq != current_seq || inner.state != PlaybackState::Playing {
+            if inner.seek_seq != current_seq
+                || inner.source_gen != start_source_gen
+                || inner.state != PlaybackState::Playing
+            {
                 return Ok(());
             }
-            inner.volume.set_property("volume", 0.0f64);
+            if self.fade_generation.load(Ordering::SeqCst) == fade_gen {
+                inner.volume.set_property("volume", 0.0f64);
+            }
         }
 
         // 2. The actual seek in the GStreamer pipeline
@@ -391,10 +488,14 @@ impl AudioEngine {
             let curve = (factor * std::f64::consts::FRAC_PI_2).sin(); // Smooth sine ramp-in
             {
                 let inner = self.inner.lock_safe();
-                if inner.seek_seq != current_seq || inner.state != PlaybackState::Playing {
+                if inner.seek_seq != current_seq
+                    || inner.source_gen != start_source_gen
+                    || inner.state != PlaybackState::Playing
+                    || self.fade_generation.load(Ordering::SeqCst) != fade_gen
+                {
                     return Ok(());
                 }
-                inner.volume.set_property("volume", target_vol * curve);
+                inner.volume.set_property("volume", self.volume() * curve);
             }
             std::thread::sleep(step_delay);
         }
@@ -402,8 +503,12 @@ impl AudioEngine {
         // 5. Finally make sure the volume is back at the user's setting
         {
             let inner = self.inner.lock_safe();
-            if inner.seek_seq == current_seq && inner.state == PlaybackState::Playing {
-                inner.volume.set_property("volume", target_vol);
+            if inner.seek_seq == current_seq
+                && inner.source_gen == start_source_gen
+                && inner.state == PlaybackState::Playing
+                && self.fade_generation.load(Ordering::SeqCst) == fade_gen
+            {
+                inner.volume.set_property("volume", self.volume());
             }
         }
 

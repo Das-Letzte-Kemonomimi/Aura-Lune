@@ -32,11 +32,27 @@ impl AudioEngine {
         self.queue.lock_safe().clone()
     }
 
+    /// Enables delegating `auralune-provider://` EOS transitions via `PlayerEvent::AdvancePending`
+    /// so `poll_events` never blocks on network/yt-dlp resolution.
+    pub fn set_defer_remote_eos(&self, defer: bool) {
+        self.defer_remote_eos.store(defer, Ordering::Relaxed);
+    }
+
     /// Replaces the queue contents and optionally starts playing from the given index.
     pub fn set_queue(
         &self,
         items: Vec<QueueItem>,
         start_index: Option<usize>,
+    ) -> Result<Option<QueueItem>, AudioEngineError> {
+        self.set_queue_with_position(items, start_index, None)
+    }
+
+    /// Replaces the queue contents and optionally starts playing from `start_index` at `start_position`.
+    pub fn set_queue_with_position(
+        &self,
+        items: Vec<QueueItem>,
+        start_index: Option<usize>,
+        start_position: Option<Duration>,
     ) -> Result<Option<QueueItem>, AudioEngineError> {
         let ctx = self.switch_context();
         let active_item = {
@@ -48,6 +64,34 @@ impl AudioEngine {
         if let Some(item) = &active_item {
             self.fade_out_before_switch(&ctx, ANTI_POP_FADE);
             if self.load_uri_checked(&item.uri)? {
+                if let Some(pos) = start_position.filter(|p| !p.is_zero()) {
+                    self.seek(pos)?;
+                }
+                self.play_with_fade(true)?;
+            }
+        }
+        Ok(active_item)
+    }
+
+    /// Appends `items` to the queue without clearing prior history/shuffle order and plays `offset`.
+    pub fn append_and_play(
+        &self,
+        items: Vec<QueueItem>,
+        offset: usize,
+        start_position: Option<Duration>,
+    ) -> Result<Option<QueueItem>, AudioEngineError> {
+        let ctx = self.switch_context();
+        let active_item = {
+            let mut q = self.queue.lock_safe();
+            q.append_and_select(items, offset).cloned()
+        };
+
+        if let Some(item) = &active_item {
+            self.fade_out_before_switch(&ctx, ANTI_POP_FADE);
+            if self.load_uri_checked(&item.uri)? {
+                if let Some(pos) = start_position.filter(|p| !p.is_zero()) {
+                    self.seek(pos)?;
+                }
                 self.play_with_fade(true)?;
             }
         }
@@ -179,6 +223,15 @@ impl AudioEngine {
 
     /// Plays the track at the given queue index.
     pub fn play_index(&self, index: usize) -> Result<Option<QueueItem>, AudioEngineError> {
+        self.play_index_at(index, None)
+    }
+
+    /// Plays the track at `index`, optionally seeking silently to `start_position` before playback.
+    pub fn play_index_at(
+        &self,
+        index: usize,
+        start_position: Option<Duration>,
+    ) -> Result<Option<QueueItem>, AudioEngineError> {
         // Lock order: `inner` may be held while taking `queue`, but never the reverse.
         // Take a snapshot of the engine state first (lock released), then modify the queue.
         let (user_vol, is_playing, volume, current_uri) = {
@@ -201,12 +254,16 @@ impl AudioEngine {
         };
 
         if let Some(item) = &item {
+            let target_pos = start_position.unwrap_or(Duration::ZERO);
             if is_same_track {
                 if is_playing {
-                    // Same track and already playing: seek to the start and make sure the volume is nominal
-                    self.seek(Duration::ZERO)?;
+                    // Same track and already playing: seek to target position and keep volume nominal
+                    self.seek(target_pos)?;
                     volume.set_property("volume", user_vol);
                 } else {
+                    if !target_pos.is_zero() {
+                        self.seek(target_pos)?;
+                    }
                     self.play_with_fade(true)?;
                 }
             } else {
@@ -222,11 +279,63 @@ impl AudioEngine {
                     ANTI_POP_FADE,
                 );
                 if self.load_uri_checked(&item.uri)? {
+                    if !target_pos.is_zero() {
+                        self.seek(target_pos)?;
+                    }
                     self.play_with_fade(true)?;
                 }
             }
         }
         Ok(item)
+    }
+
+    /// Loads and starts an item emitted by `PlayerEvent::AdvancePending` outside `poll_events`,
+    /// retrying up to 2 additional queue items on error. Returns `Ok(None)` if superseded.
+    pub fn finish_eos_advance(
+        &self,
+        initial_item: QueueItem,
+    ) -> Result<Option<QueueItem>, AudioEngineError> {
+        let mut candidate = Some(initial_item);
+        for attempt in 0..3 {
+            let Some(item) = candidate.take() else {
+                let _ = self.stop();
+                return Ok(None);
+            };
+            match self.load_uri_checked(&item.uri) {
+                Ok(false) => return Ok(None), // Superseded by another load
+                Ok(true) => {
+                    let (crossfade_ms, user_vol) = {
+                        let inner = self.inner.lock_safe();
+                        (inner.crossfade_duration_ms, self.volume())
+                    };
+                    if crossfade_ms > 0 && user_vol > 0.001 {
+                        self.play_with_fade_duration(Duration::from_millis(crossfade_ms / 2))?;
+                    } else {
+                        self.play()?;
+                    }
+                    info!(
+                        "Queue: completed deferred EOS transition to track: {}",
+                        item.title
+                    );
+                    return Ok(Some(item));
+                }
+                Err(err) => {
+                    error!(
+                        "Failed deferred EOS load attempt {} for {}: {}",
+                        attempt + 1,
+                        item.uri,
+                        err
+                    );
+                    if attempt == 2 {
+                        let _ = self.stop();
+                        return Err(err);
+                    }
+                    candidate = self.queue.lock_safe().next().cloned();
+                }
+            }
+        }
+        let _ = self.stop();
+        Ok(None)
     }
 
     /// Sets the callback [`Self::play_next`] runs first, so the host can extend an ended queue

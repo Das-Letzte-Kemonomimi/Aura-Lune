@@ -31,7 +31,6 @@ describe('usePlaybackController', () => {
   let setTracks: ReturnType<typeof vi.fn>;
   let setReplaygainStatus: ReturnType<typeof vi.fn>;
   let showMessage: ReturnType<typeof vi.fn>;
-  let initialStartupPositionRef: { current: number | null };
 
   const mockQueue: PlaybackQueue = {
     items: [],
@@ -90,7 +89,6 @@ describe('usePlaybackController', () => {
     setTracks = vi.fn();
     setReplaygainStatus = vi.fn();
     showMessage = vi.fn();
-    initialStartupPositionRef = { current: null };
 
     mockInvoke.mockImplementation(async (cmd: string) => {
       if (cmd === 'get_status') return mockStatus;
@@ -110,14 +108,12 @@ describe('usePlaybackController', () => {
       usePlaybackController({
         status: mockStatus,
         setStatus: setStatus as any,
-        filePath: '/music/song.flac',
         setFilePath: setFilePath as any,
         activeTrackId: 10,
         setActiveTrackId: setActiveTrackId as any,
         queue: mockQueue,
         refreshQueue: refreshQueue as any,
         seekFadeEnabled: true,
-        initialStartupPositionRef,
         tracks: [],
         setTracks: setTracks as any,
         albums: [],
@@ -163,14 +159,12 @@ describe('usePlaybackController', () => {
         usePlaybackController({
           status: mockStatus,
           setStatus: setStatus as any,
-          filePath: '/music/song.flac',
           setFilePath: setFilePath as any,
           activeTrackId: 10,
           setActiveTrackId: setActiveTrackId as any,
           queue: mockQueue,
           refreshQueue: refreshQueue as any,
           seekFadeEnabled: true,
-          initialStartupPositionRef,
           tracks: [],
           setTracks: setTracks as any,
           albums: [],
@@ -196,44 +190,62 @@ describe('usePlaybackController', () => {
     expect(mockInvoke).toHaveBeenCalledWith('pause');
   });
 
-  it('handlePlayPause seeks before play without reloading when resuming startup position', async () => {
-    initialStartupPositionRef.current = 45_000;
-    mockStatus.current_track = {
-      id: 'track-1',
-      uri: '/music/song.flac',
-      track_id: 1,
-      title: 'Song',
+  it('prevents duplicate ListenBrainz scrobbles across rapid 50 ms status ticks before re-render', async () => {
+    const setScrobbledTrackId = vi.fn();
+    const track = {
+      id: 77,
+      title: 'Fast Tick Song',
       artist: 'Artist',
-      album: null,
-      duration_ms: 200_000,
+      album_artist: 'Artist',
+      album_id: null,
+      path: '/music/fast.flac',
+      duration_ms: 120_000,
+      format: 'flac',
+      sample_rate: 44100,
+      channels: 2,
+      disc_no: 1,
+      track_no: 1,
+      bit_depth: 16,
+      file_size: 1024,
+      modified_time: 1000,
     };
 
-    const { result } = setupHook();
+    setupHook({
+      tracks: [track],
+      listenbrainzEnabled: true,
+      listenbrainzToken: 'tok-123',
+      scrobbledTrackId: null,
+      setScrobbledTrackId,
+    });
+    await act(async () => {});
     mockInvoke.mockClear();
 
-    await act(async () => {
-      await result.current.handlePlayPause();
-      vi.advanceTimersByTime(500);
+    const playingPastThreshold: PlaybackStatus = {
+      ...mockStatus,
+      state: 'Playing',
+      position_ms: 70_000,
+      duration_ms: 120_000,
+      current_track: {
+        id: 'track-77',
+        uri: '/music/fast.flac',
+        track_id: 77,
+        title: 'Fast Tick Song',
+        artist: 'Artist',
+        album: null,
+        duration_ms: 120_000,
+      },
+    };
+
+    act(() => {
+      emitStatus(playingPastThreshold);
+      emitStatus({ ...playingPastThreshold, position_ms: 70_050 });
     });
 
-    const calls = mockInvoke.mock.calls.map(([cmd, args]) => [cmd, args]);
-    expect(calls).toEqual([
-      ['seek', { positionMs: 45_000, fade: false }],
-      ['play', undefined],
-    ]);
-    expect(initialStartupPositionRef.current).toBeNull();
-  });
-
-  it('handleSeekCommit clears pending startup resume position', async () => {
-    initialStartupPositionRef.current = 45_000;
-    const { result } = setupHook();
-
-    await act(async () => {
-      await result.current.handleSeekCommit(12_000);
-    });
-
-    expect(initialStartupPositionRef.current).toBeNull();
-    expect(mockInvoke).toHaveBeenCalledWith('seek', { positionMs: 12_000, fade: true });
+    const scrobbleCalls = mockInvoke.mock.calls.filter(
+      ([cmd]) => cmd === 'submit_listenbrainz_listen',
+    );
+    expect(scrobbleCalls).toHaveLength(1);
+    expect(setScrobbledTrackId).toHaveBeenCalledWith(77);
   });
 
   it('handleStop calls stop command', async () => {
@@ -305,14 +317,12 @@ describe('usePlaybackController', () => {
         usePlaybackController({
           status: mockStatus,
           setStatus,
-          filePath: '/music/song.flac',
           setFilePath,
           activeTrackId: 10,
           setActiveTrackId,
           queue: mockQueue,
           refreshQueue,
           seekFadeEnabled: true,
-          initialStartupPositionRef,
           tracks: [],
           setTracks,
           albums: [],
@@ -530,14 +540,12 @@ describe('usePlaybackController', () => {
         usePlaybackController({
           status: st,
           setStatus: setSt,
-          filePath: '/music/song.flac',
           setFilePath: setFilePath as any,
           activeTrackId: 10,
           setActiveTrackId: setActiveTrackId as any,
           queue: mockQueue,
           refreshQueue: refreshQueue as any,
           seekFadeEnabled: true,
-          initialStartupPositionRef,
           tracks: [],
           setTracks: setTracks as any,
           albums: [],
@@ -570,8 +578,7 @@ describe('usePlaybackController', () => {
       expect(renders).toBe(rendersAfterFirstDuplicate);
     });
 
-    it('does not commit repeatedly while stopped on a restored session tick', async () => {
-      initialStartupPositionRef.current = 45_000;
+    it('syncs stopped backend status consistently without stale startup pinning', async () => {
       const restoredTrack = {
         id: 'restored-1',
         uri: '/music/song.flac',
@@ -594,14 +601,12 @@ describe('usePlaybackController', () => {
         return usePlaybackController({
           status: st,
           setStatus: setSt,
-          filePath: '/music/song.flac',
           setFilePath: setFilePath as any,
           activeTrackId: 10,
           setActiveTrackId: setActiveTrackId as any,
           queue: mockQueue,
           refreshQueue: refreshQueue as any,
           seekFadeEnabled: true,
-          initialStartupPositionRef,
           tracks: [],
           setTracks: setTracks as any,
           albums: [],
@@ -626,7 +631,7 @@ describe('usePlaybackController', () => {
       expect(renders).toBe(rendersAfterFirst);
     });
 
-    it('resumes a stopped radio stream via onPlayRadioStation instead of calling load_file', async () => {
+    it('resumes a stopped radio stream cleanly via play without calling load_file', async () => {
       const station = {
         id: 'gensokyo-radio',
         name: 'Gensokyo Radio',
@@ -634,7 +639,6 @@ describe('usePlaybackController', () => {
         genre: 'Touhou Project / Doujin',
         coverUrl: '/radio-covers/gensokyo-radio.jpg',
       };
-      const onPlayRadioStation = vi.fn(async () => {});
       mockStatus = {
         ...mockStatus,
         state: 'Stopped',
@@ -651,17 +655,14 @@ describe('usePlaybackController', () => {
       };
 
       const { result } = setupHook({
-        filePath: station.url,
         activeTrackId: null,
-        currentRadioStation: station,
-        onPlayRadioStation,
       });
 
       await act(async () => {
         await result.current.handlePlayPause();
       });
 
-      expect(onPlayRadioStation).toHaveBeenCalledWith(expect.objectContaining(station));
+      expect(mockInvoke).toHaveBeenCalledWith('play');
       expect(mockInvoke).not.toHaveBeenCalledWith('load_file', expect.anything());
       expect(mockInvoke).not.toHaveBeenCalledWith('seek', expect.anything());
     });
@@ -684,7 +685,6 @@ describe('usePlaybackController', () => {
       };
 
       const { result } = setupHook({
-        filePath: providerUri,
         activeTrackId: null,
       });
 

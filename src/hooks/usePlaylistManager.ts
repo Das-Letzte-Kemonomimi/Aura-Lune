@@ -12,7 +12,6 @@ export interface UsePlaylistManagerProps {
   loc: Translations;
   t: ReturnType<typeof getTranslations>;
   showMessage: (msg: string, isError?: boolean) => void;
-  initialStartupPositionRef?: React.RefObject<number | null>;
   setTrackDirectCover?: (c: string | null) => void;
   setActiveTrackId?: (id: number | null) => void;
 }
@@ -22,7 +21,6 @@ export function usePlaylistManager({
   loc,
   t,
   showMessage,
-  initialStartupPositionRef,
   setTrackDirectCover,
   setActiveTrackId,
 }: UsePlaylistManagerProps) {
@@ -69,7 +67,6 @@ export function usePlaylistManager({
 
   const handlePlayRadioStation = useCallback(async (station: RadioStation) => {
     try {
-      if (initialStartupPositionRef) initialStartupPositionRef.current = null;
       setCurrentRadioStation(station);
       if (setTrackDirectCover) setTrackDirectCover(null);
       if (setActiveTrackId) setActiveTrackId(null);
@@ -84,7 +81,7 @@ export function usePlaylistManager({
     } catch (err: unknown) {
       showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
     }
-  }, [initialStartupPositionRef, setTrackDirectCover, setActiveTrackId, showMessage, loc.radio.buffering, t.common.errorPrefix]);
+  }, [setTrackDirectCover, setActiveTrackId, showMessage, loc.radio.buffering, t.common.errorPrefix]);
 
   const handleSaveCustomStation = useCallback((stationData: { name: string; url: string; genre: string; coverUrl?: string }) => {
     const newStation: RadioStation = {

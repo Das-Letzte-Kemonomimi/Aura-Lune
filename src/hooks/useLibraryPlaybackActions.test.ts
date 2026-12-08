@@ -71,14 +71,17 @@ describe('useLibraryPlaybackActions', () => {
     invokeMock.mockResolvedValue(null);
   });
 
-  it('handles play library track with queue replace mode', async () => {
+  it('handles play library track with queue replace mode and silent bookmark preroll', async () => {
     const setActiveTrackId = vi.fn();
     const setFilePath = vi.fn();
     const refreshQueue = vi.fn().mockResolvedValue(undefined);
     const setCurrentBookmark = vi.fn();
     const showMessage = vi.fn();
 
-    const initialStartupPositionRef = { current: null };
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_bookmark') return 12_500;
+      return null;
+    });
 
     const { result } = renderHook(() =>
       useLibraryPlaybackActions({
@@ -110,7 +113,6 @@ describe('useLibraryPlaybackActions', () => {
         filteredTracks: [mockTrack1],
         statsModalTrack: null,
         setStatsModalTrack: vi.fn(),
-        initialStartupPositionRef,
         showMessage,
         loc,
       })
@@ -120,9 +122,63 @@ describe('useLibraryPlaybackActions', () => {
       await result.current.handlePlayLibraryTrack(mockTrack1);
     });
 
+    const calls = invokeMock.mock.calls.map(([c]) => c);
+    expect(calls.indexOf('get_bookmark')).toBeLessThan(calls.indexOf('set_queue'));
     expect(setActiveTrackId).toHaveBeenCalledWith(1);
     expect(setFilePath).toHaveBeenCalledWith('/music/track1.flac');
-    expect(invokeMock).toHaveBeenCalledWith('set_queue', expect.objectContaining({ startIndex: 0 }));
+    expect(invokeMock).toHaveBeenCalledWith('set_queue', expect.objectContaining({
+      startIndex: 0,
+      startPositionMs: 12_500,
+    }));
+    expect(invokeMock).not.toHaveBeenCalledWith('seek', expect.anything());
+    expect(refreshQueue).toHaveBeenCalled();
+  });
+
+  it('uses extend_and_play_queue in append mode', async () => {
+    const refreshQueue = vi.fn().mockResolvedValue(undefined);
+    const { result } = renderHook(() =>
+      useLibraryPlaybackActions({
+        tracks: [mockTrack1],
+        setTracks: vi.fn(),
+        albums: [mockAlbum1],
+        queue: mockQueue,
+        refreshQueue,
+        albumPlaybackMode: 'append',
+        activeTrackId: null,
+        setActiveTrackId: vi.fn(),
+        setFilePath: vi.fn(),
+        status: mockStatus,
+        setStatus: vi.fn(),
+        trackDirectCover: null,
+        desktopNotificationsEnabled: false,
+        replaygainMode: 'Off',
+        listenbrainzEnabled: false,
+        listenbrainzToken: '',
+        setScrobbledTrackId: vi.fn(),
+        lastfmEnabled: false,
+        lastfmSessionKey: '',
+        lastfmCustomKey: '',
+        lastfmCustomSecret: '',
+        setLastfmScrobbledTrackId: vi.fn(),
+        setCurrentBookmark: vi.fn(),
+        handleSeek: vi.fn().mockResolvedValue(undefined),
+        handleScanPaths: vi.fn().mockResolvedValue(undefined),
+        filteredTracks: [mockTrack1],
+        statsModalTrack: null,
+        setStatsModalTrack: vi.fn(),
+        showMessage: vi.fn(),
+        loc,
+      })
+    );
+
+    await act(async () => {
+      await result.current.handlePlayLibraryTrack(mockTrack1);
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('extend_and_play_queue', expect.objectContaining({
+      offset: 0,
+      startPositionMs: null,
+    }));
     expect(refreshQueue).toHaveBeenCalled();
   });
 
@@ -161,7 +217,6 @@ describe('useLibraryPlaybackActions', () => {
         filteredTracks: [mockTrack1],
         statsModalTrack: null,
         setStatsModalTrack: vi.fn(),
-        initialStartupPositionRef: { current: null },
         showMessage,
         loc,
       })
@@ -218,7 +273,6 @@ describe('useLibraryPlaybackActions', () => {
         filteredTracks: [mockTrack1],
         statsModalTrack: null,
         setStatsModalTrack: vi.fn(),
-        initialStartupPositionRef: { current: null },
         showMessage,
         loc,
       })
@@ -268,7 +322,6 @@ describe('useLibraryPlaybackActions', () => {
         filteredTracks: [mockTrack1],
         statsModalTrack: null,
         setStatsModalTrack: vi.fn(),
-        initialStartupPositionRef: { current: null },
         showMessage: vi.fn(),
         loc,
       })
@@ -320,7 +373,6 @@ describe('useLibraryPlaybackActions', () => {
         filteredTracks: [mockTrack1],
         statsModalTrack: null,
         setStatsModalTrack: vi.fn(),
-        initialStartupPositionRef: { current: null },
         showMessage,
         loc,
       })
@@ -369,7 +421,6 @@ describe('useLibraryPlaybackActions', () => {
         filteredTracks: [mockTrack1, mockTrack2],
         statsModalTrack: null,
         setStatsModalTrack: vi.fn(),
-        initialStartupPositionRef: { current: null },
         showMessage,
         loc,
       })
@@ -424,7 +475,6 @@ describe('useLibraryPlaybackActions', () => {
     const setFilePath = vi.fn();
     const setStatus = vi.fn();
     const refreshQueue = vi.fn().mockResolvedValue(undefined);
-    const initialStartupPositionRef = { current: 45000 };
     const handleScanPaths = vi.fn().mockResolvedValue({ tracks: [scannedTrack], albums: [] });
 
     const { result } = renderHook(() =>
@@ -457,7 +507,6 @@ describe('useLibraryPlaybackActions', () => {
         filteredTracks: [],
         statsModalTrack: null,
         setStatsModalTrack: vi.fn(),
-        initialStartupPositionRef,
         showMessage: vi.fn(),
         loc,
       })
@@ -468,11 +517,9 @@ describe('useLibraryPlaybackActions', () => {
     });
 
     expect(handleScanPaths).toHaveBeenCalledWith([droppedPath], { skipAutoActivate: true });
-    expect(initialStartupPositionRef.current).toBeNull();
     expect(setActiveTrackId).toHaveBeenCalledWith(42);
     expect(setFilePath).toHaveBeenCalledWith(droppedPath);
-    expect(invokeMock).toHaveBeenCalledWith('load_file', { path: droppedPath });
-    expect(invokeMock).toHaveBeenCalledWith('play');
+    expect(invokeMock).toHaveBeenCalledWith('set_queue', expect.objectContaining({ startIndex: 0 }));
     expect(refreshQueue).toHaveBeenCalled();
     expect(setStatus).toHaveBeenCalledWith(nextStatus);
   });

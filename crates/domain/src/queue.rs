@@ -114,11 +114,18 @@ impl PlaybackQueue {
     /// A track that is not in the queue is not added automatically: the playback
     /// queue only holds tracks the user added on purpose.
     pub fn set_active_item(&mut self, item: QueueItem) {
-        self.active_stream = Some(item.clone());
-        if let Some(pos) = self.items.iter().position(|i| {
-            i.uri == item.uri
+        let matches = |i: &QueueItem| {
+            i.id == item.id
+                || i.uri == item.uri
                 || (i.track_id.is_some() && item.track_id.is_some() && i.track_id == item.track_id)
-        }) {
+        };
+        let matched_pos = self
+            .current_index
+            .filter(|&idx| self.items.get(idx).is_some_and(matches))
+            .or_else(|| self.items.iter().position(|i| i.id == item.id))
+            .or_else(|| self.items.iter().position(matches));
+
+        if let Some(pos) = matched_pos {
             // Keep the UI entry's `id` stable, refresh its metadata from the new item, and
             // align the shuffle cursor so the next track does not skip past this one.
             let existing_id = self.items[pos].id.clone();
@@ -127,12 +134,14 @@ impl PlaybackQueue {
                 ..item
             };
             self.current_index = Some(pos);
+            self.active_stream = None;
             self.bump_items_revision();
             if let Some(cursor) = self.shuffle_order.iter().position(|&i| i == pos) {
                 self.shuffle_cursor = cursor;
             }
         } else {
             self.current_index = None;
+            self.active_stream = Some(item);
         }
     }
 
@@ -142,6 +151,7 @@ impl PlaybackQueue {
             return None;
         }
         self.current_index = Some(index);
+        self.active_stream = None;
         if self.shuffle && !self.shuffle_order.is_empty() {
             if let Some(pos) = self.shuffle_order.iter().position(|&x| x == index) {
                 self.shuffle_cursor = pos;
@@ -237,6 +247,25 @@ impl PlaybackQueue {
         }
         self.bump_items_revision();
         self.rebuild_shuffle_order();
+    }
+
+    /// Appends `items` without disturbing existing entries or prior shuffle history,
+    /// then selects `offset` inside the newly appended slice.
+    pub fn append_and_select(
+        &mut self,
+        items: Vec<QueueItem>,
+        offset: usize,
+    ) -> Option<&QueueItem> {
+        if items.is_empty() {
+            return None;
+        }
+        let prev_len = self.items.len();
+        let added = items.len();
+        for item in items {
+            self.add_item(item);
+        }
+        let target = prev_len + offset.min(added - 1);
+        self.select_index(target)
     }
 
     /// Inserts a track right after the one playing now ("Play next").
@@ -706,10 +735,12 @@ impl PlaybackQueue {
             return if self.shuffle_cursor + 1 < self.shuffle_order.len() {
                 self.shuffle_cursor += 1;
                 self.current_index = Some(self.shuffle_order[self.shuffle_cursor]);
+                self.active_stream = None;
                 self.current_item()
             } else if self.loop_mode == LoopMode::Queue {
                 self.shuffle_cursor = 0;
                 self.current_index = Some(self.shuffle_order[0]);
+                self.active_stream = None;
                 self.current_item()
             } else {
                 None
@@ -721,9 +752,11 @@ impl PlaybackQueue {
             Some(idx) => {
                 if idx + 1 < self.items.len() {
                     self.current_index = Some(idx + 1);
+                    self.active_stream = None;
                     self.current_item()
                 } else if self.loop_mode == LoopMode::Queue {
                     self.current_index = Some(0);
+                    self.active_stream = None;
                     self.current_item()
                 } else {
                     None
@@ -731,6 +764,7 @@ impl PlaybackQueue {
             }
             None => {
                 self.current_index = Some(0);
+                self.active_stream = None;
                 self.current_item()
             }
         }
@@ -750,10 +784,12 @@ impl PlaybackQueue {
             return if self.shuffle_cursor > 0 {
                 self.shuffle_cursor -= 1;
                 self.current_index = Some(self.shuffle_order[self.shuffle_cursor]);
+                self.active_stream = None;
                 self.current_item()
             } else if self.loop_mode == LoopMode::Queue {
                 self.shuffle_cursor = self.shuffle_order.len() - 1;
                 self.current_index = Some(self.shuffle_order[self.shuffle_cursor]);
+                self.active_stream = None;
                 self.current_item()
             } else {
                 self.current_item()
@@ -764,9 +800,11 @@ impl PlaybackQueue {
             Some(idx) => {
                 if idx > 0 {
                     self.current_index = Some(idx - 1);
+                    self.active_stream = None;
                     self.current_item()
                 } else if self.loop_mode == LoopMode::Queue {
                     self.current_index = Some(self.items.len() - 1);
+                    self.active_stream = None;
                     self.current_item()
                 } else {
                     self.current_item()
@@ -774,6 +812,7 @@ impl PlaybackQueue {
             }
             None => {
                 self.current_index = Some(0);
+                self.active_stream = None;
                 self.current_item()
             }
         }

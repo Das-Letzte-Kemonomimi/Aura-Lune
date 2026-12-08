@@ -551,9 +551,7 @@ export function usePlaybackQueue({
     async (items: QueueItem[], successMessage?: string) => {
       if (items.length === 0) return;
       try {
-        for (const item of items) {
-          await invoke('add_to_queue', { item });
-        }
+        await invoke('add_items_to_queue', { items });
         await refreshQueue();
         if (successMessage) {
           notify(successMessage);

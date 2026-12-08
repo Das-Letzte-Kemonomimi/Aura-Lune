@@ -39,7 +39,7 @@ use gstreamer as gst;
 use gstreamer_base as gst_base;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tracing::{debug, error, info, warn};
 
 /// Events emitted by the player bus.
@@ -50,6 +50,7 @@ pub enum PlayerEvent {
         new: PlaybackState,
     },
     Eos,
+    AdvancePending(QueueItem),
     TrackLooped,
     Error(String),
     Warning(String),
@@ -114,6 +115,9 @@ struct PipelineInner {
     /// Deferred seek target stored while the pipeline was `State::Null` (or unprerolled),
     /// applied silently in `State::Paused` before transitioning to `Playing`.
     pending_seek: Option<Duration>,
+    /// True while volume is held at `0.0` waiting for `MessageView::AsyncDone` to finish `pending_seek`.
+    deferred_seek_muted: bool,
+    deferred_seek_started_at: Option<Instant>,
     seek_seq: u64,
     source_gen: u64,
     _stereo_widener: gst::Element,
@@ -216,13 +220,18 @@ pub struct AudioEngine {
     /// Host callback resolving `auralune-provider://` logical URIs before loading into GStreamer.
     stream_uri_resolver: Arc<OnceLock<StreamUriResolver>>,
     fade_generation: Arc<AtomicU64>,
+    /// Generation owning the currently active equal-power fade-in (0 when idle).
+    fading_in_gen: Arc<AtomicU64>,
+    /// Lock-free mirror of `PipelineInner.source_gen`, incremented on teardown/stop.
+    source_gen: Arc<AtomicU64>,
     /// Bumped on every `load_uri` call so superseded async provider resolutions never overwrite a newer track switch.
     load_generation: Arc<AtomicU64>,
     /// Generation of the latest in-flight track/stream load (0 when idle), so superseded loads don't pin `is_loading`.
     loading_gen: Arc<AtomicU64>,
     /// Bumped on every DSP parameter change; the debounced flush resync runs only for the latest.
     dsp_resync_gen: Arc<AtomicU64>,
-    is_fading_in: Arc<AtomicBool>,
+    /// When true, `advance_after_eos` delegates uncached/remote `auralune-provider://` loads via `PlayerEvent::AdvancePending`.
+    defer_remote_eos: Arc<AtomicBool>,
     volume_element: gst::Element,
     atomic_volume: Arc<AtomicU64>,
     /// Persistent fader worker handle (exits cleanly when the last engine clone drops).

@@ -1,9 +1,11 @@
 use super::PlaybackStatusDto;
+use crate::setup::playback_ticker::PLAYBACK_ERROR_EVENT;
 use crate::AppState;
 use audio_engine::{EngineStatusSnapshot, PlayerEvent};
 use domain::queue::QueueItem;
 use domain::PlaybackState;
 use std::time::Duration;
+use tauri::Emitter;
 use tracing::{error, info};
 
 /// Whether the current source is a live stream (internet radio).
@@ -53,6 +55,32 @@ pub fn tick_status(state: &AppState, errors: &mut Vec<String>) -> PlaybackStatus
             PlayerEvent::Tag(tag) => {
                 pending_tags.push(tag);
             }
+            PlayerEvent::AdvancePending(item) => {
+                let st = state.clone();
+                state
+                    .rt
+                    .spawn_blocking(move || match st.engine.finish_eos_advance(item) {
+                        Ok(Some(played)) => {
+                            if !played.id.starts_with("radio-") {
+                                super::clear_radio_state(&st);
+                            }
+                            super::sync_mpris_from_queue_item(&played, &st);
+                            crate::commands::queue::persist_queue_cursor(&st);
+                            st.session_saver.request_save();
+                        }
+                        Ok(None) => {}
+                        Err(e) => {
+                            let message = format!("Failed to advance to next remote track: {e}");
+                            error!("{message}");
+                            if let Some(app) = st.provider_events.get() {
+                                let _ = app.emit(
+                                    PLAYBACK_ERROR_EVENT,
+                                    serde_json::json!({ "message": message }),
+                                );
+                            }
+                        }
+                    });
+            }
             PlayerEvent::Error(message) => {
                 error!("Playback error: {message}");
                 if message.contains("403") || message.contains("Forbidden") {
@@ -98,7 +126,17 @@ pub fn tick_status(state: &AppState, errors: &mut Vec<String>) -> PlaybackStatus
     let prev_pos = state
         .last_reported_pos_ms
         .swap(pos_ms, std::sync::atomic::Ordering::Relaxed);
-    if snap.state == PlaybackState::Playing {
+    let current_track_id = snap.current_item.as_ref().map(|it| it.id.clone());
+    let same_track = state
+        .last_reported_track_id
+        .lock()
+        .map(|mut guard| {
+            let prev = guard.take();
+            *guard = current_track_id.clone();
+            prev.is_some() && prev == current_track_id
+        })
+        .unwrap_or(false);
+    if snap.state == PlaybackState::Playing && same_track {
         let is_loop_restart = prev_pos > 3000 && pos_ms < 2500;
         let is_major_rewind = prev_pos > pos_ms + 4000;
         if is_loop_restart || is_major_rewind {

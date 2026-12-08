@@ -187,4 +187,36 @@ describe('usePlaybackQueue hook', () => {
 
     expect(invokeMock).toHaveBeenCalledWith('get_queue');
   });
+
+  it('adds multiple queue items in a single batch IPC command', async () => {
+    const { result } = renderHook(() => usePlaybackQueue());
+    invokeMock.mockClear();
+
+    const batch = [
+      {
+        id: 'b-1',
+        track_id: 1,
+        uri: '/music/1.flac',
+        title: 'One',
+        artist: 'A',
+        album: null,
+        duration_ms: 1000,
+      },
+      {
+        id: 'b-2',
+        track_id: 2,
+        uri: '/music/2.flac',
+        title: 'Two',
+        artist: 'B',
+        album: null,
+        duration_ms: 2000,
+      },
+    ];
+    await act(async () => {
+      await result.current.addItemsToQueue(batch);
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('add_items_to_queue', { items: batch });
+    expect(invokeMock).not.toHaveBeenCalledWith('add_to_queue', expect.anything());
+  });
 });

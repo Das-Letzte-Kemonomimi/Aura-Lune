@@ -394,3 +394,44 @@ fn test_peek_upcoming_returns_distinct_lookahead_across_modes() {
         .collect();
     assert_eq!(got, expected);
 }
+
+#[test]
+fn set_active_item_clears_active_stream_and_preserves_duplicate_index() {
+    let mk = |id: &str, track: i64| QueueItem {
+        id: id.to_string(),
+        track_id: Some(track),
+        uri: format!("file:///{track}.flac"),
+        title: format!("Song {track}"),
+        artist: "A".into(),
+        album: None,
+        duration_ms: 1000,
+    };
+
+    let mut q = PlaybackQueue::new();
+    // Duplicate track entries at index 0 and index 2, with index 2 active.
+    q.set_items(
+        vec![mk("copy-a", 10), mk("other", 20), mk("copy-b", 10)],
+        Some(2),
+    );
+
+    // Re-announcing a matching URI/track_id must keep index 2 instead of jumping back to 0.
+    let mut updated = mk("restored-id", 10);
+    updated.title = "Updated Title".into();
+    q.set_active_item(updated);
+    assert_eq!(q.current_index, Some(2));
+    assert_eq!(q.current_item().unwrap().id, "copy-b");
+    assert_eq!(q.current_item().unwrap().title, "Updated Title");
+    assert!(q.active_stream.is_none());
+
+    // Even when `current_index` is cleared later, no stale `active_stream` resurfaces.
+    q.current_index = None;
+    assert!(q.current_item().is_none());
+
+    // When `current_index` does not match, an explicit queue item `id` still selects index 2.
+    q.select_index(1);
+    let mut by_id = mk("copy-b", 10);
+    by_id.title = "Exact Id".into();
+    q.set_active_item(by_id);
+    assert_eq!(q.current_index, Some(2));
+    assert!(q.active_stream.is_none());
+}
