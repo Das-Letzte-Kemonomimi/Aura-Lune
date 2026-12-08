@@ -9,7 +9,7 @@ import { cn } from '../../utils/cn';
 import rawReleases from '../../data/changelog.json';
 import { SettingsPage } from './SettingsPage';
 
-const DEFAULT_AUTHOR = 'Das Letzte Kemonomimi';
+const DEFAULT_AUTHOR = 'Das Letzte Kemonomimi & Kamuri';
 
 /** Byline for the running version, read from the changelog (the single source of truth for credits). */
 const resolveAuthor = (version: string): string => {
