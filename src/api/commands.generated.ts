@@ -3,6 +3,7 @@
 
 export const COMMAND_NAMES = [
   'add_download_job',
+  'add_items_to_queue',
   'add_library_folder',
   'add_next_to_queue',
   'add_to_queue',
@@ -46,6 +47,7 @@ export const COMMAND_NAMES = [
   'export_stem_project_zip',
   'export_theme_json',
   'export_transcription_midi',
+  'extend_and_play_queue',
   'fetch_and_apply_cover',
   'find_duplicate_tracks',
   'get_active_theme',

@@ -69,7 +69,10 @@ impl SilenceTrimmer {
             return;
         }
 
-        if self.detection.is_none() && self.bounds.is_none() {
+        if self.detection.is_none()
+            && self.bounds.is_none()
+            && status.state != PlaybackState::Stopped
+        {
             self.start_detection(state, item, status.duration_ms, config.threshold_db);
         }
         self.collect_detection();

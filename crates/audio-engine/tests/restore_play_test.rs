@@ -67,3 +67,101 @@ fn test_restore_track_and_play_starts_cleanly() {
     );
     let _ = engine.stop();
 }
+
+#[test]
+fn test_set_queue_with_position_and_append_and_play_seek_silently() {
+    let engine = AudioEngine::new().expect("AudioEngine init");
+    let fixture_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("tests/fixtures/Skrzydła Białe.flac");
+    assert!(fixture_path.exists());
+
+    let mk = |id: &str| QueueItem {
+        id: id.to_string(),
+        track_id: Some(1),
+        uri: audio_engine::uri::media_uri(fixture_path.to_str().unwrap()),
+        title: format!("Track {id}"),
+        artist: "Test Artist".to_string(),
+        album: None,
+        duration_ms: 10_000,
+    };
+
+    let target = Duration::from_secs(4);
+    let active = engine
+        .set_queue_with_position(vec![mk("a")], Some(0), Some(target))
+        .expect("set_queue_with_position")
+        .expect("active item");
+    assert_eq!(active.id, "a");
+    let pos = engine.position().expect("position");
+    assert!(
+        pos >= target,
+        "set_queue_with_position jumped to {pos:?} instead of {target:?}"
+    );
+
+    let target2 = Duration::from_secs(6);
+    let appended = engine
+        .append_and_play(vec![mk("b"), mk("c")], 1, Some(target2))
+        .expect("append_and_play")
+        .expect("appended item");
+    assert_eq!(appended.id, "c");
+    assert_eq!(engine.queue().items.len(), 3);
+    assert_eq!(engine.queue().current_index, Some(2));
+    let pos2 = engine.position().expect("position after append_and_play");
+    assert!(
+        pos2 >= target2,
+        "append_and_play jumped to {pos2:?} instead of {target2:?}"
+    );
+    let _ = engine.stop();
+}
+
+#[test]
+fn test_stop_after_current_eos_resets_position_to_zero() {
+    let engine = AudioEngine::new().expect("AudioEngine init");
+    let fixture_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("tests/fixtures/test_sine_440hz.wav");
+    engine
+        .load_uri(fixture_path.to_str().unwrap())
+        .expect("load fixture");
+    engine.play().expect("play");
+    engine.set_stop_after_current(true);
+
+    let mut dur = None;
+    for _ in 0..20 {
+        std::thread::sleep(Duration::from_millis(40));
+        let _ = engine.poll_events();
+        if let Some(d) = engine.duration().filter(|d| *d > Duration::ZERO) {
+            dur = Some(d);
+            break;
+        }
+    }
+    let dur = dur.expect("duration available");
+    engine
+        .seek(dur.saturating_sub(Duration::from_millis(250)))
+        .expect("seek near end");
+
+    let mut got_eos = false;
+    for _ in 0..40 {
+        std::thread::sleep(Duration::from_millis(40));
+        if engine
+            .poll_events()
+            .contains(&audio_engine::PlayerEvent::Eos)
+        {
+            got_eos = true;
+            break;
+        }
+    }
+    assert!(got_eos, "expected EOS");
+    assert_eq!(engine.state(), domain::PlaybackState::Stopped);
+    assert_eq!(
+        engine.position(),
+        Some(Duration::ZERO),
+        "stop_after_current EOS must reset timeline position to zero"
+    );
+}

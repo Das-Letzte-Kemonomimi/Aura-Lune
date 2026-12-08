@@ -6,6 +6,7 @@ pub mod background_covers;
 pub mod fatal;
 pub mod linux_env;
 pub mod playback_ticker;
+pub mod session;
 pub mod shutdown;
 pub mod silence_trim;
 pub mod tray;

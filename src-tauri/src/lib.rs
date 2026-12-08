@@ -64,6 +64,8 @@ pub struct AppState {
     /// Bounded cover-URL + temporary-miss cache for Discord Rich Presence.
     pub discord_cover_cache: Arc<std::sync::RwLock<DiscordCoverCache>>,
     pub last_reported_pos_ms: Arc<std::sync::atomic::AtomicU64>,
+    /// Last track ID observed by `tick_status` so track switches don't emit false Seeked(0) signals.
+    pub last_reported_track_id: Arc<Mutex<Option<String>>>,
     pub control_ipc: Option<Arc<desktop_integration::ControlIpcServer>>,
     pub last_waybar_write: Arc<Mutex<std::time::Instant>>,
     /// The last playback status computed by the ticker (`setup::playback_ticker`).
@@ -85,6 +87,8 @@ pub struct AppState {
     pub mpris_volume: Arc<MprisVolumeCoalescer>,
     /// The only writer of the queue state (see `persist_queue_state`).
     pub queue_saver: QueueSaver,
+    /// The only writer of `playback_session_state`.
+    pub session_saver: crate::setup::session::SessionSaver,
     /// Background album cover synchronization worker state & progress.
     pub cover_sync: Arc<setup::background_covers::CoverSyncState>,
     /// Startup / on-demand tag-refresh gate.
@@ -281,7 +285,9 @@ pub fn run() {
             get_queue,
             get_queue_shuffle_order,
             set_queue,
+            extend_and_play_queue,
             add_to_queue,
+            add_items_to_queue,
             add_uris_to_queue,
             add_next_to_queue,
             remove_from_queue,

@@ -154,7 +154,39 @@ impl VolumeFader {
     }
 }
 
+struct FadeInGuard {
+    fading_in_gen: Arc<AtomicU64>,
+    expected_gen: u64,
+}
+
+impl Drop for FadeInGuard {
+    fn drop(&mut self) {
+        let _ = self.fading_in_gen.compare_exchange(
+            self.expected_gen,
+            0,
+            Ordering::SeqCst,
+            Ordering::SeqCst,
+        );
+    }
+}
+
 impl AudioEngine {
+    /// Claims a new fade generation and cancels any active equal-power fade-in / S-curve volume ramp.
+    pub(super) fn bump_fade_generation(&self) -> u64 {
+        let next = self.fade_generation.fetch_add(1, Ordering::SeqCst) + 1;
+        self.fading_in_gen.store(0, Ordering::SeqCst);
+        if let Some(fader) = &self.volume_fader {
+            fader.set_target(None);
+        }
+        next
+    }
+
+    /// Whether an equal-power fade-in is currently active for the latest fade generation.
+    pub(super) fn is_fading_in(&self) -> bool {
+        let active = self.fading_in_gen.load(Ordering::SeqCst);
+        active != 0 && active == self.fade_generation.load(Ordering::SeqCst)
+    }
+
     /// Sets the volume (range 0.0 to 1.0+) immediately, without blocking on the main pipeline mutex.
     pub fn set_volume(&self, volume: f64) -> Result<(), AudioEngineError> {
         if !volume.is_finite() {
@@ -162,11 +194,7 @@ impl AudioEngine {
                 "Volume must be a finite number".into(),
             ));
         }
-        self.fade_generation.fetch_add(1, Ordering::SeqCst);
-        self.is_fading_in.store(false, Ordering::SeqCst);
-        if let Some(fader) = &self.volume_fader {
-            fader.set_target(None);
-        }
+        self.bump_fade_generation();
         let clamped = volume.clamp(0.0, 2.0);
         self.atomic_volume
             .store(clamped.to_bits(), Ordering::Relaxed);
@@ -186,17 +214,13 @@ impl AudioEngine {
                 "Volume must be a finite number".into(),
             ));
         }
-        let current_gen = self.fade_generation.fetch_add(1, Ordering::SeqCst) + 1;
-        self.is_fading_in.store(false, Ordering::SeqCst);
+        let current_gen = self.bump_fade_generation();
         let clamped = volume.clamp(0.0, 2.0);
         let start_vol = self.volume_element.property::<f64>("volume");
         self.atomic_volume
             .store(clamped.to_bits(), Ordering::Relaxed);
 
         if duration.is_zero() || (start_vol - clamped).abs() < 0.005 {
-            if let Some(fader) = &self.volume_fader {
-                fader.set_target(None);
-            }
             self.volume_element.set_property("volume", clamped);
             debug!("Volume set immediately to: {:.2}", clamped);
             return Ok(());
@@ -259,18 +283,29 @@ impl AudioEngine {
     }
 
     /// Fades the volume in on an equal-power (sine) curve.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn fade_in_equal_power(
         volume: gst::Element,
         target_vol: f64,
         duration: Duration,
         fade_gen: Arc<AtomicU64>,
-        is_fading_in: Arc<AtomicBool>,
+        fading_in_gen: Arc<AtomicU64>,
+        source_gen: Arc<AtomicU64>,
         current_gen: u64,
+        start_source_gen: u64,
     ) {
-        is_fading_in.store(true, Ordering::SeqCst);
+        let _guard = FadeInGuard {
+            fading_in_gen: Arc::clone(&fading_in_gen),
+            expected_gen: current_gen,
+        };
+        if fade_gen.load(Ordering::SeqCst) != current_gen
+            || source_gen.load(Ordering::SeqCst) != start_source_gen
+        {
+            return;
+        }
+        fading_in_gen.store(current_gen, Ordering::SeqCst);
         if target_vol <= 0.001 || duration.is_zero() {
             volume.set_property("volume", target_vol);
-            is_fading_in.store(false, Ordering::SeqCst);
             return;
         }
         let total_ms = duration.as_millis() as u64;
@@ -279,7 +314,9 @@ impl AudioEngine {
         let step_time = Duration::from_millis((total_ms / steps as u64).max(1));
 
         for i in 1..=steps {
-            if fade_gen.load(Ordering::Relaxed) != current_gen {
+            if fade_gen.load(Ordering::SeqCst) != current_gen
+                || source_gen.load(Ordering::SeqCst) != start_source_gen
+            {
                 return;
             }
             let t = (i as f64) / (steps as f64);
@@ -288,42 +325,81 @@ impl AudioEngine {
             volume.set_property("volume", target_vol * gain);
             std::thread::sleep(step_time);
         }
-        if fade_gen.load(Ordering::Relaxed) == current_gen {
+        if fade_gen.load(Ordering::SeqCst) == current_gen
+            && source_gen.load(Ordering::SeqCst) == start_source_gen
+        {
             volume.set_property("volume", target_vol);
-            is_fading_in.store(false, Ordering::SeqCst);
         }
     }
 
     /// Resumes playback with an equal-power fade-in of the given duration.
     pub fn play_with_fade_duration(&self, duration: Duration) -> Result<(), AudioEngineError> {
-        let current_gen = self.fade_generation.fetch_add(1, Ordering::SeqCst) + 1;
-        let Some((pipeline, volume, target_vol)) = self.prepare_for_playback(true)? else {
+        let current_gen = self.bump_fade_generation();
+        self.fading_in_gen.store(current_gen, Ordering::SeqCst);
+        let Some(prep) = self.prepare_for_playback(true)? else {
+            let _ = self.fading_in_gen.compare_exchange(
+                current_gen,
+                0,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            );
             debug!("No file loaded and no active track in the queue; skipping play_with_fade");
             return Ok(());
         };
+        let start_source_gen = self.source_gen.load(Ordering::SeqCst);
 
         // Change the pipeline state outside the `inner` mutex
-        pipeline.set_state(gst::State::Playing)?;
+        prep.pipeline.set_state(gst::State::Playing)?;
 
-        if target_vol <= 0.001 || duration.is_zero() {
-            volume.set_property("volume", target_vol);
+        if prep.deferred_seek {
+            let _ = self.fading_in_gen.compare_exchange(
+                current_gen,
+                0,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            );
+            return Ok(());
+        }
+
+        if prep.target_vol <= 0.001 || duration.is_zero() {
+            let _ = self.fading_in_gen.compare_exchange(
+                current_gen,
+                0,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            );
+            if self.fade_generation.load(Ordering::SeqCst) == current_gen {
+                prep.volume.set_property("volume", self.volume());
+            }
             return Ok(());
         }
 
         let fade_gen = Arc::clone(&self.fade_generation);
-        let is_fading_in = Arc::clone(&self.is_fading_in);
-        let pipeline_wait = pipeline.clone();
+        let fading_in_gen = Arc::clone(&self.fading_in_gen);
+        let source_gen = Arc::clone(&self.source_gen);
+        let pipeline_wait = prep.pipeline.clone();
         std::thread::spawn(move || {
+            let _guard = FadeInGuard {
+                fading_in_gen: Arc::clone(&fading_in_gen),
+                expected_gen: current_gen,
+            };
             // Wait for the pipeline preroll (up to 150 ms) in the background, so audio buffers reach
             // the output before the fade-in curve starts, without blocking the calling (IPC/UI) thread
             let _ = pipeline_wait.state(gst::ClockTime::from_mseconds(150));
+            if fade_gen.load(Ordering::SeqCst) != current_gen
+                || source_gen.load(Ordering::SeqCst) != start_source_gen
+            {
+                return;
+            }
             Self::fade_in_equal_power(
-                volume,
-                target_vol,
+                prep.volume,
+                prep.target_vol,
                 duration,
                 fade_gen,
-                is_fading_in,
+                fading_in_gen,
+                source_gen,
                 current_gen,
+                start_source_gen,
             );
         });
 

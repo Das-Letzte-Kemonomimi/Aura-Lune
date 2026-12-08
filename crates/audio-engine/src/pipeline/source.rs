@@ -180,7 +180,7 @@ impl AudioEngine {
 
         let _ = audiomixer.sync_state_with_parent();
 
-        let (volume_el, user_vol) = {
+        let (volume_el, start_source_gen) = {
             let mut inner = self.inner.lock_safe();
             if let Some(orig) = original_uri {
                 inner.original_track_uri = Some(orig);
@@ -194,11 +194,11 @@ impl AudioEngine {
             inner.stem_mixer_state = initial_state;
             inner.current_uri = Some(format!("stems://{}", stems.track_id));
             Self::prepare_stem_start_locked(&mut inner, seek_pos, start_playing);
-            (inner.volume.clone(), self.volume())
+            (inner.volume.clone(), inner.source_gen)
         };
 
         if start_playing {
-            Self::finish_stem_start_unlocked(&pipeline, &volume_el, user_vol, seek_pos);
+            self.finish_stem_start_unlocked(&pipeline, &volume_el, seek_pos, start_source_gen);
         }
 
         info!("Loaded stems for track {}", stems.track_id);
@@ -255,7 +255,7 @@ impl AudioEngine {
 
         let _ = audiomixer.sync_state_with_parent();
 
-        let (volume_el, user_vol) = {
+        let (volume_el, start_source_gen) = {
             let mut inner = self.inner.lock_safe();
             if let Some(orig) = original_uri {
                 inner.original_track_uri = Some(orig);
@@ -268,11 +268,11 @@ impl AudioEngine {
             });
             inner.current_uri = Some(format!("stemproject://{project_id}"));
             Self::prepare_stem_start_locked(&mut inner, seek_pos, start_playing);
-            (inner.volume.clone(), self.volume())
+            (inner.volume.clone(), inner.source_gen)
         };
 
         if start_playing {
-            Self::finish_stem_start_unlocked(&pipeline, &volume_el, user_vol, seek_pos);
+            self.finish_stem_start_unlocked(&pipeline, &volume_el, seek_pos, start_source_gen);
         }
 
         info!(
@@ -371,6 +371,7 @@ impl AudioEngine {
     /// Stops the pipeline and removes the current source (decoder or stem mixer) without holding
     /// `inner` across GStreamer's `State::Null` transition. Callers must hold `self.source_lock`.
     fn teardown_source_unlocked(&self) -> Result<(gst::Pipeline, gst::Pad), AudioEngineError> {
+        self.bump_fade_generation();
         let (pipeline, queue_in, dsp, old_decoder, old_stems) = {
             let mut inner = self.inner.lock_safe();
             inner.cached_duration = None;
@@ -379,7 +380,10 @@ impl AudioEngine {
             inner.base_media_pos = Duration::ZERO;
             inner.base_sink_pts = Duration::ZERO;
             inner.pending_seek = None;
+            inner.deferred_seek_muted = false;
+            inner.deferred_seek_started_at = None;
             inner.source_gen = inner.source_gen.wrapping_add(1);
+            self.source_gen.store(inner.source_gen, Ordering::SeqCst);
             (
                 inner.pipeline.clone(),
                 inner.queue_in.clone(),
@@ -495,35 +499,52 @@ impl AudioEngine {
         seek_pos: Option<Duration>,
         start_playing: bool,
     ) {
-        if start_playing {
-            inner.pending_seek = None;
-            if let Some(pos) = seek_pos {
-                inner.base_media_pos = pos;
-                inner.base_sink_pts = pos;
-            }
-            inner.state = PlaybackState::Playing;
+        let pos = seek_pos.unwrap_or(Duration::ZERO);
+        inner.base_media_pos = pos;
+        inner.base_sink_pts = pos;
+        inner.pending_seek = seek_pos.filter(|p| !p.is_zero());
+        inner.deferred_seek_muted = false;
+        inner.deferred_seek_started_at = None;
+        inner.state = if start_playing {
+            PlaybackState::Playing
         } else {
-            let pos = seek_pos.unwrap_or(Duration::ZERO);
-            inner.base_media_pos = pos;
-            inner.base_sink_pts = pos;
-            inner.pending_seek = seek_pos.filter(|p| !p.is_zero());
-            inner.state = PlaybackState::Stopped;
-        }
+            PlaybackState::Stopped
+        };
     }
 
     fn finish_stem_start_unlocked(
+        &self,
         pipeline: &gst::Pipeline,
         volume: &gst::Element,
-        user_volume: f64,
         seek_pos: Option<Duration>,
+        start_source_gen: u64,
     ) {
-        volume.set_property("volume", user_volume);
-        let _ = pipeline.set_state(gst::State::Playing);
-        if let Some(pos) = seek_pos {
-            let _ = pipeline.seek_simple(
-                gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT,
-                gst::ClockTime::from_nseconds(pos.as_nanos() as u64),
-            );
+        let target_pos = seek_pos.filter(|p| !p.is_zero());
+        if let Some(pos) = target_pos {
+            volume.set_property("volume", 0.0f64);
+            let seeked =
+                Self::preroll_and_seek_unlocked(pipeline, pos, Duration::from_millis(1500))
+                    .unwrap_or(false);
+            let mut inner = self.inner.lock_safe();
+            if inner.source_gen != start_source_gen {
+                return;
+            }
+            inner.base_media_pos = pos;
+            inner.base_sink_pts = pos;
+            if seeked {
+                inner.pending_seek = None;
+                inner.deferred_seek_muted = false;
+                inner.deferred_seek_started_at = None;
+                drop(inner);
+                volume.set_property("volume", self.volume());
+            } else {
+                inner.pending_seek = Some(pos);
+                inner.deferred_seek_muted = true;
+                inner.deferred_seek_started_at = Some(Instant::now());
+            }
+        } else {
+            volume.set_property("volume", self.volume());
         }
+        let _ = pipeline.set_state(gst::State::Playing);
     }
 }

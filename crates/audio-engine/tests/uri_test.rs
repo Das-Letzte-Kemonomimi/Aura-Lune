@@ -46,6 +46,7 @@ fn test_media_uri_passes_network_streams_through() {
 #[test]
 fn test_media_uri_checked_rejects_missing_plain_path() {
     assert!(media_uri_checked("/definitely/not/here.flac").is_err());
+    assert!(media_uri_checked("file:///definitely/not/here.flac").is_err());
 }
 
 #[test]

@@ -43,7 +43,6 @@ export interface UseLibraryPlaybackActionsOptions {
   filteredTracks: TrackRecord[];
   statsModalTrack: TrackStatsData | null;
   setStatsModalTrack: React.Dispatch<React.SetStateAction<TrackStatsData | null>>;
-  initialStartupPositionRef: React.RefObject<number | null>;
   showMessage: (msg: string, isError?: boolean) => void;
   loc: Translations;
 }
@@ -77,7 +76,6 @@ export function useLibraryPlaybackActions({
   filteredTracks,
   statsModalTrack,
   setStatsModalTrack,
-  initialStartupPositionRef,
   showMessage,
   loc,
 }: UseLibraryPlaybackActionsOptions) {
@@ -86,7 +84,6 @@ export function useLibraryPlaybackActions({
   // Player control: load a file directly
   const handleLoadFile = useStableCallback(async (path: string): Promise<boolean> => {
     try {
-      initialStartupPositionRef.current = null;
       setFilePath(path);
       const matchingTrack = tracks.find((t) => t.path === path || path.endsWith(t.path));
       setActiveTrackId(matchingTrack ? matchingTrack.id : null);
@@ -163,9 +160,7 @@ export function useLibraryPlaybackActions({
           await invoke('set_queue', { items, startIndex: 0 });
           await refreshQueue();
         } else if (albumPlaybackMode === 'append') {
-          const currentLen = queue.items.length;
-          const combined = [...queue.items, ...items];
-          await invoke('set_queue', { items: combined, startIndex: currentLen });
+          await invoke('extend_and_play_queue', { items, offset: 0 });
           await refreshQueue();
         } else {
           await handleLoadFile(selected[0]);
@@ -188,16 +183,37 @@ export function useLibraryPlaybackActions({
     try {
       const scanned = await handleScanPaths(paths, { skipAutoActivate: isSingleAudio });
       if (singlePath && isSingleAudio) {
-        initialStartupPositionRef.current = null;
         const latestTracks = scanned?.tracks ?? tracks;
         const matchedTrack = latestTracks.find(
           (t) => t.path === singlePath || singlePath.endsWith(t.path) || t.path.endsWith(singlePath),
         );
         const targetPath = matchedTrack?.path ?? singlePath;
+        const matchingAlb = matchedTrack
+          ? albums.find((a) => a.id === matchedTrack.album_id)
+          : null;
+        const fname = targetPath.split('/').pop() || targetPath;
         setActiveTrackId(matchedTrack?.id ?? null);
         setFilePath(targetPath);
-        await invoke('load_file', { path: targetPath });
-        await invoke('play');
+
+        if (albumPlaybackMode === 'single') {
+          await invoke('load_file', { path: targetPath });
+          await invoke('play');
+        } else {
+          const item: QueueItem = {
+            id: `drop-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+            track_id: matchedTrack?.id ?? null,
+            uri: targetPath,
+            title: matchedTrack?.title || fname,
+            artist: matchedTrack?.artist || 'Local File',
+            album: matchingAlb?.title || null,
+            duration_ms: matchedTrack?.duration_ms || 0,
+          };
+          if (albumPlaybackMode === 'append') {
+            await invoke('extend_and_play_queue', { items: [item], offset: 0 });
+          } else {
+            await invoke('set_queue', { items: [item], startIndex: 0 });
+          }
+        }
         await refreshQueue();
         const nextStatus = await invoke<PlaybackStatus | null>('get_status').catch(() => null);
         if (nextStatus) {
@@ -211,7 +227,6 @@ export function useLibraryPlaybackActions({
 
   // Play a library track, with bookmarks, the queue context and the global loop
   const handlePlayLibraryTrack = useStableCallback(async (track: TrackRecord, contextTracks?: TrackRecord[]) => {
-    initialStartupPositionRef.current = null;
     if (isPlayingLibraryTrackRef.current) return;
     isPlayingLibraryTrackRef.current = true;
     const safetyTimeout = setTimeout(() => {
@@ -235,64 +250,57 @@ export function useLibraryPlaybackActions({
         albumId: matchingAlbum?.id ?? track.album_id ?? null,
       }).catch((e: unknown) => console.warn('Failed to update MPRIS metadata:', errorMessage(e)));
 
-      // 2. Manage the playback queue according to albumPlaybackMode and the context
+      // 2. Check bookmark before starting playback so resume seeks silently during preroll (zero 0:00 blip)
+      const bookmark = await invoke<number | null>('get_bookmark', { trackId: track.id }).catch(() => null);
+      setCurrentBookmark(bookmark ?? null);
+      const resumePosMs = bookmark && bookmark > 2000 ? bookmark : null;
+
+      // 3. Manage the playback queue according to albumPlaybackMode and the context
       const effectiveTracks = contextTracks && contextTracks.length > 0 ? contextTracks : [track];
+      const buildQueueItems = () =>
+        effectiveTracks.map((t, idx) => {
+          const alb = albums.find((a) => a.id === t.album_id);
+          return {
+            id: `track-${t.id}-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 6)}`,
+            track_id: t.id,
+            uri: t.path,
+            title: t.title,
+            artist: t.artist,
+            album: alb?.title || t.album_artist || null,
+            duration_ms: t.duration_ms || 0,
+          };
+        });
 
       if (albumPlaybackMode === 'replace') {
         const trackIdx = effectiveTracks.findIndex((t) => t.id === track.id);
         const startIndex = trackIdx >= 0 ? trackIdx : 0;
-        const queueItems: QueueItem[] = effectiveTracks.map((t, idx) => {
-          const alb = albums.find((a) => a.id === t.album_id);
-          return {
-            id: `track-${t.id}-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 6)}`,
-            track_id: t.id,
-            uri: t.path,
-            title: t.title,
-            artist: t.artist,
-            album: alb?.title || t.album_artist || null,
-            duration_ms: t.duration_ms || 0,
-          };
+        await invoke('set_queue', {
+          items: buildQueueItems(),
+          startIndex,
+          startPositionMs: resumePosMs,
         });
-        await invoke('set_queue', { items: queueItems, startIndex });
         await refreshQueue();
       } else if (albumPlaybackMode === 'append') {
         const trackIdx = effectiveTracks.findIndex((t) => t.id === track.id);
-        const startIndex = trackIdx >= 0 ? trackIdx : 0;
-        const queueItems: QueueItem[] = effectiveTracks.map((t, idx) => {
-          const alb = albums.find((a) => a.id === t.album_id);
-          return {
-            id: `track-${t.id}-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 6)}`,
-            track_id: t.id,
-            uri: t.path,
-            title: t.title,
-            artist: t.artist,
-            album: alb?.title || t.album_artist || null,
-            duration_ms: t.duration_ms || 0,
-          };
+        const offset = trackIdx >= 0 ? trackIdx : 0;
+        await invoke('extend_and_play_queue', {
+          items: buildQueueItems(),
+          offset,
+          startPositionMs: resumePosMs,
         });
-        const currentLen = queue.items.length;
-        const targetIdx = currentLen + startIndex;
-        const combined = [...queue.items, ...queueItems];
-        await invoke('set_queue', { items: combined, startIndex: targetIdx });
         await refreshQueue();
       } else {
         // 'single' mode: load the track directly without changing the queue
         await invoke('load_file', { path: track.path });
+        if (resumePosMs !== null) {
+          await invoke('seek', { positionMs: resumePosMs, fade: false });
+        }
         await invoke('play');
         await refreshQueue();
       }
 
-      // Check whether a bookmark is saved
-      const bookmark = await invoke<number | null>('get_bookmark', { trackId: track.id });
-      setCurrentBookmark(bookmark ?? null);
-
-      if (bookmark && bookmark > 2000) {
-        try {
-          await invoke('seek', { positionMs: bookmark });
-          showMessage(fmt(loc.notifications.resumedTrack, track.title, formatTime(bookmark)));
-        } catch {
-          showMessage(fmt(loc.notifications.startedPlayback, track.title, track.artist));
-        }
+      if (resumePosMs !== null) {
+        showMessage(fmt(loc.notifications.resumedTrack, track.title, formatTime(resumePosMs)));
       } else {
         showMessage(fmt(loc.notifications.startedPlayback, track.title, track.artist));
       }

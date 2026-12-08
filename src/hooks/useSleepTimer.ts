@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
+import { currentPositionMs } from '../state/livePlayback';
 import type { PlaybackStatus } from '../types/playback';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
@@ -98,10 +99,11 @@ export function useSleepTimer({
         const currentUri = currentStatus.current_track?.uri || latest.filePath;
         const trackChanged =
           !!lastTrackUriRef.current && !!currentUri && lastTrackUriRef.current !== currentUri;
+        const livePosMs = currentPositionMs(currentStatus.position_ms);
         const nearEnd =
           !!currentStatus.duration_ms &&
           currentStatus.duration_ms > 0 &&
-          currentStatus.position_ms >= currentStatus.duration_ms - 800;
+          livePosMs >= currentStatus.duration_ms - 800;
         if (trackChanged || nearEnd) {
           invoke('pause').catch((e: unknown) =>
             console.warn('Sleep timer failed to pause at end of track:', errorMessage(e))

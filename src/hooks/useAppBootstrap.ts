@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { parseCrossfadeSetting } from '../utils/crossfade';
 import { errorMessage, invoke } from '../api/ipc';
 import { getSetting, setSetting } from '../api/settings';
+import { isBackgroundMediaPath } from '../utils/mediaUrl';
 import { clampPreampDb, parseFiniteSetting } from '../utils/preamp';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -27,7 +28,6 @@ export interface UseAppBootstrapOptions {
   refreshQueue: () => Promise<unknown> | unknown;
   setAppVersion: (ver: string) => void;
   setLanguage: (lang: Language) => void;
-  setSeekFadeEnabled: (enabled: boolean) => void;
   setCloseToTray: (enabled: boolean) => void;
   setListeningHistoryEnabled: (enabled: boolean) => void;
   setAutoFetchCoversBg?: (enabled: boolean) => void;
@@ -36,8 +36,9 @@ export interface UseAppBootstrapOptions {
   setStereoWidenerActive: (active: boolean) => void;
   setStereoWidenerAmount: (amt: number) => void;
   setLimiterEnabled: (enabled: boolean) => void;
-  setEqAutoStartup: (enabled: boolean) => void;
   handleDropPaths: (paths: string[]) => Promise<void>;
+  isWallpaperDropActive?: boolean;
+  onDropWallpaperPath?: (path: string) => Promise<void> | void;
   stereoWidenerActive: boolean;
   stereoWidenerAmount: number;
   albumPlaybackMode?: AlbumPlaybackBehavior;
@@ -107,7 +108,6 @@ export function useAppBootstrap({
   refreshQueue,
   setAppVersion,
   setLanguage,
-  setSeekFadeEnabled,
   setCloseToTray,
   setListeningHistoryEnabled,
   setAutoFetchCoversBg,
@@ -116,13 +116,15 @@ export function useAppBootstrap({
   setStereoWidenerActive,
   setStereoWidenerAmount,
   setLimiterEnabled,
-  setEqAutoStartup,
   handleDropPaths,
+  isWallpaperDropActive = false,
+  onDropWallpaperPath,
   stereoWidenerActive,
   stereoWidenerAmount,
   albumPlaybackMode,
 }: UseAppBootstrapOptions) {
   const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const [isDraggingWallpaper, setIsDraggingWallpaper] = useState(false);
   const [bootState, setBootState] = useState<BootState>({
     isReady: false,
     isExiting: false,
@@ -130,11 +132,22 @@ export function useAppBootstrap({
     stage: 'themes',
   });
 
-  // The latest drop handler; listeners are registered once, on mount.
+  // The latest drop handlers; listeners are registered once, on mount.
   const handleDropPathsRef = useRef(handleDropPaths);
+  const isWallpaperDropActiveRef = useRef(isWallpaperDropActive);
+  const onDropWallpaperPathRef = useRef(onDropWallpaperPath);
   useEffect(() => {
     handleDropPathsRef.current = handleDropPaths;
   }, [handleDropPaths]);
+  useEffect(() => {
+    isWallpaperDropActiveRef.current = isWallpaperDropActive;
+    if (!isWallpaperDropActive) {
+      setIsDraggingWallpaper(false);
+    }
+  }, [isWallpaperDropActive]);
+  useEffect(() => {
+    onDropWallpaperPathRef.current = onDropWallpaperPath;
+  }, [onDropWallpaperPath]);
 
   // The same drop can arrive through several channels (webview event, window event, raw
   // `tauri://drag-drop` and HTML5 `drop`, depending on the platform/WebKitGTK). An identical
@@ -148,6 +161,13 @@ export function useAppBootstrap({
       return;
     }
     lastDropRef.current = { key, at: now };
+    if (isWallpaperDropActiveRef.current && onDropWallpaperPathRef.current) {
+      const wallpaperPath = paths.find((p) => isBackgroundMediaPath(p));
+      if (wallpaperPath) {
+        void onDropWallpaperPathRef.current(wallpaperPath);
+        return;
+      }
+    }
     void handleDropPathsRef.current(paths);
   }, []);
 
@@ -157,6 +177,7 @@ export function useAppBootstrap({
 
   useTauriEvent<{ paths?: string[] }>('tauri://drag-drop', (payload) => {
     setIsDraggingOver(false);
+    setIsDraggingWallpaper(false);
     if (payload?.paths && payload.paths.length > 0) {
       dispatchDrop(payload.paths);
     }
@@ -171,12 +192,6 @@ export function useAppBootstrap({
 
     const loadInitialSettings = () =>
       Promise.allSettled([
-        getSetting('eq_enabled_on_startup')
-          .then((val) => {
-            if (!disposed) setEqAutoStartup(val === 'true');
-          })
-          .catch((e: unknown) => console.warn('Failed to read eq_enabled_on_startup:', errorMessage(e))),
-
         getSetting('app_language')
           .then(async (val) => {
             if (val && isSupportedLanguage(val)) {
@@ -185,14 +200,6 @@ export function useAppBootstrap({
             }
           })
           .catch((e: unknown) => console.warn('Failed to read app_language:', errorMessage(e))),
-
-        getSetting('seek_fade_enabled')
-          .then((val) => {
-            if (!disposed && val !== null) {
-              setSeekFadeEnabled(val === 'true');
-            }
-          })
-          .catch((e: unknown) => console.warn('Failed to read seek_fade_enabled:', errorMessage(e))),
 
         getSetting('close_to_tray')
           .then((val) => {
@@ -379,6 +386,7 @@ export function useAppBootstrap({
     const handleDragEnd = () => {
       isInternalDragging = false;
       setIsDraggingOver(false);
+      setIsDraggingWallpaper(false);
     };
 
     const handleWindowDragOver = (e: DragEvent) => {
@@ -387,13 +395,19 @@ export function useAppBootstrap({
       if (isInternalDragging) return;
       const types = e.dataTransfer?.types;
       if (types && (types.includes('Files') || Array.from(types).includes('Files'))) {
-        setIsDraggingOver(true);
+        if (isWallpaperDropActiveRef.current) {
+          setIsDraggingOver(false);
+          setIsDraggingWallpaper(true);
+        } else {
+          setIsDraggingOver(true);
+        }
       }
     };
 
     const handleWindowDragLeave = (e: DragEvent) => {
       if (e.relatedTarget === null) {
         setIsDraggingOver(false);
+        setIsDraggingWallpaper(false);
       }
     };
 
@@ -402,6 +416,7 @@ export function useAppBootstrap({
       e.stopPropagation();
       isInternalDragging = false;
       setIsDraggingOver(false);
+      setIsDraggingWallpaper(false);
 
       const paths: string[] = [];
       if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
@@ -447,6 +462,7 @@ export function useAppBootstrap({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsDraggingOver(false);
+        setIsDraggingWallpaper(false);
       }
     };
 
@@ -473,15 +489,22 @@ export function useAppBootstrap({
           if (disposed) return;
           if (event.payload.type === 'enter' || event.payload.type === 'over') {
             if (!isInternalDragging) {
-              setIsDraggingOver(true);
+              if (isWallpaperDropActiveRef.current) {
+                setIsDraggingOver(false);
+                setIsDraggingWallpaper(true);
+              } else {
+                setIsDraggingOver(true);
+              }
             }
           } else if (event.payload.type === 'drop') {
             setIsDraggingOver(false);
+            setIsDraggingWallpaper(false);
             if (event.payload.paths && event.payload.paths.length > 0) {
               dispatchDrop(event.payload.paths);
             }
           } else if (event.payload.type === 'leave') {
             setIsDraggingOver(false);
+            setIsDraggingWallpaper(false);
           }
         })
         .then((unlisten) => {
@@ -501,15 +524,22 @@ export function useAppBootstrap({
           if (disposed) return;
           if (event.payload.type === 'enter' || event.payload.type === 'over') {
             if (!isInternalDragging) {
-              setIsDraggingOver(true);
+              if (isWallpaperDropActiveRef.current) {
+                setIsDraggingOver(false);
+                setIsDraggingWallpaper(true);
+              } else {
+                setIsDraggingOver(true);
+              }
             }
           } else if (event.payload.type === 'drop') {
             setIsDraggingOver(false);
+            setIsDraggingWallpaper(false);
             if (event.payload.paths && event.payload.paths.length > 0) {
               dispatchDrop(event.payload.paths);
             }
           } else if (event.payload.type === 'leave') {
             setIsDraggingOver(false);
+            setIsDraggingWallpaper(false);
           }
         })
         .then((unlisten) => {
@@ -544,6 +574,7 @@ export function useAppBootstrap({
   return {
     isDraggingOver,
     setIsDraggingOver,
+    isDraggingWallpaper,
     bootState,
   };
 }

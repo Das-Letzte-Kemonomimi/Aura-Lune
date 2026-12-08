@@ -26,7 +26,83 @@ impl AudioEngine {
 
         let (pos, dur) = self.pre_eos_probe_pos_dur();
         self.apply_pre_eos_fade(pos, dur);
+        self.check_deferred_seek_timeout();
         events
+    }
+
+    fn check_deferred_seek_timeout(&self) {
+        let timed_out_pipeline = {
+            let mut inner = self.inner.lock_safe();
+            let timed_out = inner.deferred_seek_muted
+                && inner
+                    .deferred_seek_started_at
+                    .is_some_and(|t| t.elapsed() >= Duration::from_secs(8));
+            if timed_out {
+                inner.deferred_seek_muted = false;
+                inner.deferred_seek_started_at = None;
+                inner.pending_seek = None;
+                Some(inner.volume.clone())
+            } else {
+                None
+            }
+        };
+        if let Some(volume) = timed_out_pipeline {
+            warn!("Timed out waiting for AsyncDone after deferred seek; restoring volume");
+            if !self.is_fading_in() {
+                volume.set_property("volume", self.volume());
+            }
+        }
+    }
+
+    fn complete_deferred_seek_on_async_done(&self) {
+        let pending = {
+            let mut inner = self.inner.lock_safe();
+            if !inner.deferred_seek_muted || inner.state == PlaybackState::Stopped {
+                return;
+            }
+            let Some(pos) = inner.pending_seek.take() else {
+                inner.deferred_seek_muted = false;
+                inner.deferred_seek_started_at = None;
+                return;
+            };
+            (
+                pos,
+                inner.pipeline.clone(),
+                inner.volume.clone(),
+                inner.source_gen,
+                inner.seek_seq,
+            )
+        };
+        let (pos, pipeline, volume, start_source_gen, start_seek_seq) = pending;
+        let position_ns = gst::ClockTime::from_nseconds(pos.as_nanos() as u64);
+        let seek_res = pipeline.seek_simple(
+            gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT,
+            position_ns,
+        );
+        let user_vol = {
+            let mut inner = self.inner.lock_safe();
+            if inner.source_gen != start_source_gen || inner.seek_seq != start_seek_seq {
+                return;
+            }
+            inner.deferred_seek_muted = false;
+            inner.deferred_seek_started_at = None;
+            if let Err(err) = seek_res {
+                warn!(
+                    "Deferred seek to {:?} on AsyncDone failed ({:?}); playing from start",
+                    pos, err
+                );
+                inner.base_media_pos = Duration::ZERO;
+                inner.base_sink_pts = Duration::ZERO;
+            } else {
+                inner.base_media_pos = pos;
+                inner.base_sink_pts = pos;
+                debug!("Applied deferred seek to {:?} on AsyncDone", pos);
+            }
+            (!self.is_fading_in()).then(|| self.volume())
+        };
+        if let Some(vol) = user_vol {
+            volume.set_property("volume", vol);
+        }
     }
 
     /// Queues the new analyser messages by stream time and returns the bands of the one
@@ -136,6 +212,9 @@ impl AudioEngine {
                     events.push(PlayerEvent::Tag(text));
                 }
             }
+            MessageView::AsyncDone(..) => {
+                self.complete_deferred_seek_on_async_done();
+            }
             _ => {}
         }
     }
@@ -145,13 +224,8 @@ impl AudioEngine {
         // The "Stop After Current Track" flag (foobar2000 classic) is one-shot.
         if self.stop_after_current.swap(false, Ordering::SeqCst) {
             info!("'Stop After Current Track' is active; stopping the audio pipeline instead of moving to the next track");
-            let (old_state, pipeline) = {
-                let mut inner = self.inner.lock_safe();
-                let old = inner.state;
-                inner.state = PlaybackState::Stopped;
-                (old, inner.pipeline.clone())
-            };
-            let _ = pipeline.set_state(gst::State::Null);
+            let old_state = self.inner.lock_safe().state;
+            let _ = self.stop();
             events.push(PlayerEvent::StateChanged {
                 old: old_state,
                 new: PlaybackState::Stopped,
@@ -170,7 +244,7 @@ impl AudioEngine {
             LoopMode::Queue if queue_is_empty => {
                 self.replay_current("LoopMode::Queue (single track)", events)
             }
-            _ => self.advance_after_eos(),
+            _ => self.advance_after_eos(events),
         }
     }
 
@@ -188,39 +262,70 @@ impl AudioEngine {
         if let Err(e) = self.load_uri(&uri) {
             error!("Failed to load the URI for repeat: {}", e);
             self.mark_stopped();
+            events.push(PlayerEvent::Error(format!("Failed to repeat track: {e}")));
         } else if let Err(e) = self.play() {
             error!("Failed to play the track for repeat: {}", e);
             self.mark_stopped();
+            events.push(PlayerEvent::Error(format!(
+                "Failed to play repeated track: {e}"
+            )));
         } else {
             events.push(PlayerEvent::TrackLooped);
         }
     }
 
     /// Automatically moves to the next track in the queue (with crossfade, if enabled).
-    fn advance_after_eos(&self) {
+    fn advance_after_eos(&self, events: &mut Vec<PlayerEvent>) {
+        const MAX_ATTEMPTS: usize = 3;
         self.mark_stopped();
-        let next_item = self.queue.lock_safe().next().cloned();
-        let Some(item) = next_item else {
-            let _ = self.stop();
-            return;
-        };
-        if let Err(e) = self.load_uri(&item.uri) {
-            error!("Failed to load the next track after EOS: {}", e);
-            return;
+        let defer_remote = self.defer_remote_eos.load(Ordering::Relaxed);
+
+        for _attempt in 0..MAX_ATTEMPTS {
+            let next_item = self.queue.lock_safe().next().cloned();
+            let Some(item) = next_item else {
+                let _ = self.stop();
+                return;
+            };
+            if defer_remote && item.uri.starts_with("auralune-provider://") {
+                info!(
+                    "Queue: deferring remote EOS transition to background loader: {}",
+                    item.title
+                );
+                events.push(PlayerEvent::AdvancePending(item));
+                return;
+            }
+            match self.load_uri_checked(&item.uri) {
+                Ok(false) => return,
+                Ok(true) => {
+                    let (crossfade_ms, user_vol) = {
+                        let inner = self.inner.lock_safe();
+                        (inner.crossfade_duration_ms, self.volume())
+                    };
+                    if crossfade_ms > 0 && user_vol > 0.001 {
+                        let _ =
+                            self.play_with_fade_duration(Duration::from_millis(crossfade_ms / 2));
+                    } else {
+                        let _ = self.play();
+                    }
+                    info!(
+                        "Queue: automatic transition after EOS to track: {}",
+                        item.title
+                    );
+                    return;
+                }
+                Err(e) => {
+                    error!(
+                        "Failed to load the next track after EOS ({}): {}",
+                        item.uri, e
+                    );
+                    events.push(PlayerEvent::Error(format!(
+                        "Failed to load {}: {e}",
+                        item.title
+                    )));
+                }
+            }
         }
-        let (crossfade_ms, user_vol) = {
-            let inner = self.inner.lock_safe();
-            (inner.crossfade_duration_ms, self.volume())
-        };
-        if crossfade_ms > 0 && user_vol > 0.001 {
-            let _ = self.play_with_fade_duration(Duration::from_millis(crossfade_ms / 2));
-        } else {
-            let _ = self.play();
-        }
-        info!(
-            "Queue: automatic transition after EOS to track: {}",
-            item.title
-        );
+        let _ = self.stop();
     }
 
     fn mark_stopped(&self) {
@@ -230,18 +335,27 @@ impl AudioEngine {
     /// Resets pipeline + `current_uri` after a fatal source/stream error while preserving the queue,
     /// so a subsequent Play cleanly re-invokes `load_uri` and re-resolves dynamic stream URLs.
     fn mark_errored(&self) {
+        self.bump_fade_generation();
         let pipeline = {
             let mut inner = self.inner.lock_safe();
             inner.state = PlaybackState::Stopped;
             inner.current_uri = None;
             inner.cached_duration = None;
+            inner.base_media_pos = Duration::ZERO;
+            inner.base_sink_pts = Duration::ZERO;
+            inner.pending_seek = None;
+            inner.deferred_seek_muted = false;
+            inner.deferred_seek_started_at = None;
+            inner.source_gen = inner.source_gen.wrapping_add(1);
+            self.source_gen.store(inner.source_gen, Ordering::SeqCst);
             inner.pipeline.clone()
         };
         let _ = pipeline.set_state(gst::State::Null);
+        self.clear_spectrum_sync();
     }
 
     fn pre_eos_probe_pos_dur(&self) -> (Option<Duration>, Option<Duration>) {
-        if self.is_fading_in.load(Ordering::Relaxed) {
+        if self.is_fading_in() || self.stop_after_current() {
             return (None, None);
         }
         let user_vol = self.volume();
@@ -249,11 +363,17 @@ impl AudioEngine {
             return (None, None);
         }
         let mut inner = self.inner.lock_safe();
-        if inner.state != PlaybackState::Playing || inner.crossfade_duration_ms == 0 {
+        if inner.state != PlaybackState::Playing
+            || inner.crossfade_duration_ms == 0
+            || inner.deferred_seek_muted
+        {
             return (None, None);
         }
-        if self.queue.lock_safe().loop_mode == LoopMode::Track {
-            return (None, None);
+        {
+            let q = self.queue.lock_safe();
+            if q.loop_mode == LoopMode::Track || q.is_at_end() {
+                return (None, None);
+            }
         }
         let dur = Self::duration_locked(&mut inner);
         let pos = Self::calculate_media_position(&mut inner);
@@ -288,7 +408,7 @@ impl AudioEngine {
             let t = remaining_ms as f64 / fade_out_ms as f64;
             let gain = (t * std::f64::consts::FRAC_PI_2).sin();
             volume.set_property("volume", user_vol * gain);
-        } else if !self.is_fading_in.load(Ordering::Relaxed) {
+        } else if !self.is_fading_in() {
             let cur_vol: f64 = volume.property("volume");
             if (cur_vol - user_vol).abs() > 0.01 {
                 volume.set_property("volume", user_vol);

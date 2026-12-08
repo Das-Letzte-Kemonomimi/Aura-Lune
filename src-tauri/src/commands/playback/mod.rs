@@ -389,42 +389,31 @@ pub async fn enqueue_and_play_files(
     clear_radio_state(state);
 
     let played = if playback_mode == "append" {
-        let first_item = new_items.first().cloned();
         let state_bg = state.clone();
         tokio::task::spawn_blocking(move || {
-            let mut items = state_bg.engine.with_queue(|q| q.items.clone());
-            let start_index = items.len();
-            items.extend(new_items);
-            if let Err(e) = state_bg.engine.set_queue(items, Some(start_index)) {
-                tracing::warn!("enqueue_and_play_files set_queue failed: {e}");
+            match state_bg.engine.append_and_play(new_items, 0, None) {
+                Ok(item) => item,
+                Err(e) => {
+                    tracing::warn!("enqueue_and_play_files append_and_play failed: {e}");
+                    None
+                }
             }
-            if let Some(ref first) = first_item {
-                state_bg.engine.set_active_item(first.clone());
-            }
-            if let Err(e) = state_bg.engine.play_with_fade(true) {
-                tracing::warn!("enqueue_and_play_files play failed: {e}");
-            }
-            first_item
         })
         .await
         .map_err(|e| tracing::warn!("enqueue_and_play_files failed: {e}"))
         .ok()
         .flatten()
     } else {
-        let first_item = new_items.first().cloned();
         let state_bg = state.clone();
-        tokio::task::spawn_blocking(move || {
-            if let Err(e) = state_bg.engine.set_queue(new_items, Some(0)) {
-                tracing::warn!("enqueue_and_play_files set_queue failed: {e}");
-            }
-            if let Some(ref first) = first_item {
-                state_bg.engine.set_active_item(first.clone());
-            }
-            if let Err(e) = state_bg.engine.play_with_fade(true) {
-                tracing::warn!("enqueue_and_play_files play failed: {e}");
-            }
-            first_item
-        })
+        tokio::task::spawn_blocking(
+            move || match state_bg.engine.set_queue(new_items, Some(0)) {
+                Ok(item) => item,
+                Err(e) => {
+                    tracing::warn!("enqueue_and_play_files set_queue failed: {e}");
+                    None
+                }
+            },
+        )
         .await
         .map_err(|e| tracing::warn!("enqueue_and_play_files failed: {e}"))
         .ok()
@@ -438,6 +427,7 @@ pub async fn enqueue_and_play_files(
     }
 
     persist_queue_state(state);
+    state.session_saver.request_save();
     let _ = app_handle.emit("queue_changed", ());
 }
 
@@ -453,10 +443,12 @@ pub fn play_internal(state: &AppState) -> Result<(), CommandError> {
             .and_then(|guard| guard.active.clone())
         {
             sync_initial_station_and_spawn_api(state, ctx);
+            state.session_saver.request_save();
             return Ok(());
         }
     }
     sync_desktop_playback_state(state, PlaybackState::Playing);
+    state.session_saver.request_save();
     Ok(())
 }
 
@@ -464,6 +456,16 @@ pub fn play_internal(state: &AppState) -> Result<(), CommandError> {
 pub fn pause_internal(state: &AppState) -> Result<(), CommandError> {
     state.engine.pause_with_fade(true)?;
     sync_desktop_playback_state(state, PlaybackState::Paused);
+    state.session_saver.request_save();
+    Ok(())
+}
+
+/// Stops playback, clears live radio context, updates desktop status, and persists session state.
+pub fn stop_internal(state: &AppState) -> Result<(), CommandError> {
+    clear_radio_state(state);
+    state.engine.stop()?;
+    sync_desktop_playback_state(state, PlaybackState::Stopped);
+    state.session_saver.request_save();
     Ok(())
 }
 
@@ -485,6 +487,8 @@ pub fn seek_internal(
     if let Some(discord) = &state.discord_rpc {
         discord.update_position(position_ms);
     }
+
+    state.session_saver.request_save();
 
     Ok(())
 }
@@ -524,6 +528,7 @@ pub async fn load_file(path: String, state: State<'_, AppState>) -> Result<(), C
     state.engine.set_active_item(queue_item.clone());
     sync_mpris_from_queue_item(&queue_item, &state);
     persist_queue_state(&state);
+    state.session_saver.request_save();
     Ok(())
 }
 
@@ -544,13 +549,8 @@ pub async fn pause(state: State<'_, AppState>) -> Result<(), CommandError> {
 #[tauri::command]
 pub async fn stop(state: State<'_, AppState>) -> Result<(), CommandError> {
     let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
-        clear_radio_state(&state);
-        state.engine.stop()?;
-        sync_desktop_playback_state(&state, PlaybackState::Stopped);
-        Ok(())
-    })
-    .await?
+    tokio::task::spawn_blocking(move || -> Result<(), CommandError> { stop_internal(&state) })
+        .await?
 }
 
 #[tauri::command]
@@ -583,6 +583,7 @@ pub fn set_volume(
     if let Some(mpris) = &state.mpris {
         state.mpris_volume.schedule_update(mpris, &state.rt, volume);
     }
+    state.session_saver.request_periodic_save();
     Ok(())
 }
 

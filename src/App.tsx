@@ -136,10 +136,8 @@ export default function App() {
     replaygainMode,
     setReplaygainStatus,
     seekFadeEnabled,
-    setSeekFadeEnabled,
     handleToggleSeekFade,
     eqAutoStartup,
-    setEqAutoStartup,
     handleToggleEqAutoStartup,
   } = audioSettings;
 
@@ -190,8 +188,6 @@ export default function App() {
     'cover',
     { parse: (raw) => (isNowPlayingVisualMode(raw) ? raw : undefined) },
   );
-  // Session restore sets the mode through the same persisted setter
-  const setNowPlayingVisualMode = handleSelectNowPlayingVisualMode;
 
   // Visual parameters: vinyl RPM, tape speed, tape type
   const [vinylRpm, handleSelectVinylRpm] = usePersistedState<33 | 45>('auralune_vinyl_rpm', 33, {
@@ -246,7 +242,6 @@ export default function App() {
 
   const {
     volumeUnit,
-    setVolumeUnit,
     handleSetVolumeUnit,
     handleToggleVolumeUnit,
     volumeCurve,
@@ -254,9 +249,7 @@ export default function App() {
     formatVolumeValue,
   } = useVolumeUnit({ loc: t, showMessage });
 
-  // Manually typed DSP values (pitch, tempo, speed)
-  const initialStartupPositionRef = useRef<number | null>(null);
-
+  // Active cover override (for live radio streams / direct URLs)
   const [trackDirectCover, setTrackDirectCover] = useState<string | null>(null);
 
   // PLAYLISTS & RADIO
@@ -266,7 +259,6 @@ export default function App() {
     loc,
     t: loc,
     showMessage,
-    initialStartupPositionRef,
     setTrackDirectCover,
     setActiveTrackId,
   });
@@ -285,7 +277,6 @@ export default function App() {
   const playbackQueue = usePlaybackQueue({
     onNotify: showMessage,
     onTrackSelected: ({ uri, trackId, title }) => {
-      initialStartupPositionRef.current = null;
       if (uri) setFilePath(uri);
       if (trackId) setActiveTrackId(trackId);
       setStatus((prev) => ({ ...prev, state: 'Playing' }));
@@ -327,6 +318,7 @@ export default function App() {
     setCustomBgPath,
     loadThemes,
     handleSelectIconStyle,
+    applyWallpaperFromPath,
     handlePickWallpaperFromDisk,
     handleWallpaperDrop,
     handleUploadBgImage,
@@ -365,7 +357,6 @@ export default function App() {
   const playbackController = usePlaybackController({
     status,
     setStatus,
-    filePath,
     setFilePath,
     activeTrackId,
     setActiveTrackId,
@@ -375,7 +366,6 @@ export default function App() {
     onRefreshShuffleOrder: refreshShuffleOrder,
     seekFadeEnabled,
     instantVolume,
-    initialStartupPositionRef,
     tracks,
     setTracks,
     albums,
@@ -390,8 +380,6 @@ export default function App() {
     lastfmCustomSecret,
     lastfmScrobbledTrackId,
     setLastfmScrobbledTrackId,
-    currentRadioStation,
-    onPlayRadioStation: playlistManager.handlePlayRadioStation,
     showMessage,
     loc,
   });
@@ -535,7 +523,6 @@ export default function App() {
     filteredTracks,
     statsModalTrack: modalManager.statsModalTrack,
     setStatsModalTrack,
-    initialStartupPositionRef,
     showMessage,
     loc,
   });
@@ -571,14 +558,13 @@ export default function App() {
 
 
   // Services, settings, drag & drop and window events (useAppBootstrap)
-  const { isDraggingOver, setIsDraggingOver, bootState } = useAppBootstrap({
+  const { isDraggingOver, setIsDraggingOver, isDraggingWallpaper, bootState } = useAppBootstrap({
     refreshDevices,
     loadLibrary,
     loadThemes,
     refreshQueue,
     setAppVersion,
     setLanguage,
-    setSeekFadeEnabled,
     setCloseToTray,
     setListeningHistoryEnabled: setListeningHistoryEnabledState,
     setAutoFetchCoversBg,
@@ -587,31 +573,16 @@ export default function App() {
     setStereoWidenerActive,
     setStereoWidenerAmount,
     setLimiterEnabled,
-    setEqAutoStartup,
     handleDropPaths,
+    isWallpaperDropActive: isSettingsOpen && settingsTab === 'appearance',
+    onDropWallpaperPath: applyWallpaperFromPath,
     stereoWidenerActive,
     stereoWidenerAmount,
     albumPlaybackMode,
   });
 
-  // Playback session and autosave (useSessionManager)
+  // Playback session preference (useSessionManager)
   const sessionManager = useSessionManager({
-    status,
-    setStatus,
-    filePath,
-    setFilePath,
-    currentPlayingTrack,
-    activeTrackId,
-    setActiveTrackId,
-    volumeUnit,
-    setVolumeUnit,
-    nowPlayingVisualMode,
-    setNowPlayingVisualMode,
-    currentAlbum,
-    currentRadioStation,
-    setCurrentRadioStation: playlistManager.setCurrentRadioStation,
-    customRadioStations: playlistManager.customRadioStations,
-    initialStartupPositionRef,
     showMessage,
     loc,
   });
@@ -814,6 +785,7 @@ export default function App() {
       customBgPath,
       setCustomBgPath,
       themeBgImage,
+      isExternalWallpaperDrag: isDraggingWallpaper,
       handlePickWallpaperFromDisk,
       handleWallpaperDrop,
       handleUploadBgImage,

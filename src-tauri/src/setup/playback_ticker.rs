@@ -98,6 +98,7 @@ fn run(app: AppHandle) {
     let mut last_prewarmed_uris: Vec<String> = Vec::new();
     let mut last_emitted: Option<Arc<PlaybackStatusDto>> = None;
     let mut last_emitted_at = Instant::now();
+    let mut last_playback_state: Option<PlaybackState> = None;
 
     let mut errors = Vec::new();
     loop {
@@ -137,7 +138,14 @@ fn run(app: AppHandle) {
             if let Some(item) = &status.current_track {
                 sync_mpris_from_queue_item(item, &state);
             }
+            crate::commands::queue::persist_queue_cursor(&state);
+            state.session_saver.request_save();
+        } else if last_playback_state.is_some_and(|prev| prev != status.state) {
+            state.session_saver.request_save();
+        } else if status.state == PlaybackState::Playing {
+            state.session_saver.request_periodic_save();
         }
+        last_playback_state = Some(status.state);
 
         record_listening(&app, &state, &status, now_ms);
 
