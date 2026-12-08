@@ -16,6 +16,7 @@ import { highlightTones, iconTileTones } from '../../components/ui/tones';
 import { type Translations } from '../../i18n';
 import { type Theme } from '../../types/theme';
 import { cn } from '../../utils/cn';
+import { isVideoBackgroundRef } from '../../utils/mediaUrl';
 import { ToggleSwitch } from '../../components';
 import { navTabs } from '../../components/layout/navTabs';
 import { PINNED_NAV_TAB, useNavTabs } from '../../hooks/useNavTabs';
@@ -40,6 +41,7 @@ export interface AppearanceSettingsViewProps {
   customBgPath: string;
   onCustomBgPathChange: (path: string) => void;
   themeBgImage: string | null;
+  isExternalWallpaperDrag?: boolean;
   onPickWallpaperFromDisk: () => void;
   onWallpaperDrop: (e: React.DragEvent) => void;
   onUploadBgImage: () => void;
@@ -65,6 +67,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   customBgPath,
   onCustomBgPathChange,
   themeBgImage,
+  isExternalWallpaperDrag = false,
   onPickWallpaperFromDisk,
   onWallpaperDrop,
   onUploadBgImage,
@@ -357,19 +360,20 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             {/* Wallpaper drop zone (also opens the file picker) */}
             <button
               type="button"
+              data-wallpaper-dropzone="true"
               onDragOver={setDragging(true)}
               onDragLeave={setDragging(false)}
               onDrop={handleInternalDrop}
               onClick={onPickWallpaperFromDisk}
               className={cn(
                 'flex items-center justify-center gap-3 rounded-xl border-2 border-dashed px-4 py-4',
-                isDraggingWallpaper ? highlightTones.pink : 'border-white/20 bg-black/20',
+                isDraggingWallpaper || isExternalWallpaperDrag ? highlightTones.pink : 'border-white/20 bg-black/20',
               )}
             >
               <span
                 className={cn(
                   'flex size-9 shrink-0 items-center justify-center rounded-full',
-                  isDraggingWallpaper ? iconTileTones.pink : iconTileTones.cyan,
+                  isDraggingWallpaper || isExternalWallpaperDrag ? iconTileTones.pink : iconTileTones.cyan,
                 )}
               >
                 <UploadCloud size={20} />
@@ -400,10 +404,21 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             {/* Preview of the wallpaper in use */}
             {themeBgImage && (
               <div className="flex items-center gap-3 rounded-xl border border-line bg-black/20 p-2.5">
-                <div
-                  className="h-12 w-20 shrink-0 rounded-lg border border-line bg-cover bg-center"
-                  style={{ backgroundImage: `url("${themeBgImage}")` }}
-                />
+                {isVideoBackgroundRef(themeBgImage) ? (
+                  <video
+                    src={themeBgImage}
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    className="h-12 w-20 shrink-0 rounded-lg border border-line object-cover"
+                  />
+                ) : (
+                  <div
+                    className="h-12 w-20 shrink-0 rounded-lg border border-line bg-cover bg-center"
+                    style={{ backgroundImage: `url("${themeBgImage}")` }}
+                  />
+                )}
                 <p className="flex-1 text-ui font-semibold text-fg">{loc.settings.active}</p>
                 <Button variant="danger" size="sm" onClick={onRemoveBgImage}>
                   <Trash2 size={14} />

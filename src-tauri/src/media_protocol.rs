@@ -724,7 +724,7 @@ pub fn serve_media_file(
     let total_len = meta.len();
     let mime = content_type_for_path(&resolved);
 
-    if range_header.is_some() || total_len > AUDIO_CHUNK_BYTES {
+    if range_header.is_some() {
         let Some(range) = audio_chunk_range(range_header, total_len) else {
             return response_416(total_len);
         };

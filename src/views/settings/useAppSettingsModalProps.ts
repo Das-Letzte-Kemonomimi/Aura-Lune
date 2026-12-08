@@ -84,6 +84,7 @@ export interface UseAppSettingsModalPropsParams {
     customBgPath: string;
     setCustomBgPath: React.Dispatch<React.SetStateAction<string>>;
     themeBgImage: string | null;
+    isExternalWallpaperDrag?: boolean;
     handlePickWallpaperFromDisk: () => Promise<void>;
     handleWallpaperDrop: (e: React.DragEvent) => Promise<void>;
     handleUploadBgImage: () => Promise<void>;
@@ -218,6 +219,7 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     customBgPath: themes.customBgPath,
     onCustomBgPathChange: themes.setCustomBgPath,
     themeBgImage: themes.themeBgImage,
+    isExternalWallpaperDrag: themes.isExternalWallpaperDrag,
     onPickWallpaperFromDisk: themes.handlePickWallpaperFromDisk,
     onWallpaperDrop: themes.handleWallpaperDrop,
     onUploadBgImage: themes.handleUploadBgImage,

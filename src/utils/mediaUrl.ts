@@ -11,3 +11,37 @@ export function coverUrlWithSize(
   if (!url.startsWith('auralune-media://')) return url;
   return url.replace(/([?&]s=)(?:256|768)\b/, `$1${size}`);
 }
+
+const VIDEO_BACKGROUND_EXT_RE = /\.(mp4|webm)(?:$|[?#])/i;
+const BACKGROUND_MEDIA_PATH_RE = /\.(png|jpe?g|webp|gif|mp4|webm)$/i;
+
+/** Whether a background URL or data URI refers to an animated video rather than a still image. */
+export function isVideoBackgroundRef(url: string | null | undefined): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  return VIDEO_BACKGROUND_EXT_RE.test(trimmed) || trimmed.toLowerCase().startsWith('data:video/');
+}
+
+/** Whether a filesystem path has a supported custom background extension. */
+export function isBackgroundMediaPath(filePath: string): boolean {
+  return BACKGROUND_MEDIA_PATH_RE.test(filePath.trim());
+}
+
+/** Normalizes pasted local path strings (strips matching outer quotes and decodes `file://` URIs). */
+export function normalizeLocalFilePathInput(raw: string): string {
+  let trimmed = raw.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    trimmed = trimmed.slice(1, -1).trim();
+  }
+  if (trimmed.startsWith('file://')) {
+    try {
+      return decodeURIComponent(new URL(trimmed).pathname);
+    } catch {
+      return decodeURIComponent(trimmed.replace(/^file:\/\//, ''));
+    }
+  }
+  return trimmed;
+}

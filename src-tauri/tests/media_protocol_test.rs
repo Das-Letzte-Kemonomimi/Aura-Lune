@@ -205,6 +205,17 @@ fn preflight_head_and_range_cap_set_cors_and_lengths() {
     assert_eq!(head_resp.headers().get("content-length").unwrap(), "8");
     assert!(head_resp.body().is_empty());
 
+    let large_img_path = tmp.join("wallpaper.png");
+    let large_img_len = (AUDIO_CHUNK_BYTES + 1024) as usize;
+    std::fs::write(&large_img_path, vec![0x42u8; large_img_len]).unwrap();
+    let full_img = serve_media_file(&tmp, "wallpaper.png", &["png"], None, false);
+    assert_eq!(full_img.status(), 200);
+    assert_eq!(full_img.body().len(), large_img_len);
+    assert_eq!(
+        full_img.headers().get("content-length").unwrap(),
+        &large_img_len.to_string()
+    );
+
     let large_path = tmp.join("video.mp4");
     let total = (AUDIO_CHUNK_BYTES + 1024) as usize;
     std::fs::write(&large_path, vec![0x55u8; total]).unwrap();
