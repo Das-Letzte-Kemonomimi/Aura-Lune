@@ -131,4 +131,40 @@ describe('useThemeManager hook', () => {
     });
     vi.useRealTimers();
   });
+
+  it('uploads normalized wallpaper paths and keeps updated background_ref during later slider saves', async () => {
+    vi.useFakeTimers();
+    const storedUrl = 'auralune-media://localhost/bg/abc123.png';
+    const updatedTheme = { ...sampleTheme, background_ref: storedUrl };
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'upload_background_image') return Promise.resolve(storedUrl);
+      if (cmd === 'update_theme_background') return Promise.resolve(updatedTheme);
+      if (cmd === 'get_active_theme') return Promise.resolve(updatedTheme);
+      if (cmd === 'list_themes') return Promise.resolve([updatedTheme]);
+      if (cmd === 'get_app_icon_style') return Promise.resolve('lineout');
+      return Promise.resolve(null);
+    });
+
+    const { result } = renderHook(() => useThemeManager({ showMessage, loc }));
+    act(() => result.current.applyThemeToDom(sampleTheme));
+
+    await act(async () => {
+      await result.current.applyWallpaperFromPath('file:///home/user/Anime%20BG.png');
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('upload_background_image', {
+      filePath: '/home/user/Anime BG.png',
+    });
+    expect(result.current.themeBgImage).toBe(storedUrl);
+
+    act(() => result.current.handleThemeBlurChange(14));
+    await act(() => vi.advanceTimersByTimeAsync(BACKGROUND_SAVE_DELAY_MS));
+    expect(invokeMock).toHaveBeenCalledWith('update_theme_background', {
+      themeId: sampleTheme.id,
+      backgroundRef: storedUrl,
+      overlayOpacity: 0.5,
+      blurRadius: 14,
+    });
+    vi.useRealTimers();
+  });
 });
