@@ -143,7 +143,7 @@ export const ReplayGainOption: React.FC<ReplayGainOptionProps> = ({
         title={loc.settings.scanReplayGainLibrary}
         control={
           <Button variant="tinted" tone="purple" onClick={onScanLibraryReplayGain} disabled={isReplaygainScanning}>
-            {isReplaygainScanning ? <Spinner size="sm" tone="purple" /> : <Activity size={16} />}
+            {isReplaygainScanning ? <Spinner size="sm" tone="purple" /> : <Activity />}
             {isReplaygainScanning ? loc.settings.scanReplayGainScanning : loc.settings.scanReplayGainLibrary}
           </Button>
         }

@@ -72,7 +72,7 @@ export function PresetOptionCard({
             {readout}
           </span>
           <Button variant="ghost" size="sm" onClick={() => onChange(defaultValue)} disabled={isDefault} title={resetTitle}>
-            <RotateCcw size={14} /> {resetLabel}
+            <RotateCcw /> {resetLabel}
           </Button>
         </div>
       }

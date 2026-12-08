@@ -26,7 +26,7 @@ export const DockVolumeCluster: React.FC<{
         label={volume === 0 ? loc.bottomDock.mutedTooltip : loc.bottomDock.volumeTooltip}
         onClick={onToggleMute}
       >
-        <VolumeIcon gain={volume} size={18} />
+        <VolumeIcon gain={volume} />
       </IconButton>
       <VolumeSlider
         ariaLabel={loc.player.volume}

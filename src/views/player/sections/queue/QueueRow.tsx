@@ -291,7 +291,7 @@ export const QueueRow: React.FC<QueueRowProps> = React.memo(({
           }}
           className="hover:translate-none hover:shadow-none"
         >
-          <ListPlus size={14} />
+          <ListPlus />
         </IconButton>
         <IconButton
           size="sm"
@@ -302,7 +302,7 @@ export const QueueRow: React.FC<QueueRowProps> = React.memo(({
           }}
           className="hover:translate-none hover:shadow-none hover:text-accent-red"
         >
-          <X size={14} />
+          <X />
         </IconButton>
         <IconButton
           size="sm"
@@ -316,7 +316,7 @@ export const QueueRow: React.FC<QueueRowProps> = React.memo(({
           }}
           className="hover:translate-none hover:shadow-none"
         >
-          <MoreVertical size={14} />
+          <MoreVertical />
         </IconButton>
       </div>
     </div>

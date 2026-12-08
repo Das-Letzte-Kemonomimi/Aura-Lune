@@ -140,13 +140,13 @@ function actionsCell(row: LibraryCellRow, env: LibraryCellEnv): React.ReactNode 
         onClick={(e) => actions.toggleFavorite(track.id, e)}
         className={track.is_favorite ? undefined : dim}
       >
-        <Heart size={15} fill={track.is_favorite ? 'currentColor' : 'none'} />
+        <Heart fill={track.is_favorite ? 'currentColor' : 'none'} />
       </TrackAction>
       <TrackAction label={loc.player.play} tone="pink" onClick={() => actions.play(track)} className={dim}>
-        <Play size={15} />
+        <Play />
       </TrackAction>
       <TrackAction label={loc.library.addToQueue} tone="cyan" onClick={(e) => actions.addToQueue(track, e)} className={dim}>
-        <Plus size={15} />
+        <Plus />
       </TrackAction>
       <TrackRowMenu label={loc.library.moreActions} entries={actions.menuEntries(track)} className={dim} />
     </div>
@@ -217,7 +217,7 @@ export function renderLibraryCell(id: LibraryColumnId, row: LibraryCellRow, env:
           }}
           className={cn('gap-1 px-1.5 font-mono text-xs tabular-nums', track.play_count ? 'text-accent-amber' : 'text-fg-muted')}
         >
-          <Flame size={12} />
+          <Flame />
           {track.play_count || 0}
         </Button>
       );

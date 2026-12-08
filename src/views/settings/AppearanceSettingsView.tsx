@@ -139,7 +139,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   ] as const;
 
   return (
-    <SettingsPage title={loc.settings.nav.appearance} icon={<Palette size={22} />} tone="pink">
+    <SettingsPage title={loc.settings.nav.appearance} icon={<Palette />} tone="pink">
       {/* Anime theme presets */}
       <SettingsGroup label={loc.settings.themes} description={loc.settings.themesSubtitle}>
         {themes.length > 0 && (
@@ -251,7 +251,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
                 onClick={() => setFontSize((size) => clampFontSize(size - 1))}
                 disabled={fontSize <= FONT_SIZE_MIN}
               >
-                <Minus size={16} />
+                <Minus />
               </IconButton>
               <span aria-live="polite" className="min-w-14 text-center font-mono text-sm font-bold text-fg">{fontSize} px</span>
               <IconButton
@@ -260,7 +260,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
                 onClick={() => setFontSize((size) => clampFontSize(size + 1))}
                 disabled={fontSize >= FONT_SIZE_MAX}
               >
-                <Plus size={16} />
+                <Plus />
               </IconButton>
             </div>
           }
@@ -392,11 +392,11 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             />
             <div className="flex flex-wrap gap-2">
               <Button onClick={onPickWallpaperFromDisk} title={loc.settings.chooseWallpaper}>
-                <FolderOpen size={16} className="text-accent-cyan" />
+                <FolderOpen className="text-accent-cyan" />
                 {loc.settings.chooseFile}
               </Button>
               <Button onClick={onUploadBgImage}>
-                <Upload size={16} />
+                <Upload />
                 {loc.player.load}
               </Button>
             </div>
@@ -421,7 +421,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
                 )}
                 <p className="flex-1 text-ui font-semibold text-fg">{loc.settings.active}</p>
                 <Button variant="danger" size="sm" onClick={onRemoveBgImage}>
-                  <Trash2 size={14} />
+                  <Trash2 />
                   {loc.common.remove}
                 </Button>
               </div>

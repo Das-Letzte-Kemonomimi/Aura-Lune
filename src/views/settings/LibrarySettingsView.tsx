@@ -24,7 +24,7 @@ export const LibrarySettingsView: React.FC<LibrarySettingsViewProps> = ({
   coverSyncProgress,
   ...folderProps
 }) => (
-  <SettingsPage title={loc.settings.nav.library} icon={<Music size={22} />} tone="cyan">
+  <SettingsPage title={loc.settings.nav.library} icon={<Music />} tone="cyan">
     <MusicFoldersGroup loc={loc} {...folderProps} />
 
     <SettingsGroup label={loc.settings.group.coverArt}>
@@ -47,7 +47,7 @@ export const LibrarySettingsView: React.FC<LibrarySettingsViewProps> = ({
             >
               {coverSyncProgress?.running ? (
                 <>
-                  <Loader2 size={14} className="animate-spin" />
+                  <Loader2 className="animate-spin" />
                   {loc.library.syncingMissingCovers}
                   {coverSyncProgress.total > 0 && (
                     <Badge tone="cyan" size="xs" mono>
@@ -57,7 +57,7 @@ export const LibrarySettingsView: React.FC<LibrarySettingsViewProps> = ({
                 </>
               ) : (
                 <>
-                  <ImageIcon size={14} />
+                  <ImageIcon />
                   {loc.settings.autoFetchCoversNow}
                 </>
               )}

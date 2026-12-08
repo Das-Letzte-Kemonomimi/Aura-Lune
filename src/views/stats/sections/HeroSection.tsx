@@ -32,13 +32,13 @@ export const HeroSection = React.memo(function HeroSection({
   return (
     <Card variant="panel" padding="md" className="flex flex-col gap-4 border-line-accent bg-linear-135 from-accent-purple/20 to-accent-pink/15">
       <PageHeader
-        icon={<BarChart3 size={20} />}
+        icon={<BarChart3 />}
         title={loc.stats.title}
         description={loc.stats.subtitle}
         actions={
           onOpenRecapModal && (
             <Button variant="tinted" tone="pink" onClick={onOpenRecapModal} title={loc.nav.recapTitle || loc.nav.recap}>
-              <Sparkles size={14} /> {loc.nav.recap}
+              <Sparkles /> {loc.nav.recap}
             </Button>
           )
         }

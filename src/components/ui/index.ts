@@ -12,6 +12,7 @@ export {
   type SettingRowProps,
 } from './Card';
 export { StatTile, type StatTileDelta, type StatTileProps } from './StatTile';
+export { Checkbox, type CheckboxProps } from './Checkbox';
 export { Chip, OptionCard, type ChipProps, type OptionCardProps } from './Chip';
 export {
   EmptyState,
@@ -74,4 +75,5 @@ export { ToolGroup, type ToolGroupProps } from './ToolGroup';
 export { ToggleCard, type ToggleCardProps } from './ToggleCard';
 export type { Tone, ToneOrNeutral } from './tones';
 export { EqBars } from './EqBars';
+export { iconSize } from './iconSize';
 export { IconTile, type IconTileProps } from './IconTile';

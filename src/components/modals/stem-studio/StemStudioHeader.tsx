@@ -82,7 +82,7 @@ export const StemStudioHeader: React.FC<StemStudioHeaderProps> = ({
 
       {/* Return to the original track and close the studio */}
       <Button variant="tinted" tone="cyan" onClick={handleReturnToOriginalAndClose} title={t.stems.returnToOriginalCloseTooltip}>
-        <RotateCcw size={14} />
+        <RotateCcw />
         {t.stems.returnToTrack}
       </Button>
 
@@ -102,17 +102,17 @@ export const StemStudioHeader: React.FC<StemStudioHeaderProps> = ({
       />
 
       <Button onClick={() => setIsSavingMix(true)} title={t.stems.saveMixTooltip}>
-        <Save size={14} />
+        <Save />
         {t.stems.saveMix}
       </Button>
 
       <Button onClick={handleExportZip} title={t.stems.exportZipTooltip}>
-        <Download size={14} />
+        <Download />
         {t.stems.exportZip}
       </Button>
 
       <IconButton label={t.stems.closeStudio} onClick={handleClose}>
-        <X size={20} />
+        <X />
       </IconButton>
     </div>
   </Card>

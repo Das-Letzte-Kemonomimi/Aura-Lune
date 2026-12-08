@@ -117,11 +117,11 @@ export const UpdatesSettingsView: React.FC<UpdatesSettingsViewProps> = ({
   return (
     <SettingsPage
       title={t.title}
-      icon={<RefreshCw size={22} />}
+      icon={<RefreshCw />}
       tone="cyan"
       actions={
         <Button onClick={onCheckNow} disabled={checking || installing}>
-          <RefreshCw size={16} className={cn(checking && 'motion-safe:animate-spin')} />
+          <RefreshCw className={cn(checking && 'motion-safe:animate-spin')} />
           {checking ? t.checking : t.checkNow}
         </Button>
       }
@@ -165,7 +165,7 @@ export const UpdatesSettingsView: React.FC<UpdatesSettingsViewProps> = ({
                 className="ml-auto"
               >
                 {t.releaseNotes}
-                {notesExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                {notesExpanded ? <ChevronUp /> : <ChevronDown />}
               </Button>
             )}
           </div>
@@ -185,18 +185,18 @@ export const UpdatesSettingsView: React.FC<UpdatesSettingsViewProps> = ({
           <div className="flex flex-wrap gap-2.5">
             {installed ? (
               <Button variant="primary" onClick={onRestart}>
-                <RotateCw size={16} /> {t.restartNow}
+                <RotateCw /> {t.restartNow}
               </Button>
             ) : (
               info?.can_install && (
                 <Button variant="primary" onClick={onInstall} disabled={installing}>
-                  <Download size={16} /> {installing ? t.installing : t.install}
+                  <Download /> {installing ? t.installing : t.install}
                 </Button>
               )
             )}
             {info?.release_url && (
               <Button onClick={() => info.release_url && openLink(info.release_url)}>
-                <ExternalLink size={16} /> {t.openRelease}
+                <ExternalLink /> {t.openRelease}
               </Button>
             )}
             {!installed && !isSkipped && (

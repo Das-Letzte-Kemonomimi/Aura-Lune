@@ -116,14 +116,14 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
                       label={copy.playNext}
                       onClick={() => onQueueItems([track], 'play_next')}
                     >
-                      <Plus size={15} />
+                      <Plus />
                     </IconButton>
                     <IconButton
                       size="sm"
                       label={copy.addToQueue}
                       onClick={() => onQueueItems([track], 'append')}
                     >
-                      <ListPlus size={15} />
+                      <ListPlus />
                     </IconButton>
                     <IconButton
                       size="sm"
@@ -131,7 +131,7 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
                       onClick={() => onPlayTrack(tracks, idx)}
                       className="text-accent-pink hover:bg-accent-pink/15"
                     >
-                      <Play size={15} fill="currentColor" />
+                      <Play fill="currentColor" />
                     </IconButton>
                   </div>
                 </div>

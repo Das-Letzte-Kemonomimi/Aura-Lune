@@ -114,7 +114,7 @@ export const AutoEqModal: React.FC<AutoEqModalProps> = ({
             endAction={
               searchQuery && (
                 <IconButton size="xs" label={loc.common.clear} onClick={() => setSearchQuery('')}>
-                  <X size={14} />
+                  <X />
                 </IconButton>
               )
             }
@@ -136,7 +136,7 @@ export const AutoEqModal: React.FC<AutoEqModalProps> = ({
             setAppliedProfileName(loc.autoEq.flatProfile);
           }}
         >
-          <RotateCcw size={12} /> {loc.autoEq.resetFlat}
+          <RotateCcw /> {loc.autoEq.resetFlat}
         </Button>
       </div>
 
@@ -252,7 +252,7 @@ export const AutoEqModal: React.FC<AutoEqModalProps> = ({
           </div>
 
           <Button variant="primary" size="lg" onClick={() => handleApply(activeProfile)} className="mt-5 w-full">
-            <Sparkles size={16} /> {`${loc.autoEq.applyBtn} ${activeProfile.name}`}
+            <Sparkles /> {`${loc.autoEq.applyBtn} ${activeProfile.name}`}
           </Button>
         </div>
       </div>

@@ -112,7 +112,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
 
           <div className="relative z-10 mb-4 flex items-center justify-between gap-3">
             <Button size="sm" onClick={() => setSelectedArtistName(null)}>
-              <ArrowLeft size={15} className="text-accent-cyan" />
+              <ArrowLeft className="text-accent-cyan" />
               {loc.library.artists}
             </Button>
           </div>
@@ -153,10 +153,10 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
 
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <Button variant="primary" onClick={() => playTracks.length > 0 && handlePlayLibraryTrack(playTracks[0], playTracks)}>
-                  <Play size={15} fill="currentColor" /> {loc.player.play}
+                  <Play fill="currentColor" /> {loc.player.play}
                 </Button>
                 <Button variant="tinted" tone="pink" onClick={() => handleShuffleAll(playTracks)}>
-                  <Shuffle size={15} /> {loc.library.shuffleAlbum}
+                  <Shuffle /> {loc.library.shuffleAlbum}
                 </Button>
                 <Button
                   variant="tinted"
@@ -172,7 +172,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
                     }
                   }}
                 >
-                  <Plus size={15} /> {loc.library.addToQueue}
+                  <Plus /> {loc.library.addToQueue}
                 </Button>
               </div>
             </div>
@@ -286,7 +286,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
                     if (sorted.length > 0) handlePlayLibraryTrack(sorted[0], sorted);
                   }}
                 >
-                  <Play size={13} fill="currentColor" /> {loc.player.play}
+                  <Play fill="currentColor" /> {loc.player.play}
                 </Button>
                 <IconButton
                   variant="secondary"
@@ -301,7 +301,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
                     showMessage(fmt(t.notifications.loadedTracksToQueueMsg, String(sorted.length)));
                   }}
                 >
-                  <Plus size={14} />
+                  <Plus />
                 </IconButton>
               </div>
             </Card>

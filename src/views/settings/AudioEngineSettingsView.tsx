@@ -50,15 +50,15 @@ export const AudioEngineSettingsView: React.FC<AudioEngineSettingsViewProps> = (
   return (
     <SettingsPage
       title={loc.settings.nav.audio}
-      icon={<Radio size={22} />}
+      icon={<Radio />}
       tone="green"
       actions={
         <>
           <Button onClick={onOpenHealthCheck}>
-            <Activity size={16} /> {loc.settings.runHealthCheck}
+            <Activity /> {loc.settings.runHealthCheck}
           </Button>
           <Button variant="tinted" tone="green" onClick={onRefreshDevices}>
-            <RefreshCw size={16} /> {loc.library.refresh}
+            <RefreshCw /> {loc.library.refresh}
           </Button>
         </>
       }

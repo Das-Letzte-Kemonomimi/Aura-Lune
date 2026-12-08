@@ -45,7 +45,7 @@ export const DspPresetManager: React.FC<DspPresetManagerProps> = ({
           className="flex-1"
         />
         <Button variant="primary" onClick={handleSavePreset}>
-          <Save size={14} /> {loc.dsp.savePreset}
+          <Save /> {loc.dsp.savePreset}
         </Button>
       </div>
 
@@ -72,7 +72,7 @@ export const DspPresetManager: React.FC<DspPresetManagerProps> = ({
         <div className="mt-4 flex flex-wrap gap-2">
           {presets.map((p) => (
             <Button key={p.id} size="sm" onClick={() => handleLoadPreset(p)}>
-              <Sparkles size={12} className="text-accent-pink" />
+              <Sparkles className="text-accent-pink" />
               {p.name}
               <span className="text-xxs font-normal text-fg-muted">
                 ({p.pitch_semitones > 0 ? `+${p.pitch_semitones}` : p.pitch_semitones}st, {p.tempo_ratio}x)

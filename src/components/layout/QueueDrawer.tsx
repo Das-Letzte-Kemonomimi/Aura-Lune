@@ -136,18 +136,18 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
             label={loc.common.close}
             onClick={onClose}
           >
-            <X size={20} />
+            <X />
           </IconButton>
         </div>
 
         <ToolGroup className="flex items-center gap-2 p-1.5">
-          <Chip className="rounded-xl" pressed={infinityQueue} onClick={onToggleInfinityQueue} title={loc.queue.autoDjHint}>
-            <InfinityIcon size={14} />
+          <Chip pressed={infinityQueue} onClick={onToggleInfinityQueue} title={loc.queue.autoDjHint}>
+            <InfinityIcon />
             {loc.queue.autoDj}
           </Chip>
           {queue.items.length > 0 && (
-            <Button variant="danger" size="sm" onClick={onClearQueue} className="ml-auto rounded-xl">
-              <Trash2 size={14} /> {loc.queue.clear}
+            <Button variant="danger" size="sm" onClick={onClearQueue} className="ml-auto">
+              <Trash2 /> {loc.queue.clear}
             </Button>
           )}
         </ToolGroup>
@@ -273,7 +273,7 @@ function QueueDrawerList({
                   onClick={(e) => onMoveQueueItem(idx, idx - 1, e)}
                   className="hover:translate-none hover:shadow-none"
                 >
-                  <ChevronUp size={16} />
+                  <ChevronUp />
                 </IconButton>
                 <IconButton
                   size="sm"
@@ -282,7 +282,7 @@ function QueueDrawerList({
                   onClick={(e) => onMoveQueueItem(idx, idx + 1, e)}
                   className="hover:translate-none hover:shadow-none"
                 >
-                  <ChevronDown size={16} />
+                  <ChevronDown />
                 </IconButton>
               </div>
               <IconButton
@@ -291,7 +291,7 @@ function QueueDrawerList({
                 onClick={(e) => onRemoveFromQueue(item.id, e)}
                 className="hover:translate-none hover:shadow-none hover:text-accent-red"
               >
-                <Trash2 size={15} />
+                <Trash2 />
               </IconButton>
             </div>
           </div>

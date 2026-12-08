@@ -23,7 +23,7 @@ export const LibraryScanPanel: React.FC<LibraryScanPanelProps> = ({
       <div className="mb-2 flex items-center justify-between">
         <FieldLabel htmlFor={fieldId} className="mb-0">{loc.library.scanPathLabel}</FieldLabel>
         <IconButton size="sm" label={loc.common.close} onClick={() => setIsScanFolderOpen(false)}>
-          <X size={14} />
+          <X />
         </IconButton>
       </div>
       <div className="flex flex-wrap gap-2.5">
@@ -36,10 +36,10 @@ export const LibraryScanPanel: React.FC<LibraryScanPanelProps> = ({
           className="min-w-52 flex-1"
         />
         <Button onClick={handlePickFolder} title={loc.library.browseDolphinTooltip}>
-          <FolderOpen size={15} className="text-accent-cyan" /> {loc.library.browseDolphin}
+          <FolderOpen className="text-accent-cyan" /> {loc.library.browseDolphin}
         </Button>
         <Button variant="primary" onClick={handleScanLibrary} disabled={isScanning}>
-          <RefreshCw size={15} className={isScanning ? 'animate-spin' : undefined} />
+          <RefreshCw className={isScanning ? 'animate-spin' : undefined} />
           {isScanning ? loc.library.scanning : loc.library.runScan}
         </Button>
       </div>

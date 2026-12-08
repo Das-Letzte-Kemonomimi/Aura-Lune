@@ -97,7 +97,7 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
           className="rounded-full px-3"
           title={loc.player.audioPathInspectorTooltip}
         >
-          <Radio size={13} /> PipeWire {bitPerfect ? 'Bit-Perfect' : 'Hi-Fi'} • {status.engine}
+          <Radio /> PipeWire {bitPerfect ? 'Bit-Perfect' : 'Hi-Fi'} • {status.engine}
         </Button>
         {status.equalizer_enabled && <Badge tone="purple">{loc.player.eqBadge}</Badge>}
         <Badge shape="pill" tone={stateTone} size="sm" className="tracking-wider uppercase">
@@ -122,7 +122,7 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
               aria-haspopup="dialog"
               className="h-8 rounded-xl border-transparent bg-transparent px-2.5 text-xs"
             >
-              <FileAudio size={15} />
+              <FileAudio />
               {loc.player.openFile}
             </Chip>
           }
@@ -130,7 +130,7 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
           <div className="flex items-center justify-between">
             <span className="text-ui font-bold text-fg">{loc.player.quickLoadTitle}</span>
             <IconButton size="sm" label={loc.common.close} onClick={close}>
-              <X size={15} />
+              <X />
             </IconButton>
           </div>
 
@@ -181,7 +181,7 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
             title={favorite ? loc.player.favoriteRemove : loc.player.favoriteAdd}
             className="size-8 rounded-xl p-0"
           >
-            <Heart fill={favorite ? 'currentColor' : 'none'} size={15} />
+            <Heart fill={favorite ? 'currentColor' : 'none'} />
           </Chip>
         )}
 
@@ -192,7 +192,7 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
           title={loc.player.trackStats}
           className="h-8 rounded-xl px-2.5 text-accent-amber hover:text-accent-amber"
         >
-          <BarChart3 size={15} />
+          <BarChart3 />
           <span className="font-mono tabular-nums">{currentPlayingTrack?.play_count || 0}</span>
           <span className="text-fg-muted">{loc.player.plays}</span>
         </Button>
@@ -205,7 +205,7 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
             onClick={(e) => handleOpenContainingFolder(location, e)}
             className="text-accent-cyan"
           >
-            <FolderOpen size={15} />
+            <FolderOpen />
           </IconButton>
         )}
       </ToolGroup>

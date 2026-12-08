@@ -28,7 +28,7 @@ export function Toaster({ toasts, onDismiss, closeLabel, aboveDock = false, chil
     <div
       className={cn(
         'pointer-events-none fixed right-6 z-125 flex w-96 max-w-[calc(100vw-3rem)] flex-col items-end gap-2',
-        aboveDock ? 'bottom-[calc(var(--dock-height)+--spacing(3.5))]' : 'bottom-6',
+        aboveDock ? 'bottom-above-dock-3.5' : 'bottom-6',
       )}
     >
       {toasts.map((toast) => {
@@ -53,7 +53,7 @@ export function Toaster({ toasts, onDismiss, closeLabel, aboveDock = false, chil
                   onDismiss(toast.id);
                 }}
               >
-                <X size={14} />
+                <X />
               </IconButton>
             </div>
           </div>

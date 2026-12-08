@@ -3,7 +3,8 @@ import { cn } from '../../utils/cn';
 import { Badge } from './Badge';
 import { Card } from './Card';
 import { ChevronDown, ChevronUp } from './icons';
-import { iconTileTones, type Tone } from './tones';
+import { IconTile } from './IconTile';
+import type { Tone } from './tones';
 
 export interface StatTileDelta {
   /** Change against the previous period in percent; `null` hides the chip (nothing to compare with). */
@@ -55,15 +56,9 @@ export const StatTile = React.memo(function StatTile({
       padding="none"
       className={cn('flex items-center gap-3', compact ? 'rounded-xl px-3.5 py-3' : 'gap-3.5 rounded-2xl px-5 py-4.5', className)}
     >
-      <div
-        className={cn(
-          'flex shrink-0 items-center justify-center rounded-xl',
-          compact ? 'size-9' : 'size-11.5',
-          iconTileTones[tone],
-        )}
-      >
+      <IconTile tone={tone} size={compact ? 'sm' : 'lg'}>
         {icon}
-      </div>
+      </IconTile>
       <div className="min-w-0 flex-1">
         <span className="block truncate text-xs font-semibold text-fg-muted">{label}</span>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">

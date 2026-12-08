@@ -79,13 +79,13 @@ function PlayStopButton({ playing, onPlay, onStop, loc, size }: {
 }) {
   return playing ? (
     <Button variant="danger" size={size} onClick={onStop} className="shadow-halo-sm shadow-accent-red/25">
-      <Square size={14} />
+      <Square />
       {loc.player.stop}
       <span className="size-1.5 rounded-full bg-current motion-safe:animate-pulse" aria-hidden="true" />
     </Button>
   ) : (
     <Button variant="primary" size={size} onClick={onPlay}>
-      <Play size={14} /> {loc.player.play}
+      <Play /> {loc.player.play}
     </Button>
   );
 }
@@ -176,7 +176,7 @@ export function RadioView({
   });
   const addButton = (
     <Button variant="primary" onClick={onOpenAddModal}>
-      <Plus size={16} /> {loc.radio.addCustomStation}
+      <Plus /> {loc.radio.addCustomStation}
     </Button>
   );
 
@@ -185,7 +185,7 @@ export function RadioView({
       {/* Radio tab header */}
       <Card variant="panel" padding="md">
         <PageHeader
-          icon={<Radio size={20} />}
+          icon={<Radio />}
           title={
             <span className="flex flex-wrap items-center gap-2.5">
               {loc.radio.title}
@@ -341,7 +341,7 @@ export function RadioView({
               description={loc.radio.supportedStreamsHint}
               action={
                 <Button variant="tinted" tone="cyan" onClick={onOpenAddModal}>
-                  <Plus size={16} /> {loc.radio.addCustomStation}
+                  <Plus /> {loc.radio.addCustomStation}
                 </Button>
               }
             />
@@ -370,7 +370,7 @@ export function RadioView({
                     onClick={() => setPendingDeleteStation(station)}
                     className="hover:text-accent-red"
                   >
-                    <Trash2 size={16} />
+                    <Trash2 />
                   </IconButton>
                 }
               />
@@ -392,7 +392,7 @@ export function RadioView({
         message={loc.radio.deleteStationConfirm}
         confirmLabel={loc.common.remove}
         cancelLabel={loc.common.cancel}
-        icon={<Trash2 size={18} />}
+        icon={<Trash2 />}
         layer="modal"
       />
     </div>

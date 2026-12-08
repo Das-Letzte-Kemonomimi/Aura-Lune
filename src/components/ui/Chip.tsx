@@ -1,6 +1,7 @@
 import type React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
+import { iconSize } from './iconSize';
 import { pressedTones, type Tone } from './tones';
 
 const chipVariants = cva(
@@ -8,8 +9,12 @@ const chipVariants = cva(
   {
     variants: {
       size: {
-        xs: 'px-2 py-0.5 text-xxs',
-        sm: 'px-2.5 py-1 text-xs',
+        xs: cn('px-2 py-0.5 text-xxs', iconSize.chip.xs),
+        sm: cn('px-2.5 py-1 text-xs', iconSize.chip.sm),
+        /** Level with a default `Button`. */
+        md: cn('px-2.5 py-2 text-ui', iconSize.chip.md),
+        /** Level with a large `Button` (big screen). */
+        lg: cn('px-5 py-2.5 text-sm', iconSize.chip.lg),
       },
     },
     defaultVariants: { size: 'sm' },

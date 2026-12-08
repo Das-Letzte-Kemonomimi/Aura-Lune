@@ -107,7 +107,7 @@ export const UrlImportForm: React.FC<UrlImportFormProps> = ({
             className="flex-1"
           />
           <Button onClick={handlePasteClipboard} disabled={isLoading} title={loc.urlImport.pasteTooltip}>
-            <Clipboard size={15} />
+            <Clipboard />
             {loc.urlImport.paste}
           </Button>
         </div>
@@ -218,7 +218,7 @@ export const UrlImportForm: React.FC<UrlImportFormProps> = ({
             className="flex-1"
           />
           <Button onClick={handlePickDirectory} disabled={isLoading}>
-            <FolderOpen size={15} />
+            <FolderOpen />
             {loc.urlImport.browse}
           </Button>
         </div>
@@ -240,7 +240,7 @@ export const UrlImportForm: React.FC<UrlImportFormProps> = ({
           {loc.common.cancel}
         </Button>
         <Button type="submit" variant="primary" size="lg" disabled={isLoading || !url.trim()}>
-          {isLoading ? <Spinner size="sm" tone="current" /> : <Download size={16} />}
+          {isLoading ? <Spinner size="sm" tone="current" /> : <Download />}
           {isLoading
             ? downloadPlaylist
               ? loc.urlImport.loadingPlaylist

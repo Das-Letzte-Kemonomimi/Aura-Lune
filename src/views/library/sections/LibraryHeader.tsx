@@ -52,7 +52,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
 
   return (
     <PageHeader
-      icon={<Music size={20} />}
+      icon={<Music />}
       tone="purple"
       title={
         <span className="flex flex-wrap items-center gap-2">
@@ -71,7 +71,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
             disabled={isRefreshing}
             title={loc.library.refreshLibraryTooltip}
           >
-            <RefreshCw size={15} className={isRefreshing ? 'animate-spin text-accent-cyan' : 'text-accent-cyan'} />
+            <RefreshCw className={isRefreshing ? 'animate-spin text-accent-cyan' : 'text-accent-cyan'} />
             {loc.library.refreshLibrary}
             {isRefreshing && (
               <Badge tone="cyan" size="xs" mono>
@@ -80,13 +80,13 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
             )}
           </Button>
           <Button variant="primary" onClick={() => handleShuffleAll()} title={loc.library.shuffleAllTooltip}>
-            <Shuffle size={15} /> {loc.library.shuffleAll}
+            <Shuffle /> {loc.library.shuffleAll}
           </Button>
           <Button variant="tinted" tone="pink" onClick={handlePickFolder}>
-            <FolderPlus size={15} /> {loc.library.addFolder}
+            <FolderPlus /> {loc.library.addFolder}
           </Button>
-          <Chip tone="pink" pressed={isFacetsFilterEnabled} onClick={() => setIsFacetsFilterEnabled((prev) => !prev)} className="py-2 text-ui">
-            <Layers size={14} /> {loc.library.facetsToggle}
+          <Chip size="md" tone="pink" pressed={isFacetsFilterEnabled} onClick={() => setIsFacetsFilterEnabled((prev) => !prev)}>
+            <Layers /> {loc.library.facetsToggle}
           </Chip>
           <Popover
             open={toolsOpen}
@@ -103,7 +103,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                 aria-expanded={toolsOpen}
                 aria-haspopup="menu"
               >
-                {isSyncingCovers ? <Loader2 size={14} className="animate-spin" /> : <SlidersHorizontal size={14} />}
+                {isSyncingCovers ? <Loader2 className="animate-spin" /> : <SlidersHorizontal />}
                 <span>{loc.library.moreActions}</span>
                 {albumsWithoutCoverCount > 0 && !isSyncingCovers && (
                   <Badge tone="amber" size="xs" mono>

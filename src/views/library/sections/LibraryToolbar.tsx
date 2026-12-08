@@ -182,7 +182,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
           endAction={
             librarySearch && (
               <IconButton size="xs" label={loc.library.clearSearch} onClick={() => setLibrarySearch('')}>
-                <X size={13} />
+                <X />
               </IconButton>
             )
           }
@@ -192,7 +192,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
       {librarySubView === 'tracks' && sortedTracks.length > 0 && (
         <div className="flex items-center gap-2">
           <Button variant="primary" onClick={() => handlePlayLibraryTrack(sortedTracks[0], sortedTracks)}>
-            <Play size={14} /> {loc.library.playSorted}
+            <Play /> {loc.library.playSorted}
           </Button>
           <Button
             variant="secondary"
@@ -206,7 +206,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
               }
             }}
           >
-            <Plus size={14} /> {loc.library.addToQueue}
+            <Plus /> {loc.library.addToQueue}
           </Button>
         </div>
       )}
@@ -265,7 +265,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
             }}
             title={loc.library.hideDuplicatesTooltip}
           >
-            <Copy size={12} />
+            <Copy />
             {hideDuplicates ? loc.library.duplicatesHidden : loc.library.duplicates}
           </Chip>
 
@@ -288,7 +288,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
             const selected = smartPlaylistFilter === id;
             return (
               <Chip key={id} tone={tone} pressed={selected} onClick={() => setSmartPlaylistFilter(id)}>
-                <Icon size={13} fill={id === 'favorites' && selected ? 'currentColor' : 'none'} />
+                <Icon fill={id === 'favorites' && selected ? 'currentColor' : 'none'} />
                 {label}
               </Chip>
             );
@@ -296,7 +296,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
           <div className="ml-auto flex items-center gap-2">
             <LibraryColumnPicker loc={loc} table={table} hiddenByFit={hiddenByFit} />
             <Button variant="tinted" tone="purple" size="sm" onClick={() => setIsCueModalOpen(true)} title={loc.library.cueSheetOpenTooltip}>
-              <FileCode size={13} />
+              <FileCode />
               {loc.library.cueSheetBtn}
             </Button>
           </div>

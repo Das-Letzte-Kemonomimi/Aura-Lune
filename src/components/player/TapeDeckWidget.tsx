@@ -517,7 +517,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
               title={t.player.tapeLoFiTooltip}
               className="gap-1 px-1.5 text-2xs"
             >
-              <Sparkles size={10} />
+              <Sparkles />
               {simConfig.enabled ? `${Math.round(simConfig.intensity * 100)}%` : 'FX'}
             </Chip>
           </div>

@@ -16,7 +16,7 @@ export interface ToggleSwitchProps {
  * disagree with what assistive tech reads.
  */
 export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({ checked, onChange, label, disabled, id }) => (
-  <label className="relative inline-block h-6.5 w-12 shrink-0 cursor-pointer has-disabled:cursor-not-allowed has-disabled:opacity-50">
+  <label className="relative inline-block h-6.5 w-12 shrink-0 cursor-pointer has-disabled:cursor-not-allowed has-disabled:opacity-45">
     <input
       type="checkbox"
       role="switch"

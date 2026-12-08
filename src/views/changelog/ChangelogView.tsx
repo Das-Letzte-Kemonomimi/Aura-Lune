@@ -222,10 +222,10 @@ export const ChangelogView: React.FC<ChangelogViewProps> = ({ currentLang, chann
       {totalPages > 1 && (
         <nav aria-label={fmt(loc.changelog.page, String(clampedPage), String(totalPages))} className="mt-2 mb-6 flex flex-wrap items-center justify-center gap-2">
           <IconButton variant="secondary" label={loc.changelog.first} disabled={onFirstPage} onClick={() => handlePageChange(1)}>
-            <ChevronsLeft size={15} />
+            <ChevronsLeft />
           </IconButton>
           <Button disabled={onFirstPage} onClick={() => handlePageChange(clampedPage - 1)}>
-            <ChevronLeft size={15} /> {loc.changelog.prev}
+            <ChevronLeft /> {loc.changelog.prev}
           </Button>
 
           <div className="flex items-center gap-1">
@@ -249,10 +249,10 @@ export const ChangelogView: React.FC<ChangelogViewProps> = ({ currentLang, chann
           </div>
 
           <Button disabled={onLastPage} onClick={() => handlePageChange(clampedPage + 1)}>
-            {loc.changelog.next} <ChevronRight size={15} />
+            {loc.changelog.next} <ChevronRight />
           </Button>
           <IconButton variant="secondary" label={loc.changelog.last} disabled={onLastPage} onClick={() => handlePageChange(totalPages)}>
-            <ChevronsRight size={15} />
+            <ChevronsRight />
           </IconButton>
         </nav>
       )}

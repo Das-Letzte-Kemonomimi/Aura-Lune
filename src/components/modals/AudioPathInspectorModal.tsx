@@ -245,7 +245,7 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
       <ModalFooter className="justify-between">
         {onResetBitPerfect && !isBitPerfect ? (
           <Button variant="tinted" tone="green" onClick={onResetBitPerfect}>
-            <RotateCcw size={14} />
+            <RotateCcw />
             {loc.audioPath.resetBtn}
           </Button>
         ) : (

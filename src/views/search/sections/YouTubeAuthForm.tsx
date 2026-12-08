@@ -81,7 +81,7 @@ export const YouTubeAuthForm: React.FC<YouTubeAuthFormProps> = ({
                   disabled={isSubmitting}
                   onClick={() => void onOpenYouTubeBrowserAuth()}
                 >
-                  <ExternalLink size={14} />
+                  <ExternalLink />
                   {copy.ytReopenBrowserBtn}
                 </Button>
               )}
@@ -123,7 +123,7 @@ export const YouTubeAuthForm: React.FC<YouTubeAuthFormProps> = ({
                     }
                   }}
                 >
-                  <ExternalLink size={14} />
+                  <ExternalLink />
                   {copy.ytBrowserSignInBtn}
                 </Button>
               )}

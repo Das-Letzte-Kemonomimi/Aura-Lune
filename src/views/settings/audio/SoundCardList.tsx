@@ -48,11 +48,11 @@ export const SoundCardList: React.FC<SoundCardListProps> = ({
               control={
                 proAudioOn ? (
                   <Button variant="tinted" tone="pink" size="sm" onClick={() => onDisableProAudio(card.name)}>
-                    <X size={14} /> {loc.settings.proAudioOff}
+                    <X /> {loc.settings.proAudioOff}
                   </Button>
                 ) : (
                   <Button size="sm" onClick={() => onEnableProAudio(card.name)}>
-                    <Check size={14} /> {loc.settings.proAudioOn}
+                    <Check /> {loc.settings.proAudioOn}
                   </Button>
                 )
               }
@@ -74,7 +74,7 @@ export const SoundCardList: React.FC<SoundCardListProps> = ({
                       onClick={() => onSetCardProfile(card.name, p.name)}
                       title={p.description || p.name}
                     >
-                      {isCurrent && <Check size={14} />}
+                      {isCurrent && <Check />}
                       {p.description || p.name}
                     </Chip>
                   );

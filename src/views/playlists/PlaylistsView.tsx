@@ -78,7 +78,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
       {/* Header panel */}
       <Card variant="panel" padding="md">
         <PageHeader
-          icon={<ListMusic size={20} />}
+          icon={<ListMusic />}
           title={`${loc.playlists.title} (${playlists.length})`}
           description={loc.playlists.subtitle}
           actions={
@@ -93,11 +93,11 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                   className="w-44 sm:w-52"
                 />
                 <Button variant="primary" size="sm" onClick={onCreatePlaylist}>
-                  <Plus size={15} /> {loc.playlists.create}
+                  <Plus /> {loc.playlists.create}
                 </Button>
               </ToolGroup>
               <Button onClick={onImportPlaylistM3u8}>
-                <Upload size={15} className="text-accent-cyan" /> {loc.playlists.importM3u8}
+                <Upload className="text-accent-cyan" /> {loc.playlists.importM3u8}
               </Button>
             </div>
           }
@@ -116,7 +116,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                   onSetPlaylistTracks([]);
                 }}
               >
-                <ArrowLeft size={15} className="text-accent-cyan" /> {loc.playlists.backToList}
+                <ArrowLeft className="text-accent-cyan" /> {loc.playlists.backToList}
               </Button>
               <span className="text-xs text-fg-muted">{formatDate(selectedPlaylist.created_at)}</span>
             </div>
@@ -143,7 +143,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                     disabled={noTracks}
                     onClick={() => onPlayLibraryTrack(playlistTracks[0], playlistTracks)}
                   >
-                    <Play size={15} fill="currentColor" /> {loc.player.play}
+                    <Play fill="currentColor" /> {loc.player.play}
                   </Button>
                   <Button
                     variant="tinted"
@@ -159,13 +159,13 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                       }
                     }}
                   >
-                    <Plus size={15} /> {loc.library.addToQueue}
+                    <Plus /> {loc.library.addToQueue}
                   </Button>
                   <Button variant="tinted" tone="pink" onClick={() => onExportPlaylistM3u8(selectedPlaylist)}>
-                    <Download size={15} /> {loc.playlists.exportM3u8}
+                    <Download /> {loc.playlists.exportM3u8}
                   </Button>
                   <Button variant="danger" onClick={() => onDeletePlaylist(selectedPlaylist.id, selectedPlaylist.name)}>
-                    <Trash2 size={15} /> {loc.playlists.delete}
+                    <Trash2 /> {loc.playlists.delete}
                   </Button>
                 </div>
               </div>
@@ -211,24 +211,24 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                         <td className="px-2 py-2" onClick={(e) => e.stopPropagation()}>
                           <div className="flex justify-center gap-1">
                             <TrackAction tone="pink" label={loc.player.play} onClick={() => onPlayLibraryTrack(item, playlistTracks)}>
-                              <Play size={15} />
+                              <Play />
                             </TrackAction>
                             <TrackAction tone="cyan" label={loc.playlists.addToQueue} onClick={(e) => onAddTrackToQueue(item, e)}>
-                              <Plus size={15} />
+                              <Plus />
                             </TrackAction>
                             <TrackAction
                               tone="cyan"
                               label={loc.library.openContainingFolder}
                               onClick={(e) => onOpenContainingFolder(item.path, e)}
                             >
-                              <FolderOpen size={15} />
+                              <FolderOpen />
                             </TrackAction>
                             <TrackAction
                               tone="neutral"
                               label={loc.playlists.delete}
                               onClick={(e) => onRemoveTrackFromPlaylist(selectedPlaylist.id, item.id, e)}
                             >
-                              <Trash2 size={15} />
+                              <Trash2 />
                             </TrackAction>
                           </div>
                         </td>
@@ -279,10 +279,10 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                     </span>
                     <div className="relative flex gap-1.5">
                       <TrackAction tone="pink" label={loc.playlists.exportM3u8} onClick={() => onExportPlaylistM3u8(pl)}>
-                        <Download size={15} />
+                        <Download />
                       </TrackAction>
                       <TrackAction tone="neutral" label={loc.playlists.delete} onClick={() => onDeletePlaylist(pl.id, pl.name)}>
-                        <Trash2 size={15} />
+                        <Trash2 />
                       </TrackAction>
                     </div>
                   </div>

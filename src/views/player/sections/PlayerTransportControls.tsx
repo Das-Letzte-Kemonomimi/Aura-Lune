@@ -39,7 +39,7 @@ const PlayerVolumeCluster: React.FC<{
         label={volume === 0 ? loc.player.unmute : loc.player.mute}
         onClick={handleToggleMute}
       >
-        <VolumeIcon gain={volume} size={16} className={volume === 0 ? undefined : 'text-fg-secondary'} />
+        <VolumeIcon gain={volume} className={volume === 0 ? undefined : 'text-fg-secondary'} />
       </IconButton>
       <VolumeSlider
         ariaLabel={loc.player.volume}
@@ -125,11 +125,11 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
           title={loc.shortcuts.shuffle}
           className={roundToggleClass}
         >
-          <Shuffle size={16} />
+          <Shuffle className="size-4" />
         </Chip>
 
         <IconButton label={loc.player.previous} onClick={handlePrevious} className={transportClass}>
-          <SkipBack size={18} />
+          <SkipBack />
         </IconButton>
         <IconButton
           size="xl"
@@ -137,10 +137,10 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
           onClick={handlePlayPause}
           label={playing ? loc.player.pause : loc.player.play}
         >
-          {playing ? <Pause size={24} /> : <Play size={24} />}
+          {playing ? <Pause /> : <Play />}
         </IconButton>
         <IconButton label={loc.player.next} onClick={handleNext} className={transportClass}>
-          <SkipForward size={18} />
+          <SkipForward />
         </IconButton>
 
         <Chip
@@ -151,7 +151,7 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
           title={queue.loop_mode === 'Track' ? loc.player.loopTrack : queue.loop_mode === 'Queue' ? loc.player.loopQueue : loc.player.loopOff}
           className={cn(roundToggleClass, 'relative')}
         >
-          {queue.loop_mode === 'Track' ? <Repeat1 size={16} /> : <Repeat size={16} />}
+          {queue.loop_mode === 'Track' ? <Repeat1 className="size-4" /> : <Repeat className="size-4" />}
           {queue.loop_mode === 'Queue' && (
             <span aria-hidden="true" className="absolute right-1 bottom-1 size-1 rounded-full bg-accent-pink" />
           )}
@@ -175,7 +175,7 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
             title={loc.player.bookmarkDesc}
             className="h-7 rounded-r-none"
           >
-            <Bookmark size={13} fill={activeTrackId ? 'currentColor' : 'none'} className="text-accent-amber" />
+            <Bookmark fill={activeTrackId ? 'currentColor' : 'none'} className="text-accent-amber" />
             {loc.player.bookmark}
           </Button>
           {currentBookmark !== null && (
@@ -198,7 +198,7 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
                 title={loc.player.bookmarkDelete}
                 className="h-7 rounded-none border-l-0 px-1.5"
               >
-                <X size={12} />
+                <X />
               </Button>
             </>
           )}
@@ -213,7 +213,7 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
             className="h-7 rounded-l-none border-l-0 px-1.5"
           >
             {hasPoints && <span className="font-mono text-2xs font-bold">{currentTrackBookmarks.length}</span>}
-            <ChevronDown size={12} />
+            <ChevronDown className="size-3" />
           </Button>
         </div>
 
@@ -262,7 +262,7 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
             title={loc.player.editLoopTooltip}
             className={cn('h-7 min-w-8 px-2', hasLoopPoint && 'rounded-r-none')}
           >
-            <Sliders size={13} />
+            <Sliders />
           </Chip>
           {hasLoopPoint && (
             <Button
@@ -277,7 +277,7 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
               title={loc.shortcuts.loopClear}
               className="h-7 rounded-l-none border-l-0 px-1.5"
             >
-              <X size={12} />
+              <X />
             </Button>
           )}
         </div>
@@ -286,11 +286,11 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
 
         <ToolGroup size="sm" className="flex items-center gap-1">
         <IconButton size="sm" variant="secondary" label={loc.shortcuts.title} onClick={() => setIsShortcutsModalOpen(true)}>
-          <Keyboard size={13} />
+          <Keyboard />
         </IconButton>
 
         <Chip tone="cyan" pressed={showLyrics} onClick={() => setShowLyrics(!showLyrics)} title={loc.shortcuts.lyrics} className="h-7">
-          <Mic2 size={13} />
+          <Mic2 />
           {loc.player.lyrics}
         </Chip>
 

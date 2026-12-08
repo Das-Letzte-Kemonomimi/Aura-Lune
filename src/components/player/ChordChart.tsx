@@ -194,7 +194,7 @@ export const ChordChart: React.FC<ChordChartProps> = ({
                           className="w-13 rounded-md border border-(--chord) bg-deep px-1 py-0.5 text-center font-mono text-sm text-fg"
                         />
                         <IconButton size="xs" label={saveLabel} onClick={onCommitEdit} className="text-accent-green hover:text-accent-green">
-                          <Check size={15} />
+                          <Check />
                         </IconButton>
                       </div>
                     ) : (
@@ -219,7 +219,7 @@ export const ChordChart: React.FC<ChordChartProps> = ({
                         }}
                         className="absolute top-1 right-1 bg-black/45 text-fg-secondary opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
                       >
-                        <Edit3 size={11} />
+                        <Edit3 />
                       </IconButton>
                     )}
                   </div>

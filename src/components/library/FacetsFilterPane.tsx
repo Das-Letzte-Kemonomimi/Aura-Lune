@@ -220,7 +220,7 @@ export const FacetsFilterPane: React.FC<FacetsFilterPaneProps> = ({
         </div>
         {hasActiveFilter && (
           <Button variant="danger" size="sm" onClick={onResetAll}>
-            <X size={12} />
+            <X />
             {loc.facetsFilter.clearFilters}
           </Button>
         )}

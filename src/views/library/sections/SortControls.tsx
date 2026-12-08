@@ -50,7 +50,7 @@ export function SortControls<F extends string>({
         onClick={onToggleOrder}
         className="text-accent-cyan"
       >
-        {order === 'asc' ? <SortAscending size={14} /> : <SortDescending size={14} />}
+        {order === 'asc' ? <SortAscending /> : <SortDescending />}
       </IconButton>
     </div>
   );

@@ -39,10 +39,10 @@ export const PeqHeader: React.FC<PeqHeaderProps> = ({
         </Badge>
         <ToggleSwitch checked={state.enabled} onChange={handleToggleEnabled} label={loc.parametricEq.enabled} />
         <Button size="sm" onClick={handleResetFlat} title={loc.parametricEq.resetAllBands}>
-          <RotateCcw size={13} /> Reset Flat
+          <RotateCcw /> Reset Flat
         </Button>
         <Button variant="tinted" tone="cyan" size="sm" onClick={() => setIsImportModalOpen(true)}>
-          <Upload size={13} /> Import / Export
+          <Upload /> Import / Export
         </Button>
       </>
     }

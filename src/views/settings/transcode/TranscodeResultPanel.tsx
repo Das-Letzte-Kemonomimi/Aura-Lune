@@ -27,17 +27,17 @@ export const TranscodeResultPanel: React.FC<TranscodeResultPanelProps> = ({
       description={<span className="font-mono break-all">{lastExportedTrack.path}</span>}
       actions={
         <IconButton label={loc.common.close} size="sm" onClick={onDismissLastExported}>
-          <X size={16} />
+          <X />
         </IconButton>
       }
     />
     <div className="flex flex-wrap gap-2">
       <Button variant="primary" onClick={() => onPlayLibraryTrack(lastExportedTrack)}>
-        <Play size={16} fill="currentColor" />
+        <Play fill="currentColor" />
         {loc.settings.playRenderedNow}
       </Button>
       <Button onClick={(e) => onAddTrackToQueue(lastExportedTrack, e)}>
-        <Plus size={16} />
+        <Plus />
         {loc.settings.addRenderedToQueue}
       </Button>
       <Button
@@ -46,11 +46,11 @@ export const TranscodeResultPanel: React.FC<TranscodeResultPanelProps> = ({
           onAddToPlaylist(lastExportedTrack);
         }}
       >
-        <ListPlus size={16} />
+        <ListPlus />
         {loc.settings.addRenderedToPlaylist}
       </Button>
       <Button onClick={(e) => onOpenContainingFolder(lastExportedTrack.path, e)}>
-        <FolderOpen size={16} />
+        <FolderOpen />
         {loc.settings.openRenderedFolder}
       </Button>
     </div>

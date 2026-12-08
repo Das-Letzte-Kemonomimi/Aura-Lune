@@ -56,15 +56,15 @@ export const DataSettingsView: React.FC<DataSettingsViewProps> = ({
   };
 
   return (
-    <SettingsPage title={loc.settings.nav.data} icon={<Save size={22} />} tone="purple">
+    <SettingsPage title={loc.settings.nav.data} icon={<Save />} tone="purple">
       {/* Profile backup */}
       <SettingsGroup label={loc.settings.backupTitle} description={loc.settings.backupDesc}>
         <div className="flex flex-wrap gap-3 px-4 py-3">
           <Button variant="primary" onClick={onExportBackup}>
-            <Download size={16} /> {loc.settings.exportBackupBtn}
+            <Download /> {loc.settings.exportBackupBtn}
           </Button>
           <Button onClick={onImportBackup}>
-            <Upload size={16} className="text-accent-cyan" /> {loc.settings.importBackupBtn}
+            <Upload className="text-accent-cyan" /> {loc.settings.importBackupBtn}
           </Button>
         </div>
       </SettingsGroup>
@@ -94,7 +94,7 @@ export const DataSettingsView: React.FC<DataSettingsViewProps> = ({
             />
             {jsonExportContent && (
               <Button onClick={handleCopyJson} className="self-start">
-                {copiedJson ? <Check size={16} className="text-accent-green" /> : <Copy size={16} />}
+                {copiedJson ? <Check className="text-accent-green" /> : <Copy />}
                 {copiedJson ? loc.settings.copiedJson : loc.settings.copyJson}
               </Button>
             )}
@@ -113,7 +113,7 @@ export const DataSettingsView: React.FC<DataSettingsViewProps> = ({
               className="resize-none"
             />
             <Button variant="tinted" tone="purple" onClick={onImportTheme} className="self-start">
-              <Upload size={16} />
+              <Upload />
               {loc.settings.verifyImport}
             </Button>
           </div>

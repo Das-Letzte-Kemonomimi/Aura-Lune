@@ -335,7 +335,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
             onClick={handleCycleRomaji}
             title={`${loc.lyricsView.romajiModeTooltip}: ${romajiMode}`}
           >
-            <Languages size={11} />
+            <Languages />
             {romajiMode === 'original' ? 'Kana' : romajiMode === 'romaji' ? 'Romaji' : 'Dual'}
           </Chip>
 
@@ -349,7 +349,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
             title={loc.desktopOverlay.title}
             className="size-6 p-0"
           >
-            <Sliders size={13} />
+            <Sliders />
           </Chip>
 
           {/* Position lock */}
@@ -361,7 +361,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
             title={isLocked ? loc.desktopOverlay.unlockPosition : loc.desktopOverlay.lockPosition}
             className="size-6 p-0"
           >
-            {isLocked ? <Lock size={13} /> : <Unlock size={13} />}
+            {isLocked ? <Lock /> : <Unlock />}
           </Chip>
 
           <IconButton
@@ -369,10 +369,10 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
             label={isCollapsed ? loc.desktopOverlay.expand : loc.desktopOverlay.collapse}
             onClick={handleToggleCollapse}
           >
-            {isCollapsed ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
+            {isCollapsed ? <ChevronDown /> : <ChevronUp />}
           </IconButton>
           <IconButton size="xs" label={loc.desktopOverlay.closeTooltip} onClick={onClose}>
-            <X size={13} />
+            <X />
           </IconButton>
         </div>
       </div>
@@ -463,7 +463,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
       {!isCollapsed && (
         <div className="flex items-center justify-center gap-4 px-4 pt-1.5 pb-2.5">
           <IconButton size="sm" label={loc.player.previous} onClick={onPrev}>
-            <SkipBack size={15} />
+            <SkipBack />
           </IconButton>
           <IconButton
             variant="primary"
@@ -471,10 +471,10 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
             onClick={onPlayPause}
             label={isPlaying ? loc.player.pause : loc.player.play}
           >
-            {isPlaying ? <Pause size={13} /> : <Play size={13} />}
+            {isPlaying ? <Pause /> : <Play />}
           </IconButton>
           <IconButton size="sm" label={loc.player.next} onClick={onNext}>
-            <SkipForward size={15} />
+            <SkipForward />
           </IconButton>
         </div>
       )}

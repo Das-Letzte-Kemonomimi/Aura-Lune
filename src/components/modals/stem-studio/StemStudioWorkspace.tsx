@@ -119,10 +119,10 @@ export const StemStudioWorkspace: React.FC<StemStudioWorkspaceProps> = ({
                 <span aria-hidden="true">L</span>
                 <Button
                   variant="ghost"
-                  size="sm"
+                  size="xs"
                   onClick={() => handlePanChange(ch.id, 0)}
                   title={t.stems.panResetTooltip}
-                  className="px-1 py-0 font-mono text-xxs"
+                  className="px-1 py-0 font-mono"
                 >
                   {formatPan(ch.pan)}
                 </Button>
@@ -190,7 +190,7 @@ export const StemStudioWorkspace: React.FC<StemStudioWorkspaceProps> = ({
       />
 
       <Button size="sm" onClick={handleResetAllToUnity}>
-        <RotateCcw size={14} />
+        <RotateCcw />
         {t.stems.resetAllUnity}
       </Button>
 
@@ -219,13 +219,13 @@ export const StemStudioWorkspace: React.FC<StemStudioWorkspaceProps> = ({
           <span className="label-caps">{t.stems.trackAnalysis}</span>
           {onOpenChords && (
             <Button variant="tinted" tone="pink" size="sm" onClick={onOpenChords} className="justify-start">
-              <Music size={14} />
+              <Music />
               {t.stems.chordsFromBass}
             </Button>
           )}
           {onOpenPianoRoll && (
             <Button variant="tinted" tone="purple" size="sm" onClick={onOpenPianoRoll} className="justify-start">
-              <Piano size={14} />
+              <Piano />
               {t.stems.vocalPianoRollBtn}
             </Button>
           )}

@@ -127,24 +127,24 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
         <PageHeader
           title={loc.dsp.title}
           description={loc.dsp.subtitle}
-          icon={<Sliders size={18} />}
+          icon={<Sliders />}
           tone="purple"
           actions={
             <>
               {/* Remember the DSP parameters at start-up */}
               <Chip pressed={dspAutoStartup} tone="green" onClick={handleToggleDspAutoStartup} title={loc.dsp.dspAutostart}>
-                <Power size={13} /> {loc.dsp.dspAutostartShort}
+                <Power /> {loc.dsp.dspAutostartShort}
               </Chip>
               {/* Save the current settings as the start-up default */}
               <Button variant="tinted" tone="amber" size="sm" onClick={handleSaveDspStartupDefault}>
-                <Save size={13} /> {loc.dsp.dspSaveStartupBtn}
+                <Save /> {loc.dsp.dspSaveStartupBtn}
               </Button>
               {/* Default start-up engine */}
               <Badge title={loc.dsp.defaultEngineStartup}>
                 Start: <strong className={dspDefaultEngine === 'Bypass' ? 'text-accent-green' : 'text-accent-pink'}>{dspDefaultEngine}</strong>
               </Badge>
               <Button size="sm" onClick={handleResetDsp}>
-                <RotateCcw size={13} /> {loc.dsp.reset}
+                <RotateCcw /> {loc.dsp.reset}
               </Button>
             </>
           }
@@ -157,7 +157,7 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
       {/* Dedicated pitch, tempo and linked playback speed category */}
       <Card variant="panel" padding="md">
         <SectionHeader
-          icon={<Gauge size={18} />}
+          icon={<Gauge />}
           tone="pink"
           title={loc.dsp.timePitchTitle}
           description={loc.dsp.timePitchDesc}
@@ -181,7 +181,7 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
       {/* Spatial acoustics & mastering effects (Bass boost, widener, limiter, crossfeed & Freeverb) */}
       <Card variant="panel" padding="md" className="flex flex-col gap-4">
         <SectionHeader
-          icon={<Sparkles size={18} />}
+          icon={<Sparkles />}
           tone="cyan"
           title={loc.dsp.spatialMasteringTitle}
           description={loc.dsp.spatialMasteringDesc}
@@ -193,7 +193,7 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
       {/* FFT spectrum analyser */}
       <Card>
         <SectionHeader
-          icon={<Activity size={18} />}
+          icon={<Activity />}
           tone="cyan"
           title={loc.dsp.spectrumTitle}
           actions={<span className="font-mono text-xs text-fg-muted">{loc.dsp.spectrumMeta}</span>}

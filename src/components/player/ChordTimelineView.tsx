@@ -223,7 +223,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
               pressed={showTransposed}
               onClick={() => setShowTransposed(!showTransposed)}
               title={t.player.transposeToggleTooltip}
-              className="px-3.5 py-2 text-ui"
+              size="md"
             >
               {hasPitchShift && !hasSpeedChange
                 ? fmt(t.player.transposition, roundedSemitones > 0 ? `+${roundedSemitones}` : String(roundedSemitones), showTransposed ? t.player.transposedOn : t.player.transposedOrig)
@@ -234,14 +234,14 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
           )}
 
           <IconButton variant="secondary" label={t.player.recomputeChordsTooltip} onClick={handleRecompute} disabled={loading}>
-            <RotateCcw size={16} className={cn(loading && 'motion-safe:animate-spin')} />
+            <RotateCcw className={cn(loading && 'motion-safe:animate-spin')} />
           </IconButton>
           <IconButton variant="secondary" label={fmt(t.player.exportChords, exportFormat.toUpperCase())} onClick={() => handleExport(exportFormat)}>
-            <Download size={16} />
+            <Download />
           </IconButton>
           {onClose && (
             <IconButton variant="secondary" label={t.common.close} onClick={onClose}>
-              <X size={16} />
+              <X />
             </IconButton>
           )}
         </div>
@@ -257,7 +257,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
       >
         <div className="flex flex-wrap items-center gap-7">
           <div>
-            <div className="mb-1 text-xxs font-bold tracking-wider text-fg-secondary uppercase">
+            <div className="label-caps mb-1 text-xxs text-fg-secondary">
               {t.player.currentChord}
             </div>
             <div className="flex items-baseline gap-2.5">
@@ -277,7 +277,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
 
           {nextChord && (
             <div>
-              <div className="mb-1 text-xxs font-bold tracking-wider text-fg-secondary uppercase">
+              <div className="label-caps mb-1 text-xxs text-fg-secondary">
                 {t.player.chordNext}
               </div>
               <span
@@ -292,7 +292,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
 
         {activeChord && onSetLoop && (
           <Button onClick={() => onSetLoop(activeChord.start_ms, activeChord.end_ms)}>
-            <Repeat size={14} />
+            <Repeat />
             {t.player.loopChord}
           </Button>
         )}

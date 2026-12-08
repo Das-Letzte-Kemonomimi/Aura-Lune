@@ -249,7 +249,7 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
             </>
           ) : (
             <>
-              <Play size={16} fill="currentColor" />
+              <Play fill="currentColor" />
               {t.stems.createAndMix}
             </>
           )}

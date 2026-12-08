@@ -122,7 +122,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
     <div className="flex flex-col gap-5 pb-6 motion-safe:animate-fade-in">
       <Card variant="panel" padding="md">
         <PageHeader
-          icon={<Search size={20} />}
+          icon={<Search />}
           title={
             <span className="flex flex-wrap items-center gap-2.5">
               {copy.title}

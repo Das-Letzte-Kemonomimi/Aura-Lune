@@ -132,14 +132,14 @@ export const TranscodeRangeOption: React.FC<TranscodeRangeOptionProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               {hasLoop && (
                 <Button variant="tinted" tone="cyan" size="sm" onClick={handleApplyLoopFromPlayer}>
-                  <Repeat size={14} />
+                  <Repeat />
                   {loc.settings.transcodeFromPlayer} (A: {loopPointA !== null ? formatTimeMs(loopPointA) : '0ms'} → B:{' '}
                   {loopPointB !== null ? formatTimeMs(loopPointB) : '—'})
                 </Button>
               )}
               {currentTrackBookmarks.length >= 2 && (
                 <Button variant="tinted" tone="pink" size="sm" onClick={handleApplyBookmarksRange}>
-                  <Bookmark size={14} />
+                  <Bookmark />
                   {fmt(loc.settings.transcodeApplySavedBookmarks, String(currentTrackBookmarks.length))}
                 </Button>
               )}

@@ -267,7 +267,7 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
                   className="flex-1 text-fg-secondary"
                 />
                 <Button onClick={handlePickFolder}>
-                  <Folder size={16} /> {loc.downloadHub.browse}
+                  <Folder /> {loc.downloadHub.browse}
                 </Button>
               </div>
             </div>
@@ -300,7 +300,7 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
           </div>
 
           <Button type="submit" variant="primary" size="lg" disabled={isSubmitting} className="mt-1.5">
-            {isSubmitting ? <Spinner size="sm" tone="current" /> : <Download size={18} />}
+            {isSubmitting ? <Spinner size="sm" tone="current" /> : <Download />}
             {isSubmitting ? loc.downloadHub.starting : loc.downloadHub.startDownload}
           </Button>
         </form>
@@ -312,7 +312,7 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
             title={`${loc.downloadHub.queueTitle} (${jobs.length})`}
             actions={
               <Button variant="ghost" size="sm" onClick={fetchJobs}>
-                <RefreshCw size={12} /> {loc.downloadHub.refreshList}
+                <RefreshCw /> {loc.downloadHub.refreshList}
               </Button>
             }
             className="mb-3"
@@ -361,7 +361,7 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
                               if (onPlayPath) onPlayPath(job.destination_path);
                             }}
                           >
-                            <Play size={12} /> {loc.downloadHub.playInAuralune}
+                            <Play /> {loc.downloadHub.playInAuralune}
                           </Button>
                         )}
                       </div>

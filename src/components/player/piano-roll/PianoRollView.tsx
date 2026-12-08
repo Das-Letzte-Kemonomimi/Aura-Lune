@@ -186,11 +186,11 @@ export const PianoRollView = React.memo(function PianoRollView({
 
         <div className="flex items-center gap-2.5">
           <Chip pressed={mode === 'follow'} onClick={() => setMode((m) => (m === 'follow' ? 'free' : 'follow'))} title={t.analysis.followModeTooltip}>
-            <Crosshair size={14} />
+            <Crosshair />
             {t.analysis.followMode}
           </Chip>
           <Chip tone="purple" pressed={showLabels} onClick={() => setShowLabels((v) => !v)} title={t.analysis.noteLabelsTooltip}>
-            <Type size={14} />
+            <Type />
             {t.analysis.noteLabels}
           </Chip>
           <Chip
@@ -199,7 +199,7 @@ export const PianoRollView = React.memo(function PianoRollView({
             onClick={() => setShowAllKeyLabels((v) => !v)}
             title={t.analysis.allKeyLabelsTooltip}
           >
-            <Piano size={14} />
+            <Piano />
             {t.analysis.allKeyLabels}
           </Chip>
 
@@ -209,7 +209,7 @@ export const PianoRollView = React.memo(function PianoRollView({
               label={t.analysis.zoomOut}
               onClick={() => setPxPerSec((p) => clamp(Math.round(p / ZOOM_STEP), MIN_PX_PER_SEC, MAX_PX_PER_SEC))}
             >
-              <ZoomOut size={14} />
+              <ZoomOut />
             </IconButton>
             <span className="px-1.5 font-mono text-xs text-fg-secondary">{Math.round(pxPerSec)}px/s</span>
             <IconButton
@@ -217,13 +217,13 @@ export const PianoRollView = React.memo(function PianoRollView({
               label={t.analysis.zoomIn}
               onClick={() => setPxPerSec((p) => clamp(Math.round(p * ZOOM_STEP), MIN_PX_PER_SEC, MAX_PX_PER_SEC))}
             >
-              <ZoomIn size={14} />
+              <ZoomIn />
             </IconButton>
           </div>
 
           <div className="flex items-center rounded-lg border border-line bg-white/5 p-0.5">
             <IconButton size="sm" label={t.analysis.rowHeightLess} onClick={() => stepRowHeight(-1)}>
-              <ChevronsUpDown size={14} className="scale-y-70" />
+              <ChevronsUpDown className="scale-y-70" />
             </IconButton>
             <Button
               variant="ghost"
@@ -235,18 +235,18 @@ export const PianoRollView = React.memo(function PianoRollView({
               {rowHeight === null ? t.analysis.rowHeightAuto : `${Math.round(rowHeight)}px`}
             </Button>
             <IconButton size="sm" label={t.analysis.rowHeightMore} onClick={() => stepRowHeight(1)}>
-              <ChevronsUpDown size={14} className="scale-y-130" />
+              <ChevronsUpDown className="scale-y-130" />
             </IconButton>
           </div>
 
           <Button variant="tinted" tone="pink" onClick={handleExportMidi} disabled={!canExport} title={t.analysis.exportMidiTooltip}>
-            <Download size={14} />
+            <Download />
             {t.analysis.downloadMidi}
           </Button>
 
           {onClose && (
             <IconButton variant="secondary" label={t.common.close} onClick={onClose}>
-              <X size={16} />
+              <X />
             </IconButton>
           )}
         </div>

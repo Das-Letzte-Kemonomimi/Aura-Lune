@@ -40,7 +40,7 @@
   .label-caps {
     font-size: var(--text-xs);
     font-weight: 700;
-    letter-spacing: var(--tracking-wider);
+    letter-spacing: var(--tracking-label);
     text-transform: uppercase;
     color: var(--text-muted);
   }
@@ -94,6 +94,15 @@
     rgba(255, 255, 255, 0.12) var(--fill, 0%),
     rgba(255, 255, 255, 0.12) 100%
   );
+}
+
+/* Clears the bottom playback dock plus a gap on the spacing scale: `bottom-above-dock-3.5`. */
+@utility bottom-above-dock-* {
+  bottom: calc(var(--dock-height) + --spacing(--value(number)));
+}
+
+@utility pb-above-dock-* {
+  padding-bottom: calc(var(--dock-height) + --spacing(--value(number)));
 }
 
 @utility scrollbar-none {

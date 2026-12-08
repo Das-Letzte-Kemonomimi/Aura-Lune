@@ -179,7 +179,7 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
                     disabled={isUploadingCover}
                     onClick={handlePickCover}
                   >
-                    <Upload size={14} />
+                    <Upload />
                     {coverUrl ? loc.radio.changeCover : loc.radio.chooseCover}
                   </Button>
                   {coverUrl && (
@@ -190,7 +190,7 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
                       onClick={handleRemoveCover}
                       className="text-fg-muted hover:text-accent-red"
                     >
-                      <Trash2 size={14} />
+                      <Trash2 />
                       {loc.radio.removeCover}
                     </Button>
                   )}
@@ -205,7 +205,7 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
         <ModalFooter>
           <Button onClick={handleClose}>{loc.common.cancel}</Button>
           <Button type="submit" variant="primary" disabled={!name.trim() || !isValidUrl || isUploadingCover}>
-            <Check size={16} />
+            <Check />
             {loc.radio.addCustomStation}
           </Button>
         </ModalFooter>

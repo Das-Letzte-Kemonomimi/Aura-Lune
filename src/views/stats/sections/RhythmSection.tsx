@@ -14,7 +14,7 @@ export interface RhythmSectionProps extends SectionProps {
 }
 
 const ChartTitle = ({ children }: { children: React.ReactNode }) => (
-  <h4 className="mb-1 text-xs font-bold tracking-wide text-fg-muted uppercase">{children}</h4>
+  <h4 className="label-caps mb-1">{children}</h4>
 );
 
 export const RhythmSection = React.memo(function RhythmSection({ recap, loc, format, utcOffsetMin, nowSecs }: RhythmSectionProps) {

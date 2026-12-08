@@ -225,7 +225,7 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
               title={loc.covers.matchCoverTitle}
               className="min-w-0 whitespace-normal px-2 py-1.5 text-center leading-tight"
             >
-              <Sparkles size={12} className="shrink-0" />
+              <Sparkles className="shrink-0" />
               <span className="min-w-0">{loc.covers.matchCover}</span>
             </Button>
             <Button
@@ -237,7 +237,7 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
               title={loc.covers.uploadCustomCover}
               className="min-w-0 whitespace-normal px-2 py-1.5 text-center leading-tight"
             >
-              <Upload size={12} className="shrink-0" />
+              <Upload className="shrink-0" />
               <span className="min-w-0">{loc.covers.uploadCustomCover}</span>
             </Button>
           </div>

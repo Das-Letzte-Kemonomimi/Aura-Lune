@@ -212,7 +212,7 @@ export function ModalHeader({
       {actions && <div className="flex min-w-0 items-center justify-end gap-2">{actions}</div>}
       {onClose && (
         <IconButton label={closeLabel} onClick={onClose}>
-          <X size={18} />
+          <X />
         </IconButton>
       )}
     </div>

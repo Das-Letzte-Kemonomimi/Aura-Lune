@@ -59,7 +59,7 @@ export const PeqImportExportDialog: React.FC<PeqImportExportDialogProps> = ({
 
       <ModalFooter className="justify-between">
         <Button onClick={handleCopyExport}>
-          {copiedExport ? <Check size={14} className="text-accent-green" /> : <Copy size={14} />}
+          {copiedExport ? <Check className="text-accent-green" /> : <Copy />}
           {copiedExport ? loc.parametricEq.copied : loc.parametricEq.copyConfig}
         </Button>
         <div className="flex gap-2">

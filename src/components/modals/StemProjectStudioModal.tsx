@@ -500,7 +500,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
                 }
               }}
             >
-              {isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
+              {isPlaying ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
             </IconButton>
 
             <span className="font-mono text-sm font-bold text-fg">

@@ -6,7 +6,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
 import { cssVars } from '../../../utils/cssVars';
-import { Button, IconButton, RangeSlider, Select, TextField } from '../../ui';
+import { Button, Checkbox, IconButton, RangeSlider, Select, TextField } from '../../ui';
 
 export type PeqBandRackProps = {
   loc: Translations;
@@ -39,7 +39,7 @@ export const PeqBandRack: React.FC<PeqBandRackProps> = ({
         </div>
 
         <Button variant="tinted" tone="cyan" size="sm" onClick={handleAddBand}>
-          <Plus size={13} />
+          <Plus />
           {loc.parametricEq.addBand}
         </Button>
       </div>
@@ -61,13 +61,11 @@ export const PeqBandRack: React.FC<PeqBandRackProps> = ({
               style={cssVars({ '--band': color })}
             >
               {/* Band activity */}
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={band.enabled}
                 onChange={(e) => handleUpdateBand(band.id, { enabled: e.target.checked })}
                 onClick={(e) => e.stopPropagation()}
                 aria-label={`${loc.parametricEq.enabled} #${idx + 1}`}
-                className="cursor-pointer"
               />
 
               {/* Band number with its colour */}
@@ -165,7 +163,7 @@ export const PeqBandRack: React.FC<PeqBandRackProps> = ({
                 onClick={(e) => handleDeleteBand(band.id, e)}
                 className="ml-auto hover:text-accent-red"
               >
-                <Trash2 size={14} />
+                <Trash2 />
               </IconButton>
             </div>
           );

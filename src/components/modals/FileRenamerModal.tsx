@@ -185,7 +185,7 @@ export function FileRenamerModal({
               onClick={() => updatePreview(pattern)}
               className="self-center"
             >
-              <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
+              <RefreshCw className={isLoading ? 'animate-spin' : ''} />
             </IconButton>
           </div>
 
@@ -275,7 +275,7 @@ export function FileRenamerModal({
       <ModalFooter className="justify-between">
         <Button onClick={onClose}>{loc.common.cancel}</Button>
         <Button variant="primary" onClick={handleExecuteRename} disabled={isExecuting || previews.length === 0}>
-          <CheckCircle2 size={16} />
+          <CheckCircle2 />
           {isExecuting
             ? loc.fileRenamer.renamingProgress
             : fmt(loc.fileRenamer.renameBtn, String(previews.filter((p) => getFilenameFromPath(p.old_path) !== getFilenameFromPath(p.new_path)).length))}

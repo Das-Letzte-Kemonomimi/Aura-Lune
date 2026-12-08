@@ -178,7 +178,7 @@ export const AlbumTile = React.memo(function AlbumTile({
                 actions.play(album);
               }}
             >
-              <Play size={14} fill="currentColor" />
+              <Play fill="currentColor" />
             </IconButton>
             <IconButton
               variant="overlay"
@@ -190,7 +190,7 @@ export const AlbumTile = React.memo(function AlbumTile({
               }}
               className="text-accent-cyan"
             >
-              <Plus size={14} />
+              <Plus />
             </IconButton>
           </div>
           <IconButton
@@ -203,7 +203,7 @@ export const AlbumTile = React.memo(function AlbumTile({
             }}
             className="text-accent-pink"
           >
-            <Sparkles size={13} />
+            <Sparkles />
           </IconButton>
         </div>
       </AlbumCover>
@@ -232,7 +232,7 @@ export const AlbumTile = React.memo(function AlbumTile({
                   label={loc.library.moreActions}
                   onClick={() => setMenuOpen((prev) => !prev)}
                 >
-                  <MoreVertical size={14} />
+                  <MoreVertical />
                 </IconButton>
               }
             >
@@ -315,13 +315,13 @@ export const AlbumRow = React.memo(function AlbumRow({ album, stats, durText, pl
           {loc.player.play}
         </Button>
         <IconButton variant="secondary" size="sm" label={loc.library.addToQueue} onClick={() => actions.queue(album)} className="text-accent-cyan">
-          <Plus size={13} />
+          <Plus />
         </IconButton>
         <IconButton variant="secondary" size="sm" label={loc.covers.matchCover} title={loc.covers.matchCoverTitle} onClick={() => actions.coverPicker(album)} className="text-accent-pink">
-          <Sparkles size={12} />
+          <Sparkles />
         </IconButton>
         <IconButton variant="secondary" size="sm" label="MusicBrainz" onClick={() => actions.musicBrainz(album)}>
-          <Search size={12} />
+          <Search />
         </IconButton>
       </div>
     </Card>
