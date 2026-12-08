@@ -83,7 +83,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 <Sparkles size={28} className="text-accent-pink" />
               </div>
               <div>
-                <h2 id={titleId} className="text-2xl font-extrabold tracking-tight">
+                <h2 id={titleId} className="text-xl font-bold">
                   Auralune <span className="text-sm font-semibold text-accent-cyan">Kitsune Player</span>
                 </h2>
                 <p className="mt-0.5 text-ui text-fg-secondary">
@@ -116,9 +116,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 <BarChart2 size={24} className="text-accent-cyan" />
               </div>
               <div>
-                <h3 id={titleId} className="text-xl font-bold">
+                <h2 id={titleId} className="text-xl font-bold">
                   {loc.onboarding.recapAndLang}
-                </h3>
+                </h2>
                 <p className="mt-0.5 text-ui text-fg-muted">
                   {loc.onboarding.recapAndLangDesc}
                 </p>
@@ -170,9 +170,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 <Sliders size={24} className="text-accent-pink" />
               </div>
               <div>
-                <h3 id={titleId} className="text-xl font-bold">
+                <h2 id={titleId} className="text-xl font-bold">
                   {loc.onboarding.audioAndVolume}
-                </h3>
+                </h2>
                 <p className="mt-0.5 text-ui text-fg-muted">
                   {loc.onboarding.audioAndVolumeDesc}
                 </p>

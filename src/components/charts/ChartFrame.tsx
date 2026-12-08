@@ -63,7 +63,7 @@ export function ChartFrame({ className, hover = 'spotlight', children }: ChartFr
         ref={tipRef}
         aria-hidden="true"
         style={{ display: 'none' }}
-        className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full rounded-md border border-line-accent bg-modal px-2 py-1 text-xs font-semibold whitespace-nowrap text-fg shadow-panel"
+        className="tooltip-surface absolute z-20 -translate-x-1/2 -translate-y-full font-semibold"
       />
     </figure>
   );

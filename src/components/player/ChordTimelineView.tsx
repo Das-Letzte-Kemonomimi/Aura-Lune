@@ -1,11 +1,10 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useId, useMemo } from 'react';
 import {
   Music,
   RotateCcw,
   Download,
   X,
   Repeat,
-  Sparkles,
 } from '../ui/icons';
 import { errorMessage, invoke } from '../../api/ipc';
 import type { TrackChordsData } from '../../types/analysis';
@@ -26,7 +25,7 @@ import {
 import { getTransposedKey } from '../../utils/harmonicMixing';
 import { ChordChart, ChordOverview } from './ChordChart';
 import { cn } from '../../utils/cn';
-import { Button, Callout, Card, Chip, IconButton, IconTile, ModalBody, ModalFooter, ModalHeader, ModalShell, TextArea } from '../ui';
+import { Button, Callout, Card, Chip, IconButton, IconTile, ModalBody, ModalFooter, ModalHeader, ModalShell, TextArea, Spinner } from '../ui';
 
 export interface ChordTimelineViewProps {
   trackId?: number;
@@ -68,6 +67,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
   const [editValue, setEditChordValue] = useState<string>('');
   const [exportFormat, setExportFormat] = useState<'chordpro' | 'text' | 'json'>('text');
   const [exportOutput, setExportOutput] = useState<string | null>(null);
+  const exportTitleId = useId();
 
   // Fetch the data or analyse
   useEffect(() => {
@@ -240,7 +240,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
             <Download />
           </IconButton>
           {onClose && (
-            <IconButton variant="secondary" label={t.common.close} onClick={onClose}>
+            <IconButton label={t.common.close} onClick={onClose}>
               <X />
             </IconButton>
           )}
@@ -302,7 +302,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
       <div className="flex min-h-55 flex-1 flex-col gap-3">
         {loading ? (
           <div className="flex flex-col items-center justify-center gap-3 p-12">
-            <Sparkles size={28} className="text-accent-pink motion-safe:animate-spin" />
+            <Spinner size="lg" />
             <p className="text-sm text-fg-secondary">
               {t.player.detectingChords}
             </p>
@@ -359,9 +359,9 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
 
       {/* Export modal */}
       {exportOutput && (
-        <ModalShell onClose={() => setExportOutput(null)} layer="tool" size="md" labelledBy="chord-export-title">
+        <ModalShell onClose={() => setExportOutput(null)} layer="tool" size="md" labelledBy={exportTitleId}>
           <ModalHeader
-            titleId="chord-export-title"
+            titleId={exportTitleId}
             title={fmt(t.analysis.exportChordsTitle, exportFormat.toUpperCase())}
             onClose={() => setExportOutput(null)}
             closeLabel={t.common.close}

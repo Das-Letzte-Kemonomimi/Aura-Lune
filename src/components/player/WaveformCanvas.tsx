@@ -791,8 +791,8 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
           aria-hidden="true"
           style={{ display: 'none', left: '0px' }}
           className={cn(
-            'pointer-events-none absolute bottom-full -translate-x-1/2 mb-1.5 z-20 rounded-sm border bg-ink/95 px-1.5 py-0.5 font-mono text-xxs font-bold whitespace-nowrap text-fg shadow-lift',
-            isDragging ? 'border-accent-pink shadow-accent-pink/55' : 'border-accent-cyan shadow-black/60',
+            'tooltip-surface absolute bottom-full z-20 mb-1.5 -translate-x-1/2 font-mono font-bold',
+            isDragging ? 'border-accent-pink' : 'border-accent-cyan',
           )}
         />
 

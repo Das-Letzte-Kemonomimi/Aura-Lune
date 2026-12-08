@@ -1965,7 +1965,6 @@
     "limiterDesc": "ISP lookahead limiter prevents distortion and protects hearing",
     "active": "Active",
     "off": "Off",
-    "done": "Done",
     "realTimeTip": "All dynamics processors run in real-time in the native DSP pipeline."
   },
   "soundscape": {
@@ -2362,8 +2361,7 @@
     "statusAudible": "Noise generation active (Audible)",
     "statusStandby": "Muted (Standby)",
     "testPreview": "Test Audio Preview",
-    "stopPreview": "Stop Preview",
-    "applyAndClose": "Apply and Close"
+    "stopPreview": "Stop Preview"
   },
   "healthCheck": {
     "title": "Audio Environment Health Check",

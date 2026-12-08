@@ -218,8 +218,8 @@ export const AnalogLoFiModal: React.FC<AnalogLoFiModalProps> = ({
       </ModalBody>
 
       <ModalFooter>
-        <Button variant="primary" onClick={onClose}>
-          {t.analogLoFi.applyAndClose}
+        <Button onClick={onClose}>
+          {t.common.close}
         </Button>
       </ModalFooter>
     </ModalShell>

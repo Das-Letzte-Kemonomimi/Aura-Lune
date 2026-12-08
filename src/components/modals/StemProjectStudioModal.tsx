@@ -548,7 +548,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
             />
           </ModalBody>
           <ModalFooter>
-            <Button variant="ghost" onClick={() => setIsSavingMix(false)}>
+            <Button onClick={() => setIsSavingMix(false)}>
               {t.common.cancel}
             </Button>
             <Button variant="primary" onClick={handleSaveMix} disabled={!newMixName.trim()}>

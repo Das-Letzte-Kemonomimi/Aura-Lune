@@ -223,7 +223,7 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
       </ModalBody>
 
       <ModalFooter>
-        <Button onClick={onClose}>{loc.settings.close}</Button>
+        <Button onClick={onClose}>{loc.common.close}</Button>
         <Button
           variant="primary"
           onClick={() => {

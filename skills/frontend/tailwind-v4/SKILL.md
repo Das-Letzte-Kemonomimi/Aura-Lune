@@ -12,7 +12,7 @@ description: Styling Aura-Lune React components with Tailwind CSS v4: theme toke
 | `src/index.css` | Entry importing Tailwind and the partials below. No rules of its own. |
 | `src/styles/theme.css` | `:root` runtime theme defaults, `@theme inline` colour/shadow bridge, `@theme` scales, keyframes |
 | `src/styles/base.css` | `@layer base`: element defaults (body, range, select, buttons, scrollbars) |
-| `src/styles/utilities.css` | `@layer components` (`label-caps`, `skeleton-shimmer`, `anime-*`) and `@utility` helpers (`bg-accent-gradient`, `range-fill`, `bg-modal`, `bg-cover-placeholder`, `bottom-above-dock-*`, `pb-above-dock-*`, `scrollbar-none`) |
+| `src/styles/utilities.css` | `@layer components` (`label-caps`, `skeleton-shimmer`, `anime-*`) and `@utility` helpers (`bg-accent-gradient`, `range-fill`, `bg-modal`, `bg-cover-placeholder`, `bottom-above-dock-*`, `pb-above-dock-*`, `scrollbar-none`, `tooltip-surface`) |
 | `src/utils/cn.ts` | `cn()` = `clsx` + project-aware `tailwind-merge` |
 | `src/components/ui/` | Shared primitives (`ModalShell`, `Button`, `IconButton`, `Card`, `SettingRow`, `TextField`, `Badge`, `Popover`, `Callout`, `tones.ts`, …) |
 | `src/utils/cssVars.ts` | `cssVars()` types runtime `--*` custom properties for `style` |

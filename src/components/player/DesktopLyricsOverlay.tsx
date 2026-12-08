@@ -308,7 +308,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
         <div className="flex min-w-0 flex-auto items-center gap-2 overflow-hidden">
           {!isLocked && <GripHorizontal size={14} className="shrink-0 text-fg-muted opacity-70" />}
           {isCoverLoading ? (
-            <Spinner size="sm" tone="cyan" className="size-3.5" label={loc.radio.loadingCover} />
+            <Spinner size="sm" tone="cyan" label={loc.radio.loadingCover} />
           ) : coverUrl ? (
             <img
               src={coverUrl}

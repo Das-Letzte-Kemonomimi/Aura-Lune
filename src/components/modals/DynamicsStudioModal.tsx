@@ -314,7 +314,7 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
   ] as const satisfies readonly { id: SaturatorMode; label: string; desc: string }[];
 
   return (
-    <ModalShell onClose={onClose} size="2xl" labelledBy={titleId}>
+    <ModalShell onClose={onClose} layer="tool" size="2xl" labelledBy={titleId}>
       <ModalHeader
         titleId={titleId}
         title={t.nav.dynamicsStudio}
@@ -531,8 +531,8 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
 
       <ModalFooter className="justify-between">
         <span className="text-xs text-fg-muted">{loc.dynamicsStudio.realTimeTip}</span>
-        <Button variant="primary" onClick={onClose}>
-          {loc.dynamicsStudio.done}
+        <Button onClick={onClose}>
+          {loc.common.close}
         </Button>
       </ModalFooter>
     </ModalShell>

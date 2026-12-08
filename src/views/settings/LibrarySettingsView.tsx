@@ -1,6 +1,6 @@
 import React from 'react';
-import { Image as ImageIcon, Loader2, Music } from '../../components/ui/icons';
-import { Badge, Button, SettingsGroup } from '../../components/ui';
+import { Image as ImageIcon, Music } from '../../components/ui/icons';
+import { Badge, Button, SettingsGroup, Spinner } from '../../components/ui';
 import type { Translations } from '../../i18n';
 import type { CoverSyncProgress } from '../../types/library';
 import { SettingsPage } from './SettingsPage';
@@ -47,7 +47,7 @@ export const LibrarySettingsView: React.FC<LibrarySettingsViewProps> = ({
             >
               {coverSyncProgress?.running ? (
                 <>
-                  <Loader2 className="animate-spin" />
+                  <Spinner tone="current" />
                   {loc.library.syncingMissingCovers}
                   {coverSyncProgress.total > 0 && (
                     <Badge tone="cyan" size="xs" mono>

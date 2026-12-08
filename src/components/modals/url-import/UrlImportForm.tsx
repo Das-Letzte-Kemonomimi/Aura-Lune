@@ -4,7 +4,7 @@ import type { FormEvent } from 'react';
 import { Download, FolderOpen, AlertCircle, Clipboard, Sparkles, ListMusic, SlidersHorizontal } from '../../ui/icons';
 import type { UrlAudioImportModalProps } from '../UrlAudioImportModal';
 import type { Dispatch, SetStateAction } from 'react';
-import { Badge, Button, Callout, Card, Chip, FieldLabel, OptionCard, Select, Spinner, TextField, ToggleCard } from '../../ui';
+import { Badge, Button, Callout, Card, Chip, FieldLabel, OptionCard, Select, Spinner, TextField, ToggleCard, ModalFooter } from '../../ui';
 
 export type UrlImportFormProps = Pick<UrlAudioImportModalProps, 'onClose'> & {
   handleImport: (e: FormEvent) => Promise<void>;
@@ -235,11 +235,12 @@ export const UrlImportForm: React.FC<UrlImportFormProps> = ({
         </Callout>
       )}
 
-      <div className="mt-1.5 flex justify-end gap-2.5">
-        <Button variant="ghost" size="lg" onClick={onClose} disabled={isLoading}>
+      {/* Cancels the body padding so the footer spans the dialog like every other one. */}
+      <ModalFooter className="-mx-6 -mb-4">
+        <Button onClick={onClose} disabled={isLoading}>
           {loc.common.cancel}
         </Button>
-        <Button type="submit" variant="primary" size="lg" disabled={isLoading || !url.trim()}>
+        <Button type="submit" variant="primary" disabled={isLoading || !url.trim()}>
           {isLoading ? <Spinner size="sm" tone="current" /> : <Download />}
           {isLoading
             ? downloadPlaylist
@@ -249,7 +250,7 @@ export const UrlImportForm: React.FC<UrlImportFormProps> = ({
               ? loc.urlImport.btnDownloadPlaylist
               : loc.urlImport.btnDownloadTrack}
         </Button>
-      </div>
+      </ModalFooter>
     </form>
   );
 };

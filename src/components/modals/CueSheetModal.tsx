@@ -165,7 +165,7 @@ export const CueSheetModal: React.FC<CueSheetModalProps> = ({
         </ModalFooter>
       ) : (
         <ModalFooter className="justify-between">
-          <Button variant="ghost" onClick={() => setParsedSheet(null)}>
+          <Button onClick={() => setParsedSheet(null)}>
             {loc.cueSheet.editCue}
           </Button>
           <Button

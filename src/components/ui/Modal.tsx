@@ -85,8 +85,39 @@ const LAYER_Z = { modal: 60, nested: 70, system: 80, studio: 90, tool: 100, tool
 /** The drag-and-drop overlay (124), toasts (125) and everything higher always stay above dialogs. */
 const MAX_MODAL_Z = 122;
 
-/** Open dialogs in mount order; the last one is on top and is the only one Escape closes. */
+/** z-index of a `Drawer` (shared with popovers). */
+const DRAWER_Z = 50;
+
+/** Open dialogs and drawers in mount order. */
 const openModals: { token: symbol; z: number }[] = [];
+
+/** The entry drawn on top: the highest z-index, the latest opened among equals. */
+const topmostModal = () => openModals.reduce((top, m) => (m.z >= top.z ? m : top), openModals[0]);
+
+/** Registers an open dialog or drawer; Escape calls `onClose` only while it is the one on top. */
+function useModalStack(z: number, onClose: () => void) {
+  // Read through a ref so a new `onClose` each render neither re-subscribes nor reorders the stack.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const entry = { token: Symbol('modal'), z };
+    openModals.push(entry);
+    const onKeyDown = (e: KeyboardEvent) => {
+      // Only the topmost one answers Escape, so nested dialogs close one at a time.
+      if (e.key !== 'Escape' || topmostModal() !== entry) return;
+      e.stopPropagation();
+      onCloseRef.current();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      openModals.splice(openModals.indexOf(entry), 1);
+    };
+  }, [z]);
+}
 
 /**
  * A dialog's `layer` is a floor: one opened while a higher dialog is showing (settings from the
@@ -114,30 +145,9 @@ export function ModalShell({
   closeOnBackdrop = true,
   children,
 }: ModalShellProps) {
-  // Read through a ref so a new `onClose` each render neither re-subscribes nor reorders the stack.
-  const onCloseRef = useRef(onClose);
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-
   // Fixed at mount: the stack only changes order when dialogs open or close.
   const [z] = useState(() => stackedZ(layer ?? 'modal'));
-
-  useEffect(() => {
-    const entry = { token: Symbol('modal'), z };
-    openModals.push(entry);
-    const onKeyDown = (e: KeyboardEvent) => {
-      // Only the most recently opened dialog answers Escape, so nested dialogs close one at a time.
-      if (e.key !== 'Escape' || openModals[openModals.length - 1] !== entry) return;
-      e.stopPropagation();
-      onCloseRef.current();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      openModals.splice(openModals.indexOf(entry), 1);
-    };
-  }, [z]);
+  useModalStack(z, onClose);
 
   // A drag that starts inside the panel (slider, text selection) and is released over the backdrop
   // still fires `click` on the backdrop; only close when the press began on the backdrop too.
@@ -167,6 +177,32 @@ export function ModalShell({
         {children}
       </div>
     </div>
+  );
+}
+
+export interface DrawerProps extends Omit<React.ComponentProps<'div'>, 'role'> {
+  onClose: () => void;
+  /** Id of the element that names the drawer. */
+  labelledBy?: string;
+}
+
+/**
+ * Panel sliding in from the right edge, without a backdrop. Escape closes it unless a dialog is
+ * above it; compose it with `ModalHeader`.
+ */
+export function Drawer({ onClose, labelledBy, className, ...props }: DrawerProps) {
+  useModalStack(DRAWER_Z, onClose);
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={labelledBy}
+      className={cn(
+        'fixed inset-y-0 right-0 z-50 flex w-105 max-w-[90vw] flex-col border-l border-line-accent bg-modal text-fg shadow-drawer motion-safe:animate-drawer-in',
+        className,
+      )}
+      {...props}
+    />
   );
 }
 

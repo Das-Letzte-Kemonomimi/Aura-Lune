@@ -4,7 +4,7 @@ import { FileEdit, CheckCircle2, AlertTriangle, ArrowRight, RefreshCw } from '..
 import { type Language, getTranslations } from '../../i18n';
 import { fmt } from '../../utils/fmt';
 import { cn } from '../../utils/cn';
-import { Button, Callout, Chip, ConfirmDialog, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell } from '../ui';
+import { Button, Callout, Chip, ConfirmDialog, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, Spinner } from '../ui';
 
 export interface RenamePreviewItemDto {
   track_id: number;
@@ -185,7 +185,7 @@ export function FileRenamerModal({
               onClick={() => updatePreview(pattern)}
               className="self-center"
             >
-              <RefreshCw className={isLoading ? 'animate-spin' : ''} />
+              {isLoading ? <Spinner size="sm" tone="current" /> : <RefreshCw />}
             </IconButton>
           </div>
 

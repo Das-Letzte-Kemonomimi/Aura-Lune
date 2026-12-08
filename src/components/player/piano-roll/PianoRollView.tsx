@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronsUpDown, Crosshair, Download, Type, Piano, Sparkles, X, ZoomIn, ZoomOut } from '../../ui/icons';
+import { ChevronsUpDown, Crosshair, Download, Type, Piano, X, ZoomIn, ZoomOut } from '../../ui/icons';
 import { errorMessage, invoke } from '../../../api/ipc';
 import type { TrackTranscriptionData } from '../../../types/analysis';
 import { getTranslations, type Language } from '../../../i18n';
@@ -17,7 +17,7 @@ import {
   clampRowHeight,
 } from './pianoRollModel';
 import { cn } from '../../../utils/cn';
-import { Button, Callout, Card, Chip, IconButton, IconTile } from '../../ui';
+import { Button, Callout, Card, Chip, IconButton, IconTile, Spinner } from '../../ui';
 
 export interface PianoRollViewProps {
   currentLang?: Language;
@@ -245,7 +245,7 @@ export const PianoRollView = React.memo(function PianoRollView({
           </Button>
 
           {onClose && (
-            <IconButton variant="secondary" label={t.common.close} onClick={onClose}>
+            <IconButton label={t.common.close} onClick={onClose}>
               <X />
             </IconButton>
           )}
@@ -261,7 +261,7 @@ export const PianoRollView = React.memo(function PianoRollView({
       <div className="relative min-h-80 flex-1 overflow-hidden rounded-2xl border border-line bg-deep">
         {loading && (
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-deep/85">
-            <Sparkles size={28} className="text-accent-purple motion-safe:animate-spin" />
+            <Spinner size="lg" tone="purple" />
             <p className="text-sm text-fg-secondary">{t.analysis.transcribingNotes}</p>
           </div>
         )}

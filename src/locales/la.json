@@ -1965,7 +1965,6 @@
     "limiterDesc": "Limiter sonos nimios reprimit auditumque custodit",
     "active": "Actuosum",
     "off": "Extinctum",
-    "done": "Factum",
     "realTimeTip": "Omnes dynamici processores in tempore reali intra fistulam DSP operantur."
   },
   "soundscape": {
@@ -2362,8 +2361,7 @@
     "statusAudible": "Murmur activum (Audibile)",
     "statusStandby": "Mutatum (Standby)",
     "testPreview": "Proba sonum",
-    "stopPreview": "Siste sonum",
-    "applyAndClose": "Confirma et claude"
+    "stopPreview": "Siste sonum"
   },
   "healthCheck": {
     "title": "Inspectio Sanitatis Soni",

@@ -97,6 +97,11 @@
 }
 
 /* Clears the bottom playback dock plus a gap on the spacing scale: `bottom-above-dock-3.5`. */
+/* Small floating readout over a chart or canvas; position and show it at the call site. */
+@utility tooltip-surface {
+  @apply pointer-events-none rounded-lg border border-line bg-ink/95 px-2 py-1 text-xs whitespace-nowrap text-fg shadow-panel;
+}
+
 @utility bottom-above-dock-* {
   bottom: calc(var(--dock-height) + --spacing(--value(number)));
 }

@@ -1,9 +1,8 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useId } from 'react';
 import {
   ListMusic,
   Infinity as InfinityIcon,
   Trash2,
-  X,
   Music,
   Disc,
   ChevronUp,
@@ -20,7 +19,7 @@ import type { ProviderTrackMeta } from '../../types/integrations';
 import { useQueueProviderMeta } from '../../hooks/useQueueProviderMeta';
 import { cn } from '../../utils/cn';
 import { useVirtualScroll } from '../../hooks/useVirtualScroll';
-import { Badge, Button, Chip, EmptyState, IconButton, ToolGroup } from '../ui';
+import { Badge, Button, Chip, EmptyState, IconButton, ToolGroup, Drawer, ModalHeader } from '../ui';
 import { useFontDelta } from '../../hooks/useTypography';
 import { growRowHeight } from '../../utils/typography';
 
@@ -105,41 +104,31 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
   const queueLookup = useQueueLookup(tracks, albums, isOpen);
   const providerMetaByUri = useQueueProviderMeta(queue.items, isOpen);
   const panelRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
   useOutsideClose(panelRef, isOpen, onClose);
   if (!isOpen) return null;
 
   const totalMs = queue.items.reduce((sum, item) => sum + (item.duration_ms || 0), 0);
 
   return (
-    <div ref={panelRef} className="fixed inset-y-0 right-0 z-50 flex w-105 max-w-[90vw] flex-col border-l border-line-accent bg-modal shadow-drawer">
-      {/* Drawer header */}
-      <div className="flex flex-col gap-3 border-b border-line p-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="grid size-11 shrink-0 place-items-center rounded-2xl border border-accent-pink/30 bg-linear-135 from-accent-pink/25 to-accent-purple/20 text-accent-pink">
-              <ListMusic size={22} />
-            </span>
-            <div className="min-w-0">
-              <h3 className="text-lg leading-tight font-extrabold">{loc.queue.title}</h3>
-              <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-fg-muted">
-                <Badge tone="pink">
-                  {queue.items.length} {loc.library.tracks}
-                </Badge>
-                {queue.items.length > 0 && <span className="font-mono">{formatTime(totalMs)}</span>}
-                <span>• {queue.loop_mode !== 'None' ? `${loc.shortcuts.loop}: ${queue.loop_mode}` : loc.player.loopOff}</span>
-              </p>
-            </div>
-          </div>
-          <IconButton
-            size="lg"
-            variant="danger"
-            label={loc.common.close}
-            onClick={onClose}
-          >
-            <X />
-          </IconButton>
-        </div>
-
+    <Drawer ref={panelRef} onClose={onClose} labelledBy={titleId}>
+      <ModalHeader
+        titleId={titleId}
+        title={loc.queue.title}
+        icon={<ListMusic size={20} />}
+        onClose={onClose}
+        closeLabel={loc.common.close}
+        subtitle={
+          <span className="flex flex-wrap items-center gap-1.5">
+            <Badge tone="pink">
+              {queue.items.length} {loc.library.tracks}
+            </Badge>
+            {queue.items.length > 0 && <span className="font-mono">{formatTime(totalMs)}</span>}
+            <span>• {queue.loop_mode !== 'None' ? `${loc.shortcuts.loop}: ${queue.loop_mode}` : loc.player.loopOff}</span>
+          </span>
+        }
+      />
+      <div className="border-b border-line px-4 py-3">
         <ToolGroup className="flex items-center gap-2 p-1.5">
           <Chip pressed={infinityQueue} onClick={onToggleInfinityQueue} title={loc.queue.autoDjHint}>
             <InfinityIcon />
@@ -170,7 +159,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
           loc={loc}
         />
       )}
-    </div>
+    </Drawer>
   );
 });
 

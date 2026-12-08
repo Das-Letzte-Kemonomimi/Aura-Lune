@@ -1965,7 +1965,6 @@
     "limiterDesc": "Limiter True-Peak ze stałym pułapem -0.2 dBFS i miękkim kolanem zapobiega zniekształceniom ISP.",
     "active": "Aktywny",
     "off": "Wyłączony",
-    "done": "Gotowe",
     "realTimeTip": "Wszystkie procesory dynamiki działają w czasie rzeczywistym bezpośrednio w potoku DSP audio."
   },
   "soundscape": {
@@ -2362,8 +2361,7 @@
     "statusAudible": "Emisja szumu aktywna (Audible)",
     "statusStandby": "Wyciszony (Muted / Standby)",
     "testPreview": "Przetestuj brzmienie",
-    "stopPreview": "Zatrzymaj odsłuch",
-    "applyAndClose": "Zatwierdź i zamknij"
+    "stopPreview": "Zatrzymaj odsłuch"
   },
   "healthCheck": {
     "title": "Test Środowiska Audio",
