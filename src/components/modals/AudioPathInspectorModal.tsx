@@ -251,7 +251,7 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
         ) : (
           <div />
         )}
-        <Button variant="primary" onClick={onClose}>
+        <Button onClick={onClose}>
           {loc.common.close}
         </Button>
       </ModalFooter>

@@ -1965,7 +1965,6 @@
     "limiterDesc": "True-Peak-rajoitin estää digitaalisen särön ja suojaa kuuloa",
     "active": "Aktiivinen",
     "off": "Pois",
-    "done": "Valmis",
     "realTimeTip": "Kaikki dynamiikkaprosessorit toimivat reaaliaikaisesti natiivissa DSP-ääniputkessa."
   },
   "soundscape": {
@@ -2362,8 +2361,7 @@
     "statusAudible": "Kohina aktiivinen (Kuultavissa)",
     "statusStandby": "Mykistetty (Standby)",
     "testPreview": "Testaa ääntä",
-    "stopPreview": "Pysäytä toisto",
-    "applyAndClose": "Käytä ja sulje"
+    "stopPreview": "Pysäytä toisto"
   },
   "healthCheck": {
     "title": "Ääniympäristön kuntotarkistus",

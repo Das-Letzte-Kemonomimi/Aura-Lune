@@ -1965,7 +1965,6 @@
     "limiterDesc": "True-Peak-Limiter verhindert digitale Verzerrungen und schützt das Gehör",
     "active": "Aktiv",
     "off": "Aus",
-    "done": "Fertig",
     "realTimeTip": "Alle Dynamikprozessoren arbeiten in Echtzeit in der nativen DSP-Audiopipeline."
   },
   "soundscape": {
@@ -2362,8 +2361,7 @@
     "statusAudible": "Rauschemission aktiv (Hörbar)",
     "statusStandby": "Stummgeschaltet (Standby)",
     "testPreview": "Vorschau testen",
-    "stopPreview": "Vorschau stoppen",
-    "applyAndClose": "Anwenden & Schließen"
+    "stopPreview": "Vorschau stoppen"
   },
   "healthCheck": {
     "title": "Audio-Umgebungsprüfung",

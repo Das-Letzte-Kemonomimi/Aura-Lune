@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useId, useMemo, useRef } from 'react';
 import { PeqHeader } from './parametric-eq/PeqHeader';
 import { PeqPresetBar } from './parametric-eq/PeqPresetBar';
 import { PeqResponseChart } from './parametric-eq/PeqResponseChart';
@@ -28,6 +28,7 @@ export interface ParametricEqModalProps {
 
 
 export const ParametricEqModal: React.FC<ParametricEqModalProps> = (props) => {
+  const titleId = useId();
   const {
     isOpen,
     onClose,
@@ -405,9 +406,9 @@ export const ParametricEqModal: React.FC<ParametricEqModalProps> = (props) => {
 
   return (
     <>
-      <ModalShell onClose={onClose} layer="tool" size="3xl" labelledBy="peq-title">
+      <ModalShell onClose={onClose} layer="tool" size="3xl" labelledBy={titleId}>
         {/* WINDOW HEADER */}
-        <PeqHeader {...props} state={state} loc={loc} handleToggleEnabled={handleToggleEnabled} handleResetFlat={handleResetFlat} setIsImportModalOpen={setIsImportModalOpen} />
+        <PeqHeader {...props} titleId={titleId} state={state} loc={loc} handleToggleEnabled={handleToggleEnabled} handleResetFlat={handleResetFlat} setIsImportModalOpen={setIsImportModalOpen} />
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           {/* PRESET AND PREAMP CONTROL BAR */}

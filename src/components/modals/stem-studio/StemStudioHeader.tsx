@@ -51,7 +51,7 @@ export const StemStudioHeader: React.FC<StemStudioHeaderProps> = ({
       </IconTile>
       <div>
         <div className="flex items-center gap-2.5">
-          <h2 className="text-xl font-extrabold text-fg">
+          <h2 className="text-lg font-bold text-fg">
             {project ? project.title : loc.stems.loadingProject}
           </h2>
           {project?.status === 'separating' && (

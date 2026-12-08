@@ -342,7 +342,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
           <IconButton variant="secondary" size="sm" label={loc.lyricsView.refreshTooltip} onClick={() => void loadLyrics(true)}>
             <RefreshCw className={cn(loading && 'motion-safe:animate-spin')} />
           </IconButton>
-          <IconButton variant="secondary" size="sm" label={loc.lyricsView.closeTooltip} onClick={onClose}>
+          <IconButton label={loc.lyricsView.closeTooltip} onClick={onClose}>
             <X />
           </IconButton>
         </div>

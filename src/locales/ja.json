@@ -1965,7 +1965,6 @@
     "limiterDesc": "ISP 先読みリミッターが歪みを防ぎ聴覚を保護します",
     "active": "有効",
     "off": "オフ",
-    "done": "完了",
     "realTimeTip": "すべてのダイナミクス処理はネイティブ DSP パイプラインでリアルタイム動作します。"
   },
   "soundscape": {
@@ -2362,8 +2361,7 @@
     "statusAudible": "ノイズ生成中 (発音中)",
     "statusStandby": "ミュート (待機中)",
     "testPreview": "プレビュー再生",
-    "stopPreview": "プレビュー停止",
-    "applyAndClose": "適用して閉じる"
+    "stopPreview": "プレビュー停止"
   },
   "healthCheck": {
     "title": "オーディオ環境ヘルスチェック",

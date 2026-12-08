@@ -1965,7 +1965,6 @@
     "limiterDesc": "ISP 前瞻限幅器可防止失真并保护听力",
     "active": "已启用",
     "off": "关闭",
-    "done": "完成",
     "realTimeTip": "所有动态处理器均在原生 DSP 管线中实时运行。"
   },
   "soundscape": {
@@ -2362,8 +2361,7 @@
     "statusAudible": "底噪生成中 (可听)",
     "statusStandby": "已静音 (待机)",
     "testPreview": "试听预览",
-    "stopPreview": "停止预览",
-    "applyAndClose": "应用并关闭"
+    "stopPreview": "停止预览"
   },
   "healthCheck": {
     "title": "音频环境健康检查",

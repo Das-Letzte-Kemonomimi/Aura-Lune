@@ -200,8 +200,8 @@ export const TrackStatsModal: React.FC<TrackStatsModalProps> = ({
         ) : (
           <div />
         )}
-        <Button variant="primary" onClick={onClose}>
-          {loc.settings.close}
+        <Button onClick={onClose}>
+          {loc.common.close}
         </Button>
       </ModalFooter>
     </ModalShell>

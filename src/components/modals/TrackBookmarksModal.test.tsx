@@ -55,7 +55,8 @@ describe('TrackBookmarksModal delete all', () => {
     renderModal();
 
     fireEvent.click(await screen.findByRole('button', { name: loc.trackBookmarks.deleteAll }));
-    fireEvent.click(screen.getByRole('button', { name: loc.common.cancel }));
+    // The footer button; the dialog's X carries the same label.
+    fireEvent.click(screen.getAllByRole('button', { name: loc.common.cancel }).at(-1)!);
 
     expect(invokeMock).not.toHaveBeenCalledWith('delete_all_track_bookmarks', expect.anything());
     expect(screen.getByRole('button', { name: loc.trackBookmarks.deleteAll })).toBeTruthy();

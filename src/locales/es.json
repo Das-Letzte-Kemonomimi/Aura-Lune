@@ -1965,7 +1965,6 @@
     "limiterDesc": "El limitador ISP anticipativo evita la distorsión y protege el oído",
     "active": "Activo",
     "off": "No",
-    "done": "Listo",
     "realTimeTip": "Todos los procesadores de dinámica funcionan en tiempo real en el DSP nativo."
   },
   "soundscape": {
@@ -2362,8 +2361,7 @@
     "statusAudible": "Generando ruido (audible)",
     "statusStandby": "Silenciado (en espera)",
     "testPreview": "Probar audio",
-    "stopPreview": "Parar prueba",
-    "applyAndClose": "Aplicar y cerrar"
+    "stopPreview": "Parar prueba"
   },
   "healthCheck": {
     "title": "Chequeo del entorno de audio",

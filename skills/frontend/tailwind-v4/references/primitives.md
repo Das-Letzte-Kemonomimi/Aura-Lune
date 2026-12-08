@@ -5,6 +5,8 @@ Import primitives from `src/components/ui` (`components/ui`). Each primitive acc
 | Need | Primitive | Variants & Usage Notes |
 |---|---|---|
 | Dialog | `ModalShell` + `ModalHeader` / `ModalBody` / `ModalFooter` | `size`: `sm` (28rem) · `md` (35rem) · `lg` (42.5rem) · `xl` (51.25rem) · `2xl` (60rem) · `3xl` (67.5rem) · `full` (96vw × 90vh workspaces); `layer`, `placement` (`center` · `top`). Header: `icon`, `tone`, `title`, `subtitle`, `onClose` + `closeLabel`, `actions`. Owns radius, border, background, shadow, and `overflow-hidden`: pass only height or padding via `className`. Render nested dialogs next to the parent shell, not inside it. |
+| Side drawer | `Drawer` + `ModalHeader` | Right-edge panel without a backdrop (queue). `onClose`, `labelledBy`; shares the dialog Escape stack. |
+| Confirmation | `ConfirmDialog` | For anything destructive. Dialog footers: Cancel and close-only buttons are `secondary` (the default); a close-only button reads `loc.common.close`. |
 | Action | `Button` | `variant`: `primary` · `secondary` · `tinted` · `danger` · `ghost`; `tone` (for `tinted`); `size`: `xs` · `sm` · `md` · `lg`; `type="button"` by default. |
 | Icon-only action | `IconButton` | `variant`: `ghost` · `secondary` · `primary` (round gradient play button whose glow scales with size) · `danger` · `overlay` (round dark over artwork); `size`: `xs` (6) · `sm` (7) · `toolbar` (8, `rounded-xl`) · `md` (9) · `lg` (10) · `xl` (14) · `2xl` (16); **required** `label` (sets `aria-label` + tooltip). Never rebuild a round play button with `Button` + `rounded-full p-0`. |
 | On/off option | `Chip` | `pressed` (sets `aria-pressed`), `tone`, `size`: `xs` · `sm` · `md` (level with `Button`) · `lg`. |

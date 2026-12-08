@@ -1965,7 +1965,6 @@
     "limiterDesc": "Le limiteur prédictif ISP évite la distorsion et protège l'audition",
     "active": "Actif",
     "off": "Off",
-    "done": "Terminé",
     "realTimeTip": "Tous les processeurs de dynamique tournent en temps réel dans le pipeline DSP natif."
   },
   "soundscape": {
@@ -2362,8 +2361,7 @@
     "statusAudible": "Génération active (Audible)",
     "statusStandby": "Muet (Veille)",
     "testPreview": "Tester l'aperçu",
-    "stopPreview": "Arrêter l'aperçu",
-    "applyAndClose": "Appliquer & fermer"
+    "stopPreview": "Arrêter l'aperçu"
   },
   "healthCheck": {
     "title": "Diagnostic de l'environnement audio",

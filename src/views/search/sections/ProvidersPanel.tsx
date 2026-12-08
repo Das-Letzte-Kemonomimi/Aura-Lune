@@ -264,7 +264,7 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
                           disabled={isSubmitting || isUpdatingYtdlp}
                           onClick={() => void onUpdateYtdlp()}
                         >
-                          <RefreshCw className={cn(isUpdatingYtdlp && 'animate-spin')} />
+                          <RefreshCw className={cn(isUpdatingYtdlp && 'motion-safe:animate-spin')} />
                           {isUpdatingYtdlp ? copy.ytdlpUpdatingBtn : copy.ytdlpUpdateBtn}
                         </Button>
                       )}

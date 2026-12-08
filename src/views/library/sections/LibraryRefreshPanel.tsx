@@ -41,7 +41,7 @@ export const LibraryRefreshPanel: React.FC<LibraryRefreshPanelProps> = ({
       <Card highlight="cyan" role="status" aria-live="polite">
         <div className="mb-2 flex items-center justify-between gap-3 text-ui">
           <span className="flex items-center gap-2 font-semibold">
-            <RefreshCw size={14} className="animate-spin text-accent-cyan" />
+            <RefreshCw size={14} className="text-accent-cyan motion-safe:animate-spin" />
             {phaseLabel}
           </span>
           {total > 0 && (

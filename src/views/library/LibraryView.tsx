@@ -8,7 +8,6 @@ import { formatAlbumDuration } from "../../utils/timeFormat";
 import {
   Clock,
   Disc,
-  Loader2,
   Music,
 } from "../../components/ui/icons";
 import { FacetsFilterPane } from '../../components';
@@ -20,7 +19,7 @@ import { LibraryToolbar } from './sections/LibraryToolbar';
 import { LibraryScanPanel } from './sections/LibraryScanPanel';
 import { LibraryHeader } from './sections/LibraryHeader';
 import { LibraryRefreshPanel } from './sections/LibraryRefreshPanel';
-import { Badge, Card, ViewPage } from '../../components/ui';
+import { Badge, Card, ViewPage, Spinner } from '../../components/ui';
 import { LibraryContentSkeleton } from '../../components';
 
 const LibraryTracksView = React.lazy(() => import('./sections/LibraryTracksView').then((m) => ({ default: m.LibraryTracksView })));
@@ -219,7 +218,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
         {props.coverSyncProgress.running && (
           <div role="status" aria-live="polite" className="flex justify-end">
             <Badge tone="pink" shape="pill" className="gap-2 px-3 py-1 text-xs">
-              <Loader2 size={13} className="shrink-0 animate-spin" />
+              <Spinner size="sm" tone="current" />
               <span>{loc.library.syncingMissingCovers}</span>
               {props.coverSyncProgress.total > 0 && (
                 <span className="font-mono font-bold tabular-nums">

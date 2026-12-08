@@ -151,6 +151,7 @@
 
   --animate-spin-slow: spin 4s linear infinite;
   --animate-fade-in: fade-in 0.14s ease-out;
+  --animate-drawer-in: drawer-in 0.2s var(--ease-out-expo);
   --animate-fade-in-scale: fade-in-scale 0.154s var(--ease-out-expo);
   --animate-modal-in: modal-in 0.175s var(--ease-out-expo);
   --animate-pulse-drop: pulse-drop 2s ease-in-out infinite;
@@ -170,6 +171,12 @@
   @keyframes fade-in {
     from {
       opacity: 0;
+    }
+  }
+
+  @keyframes drawer-in {
+    from {
+      translate: 100% 0;
     }
   }
 

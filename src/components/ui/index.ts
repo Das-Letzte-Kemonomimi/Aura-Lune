@@ -36,11 +36,13 @@ export { Select, type SelectOption, type SelectProps } from './Select';
 export { SearchableSelect, type SearchableSelectProps } from './SearchableSelect';
 export {
   ConfirmDialog,
+  Drawer,
   ModalBody,
   ModalFooter,
   ModalHeader,
   ModalShell,
   type ConfirmDialogProps,
+  type DrawerProps,
   type ModalHeaderProps,
   type ModalShellProps,
 } from './Modal';

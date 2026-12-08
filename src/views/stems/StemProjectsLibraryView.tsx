@@ -13,7 +13,7 @@ import { formatBytes } from '../../utils/fileSizeFormat';
 import { getTranslations, type Language } from '../../i18n';
 import { useTauriEvent } from '../../hooks/useTauriEvent';
 import { fmt } from '../../utils/fmt';
-import { Badge, Button, Callout, Card, EmptyState, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, PageHeader, TextField, ViewPage } from '../../components/ui';
+import { Badge, Button, Callout, Card, EmptyState, IconButton, PageHeader, TextField, ViewPage, ConfirmDialog } from '../../components/ui';
 import { StemProjectsCardSkeleton } from '../../components';
 
 interface StemProjectsLibraryViewProps {
@@ -136,7 +136,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
       </Card>
 
       {error && (
-        <Callout tone="red">
+        <Callout tone="danger">
           {error}
         </Callout>
       )}
@@ -223,28 +223,16 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
         </div>
       )}
 
-      {pendingDelete && (
-        <ModalShell onClose={() => setPendingDelete(null)} size="sm" labelledBy="stem-delete-title">
-          <ModalHeader
-            titleId="stem-delete-title"
-            icon={<Trash2 />}
-            tone="red"
-            title={t.stems.deleteProject}
-            onClose={() => setPendingDelete(null)}
-          />
-          <ModalBody>
-            <p className="text-ui text-fg-secondary">
-              {fmt(t.stems.deleteConfirm, pendingDelete.title)}
-            </p>
-          </ModalBody>
-          <ModalFooter>
-            <Button onClick={() => setPendingDelete(null)}>{t.common.cancel}</Button>
-            <Button variant="danger" onClick={handleConfirmDelete}>
-              <Trash2 /> {t.stems.deleteProject}
-            </Button>
-          </ModalFooter>
-        </ModalShell>
-      )}
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={handleConfirmDelete}
+        icon={<Trash2 size={20} />}
+        title={t.stems.deleteProject}
+        message={fmt(t.stems.deleteConfirm, pendingDelete?.title ?? '')}
+        confirmLabel={t.stems.deleteProject}
+        cancelLabel={t.common.cancel}
+      />
     </ViewPage>
   );
 };

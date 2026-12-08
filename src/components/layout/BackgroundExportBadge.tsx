@@ -1,7 +1,6 @@
 import React from 'react';
-import { Loader2 } from '../ui/icons';
 import { cn } from '../../utils/cn';
-import { Button } from '../ui';
+import { Button, Spinner } from '../ui';
 import type { Translations } from '../../i18n';
 
 interface BackgroundExportBadgeProps {
@@ -30,7 +29,7 @@ export const BackgroundExportBadge: React.FC<BackgroundExportBadgeProps> = ({
     // Positioned and layered by the `Toaster` it is stacked in.
     <div className="bg-modal pointer-events-auto flex w-full min-w-70 items-center gap-3 rounded-2xl border border-accent-pink px-4.5 py-3 shadow-halo-xl shadow-accent-pink/30 motion-safe:animate-fade-in">
       <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-gradient shadow-halo shadow-accent-pink/50">
-        <Loader2 size={18} className="text-on-accent motion-safe:animate-spin" />
+        <Spinner tone="current" className="text-on-accent" />
       </div>
       <div className="min-w-0 flex-1">
         <div className="mb-0.5 flex items-center justify-between">

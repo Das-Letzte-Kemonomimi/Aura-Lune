@@ -8,6 +8,8 @@ import { Badge, Button, ModalHeader } from '../../ui';
 import { ToggleSwitch } from '../../common';
 
 export type PeqHeaderProps = Pick<ParametricEqModalProps, 'onClose'> & {
+  /** Id of the heading, which names the dialog. */
+  titleId: string;
   state: ParametricEqStateDto;
   loc: Translations;
   handleToggleEnabled: () => void;
@@ -22,9 +24,10 @@ export const PeqHeader: React.FC<PeqHeaderProps> = ({
   onClose,
   setIsImportModalOpen,
   state,
+  titleId,
 }) => (
   <ModalHeader
-    titleId="peq-title"
+    titleId={titleId}
     title={loc.parametricEq.title}
     subtitle={loc.parametricEq.subtitle}
     icon={<Sliders size={20} />}

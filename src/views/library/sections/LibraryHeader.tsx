@@ -9,14 +9,14 @@ import {
   Globe,
   Image as ImageIcon,
   Layers,
-  Loader2,
   Music,
   RefreshCw,
   Shuffle,
   SlidersHorizontal,
 } from '../../../components/ui/icons';
 import type { LibraryViewProps } from '../LibraryView';
-import { Badge, Button, MenuItem, PageHeader, Popover } from '../../../components/ui';
+import { cn } from '../../../utils/cn';
+import { Badge, Button, MenuItem, PageHeader, Popover, Spinner } from '../../../components/ui';
 
 export type LibraryHeaderProps = Pick<LibraryViewProps, 'loc' | 'filteredTracks' | 'tracks' | 'albumsWithoutCoverCount' | 'coverSyncProgress' | 'handleShuffleAll' | 'setShowDownloadHub' | 'setIsUrlImportModalOpen' | 'handlePickFolder' | 'handlePickFiles' | 'setIsScanFolderOpen' | 'isScanFolderOpen' | 'libraryRefresh' | 'startLibraryRefresh' | 'handleTriggerBackgroundCoverFetch' | 'setIsFacetsFilterEnabled' | 'isFacetsFilterEnabled' | 'setIsDuplicateFinderOpen' | 'setIsFileRenamerOpen'>;
 
@@ -71,7 +71,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
             disabled={isRefreshing}
             title={loc.library.refreshLibraryTooltip}
           >
-            <RefreshCw className={isRefreshing ? 'animate-spin text-accent-cyan' : 'text-accent-cyan'} />
+            <RefreshCw className={cn('text-accent-cyan', isRefreshing && 'motion-safe:animate-spin')} />
             {loc.library.refreshLibrary}
             {isRefreshing && (
               <Badge tone="cyan" size="xs" mono>
@@ -108,7 +108,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                 aria-expanded={toolsOpen}
                 aria-haspopup="menu"
               >
-                {isSyncingCovers ? <Loader2 className="animate-spin" /> : <SlidersHorizontal />}
+                {isSyncingCovers ? <Spinner tone="current" /> : <SlidersHorizontal />}
                 <span>{loc.library.moreActions}</span>
                 {albumsWithoutCoverCount > 0 && !isSyncingCovers && (
                   <Badge tone="amber" size="xs" mono>
@@ -157,7 +157,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
             </MenuItem>
             <MenuItem
               disabled={isSyncingCovers}
-              icon={isSyncingCovers ? <Loader2 size={15} className="animate-spin text-accent-pink" /> : <ImageIcon size={15} className="text-accent-pink" />}
+              icon={isSyncingCovers ? <Spinner size="sm" /> : <ImageIcon size={15} className="text-accent-pink" />}
               onClick={() => {
                 setToolsOpen(false);
                 void handleTriggerBackgroundCoverFetch();

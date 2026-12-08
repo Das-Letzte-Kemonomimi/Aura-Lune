@@ -1965,7 +1965,6 @@
     "limiterDesc": "O limitador ISP com lookahead evita distorção e protege a audição",
     "active": "Ativo",
     "off": "Não",
-    "done": "Concluir",
     "realTimeTip": "Todos os processadores de dinâmica rodam em tempo real no DSP nativo."
   },
   "soundscape": {
@@ -2362,8 +2361,7 @@
     "statusAudible": "Gerando ruído (audível)",
     "statusStandby": "Mudo (em espera)",
     "testPreview": "Testar áudio",
-    "stopPreview": "Parar teste",
-    "applyAndClose": "Aplicar e fechar"
+    "stopPreview": "Parar teste"
   },
   "healthCheck": {
     "title": "Checkup do ambiente de áudio",
