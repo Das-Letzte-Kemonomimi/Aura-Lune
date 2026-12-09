@@ -42,6 +42,22 @@
       {
         "en": "When you play a playlist, Now Playing now says which playlist the song comes from, and a new Remove from playlist button takes the current song out of that playlist. The song keeps playing.",
         "pl": "Gdy odtwarzasz playlistę, w Teraz odtwarzane widać teraz, z której playlisty pochodzi utwór, a nowy przycisk Usuń z playlisty usuwa bieżący utwór z tej playlisty. Utwór gra dalej."
+      },
+      {
+        "en": "The equalizer now shows a live curve of the sound it is producing above ten vertical faders, so you can see what each change does.",
+        "pl": "Korektor pokazuje teraz na żywo krzywą dźwięku nad dziesięcioma pionowymi suwakami, dzięki czemu widać, co robi każda zmiana."
+      },
+      {
+        "en": "A new equalizer preset gallery with a small curve preview for each preset, sorted into Basic, Genre, Voice and Headphones, including 13 new presets such as Jazz, Hip-Hop, Metal, Lo-Fi, Podcast and V-Shape.",
+        "pl": "Nowa galeria presetów korektora z miniaturą krzywej dla każdego presetu, podzielona na Podstawowe, Gatunki, Głos i Słuchawki, w tym 13 nowych presetów, takich jak Jazz, Hip-Hop, Metal, Lo-Fi, Podcast i V-Shape."
+      },
+      {
+        "en": "An optional online AutoEQ catalog with thousands more profiles, often several measurements per model. It is downloaded only when you ask and then kept on your computer.",
+        "pl": "Opcjonalny katalog AutoEQ online z tysiącami dodatkowych profili, często z kilkoma pomiarami dla jednego modelu. Jest pobierany tylko na Twoją prośbę, a potem zapisywany na komputerze."
+      },
+      {
+        "en": "AutoEQ profiles can now be fitted to your equalizer, so they sound closer to how they were designed, with a preview of the target next to the result.",
+        "pl": "Profile AutoEQ można teraz dopasować do korektora, dzięki czemu brzmią bliżej zamierzonego efektu, z podglądem celu obok wyniku."
       }
     ],
     "changed": [
@@ -100,6 +116,10 @@
       {
         "en": "The queue table now looks and works like the Library table: choose your columns (including genre, year and BPM), drag column edges to resize them, and narrow windows hide the least important columns first. Your earlier column choices carry over.",
         "pl": "Tabela kolejki wygląda i działa teraz jak tabela Biblioteki: wybierz kolumny (w tym gatunek, rok i BPM), przeciągnij krawędzie kolumn, aby zmienić ich szerokość, a w wąskim oknie najmniej ważne kolumny ukrywają się jako pierwsze. Twój dotychczasowy wybór kolumn zostaje zachowany."
+      },
+      {
+        "en": "AutoEQ now includes over 6,000 real headphone and earphone profiles built from published measurements, and shows who measured each one.",
+        "pl": "AutoEQ zawiera teraz ponad 6000 prawdziwych profili słuchawek i dokanałówek opartych na opublikowanych pomiarach i pokazuje, kto wykonał każdy pomiar."
       }
     ],
     "fixed": [

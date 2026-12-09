@@ -7,6 +7,7 @@
 use audio_engine::AudioEngine;
 use downloads::DownloadManager;
 use library::LibraryScanner;
+use metadata::autoeq::AutoEqCatalogClient;
 use metadata::{CoverArtArchiveClient, LastFmClient, ListenBrainzClient, MusicBrainzClient};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -21,6 +22,7 @@ pub mod setup;
 pub mod updater;
 
 pub use commands::analysis::*;
+pub use commands::autoeq::*;
 pub use commands::bookmarks::*;
 pub use commands::devices::*;
 pub use commands::dialogs::*;
@@ -56,6 +58,8 @@ pub struct AppState {
     pub discord_rpc: Option<Arc<desktop_integration::DiscordRpcController>>,
     pub mb: Arc<MusicBrainzClient>,
     pub cover_archive: Arc<CoverArtArchiveClient>,
+    /// Online AutoEQ catalog (index and profile downloads, disk cache).
+    pub autoeq: Arc<AutoEqCatalogClient>,
     pub listenbrainz: Arc<ListenBrainzClient>,
     pub lastfm: Arc<LastFmClient>,
     pub downloads: Arc<DownloadManager>,
@@ -218,6 +222,10 @@ pub fn run() {
             set_equalizer_preamp,
             set_preamp,
             apply_auto_eq_profile,
+            autoeq_catalog_status,
+            autoeq_refresh_catalog,
+            autoeq_search_catalog,
+            autoeq_fetch_profile,
             get_equalizer_presets,
             get_parametric_eq_state,
             set_parametric_eq_state,

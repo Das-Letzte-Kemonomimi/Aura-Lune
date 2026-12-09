@@ -2,7 +2,9 @@ use domain::crossfeed::{CrossfeedConfig, CrossfeedPreset};
 use domain::dynamics::{
     CompressorConfig, DynamicsPreset, SaturatorConfig, SaturatorMode, StereoWidenerConfig,
 };
-use domain::equalizer::{EqualizerPreset, EqualizerState};
+use domain::equalizer::{
+    EqualizerPreset, EqualizerPresetCategory, EqualizerState, MAX_BAND_GAIN_DB, MIN_BAND_GAIN_DB,
+};
 use domain::parametric_eq::{
     ParametricBand, ParametricEqPreset, ParametricEqState, ParametricFilterType,
 };
@@ -120,7 +122,65 @@ fn test_default_presets() {
     assert!(presets.len() >= 6);
     assert_eq!(presets[0].id, "flat");
     assert_eq!(presets[0].name, "Flat");
+    assert_eq!(presets[0].category, EqualizerPresetCategory::Basic);
     assert_eq!(presets[0].bands, [0.0; 10]);
+}
+
+#[test]
+fn test_default_presets_keep_original_ids_and_cover_every_category() {
+    let presets = EqualizerPreset::default_presets();
+    for id in [
+        "flat",
+        "anime-ost",
+        "bass-boost",
+        "electronic",
+        "rock",
+        "pop",
+        "acoustic",
+    ] {
+        assert!(
+            presets.iter().any(|p| p.id == id),
+            "preset {id} was removed"
+        );
+    }
+    assert_eq!(presets.len(), 20);
+    for category in [
+        EqualizerPresetCategory::Basic,
+        EqualizerPresetCategory::Genre,
+        EqualizerPresetCategory::Voice,
+        EqualizerPresetCategory::Headphone,
+    ] {
+        assert!(
+            presets.iter().any(|p| p.category == category),
+            "no preset in {category:?}"
+        );
+    }
+}
+
+#[test]
+fn test_default_preset_bands_are_inside_the_engine_range() {
+    for preset in EqualizerPreset::default_presets() {
+        assert!(!preset.name.is_empty(), "{} has no name", preset.id);
+        for gain in preset.bands {
+            assert!(
+                (MIN_BAND_GAIN_DB..=MAX_BAND_GAIN_DB).contains(&gain),
+                "{}: {gain} dB is outside the band range",
+                preset.id
+            );
+        }
+    }
+}
+
+#[test]
+fn test_preset_category_serialises_as_kebab_case() {
+    let json = serde_json::to_value(EqualizerPreset::new(
+        "x",
+        "X",
+        EqualizerPresetCategory::Headphone,
+        [0.0; 10],
+    ))
+    .unwrap();
+    assert_eq!(json["category"], "headphone");
 }
 
 /// Asserts that every id is non-empty kebab-case and unique within its list.

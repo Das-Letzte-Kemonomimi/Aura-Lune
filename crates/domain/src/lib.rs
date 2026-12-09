@@ -1,6 +1,7 @@
 pub mod album_grouping;
 pub mod analysis;
 pub mod artist_credit;
+pub mod autoeq;
 pub mod autoplay;
 pub mod bookmark;
 pub mod crossfeed;
@@ -38,7 +39,10 @@ pub use dynamics::{
     CompressorConfig, DynamicsPreset, DynamicsState, LimiterConfig, SaturatorConfig, SaturatorMode,
     StereoWidenerConfig,
 };
-pub use equalizer::{EqualizerPreset, EqualizerState, EQUALIZER_FREQUENCIES, EQUALIZER_LABELS};
+pub use equalizer::{
+    EqualizerPreset, EqualizerPresetCategory, EqualizerState, EQUALIZER_FREQUENCIES,
+    EQUALIZER_LABELS,
+};
 pub use error::DomainError;
 pub use m3u::{ImportM3uResult, M3uEntry, M3uPlaylist};
 pub use parametric_eq::{
