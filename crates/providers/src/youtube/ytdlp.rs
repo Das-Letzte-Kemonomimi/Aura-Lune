@@ -241,9 +241,18 @@ pub async fn run_ytdlp_command(
 
     cmd.arg("--").arg(watch_url).kill_on_drop(true);
 
+    let started = std::time::Instant::now();
     let output = tokio::time::timeout(YTDLP_RESOLVE_TIMEOUT, cmd.output())
         .await
-        .map_err(|_| ProviderError::Network("yt-dlp audio download timed out.".to_string()))?
+        .map_err(|_| {
+            tracing::warn!(
+                video_id,
+                fallback = use_fallback_client,
+                elapsed_ms = started.elapsed().as_millis() as u64,
+                "yt-dlp download timed out"
+            );
+            ProviderError::Network("yt-dlp audio download timed out.".to_string())
+        })?
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
                 ProviderError::ToolMissing(
@@ -254,10 +263,23 @@ pub async fn run_ytdlp_command(
             }
         })?;
 
+    let elapsed_ms = started.elapsed().as_millis() as u64;
     if !output.status.success() {
+        tracing::info!(
+            video_id,
+            fallback = use_fallback_client,
+            elapsed_ms,
+            "yt-dlp download failed"
+        );
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(classify_ytdlp_error(&stderr));
     }
+    tracing::info!(
+        video_id,
+        fallback = use_fallback_client,
+        elapsed_ms,
+        "yt-dlp download finished"
+    );
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     let lines: Vec<&str> = stdout

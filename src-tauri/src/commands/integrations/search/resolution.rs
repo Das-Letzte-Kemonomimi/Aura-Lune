@@ -44,12 +44,23 @@ pub fn resolve_provider_uri_blocking(
         }
     }
 
+    let started = std::time::Instant::now();
     let fut = provider.resolve_stream(kind, &external_id);
     let resolved = if tokio::runtime::Handle::try_current().is_ok() {
         tokio::task::block_in_place(|| state.rt.block_on(fut))
     } else {
         state.rt.block_on(fut)
     };
+    tracing::info!(
+        provider = provider_id.as_str(),
+        external_id = external_id.as_str(),
+        ok = resolved.is_ok(),
+        local = resolved
+            .as_ref()
+            .is_ok_and(|s| s.local_path.is_some() && !s.url.starts_with("http")),
+        elapsed_ms = started.elapsed().as_millis() as u64,
+        "Provider stream resolved for playback"
+    );
     let stream = resolved.map_err(|e| AudioEngineError::Pipeline(e.to_string()))?;
     if let Some(meta) = cache_meta::build_cached_track_meta(state, logical_uri, Some(&stream)) {
         cache_meta::store_provider_track_meta(state, meta);
@@ -97,7 +108,16 @@ pub async fn prewarm_provider_uri(state: &AppState, logical_uri: &str) {
     };
     let registry = current_registry(state);
     if let Ok(provider) = registry.get(&provider_id) {
-        if let Ok(stream) = provider.resolve_stream(kind, &external_id).await {
+        let started = std::time::Instant::now();
+        let result = provider.resolve_stream(kind, &external_id).await;
+        tracing::info!(
+            provider = provider_id.as_str(),
+            external_id = external_id.as_str(),
+            ok = result.is_ok(),
+            elapsed_ms = started.elapsed().as_millis() as u64,
+            "Provider stream pre-warmed"
+        );
+        if let Ok(stream) = result {
             if let Some(meta) =
                 cache_meta::build_cached_track_meta(state, logical_uri, Some(&stream))
             {

@@ -43,7 +43,13 @@ impl AudioEngine {
                     "No provider stream resolver is configured for remote playback.".to_string(),
                 )
             })?;
+            let resolve_started = std::time::Instant::now();
             let resolved = resolver(uri_or_path)?;
+            info!(
+                "Resolved remote source in {} ms: {}",
+                resolve_started.elapsed().as_millis(),
+                uri_or_path
+            );
             (uri_or_path.to_string(), resolved)
         } else {
             let uri = crate::uri::media_uri_checked(uri_or_path)?;
