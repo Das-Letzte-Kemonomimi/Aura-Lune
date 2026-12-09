@@ -249,6 +249,20 @@ fn push_paused_mpris(
     });
 }
 
+/// Where a restored session resumes: the saved position, kept a margin short of the end of the
+/// track so a stale or oversized position cannot end it at once. `None` starts from the beginning.
+pub fn resume_position_ms(session: &SavedSessionState, item: &QueueItem) -> Option<u64> {
+    let position = session.position_ms.filter(|&p| p > 0)?;
+    let duration = session
+        .duration_ms
+        .filter(|&d| d > 0)
+        .unwrap_or(item.duration_ms);
+    Some(domain::bookmark::clamp_resume_position_ms(
+        position, duration,
+    ))
+    .filter(|&p| p > 0)
+}
+
 /// Restores saved queue cursor and session state on startup (or leaves active session empty when
 /// `restore_session_on_startup == "false"`). Public for integration tests.
 #[allow(clippy::too_many_arguments)]
@@ -454,7 +468,7 @@ fn restore_playback_session_inner(
 
                                 if is_provider_uri {
                                     // Defer network/yt-dlp resolution until the user presses Play so startup never blocks.
-                                    if let Some(pos) = session.position_ms.filter(|&p| p > 0) {
+                                    if let Some(pos) = resume_position_ms(&session, &queue_item) {
                                         let _ = engine.seek(Duration::from_millis(pos));
                                     }
                                     push_paused_mpris(
@@ -471,7 +485,7 @@ fn restore_playback_session_inner(
                                         e
                                     );
                                 } else {
-                                    if let Some(pos) = session.position_ms.filter(|&p| p > 0) {
+                                    if let Some(pos) = resume_position_ms(&session, &queue_item) {
                                         let _ = engine.seek(Duration::from_millis(pos));
                                     }
                                     push_paused_mpris(

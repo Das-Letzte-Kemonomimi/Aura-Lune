@@ -1,5 +1,7 @@
 use audio_engine::AudioEngine;
-use auralune_desktop::setup::app_init::{restore_startup_state, RESTORE_SESSION_SETTING};
+use auralune_desktop::setup::app_init::{
+    restore_startup_state, resume_position_ms, RESTORE_SESSION_SETTING,
+};
 use auralune_desktop::setup::session::{
     build_session_snapshot, is_demo_session_state, SavedSessionState, SESSION_SETTING_KEY,
 };
@@ -302,4 +304,41 @@ fn restore_startup_keeps_autoplay_off_for_a_queue_the_user_cleared() {
 
     assert!(engine.queue().cleared_by_user);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_restored_position_stays_a_margin_short_of_the_end_of_the_track() {
+    let item = QueueItem {
+        id: "q".to_string(),
+        track_id: None,
+        uri: "/music/a.flac".to_string(),
+        title: "A".to_string(),
+        artist: "Artist".to_string(),
+        album: None,
+        duration_ms: 60_000,
+    };
+    let saved = |position_ms: Option<u64>, duration_ms: Option<u64>| SavedSessionState {
+        position_ms,
+        duration_ms,
+        ..Default::default()
+    };
+
+    assert_eq!(
+        resume_position_ms(&saved(Some(20_000), Some(60_000)), &item),
+        Some(20_000)
+    );
+    assert_eq!(
+        resume_position_ms(&saved(Some(75_000), Some(60_000)), &item),
+        Some(59_500)
+    );
+    // The duration of the saved session wins; the queue item's is the fallback.
+    assert_eq!(
+        resume_position_ms(&saved(Some(75_000), None), &item),
+        Some(59_500)
+    );
+    assert_eq!(
+        resume_position_ms(&saved(Some(0), Some(60_000)), &item),
+        None
+    );
+    assert_eq!(resume_position_ms(&saved(None, Some(60_000)), &item), None);
 }

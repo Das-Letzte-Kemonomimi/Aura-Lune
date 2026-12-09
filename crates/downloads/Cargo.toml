@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 domain = { path = "../domain" }
+metadata = { path = "../metadata" }
 reqwest = { workspace = true }
 tokio = { workspace = true }
 serde = { workspace = true }

@@ -2,6 +2,18 @@
 
 use super::*;
 
+/// A graphic EQ preamp inside the engine's range; a value that is not a number means no preamp.
+fn clamp_eq_preamp(preamp_db: f64) -> f64 {
+    if preamp_db.is_finite() {
+        preamp_db.clamp(
+            domain::equalizer::EQ_PREAMP_MIN_DB,
+            domain::equalizer::EQ_PREAMP_MAX_DB,
+        )
+    } else {
+        0.0
+    }
+}
+
 impl AudioEngine {
     /// Returns the current gains of the 10 graphic equalizer bands (in dB).
     pub fn get_equalizer_bands(&self) -> [f64; 10] {
@@ -64,12 +76,34 @@ impl AudioEngine {
     /// Sets the graphic equalizer preamp gain in dB.
     pub fn set_equalizer_preamp(&self, preamp_db: f64) {
         let mut inner = self.inner.lock_safe();
-        inner.eq_preamp_db = if preamp_db.is_finite() {
-            preamp_db.clamp(-24.0, 12.0)
-        } else {
-            0.0
-        };
+        inner.eq_preamp_db = clamp_eq_preamp(preamp_db);
         inner.update_preamp_volume();
+    }
+
+    /// Applies an AutoEQ profile in one step under a single lock: the preamp first, then the
+    /// bands, then the enable switch. A boost never reaches the output with the previous
+    /// profile's preamp.
+    pub fn apply_auto_eq_profile(
+        &self,
+        bands: &[f64; 10],
+        preamp_db: f64,
+    ) -> Result<(), AudioEngineError> {
+        let mut inner = self.inner.lock_safe();
+        inner.eq_preamp_db = clamp_eq_preamp(preamp_db);
+        for (i, &gain) in bands.iter().enumerate() {
+            inner.equalizer_state.set_band(i, gain);
+        }
+        inner.equalizer_state.enabled = true;
+        if let Ok(transform) = inner
+            .equalizer
+            .clone()
+            .dynamic_cast::<gst_base::BaseTransform>()
+        {
+            transform.set_passthrough(false);
+        }
+        inner.apply_equalizer_bands();
+        inner.update_preamp_volume();
+        Ok(())
     }
 
     /// Returns the current graphic equalizer preamp gain in dB.

@@ -97,6 +97,8 @@ impl HttpDownloadProvider {
             ))
             .connect_timeout(std::time::Duration::from_secs(30))
             .timeout(std::time::Duration::from_secs(3600))
+            // A download URL comes from the UI or a catalog: it may not bounce to a local address.
+            .redirect(metadata::http::redirect_policy())
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
 

@@ -10,7 +10,7 @@ pub mod mpris;
 pub mod runtime_dir;
 pub mod waybar;
 
-pub use bridge::{EngineHostBridge, PlaybackHostBridge};
+pub use bridge::{EngineHostBridge, HostBridgeError, PlaybackHostBridge};
 pub use control_ipc::ControlIpcServer;
 pub use discord_rpc::{
     build_activity_payload, next_reconnect_backoff, DiscordRpcController, DiscordRpcStatus,

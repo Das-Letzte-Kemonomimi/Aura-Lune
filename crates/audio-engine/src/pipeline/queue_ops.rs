@@ -65,7 +65,7 @@ impl AudioEngine {
             self.fade_out_before_switch(&ctx, ANTI_POP_FADE);
             // The previous queue is gone, so there is no song to go back to: a failed load stops cleanly.
             if self.load_for_switch(&ctx, None, &item.uri)? {
-                if let Some(pos) = start_position.filter(|p| !p.is_zero()) {
+                if let Some(pos) = clamp_start(item, start_position) {
                     self.seek(pos)?;
                 }
                 self.play_with_fade(true)?;
@@ -91,7 +91,7 @@ impl AudioEngine {
         if let Some(item) = &active_item {
             self.fade_out_before_switch(&ctx, ANTI_POP_FADE);
             if self.load_for_switch(&ctx, Some(&cursor), &item.uri)? {
-                if let Some(pos) = start_position.filter(|p| !p.is_zero()) {
+                if let Some(pos) = clamp_start(item, start_position) {
                     self.seek(pos)?;
                 }
                 self.play_with_fade(true)?;
@@ -270,7 +270,7 @@ impl AudioEngine {
         };
 
         if let Some(item) = &item {
-            let target_pos = start_position.unwrap_or(Duration::ZERO);
+            let target_pos = clamp_start(item, start_position).unwrap_or(Duration::ZERO);
             if is_same_track {
                 if is_playing {
                     // Same track and already playing: seek to target position and keep volume nominal
@@ -587,6 +587,16 @@ impl AudioEngine {
             self.play_with_fade(true)
         }
     }
+}
+
+/// A requested start position kept inside `item`, or `None` when playback starts from the beginning.
+fn clamp_start(item: &QueueItem, start_position: Option<Duration>) -> Option<Duration> {
+    let requested = start_position?;
+    let clamped = domain::bookmark::clamp_resume_position_ms(
+        u64::try_from(requested.as_millis()).unwrap_or(u64::MAX),
+        item.duration_ms,
+    );
+    (clamped > 0).then(|| Duration::from_millis(clamped))
 }
 
 /// Duration of the short fade on a direct track switch (avoids DAC clicks).
