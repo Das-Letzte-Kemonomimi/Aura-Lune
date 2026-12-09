@@ -97,6 +97,13 @@ describe('planPostToolChecks', () => {
     expect(planPostToolChecks('crates/domain/src/lib.rs', root).map((c) => c.label)).toEqual([
       'rustfmt crates/domain/src/lib.rs',
     ]);
+    // Without Cargo context rustfmt would default to edition 2015 and reject `async fn`.
+    expect(planPostToolChecks('crates/domain/src/lib.rs', root)[0].args).toEqual([
+      '--edition',
+      '2021',
+      '--check',
+      'crates/domain/src/lib.rs',
+    ]);
     expect(planPostToolChecks('tests/run_all_tests.sh', root).map((c) => c.label)).toEqual([
       'bash -n tests/run_all_tests.sh',
     ]);
