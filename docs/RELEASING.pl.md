@@ -17,7 +17,7 @@ Jak przygotować wydanie Auralune jednym poleceniem lokalnie i opublikować wyda
    ▼  npm run release:prepare -- [patch|minor|major|X.Y.Z] --codename "..."
    │    • promuje changelog.json, aktualizuje plakietki README, podbija wersje
    │    • uruchamia ./tests/run_all_tests.sh --fix i check-release-content.sh --strict-versions
-   │    • commituje dev, scala dev ──▶ main (--no-ff), podbija dev na X.Y.(Z+1)-dev
+   │    • commituje dev, scala dev ──▶ main (--no-ff), przewija dev (fast-forward), podbija na X.Y.(Z+1)-dev
    ▼
   git push origin main dev
    ├──▶ origin/main ──▶ ci.yml ──▶ buduje AppImage + .deb + tar.gz + SHA256SUMS ──▶ publikuje vX.Y.Z

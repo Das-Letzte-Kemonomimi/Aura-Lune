@@ -4,7 +4,7 @@
 > Related docs: [`agent-pipelines.md`](agent-pipelines.md) (daily workflows), [`CHANGELOG.md`](../../CHANGELOG.md) (changelog rules), [`../RELEASING.md`](../RELEASING.md) (high-level guide).
 
 Aura-Lune uses a **local-prepare, push-to-publish** release architecture (the rolling dev build is manual):
-1. Run one local command on `dev` (`npm run release:prepare`) to validate, promote changelog, rewrite badges, bump all version manifests, run the full verification suite, merge `dev` → `main` cleanly (`--no-ff`), and advance `dev` to the next `-dev` cycle.
+1. Run one local command on `dev` (`npm run release:prepare`) to validate, promote changelog, rewrite badges, bump all version manifests, run the full verification suite, merge `dev` → `main` cleanly (`--no-ff`), fast-forward `dev` to that merge commit, and advance `dev` to the next `-dev` cycle.
 2. Simply run **`git push origin main dev`** — GitHub Actions ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) runs CI for both branches and publishes the stable channel:
    - **`main` push**: builds `Auralune_X.Y.Z_amd64.AppImage` + `.deb` + portable `auralune-X.Y.Z-x86_64.tar.gz` (extracted AppImage payload, `packaging/portable/build-portable.sh`), publishes GitHub Release `vX.Y.Z` (`--latest`), updates repo description.
    - **`dev` push**: runs the quality jobs only.
@@ -22,7 +22,7 @@ Aura-Lune uses a **local-prepare, push-to-publish** release architecture (the ro
    ├── Changelog      (npm run changelog:promote -> X.Y.Z, isLatest=true, clear isDev)
    ├── Badges & Bump  (README.md, README.pl.md, packaging/bump-version.sh X.Y.Z)
    ├── Verify         (packaging/check-release-content.sh X.Y.Z --strict-versions + run_all_tests.sh --fix)
-   ├── Commit & Merge (commit dev -> merge --no-ff into main -> bump dev to X.Y.(Z+1)-dev)
+   ├── Commit & Merge (commit dev -> merge --no-ff into main -> fast-forward dev -> bump dev to X.Y.(Z+1)-dev)
    │
    ▼  git push origin main dev
    ├──▶ origin/main ──▶ ci.yml (frontend + rust-lint + rust-test) ──▶ verify-stable-release ──▶ build (AppImage + .deb + tar.gz) ──▶ publish GitHub Release vX.Y.Z
@@ -47,7 +47,7 @@ Aura-Lune uses a **local-prepare, push-to-publish** release architecture (the ro
 - `--codename-pl "<Polski Tytuł>"` — Optional localized codename for `README.pl.md` badge (defaults to `--codename`).
 - `--next <X.Y.Z-dev>` — Overrides automatic `X.Y.(Z+1)-dev` bump on `dev`.
 - `--dry-run` — Previews resolved version, next dev version, and branch plan without touching files or git commits.
-- `--pr` — Branch-protection mode: creates `release/vX.Y.Z` instead of merging locally into `main` (`--push` also opens the PR via `gh`).
+- `--pr` — Branch-protection mode: creates `release/vX.Y.Z` instead of merging locally into `main` (`--push` also opens the PR via `gh`). The merge happens on GitHub, so after merging the PR run `git fetch origin && git merge origin/main` on `dev`, and update local `main`.
 - `--no-merge` — Only promotes & commits on `dev` without touching `main` or advancing `dev`.
 - `--fast` — Passes `--fast` to `./tests/run_all_tests.sh` during preparation (full suite runs by default and always runs on CI).
 - `--push` — Automatically pushes branches at the end (off by default so a human always approves outward pushes).

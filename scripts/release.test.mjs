@@ -1,13 +1,17 @@
 // @vitest-environment node
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  assertMainMerged,
   bumpSemver,
   collectVersionState,
   compareSemver,
   encodeShieldsPart,
+  mergeReleaseIntoMain,
   nextDevVersion,
   resolveTargetVersion,
   rewriteReadmeBadge,
@@ -73,6 +77,54 @@ describe('scripts/release README badge updater', () => {
     });
     expect(updatedPl).toContain('releases/tag/v1.2.0');
     expect(updatedPl).toContain('wersja-1.2.0_„Jasno_i_Czysto”-f43f5e.svg');
+  });
+});
+
+describe('scripts/release dev -> main merge', () => {
+  let repo;
+
+  const git = (...args) =>
+    execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const commit = (name) => {
+    fs.writeFileSync(path.join(repo, name), `${name}\n`);
+    git('add', '-A');
+    git('commit', '-m', name);
+  };
+
+  beforeEach(() => {
+    repo = fs.mkdtempSync(path.join(os.tmpdir(), 'auralune-release-'));
+    git('init', '--initial-branch=main');
+    git('config', 'user.name', 'Release Test');
+    git('config', 'user.email', 'release-test@example.invalid');
+    git('config', 'commit.gpgsign', 'false');
+    commit('initial');
+    git('checkout', '-b', 'dev');
+  });
+
+  afterEach(() => {
+    fs.rmSync(repo, { recursive: true, force: true });
+  });
+
+  it('allows consecutive releases without merging main back by hand', () => {
+    for (const version of ['1.0.0', '1.1.0']) {
+      commit(`feature-for-${version}`);
+      assertMainMerged(repo, 'dev');
+      mergeReleaseIntoMain(repo, { branch: 'dev', message: `Release v${version}` });
+      commit(`start-dev-after-${version}`);
+    }
+
+    expect(git('rev-parse', '--abbrev-ref', 'HEAD')).toBe('dev');
+    expect(git('log', '-1', '--format=%s', 'main')).toBe('Release v1.1.0');
+    expect(git('log', '-1', '--format=%P', 'main').split(' ')).toHaveLength(2);
+    expect(git('rev-list', '--count', 'main..dev')).toBe('1');
+  });
+
+  it('still refuses to release when main has a commit of its own', () => {
+    git('checkout', 'main');
+    commit('hotfix-on-main');
+    git('checkout', 'dev');
+
+    expect(() => assertMainMerged(repo, 'dev')).toThrow(/"main" has commits not present on "dev"/);
   });
 });
 
