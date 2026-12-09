@@ -1,6 +1,6 @@
 # Maintainer: Kitsune Player Team <team@auralune.org>
 pkgname=auralune-bin
-pkgver=2.4.1
+pkgver=2.5.0
 pkgrel=1
 
 pkgdesc="Native music player for Linux (Poweramp + foobar2000 + anime aesthetic + real-time DSP) - binary AppImage package"
@@ -29,6 +29,8 @@ optdepends=(
     'soundtouch: Low CPU overhead DSP engine with independent tempo/pitch shifting'
     'bluez-utils: Dynamic pro-audio Bluetooth codec switching (LDAC, aptX HD, AAC, SBC-XQ)'
     'onnxruntime: Hardware-accelerated AI models for deep learning stem separation and music analysis'
+    'yt-dlp: YouTube Music, import from URL and browser sign-in (or install it in Settings → External tools)'
+    'deno: JavaScript runtime that yt-dlp needs for YouTube (or install it in Settings → External tools)'
     'noto-fonts: Cyrillic and extended Latin glyphs for UI localization'
     'noto-fonts-cjk: Japanese and Chinese glyphs for UI localization'
 )

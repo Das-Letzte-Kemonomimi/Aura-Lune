@@ -241,7 +241,7 @@ export const PreampControl: React.FC<PreampControlProps> = ({
           <div
             aria-hidden="true"
             className={cn(
-              'pointer-events-none absolute left-1/2 flex h-10 w-6.5 -translate-x-1/2 translate-y-1/2 items-center justify-center rounded-full border bg-surface shadow-panel transition-[border-color,box-shadow,transform] duration-150',
+              'pointer-events-none absolute left-1/2 flex h-10 w-6.5 -translate-x-1/2 translate-y-1/2 items-center justify-center rounded-full border bg-surface shadow-panel motion-safe:transition-[border-color,box-shadow,transform] motion-safe:duration-150',
               preampDb > 0
                 ? 'border-accent-pink/70 shadow-halo-sm shadow-accent-pink/40'
                 : preampDb < 0
@@ -285,7 +285,7 @@ export const PreampControl: React.FC<PreampControlProps> = ({
         </div>
         <div className="flex w-full items-center justify-center gap-1.5">
           <Chip size="xs" pressed={preampAuto} tone="cyan" onClick={onToggleAuto} title={loc.dsp.preampAutoTooltip}>
-            <Sparkles size={12} /> {loc.dsp.preampAuto}
+            <Sparkles /> {loc.dsp.preampAuto}
           </Chip>
           <Button size="sm" onClick={() => onPreampChange(0)} title={loc.dsp.preampResetTooltip}>
             0 dB

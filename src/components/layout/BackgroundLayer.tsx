@@ -1,6 +1,7 @@
 import React from 'react';
 import { cn } from '../../utils/cn';
 import { cssVars } from '../../utils/cssVars';
+import { isVideoBackgroundRef } from '../../utils/mediaUrl';
 
 export interface BackgroundLayerProps {
   themeBgImage: string | null;
@@ -13,11 +14,7 @@ export const BackgroundLayer: React.FC<BackgroundLayerProps> = ({
   themeBlur,
   themeOverlay,
 }) => {
-  const isVideo =
-    Boolean(themeBgImage) &&
-    (themeBgImage!.toLowerCase().endsWith('.mp4') ||
-      themeBgImage!.toLowerCase().endsWith('.webm') ||
-      themeBgImage!.startsWith('data:video/'));
+  const isVideo = isVideoBackgroundRef(themeBgImage);
 
   // The live slider values feed `.anime-bg-layer` / `.anime-overlay-layer` through these variables.
   // At 0 the filter is dropped entirely: even `blur(0)` keeps a costly filter layer in WebKitGTK.

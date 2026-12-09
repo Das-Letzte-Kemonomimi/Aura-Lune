@@ -172,8 +172,8 @@ fn camelot_keys_parse_from_codes_and_names() {
 #[test]
 fn autoplay_continues_from_the_playing_track_after_everything_is_removed() {
     type Remove = fn(&mut PlaybackQueue);
-    let removals: [Remove; 3] = [
-        |q| q.clear(),
+    // "Clear queue" is not here: the user asked for an empty queue (see queue_cleared_test.rs).
+    let removals: [Remove; 2] = [
         |q| {
             let ids = q.items.iter().map(|i| i.id.clone()).collect();
             q.remove_items(&ids);

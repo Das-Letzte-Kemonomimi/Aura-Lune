@@ -34,11 +34,13 @@ pub fn media_uri(uri_or_path: &str) -> String {
     path_to_uri(Path::new(uri_or_path))
 }
 
-/// Like [`media_uri`], but a plain path (no scheme) must point to an existing file.
+/// Like [`media_uri`], but local paths and `file://` URIs must point to an existing file.
 pub fn media_uri_checked(uri_or_path: &str) -> Result<String, AudioEngineError> {
-    let is_plain_path = !is_network_uri(uri_or_path) && !uri_or_path.starts_with("file://");
-    if is_plain_path && !Path::new(uri_or_path).exists() {
-        return Err(AudioEngineError::FileNotFound(uri_or_path.to_string()));
+    if !is_network_uri(uri_or_path) {
+        let path = local_path(uri_or_path);
+        if !path.exists() {
+            return Err(AudioEngineError::FileNotFound(path.display().to_string()));
+        }
     }
     Ok(media_uri(uri_or_path))
 }

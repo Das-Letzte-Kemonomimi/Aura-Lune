@@ -1,5 +1,5 @@
 import type { AppTab } from '../../types/navigation';
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import { useShallowMemo } from '../../hooks/useShallowMemo';
 import { isStreamUri } from '../../utils/radioStation';
 import type { BottomPlaybackDockProps } from './BottomPlaybackDock';
@@ -26,8 +26,8 @@ export interface UseBottomPlaybackDockPropsOptions {
   queue: PlaybackQueue;
   formatTime: (ms: number) => string;
   formatVolumeValue: (gain: number) => string;
-  mainContentRef: React.RefObject<HTMLElement | null>;
   setActiveTab: (tab: AppTab) => void;
+  setIsBigScreen: (big: boolean) => void;
   playbackController: ReturnType<typeof usePlaybackController>;
   dspManager: ReturnType<typeof useDspManager>;
   toggleMiniPlayer: () => void;
@@ -60,8 +60,8 @@ export function useBottomPlaybackDockProps(
     queue,
     formatTime,
     formatVolumeValue,
-    mainContentRef,
     setActiveTab,
+    setIsBigScreen,
     playbackController,
     dspManager,
     toggleMiniPlayer,
@@ -107,13 +107,7 @@ export function useBottomPlaybackDockProps(
       queue,
       formatTime,
       formatVolumeValue,
-      onScrollToTopOrSwitchTab: () => {
-        if (activeTab === 'player') {
-          mainContentRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-        } else {
-          setActiveTab('player');
-        }
-      },
+      onOpenPlayer: () => setActiveTab('player'),
       onToggleShuffle: playbackController.handleToggleShuffle,
       onPrevious: playbackController.handlePrevious,
       onPlayPause: playbackController.handlePlayPause,
@@ -127,6 +121,7 @@ export function useBottomPlaybackDockProps(
       onToggleMute: playbackController.handleToggleMute,
       onVolumeChange: playbackController.handleVolumeChange,
       onToggleMiniPlayer: toggleMiniPlayer,
+      onOpenBigScreen: () => setIsBigScreen(true),
       layout,
       isLyricsOpen,
       isQueueOpen,
@@ -151,8 +146,8 @@ export function useBottomPlaybackDockProps(
       queue,
       formatTime,
       formatVolumeValue,
-      mainContentRef,
-      setActiveTab,
+        setActiveTab,
+      setIsBigScreen,
       playbackController.handleToggleShuffle,
       playbackController.handlePrevious,
       playbackController.handlePlayPause,

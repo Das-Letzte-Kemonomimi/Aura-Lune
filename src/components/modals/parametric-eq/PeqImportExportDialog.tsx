@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import type { Translations } from '../../../i18n';
 import { Upload, AlertTriangle, Copy, Check } from '../../ui/icons';
 import type { Dispatch, SetStateAction } from 'react';
@@ -28,10 +28,11 @@ export const PeqImportExportDialog: React.FC<PeqImportExportDialogProps> = ({
   setIsImportModalOpen,
 }) => {
   const close = () => setIsImportModalOpen(false);
+  const titleId = useId();
   return (
-    <ModalShell onClose={close} layer="toolDialog" size="lg" labelledBy="peq-import-export-title">
+    <ModalShell onClose={close} layer="toolDialog" size="lg" labelledBy={titleId}>
       <ModalHeader
-        titleId="peq-import-export-title"
+        titleId={titleId}
         title={loc.parametricEq.importExportTitle}
         subtitle={loc.parametricEq.importExportDesc}
         icon={<Upload size={20} />}
@@ -59,11 +60,11 @@ export const PeqImportExportDialog: React.FC<PeqImportExportDialogProps> = ({
 
       <ModalFooter className="justify-between">
         <Button onClick={handleCopyExport}>
-          {copiedExport ? <Check size={14} className="text-accent-green" /> : <Copy size={14} />}
+          {copiedExport ? <Check className="text-accent-green" /> : <Copy />}
           {copiedExport ? loc.parametricEq.copied : loc.parametricEq.copyConfig}
         </Button>
         <div className="flex gap-2">
-          <Button variant="ghost" onClick={close}>
+          <Button onClick={close}>
             {loc.common.cancel}
           </Button>
           <Button variant="primary" onClick={handleImportSubmit}>

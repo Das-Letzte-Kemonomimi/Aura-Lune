@@ -1,5 +1,6 @@
 //! Re-reads lightweight tag metadata for rows written by an older scanner.
 
+use crate::tag_reader::extract_track_year;
 use crate::worker_pool::{run_blocking_worker_pool, SCAN_DB_BATCH_SIZE};
 use crate::{LibraryError, LibraryScanner};
 use domain::genre::join_genres;
@@ -13,7 +14,7 @@ use tokio::sync::mpsc;
 use tracing::info;
 
 impl LibraryScanner {
-    /// Re-reads lightweight tag metadata (currently `genre`) for existing library rows whose
+    /// Re-reads lightweight tag metadata (`genre` and `year`) for existing library rows whose
     /// `tag_version` predates [`CURRENT_TAG_VERSION`], without requiring a manual folder rescan.
     pub async fn refresh_outdated_tags(&self, db: &Database) -> Result<usize, LibraryError> {
         let pending = db
@@ -24,11 +25,12 @@ impl LibraryScanner {
         }
 
         info!(
-            "Refreshing outdated tag metadata (genre) for {} existing library tracks",
+            "Refreshing outdated tag metadata (genre, year) for {} existing library tracks",
             pending.len()
         );
 
-        let (tx, rx) = mpsc::channel::<(i64, Option<String>, i64)>(SCAN_DB_BATCH_SIZE * 2);
+        let (tx, rx) =
+            mpsc::channel::<(i64, Option<String>, Option<i64>, i64)>(SCAN_DB_BATCH_SIZE * 2);
 
         let producer = run_blocking_worker_pool(
             pending,
@@ -42,11 +44,12 @@ impl LibraryScanner {
                     .read_properties(false);
                 let probe = Probe::open(path).ok()?;
                 let tagged_file = probe.options(opts).read().ok()?;
-                let genre = tagged_file
+                let tag = tagged_file
                     .primary_tag()
-                    .or_else(|| tagged_file.first_tag())
-                    .and_then(|t| join_genres(t.get_strings(ItemKey::Genre)));
-                Some((track_id, genre, CURRENT_TAG_VERSION))
+                    .or_else(|| tagged_file.first_tag());
+                let genre = tag.and_then(|t| join_genres(t.get_strings(ItemKey::Genre)));
+                let year = extract_track_year(tag);
+                Some((track_id, genre, year, CURRENT_TAG_VERSION))
             },
             tx,
         );
@@ -54,17 +57,18 @@ impl LibraryScanner {
         let writer = async {
             // Owned here so that a failed write drops it, which unblocks the tag readers.
             let mut rx = rx;
-            let mut batch: Vec<(i64, Option<String>, i64)> = Vec::with_capacity(SCAN_DB_BATCH_SIZE);
+            let mut batch: Vec<(i64, Option<String>, Option<i64>, i64)> =
+                Vec::with_capacity(SCAN_DB_BATCH_SIZE);
             let mut total_updated = 0usize;
             while let Some(update) = rx.recv().await {
                 batch.push(update);
                 if batch.len() >= SCAN_DB_BATCH_SIZE {
-                    total_updated += db.update_track_genres_batch(&batch).await?;
+                    total_updated += db.update_track_tags_batch(&batch).await?;
                     batch.clear();
                 }
             }
             if !batch.is_empty() {
-                total_updated += db.update_track_genres_batch(&batch).await?;
+                total_updated += db.update_track_tags_batch(&batch).await?;
             }
             Ok::<usize, LibraryError>(total_updated)
         };

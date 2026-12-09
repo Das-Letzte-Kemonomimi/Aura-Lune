@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Button, Callout, Card, EmptyState } from '../../components/ui';
+import { Button, Callout, Card, EmptyState, ViewPage } from '../../components/ui';
 import { AlertTriangle, BarChart3 } from '../../components/ui/icons';
 import { useRecap } from '../../hooks/useRecap';
 import { usePersistedState } from '../../hooks/usePersistedState';
@@ -56,7 +56,7 @@ export const StatsDashboardView: React.FC<StatsDashboardViewProps> = ({
   const hasListening = recap !== null && (recap.totals.plays > 0 || recap.totals.listened_ms > 0);
 
   return (
-    <div className="flex flex-col gap-5">
+    <ViewPage>
       <HeroSection
         loc={loc}
         format={format}
@@ -116,6 +116,6 @@ export const StatsDashboardView: React.FC<StatsDashboardViewProps> = ({
           <LibrarySection recap={recap} loc={loc} format={format} composition={composition} onPlayTrack={onPlayTrack} />
         </>
       )}
-    </div>
+    </ViewPage>
   );
 };

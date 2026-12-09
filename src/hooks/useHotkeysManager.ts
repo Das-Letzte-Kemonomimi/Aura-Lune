@@ -4,10 +4,13 @@ import { currentPositionMs, currentVolume } from "../state/livePlayback";
 import type { PlaybackStatus } from "../types/player";
 import type { getTranslations } from "../i18n";
 import { fmt } from '../utils/fmt';
+import { matchAction, VIEW_ACTION_TABS } from '../utils/shortcutBindings';
 import { stepVolumeGain, volumeStepSize, type VolumeCurve } from '../utils/volumeCurve';
+import { useNavTabs } from './useNavTabs';
+import { useShortcutBindings } from './useShortcutBindings';
 
 export interface UseHotkeysManagerProps {
-  statusRef: React.MutableRefObject<PlaybackStatus>;
+  statusRef: React.RefObject<PlaybackStatus>;
   handlePlayPause: () => void;
   handleNext: () => void;
   handlePrevious: () => void;
@@ -46,15 +49,21 @@ export interface UseHotkeysManagerProps {
 }
 
 export function useHotkeysManager(props: UseHotkeysManagerProps) {
-  // The keyboard listener is registered once; the handler reads the latest props from a ref.
-  // The effect used to have an empty dependency list, which froze the values from the first render
-  // (e.g. the translations after a language change and the volume unit format).
+  const { bindings } = useShortcutBindings();
+  const { hiddenTabs } = useNavTabs();
+
+  // The keyboard listener is registered once; the handler reads the latest props, keys and hidden
+  // views from refs. The effect used to have an empty dependency list, which froze the values from
+  // the first render (e.g. the translations after a language change and the volume unit format).
   const propsRef = useRef(props);
+  const liveRef = useRef({ bindings, hiddenTabs });
   useEffect(() => {
     propsRef.current = props;
+    liveRef.current = { bindings, hiddenTabs };
   });
 
   useEffect(() => {
+    let focusTimer: ReturnType<typeof setTimeout> | null = null;
     const handleKeyDown = (e: KeyboardEvent) => {
       const {
         statusRef,
@@ -92,10 +101,15 @@ export function useHotkeysManager(props: UseHotkeysManagerProps) {
         t,
         librarySearchInputRef,
       } = propsRef.current;
+      const { bindings: activeBindings, hiddenTabs: hidden } = liveRef.current;
       const activeEl = document.activeElement as HTMLElement | null;
       const activeTag = (activeEl?.tagName || '').toLowerCase();
       const isRangeInput = activeTag === 'input' && (activeEl as HTMLInputElement)?.type === 'range';
-      const isTextInput = (activeTag === 'input' && !isRangeInput) || activeTag === 'textarea' || activeEl?.isContentEditable;
+      const isTextInput =
+        (activeTag === 'input' && !isRangeInput) ||
+        activeTag === 'textarea' ||
+        activeTag === 'select' ||
+        activeEl?.isContentEditable;
 
       // Escape closes modals, the queue drawer and full-screen mode, or removes focus from text fields
       if (e.key === 'Escape') {
@@ -117,248 +131,205 @@ export function useHotkeysManager(props: UseHotkeysManagerProps) {
         return;
       }
 
+      const action = matchAction(e, activeBindings);
+      if (!action) return;
+
       // When a slider is focused (a range input, e.g. the volume, seek or DSP parameter slider),
-      // the up/down arrow keys natively change its value by 1%.
-      // Focus is removed from the slider right away and the default event is blocked, so the global player shortcut runs (e.g. volume ±5%, seek ±5s, space).
+      // the arrow keys natively change its value by 1%. Focus is removed from the slider right away
+      // and the default event is blocked, so the global shortcut runs (e.g. volume ±2%, seek ±5s, space).
       if (isRangeInput) {
-        const isPlayerControlKey = [
-          'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space',
-          'KeyM', 'KeyN', 'KeyP', 'KeyQ', 'KeyT', 'KeyF', 'KeyK',
-          'BracketLeft', 'BracketRight', 'Minus', 'Equal', 'Digit0',
-          'KeyS', 'KeyL', 'KeyA', 'KeyB', 'KeyC', 'Slash',
-        ].includes(e.code) || ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'm', 'M', 'n', 'N', 'p', 'P', 'q', 'Q', 't', 'T', 'f', 'F', '[', ']', '-', '=', '0', 's', 'S', 'l', 'L', 'a', 'A', 'b', 'B', 'c', 'C', '?'].includes(e.key);
+        e.preventDefault();
+        activeEl?.blur();
+      }
 
-        if (isPlayerControlKey) {
+      switch (action) {
+        case 'close':
+          return;
+
+        case 'playPause':
           e.preventDefault();
-          activeEl?.blur();
-        }
-      }
+          handlePlayPause();
+          return;
 
-      // Space: play / pause
-      if (e.code === 'Space' || e.key === ' ') {
-        e.preventDefault();
-        handlePlayPause();
-        return;
-      }
-
-      // Right arrow: seek forward 5 s (or Next with Ctrl)
-      if (e.code === 'ArrowRight' || e.key === 'ArrowRight') {
-        e.preventDefault();
-        if (e.ctrlKey || e.metaKey) {
-          handleNext();
-        } else {
+        // Seek 5 s
+        case 'seekForward': {
+          e.preventDefault();
           const currentPos = currentPositionMs(statusRef.current.position_ms);
           const duration = statusRef.current.duration_ms || 3600000;
           const newPos = Math.min(duration, currentPos + 5000);
           handleSeek(newPos);
-          showMessage(`Seek: +5s (${formatTime(newPos)})`);
+          showMessage(fmt(t.notifications.seekForwardMsg, formatTime(newPos)));
+          return;
         }
-        return;
-      }
-
-      // Left arrow: seek back 5 s (or Previous with Ctrl)
-      if (e.code === 'ArrowLeft' || e.key === 'ArrowLeft') {
-        e.preventDefault();
-        if (e.ctrlKey || e.metaKey) {
-          handlePrevious();
-        } else {
+        case 'seekBack': {
+          e.preventDefault();
           const currentPos = currentPositionMs(statusRef.current.position_ms);
           const newPos = Math.max(0, currentPos - 5000);
           handleSeek(newPos);
-          showMessage(`Seek: -5s (${formatTime(newPos)})`);
+          showMessage(fmt(t.notifications.seekBackMsg, formatTime(newPos)));
+          return;
         }
-        return;
-      }
 
-      // Up / Down arrow: slider position ±2% (Shift 0.5%, Ctrl 5%) on the user's volume curve
-      if (e.code === 'ArrowUp' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        const newVol = stepVolumeGain(currentVolume(statusRef.current.volume), volumeStepSize(e), volumeCurve);
-        handleVolumeChange(newVol);
-        showMessage(fmt(t.notifications.volumeMsg, formatVolumeValue(newVol)));
-        return;
-      }
+        // Slider position ±2% (Shift 0.5%, Ctrl 5%) on the user's volume curve
+        case 'volumeUp':
+        case 'volumeDown': {
+          e.preventDefault();
+          const step = action === 'volumeUp' ? volumeStepSize(e) : -volumeStepSize(e);
+          const newVol = stepVolumeGain(currentVolume(statusRef.current.volume), step, volumeCurve);
+          handleVolumeChange(newVol);
+          showMessage(fmt(t.notifications.volumeMsg, formatVolumeValue(newVol)));
+          return;
+        }
 
-      if (e.code === 'ArrowDown' || e.key === 'ArrowDown') {
-        e.preventDefault();
-        const newVol = stepVolumeGain(currentVolume(statusRef.current.volume), -volumeStepSize(e), volumeCurve);
-        handleVolumeChange(newVol);
-        showMessage(fmt(t.notifications.volumeMsg, formatVolumeValue(newVol)));
-        return;
-      }
+        // Mute / unmute, restoring the level from before the mute
+        case 'mute': {
+          e.preventDefault();
+          const wasMuted = currentVolume(statusRef.current.volume) === 0;
+          handleToggleMute();
+          showMessage(wasMuted ? t.notifications.unmutedMsg : t.notifications.mutedMsg);
+          return;
+        }
 
-      // F2 or Shift + M: toggle the mini-player
-      if (e.code === 'F2' || (e.code === 'KeyM' && e.shiftKey) || (e.key === 'M' && e.shiftKey)) {
-        e.preventDefault();
-        toggleMiniPlayer();
-        return;
-      }
+        case 'miniPlayer':
+          e.preventDefault();
+          toggleMiniPlayer();
+          return;
 
-      // F11: Kiosk / Big Screen full screen
-      if (e.code === 'F11') {
-        e.preventDefault();
-        setIsBigScreen((prev) => !prev);
-        return;
-      }
+        // Kiosk / Big Screen full screen
+        case 'fullscreen':
+          e.preventDefault();
+          setIsBigScreen((prev) => !prev);
+          return;
 
-      // M: mute / unmute, restoring the level from before the mute
-      if (e.code === 'KeyM' || e.key === 'm' || e.key === 'M') {
-        e.preventDefault();
-        const wasMuted = currentVolume(statusRef.current.volume) === 0;
-        handleToggleMute();
-        showMessage(wasMuted ? t.notifications.unmutedMsg : t.notifications.mutedMsg);
-        return;
-      }
+        case 'nextTrack':
+          e.preventDefault();
+          handleNext();
+          return;
+        case 'previousTrack':
+          e.preventDefault();
+          handlePrevious();
+          return;
 
-      // [ and ]: pitch shift -1 / +1 semitone
-      if (e.key === '[' || e.code === 'BracketLeft') {
-        e.preventDefault();
-        handlePitchChange(Math.max(-12, (statusRef.current.pitch_semitones ?? 0) - 1.0));
-        return;
-      }
-      if (e.key === ']' || e.code === 'BracketRight') {
-        e.preventDefault();
-        handlePitchChange(Math.min(12, (statusRef.current.pitch_semitones ?? 0) + 1.0));
-        return;
-      }
+        case 'shuffle':
+          e.preventDefault();
+          handleToggleShuffle();
+          return;
 
-      // - and +: tempo change (tempo stretch -5% / +5%)
-      if (e.key === '-' || e.key === '_' || e.code === 'Minus') {
-        e.preventDefault();
-        handleTempoChange(Math.max(0.25, Math.round(((statusRef.current.tempo_ratio ?? 1.0) - 0.05) * 100) / 100));
-        return;
-      }
-      if (e.key === '=' || e.key === '+' || e.code === 'Equal') {
-        e.preventDefault();
-        handleTempoChange(Math.min(3.0, Math.round(((statusRef.current.tempo_ratio ?? 1.0) + 0.05) * 100) / 100));
-        return;
-      }
+        // Cycle the loop mode (Off -> Track -> Queue)
+        case 'loop':
+          e.preventDefault();
+          handleCycleLoopMode();
+          return;
 
-      // 0: reset the DSP parameters to neutral
-      if (e.key === '0' || e.code === 'Digit0') {
-        e.preventDefault();
-        handleResetDsp();
-        return;
-      }
+        case 'queue':
+          e.preventDefault();
+          setIsQueueOpen((prev) => !prev);
+          return;
 
-      // S: toggle shuffle
-      if (e.code === 'KeyS' || e.key === 's' || e.key === 'S') {
-        e.preventDefault();
-        handleToggleShuffle();
-        return;
-      }
+        case 'lyrics':
+          e.preventDefault();
+          setShowLyrics((prev) => !prev);
+          return;
 
-      // L: cycle the loop mode (Off -> Track -> Queue)
-      if (e.code === 'KeyL' || e.key === 'l' || e.key === 'L') {
-        e.preventDefault();
-        handleCycleLoopMode();
-        return;
-      }
+        // Pitch shift -1 / +1 semitone
+        case 'pitchDown':
+          e.preventDefault();
+          handlePitchChange(Math.max(-12, (statusRef.current.pitch_semitones ?? 0) - 1.0));
+          return;
+        case 'pitchUp':
+          e.preventDefault();
+          handlePitchChange(Math.min(12, (statusRef.current.pitch_semitones ?? 0) + 1.0));
+          return;
 
-      // A, B, C: A-B loop points and clearing them
-      if (e.code === 'KeyA' || e.key === 'a' || e.key === 'A') {
-        e.preventDefault();
-        setLoopPointA(currentPositionMs(statusRef.current.position_ms));
-        return;
-      }
-      if (e.code === 'KeyB' || e.key === 'b' || e.key === 'B') {
-        e.preventDefault();
-        setLoopPointB(currentPositionMs(statusRef.current.position_ms));
-        return;
-      }
-      if (e.code === 'KeyC' || e.key === 'c' || e.key === 'C') {
-        e.preventDefault();
-        setLoopPointA(null);
-        setLoopPointB(null);
-        return;
-      }
+        // Tempo stretch -5% / +5%
+        case 'tempoDown':
+          e.preventDefault();
+          handleTempoChange(Math.max(0.25, Math.round(((statusRef.current.tempo_ratio ?? 1.0) - 0.05) * 100) / 100));
+          return;
+        case 'tempoUp':
+          e.preventDefault();
+          handleTempoChange(Math.min(3.0, Math.round(((statusRef.current.tempo_ratio ?? 1.0) + 0.05) * 100) / 100));
+          return;
 
-      // ?: keyboard shortcuts window
-      if (e.key === '?' || (e.key === '/' && e.shiftKey) || (e.code === 'Slash' && e.shiftKey)) {
-        e.preventDefault();
-        setIsShortcutsModalOpen((prev) => !prev);
-        return;
-      }
+        // Reset the DSP parameters to neutral
+        case 'resetDsp':
+          e.preventDefault();
+          handleResetDsp();
+          return;
 
-      // T: toggle lyrics
-      if (e.code === 'KeyT' || e.key === 't' || e.key === 'T') {
-        e.preventDefault();
-        setShowLyrics((prev) => !prev);
-        return;
-      }
+        // A-B loop points and clearing them
+        case 'loopA':
+          e.preventDefault();
+          setLoopPointA(currentPositionMs(statusRef.current.position_ms));
+          return;
+        case 'loopB':
+          e.preventDefault();
+          setLoopPointB(currentPositionMs(statusRef.current.position_ms));
+          return;
+        case 'loopClear':
+          e.preventDefault();
+          setLoopPointA(null);
+          setLoopPointB(null);
+          return;
 
-      // N: next track
-      if (e.code === 'KeyN' || e.key === 'n' || e.key === 'N') {
-        e.preventDefault();
-        handleNext();
-        return;
-      }
+        // Keyboard shortcuts window
+        case 'toggleHelp':
+          e.preventDefault();
+          setIsShortcutsModalOpen((prev) => !prev);
+          return;
 
-      // P: previous track
-      if (e.code === 'KeyP' || e.key === 'p' || e.key === 'P') {
-        e.preventDefault();
-        handlePrevious();
-        return;
-      }
+        // Command palette / Spotlight
+        case 'commandPalette':
+          e.preventDefault();
+          setIsCommandPaletteOpen((prev) => !prev);
+          return;
 
-      // Q: toggle the queue drawer
-      if (e.code === 'KeyQ' || e.key === 'q' || e.key === 'Q') {
-        e.preventDefault();
-        setIsQueueOpen((prev) => !prev);
-        return;
-      }
+        case 'openSettings':
+          e.preventDefault();
+          setIsSettingsOpen(true);
+          return;
 
-      // Ctrl+K or Cmd+K: command palette / Spotlight
-      if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyK' || e.key === 'k' || e.key === 'K')) {
-        e.preventDefault();
-        setIsCommandPaletteOpen((prev) => !prev);
-        return;
-      }
+        // UI scale (zoom)
+        case 'zoomIn':
+          e.preventDefault();
+          handleIncreaseScale();
+          return;
+        case 'zoomOut':
+          e.preventDefault();
+          handleDecreaseScale();
+          return;
+        case 'resetScale':
+          e.preventDefault();
+          handleResetScale();
+          return;
 
-      // Ctrl/Cmd + Plus / NumpadAdd: increase the UI scale (zoom in)
-      if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+' || e.code === 'NumpadAdd' || e.code === 'Equal')) {
-        e.preventDefault();
-        handleIncreaseScale();
-        return;
-      }
+        // Jump to the Library search
+        case 'searchLibrary':
+          e.preventDefault();
+          setActiveTab('library');
+          if (focusTimer !== null) clearTimeout(focusTimer);
+          focusTimer = setTimeout(() => {
+            focusTimer = null;
+            librarySearchInputRef?.current?.focus();
+          }, 50);
+          return;
 
-      // Ctrl/Cmd + Minus / NumpadSubtract: decrease the UI scale (zoom out)
-      if ((e.ctrlKey || e.metaKey) && (e.key === '-' || e.code === 'Minus' || e.code === 'NumpadSubtract')) {
-        e.preventDefault();
-        handleDecreaseScale();
-        return;
-      }
-
-      // Ctrl/Cmd + 0 / Numpad0: reset the UI scale to 100% (reset zoom)
-      if ((e.ctrlKey || e.metaKey) && (e.key === '0' || e.code === 'Digit0' || e.code === 'Numpad0')) {
-        e.preventDefault();
-        handleResetScale();
-        return;
-      }
-
-      // F or Ctrl+F: jump to the Library search
-      if (((e.code === 'KeyF' || e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey) || ((e.ctrlKey || e.metaKey) && (e.code === 'KeyF' || e.key === 'f' || e.key === 'F'))) {
-        e.preventDefault();
-        setActiveTab('library');
-        setTimeout(() => {
-          librarySearchInputRef?.current?.focus();
-        }, 50);
-        return;
-      }
-
-      // Digits 1-4: quickly switch app views
-      if (e.key === '1') {
-        setActiveTab('player');
-      } else if (e.key === '2') {
-        setActiveTab('library');
-      } else if (e.key === '3') {
-        setActiveTab('playlists');
-      } else if (e.key === '4') {
-        setActiveTab('dsp');
+        // Quickly switch app views (a view the user hid from the navigation is skipped)
+        default: {
+          const tab = VIEW_ACTION_TABS[action];
+          if (!tab) return;
+          e.preventDefault();
+          if (!hidden.has(tab)) setActiveTab(tab);
+        }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      if (focusTimer !== null) {
+        clearTimeout(focusTimer);
+      }
+    };
   }, []);
 }

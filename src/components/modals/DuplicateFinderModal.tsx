@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
 import { Copy, FolderOpen, Play, RefreshCw, AlertTriangle, CheckCircle2 } from '../ui/icons';
 import { type Language, getTranslations } from '../../i18n';
@@ -6,7 +6,7 @@ import { fmt } from '../../utils/fmt';
 import { formatBytes } from '../../utils/fileSizeFormat';
 import { formatTime } from '../../utils/timeFormat';
 import { cn } from '../../utils/cn';
-import { Button, Callout, ModalBody, ModalFooter, ModalHeader, ModalShell } from '../ui';
+import { Badge, Button, Callout, ConfirmDialog, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell } from '../ui';
 
 export interface TrackRecordDto {
   id: number;
@@ -37,18 +37,19 @@ interface DuplicateFinderModalProps {
   currentLang?: Language;
 }
 
-export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
+export function DuplicateFinderModal({
   onClose,
   onPlayTrack,
   onLibraryChanged,
   currentLang = 'pl',
-}) => {
+}: DuplicateFinderModalProps) {
   const loc = getTranslations(currentLang);
   const titleId = useId();
   const [groups, setGroups] = useState<DuplicateGroupDto[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [pendingDeleteTrack, setPendingDeleteTrack] = useState<{ id: number; title: string } | null>(null);
 
   const loadDuplicates = useCallback(async () => {
     try {
@@ -68,10 +69,14 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
     loadDuplicates();
   }, [loadDuplicates]);
 
-  const handleRemoveFromDb = async (trackId: number, title: string) => {
-    if (!window.confirm(loc.duplicateFinder.confirmRemoveDb)) {
-      return;
-    }
+  const handleRemoveFromDb = (trackId: number, title: string) => {
+    setPendingDeleteTrack({ id: trackId, title });
+  };
+
+  const handleConfirmRemoveFromDb = async () => {
+    if (!pendingDeleteTrack) return;
+    const { id: trackId, title } = pendingDeleteTrack;
+    setPendingDeleteTrack(null);
 
     try {
       await invoke('delete_track_record', { trackId, deleteFile: false });
@@ -86,14 +91,15 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
 
   const handleOpenFolder = async (path: string) => {
     try {
-      await invoke('open_containing_folder', { path });
+      await invoke('open_containing_folder', { filePath: path });
     } catch (err: unknown) {
       setError(errorMessage(err));
     }
   };
 
   return (
-    <ModalShell onClose={onClose} layer="studio" size="xl" labelledBy={titleId}>
+    <>
+      <ModalShell onClose={onClose} layer="studio" size="xl" labelledBy={titleId}>
       <ModalHeader
         titleId={titleId}
         title={loc.duplicateFinder.title}
@@ -104,7 +110,7 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
         closeLabel={loc.common.close}
         actions={
           <Button size="sm" onClick={loadDuplicates} disabled={isLoading} title={loc.duplicateFinder.refreshSearch}>
-            <RefreshCw size={14} className={cn(isLoading && 'motion-safe:animate-spin')} />
+            <RefreshCw className={cn(isLoading && 'motion-safe:animate-spin')} />
             {loc.duplicateFinder.refresh}
           </Button>
         }
@@ -159,9 +165,9 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
                   <span className="text-md font-bold text-accent-pink">
                     🎵 {group.key}
                   </span>
-                  <span className="rounded-md bg-accent-cyan/20 px-2 py-0.5 text-xs font-semibold text-accent-cyan">
+                  <Badge tone="cyan" size="md">
                     {group.count} {loc.duplicateFinder.copies}
-                  </span>
+                  </Badge>
                 </div>
 
                 {/* File rows in the group */}
@@ -174,15 +180,7 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
                         className="flex items-center justify-between gap-3 rounded-lg border border-line bg-black/30 px-3 py-2"
                       >
                         <div className="flex min-w-30 items-center gap-2">
-                          <span
-                            className={cn(
-                              'rounded-sm px-1.5 py-0.5 text-xs font-bold',
-                              isLossless ? 'bg-accent-green/25' : 'bg-white/10',
-                              isLossless ? 'text-accent-green' : 'text-fg-secondary',
-                            )}
-                          >
-                            {track.format.toUpperCase()}
-                          </span>
+                          <Badge tone={isLossless ? 'green' : 'neutral'}>{track.format.toUpperCase()}</Badge>
                           <span className="font-mono text-xs text-fg-muted">
                             {track.bit_depth ? `${track.bit_depth}-bit ` : ''}
                             {Math.round(track.sample_rate / 1000)}kHz
@@ -203,27 +201,29 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
 
                         {/* File actions */}
                         <div className="flex items-center gap-1">
-                          <button
+                          <IconButton
+                            size="sm"
+                            label={loc.duplicateFinder.playFile}
                             onClick={() => onPlayTrack(track.path)}
-                            title={loc.duplicateFinder.playFile}
-                            className="flex rounded-md border border-accent-cyan bg-accent-cyan/20 p-1.5 text-accent-cyan"
+                            className="border-accent-cyan/35 bg-accent-cyan/15 text-accent-cyan hover:text-accent-cyan"
                           >
-                            <Play size={13} />
-                          </button>
-                          <button
+                            <Play />
+                          </IconButton>
+                          <IconButton
+                            size="sm"
+                            variant="secondary"
+                            label={loc.duplicateFinder.showInFolder}
                             onClick={() => handleOpenFolder(track.path)}
-                            title={loc.duplicateFinder.showInFolder}
-                            className="flex rounded-md border border-line bg-white/5 p-1.5 text-fg-secondary"
                           >
-                            <FolderOpen size={13} />
-                          </button>
-                          <button
+                            <FolderOpen />
+                          </IconButton>
+                          <Button
+                            size="sm"
                             onClick={() => handleRemoveFromDb(track.id, track.title)}
                             title={loc.duplicateFinder.removeFromDb}
-                            className="rounded-md border border-line bg-white/5 p-1.5 text-xs text-fg-muted"
                           >
                             {loc.duplicateFinder.removeEntry}
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     );
@@ -239,5 +239,18 @@ export const DuplicateFinderModal: React.FC<DuplicateFinderModalProps> = ({
         <Button onClick={onClose}>{loc.common.close}</Button>
       </ModalFooter>
     </ModalShell>
+
+    <ConfirmDialog
+      open={pendingDeleteTrack !== null}
+      onClose={() => setPendingDeleteTrack(null)}
+      onConfirm={handleConfirmRemoveFromDb}
+      title={loc.duplicateFinder.removeFromDb}
+      message={loc.duplicateFinder.confirmRemoveDb}
+      confirmLabel={loc.common.remove}
+      cancelLabel={loc.common.cancel}
+      icon={<AlertTriangle size={18} />}
+      layer="toolDialog"
+    />
+  </>
   );
-};
+}

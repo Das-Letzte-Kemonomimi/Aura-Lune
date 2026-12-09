@@ -54,7 +54,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   return (
     <ModalShell onClose={handleFinish} layer="system" size="md" closeOnBackdrop={false} labelledBy={titleId}>
       <IconButton label={loc.common.close} onClick={handleFinish} className="absolute top-4 right-4 z-10">
-        <X size={18} />
+        <X />
       </IconButton>
 
       <ModalBody className="flex flex-col p-8">
@@ -83,7 +83,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 <Sparkles size={28} className="text-accent-pink" />
               </div>
               <div>
-                <h2 id={titleId} className="text-2xl font-extrabold tracking-tight">
+                <h2 id={titleId} className="text-xl font-bold">
                   Auralune <span className="text-sm font-semibold text-accent-cyan">Kitsune Player</span>
                 </h2>
                 <p className="mt-0.5 text-ui text-fg-secondary">
@@ -116,9 +116,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 <BarChart2 size={24} className="text-accent-cyan" />
               </div>
               <div>
-                <h3 id={titleId} className="text-xl font-bold">
+                <h2 id={titleId} className="text-xl font-bold">
                   {loc.onboarding.recapAndLang}
-                </h3>
+                </h2>
                 <p className="mt-0.5 text-ui text-fg-muted">
                   {loc.onboarding.recapAndLangDesc}
                 </p>
@@ -149,7 +149,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     pressed={currentLang === item.code}
                     tone="purple"
                     onClick={() => onLanguageChange(item.code)}
-                    className="py-2 text-ui whitespace-normal"
+                    size="md"
+                    className="whitespace-normal"
                   >
                     {item.label} <span aria-hidden="true">{item.flag}</span>
                   </Chip>
@@ -169,9 +170,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 <Sliders size={24} className="text-accent-pink" />
               </div>
               <div>
-                <h3 id={titleId} className="text-xl font-bold">
+                <h2 id={titleId} className="text-xl font-bold">
                   {loc.onboarding.audioAndVolume}
-                </h3>
+                </h2>
                 <p className="mt-0.5 text-ui text-fg-muted">
                   {loc.onboarding.audioAndVolumeDesc}
                 </p>
@@ -215,7 +216,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     pressed={volumeOsdPosition === pos.id}
                     tone="cyan"
                     onClick={() => onVolumeOsdPositionChange(pos.id)}
-                    className="py-2 text-ui"
+                    size="md"
                   >
                     {pos.label}
                   </Chip>
@@ -231,7 +232,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       <ModalFooter className="justify-between">
         {step > 1 ? (
           <Button onClick={() => setStep(step - 1)}>
-            <ChevronLeft size={16} /> {loc.onboarding.back}
+            <ChevronLeft /> {loc.onboarding.back}
           </Button>
         ) : (
           <div />
@@ -239,11 +240,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
         {step < 3 ? (
           <Button variant="primary" onClick={() => setStep(step + 1)}>
-            {loc.onboarding.next} <ChevronRight size={16} />
+            {loc.onboarding.next} <ChevronRight />
           </Button>
         ) : (
           <Button variant="primary" onClick={handleFinish}>
-            <Check size={18} /> {loc.onboarding.startListening}
+            <Check /> {loc.onboarding.startListening}
           </Button>
         )}
       </ModalFooter>

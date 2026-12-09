@@ -1,14 +1,18 @@
 import React, { useEffect, useId, useState } from 'react';
 import {
+  AlertCircle,
   Download,
+  Wrench,
 } from '../ui/icons';
 import { errorMessage as formatIpcError, invoke } from '../../api/ipc';
+import { getToolsStatus } from '../../api/tools';
+import { requestOpenSettings } from '../../state/settingsNavigation';
 import type { TrackRecord } from '../../types/library';
 import { type Language, getTranslations } from '../../i18n';
 import { UrlImportResultView } from './url-import/UrlImportResultView';
 import { UrlImportForm } from './url-import/UrlImportForm';
 import { formatDuration } from '../../utils/timeFormat';
-import { ModalBody, ModalHeader, ModalShell } from '../ui';
+import { Button, Callout, ModalBody, ModalHeader, ModalShell } from '../ui';
 
 export interface ImportedItem {
   file_path: string;
@@ -56,7 +60,7 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
   } = props;
   const titleId = useId();
   const [url, setUrl] = useState<string>('');
-  const [format, setFormat] = useState<string>('flac');
+  const [format, setFormat] = useState<string>('original');
   const [bitrate, setBitrate] = useState<string>('0');
   const [downloadPlaylist, setDownloadPlaylist] = useState<boolean>(false);
   const [maxItems, setMaxItems] = useState<number>(0); // 0 = all
@@ -65,6 +69,8 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [result, setResult] = useState<UrlImportResult | null>(null);
+  // Checked on open so a missing yt-dlp is explained before the user fills in the form.
+  const [ytdlpMissing, setYtdlpMissing] = useState(false);
 
   const loc = getTranslations(currentLang);
 
@@ -77,6 +83,13 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
           setResult(null);
         }
       });
+      getToolsStatus()
+        .then((status) => {
+          if (active) setYtdlpMissing(!status.yt_dlp.available);
+        })
+        .catch((e: unknown) => {
+          console.warn('Failed to read the external tools status:', formatIpcError(e));
+        });
       // Fetch the default music folder
       invoke<string>('get_default_music_dir')
         .then((dir) => {
@@ -186,41 +199,49 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
 
   const handlePlayAll = async () => {
     if (!result || !result.items || result.items.length === 0) return;
-    const first = result.items[0];
-    if (first.track && onPlayTrack) {
-      onPlayTrack(first.track);
-    } else if (onPlayPath) {
-      onPlayPath(first.file_path);
-    }
-
-    // Add the rest to the queue
-    for (let i = 1; i < result.items.length; i++) {
-      const it = result.items[i];
-      if (it.track && onAddToQueue) {
-        onAddToQueue(it.track);
-      } else if (onAddUriToQueue) {
-        await onAddUriToQueue(it.file_path);
+    try {
+      const first = result.items[0];
+      if (first.track && onPlayTrack) {
+        onPlayTrack(first.track);
+      } else if (onPlayPath) {
+        onPlayPath(first.file_path);
       }
+
+      // Add the rest to the queue
+      for (let i = 1; i < result.items.length; i++) {
+        const it = result.items[i];
+        if (it.track && onAddToQueue) {
+          onAddToQueue(it.track);
+        } else if (onAddUriToQueue) {
+          await onAddUriToQueue(it.file_path);
+        }
+      }
+      onClose();
+    } catch (e: unknown) {
+      setErrorMessage(formatIpcError(e));
     }
-    onClose();
   };
 
   const handleQueueAll = async () => {
     if (!result || !result.items || result.items.length === 0) return;
-    for (const it of result.items) {
-      if (it.track && onAddToQueue) {
-        onAddToQueue(it.track);
-      } else if (onAddUriToQueue) {
-        await onAddUriToQueue(it.file_path);
+    try {
+      for (const it of result.items) {
+        if (it.track && onAddToQueue) {
+          onAddToQueue(it.track);
+        } else if (onAddUriToQueue) {
+          await onAddUriToQueue(it.file_path);
+        }
       }
+      onClose();
+    } catch (e: unknown) {
+      setErrorMessage(formatIpcError(e));
     }
-    onClose();
   };
 
   const handleOpenFolder = (pathToShow?: string) => {
     const target = pathToShow || (result ? result.file_path : targetDir);
     if (target) {
-      invoke('open_containing_folder', { path: target }).catch((e: unknown) => {
+      invoke('open_containing_folder', { filePath: target }).catch((e: unknown) => {
         setErrorMessage(formatIpcError(e));
       });
     }
@@ -251,6 +272,26 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
 
       {/* Form content or the success view */}
       <ModalBody className="flex flex-col gap-5">
+        {!result && ytdlpMissing && (
+          <Callout tone="amber" icon={<AlertCircle size={16} />}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0 flex-1">{loc.tools.urlImportNeedsYtdlp}</span>
+              <Button
+                variant="tinted"
+                tone="cyan"
+                size="sm"
+                onClick={() => {
+                  // Settings opens on top of the app, so this dialog steps aside first.
+                  onClose();
+                  requestOpenSettings('tools');
+                }}
+              >
+                <Wrench />
+                {loc.tools.setUp}
+              </Button>
+            </div>
+          </Callout>
+        )}
         {!result ? (
           <UrlImportForm {...props} handleImport={handleImport} loc={loc} url={url} setUrl={setUrl} isLoading={isLoading} handlePasteClipboard={handlePasteClipboard} handleFormatChange={handleFormatChange} format={format} setBitrate={setBitrate} bitrate={bitrate} downloadPlaylist={downloadPlaylist} setDownloadPlaylist={setDownloadPlaylist} maxItems={maxItems} setMaxItems={setMaxItems} folderStructure={folderStructure} setFolderStructure={setFolderStructure} targetDir={targetDir} setTargetDir={setTargetDir} handlePickDirectory={handlePickDirectory} errorMessage={errorMessage} />
         ) : (

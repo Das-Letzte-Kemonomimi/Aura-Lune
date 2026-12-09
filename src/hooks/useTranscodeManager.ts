@@ -1,4 +1,3 @@
-import type { LegacySettingsTab, SettingsTab } from '../types/navigation';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { invoke } from '../api/ipc';
 import type { PlaybackStatus, TrackRecord, AlbumRecord, TrackBookmarkDto } from '../types/player';
@@ -7,8 +6,11 @@ import type { Language, Translations, getTranslations } from '../i18n';
 import { useTauriEvent } from './useTauriEvent';
 import { parseBoolean, usePersistedState } from './usePersistedState';
 import { fmt } from '../utils/fmt';
+import { defaultExportPath, dirnameOf, stripFileScheme } from '../utils/exportPaths';
 
 export const TRANSCODE_AUTO_ENQUEUE_STORAGE_KEY = 'auralune_transcode_auto_enqueue';
+/** Folder of the last export destination: where the next export goes when there is no source file. */
+export const TRANSCODE_LAST_DIR_STORAGE_KEY = 'auralune_transcode_last_dir';
 
 /** Serde shape of `domain::transcode::ExportFormat` (externally tagged enum). */
 type ExportFormat = { Wav: null } | { Opus: { bitrate_kbps: number } } | { Flac: { compression_level: number } };
@@ -28,10 +30,8 @@ export interface UseTranscodeManagerProps {
   loc: Translations;
   t: ReturnType<typeof getTranslations>;
   showMessage: (msg: string, isError?: boolean) => void;
-  setSettingsTab: (tab: SettingsTab | LegacySettingsTab) => void;
-  isSettingsOpen?: boolean;
-  settingsTab?: string;
-  setIsSettingsOpen: (open: boolean) => void;
+  isExportOpen?: boolean;
+  setIsExportOpen: (open: boolean) => void;
   refreshTrackBookmarks: () => void;
   handleAddTrackToQueue: (track: TrackRecord) => Promise<void>;
   loadLibrary: () => Promise<void>;
@@ -53,17 +53,18 @@ export function useTranscodeManager({
   loc,
   t,
   showMessage,
-  setSettingsTab,
-  isSettingsOpen,
-  settingsTab,
-  setIsSettingsOpen,
+  isExportOpen,
+  setIsExportOpen,
   refreshTrackBookmarks,
   handleAddTrackToQueue,
   loadLibrary,
   setTracks,
   setAlbums,
 }: UseTranscodeManagerProps) {
-  const [transcodeOutput, setTranscodeOutput] = useState('tests/fixtures/converted_sample.opus');
+  const [transcodeOutput, setTranscodeOutput] = useState('');
+  const [lastExportDir, setLastExportDir] = usePersistedState<string>(TRANSCODE_LAST_DIR_STORAGE_KEY, '', {
+    parse: (raw) => raw,
+  });
   const [transcodeFormat, setTranscodeFormat] = useState<'Opus' | 'Flac' | 'Wav'>('Opus');
   const [transcodeBitrate, setTranscodeBitrate] = useState(192);
   const [transcodeApplyDsp, setTranscodeApplyDsp] = useState(false);
@@ -105,48 +106,49 @@ export function useTranscodeManager({
     return () => clearInterval(interval);
   }, [isTranscoding]);
 
-  // Sync the active A-B loop and the current path after opening the transcoding tab
+  // Fills in the dialog once, when it opens: the playing track as the source, the active A-B loop,
+  // and a default output. Nothing runs while it stays open, so what the user typed is never replaced.
+  const wasExportOpenRef = useRef(false);
+  /** Set when the loop editor filled the fields in right before opening the dialog. */
+  const preparedByLoopEditorRef = useRef(false);
   useEffect(() => {
-    if (isSettingsOpen && settingsTab === 'export') {
-      const curPath = currentPlayingTrack?.path || status.current_track?.uri;
-      if (curPath && (!filePath || filePath === 'tests/fixtures/test_sine_440hz.wav')) {
-        let clean = curPath;
-        if (clean.startsWith('file://')) {
-          try {
-            clean = decodeURIComponent(clean.replace(/^file:\/\//, ''));
-          } catch {
-            clean = clean.replace(/^file:\/\//, '');
-          }
-        }
-        setFilePath(clean);
-      }
-
-      if (loopPointA !== null || loopPointB !== null) {
-        const strA = loopPointA !== null ? formatTimeMs(loopPointA) : '0:00.000';
-        const strB = loopPointB !== null ? formatTimeMs(loopPointB) : '';
-        setTranscodeRangeA(strA);
-        setTranscodeRangeB(strB);
-        setTranscodeApplyRange(true);
-
-        const targetSource = curPath || filePath;
-        if (targetSource) {
-          let clean = targetSource;
-          if (clean.startsWith('file://')) {
-            try {
-              clean = decodeURIComponent(clean.replace(/^file:\/\//, ''));
-            } catch {
-              clean = clean.replace(/^file:\/\//, '');
-            }
-          }
-          const lastDot = clean.lastIndexOf('.');
-          let base = lastDot > 0 ? clean.substring(0, lastDot) : clean;
-          base = base.replace(/_loop_\d+-(?:\d+|end)$/i, '');
-          const suffix = `_loop_${loopPointA !== null ? loopPointA : 0}-${loopPointB !== null ? loopPointB : 'end'}`;
-          setTranscodeOutput(`${base}${suffix}.${transcodeFormat.toLowerCase()}`);
-        }
-      }
+    const justOpened = Boolean(isExportOpen) && !wasExportOpenRef.current;
+    wasExportOpenRef.current = Boolean(isExportOpen);
+    if (!justOpened) return;
+    if (preparedByLoopEditorRef.current) {
+      preparedByLoopEditorRef.current = false;
+      return;
     }
-  }, [isSettingsOpen, settingsTab, loopPointA, loopPointB, currentPlayingTrack, status.current_track, filePath, transcodeFormat, setFilePath]);
+
+    const curPath = currentPlayingTrack?.path || status.current_track?.uri;
+    let source = filePath;
+    if (curPath && (!filePath || filePath === 'tests/fixtures/test_sine_440hz.wav')) {
+      source = stripFileScheme(curPath);
+      setFilePath(source);
+    }
+
+    if (loopPointA !== null || loopPointB !== null) {
+      setTranscodeRangeA(loopPointA !== null ? formatTimeMs(loopPointA) : '0:00.000');
+      setTranscodeRangeB(loopPointB !== null ? formatTimeMs(loopPointB) : '');
+      setTranscodeApplyRange(true);
+
+      const targetSource = curPath || filePath;
+      if (targetSource) {
+        const clean = stripFileScheme(targetSource);
+        const lastDot = clean.lastIndexOf('.');
+        let base = lastDot > 0 ? clean.substring(0, lastDot) : clean;
+        base = base.replace(/_loop_\d+-(?:\d+|end)$/i, '');
+        const suffix = `_loop_${loopPointA !== null ? loopPointA : 0}-${loopPointB !== null ? loopPointB : 'end'}`;
+        setTranscodeOutput(`${base}${suffix}.${transcodeFormat.toLowerCase()}`);
+      }
+      return;
+    }
+
+    // Opening starts a fresh export: a path typed for an earlier one is not carried over, so it
+    // cannot be overwritten by accident.
+    setTranscodeOutput(defaultExportPath(source, transcodeFormat, lastExportDir));
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- runs only when the dialog opens
+  }, [isExportOpen]);
 
   const updateTranscodeOutputFilename = useCallback(
     (
@@ -225,13 +227,14 @@ export function useTranscodeManager({
       });
       if (selected) {
         setTranscodeOutput(selected);
+        setLastExportDir(dirnameOf(selected));
       }
     } catch (e: unknown) {
       showMessage(`${t.common.errorPrefix} ${e}`, true);
     } finally {
       setIsPickingDestination(false);
     }
-  }, [transcodeFormat, filePath, showMessage, t.common.errorPrefix]);
+  }, [transcodeFormat, filePath, showMessage, t.common.errorPrefix, setLastExportDir]);
 
   const handleUseCurrentTrackAsSource = useCallback(() => {
     let curPath = currentPlayingTrack?.path || status.current_track?.uri;
@@ -296,12 +299,12 @@ export function useTranscodeManager({
     setTranscodeRangeA(a !== null ? formatTimeMs(a) : '0:00.000');
     setTranscodeRangeB(b !== null ? formatTimeMs(b) : '');
     setTranscodeApplyRange(true);
-    setSettingsTab('export');
-    setIsSettingsOpen(true);
+    preparedByLoopEditorRef.current = true;
+    setIsExportOpen(true);
     showMessage(
       fmt((t.notifications.loopRangeImported || 'Imported A-B loop range for export: {0} → {1}'), formatTimeMs(a ?? 0), formatTimeMs(b))
     );
-  }, [currentPlayingTrack?.path, status.current_track?.uri, filePath, setFilePath, transcodeFormat, setSettingsTab, setIsSettingsOpen, showMessage, t.notifications.loopRangeImported]);
+  }, [currentPlayingTrack?.path, status.current_track?.uri, filePath, setFilePath, transcodeFormat, setIsExportOpen, showMessage, t.notifications.loopRangeImported]);
 
   const handleSaveLoopAsBookmarks = useCallback(async (a: number | null, b: number | null) => {
     if (!activeTrackId) {
@@ -457,6 +460,7 @@ export function useTranscodeManager({
         await handleAddTrackToQueue(renderedTrack);
       }
 
+      setLastExportDir(dirnameOf(cleanOutput));
       showMessage(fmt(t.notifications.transcodeSuccessMsg, cleanOutput));
       await loadLibrary();
     } catch (e: unknown) {
@@ -495,6 +499,7 @@ export function useTranscodeManager({
     t.notifications.transcodeSuccessMsg,
     t.common.errorPrefix,
     loadLibrary,
+    setLastExportDir,
   ]);
 
   return {

@@ -1,7 +1,7 @@
 import React from 'react';
 import { openExternalUrl } from '../../api/ipc';
-import { Activity, AlertTriangle, History, Music, HeartHandshake, ExternalLink } from '../../components/ui/icons';
-import { Badge, Button, Callout, Kbd, SettingRow, SettingsGroup, type ToneOrNeutral } from '../../components/ui';
+import { Activity, AlertTriangle, Music, HeartHandshake, ExternalLink } from '../../components/ui/icons';
+import { Badge, Button, Callout, SettingRow, SettingsGroup, type ToneOrNeutral } from '../../components/ui';
 import { textTones } from '../../components/ui/tones';
 import { type Language, type Translations } from '../../i18n';
 import type { BuildInfo } from '../../types/updates';
@@ -9,7 +9,7 @@ import { cn } from '../../utils/cn';
 import rawReleases from '../../data/changelog.json';
 import { SettingsPage } from './SettingsPage';
 
-const DEFAULT_AUTHOR = 'Das Letzte Kemonomimi';
+const DEFAULT_AUTHOR = 'Das Letzte Kemonomimi & Kamuri';
 
 /** Byline for the running version, read from the changelog (the single source of truth for credits). */
 const resolveAuthor = (version: string): string => {
@@ -25,7 +25,6 @@ export interface AboutSettingsViewProps {
   language: Language;
   loc: Translations;
   onOpenHealthCheck: () => void;
-  onOpenChangelog: () => void;
 }
 
 export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
@@ -35,7 +34,6 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
   language: _language,
   loc,
   onOpenHealthCheck,
-  onOpenChangelog,
 }) => {
   const handleOpenExternalUrl = async (url: string) => {
     try {
@@ -52,55 +50,39 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
     { label: loc.settings.aboutLicense, value: 'GPL-3.0-or-later', desc: loc.settings.aboutLicenseDesc, tone: 'green' },
   ];
 
-  const shortcuts = [
-    { key: 'Space', desc: loc.shortcuts.playPause },
-    { key: '← / →', desc: loc.shortcuts.seekFwdBack },
-    { key: 'Ctrl + ← / →', desc: `${loc.shortcuts.prevTrack} / ${loc.shortcuts.nextTrack}` },
-    { key: '↑ / ↓', desc: loc.shortcuts.volUpDown },
-    { key: 'M', desc: loc.shortcuts.muteUnmute },
-    { key: 'N / P', desc: `${loc.shortcuts.nextTrack} / ${loc.shortcuts.prevTrack}` },
-    { key: 'Q', desc: loc.nav.queue },
-    { key: 'F / Ctrl+F', desc: loc.library.searchPlaceholder },
-    { key: '1, 2, 3, 4', desc: `${loc.nav.nowPlaying}, ${loc.nav.library}, ${loc.nav.playlists}, ${loc.nav.dsp}` },
-    { key: 'Esc', desc: loc.common.close },
-  ];
-
   return (
-    <SettingsPage>
-      {/* Compact hero */}
-      <div className="flex flex-wrap items-center gap-4">
+    <SettingsPage
+      title={
+        <span className="flex flex-wrap items-center gap-2">
+          Auralune
+          <Badge mono>v{appVersion}</Badge>
+        </span>
+      }
+      icon={
         <img
           src={appIconStyle === 'classic' ? '/icon_classic.png' : '/icon_lineout.png'}
           alt="Auralune Logo"
-          className="size-16 rounded-2xl border border-line bg-black/30 object-contain p-1"
+          className="size-8 object-contain"
         />
-        <div className="min-w-0 flex-1 basis-64">
-          <h3 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold">
-            <span>Auralune</span>
-            <Badge mono>v{appVersion}</Badge>
-          </h3>
-          <p className="mt-0.5 text-ui text-fg-secondary">
-            {loc.settings.version} {appVersion}
-            {buildInfo ? ` (${buildInfo.channel} • ${buildInfo.commit_short})` : ''} • {loc.settings.author}:{' '}
-            {resolveAuthor(appVersion)}
-          </p>
-          <p className="mt-1 text-xs leading-normal text-fg-muted">
+      }
+      description={
+        <>
+          {loc.settings.version} {appVersion}
+          {buildInfo ? ` (${buildInfo.channel} • ${buildInfo.commit_short})` : ''} • {loc.settings.author}:{' '}
+          {resolveAuthor(appVersion)}
+          <span className="mt-1 block text-xs leading-normal text-fg-muted">
             Linux High-Fidelity DSP & PipeWire Audio Engine • Extensible foobar2000-like flexibility, anime aesthetics &
             real-time pitch/tempo modulation.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" onClick={onOpenHealthCheck}>
-            <Activity size={14} />
-            {loc.healthCheck.title}
-          </Button>
-          <Button size="sm" onClick={onOpenChangelog}>
-            <History size={14} />
-            {loc.settings.changelog}
-          </Button>
-        </div>
-      </div>
-
+          </span>
+        </>
+      }
+      actions={
+        <Button onClick={onOpenHealthCheck}>
+          <Activity />
+          {loc.healthCheck.title}
+        </Button>
+      }
+    >
       {/* Creator links: Bandcamp & the Sorta app for AuDHD / ADHD */}
       <SettingsGroup label={loc.settings.group.links}>
         <SettingRow
@@ -118,7 +100,7 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
               size="sm"
               onClick={() => handleOpenExternalUrl('https://dasletztekemonomimi.bandcamp.com/track/skrzyd-a-bia-e')}
             >
-              <ExternalLink size={14} />
+              <ExternalLink />
               {loc.settings.aboutBandcampBtn}
             </Button>
           }
@@ -135,12 +117,18 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
           description={loc.settings.aboutSortaDesc}
           control={
             <Button size="sm" onClick={() => handleOpenExternalUrl('https://sortaofficial.lovable.app/')}>
-              <ExternalLink size={14} />
+              <ExternalLink />
               {loc.settings.aboutSortaBtn}
             </Button>
           }
         />
       </SettingsGroup>
+
+      {/* No warranty, right under the links: the long text is set small */}
+      <Callout tone="amber" icon={<AlertTriangle size={18} />}>
+        <h4 className="mb-1 text-md font-extrabold text-accent-amber">{loc.settings.disclaimerTitle}</h4>
+        <p className="text-xs leading-normal text-fg-muted">{loc.settings.disclaimerBody}</p>
+      </Callout>
 
       <SettingsGroup label={loc.settings.group.builtWith}>
         {techCards.map((card) => (
@@ -157,29 +145,6 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
           />
         ))}
       </SettingsGroup>
-
-      {/* Keyboard shortcuts */}
-      <SettingsGroup label={loc.shortcuts.title}>
-        <div className="@container">
-          <ul className="grid grid-cols-1 @xl:grid-cols-2">
-            {shortcuts.map((item) => (
-              <li
-                key={item.key}
-                className="flex items-center justify-between gap-3 border-t border-line px-4 py-2 text-ui first:border-t-0 @xl:nth-[2]:border-t-0"
-              >
-                <span className="text-fg-secondary">{item.desc}</span>
-                <Kbd>{item.key}</Kbd>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </SettingsGroup>
-
-      {/* Disclaimer / no warranty */}
-      <Callout tone="amber" icon={<AlertTriangle size={18} />}>
-        <h4 className="mb-1.5 text-md font-extrabold text-accent-amber">{loc.settings.disclaimerTitle}</h4>
-        <p className="text-ui leading-relaxed text-fg-secondary">{loc.settings.disclaimerBody}</p>
-      </Callout>
     </SettingsPage>
   );
 };

@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 /** Release notes ship in these languages only; every other UI language shows `en`. */
 export const LANGUAGES = ['en', 'pl'];
 export const SECTIONS = ['added', 'changed', 'fixed'];
-export const DEFAULT_AUTHOR = 'Das Letzte Kemonomimi';
+export const DEFAULT_AUTHOR = 'Das Letzte Kemonomimi & Kamuri';
 export const DEV_CODENAME = 'Development Channel';
 export const CHANGELOG_REL_PATH = path.join('src', 'data', 'changelog.json');
 

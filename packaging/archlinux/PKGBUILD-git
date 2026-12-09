@@ -25,6 +25,8 @@ optdepends=(
     'rubberband: High-quality studio time-stretching and pitch-shifting DSP engine'
     'soundtouch: Low CPU overhead DSP engine with independent tempo/pitch shifting'
     'bluez-utils: Dynamic pro-audio Bluetooth codec switching (LDAC, aptX HD, AAC, SBC-XQ)'
+    'yt-dlp: YouTube Music, import from URL and browser sign-in (or install it in Settings → External tools)'
+    'deno: JavaScript runtime that yt-dlp needs for YouTube (or install it in Settings → External tools)'
     'noto-fonts: Cyrillic and extended Latin glyphs for UI localization'
     'noto-fonts-cjk: Japanese and Chinese glyphs for UI localization'
 )

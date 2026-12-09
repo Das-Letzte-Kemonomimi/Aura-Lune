@@ -1,6 +1,5 @@
 import type { useAudioSettings } from '../../hooks/useAudioSettings';
 import type { useLibraryManager } from '../../hooks/useLibraryManager';
-import type { useTranscodeManager } from '../../hooks/useTranscodeManager';
 import type { useThemeManager } from '../../hooks/useThemeManager';
 import type { useModalManager } from '../../hooks/useModalManager';
 import type { useSessionManager } from '../../hooks/useSessionManager';
@@ -17,16 +16,15 @@ import type { PlaybackSettingsViewProps } from './PlaybackSettingsView';
 import type { AudioEngineSettingsViewProps } from './AudioEngineSettingsView';
 import type { LibrarySettingsViewProps } from './LibrarySettingsView';
 import type { IntegrationsSettingsViewProps } from './IntegrationsSettingsView';
-import type { TranscodeSettingsViewProps } from './TranscodeSettingsView';
+import type { ProvidersSettingsViewProps } from './ProvidersSettingsView';
+import type { ToolsSettingsViewProps } from './ToolsSettingsView';
 import type { AppearanceSettingsViewProps } from './AppearanceSettingsView';
 import type { UpdatesSettingsViewProps } from './UpdatesSettingsView';
 import type { AboutSettingsViewProps } from './AboutSettingsView';
-import type { LegacySettingsTab, SettingsTab } from '../../types/navigation';
 import type { DataSettingsViewProps } from './DataSettingsView';
 
 export interface UseAppSettingsModalPropsParams {
   audioSettings?: ReturnType<typeof useAudioSettings>;
-  transcodeManager?: ReturnType<typeof useTranscodeManager>;
   themeManager?: ReturnType<typeof useThemeManager>;
   modalManager?: ReturnType<typeof useModalManager>;
   sessionManager?: ReturnType<typeof useSessionManager>;
@@ -40,6 +38,7 @@ export interface UseAppSettingsModalPropsParams {
   language: Language;
   loc: Translations;
   appVersion: string;
+  showMessage: (msg: string, isError?: boolean) => void;
   audioDevices?: Partial<{
     instantVolume: boolean;
     setInstantVolume: React.Dispatch<React.SetStateAction<boolean>>;
@@ -56,26 +55,6 @@ export interface UseAppSettingsModalPropsParams {
     albumPlaybackMode: import("../../types/playback").AlbumPlaybackBehavior;
     setAlbumPlaybackMode: React.Dispatch<React.SetStateAction<import("../../types/playback").AlbumPlaybackBehavior>>;
   }>;
-  transcode?: Partial<{
-    currentPlayingTrack: import("../../types/library").TrackRecord | null;
-    status: import("../../types/playback").PlaybackStatus;
-    filePath: string;
-    setFilePath: React.Dispatch<React.SetStateAction<string>>;
-    reverbEnabled: boolean;
-    reverbLevel: number;
-    loopPointA: number | null;
-    loopPointB: number | null;
-    currentTrackBookmarks: import("../../types/player").TrackBookmarkDto[];
-    lastExportedTrack: import("../../types/library").TrackRecord | null;
-    setLastExportedTrack: React.Dispatch<React.SetStateAction<import("../../types/library").TrackRecord | null>>;
-    handlePlayLibraryTrack: (track: import("../../types/library").TrackRecord, contextTracks?: import("../../types/library").TrackRecord[] | undefined) => Promise<void>;
-    handleAddTrackToQueue: (track: import("../../types/library").TrackRecord, e?: React.MouseEvent<Element, MouseEvent> | undefined) => Promise<void>;
-    setTrackToAddToPlaylist: React.Dispatch<React.SetStateAction<import("../../types/library").TrackRecord | null>>;
-    setShowPlaylistModal: React.Dispatch<React.SetStateAction<boolean>>;
-    handleOpenContainingFolder: (rawPath: string, e?: React.MouseEvent<Element, MouseEvent> | undefined) => Promise<void>;
-    showMessage: (msg: string, isError?: boolean) => void;
-    handleUseCurrentTrackAsSource: () => void;
-  }>;
   themes?: Partial<{
     setLanguage: (lang: import("../../i18n").Language) => void;
     buttonGlowEnabled: boolean;
@@ -83,6 +62,7 @@ export interface UseAppSettingsModalPropsParams {
     customBgPath: string;
     setCustomBgPath: React.Dispatch<React.SetStateAction<string>>;
     themeBgImage: string | null;
+    isExternalWallpaperDrag?: boolean;
     handlePickWallpaperFromDisk: () => Promise<void>;
     handleWallpaperDrop: (e: React.DragEvent) => Promise<void>;
     handleUploadBgImage: () => Promise<void>;
@@ -96,7 +76,6 @@ export interface UseAppSettingsModalPropsParams {
   about?: Partial<{
     appIconStyle: AboutSettingsViewProps['appIconStyle'];
     setIsHealthCheckModalOpen: (v: boolean) => void;
-    setSettingsTab: (t: SettingsTab | LegacySettingsTab) => void;
     setIsOnboardingOpen: (v: boolean) => void;
   }>;
   backup?: Partial<{
@@ -142,17 +121,6 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     ReturnType<typeof useModalManager> &
     ReturnType<typeof useAppPreferences> &
     Required<NonNullable<UseAppSettingsModalPropsParams['audioDevices']>>;
-  const transcode = {
-    ...(params.transcodeManager || {}),
-    ...(params.playbackController || {}),
-    ...(params.dspManager || {}),
-    ...(params.modalManager || {}),
-    ...(params.transcode || {}),
-  } as ReturnType<typeof useTranscodeManager> &
-    ReturnType<typeof usePlaybackController> &
-    ReturnType<typeof useDspManager> &
-    ReturnType<typeof useModalManager> &
-    Required<NonNullable<UseAppSettingsModalPropsParams['transcode']>>;
   const themes = {
     ...(params.themeManager || {}),
     ...(params.preferences || {}),
@@ -217,6 +185,7 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     customBgPath: themes.customBgPath,
     onCustomBgPathChange: themes.setCustomBgPath,
     themeBgImage: themes.themeBgImage,
+    isExternalWallpaperDrag: themes.isExternalWallpaperDrag,
     onPickWallpaperFromDisk: themes.handlePickWallpaperFromDisk,
     onWallpaperDrop: themes.handleWallpaperDrop,
     onUploadBgImage: themes.handleUploadBgImage,
@@ -354,55 +323,12 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     onImportTheme: themes.handleImportTheme,
   };
 
-  const transcodeProps: TranscodeSettingsViewProps = {
-    language,
+  const providersProps: ProvidersSettingsViewProps = {
     loc,
-    currentPlayingTrack: transcode.currentPlayingTrack,
-    status: transcode.status,
-    onUseCurrentTrackAsSource: transcode.handleUseCurrentTrackAsSource,
-    filePath: transcode.filePath,
-    onFilePathChange: transcode.setFilePath,
-    isPickingSource: transcode.isPickingSource,
-    onPickTranscodeSource: transcode.handlePickTranscodeSource,
-    transcodeOutput: transcode.transcodeOutput,
-    onTranscodeOutputChange: transcode.setTranscodeOutput,
-    isPickingDestination: transcode.isPickingDestination,
-    onPickTranscodeDestination: transcode.handlePickTranscodeDestination,
-    transcodeFormat: transcode.transcodeFormat,
-    onTranscodeFormatChange: transcode.setTranscodeFormat,
-    transcodeBitrate: transcode.transcodeBitrate,
-    onTranscodeBitrateChange: transcode.setTranscodeBitrate,
-    transcodeApplyDsp: transcode.transcodeApplyDsp,
-    onTranscodeApplyDspChange: transcode.setTranscodeApplyDsp,
-    reverbEnabled: transcode.reverbEnabled,
-    reverbLevel: transcode.reverbLevel,
-    transcodeApplyRange: transcode.transcodeApplyRange,
-    onTranscodeApplyRangeChange: transcode.setTranscodeApplyRange,
-    transcodeRangeA: transcode.transcodeRangeA,
-    onTranscodeRangeAChange: transcode.setTranscodeRangeA,
-    transcodeRangeB: transcode.transcodeRangeB,
-    onTranscodeRangeBChange: transcode.setTranscodeRangeB,
-    loopPointA: transcode.loopPointA,
-    loopPointB: transcode.loopPointB,
-    currentTrackBookmarks: transcode.currentTrackBookmarks,
-    transcodeAutoEnqueue: transcode.transcodeAutoEnqueue,
-    onTranscodeAutoEnqueueChange: transcode.setTranscodeAutoEnqueue,
-    isTranscoding: transcode.isTranscoding,
-    transcodeProgress: transcode.transcodeProgress,
-    transcodeElapsedSeconds: transcode.transcodeElapsedSeconds,
-    onMinimizeToBackground: () => transcode.setIsSettingsOpen(false),
-    onTranscode: transcode.handleTranscode,
-    lastExportedTrack: transcode.lastExportedTrack,
-    onDismissLastExported: () => transcode.setLastExportedTrack(null),
-    onPlayLibraryTrack: transcode.handlePlayLibraryTrack,
-    onAddTrackToQueue: transcode.handleAddTrackToQueue,
-    onAddToPlaylist: (tr) => {
-      transcode.setTrackToAddToPlaylist(tr);
-      transcode.setShowPlaylistModal(true);
-    },
-    onOpenContainingFolder: transcode.handleOpenContainingFolder,
-    onShowMessage: transcode.showMessage,
+    showMessage: params.showMessage,
   };
+
+  const toolsProps: ToolsSettingsViewProps = { language, loc };
 
   const updatesProps: UpdatesSettingsViewProps = {
     language,
@@ -430,7 +356,6 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     language,
     loc,
     onOpenHealthCheck: () => about.setIsHealthCheckModalOpen(true),
-    onOpenChangelog: () => about.setSettingsTab('updates'),
   };
 
   return {
@@ -440,8 +365,9 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     audioProps,
     libraryProps,
     integrationsProps,
-    transcodeProps,
+    providersProps,
     dataProps,
+    toolsProps,
     updatesProps,
     aboutProps,
   };

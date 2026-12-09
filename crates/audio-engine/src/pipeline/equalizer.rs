@@ -2,6 +2,18 @@
 
 use super::*;
 
+/// A graphic EQ preamp inside the engine's range; a value that is not a number means no preamp.
+fn clamp_eq_preamp(preamp_db: f64) -> f64 {
+    if preamp_db.is_finite() {
+        preamp_db.clamp(
+            domain::equalizer::EQ_PREAMP_MIN_DB,
+            domain::equalizer::EQ_PREAMP_MAX_DB,
+        )
+    } else {
+        0.0
+    }
+}
+
 impl AudioEngine {
     /// Returns the current gains of the 10 graphic equalizer bands (in dB).
     pub fn get_equalizer_bands(&self) -> [f64; 10] {
@@ -64,8 +76,34 @@ impl AudioEngine {
     /// Sets the graphic equalizer preamp gain in dB.
     pub fn set_equalizer_preamp(&self, preamp_db: f64) {
         let mut inner = self.inner.lock_safe();
-        inner.eq_preamp_db = preamp_db.clamp(-24.0, 12.0);
+        inner.eq_preamp_db = clamp_eq_preamp(preamp_db);
         inner.update_preamp_volume();
+    }
+
+    /// Applies an AutoEQ profile in one step under a single lock: the preamp first, then the
+    /// bands, then the enable switch. A boost never reaches the output with the previous
+    /// profile's preamp.
+    pub fn apply_auto_eq_profile(
+        &self,
+        bands: &[f64; 10],
+        preamp_db: f64,
+    ) -> Result<(), AudioEngineError> {
+        let mut inner = self.inner.lock_safe();
+        inner.eq_preamp_db = clamp_eq_preamp(preamp_db);
+        for (i, &gain) in bands.iter().enumerate() {
+            inner.equalizer_state.set_band(i, gain);
+        }
+        inner.equalizer_state.enabled = true;
+        if let Ok(transform) = inner
+            .equalizer
+            .clone()
+            .dynamic_cast::<gst_base::BaseTransform>()
+        {
+            transform.set_passthrough(false);
+        }
+        inner.apply_equalizer_bands();
+        inner.update_preamp_volume();
+        Ok(())
     }
 
     /// Returns the current graphic equalizer preamp gain in dB.
@@ -78,10 +116,14 @@ impl AudioEngine {
     /// equalizers off, and adds to the EQ-coupled preamps on the shared preamp element.
     pub fn set_user_preamp(&self, preamp_db: f64) {
         let mut inner = self.inner.lock_safe();
-        inner.user_preamp_db = preamp_db.clamp(
-            domain::equalizer::USER_PREAMP_MIN_DB,
-            domain::equalizer::USER_PREAMP_MAX_DB,
-        );
+        inner.user_preamp_db = if preamp_db.is_finite() {
+            preamp_db.clamp(
+                domain::equalizer::USER_PREAMP_MIN_DB,
+                domain::equalizer::USER_PREAMP_MAX_DB,
+            )
+        } else {
+            0.0
+        };
         inner.update_preamp_volume();
     }
 
@@ -94,7 +136,13 @@ impl AudioEngine {
     /// the preamps of the enabled equalizers, clamped to the total range.
     pub fn effective_preamp_db(&self) -> f64 {
         let linear: f64 = self.inner.lock_safe().peq_preamp.property("volume");
-        20.0 * linear.log10()
+        if !linear.is_finite() || linear <= 0.0 {
+            return domain::equalizer::TOTAL_PREAMP_MIN_DB;
+        }
+        (20.0 * linear.log10()).clamp(
+            domain::equalizer::TOTAL_PREAMP_MIN_DB,
+            domain::equalizer::TOTAL_PREAMP_MAX_DB,
+        )
     }
 
     // ==========================================
@@ -140,7 +188,7 @@ impl AudioEngine {
         {
             for (i, band) in state.bands.iter().take(64).enumerate() {
                 if let Some(child) = child_proxy.child_by_index(i as u32) {
-                    let gain = if enabled && band.enabled {
+                    let gain = if enabled && band.enabled && band.gain_db.is_finite() {
                         band.gain_db.clamp(
                             domain::MIN_PARAMETRIC_GAIN_DB,
                             domain::MAX_PARAMETRIC_GAIN_DB,
@@ -148,12 +196,20 @@ impl AudioEngine {
                     } else {
                         0.0
                     };
-                    child.set_property(
-                        "freq",
+                    let freq = if band.freq.is_finite() {
                         band.freq
-                            .clamp(domain::MIN_PARAMETRIC_FREQ, domain::MAX_PARAMETRIC_FREQ),
-                    );
-                    child.set_property("bandwidth", band.bandwidth_hz().clamp(1.0, 24000.0));
+                            .clamp(domain::MIN_PARAMETRIC_FREQ, domain::MAX_PARAMETRIC_FREQ)
+                    } else {
+                        1000.0
+                    };
+                    let bw_raw = band.bandwidth_hz();
+                    let bandwidth = if bw_raw.is_finite() {
+                        bw_raw.clamp(1.0, 24000.0)
+                    } else {
+                        1000.0
+                    };
+                    child.set_property("freq", freq);
+                    child.set_property("bandwidth", bandwidth);
                     child.set_property("gain", gain);
                     let type_str = match band.filter_type {
                         domain::ParametricFilterType::Peak => "peak",

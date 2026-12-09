@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { CassetteTape, Disc, Disc3, Sparkles, Upload } from '../../../components/ui/icons';
+import { CassetteTape, Disc, Sparkles, Upload } from '../../../components/ui/icons';
 import { TAPE_TYPE_LABELS, TapeDeckWidget } from '../../../components';
 import { VinylTurntable } from '../../../components';
 import { VuMeterWidget } from '../../../components';
@@ -26,6 +26,19 @@ const LiveTapeDeck: React.FC<LiveTapeDeckProps> = ({ fallbackPositionMs, ...tape
   const liveSecond = useLiveSelector((s) => (s.ready ? Math.floor(s.positionMs / 1000) : null));
   const positionMs = liveSecond !== null ? liveSecond * 1000 : fallbackPositionMs;
   return <TapeDeckWidget {...tapeProps} positionMs={positionMs} />;
+};
+
+type LiveVinylProps = Omit<React.ComponentProps<typeof VinylTurntable>, 'progress'> & {
+  fallbackPositionMs: number;
+  durationMs?: number;
+};
+
+const LiveVinyl: React.FC<LiveVinylProps> = ({ fallbackPositionMs, durationMs, ...vinylProps }) => {
+  // Updates at most 1 Hz (the tonearm glides between the per-second steps) while Vinyl mode is visible.
+  const liveSecond = useLiveSelector((s) => (s.ready ? Math.floor(s.positionMs / 1000) : null));
+  const positionMs = liveSecond !== null ? liveSecond * 1000 : fallbackPositionMs;
+  const progress = durationMs && durationMs > 0 ? positionMs / durationMs : 0;
+  return <VinylTurntable {...vinylProps} progress={progress} />;
 };
 
 const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
@@ -55,6 +68,7 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
 }) => {
   // BPM of the current track: looked up in the library only when the track/library changes, not on every tick
   const largeCover = coverUrlWithSize(currentCover, 768);
+  const isTrackLoading = Boolean(status.is_loading);
   const currentTrackId = status.current_track?.track_id;
   const currentTrackUri = status.current_track?.uri;
   const isPlayingRadioTrack = Boolean(
@@ -92,11 +106,14 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
         className="flex w-full min-w-0 flex-col items-center motion-safe:animate-fade-in"
       >
         {nowPlayingVisualMode === 'turntable' ? (
-          <VinylTurntable
+          <LiveVinyl
             currentLang={language}
             coverUrl={largeCover}
             isCoverLoading={isCoverLoading}
             isPlaying={status.state === 'Playing'}
+            fallbackPositionMs={status.position_ms ?? 0}
+            durationMs={status.current_track?.duration_ms}
+            dspTitle={dspBadgeTitle}
             tempo={status.tempo_ratio ?? 1.0}
             rate={status.rate_ratio ?? 1.0}
             engine={status.engine}
@@ -108,7 +125,6 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
             rpm={vinylRpm}
             onRpmChange={handleSelectVinylRpm}
             onOpenLoFi={() => setIsLoFiModalOpen(true)}
-            size={265}
           />
         ) : nowPlayingVisualMode === 'tape' ? (
           <LiveTapeDeck
@@ -178,10 +194,10 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
             </div>
 
             <CoverLoadingOverlay
-              isLoading={isCoverLoading}
+              isLoading={isCoverLoading || isTrackLoading}
               size="lg"
               pill
-              label={loc.radio.loadingCover}
+              label={isTrackLoading ? loc.bottomDock.processingTrack : loc.radio.loadingCover}
             />
           </div>
         )}
@@ -224,7 +240,7 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
               title={loc.covers.matchCoverTitle}
               className="min-w-0 whitespace-normal px-2 py-1.5 text-center leading-tight"
             >
-              <Sparkles size={12} className="shrink-0" />
+              <Sparkles className="shrink-0" />
               <span className="min-w-0">{loc.covers.matchCover}</span>
             </Button>
             <Button
@@ -236,23 +252,11 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
               title={loc.covers.uploadCustomCover}
               className="min-w-0 whitespace-normal px-2 py-1.5 text-center leading-tight"
             >
-              <Upload size={12} className="shrink-0" />
+              <Upload className="shrink-0" />
               <span className="min-w-0">{loc.covers.uploadCustomCover}</span>
             </Button>
           </div>
-        ) : nowPlayingVisualMode === 'turntable' ? (
-          <div className="mt-2 flex w-full justify-center">
-            <div
-              title={dspBadgeTitle}
-              className="flex flex-wrap items-center justify-center gap-1.5 rounded-md border border-line bg-black/40 px-2.5 py-1 text-center font-mono text-xxs text-fg-muted"
-            >
-              <Disc3 size={11} className="text-accent-pink" />
-              {status.state === 'Playing'
-                ? `${fmt(loc.player.vinylPlayingStatus, vinylRpm === 33 ? '33⅓' : '45')} (${dspBadgeText})`
-                : fmt(loc.player.vinylPausedStatus, vinylRpm === 33 ? '33⅓' : '45')}
-            </div>
-          </div>
-        ) : nowPlayingVisualMode === 'tape' ? (
+        ) : nowPlayingVisualMode === 'turntable' ? null : nowPlayingVisualMode === 'tape' ? (
           <div className="mt-2 flex w-full justify-center">
             <div
               title={dspBadgeTitle}

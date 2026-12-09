@@ -1,6 +1,7 @@
 pub mod album_grouping;
 pub mod analysis;
 pub mod artist_credit;
+pub mod autoeq;
 pub mod autoplay;
 pub mod bookmark;
 pub mod crossfeed;
@@ -18,6 +19,7 @@ pub mod paths;
 pub mod playlist;
 pub mod queue;
 pub mod recap_range;
+pub mod redact;
 pub mod renamer;
 pub mod replaygain;
 pub mod silence;
@@ -25,6 +27,7 @@ pub mod stem_project;
 pub mod theme;
 pub mod transcode;
 pub mod version;
+pub mod window;
 
 pub use analysis::{
     AiModelInfo, AiTaskType, AnalysisCapabilities, BeatPoint, ChordSegment, DetectedNote,
@@ -38,7 +41,10 @@ pub use dynamics::{
     CompressorConfig, DynamicsPreset, DynamicsState, LimiterConfig, SaturatorConfig, SaturatorMode,
     StereoWidenerConfig,
 };
-pub use equalizer::{EqualizerPreset, EqualizerState, EQUALIZER_FREQUENCIES, EQUALIZER_LABELS};
+pub use equalizer::{
+    EqualizerPreset, EqualizerPresetCategory, EqualizerState, EQUALIZER_FREQUENCIES,
+    EQUALIZER_LABELS,
+};
 pub use error::DomainError;
 pub use m3u::{ImportM3uResult, M3uEntry, M3uPlaylist};
 pub use parametric_eq::{

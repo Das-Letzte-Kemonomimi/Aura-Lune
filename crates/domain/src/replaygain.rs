@@ -67,6 +67,10 @@ pub const TAGGED_PREAMP_MAX_DB: f64 = 12.0;
 /// Range of the preamp for files without ReplayGain tags.
 pub const UNTAGGED_PREAMP_MIN_DB: f64 = -15.0;
 pub const UNTAGGED_PREAMP_MAX_DB: f64 = 15.0;
+/// Largest boost or cut (dB) given to a stream whose loudness the app measured itself. `rgvolume`
+/// would take ±60 dB, but a measurement that far off is a bad one: ±24 dB keeps a wrong value from
+/// blasting or muting the track.
+pub const MAX_KNOWN_GAIN_DB: f64 = 24.0;
 
 /// Property values for GStreamer's `rgvolume` element.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -94,6 +98,34 @@ impl ReplayGainConfig {
             pre_amp_db: tagged,
             fallback_gain_db: untagged - tagged,
             headroom_db: untagged.max(0.0),
+        }
+    }
+
+    /// `rgvolume` settings that give an untagged stream whose loudness the app measured itself (a
+    /// cached provider download) the gain a file tagged with `track_gain_db` / `track_peak` gets:
+    /// `track gain + tagged preamp`, with boosts lowered so the peak stays under `headroom`. `rgvolume` reads
+    /// such a stream as untagged (`fallback-gain + pre-amp`, positive totals capped at
+    /// `headroom`), so the total goes into `fallback-gain` and `headroom` is raised to fit it.
+    pub fn rgvolume_params_for_known_gain(
+        &self,
+        track_gain_db: f64,
+        track_peak: Option<f64>,
+    ) -> RgVolumeParams {
+        let base = self.rgvolume_params();
+        if !track_gain_db.is_finite() {
+            return base;
+        }
+        let mut total = track_gain_db + base.pre_amp_db;
+        // Like `rgvolume` for tagged files, the peak only limits boosts: it never cuts below 0 dB.
+        if let Some(peak) = track_peak.filter(|p| p.is_finite() && *p > 0.0) {
+            total = total.min((base.headroom_db - 20.0 * peak.log10()).max(0.0));
+        }
+        let total = total.clamp(-MAX_KNOWN_GAIN_DB, MAX_KNOWN_GAIN_DB);
+        RgVolumeParams {
+            pre_amp_db: base.pre_amp_db,
+            fallback_gain_db: (total - base.pre_amp_db)
+                .clamp(-MAX_KNOWN_GAIN_DB, MAX_KNOWN_GAIN_DB),
+            headroom_db: base.headroom_db.max(total).min(MAX_KNOWN_GAIN_DB),
         }
     }
 }

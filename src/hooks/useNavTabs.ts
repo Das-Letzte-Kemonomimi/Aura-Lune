@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { isMainTab, type MainTabType } from '../types/navigation';
+import { isMainTab, type AppTab, type MainTabType } from '../types/navigation';
 import { usePersistedState } from './usePersistedState';
 
 export const HIDDEN_NAV_TABS_KEY = 'auralune_hidden_nav_tabs';
@@ -11,6 +11,26 @@ const NOTHING_HIDDEN: ReadonlySet<MainTabType> = new Set();
 
 const parseHiddenTabs = (raw: string): ReadonlySet<MainTabType> =>
   new Set(raw.split(',').filter((id): id is MainTabType => isMainTab(id) && id !== PINNED_NAV_TAB));
+
+/**
+ * Switches away to `Now Playing` only when the user newly hides the view that is currently
+ * active, so opening an already-hidden view via the command palette still stays on it.
+ */
+export function resolveActiveTabAfterNavVisibilityChange(
+  activeTab: AppTab,
+  prevHiddenTabs: ReadonlySet<MainTabType>,
+  nextHiddenTabs: ReadonlySet<MainTabType>,
+): AppTab {
+  if (
+    isMainTab(activeTab) &&
+    activeTab !== PINNED_NAV_TAB &&
+    !prevHiddenTabs.has(activeTab) &&
+    nextHiddenTabs.has(activeTab)
+  ) {
+    return PINNED_NAV_TAB;
+  }
+  return activeTab;
+}
 
 /**
  * Which entries the user removed from the navigation bar. The hidden ids are stored (not the

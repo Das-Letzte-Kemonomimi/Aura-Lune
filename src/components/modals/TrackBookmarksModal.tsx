@@ -6,7 +6,7 @@ import { type Language, getTranslations } from '../../i18n';
 import { type TrackBookmarkDto } from '../../types/player';
 import { useLivePositionMs } from '../../state/livePlayback';
 import { fmt } from '../../utils/fmt';
-import { Button, Callout, Card, EmptyState, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, Spinner, TextField } from '../ui';
+import { Button, Callout, Card, EmptyState, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, Spinner, TextField, ConfirmDialog } from '../ui';
 import { iconTileTones } from '../ui/tones';
 
 export type { TrackBookmarkDto };
@@ -76,7 +76,8 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
   }, [loadBookmarks]);
 
   const handleAddBookmark = async () => {
-    const name = newBookmarkName.trim() || `Punkt ${bookmarks.length + 1}`;
+    const name =
+      newBookmarkName.trim() || fmt(loc.trackBookmarks.defaultMarkerName, String(bookmarks.length + 1));
     let posMs = currentPositionMs;
 
     const rawTime = newBookmarkTime.trim();
@@ -154,6 +155,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
   };
 
   return (
+    <>
     <ModalShell onClose={onClose} layer="studio" size="md" labelledBy={titleId}>
       <ModalHeader
         titleId={titleId}
@@ -192,14 +194,14 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                 onClick={() => setNewBookmarkTime(`${currentPositionMs}ms`)}
                 className="text-accent-cyan"
               >
-                <Clock size={15} />
+                <Clock />
               </IconButton>
             </div>
           </div>
 
           <div className="mt-1 flex justify-end">
             <Button variant="primary" onClick={handleAddBookmark}>
-              <Plus size={15} />
+              <Plus />
               {loc.trackBookmarks.addBookmark}
             </Button>
           </div>
@@ -211,27 +213,13 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
             <span className="text-ui font-semibold text-fg-secondary">
               {loc.trackBookmarks.savedBookmarks} ({bookmarks.length})
             </span>
-            {bookmarks.length > 0 && !confirmingDeleteAll && (
+            {bookmarks.length > 0 && (
               <Button variant="danger" size="sm" onClick={() => setConfirmingDeleteAll(true)}>
-                <Trash2 size={13} />
+                <Trash2 />
                 {loc.trackBookmarks.deleteAll}
               </Button>
             )}
           </div>
-
-          {confirmingDeleteAll && (
-            <Callout tone="danger" className="flex items-center justify-between gap-3">
-              <span className="text-ui text-accent-red">{fmt(loc.trackBookmarks.deleteAllConfirm, String(bookmarks.length))}</span>
-              <div className="flex shrink-0 gap-2">
-                <Button size="sm" onClick={() => setConfirmingDeleteAll(false)}>
-                  {loc.common.cancel}
-                </Button>
-                <Button variant="danger" size="sm" onClick={handleDeleteAll}>
-                  {loc.trackBookmarks.deleteAllConfirmYes}
-                </Button>
-              </div>
-            </Callout>
-          )}
 
           {bookmarks.length >= 2 && onExportRange && (
             <Callout tone="cyan" className="mb-1 flex items-center justify-between gap-3">
@@ -261,7 +249,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                     onClose();
                   }}
                 >
-                  <Scissors size={13} /> {loc.trackBookmarks.export}
+                  <Scissors /> {loc.trackBookmarks.export}
                 </Button>
               </div>
             </Callout>
@@ -280,7 +268,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                   onClick={() => onSeek(bm.position_ms)}
                   className={iconTileTones.cyan}
                 >
-                  <Play size={14} />
+                  <Play />
                 </IconButton>
 
                 {editingId === bm.id ? (
@@ -299,10 +287,10 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                       onClick={() => handleUpdateName(bm.id)}
                       className="text-accent-pink"
                     >
-                      <Check size={14} />
+                      <Check />
                     </IconButton>
                     <IconButton size="sm" label={loc.common.cancel} onClick={() => setEditingId(null)}>
-                      <X size={14} />
+                      <X />
                     </IconButton>
                   </div>
                 ) : (
@@ -346,7 +334,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                     }}
                     className="text-accent-cyan"
                   >
-                    <Scissors size={13} />
+                    <Scissors />
                   </IconButton>
                 )}
                 {editingId !== bm.id && (
@@ -358,7 +346,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                       setEditingName(bm.name);
                     }}
                   >
-                    <Edit2 size={14} />
+                    <Edit2 />
                   </IconButton>
                 )}
                 <IconButton
@@ -367,7 +355,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                   onClick={() => handleDeleteBookmark(bm.id)}
                   className="text-accent-red hover:text-accent-red"
                 >
-                  <Trash2 size={14} />
+                  <Trash2 />
                 </IconButton>
               </div>
             </Card>
@@ -380,5 +368,17 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
         <Button onClick={onClose}>{loc.common.close}</Button>
       </ModalFooter>
     </ModalShell>
+    {/* A sibling of the dialog, so Escape closes only the confirmation. */}
+    <ConfirmDialog
+      open={confirmingDeleteAll}
+      onClose={() => setConfirmingDeleteAll(false)}
+      onConfirm={handleDeleteAll}
+      icon={<Trash2 size={20} />}
+      title={loc.trackBookmarks.deleteAll}
+      message={fmt(loc.trackBookmarks.deleteAllConfirm, String(bookmarks.length))}
+      confirmLabel={loc.trackBookmarks.deleteAllConfirmYes}
+      cancelLabel={loc.common.cancel}
+    />
+    </>
   );
 };

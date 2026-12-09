@@ -4,6 +4,7 @@ export * from './library/LibraryView';
 export * from './dsp/DspStudioView';
 export * from './playlists/PlaylistsView';
 export * from './playlists/RadioView';
+export * from './search/SearchView';
 export * from './stems/StemProjectsLibraryView';
 export * from './stats/StatsDashboardView';
 export * from './changelog/ChangelogView';

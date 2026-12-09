@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Disc, MoreVertical, Play, Star, Zap } from '../../../components/ui/icons';
+import { Disc, Heart, MoreVertical, Star } from '../../../components/ui/icons';
 import type { TrackRecord } from '../../../types/library';
 import { Badge, IconButton, MenuItem, Popover, type ToneOrNeutral } from '../../../components/ui';
 import { textTones } from '../../../components/ui/tones';
@@ -15,16 +15,6 @@ export function TrackFormatBadge({ track, suffix }: { track: TrackRecord; suffix
       {track.format}
       {suffix}
     </Badge>
-  );
-}
-
-/** Mark of the playing row: a bolt while it plays, a play glyph while it is paused. `onAccent` draws it on a pink fill. */
-export function NowPlayingMark({ playing, onAccent = false }: { playing: boolean; onAccent?: boolean }) {
-  const colour = onAccent ? 'text-on-accent' : 'text-accent-pink';
-  return playing ? (
-    <Zap size={14} className={cn('inline', colour)} />
-  ) : (
-    <Play size={13} fill="currentColor" className={cn('inline', colour)} />
   );
 }
 
@@ -46,7 +36,7 @@ export function TrackAction({ label, tone, onClick, className, children }: Track
         e.stopPropagation();
         onClick(e);
       }}
-      className={cn('size-5 rounded-md', textTones[tone], className)}
+      className={cn(textTones[tone], className)}
     >
       {children}
     </IconButton>
@@ -75,7 +65,7 @@ export function StarRating({
             onClick={() => onRate(rating === star ? 0 : star)}
             className={cn('size-4 rounded-sm', active ? 'text-accent-amber' : 'text-fg-muted/40')}
           >
-            <Star size={12} fill={active ? 'currentColor' : 'none'} />
+            <Star className="size-3" fill={active ? 'currentColor' : 'none'} />
           </IconButton>
         );
       })}
@@ -85,16 +75,13 @@ export function StarRating({
 
 /**
  * Square album cover of a track row, or a disc glyph on a tinted gradient when the album has none.
- * `overlay` is drawn centred on a pink veil (the playing row's mark).
  */
 export const TrackCover = React.memo(function TrackCover({
   src,
   compact = false,
-  overlay,
 }: {
   src: string | null | undefined;
   compact?: boolean;
-  overlay?: React.ReactNode;
 }) {
   return (
     <div
@@ -108,10 +95,73 @@ export const TrackCover = React.memo(function TrackCover({
       ) : (
         <Disc size={compact ? 14 : 16} className="text-fg-muted/50" aria-hidden="true" />
       )}
-      {overlay && <div className="absolute inset-0 grid place-items-center bg-accent-pink/60">{overlay}</div>}
     </div>
   );
 });
+
+export interface TrackTitleCellProps {
+  title: string;
+  /** Second line (artist and album when their columns are hidden); omitted in compact rows. */
+  subline?: string;
+  coverSrc: string | null | undefined;
+  showCover: boolean;
+  compact: boolean;
+  isCurrent: boolean;
+  favorite?: boolean | null;
+}
+
+/** Title cell of a track table: optional cover, title with a favourite heart, and a subline. */
+export function TrackTitleCell({ title, subline, coverSrc, showCover, compact, isCurrent, favorite }: TrackTitleCellProps) {
+  return (
+    <div className="flex min-w-0 items-center gap-2.5">
+      {showCover && <TrackCover src={coverSrc} compact={compact} />}
+      <div className="min-w-0">
+        <div className={cn('flex items-center gap-1.5 text-sm', isCurrent ? 'font-bold text-accent-pink' : 'font-semibold text-fg')}>
+          {favorite && <Heart size={12} fill="currentColor" className="shrink-0 text-accent-pink" />}
+          <span className="truncate" title={title}>
+            {title}
+          </span>
+        </div>
+        {subline && !compact && (
+          <div className={cn('truncate text-xs', isCurrent ? 'text-accent-cyan' : 'text-fg-muted')} title={subline}>
+            {subline}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export interface TrackQualityCellProps {
+  format: string;
+  hiRes: boolean;
+  /** Text after the format, e.g. " Hi-Res". */
+  formatSuffix?: string;
+  /** ReplayGain pill: its visible text and tooltip. */
+  gain?: { label: string; title: string } | null;
+  /** Sample rate and bit depth line. */
+  detail: string;
+}
+
+/** Quality cell of a track table: format pill, optional ReplayGain pill and a sample rate / bit depth line. */
+export function TrackQualityCell({ format, hiRes, formatSuffix, gain, detail }: TrackQualityCellProps) {
+  return (
+    <div className="min-w-0">
+      <div className="flex items-center gap-1.5">
+        <Badge tone={hiRes ? 'cyan' : 'neutral'} mono>
+          {format}
+          {formatSuffix}
+        </Badge>
+        {gain && (
+          <Badge tone="purple" mono title={gain.title}>
+            {gain.label}
+          </Badge>
+        )}
+      </div>
+      {detail && <div className="mt-0.5 truncate font-mono text-xxs text-fg-muted">{detail}</div>}
+    </div>
+  );
+}
 
 export interface TrackMenuEntry {
   label: string;
@@ -131,8 +181,8 @@ export function TrackRowMenu({ label, entries, className }: { label: string; ent
         fixed
         label={label}
         trigger={
-          <IconButton size="sm" label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((prev) => !prev)} className="size-5 rounded-md text-fg-muted">
-            <MoreVertical size={15} />
+          <IconButton size="sm" label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((prev) => !prev)} className="text-fg-muted">
+            <MoreVertical />
           </IconButton>
         }
       >

@@ -346,4 +346,80 @@ describe('useDspManager', () => {
     expect(mockStatus.equalizer_bands).toEqual(bands);
     expect(showMessage).toHaveBeenCalled();
   });
+
+  describe('AutoEQ presets and the EQ preamp', () => {
+    const bass = { id: 'bass-boost', name: 'Bass Boost', category: 'bass', bands: [6, 5, 4, 2, 0.5, 0, 0, 0, 0, 0] };
+    const first = [1, 2, -1, 0, 1, 2, 0, -2, 1, 0];
+    const second = [0, 1, -2, 1, 1, 0, 0, -1, 2, 0];
+
+    async function setupWithBassPreset(preampAuto = false) {
+      mockInvoke.mockImplementation(async (cmd: string) => {
+        if (cmd === 'get_equalizer_presets') return [bass];
+        if (cmd === 'get_app_setting') return preampAuto ? 'true' : null;
+        return null;
+      });
+      const hook = setupHook();
+      await waitFor(() => expect(hook.result.current.eqPresets).toHaveLength(1));
+      return hook;
+    }
+
+    it('updates the bands and preamp of a profile that is applied again', async () => {
+      const { result } = await setupWithBassPreset();
+      await act(async () => {
+        await result.current.handleApplyAutoEqProfile(first, -3.5, 'HD600');
+      });
+      await act(async () => {
+        await result.current.handleApplyAutoEqProfile(second, -1.5, 'HD600');
+      });
+
+      const entries = result.current.eqPresets.filter((p) => p.id === 'autoeq:HD600');
+      expect(entries).toHaveLength(1);
+      expect(entries[0].bands).toEqual(second);
+      expect(entries[0].preampDb).toBe(-1.5);
+    });
+
+    it('resets the EQ preamp when a built-in preset is picked after an AutoEQ profile', async () => {
+      const { result } = await setupWithBassPreset();
+      await act(async () => {
+        await result.current.handleApplyAutoEqProfile(first, -3.5, 'HD600');
+      });
+      mockInvoke.mockClear();
+
+      await act(async () => {
+        await result.current.handleApplyEqPreset('bass-boost');
+      });
+
+      expect(mockInvoke).toHaveBeenCalledWith('set_equalizer_preamp', { preampDb: 0 });
+    });
+
+    it('applies the stored preamp when the AutoEQ card is picked again', async () => {
+      const { result } = await setupWithBassPreset();
+      await act(async () => {
+        await result.current.handleApplyAutoEqProfile(first, -3.5, 'HD600');
+      });
+      await act(async () => {
+        await result.current.handleApplyEqPreset('bass-boost');
+      });
+      mockInvoke.mockClear();
+
+      await act(async () => {
+        await result.current.handleApplyEqPreset('autoeq:HD600');
+      });
+
+      expect(mockInvoke).toHaveBeenCalledWith('set_equalizer_preamp', { preampDb: -3.5 });
+      expect(mockInvoke).toHaveBeenCalledWith('set_equalizer_params', { enabled: true, bands: first });
+    });
+
+    it('leaves the preamp to Auto preamp when it is on', async () => {
+      const { result } = await setupWithBassPreset(true);
+      await waitFor(() => expect(result.current.preampAuto).toBe(true));
+      mockInvoke.mockClear();
+
+      await act(async () => {
+        await result.current.handleApplyEqPreset('bass-boost');
+      });
+
+      expect(mockInvoke).not.toHaveBeenCalledWith('set_equalizer_preamp', expect.anything());
+    });
+  });
 });

@@ -921,3 +921,116 @@ fn test_bypass_to_dsp_switch_keeps_position_continuous() {
         "The position skipped forward: {before:?} -> {after:?}"
     );
 }
+
+#[test]
+fn test_pause_and_volume_interrupt_fade_in_cleanly() {
+    let fixture_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("tests/fixtures/Skrzydła Białe.flac");
+    assert!(fixture_path.exists());
+
+    let engine = AudioEngine::new().expect("AudioEngine init");
+    let uri = audio_engine::uri::media_uri(fixture_path.to_str().unwrap());
+    engine.load_uri(&uri).expect("load fixture");
+    engine.set_volume(0.8).expect("set initial volume");
+
+    // Start a long fade-in, then immediately interrupt with set_volume and pause_with_fade.
+    engine
+        .play_with_fade_duration(Duration::from_millis(600))
+        .expect("start fade-in");
+    sleep(Duration::from_millis(30));
+    engine.set_volume(0.45).expect("override volume mid-fade");
+    engine.pause_with_fade(true).expect("pause mid-fade");
+
+    // Even after the original fade-in thread wakes/exits, user volume 0.45 and Paused state remain intact.
+    sleep(Duration::from_millis(250));
+    assert_eq!(engine.state(), domain::PlaybackState::Paused);
+    assert!((engine.volume() - 0.45).abs() < 0.01);
+    let _ = engine.stop();
+}
+
+#[test]
+fn test_eos_emits_error_and_advances_past_missing_item() {
+    let fixture_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("tests/fixtures/test_sine_440hz.wav");
+    let valid_uri = audio_engine::uri::media_uri(fixture_path.to_str().unwrap());
+
+    let engine = AudioEngine::new().expect("AudioEngine init");
+    let items = vec![
+        domain::queue::QueueItem {
+            id: "q-1".to_string(),
+            track_id: Some(1),
+            uri: valid_uri.clone(),
+            title: "First".to_string(),
+            artist: "Test".to_string(),
+            album: None,
+            duration_ms: 1000,
+        },
+        domain::queue::QueueItem {
+            id: "q-bad".to_string(),
+            track_id: Some(2),
+            uri: "file:///nonexistent/auralune_missing_track.flac".to_string(),
+            title: "Missing Track".to_string(),
+            artist: "Test".to_string(),
+            album: None,
+            duration_ms: 1000,
+        },
+        domain::queue::QueueItem {
+            id: "q-good".to_string(),
+            track_id: Some(3),
+            uri: valid_uri,
+            title: "Recovered Track".to_string(),
+            artist: "Test".to_string(),
+            album: None,
+            duration_ms: 1000,
+        },
+    ];
+    engine.set_queue(items, Some(0)).expect("set_queue");
+
+    let mut dur = None;
+    for _ in 0..20 {
+        sleep(Duration::from_millis(40));
+        let _ = engine.poll_events();
+        if let Some(d) = engine.duration().filter(|d| *d > Duration::ZERO) {
+            dur = Some(d);
+            break;
+        }
+    }
+    let dur = dur.expect("duration available");
+    engine
+        .seek(dur.saturating_sub(Duration::from_millis(250)))
+        .expect("seek near end");
+
+    let mut saw_error = false;
+    let mut recovered = false;
+    for _ in 0..50 {
+        sleep(Duration::from_millis(40));
+        for ev in engine.poll_events() {
+            if let audio_engine::PlayerEvent::Error(msg) = ev {
+                if msg.contains("Missing Track") {
+                    saw_error = true;
+                }
+            }
+        }
+        if engine
+            .current_queue_item()
+            .is_some_and(|it| it.id == "q-good")
+        {
+            recovered = true;
+            break;
+        }
+    }
+    assert!(saw_error, "expected PlayerEvent::Error for broken EOS item");
+    assert!(
+        recovered,
+        "expected queue to skip broken item and advance to q-good"
+    );
+    let _ = engine.stop();
+}

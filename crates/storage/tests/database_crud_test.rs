@@ -66,6 +66,7 @@ async fn test_track_metadata_update() {
     assert_eq!(updated.track_no, Some(8));
     assert_eq!(updated.disc_no, Some(1));
     assert_eq!(updated.genre.as_deref(), Some("J-Rock"));
+    assert_eq!(updated.year, Some(2016));
 }
 
 #[tokio::test]
@@ -107,6 +108,7 @@ async fn test_duplicate_tracks_detection_and_path_update() {
         album_artist_tag: None,
         is_compilation: None,
         audio_md5: None,
+        year: None,
     };
     let mut track2 = track1.clone();
     track2.path = "/music/sparkle_copy.mp3".to_string();
@@ -227,7 +229,9 @@ async fn test_playlist_lifecycle_and_track_ordering() {
     assert_eq!(pl_tracks[0].id, t1_id);
     assert_eq!(pl_tracks[1].id, t2_id);
 
-    db.remove_track_from_playlist(pl_id, t1_id).await.unwrap();
+    db.remove_track_from_playlist(pl_id, 0, t1_id)
+        .await
+        .unwrap();
     let remaining = db.get_playlist_tracks(pl_id).await.unwrap();
     assert_eq!(remaining.len(), 1);
     assert_eq!(remaining[0].id, t2_id);

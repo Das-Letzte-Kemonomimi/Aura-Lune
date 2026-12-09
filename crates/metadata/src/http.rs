@@ -17,31 +17,56 @@ pub const MAX_ATTEMPTS: u32 = 3;
 const MAX_RETRY_AFTER: Duration = Duration::from_secs(5);
 
 /// Maximum number of redirects for one request.
-const MAX_REDIRECTS: usize = 5;
+pub const MAX_REDIRECTS: usize = 5;
+
+/// What to do with one redirect of a request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RedirectVerdict {
+    Follow,
+    /// The chain is longer than [`MAX_REDIRECTS`].
+    TooMany,
+    /// A public host sent the request to `localhost` or a non-internet address.
+    LocalTarget,
+}
+
+/// Decides one redirect: `previous` are the URLs requested so far, `next` the one it points to.
+pub fn redirect_verdict(previous: &[reqwest::Url], next: &reqwest::Url) -> RedirectVerdict {
+    if previous.len() >= MAX_REDIRECTS {
+        return RedirectVerdict::TooMany;
+    }
+    let from_public = previous
+        .first()
+        .is_some_and(|first| !is_local_target(first));
+    if from_public && is_local_target(next) {
+        return RedirectVerdict::LocalTarget;
+    }
+    RedirectVerdict::Follow
+}
+
+/// The redirect policy of every client that fetches something the UI or a server chose: public
+/// hosts may not bounce the request to `localhost` or a private address (SSRF via redirect).
+pub fn redirect_policy() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        match redirect_verdict(attempt.previous(), attempt.url()) {
+            RedirectVerdict::Follow => attempt.follow(),
+            RedirectVerdict::TooMany => attempt.error("too many redirects"),
+            RedirectVerdict::LocalTarget => {
+                attempt.error("redirect to a local address is not allowed")
+            }
+        }
+    })
+}
 
 /// HTTP client with a uniform User-Agent and connect and total request timeouts.
 ///
 /// Redirects from a public host to `localhost` or a non-internet IP address are
 /// rejected (protection against SSRF via redirect, see [`crate::net_guard`]).
 pub fn build_client(timeout: Duration) -> reqwest::Client {
-    let redirect_policy = reqwest::redirect::Policy::custom(|attempt| {
-        if attempt.previous().len() >= MAX_REDIRECTS {
-            return attempt.error("too many redirects");
-        }
-        let from_public = attempt
-            .previous()
-            .first()
-            .is_some_and(|first| !is_local_target(first));
-        if from_public && is_local_target(attempt.url()) {
-            return attempt.error("redirect to a local address is not allowed");
-        }
-        attempt.follow()
-    });
     reqwest::Client::builder()
         .user_agent(USER_AGENT)
         .connect_timeout(Duration::from_secs(5).min(timeout))
         .timeout(timeout)
-        .redirect(redirect_policy)
+        .redirect(redirect_policy())
         .build()
         .unwrap_or_default()
 }
@@ -51,7 +76,7 @@ fn is_local_target(url: &reqwest::Url) -> bool {
     let Some(host) = url.host_str() else {
         return true;
     };
-    let host = host.trim_matches(['[', ']']);
+    let host = host.trim_matches(['[', ']']).trim_end_matches('.');
     match host.parse::<std::net::IpAddr>() {
         Ok(ip) => !crate::net_guard::is_public_ip(ip),
         Err(_) => {

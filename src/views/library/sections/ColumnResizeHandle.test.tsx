@@ -70,7 +70,7 @@ describe('ColumnResizeHandle', () => {
     fireEvent.pointerMove(handle, { pointerId: 1, clientX: 460 });
     expect(frames).toHaveLength(1);
     runFrames();
-    expect(table.style.getPropertyValue('--lib-cols')).toBe('48px minmax(200px,1fr) 220px 72px 120px');
+    expect(table.style.getPropertyValue('--lib-cols')).toBe('48px minmax(200px,1fr) 220px 72px 144px');
     expect(onCommit).not.toHaveBeenCalled();
 
     fireEvent.pointerUp(handle, { pointerId: 1, clientX: 460 });
@@ -93,6 +93,18 @@ describe('ColumnResizeHandle', () => {
     fireEvent.pointerMove(handle, { pointerId: 1, clientX: 110 });
     fireEvent.pointerUp(handle, { pointerId: 1, clientX: 110 });
     expect(onCommit).toHaveBeenCalledWith({ index: 58 });
+  });
+
+  it('writes a custom grid variable and keeps the leading track while dragging', () => {
+    const { handle, table, onCommit } = renderHandle({ cssVar: '--q-cols', leadingTrack: '64px ' });
+    fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 500 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 460 });
+    runFrames();
+    expect(table.style.getPropertyValue('--q-cols')).toBe('64px 48px minmax(200px,1fr) 220px 72px 144px');
+    expect(table.style.getPropertyValue('--lib-cols')).toBe('');
+
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 460 });
+    expect(onCommit).toHaveBeenCalledWith({ artist: 220 });
   });
 
   it('does not commit a press without movement', () => {

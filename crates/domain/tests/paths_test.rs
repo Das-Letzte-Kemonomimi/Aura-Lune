@@ -66,8 +66,14 @@ fn test_library_database_is_never_writable_even_in_app_data_dir() {
         "/home/kitsune/.local/share/com.auralune.player/auralune_library.db",
         "/home/kitsune/.local/share/com.auralune.player/auralune_library.db-wal",
         "/home/kitsune/.local/share/com.auralune.player/auralune_library.db-shm",
+        "/home/kitsune/.local/share/com.auralune.player/providers/.secrets.json",
+        "/home/kitsune/.local/share/com.auralune.player/providers/youtube/cookies.txt",
         "/home/kitsune/Music/auralune_library.db",
+        "/home/kitsune/Music/.secrets.json",
     ] {
-        assert!(!ok(p), "the library database must be protected: {p}");
+        assert!(
+            !ok(p),
+            "the library database and secrets must be protected: {p}"
+        );
     }
 }

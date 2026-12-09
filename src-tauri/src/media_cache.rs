@@ -74,14 +74,28 @@ fn thumbnail_jpeg_bytes(bytes: &[u8], edge: u32) -> Option<Vec<u8>> {
     Some(jpeg)
 }
 
+static THUMB_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 fn write_thumbnail_atomically(disk_path: &Path, jpeg: &[u8]) {
     if let Some(parent) = disk_path.parent() {
         let _ = fs::create_dir_all(parent);
     }
-    let tmp = disk_path.with_extension("tmp");
-    if fs::write(&tmp, jpeg).is_ok() {
-        let _ = fs::rename(&tmp, disk_path);
+    let seq = THUMB_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let stem = disk_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("thumb");
+    let tmp = disk_path.with_file_name(format!("{stem}.tmp.{}.{seq}", std::process::id()));
+    if fs::write(&tmp, jpeg).is_err() || fs::rename(&tmp, disk_path).is_err() {
+        let _ = fs::remove_file(&tmp);
     }
+}
+
+/// Verified `0700` per-user directory fallback when `THUMBNAIL_DISK_DIR` is unset (e.g. unit tests).
+fn fallback_thumbnail_temp_path(kind: &str, edge: u32, key: &str) -> Option<PathBuf> {
+    let dir = audio_engine::private_dir::fallback_base_dir().join("thumbs");
+    audio_engine::private_dir::ensure_private_dir(&dir).ok()?;
+    Some(dir.join(format!("auralune_{kind}_thumb_{edge}_{}.jpg", fnv64(key))))
 }
 
 /// Returns the on-disk cached JPEG thumbnail for `src` downscaled to `edge` pixels,
@@ -105,13 +119,11 @@ pub fn thumbnail_file(src: &Path, edge: u32) -> Option<PathBuf> {
             }
         }
         // Fallback when THUMBNAIL_DISK_DIR is not configured (e.g., isolated unit tests).
-        let temp_dp = std::env::temp_dir().join(format!(
-            "auralune_thumb_{}_{}.jpg",
-            edge,
-            fnv64(&path.to_string_lossy())
-        ));
-        write_thumbnail_atomically(&temp_dp, &jpeg);
-        return temp_dp.exists().then_some(temp_dp);
+        if let Some(temp_dp) = fallback_thumbnail_temp_path("cover", edge, &path.to_string_lossy())
+        {
+            write_thumbnail_atomically(&temp_dp, &jpeg);
+            return temp_dp.exists().then_some(temp_dp);
+        }
     }
 
     Some(path)
@@ -152,13 +164,12 @@ pub fn thumbnail_for_audio(audio_path: &Path, edge: u32) -> Option<PathBuf> {
                             return Some(dp);
                         }
                     }
-                    let temp_dp = std::env::temp_dir().join(format!(
-                        "auralune_audio_thumb_{}_{}.jpg",
-                        edge,
-                        fnv64(&resolved.to_string_lossy())
-                    ));
-                    write_thumbnail_atomically(&temp_dp, &jpeg);
-                    return temp_dp.exists().then_some(temp_dp);
+                    if let Some(temp_dp) =
+                        fallback_thumbnail_temp_path("audio", edge, &resolved.to_string_lossy())
+                    {
+                        write_thumbnail_atomically(&temp_dp, &jpeg);
+                        return temp_dp.exists().then_some(temp_dp);
+                    }
                 }
             }
         }

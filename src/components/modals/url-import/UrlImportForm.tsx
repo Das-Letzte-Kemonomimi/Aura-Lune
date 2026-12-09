@@ -4,7 +4,7 @@ import type { FormEvent } from 'react';
 import { Download, FolderOpen, AlertCircle, Clipboard, Sparkles, ListMusic, SlidersHorizontal } from '../../ui/icons';
 import type { UrlAudioImportModalProps } from '../UrlAudioImportModal';
 import type { Dispatch, SetStateAction } from 'react';
-import { Badge, Button, Callout, Card, Chip, FieldLabel, OptionCard, Select, Spinner, TextField, ToggleCard } from '../../ui';
+import { Badge, Button, Callout, Card, Chip, FieldLabel, OptionCard, Select, Spinner, TextField, ToggleCard, ModalFooter } from '../../ui';
 
 export type UrlImportFormProps = Pick<UrlAudioImportModalProps, 'onClose'> & {
   handleImport: (e: FormEvent) => Promise<void>;
@@ -29,7 +29,7 @@ export type UrlImportFormProps = Pick<UrlAudioImportModalProps, 'onClose'> & {
   errorMessage: string | null;
 };
 
-/** Encoder settings offered per lossy format (FLAC has none). `0` is MP3 V0 VBR. */
+/** Encoder settings offered per lossy format (Original and FLAC have none). `0` is MP3 V0 VBR. */
 const BITRATES: Record<string, readonly { id: string; label: string; desc: string }[]> = {
   mp3: [
     { id: '320k', label: '320 kbps (CBR)', desc: 'Studio' },
@@ -83,6 +83,7 @@ export const UrlImportForm: React.FC<UrlImportFormProps> = ({
 }) => {
   const id = useId();
   const formats = [
+    { id: 'original', name: loc.urlImport.formatOriginal, desc: loc.urlImport.formatOriginalDesc },
     { id: 'flac', name: 'FLAC', desc: loc.urlImport.formatFlacDesc },
     { id: 'mp3', name: 'MP3', desc: loc.urlImport.formatMp3Desc },
     { id: 'opus', name: 'OPUS', desc: loc.urlImport.formatOpusDesc },
@@ -107,7 +108,7 @@ export const UrlImportForm: React.FC<UrlImportFormProps> = ({
             className="flex-1"
           />
           <Button onClick={handlePasteClipboard} disabled={isLoading} title={loc.urlImport.pasteTooltip}>
-            <Clipboard size={15} />
+            <Clipboard />
             {loc.urlImport.paste}
           </Button>
         </div>
@@ -121,7 +122,7 @@ export const UrlImportForm: React.FC<UrlImportFormProps> = ({
         <span id={`${id}-format`} className="label-caps mb-1.5 block">
           {loc.urlImport.targetFormat}
         </span>
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-5 gap-2">
           {formats.map((f) => (
             <OptionCard
               key={f.id}
@@ -158,7 +159,7 @@ export const UrlImportForm: React.FC<UrlImportFormProps> = ({
         </Card>
       ) : (
         <Callout tone="cyan" icon={<Sparkles size={16} />} className="py-2.5">
-          {loc.urlImport.flacLosslessNotice}
+          {format === 'original' ? loc.urlImport.originalNotice : loc.urlImport.flacLosslessNotice}
         </Callout>
       )}
 
@@ -218,7 +219,7 @@ export const UrlImportForm: React.FC<UrlImportFormProps> = ({
             className="flex-1"
           />
           <Button onClick={handlePickDirectory} disabled={isLoading}>
-            <FolderOpen size={15} />
+            <FolderOpen />
             {loc.urlImport.browse}
           </Button>
         </div>
@@ -235,12 +236,13 @@ export const UrlImportForm: React.FC<UrlImportFormProps> = ({
         </Callout>
       )}
 
-      <div className="mt-1.5 flex justify-end gap-2.5">
-        <Button variant="ghost" size="lg" onClick={onClose} disabled={isLoading}>
+      {/* Cancels the body padding so the footer spans the dialog like every other one. */}
+      <ModalFooter className="-mx-6 -mb-4">
+        <Button onClick={onClose} disabled={isLoading}>
           {loc.common.cancel}
         </Button>
-        <Button type="submit" variant="primary" size="lg" disabled={isLoading || !url.trim()}>
-          {isLoading ? <Spinner size="sm" tone="current" /> : <Download size={16} />}
+        <Button type="submit" variant="primary" disabled={isLoading || !url.trim()}>
+          {isLoading ? <Spinner size="sm" tone="current" /> : <Download />}
           {isLoading
             ? downloadPlaylist
               ? loc.urlImport.loadingPlaylist
@@ -249,7 +251,7 @@ export const UrlImportForm: React.FC<UrlImportFormProps> = ({
               ? loc.urlImport.btnDownloadPlaylist
               : loc.urlImport.btnDownloadTrack}
         </Button>
-      </div>
+      </ModalFooter>
     </form>
   );
 };

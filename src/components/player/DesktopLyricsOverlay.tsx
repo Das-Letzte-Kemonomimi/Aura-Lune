@@ -33,6 +33,7 @@ import {
 } from './lyricsModel';
 import { useLivePositionMs } from '../../state/livePlayback';
 import { cn } from '../../utils/cn';
+import { cssVars } from '../../utils/cssVars';
 import { Chip, IconButton, SegmentedControl, Spinner } from '../ui';
 
 const FONT_SIZES = ['sm', 'md', 'lg'] as const;
@@ -191,11 +192,20 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
   const currentLine = activeIndex >= 0 && activeIndex < lines.length ? lines[activeIndex] : null;
   const nextLine = activeIndex + 1 < lines.length ? lines[activeIndex + 1] : null;
 
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+    };
+  }, []);
+
   // Drag handling
   const handleMouseDown = (e: React.MouseEvent) => {
     if (isLocked) return;
     if ((e.target as HTMLElement).closest('button, input, a')) return;
 
+    dragCleanupRef.current?.();
     isDraggingRef.current = true;
     dragStartRef.current = {
       mouseX: e.clientX,
@@ -219,18 +229,26 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
       setDragPos(lastDragPosRef.current);
     };
 
+    const cleanupDrag = () => {
+      isDraggingRef.current = false;
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+      if (dragCleanupRef.current === cleanupDrag) {
+        dragCleanupRef.current = null;
+      }
+    };
+
     const handleMouseUp = () => {
       if (isDraggingRef.current) {
-        isDraggingRef.current = false;
         // Save where the widget was dropped (a moved-by-nothing click saves nothing).
         if (lastDragPosRef.current) setSavedPos(lastDragPosRef.current);
         lastDragPosRef.current = null;
         setDragPos(null);
       }
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
+      cleanupDrag();
     };
 
+    dragCleanupRef.current = cleanupDrag;
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
   };
@@ -246,7 +264,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
   const handleSelectOpacity = (op: OpacityLevel) => setOpacityLevel(op);
 
   // Compute the background and styles
-  const bgAlpha = opacityLevel === 'low' ? '0.45' : opacityLevel === 'med' ? '0.78' : '0.94';
+  const panelAlpha = opacityLevel === 'low' ? '45%' : opacityLevel === 'med' ? '78%' : '94%';
   const blurPx = opacityLevel === 'low' ? '12px' : '20px';
   const fontSizeMain = fontSize === 'sm' ? '1.1rem' : fontSize === 'md' ? '1.4rem' : '1.85rem';
   const fontSizeRomaji = fontSize === 'sm' ? '0.78rem' : fontSize === 'md' ? '0.92rem' : '1.15rem';
@@ -257,14 +275,14 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
     <div
       onMouseDown={handleMouseDown}
       className={cn(
-        'fixed z-120 max-w-[92vw] overflow-hidden rounded-3xl border border-accent-purple/40 text-fg shadow-modal transition-[width,box-shadow] duration-300',
+        'fixed z-115 max-w-[92vw] overflow-hidden rounded-3xl border border-accent-purple/40 bg-ink/(--panel-alpha) text-fg shadow-modal motion-safe:transition-[width,box-shadow] motion-safe:duration-300',
         isCollapsed ? 'w-95' : 'w-155',
         isLocked ? 'cursor-default' : 'cursor-grab',
       )}
       style={{
         left: `${pos.x}px`,
         top: `${pos.y}px`,
-        background: `rgba(10, 8, 22, ${bgAlpha})`,
+        ...cssVars({ '--panel-alpha': panelAlpha }),
         backdropFilter: `blur(${blurPx}) saturate(180%)`,
         WebkitBackdropFilter: `blur(${blurPx}) saturate(180%)`,
       }}
@@ -281,7 +299,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
         title={loc.waveform.hint}
       >
         <div
-          className="h-full bg-linear-to-r from-accent-pink to-accent-cyan shadow-halo-sm shadow-accent-cyan transition-[width] duration-100"
+          className="h-full bg-linear-to-r from-accent-pink to-accent-cyan shadow-halo-sm shadow-accent-cyan transition-[width] duration-150"
           style={{ width: `${progress}%` }}
         />
       </div>
@@ -291,7 +309,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
         <div className="flex min-w-0 flex-auto items-center gap-2 overflow-hidden">
           {!isLocked && <GripHorizontal size={14} className="shrink-0 text-fg-muted opacity-70" />}
           {isCoverLoading ? (
-            <Spinner size="sm" tone="cyan" className="size-3.5" label={loc.radio.loadingCover} />
+            <Spinner size="sm" tone="cyan" label={loc.radio.loadingCover} />
           ) : coverUrl ? (
             <img
               src={coverUrl}
@@ -318,8 +336,8 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
             onClick={handleCycleRomaji}
             title={`${loc.lyricsView.romajiModeTooltip}: ${romajiMode}`}
           >
-            <Languages size={11} />
-            {romajiMode === 'original' ? 'Kana' : romajiMode === 'romaji' ? 'Romaji' : 'Dual'}
+            <Languages />
+            {romajiMode === 'original' ? loc.lyricsView.romajiShortKana : romajiMode === 'romaji' ? loc.lyricsView.romajiShortRomaji : loc.lyricsView.romajiShortDual}
           </Chip>
 
           {/* Appearance options */}
@@ -332,7 +350,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
             title={loc.desktopOverlay.title}
             className="size-6 p-0"
           >
-            <Sliders size={13} />
+            <Sliders />
           </Chip>
 
           {/* Position lock */}
@@ -344,7 +362,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
             title={isLocked ? loc.desktopOverlay.unlockPosition : loc.desktopOverlay.lockPosition}
             className="size-6 p-0"
           >
-            {isLocked ? <Lock size={13} /> : <Unlock size={13} />}
+            {isLocked ? <Lock /> : <Unlock />}
           </Chip>
 
           <IconButton
@@ -352,10 +370,10 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
             label={isCollapsed ? loc.desktopOverlay.expand : loc.desktopOverlay.collapse}
             onClick={handleToggleCollapse}
           >
-            {isCollapsed ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
+            {isCollapsed ? <ChevronDown /> : <ChevronUp />}
           </IconButton>
           <IconButton size="xs" label={loc.desktopOverlay.closeTooltip} onClick={onClose}>
-            <X size={13} />
+            <X />
           </IconButton>
         </div>
       </div>
@@ -446,7 +464,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
       {!isCollapsed && (
         <div className="flex items-center justify-center gap-4 px-4 pt-1.5 pb-2.5">
           <IconButton size="sm" label={loc.player.previous} onClick={onPrev}>
-            <SkipBack size={15} />
+            <SkipBack />
           </IconButton>
           <IconButton
             variant="primary"
@@ -454,10 +472,10 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
             onClick={onPlayPause}
             label={isPlaying ? loc.player.pause : loc.player.play}
           >
-            {isPlaying ? <Pause size={13} /> : <Play size={13} />}
+            {isPlaying ? <Pause /> : <Play />}
           </IconButton>
           <IconButton size="sm" label={loc.player.next} onClick={onNext}>
-            <SkipForward size={15} />
+            <SkipForward />
           </IconButton>
         </div>
       )}

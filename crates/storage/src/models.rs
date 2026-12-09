@@ -21,7 +21,8 @@ pub enum StorageError {
 /// file is unchanged.
 ///
 /// 2: every genre field is kept, not only the first.
-pub const CURRENT_TAG_VERSION: i64 = 2;
+/// 3: per-track release year is stored in `tracks.year`.
+pub const CURRENT_TAG_VERSION: i64 = 3;
 
 /// A track record in the database.
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, PartialEq)]
@@ -83,6 +84,10 @@ pub struct TrackRecord {
     #[sqlx(default)]
     #[serde(default)]
     pub audio_md5: Option<String>,
+    /// Release year from the track's tags, `None` when absent.
+    #[sqlx(default)]
+    #[serde(default)]
+    pub year: Option<i64>,
 }
 
 impl TrackRecord {
@@ -232,6 +237,9 @@ pub struct QueueCursorState {
     pub loop_mode: domain::queue::LoopMode,
     pub shuffle: bool,
     pub shuffle_cursor: usize,
+    /// Where the playing track sat in the play order after it was removed from the queue.
+    #[serde(default)]
+    pub vacated_slot: Option<usize>,
 }
 
 /// Snapshot of one play event, written by [`crate::Database::upsert_play_event`].

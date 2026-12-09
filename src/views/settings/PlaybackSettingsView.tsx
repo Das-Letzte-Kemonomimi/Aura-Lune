@@ -59,7 +59,7 @@ export const PlaybackSettingsView: React.FC<PlaybackSettingsViewProps> = (props)
   } = props;
 
   return (
-    <SettingsPage title={loc.settings.nav.playback} icon={<Play size={22} />} tone="green">
+    <SettingsPage title={loc.settings.nav.playback} icon={<Play />} tone="green">
       <SettingsGroup label={loc.settings.group.continuousPlay}>
         {/* Keep playing similar tracks when the queue ends */}
         <ToggleRow

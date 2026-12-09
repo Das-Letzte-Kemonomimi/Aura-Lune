@@ -383,7 +383,10 @@ pub fn handle_radio_tag_update(state: &AppState, station_name: &str, tag: &str) 
 }
 
 fn bump_radio_tag_seq(state: &AppState) -> Option<ActiveRadioContext> {
-    let mut radio = state.radio.lock().ok()?;
+    let mut radio = state
+        .radio
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let ctx = radio.active.as_mut()?;
     ctx.tag_seq = ctx.tag_seq.saturating_add(1);
     Some(ctx.clone())
@@ -393,13 +396,10 @@ fn is_radio_tag_current(state: &AppState, stream_id: u64, tag_seq: u64) -> bool 
     state
         .radio
         .lock()
-        .ok()
-        .and_then(|r| {
-            r.active
-                .as_ref()
-                .map(|c| c.stream_id == stream_id && c.tag_seq == tag_seq)
-        })
-        .unwrap_or(false)
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .active
+        .as_ref()
+        .is_some_and(|c| c.stream_id == stream_id && c.tag_seq == tag_seq)
 }
 
 async fn fetch_station_now_playing(kind: StationApiKind) -> Option<StationNowPlaying> {

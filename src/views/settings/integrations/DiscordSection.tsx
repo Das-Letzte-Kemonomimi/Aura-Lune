@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { Badge, Button, FieldLabel, SettingsGroup, StatusDot, TextField } from '../../../components/ui';
 import type { Translations } from '../../../i18n';
 import { ToggleRow } from '../ToggleRow';
@@ -26,6 +26,12 @@ export const DiscordSection: React.FC<DiscordSectionProps> = ({
   const [discordClientIdInput, setDiscordClientIdInput] = useState(discordClientId);
   const [isEditingDiscordClientId, setIsEditingDiscordClientId] = useState(false);
   const id = useId();
+
+  useEffect(() => {
+    if (!isEditingDiscordClientId) {
+      setDiscordClientIdInput(discordClientId);
+    }
+  }, [discordClientId, isEditingDiscordClientId]);
 
   const saveDiscordClientId = () => {
     onSaveDiscordClientId(discordClientIdInput);
@@ -59,7 +65,15 @@ export const DiscordSection: React.FC<DiscordSectionProps> = ({
                   {loc.settings.discordClientIdLabel}
                 </FieldLabel>
                 {discordClientId !== DEFAULT_DISCORD_CLIENT_ID && (
-                  <Button variant="ghost" size="sm" onClick={() => onSaveDiscordClientId(DEFAULT_DISCORD_CLIENT_ID)}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setDiscordClientIdInput(DEFAULT_DISCORD_CLIENT_ID);
+                      setIsEditingDiscordClientId(false);
+                      onSaveDiscordClientId(DEFAULT_DISCORD_CLIENT_ID);
+                    }}
+                  >
                     {loc.settings.discordClientIdDefaultBtn}
                   </Button>
                 )}

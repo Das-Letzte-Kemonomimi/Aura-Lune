@@ -16,11 +16,13 @@ import { highlightTones, iconTileTones } from '../../components/ui/tones';
 import { type Translations } from '../../i18n';
 import { type Theme } from '../../types/theme';
 import { cn } from '../../utils/cn';
+import { isVideoBackgroundRef } from '../../utils/mediaUrl';
 import { ToggleSwitch } from '../../components';
 import { navTabs } from '../../components/layout/navTabs';
 import { PINNED_NAV_TAB, useNavTabs } from '../../hooks/useNavTabs';
 import { useFontSize, useSystemFonts, useUiFont } from '../../hooks/useTypography';
 import { FONT_SIZE_DEFAULT, FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize } from '../../utils/typography';
+import { PlayerBarSettingsGroup } from './PlayerBarSettingsGroup';
 import { SettingsPage } from './SettingsPage';
 import { ToggleRow } from './ToggleRow';
 import { AMBIENCE_OPACITY_MIN, useAmbienceOpacity } from '../../hooks/useAmbienceMode';
@@ -39,6 +41,7 @@ export interface AppearanceSettingsViewProps {
   customBgPath: string;
   onCustomBgPathChange: (path: string) => void;
   themeBgImage: string | null;
+  isExternalWallpaperDrag?: boolean;
   onPickWallpaperFromDisk: () => void;
   onWallpaperDrop: (e: React.DragEvent) => void;
   onUploadBgImage: () => void;
@@ -64,6 +67,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   customBgPath,
   onCustomBgPathChange,
   themeBgImage,
+  isExternalWallpaperDrag = false,
   onPickWallpaperFromDisk,
   onWallpaperDrop,
   onUploadBgImage,
@@ -135,7 +139,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   ] as const;
 
   return (
-    <SettingsPage title={loc.settings.nav.appearance} icon={<Palette size={22} />} tone="pink">
+    <SettingsPage title={loc.settings.nav.appearance} icon={<Palette />} tone="pink">
       {/* Anime theme presets */}
       <SettingsGroup label={loc.settings.themes} description={loc.settings.themesSubtitle}>
         {themes.length > 0 && (
@@ -197,8 +201,8 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
               className="items-stretch gap-2 p-3 aria-pressed:text-fg"
             >
               {/* A miniature window: header bar above the content column */}
-              <span aria-hidden="true" className="flex h-16 flex-col gap-1.5 rounded-lg border border-line bg-black/30 p-1.5">
-                <span className="h-1.5 w-full shrink-0 rounded-full bg-white/20" />
+              <span aria-hidden="true" className="flex h-16 flex-col gap-1.5 rounded-lg border border-line bg-ink/30 p-1.5">
+                <span className="h-1.5 w-full shrink-0 rounded-full bg-fg/20" />
                 <span className={cn('mx-auto flex-1 rounded-md bg-accent-cyan/35', opt.column)} />
               </span>
               <span className="text-center text-sm font-bold">{opt.label}</span>
@@ -206,6 +210,8 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
           ))}
         </div>
       </SettingsGroup>
+
+      <PlayerBarSettingsGroup loc={loc} />
 
       {/* UI font and text size (spacing and icons stay; UI scale zooms everything) */}
       <SettingsGroup label={loc.settings.textGroupTitle}>
@@ -245,7 +251,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
                 onClick={() => setFontSize((size) => clampFontSize(size - 1))}
                 disabled={fontSize <= FONT_SIZE_MIN}
               >
-                <Minus size={16} />
+                <Minus />
               </IconButton>
               <span aria-live="polite" className="min-w-14 text-center font-mono text-sm font-bold text-fg">{fontSize} px</span>
               <IconButton
@@ -254,7 +260,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
                 onClick={() => setFontSize((size) => clampFontSize(size + 1))}
                 disabled={fontSize >= FONT_SIZE_MAX}
               >
-                <Plus size={16} />
+                <Plus />
               </IconButton>
             </div>
           }
@@ -291,7 +297,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             {navTabs(loc).filter((tab) => tab.id !== PINNED_NAV_TAB).map((tab) => (
               <div
                 key={tab.id}
-                className="flex items-center gap-2 rounded-xl border border-line bg-black/20 px-3 py-2 text-ui font-semibold text-fg [&>svg]:shrink-0"
+                className="flex items-center gap-2 rounded-xl border border-line bg-ink/20 px-3 py-2 text-ui font-semibold text-fg [&>svg]:shrink-0"
               >
                 {tab.icon}
                 <label htmlFor={`${id}-nav-${tab.id}`} className="min-w-0 flex-1 truncate">
@@ -330,7 +336,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
                   onClick={() => onSelectIconStyle(opt.style)}
                   className="justify-start px-3 py-2.5 aria-pressed:text-fg"
                 >
-                  <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-line bg-black/45">
+                  <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-line bg-ink/45">
                     <img src={opt.src} alt={opt.alt} className="size-9 rounded-lg object-contain" />
                   </span>
                   <span className="flex-1">
@@ -354,19 +360,20 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             {/* Wallpaper drop zone (also opens the file picker) */}
             <button
               type="button"
+              data-wallpaper-dropzone="true"
               onDragOver={setDragging(true)}
               onDragLeave={setDragging(false)}
               onDrop={handleInternalDrop}
               onClick={onPickWallpaperFromDisk}
               className={cn(
                 'flex items-center justify-center gap-3 rounded-xl border-2 border-dashed px-4 py-4',
-                isDraggingWallpaper ? highlightTones.pink : 'border-white/20 bg-black/20',
+                isDraggingWallpaper || isExternalWallpaperDrag ? highlightTones.pink : 'border-line bg-ink/20',
               )}
             >
               <span
                 className={cn(
                   'flex size-9 shrink-0 items-center justify-center rounded-full',
-                  isDraggingWallpaper ? iconTileTones.pink : iconTileTones.cyan,
+                  isDraggingWallpaper || isExternalWallpaperDrag ? iconTileTones.pink : iconTileTones.cyan,
                 )}
               >
                 <UploadCloud size={20} />
@@ -385,25 +392,35 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             />
             <div className="flex flex-wrap gap-2">
               <Button onClick={onPickWallpaperFromDisk} title={loc.settings.chooseWallpaper}>
-                <FolderOpen size={16} className="text-accent-cyan" />
+                <FolderOpen className="text-accent-cyan" />
                 {loc.settings.chooseFile}
               </Button>
               <Button onClick={onUploadBgImage}>
-                <Upload size={16} />
+                <Upload />
                 {loc.player.load}
               </Button>
             </div>
 
             {/* Preview of the wallpaper in use */}
             {themeBgImage && (
-              <div className="flex items-center gap-3 rounded-xl border border-line bg-black/20 p-2.5">
-                <div
-                  className="h-12 w-20 shrink-0 rounded-lg border border-line bg-cover bg-center"
-                  style={{ backgroundImage: `url("${themeBgImage}")` }}
-                />
+              <div className="flex items-center gap-3 rounded-xl border border-line bg-ink/20 p-2.5">
+                {isVideoBackgroundRef(themeBgImage) ? (
+                  <video
+                    src={themeBgImage}
+                    preload="metadata"
+                    muted
+                    playsInline
+                    className="h-12 w-20 shrink-0 rounded-lg border border-line object-cover"
+                  />
+                ) : (
+                  <div
+                    className="h-12 w-20 shrink-0 rounded-lg border border-line bg-cover bg-center"
+                    style={{ backgroundImage: `url("${themeBgImage}")` }}
+                  />
+                )}
                 <p className="flex-1 text-ui font-semibold text-fg">{loc.settings.active}</p>
                 <Button variant="danger" size="sm" onClick={onRemoveBgImage}>
-                  <Trash2 size={14} />
+                  <Trash2 />
                   {loc.common.remove}
                 </Button>
               </div>

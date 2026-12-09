@@ -50,17 +50,17 @@ export const BigScreenHud: React.FC<BigScreenHudProps> = ({
       <div className="flex items-center gap-2.5">
         {onCreateStemProject && (
           <Button variant="tinted" tone="pink" size="lg" onClick={onCreateStemProject} title={t.bigScreen.createStemProject}>
-            <Layers size={16} />
+            <Layers />
             {t.bigScreen.stemProject}
           </Button>
         )}
 
-        <Chip tone="purple" pressed={showLyrics} onClick={() => setShowLyrics(!showLyrics)} className="px-5 py-2.5 text-sm">
-          <Mic2 size={16} />
+        <Chip size="lg" tone="purple" pressed={showLyrics} onClick={() => setShowLyrics(!showLyrics)}>
+          <Mic2 />
           {t.nav.lyrics}
         </Chip>
         <Button size="lg" onClick={onClose} title={`${t.common.close} (Esc / F11)`}>
-          <Minimize2 size={16} />
+          <Minimize2 />
           {t.common.close} (Esc)
         </Button>
       </div>

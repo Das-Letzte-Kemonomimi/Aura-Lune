@@ -26,10 +26,16 @@ pub struct WaveformCacheState {
     memory: Mutex<VecDeque<MemoryWaveformEntry>>,
 }
 
+fn lock_safe<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 impl WaveformCacheState {
     /// Registers a waveform decode for `path`, or `None` if one is already running.
     pub(crate) fn begin_job(self: &Arc<Self>, path: &Path) -> Option<WaveformJob> {
-        let mut jobs = self.jobs.lock().ok()?;
+        let mut jobs = lock_safe(&self.jobs);
         if jobs.contains_key(path) {
             return None;
         }
@@ -44,11 +50,7 @@ impl WaveformCacheState {
 
     /// Waits (up to [`SHARED_JOB_WAIT`]) for a running decode of `path`. Returns whether there was one.
     pub(crate) async fn wait_for_job(&self, path: &Path) -> bool {
-        let rx = self
-            .jobs
-            .lock()
-            .ok()
-            .and_then(|jobs| jobs.get(path).cloned());
+        let rx = lock_safe(&self.jobs).get(path).cloned();
         let Some(mut rx) = rx else {
             return false;
         };
@@ -63,7 +65,7 @@ impl WaveformCacheState {
         mtime: i64,
         sample_count: usize,
     ) -> Option<TrackWaveformData> {
-        let guard = self.memory.lock().ok()?;
+        let guard = lock_safe(&self.memory);
         guard
             .iter()
             .find(|e| e.path == path && e.mtime == mtime && e.sample_count == sample_count)
@@ -77,9 +79,7 @@ impl WaveformCacheState {
         sample_count: usize,
         data: TrackWaveformData,
     ) {
-        let Ok(mut guard) = self.memory.lock() else {
-            return;
-        };
+        let mut guard = lock_safe(&self.memory);
         guard.retain(|e| !(e.path == path && e.sample_count == sample_count));
         if guard.len() >= WAVEFORM_MEMORY_CACHE_CAP {
             guard.pop_front();
@@ -101,6 +101,65 @@ const MAX_WAVEFORM_BUCKETS: usize = 512;
 const WAVEFORM_MEMORY_CACHE_CAP: usize = 32;
 /// Longest wait for a waveform decode started by someone else (the decode itself stops at 60 s).
 const SHARED_JOB_WAIT: Duration = Duration::from_secs(75);
+/// A provider track's waveform is a full decode of its cached download. Started together with the
+/// track, it competes with the first seconds of playback (and with the next track's pre-warm), so
+/// it waits until the playing track has reached this position.
+const PROVIDER_WAVEFORM_START_GRACE_MS: u64 = 3_000;
+/// Upper bound for that wait (a paused or stalled track must not hold the waveform back).
+const PROVIDER_WAVEFORM_MAX_WAIT: Duration = Duration::from_secs(5);
+/// How often the wait re-reads the playback position.
+const PROVIDER_WAVEFORM_POLL: Duration = Duration::from_millis(250);
+
+/// How much longer a provider waveform decode for `uri` should wait, given the playing track's
+/// URI and position: `None` when it may start now (another track is playing, nothing is playing,
+/// or this track is past the grace period).
+pub fn provider_waveform_wait_ms(
+    playing_uri: Option<&str>,
+    position_ms: u64,
+    uri: &str,
+) -> Option<u64> {
+    if playing_uri != Some(uri) || position_ms >= PROVIDER_WAVEFORM_START_GRACE_MS {
+        return None;
+    }
+    Some(PROVIDER_WAVEFORM_START_GRACE_MS - position_ms)
+}
+
+/// Waits (at most [`PROVIDER_WAVEFORM_MAX_WAIT`]) until the provider track `uri`, if it is the one
+/// playing, has played past the start grace period.
+async fn wait_for_provider_track_start(state: &AppState, uri: &str) {
+    let deadline = tokio::time::Instant::now() + PROVIDER_WAVEFORM_MAX_WAIT;
+    loop {
+        let status = state.last_status.read().ok().and_then(|s| s.clone());
+        let wait_ms = status.and_then(|st| {
+            let playing_uri = st.current_track.as_ref().map(|t| t.uri.as_str());
+            provider_waveform_wait_ms(playing_uri, st.position_ms, uri)
+        });
+        let Some(wait_ms) = wait_ms else {
+            return;
+        };
+        let now = tokio::time::Instant::now();
+        if now >= deadline {
+            return;
+        }
+        let step = Duration::from_millis(wait_ms)
+            .min(PROVIDER_WAVEFORM_POLL)
+            .min(deadline - now);
+        tokio::time::sleep(step).await;
+    }
+}
+/// Container/audio extensions accepted when decoding cached remote provider streams (e.g. yt-dlp `.webm`).
+pub(crate) const WAVEFORM_PROVIDER_EXTENSIONS: &[&str] = &[
+    "flac", "mp3", "ogg", "opus", "wav", "m4a", "aac", "alac", "aiff", "aif", "wv", "ape", "webm",
+    "weba", "mka", "mp4",
+];
+
+pub(crate) fn allowed_waveform_extensions(is_provider_uri: bool) -> &'static [&'static str] {
+    if is_provider_uri {
+        WAVEFORM_PROVIDER_EXTENSIONS
+    } else {
+        super::paths::AUDIO_EXTENSIONS
+    }
+}
 
 /// Computes (or returns from cache) the real FFT spectral waveform profile for an audio track.
 #[tauri::command]
@@ -111,7 +170,19 @@ pub async fn get_track_waveform(
     force_recompute: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<TrackWaveformData, CommandError> {
-    let resolved = super::paths::ensure_readable(Path::new(&path), super::paths::AUDIO_EXTENSIONS)?;
+    let is_provider_uri = path.starts_with("auralune-provider://");
+    let target_local_path = if is_provider_uri {
+        crate::commands::integrations::search::cache_meta::resolve_provider_audio_path_for_waveform(
+            &state, &path,
+        )
+        .await?
+    } else {
+        PathBuf::from(&path)
+    };
+    let resolved = super::paths::ensure_readable(
+        &target_local_path,
+        allowed_waveform_extensions(is_provider_uri),
+    )?;
     let resolved_str = resolved.to_string_lossy().into_owned();
     let count = sample_count
         .unwrap_or(DEFAULT_WAVEFORM_BUCKETS)
@@ -119,15 +190,19 @@ pub async fn get_track_waveform(
     let recompute = force_recompute.unwrap_or(false);
     let mtime = file_mtime_secs(&resolved).await;
 
-    let effective_track_id = match track_id {
-        Some(id) => Some(id),
-        None => state
-            .db
-            .find_track_by_path_or_uri(&resolved_str)
-            .await
-            .ok()
-            .flatten()
-            .map(|t| t.id),
+    let effective_track_id = if is_provider_uri {
+        None
+    } else {
+        match track_id {
+            Some(id) => Some(id),
+            None => state
+                .db
+                .find_track_by_path_or_uri(&resolved_str)
+                .await
+                .ok()
+                .flatten()
+                .map(|t| t.id),
+        }
     };
 
     if !recompute {
@@ -143,6 +218,22 @@ pub async fn get_track_waveform(
         {
             return Ok(hit);
         }
+        if is_provider_uri {
+            let resolved_for_sidecar = resolved.clone();
+            if let Ok(Some(sidecar)) = tokio::task::spawn_blocking(move || {
+                crate::commands::integrations::search::cache_meta::read_provider_waveform_sidecar(
+                    &resolved_for_sidecar,
+                    count,
+                )
+            })
+            .await
+            {
+                state
+                    .waveform_cache
+                    .write_memory(resolved, mtime, count, sidecar.clone());
+                return Ok(sidecar);
+            }
+        }
         // The same file may be decoding already (the silence trimmer's shared decode on a
         // track change, or a concurrent request): wait for it rather than decode twice.
         if state.waveform_cache.wait_for_job(&resolved).await {
@@ -153,6 +244,9 @@ pub async fn get_track_waveform(
         }
     }
 
+    if is_provider_uri {
+        wait_for_provider_track_start(&state, &path).await;
+    }
     // `None` only when another decode started in the meantime; decoding anyway is still correct.
     let job = state.waveform_cache.begin_job(&resolved);
     let path_for_decode = resolved_str.clone();
@@ -163,6 +257,17 @@ pub async fn get_track_waveform(
     .map_err(|e| CommandError::from(e).context("Waveform analysis thread error"))?
     .map_err(|e| CommandError::from(e).context("Waveform analysis error"))?;
 
+    if is_provider_uri {
+        let resolved_for_sidecar = resolved.clone();
+        let data_for_sidecar = data.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            crate::commands::integrations::search::cache_meta::write_provider_waveform_sidecar(
+                &resolved_for_sidecar,
+                &data_for_sidecar,
+            );
+        })
+        .await;
+    }
     store_waveform(
         &state.db,
         &state.waveform_cache,

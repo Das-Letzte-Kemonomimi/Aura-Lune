@@ -23,6 +23,8 @@ export type IpcErrorCode =
   | 'not_found'
   | 'validation'
   | 'network'
+  /** A required external tool (yt-dlp, Deno) is missing; offer Settings → External tools. */
+  | 'tool_missing'
   | 'internal'
   /** The backend returned plain text or an unknown error shape. */
   | 'unknown';
@@ -34,6 +36,7 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<IpcErrorCode>([
   'not_found',
   'validation',
   'network',
+  'tool_missing',
   'internal',
   'unknown',
 ]);
@@ -70,13 +73,28 @@ export function toIpcError(command: string, raw: unknown): IpcError {
   return new IpcError(command, 'unknown', String(raw));
 }
 
+/**
+ * Window event raised whenever a command fails because yt-dlp or Deno is missing.
+ * The detail is the backend message; one app-level listener turns it into a toast
+ * that opens Settings → External tools, so every feature that needs a tool gets the fix.
+ */
+export const TOOL_MISSING_EVENT = 'auralune:tool-missing';
+
+/** Announces a missing external tool (see `TOOL_MISSING_EVENT`). */
+export function notifyToolMissing(message: string): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent<string>(TOOL_MISSING_EVENT, { detail: message }));
+}
+
 /** Calls a backend command. Rejects only with `IpcError`. */
 export async function invoke<T = unknown>(command: CommandName, args?: InvokeArgs): Promise<T> {
   try {
     // Arguments are passed exactly as the caller gave them (no explicit `undefined`).
     return await (args === undefined ? tauriInvoke<T>(command) : tauriInvoke<T>(command, args));
   } catch (raw) {
-    throw toIpcError(command, raw);
+    const error = toIpcError(command, raw);
+    if (error.code === 'tool_missing') notifyToolMissing(error.message);
+    throw error;
   }
 }
 

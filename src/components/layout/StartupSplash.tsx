@@ -50,7 +50,7 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
       aria-busy={!bootState.isExiting}
       aria-label={loc.startup.initializing}
       className={cn(
-        'fixed inset-0 z-130 flex flex-col items-center justify-center overflow-hidden bg-deep px-6 text-center transition-opacity duration-300 ease-out motion-reduce:transition-none',
+        'fixed inset-0 z-140 flex flex-col items-center justify-center overflow-hidden bg-deep px-6 text-center transition-opacity duration-300 ease-out motion-reduce:transition-none',
         bootState.isExiting ? 'pointer-events-none opacity-0' : 'opacity-100',
       )}
     >

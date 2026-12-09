@@ -26,7 +26,7 @@ export const PlayerQuickDspVibes: React.FC<PlayerQuickDspVibesProps> = React.mem
   t,
 }) => (
   <ToolGroup label={t.quickVibes.label} className="flex items-center gap-2.5 py-1.5 pr-1.5 pl-3">
-    <span className="flex shrink-0 items-center gap-1.5 text-xxs font-extrabold tracking-widest text-fg-muted uppercase">
+    <span className="flex shrink-0 items-center gap-1.5 label-caps text-xxs">
       <Sparkles size={12} className="text-accent-purple" />
       {t.quickVibes.label}
     </span>

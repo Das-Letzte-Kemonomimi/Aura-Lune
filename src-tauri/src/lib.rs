@@ -7,6 +7,7 @@
 use audio_engine::AudioEngine;
 use downloads::DownloadManager;
 use library::LibraryScanner;
+use metadata::autoeq::AutoEqCatalogClient;
 use metadata::{CoverArtArchiveClient, LastFmClient, ListenBrainzClient, MusicBrainzClient};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -21,6 +22,7 @@ pub mod setup;
 pub mod updater;
 
 pub use commands::analysis::*;
+pub use commands::autoeq::*;
 pub use commands::bookmarks::*;
 pub use commands::devices::*;
 pub use commands::dialogs::*;
@@ -41,6 +43,7 @@ pub use commands::stems::*;
 pub use commands::system::*;
 pub use commands::system_icons::*;
 pub use commands::themes::*;
+pub use commands::tools::{tools_check_updates, tools_get_status, tools_install, tools_remove};
 pub use commands::updates::*;
 pub use commands::url_import::*;
 pub use commands::waveform::*;
@@ -55,6 +58,8 @@ pub struct AppState {
     pub discord_rpc: Option<Arc<desktop_integration::DiscordRpcController>>,
     pub mb: Arc<MusicBrainzClient>,
     pub cover_archive: Arc<CoverArtArchiveClient>,
+    /// Online AutoEQ catalog (index and profile downloads, disk cache).
+    pub autoeq: Arc<AutoEqCatalogClient>,
     pub listenbrainz: Arc<ListenBrainzClient>,
     pub lastfm: Arc<LastFmClient>,
     pub downloads: Arc<DownloadManager>,
@@ -64,6 +69,8 @@ pub struct AppState {
     /// Bounded cover-URL + temporary-miss cache for Discord Rich Presence.
     pub discord_cover_cache: Arc<std::sync::RwLock<DiscordCoverCache>>,
     pub last_reported_pos_ms: Arc<std::sync::atomic::AtomicU64>,
+    /// Last track ID observed by `tick_status` so track switches don't emit false Seeked(0) signals.
+    pub last_reported_track_id: Arc<Mutex<Option<String>>>,
     pub control_ipc: Option<Arc<desktop_integration::ControlIpcServer>>,
     pub last_waybar_write: Arc<Mutex<std::time::Instant>>,
     /// The last playback status computed by the ticker (`setup::playback_ticker`).
@@ -85,6 +92,8 @@ pub struct AppState {
     pub mpris_volume: Arc<MprisVolumeCoalescer>,
     /// The only writer of the queue state (see `persist_queue_state`).
     pub queue_saver: QueueSaver,
+    /// The only writer of `playback_session_state`.
+    pub session_saver: crate::setup::session::SessionSaver,
     /// Background album cover synchronization worker state & progress.
     pub cover_sync: Arc<setup::background_covers::CoverSyncState>,
     /// Startup / on-demand tag-refresh gate.
@@ -93,6 +102,27 @@ pub struct AppState {
     pub library_job: Arc<commands::library_refresh::LibraryJobState>,
     /// Shared per-instance in-flight waveform decode deduplication and non-library memory cache.
     pub waveform_cache: Arc<WaveformCacheState>,
+    /// Streaming/self-hosted search provider registry (YouTube Music, Navidrome, Jellyfin).
+    pub providers: Arc<std::sync::RwLock<Arc<providers::ProviderRegistry>>>,
+    /// Currently selected provider ID for the Search tab.
+    pub active_search_provider: Arc<std::sync::RwLock<String>>,
+    /// User-enabled provider IDs shown in the Search dropdown (`youtube`, `navidrome`, `jellyfin`).
+    pub enabled_search_providers: Arc<std::sync::RwLock<Vec<String>>>,
+    /// Maps `auralune-provider://...` URIs to cover art URLs for the active queue.
+    pub provider_covers: Arc<std::sync::RwLock<std::collections::HashMap<String, String>>>,
+    /// Cached & asynchronously enriched metadata / quality pills for remote provider items.
+    pub provider_track_meta:
+        Arc<std::sync::RwLock<std::collections::HashMap<String, providers::ProviderTrackMeta>>>,
+    /// Persistent app data root for provider audio/metadata/artwork caching.
+    pub provider_data_dir: std::path::PathBuf,
+    /// Shared InnerTube client preserving Guest `VisitorData` + API key bootstrap across reloads.
+    pub youtube_innertube: Arc<providers::youtube::innertube::InnerTubeClient>,
+    /// Live mirror of `provider_cache_enabled` (read by media protocol & enrichment without DB hits).
+    pub provider_cache_enabled: Arc<std::sync::atomic::AtomicBool>,
+    /// Live mirror of `provider_cache_max_mb` (used by background cache pruning).
+    pub provider_cache_max_mb: Arc<std::sync::atomic::AtomicU64>,
+    /// AppHandle hook so background provider enrichment can emit UI update events.
+    pub provider_events: Arc<std::sync::OnceLock<tauri::AppHandle>>,
 }
 
 pub fn run() {
@@ -192,6 +222,10 @@ pub fn run() {
             set_equalizer_preamp,
             set_preamp,
             apply_auto_eq_profile,
+            autoeq_catalog_status,
+            autoeq_refresh_catalog,
+            autoeq_search_catalog,
+            autoeq_fetch_profile,
             get_equalizer_presets,
             get_parametric_eq_state,
             set_parametric_eq_state,
@@ -260,7 +294,9 @@ pub fn run() {
             get_queue,
             get_queue_shuffle_order,
             set_queue,
+            extend_and_play_queue,
             add_to_queue,
+            add_items_to_queue,
             add_uris_to_queue,
             add_next_to_queue,
             remove_from_queue,
@@ -270,6 +306,7 @@ pub fn run() {
             move_shuffle_items,
             cleanup_queue,
             clear_queue,
+            restore_queue_items,
             play_queue_index,
             play_next,
             play_previous,
@@ -288,6 +325,7 @@ pub fn run() {
             list_playlists,
             add_track_to_playlist,
             remove_track_from_playlist,
+            insert_track_into_playlist,
             get_playlist_tracks,
             get_lyrics,
             set_mini_player_mode,
@@ -327,6 +365,32 @@ pub fn run() {
             get_discord_rpc_status,
             set_discord_rpc_enabled,
             set_discord_rpc_client_id,
+            search_providers_list,
+            search_set_active_provider,
+            search_set_provider_enabled,
+            search_browse_categories,
+            search_fetch_category_covers,
+            search_browse_category_detail,
+            search_get_user_library,
+            search_clear_stream_cache,
+            search_get_cache_stats,
+            search_update_cache_settings,
+            search_set_youtube_quality,
+            search_get_queue_provider_meta,
+            search_query,
+            search_get_collection,
+            search_play_items,
+            search_queue_items,
+            search_configure_navidrome,
+            search_configure_jellyfin,
+            search_sign_in_youtube,
+            search_open_youtube_auth_browser,
+            search_import_youtube_browser_cookies,
+            search_provider_sign_out,
+            tools_get_status,
+            tools_install,
+            tools_remove,
+            tools_check_updates,
             get_track_bookmarks,
             add_track_bookmark,
             update_track_bookmark,

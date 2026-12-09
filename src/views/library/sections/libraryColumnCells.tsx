@@ -1,6 +1,6 @@
 import React from 'react';
 import { Flame, Heart, Play, Plus } from '../../../components/ui/icons';
-import { Badge, Button } from '../../../components/ui';
+import { Button } from '../../../components/ui';
 import type { AlbumRecord, TrackRecord } from '../../../types/library';
 import type { Translations } from '../../../i18n';
 import { cn } from '../../../utils/cn';
@@ -8,7 +8,7 @@ import { fmt } from '../../../utils/fmt';
 import { formatBytes } from '../../../utils/fileSizeFormat';
 import { formatListenTime, formatRelativeTime, type ListenTimeUnits, type RelativeTimeLabels } from '../../../utils/timeFormat';
 import { parseCamelotKey } from '../../../utils/harmonicMixing';
-import { NowPlayingMark, StarRating, TrackAction, TrackCover, TrackFormatBadge, TrackRowMenu, type TrackMenuEntry } from './trackRowParts';
+import { StarRating, TrackAction, TrackQualityCell, TrackRowMenu, TrackTitleCell, type TrackMenuEntry } from './trackRowParts';
 import { formatAddedDate, formatReplayGain, formatSampleRate, formatTrackNumber, isHiRes, trackBitrateKbps } from './trackModel';
 import type { LibraryColumnDef, LibraryColumnId } from './libraryColumnsModel';
 
@@ -41,7 +41,6 @@ export interface LibraryCellRow {
   index: number;
   album: AlbumRecord | undefined;
   isCurrent: boolean;
-  isPlaying: boolean;
   compact: boolean;
   showCovers: boolean;
   /** The title subline repeats what the Artist / Album columns would show when they are not on screen. */
@@ -70,6 +69,32 @@ function text(value: string | number | null | undefined, className = 'truncate t
 
 const mono = (value: string | number | null | undefined, title?: string) => text(value, MUTED_MONO, title);
 
+export { EMPTY as EMPTY_CELL, text as textCell, mono as monoCell };
+
+/** Builds the shared cell inputs of a table; the caller memoises the result. */
+export function createLibraryCellEnv(
+  loc: Translations,
+  actions: LibraryRowActions,
+  formatTime: (ms: number) => string,
+  nowSec: number,
+): LibraryCellEnv {
+  return {
+    loc,
+    actions,
+    formatTime,
+    nowSec,
+    listenUnits: { hours: loc.stats.hoursUnit, mins: loc.stats.minsUnit, secs: loc.stats.secsUnit },
+    relativeLabels: {
+      never: loc.player.neverPlayed,
+      justNow: loc.stats.relativeJustNow,
+      minutesAgo: loc.stats.relativeMinutesAgo,
+      hoursAgo: loc.stats.relativeHoursAgo,
+      daysAgo: loc.stats.relativeDaysAgo,
+      oneDayAgo: loc.stats.relativeOneDayAgo,
+    },
+  };
+}
+
 function channelLabel(channels: number, loc: Translations): string {
   if (channels === 1) return loc.library.channelsMono;
   if (channels === 2) return loc.library.channelsStereo;
@@ -79,53 +104,37 @@ function channelLabel(channels: number, loc: Translations): string {
 }
 
 function titleCell(row: LibraryCellRow, loc: Translations): React.ReactNode {
-  const { track, album, isCurrent, isPlaying, compact, showCovers, artistShown, albumShown } = row;
+  const { track, album, isCurrent, compact, showCovers, artistShown, albumShown } = row;
   const subline = [artistShown ? null : track.artist, albumShown ? null : (album?.title ?? loc.library.unknownAlbum)]
     .filter(Boolean)
     .join(' • ');
   return (
-    <div className="flex min-w-0 items-center gap-2.5">
-      {showCovers && (
-        <TrackCover
-          src={album?.cover_path}
-          compact={compact}
-          overlay={isCurrent ? <NowPlayingMark playing={isPlaying} onAccent /> : undefined}
-        />
-      )}
-      <div className="min-w-0">
-        <div className={cn('flex items-center gap-1.5 text-sm', isCurrent ? 'font-bold text-accent-pink' : 'font-semibold text-fg')}>
-          {track.is_favorite && <Heart size={12} fill="currentColor" className="shrink-0 text-accent-pink" />}
-          <span className="truncate" title={track.title}>
-            {track.title}
-          </span>
-        </div>
-        {subline && !compact && (
-          <div className={cn('truncate text-xs', isCurrent ? 'text-accent-cyan' : 'text-fg-muted')} title={subline}>
-            {subline}
-          </div>
-        )}
-      </div>
-    </div>
+    <TrackTitleCell
+      title={track.title}
+      subline={subline}
+      coverSrc={album?.cover_path}
+      showCover={showCovers}
+      compact={compact}
+      isCurrent={isCurrent}
+      favorite={track.is_favorite}
+    />
   );
 }
 
 function qualityCell(track: TrackRecord): React.ReactNode {
   const gain = formatReplayGain(track.replaygain_track_gain);
   return (
-    <div className="min-w-0">
-      <div className="flex items-center gap-1.5">
-        <TrackFormatBadge track={track} suffix={isHiRes(track) ? ' Hi-Res' : undefined} />
-        {gain && (
-          <Badge tone="purple" mono title={`ReplayGain: ${gain} (Peak: ${track.replaygain_track_peak ? track.replaygain_track_peak.toFixed(3) : '1.0'})`}>
-            RG
-          </Badge>
-        )}
-      </div>
-      <div className="mt-0.5 truncate font-mono text-xxs text-fg-muted">
-        {formatSampleRate(track.sample_rate)}
-        {track.bit_depth ? ` / ${track.bit_depth}-bit` : ''}
-      </div>
-    </div>
+    <TrackQualityCell
+      format={track.format}
+      hiRes={isHiRes(track)}
+      formatSuffix={isHiRes(track) ? ' Hi-Res' : undefined}
+      gain={
+        gain
+          ? { label: 'RG', title: `ReplayGain: ${gain} (Peak: ${track.replaygain_track_peak ? track.replaygain_track_peak.toFixed(3) : '1.0'})` }
+          : null
+      }
+      detail={`${formatSampleRate(track.sample_rate)}${track.bit_depth ? ` / ${track.bit_depth}-bit` : ''}`}
+    />
   );
 }
 
@@ -142,13 +151,13 @@ function actionsCell(row: LibraryCellRow, env: LibraryCellEnv): React.ReactNode 
         onClick={(e) => actions.toggleFavorite(track.id, e)}
         className={track.is_favorite ? undefined : dim}
       >
-        <Heart size={15} fill={track.is_favorite ? 'currentColor' : 'none'} />
+        <Heart fill={track.is_favorite ? 'currentColor' : 'none'} />
       </TrackAction>
       <TrackAction label={loc.player.play} tone="pink" onClick={() => actions.play(track)} className={dim}>
-        <Play size={15} />
+        <Play />
       </TrackAction>
       <TrackAction label={loc.library.addToQueue} tone="cyan" onClick={(e) => actions.addToQueue(track, e)} className={dim}>
-        <Plus size={15} />
+        <Plus />
       </TrackAction>
       <TrackRowMenu label={loc.library.moreActions} entries={actions.menuEntries(track)} className={dim} />
     </div>
@@ -162,10 +171,10 @@ export function renderLibraryCell(id: LibraryColumnId, row: LibraryCellRow, env:
 
   switch (id) {
     case 'index':
-      return isCurrent ? (
-        <NowPlayingMark playing={row.isPlaying} />
-      ) : (
-        <span className="font-mono text-xs text-fg-muted tabular-nums">{row.index + 1}</span>
+      return (
+        <span className={cn('font-mono text-xs tabular-nums', isCurrent ? 'font-bold text-accent-pink' : 'font-semibold text-fg-muted')}>
+          {row.index + 1}
+        </span>
       );
     case 'title':
       return titleCell(row, loc);
@@ -178,7 +187,7 @@ export function renderLibraryCell(id: LibraryColumnId, row: LibraryCellRow, env:
     case 'genre':
       return text(track.genre);
     case 'year':
-      return mono(album?.year);
+      return mono(track.year ?? album?.year);
     case 'trackNo':
       return mono(formatTrackNumber(track));
     case 'quality':
@@ -219,7 +228,7 @@ export function renderLibraryCell(id: LibraryColumnId, row: LibraryCellRow, env:
           }}
           className={cn('gap-1 px-1.5 font-mono text-xs tabular-nums', track.play_count ? 'text-accent-amber' : 'text-fg-muted')}
         >
-          <Flame size={12} />
+          <Flame />
           {track.play_count || 0}
         </Button>
       );

@@ -73,12 +73,30 @@ impl Transcoder {
     where
         F: Fn(f64, u64, u64) + Send + 'static,
     {
+        let input_raw = input_path.as_ref();
+        let input_buf = input_raw
+            .to_str()
+            .filter(|s| s.starts_with("file://"))
+            .map(crate::uri::local_path);
+        let input = input_buf.as_deref().unwrap_or(input_raw);
+        if !input.exists() {
+            return Err(AudioEngineError::FileNotFound(input.display().to_string()));
+        }
+
         let output = crate::uri::local_path(&output_path.as_ref().to_string_lossy());
+        let input_canonical = input.canonicalize()?;
+        let output_resolved = Self::resolve_with_ancestor(&output);
+        if input_canonical == output_resolved {
+            return Err(AudioEngineError::Validation(
+                "The output file path must not be the same as the input file".into(),
+            ));
+        }
+
         let mut partial_name = output.as_os_str().to_owned();
         partial_name.push(".partial");
         let partial = std::path::PathBuf::from(partial_name);
         let result = Self::transcode_to(
-            input_path,
+            input,
             &partial,
             format,
             dsp_settings,
@@ -90,6 +108,30 @@ impl Transcoder {
             let _ = std::fs::remove_file(&partial);
         }
         result
+    }
+
+    fn resolve_with_ancestor(path: &Path) -> std::path::PathBuf {
+        if let Ok(canon) = path.canonicalize() {
+            return canon;
+        }
+        let mut existing = path;
+        let mut rest = Vec::new();
+        while std::fs::symlink_metadata(existing).is_err() {
+            match (existing.parent(), existing.file_name()) {
+                (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => {
+                    rest.push(name.to_owned());
+                    existing = parent;
+                }
+                _ => return path.to_path_buf(),
+            }
+        }
+        let mut resolved = existing
+            .canonicalize()
+            .unwrap_or_else(|_| existing.to_path_buf());
+        for part in rest.into_iter().rev() {
+            resolved.push(part);
+        }
+        resolved
     }
 
     fn transcode_to<F>(

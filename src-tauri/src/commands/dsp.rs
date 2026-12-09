@@ -23,20 +23,16 @@ pub struct ReplayGainScanSummaryDto {
 }
 
 fn set_equalizer_bands_inner(state: &AppState, bands: &[f64; 10]) -> Result<(), CommandError> {
-    let mut clamped = [0.0; 10];
-    for (i, &g) in bands.iter().enumerate() {
-        clamped[i] = g.clamp(-24.0, 24.0);
-    }
+    // The engine clamps to the same range; doing it here too keeps one source of truth for what a
+    // band may hold.
     state
         .engine
-        .set_equalizer_bands(&clamped)
+        .set_equalizer_bands(&bands.map(domain::EqualizerState::clamp_gain))
         .map_err(CommandError::from)
 }
 
 fn set_equalizer_preamp_inner(state: &AppState, preamp_db: f64) {
-    state
-        .engine
-        .set_equalizer_preamp(preamp_db.clamp(-24.0, 24.0));
+    state.engine.set_equalizer_preamp(preamp_db);
 }
 
 // ----------------------------------------------------------------------------
@@ -101,14 +97,22 @@ pub async fn set_dsp_params(
             current.engine
         };
 
-        let target_pitch = pitch_semitones.unwrap_or(current.pitch_semitones);
-        let target_tempo = tempo_ratio.unwrap_or(current.tempo_ratio);
+        let caps = target_engine.capabilities();
+        let target_pitch = pitch_semitones.unwrap_or_else(|| {
+            current
+                .pitch_semitones
+                .clamp(caps.min_pitch_semitones, caps.max_pitch_semitones)
+        });
+        let target_tempo = tempo_ratio.unwrap_or_else(|| {
+            current
+                .tempo_ratio
+                .clamp(caps.min_tempo_ratio, caps.max_tempo_ratio)
+        });
         let target_rate = rate_ratio.unwrap_or(current.rate_ratio);
-
-        state.engine.set_dsp_engine(target_engine)?;
 
         let params = DspParams::new(target_engine, target_pitch, target_tempo, target_rate)?;
 
+        state.engine.set_dsp_engine(target_engine)?;
         state.engine.set_dsp_params(params)?;
 
         Ok(snapshot_status(&state))
@@ -248,10 +252,10 @@ pub async fn set_audio_buffer_duration_ms(
     );
     let engine = state.engine.clone();
     tokio::task::spawn_blocking(move || engine.set_audio_buffer_duration_ms(buffer_ms)).await??;
-    let _ = state
+    state
         .db
         .set_app_setting("audio_buffer_ms", &buffer_ms.to_string())
-        .await;
+        .await?;
     Ok(())
 }
 
@@ -265,19 +269,18 @@ pub async fn set_dsp_block_size(
     block_size: usize,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    let state = state.inner().clone();
+    let engine = state.engine.clone();
     tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
         info!("Tauri command: set_dsp_block_size({} frames)", block_size);
-        state.engine.set_dsp_block_size(block_size)?;
-        let db = state.db.clone();
-        state.rt.spawn(async move {
-            let _ = db
-                .set_app_setting("dsp_block_size", &block_size.to_string())
-                .await;
-        });
+        engine.set_dsp_block_size(block_size)?;
         Ok(())
     })
-    .await?
+    .await??;
+    state
+        .db
+        .set_app_setting("dsp_block_size", &block_size.to_string())
+        .await?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -352,7 +355,7 @@ pub fn set_equalizer_band(
     }
     state
         .engine
-        .set_equalizer_band(band, gain_db.clamp(-24.0, 24.0))
+        .set_equalizer_band(band, domain::EqualizerState::clamp_gain(gain_db))
         .map_err(CommandError::from)
 }
 
@@ -424,10 +427,11 @@ pub fn apply_auto_eq_profile(
         "Applying AutoEQ profile '{}' with preamp {} dB",
         profile_name, preamp_db
     );
-    set_equalizer_bands_inner(&state, &bands)?;
-    set_equalizer_preamp_inner(&state, preamp_db);
-    state.engine.set_equalizer_enabled(true);
-    Ok(())
+    // One engine call, so the output never has the new bands with the previous preamp.
+    state
+        .engine
+        .apply_auto_eq_profile(&bands.map(domain::EqualizerState::clamp_gain), preamp_db)
+        .map_err(CommandError::from)
 }
 
 #[tauri::command]
@@ -497,7 +501,11 @@ pub fn set_replaygain_config(
     state
         .engine
         .set_replaygain(config)
-        .map_err(CommandError::from)
+        .map_err(CommandError::from)?;
+    crate::commands::integrations::search::loudness::set_analysis_enabled(
+        config.mode != domain::replaygain::ReplayGainMode::Off,
+    );
+    Ok(())
 }
 
 #[tauri::command]
@@ -593,18 +601,30 @@ pub async fn scan_library_replaygain(
         let analyzed = tokio::task::spawn_blocking(move || {
             let res = analyze_track_replaygain(&path)?;
             if write_tags {
-                let _ = write_replaygain_tags_to_file(&path, res.track_gain_db, res.track_peak);
+                if let Err(err) =
+                    write_replaygain_tags_to_file(&path, res.track_gain_db, res.track_peak)
+                {
+                    warn!("Failed to write ReplayGain tags for {}: {}", path, err);
+                }
             }
             Ok::<_, audio_engine::AnalysisError>(res)
         })
         .await?;
         match analyzed {
             Ok(res) => {
-                let _ = state
+                if let Err(err) = state
                     .db
                     .update_track_replaygain(track.id, res.track_gain_db, res.track_peak)
-                    .await;
-                scanned += 1;
+                    .await
+                {
+                    warn!(
+                        "Failed to persist ReplayGain metadata for {}: {}",
+                        track.path, err
+                    );
+                    errors += 1;
+                } else {
+                    scanned += 1;
+                }
             }
             Err(err) => {
                 warn!("ReplayGain analysis error for {}: {}", track.path, err);

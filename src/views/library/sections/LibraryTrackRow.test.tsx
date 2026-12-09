@@ -63,7 +63,6 @@ function renderRow(props: Partial<LibraryTrackRowProps> = {}) {
       album={album}
       shown={['index', 'title', 'genre', 'bpm', 'key', 'duration', 'plays', 'actions']}
       isCurrent={false}
-      isPlaying={false}
       compact={false}
       showCovers
       env={env}
@@ -94,9 +93,10 @@ describe('LibraryTrackRow', () => {
     expect(screen.queryByText('Singer • Record')).toBeNull();
   });
 
-  it('marks the current row with aria-current', () => {
-    const { row } = renderRow({ isCurrent: true, isPlaying: true });
+  it('marks the current row with aria-current and keeps track index visible', () => {
+    const { row } = renderRow({ isCurrent: true });
     expect(row.getAttribute('aria-current')).toBe('true');
+    expect(within(row).getAllByRole('cell')[0].textContent).toContain('5');
     cleanup();
     expect(renderRow().row.hasAttribute('aria-current')).toBe(false);
   });

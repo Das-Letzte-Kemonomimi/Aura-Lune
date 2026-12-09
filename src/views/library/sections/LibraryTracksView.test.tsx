@@ -97,6 +97,33 @@ describe('LibraryTracksView', () => {
     expect(names).not.toContain(`Resize column: ${loc.library.sortTitle}`);
   });
 
+  describe('Go to playing track', () => {
+    const many = Array.from({ length: 250 }, (_, i) => mk(i + 1, `Song ${i + 1}`));
+
+    it('is not offered while nothing is playing', () => {
+      renderView();
+      expect(screen.queryByRole('button', { name: loc.library.goToPlaying })).toBeNull();
+    });
+
+    it('opens the page of the playing track and scrolls its row into view', () => {
+      const scrollIntoView = vi.fn();
+      Element.prototype.scrollIntoView = scrollIntoView;
+      renderView({ tracks: many, sortedTracks: many, activeTrackId: 230 });
+      expect(screen.queryByText('Song 230')).toBeNull();
+      scrollIntoView.mockClear();
+
+      fireEvent.click(screen.getByRole('button', { name: loc.library.goToPlaying }));
+
+      expect(screen.getByText('Song 230')).toBeTruthy();
+      expect(scrollIntoView).toHaveBeenCalled();
+    });
+
+    it('is disabled when the playing track is not in the filtered list', () => {
+      renderView({ activeTrackId: 999 });
+      expect((screen.getByRole('button', { name: loc.library.goToPlaying }) as HTMLButtonElement).disabled).toBe(true);
+    });
+  });
+
   it('plays a track when its row is clicked', () => {
     const { handlePlayLibraryTrack } = renderView();
     fireEvent.click(screen.getAllByRole('row')[2]);

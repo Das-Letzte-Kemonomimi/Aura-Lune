@@ -13,12 +13,14 @@ import { DesktopLyricsOverlay } from '../player';
 import { CommandPaletteModal } from './CommandPaletteModal';
 import { formatTimeMs } from '../../utils/timeFormat';
 import type { TrackStatsData } from './TrackStatsModal';
+import type { ExportFormProps } from './export/ExportForm';
 
 const PlaylistSelectModal = React.lazy(() => import('./PlaylistSelectModal').then((m) => ({ default: m.PlaylistSelectModal })));
 const KeyboardShortcutsModal = React.lazy(() => import('./KeyboardShortcutsModal').then((m) => ({ default: m.KeyboardShortcutsModal })));
 const CoverArtPickerModal = React.lazy(() => import('./CoverArtPickerModal').then((m) => ({ default: m.CoverArtPickerModal })));
 const SleepTimerModal = React.lazy(() => import('./SleepTimerModal').then((m) => ({ default: m.SleepTimerModal })));
 const AudioPathInspectorModal = React.lazy(() => import('./AudioPathInspectorModal').then((m) => ({ default: m.AudioPathInspectorModal })));
+const ExportModal = React.lazy(() => import('./ExportModal').then((m) => ({ default: m.ExportModal })));
 const AnalogLoFiModal = React.lazy(() => import('./AnalogLoFiModal').then((m) => ({ default: m.AnalogLoFiModal })));
 const AudioHealthCheckModal = React.lazy(() => import('./AudioHealthCheckModal').then((m) => ({ default: m.AudioHealthCheckModal })));
 const SoundscapeModal = React.lazy(() => import('./SoundscapeModal').then((m) => ({ default: m.SoundscapeModal })));
@@ -100,6 +102,11 @@ export interface AppModalsContainerProps {
   isAudioPathModalOpen: boolean;
   setIsAudioPathModalOpen: (open: boolean) => void;
   handleResetBitPerfect: () => void;
+
+  isExportOpen: boolean;
+  setIsExportOpen: (open: boolean) => void;
+  /** The export form's props, built only while the dialog is open. */
+  exportFormProps: ExportFormProps | null;
 
   isLoFiModalOpen: boolean;
   setIsLoFiModalOpen: (open: boolean) => void;
@@ -276,6 +283,9 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
   setIsAudioPathModalOpen,
   handleResetBitPerfect,
 
+  isExportOpen,
+  setIsExportOpen,
+  exportFormProps,
   isLoFiModalOpen,
   setIsLoFiModalOpen,
 
@@ -421,7 +431,7 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
         <KeyboardShortcutsModal
           isOpen={isShortcutsModalOpen}
           onClose={() => setIsShortcutsModalOpen(false)}
-          currentLang={language}
+          loc={loc}
         />
       )}
 
@@ -496,6 +506,11 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
           currentLang={language}
           onResetBitPerfect={handleResetBitPerfect}
         />
+      )}
+
+      {/* Export / transcode dialog */}
+      {isExportOpen && exportFormProps && (
+        <ExportModal onClose={() => setIsExportOpen(false)} form={exportFormProps} />
       )}
 
       {/* Analog Lo-Fi FX studio modal (vinyl & tape) */}

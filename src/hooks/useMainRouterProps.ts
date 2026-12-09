@@ -2,6 +2,7 @@ import type { useAudioSettings } from './useAudioSettings';
 import { useShallowMemo } from './useShallowMemo';
 import { useStableCallback } from './useStableCallback';
 import { openAlbumInLibrary } from './useNowPlayingNavigation';
+import { playlistOriginOf } from '../utils/playlistOrigins';
 import type { AppTab } from '../types/navigation';
 import type { AlbumRecord, TrackRecord } from '../types/library';
 import type { useLibraryManager } from './useLibraryManager';
@@ -14,11 +15,13 @@ import type { usePlaylistManager } from './usePlaylistManager';
 import type { useMusicBrainzManager } from './useMusicBrainzManager';
 import type { useAudioMasteringEffects } from './useAudioMasteringEffects';
 import type { useAppPreferences } from './useAppPreferences';
+import type { useSearchIntegrations } from './useSearchIntegrations';
 import type {
   PlayerViewProps,
   LibraryViewProps,
   DspStudioViewProps,
   PlaylistsViewProps,
+  SearchViewProps,
   StatsDashboardViewProps,
 } from '../views';
 import type { StemProjectsRouterProps, RadioRouterProps } from '../components';
@@ -65,6 +68,7 @@ export type UseMainRouterPropsParams = Partial<MainViewInputs> & {
   mastering?: ReturnType<typeof useAudioMasteringEffects>;
   audioSettings?: ReturnType<typeof useAudioSettings>;
   preferences?: ReturnType<typeof useAppPreferences>;
+  searchManager?: ReturnType<typeof useSearchIntegrations>;
 };
 
 export function useMainRouterProps(params: UseMainRouterPropsParams) {
@@ -90,7 +94,6 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
       handleMoveShuffleItems: params.queueManager.moveShuffleItems,
       handleCleanupQueue: params.queueManager.cleanupQueue,
       handleClearQueue: params.queueManager.clearQueue,
-      toggleQueueColumn: params.queueManager.toggleColumn,
       confirmSaveQueueAsPlaylist: params.queueManager.confirmSaveQueueAsPlaylist,
       handleAddTrackToQueue: params.queueManager.addTrackToQueue,
       handleAddTrackNextToQueue: params.queueManager.addTrackNextToQueue,
@@ -111,8 +114,28 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     p.setCreateStemProjectTrack(p.currentPlayingTrack || null);
     p.setIsCreateStemProjectOpen(true);
   });
+  const handleOpenProvidersSettings = useStableCallback(() => {
+    p.setSettingsTab?.('providers');
+    p.setIsSettingsOpen?.(true);
+  });
   const handleOpenAddRadioStation = useStableCallback(() => {
     p.setIsAddStationModalOpen(true);
+  });
+  // The playlist the playing queue item was queued from, if any (Now Playing shows it and offers to remove the song).
+  const nowPlayingPlaylist = playlistOriginOf(p.queueOrigins, p.status?.current_track?.id);
+  const handleRemoveNowPlayingFromPlaylist = useStableCallback(() => {
+    const origin = playlistOriginOf(p.queueOrigins, p.status?.current_track?.id);
+    if (!origin) return;
+    void p.handleRemoveTrackFromPlaylist(origin.playlistId, origin.playlistIndex, origin.trackId);
+  });
+  // Only a song that is in the library can go into a playlist (not radio or a stream).
+  const canAddNowPlayingToPlaylist = Boolean(
+    p.currentPlayingTrack && p.currentPlayingTrack.id === p.status?.current_track?.track_id,
+  );
+  const handleAddNowPlayingToPlaylist = useStableCallback(() => {
+    if (!p.currentPlayingTrack || !canAddNowPlayingToPlaylist) return;
+    p.setTrackToAddToPlaylist(p.currentPlayingTrack);
+    p.setShowPlaylistModal(true);
   });
   const handleStatsPlayTrack = useStableCallback((track: TrackRecord) => {
     if (p.handlePlayLibraryTrack) {
@@ -147,6 +170,10 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     currentCover: p.currentCover,
     isCoverLoading: p.isCoverLoading,
     cleanLiveTitle: p.cleanLiveTitle,
+    nowPlayingPlaylist,
+    handleRemoveNowPlayingFromPlaylist,
+    canAddNowPlayingToPlaylist,
+    handleAddNowPlayingToPlaylist,
     effectiveDisplayTitle: p.effectiveDisplayTitle,
     effectiveDisplayArtist: p.effectiveDisplayArtist,
     filePath: p.filePath,
@@ -160,7 +187,6 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     handleToggleInfinityQueue: p.handleToggleInfinityQueue,
     setIsAudioPathModalOpen: p.setIsAudioPathModalOpen,
     setIsLoFiModalOpen: p.setIsLoFiModalOpen,
-    setIsShortcutsModalOpen: p.setIsShortcutsModalOpen,
     setIsLoopEditorOpen: p.setIsLoopEditorOpen,
     setIsBookmarksModalOpen: p.setIsBookmarksModalOpen,
     setIsSaveQueueModalOpen: p.setIsSaveQueueModalOpen,
@@ -168,6 +194,19 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     setActiveTab: p.setActiveTab,
     showLyrics: p.showLyrics,
     setShowLyrics: p.setShowLyrics,
+    showDesktopLyrics: p.showDesktopLyrics,
+    onToggleDesktopLyrics: p.onToggleDesktopLyrics,
+    setIsKeyBpmModalOpen: p.setIsKeyBpmModalOpen,
+    setIsAnalysisModalOpen: p.setIsAnalysisModalOpen,
+    setIsHarmonicSuggesterOpen: p.setIsHarmonicSuggesterOpen,
+    setIsExportOpen: p.setIsExportOpen,
+    ambienceMode: p.ambienceMode,
+    onCycleAmbience: p.onCycleAmbience,
+    isSoundscapeOpen: p.isSoundscapeOpen,
+    setIsSoundscapeOpen: p.setIsSoundscapeOpen,
+    setIsSleepTimerOpen: p.setIsSleepTimerOpen,
+    sleepTimerRemainingSec: p.sleepTimerRemainingSec,
+    sleepTimerTargetMode: p.sleepTimerTargetMode,
     revealLyrics: p.revealLyrics,
     onLyricsRevealed: p.onLyricsRevealed,
     nowPlayingVisualMode: p.nowPlayingVisualMode,
@@ -197,9 +236,6 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     handleDeleteBookmark: p.handleDeleteBookmark,
     handleJumpToBookmark: p.handleJumpToBookmark,
     queue: p.queue,
-    queueColumns: p.queueColumns,
-    toggleQueueColumn: p.toggleQueueColumn,
-    resetQueueColumns: p.resetQueueColumns,
     isQuickLoadOpen: p.isQuickLoadOpen,
     setIsQuickLoadOpen: p.setIsQuickLoadOpen,
     handleMoveQueueItem: p.handleMoveQueueItem,
@@ -441,6 +477,16 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     onOpenPlaylist: p.handleOpenPlaylist,
   });
 
+  const searchProps = useShallowMemo<SearchViewProps>({
+    loc: p.loc,
+    currentPlayingUri: p.status?.current_track?.uri ?? null,
+    refreshQueue: p.refreshQueue,
+    refreshStatus: p.refreshStatus,
+    showMessage: p.showMessage,
+    onOpenProvidersSettings: params.modals ? handleOpenProvidersSettings : undefined,
+    searchManager: params.searchManager,
+  });
+
   const stemProjectsProps = useShallowMemo<StemProjectsRouterProps>({
     currentLang: p.language,
     onOpenProject: handleOpenStemProject,
@@ -474,6 +520,7 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     libraryProps,
     dspProps,
     playlistsProps,
+    searchProps,
     stemProjectsProps,
     radioProps,
     statsProps,

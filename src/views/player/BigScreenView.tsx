@@ -31,6 +31,7 @@ export interface BigScreenViewProps {
   format?: string;
   coverUrl?: string | null;
   isCoverLoading?: boolean;
+  isTrackLoading?: boolean;
   trackPath?: string | null;
   isPlaying: boolean;
   positionMs: number;
@@ -70,6 +71,7 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
     album,
     coverUrl,
     isCoverLoading = false,
+    isTrackLoading = false,
     trackPath,
     isPlaying,
     positionMs: positionMsProp,
@@ -191,7 +193,7 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
               className={cn(
                 'relative flex transform-gpu items-center justify-center overflow-hidden rounded-4xl border-2 border-line-accent transition-shadow duration-300 will-change-transform',
                 showLyrics ? 'size-[min(21.25rem,36vh)]' : 'size-[min(27.5rem,44vh)]',
-                isPlaying ? 'shadow-halo-2xl shadow-accent-purple/45' : 'shadow-2xl shadow-black/70',
+                isPlaying ? 'shadow-halo-2xl shadow-accent-purple/45' : 'shadow-panel',
               )}
               style={{
                 background: largeCoverUrl
@@ -213,10 +215,10 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
                 </div>
               )}
               <CoverLoadingOverlay
-                isLoading={isCoverLoading}
+                isLoading={isCoverLoading || isTrackLoading}
                 size="lg"
                 pill
-                label={t.radio.loadingCover}
+                label={isTrackLoading ? t.bottomDock.processingTrack : t.radio.loadingCover}
               />
             </div>
           )}
@@ -234,12 +236,12 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
           <div className="flex flex-wrap gap-2">
             {onFetchCover && (
               <Button variant="tinted" tone="cyan" onClick={onFetchCover}>
-                <Download size={13} /> {t.player.fetchCover}
+                <Download /> {t.player.fetchCover}
               </Button>
             )}
             {onUploadCover && (
               <Button variant="tinted" tone="pink" onClick={onUploadCover}>
-                <Upload size={13} /> {t.covers.uploadCustomCover}
+                <Upload /> {t.covers.uploadCustomCover}
               </Button>
             )}
           </div>

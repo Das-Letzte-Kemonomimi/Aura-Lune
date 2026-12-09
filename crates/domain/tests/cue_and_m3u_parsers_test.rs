@@ -188,3 +188,27 @@ fn test_invalid_theme_is_a_validation_error() {
     theme.name = "  ".into();
     assert!(matches!(theme.validate(), Err(DomainError::Validation(_))));
 }
+
+#[test]
+fn test_cue_lowercase_keywords_and_rem_tokens() {
+    use domain::CueSheet;
+    let cue = r#"rem genre "Genre Fiction"
+rem date 2025
+performer "Album Artist"
+title "Lowercase Album"
+file "album.flac" WAVE
+  track 01 AUDIO
+    title "First Track"
+    performer "Track Artist"
+    index 01 00:00:00
+"#;
+    let sheet = CueSheet::parse(cue).expect("Lowercase CUE should parse");
+    assert_eq!(sheet.genre.as_deref(), Some("Genre Fiction"));
+    assert_eq!(sheet.date.as_deref(), Some("2025"));
+    assert_eq!(sheet.album_artist.as_deref(), Some("Album Artist"));
+    assert_eq!(sheet.album_title.as_deref(), Some("Lowercase Album"));
+    assert_eq!(sheet.file_path, "album.flac");
+    assert_eq!(sheet.tracks.len(), 1);
+    assert_eq!(sheet.tracks[0].title, "First Track");
+    assert_eq!(sheet.tracks[0].performer.as_deref(), Some("Track Artist"));
+}

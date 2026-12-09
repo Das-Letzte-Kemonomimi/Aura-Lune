@@ -61,24 +61,25 @@ impl Default for CompressorConfig {
 
 impl CompressorConfig {
     pub fn clamped(&self) -> Self {
+        let finite = |v: f32, fallback: f32| if v.is_finite() { v } else { fallback };
         Self {
             enabled: self.enabled,
-            threshold_db: self.threshold_db.clamp(-60.0, 0.0),
-            ratio: self.ratio.clamp(1.0, 20.0),
+            threshold_db: finite(self.threshold_db, -18.0).clamp(-60.0, 0.0),
+            ratio: finite(self.ratio, 3.0).clamp(1.0, 20.0),
             soft_knee: self.soft_knee,
-            makeup_gain_db: self.makeup_gain_db.clamp(0.0, 24.0),
+            makeup_gain_db: finite(self.makeup_gain_db, 3.0).clamp(0.0, 24.0),
         }
     }
 
     /// Converts the dBFS threshold to a linear amplitude [0.0, 1.0] for GStreamer `audiodynamic`
     pub fn linear_threshold(&self) -> f32 {
-        let clamped_db = self.threshold_db.clamp(-60.0, 0.0);
+        let clamped_db = self.clamped().threshold_db;
         10.0f32.powf(clamped_db / 20.0)
     }
 
     /// Converts the makeup gain in dB to a linear volume multiplier
     pub fn linear_makeup_gain(&self) -> f64 {
-        let clamped_db = self.makeup_gain_db.clamp(0.0, 24.0);
+        let clamped_db = self.clamped().makeup_gain_db;
         10.0f64.powf(clamped_db as f64 / 20.0)
     }
 }
@@ -110,25 +111,30 @@ impl Default for SaturatorConfig {
 
 impl SaturatorConfig {
     pub fn clamped(&self) -> Self {
+        let finite = |v: f32, fallback: f32| if v.is_finite() { v } else { fallback };
         Self {
             enabled: self.enabled,
             mode: self.mode,
-            drive: self.drive.clamp(1.0, 5.0),
-            warmth: self.warmth.clamp(0.0, 1.0),
-            mix: self.mix.clamp(0.0, 1.0),
+            drive: finite(self.drive, 1.5).clamp(1.0, 5.0),
+            warmth: finite(self.warmth, 0.5).clamp(0.0, 1.0),
+            mix: finite(self.mix, 0.75).clamp(0.0, 1.0),
         }
     }
 
     /// Processes a single F32 audio sample using the current saturation mode
     #[inline(always)]
     pub fn process_sample(&self, sample: f32) -> f32 {
+        if !sample.is_finite() {
+            return 0.0;
+        }
         if !self.enabled || self.mode == SaturatorMode::Off {
             return sample;
         }
 
-        let drive = self.drive.clamp(1.0, 5.0);
-        let warmth = self.warmth.clamp(0.0, 1.0);
-        let mix = self.mix.clamp(0.0, 1.0);
+        let cfg = self.clamped();
+        let drive = cfg.drive;
+        let warmth = cfg.warmth;
+        let mix = cfg.mix;
 
         let saturated = match self.mode {
             SaturatorMode::Off => sample,

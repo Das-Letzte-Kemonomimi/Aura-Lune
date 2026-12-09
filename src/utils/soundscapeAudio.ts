@@ -136,10 +136,9 @@ class SoundscapeEngine {
 
   private initContext() {
     if (this.ctx) return;
-    const AudioCtxClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtxClass) return;
+    if (typeof window.AudioContext !== 'function') return;
 
-    this.ctx = new AudioCtxClass();
+    this.ctx = new window.AudioContext();
 
     this.masterGain = this.ctx.createGain();
     this.masterGain.gain.setValueAtTime(this.isMuted ? 0 : this.volumes.master, this.ctx.currentTime);

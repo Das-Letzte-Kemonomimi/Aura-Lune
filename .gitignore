@@ -39,4 +39,5 @@ packaging/archlinux/*.pkg.tar.*
 .agents/
 .claude/
 .gemini
+.kiro
 CLAUDE.local.md

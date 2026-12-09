@@ -244,12 +244,12 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
         <Button variant="primary" onClick={handleCreate} disabled={isSubmitting || !projectTitle.trim()}>
           {isSubmitting ? (
             <>
-              <Spinner size="sm" tone="neutral" />
+              <Spinner size="sm" tone="current" />
               {t.stems.creatingProject}
             </>
           ) : (
             <>
-              <Play size={16} fill="currentColor" />
+              <Play fill="currentColor" />
               {t.stems.createAndMix}
             </>
           )}

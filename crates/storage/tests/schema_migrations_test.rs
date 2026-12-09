@@ -43,7 +43,7 @@ async fn test_fresh_database_reaches_latest_schema_version() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 11);
+    assert_eq!(version, 12);
 }
 
 /// A version 1 database (bookmarks without CASCADE, `album_artist` holding the album title)
@@ -92,7 +92,7 @@ async fn test_upgrade_from_v1_fixes_bookmarks_fk_and_album_artist() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 11);
+    assert_eq!(version, 12);
 
     assert_eq!(
         db.get_bookmark(track_id).await.unwrap(),
@@ -261,7 +261,7 @@ async fn test_upgrade_from_pre_v1_database_adds_columns_and_indexes() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 11);
+    assert_eq!(version, 12);
 
     let indexes: Vec<String> =
         sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'index';")
@@ -387,7 +387,7 @@ async fn test_upgrade_from_broken_v4_repairs_added_at_and_prunes_empty_albums() 
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 11);
+    assert_eq!(version, 12);
 
     let added_at: i64 = sqlx::query_scalar("SELECT added_at FROM tracks WHERE path = ?1;")
         .bind("/music/keep.flac")
@@ -437,7 +437,7 @@ async fn test_upgrade_from_v6_migrates_track_waveforms_to_v7() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 11);
+    assert_eq!(version, 12);
 
     // Legacy row has empty analyzer_version so versioned FFT lookup treats it as a miss.
     assert!(db
@@ -496,7 +496,7 @@ async fn test_upgrade_from_v7_to_v8_updates_indexes_and_queue_cursor() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 11);
+    assert_eq!(version, 12);
 
     let indexes: Vec<String> =
         sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'index';")
@@ -677,7 +677,7 @@ async fn test_upgrade_from_v9_backfills_play_events_from_listening_history() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 11);
+    assert_eq!(version, 12);
 
     type Row = (String, i64, i64, Option<i64>, i64, i64, String, bool);
     let rows: Vec<Row> = sqlx::query_as(
@@ -755,7 +755,7 @@ async fn test_upgrade_from_v10_adds_refresh_tables_and_columns() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 11);
+    assert_eq!(version, 12);
 
     let (tag, compilation, md5): (Option<String>, i64, Option<String>) = sqlx::query_as(
         "SELECT album_artist_tag, is_compilation, audio_md5 FROM tracks WHERE id = ?1;",
@@ -855,6 +855,40 @@ async fn test_reopen_upgrades_retired_builtin_theme_colours() {
         .find(|t| t.id == "tokyo-midnight")
         .unwrap();
     assert_eq!(tokyo.tokens, tokyo_default.tokens);
+
+    drop(db);
+    remove_db(&path);
+}
+
+/// v11 → v12 adds `tracks.year`, keeping existing track rows intact.
+#[tokio::test]
+async fn test_upgrade_from_v11_adds_tracks_year_column() {
+    let path = temp_db_path("v11_to_v12_upgrade");
+    let track_id = {
+        let db = Database::open(&path).await.unwrap();
+        let track_id = db
+            .upsert_track(&make_dummy_track("/music/v11.flac", "Song", "Artist"))
+            .await
+            .unwrap();
+        sqlx::query(
+            "ALTER TABLE tracks DROP COLUMN year;
+             PRAGMA user_version = 11;",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        track_id
+    };
+
+    let db = Database::open(&path).await.unwrap();
+    let version: i32 = sqlx::query_scalar("PRAGMA user_version;")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(version, 12);
+
+    let track = db.get_track_by_id(track_id).await.unwrap().unwrap();
+    assert_eq!(track.year, None);
 
     drop(db);
     remove_db(&path);

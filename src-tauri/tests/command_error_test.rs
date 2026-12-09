@@ -26,6 +26,7 @@ fn test_every_code_uses_snake_case_known_to_frontend() {
         (ErrorCode::NotFound, "not_found"),
         (ErrorCode::Validation, "validation"),
         (ErrorCode::Network, "network"),
+        (ErrorCode::ToolMissing, "tool_missing"),
         (ErrorCode::Internal, "internal"),
     ];
     let ipc_ts = std::fs::read_to_string(
@@ -80,6 +81,10 @@ fn test_crate_errors_map_to_meaningful_codes() {
         ErrorCode::Engine
     );
     assert_eq!(
+        code_of(audio_engine::AudioEngineError::ToolMissing("yt-dlp".into())),
+        ErrorCode::ToolMissing
+    );
+    assert_eq!(
         code_of(audio_engine::AnalysisError::FileNotFound("/x".into())),
         ErrorCode::NotFound
     );
@@ -103,6 +108,18 @@ fn test_crate_errors_map_to_meaningful_codes() {
     );
     assert_eq!(
         code_of(downloads::DownloadError::PathTraversal("../x".into())),
+        ErrorCode::Validation
+    );
+    assert_eq!(
+        code_of(providers::ProviderError::ToolMissing("yt-dlp".into())),
+        ErrorCode::ToolMissing
+    );
+    assert_eq!(
+        code_of(providers::ProviderError::Auth("bad cookie".into())),
+        ErrorCode::Network
+    );
+    assert_eq!(
+        code_of(providers::ProviderError::Validation("empty query".into())),
         ErrorCode::Validation
     );
     assert_eq!(code_of("anything"), ErrorCode::Internal);

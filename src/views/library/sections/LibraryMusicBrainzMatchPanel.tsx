@@ -45,7 +45,7 @@ export const LibraryMusicBrainzMatchPanel: React.FC<LibraryMusicBrainzMatchPanel
           placeholder={loc.covers.searchArtistPlaceholder}
         />
         <Button variant="primary" onClick={handleSearchMusicBrainz} disabled={isSearchingMb}>
-          <Search size={15} />
+          <Search />
           {isSearchingMb ? loc.covers.searching : loc.covers.searchBtn}
         </Button>
       </div>
@@ -75,7 +75,7 @@ export const LibraryMusicBrainzMatchPanel: React.FC<LibraryMusicBrainzMatchPanel
               onClick={() => handleSelectCandidateAndFetchCover(cand)}
               disabled={isFetchingCover}
             >
-              <CheckCircle size={14} />
+              <CheckCircle />
               {isFetchingCover ? loc.covers.downloading : loc.covers.applyCover}
             </Button>
           </Card>

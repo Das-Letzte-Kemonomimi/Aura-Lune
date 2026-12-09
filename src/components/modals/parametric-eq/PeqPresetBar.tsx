@@ -77,7 +77,7 @@ export const PeqPresetBar: React.FC<PeqPresetBarProps> = ({
             onClick={handleApplySafePreamp}
             title={fmt(loc.parametricEq.clippingRiskTitle, maxEffectiveBoost.toFixed(1), safePreampDb.toFixed(1))}
           >
-            <AlertTriangle size={13} />
+            <AlertTriangle />
             {fmt(loc.parametricEq.clippingRiskBadge, maxEffectiveBoost.toFixed(1))}
           </Button>
         ) : (

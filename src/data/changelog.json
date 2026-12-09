@@ -1,10 +1,195 @@
 [
   {
+    "version": "2.5.0",
+    "codename": "Search & Stream",
+    "date": "2026-12-09",
+    "author": "Das Letzte Kemonomimi & Kamuri",
+    "isLatest": true,
+    "added": [
+      {
+        "en": "A new Search tab lets you browse and play YouTube Music for free without an account, as well as music from your own Navidrome or Jellyfin server. Sign in to YouTube Music through your browser (the login is kept in your system keyring) to see your own playlists and favorites.",
+        "pl": "Nowa zakładka Szukaj pozwala za darmo i bez konta przeglądać i odtwarzać YouTube Music, a także muzykę z własnego serwera Navidrome lub Jellyfin. Zaloguj się do YouTube Music przez przeglądarkę (dane logowania trafiają do systemowego pęku kluczy), aby zobaczyć swoje playlisty i ulubione."
+      },
+      {
+        "en": "The new Settings → Providers tab manages your music sources: turn each one on or off, sign in, and set how much space streamed songs may use (2 GB by default, the oldest songs are removed first).",
+        "pl": "Nowa zakładka Ustawienia → Dostawcy służy do zarządzania źródłami muzyki: możesz włączać i wyłączać każde z nich, logować się oraz ustawić, ile miejsca mogą zajmować utwory ze strumienia (domyślnie 2 GB, najstarsze są usuwane jako pierwsze)."
+      },
+      {
+        "en": "New Settings → External tools page: install yt-dlp and Deno with one click, see which copies are in use, and let Aura-Lune keep them up to date once a day. When YouTube Music, importing from a URL or browser sign-in needs a missing tool, a Set up button takes you straight there. YouTube Music also pre-loads the next two songs in your queue.",
+        "pl": "Nowa strona Ustawienia → Narzędzia zewnętrzne: zainstaluj yt-dlp i Deno jednym kliknięciem, sprawdź, które kopie są używane, i pozwól Aura-Lune aktualizować je raz dziennie. Gdy YouTube Music, import z adresu URL lub logowanie przez przeglądarkę potrzebuje brakującego narzędzia, przycisk Skonfiguruj prowadzi prosto tam. YouTube Music wczytuje też z wyprzedzeniem dwa kolejne utwory z kolejki."
+      },
+      {
+        "en": "YouTube Music has a Stream quality choice in the provider settings: Best available (up to 256 kbps with YouTube Premium), High (up to 160 kbps) or Data saver (about 64 kbps). Aura-Lune now always picks the Opus version when YouTube offers one and skips the volume-squashed versions YouTube sometimes serves, and the quality badge shows a Premium mark when you get the 256 kbps stream.",
+        "pl": "YouTube Music ma wybór jakości strumienia w ustawieniach dostawcy: Najlepsza dostępna (do 256 kb/s z YouTube Premium), Wysoka (do 160 kb/s) lub Oszczędzanie danych (ok. 64 kb/s). Aura-Lune zawsze wybiera wersję Opus, jeśli YouTube ją oferuje, i pomija wersje ze spłaszczoną głośnością, które YouTube czasem wysyła, a znaczek jakości pokazuje oznaczenie Premium, gdy dostajesz strumień 256 kb/s."
+      },
+      {
+        "en": "ReplayGain now works for YouTube Music: after a song is downloaded, Aura-Lune measures its loudness once in the background, so from the next play on it sits at the same level as your tagged library tracks instead of jumping louder or quieter.",
+        "pl": "ReplayGain działa teraz także dla YouTube Music: po pobraniu utworu Aura-Lune raz mierzy w tle jego głośność, więc od następnego odtworzenia gra on na tym samym poziomie co utwory z tagami w Twojej bibliotece, zamiast nagle być głośniejszy lub cichszy."
+      },
+      {
+        "en": "Keyboard shortcuts can now be changed. The new Settings → Shortcuts tab lists every shortcut, lets you press a new key combination, warns when a key is already taken and can reset one or all of them. Keys 5 to 8 open Search, Stem Projects, Radio and Stats, and Ctrl+, opens Settings.",
+        "pl": "Skróty klawiszowe można teraz zmieniać. Nowa zakładka Ustawienia → Skróty pokazuje wszystkie skróty, pozwala nacisnąć nową kombinację klawiszy, ostrzega, gdy klawisz jest już zajęty, i umożliwia przywrócenie jednego lub wszystkich skrótów. Klawisze od 5 do 8 otwierają Szukaj, Projekty stemów, Radio i Statystyki, a Ctrl+, otwiera Ustawienia."
+      },
+      {
+        "en": "Now Playing has a visible Clear queue button, so you no longer have to open the menu to empty the queue.",
+        "pl": "Odtwarzanie ma teraz widoczny przycisk Wyczyść kolejkę, więc nie trzeba już otwierać menu, żeby opróżnić kolejkę."
+      },
+      {
+        "en": "When you play a playlist, Now Playing now says which playlist the song comes from, and a new Remove from playlist button takes the current song out of that playlist. The song keeps playing.",
+        "pl": "Gdy odtwarzasz playlistę, w Teraz odtwarzane widać teraz, z której playlisty pochodzi utwór, a nowy przycisk Usuń z playlisty usuwa bieżący utwór z tej playlisty. Utwór gra dalej."
+      },
+      {
+        "en": "The equalizer now shows a live curve of the sound it is producing above ten vertical faders, so you can see what each change does.",
+        "pl": "Korektor pokazuje teraz na żywo krzywą dźwięku nad dziesięcioma pionowymi suwakami, dzięki czemu widać, co robi każda zmiana."
+      },
+      {
+        "en": "A new equalizer preset gallery with a small curve preview for each preset, sorted into Basic, Genre, Voice and Headphones, including 13 new presets such as Jazz, Hip-Hop, Metal, Lo-Fi, Podcast and V-Shape.",
+        "pl": "Nowa galeria presetów korektora z miniaturą krzywej dla każdego presetu, podzielona na Podstawowe, Gatunki, Głos i Słuchawki, w tym 13 nowych presetów, takich jak Jazz, Hip-Hop, Metal, Lo-Fi, Podcast i V-Shape."
+      },
+      {
+        "en": "An optional online AutoEQ catalog with thousands more profiles, often several measurements per model. It is downloaded only when you ask and then kept on your computer.",
+        "pl": "Opcjonalny katalog AutoEQ online z tysiącami dodatkowych profili, często z kilkoma pomiarami dla jednego modelu. Jest pobierany tylko na Twoją prośbę, a potem zapisywany na komputerze."
+      },
+      {
+        "en": "AutoEQ profiles can now be fitted to your equalizer, so they sound closer to how they were designed, with a preview of the target next to the result.",
+        "pl": "Profile AutoEQ można teraz dopasować do korektora, dzięki czemu brzmią bliżej zamierzonego efektu, z podglądem celu obok wyniku."
+      },
+      {
+        "en": "Now Playing has an Add to playlist button for the song that is playing.",
+        "pl": "Ekran Teraz odtwarzane ma przycisk Dodaj do playlisty dla aktualnie granego utworu."
+      },
+      {
+        "en": "Tooltips on the player bar and Now Playing buttons now show their keyboard shortcut, and key names such as Ctrl and Space follow your language.",
+        "pl": "Podpowiedzi przycisków paska odtwarzacza i ekranu Teraz odtwarzane pokazują teraz skrót klawiszowy, a nazwy klawiszy, takie jak Ctrl czy Spacja, są w Twoim języku."
+      },
+      {
+        "en": "The Library has a Go to playing track button, and the queue now opens on the song that is playing.",
+        "pl": "Biblioteka ma przycisk Przejdź do granego utworu, a kolejka otwiera się teraz na aktualnie granym utworze."
+      },
+      {
+        "en": "Clearing or removing songs from the queue can now be undone from the message that appears.",
+        "pl": "Wyczyszczenie kolejki lub usunięcie z niej utworów można teraz cofnąć w pojawiającym się komunikacie."
+      },
+      {
+        "en": "Removing a song from a playlist can now be undone from the message that appears.",
+        "pl": "Usunięcie utworu z playlisty można teraz cofnąć w pojawiającym się komunikacie."
+      }
+    ],
+    "changed": [
+      {
+        "en": "The Player bar layout setting moved from Settings → General to Settings → Appearance.",
+        "pl": "Wybór wyglądu paska odtwarzacza przeniósł się z Ustawienia → Ogólne do Ustawienia → Wygląd."
+      },
+      {
+        "en": "Album cards and rows in the Library now show each album's release year or year range alongside its track count and duration, and sorting albums by release year puts albums without a year at the end.",
+        "pl": "Karty i wiersze albumów w Bibliotece wyświetlają teraz rok lub zakres lat wydania obok liczby utworów i czasu trwania, a sortowanie albumów po roku wydania umieszcza albumy bez podanego roku na końcu."
+      },
+      {
+        "en": "Removed the lightning icon overlay from playing tracks and albums in the Queue and Library so cover art stays completely unobstructed.",
+        "pl": "Usunięto ikonę błyskawicy nakładaną na odtwarzane utwory i albumy w Kolejce oraz Bibliotece, dzięki czemu okładki nie są już zasłaniane."
+      },
+      {
+        "en": "The look is now consistent across the app: lists, album and artist pages, dialogs, buttons and loading spinners match, and more of the interface is translated.",
+        "pl": "Wygląd jest teraz spójny w całej aplikacji: listy, strony albumów i wykonawców, okna, przyciski i wskaźniki ładowania wyglądają tak samo, a większa część interfejsu jest przetłumaczona."
+      },
+      {
+        "en": "The Vinyl display has a new look: a big record sits on its turntable in a dark panel and spins when you press play, with your album cover on a larger label, and the tonearm follows the song from the first groove to the last. Switching to 45 keeps the record the same size, spins it faster and moves the needle a little closer to the label. The 33⅓ / 45 switch and the Lo-Fi button sit in one tidy row underneath, and Full Screen uses the same design with smooth speed changes.",
+        "pl": "Widok Winyl ma nowy wygląd: duża płyta leży na gramofonie w ciemnym panelu i kręci się po naciśnięciu odtwarzania, a na jej większej etykiecie widać okładkę albumu, natomiast ramię gramofonu przesuwa się razem z utworem od pierwszego do ostatniego rowka. Przełączenie na 45 nie zmienia rozmiaru płyty, przyspiesza ją i przysuwa igłę trochę bliżej etykiety. Przełącznik 33⅓ / 45 i przycisk Lo-Fi są teraz w jednym rzędzie pod spodem, a Pełny ekran korzysta z tego samego wyglądu z płynną zmianą prędkości."
+      },
+      {
+        "en": "Import from URL has a new Original format, now the default: it saves the audio exactly as the site sends it, with no re-encoding, so you keep the best quality the source has in a much smaller file than FLAC. The other formats are still there when you want a conversion.",
+        "pl": "Import z URL ma nowy format Oryginał, teraz domyślny: zapisuje dźwięk dokładnie tak, jak wysyła go serwis, bez ponownego kodowania, więc zachowujesz najlepszą jakość źródła w znacznie mniejszym pliku niż FLAC. Pozostałe formaty nadal są dostępne, gdy chcesz konwersji."
+      },
+      {
+        "en": "The player bar now has a mini player button followed by an always-visible button that opens the full-screen player. The scroll-to-top button is gone, and the cover art opens Now Playing only when you are on another tab.",
+        "pl": "Pasek odtwarzacza ma teraz przycisk mini odtwarzacza oraz zawsze widoczny przycisk otwierający odtwarzacz pełnoekranowy. Przycisk przewijania do góry zniknął, a okładka otwiera Teraz odtwarzane tylko wtedy, gdy jesteś na innej karcie."
+      },
+      {
+        "en": "The list of shortcuts moved from Settings → About to its own tab, the Changelog button is gone from About (the changelog is still under Updates), and the no-warranty notice now sits right below the links in smaller text.",
+        "pl": "Lista skrótów przeniosła się z Ustawienia → O programie do własnej zakładki, z O programie zniknął przycisk Dziennika zmian (nadal jest w Aktualizacjach), a informacja o braku gwarancji jest teraz tuż pod linkami, mniejszą czcionką."
+      },
+      {
+        "en": "The top bar is now a single slim row: the Ctrl K search and Settings sit next to the main tabs. Key & BPM, Analysis, Harmonic DJ and Desktop LRC moved under the track title in Now Playing, and Effects, Soundscape and the sleep timer moved under the cover.",
+        "pl": "Górny pasek to teraz jeden wąski rząd: wyszukiwanie Ctrl K i Ustawienia są obok głównych zakładek. Tonacja i BPM, Analiza, DJ Harmoniczny i Pulpit LRC trafiły pod tytuł utworu w Odtwarzaczu, a Efekty, Dźwięki tła i wyłącznik czasowy pod okładkę."
+      },
+      {
+        "en": "Export now has its own window. Open it with the new Export button next to Equalizer & DSP on Now Playing, and it is no longer a Settings tab.",
+        "pl": "Eksport ma teraz własne okno. Otworzysz je nowym przyciskiem Eksport obok przycisku Korektor & DSP w widoku Odtwarzacz, a nie jest już kartą w Ustawieniach."
+      },
+      {
+        "en": "The queue table now looks and works like the Library table: choose your columns (including genre, year and BPM), drag column edges to resize them, and narrow windows hide the least important columns first. Your earlier column choices carry over.",
+        "pl": "Tabela kolejki wygląda i działa teraz jak tabela Biblioteki: wybierz kolumny (w tym gatunek, rok i BPM), przeciągnij krawędzie kolumn, aby zmienić ich szerokość, a w wąskim oknie najmniej ważne kolumny ukrywają się jako pierwsze. Twój dotychczasowy wybór kolumn zostaje zachowany."
+      },
+      {
+        "en": "AutoEQ now includes over 6,000 real headphone and earphone profiles built from published measurements, and shows who measured each one.",
+        "pl": "AutoEQ zawiera teraz ponad 6000 prawdziwych profili słuchawek i dokanałówek opartych na opublikowanych pomiarach i pokazuje, kto wykonał każdy pomiar."
+      }
+    ],
+    "fixed": [
+      {
+        "en": "Playback now resumes at the exact queued track and saved timestamp on restart—including unindexed local files—without jumping back to zero or another library track.",
+        "pl": "Odtwarzanie po ponownym uruchomieniu aplikacji wznawia się dokładnie na zapisanym utworze w kolejce i w zapisanym czasie (także dla plików spoza biblioteki), bez przeskoku na początek ani do innego nagrania."
+      },
+      {
+        "en": "Smoothed playback volume fades during rapid track switches and seeks, synced desktop MPRIS controls and artwork with the active queue, and skipped unavailable stream tracks automatically.",
+        "pl": "Wygładzono przejścia głośności podczas szybkiej zmiany lub przewijania utworów, zsynchronizowano sterowanie systemowe MPRIS i okładki z kolejką oraz dodano automatyczne pomijanie niedostępnych utworów strumieniowych."
+      },
+      {
+        "en": "Fixed large custom wallpapers failing to load and improved video wallpaper previews, drag-and-drop highlighting, and pasted file paths in Settings → Appearance.",
+        "pl": "Naprawiono ładowanie dużych własnych tapet oraz usprawniono podgląd tapet wideo, podświetlanie upuszczania i wklejanie ścieżek plików w Ustawienia → Wygląd."
+      },
+      {
+        "en": "Notifications now appear above open dialogs and in big-screen mode, and the stem mixer sliders show their colours again.",
+        "pl": "Powiadomienia pojawiają się teraz nad otwartymi oknami i w trybie pełnoekranowym, a suwaki miksera ścieżek znów pokazują swoje kolory."
+      },
+      {
+        "en": "The bottom player bar no longer lets its buttons overlap the playback controls on smaller windows.",
+        "pl": "Dolny pasek odtwarzacza nie pozwala już, by jego przyciski nachodziły na sterowanie odtwarzaniem w mniejszych oknach."
+      },
+      {
+        "en": "Removing a song from a playlist now removes only the copy you picked, so a song that is in the playlist twice stays once.",
+        "pl": "Usunięcie utworu z playlisty usuwa teraz tylko wybraną kopię, więc utwór, który jest na liście dwa razy, zostaje raz."
+      },
+      {
+        "en": "Removing the song that is playing from the queue no longer jumps to its neighbour: the song keeps playing, and the next one starts when it ends.",
+        "pl": "Usunięcie z kolejki odtwarzanego utworu nie przeskakuje już do sąsiedniego: utwór gra dalej, a następny zaczyna się, gdy ten się skończy."
+      },
+      {
+        "en": "If a song cannot be played (for example its file was deleted), you now get an error message and the previous song keeps playing, instead of going silent.",
+        "pl": "Gdy utworu nie da się odtworzyć (np. plik został usunięty), pojawia się komunikat o błędzie, a poprzedni utwór gra dalej, zamiast zapadać w ciszę."
+      },
+      {
+        "en": "Clear queue now stays cleared when Autoplay is on: the current song finishes and playback stops, until you add songs again.",
+        "pl": "Wyczyszczona kolejka zostaje pusta także przy włączonym Autoodtwarzaniu: bieżący utwór dogrywa się do końca i odtwarzanie się zatrzymuje, dopóki nie dodasz nowych utworów."
+      },
+      {
+        "en": "Adding the same song to the queue twice from a folder or by drag and drop now works: removing or highlighting one copy no longer affects the other.",
+        "pl": "Dodanie tego samego utworu do kolejki dwa razy z folderu lub przez przeciągnięcie działa teraz poprawnie: usunięcie lub podświetlenie jednej kopii nie wpływa na drugą."
+      },
+      {
+        "en": "Large video wallpapers no longer use a lot of memory when they load.",
+        "pl": "Duże tapety wideo nie zajmują już dużo pamięci podczas ładowania."
+      },
+      {
+        "en": "Choosing a built-in equalizer preset after a headphone (AutoEQ) profile no longer keeps the profile's volume cut, and applying a profile again uses its newest values.",
+        "pl": "Wybranie wbudowanego presetu equalizera po profilu słuchawek (AutoEQ) nie zachowuje już obniżenia głośności z profilu, a ponowne zastosowanie profilu używa jego najnowszych wartości."
+      },
+      {
+        "en": "The mini player now remembers your window: leaving it brings back the same size, position and maximized state, and it shows an error if the window cannot be changed.",
+        "pl": "Mini odtwarzacz zapamiętuje okno: po wyjściu wraca ten sam rozmiar, pozycja i stan maksymalizacji, a gdy okna nie da się zmienić, pokazuje błąd."
+      },
+      {
+        "en": "Exporting a song no longer starts with a made-up file name, and the export window no longer replaces the name or time range you typed when the playing song changes.",
+        "pl": "Eksport utworu nie zaczyna się już od zmyślonej nazwy pliku, a okno eksportu nie zastępuje już wpisanej nazwy ani zakresu czasu, gdy zmienia się odtwarzany utwór."
+      }
+    ]
+  },
+  {
     "version": "2.4.1",
     "codename": "Autoplay & Folders",
     "date": "2026-12-05",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isLatest": true,
+    "isLatest": false,
     "added": [
       {
         "en": "Autoplay: when your album, playlist or selection ends, the music keeps going with similar songs from your library. It is on by default; you can switch it off in Settings → Playback.",

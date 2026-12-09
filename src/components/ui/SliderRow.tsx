@@ -3,6 +3,7 @@ import { useId } from 'react';
 import { cn } from '../../utils/cn';
 import { cssVars } from '../../utils/cssVars';
 import { Badge } from './Badge';
+import { Button } from './Button';
 import { textTones, type Tone } from './tones';
 
 function clamp(value: number, min: number, max: number): number {
@@ -53,15 +54,15 @@ export function NudgeButtons({
       {steps.map((step) => {
         const next = clamp(roundNudge(value + step, value, step), min, max);
         return (
-          <button
+          <Button
             key={step}
-            type="button"
+            size="xs"
             disabled={disabled || next === value}
             onClick={() => onChange(next)}
-            className="rounded-md border border-line bg-white/5 px-2 py-0.5 font-mono text-xxs font-semibold text-fg-secondary hover:bg-white/8 hover:text-fg"
+            className="px-2 font-mono text-fg-secondary hover:text-fg"
           >
             {formatStep(step)}
-          </button>
+          </Button>
         );
       })}
     </div>
@@ -74,14 +75,29 @@ export interface RangeSliderProps
   onChange: (value: number) => void;
   min: number;
   max: number;
+  /** One colour for the fill and the thumb instead of the accent gradient (mixer channels). */
+  fillColor?: string;
+  /** `vertical` runs bottom-to-top; give it a height with `className`. */
+  orientation?: 'horizontal' | 'vertical';
 }
 
 /**
  * Bare range input with the gradient fill up to the thumb. Use it where the label and readout
  * are laid out by hand (EQ bands, the speed cards); otherwise use `SliderRow`.
  */
-export function RangeSlider({ value, onChange, min, max, className, style, ...props }: RangeSliderProps) {
+export function RangeSlider({
+  value,
+  onChange,
+  min,
+  max,
+  fillColor,
+  orientation = 'horizontal',
+  className,
+  style,
+  ...props
+}: RangeSliderProps) {
   const pct = max > min ? ((clamp(value, min, max) - min) / (max - min)) * 100 : 0;
+  const vertical = orientation === 'vertical';
   return (
     <input
       type="range"
@@ -89,8 +105,16 @@ export function RangeSlider({ value, onChange, min, max, className, style, ...pr
       max={max}
       value={value}
       onChange={(e) => onChange(Number(e.target.value))}
-      className={cn('range-fill w-full', className)}
-      style={{ ...cssVars({ '--fill': `${pct}%` }), ...style }}
+      aria-orientation={vertical ? 'vertical' : undefined}
+      className={cn('range-fill', vertical ? 'h-full w-1.5 [direction:rtl] [writing-mode:vertical-lr]' : 'w-full', className)}
+      style={{
+        ...cssVars({
+          '--fill': `${pct}%`,
+          ...(fillColor && { '--range-color': fillColor }),
+          ...(vertical && { '--fill-direction': 'to top' }),
+        }),
+        ...style,
+      }}
       {...props}
     />
   );

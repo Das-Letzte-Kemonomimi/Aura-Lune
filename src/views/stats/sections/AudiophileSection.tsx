@@ -7,7 +7,7 @@ import { PanelHint, SectionFrame } from './SectionFrame';
 import type { SectionProps } from './sectionProps';
 
 const ChartTitle = ({ children }: { children: React.ReactNode }) => (
-  <h4 className="mb-2 text-xs font-bold tracking-wide text-fg-muted uppercase">{children}</h4>
+  <h4 className="label-caps mb-2">{children}</h4>
 );
 
 export const AudiophileSection = React.memo(function AudiophileSection({ recap, loc, format }: SectionProps) {

@@ -63,8 +63,11 @@ const FIXED_FLIP_ROOM_PX = 240;
 /** Tallest a `fixed` panel gets before it scrolls. */
 const FIXED_MAX_HEIGHT_PX = 320;
 
+/** Viewport rectangle of a point or element a panel opens against. */
+export type PopoverAnchor = Pick<DOMRect, 'top' | 'bottom' | 'left' | 'right'>;
+
 /** Viewport coordinates of a `fixed` panel, measured from the trigger when it opens. */
-function fixedPanelPosition(anchor: DOMRect, align: 'start' | 'end', matchWidth: boolean): React.CSSProperties {
+function fixedPanelPosition(anchor: PopoverAnchor, align: 'start' | 'end', width?: number): React.CSSProperties {
   const below = window.innerHeight - anchor.bottom;
   const flip = below < FIXED_FLIP_ROOM_PX && anchor.top > below;
   const vertical = flip
@@ -76,8 +79,18 @@ function fixedPanelPosition(anchor: DOMRect, align: 'start' | 'end', matchWidth:
     ...vertical,
     ...horizontal,
     maxHeight: Math.max(0, Math.min(room, FIXED_MAX_HEIGHT_PX)),
-    ...(matchWidth && { minWidth: anchor.width }),
+    ...(width !== undefined && { minWidth: width }),
   };
+}
+
+/**
+ * Top of an `anchor`ed context menu of this height: below the anchor, else above it, else as low as
+ * the window allows (covering the anchor beats scrolling a menu that would fit).
+ */
+function anchoredTop(anchor: PopoverAnchor, height: number): number {
+  if (anchor.bottom + FIXED_GAP_PX + height <= window.innerHeight - FIXED_GAP_PX) return anchor.bottom + FIXED_GAP_PX;
+  if (anchor.top - FIXED_GAP_PX - height >= FIXED_GAP_PX) return anchor.top - FIXED_GAP_PX - height;
+  return Math.max(FIXED_GAP_PX, window.innerHeight - FIXED_GAP_PX - height);
 }
 
 export interface PopoverProps extends VariantProps<typeof panelVariants> {
@@ -94,6 +107,13 @@ export interface PopoverProps extends VariantProps<typeof panelVariants> {
    * or above it near the bottom edge, and closes when anything scrolls. `side` is ignored.
    */
   fixed?: boolean;
+  /**
+   * Opens a `fixed` panel against this rectangle (e.g. the pointer) instead of the trigger; pass
+   * `trigger={null}`. Escape and Tab return focus to whatever had it before the panel opened.
+   */
+  anchor?: PopoverAnchor;
+  /** Elements outside the panel that toggle it themselves, so a press on them must not close it. */
+  isOwnTrigger?: (target: Element) => boolean;
   /** Makes a `fixed` panel at least as wide as its trigger. */
   matchWidth?: boolean;
   /** Classes for the wrapper around the trigger (`w-full` for a trigger that stretches). */
@@ -118,6 +138,8 @@ export function Popover({
   align,
   side,
   fixed = false,
+  anchor,
+  isOwnTrigger,
   matchWidth = false,
   rootClassName,
   className,
@@ -135,8 +157,29 @@ export function Popover({
       setFixedStyle(null);
       return;
     }
-    setFixedStyle(fixedPanelPosition(rootRef.current.getBoundingClientRect(), align ?? 'start', matchWidth));
-  }, [open, fixed, align, matchWidth]);
+    if (anchor) {
+      const { left, right } = fixedPanelPosition(anchor, align ?? 'start');
+      setFixedStyle({ left, right, top: anchor.bottom + FIXED_GAP_PX, maxHeight: window.innerHeight - FIXED_GAP_PX * 2 });
+      return;
+    }
+    const rect = rootRef.current.getBoundingClientRect();
+    setFixedStyle(fixedPanelPosition(rect, align ?? 'start', matchWidth ? rect.width : undefined));
+  }, [open, fixed, anchor, align, matchWidth]);
+
+  // An anchored menu is placed by its real height, known once it is in the document.
+  useLayoutEffect(() => {
+    if (!anchor || !fixedStyle || !panelRef.current) return;
+    const top = anchoredTop(anchor, panelRef.current.offsetHeight);
+    if (top !== fixedStyle.top) setFixedStyle({ ...fixedStyle, top });
+  }, [anchor, fixedStyle]);
+
+  // Without a trigger of its own, an anchored panel remembers where focus came from.
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const anchored = anchor !== undefined;
+  useLayoutEffect(() => {
+    if (!open || !anchored) return;
+    returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }, [open, anchored]);
 
   // A fixed panel would drift away from its trigger on scroll or resize, so it closes instead.
   // Scrolling the panel's own list moves nothing, so that scroll keeps it open.
@@ -155,15 +198,20 @@ export function Popover({
   }, [open, fixed, onClose]);
 
   const focusTrigger = useCallback(() => {
+    if (anchored) {
+      returnFocusRef.current?.focus();
+      return;
+    }
     const trigger = rootRef.current?.firstElementChild;
     const target = trigger?.matches('button, [tabindex]') ? trigger : trigger?.querySelector('button, [tabindex]');
     (target as HTMLElement | null | undefined)?.focus();
-  }, []);
+  }, [anchored]);
 
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: PointerEvent) => {
       if (rootRef.current?.contains(e.target as Node)) return;
+      if (e.target instanceof Element && isOwnTrigger?.(e.target)) return;
       onClose();
     };
     const onKeyDown = (e: KeyboardEvent) => {
@@ -179,7 +227,7 @@ export function Popover({
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [open, onClose, focusTrigger]);
+  }, [open, onClose, focusTrigger, isOwnTrigger]);
 
   // A list takes focus on its selected (else first) item, so the arrow keys work right away.
   const panelShown = open && (!fixed || fixedStyle !== null);

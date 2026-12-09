@@ -1,0 +1,365 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { renderHook, act, waitFor } from '@testing-library/react';
+import { invokeMock } from '../test/ipcMock';
+import { useSearchIntegrations } from './useSearchIntegrations';
+import type { ProviderStatus } from '../types/integrations';
+
+const YT_GUEST: ProviderStatus = {
+  id: 'youtube',
+  display_name: 'YouTube Music',
+  description: 'Free streaming',
+  is_default: true,
+  is_active: true,
+  is_enabled: true,
+  capabilities: {
+    supports_guest: true,
+    supports_sign_in: true,
+    requires_account: false,
+    supports_browse: true,
+    supports_collections: true,
+    supports_user_library: true,
+    supports_seek: true,
+    auth_kinds: ['guest', 'cookie_session'],
+  },
+  auth_status: { kind: 'guest', label: 'youtube-guest' },
+  limitation: null,
+};
+
+const NAVIDROME_OUT: ProviderStatus = {
+  id: 'navidrome',
+  display_name: 'Navidrome',
+  description: 'Self-hosted',
+  is_default: false,
+  is_active: false,
+  is_enabled: false,
+  capabilities: {
+    supports_guest: false,
+    supports_sign_in: true,
+    requires_account: true,
+    supports_browse: true,
+    supports_collections: true,
+    supports_user_library: true,
+    supports_seek: true,
+    auth_kinds: ['server_credentials'],
+  },
+  auth_status: { kind: 'signed_out' },
+  limitation: { severity: 'info', summary: 'Connect your server' },
+};
+
+describe('useSearchIntegrations', () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+  });
+
+  it('loads providers with YouTube guest active and fetches browse categories', async () => {
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') return [YT_GUEST, NAVIDROME_OUT];
+      if (cmd === 'search_browse_categories') {
+        return [{ id: 'jpop', provider_id: 'youtube', title: 'J-Pop', params: 'p1', cover_url: null, section: 'Genres', accent_color: null }];
+      }
+      if (cmd === 'search_fetch_category_covers') {
+        return { jpop: 'https://img.example/jpop-pl.jpg' };
+      }
+      return null;
+    });
+
+    const { result } = renderHook(() => useSearchIntegrations({}));
+    await waitFor(() => expect(result.current.isLoadingProviders).toBe(false));
+    await waitFor(() => expect(result.current.categories).toHaveLength(1));
+    await waitFor(() => expect(result.current.categories[0].cover_url).toBe('https://img.example/jpop-pl.jpg'));
+    expect(result.current.activeProvider?.id).toBe('youtube');
+    expect(result.current.categories[0].title).toBe('J-Pop');
+  });
+
+  it('runs search and triggers playback via search_play_items', async () => {
+    const refreshQueue = vi.fn().mockResolvedValue(undefined);
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') return [YT_GUEST, NAVIDROME_OUT];
+      if (cmd === 'search_browse_categories') return [];
+      if (cmd === 'search_query') {
+        return {
+          provider_id: 'youtube',
+          query: 'ado',
+          items: [
+            {
+              id: 'vid1',
+              provider_id: 'youtube',
+              kind: 'track',
+              title: 'Odo',
+              subtitle: 'Ado',
+              album: null,
+              duration_ms: 210000,
+              cover_url: null,
+              explicit: false,
+              browse_params: null,
+            },
+          ],
+        };
+      }
+      if (cmd === 'search_play_items') return null;
+      return null;
+    });
+
+    const { result } = renderHook(() => useSearchIntegrations({ refreshQueue }));
+    await waitFor(() => expect(result.current.isLoadingProviders).toBe(false));
+
+    await act(async () => {
+      await result.current.runSearch('ado');
+    });
+    expect(result.current.searchResults?.items).toHaveLength(1);
+
+    await act(async () => {
+      await result.current.playItems(result.current.searchResults!.items, 0);
+    });
+    expect(invokeMock).toHaveBeenCalledWith('search_play_items', {
+      items: result.current.searchResults!.items,
+      startIndex: 0,
+    });
+    expect(refreshQueue).toHaveBeenCalled();
+  });
+
+  it('configures Navidrome and activates it', async () => {
+    const navSignedIn: ProviderStatus = {
+      ...NAVIDROME_OUT,
+      is_active: true,
+      is_enabled: true,
+      auth_status: { kind: 'signed_in', account_label: 'alice @ music.local' },
+      limitation: null,
+    };
+
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') return [YT_GUEST, NAVIDROME_OUT];
+      if (cmd === 'search_browse_categories') return [];
+      if (cmd === 'search_configure_navidrome') return navSignedIn;
+      return null;
+    });
+
+    const { result } = renderHook(() => useSearchIntegrations({}));
+    await waitFor(() => expect(result.current.isLoadingProviders).toBe(false));
+
+    let ok = false;
+    await act(async () => {
+      ok = await result.current.configureNavidrome('http://music.local:4533', 'alice', 'secret');
+    });
+
+    expect(ok).toBe(true);
+    expect(result.current.activeProvider?.id).toBe('navidrome');
+  });
+
+  it('updates provider cache limit and reflects returned stats', async () => {
+    const updatedStats = {
+      cache_enabled: true,
+      max_mb: 1024,
+      used_bytes: 512 * 1024 * 1024,
+      cached_tracks: 24,
+    };
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') return [YT_GUEST, NAVIDROME_OUT];
+      if (cmd === 'search_browse_categories') return [];
+      if (cmd === 'search_get_cache_stats') {
+        return { cache_enabled: true, max_mb: 2048, used_bytes: 0, cached_tracks: 0 };
+      }
+      if (cmd === 'search_update_cache_settings') return updatedStats;
+      return null;
+    });
+
+    const { result } = renderHook(() => useSearchIntegrations({}));
+    await waitFor(() => expect(result.current.isLoadingProviders).toBe(false));
+
+    await act(async () => {
+      await result.current.updateCacheSettings(true, 1024);
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('search_update_cache_settings', {
+      cacheEnabled: true,
+      maxCacheMb: 1024,
+    });
+    expect(result.current.cacheStats).toEqual(updatedStats);
+  });
+
+  it('streams category covers progressively in batches of 6', async () => {
+    const manyCategories = Array.from({ length: 8 }, (_, idx) => ({
+      id: `cat-${idx}`,
+      provider_id: 'youtube',
+      title: `Category ${idx}`,
+      params: `p-${idx}`,
+      cover_url: null,
+      section: 'Genres',
+      accent_color: null,
+    }));
+    const batchCalls: string[][] = [];
+
+    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === 'search_providers_list') return [YT_GUEST, NAVIDROME_OUT];
+      if (cmd === 'search_browse_categories') return manyCategories;
+      if (cmd === 'search_fetch_category_covers') {
+        const cats = (args?.categories as Array<{ id: string }>) ?? [];
+        batchCalls.push(cats.map((c) => c.id));
+        return Object.fromEntries(cats.map((c) => [c.id, `https://img.example/${c.id}.jpg`]));
+      }
+      return null;
+    });
+
+    const { result } = renderHook(() => useSearchIntegrations({}));
+    await waitFor(() => expect(result.current.categories).toHaveLength(8));
+    await waitFor(() => expect(result.current.isLoadingCategoryCovers).toBe(false));
+    await waitFor(() =>
+      expect(result.current.categories.every((c) => Boolean(c.cover_url))).toBe(true),
+    );
+    expect(batchCalls).toHaveLength(2);
+    expect(batchCalls[0]).toHaveLength(6);
+    expect(batchCalls[1]).toHaveLength(2);
+  });
+
+  it('opens default browser and imports YouTube browser cookies cleanly', async () => {
+    const signedInYt = {
+      ...YT_GUEST,
+      auth_status: { kind: 'signed_in', account_label: 'Listener@yt' },
+    };
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') return [YT_GUEST, NAVIDROME_OUT];
+      if (cmd === 'search_browse_categories') return [];
+      if (cmd === 'search_open_youtube_auth_browser') return undefined;
+      if (cmd === 'search_import_youtube_browser_cookies') return signedInYt;
+      return null;
+    });
+
+    const { result } = renderHook(() => useSearchIntegrations({}));
+    await waitFor(() => expect(result.current.isLoadingProviders).toBe(false));
+
+    let opened = false;
+    await act(async () => {
+      opened = await result.current.openYouTubeBrowserAuth();
+    });
+    expect(opened).toBe(true);
+    expect(invokeMock).toHaveBeenCalledWith('search_open_youtube_auth_browser');
+
+    let imported = false;
+    await act(async () => {
+      imported = await result.current.importYouTubeFromBrowser();
+    });
+    expect(imported).toBe(true);
+    expect(invokeMock).toHaveBeenCalledWith('search_import_youtube_browser_cookies');
+    expect(result.current.activeProvider?.auth_status).toEqual({
+      kind: 'signed_in',
+      account_label: 'Listener@yt',
+    });
+  });
+
+  it('filters enabledProviders and toggles provider enabled state cleanly', async () => {
+    const navEnabled: ProviderStatus = { ...NAVIDROME_OUT, is_enabled: true, is_active: true };
+    const ytDisabled: ProviderStatus = { ...YT_GUEST, is_enabled: false, is_active: false };
+
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') return [YT_GUEST, NAVIDROME_OUT];
+      if (cmd === 'search_browse_categories') return [];
+      if (cmd === 'search_set_provider_enabled') return [ytDisabled, navEnabled];
+      return null;
+    });
+
+    const { result } = renderHook(() => useSearchIntegrations({}));
+    await waitFor(() => expect(result.current.isLoadingProviders).toBe(false));
+    expect(result.current.enabledProviders.map((p) => p.id)).toEqual(['youtube']);
+
+    await act(async () => {
+      await result.current.toggleProviderEnabled('youtube', false);
+    });
+    expect(invokeMock).toHaveBeenCalledWith('search_set_provider_enabled', {
+      providerId: 'youtube',
+      enabled: false,
+    });
+    expect(result.current.enabledProviders.map((p) => p.id)).toEqual(['navidrome']);
+    expect(result.current.activeProvider?.id).toBe('navidrome');
+  });
+
+  it('returns to home browse state via goHome after search', async () => {
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') return [YT_GUEST, NAVIDROME_OUT];
+      if (cmd === 'search_browse_categories') return [];
+      if (cmd === 'search_query') {
+        return {
+          provider_id: 'youtube',
+          query: 'ado',
+          items: [
+            {
+              id: 'vid1',
+              provider_id: 'youtube',
+              kind: 'track',
+              title: 'Odo',
+              subtitle: 'Ado',
+              album: null,
+              duration_ms: 210000,
+              cover_url: null,
+              explicit: false,
+              browse_params: null,
+            },
+          ],
+        };
+      }
+      return null;
+    });
+
+    const { result } = renderHook(() => useSearchIntegrations({}));
+    await waitFor(() => expect(result.current.isLoadingProviders).toBe(false));
+    expect(result.current.canGoHome).toBe(false);
+
+    await act(async () => {
+      await result.current.runSearch('ado');
+    });
+    expect(result.current.canGoHome).toBe(true);
+    expect(result.current.searchResults).not.toBeNull();
+
+    act(() => {
+      result.current.goHome();
+    });
+    expect(result.current.canGoHome).toBe(false);
+    expect(result.current.searchResults).toBeNull();
+    expect(result.current.searchQuery).toBe('');
+  });
+
+  it('caches opened category sections and forces reload on retryBrowse', async () => {
+    let browseCalls = 0;
+    let detailCalls = 0;
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') return [YT_GUEST, NAVIDROME_OUT];
+      if (cmd === 'search_browse_categories') {
+        browseCalls += 1;
+        return [
+          {
+            id: 'jpop',
+            provider_id: 'youtube',
+            title: 'J-Pop',
+            params: 'p1',
+            cover_url: 'https://img.example/jpop.jpg',
+            section: 'Genres',
+            accent_color: null,
+          },
+        ];
+      }
+      if (cmd === 'search_browse_category_detail') {
+        detailCalls += 1;
+        return [{ id: 'sec-1', title: 'Featured', items: [] }];
+      }
+      return null;
+    });
+
+    const { result } = renderHook(() => useSearchIntegrations({}));
+    await waitFor(() => expect(result.current.categories).toHaveLength(1));
+    expect(browseCalls).toBe(1);
+
+    const cat = result.current.categories[0];
+    await act(async () => {
+      await result.current.openCategory(cat);
+    });
+    await act(async () => {
+      result.current.backFromCategory();
+      await result.current.openCategory(cat);
+    });
+    expect(detailCalls).toBe(1);
+
+    await act(async () => {
+      await result.current.retryBrowse();
+    });
+    expect(browseCalls).toBe(2);
+  });
+});

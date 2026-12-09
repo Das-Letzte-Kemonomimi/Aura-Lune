@@ -5,10 +5,11 @@ import { type DspEngineType } from '../../../types/player';
 import { type BottomPlaybackDockProps } from '../BottomPlaybackDock';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
-import { Badge, IconButton, MenuItem, Popover, ToolGroup, type Tone } from '../../ui';
+import { Badge, Button, IconButton, MenuItem, Popover, ToolGroup, type Tone } from '../../ui';
 import { textTones, tintedTones } from '../../ui/tones';
 import { QUEUE_TOGGLE_ATTR } from '../QueueDrawer';
 import { DockVolumeCluster } from './DockVolumeCluster';
+import { useShortcutTitle } from '../../../hooks/useShortcutBindings';
 
 /** Colour of each DSP engine (pill, menu icon). */
 const ENGINE_TONE: Record<DspEngineType, Tone> = {
@@ -25,7 +26,6 @@ const DSP_ENGINES: readonly { id: DspEngineType; name: string; desc: (loc: Trans
 
 export type DockToolsProps = Pick<
   BottomPlaybackDockProps,
-  | 'activeTab'
   | 'loc'
   | 'status'
   | 'queue'
@@ -38,14 +38,17 @@ export type DockToolsProps = Pick<
   | 'onToggleMute'
   | 'onVolumeChange'
   | 'formatVolumeValue'
-  | 'onScrollToTopOrSwitchTab'
   | 'onToggleMiniPlayer'
+  | 'onOpenBigScreen'
 > & { compact?: boolean };
 
-/** Right rail: DSP engine, lyrics, queue, volume and window controls. */
+/**
+ * Right rail: DSP engine, lyrics, queue, volume and window controls. In the three-zone
+ * layouts it is a size container and, as it narrows, drops the engine name, then the
+ * pitch/tempo badges, then the volume slider, then the DSP button.
+ */
 export const DockTools: React.FC<DockToolsProps> = ({
   compact,
-  activeTab,
   loc,
   status,
   queue,
@@ -58,17 +61,26 @@ export const DockTools: React.FC<DockToolsProps> = ({
   onToggleMute,
   onVolumeChange,
   formatVolumeValue,
-  onScrollToTopOrSwitchTab,
   onToggleMiniPlayer,
+  onOpenBigScreen,
 }) => {
+  const titled = useShortcutTitle(loc);
   const [isDspQuickMenuOpen, setIsDspQuickMenuOpen] = useState(false);
   const closeDspMenu = () => setIsDspQuickMenuOpen(false);
   const dspBypassed = status.engine === 'Bypass';
   const queueTitle = `${loc.nav.queue} (${queue.items.length})`;
+  const pitchText = status.pitch_semitones !== 0 ? `${status.pitch_semitones > 0 ? '+' : ''}${status.pitch_semitones} st` : null;
+  const tempoText = status.tempo_ratio !== 1.0 ? `${status.tempo_ratio.toFixed(2)}x` : null;
+  const engineDetail =
+    status.engine === 'Bypass'
+      ? `Direct Bypass (${loc.bottomDock.cleanAudio})`
+      : status.engine === 'RubberBand'
+        ? 'Rubber Band (Hi-Fi R3)'
+        : status.engine;
 
   return (
-    <div className="flex min-w-0 items-center justify-end gap-2.5 max-lg:gap-2">
-      <div className="flex items-center gap-1.5 max-lg:hidden">
+    <div className={cn('flex min-w-0 items-center justify-end gap-2.5 max-lg:gap-2', !compact && 'lg:@container')}>
+      <div className="flex items-center gap-1.5 max-lg:hidden @max-[18rem]:hidden">
         <Popover
           open={isDspQuickMenuOpen}
           onClose={closeDspMenu}
@@ -79,38 +91,34 @@ export const DockTools: React.FC<DockToolsProps> = ({
           trigger={
             <div
               className={cn(
-                'inline-flex items-center rounded-lg border',
+                'inline-flex h-8 items-stretch rounded-lg border',
                 dspBypassed ? 'border-line bg-white/5 text-fg-muted opacity-60' : tintedTones[ENGINE_TONE[status.engine]],
               )}
               data-bypassed={dspBypassed || undefined}
             >
-              <button
-                type="button"
+              <Button
+                variant="ghost"
                 onClick={onCycleDspEngine}
-                className="flex items-center gap-1.5 rounded-r-none py-2 pr-3 pl-3.5 text-ui font-bold"
-                title={fmt(
-                  loc.bottomDock.dspEngineCycleTooltip,
-                  status.engine === 'Bypass'
-                    ? `Direct Bypass (${loc.bottomDock.cleanAudio})`
-                    : status.engine === 'RubberBand'
-                      ? 'Rubber Band (Hi-Fi R3)'
-                      : status.engine
-                )}
+                className="gap-1.5 rounded-r-none border-0 py-0 pr-3 font-bold text-inherit hover:text-inherit"
+                // Also carries pitch and tempo, for when their badges do not fit.
+                title={fmt(loc.bottomDock.dspEngineCycleTooltip, [engineDetail, pitchText, tempoText].filter(Boolean).join(', '))}
               >
-                <Zap size={16} fill={dspBypassed ? 'none' : 'currentColor'} />
-                {status.engine === 'RubberBand' ? 'Rubber Band' : status.engine}
-              </button>
-              <button
-                type="button"
+                <Zap fill={dspBypassed ? 'none' : 'currentColor'} />
+                <span className={cn('@max-xl:sr-only', compact && 'max-2xl:sr-only')}>
+                  {status.engine === 'RubberBand' ? 'Rubber Band' : status.engine}
+                </span>
+              </Button>
+              <Button
+                variant="ghost"
                 onClick={() => setIsDspQuickMenuOpen(!isDspQuickMenuOpen)}
                 aria-expanded={isDspQuickMenuOpen}
                 aria-haspopup="menu"
                 aria-label={loc.bottomDock.selectDspEngineList}
                 title={loc.bottomDock.selectDspEngineList}
-                className="flex items-center rounded-l-none border-l border-line py-2 pr-2.5 pl-1.5"
+                className="rounded-l-none border-0 border-l border-line py-0 pr-2.5 pl-1.5 text-inherit hover:text-inherit"
               >
-                <ChevronUp size={15} className={cn('motion-safe:transition-transform', isDspQuickMenuOpen && 'rotate-180')} />
-              </button>
+                <ChevronUp className={cn('motion-safe:transition-transform', isDspQuickMenuOpen && 'rotate-180')} />
+              </Button>
             </div>
           }
         >
@@ -135,24 +143,24 @@ export const DockTools: React.FC<DockToolsProps> = ({
           ))}
         </Popover>
 
-        {!compact && status.pitch_semitones !== 0 && (
+        {!compact && pitchText && (
           <Badge
             tone={dspBypassed ? 'neutral' : 'pink'}
             size="sm"
             title={dspBypassed ? `${loc.bottomDock.pitchTooltip}: ${loc.bottomDock.bypassedTooltip}` : loc.bottomDock.pitchTooltip}
-            className={cn(dspBypassed && 'opacity-60')}
+            className={cn('@max-[28rem]:hidden', dspBypassed && 'opacity-60')}
           >
-            {status.pitch_semitones > 0 ? `+${status.pitch_semitones}` : status.pitch_semitones} st
+            {pitchText}
           </Badge>
         )}
-        {!compact && status.tempo_ratio !== 1.0 && (
+        {!compact && tempoText && (
           <Badge
             tone={dspBypassed ? 'neutral' : 'cyan'}
             size="sm"
             title={dspBypassed ? `${loc.bottomDock.tempoTooltip}: ${loc.bottomDock.bypassedTooltip}` : loc.bottomDock.tempoTooltip}
-            className={cn(dspBypassed && 'opacity-60')}
+            className={cn('@max-[28rem]:hidden', dspBypassed && 'opacity-60')}
           >
-            {status.tempo_ratio.toFixed(2)}x
+            {tempoText}
           </Badge>
         )}
       </div>
@@ -162,21 +170,23 @@ export const DockTools: React.FC<DockToolsProps> = ({
           variant="ghost"
           size="toolbar"
           label={loc.bottomDock.lyrics}
+          title={titled('lyrics', loc.bottomDock.lyrics)}
           onClick={onOpenLyrics}
           className={cn(isLyricsOpen && 'text-accent-pink')}
         >
-          <Mic size={17} />
+          <Mic />
         </IconButton>
         <IconButton
           variant="ghost"
           size="toolbar"
           label={queueTitle}
+          title={titled('queue', queueTitle)}
           aria-pressed={isQueueOpen}
           onClick={onToggleQueue}
           className={cn(isQueueOpen && 'text-accent-pink')}
           {...{ [QUEUE_TOGGLE_ATTR]: true }}
         >
-          <ListMusic size={17} />
+          <ListMusic />
         </IconButton>
       </ToolGroup>
 
@@ -189,21 +199,11 @@ export const DockTools: React.FC<DockToolsProps> = ({
       />
 
       <ToolGroup className="flex items-center gap-1">
-        <IconButton
-          variant="ghost"
-          size="toolbar"
-          label={activeTab === 'player' ? loc.bottomDock.scrollToTop : loc.bottomDock.openFullPlayer}
-          onClick={onScrollToTopOrSwitchTab}
-        >
-          {activeTab === 'player' ? <ChevronUp size={18} /> : <Maximize2 size={16} />}
+        <IconButton variant="ghost" size="toolbar" label={loc.nav.miniPlayer} title={titled('miniPlayer', loc.nav.miniPlayer)} onClick={onToggleMiniPlayer}>
+          <Minimize2 />
         </IconButton>
-        <IconButton
-          variant="ghost"
-          size="toolbar"
-          label={loc.bottomDock.maximizeTooltip}
-          onClick={onToggleMiniPlayer}
-        >
-          <Minimize2 size={16} />
+        <IconButton variant="ghost" size="toolbar" label={loc.bottomDock.maximizeTooltip} onClick={onOpenBigScreen}>
+          <Maximize2 />
         </IconButton>
       </ToolGroup>
     </div>

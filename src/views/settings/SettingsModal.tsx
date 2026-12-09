@@ -6,10 +6,12 @@ import {
   Radio,
   Music,
   Plug,
-  FileAudio,
+  Globe,
   Save,
   Download,
   Info,
+  Wrench,
+  Keyboard,
 } from '../../components/ui/icons';
 import { type Translations } from '../../i18n';
 
@@ -27,12 +29,14 @@ import {
 const TAB_ICONS: Record<SettingsTab, React.ReactNode> = {
   general: <Settings size={15} />,
   appearance: <Palette size={15} />,
+  shortcuts: <Keyboard size={15} />,
   playback: <Play size={15} />,
   audio: <Radio size={15} />,
   library: <Music size={15} />,
   integrations: <Plug size={15} />,
-  export: <FileAudio size={15} />,
+  providers: <Globe size={15} />,
   data: <Save size={15} />,
+  tools: <Wrench size={15} />,
   updates: <Download size={15} />,
   about: <Info size={15} />,
 };

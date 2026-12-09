@@ -2,9 +2,11 @@
 
 mod backup;
 mod scrobbling;
+pub mod search;
 
 pub use backup::*;
 pub use scrobbling::*;
+pub use search::*;
 
 use super::error::CommandError;
 use crate::AppState;

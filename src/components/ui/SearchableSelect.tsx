@@ -104,10 +104,10 @@ export function SearchableSelect<V extends string | number>({
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
           }}
-          className="w-full min-w-0 justify-between bg-field/95 hover:bg-field"
+          className="w-full min-w-0 justify-between bg-field hover:bg-field"
         >
           <span className="min-w-0 truncate">{current?.label}</span>
-          <ChevronDown size={12} className="shrink-0 text-accent-pink" aria-hidden="true" />
+          <ChevronDown className="shrink-0 text-accent-pink" aria-hidden="true" />
         </Button>
       }
     >

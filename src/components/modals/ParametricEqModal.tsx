@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useId, useMemo, useRef } from 'react';
 import { PeqHeader } from './parametric-eq/PeqHeader';
 import { PeqPresetBar } from './parametric-eq/PeqPresetBar';
 import { PeqResponseChart } from './parametric-eq/PeqResponseChart';
@@ -28,6 +28,7 @@ export interface ParametricEqModalProps {
 
 
 export const ParametricEqModal: React.FC<ParametricEqModalProps> = (props) => {
+  const titleId = useId();
   const {
     isOpen,
     onClose,
@@ -57,10 +58,22 @@ export const ParametricEqModal: React.FC<ParametricEqModalProps> = (props) => {
 
   // IPC throttling to the backend (smooth 60/120 FPS without flooding GStreamer)
   const throttleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copiedExportTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestStateRef = useRef<ParametricEqStateDto>(state);
   useEffect(() => {
     latestStateRef.current = state;
   }, [state]);
+
+  useEffect(() => {
+    return () => {
+      if (throttleTimeoutRef.current !== null) {
+        clearTimeout(throttleTimeoutRef.current);
+      }
+      if (copiedExportTimerRef.current !== null) {
+        clearTimeout(copiedExportTimerRef.current);
+      }
+    };
+  }, []);
 
   const peqSaverRef = useRef(createPeqSaver());
 
@@ -374,18 +387,28 @@ export const ParametricEqModal: React.FC<ParametricEqModalProps> = (props) => {
   }, [state]);
 
   const handleCopyExport = () => {
-    navigator.clipboard.writeText(exportedApoText);
-    setCopiedExport(true);
-    setTimeout(() => setCopiedExport(false), 2000);
+    navigator.clipboard
+      .writeText(exportedApoText)
+      .then(() => {
+        setCopiedExport(true);
+        if (copiedExportTimerRef.current !== null) {
+          clearTimeout(copiedExportTimerRef.current);
+        }
+        copiedExportTimerRef.current = setTimeout(() => {
+          setCopiedExport(false);
+          copiedExportTimerRef.current = null;
+        }, 2000);
+      })
+      .catch(() => {});
   };
 
   if (!isOpen) return null;
 
   return (
     <>
-      <ModalShell onClose={onClose} layer="tool" size="3xl" labelledBy="peq-title">
+      <ModalShell onClose={onClose} layer="tool" size="3xl" labelledBy={titleId}>
         {/* WINDOW HEADER */}
-        <PeqHeader {...props} state={state} loc={loc} handleToggleEnabled={handleToggleEnabled} handleResetFlat={handleResetFlat} setIsImportModalOpen={setIsImportModalOpen} />
+        <PeqHeader {...props} titleId={titleId} state={state} loc={loc} handleToggleEnabled={handleToggleEnabled} handleResetFlat={handleResetFlat} setIsImportModalOpen={setIsImportModalOpen} />
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           {/* PRESET AND PREAMP CONTROL BAR */}

@@ -147,7 +147,7 @@ export const TrackStatsModal: React.FC<TrackStatsModalProps> = ({
               />
             </div>
             <Card padding="sm" className="flex flex-col gap-2">
-              <span className="text-xs font-bold text-fg-muted uppercase">{loc.trackStatsModal.last12Months}</span>
+              <span className="label-caps">{loc.trackStatsModal.last12Months}</span>
               <Sparkline
                 label={loc.trackStatsModal.last12Months}
                 tableHeaders={[loc.trackStatsModal.tableMonth, loc.stats.tablePlays]}
@@ -194,14 +194,14 @@ export const TrackStatsModal: React.FC<TrackStatsModalProps> = ({
             onClick={() => onResetPlays(track.id)}
             title={loc.trackStatsModal.resetPlaysTooltip}
           >
-            <RotateCcw size={13} />
+            <RotateCcw />
             {loc.player.resetStats}
           </Button>
         ) : (
           <div />
         )}
-        <Button variant="primary" onClick={onClose}>
-          {loc.settings.close}
+        <Button onClick={onClose}>
+          {loc.common.close}
         </Button>
       </ModalFooter>
     </ModalShell>

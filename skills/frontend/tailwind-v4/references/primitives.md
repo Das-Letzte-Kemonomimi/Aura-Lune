@@ -5,9 +5,11 @@ Import primitives from `src/components/ui` (`components/ui`). Each primitive acc
 | Need | Primitive | Variants & Usage Notes |
 |---|---|---|
 | Dialog | `ModalShell` + `ModalHeader` / `ModalBody` / `ModalFooter` | `size`: `sm` (28rem) · `md` (35rem) · `lg` (42.5rem) · `xl` (51.25rem) · `2xl` (60rem) · `3xl` (67.5rem) · `full` (96vw × 90vh workspaces); `layer`, `placement` (`center` · `top`). Header: `icon`, `tone`, `title`, `subtitle`, `onClose` + `closeLabel`, `actions`. Owns radius, border, background, shadow, and `overflow-hidden`: pass only height or padding via `className`. Render nested dialogs next to the parent shell, not inside it. |
-| Action | `Button` | `variant`: `primary` · `secondary` · `tinted` · `danger` · `ghost`; `tone` (for `tinted`); `size`: `sm` · `md` · `lg`; `type="button"` by default. |
-| Icon-only action | `IconButton` | `variant`: `ghost` · `secondary` · `primary` (round gradient play button whose glow scales with size) · `danger` · `overlay` (round dark over artwork); `size`: `xs` (6) · `sm` (7) · `toolbar` (8, `rounded-xl`) · `md` (9) · `lg` (10) · `xl` (14) · `2xl` (16); **required** `label` (sets `aria-label` + tooltip). Never rebuild a round play button with `Button` + `rounded-full p-0`. |
-| On/off option | `Chip` | `pressed` (sets `aria-pressed`), `tone`, `size`: `xs` · `sm`. |
+| Side drawer | `Drawer` + `ModalHeader` | Right-edge panel without a backdrop (queue). `onClose`, `labelledBy`; shares the dialog Escape stack. |
+| Confirmation | `ConfirmDialog` | For anything destructive. Dialog footers: Cancel and close-only buttons are `secondary` (the default); a close-only button reads `loc.common.close`. |
+| Action | `Button` | `variant`: `primary` · `secondary` · `tinted` · `danger` · `ghost`; `tone` (for `tinted`); `size`: `xs` · `sm` · `md` · `lg`; `type="button"` by default. |
+| Icon-only action | `IconButton` | `variant`: `ghost` · `secondary` · `primary` (round gradient play button whose glow scales with size) · `danger` · `overlay` (round dark over artwork) · `transport` (round skip buttons beside play); `size`: `xs` (6) · `sm` (7) · `toolbar` (8, `rounded-xl`) · `md` (9) · `lg` (10) · `xl` (14) · `2xl` (16); **required** `label` (sets `aria-label` + tooltip). Never rebuild a round play button with `Button` + `rounded-full p-0`. |
+| On/off option | `Chip` | `pressed` (sets `aria-pressed`), `tone`, `size`: `xs` · `sm` · `md` (level with `Button`) · `lg`. |
 | Large choice | `OptionCard` | `pressed`, `tone`, `orientation`: `column` · `row` (compact list row); card-sized `Chip` (UI scale, icon style). |
 | Tab / segmented bar | `SegmentedControl` | `items`, `value`, `onChange`, `label`, `tone`, `size`, `fullWidth`; keyboard arrows, `Home`, `End`. |
 | Surface | `Card` | `variant`: `panel` · `card` · `inset`; `padding`: `none` · `xs` (`px-3.5 py-2.5` tiles) · `row` (`px-4 py-3` toolbars, rows) · `sm` · `md` · `lg`; `interactive`, `highlight` (tone while active). |
@@ -19,15 +21,22 @@ Import primitives from `src/components/ui` (`components/ui`). Each primitive acc
 | Long choice list | `SearchableSelect` | Like `Select` with a search field (case-insensitive substring) for long lists such as fonts: `value`, `options`, `onChange(value)`, `searchLabel`, `emptyText`, `aria-label`. `ArrowDown`/`ArrowUp` move into the list, `Enter` in the field picks the first match, `Escape` closes. |
 | Readout / status | `Badge`, `StatusDot` | `tone` (+ `neutral`), `size`: `xs` · `sm` · `md`, `shape`: `rounded` · `pill`, `mono`; `StatusDot` supports `pulse`. |
 | Key / shortcut | `Kbd` | `size`: `sm` (shortcut lists) · `xs` (inline hints). |
-| Slider | `SliderRow`, `NudgeButtons`, `RangeSlider` | `SliderRow`: `label`, `value`, `min`/`max`/`step`, `format`, `tone`, `nudges`. `RangeSlider`: bare slider for hand-laid label/readout (`aria-label` required). |
-| Menu | `Popover` + `MenuItem`, `MenuDivider` | `align`: `start` · `end`; `side`: `bottom` · `top`; `fixed` (triggers inside clipped tables/cards); `role`: `menu` · `dialog`. Focuses first item, arrow keys/`Home`/`End`, Escape restores focus; `MenuItem` supports `selected` (`menuitemradio`) and `danger`. |
+| Slider | `SliderRow`, `NudgeButtons`, `RangeSlider` | `SliderRow`: `label`, `value`, `min`/`max`/`step`, `format`, `tone`, `nudges`. `RangeSlider`: bare slider for hand-laid label/readout (`aria-label` required); `fillColor` (one colour for fill and thumb), `orientation`: `horizontal` · `vertical`. Never use a raw range input with `accent-color`: base.css removes the native appearance. |
+| Checkbox | `Checkbox` | Native checkbox in the theme accent. With `label`: a selectable option row; without: bare (`aria-label` required). Use `ToggleSwitch` for on/off settings. |
+| Icon sizes | `iconSize` | Controls size their direct `<svg>` children (`Button` 12/14/16/18, `IconButton` 12/14/16/18/20/24/28, `Chip` 12/14/16/18, `PageHeader` 20). Do not pass `size` to those icons; override with a `size-*` class on the icon. |
+| Notifications | `Toaster` | Floating bottom-right stack on the toast layer: `toasts`, `onDismiss`, `closeLabel`, `aboveDock`; `children` stack other floating notices. Rendered once, in `App`. |
+| Menu | `Popover` + `MenuItem`, `MenuDivider` | `align`: `start` · `end`; `side`: `bottom` · `top`; `fixed` (triggers inside clipped tables/cards); `role`: `menu` · `dialog`. `anchor` + `trigger={null}` makes it a context menu at a pointer rectangle (`isOwnTrigger` for outside toggle buttons). Focuses first item, arrow keys/`Home`/`End`, Escape restores focus; `MenuItem` supports `selected` (`menuitemradio`) and `danger`. |
 | Loading / empty | `Spinner`, `ProgressBar`, `EmptyState`, `EqBars` | `size`, `tone` (`Spinner` `current` inherits text colour), `label`. |
 | Heading icon | `IconTile` | `tone`, `size`: `sm` · `md` · `lg`, `outlined` (already embedded in `SectionHeader`, `PageHeader`, `ModalHeader`). |
 | Info box | `Callout` | `tone` (+ `danger`, announced as alert), `icon`; defaults to `text-ui text-fg`. |
 | Switch | `common/ToggleSwitch` | The only switch; visual styling comes from `peer-checked:`. |
 | Page heading | `PageHeader` | `title`, `description`, `icon`, `tone`, `actions` (the `h2` of a view or settings tab). |
+| Main tab wrapper | `ViewPage` | The column every main tab renders in (`gap-5`, bottom room, fade-in). Settings and Now Playing keep their own layout. |
+| Detail page header | `DetailHero` | Album, artist, playlist, collection and category pages: `onBack` + `backLabel`, `title`, `coverUrl` + `fallbackIcon`, `coverShape` (`round` for artists), `coverOverlay`, `backdrop`, `eyebrow`, `subtitle`, `meta`, `actions` (play, shuffle, queue, then an overflow menu). |
+| Track row | `trackCardRow`, `trackTableRow`, `trackRowHeight` | Surface, hover and current-track highlight of every track row. Row actions are `IconButton size="sm"` (`TrackAction` in library tables). |
+| Album tile | `components/library/AlbumCard`, `albumGridClass` | Artwork, title, subtitle, optional play button; the whole card opens it. The library grid uses `AlbumTiles` for its stats and menu. |
 | Switchable feature | `ToggleCard` | `title`, `icon`, `tone`, `checked`, `onChange`, `badges`; dependent controls passed as `children`. |
-| Settings tab | `views/settings/SettingsPage` | `title`, `icon`, `tone`, `actions`, `SettingsGroup` children; at most one `primary` button per page. |
+| Settings tab | `views/settings/SettingsPage` | `title`, `description`, `icon`, `tone`, `actions`, `SettingsGroup` children; at most one `primary` button per page. |
 
 ## Primitive Token Scales
 

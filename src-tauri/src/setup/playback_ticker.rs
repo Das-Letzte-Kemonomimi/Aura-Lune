@@ -95,8 +95,10 @@ fn run(app: AppHandle) {
     let mut track_watch = TrackChangeWatcher::default();
     let mut trimmer = SilenceTrimmer::default();
     let mut autoplay = AutoplayFiller::default();
+    let mut last_prewarmed_uris: Vec<String> = Vec::new();
     let mut last_emitted: Option<Arc<PlaybackStatusDto>> = None;
     let mut last_emitted_at = Instant::now();
+    let mut last_playback_state: Option<PlaybackState> = None;
 
     let mut errors = Vec::new();
     loop {
@@ -136,12 +138,23 @@ fn run(app: AppHandle) {
             if let Some(item) = &status.current_track {
                 sync_mpris_from_queue_item(item, &state);
             }
+            crate::commands::queue::persist_queue_cursor(&state);
+            state.session_saver.request_save();
+        } else if last_playback_state.is_some_and(|prev| prev != status.state) {
+            state.session_saver.request_save();
+        } else if status.state == PlaybackState::Playing {
+            state.session_saver.request_periodic_save();
         }
+        last_playback_state = Some(status.state);
 
         record_listening(&app, &state, &status, now_ms);
 
+        crate::commands::integrations::note_playing_uri(
+            status.current_track.as_ref().map(|t| t.uri.as_str()),
+        );
         trimmer.on_tick(&state, &status);
         autoplay.on_tick(&state, &status, trimmer.audible_end_ms());
+        maybe_prewarm_next_provider_track(&state, &status, &mut last_prewarmed_uris);
         drop(tick_guard);
 
         std::thread::sleep(next_interval(&status));
@@ -154,6 +167,62 @@ fn next_interval(status: &PlaybackStatusDto) -> Duration {
     } else {
         TICK_IDLE
     }
+}
+
+const PREWARM_MIN_PLAY_MS: u64 = 2_000;
+const PREWARM_LOOKAHEAD: usize = 2;
+
+/// Whether to pre-warm the upcoming remote tracks now: steady playback, and a provider cache that
+/// can hold them. With the cache off every resolve prunes all files but its own, so a pre-warm
+/// would delete the file that is playing.
+pub fn prewarm_wanted(status: &PlaybackStatusDto, provider_cache_enabled: bool) -> bool {
+    provider_cache_enabled
+        && status.state == PlaybackState::Playing
+        && !status.is_loading
+        && status.position_ms >= PREWARM_MIN_PLAY_MS
+}
+
+/// Pre-warms up to two upcoming queued `auralune-provider://` items shortly after playback starts
+/// so manual skips and automatic track transitions stay smooth without cold stalls.
+fn maybe_prewarm_next_provider_track(
+    state: &AppState,
+    status: &PlaybackStatusDto,
+    last_prewarmed_uris: &mut Vec<String>,
+) {
+    if STOP_REQUESTED.load(Ordering::Relaxed)
+        || !prewarm_wanted(status, state.provider_cache_enabled.load(Ordering::Relaxed))
+    {
+        return;
+    }
+    let upcoming_uris: Vec<String> = state.engine.with_queue(|q| {
+        if q.loop_mode == domain::queue::LoopMode::Track {
+            return Vec::new();
+        }
+        q.peek_upcoming(PREWARM_LOOKAHEAD)
+            .into_iter()
+            .map(|it| it.uri.clone())
+            .filter(|uri| uri.starts_with("auralune-provider://"))
+            .collect()
+    });
+    if upcoming_uris.is_empty() {
+        last_prewarmed_uris.clear();
+        return;
+    }
+    let to_prewarm: Vec<String> = upcoming_uris
+        .iter()
+        .filter(|uri| !last_prewarmed_uris.contains(uri))
+        .cloned()
+        .collect();
+    if to_prewarm.is_empty() {
+        return;
+    }
+    *last_prewarmed_uris = upcoming_uris;
+    let st = state.clone();
+    state.rt.spawn(async move {
+        for uri in to_prewarm {
+            crate::commands::integrations::prewarm_provider_uri(&st, &uri).await;
+        }
+    });
 }
 
 /// Detects a change of the current queue item (by `id`), including the automatic move after EOS.

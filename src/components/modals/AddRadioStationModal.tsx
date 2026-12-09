@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Radio, Check, Link, Tag, Upload, Trash2 } from '../ui/icons';
 import { invoke, errorMessage } from '../../api/ipc';
 import type { Language } from '../../i18n';
@@ -24,7 +24,15 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
   const [isUploadingCover, setIsUploadingCover] = useState<boolean>(false);
   const [coverError, setCoverError] = useState<string | null>(null);
+  const isActiveRef = useRef(isOpen);
   const id = useId();
+
+  useEffect(() => {
+    isActiveRef.current = isOpen;
+    return () => {
+      isActiveRef.current = false;
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -48,17 +56,25 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
     setCoverError(null);
     try {
       const selectedPath = await invoke<string | null>('pick_image_file');
-      if (!selectedPath) return;
+      if (!selectedPath || !isActiveRef.current) return;
       setIsUploadingCover(true);
       const storedUrl = await invoke<string>('upload_radio_cover', { filePath: selectedPath });
+      if (!isActiveRef.current) {
+        cleanupStagedCover(storedUrl);
+        return;
+      }
       if (coverUrl && coverUrl !== storedUrl) {
         cleanupStagedCover(coverUrl);
       }
       setCoverUrl(storedUrl);
     } catch (err: unknown) {
-      setCoverError(errorMessage(err));
+      if (isActiveRef.current) {
+        setCoverError(errorMessage(err));
+      }
     } finally {
-      setIsUploadingCover(false);
+      if (isActiveRef.current) {
+        setIsUploadingCover(false);
+      }
     }
   };
 
@@ -95,7 +111,7 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
       <ModalHeader
         titleId={`${id}-title`}
         title={loc.radio.addCustomStation}
-        subtitle="Icecast / Shoutcast / Direct Audio Stream URL"
+        subtitle={loc.radio.addStationSubtitle}
         icon={<Radio size={20} />}
         tone="cyan"
         onClose={handleClose}
@@ -163,7 +179,7 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
                     disabled={isUploadingCover}
                     onClick={handlePickCover}
                   >
-                    <Upload size={14} />
+                    <Upload />
                     {coverUrl ? loc.radio.changeCover : loc.radio.chooseCover}
                   </Button>
                   {coverUrl && (
@@ -174,7 +190,7 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
                       onClick={handleRemoveCover}
                       className="text-fg-muted hover:text-accent-red"
                     >
-                      <Trash2 size={14} />
+                      <Trash2 />
                       {loc.radio.removeCover}
                     </Button>
                   )}
@@ -189,7 +205,7 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
         <ModalFooter>
           <Button onClick={handleClose}>{loc.common.cancel}</Button>
           <Button type="submit" variant="primary" disabled={!name.trim() || !isValidUrl || isUploadingCover}>
-            <Check size={16} />
+            <Check />
             {loc.radio.addCustomStation}
           </Button>
         </ModalFooter>

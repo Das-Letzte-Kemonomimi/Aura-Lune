@@ -266,7 +266,7 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
           {loading && recap && <Spinner size="sm" label={loc.recapModal.generating} />}
           {showNavigation && timed && (
             <IconButton size="sm" label={userPaused ? loc.recapModal.resumeStory : loc.recapModal.pauseStory} onClick={togglePause}>
-              {userPaused ? <Play size={14} /> : <Pause size={14} />}
+              {userPaused ? <Play /> : <Pause />}
             </IconButton>
           )}
           {showNavigation && (
@@ -276,11 +276,11 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
               aria-pressed={soundtrackOn}
               onClick={() => setSoundtrackOn((on) => !on)}
             >
-              {soundtrackOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
+              {soundtrackOn ? <Volume2 /> : <VolumeX />}
             </IconButton>
           )}
           <IconButton size="sm" label={loc.common.close} onClick={onClose}>
-            <X size={16} />
+            <X />
           </IconButton>
         </div>
 

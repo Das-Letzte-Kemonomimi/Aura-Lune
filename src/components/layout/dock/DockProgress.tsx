@@ -7,6 +7,7 @@ export interface DockProgressProps {
   status: PlaybackStatus;
   seekLabel: string;
   liveLabel: string;
+  processingLabel?: string;
   /** The source is known to be a stream (e.g. a radio station), even before a duration is reported. */
   isStream?: boolean;
   formatTime: (ms: number) => string;
@@ -40,6 +41,7 @@ export const DockProgress: React.FC<DockProgressProps> = ({
   status: statusProp,
   seekLabel,
   liveLabel,
+  processingLabel,
   isStream,
   formatTime,
   onSeek,
@@ -47,12 +49,30 @@ export const DockProgress: React.FC<DockProgressProps> = ({
   onSeekCommit,
 }) => {
   const status = useLiveStatus(statusProp);
-  const isLive = isLivePlayback(status, isStream);
+  const isTrackLoading = Boolean(status.is_loading);
+  const isLive = !isTrackLoading && isLivePlayback(status, isStream);
   const liveElapsedMs = useLiveElapsedMs(isLive, status.state === 'Playing', status.current_track?.id ?? '', status.position_ms);
   const seekProgressPercent =
     status.duration_ms && status.duration_ms > 0
       ? Math.min(100, Math.max(0, (status.position_ms / status.duration_ms) * 100))
       : 0;
+
+  if (isTrackLoading) {
+    return (
+      <div className="flex w-full items-center gap-2.5" data-testid="dock-loading-progress">
+        <span className="min-w-11 rounded-md bg-black/30 px-1.5 py-px text-center font-mono text-xs tabular-nums text-fg-muted">
+          {formatTime(status.position_ms)}
+        </span>
+        <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-black/35" aria-hidden="true">
+          <div className="h-full w-full rounded-full bg-linear-to-r from-accent-cyan/30 via-accent-cyan/85 to-accent-pink/60 motion-safe:animate-pulse" />
+        </div>
+        <span className="flex min-w-11 items-center justify-center gap-1 rounded-md border border-accent-cyan/30 bg-accent-cyan/12 px-2 py-px text-xs font-semibold tracking-wide text-accent-cyan">
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-accent-cyan motion-safe:animate-pulse" />
+          {processingLabel || liveLabel}
+        </span>
+      </div>
+    );
+  }
 
   if (isLive) {
     return (
@@ -87,7 +107,7 @@ export const DockProgress: React.FC<DockProgressProps> = ({
             onSeekCommit?.(Number(e.currentTarget.value));
           }
         }}
-        className="h-1.5 flex-1 range-fill"
+        className="h-1.5 min-w-0 flex-1 range-fill"
         style={cssVars({ '--fill': `${seekProgressPercent}%` })}
       />
       <span className="min-w-11 rounded-md bg-black/30 px-1.5 py-px text-center font-mono text-xs tabular-nums text-fg-muted">{formatTime(status.duration_ms || 0)}</span>

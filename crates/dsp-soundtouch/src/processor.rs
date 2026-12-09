@@ -170,8 +170,12 @@ impl AudioProcessor for SoundTouchProcessor {
     }
 
     fn latency_frames(&self) -> usize {
-        // SoundTouch buffers a minimum number of frames that depends on the parameters (usually <100ms)
-        0
+        if let Some(handle) = self.handle {
+            let latency = unsafe { soundtouch_get_setting(handle, SETTING_INITIAL_LATENCY) };
+            usize::try_from(latency).unwrap_or(0)
+        } else {
+            0
+        }
     }
 
     fn reset(&mut self) -> Result<(), DspError> {

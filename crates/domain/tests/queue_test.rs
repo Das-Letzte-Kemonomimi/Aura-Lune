@@ -231,10 +231,13 @@ fn test_batch_remove_items_updates_current_index_and_shuffle() {
         q.items.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(),
         vec!["q-1", "q-3", "q-5"]
     );
-    // q-2 was removed -> falls forward to q-3 (now index 1)
-    assert_eq!(q.current_index, Some(1));
+    // q-2 was removed while playing: it keeps playing outside the rows, and the shuffle order
+    // stays a permutation of the three remaining rows.
+    assert_eq!(q.current_index, None);
+    assert_eq!(q.current_item().map(|i| i.id.as_str()), Some("q-2"));
     assert_eq!(q.shuffle_order.len(), 3);
-    assert_eq!(q.shuffle_order[q.shuffle_cursor], 1);
+    let unique: HashSet<_> = q.shuffle_order.iter().copied().collect();
+    assert_eq!(unique.len(), 3);
 }
 
 #[test]
@@ -306,4 +309,159 @@ fn test_move_shuffle_items_reorders_shuffle_order_and_aligns_cursor() {
     assert_eq!(q.shuffle_order, vec![3, 1, 2, 0, 4]);
     assert_eq!(q.current_index, Some(3));
     assert_eq!(q.shuffle_cursor, 0);
+}
+
+#[test]
+fn test_peek_next_matches_next_without_mutating_state() {
+    let mut empty = PlaybackQueue::new();
+    assert!(empty.peek_next().is_none());
+    assert!(empty.next().is_none());
+
+    let mut q = PlaybackQueue::new();
+    q.set_items(items(3), Some(1));
+    assert_eq!(q.peek_next().map(|i| i.id.as_str()), Some("q-2"));
+    assert_eq!(q.current_index, Some(1));
+    assert_eq!(q.next().map(|i| i.id.as_str()), Some("q-2"));
+
+    // End of sequential queue without loop
+    assert!(q.peek_next().is_none());
+
+    // Wrap around with LoopMode::Queue
+    q.set_loop_mode(LoopMode::Queue);
+    assert_eq!(q.peek_next().map(|i| i.id.as_str()), Some("q-0"));
+    assert_eq!(q.current_index, Some(2));
+
+    // LoopMode::Track peeks at current item without advancing
+    q.set_loop_mode(LoopMode::Track);
+    assert_eq!(q.peek_next().map(|i| i.id.as_str()), Some("q-2"));
+
+    // Shuffle mode peeks at next shuffle slot without incrementing shuffle_cursor
+    let mut sq = shuffled_queue(4, 0);
+    let expected = sq.items[sq.shuffle_order[1]].id.clone();
+    assert_eq!(
+        sq.peek_next().map(|i| i.id.as_str()),
+        Some(expected.as_str())
+    );
+    assert_eq!(sq.shuffle_cursor, 0);
+    assert_eq!(sq.next().map(|i| i.id.as_str()), Some(expected.as_str()));
+}
+
+#[test]
+fn test_peek_upcoming_returns_distinct_lookahead_across_modes() {
+    let mut q = PlaybackQueue::new();
+    q.set_items(items(4), Some(1));
+    let ids: Vec<&str> = q
+        .peek_upcoming(2)
+        .into_iter()
+        .map(|i| i.id.as_str())
+        .collect();
+    assert_eq!(ids, vec!["q-2", "q-3"]);
+
+    // Near end without loop returns only remaining track
+    q.select_index(2);
+    let tail_ids: Vec<&str> = q
+        .peek_upcoming(2)
+        .into_iter()
+        .map(|i| i.id.as_str())
+        .collect();
+    assert_eq!(tail_ids, vec!["q-3"]);
+
+    // With LoopMode::Queue wraps cleanly around without duplicating current
+    q.set_loop_mode(LoopMode::Queue);
+    let wrap_ids: Vec<&str> = q
+        .peek_upcoming(2)
+        .into_iter()
+        .map(|i| i.id.as_str())
+        .collect();
+    assert_eq!(wrap_ids, vec!["q-3", "q-0"]);
+
+    // LoopMode::Track keeps only current track
+    q.set_loop_mode(LoopMode::Track);
+    let track_ids: Vec<&str> = q
+        .peek_upcoming(2)
+        .into_iter()
+        .map(|i| i.id.as_str())
+        .collect();
+    assert_eq!(track_ids, vec!["q-2"]);
+
+    // Shuffle mode peeks up to 2 upcoming slots from shuffle_cursor (0)
+    let sq = shuffled_queue(5, 1);
+    let expected: Vec<&str> = vec![
+        sq.items[sq.shuffle_order[1]].id.as_str(),
+        sq.items[sq.shuffle_order[2]].id.as_str(),
+    ];
+    let got: Vec<&str> = sq
+        .peek_upcoming(2)
+        .into_iter()
+        .map(|i| i.id.as_str())
+        .collect();
+    assert_eq!(got, expected);
+}
+
+#[test]
+fn set_active_item_clears_active_stream_and_preserves_duplicate_index() {
+    let mk = |id: &str, track: i64| QueueItem {
+        id: id.to_string(),
+        track_id: Some(track),
+        uri: format!("file:///{track}.flac"),
+        title: format!("Song {track}"),
+        artist: "A".into(),
+        album: None,
+        duration_ms: 1000,
+    };
+
+    let mut q = PlaybackQueue::new();
+    // Duplicate track entries at index 0 and index 2, with index 2 active.
+    q.set_items(
+        vec![mk("copy-a", 10), mk("other", 20), mk("copy-b", 10)],
+        Some(2),
+    );
+
+    // Re-announcing a matching URI/track_id must keep index 2 instead of jumping back to 0.
+    let mut updated = mk("restored-id", 10);
+    updated.title = "Updated Title".into();
+    q.set_active_item(updated);
+    assert_eq!(q.current_index, Some(2));
+    assert_eq!(q.current_item().unwrap().id, "copy-b");
+    assert_eq!(q.current_item().unwrap().title, "Updated Title");
+    assert!(q.active_stream.is_none());
+
+    // Even when `current_index` is cleared later, no stale `active_stream` resurfaces.
+    q.current_index = None;
+    assert!(q.current_item().is_none());
+
+    // When `current_index` does not match, an explicit queue item `id` still selects index 2.
+    q.select_index(1);
+    let mut by_id = mk("copy-b", 10);
+    by_id.title = "Exact Id".into();
+    q.set_active_item(by_id);
+    assert_eq!(q.current_index, Some(2));
+    assert!(q.active_stream.is_none());
+}
+
+#[test]
+fn restore_cursor_puts_back_the_playing_position_after_a_failed_switch() {
+    let mut q = shuffled_queue(6, 2);
+    q.next();
+    let cursor = q.cursor();
+    let playing = q.current_item().unwrap().id.clone();
+
+    q.next();
+    q.next();
+    assert!(q.restore_cursor(&cursor));
+
+    assert_eq!(q.current_item().unwrap().id, playing);
+    assert_eq!(q.shuffle_order[q.shuffle_cursor], q.current_index.unwrap());
+}
+
+#[test]
+fn restore_cursor_refuses_a_position_beyond_a_shrunk_queue() {
+    let mut q = PlaybackQueue::new();
+    q.set_items(items(5), Some(4));
+    let cursor = q.cursor();
+
+    q.set_items(items(2), Some(0));
+
+    assert!(!q.restore_cursor(&cursor));
+    assert_eq!(q.current_index, Some(0));
 }

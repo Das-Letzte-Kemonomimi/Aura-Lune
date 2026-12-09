@@ -1,21 +1,41 @@
 use super::PlaybackStatusDto;
+use crate::setup::playback_ticker::PLAYBACK_ERROR_EVENT;
 use crate::AppState;
 use audio_engine::{EngineStatusSnapshot, PlayerEvent};
 use domain::queue::QueueItem;
 use domain::PlaybackState;
 use std::time::Duration;
+use tauri::Emitter;
 use tracing::{error, info};
 
 /// Whether the current source is a live stream (internet radio).
+/// Finite remote tracks from search providers (`auralune-provider://` / `provider-*`) are NOT live streams.
 pub(super) fn is_live_stream(current_track: Option<&QueueItem>, current_uri: Option<&str>) -> bool {
     if let Some(item) = current_track {
+        if item.id.starts_with("provider-") || item.uri.starts_with("auralune-provider://") {
+            return false;
+        }
         item.id.starts_with("radio-")
             || (item.track_id.is_none()
                 && (item.uri.starts_with("http://") || item.uri.starts_with("https://")))
     } else if let Some(uri) = current_uri {
-        uri.starts_with("http://") || uri.starts_with("https://")
+        !uri.starts_with("auralune-provider://")
+            && (uri.starts_with("http://") || uri.starts_with("https://"))
     } else {
         false
+    }
+}
+
+/// Tells Discord and MPRIS that the current track started over (Repeat).
+fn notify_track_looped(state: &AppState) {
+    if let Some(discord) = &state.discord_rpc {
+        discord.track_looped();
+    }
+    if let Some(mpris) = &state.mpris {
+        let m = mpris.clone();
+        state.rt.spawn(async move {
+            m.emit_seeked(0).await;
+        });
     }
 }
 
@@ -27,6 +47,7 @@ pub fn tick_status(state: &AppState, errors: &mut Vec<String>) -> PlaybackStatus
     let mut latest_spectrum_event: Option<Vec<f32>> = None;
     let mut pending_tags: Vec<String> = Vec::new();
 
+    let active_item_before_poll = state.engine.current_item();
     for event in state.engine.poll_events() {
         match event {
             PlayerEvent::Spectrum(mags) => {
@@ -34,21 +55,71 @@ pub fn tick_status(state: &AppState, errors: &mut Vec<String>) -> PlaybackStatus
             }
             PlayerEvent::TrackLooped => {
                 info!("get_status: received PlayerEvent::TrackLooped (track looped / Repeat)");
-                if let Some(discord) = &state.discord_rpc {
-                    discord.track_looped();
-                }
-                if let Some(mpris) = &state.mpris {
-                    let m = mpris.clone();
-                    state.rt.spawn(async move {
-                        m.emit_seeked(0).await;
+                notify_track_looped(state);
+            }
+            PlayerEvent::ReplayPending(uri) => {
+                // A remote repeat resolves over the network: never on the ticker thread.
+                let st = state.clone();
+                state
+                    .rt
+                    .spawn_blocking(move || match st.engine.finish_replay(&uri) {
+                        Ok(true) => notify_track_looped(&st),
+                        Ok(false) => {}
+                        Err(e) => {
+                            let message = format!("Failed to repeat the remote track: {e}");
+                            error!("{message}");
+                            let code = crate::commands::error::CommandError::from(e).code;
+                            if let Some(app) = st.provider_events.get() {
+                                let _ = app.emit(
+                                    PLAYBACK_ERROR_EVENT,
+                                    serde_json::json!({ "message": message, "code": code }),
+                                );
+                            }
+                        }
                     });
-                }
             }
             PlayerEvent::Tag(tag) => {
                 pending_tags.push(tag);
             }
+            PlayerEvent::AdvancePending(item) => {
+                let st = state.clone();
+                state
+                    .rt
+                    .spawn_blocking(move || match st.engine.finish_eos_advance(item) {
+                        Ok(Some(played)) => {
+                            if !played.id.starts_with("radio-") {
+                                super::clear_radio_state(&st);
+                            }
+                            super::sync_mpris_from_queue_item(&played, &st);
+                            crate::commands::queue::persist_queue_cursor(&st);
+                            st.session_saver.request_save();
+                        }
+                        Ok(None) => {}
+                        Err(e) => {
+                            let message = format!("Failed to advance to next remote track: {e}");
+                            error!("{message}");
+                            // The code lets the UI offer a fix (e.g. open Settings → External tools).
+                            let code = crate::commands::error::CommandError::from(e).code;
+                            if let Some(app) = st.provider_events.get() {
+                                let _ = app.emit(
+                                    PLAYBACK_ERROR_EVENT,
+                                    serde_json::json!({ "message": message, "code": code }),
+                                );
+                            }
+                        }
+                    });
+            }
             PlayerEvent::Error(message) => {
                 error!("Playback error: {message}");
+                if message.contains("403") || message.contains("Forbidden") {
+                    if let Some(ref item) = active_item_before_poll {
+                        if item.uri.starts_with("auralune-provider://") {
+                            crate::commands::integrations::invalidate_provider_stream(
+                                state, &item.uri,
+                            );
+                        }
+                    }
+                }
                 errors.push(message);
             }
             _ => {}
@@ -83,7 +154,17 @@ pub fn tick_status(state: &AppState, errors: &mut Vec<String>) -> PlaybackStatus
     let prev_pos = state
         .last_reported_pos_ms
         .swap(pos_ms, std::sync::atomic::Ordering::Relaxed);
-    if snap.state == PlaybackState::Playing {
+    let current_track_id = snap.current_item.as_ref().map(|it| it.id.clone());
+    let same_track = state
+        .last_reported_track_id
+        .lock()
+        .map(|mut guard| {
+            let prev = guard.take();
+            *guard = current_track_id.clone();
+            prev.is_some() && prev == current_track_id
+        })
+        .unwrap_or(false);
+    if snap.state == PlaybackState::Playing && same_track {
         let is_loop_restart = prev_pos > 3000 && pos_ms < 2500;
         let is_major_rewind = prev_pos > pos_ms + 4000;
         if is_loop_restart || is_major_rewind {
@@ -264,6 +345,32 @@ fn build_status_dto(
         (None, None)
     };
 
+    let provider_cover_url = snap
+        .current_item
+        .as_ref()
+        .filter(|item| item.uri.starts_with("auralune-provider://"))
+        .and_then(|item| {
+            state
+                .provider_covers
+                .read()
+                .ok()
+                .and_then(|cache| cache.get(&item.uri).cloned())
+                .or_else(|| {
+                    state
+                        .provider_track_meta
+                        .read()
+                        .ok()
+                        .and_then(|meta| meta.get(&item.uri).and_then(|m| m.cover_url.clone()))
+                })
+                .or_else(|| {
+                    providers::parse_logical_uri(&item.uri).and_then(|(pid, kind, ext_id)| {
+                        crate::commands::integrations::search::cache_meta::effective_provider_cover_url(
+                            &pid, kind, &ext_id, None,
+                        )
+                    })
+                })
+        });
+
     PlaybackStatusDto {
         state: snap.state,
         position_ms: pos_ms,
@@ -293,7 +400,9 @@ fn build_status_dto(
         replaygain_status: snap.replaygain_status,
         live_stream_title,
         live_stream_cover_url,
+        provider_cover_url,
         is_stems_active: snap.is_stems_active,
         active_stem_project_id: snap.active_stem_project_id,
+        is_loading: snap.is_loading,
     }
 }

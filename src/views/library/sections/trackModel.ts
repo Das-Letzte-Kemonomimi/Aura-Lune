@@ -164,7 +164,7 @@ export function trackComparator(
       case 'genre':
         return compareOptional(textOrNull(a.genre), textOrNull(b.genre), sign, byText);
       case 'year':
-        return compareOptional(positiveOrNull(album(a)?.year), positiveOrNull(album(b)?.year), sign, byNumber);
+        return compareOptional(positiveOrNull(a.year) ?? positiveOrNull(album(a)?.year), positiveOrNull(b.year) ?? positiveOrNull(album(b)?.year), sign, byNumber);
       case 'track_no':
         return (
           compareOptional(a.track_no ?? null, b.track_no ?? null, sign, () => 0) ||

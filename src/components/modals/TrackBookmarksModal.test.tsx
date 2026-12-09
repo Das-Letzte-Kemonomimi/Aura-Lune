@@ -55,9 +55,28 @@ describe('TrackBookmarksModal delete all', () => {
     renderModal();
 
     fireEvent.click(await screen.findByRole('button', { name: loc.trackBookmarks.deleteAll }));
-    fireEvent.click(screen.getByRole('button', { name: loc.common.cancel }));
+    // The footer button; the dialog's X carries the same label.
+    fireEvent.click(screen.getAllByRole('button', { name: loc.common.cancel }).at(-1)!);
 
     expect(invokeMock).not.toHaveBeenCalledWith('delete_all_track_bookmarks', expect.anything());
     expect(screen.getByRole('button', { name: loc.trackBookmarks.deleteAll })).toBeTruthy();
+  });
+
+  it('uses localized default marker name when input is left blank', async () => {
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_track_bookmarks') return bookmarks;
+      if (cmd === 'add_track_bookmark') return 3;
+      return undefined;
+    });
+    renderModal();
+
+    fireEvent.click(await screen.findByRole('button', { name: loc.trackBookmarks.addBookmark }));
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith('add_track_bookmark', {
+        trackId: 7,
+        name: 'Point 3',
+        positionMs: 0,
+      })
+    );
   });
 });

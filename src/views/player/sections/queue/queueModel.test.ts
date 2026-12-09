@@ -102,10 +102,21 @@ describe('queueModel', () => {
     });
     const next = applyOptimisticRemoveIds(q, new Set(['q-2', 'q-0']));
     expect(next.items.map((it) => it.id)).toEqual(['q-1', 'q-3', 'q-4']);
-    // q-2 fell forward to q-3 (index 1 in remaining)
-    expect(next.current_index).toBe(1);
+    // q-2 keeps playing outside the rows: no row is current
+    expect(next.current_index).toBeNull();
     expect(next.shuffle_order).toEqual([2, 0, 1]);
-    expect(next.shuffle_cursor).toBe(2);
+  });
+
+  it('keeps the playing row current when only other rows are removed', () => {
+    const q = makeQueue(5, { current_index: 2 });
+    const next = applyOptimisticRemoveIds(q, new Set(['q-0', 'q-4']));
+    expect(next.items.map((it) => it.id)).toEqual(['q-1', 'q-2', 'q-3']);
+    expect(next.current_index).toBe(1);
+  });
+
+  it('leaves no current row when the playing last row is removed', () => {
+    const q = makeQueue(3, { current_index: 2 });
+    expect(applyOptimisticRemoveIds(q, new Set(['q-2'])).current_index).toBeNull();
   });
 
   it('optimistically moves single and batch items matching Rust semantics', () => {

@@ -4,7 +4,7 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { PlayerQueuePanel, type PlayerQueuePanelProps } from './PlayerQueuePanel';
 import { getTranslations } from '../../../i18n';
 import { buildQueueTrackLookup } from '../queueTrackMeta';
-import { DEFAULT_QUEUE_COLUMNS, type PlaybackQueue } from '../../../types/queue';
+import { type PlaybackQueue } from '../../../types/queue';
 
 function makeProps(overrides: Partial<PlayerQueuePanelProps> = {}): PlayerQueuePanelProps {
   const loc = getTranslations('en');
@@ -24,9 +24,6 @@ function makeProps(overrides: Partial<PlayerQueuePanelProps> = {}): PlayerQueueP
   return {
     loc,
     queue,
-    queueColumns: DEFAULT_QUEUE_COLUMNS,
-    toggleQueueColumn: vi.fn(),
-    resetQueueColumns: vi.fn(),
     handleCycleLoopMode: vi.fn(),
     handleToggleShuffle: vi.fn(),
     handleToggleInfinityQueue: vi.fn(),
@@ -64,6 +61,50 @@ describe('PlayerQueuePanel', () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
+  });
+
+  describe('scrolling to the playing track', () => {
+    const scrollTo = vi.fn();
+    const longQueue = (currentIndex: number | null): PlaybackQueue => ({
+      items: Array.from({ length: 60 }, (_, i) => ({
+        id: `q-${i}`,
+        track_id: i,
+        uri: `file:///music/${i}.flac`,
+        title: `Song ${i}`,
+        artist: 'Artist',
+        album: 'Album',
+        duration_ms: 180_000,
+      })),
+      current_index: currentIndex,
+      loop_mode: 'None',
+      shuffle: false,
+      shuffle_order: [],
+      shuffle_cursor: 0,
+    });
+
+    beforeEach(() => {
+      scrollTo.mockClear();
+      Element.prototype.scrollTo = scrollTo as unknown as typeof Element.prototype.scrollTo;
+    });
+
+    it('brings the playing track into view when the panel first shows it', () => {
+      render(<PlayerQueuePanel {...makeProps({ queue: longQueue(40) })} />);
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      expect(scrollTo.mock.calls[0][0].top).toBeGreaterThan(0);
+    });
+
+    it('does not scroll again when the playing track changes later', () => {
+      const { rerender } = render(<PlayerQueuePanel {...makeProps({ queue: longQueue(40) })} />);
+      rerender(<PlayerQueuePanel {...makeProps({ queue: longQueue(41) })} />);
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for a playing track, then scrolls once', () => {
+      const { rerender } = render(<PlayerQueuePanel {...makeProps({ queue: longQueue(null) })} />);
+      expect(scrollTo).not.toHaveBeenCalled();
+      rerender(<PlayerQueuePanel {...makeProps({ queue: longQueue(30) })} />);
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('renders empty state when queue has no items', () => {
@@ -193,6 +234,73 @@ describe('PlayerQueuePanel', () => {
     fireEvent.click(screen.getByRole('button', { name: props.loc.queue.toolsMenu }));
     fireEvent.click(screen.getByRole('menuitem', { name: props.loc.queue.removePlayed }));
     expect(handleCleanupQueue).toHaveBeenCalledWith('RemovePlayed');
+  });
+
+  it('shows a Clear queue button in the header that clears in one click', () => {
+    const handleClearQueue = vi.fn();
+    const props = makeProps({ handleClearQueue });
+    render(<PlayerQueuePanel {...props} />);
+
+    // Reachable without opening the tools menu.
+    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: props.loc.queue.clear }));
+    expect(handleClearQueue).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the Clear queue button when the queue is empty', () => {
+    const props = makeProps({
+      queue: { items: [], current_index: null, loop_mode: 'None', shuffle: false, shuffle_order: [], shuffle_cursor: 0 },
+    });
+    render(<PlayerQueuePanel {...props} />);
+    expect(screen.queryByRole('button', { name: props.loc.queue.clear })).toBeNull();
+  });
+
+  it('still offers Clear queue in the tools menu', () => {
+    const handleClearQueue = vi.fn();
+    const props = makeProps({ handleClearQueue });
+    render(<PlayerQueuePanel {...props} />);
+
+    fireEvent.click(screen.getByRole('button', { name: props.loc.queue.toolsMenu }));
+    fireEvent.click(screen.getByRole('menuitem', { name: props.loc.queue.clear }));
+    expect(handleClearQueue).toHaveBeenCalledTimes(1);
+  });
+
+  it('labels the default columns like the library table and hides the others', () => {
+    const props = makeProps();
+    render(<PlayerQueuePanel {...props} />);
+    expect(screen.getByText('#')).toBeTruthy();
+    expect(screen.getByText(props.loc.library.sortTitle)).toBeTruthy();
+    expect(screen.getByText(props.loc.library.sortArtist)).toBeTruthy();
+    expect(screen.getByText(props.loc.library.colAlbum)).toBeTruthy();
+    expect(screen.queryByText(props.loc.library.colPath)).toBeNull();
+  });
+
+  it('carries over the column choices saved by the old queue settings', () => {
+    localStorage.setItem('auralune_queue_columns_v1', JSON.stringify({ showPath: true, showAlbum: false }));
+    const props = makeProps();
+    render(<PlayerQueuePanel {...props} />);
+    expect(screen.getByText(props.loc.library.colPath)).toBeTruthy();
+    expect(screen.queryByText(props.loc.library.colAlbum)).toBeNull();
+  });
+
+  it('saves the columns chosen in the column picker', () => {
+    const props = makeProps();
+    render(<PlayerQueuePanel {...props} />);
+
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(props.loc.library.columns) }));
+    fireEvent.click(screen.getByRole('checkbox', { name: props.loc.library.colGenre }));
+    expect(JSON.parse(localStorage.getItem('auralune_queue_table') ?? '{}').visible).toContain('genre');
+    // Plays and Rating are interactive library cells the queue does not offer.
+    expect(screen.queryByRole('checkbox', { name: props.loc.library.rating })).toBeNull();
+  });
+
+  it('resizes a column from its header handle and saves the width', () => {
+    const props = makeProps();
+    render(<PlayerQueuePanel {...props} />);
+
+    const handle = screen.getByRole('separator', { name: new RegExp(props.loc.library.sortArtist) });
+    fireEvent.keyDown(handle, { key: 'ArrowLeft' });
+    expect(JSON.parse(localStorage.getItem('auralune_queue_table') ?? '{}').widths).toEqual({ artist: 188 });
   });
 
   it('keeps QueueHeader single-line and non-wrapping when moving across queue items', () => {

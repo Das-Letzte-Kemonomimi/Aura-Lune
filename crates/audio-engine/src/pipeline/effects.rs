@@ -100,13 +100,7 @@ impl AudioEngine {
                 // `apply_auto_replaygain` switches to Album Gain when a whole album plays.
                 let album_mode = config.mode == ReplayGainMode::Album;
                 inner.rgvolume.set_property("album-mode", album_mode);
-                let params = config.rgvolume_params();
-                inner.rgvolume.set_property("pre-amp", params.pre_amp_db);
-                inner
-                    .rgvolume
-                    .set_property("fallback-gain", params.fallback_gain_db);
-                // Raised headroom lets untagged boosts through; rglimiter guards the peaks.
-                inner.rgvolume.set_property("headroom", params.headroom_db);
+                inner.apply_rgvolume_gain();
             }
         }
         // RG Off drops only the ReplayGain clipping guard, never a user-enabled limiter.

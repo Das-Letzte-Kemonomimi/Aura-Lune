@@ -76,7 +76,7 @@ function makeProps(): DspStudioViewProps {
     presets: [],
     eqAutoStartup: false,
     selectedEqPreset: 'flat',
-    eqPresets: [{ id: 'flat', name: 'Flat', bands: Array(10).fill(0) }],
+    eqPresets: [{ id: 'flat', name: 'Flat', category: 'basic', bands: Array(10).fill(0) }],
     newPresetName: '',
     setNewPresetName: vi.fn(),
     handleToggleDspAutoStartup: vi.fn(),
@@ -129,5 +129,16 @@ describe('DspStudioView', () => {
     expect(preampCard.className).toContain('md:shrink-0');
     expect(eqCard.className).toContain('flex-1');
     expect(eqCard.className).toContain('min-w-0');
+  });
+
+  it('shows the live response curve above ten band faders inside the equalizer card', () => {
+    render(<DspStudioView {...makeProps()} />);
+    const eqCard = screen.getByTestId('dsp-eq-card');
+    const curve = screen.getByTestId('graphic-eq-curve');
+    const faders = screen.getByTestId('graphic-eq-faders');
+
+    expect(eqCard.contains(curve)).toBe(true);
+    expect(eqCard.contains(faders)).toBe(true);
+    expect(curve.compareDocumentPosition(faders) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

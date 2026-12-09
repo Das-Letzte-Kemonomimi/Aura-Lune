@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   Activity,
   CheckCircle2,
@@ -62,6 +62,15 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
   const [health, setHealth] = useState<AudioSystemHealth | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
 
   const fetchHealth = async () => {
     setLoading(true);
@@ -110,10 +119,21 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
       '==================================================',
     ].join('\n');
 
-    navigator.clipboard.writeText(report).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    });
+    navigator.clipboard
+      .writeText(report)
+      .then(() => {
+        setCopied(true);
+        if (copiedTimerRef.current !== null) {
+          clearTimeout(copiedTimerRef.current);
+        }
+        copiedTimerRef.current = setTimeout(() => {
+          setCopied(false);
+          copiedTimerRef.current = null;
+        }, 2500);
+      })
+      .catch((err: unknown) => {
+        setError(errorMessage(err));
+      });
   };
 
   return (
@@ -291,7 +311,7 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
                     health.fifo_ipc_active ? 'bg-accent-green/20' : 'bg-white/5',
                     health.fifo_ipc_active ? 'text-accent-green' : 'text-fg-muted',
                   )}>
-                    FIFO Control
+                    {t.healthCheck.fifoControl}
                   </span>
                 </div>
               </div>
@@ -302,7 +322,7 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
 
       <ModalFooter className="justify-between">
         <Button onClick={fetchHealth} disabled={loading}>
-          <RefreshCw size={13} className={cn(loading && 'motion-safe:animate-spin')} />
+          <RefreshCw className={cn(loading && 'motion-safe:animate-spin')} />
           {t.healthCheck.recheckBtn}
         </Button>
         <Button
@@ -311,7 +331,7 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
           onClick={handleCopyReport}
           disabled={!health}
         >
-          {copied ? <Check size={14} /> : <Copy size={14} />}
+          {copied ? <Check /> : <Copy />}
           {copied ? t.healthCheck.copiedReport : t.healthCheck.copyReport}
         </Button>
       </ModalFooter>

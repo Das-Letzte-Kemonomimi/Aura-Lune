@@ -311,9 +311,23 @@ pub async fn resolve_sha256(
     {
         return Err(network_error(format!("{CHECKSUMS_ASSET} is too large")));
     }
-    let text = response
-        .text()
+    let mut raw = Vec::new();
+    let mut resp = response;
+    while let Some(chunk) = resp
+        .chunk()
         .await
-        .map_err(|e| network_error(format!("Failed to read {CHECKSUMS_ASSET}: {e}")))?;
+        .map_err(|e| network_error(format!("Failed to read {CHECKSUMS_ASSET}: {e}")))?
+    {
+        let next_len = raw
+            .len()
+            .checked_add(chunk.len())
+            .ok_or_else(|| network_error(format!("{CHECKSUMS_ASSET} is too large")))?;
+        if (next_len as u64) > MAX_CHECKSUMS_BYTES {
+            return Err(network_error(format!("{CHECKSUMS_ASSET} is too large")));
+        }
+        raw.extend_from_slice(&chunk);
+    }
+    let text = String::from_utf8(raw)
+        .map_err(|e| network_error(format!("Failed to decode {CHECKSUMS_ASSET}: {e}")))?;
     parse_sha256sums(&text, &asset.name).ok_or_else(missing)
 }

@@ -11,6 +11,10 @@ pub const EQUALIZER_LABELS: [&str; 10] = [
 pub const MIN_BAND_GAIN_DB: f64 = -24.0;
 pub const MAX_BAND_GAIN_DB: f64 = 12.0;
 
+/// Range of the graphic equalizer's own preamp (dB); AutoEQ profiles cut with it.
+pub const EQ_PREAMP_MIN_DB: f64 = -24.0;
+pub const EQ_PREAMP_MAX_DB: f64 = 12.0;
+
 /// Graphic equaliser state.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EqualizerState {
@@ -32,9 +36,13 @@ impl EqualizerState {
         Self::default()
     }
 
-    /// Clamps a band gain to the allowed range [-24.0 dB, +12.0 dB].
+    /// Clamps a band gain to the allowed range [-24.0 dB, +12.0 dB]. Non-finite maps to 0.0 dB.
     pub fn clamp_gain(gain: f64) -> f64 {
-        gain.clamp(MIN_BAND_GAIN_DB, MAX_BAND_GAIN_DB)
+        if gain.is_finite() {
+            gain.clamp(MIN_BAND_GAIN_DB, MAX_BAND_GAIN_DB)
+        } else {
+            0.0
+        }
     }
 
     /// Sets the gain of the given band.
@@ -53,6 +61,20 @@ impl EqualizerState {
     }
 }
 
+/// Group a built-in preset belongs to; the gallery shows one section per category.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EqualizerPresetCategory {
+    /// General-purpose curves (Flat, Bass Boost, Loudness, ...).
+    Basic,
+    /// Curves for a style of music.
+    Genre,
+    /// Curves that favour speech and singing.
+    Voice,
+    /// Corrections for common headphone or speaker traits.
+    Headphone,
+}
+
 /// A ready-made equaliser sound profile.
 ///
 /// `id` is the stable kebab-case key the frontend selects and localises by;
@@ -61,11 +83,17 @@ impl EqualizerState {
 pub struct EqualizerPreset {
     pub id: String,
     pub name: String,
+    pub category: EqualizerPresetCategory,
     pub bands: [f64; 10],
 }
 
 impl EqualizerPreset {
-    pub fn new(id: impl Into<String>, name: impl Into<String>, bands: [f64; 10]) -> Self {
+    pub fn new(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        category: EqualizerPresetCategory,
+        bands: [f64; 10],
+    ) -> Self {
         let mut clamped = [0.0; 10];
         for (i, val) in bands.iter().enumerate() {
             clamped[i] = EqualizerState::clamp_gain(*val);
@@ -73,43 +101,131 @@ impl EqualizerPreset {
         Self {
             id: id.into(),
             name: name.into(),
+            category,
             bands: clamped,
         }
     }
 
-    /// The built-in sound presets.
+    /// The built-in sound presets, in the order the gallery lists them.
+    ///
+    /// Bands are 31 Hz, 62 Hz, 125 Hz, 250 Hz, 500 Hz, 1 kHz, 2 kHz, 4 kHz, 8 kHz, 16 kHz.
     pub fn default_presets() -> Vec<Self> {
+        use EqualizerPresetCategory::{Basic, Genre, Headphone, Voice};
         vec![
-            Self::new("flat", "Flat", [0.0; 10]),
-            Self::new(
-                "anime-ost",
-                "Anime OST / Clear Voice",
-                [-1.0, 0.0, 1.0, 2.5, 3.5, 4.0, 3.0, 2.0, 1.5, 2.0],
-            ),
+            Self::new("flat", "Flat", Basic, [0.0; 10]),
             Self::new(
                 "bass-boost",
                 "Bass Boost",
+                Basic,
                 [6.0, 5.0, 4.0, 2.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0],
+            ),
+            Self::new(
+                "bass-reducer",
+                "Bass Reducer",
+                Basic,
+                [-6.0, -5.0, -3.5, -1.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            ),
+            Self::new(
+                "treble-boost",
+                "Treble Boost",
+                Basic,
+                [0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 1.5, 3.0, 4.5, 5.0],
+            ),
+            Self::new(
+                "loudness",
+                "Loudness",
+                Basic,
+                [5.0, 3.5, 1.5, 0.0, -1.0, -0.5, 0.0, 1.5, 3.5, 4.5],
+            ),
+            Self::new(
+                "v-shape",
+                "V-Shape",
+                Basic,
+                [5.0, 4.0, 2.0, -1.0, -3.0, -3.0, -1.0, 2.0, 4.5, 5.0],
+            ),
+            Self::new(
+                "anime-ost",
+                "Anime OST / Clear Voice",
+                Genre,
+                [-1.0, 0.0, 1.0, 2.5, 3.5, 4.0, 3.0, 2.0, 1.5, 2.0],
             ),
             Self::new(
                 "electronic",
                 "Electronic / Dance",
+                Genre,
                 [5.0, 4.0, 2.0, 0.0, -1.0, 1.5, 3.0, 4.0, 4.5, 4.0],
             ),
             Self::new(
                 "rock",
                 "Rock",
+                Genre,
                 [4.5, 3.5, 2.0, 0.5, -0.5, 1.0, 2.5, 3.5, 4.0, 3.5],
             ),
             Self::new(
                 "pop",
                 "Pop",
+                Genre,
                 [1.5, 3.0, 4.0, 3.5, 2.0, 0.0, -1.0, 1.0, 2.5, 3.0],
             ),
             Self::new(
                 "acoustic",
                 "Classical / Acoustic",
+                Genre,
                 [3.5, 2.5, 1.5, 0.5, 0.0, 0.0, 1.0, 2.0, 2.5, 3.0],
+            ),
+            Self::new(
+                "jazz",
+                "Jazz",
+                Genre,
+                [3.0, 2.0, 1.0, 2.0, -1.5, -1.0, 0.0, 1.5, 2.5, 3.0],
+            ),
+            Self::new(
+                "hip-hop",
+                "Hip-Hop",
+                Genre,
+                [6.0, 5.0, 3.0, 1.0, 0.0, 0.5, 1.5, 1.0, 1.5, 2.0],
+            ),
+            Self::new(
+                "metal",
+                "Metal",
+                Genre,
+                [4.0, 3.0, 0.0, -2.0, -3.0, -1.0, 2.5, 4.0, 4.5, 3.0],
+            ),
+            Self::new(
+                "lo-fi",
+                "Lo-Fi",
+                Genre,
+                [2.0, 2.5, 2.0, 1.0, 0.5, 0.0, -1.5, -3.5, -6.0, -8.0],
+            ),
+            Self::new(
+                "vocal-boost",
+                "Vocal Boost",
+                Voice,
+                [-3.0, -2.5, -1.5, 0.0, 1.5, 3.0, 3.5, 2.5, 1.0, 0.0],
+            ),
+            Self::new(
+                "podcast-speech",
+                "Podcast / Speech",
+                Voice,
+                [-9.0, -7.0, -3.5, -1.0, 1.0, 3.0, 3.5, 2.0, 0.0, -4.0],
+            ),
+            Self::new(
+                "warm-tamer",
+                "Warm Tamer",
+                Headphone,
+                [-3.0, -3.5, -3.0, -2.0, -0.5, 0.0, 0.5, 1.0, 1.0, 0.5],
+            ),
+            Self::new(
+                "treble-smoother",
+                "Treble Smoother",
+                Headphone,
+                [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, -3.0, -4.5, -3.0],
+            ),
+            Self::new(
+                "laptop-speakers",
+                "Laptop / Small Speakers",
+                Headphone,
+                [-6.0, -4.0, 1.0, 3.5, 2.0, 0.0, 1.0, 1.5, 1.0, 0.5],
             ),
         ]
     }
@@ -133,14 +249,15 @@ pub fn combined_preamp_db(
     parametric_eq_enabled: bool,
     parametric_eq_preamp_db: f64,
 ) -> f64 {
-    let user = user_preamp_db.clamp(USER_PREAMP_MIN_DB, USER_PREAMP_MAX_DB);
+    let finite = |v: f64| if v.is_finite() { v } else { 0.0 };
+    let user = finite(user_preamp_db).clamp(USER_PREAMP_MIN_DB, USER_PREAMP_MAX_DB);
     let geq = if graphic_eq_enabled {
-        graphic_eq_preamp_db
+        finite(graphic_eq_preamp_db)
     } else {
         0.0
     };
     let peq = if parametric_eq_enabled {
-        parametric_eq_preamp_db
+        finite(parametric_eq_preamp_db)
     } else {
         0.0
     };

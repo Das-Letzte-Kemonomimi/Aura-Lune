@@ -5,14 +5,26 @@ import type { TrackRecord } from '../types/player';
 import type { RadioStation } from '../utils/radioStation.ts';
 import type { Language, Translations, getTranslations } from '../i18n';
 import { fmt } from '../utils/fmt';
+import {
+  NO_PLAYLIST_ORIGINS,
+  mergePlaylistOrigins,
+  originsAtPlaylistEntry,
+  withPlaylistEntryRestored,
+  withoutPlaylist,
+  withoutPlaylistEntry,
+  type PlaylistOrigins,
+} from '../utils/playlistOrigins';
 import { usePersistedState } from './usePersistedState';
+import type { ToastAction } from './useToasts';
+
+/** How long the Undo button stays on the toast after a removal. */
+const UNDO_WINDOW_MS = 6000;
 
 export interface UsePlaylistManagerProps {
   language: Language;
   loc: Translations;
   t: ReturnType<typeof getTranslations>;
-  showMessage: (msg: string, isError?: boolean) => void;
-  initialStartupPositionRef?: React.MutableRefObject<number | null>;
+  showMessage: (msg: string, isError?: boolean, action?: ToastAction) => void;
   setTrackDirectCover?: (c: string | null) => void;
   setActiveTrackId?: (id: number | null) => void;
 }
@@ -22,7 +34,6 @@ export function usePlaylistManager({
   loc,
   t,
   showMessage,
-  initialStartupPositionRef,
   setTrackDirectCover,
   setActiveTrackId,
 }: UsePlaylistManagerProps) {
@@ -31,10 +42,24 @@ export function usePlaylistManager({
   const [playlistTracks, setPlaylistTracks] = useState<TrackRecord[]>([]);
   const [isPlaylistTracksLoading, setIsPlaylistTracksLoading] = useState(false);
   const playlistTracksRequestRef = useRef(0);
+  const selectedPlaylistIdRef = useRef<number | null>(selectedPlaylist?.id ?? null);
+  useEffect(() => {
+    selectedPlaylistIdRef.current = selectedPlaylist?.id ?? null;
+  }, [selectedPlaylist]);
   const [newPlaylistName, setNewPlaylistName] = useState('');
   const [showPlaylistModal, setShowPlaylistModal] = useState(false);
   const [trackToAddToPlaylist, setTrackToAddToPlaylist] = useState<TrackRecord | null>(null);
 
+  // Which playlist the queue items were queued from (not saved: it resets with the app).
+  const [queueOrigins, setQueueOrigins] = useState<PlaylistOrigins>(NO_PLAYLIST_ORIGINS);
+  const queueOriginsRef = useRef(queueOrigins);
+  useEffect(() => {
+    queueOriginsRef.current = queueOrigins;
+  }, [queueOrigins]);
+  const recordQueueOrigins = useCallback(
+    (added: PlaylistOrigins, replace: boolean) => setQueueOrigins((prev) => mergePlaylistOrigins(prev, added, replace)),
+    [],
+  );
   const [customRadioStations, setCustomRadioStations] = usePersistedState<RadioStation[]>(
     'auralune_custom_radio_stations',
     [],
@@ -65,7 +90,6 @@ export function usePlaylistManager({
 
   const handlePlayRadioStation = useCallback(async (station: RadioStation) => {
     try {
-      if (initialStartupPositionRef) initialStartupPositionRef.current = null;
       setCurrentRadioStation(station);
       if (setTrackDirectCover) setTrackDirectCover(null);
       if (setActiveTrackId) setActiveTrackId(null);
@@ -80,7 +104,7 @@ export function usePlaylistManager({
     } catch (err: unknown) {
       showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
     }
-  }, [initialStartupPositionRef, setTrackDirectCover, setActiveTrackId, showMessage, loc.radio.buffering, t.common.errorPrefix]);
+  }, [setTrackDirectCover, setActiveTrackId, showMessage, loc.radio.buffering, t.common.errorPrefix]);
 
   const handleSaveCustomStation = useCallback((stationData: { name: string; url: string; genre: string; coverUrl?: string }) => {
     const newStation: RadioStation = {
@@ -96,7 +120,6 @@ export function usePlaylistManager({
   }, [customRadioStations, setCustomRadioStations, showMessage, loc.radio.saveStation]);
 
   const handleDeleteCustomStation = useCallback((id: string) => {
-    if (!confirm(loc.radio.deleteStationConfirm)) return;
     const deleted = customRadioStations.find((s) => s.id === id);
     const updated = customRadioStations.filter((s) => s.id !== id);
     setCustomRadioStations(updated);
@@ -108,7 +131,7 @@ export function usePlaylistManager({
         console.warn('Failed to delete radio cover:', errorMessage(e))
       );
     }
-  }, [customRadioStations, currentRadioStation, loc.radio.deleteStationConfirm, setCustomRadioStations]);
+  }, [customRadioStations, currentRadioStation, setCustomRadioStations]);
 
   const handleCreatePlaylist = useCallback(async () => {
     if (!newPlaylistName.trim()) {
@@ -128,8 +151,10 @@ export function usePlaylistManager({
   const handleDeletePlaylist = useCallback(async (playlistId: number, name: string) => {
     try {
       await invoke('delete_playlist', { playlistId });
+      setQueueOrigins((prev) => withoutPlaylist(prev, playlistId));
       if (selectedPlaylist?.id === playlistId) {
         playlistTracksRequestRef.current += 1;
+        selectedPlaylistIdRef.current = null;
         setIsPlaylistTracksLoading(false);
         setSelectedPlaylist(null);
         setPlaylistTracks([]);
@@ -143,6 +168,7 @@ export function usePlaylistManager({
 
   const handleOpenPlaylist = useCallback(async (pl: Playlist) => {
     const requestId = ++playlistTracksRequestRef.current;
+    selectedPlaylistIdRef.current = pl.id;
     setSelectedPlaylist(pl);
     setPlaylistTracks([]);
     setIsPlaylistTracksLoading(true);
@@ -153,7 +179,7 @@ export function usePlaylistManager({
       }
     } catch (err: unknown) {
       if (playlistTracksRequestRef.current === requestId) {
-        showMessage(`${t.common.errorPrefix} ${err}`, true);
+        showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
       }
     } finally {
       if (playlistTracksRequestRef.current === requestId) {
@@ -168,28 +194,56 @@ export function usePlaylistManager({
       setShowPlaylistModal(false);
       setTrackToAddToPlaylist(null);
       await refreshPlaylists();
-      if (selectedPlaylist?.id === playlistId) {
+      if (selectedPlaylistIdRef.current === playlistId) {
+        const reqId = ++playlistTracksRequestRef.current;
         const tr = await invoke<TrackRecord[]>('get_playlist_tracks', { playlistId });
-        setPlaylistTracks(tr);
+        if (playlistTracksRequestRef.current === reqId && selectedPlaylistIdRef.current === playlistId) {
+          setPlaylistTracks(tr);
+        }
       }
       showMessage(t.notifications.addedToPlaylistMsg);
     } catch (err: unknown) {
       showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
     }
-  }, [selectedPlaylist, showMessage, t.notifications.addedToPlaylistMsg, t.common.errorPrefix, refreshPlaylists]);
+  }, [showMessage, t.notifications.addedToPlaylistMsg, t.common.errorPrefix, refreshPlaylists]);
 
-  const handleRemoveTrackFromPlaylist = useCallback(async (playlistId: number, trackId: number, e?: React.MouseEvent) => {
+  const reloadPlaylistTracks = useCallback(async (playlistId: number) => {
+    const reqId = ++playlistTracksRequestRef.current;
+    const tr = await invoke<TrackRecord[]>('get_playlist_tracks', { playlistId });
+    if (playlistTracksRequestRef.current === reqId && selectedPlaylistIdRef.current === playlistId) {
+      setPlaylistTracks(tr);
+    }
+  }, []);
+
+  const handleRemoveTrackFromPlaylist = useCallback(async (playlistId: number, entryIndex: number, trackId: number, e?: React.MouseEvent) => {
     e?.stopPropagation();
     try {
-      await invoke('remove_track_from_playlist', { playlistId, trackId });
-      const tr = await invoke<TrackRecord[]>('get_playlist_tracks', { playlistId });
-      setPlaylistTracks(tr);
+      // What the removal makes the queue forget, kept for the undo.
+      const forgotten = originsAtPlaylistEntry(queueOriginsRef.current, playlistId, entryIndex);
+      await invoke('remove_track_from_playlist', { playlistId, entryIndex, trackId });
+      setQueueOrigins((prev) => withoutPlaylistEntry(prev, playlistId, entryIndex));
+      await reloadPlaylistTracks(playlistId);
       await refreshPlaylists();
-      showMessage(t.notifications.removedFromPlaylistMsg);
+      showMessage(t.notifications.removedFromPlaylistMsg, false, {
+        label: t.queue.undo,
+        durationMs: UNDO_WINDOW_MS,
+        onClick: () => {
+          void (async () => {
+            try {
+              await invoke('insert_track_into_playlist', { playlistId, entryIndex, trackId });
+              setQueueOrigins((prev) => withPlaylistEntryRestored(prev, playlistId, entryIndex, forgotten));
+              await reloadPlaylistTracks(playlistId);
+              await refreshPlaylists();
+            } catch (err: unknown) {
+              showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
+            }
+          })();
+        },
+      });
     } catch (err: unknown) {
       showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
     }
-  }, [showMessage, t.notifications.removedFromPlaylistMsg, t.common.errorPrefix, refreshPlaylists]);
+  }, [showMessage, t.notifications.removedFromPlaylistMsg, t.queue.undo, t.common.errorPrefix, refreshPlaylists, reloadPlaylistTracks]);
 
   const handleExportPlaylistM3u8 = useCallback(async (pl: Playlist) => {
     try {
@@ -249,6 +303,8 @@ export function usePlaylistManager({
     setShowPlaylistModal,
     trackToAddToPlaylist,
     setTrackToAddToPlaylist,
+    queueOrigins,
+    recordQueueOrigins,
     customRadioStations,
     setCustomRadioStations,
     currentRadioStation,

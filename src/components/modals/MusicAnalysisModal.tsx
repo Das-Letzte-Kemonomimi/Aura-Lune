@@ -11,7 +11,7 @@ import { ChordTimelineView } from '../player';
 import { PianoRollView } from '../player';
 import { StemMixerModal } from './StemMixerModal';
 import { ModelManagerModal } from './ModelManagerModal';
-import { StemProjectsLibraryView } from '../../views';
+import { StemProjectsLibraryView } from '../../views/stems/StemProjectsLibraryView';
 import { type Language, getTranslations } from '../../i18n';
 import { ModalBody, ModalHeader, ModalShell, SegmentedControl, type SegmentedItem } from '../ui';
 

@@ -466,4 +466,45 @@ describe('useCurrentTrackInfo', () => {
     expect(result.current.currentAlbum).toBeNull();
     expect(result.current.currentCover).toBeNull();
   });
+
+  it('does not fall back to stale activeTrackId or local album when playing an auralune-provider stream', () => {
+    const localAlbum: AlbumRecord = {
+      id: 10,
+      title: 'Local Album',
+      album_artist: 'Local Artist',
+      year: 2024,
+      cover_path: 'auralune-media://localhost/cover/album/10',
+    };
+    const providerStatus: PlaybackStatus = {
+      ...baseStatus,
+      current_track: {
+        id: 'provider-1',
+        track_id: null,
+        uri: 'auralune-provider://youtube/track/xyz',
+        title: 'Remote Song',
+        artist: 'Remote Artist',
+        album: 'Remote Release',
+        duration_ms: 0,
+      },
+      provider_cover_url: null,
+    };
+
+    const { result } = renderHook(() =>
+      useCurrentTrackInfo({
+        tracks: [mockTrack1],
+        albums: [localAlbum],
+        status: providerStatus,
+        filePath: 'auralune-provider://youtube/track/xyz',
+        activeTrackId: 1,
+        trackDirectCover: null,
+        setTrackDirectCover: vi.fn(),
+        loc,
+      })
+    );
+
+    expect(result.current.currentPlayingTrack).toBeNull();
+    expect(result.current.currentAlbum).toBeNull();
+    expect(result.current.effectiveDisplayTitle).toBe('Remote Song');
+    expect(result.current.effectiveDisplayArtist).toBe('Remote Artist');
+  });
 });
