@@ -47,6 +47,16 @@ pub enum QueueCleanupAction {
     ShuffleUpcoming,
 }
 
+/// Where playback sits in a queue, without the items: enough to put the cursor back when a track
+/// switch fails before anything new plays.
+#[derive(Debug, Clone, PartialEq)]
+pub struct QueueCursor {
+    current_index: Option<usize>,
+    shuffle_cursor: usize,
+    active_stream: Option<QueueItem>,
+    vacated_slot: Option<usize>,
+}
+
 /// Compact acknowledgment returned by queue mutation commands to avoid cloning the full queue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct QueueMutationAck {
@@ -683,6 +693,34 @@ impl PlaybackQueue {
         if let Some(item) = self.current_index.and_then(|i| self.items.get(i)) {
             self.active_stream = Some(item.clone());
         }
+    }
+
+    /// Captures the playback cursor (not the items) so a failed track switch can undo it.
+    pub fn cursor(&self) -> QueueCursor {
+        QueueCursor {
+            current_index: self.current_index,
+            shuffle_cursor: self.shuffle_cursor,
+            active_stream: self.active_stream.clone(),
+            vacated_slot: self.vacated_slot,
+        }
+    }
+
+    /// Puts the playback cursor back. Returns `false` (and changes nothing) when the queue has
+    /// shrunk since, so the captured position no longer points into it.
+    pub fn restore_cursor(&mut self, cursor: &QueueCursor) -> bool {
+        let len = self.items.len();
+        let in_range = cursor.current_index.is_none_or(|i| i < len)
+            && cursor.vacated_slot.is_none_or(|slot| slot <= len);
+        if !in_range {
+            return false;
+        }
+        self.current_index = cursor.current_index;
+        self.shuffle_cursor = cursor
+            .shuffle_cursor
+            .min(self.shuffle_order.len().saturating_sub(1));
+        self.active_stream = cursor.active_stream.clone();
+        self.vacated_slot = cursor.vacated_slot;
+        true
     }
 
     /// Clears the whole playback queue.

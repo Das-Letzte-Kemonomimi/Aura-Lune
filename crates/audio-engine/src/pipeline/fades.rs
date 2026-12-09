@@ -250,6 +250,12 @@ impl AudioEngine {
         f64::from_bits(self.atomic_volume.load(Ordering::Relaxed))
     }
 
+    /// Returns the volume applied at the output element right now. It differs from [`Self::volume`]
+    /// while a fade is running, and is `0.0` when a fade-out has finished.
+    pub fn applied_volume(&self) -> f64 {
+        self.volume_element.property::<f64>("volume")
+    }
+
     /// Fades the volume out on an equal-power (cosine) curve.
     pub(super) fn fade_out_equal_power(
         volume: &gst::Element,

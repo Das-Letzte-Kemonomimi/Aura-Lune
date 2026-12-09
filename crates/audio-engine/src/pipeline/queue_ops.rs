@@ -1,7 +1,7 @@
 //! Playback queue: edits and track transitions (next/previous/index).
 
 use super::*;
-use domain::queue::{QueueCleanupAction, QueueMutationAck};
+use domain::queue::{QueueCleanupAction, QueueCursor, QueueMutationAck};
 use std::collections::HashSet;
 
 impl AudioEngine {
@@ -63,7 +63,8 @@ impl AudioEngine {
 
         if let Some(item) = &active_item {
             self.fade_out_before_switch(&ctx, ANTI_POP_FADE);
-            if self.load_uri_checked(&item.uri)? {
+            // The previous queue is gone, so there is no song to go back to: a failed load stops cleanly.
+            if self.load_for_switch(&ctx, None, &item.uri)? {
                 if let Some(pos) = start_position.filter(|p| !p.is_zero()) {
                     self.seek(pos)?;
                 }
@@ -81,14 +82,15 @@ impl AudioEngine {
         start_position: Option<Duration>,
     ) -> Result<Option<QueueItem>, AudioEngineError> {
         let ctx = self.switch_context();
-        let active_item = {
+        let (cursor, active_item) = {
             let mut q = self.queue.lock_safe();
-            q.append_and_select(items, offset).cloned()
+            let cursor = q.cursor();
+            (cursor, q.append_and_select(items, offset).cloned())
         };
 
         if let Some(item) = &active_item {
             self.fade_out_before_switch(&ctx, ANTI_POP_FADE);
-            if self.load_uri_checked(&item.uri)? {
+            if self.load_for_switch(&ctx, Some(&cursor), &item.uri)? {
                 if let Some(pos) = start_position.filter(|p| !p.is_zero()) {
                     self.seek(pos)?;
                 }
@@ -250,14 +252,15 @@ impl AudioEngine {
                 inner.current_uri.clone(),
             )
         };
-        let (item, is_same_track) = {
+        let (cursor, item, is_same_track) = {
             let mut q = self.queue.lock_safe();
+            let cursor = q.cursor();
             let item = q.select_index(index).cloned();
             let is_same = match (&item, &current_uri) {
                 (Some(it), Some(cur)) => &it.uri == cur,
                 _ => false,
             };
-            (item, is_same)
+            (cursor, item, is_same)
         };
 
         if let Some(item) = &item {
@@ -285,7 +288,13 @@ impl AudioEngine {
                     },
                     ANTI_POP_FADE,
                 );
-                if self.load_uri_checked(&item.uri)? {
+                let switch_ctx = SwitchContext {
+                    crossfade_ms: 0,
+                    user_vol,
+                    is_playing,
+                    volume: volume.clone(),
+                };
+                if self.load_for_switch(&switch_ctx, Some(&cursor), &item.uri)? {
                     if !target_pos.is_zero() {
                         self.seek(target_pos)?;
                     }
@@ -369,14 +378,15 @@ impl AudioEngine {
             self.fade_out_before_switch(&ctx, Duration::from_millis(fade_out_ms));
         }
 
-        let next_item = {
+        let (cursor, next_item) = {
             let mut q = self.queue.lock_safe();
-            q.next().cloned()
+            let cursor = q.cursor();
+            (cursor, q.next().cloned())
         };
 
         match next_item {
             Some(item) => {
-                self.start_switched_track(&ctx, &item.uri)?;
+                self.start_switched_track(&ctx, &cursor, &item.uri)?;
                 Ok(Some(item))
             }
             None => {
@@ -402,14 +412,15 @@ impl AudioEngine {
             self.fade_out_before_switch(&ctx, Duration::from_millis(fade_out_ms));
         }
 
-        let prev_item = {
+        let (cursor, prev_item) = {
             let mut q = self.queue.lock_safe();
-            q.previous().cloned()
+            let cursor = q.cursor();
+            (cursor, q.previous().cloned())
         };
 
         match prev_item {
             Some(item) => {
-                self.start_switched_track(&ctx, &item.uri)?;
+                self.start_switched_track(&ctx, &cursor, &item.uri)?;
                 Ok(Some(item))
             }
             None => Ok(None),
@@ -476,10 +487,48 @@ impl AudioEngine {
         );
     }
 
+    /// Loads `uri` for a track switch that already faded the old song out.
+    ///
+    /// When the load fails before the old source is torn down (a missing file, a provider that
+    /// cannot resolve), the old song is still playing, so the switch is undone: a running fade is
+    /// cancelled, the volume comes back, and the queue cursor goes back to `cursor`. Without a
+    /// cursor (the queue was replaced, so there is nothing to go back to) playback stops instead.
+    /// The error is returned either way.
+    fn load_for_switch(
+        &self,
+        ctx: &SwitchContext,
+        cursor: Option<&QueueCursor>,
+        uri: &str,
+    ) -> Result<bool, AudioEngineError> {
+        let err = match self.load_uri_checked(uri) {
+            Ok(loaded) => return Ok(loaded),
+            Err(err) => err,
+        };
+        // A fade-out that is still running must not drag the volume back to 0.
+        self.fade_generation.fetch_add(1, Ordering::SeqCst);
+        match cursor {
+            Some(cursor) => {
+                ctx.volume.set_property("volume", ctx.user_vol);
+                self.queue.lock_safe().restore_cursor(cursor);
+            }
+            None => {
+                let _ = self.stop();
+                // `stop` must not leave the output at the level of an interrupted fade.
+                ctx.volume.set_property("volume", ctx.user_vol);
+            }
+        }
+        Err(err)
+    }
+
     /// Loads a new track and starts it: with a crossfade ramp-in (half the duration) if enabled,
     /// otherwise with a micro fade-in.
-    fn start_switched_track(&self, ctx: &SwitchContext, uri: &str) -> Result<(), AudioEngineError> {
-        if !self.load_uri_checked(uri)? {
+    fn start_switched_track(
+        &self,
+        ctx: &SwitchContext,
+        cursor: &QueueCursor,
+        uri: &str,
+    ) -> Result<(), AudioEngineError> {
+        if !self.load_for_switch(ctx, Some(cursor), uri)? {
             return Ok(());
         }
         if ctx.crossfade_ms > 0 && ctx.user_vol > 0.001 {
