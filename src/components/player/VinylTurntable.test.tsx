@@ -1,5 +1,5 @@
-import { describe, it, expect, afterEach } from 'vitest';
-import { render, cleanup } from '@testing-library/react';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { render, cleanup, fireEvent } from '@testing-library/react';
 import { VinylTurntable } from './VinylTurntable';
 import { installFakeRaf, type FakeRaf } from '../../test/canvasMock';
 
@@ -46,6 +46,39 @@ describe('VinylTurntable', () => {
   it('shows the effective RPM from tempo*rate when a DSP engine is active', () => {
     raf = installFakeRaf();
     const { getByText } = render(<VinylTurntable isPlaying engine="RubberBand" tempo={1.5} rate={1} />);
-    expect(getByText('49.5 RPM')).toBeTruthy();
+    expect(getByText('50.0 RPM')).toBeTruthy();
+  });
+
+  it('toggles playback from the record, labelled with the track', () => {
+    const onTogglePlayPause = vi.fn();
+    const { getByRole } = render(
+      <VinylTurntable
+        currentLang="en"
+        isPlaying={false}
+        trackTitle="Rain and Cappuccino"
+        artistName="Yorushika"
+        onTogglePlayPause={onTogglePlayPause}
+      />,
+    );
+    fireEvent.click(getByRole('button', { name: 'Play • Yorushika - Rain and Cappuccino' }));
+    expect(onTogglePlayPause).toHaveBeenCalledOnce();
+  });
+
+  it('switches to 45 RPM and plays a 7″ single', () => {
+    const onRpmChange = vi.fn();
+    const { getByRole, container, rerender } = render(<VinylTurntable isPlaying={false} rpm={33} onRpmChange={onRpmChange} />);
+    fireEvent.click(getByRole('button', { name: '45' }));
+    expect(onRpmChange).toHaveBeenCalledWith(45);
+
+    rerender(<VinylTurntable isPlaying={false} rpm={45} onRpmChange={onRpmChange} />);
+    expect(getByRole('button', { name: '45' }).getAttribute('aria-pressed')).toBe('true');
+    expect(container.querySelector('[data-format="single"]')).toBeTruthy();
+  });
+
+  it('puts the BPM and the DSP path in the speed readout tooltip', () => {
+    const { getByText } = render(<VinylTurntable isPlaying={false} bpm={120} dspTitle="Direct Bypass" />);
+    const title = getByText('33⅓ RPM').getAttribute('title') ?? '';
+    expect(title).toContain('120 BPM');
+    expect(title).toContain('Direct Bypass');
   });
 });

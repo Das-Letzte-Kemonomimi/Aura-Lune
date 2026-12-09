@@ -99,7 +99,8 @@ describe('speed readout', () => {
   });
 
   it('shows the effective speed while playing and the nominal one when paused', () => {
-    expect(rpmReadout(33, 1.5, true)).toBe('49.5 RPM');
+    expect(rpmReadout(33, 1, true)).toBe('33.3 RPM');
+    expect(rpmReadout(33, 1.5, true)).toBe('50.0 RPM');
     expect(rpmReadout(45, 1, true)).toBe('45.0 RPM');
     expect(rpmReadout(33, 1.5, false)).toBe('33⅓ RPM');
     expect(rpmReadout(45, 0.8, false)).toBe('45 RPM');

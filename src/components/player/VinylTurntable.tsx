@@ -1,17 +1,12 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Disc, Sparkles } from '../ui/icons';
+import React, { useState, useEffect } from 'react';
+import { Sparkles } from '../ui/icons';
 import { vinylSimulator, type VinylSimConfig } from '../../utils/vinylSimulator';
 import { getTranslations, type Language } from '../../i18n';
-import { useInertialSpin } from '../../hooks/useInertialSpin';
 import { playbackSpeed } from '../../utils/playbackSpeed';
-import { tauFromFrameLerp } from '../../utils/smoothing';
 import { cn } from '../../utils/cn';
-import { Chip } from '../ui';
-import { CoverLoadingOverlay } from './CoverLoadingOverlay';
-
-// Former platter inertia: 0.08 (spin-up) / 0.04 (braking) per 60 Hz frame => ~0.2 s / ~0.41 s
-const PLATTER_TAU_UP = tauFromFrameLerp(0.08);
-const PLATTER_TAU_DOWN = tauFromFrameLerp(0.04);
+import { Chip, StatusDot } from '../ui';
+import { VinylStage } from './vinyl/VinylStage';
+import { rpmReadout, type VinylRpm } from './vinyl/vinylModel';
 
 const AnalogLoFiModal = React.lazy(() =>
   import('../modals/AnalogLoFiModal').then((m) => ({ default: m.AnalogLoFiModal }))
@@ -27,17 +22,20 @@ interface VinylTurntableProps {
   engine?: string; // current DSP engine: 'Bypass' | 'RubberBand' | 'SoundTouch'
   isDspActive?: boolean; // whether DSP is actively processing (not in Direct Bypass)
   bpm?: number | null;
+  /** Track progress 0..1: the tonearm moves from the lead-in to the run-out groove. */
+  progress?: number;
+  /** DSP signal path summary, shown in the speed readout's tooltip. */
+  dspTitle?: string;
   trackTitle?: string;
   artistName?: string;
   onTogglePlayPause?: () => void;
-  rpm?: 33 | 45;
-  onRpmChange?: (rpm: 33 | 45) => void;
+  rpm?: VinylRpm;
+  onRpmChange?: (rpm: VinylRpm) => void;
   onOpenLoFi?: () => void;
-  style?: React.CSSProperties;
   className?: string;
-  size?: number;
 }
 
+/** Now Playing vinyl mode: the sleeve-and-record stage with the speed switch, Lo-Fi FX and speed readout under it. */
 export const VinylTurntable: React.FC<VinylTurntableProps> = ({
   currentLang,
   coverUrl,
@@ -48,22 +46,22 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
   engine = 'Bypass',
   isDspActive,
   bpm,
+  progress = 0,
+  dspTitle,
   trackTitle,
   artistName,
   onTogglePlayPause,
   rpm: controlledRpm,
   onRpmChange,
   onOpenLoFi,
-  style,
   className,
-  size = 265,
 }) => {
   const t = getTranslations(currentLang);
   const displayTitle = trackTitle || t.stems.modalTrackDefault || 'Track';
   const displayArtist = artistName || 'Auralune Player';
-  const [localRpm, setLocalRpm] = useState<33 | 45>(33);
-  const rpm = controlledRpm !== undefined ? controlledRpm : localRpm;
-  const setRpm = (newRpm: 33 | 45) => {
+  const [localRpm, setLocalRpm] = useState<VinylRpm>(33);
+  const rpm = controlledRpm ?? localRpm;
+  const setRpm = (newRpm: VinylRpm) => {
     setLocalRpm(newRpm);
     onRpmChange?.(newRpm);
   };
@@ -79,10 +77,7 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
     }
   };
 
-  useEffect(() => {
-    const unsub = vinylSimulator.subscribe(setSimConfig);
-    return unsub;
-  }, []);
+  useEffect(() => vinylSimulator.subscribe(setSimConfig), []);
 
   useEffect(() => {
     vinylSimulator.setPlaybackState(isPlaying);
@@ -92,230 +87,63 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
     vinylSimulator.setRpm(rpm);
   }, [rpm]);
 
-  // Effective record rotation speed multiplier synced with DSP (tempo + rate).
-  // In Direct Bypass mode the sound flows bit-perfect at 1.0x, so the record turns at its nominal speed.
+  // In Direct Bypass the sound flows bit-perfect at 1.0x, so the record turns at its nominal speed.
   const effectiveSpeed = playbackSpeed({ engine, tempo, rate, isDspActive });
 
-  // Current physical rotation speed (RPM)
-  const currentRpm = (rpm * effectiveSpeed).toFixed(1);
+  const readoutTitle = [
+    bpm ? `${t.dsp?.tempo || 'Tempo'}: ${bpm} BPM (${Math.round(bpm * effectiveSpeed)} BPM)` : null,
+    dspTitle,
+  ]
+    .filter(Boolean)
+    .join('\n');
 
-  // Record rotation angle with smooth motor inertia (direct drive). Target speed in degrees per second:
-  // 33⅓ RPM = about 190 deg/s, 45 RPM = about 285 deg/s (a noticeably, 50% faster physical rotation).
-  const platterRef = useRef<HTMLDivElement | null>(null);
-  const baseDegPerSec = rpm === 33 ? 190 : 285;
-  const targetDegPerSec = isPlaying ? baseDegPerSec * effectiveSpeed : 0;
-
-  // The loop runs only while the platter turns or spins up; a tempo change does not restart it.
-  useInertialSpin({
-    targetDegPerSec,
-    playing: isPlaying,
-    tauUp: PLATTER_TAU_UP,
-    tauDown: PLATTER_TAU_DOWN,
-    target: platterRef,
-    apply: (angle) => {
-      if (platterRef.current) platterRef.current.style.transform = `rotate(${angle.toFixed(2)}deg)`;
-    },
-  });
-
-  // Tonearm angle:
-  // Rest (park): 0deg (safely inside the turntable plinth, upright in the arm rest)
-  // Playing 33⅓ (standard 12" LP): +19 degrees (the arm swings left onto the record grooves)
-  // Playing 45 RPM (7" single format): +24 degrees (the arm swings further left onto the inner grooves)
-  const tonearmAngle = isPlaying ? (rpm === 45 ? '24deg' : '19deg') : '0deg';
+  const lofiLabel = simConfig.enabled
+    ? `${simConfig.mode === 'vinyl' ? t.player.displayVinyl : t.player.displayTape} ${Math.round(simConfig.intensity * 100)}%`
+    : 'LO-FI';
 
   return (
-    <div
-      className={cn(
-        'relative flex flex-col items-center justify-center overflow-hidden rounded-3xl border border-white/10 p-3.5',
-        className,
-      )}
-      style={{
-        width: `${size}px`,
-        height: `${size}px`,
-        // Hand-drawn plinth: the gradient and the playing glow stay inline (artwork).
-        background: 'linear-gradient(145deg, #181528, #0d0a17)',
-        boxShadow: isPlaying
-          ? '0 12px 36px rgba(244, 63, 94, 0.25), inset 0 0 20px rgba(0, 0, 0, 0.8)'
-          : '0 8px 24px rgba(0, 0, 0, 0.5), inset 0 0 20px rgba(0, 0, 0, 0.8)',
-        ...style,
-      }}
-    >
-      {/* Turntable platter with the vinyl record */}
-      <div
-        onClick={onTogglePlayPause}
-        title={`${isPlaying ? t.player.pause : t.player.play} • ${displayArtist} - ${displayTitle}`}
-        className="relative flex cursor-pointer items-center justify-center rounded-full"
-        style={{
-          width: `${size - 56}px`,
-          height: `${size - 56}px`,
-          background: 'radial-gradient(circle, #080a10 25%, #151922 45%, #05070a 75%, #020306 100%)',
-          border: '4px solid #232a3b',
-          boxShadow: '0 0 16px rgba(0,0,0,0.9), inset 0 0 12px rgba(0,0,0,0.95)',
-        }}
-      >
-        {/* Rotating vinyl layer (grooves + dynamic highlights + centre label) */}
-        <div
-          ref={platterRef}
-          data-testid="vinyl-platter"
-          className="absolute inset-0 flex items-center justify-center rounded-full will-change-transform"
-        >
-          {/* Vinyl record grooves with a micro-groove texture */}
-          <div
-            className="pointer-events-none absolute inset-1.5 rounded-full"
-            style={{
-              background:
-                'repeating-radial-gradient(circle, transparent 0, transparent 2px, rgba(255, 255, 255, 0.035) 3px, transparent 4px)',
-            }}
-          />
+    <div className={cn('flex w-full max-w-69 flex-col items-center gap-2.5', className)}>
+      <VinylStage
+        coverUrl={coverUrl}
+        isCoverLoading={isCoverLoading}
+        isPlaying={isPlaying}
+        speed={effectiveSpeed}
+        rpm={rpm}
+        progress={progress}
+        onTogglePlayPause={onTogglePlayPause}
+        label={`${isPlaying ? t.player.pause : t.player.play} • ${displayArtist} - ${displayTitle}`}
+      />
 
-          {/* Optical light reflection on the vinyl grooves (optical cross) */}
-          <div
-            className="pointer-events-none absolute inset-0 rounded-full"
-            style={{
-              background:
-                'conic-gradient(from 0deg, transparent 0deg, rgba(255,255,255,0.08) 45deg, transparent 90deg, transparent 180deg, rgba(255,255,255,0.08) 225deg, transparent 270deg)',
-            }}
-          />
-
-          {/* Centre record label (spindle label) with the album cover */}
-          <div
-            className={cn(
-              'relative flex items-center justify-center overflow-hidden rounded-full shadow-halo-sm shadow-black/80',
-              !coverUrl && 'bg-accent-gradient',
-            )}
-            style={{
-              width: `${Math.round((size - 56) * 0.44)}px`,
-              height: `${Math.round((size - 56) * 0.44)}px`,
-              border: '3px solid #1a1727',
-              background: coverUrl ? `url("${coverUrl}") center/cover no-repeat` : undefined,
-            }}
-          >
-            {!coverUrl && <Disc size={28} className="text-fg" />}
-
-            <CoverLoadingOverlay
-              isLoading={isCoverLoading}
-              size="sm"
-              roundedClassName="rounded-full"
-            />
-
-            {/* Centre spindle hole */}
-            <div
-              className="absolute size-3 rounded-full"
-              style={{ background: '#0a0812', border: '2px solid silver', boxShadow: 'inset 0 0 4px #000' }}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Tonearm */}
-      <div
-        className="pointer-events-none absolute top-3 right-4.5 z-10 w-12.5"
-        style={{ height: `${size - 40}px` }}
-      >
-        {/* Tonearm base & gimbal */}
-        <div
-          className="absolute top-2.5 right-2.5 size-6.5 rounded-full shadow-md shadow-black/60"
-          style={{
-            background: 'radial-gradient(circle, #71717a 20%, #27272a 70%, #09090b 100%)',
-            border: '2px solid #3f3f46',
-          }}
-        />
-
-        {/* Tonearm rest (arm cradle) */}
-        <div
-          title={t.player.tonearmRest}
-          className="absolute right-5 h-3.5 w-2 rounded-xs bg-zinc-800 shadow-sm shadow-black/50"
-          style={{ top: `${size - 130}px`, border: '1px solid #52525b' }}
-        />
-
-        {/* Moving arm with the counterweight and the headshell */}
-        <div
-          className="absolute top-6 right-6 w-1 rounded-xs motion-safe:transition-transform motion-safe:duration-700"
-          style={{
-            height: `${size - 110}px`,
-            transformOrigin: 'top center',
-            transform: `rotate(${tonearmAngle})`,
-            background: 'linear-gradient(to right, #e4e4e7, #a1a1aa, #71717a)',
-            boxShadow: '2px 4px 8px rgba(0,0,0,0.5)',
-          }}
-        >
-          {/* Counterweight (at the top) */}
-          <div className="border-zinc-600 absolute -top-3 -left-2 h-3.5 w-5 rounded-sm border bg-zinc-800" />
-
-          {/* Headshell with the cartridge and stylus (at the bottom) */}
-          <div
-            className={cn(
-              'border-rose-800 absolute -bottom-3.5 -left-1 h-5 w-3 rotate-15 rounded-xs border bg-rose-600',
-              isPlaying ? 'shadow-halo-sm shadow-rose-600/80' : 'shadow-none',
-            )}
-          />
-        </div>
-      </div>
-
-      {/* Bottom turntable control bar: RPM switch and strobe */}
-      <div className="absolute bottom-2 left-2.5 right-2.5 z-20 flex items-center justify-between text-xxs font-bold">
-        {/* 33 / 45 RPM switch & Lo-Fi Analog FX */}
-        <div className="flex items-center gap-1 rounded-md bg-black/50 p-0.5">
-          <Chip
-            size="xs"
-            pressed={rpm === 33}
-            onClick={(e) => {
-              e.stopPropagation();
-              setRpm(33);
-            }}
-            title={t.player.vinylSpeed33}
-            className="px-1.5"
-          >
+      {/* Speed switch, Lo-Fi FX and the live speed readout */}
+      <div className="flex w-full min-w-0 items-center gap-1.5">
+        <div className="flex items-center gap-0.5 rounded-lg bg-black/25 p-0.5">
+          <Chip size="xs" pressed={rpm === 33} onClick={() => setRpm(33)} title={t.player.vinylSpeed33} className="px-1.5">
             33⅓
           </Chip>
-          <Chip
-            size="xs"
-            pressed={rpm === 45}
-            onClick={(e) => {
-              e.stopPropagation();
-              setRpm(45);
-            }}
-            title={t.player.vinylSpeed45}
-            className="px-1.5"
-          >
+          <Chip size="xs" pressed={rpm === 45} onClick={() => setRpm(45)} title={t.player.vinylSpeed45} className="px-1.5">
             45
           </Chip>
-
-          {/* Lo-Fi Analog FX button: opens the full pop-up dialog */}
-          <Chip
-            size="xs"
-            tone="purple"
-            pressed={simConfig.enabled}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleOpenLoFi();
-            }}
-            title={t.player.vinylLoFiTooltip}
-            className="gap-1 text-2xs"
-          >
-            <Sparkles />
-            <span className="uppercase">{simConfig.enabled ? `${simConfig.mode === 'vinyl' ? t.player.displayVinyl : t.player.displayTape} ${Math.round(simConfig.intensity * 100)}%` : 'LO-FI'}</span>
-          </Chip>
         </div>
 
-        {/* Dynamic direct-drive speed indicator, DSP included */}
-        <div className="flex min-w-0 items-center gap-1 text-fg-muted">
-          <span
-            className={cn(
-              'size-1.5 shrink-0 rounded-full transition-colors duration-300',
-              isPlaying ? rpm === 45 ? 'bg-accent-pink' : 'bg-accent-green' : 'bg-accent-red',
-              isPlaying ? rpm === 45 ? 'shadow-halo-sm shadow-accent-pink' : 'shadow-halo-sm shadow-accent-green' : 'shadow-none',
-            )}
-          />
-          <span
-            title={bpm ? `${t.dsp?.tempo || 'Tempo'}: ${bpm} BPM (${Math.round(bpm * effectiveSpeed)} BPM)` : undefined}
-            className="font-mono text-2xs whitespace-nowrap"
-          >
-            {isPlaying
-              ? `${currentRpm} RPM`
-              : (rpm === 33 ? '33⅓ RPM' : '45 RPM')}
-          </span>
-        </div>
+        <Chip
+          size="xs"
+          tone="purple"
+          pressed={simConfig.enabled}
+          onClick={handleOpenLoFi}
+          title={t.player.vinylLoFiTooltip}
+          className="min-w-0 gap-1"
+        >
+          <Sparkles />
+          <span className="truncate uppercase">{lofiLabel}</span>
+        </Chip>
+
+        <span
+          title={readoutTitle || undefined}
+          className="ml-auto flex shrink-0 items-center gap-1.5 font-mono text-2xs whitespace-nowrap text-fg-muted"
+        >
+          <StatusDot tone={isPlaying ? (rpm === 45 ? 'pink' : 'green') : 'neutral'} className="size-1.5" />
+          {rpmReadout(rpm, effectiveSpeed, isPlaying)}
+        </span>
       </div>
 
       {/* Standalone pop-up modal (when there is no parent handler) */}
