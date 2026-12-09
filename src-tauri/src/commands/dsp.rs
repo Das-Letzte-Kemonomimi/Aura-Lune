@@ -23,20 +23,16 @@ pub struct ReplayGainScanSummaryDto {
 }
 
 fn set_equalizer_bands_inner(state: &AppState, bands: &[f64; 10]) -> Result<(), CommandError> {
-    let mut clamped = [0.0; 10];
-    for (i, &g) in bands.iter().enumerate() {
-        clamped[i] = g.clamp(-24.0, 24.0);
-    }
+    // The engine clamps to the same range; doing it here too keeps one source of truth for what a
+    // band may hold.
     state
         .engine
-        .set_equalizer_bands(&clamped)
+        .set_equalizer_bands(&bands.map(domain::EqualizerState::clamp_gain))
         .map_err(CommandError::from)
 }
 
 fn set_equalizer_preamp_inner(state: &AppState, preamp_db: f64) {
-    state
-        .engine
-        .set_equalizer_preamp(preamp_db.clamp(-24.0, 24.0));
+    state.engine.set_equalizer_preamp(preamp_db);
 }
 
 // ----------------------------------------------------------------------------
@@ -359,7 +355,7 @@ pub fn set_equalizer_band(
     }
     state
         .engine
-        .set_equalizer_band(band, gain_db.clamp(-24.0, 24.0))
+        .set_equalizer_band(band, domain::EqualizerState::clamp_gain(gain_db))
         .map_err(CommandError::from)
 }
 
@@ -431,10 +427,11 @@ pub fn apply_auto_eq_profile(
         "Applying AutoEQ profile '{}' with preamp {} dB",
         profile_name, preamp_db
     );
-    set_equalizer_bands_inner(&state, &bands)?;
-    set_equalizer_preamp_inner(&state, preamp_db);
-    state.engine.set_equalizer_enabled(true);
-    Ok(())
+    // One engine call, so the output never has the new bands with the previous preamp.
+    state
+        .engine
+        .apply_auto_eq_profile(&bands.map(domain::EqualizerState::clamp_gain), preamp_db)
+        .map_err(CommandError::from)
 }
 
 #[tauri::command]

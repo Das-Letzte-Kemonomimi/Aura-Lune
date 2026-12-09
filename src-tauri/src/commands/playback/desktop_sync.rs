@@ -1,5 +1,6 @@
 use super::super::error::CommandError;
 use crate::AppState;
+use desktop_integration::HostBridgeError;
 use domain::queue::QueueItem;
 use domain::PlaybackState;
 use tauri::State;
@@ -631,62 +632,62 @@ impl HostPlaybackBridge {
 }
 
 impl desktop_integration::PlaybackHostBridge for HostPlaybackBridge {
-    fn play(&self) -> Result<(), String> {
+    fn play(&self) -> Result<(), HostBridgeError> {
         let Some((state, _)) = self.slot.get() else {
             return self.fallback.play();
         };
-        super::play_internal(state).map_err(|e| e.to_string())
+        super::play_internal(state).map_err(HostBridgeError::host)
     }
 
-    fn pause(&self) -> Result<(), String> {
+    fn pause(&self) -> Result<(), HostBridgeError> {
         let Some((state, _)) = self.slot.get() else {
             return self.fallback.pause();
         };
-        super::pause_internal(state).map_err(|e| e.to_string())
+        super::pause_internal(state).map_err(HostBridgeError::host)
     }
 
-    fn play_pause(&self) -> Result<PlaybackState, String> {
+    fn play_pause(&self) -> Result<PlaybackState, HostBridgeError> {
         let Some((state, _)) = self.slot.get() else {
             return self.fallback.play_pause();
         };
         if state.engine.state() == PlaybackState::Playing {
-            super::pause_internal(state).map_err(|e| e.to_string())?;
+            super::pause_internal(state).map_err(HostBridgeError::host)?;
             Ok(PlaybackState::Paused)
         } else {
-            super::play_internal(state).map_err(|e| e.to_string())?;
+            super::play_internal(state).map_err(HostBridgeError::host)?;
             Ok(PlaybackState::Playing)
         }
     }
 
-    fn stop(&self) -> Result<(), String> {
+    fn stop(&self) -> Result<(), HostBridgeError> {
         let Some((state, _)) = self.slot.get() else {
             return self.fallback.stop();
         };
-        super::stop_internal(state).map_err(|e| e.to_string())
+        super::stop_internal(state).map_err(HostBridgeError::host)
     }
 
-    fn next(&self) -> Result<Option<QueueItem>, String> {
+    fn next(&self) -> Result<Option<QueueItem>, HostBridgeError> {
         let Some((state, _)) = self.slot.get() else {
             return self.fallback.next();
         };
-        crate::commands::queue::play_next_internal(state).map_err(|e| e.to_string())
+        crate::commands::queue::play_next_internal(state).map_err(HostBridgeError::host)
     }
 
-    fn previous(&self) -> Result<Option<QueueItem>, String> {
+    fn previous(&self) -> Result<Option<QueueItem>, HostBridgeError> {
         let Some((state, _)) = self.slot.get() else {
             return self.fallback.previous();
         };
-        crate::commands::queue::play_previous_internal(state).map_err(|e| e.to_string())
+        crate::commands::queue::play_previous_internal(state).map_err(HostBridgeError::host)
     }
 
-    fn seek_to(&self, position_ms: u64) -> Result<(), String> {
+    fn seek_to(&self, position_ms: u64) -> Result<(), HostBridgeError> {
         let Some((state, _)) = self.slot.get() else {
             return self.fallback.seek_to(position_ms);
         };
-        super::seek_internal(state, position_ms, Some(true)).map_err(|e| e.to_string())
+        super::seek_internal(state, position_ms, Some(true)).map_err(HostBridgeError::host)
     }
 
-    fn seek_by(&self, offset_ms: i64) -> Result<(), String> {
+    fn seek_by(&self, offset_ms: i64) -> Result<(), HostBridgeError> {
         let Some((state, _)) = self.slot.get() else {
             return self.fallback.seek_by(offset_ms);
         };
@@ -701,7 +702,7 @@ impl desktop_integration::PlaybackHostBridge for HostPlaybackBridge {
             .map(|d| d.as_millis() as i64)
             .unwrap_or(i64::MAX);
         let target = cur.saturating_add(offset_ms).clamp(0, dur.max(0)) as u64;
-        super::seek_internal(state, target, Some(true)).map_err(|e| e.to_string())
+        super::seek_internal(state, target, Some(true)).map_err(HostBridgeError::host)
     }
 
     fn set_loop_mode(&self, mode: domain::queue::LoopMode) {
@@ -722,11 +723,14 @@ impl desktop_integration::PlaybackHostBridge for HostPlaybackBridge {
         crate::commands::queue::persist_queue_cursor(state);
     }
 
-    fn set_volume(&self, volume: f64) -> Result<(), String> {
+    fn set_volume(&self, volume: f64) -> Result<(), HostBridgeError> {
         let Some((state, _)) = self.slot.get() else {
             return self.fallback.set_volume(volume);
         };
-        state.engine.set_volume(volume).map_err(|e| e.to_string())?;
+        state
+            .engine
+            .set_volume(volume)
+            .map_err(HostBridgeError::from)?;
         if let Some(mpris) = &state.mpris {
             state.mpris_volume.schedule_update(mpris, &state.rt, volume);
         }
@@ -734,25 +738,28 @@ impl desktop_integration::PlaybackHostBridge for HostPlaybackBridge {
         Ok(())
     }
 
-    fn set_rate_ratio(&self, rate: f64) -> Result<(), String> {
+    fn set_rate_ratio(&self, rate: f64) -> Result<(), HostBridgeError> {
         let Some((state, _)) = self.slot.get() else {
             return self.fallback.set_rate_ratio(rate);
         };
-        state.engine.set_rate_ratio(rate).map_err(|e| e.to_string())
+        state
+            .engine
+            .set_rate_ratio(rate)
+            .map_err(HostBridgeError::from)
     }
 
-    fn open_uri(&self, uri: &str) -> Result<(), String> {
+    fn open_uri(&self, uri: &str) -> Result<(), HostBridgeError> {
         let Some((state, _)) = self.slot.get() else {
             return self.fallback.open_uri(uri);
         };
-        state.engine.load_uri(uri).map_err(|e| e.to_string())?;
+        state.engine.load_uri(uri).map_err(HostBridgeError::from)?;
         super::clear_radio_state(state);
         let queue_item = state.rt.block_on(super::resolve_queue_item(uri, state));
         state.engine.set_active_item(queue_item.clone());
         state
             .engine
             .play_with_fade(true)
-            .map_err(|e| e.to_string())?;
+            .map_err(HostBridgeError::from)?;
         sync_mpris_from_queue_item(&queue_item, state);
         crate::commands::queue::persist_queue_state(state);
         state.session_saver.request_save();

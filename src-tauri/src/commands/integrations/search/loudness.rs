@@ -41,6 +41,12 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// Size and modification time of a file: enough to tell that the file at a path was replaced.
+pub fn file_stamp(path: &Path) -> Option<(u64, std::time::SystemTime)> {
+    let meta = std::fs::metadata(path).ok()?;
+    Some((meta.len(), meta.modified().ok()?))
+}
+
 /// Directory and cache id of the sidecar that belongs to a cached audio file
 /// (`<dir>/<id>.<ext>` → `<dir>/<id>.meta.json`).
 pub fn sidecar_location(audio_path: &Path) -> Option<(PathBuf, String)> {
@@ -104,9 +110,9 @@ fn analyze_and_store(path: &Path) {
         return;
     };
     // The file may have been pruned from the cache while it waited.
-    if !path.is_file() {
+    let Some(stamp) = file_stamp(path) else {
         return;
-    }
+    };
     let started = std::time::Instant::now();
     let result = match audio_engine::analyze_track_replaygain(&path.to_string_lossy()) {
         Ok(result) => result,
@@ -115,7 +121,10 @@ fn analyze_and_store(path: &Path) {
             return;
         }
     };
-    if !path.is_file() {
+    // A new download of the same track (another quality) may have replaced the file while it was
+    // measured: its sidecar must not get the old file's gain.
+    if file_stamp(path) != Some(stamp) {
+        tracing::info!(file = %path.display(), "Cached file changed during the loudness analysis; result dropped");
         return;
     }
     let mut sidecar = read_sidecar_meta(&dir, &id).unwrap_or_default();

@@ -11,6 +11,10 @@ pub const EQUALIZER_LABELS: [&str; 10] = [
 pub const MIN_BAND_GAIN_DB: f64 = -24.0;
 pub const MAX_BAND_GAIN_DB: f64 = 12.0;
 
+/// Range of the graphic equalizer's own preamp (dB); AutoEQ profiles cut with it.
+pub const EQ_PREAMP_MIN_DB: f64 = -24.0;
+pub const EQ_PREAMP_MAX_DB: f64 = 12.0;
+
 /// Graphic equaliser state.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EqualizerState {

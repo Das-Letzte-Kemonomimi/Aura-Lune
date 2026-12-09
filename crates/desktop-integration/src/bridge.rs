@@ -4,27 +4,45 @@
 //! perform the same host-side work as the Tauri UI and tray (queue cursor persistence, radio state
 //! management, Discord RPC sync, session saving, and clean shutdown on `Quit`).
 
-use audio_engine::AudioEngine;
+use audio_engine::{AudioEngine, AudioEngineError};
 use domain::queue::{LoopMode, QueueItem};
 use domain::PlaybackState;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Why a host control (MPRIS, FIFO or socket command) failed.
+#[derive(Debug, thiserror::Error)]
+pub enum HostBridgeError {
+    /// The audio engine refused the request (missing file, pipeline failure, …).
+    #[error(transparent)]
+    Engine(#[from] AudioEngineError),
+    /// The host's own handler failed (queue, session or radio work around the engine call).
+    #[error(transparent)]
+    Host(Box<dyn std::error::Error + Send + Sync>),
+}
+
+impl HostBridgeError {
+    /// Wraps a failure of the host's handlers, keeping the original error as the source.
+    pub fn host(error: impl std::error::Error + Send + Sync + 'static) -> Self {
+        Self::Host(Box::new(error))
+    }
+}
+
 /// Host control sink invoked by `MprisController` and `ControlIpcServer`.
 pub trait PlaybackHostBridge: Send + Sync {
-    fn play(&self) -> Result<(), String>;
-    fn pause(&self) -> Result<(), String>;
-    fn play_pause(&self) -> Result<PlaybackState, String>;
-    fn stop(&self) -> Result<(), String>;
-    fn next(&self) -> Result<Option<QueueItem>, String>;
-    fn previous(&self) -> Result<Option<QueueItem>, String>;
-    fn seek_to(&self, position_ms: u64) -> Result<(), String>;
-    fn seek_by(&self, offset_ms: i64) -> Result<(), String>;
+    fn play(&self) -> Result<(), HostBridgeError>;
+    fn pause(&self) -> Result<(), HostBridgeError>;
+    fn play_pause(&self) -> Result<PlaybackState, HostBridgeError>;
+    fn stop(&self) -> Result<(), HostBridgeError>;
+    fn next(&self) -> Result<Option<QueueItem>, HostBridgeError>;
+    fn previous(&self) -> Result<Option<QueueItem>, HostBridgeError>;
+    fn seek_to(&self, position_ms: u64) -> Result<(), HostBridgeError>;
+    fn seek_by(&self, offset_ms: i64) -> Result<(), HostBridgeError>;
     fn set_loop_mode(&self, mode: LoopMode);
     fn set_shuffle(&self, enabled: bool);
-    fn set_volume(&self, volume: f64) -> Result<(), String>;
-    fn set_rate_ratio(&self, rate: f64) -> Result<(), String>;
-    fn open_uri(&self, uri: &str) -> Result<(), String>;
+    fn set_volume(&self, volume: f64) -> Result<(), HostBridgeError>;
+    fn set_rate_ratio(&self, rate: f64) -> Result<(), HostBridgeError>;
+    fn open_uri(&self, uri: &str) -> Result<(), HostBridgeError>;
     fn quit(&self);
 }
 
@@ -40,43 +58,43 @@ impl EngineHostBridge {
 }
 
 impl PlaybackHostBridge for EngineHostBridge {
-    fn play(&self) -> Result<(), String> {
-        self.engine.play().map_err(|e| e.to_string())
+    fn play(&self) -> Result<(), HostBridgeError> {
+        self.engine.play().map_err(HostBridgeError::from)
     }
 
-    fn pause(&self) -> Result<(), String> {
-        self.engine.pause().map_err(|e| e.to_string())
+    fn pause(&self) -> Result<(), HostBridgeError> {
+        self.engine.pause().map_err(HostBridgeError::from)
     }
 
-    fn play_pause(&self) -> Result<PlaybackState, String> {
+    fn play_pause(&self) -> Result<PlaybackState, HostBridgeError> {
         if self.engine.state() == PlaybackState::Playing {
-            self.engine.pause().map_err(|e| e.to_string())?;
+            self.engine.pause().map_err(HostBridgeError::from)?;
             Ok(PlaybackState::Paused)
         } else {
-            self.engine.play().map_err(|e| e.to_string())?;
+            self.engine.play().map_err(HostBridgeError::from)?;
             Ok(PlaybackState::Playing)
         }
     }
 
-    fn stop(&self) -> Result<(), String> {
-        self.engine.stop().map_err(|e| e.to_string())
+    fn stop(&self) -> Result<(), HostBridgeError> {
+        self.engine.stop().map_err(HostBridgeError::from)
     }
 
-    fn next(&self) -> Result<Option<QueueItem>, String> {
-        self.engine.play_next().map_err(|e| e.to_string())
+    fn next(&self) -> Result<Option<QueueItem>, HostBridgeError> {
+        self.engine.play_next().map_err(HostBridgeError::from)
     }
 
-    fn previous(&self) -> Result<Option<QueueItem>, String> {
-        self.engine.play_previous().map_err(|e| e.to_string())
+    fn previous(&self) -> Result<Option<QueueItem>, HostBridgeError> {
+        self.engine.play_previous().map_err(HostBridgeError::from)
     }
 
-    fn seek_to(&self, position_ms: u64) -> Result<(), String> {
+    fn seek_to(&self, position_ms: u64) -> Result<(), HostBridgeError> {
         self.engine
             .seek(Duration::from_millis(position_ms))
-            .map_err(|e| e.to_string())
+            .map_err(HostBridgeError::from)
     }
 
-    fn seek_by(&self, offset_ms: i64) -> Result<(), String> {
+    fn seek_by(&self, offset_ms: i64) -> Result<(), HostBridgeError> {
         let cur = self
             .engine
             .position()
@@ -99,19 +117,23 @@ impl PlaybackHostBridge for EngineHostBridge {
         self.engine.set_shuffle(enabled);
     }
 
-    fn set_volume(&self, volume: f64) -> Result<(), String> {
-        self.engine.set_volume(volume).map_err(|e| e.to_string())
+    fn set_volume(&self, volume: f64) -> Result<(), HostBridgeError> {
+        self.engine
+            .set_volume(volume)
+            .map_err(HostBridgeError::from)
     }
 
-    fn set_rate_ratio(&self, rate: f64) -> Result<(), String> {
-        self.engine.set_rate_ratio(rate).map_err(|e| e.to_string())
+    fn set_rate_ratio(&self, rate: f64) -> Result<(), HostBridgeError> {
+        self.engine
+            .set_rate_ratio(rate)
+            .map_err(HostBridgeError::from)
     }
 
-    fn open_uri(&self, uri: &str) -> Result<(), String> {
+    fn open_uri(&self, uri: &str) -> Result<(), HostBridgeError> {
         self.engine
             .load_uri(uri)
             .and_then(|_| self.engine.play())
-            .map_err(|e| e.to_string())
+            .map_err(HostBridgeError::from)
     }
 
     fn quit(&self) {

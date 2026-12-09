@@ -67,8 +67,10 @@ pub const TAGGED_PREAMP_MAX_DB: f64 = 12.0;
 /// Range of the preamp for files without ReplayGain tags.
 pub const UNTAGGED_PREAMP_MIN_DB: f64 = -15.0;
 pub const UNTAGGED_PREAMP_MAX_DB: f64 = 15.0;
-/// Range of `rgvolume`'s `fallback-gain` and `headroom` properties (±60 dB / 0–60 dB).
-const RGVOLUME_GAIN_LIMIT_DB: f64 = 60.0;
+/// Largest boost or cut (dB) given to a stream whose loudness the app measured itself. `rgvolume`
+/// would take ±60 dB, but a measurement that far off is a bad one: ±24 dB keeps a wrong value from
+/// blasting or muting the track.
+pub const MAX_KNOWN_GAIN_DB: f64 = 24.0;
 
 /// Property values for GStreamer's `rgvolume` element.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -118,12 +120,12 @@ impl ReplayGainConfig {
         if let Some(peak) = track_peak.filter(|p| p.is_finite() && *p > 0.0) {
             total = total.min((base.headroom_db - 20.0 * peak.log10()).max(0.0));
         }
-        let total = total.clamp(-RGVOLUME_GAIN_LIMIT_DB, RGVOLUME_GAIN_LIMIT_DB);
+        let total = total.clamp(-MAX_KNOWN_GAIN_DB, MAX_KNOWN_GAIN_DB);
         RgVolumeParams {
             pre_amp_db: base.pre_amp_db,
             fallback_gain_db: (total - base.pre_amp_db)
-                .clamp(-RGVOLUME_GAIN_LIMIT_DB, RGVOLUME_GAIN_LIMIT_DB),
-            headroom_db: base.headroom_db.max(total).min(RGVOLUME_GAIN_LIMIT_DB),
+                .clamp(-MAX_KNOWN_GAIN_DB, MAX_KNOWN_GAIN_DB),
+            headroom_db: base.headroom_db.max(total).min(MAX_KNOWN_GAIN_DB),
         }
     }
 }
