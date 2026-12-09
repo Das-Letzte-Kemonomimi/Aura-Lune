@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePersistedState } from './usePersistedState';
+import type { Translations } from '../i18n';
 import {
   formatActionKeys,
+  keyNamesFor,
   getShortcutAction,
   isCustomized,
   parseShortcutOverrides,
@@ -107,9 +109,22 @@ export function useShortcutBindings() {
   return { bindings, setBinding, swapBindings, resetBinding, resetAll, isCustomized: customized };
 }
 
-/** The keys of every action as text (e.g. 'F2 / Shift + M'), labelled for the user's keyboard layout. */
-export function useShortcutKeyLabels() {
+/** The keys of every action as text (e.g. 'F2 / Shift + M'), labelled for the user's keyboard layout and language. */
+export function useShortcutKeyLabels(loc: Translations) {
   const { bindings } = useShortcutBindings();
   const layout = useKeyboardLayout();
-  return useCallback((id: ShortcutActionId) => formatActionKeys(bindings[id], layout), [bindings, layout]);
+  const names = useMemo(() => keyNamesFor(loc), [loc]);
+  return useCallback((id: ShortcutActionId) => formatActionKeys(bindings[id], layout, names), [bindings, layout, names]);
+}
+
+/** A tooltip with the keys of an action appended: `Next track (Ctrl + → / N)`. */
+export function useShortcutTitle(loc: Translations) {
+  const keysOf = useShortcutKeyLabels(loc);
+  return useCallback(
+    (id: ShortcutActionId, label: string) => {
+      const keys = keysOf(id);
+      return keys ? `${label} (${keys})` : label;
+    },
+    [keysOf],
+  );
 }

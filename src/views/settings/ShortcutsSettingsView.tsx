@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Keyboard, RotateCcw } from '../../components/ui/icons';
 import { Badge, Button, Callout, IconButton, Kbd, SettingRow, SettingsGroup } from '../../components/ui';
 import { useKeyboardLayout, useShortcutBindings } from '../../hooks/useShortcutBindings';
@@ -13,6 +13,7 @@ import {
   formatBinding,
   getShortcutAction,
   isBrowserReserved,
+  keyNamesFor,
   shortcutCategoryLabel,
   type Binding,
   type DefaultBinding,
@@ -33,6 +34,7 @@ type Notice =
 export const ShortcutsSettingsView: React.FC<ShortcutsSettingsViewProps> = ({ loc }) => {
   const { bindings, setBinding, swapBindings, resetBinding, resetAll, isCustomized } = useShortcutBindings();
   const layout = useKeyboardLayout();
+  const keyNames = useMemo(() => keyNamesFor(loc), [loc]);
   const [capturing, setCapturing] = useState<ShortcutActionId | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [confirmingResetAll, setConfirmingResetAll] = useState(false);
@@ -56,7 +58,7 @@ export const ShortcutsSettingsView: React.FC<ShortcutsSettingsViewProps> = ({ lo
 
       // Copy, paste, reload and DevTools belong to the WebView: refuse them like a fixed key.
       if (isBrowserReserved(binding)) {
-        setNotice({ kind: 'reserved', id: capturing, text: fmt(loc.shortcuts.reservedMsg, formatBinding(binding, layout)) });
+        setNotice({ kind: 'reserved', id: capturing, text: fmt(loc.shortcuts.reservedMsg, formatBinding(binding, layout, keyNames)) });
         return;
       }
       const conflict = findConflictDetail(bindings, capturing, binding, e.key);
@@ -67,7 +69,7 @@ export const ShortcutsSettingsView: React.FC<ShortcutsSettingsViewProps> = ({ lo
         return;
       }
       if (getShortcutAction(conflict.id).fixed) {
-        setNotice({ kind: 'reserved', id: capturing, text: fmt(loc.shortcuts.reservedMsg, formatBinding(binding, layout)) });
+        setNotice({ kind: 'reserved', id: capturing, text: fmt(loc.shortcuts.reservedMsg, formatBinding(binding, layout, keyNames)) });
         return;
       }
       setNotice({ kind: 'conflict', id: capturing, binding, other: conflict.id, collided: conflict.binding });
@@ -75,7 +77,7 @@ export const ShortcutsSettingsView: React.FC<ShortcutsSettingsViewProps> = ({ lo
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [bindings, capturing, layout, loc.shortcuts.reservedMsg, setBinding]);
+  }, [bindings, capturing, keyNames, layout, loc.shortcuts.reservedMsg, setBinding]);
 
   const startCapture = (id: ShortcutActionId) => {
     setNotice(null);
@@ -96,7 +98,7 @@ export const ShortcutsSettingsView: React.FC<ShortcutsSettingsViewProps> = ({ lo
     const otherLabel = getShortcutAction(notice.other).label(loc);
     return (
       <Callout tone="amber" className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
-        <span>{fmt(loc.shortcuts.conflictMsg, formatBinding(notice.binding, layout), otherLabel)}</span>
+        <span>{fmt(loc.shortcuts.conflictMsg, formatBinding(notice.binding, layout, keyNames), otherLabel)}</span>
         <span className="flex items-center gap-2">
           <Button
             size="sm"
@@ -156,7 +158,7 @@ export const ShortcutsSettingsView: React.FC<ShortcutsSettingsViewProps> = ({ lo
           {SHORTCUT_ACTIONS.filter((a) => a.category === category).map((action) => {
             const label = action.label(loc);
             const isCapturing = capturing === action.id;
-            const keys = formatActionKeys(bindings[action.id], layout);
+            const keys = formatActionKeys(bindings[action.id], layout, keyNames);
             return (
               <SettingRow
                 key={action.id}

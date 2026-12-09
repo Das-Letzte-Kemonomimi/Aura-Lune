@@ -1,6 +1,12 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { SHORTCUTS_STORAGE_KEY, useShortcutBindings, useShortcutKeyLabels } from './useShortcutBindings';
+import {
+  SHORTCUTS_STORAGE_KEY,
+  useShortcutBindings,
+  useShortcutKeyLabels,
+  useShortcutTitle,
+} from './useShortcutBindings';
+import { getTranslations, loadLocale } from '../i18n';
 import { getShortcutAction, matchAction, type KeyEventLike } from '../utils/shortcutBindings';
 
 const press = (code: string, key: string, mods: Partial<KeyEventLike> = {}): KeyEventLike => ({
@@ -116,9 +122,32 @@ describe('useShortcutKeyLabels', () => {
   beforeEach(() => localStorage.clear());
 
   it('returns the keys of an action as text, following a change', () => {
-    const { result } = renderHook(() => ({ labels: useShortcutKeyLabels(), shortcuts: useShortcutBindings() }));
+    const { result } = renderHook(() => ({ labels: useShortcutKeyLabels(getTranslations('en')), shortcuts: useShortcutBindings() }));
     expect(result.current.labels('miniPlayer')).toBe('F2 / Shift + M');
     act(() => result.current.shortcuts.setBinding('miniPlayer', plain('KeyU', { mod: true })));
     expect(result.current.labels('miniPlayer')).toBe('Ctrl + U');
+  });
+});
+
+describe('useShortcutTitle', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it('appends the keys of an action to a tooltip', () => {
+    const { result } = renderHook(() => useShortcutTitle(getTranslations('en')));
+    expect(result.current('nextTrack', 'Next track')).toBe('Next track (Ctrl + → / N)');
+    expect(result.current('playPause', 'Play')).toBe('Play (Space)');
+  });
+
+  it('follows the keys the user chose', () => {
+    localStorage.setItem(SHORTCUTS_STORAGE_KEY, '{"shuffle":"Alt+KeyU"}');
+    const { result } = renderHook(() => useShortcutTitle(getTranslations('en')));
+    expect(result.current('shuffle', 'Shuffle')).toBe('Shuffle (Alt + U)');
+  });
+
+  it('uses the key names of the language', async () => {
+    await loadLocale('de');
+    const { result } = renderHook(() => useShortcutTitle(getTranslations('de')));
+    expect(result.current('playPause', 'Wiedergabe')).toBe('Wiedergabe (Leertaste)');
   });
 });

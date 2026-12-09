@@ -9,6 +9,7 @@ import { Badge, Button, IconButton, MenuItem, Popover, ToolGroup, type Tone } fr
 import { textTones, tintedTones } from '../../ui/tones';
 import { QUEUE_TOGGLE_ATTR } from '../QueueDrawer';
 import { DockVolumeCluster } from './DockVolumeCluster';
+import { useShortcutTitle } from '../../../hooks/useShortcutBindings';
 
 /** Colour of each DSP engine (pill, menu icon). */
 const ENGINE_TONE: Record<DspEngineType, Tone> = {
@@ -63,6 +64,7 @@ export const DockTools: React.FC<DockToolsProps> = ({
   onToggleMiniPlayer,
   onOpenBigScreen,
 }) => {
+  const titled = useShortcutTitle(loc);
   const [isDspQuickMenuOpen, setIsDspQuickMenuOpen] = useState(false);
   const closeDspMenu = () => setIsDspQuickMenuOpen(false);
   const dspBypassed = status.engine === 'Bypass';
@@ -168,6 +170,7 @@ export const DockTools: React.FC<DockToolsProps> = ({
           variant="ghost"
           size="toolbar"
           label={loc.bottomDock.lyrics}
+          title={titled('lyrics', loc.bottomDock.lyrics)}
           onClick={onOpenLyrics}
           className={cn(isLyricsOpen && 'text-accent-pink')}
         >
@@ -177,6 +180,7 @@ export const DockTools: React.FC<DockToolsProps> = ({
           variant="ghost"
           size="toolbar"
           label={queueTitle}
+          title={titled('queue', queueTitle)}
           aria-pressed={isQueueOpen}
           onClick={onToggleQueue}
           className={cn(isQueueOpen && 'text-accent-pink')}
@@ -195,7 +199,7 @@ export const DockTools: React.FC<DockToolsProps> = ({
       />
 
       <ToolGroup className="flex items-center gap-1">
-        <IconButton variant="ghost" size="toolbar" label={loc.nav.miniPlayer} onClick={onToggleMiniPlayer}>
+        <IconButton variant="ghost" size="toolbar" label={loc.nav.miniPlayer} title={titled('miniPlayer', loc.nav.miniPlayer)} onClick={onToggleMiniPlayer}>
           <Minimize2 />
         </IconButton>
         <IconButton variant="ghost" size="toolbar" label={loc.bottomDock.maximizeTooltip} onClick={onOpenBigScreen}>

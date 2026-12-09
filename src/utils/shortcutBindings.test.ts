@@ -286,6 +286,25 @@ describe('formatting', () => {
   });
 });
 
+describe('translated key names', () => {
+  const german = { mod: 'Strg', alt: 'Alt', shift: 'Umschalt', space: 'Leertaste' };
+
+  it('writes the modifiers and Space in the given language', () => {
+    expect(formatBinding({ code: 'KeyM', mod: true, shift: true, alt: true }, null, german)).toBe('Strg + Alt + Umschalt + M');
+    expect(formatBinding({ code: 'Space', mod: false, shift: false, alt: false }, null, german)).toBe('Leertaste');
+  });
+
+  it('translates the built-in labels too', () => {
+    expect(formatActionKeys(defaults.playPause, null, german)).toBe('Leertaste');
+    expect(formatActionKeys(defaults.zoomIn, null, german)).toBe('Strg + + / Strg + Num +');
+    expect(formatActionKeys(defaults.toggleHelp, null, german)).toBe('?');
+  });
+
+  it('keeps English names when none are given', () => {
+    expect(formatActionKeys(defaults.playPause)).toBe('Space');
+  });
+});
+
 describe('isCustomized', () => {
   it('is true only for a changed action', () => {
     const resolved = resolveBindings({ shuffle: 'KeyU' });

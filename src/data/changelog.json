@@ -62,6 +62,10 @@
       {
         "en": "Now Playing has an Add to playlist button for the song that is playing.",
         "pl": "Ekran Teraz odtwarzane ma przycisk Dodaj do playlisty dla aktualnie granego utworu."
+      },
+      {
+        "en": "Tooltips on the player bar and Now Playing buttons now show their keyboard shortcut, and key names such as Ctrl and Space follow your language.",
+        "pl": "Podpowiedzi przycisków paska odtwarzacza i ekranu Teraz odtwarzane pokazują teraz skrót klawiszowy, a nazwy klawiszy, takie jak Ctrl czy Spacja, są w Twoim języku."
       }
     ],
     "changed": [

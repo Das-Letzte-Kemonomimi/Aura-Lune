@@ -3,6 +3,7 @@ import { type Translations } from '../../../i18n';
 import { useLiveVolume } from '../../../state/livePlayback';
 import { IconButton, ToolGroup } from '../../ui';
 import { VolumeIcon, VolumeSlider } from '../../player';
+import { useShortcutTitle } from '../../../hooks/useShortcutBindings';
 
 /** Volume + mute controls: reads `livePlayback` volume so drag/smooth fades avoid dock re-renders. */
 export const DockVolumeCluster: React.FC<{
@@ -19,11 +20,13 @@ export const DockVolumeCluster: React.FC<{
   formatVolumeValue,
 }) => {
   const volume = useLiveVolume(volumeFallback);
+  const titled = useShortcutTitle(loc);
   return (
     <ToolGroup className="flex items-center gap-1">
       <IconButton
         size="toolbar"
         label={volume === 0 ? loc.bottomDock.mutedTooltip : loc.bottomDock.volumeTooltip}
+        title={titled('mute', volume === 0 ? loc.bottomDock.mutedTooltip : loc.bottomDock.volumeTooltip)}
         onClick={onToggleMute}
       >
         <VolumeIcon gain={volume} />

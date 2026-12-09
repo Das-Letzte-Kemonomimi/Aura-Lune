@@ -509,20 +509,47 @@ function keyLabel(code: string, layout: KeyboardLayout | null): string {
   return PLAIN_KEYS[code] ?? code;
 }
 
+/** How the modifier keys and Space are written in the user's language. */
+export interface KeyNames {
+  mod: string;
+  alt: string;
+  shift: string;
+  space: string;
+}
+
+export const ENGLISH_KEY_NAMES: KeyNames = { mod: 'Ctrl', alt: 'Alt', shift: 'Shift', space: 'Space' };
+
+/** The key names of a UI language. */
+export function keyNamesFor(loc: Translations): KeyNames {
+  const { keyCtrl, keyAlt, keyShift, keySpace } = loc.shortcuts;
+  return { mod: keyCtrl, alt: keyAlt, shift: keyShift, space: keySpace };
+}
+
 /** Readable text for a combination, e.g. `Ctrl + Shift + K`. */
-export function formatBinding(binding: Binding | DefaultBinding, layout: KeyboardLayout | null = null): string {
-  if ('display' in binding && binding.display) return binding.display;
+export function formatBinding(
+  binding: Binding | DefaultBinding,
+  layout: KeyboardLayout | null = null,
+  names: KeyNames = ENGLISH_KEY_NAMES,
+): string {
+  if ('display' in binding && binding.display) {
+    // A built-in label may spell out a modifier or Space (`Ctrl + +`): write those in the user's language.
+    return binding.display.replace(/\bCtrl\b/g, names.mod).replace(/\bSpace\b/g, names.space);
+  }
   const parts: string[] = [];
-  if (binding.mod) parts.push('Ctrl');
-  if (binding.alt) parts.push('Alt');
-  if (binding.shift) parts.push('Shift');
-  parts.push(keyLabel(binding.code, layout));
+  if (binding.mod) parts.push(names.mod);
+  if (binding.alt) parts.push(names.alt);
+  if (binding.shift) parts.push(names.shift);
+  parts.push(binding.code === 'Space' ? names.space : keyLabel(binding.code, layout));
   return parts.join(' + ');
 }
 
 /** All keys of an action, e.g. `F2 / Shift + M`. */
-export function formatActionKeys(bindings: readonly DefaultBinding[], layout: KeyboardLayout | null = null): string {
-  return bindings.map((b) => formatBinding(b, layout)).join(' / ');
+export function formatActionKeys(
+  bindings: readonly DefaultBinding[],
+  layout: KeyboardLayout | null = null,
+  names: KeyNames = ENGLISH_KEY_NAMES,
+): string {
+  return bindings.map((b) => formatBinding(b, layout, names)).join(' / ');
 }
 
 /** Whether the bindings differ from the defaults. */

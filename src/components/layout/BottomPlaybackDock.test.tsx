@@ -5,6 +5,27 @@ import { getTranslations } from '../../i18n';
 import { DEFAULT_PLAYBACK_STATUS } from '../../types/player';
 
 describe('BottomPlaybackDock component', () => {
+  it('shows the shortcut keys in the tooltips of the transport and tool buttons', () => {
+    const props: BottomPlaybackDockProps = {
+      ...defaultProps,
+      queue: { ...defaultProps.queue, items: [] },
+    };
+    render(<BottomPlaybackDock {...props} />);
+
+    const next = screen.getByRole('button', { name: loc.bottomDock.nextTooltip });
+    expect(next.getAttribute('title')).toBe(`${loc.bottomDock.nextTooltip} (Ctrl + → / N)`);
+    const pause = screen.getByRole('button', { name: loc.bottomDock.pauseTooltip });
+    expect(pause.getAttribute('title')).toBe(`${loc.bottomDock.pauseTooltip} (Space)`);
+    const shuffle = screen.getByRole('button', { name: loc.player.shuffleOff });
+    expect(shuffle.getAttribute('title')).toBe(`${loc.player.shuffleOff} (S)`);
+    const lyrics = screen.getByRole('button', { name: loc.bottomDock.lyrics });
+    expect(lyrics.getAttribute('title')).toBe(`${loc.bottomDock.lyrics} (T)`);
+    const mini = screen.getByRole('button', { name: loc.nav.miniPlayer });
+    expect(mini.getAttribute('title')).toBe(`${loc.nav.miniPlayer} (F2 / Shift + M)`);
+    const queue = screen.getByRole('button', { name: new RegExp(loc.nav.queue) });
+    expect(queue.getAttribute('title')).toMatch(/\(Q\)$/);
+  });
+
   afterEach(() => {
     cleanup();
   });
