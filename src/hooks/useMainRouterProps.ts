@@ -128,6 +128,15 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     if (!origin) return;
     void p.handleRemoveTrackFromPlaylist(origin.playlistId, origin.playlistIndex, origin.trackId);
   });
+  // Only a song that is in the library can go into a playlist (not radio or a stream).
+  const canAddNowPlayingToPlaylist = Boolean(
+    p.currentPlayingTrack && p.currentPlayingTrack.id === p.status?.current_track?.track_id,
+  );
+  const handleAddNowPlayingToPlaylist = useStableCallback(() => {
+    if (!p.currentPlayingTrack || !canAddNowPlayingToPlaylist) return;
+    p.setTrackToAddToPlaylist(p.currentPlayingTrack);
+    p.setShowPlaylistModal(true);
+  });
   const handleStatsPlayTrack = useStableCallback((track: TrackRecord) => {
     if (p.handlePlayLibraryTrack) {
       p.handlePlayLibraryTrack(track);
@@ -163,6 +172,8 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     cleanLiveTitle: p.cleanLiveTitle,
     nowPlayingPlaylist,
     handleRemoveNowPlayingFromPlaylist,
+    canAddNowPlayingToPlaylist,
+    handleAddNowPlayingToPlaylist,
     effectiveDisplayTitle: p.effectiveDisplayTitle,
     effectiveDisplayArtist: p.effectiveDisplayArtist,
     filePath: p.filePath,

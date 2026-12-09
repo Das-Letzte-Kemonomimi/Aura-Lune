@@ -42,6 +42,10 @@ export interface PlayerViewProps {
   nowPlayingPlaylist: PlaylistOrigin | null;
   /** Removes the playing song from that playlist; it keeps playing and stays in the queue. */
   handleRemoveNowPlayingFromPlaylist: () => void;
+  /** Whether the playing song is a library track, which can go into a playlist. */
+  canAddNowPlayingToPlaylist: boolean;
+  /** Opens the add-to-playlist picker for the playing song. */
+  handleAddNowPlayingToPlaylist: () => void;
   effectiveDisplayTitle: string;
   effectiveDisplayArtist: string;
   filePath: string | null;
