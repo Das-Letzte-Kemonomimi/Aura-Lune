@@ -41,7 +41,7 @@ export interface VinylStageProps {
  * out of it and turning while playing, and a tonearm that tracks the song. The stage keeps an 8:5 ratio and
  * scales with its width.
  */
-export const VinylStage: React.FC<VinylStageProps> = ({
+const VinylStageBase: React.FC<VinylStageProps> = ({
   coverUrl,
   isCoverLoading,
   isPlaying,
@@ -108,3 +108,6 @@ export const VinylStage: React.FC<VinylStageProps> = ({
     </div>
   );
 };
+
+/** Memoised: all props are primitives or stable callbacks, so live-position re-renders of the parent skip it. */
+export const VinylStage = React.memo(VinylStageBase);
