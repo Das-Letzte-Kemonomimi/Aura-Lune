@@ -237,6 +237,9 @@ pub struct QueueCursorState {
     pub loop_mode: domain::queue::LoopMode,
     pub shuffle: bool,
     pub shuffle_cursor: usize,
+    /// Where the playing track sat in the play order after it was removed from the queue.
+    #[serde(default)]
+    pub vacated_slot: Option<usize>,
 }
 
 /// Snapshot of one play event, written by [`crate::Database::upsert_play_event`].

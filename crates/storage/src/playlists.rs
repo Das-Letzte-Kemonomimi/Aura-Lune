@@ -254,6 +254,7 @@ impl Database {
                     q.loop_mode = cursor.loop_mode;
                     q.shuffle = cursor.shuffle;
                     q.shuffle_cursor = cursor.shuffle_cursor;
+                    q.vacated_slot = cursor.vacated_slot;
                 }
             }
             Ok(Some(q))

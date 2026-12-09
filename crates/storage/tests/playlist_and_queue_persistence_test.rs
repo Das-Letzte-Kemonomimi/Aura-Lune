@@ -71,6 +71,7 @@ async fn test_queue_state_persistence_and_restoration() {
         shuffle_cursor: 0,
         active_stream: None,
         items_revision: 0,
+        vacated_slot: None,
     };
 
     // Save state
@@ -298,6 +299,7 @@ async fn test_queue_cursor_only_save_preserves_items_and_overlays_cursor() {
         loop_mode: LoopMode::None,
         shuffle: false,
         shuffle_cursor: 0,
+        vacated_slot: None,
     };
     assert!(
         !db.save_queue_cursor(&empty_cursor).await.unwrap(),
@@ -332,6 +334,7 @@ async fn test_queue_cursor_only_save_preserves_items_and_overlays_cursor() {
         shuffle_cursor: 0,
         active_stream: None,
         items_revision: 0,
+        vacated_slot: None,
     };
     db.save_queue_state(&queue).await.unwrap();
 
@@ -340,6 +343,7 @@ async fn test_queue_cursor_only_save_preserves_items_and_overlays_cursor() {
         loop_mode: LoopMode::Track,
         shuffle: true,
         shuffle_cursor: 1,
+        vacated_slot: None,
     };
     assert!(db.save_queue_cursor(&updated_cursor).await.unwrap());
 
@@ -440,4 +444,44 @@ async fn remove_track_from_playlist_deletes_nothing_when_the_track_does_not_matc
     assert!(db.remove_track_from_playlist(pl, 5, a).await.is_err());
 
     assert_eq!(playlist_ids(&db, pl).await, [a, b]);
+}
+
+#[tokio::test]
+async fn test_queue_cursor_overlay_carries_the_vacated_slot() {
+    let db = setup_test_db().await;
+    let mut queue = PlaybackQueue::new();
+    queue.set_items(
+        (0..3)
+            .map(|i| QueueItem {
+                id: format!("q{i}"),
+                track_id: Some(i),
+                uri: format!("file:///{i}.flac"),
+                title: format!("T{i}"),
+                artist: "A".into(),
+                album: None,
+                duration_ms: 1000,
+            })
+            .collect(),
+        Some(1),
+    );
+    queue.remove_item("q1");
+    assert_eq!(queue.vacated_slot, Some(1));
+    db.save_queue_state(&queue).await.unwrap();
+    assert_eq!(
+        db.load_queue_state().await.unwrap().unwrap().vacated_slot,
+        Some(1)
+    );
+
+    // The next track starts: the cursor save must clear the stored slot again.
+    let cursor = storage::QueueCursorState {
+        current_index: Some(1),
+        loop_mode: LoopMode::None,
+        shuffle: false,
+        shuffle_cursor: 0,
+        vacated_slot: None,
+    };
+    assert!(db.save_queue_cursor(&cursor).await.unwrap());
+    let restored = db.load_queue_state().await.unwrap().unwrap();
+    assert_eq!(restored.current_index, Some(1));
+    assert_eq!(restored.vacated_slot, None);
 }

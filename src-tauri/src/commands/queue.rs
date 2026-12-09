@@ -73,6 +73,7 @@ impl QueueSaver {
                     loop_mode: q.loop_mode,
                     shuffle: q.shuffle,
                     shuffle_cursor: q.shuffle_cursor,
+                    vacated_slot: q.vacated_slot,
                 });
                 match db.save_queue_cursor(&cursor).await {
                     Ok(true) => {}

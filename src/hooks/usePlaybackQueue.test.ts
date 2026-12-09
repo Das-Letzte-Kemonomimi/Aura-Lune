@@ -143,6 +143,39 @@ describe('usePlaybackQueue hook', () => {
     expect(result.current.queue.items.map((i) => i.id)).toEqual(['item-1']);
   });
 
+  it('leaves no row current when the playing row is removed, and takes the real order for "play next" then', async () => {
+    const { result } = renderHook(() => usePlaybackQueue());
+
+    await act(async () => {
+      await result.current.refreshQueue();
+    });
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'remove_from_queue') return { items_revision: 6, current_index: null, shuffle_cursor: 0, item_count: 1 };
+      if (cmd === 'add_next_to_queue') return { items_revision: 7, current_index: null, shuffle_cursor: 0, item_count: 2 };
+      return null;
+    });
+
+    await act(async () => {
+      await result.current.removeFromQueue('item-1');
+    });
+    expect(result.current.queue.items.map((i) => i.id)).toEqual(['item-2']);
+    expect(result.current.queue.current_index).toBeNull();
+
+    invokeMock.mockClear();
+    await act(async () => {
+      await result.current.addNextToQueue({
+        id: 'item-3',
+        track_id: 3,
+        uri: '/music/track3.flac',
+        title: 'Track 3',
+        artist: 'Artist 3',
+        album: null,
+        duration_ms: 1000,
+      });
+    });
+    expect(invokeMock).toHaveBeenCalledWith('get_queue');
+  });
+
   it('syncs current_index from status in O(1) when items_revision matches, and refetches only when revision differs', async () => {
     const { result } = renderHook(() => usePlaybackQueue());
 
