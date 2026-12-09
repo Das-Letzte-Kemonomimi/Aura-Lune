@@ -8,12 +8,14 @@ import {
   SHORTCUT_ACTIONS,
   SHORTCUT_CATEGORIES,
   bindingFromEvent,
-  findConflict,
+  findConflictDetail,
   formatActionKeys,
   formatBinding,
   getShortcutAction,
+  isBrowserReserved,
   shortcutCategoryLabel,
   type Binding,
+  type DefaultBinding,
   type ShortcutActionId,
 } from '../../utils/shortcutBindings';
 import { SettingsPage } from './SettingsPage';
@@ -25,7 +27,7 @@ export interface ShortcutsSettingsViewProps {
 /** What the last key press in capture mode ran into. */
 type Notice =
   | { kind: 'reserved'; id: ShortcutActionId; text: string }
-  | { kind: 'conflict'; id: ShortcutActionId; binding: Binding; other: ShortcutActionId };
+  | { kind: 'conflict'; id: ShortcutActionId; binding: Binding; other: ShortcutActionId; collided: DefaultBinding };
 
 /** Settings → Shortcuts: every shortcut with its keys, and a way to change or reset each one. */
 export const ShortcutsSettingsView: React.FC<ShortcutsSettingsViewProps> = ({ loc }) => {
@@ -52,18 +54,23 @@ export const ShortcutsSettingsView: React.FC<ShortcutsSettingsViewProps> = ({ lo
       const binding = bindingFromEvent(e);
       if (!binding) return;
 
-      const other = findConflict(bindings, capturing, binding);
-      if (other === null) {
+      // Copy, paste, reload and DevTools belong to the WebView: refuse them like a fixed key.
+      if (isBrowserReserved(binding)) {
+        setNotice({ kind: 'reserved', id: capturing, text: fmt(loc.shortcuts.reservedMsg, formatBinding(binding, layout)) });
+        return;
+      }
+      const conflict = findConflictDetail(bindings, capturing, binding, e.key);
+      if (conflict === null) {
         setBinding(capturing, binding);
         setCapturing(null);
         setNotice(null);
         return;
       }
-      if (getShortcutAction(other).fixed) {
+      if (getShortcutAction(conflict.id).fixed) {
         setNotice({ kind: 'reserved', id: capturing, text: fmt(loc.shortcuts.reservedMsg, formatBinding(binding, layout)) });
         return;
       }
-      setNotice({ kind: 'conflict', id: capturing, binding, other });
+      setNotice({ kind: 'conflict', id: capturing, binding, other: conflict.id, collided: conflict.binding });
       setCapturing(null);
     };
     window.addEventListener('keydown', onKeyDown, true);
@@ -96,7 +103,7 @@ export const ShortcutsSettingsView: React.FC<ShortcutsSettingsViewProps> = ({ lo
             variant="tinted"
             tone="amber"
             onClick={() => {
-              swapBindings(notice.id, notice.binding, notice.other);
+              swapBindings(notice.id, notice.binding, notice.other, notice.collided);
               setNotice(null);
             }}
           >

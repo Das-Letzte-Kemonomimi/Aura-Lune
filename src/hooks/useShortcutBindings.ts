@@ -6,8 +6,9 @@ import {
   isCustomized,
   parseShortcutOverrides,
   resolveBindings,
-  serializeBinding,
+  serializeBindingList,
   type Binding,
+  type DefaultBinding,
   type KeyboardLayout,
   type ShortcutActionId,
   type ShortcutOverrides,
@@ -62,20 +63,27 @@ export function useShortcutBindings() {
     (id: ShortcutActionId, binding: Binding) => {
       const action = getShortcutAction(id);
       if (action.fixed) return;
-      setOverrides((prev) => ({ ...prev, [id]: serializeBinding(binding) }));
+      setOverrides((prev) => ({ ...prev, [id]: serializeBindingList([binding], action) }));
     },
     [setOverrides],
   );
 
-  /** Puts `binding` on `id` and hands `id`'s previous key to `otherId`. */
+  /**
+   * Puts `binding` on `id` and hands `id`'s previous key to `otherId` in place of the combination
+   * that clashed (`collided`). The rest of `otherId`'s keys stay as they were.
+   */
   const swapBindings = useCallback(
-    (id: ShortcutActionId, binding: Binding, otherId: ShortcutActionId) => {
-      if (getShortcutAction(id).fixed || getShortcutAction(otherId).fixed) return;
+    (id: ShortcutActionId, binding: Binding, otherId: ShortcutActionId, collided?: DefaultBinding) => {
+      const action = getShortcutAction(id);
+      const other = getShortcutAction(otherId);
+      if (action.fixed || other.fixed) return;
       const previous = bindings[id][0];
+      const otherKeys = bindings[otherId];
+      const nextOtherKeys = collided && otherKeys.includes(collided) ? otherKeys.map((b) => (b === collided ? previous : b)) : [previous];
       setOverrides((prev) => ({
         ...prev,
-        [id]: serializeBinding(binding),
-        [otherId]: serializeBinding(previous),
+        [id]: serializeBindingList([binding], action),
+        [otherId]: serializeBindingList(nextOtherKeys, other),
       }));
     },
     [bindings, setOverrides],

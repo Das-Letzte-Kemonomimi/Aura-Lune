@@ -202,6 +202,10 @@
       {
         "en": "Choosing a built-in equalizer preset after a headphone (AutoEQ) profile no longer keeps the profile's volume cut, and applying a profile again uses its newest values.",
         "pl": "Wybranie wbudowanego presetu equalizera po profilu słuchawek (AutoEQ) nie zachowuje już obniżenia głośności z profilu, a ponowne zastosowanie profilu używa jego najnowszych wartości."
+      },
+      {
+        "en": "Shortcuts: a key you assign on the numpad is no longer taken over by the built-in number and plus shortcuts, swapping keeps the other action's remaining keys, and keys the app window needs for itself (copy, paste, reload) can no longer be assigned.",
+        "pl": "Skróty: klawisz przypisany na klawiaturze numerycznej nie jest już przejmowany przez wbudowane skróty cyfr i plusa, zamiana zachowuje pozostałe klawisze drugiej akcji, a klawiszy potrzebnych oknu aplikacji (kopiuj, wklej, odśwież) nie można już przypisać."
       }
     ]
   },
