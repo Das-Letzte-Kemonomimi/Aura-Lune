@@ -259,6 +259,10 @@ pub struct SessionSaver {
     tx: Arc<tokio::sync::watch::Sender<u64>>,
     immediate: Arc<AtomicBool>,
     last_periodic_ms: Arc<AtomicU64>,
+    /// Set by [`Self::close`]: no save is requested or written afterwards.
+    closed: Arc<AtomicBool>,
+    /// Held while the background task builds and writes a snapshot, so `close` can wait for it.
+    write_gate: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl SessionSaver {
@@ -275,6 +279,10 @@ impl SessionSaver {
         let immediate = Arc::new(AtomicBool::new(false));
         let immediate_bg = Arc::clone(&immediate);
         let last_periodic_ms = Arc::new(AtomicU64::new(0));
+        let closed = Arc::new(AtomicBool::new(false));
+        let write_gate = Arc::new(tokio::sync::Mutex::new(()));
+        let closed_bg = Arc::clone(&closed);
+        let write_gate_bg = Arc::clone(&write_gate);
         let _ = process_epoch();
 
         rt.spawn(async move {
@@ -288,6 +296,10 @@ impl SessionSaver {
                 tokio::time::sleep(delay).await;
                 rx.borrow_and_update();
 
+                let _write = write_gate_bg.lock().await;
+                if closed_bg.load(Ordering::Acquire) {
+                    return;
+                }
                 let active_radio = radio.lock().ok().and_then(|r| r.active.clone());
                 let snapshot = build_session_snapshot(&engine, active_radio.as_ref());
                 if let Ok(json) = serde_json::to_string(&snapshot) {
@@ -302,11 +314,24 @@ impl SessionSaver {
             tx: Arc::new(tx),
             immediate,
             last_periodic_ms,
+            closed,
+            write_gate,
         }
+    }
+
+    /// Stops all further saves and waits for one that is already writing. Call it before the
+    /// final synchronous save on quit: a debounced save that fires afterwards would store the
+    /// stopped engine (position 0) over it.
+    pub async fn close(&self) {
+        self.closed.store(true, Ordering::Release);
+        drop(self.write_gate.lock().await);
     }
 
     /// Requests a quick-debounced save (track switch, seek, pause, stop, load).
     pub fn request_save(&self) {
+        if self.closed.load(Ordering::Acquire) {
+            return;
+        }
         self.immediate.store(true, Ordering::Release);
         let now_ms = process_epoch().elapsed().as_millis() as u64;
         self.last_periodic_ms.store(now_ms, Ordering::Relaxed);
@@ -315,6 +340,9 @@ impl SessionSaver {
 
     /// Throttled periodic save during active playback (~every 5 s).
     pub fn request_periodic_save(&self) {
+        if self.closed.load(Ordering::Acquire) {
+            return;
+        }
         let now_ms = process_epoch().elapsed().as_millis() as u64;
         let prev = self.last_periodic_ms.load(Ordering::Relaxed);
         if now_ms.saturating_sub(prev) < PERIODIC_SAVE_INTERVAL_MS {

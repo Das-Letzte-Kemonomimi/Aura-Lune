@@ -36,6 +36,10 @@ pub fn persist_queue_cursor(state: &AppState) {
 pub struct QueueSaver {
     tx: std::sync::Arc<tokio::sync::watch::Sender<u64>>,
     items_dirty: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Set by [`Self::close`]: no save is requested or written afterwards.
+    closed: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Held while the background task writes, so `close` can wait for it.
+    write_gate: std::sync::Arc<tokio::sync::Mutex<()>>,
 }
 
 impl QueueSaver {
@@ -50,6 +54,10 @@ impl QueueSaver {
         let (tx, mut rx) = tokio::sync::watch::channel(0u64);
         let items_dirty = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let items_dirty_bg = items_dirty.clone();
+        let closed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let closed_bg = closed.clone();
+        let write_gate = std::sync::Arc::new(tokio::sync::Mutex::new(()));
+        let write_gate_bg = write_gate.clone();
         rt.spawn(async move {
             while rx.changed().await.is_ok() {
                 let extra_wait = if engine.with_queue(|q| q.items.len() >= 1_000) {
@@ -59,6 +67,10 @@ impl QueueSaver {
                 };
                 tokio::time::sleep(Self::DEBOUNCE + extra_wait).await;
                 rx.borrow_and_update();
+                let _write = write_gate_bg.lock().await;
+                if closed_bg.load(std::sync::atomic::Ordering::Acquire) {
+                    return;
+                }
                 let save_items = items_dirty_bg.swap(false, std::sync::atomic::Ordering::AcqRel);
                 if save_items {
                     let queue = engine.queue();
@@ -90,16 +102,32 @@ impl QueueSaver {
         Self {
             tx: std::sync::Arc::new(tx),
             items_dirty,
+            closed,
+            write_gate,
         }
     }
 
+    /// Stops all further saves and waits for one that is already writing, so nothing is written
+    /// after the final synchronous save on quit.
+    pub async fn close(&self) {
+        self.closed
+            .store(true, std::sync::atomic::Ordering::Release);
+        drop(self.write_gate.lock().await);
+    }
+
     pub fn request_save(&self) {
+        if self.closed.load(std::sync::atomic::Ordering::Acquire) {
+            return;
+        }
         self.items_dirty
             .store(true, std::sync::atomic::Ordering::Release);
         self.tx.send_modify(|v| *v = v.wrapping_add(1));
     }
 
     pub fn request_cursor_save(&self) {
+        if self.closed.load(std::sync::atomic::Ordering::Acquire) {
+            return;
+        }
         self.tx.send_modify(|v| *v = v.wrapping_add(1));
     }
 }
