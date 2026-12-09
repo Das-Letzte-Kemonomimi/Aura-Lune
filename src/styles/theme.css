@@ -70,8 +70,7 @@
   --color-fg-muted: var(--text-muted);
   --color-on-accent: var(--text-on-accent);
 
-  /* Named apart from the runtime vars: `--shadow-glow: var(--shadow-glow)` would be a cycle. */
-  --shadow-accent-glow: var(--shadow-glow);
+  /* Named apart from the runtime var: `--shadow-card: var(--shadow-card)` would be a cycle. */
   --shadow-panel: var(--shadow-card);
 
   /* Glow behind the active synced lyric line. */
@@ -124,6 +123,7 @@
    * These vars resolve on `:root`, so keep this block non-inline.
    */
   --text-*: initial;
+  /* Mind the names: `xxs` (11px) is the larger of the two smallest steps, `2xs` (10px) the smaller. */
   --text-2xs: max(0.5625rem, calc(0.625rem + var(--font-delta)));
   --text-xxs: max(0.5625rem, calc(0.6875rem + var(--font-delta)));
   --text-xs: max(0.5625rem, calc(0.75rem + var(--font-delta)));
@@ -151,6 +151,7 @@
 
   --animate-spin-slow: spin 4s linear infinite;
   --animate-fade-in: fade-in 0.14s ease-out;
+  --animate-drawer-in: drawer-in 0.2s var(--ease-out-expo);
   --animate-fade-in-scale: fade-in-scale 0.154s var(--ease-out-expo);
   --animate-modal-in: modal-in 0.175s var(--ease-out-expo);
   --animate-pulse-drop: pulse-drop 2s ease-in-out infinite;
@@ -170,6 +171,12 @@
   @keyframes fade-in {
     from {
       opacity: 0;
+    }
+  }
+
+  @keyframes drawer-in {
+    from {
+      translate: 100% 0;
     }
   }
 

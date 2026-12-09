@@ -1,7 +1,7 @@
 {
   "name": "auralune",
   "private": true,
-  "version": "2.4.1",
+  "version": "2.5.0",
   "author": "Das Letzte Kemonomimi",
   "type": "module",
   "scripts": {
@@ -10,6 +10,7 @@
     "lint": "oxlint",
     "typecheck": "tsc -b",
     "gen:commands": "node scripts/generate-command-names.mjs",
+    "autoeq:generate": "node scripts/generate-autoeq-bundle.mjs",
     "changelog:add": "node scripts/changelog.mjs add",
     "changelog:validate": "node scripts/changelog.mjs validate",
     "changelog:promote": "node scripts/changelog.mjs promote",

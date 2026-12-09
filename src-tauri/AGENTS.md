@@ -41,7 +41,7 @@ A command that no frontend `invoke()` uses is dead: remove the wrapper, but keep
 
 ### Error contract
 
-- Every command returns `Result<T, CommandError>` (`commands/error.rs`), serialized as `{ "code": "…", "message": "…" }` with codes `storage | engine | io | not_found | validation | network | internal`.
+- Every command returns `Result<T, CommandError>` (`commands/error.rs`), serialized as `{ "code": "…", "message": "…" }` with codes `storage | engine | io | not_found | validation | network | tool_missing | internal`.
 - `From` impls exist for every crate error (`StorageError`, `AudioEngineError`, `AnalysisError`, `TagError`, `DomainError`, `MetadataError`, `DownloadError`, `LibraryError`, `DspError`, `io::Error`, …), so use `?` directly.
 - Add context with `.map_err(|e| CommandError::from(e).context("Failed to …"))`. **Never `.map_err(|e| e.to_string())`**: it flattens the code to `internal`. The frontend `IpcErrorCode` union in `src/api/ipc.ts` must match the codes (`tests/command_error_test.rs`).
 
@@ -59,7 +59,7 @@ Commands that write a file the UI names call `paths::ensure_writable`. Commands 
 - Queue persistence: `persist_queue_state` only signals `AppState.queue_saver` (`QueueSaver`, one debounced writer, 300 ms). Never spawn ad-hoc save tasks.
 - Queue items not from the library get `queue::new_queue_item_id(prefix)` (time + process-wide counter). Never build IDs from a timestamp alone.
 - Tray actions and the single-instance handler call the same `*_internal` functions as the commands (`play_internal`, `play_next_internal`, …). Never duplicate the logic.
-- `shutdown::on_exit` saves the queue and the master volume synchronously, stops the ticker (waiting for the in-flight tick), the engine and the control IPC.
+- `shutdown::on_exit` stops the ticker (waiting for the in-flight tick), closes `SessionSaver` and `QueueSaver` (so no debounced write lands after the final save), saves the session, queue and master volume synchronously, then stops the engine and the control IPC.
 - Startup failures (DB, app data dir, GStreamer) go through `setup/fatal.rs` (zenity/kdialog message + exit), never `panic!`.
 
 ### Updater

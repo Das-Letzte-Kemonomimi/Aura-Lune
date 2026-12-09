@@ -14,7 +14,7 @@ export interface LibrarySectionProps extends SectionProps {
 }
 
 const ChartTitle = ({ children }: { children: React.ReactNode }) => (
-  <h4 className="mb-2 text-xs font-bold tracking-wide text-fg-muted uppercase">{children}</h4>
+  <h4 className="label-caps mb-2">{children}</h4>
 );
 
 export const LibrarySection = React.memo(function LibrarySection({
@@ -94,7 +94,7 @@ export const LibrarySection = React.memo(function LibrarySection({
                     onClick={() => onPlayTrack(track)}
                     className="text-accent-pink hover:text-accent-pink"
                   >
-                    <Play size={13} />
+                    <Play />
                   </IconButton>
                 </li>
               ))}

@@ -215,29 +215,10 @@ export function applyOptimisticRemoveIds(queue: PlaybackQueue, ids: ReadonlySet<
 
   if (kept.length === oldLen) return queue;
 
-  let nextCurrent: number | null = null;
-  if (kept.length > 0 && queue.current_index !== null) {
-    const cur = queue.current_index;
-    const direct = cur < oldLen ? oldToNew[cur] : null;
-    if (direct !== null) {
-      nextCurrent = direct;
-    } else {
-      for (let i = Math.min(cur + 1, oldLen); i < oldLen; i += 1) {
-        if (oldToNew[i] !== null) {
-          nextCurrent = oldToNew[i];
-          break;
-        }
-      }
-      if (nextCurrent === null) {
-        for (let i = Math.min(cur - 1, oldLen - 1); i >= 0; i -= 1) {
-          if (oldToNew[i] !== null) {
-            nextCurrent = oldToNew[i];
-            break;
-          }
-        }
-      }
-    }
-  }
+  // The playing row may be removed: its song keeps playing outside the rows (the backend keeps it as
+  // the current item), so no row is current until the queue moves on.
+  const cur = queue.current_index;
+  const nextCurrent = cur !== null && kept.length > 0 && cur < oldLen ? oldToNew[cur] : null;
 
   let nextShuffleOrder: number[] = [];
   let nextShuffleCursor = 0;

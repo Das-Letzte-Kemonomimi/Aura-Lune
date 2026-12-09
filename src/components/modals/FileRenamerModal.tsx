@@ -1,10 +1,10 @@
-import React, { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
 import { FileEdit, CheckCircle2, AlertTriangle, ArrowRight, RefreshCw } from '../ui/icons';
 import { type Language, getTranslations } from '../../i18n';
 import { fmt } from '../../utils/fmt';
 import { cn } from '../../utils/cn';
-import { Button, Callout, ModalBody, ModalFooter, ModalHeader, ModalShell } from '../ui';
+import { Button, Callout, Chip, ConfirmDialog, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, Spinner } from '../ui';
 
 export interface RenamePreviewItemDto {
   track_id: number;
@@ -29,12 +29,12 @@ interface FileRenamerModalProps {
   currentLang?: Language;
 }
 
-export const FileRenamerModal: React.FC<FileRenamerModalProps> = ({
+export function FileRenamerModal({
   tracks,
   onClose,
   onRenamedSuccess,
   currentLang = 'pl',
-}) => {
+}: FileRenamerModalProps) {
   const loc = getTranslations(currentLang);
   const presetPatterns = [
     { label: loc.fileRenamer.presetTrackArtistTitle, pattern: '%track% - %artist% - %title%' },
@@ -49,9 +49,20 @@ export const FileRenamerModal: React.FC<FileRenamerModalProps> = ({
   const [isExecuting, setIsExecuting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successCount, setSuccessCount] = useState<number | null>(null);
+  const [confirmOverwriteOpen, setConfirmOverwriteOpen] = useState(false);
+  const previewSeqRef = useRef(0);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const updatePreview = useCallback(async (currentPattern: string) => {
     if (!currentPattern.trim() || tracks.length === 0) return;
+    const seq = ++previewSeqRef.current;
     try {
       setIsLoading(true);
       setError(null);
@@ -60,12 +71,16 @@ export const FileRenamerModal: React.FC<FileRenamerModalProps> = ({
         pattern: currentPattern,
         trackIds,
       });
+      if (!isMountedRef.current || previewSeqRef.current !== seq) return;
       setPreviews(res);
     } catch (err: unknown) {
+      if (!isMountedRef.current || previewSeqRef.current !== seq) return;
       console.error('Rename preview failed:', errorMessage(err));
       setError(errorMessage(err));
     } finally {
-      setIsLoading(false);
+      if (isMountedRef.current && previewSeqRef.current === seq) {
+        setIsLoading(false);
+      }
     }
   }, [tracks]);
 
@@ -76,8 +91,29 @@ export const FileRenamerModal: React.FC<FileRenamerModalProps> = ({
     return () => clearTimeout(timer);
   }, [pattern, updatePreview]);
 
+  const executeRename = async (validItems: [number, string][], allowOverwrite: boolean) => {
+    try {
+      setIsExecuting(true);
+      setError(null);
+      const count = await invoke<number>('execute_rename_tracks', {
+        items: validItems,
+        allowOverwrite,
+      });
+      if (!isMountedRef.current) return;
+      setSuccessCount(count);
+      onRenamedSuccess?.();
+    } catch (err: unknown) {
+      if (!isMountedRef.current) return;
+      setError(errorMessage(err));
+    } finally {
+      if (isMountedRef.current) {
+        setIsExecuting(false);
+      }
+    }
+  };
+
   const handleExecuteRename = async () => {
-    const validItems = previews
+    const validItems: [number, string][] = previews
       .filter((p) => p.is_valid && p.old_path !== p.new_path)
       .map((p) => [p.track_id, p.new_path]);
 
@@ -86,28 +122,12 @@ export const FileRenamerModal: React.FC<FileRenamerModalProps> = ({
       return;
     }
 
-    const hasOverwrites = previews.some((p) => p.will_overwrite);
-    if (
-      hasOverwrites &&
-      !window.confirm(loc.fileRenamer.confirmOverwrite)
-    ) {
+    if (previews.some((p) => p.will_overwrite)) {
+      setConfirmOverwriteOpen(true);
       return;
     }
 
-    try {
-      setIsExecuting(true);
-      setError(null);
-      const count = await invoke<number>('execute_rename_tracks', {
-        items: validItems,
-        allowOverwrite: hasOverwrites,
-      });
-      setSuccessCount(count);
-      onRenamedSuccess?.();
-    } catch (err: unknown) {
-      setError(errorMessage(err));
-    } finally {
-      setIsExecuting(false);
-    }
+    await executeRename(validItems, false);
   };
 
   const getFilenameFromPath = (path: string): string => {
@@ -116,7 +136,8 @@ export const FileRenamerModal: React.FC<FileRenamerModalProps> = ({
   };
 
   return (
-    <ModalShell onClose={onClose} layer="studio" size="xl" labelledBy={titleId}>
+    <>
+      <ModalShell onClose={onClose} layer="studio" size="xl" labelledBy={titleId}>
       <ModalHeader
         titleId={titleId}
         title={loc.fileRenamer.title}
@@ -158,14 +179,14 @@ export const FileRenamerModal: React.FC<FileRenamerModalProps> = ({
               placeholder="%track% - %artist% - %title%"
               className="flex-1 rounded-lg border border-line-accent bg-black/40 px-3 py-2 font-mono text-sm text-fg"
             />
-            <button
-              type="button"
+            <IconButton
+              variant="secondary"
+              label={loc.fileRenamer.refreshPreview}
               onClick={() => updatePreview(pattern)}
-              title={loc.fileRenamer.refreshPreview}
-              className="flex items-center rounded-lg border border-line bg-white/8 px-3 py-2 text-fg-secondary"
+              className="self-center"
             >
-              <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
-            </button>
+              {isLoading ? <Spinner size="sm" tone="current" /> : <RefreshCw />}
+            </IconButton>
           </div>
 
           {/* Presets */}
@@ -174,19 +195,9 @@ export const FileRenamerModal: React.FC<FileRenamerModalProps> = ({
               {loc.fileRenamer.presets}
             </span>
             {presetPatterns.map((p, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => setPattern(p.pattern)}
-                className={cn(
-                  'rounded-md border px-2 py-1 text-xs',
-                  pattern === p.pattern ? 'bg-accent-pink/25' : 'bg-white/5',
-                  pattern === p.pattern ? 'border-accent-pink' : 'border-line',
-                  pattern === p.pattern ? 'text-fg' : 'text-fg-secondary',
-                )}
-              >
+              <Chip key={idx} pressed={pattern === p.pattern} onClick={() => setPattern(p.pattern)}>
                 {p.label}
-              </button>
+              </Chip>
             ))}
           </div>
         </div>
@@ -264,12 +275,34 @@ export const FileRenamerModal: React.FC<FileRenamerModalProps> = ({
       <ModalFooter className="justify-between">
         <Button onClick={onClose}>{loc.common.cancel}</Button>
         <Button variant="primary" onClick={handleExecuteRename} disabled={isExecuting || previews.length === 0}>
-          <CheckCircle2 size={16} />
+          <CheckCircle2 />
           {isExecuting
             ? loc.fileRenamer.renamingProgress
             : fmt(loc.fileRenamer.renameBtn, String(previews.filter((p) => getFilenameFromPath(p.old_path) !== getFilenameFromPath(p.new_path)).length))}
         </Button>
       </ModalFooter>
     </ModalShell>
+
+    <ConfirmDialog
+      open={confirmOverwriteOpen}
+      onClose={() => setConfirmOverwriteOpen(false)}
+      onConfirm={async () => {
+        setConfirmOverwriteOpen(false);
+        const validItems: [number, string][] = previews
+          .filter((p) => p.is_valid && p.old_path !== p.new_path)
+          .map((p) => [p.track_id, p.new_path]);
+        if (validItems.length > 0) {
+          await executeRename(validItems, true);
+        }
+      }}
+      title={loc.fileRenamer.title}
+      message={loc.fileRenamer.confirmOverwrite}
+      confirmLabel={loc.common.confirm}
+      cancelLabel={loc.common.cancel}
+      icon={<AlertTriangle size={18} />}
+      layer="toolDialog"
+      busy={isExecuting}
+    />
+  </>
   );
-};
+}

@@ -101,9 +101,8 @@ export const QueueHeader: React.FC<QueueHeaderProps> = React.memo(({
             size="sm"
             onClick={onJumpToPlaying}
             title={fmt(loc.queue.jumpToPlaying, String(currentIndex + 1))}
-            className="rounded-xl"
           >
-            {currentVisibility === 'above' ? <ArrowUp size={13} /> : <ArrowDown size={13} />}
+            {currentVisibility === 'above' ? <ArrowUp /> : <ArrowDown />}
             {fmt(loc.queue.jumpToPlaying, String(currentIndex + 1))}
           </Button>
         )}
@@ -114,9 +113,8 @@ export const QueueHeader: React.FC<QueueHeaderProps> = React.memo(({
           size="sm"
           onClick={onPickFiles}
           title={loc.queue.addTracksTooltip}
-          className="rounded-xl"
         >
-          <Plus size={14} />
+          <Plus />
           {loc.queue.addTracks}
         </Button>
 
@@ -128,10 +126,14 @@ export const QueueHeader: React.FC<QueueHeaderProps> = React.memo(({
               size="sm"
               onClick={onOpenSaveModal}
               title={loc.queue.saveAsPlaylistTitle}
-              className="rounded-xl"
             >
-              <BookmarkPlus size={14} />
+              <BookmarkPlus />
               {loc.queue.saveAsPlaylist}
+            </Button>
+
+            <Button variant="danger" size="sm" onClick={onClearQueue} title={loc.queue.clear}>
+              <Trash2 />
+              {loc.queue.clear}
             </Button>
 
             <IconButton
@@ -142,7 +144,7 @@ export const QueueHeader: React.FC<QueueHeaderProps> = React.memo(({
               onClick={onToggleExpand}
               className="rounded-xl"
             >
-              {isExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              {isExpanded ? <Minimize2 /> : <Maximize2 />}
             </IconButton>
 
             <Popover
@@ -161,7 +163,7 @@ export const QueueHeader: React.FC<QueueHeaderProps> = React.memo(({
                   onClick={() => setToolsOpen((prev) => !prev)}
                   className="rounded-xl"
                 >
-                  <MoreHorizontal size={15} />
+                  <MoreHorizontal />
                 </IconButton>
               }
             >

@@ -9,7 +9,7 @@
   <p><strong>Natywny, wysoce konfigurowalny odtwarzacz muzyki dla Linuksa łączący wygodę Powerampa, elastyczność foobar2000, wymienny silnik DSP w czasie rzeczywistym, separację stemów AI i estetykę anime.</strong></p>
 
   <p>
-    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v2.4.1"><img src="https://img.shields.io/badge/wersja-2.4.1_„Autoodtwarzanie_i_Foldery”-f43f5e.svg?style=for-the-badge" alt="Wersja" /></a>
+    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v2.5.0"><img src="https://img.shields.io/badge/wersja-2.5.0_„Szukaj_i_S%C5%82uchaj”-f43f5e.svg?style=for-the-badge" alt="Wersja" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/licencja-GPL--3.0--or--later-a855f7.svg?style=for-the-badge" alt="Licencja" /></a>
     <a href="#"><img src="https://img.shields.io/badge/platforma-Linux_%7C_Wayland_%7C_X11-06b6d4.svg?style=for-the-badge" alt="Platforma" /></a>
     <a href="#"><img src="https://img.shields.io/badge/backend-Rust_%7C_Tauri_2-fb923c.svg?style=for-the-badge" alt="Rust Tauri 2" /></a>
@@ -234,7 +234,7 @@ Pobieranie: **[najnowsze wydanie](https://github.com/Das-Letzte-Kemonomimi/Aura-
 - **Biblioteka SQLite i organizacja**: szybkie skanowanie przyrostowe (`sqlx` WAL), **3-kolumnowy panel fasetowy** (Gatunek → Wykonawca → Album), inteligentne playlisty, wyszukiwarka duplikatów, playlisty M3U/M3U8, arkusze CUE oraz natywny Drag & Drop.
 - **Metadane i narzędzia plikowe**: **Edytor Tagów** w stylu foobar2000, wyszukiwanie **MusicBrainz**, fingerprinting akustyczny **Chromaprint / AcoustID**, okładki z **Cover Art Archive** i wzorcowy **Renamer Plików**.
 - **Zsynchronizowane teksty LRC**: pobieranie z **LRCLIB**, edytor znaczników czasu, konwersja **japońskiego Romaji** (*Oryginał* / *Romaji* / *Dual*) oraz **pływający tekst na pulpicie**.
-- **Radio, Pejzaże i Transkoder**: stacje Web Radio (Anime/J-Pop/Lo-Fi + własne strumienie), **Generator pejzaży dźwiękowych**, asynchroniczny **Transkoder** (Opus, FLAC, WAV z opcją wypalenia DSP i przycięcia A-B), importer URL (`yt-dlp`) oraz **Centrum Pobierania**.
+- **Radio, Pejzaże i Transkoder**: stacje Web Radio (Anime/J-Pop/Lo-Fi + własne strumienie), **Generator pejzaży dźwiękowych**, asynchroniczny **Transkoder** (Opus, FLAC, WAV z opcją wypalenia DSP i przycięcia A-B), importer URL (`yt-dlp`, instalacja jednym kliknięciem w Ustawienia → Narzędzia zewnętrzne) oraz **Centrum Pobierania**.
 
 </details>
 
@@ -269,6 +269,8 @@ Wszystkie paczki oraz plik `SHA256SUMS` znajdziesz w **[GitHub Releases](https:/
 ```bash
 sha256sum -c SHA256SUMS --ignore-missing
 ```
+
+> **YouTube Music i import z URL** wymagają `yt-dlp` (a YouTube także `deno`). Żadna paczka ich nie zawiera: zainstalujesz je jednym kliknięciem w **Ustawienia → Narzędzia zewnętrzne**, które też dbają o ich aktualizacje. Wersje z menedżera pakietów również działają.
 
 ### 1. Instalator jednym poleceniem (dowolna dystrybucja)
 Instaluje lub aktualizuje Auralune w katalogu `~/.local`, bez uprawnień roota:

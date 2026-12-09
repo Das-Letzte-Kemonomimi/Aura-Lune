@@ -51,6 +51,10 @@ pub enum AudioEngineError {
     /// Error from an external system tool (pactl, pw-cli).
     #[error("{0}")]
     External(String),
+
+    /// A helper program the app needs (yt-dlp, a JS runtime) is not installed.
+    #[error("{0}")]
+    ToolMissing(String),
 }
 
 /// Music analysis errors (BPM/key, chords, transcription, ReplayGain, waveform).

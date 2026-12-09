@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AppHeader, type AppHeaderProps } from './AppHeader';
 import { getTranslations } from '../../i18n';
 
@@ -20,26 +20,7 @@ function makeProps(overrides: Partial<AppHeaderProps> = {}): AppHeaderProps {
     playlistCount: 2,
     language: 'en',
     loc,
-    onOpenKeyBpm: vi.fn(),
-    onOpenAnalysis: vi.fn(),
-    onOpenSleepTimer: vi.fn(),
-    sleepTimerRemainingSec: null,
-    sleepTimerTargetMode: null,
-    showLyrics: false,
-    onToggleLyrics: vi.fn(),
-    showDesktopLyrics: false,
-    onToggleDesktopLyrics: vi.fn(),
-    ambienceMode: 'off',
-    onCycleAmbience: vi.fn(),
-    isSoundscapeActive: false,
-    onOpenSoundscape: vi.fn(),
-    onOpenHarmonicSuggester: vi.fn(),
     onOpenCommandPalette: vi.fn(),
-    onOpenBigScreen: vi.fn(),
-    uiScale: 1,
-    onIncreaseScale: vi.fn(),
-    onDecreaseScale: vi.fn(),
-    onToggleMiniPlayer: vi.fn(),
     isSettingsOpen: false,
     onOpenSettings: vi.fn(),
     ...overrides,
@@ -62,5 +43,26 @@ describe('AppHeader', () => {
     expect(settingsButton.contains(pill)).toBe(true);
     expect(pill.textContent).toBe(loc.updates.badge);
     expect(settingsButton.getAttribute('title')).toBe(`${loc.settings.title} — Update available: v2.3.0`);
+  });
+
+  it('opens the command palette from the Ctrl K button', () => {
+    const props = makeProps();
+    render(<AppHeader {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: loc.nav.commandPaletteTitle }));
+    expect(props.onOpenCommandPalette).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens Settings from the icon button', () => {
+    const props = makeProps();
+    render(<AppHeader {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: loc.settings.title }));
+    expect(props.onOpenSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('switches the main tab from the navigation', () => {
+    const props = makeProps();
+    render(<AppHeader {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(loc.nav.library) }));
+    expect(props.onSelectTab).toHaveBeenCalledWith('library');
   });
 });

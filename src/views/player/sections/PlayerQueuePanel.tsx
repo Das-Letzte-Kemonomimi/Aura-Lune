@@ -1,20 +1,33 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Check, FolderOpen, Image as ImageIcon, ListMusic, Music } from '../../../components/ui/icons';
-import { getQueueGridTemplate, type QueueCleanupAction, type QueueItem } from '../../../types/queue';
+import { Check, FolderOpen, ListMusic, Music } from '../../../components/ui/icons';
+import type { QueueCleanupAction, QueueItem } from '../../../types/queue';
 import type { PlayerViewProps } from '../PlayerView';
 import { resolveQueueTrackMetaFromLookup, type QueueTrackLookup, type QueueTrackMeta } from '../queueTrackMeta';
+import { useQueueProviderMeta } from '../../../hooks/useQueueProviderMeta';
 import { cn } from '../../../utils/cn';
+import { cssVars } from '../../../utils/cssVars';
 import { fmt } from '../../../utils/fmt';
 import { parseBoolean, usePersistedState } from '../../../hooks/usePersistedState';
+import { useNodeWidth } from '../../../hooks/useElementWidth';
+import { useQueueTableConfig } from '../../../hooks/useQueueTableConfig';
 import { useQueueVirtualScroll } from '../../../hooks/useQueueVirtualScroll';
 import { useQueuePointerDrag } from '../../../hooks/useQueuePointerDrag';
 import { Button, Card, EmptyState } from '../../../components/ui';
+import { ColumnResizeHandle } from '../../library/sections/ColumnResizeHandle';
+import { ALIGN_CLASS, createLibraryCellEnv } from '../../library/sections/libraryColumnCells';
+import { fitColumns, libraryColumn } from '../../library/sections/libraryColumnsModel';
+import { libraryColumnLabels } from '../../library/sections/libraryLabels';
 import { QueueHeader } from './queue/QueueHeader';
 import { QueueControlRail } from './queue/QueueControlRail';
 import { QueueBulkActionBar } from './queue/QueueBulkActionBar';
 import { QueueRow } from './queue/QueueRow';
 import { QueueRowContextMenu, type QueueRowMenuTarget } from './queue/QueueRowContextMenu';
 import { computeRangeSelection, type QueueViewMode } from './queue/queueModel';
+import { QUEUE_LIBRARY_ACTIONS, type QueueCellEnv, type QueueRowActions } from './queue/queueColumnCells';
+import { QUEUE_GUTTER_PX, queueGridTemplate } from './queue/queueColumnsModel';
+
+/** Horizontal room the rows lose inside the viewport: the row group's `m-1.5` and each row's 1px border. */
+const TABLE_INSET_PX = 14;
 
 export type PlayerQueuePanelProps = Pick<
   PlayerViewProps,
@@ -24,9 +37,6 @@ export type PlayerQueuePanelProps = Pick<
   | 'handleToggleShuffle'
   | 'handleToggleInfinityQueue'
   | 'infinityQueue'
-  | 'queueColumns'
-  | 'toggleQueueColumn'
-  | 'resetQueueColumns'
   | 'handlePickFiles'
   | 'setIsSaveQueueModalOpen'
   | 'handleClearQueue'
@@ -70,20 +80,17 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
   handleToggleShuffle,
   handleUploadCustomCoverDirect,
   infinityQueue,
-  isPlaybackPlaying,
   loc,
   queue,
-  queueColumns,
   queueLookup,
-  resetQueueColumns,
   setActiveTab,
   setIsSaveQueueModalOpen,
   setShowPlaylistModal,
   setStatsModalTrack,
   setTrackToAddToPlaylist,
-  toggleQueueColumn,
 }) => {
   const t = loc;
+  const providerMetaByUri = useQueueProviderMeta(queue.items);
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<QueueViewMode>('queue');
   const [isExpanded, setIsExpanded] = usePersistedState('auralune_queue_expanded_v1', false, {
@@ -94,9 +101,29 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
   const [menuTarget, setMenuTarget] = useState<QueueRowMenuTarget | null>(null);
 
   const scrollViewportRef = useRef<HTMLDivElement | null>(null);
+  // The viewport mounts only once the queue has items, so its width is tracked through the node itself.
+  const [viewportNode, setViewportNode] = useState<HTMLDivElement | null>(null);
+  const setScrollViewport = useCallback((node: HTMLDivElement | null) => {
+    scrollViewportRef.current = node;
+    setViewportNode(node);
+  }, []);
   const listboxRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const selectionAnchorRef = useRef<number | null>(null);
+
+  // Columns: the user's choice, minus what the measured width cannot hold.
+  const table = useQueueTableConfig();
+  const { cfg } = table;
+  const viewportWidth = useNodeWidth(viewportNode);
+  const available = viewportWidth > 0 ? viewportWidth - TABLE_INSET_PX - QUEUE_GUTTER_PX : 0;
+  const { shown, hiddenByFit } = useMemo(
+    () => fitColumns(cfg.visible, cfg.widths, available),
+    [available, cfg.visible, cfg.widths],
+  );
+  const gridTemplateColumns = queueGridTemplate(shown, cfg.widths);
+  const titleIndex = shown.indexOf('title');
+  const columnLabels = libraryColumnLabels(loc);
+  const leadingTrack = `${QUEUE_GUTTER_PX}px `;
 
   const {
     totalQueueDurationMs,
@@ -121,7 +148,7 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
     queue,
     searchQuery,
     viewMode,
-    compactMode: queueColumns.compactMode,
+    compactMode: cfg.compact,
     containerRef: scrollViewportRef,
     loc,
   });
@@ -206,8 +233,6 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
     onMoveBatch: handleDragMoveBatch,
   });
 
-  const gridTemplateColumns = useMemo(() => getQueueGridTemplate(queueColumns), [queueColumns]);
-
   const handleToggleExpand = useCallback(() => {
     setIsExpanded((prev) => !prev);
   }, [setIsExpanded]);
@@ -221,6 +246,15 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
       setFocusedDisplayIdx(currentDisplayIndex);
       scrollToDisplayIndex(currentDisplayIndex, 'center');
     }
+  }, [currentDisplayIndex, scrollToDisplayIndex]);
+
+  // Opening the queue lands on the playing track instead of the top of a long list: once, when the
+  // panel first has a current track (the buttons and the hotkey cover later jumps).
+  const didInitialScrollRef = useRef(false);
+  useEffect(() => {
+    if (didInitialScrollRef.current || currentDisplayIndex < 0) return;
+    didInitialScrollRef.current = true;
+    scrollToDisplayIndex(currentDisplayIndex, 'center');
   }, [currentDisplayIndex, scrollToDisplayIndex]);
 
   const handleClearSelection = useCallback(() => {
@@ -319,12 +353,12 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
     ) => {
       const item = queueRef.current.items[originalIdx];
       if (!item) return;
-      const meta = resolveQueueTrackMetaFromLookup(item, queueLookup);
+      const meta = resolveQueueTrackMetaFromLookup(item, queueLookup, providerMetaByUri);
       // A second click on the ⋮ button closes the menu; a right-click moves it to the pointer.
       const toggles = e.type === 'click';
       setMenuTarget((open) => (toggles && open?.item.id === item.id ? null : { item, originalIdx, meta, anchorRect }));
     },
-    [queueLookup],
+    [providerMetaByUri, queueLookup],
   );
 
   const selectedOriginalIndices = useMemo(() => {
@@ -541,6 +575,32 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
     [handleClearSelection, handleCleanupQueue],
   );
 
+  const [nowSec] = useState(() => Math.floor(Date.now() / 1000));
+  const formatTimeRef = useRef(formatTime);
+  useLayoutEffect(() => {
+    formatTimeRef.current = formatTime;
+  }, [formatTime]);
+  const formatTimeStable = useCallback((ms: number) => formatTimeRef.current(ms), []);
+
+  // Stable handlers and shared cell inputs, so memoised rows re-render only when their own data changes.
+  const rowActions = useMemo<QueueRowActions>(
+    () => ({
+      playNext: handlePlayNextSingle,
+      remove: handleRemoveSingle,
+      openFolder: handleOpenFolderSingle,
+      openMenu: handleOpenRowMenu,
+    }),
+    [handleOpenFolderSingle, handleOpenRowMenu, handlePlayNextSingle, handleRemoveSingle],
+  );
+  const cellEnv = useMemo<QueueCellEnv>(
+    () => ({
+      loc,
+      actions: rowActions,
+      library: createLibraryCellEnv(loc, QUEUE_LIBRARY_ACTIONS, formatTimeStable, nowSec),
+    }),
+    [formatTimeStable, loc, nowSec, rowActions],
+  );
+
   const visibleRows = useMemo(() => {
     const rows: Array<{
       displayIdx: number;
@@ -555,11 +615,11 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
         displayIdx: d,
         originalIdx: resolved.originalIdx,
         item: resolved.item,
-        meta: resolveQueueTrackMetaFromLookup(resolved.item, queueLookup),
+        meta: resolveQueueTrackMetaFromLookup(resolved.item, queueLookup, providerMetaByUri),
       });
     }
     return rows;
-  }, [startIndex, endIndex, getItemAtDisplay, queueLookup]);
+  }, [startIndex, endIndex, getItemAtDisplay, providerMetaByUri, queueLookup]);
 
   const totalDurationText = formatTotalDuration(totalQueueDurationMs);
   const remainingDurationText = formatTotalDuration(remainingDurationMs);
@@ -600,9 +660,8 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
         totalCount={queue.items.length}
         displayCount={displayCount}
         isSearchFiltering={isSearchFiltering}
-        queueColumns={queueColumns}
-        onToggleQueueColumn={toggleQueueColumn}
-        onResetQueueColumns={resetQueueColumns}
+        table={table}
+        hiddenByFit={hiddenByFit}
         onCycleLoopMode={handleCycleLoopMode}
         onToggleShuffle={handleToggleShuffle}
         onToggleInfinityQueue={handleToggleInfinityQueue}
@@ -627,11 +686,11 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
           action={
             <div className="mt-1.5 flex gap-2.5">
               <Button variant="primary" onClick={() => setActiveTab('library')}>
-                <Music size={15} />
+                <Music />
                 {t.queue.browseLibrary}
               </Button>
               <Button onClick={handlePickFiles}>
-                <FolderOpen size={15} />
+                <FolderOpen />
                 {t.queue.pickFromDisk}
               </Button>
             </div>
@@ -639,53 +698,62 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
         />
       ) : (
         <div
-          ref={scrollViewportRef}
+          ref={setScrollViewport}
+          style={cssVars({ '--q-cols': gridTemplateColumns })}
           className={cn(
-            'relative min-h-60 overflow-x-hidden overflow-y-auto rounded-xl border border-line bg-black/15 pr-1 will-change-scroll',
+            'relative min-h-60 overflow-x-hidden overflow-y-auto rounded-xl border border-line bg-black/15 will-change-scroll data-resizing:cursor-col-resize data-resizing:select-none',
             isExpanded ? 'h-[min(78vh,56rem)]' : 'h-[min(60vh,36rem)]',
           )}
         >
-          {/* Sticky column header bar */}
-          <div
-            className="sticky top-0 z-10 grid items-center gap-3 border-b border-line bg-surface/95 px-3 py-2 text-xs font-bold tracking-wider text-fg-muted uppercase"
-            style={{ gridTemplateColumns }}
-          >
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={isAllDisplayedSelected}
-                aria-label={t.queue.selectAll}
-                onClick={handleToggleSelectAllDisplayed}
-                className={cn(
-                  'grid size-4 shrink-0 place-items-center rounded-sm border',
-                  isAllDisplayedSelected
-                    ? 'border-accent-purple bg-accent-purple text-on-accent'
-                    : 'border-line-accent bg-black/25 text-transparent hover:border-accent-purple',
-                )}
-              >
-                <Check size={11} stroke={3} />
-              </button>
-              <span className="size-4 shrink-0" aria-hidden="true" />
-              {queueColumns.showIndex && <span className="min-w-6 text-center">{t.queue.headerIndex}</span>}
+          {/* Sticky column header bar, laid out like the library table's */}
+          <div className="sticky top-0 z-10 border-b border-line bg-surface/95 px-1.5">
+            <div
+              className="grid h-9 items-center border-x border-transparent label-caps [grid-template-columns:var(--q-cols)]"
+            >
+              <div className="flex h-full items-center px-3">
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={isAllDisplayedSelected}
+                  aria-label={t.queue.selectAll}
+                  onClick={handleToggleSelectAllDisplayed}
+                  className={cn(
+                    'grid size-4 shrink-0 place-items-center rounded-sm border',
+                    isAllDisplayedSelected
+                      ? 'border-accent-purple bg-accent-purple text-on-accent'
+                      : 'border-line-accent bg-black/25 text-transparent hover:border-accent-purple',
+                  )}
+                >
+                  <Check size={11} stroke={3} />
+                </button>
+              </div>
+              {shown.map((id, i) => {
+                const def = libraryColumn(id);
+                const label = columnLabels[id];
+                return (
+                  <div
+                    key={id}
+                    className={cn('relative flex h-full min-w-0 items-center px-3 text-fg-muted', ALIGN_CLASS[def.align])}
+                  >
+                    <span className="truncate" title={label}>{label}</span>
+                    {def.resizable && (
+                      <ColumnResizeHandle
+                        id={id}
+                        label={fmt(t.library.resizeColumn, id === 'index' ? t.library.colIndex : label)}
+                        edge={i < titleIndex ? 'end' : 'start'}
+                        shown={shown}
+                        widths={cfg.widths}
+                        available={available}
+                        tableRef={scrollViewportRef}
+                        cssVar="--q-cols"
+                        leadingTrack={leadingTrack}
+                        onCommit={table.setWidths}
+                      />
+                    )}
+                  </div>
+                );
+              })}
             </div>
-            {queueColumns.showCover && (
-              <span
-                className={cn(
-                  'flex items-center justify-center',
-                  queueColumns.compactMode ? 'w-8' : 'w-10',
-                )}
-                title={t.queue.headerCover}
-              >
-                <ImageIcon size={14} className="opacity-70" />
-              </span>
-            )}
-            <span>{t.queue.headerTitleArtist}</span>
-            {queueColumns.showAlbum && <span>{t.queue.headerAlbum}</span>}
-            {queueColumns.showFormatBadge && <span>{t.queue.headerQuality}</span>}
-            {queueColumns.showPath && <span>{t.queue.headerPath}</span>}
-            {queueColumns.showDuration && <span className="text-right">{t.queue.headerTime}</span>}
-            <span className="pr-1 text-right">{t.queue.headerActions}</span>
           </div>
 
           {displayCount === 0 ? (
@@ -705,7 +773,6 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
             >
               {visibleRows.map(({ displayIdx, originalIdx, item, meta }) => {
                 const isCurrent = originalIdx === queue.current_index;
-                const isPlaying = isCurrent && isPlaybackPlaying;
                 const shufflePos = shufflePosLookup ? shufflePosLookup[originalIdx] : -1;
                 const isPlayed = isShuffledOrder
                   ? viewMode === 'queue' && shufflePos >= 0 && shufflePos < queue.shuffle_cursor
@@ -723,45 +790,31 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
                     trackNumber={trackNumber}
                     title={item.title}
                     artist={item.artist}
-                    album={meta.album?.title || item.album}
+                    album={meta.album?.title || meta.albumTitle || item.album}
                     uri={item.uri}
                     cover={meta.cover}
                     format={meta.format}
+                    sampleRate={meta.sampleRate}
                     bitDepth={meta.bitDepth}
                     formattedDuration={formatTime(item.duration_ms)}
+                    track={meta.track}
+                    albumRecord={meta.album}
                     isCurrent={isCurrent}
-                    isPlaying={isPlaying}
                     isPlayed={isPlayed}
                     isSelected={isSelected}
                     isFocused={isFocused}
                     isBeingDragged={isDragging && draggedIdSet.has(item.id)}
                     hasAnySelection={validSelectedIds.size > 0}
                     canDrag={canDragReorder}
-                    compactMode={queueColumns.compactMode}
-                    showIndex={queueColumns.showIndex}
-                    showCover={queueColumns.showCover}
-                    showArtist={queueColumns.showArtist}
-                    showAlbum={queueColumns.showAlbum}
-                    showFormatBadge={queueColumns.showFormatBadge}
-                    showPath={queueColumns.showPath}
-                    showDuration={queueColumns.showDuration}
-                    gridTemplateColumns={gridTemplateColumns}
+                    compact={cfg.compact}
+                    showCovers={cfg.showCovers}
+                    shown={shown}
+                    env={cellEnv}
                     topPx={displayIdx * rowStride}
                     rowHeightPx={rowHeight}
-                    unknownArtistLabel={t.player.unknownArtist}
-                    selectLabel={t.queue.selectTrack}
-                    dragLabel={t.queue.dragHandle}
-                    playNextLabel={t.queue.playNext}
-                    removeLabel={t.queue.remove}
-                    moreLabel={t.queue.moreActions}
-                    openFolderTitle={`${item.uri.replace(/^file:\/\//, '')} • ${t.queue.openContainingFolder}`}
                     onRowClick={handleRowClick}
                     onToggleSelect={handleRowToggleSelect}
                     onDragPointerDown={handleDragPointerDown}
-                    onPlayNext={handlePlayNextSingle}
-                    onRemove={handleRemoveSingle}
-                    onOpenFolder={handleOpenFolderSingle}
-                    onOpenMenu={handleOpenRowMenu}
                   />
                 );
               })}

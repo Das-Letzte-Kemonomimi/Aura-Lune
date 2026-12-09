@@ -69,7 +69,10 @@ impl SilenceTrimmer {
             return;
         }
 
-        if self.detection.is_none() && self.bounds.is_none() {
+        if self.detection.is_none()
+            && self.bounds.is_none()
+            && status.state != PlaybackState::Stopped
+        {
             self.start_detection(state, item, status.duration_ms, config.threshold_db);
         }
         self.collect_detection();
@@ -135,7 +138,10 @@ impl SilenceTrimmer {
         let Some(slot) = &self.detection else {
             return;
         };
-        let ready = slot.lock().ok().and_then(|mut s| s.take());
+        let ready = slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
         if let Some(result) = ready {
             self.bounds = result;
             // A track with no detectable sound (or an analysis error): skip nothing and do not
@@ -327,5 +333,7 @@ async fn detect_bounds(
 }
 
 fn is_stream(uri: &str) -> bool {
-    uri.starts_with("http://") || uri.starts_with("https://")
+    uri.starts_with("http://")
+        || uri.starts_with("https://")
+        || uri.starts_with("auralune-provider://")
 }

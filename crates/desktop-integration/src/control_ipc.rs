@@ -6,6 +6,7 @@
 //! 2. The Unix socket `$XDG_RUNTIME_DIR/auralune/auralune.sock`: a two-way interface for
 //!    `socat`, `nc -U` or client apps.
 
+use crate::bridge::{EngineHostBridge, PlaybackHostBridge};
 use crate::runtime_dir;
 use audio_engine::AudioEngine;
 use domain::PlaybackState;
@@ -29,6 +30,7 @@ const MAX_SOCKET_CONNECTIONS: usize = 8;
 /// IPC controller for controlling the player.
 pub struct ControlIpcServer {
     engine: Arc<AudioEngine>,
+    bridge: Arc<dyn PlaybackHostBridge>,
     running: Arc<AtomicBool>,
     shutdown: Arc<Notify>,
     fifo_path: PathBuf,
@@ -36,10 +38,17 @@ pub struct ControlIpcServer {
 }
 
 impl ControlIpcServer {
-    /// Creates a new IPC server instance.
+    /// Creates a new IPC server instance delegating directly to `engine`.
     pub fn new(engine: Arc<AudioEngine>) -> Self {
+        let bridge: Arc<dyn PlaybackHostBridge> = Arc::new(EngineHostBridge::new(engine.clone()));
+        Self::with_bridge(engine, bridge)
+    }
+
+    /// Creates a new IPC server instance routing commands through the host coordinator `bridge`.
+    pub fn with_bridge(engine: Arc<AudioEngine>, bridge: Arc<dyn PlaybackHostBridge>) -> Self {
         Self {
             engine,
+            bridge,
             running: Arc::new(AtomicBool::new(true)),
             shutdown: Arc::new(Notify::new()),
             fifo_path: runtime_dir::control_fifo_path(),
@@ -60,11 +69,12 @@ impl ControlIpcServer {
         // 1. FIFO on its own blocking thread (opening a FIFO blocks until a writer appears).
         let running_flag = self.running.clone();
         let engine_for_fifo = self.engine.clone();
+        let bridge_for_fifo = self.bridge.clone();
         let fifo_path = self.fifo_path.clone();
         if let Err(e) = std::thread::Builder::new()
             .name("auralune-fifo-ipc".into())
             .spawn(move || {
-                Self::run_fifo_listener(engine_for_fifo, running_flag, &fifo_path);
+                Self::run_fifo_listener(engine_for_fifo, bridge_for_fifo, running_flag, &fifo_path);
             })
         {
             error!("Failed to spawn the IPC FIFO listener thread: {}", e);
@@ -74,10 +84,17 @@ impl ControlIpcServer {
         let running_flag_sock = self.running.clone();
         let shutdown = self.shutdown.clone();
         let engine_for_sock = self.engine.clone();
+        let bridge_for_sock = self.bridge.clone();
         let socket_path = self.socket_path.clone();
         rt.spawn(async move {
-            Self::run_socket_listener(engine_for_sock, running_flag_sock, shutdown, &socket_path)
-                .await;
+            Self::run_socket_listener(
+                engine_for_sock,
+                bridge_for_sock,
+                running_flag_sock,
+                shutdown,
+                &socket_path,
+            )
+            .await;
         });
 
         info!(
@@ -88,7 +105,12 @@ impl ControlIpcServer {
     }
 
     /// FIFO handling loop.
-    fn run_fifo_listener(engine: Arc<AudioEngine>, running: Arc<AtomicBool>, fifo_path: &Path) {
+    fn run_fifo_listener(
+        engine: Arc<AudioEngine>,
+        bridge: Arc<dyn PlaybackHostBridge>,
+        running: Arc<AtomicBool>,
+        fifo_path: &Path,
+    ) {
         // Remove a stale FIFO if it exists (the directory is private, so the file is ours).
         let _ = fs::remove_file(fifo_path);
 
@@ -146,7 +168,11 @@ impl ControlIpcServer {
                                 let trimmed = line.trim();
                                 if !trimmed.is_empty() {
                                     debug!("Received command from FIFO: '{}'", trimmed);
-                                    Self::execute_command(&engine, trimmed);
+                                    Self::execute_command_with_bridge(
+                                        &engine,
+                                        bridge.as_ref(),
+                                        trimmed,
+                                    );
                                 }
                             }
                         }
@@ -167,6 +193,7 @@ impl ControlIpcServer {
     /// Unix domain socket handling loop.
     async fn run_socket_listener(
         engine: Arc<AudioEngine>,
+        bridge: Arc<dyn PlaybackHostBridge>,
         running: Arc<AtomicBool>,
         shutdown: Arc<Notify>,
         socket_path: &Path,
@@ -212,9 +239,10 @@ impl ControlIpcServer {
                 continue;
             };
             let engine_clone = engine.clone();
+            let bridge_clone = bridge.clone();
             tokio::spawn(async move {
                 let _permit = permit;
-                Self::serve_socket_connection(engine_clone, stream).await;
+                Self::serve_socket_connection(engine_clone, bridge_clone, stream).await;
             });
         }
 
@@ -222,7 +250,11 @@ impl ControlIpcServer {
     }
 
     /// Handles one connection: one command per line → one response per line.
-    async fn serve_socket_connection(engine: Arc<AudioEngine>, stream: tokio::net::UnixStream) {
+    async fn serve_socket_connection(
+        engine: Arc<AudioEngine>,
+        bridge: Arc<dyn PlaybackHostBridge>,
+        stream: tokio::net::UnixStream,
+    ) {
         let (read_half, mut write_half) = stream.into_split();
         let mut reader = TokioBufReader::new(read_half);
         let mut line = String::new();
@@ -247,11 +279,13 @@ impl ControlIpcServer {
             debug!("Received command from socket: '{}'", trimmed);
             // Transport commands block (micro-fades), so they run off the Tokio thread.
             let engine = engine.clone();
+            let bridge = bridge.clone();
             let cmd = trimmed.to_string();
-            let response =
-                tokio::task::spawn_blocking(move || Self::execute_command(&engine, &cmd))
-                    .await
-                    .unwrap_or("ERR");
+            let response = tokio::task::spawn_blocking(move || {
+                Self::execute_command_with_bridge(&engine, bridge.as_ref(), &cmd)
+            })
+            .await
+            .unwrap_or("ERR");
             if write_half
                 .write_all(format!("{response}\n").as_bytes())
                 .await
@@ -262,71 +296,73 @@ impl ControlIpcServer {
         }
     }
 
-    /// Runs a text command on the audio engine.
+    /// Runs a text command directly against `engine` (standalone helper kept for tests).
     pub fn execute_command(engine: &Arc<AudioEngine>, cmd: &str) -> &'static str {
+        let bridge = EngineHostBridge::new(engine.clone());
+        Self::execute_command_with_bridge(engine, &bridge, cmd)
+    }
+
+    /// Runs a text command routed through `bridge`.
+    pub fn execute_command_with_bridge(
+        engine: &Arc<AudioEngine>,
+        bridge: &dyn PlaybackHostBridge,
+        cmd: &str,
+    ) -> &'static str {
         let lower = cmd.to_lowercase();
         let parts: Vec<&str> = lower.split_whitespace().collect();
         let action = parts.first().copied().unwrap_or("");
 
         match action {
             "play" => {
-                let _ = engine.play();
+                let _ = bridge.play();
                 "OK: PLAY"
             }
             "pause" => {
-                let _ = engine.pause();
+                let _ = bridge.pause();
                 "OK: PAUSE"
             }
-            "play_pause" | "play-pause" | "toggle" => {
-                if engine.state() == PlaybackState::Playing {
-                    let _ = engine.pause();
-                    "OK: TOGGLE -> PAUSED"
-                } else {
-                    let _ = engine.play();
-                    "OK: TOGGLE -> PLAYING"
-                }
-            }
+            "play_pause" | "play-pause" | "toggle" => match bridge.play_pause() {
+                Ok(PlaybackState::Paused) => "OK: TOGGLE -> PAUSED",
+                _ => "OK: TOGGLE -> PLAYING",
+            },
             "stop" => {
-                let _ = engine.stop();
+                let _ = bridge.stop();
                 "OK: STOP"
             }
             "next" => {
-                let _ = engine.play_next();
+                let _ = bridge.next();
                 "OK: NEXT"
             }
             "prev" | "previous" => {
-                let _ = engine.play_previous();
+                let _ = bridge.previous();
                 "OK: PREVIOUS"
             }
             "vol_up" | "vol-up" | "volume_up" | "volume-up" => {
                 let curr = engine.volume();
                 let next = (curr + 0.05).min(1.0);
-                let _ = engine.set_volume(next);
+                let _ = bridge.set_volume(next);
                 "OK: VOLUME_UP"
             }
             "vol_down" | "vol-down" | "volume_down" | "volume-down" => {
                 let curr = engine.volume();
                 let next = (curr - 0.05).max(0.0);
-                let _ = engine.set_volume(next);
+                let _ = bridge.set_volume(next);
                 "OK: VOLUME_DOWN"
             }
             "mute" | "toggle_mute" => {
                 let curr = engine.volume();
                 if curr > 0.001 {
-                    let _ = engine.set_volume(0.0);
+                    let _ = bridge.set_volume(0.0);
                     "OK: MUTED"
                 } else {
-                    let _ = engine.set_volume(1.0);
+                    let _ = bridge.set_volume(1.0);
                     "OK: UNMUTED"
                 }
             }
             "seek" => {
                 if let Some(arg) = parts.get(1) {
                     if let Ok(offset_secs) = arg.parse::<i64>() {
-                        let curr_pos = engine.position().map(|d| d.as_secs() as i64).unwrap_or(0);
-                        let dur = engine.duration().map(|d| d.as_secs() as i64).unwrap_or(3600);
-                        let target = (curr_pos + offset_secs).clamp(0, dur) as u64;
-                        let _ = engine.seek(std::time::Duration::from_secs(target));
+                        let _ = bridge.seek_by(offset_secs.saturating_mul(1000));
                         "OK: SEEK"
                     } else {
                         "ERR: INVALID_SEEK_ARG"

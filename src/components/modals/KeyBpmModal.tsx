@@ -316,7 +316,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
           </div>
 
           <Button size="sm" onClick={() => handleAutoDetect(currentTrackPath, currentTrackId, true)} disabled={isDetecting || !currentTrackPath}>
-            <Wand2 size={13} className="text-accent-cyan" />
+            <Wand2 className="text-accent-cyan" />
             {loc.keyBpm.autoDetect}
           </Button>
         </Card>
@@ -395,7 +395,8 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
                   setBaseKeyIndex(idx);
                   setDetectionSource('manual');
                 }}
-                className="justify-center px-0.5 py-2 text-ui"
+                size="md"
+                className="px-0.5"
               >
                 {note}
               </Chip>
@@ -419,7 +420,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
                   setDetectionSource('manual');
                 }}
               >
-                <Minus size={14} />
+                <Minus />
               </IconButton>
               <TextField
                 id={`${titleId}-bpm`}
@@ -444,14 +445,14 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
                   setDetectionSource('manual');
                 }}
               >
-                <Plus size={14} />
+                <Plus />
               </IconButton>
             </div>
           </div>
 
           {/* Flashes on each tap */}
           <Button variant={tapActive ? 'primary' : 'tinted'} tone="pink" onClick={handleTap}>
-            <Activity size={14} />
+            <Activity />
             {loc.keyBpm.tapTempo}
           </Button>
         </Card>
@@ -470,7 +471,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
               onTempoChange(1.0);
             }}
           >
-            <RotateCcw size={13} /> {loc.dsp.reset}
+            <RotateCcw /> {loc.dsp.reset}
           </Button>
         </div>
         <Button
@@ -480,7 +481,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
             onClose();
           }}
         >
-          <Check size={16} />
+          <Check />
           {loc.keyBpm.saveAndClose}
         </Button>
       </ModalFooter>

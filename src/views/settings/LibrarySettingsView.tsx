@@ -1,6 +1,6 @@
 import React from 'react';
-import { Image as ImageIcon, Loader2, Music } from '../../components/ui/icons';
-import { Badge, Button, SettingsGroup } from '../../components/ui';
+import { Image as ImageIcon, Music } from '../../components/ui/icons';
+import { Badge, Button, SettingsGroup, Spinner } from '../../components/ui';
 import type { Translations } from '../../i18n';
 import type { CoverSyncProgress } from '../../types/library';
 import { SettingsPage } from './SettingsPage';
@@ -24,7 +24,7 @@ export const LibrarySettingsView: React.FC<LibrarySettingsViewProps> = ({
   coverSyncProgress,
   ...folderProps
 }) => (
-  <SettingsPage title={loc.settings.nav.library} icon={<Music size={22} />} tone="cyan">
+  <SettingsPage title={loc.settings.nav.library} icon={<Music />} tone="cyan">
     <MusicFoldersGroup loc={loc} {...folderProps} />
 
     <SettingsGroup label={loc.settings.group.coverArt}>
@@ -47,7 +47,7 @@ export const LibrarySettingsView: React.FC<LibrarySettingsViewProps> = ({
             >
               {coverSyncProgress?.running ? (
                 <>
-                  <Loader2 size={14} className="animate-spin" />
+                  <Spinner tone="current" />
                   {loc.library.syncingMissingCovers}
                   {coverSyncProgress.total > 0 && (
                     <Badge tone="cyan" size="xs" mono>
@@ -57,7 +57,7 @@ export const LibrarySettingsView: React.FC<LibrarySettingsViewProps> = ({
                 </>
               ) : (
                 <>
-                  <ImageIcon size={14} />
+                  <ImageIcon />
                   {loc.settings.autoFetchCoversNow}
                 </>
               )}

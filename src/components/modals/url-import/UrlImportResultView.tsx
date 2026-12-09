@@ -51,11 +51,11 @@ export const UrlImportResultView: React.FC<UrlImportResultViewProps> = ({
         <div className="flex flex-col gap-2">
           <div className="grid grid-cols-2 gap-2.5">
             <Button variant="primary" size="lg" onClick={handlePlayAll}>
-              <Play size={18} fill="currentColor" />
+              <Play fill="currentColor" />
               {loc.urlImport.playAll}
             </Button>
             <Button size="lg" onClick={handleQueueAll}>
-              <ListPlus size={18} />
+              <ListPlus />
               {loc.urlImport.queueAll}
             </Button>
           </div>
@@ -81,10 +81,10 @@ export const UrlImportResultView: React.FC<UrlImportResultViewProps> = ({
                 <div className="flex shrink-0 items-center gap-1.5">
                   <span className="font-mono text-xs text-fg-secondary">{formatDuration(item.duration_ms)}</span>
                   <IconButton size="sm" variant="secondary" label={loc.urlImport.playTrack} onClick={() => handlePlaySingle(item)}>
-                    <Play size={13} fill="currentColor" />
+                    <Play fill="currentColor" />
                   </IconButton>
                   <IconButton size="sm" variant="secondary" label={loc.urlImport.queueTrack} onClick={() => handleQueueSingle(item)}>
-                    <ListPlus size={13} />
+                    <ListPlus />
                   </IconButton>
                 </div>
               </div>
@@ -116,11 +116,11 @@ export const UrlImportResultView: React.FC<UrlImportResultViewProps> = ({
 
           <div className="grid grid-cols-2 gap-2.5">
             <Button variant="primary" size="lg" onClick={() => handlePlaySingle(single)}>
-              <Play size={18} fill="currentColor" />
+              <Play fill="currentColor" />
               {loc.urlImport.playNow}
             </Button>
             <Button size="lg" onClick={() => handleQueueSingle(single)}>
-              <ListPlus size={18} />
+              <ListPlus />
               {loc.urlImport.addToQueue}
             </Button>
           </div>
@@ -130,7 +130,7 @@ export const UrlImportResultView: React.FC<UrlImportResultViewProps> = ({
       {/* After the download: open the folder, download another, or close */}
       <div className="mt-1.5 flex items-center justify-between">
         <Button variant="ghost" className="px-0" onClick={() => handleOpenFolder()}>
-          <FolderOpen size={15} />
+          <FolderOpen />
           {loc.urlImport.showInFolder}
         </Button>
         <div className="flex gap-2.5">

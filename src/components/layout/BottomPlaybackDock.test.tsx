@@ -5,6 +5,27 @@ import { getTranslations } from '../../i18n';
 import { DEFAULT_PLAYBACK_STATUS } from '../../types/player';
 
 describe('BottomPlaybackDock component', () => {
+  it('shows the shortcut keys in the tooltips of the transport and tool buttons', () => {
+    const props: BottomPlaybackDockProps = {
+      ...defaultProps,
+      queue: { ...defaultProps.queue, items: [] },
+    };
+    render(<BottomPlaybackDock {...props} />);
+
+    const next = screen.getByRole('button', { name: loc.bottomDock.nextTooltip });
+    expect(next.getAttribute('title')).toBe(`${loc.bottomDock.nextTooltip} (Ctrl + → / N)`);
+    const pause = screen.getByRole('button', { name: loc.bottomDock.pauseTooltip });
+    expect(pause.getAttribute('title')).toBe(`${loc.bottomDock.pauseTooltip} (Space)`);
+    const shuffle = screen.getByRole('button', { name: loc.player.shuffleOff });
+    expect(shuffle.getAttribute('title')).toBe(`${loc.player.shuffleOff} (S)`);
+    const lyrics = screen.getByRole('button', { name: loc.bottomDock.lyrics });
+    expect(lyrics.getAttribute('title')).toBe(`${loc.bottomDock.lyrics} (T)`);
+    const mini = screen.getByRole('button', { name: loc.nav.miniPlayer });
+    expect(mini.getAttribute('title')).toBe(`${loc.nav.miniPlayer} (F2 / Shift + M)`);
+    const queue = screen.getByRole('button', { name: new RegExp(loc.nav.queue) });
+    expect(queue.getAttribute('title')).toMatch(/\(Q\)$/);
+  });
+
   afterEach(() => {
     cleanup();
   });
@@ -43,7 +64,7 @@ describe('BottomPlaybackDock component', () => {
       shuffle_cursor: 0,
     },
     formatTime: (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`,
-    onScrollToTopOrSwitchTab: vi.fn(),
+    onOpenPlayer: vi.fn(),
     onToggleShuffle: vi.fn(),
     onPrevious: vi.fn(),
     onPlayPause: vi.fn(),
@@ -58,6 +79,7 @@ describe('BottomPlaybackDock component', () => {
     onVolumeChange: vi.fn(),
     formatVolumeValue: (gain: number) => `${Math.round(gain * 100)}%`,
     onToggleMiniPlayer: vi.fn(),
+    onOpenBigScreen: vi.fn(),
     layout: 'classic',
     isLyricsOpen: false,
     onOpenLyrics: vi.fn(),
@@ -155,7 +177,7 @@ describe('BottomPlaybackDock component', () => {
     const onCycleLoopMode = vi.fn();
     const onCycleDspEngine = vi.fn();
     const onSelectDspEngine = vi.fn();
-    const onScrollToTopOrSwitchTab = vi.fn();
+    const onOpenBigScreen = vi.fn();
     const onToggleMiniPlayer = vi.fn();
 
     render(
@@ -171,7 +193,7 @@ describe('BottomPlaybackDock component', () => {
         onCycleLoopMode={onCycleLoopMode}
         onCycleDspEngine={onCycleDspEngine}
         onSelectDspEngine={onSelectDspEngine}
-        onScrollToTopOrSwitchTab={onScrollToTopOrSwitchTab}
+        onOpenBigScreen={onOpenBigScreen}
         onToggleMiniPlayer={onToggleMiniPlayer}
       />
     );
@@ -193,11 +215,21 @@ describe('BottomPlaybackDock component', () => {
     fireEvent.click(screen.getByRole('menuitemradio', { name: /soundtouch/i }));
     expect(onSelectDspEngine).toHaveBeenCalledWith('SoundTouch');
 
-    fireEvent.click(screen.getByRole('button', { name: loc.bottomDock.openFullPlayer }));
-    expect(onScrollToTopOrSwitchTab).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: loc.nav.miniPlayer }));
+    expect(onToggleMiniPlayer).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole('button', { name: loc.bottomDock.maximizeTooltip }));
-    expect(onToggleMiniPlayer).toHaveBeenCalledTimes(1);
+    expect(onOpenBigScreen).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the mini player and full Player buttons on Now Playing, where the cover is plain artwork', () => {
+    const onOpenBigScreen = vi.fn();
+    render(<BottomPlaybackDock {...defaultProps} activeTab="player" onOpenBigScreen={onOpenBigScreen} />);
+
+    expect(screen.getByRole('button', { name: loc.nav.miniPlayer })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: loc.bottomDock.maximizeTooltip }));
+    expect(onOpenBigScreen).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: loc.nav.nowPlaying })).toBeNull();
   });
 
   describe('DSP bypass indicator', () => {
@@ -265,7 +297,7 @@ describe('BottomPlaybackDock component', () => {
         onToggleFavorite: vi.fn(),
         onOpenLyrics: vi.fn(),
         onToggleQueue: vi.fn(),
-        onScrollToTopOrSwitchTab: vi.fn(),
+        onOpenPlayer: vi.fn(),
       };
       render(<BottomPlaybackDock {...defaultProps} {...handlers} layout={layout} />);
 
@@ -273,7 +305,7 @@ describe('BottomPlaybackDock component', () => {
       expect(handlers.onOpenAlbum).toHaveBeenCalledTimes(1);
       fireEvent.click(screen.getByRole('button', { name: 'Aura Lune' }));
       expect(handlers.onOpenArtist).toHaveBeenCalledTimes(1);
-      expect(handlers.onScrollToTopOrSwitchTab).not.toHaveBeenCalled();
+      expect(handlers.onOpenPlayer).not.toHaveBeenCalled();
 
       fireEvent.click(screen.getByRole('button', { name: loc.bottomDock.addFavorite }));
       expect(handlers.onToggleFavorite).toHaveBeenCalledWith(1);
@@ -285,7 +317,7 @@ describe('BottomPlaybackDock component', () => {
       expect(handlers.onToggleQueue).toHaveBeenCalledTimes(1);
 
       fireEvent.click(screen.getByRole('button', { name: loc.nav.nowPlaying }));
-      expect(handlers.onScrollToTopOrSwitchTab).toHaveBeenCalledTimes(1);
+      expect(handlers.onOpenPlayer).toHaveBeenCalledTimes(1);
       expect(screen.getByRole('slider', { name: loc.bottomDock.seekLabel })).toBeDefined();
     });
   });
@@ -294,5 +326,17 @@ describe('BottomPlaybackDock component', () => {
     render(<BottomPlaybackDock {...defaultProps} />);
     expect(screen.getByText('Echoes in the Rain').tagName).toBe('P');
     expect(screen.getByText('Aura Lune').tagName).toBe('P');
+  });
+
+  it('shows processing badge and loading progress bar while remote track loads', () => {
+    render(
+      <BottomPlaybackDock
+        {...defaultProps}
+        status={{ ...defaultProps.status, is_loading: true }}
+      />
+    );
+    expect(screen.getByTestId('dock-processing-badge')).toBeDefined();
+    expect(screen.getByTestId('dock-loading-progress')).toBeDefined();
+    expect(screen.queryByRole('slider', { name: loc.bottomDock.seekLabel })).toBeNull();
   });
 });

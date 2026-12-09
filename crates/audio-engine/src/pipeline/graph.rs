@@ -396,6 +396,7 @@ impl AudioEngine {
             parametric_eq_state: ParametricEqState::default(),
             dynamics_state: DynamicsState::default(),
             replaygain_config: ReplayGainConfig::default(),
+            source_track_gain: None,
             crossfeed_config: CrossfeedConfig::default(),
             silence_trimming_config: SilenceTrimmingConfig::default(),
             reverb_enabled: false,
@@ -406,6 +407,8 @@ impl AudioEngine {
             base_media_pos: Duration::ZERO,
             base_sink_pts: Duration::ZERO,
             pending_seek: None,
+            deferred_seek_muted: false,
+            deferred_seek_started_at: None,
             seek_seq: 0,
             source_gen: 0,
             _stereo_widener: stereo_widener,
@@ -422,7 +425,8 @@ impl AudioEngine {
         let queue = Arc::new(Mutex::new(PlaybackQueue::new()));
         let stop_after_current = Arc::new(AtomicBool::new(false));
         let fade_generation = Arc::new(AtomicU64::new(0));
-        let is_fading_in = Arc::new(AtomicBool::new(false));
+        let fading_in_gen = Arc::new(AtomicU64::new(0));
+        let source_gen = Arc::new(AtomicU64::new(0));
         let volume_fader = Some(fades::VolumeFader::spawn(
             volume_element.clone(),
             Arc::clone(&fade_generation),
@@ -433,9 +437,15 @@ impl AudioEngine {
             queue,
             stop_after_current,
             before_next_hook: Arc::new(OnceLock::new()),
+            stream_uri_resolver: Arc::new(OnceLock::new()),
             fade_generation,
+            fading_in_gen,
+            source_gen,
+            load_generation: Arc::new(AtomicU64::new(0)),
+            loading_gen: Arc::new(AtomicU64::new(0)),
             dsp_resync_gen: Arc::new(AtomicU64::new(0)),
-            is_fading_in,
+            defer_remote_eos: Arc::new(AtomicBool::new(false)),
+            manual_switches: Arc::new(AtomicU32::new(0)),
             volume_element,
             atomic_volume,
             volume_fader,

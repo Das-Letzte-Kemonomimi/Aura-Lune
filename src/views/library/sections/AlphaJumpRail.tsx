@@ -20,10 +20,11 @@ export const AlphaJumpRail = React.memo(function AlphaJumpRail({ letterIndex, on
           <Button
             key={letter}
             variant="ghost"
+            size="xs"
             disabled={index === undefined}
             title={letter === '#' ? otherLabel : undefined}
             onClick={() => index !== undefined && onJump(index)}
-            className="h-4.5 w-6 rounded-md px-0 py-0 text-xxs"
+            className="h-4.5 w-6 px-0 py-0"
           >
             {letter}
           </Button>

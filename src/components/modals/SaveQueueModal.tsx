@@ -69,7 +69,7 @@ export const SaveQueueModal: React.FC<SaveQueueModalProps> = ({
         <ModalFooter>
           <Button onClick={onClose}>{loc.common.cancel}</Button>
           <Button type="submit" variant="primary" disabled={!playlistName.trim() || isSubmitting}>
-            <Check size={16} />
+            <Check />
             {loc.common.save}
           </Button>
         </ModalFooter>

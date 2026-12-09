@@ -1,5 +1,6 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { parseBoolean, usePersistedState } from './usePersistedState';
+import { OPEN_SETTINGS_EVENT } from '../state/settingsNavigation';
 import type { TrackRecord } from '../types/player';
 import type { TrackStatsData } from '../components';
 
@@ -19,6 +20,7 @@ export function useModalManager() {
   const [isSaveQueueModalOpen, setIsSaveQueueModalOpen] = useState(false);
   const [isAddStationModalOpen, setIsAddStationModalOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isExportOpen, setIsExportOpen] = useState(false);
   // The last open settings tab is remembered; legacy ids from older entry points are mapped to the new tabs.
   const [settingsTab, setPersistedSettingsTab] = usePersistedState<SettingsTab>('auralune_settings_tab', 'general', {
     parse: normalizeSettingsTab,
@@ -122,10 +124,19 @@ export function useModalManager() {
     setIsSettingsOpen(true);
   }, [setSettingsTab]);
 
+  // `requestOpenSettings(tab)` from components that have no route to this hook.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handler = (event: Event) => openSettings((event as CustomEvent<SettingsTab>).detail);
+    window.addEventListener(OPEN_SETTINGS_EVENT, handler);
+    return () => window.removeEventListener(OPEN_SETTINGS_EVENT, handler);
+  }, [openSettings]);
+
   const closeAllModals = useCallback(() => {
     setIsSaveQueueModalOpen(false);
     setIsAddStationModalOpen(false);
     setIsSettingsOpen(false);
+    setIsExportOpen(false);
     setShowDownloadHub(false);
     setIsQuickLoadOpen(false);
     setIsOnboardingOpen(false);
@@ -166,6 +177,8 @@ export function useModalManager() {
     setIsAddStationModalOpen,
     isSettingsOpen,
     setIsSettingsOpen,
+    isExportOpen,
+    setIsExportOpen,
     settingsTab,
     setSettingsTab,
     showDownloadHub,

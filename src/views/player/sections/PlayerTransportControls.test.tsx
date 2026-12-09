@@ -38,11 +38,8 @@ function makeProps(overrides: Partial<PlayerTransportControlsProps> = {}): Playe
     },
     setIsBookmarksModalOpen: vi.fn(),
     setIsLoopEditorOpen: vi.fn(),
-    setIsShortcutsModalOpen: vi.fn(),
     setLoopPointA: vi.fn(),
     setLoopPointB: vi.fn(),
-    setShowLyrics: vi.fn(),
-    showLyrics: false,
     showMessage: vi.fn(),
     status: { ...DEFAULT_PLAYBACK_STATUS, state: 'Paused', volume: 0.8 },
     volumeUnit: 'percent',
@@ -68,9 +65,8 @@ describe('PlayerTransportControls', () => {
     expect(mediaZone?.className).toContain('order-1');
     expect(mediaZone?.className).toContain('lg:order-2');
 
-    // Utility tools stay in their own wrapping zone rather than sharing the media button group
-    const lyricsBtn = screen.getByRole('button', { name: loc.player.lyrics });
-    expect(lyricsBtn.parentElement).not.toBe(mediaZone);
+    // Bookmark and loop tools stay in their own zone rather than sharing the media button group
+    expect(mediaZone?.contains(screen.getByTitle(loc.player.bookmarkDesc))).toBe(false);
 
     fireEvent.click(playBtn);
     expect(handlePlayPause).toHaveBeenCalledTimes(1);

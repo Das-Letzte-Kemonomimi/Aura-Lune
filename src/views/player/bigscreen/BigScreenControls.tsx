@@ -170,7 +170,7 @@ export const BigScreenControls: React.FC<BigScreenControlsProps> = ({
         <div aria-hidden="true" className="hidden sm:block" />
         <div className="flex items-center justify-center gap-5">
           <IconButton label={t.player.previous} onClick={onPrev} className={transportClass}>
-            <SkipBack size={22} />
+            <SkipBack className="size-5.5" />
           </IconButton>
           <IconButton
             size="2xl"
@@ -178,16 +178,16 @@ export const BigScreenControls: React.FC<BigScreenControlsProps> = ({
             onClick={onPlayPause}
             label={isPlaying ? t.player.pause : t.player.play}
           >
-            {isPlaying ? <Pause size={28} /> : <Play size={28} />}
+            {isPlaying ? <Pause /> : <Play />}
           </IconButton>
           <IconButton label={t.player.next} onClick={onNext} className={transportClass}>
-            <SkipForward size={22} />
+            <SkipForward className="size-5.5" />
           </IconButton>
         </div>
 
         <div className="flex items-center justify-center gap-2 sm:justify-end">
           <IconButton size="sm" label={volume === 0 ? t.player.unmute : t.player.mute} onClick={onToggleMute}>
-            <VolumeIcon gain={volume} size={18} />
+            <VolumeIcon gain={volume} />
           </IconButton>
           <VolumeSlider ariaLabel={t.player.volume} gain={volume} onGainChange={onVolumeChange} className="w-20" />
           <Button

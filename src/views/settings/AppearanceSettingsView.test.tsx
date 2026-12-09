@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { getTranslations } from '../../i18n';
 import { HIDDEN_NAV_TABS_KEY } from '../../hooks/useNavTabs';
 import { PAGE_WIDTH_KEY } from '../../hooks/useThemeManager';
@@ -39,19 +39,21 @@ const props: AppearanceSettingsViewProps = {
 };
 
 describe('AppearanceSettingsView navigation entries', () => {
-  it('stores a switched-off view', () => {
+  it('stores a switched-off view including search', () => {
     render(<AppearanceSettingsView {...props} />);
 
     fireEvent.click(screen.getByRole('switch', { name: loc.nav.radio }));
-    expect(localStorage.getItem(HIDDEN_NAV_TABS_KEY)).toBe('radio');
+    fireEvent.click(screen.getByRole('switch', { name: loc.nav.search }));
+    expect(localStorage.getItem(HIDDEN_NAV_TABS_KEY)).toBe('radio,search');
   });
 });
 
 describe('AppearanceSettingsView page width', () => {
   it('starts centred and stores the picked width', () => {
     render(<AppearanceSettingsView {...props} />);
-    const centred = screen.getByRole('button', { name: loc.settings.pageWidthCentered });
-    const wide = screen.getByRole('button', { name: loc.settings.pageWidthWide });
+    const group = within(screen.getByRole('region', { name: loc.settings.pageWidthTitle }));
+    const centred = group.getByRole('button', { name: loc.settings.pageWidthCentered });
+    const wide = group.getByRole('button', { name: loc.settings.pageWidthWide });
     expect(centred.getAttribute('aria-pressed')).toBe('true');
 
     fireEvent.click(wide);
@@ -101,5 +103,59 @@ describe('AppearanceSettingsView font', () => {
 
     fireEvent.click(screen.getByRole('combobox', { name: loc.settings.fontTitle }));
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([loc.settings.fontDefault, 'Gone Font']);
+  });
+});
+
+describe('AppearanceSettingsView player bar', () => {
+  it('offers the player bar layouts', () => {
+    render(<AppearanceSettingsView {...props} />);
+    expect(screen.getByRole('button', { name: props.loc.settings.playerBarCompact })).toBeTruthy();
+  });
+});
+
+describe('AppearanceSettingsView background', () => {
+  it('renders image preview and calls remove when an image wallpaper is active', () => {
+    const onRemoveBgImage = vi.fn();
+    const { container } = render(
+      <AppearanceSettingsView
+        {...props}
+        themeBgImage="auralune-media://localhost/bg/deadbeef.png"
+        onRemoveBgImage={onRemoveBgImage}
+      />,
+    );
+
+    const previewDiv = container.querySelector('[style*="deadbeef.png"]');
+    expect(previewDiv).not.toBeNull();
+    expect(container.querySelector('video')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: loc.common.remove }));
+    expect(onRemoveBgImage).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the video preview quiet: metadata only, no second playing copy of the wallpaper', () => {
+    const { container } = render(
+      <AppearanceSettingsView
+        {...props}
+        themeBgImage="auralune-media://localhost/bg/loop.mp4"
+      />,
+    );
+
+    const video = container.querySelector('video');
+    expect(video?.getAttribute('preload')).toBe('metadata');
+    expect(video?.hasAttribute('autoplay')).toBe(false);
+    expect(video?.muted).toBe(true);
+  });
+
+  it('renders a muted video preview for animated backgrounds', () => {
+    const { container } = render(
+      <AppearanceSettingsView
+        {...props}
+        themeBgImage="auralune-media://localhost/bg/loop.mp4"
+      />,
+    );
+
+    const video = container.querySelector('video');
+    expect(video).not.toBeNull();
+    expect(video?.getAttribute('src')).toBe('auralune-media://localhost/bg/loop.mp4');
   });
 });

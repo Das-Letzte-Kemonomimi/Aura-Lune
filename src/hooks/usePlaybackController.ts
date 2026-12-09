@@ -12,7 +12,8 @@ import type { TrackBookmarkDto } from '../types/player';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
 import { clampSeekToLoop } from '../utils/abLoop';
-import { isStreamUri, resolveRestoredRadioStation, type RadioStation } from '../utils/radioStation';
+import { isProviderUri } from '../utils/providerUri';
+import { isStreamUri } from '../utils/radioStation';
 
 /** Payload of `auralune://play-recorded`. */
 interface PlayRecordedPayload {
@@ -24,7 +25,6 @@ interface PlayRecordedPayload {
 export interface UsePlaybackControllerOptions {
   status: PlaybackStatus;
   setStatus: React.Dispatch<React.SetStateAction<PlaybackStatus>>;
-  filePath: string | null;
   setFilePath: (path: string) => void;
   activeTrackId: number | null;
   setActiveTrackId: React.Dispatch<React.SetStateAction<number | null>>;
@@ -34,7 +34,6 @@ export interface UsePlaybackControllerOptions {
   onRefreshShuffleOrder?: () => Promise<void>;
   seekFadeEnabled: boolean;
   instantVolume?: boolean;
-  initialStartupPositionRef: React.MutableRefObject<number | null>;
   tracks: TrackRecord[];
   setTracks: React.Dispatch<React.SetStateAction<TrackRecord[]>>;
   albums: AlbumRecord[];
@@ -49,8 +48,6 @@ export interface UsePlaybackControllerOptions {
   lastfmCustomSecret?: string;
   lastfmScrobbledTrackId?: number | null;
   setLastfmScrobbledTrackId?: React.Dispatch<React.SetStateAction<number | null>>;
-  currentRadioStation?: RadioStation | null;
-  onPlayRadioStation?: (station: RadioStation) => Promise<void>;
   showMessage: (msg: string, isError?: boolean) => void;
   loc: Translations;
 }
@@ -63,7 +60,6 @@ export const VOLUME_SAVE_DEBOUNCE_MS = 750;
 export function usePlaybackController({
   status,
   setStatus,
-  filePath,
   setFilePath,
   activeTrackId,
   setActiveTrackId,
@@ -73,7 +69,6 @@ export function usePlaybackController({
   onRefreshShuffleOrder,
   seekFadeEnabled,
   instantVolume = true,
-  initialStartupPositionRef,
   tracks,
   setTracks,
   albums,
@@ -88,8 +83,6 @@ export function usePlaybackController({
   lastfmCustomSecret = '',
   lastfmScrobbledTrackId = null,
   setLastfmScrobbledTrackId,
-  currentRadioStation = null,
-  onPlayRadioStation,
   showMessage,
   loc,
 }: UsePlaybackControllerOptions) {
@@ -119,8 +112,19 @@ export function usePlaybackController({
   const [currentTrackBookmarks, setCurrentTrackBookmarks] = useState<TrackBookmarkDto[]>([]);
   const [isBookmarksModalOpen, setIsBookmarksModalOpen] = useState(false);
 
-  // Loop detection for the scrobblers (play counts are recorded by the backend ticker)
+  // Loop detection & synchronous duplicate-scrobble guards across 50 ms ticks
   const lastTrackPositionMsRef = useRef<number>(0);
+  const scrobbledTrackIdRef = useRef<number | null>(scrobbledTrackId);
+  const lastfmScrobbledTrackIdRef = useRef<number | null>(lastfmScrobbledTrackId);
+  const lastAppliedFilePathRef = useRef<string | null>(null);
+  const lastAppliedActiveTrackIdRef = useRef<number | null | undefined>(undefined);
+  useEffect(() => {
+    scrobbledTrackIdRef.current = scrobbledTrackId;
+  }, [scrobbledTrackId]);
+  useEffect(() => {
+    lastfmScrobbledTrackIdRef.current = lastfmScrobbledTrackId;
+  }, [lastfmScrobbledTrackId]);
+
   const statusRef = useRef(status);
   useLayoutEffect(() => {
     statusRef.current = status;
@@ -131,16 +135,12 @@ export function usePlaybackController({
     albums,
     listenbrainzEnabled,
     listenbrainzToken,
-    scrobbledTrackId,
     setScrobbledTrackId,
     lastfmEnabled,
     lastfmSessionKey,
     lastfmCustomKey,
     lastfmCustomSecret,
-    lastfmScrobbledTrackId,
     setLastfmScrobbledTrackId,
-    currentRadioStation,
-    onPlayRadioStation,
     showMessage,
     loc,
     setStatus,
@@ -148,7 +148,6 @@ export function usePlaybackController({
     setActiveTrackId,
     setReplaygainStatus,
     setTracks,
-    initialStartupPositionRef,
     onQueueStatusSync,
   });
 
@@ -158,16 +157,12 @@ export function usePlaybackController({
       albums,
       listenbrainzEnabled,
       listenbrainzToken,
-      scrobbledTrackId,
       setScrobbledTrackId,
       lastfmEnabled,
       lastfmSessionKey,
       lastfmCustomKey,
       lastfmCustomSecret,
-      lastfmScrobbledTrackId,
       setLastfmScrobbledTrackId,
-      currentRadioStation,
-      onPlayRadioStation,
       showMessage,
       loc,
       setStatus,
@@ -175,7 +170,6 @@ export function usePlaybackController({
       setActiveTrackId,
       setReplaygainStatus,
       setTracks,
-      initialStartupPositionRef,
       onQueueStatusSync,
     };
   });
@@ -208,7 +202,7 @@ export function usePlaybackController({
   }, []);
 
   // 1. Playback status: the backend (setup/playback_ticker.rs) emits the
-  //    `auralune://playback-status` event ~10×/s while playing and ~4×/s while paused.
+  //    `auralune://playback-status` event ~20×/s (every 50 ms) while playing and ~4×/s while paused.
   //    The position and spectrum go to `livePlayback` on every frame; the React state is
   //    updated only on meaningful changes (`shouldCommitStatus`).
   const loopPointsRef = useRef<{ a: number | null; b: number | null }>({ a: null, b: null });
@@ -228,13 +222,11 @@ export function usePlaybackController({
       albums: currentAlbums,
       listenbrainzEnabled: lbEnabled,
       listenbrainzToken: lbToken,
-      scrobbledTrackId: curScrobbledTrackId,
       setScrobbledTrackId: curSetScrobbledTrackId,
       lastfmEnabled: lfEnabled,
       lastfmSessionKey: lfSessionKey,
       lastfmCustomKey: lfCustomKey,
       lastfmCustomSecret: lfCustomSecret,
-      lastfmScrobbledTrackId: curLastfmScrobbledTrackId,
       setLastfmScrobbledTrackId: curSetLastfmScrobbledTrackId,
       showMessage: curShowMessage,
       loc: curLoc,
@@ -242,7 +234,6 @@ export function usePlaybackController({
       setFilePath: curSetFilePath,
       setActiveTrackId: curSetActiveTrackId,
       setReplaygainStatus: curSetReplaygainStatus,
-      initialStartupPositionRef: curInitialStartupPositionRef,
       onQueueStatusSync: curOnQueueStatusSync,
     } = pollingDepsRef.current;
 
@@ -251,10 +242,7 @@ export function usePlaybackController({
       ? currentVolume(statusRef.current.volume)
       : res.volume;
     if (!isSeekingRef.current) {
-      // After start-up (Stopped state) the UI shows the resume position from the saved session.
-      const resumePos = pollingDepsRef.current.initialStartupPositionRef.current;
-      const livePos = res.state === 'Stopped' && resumePos !== null ? resumePos : res.position_ms;
-      livePlayback.publish({ positionMs: livePos, spectrum: res.spectrum, volume: liveVol });
+      livePlayback.publish({ positionMs: res.position_ms, spectrum: res.spectrum, volume: liveVol });
       statusRef.current = {
         ...statusRef.current,
         ...res,
@@ -277,7 +265,7 @@ export function usePlaybackController({
       }
     }
 
-    // The A-B loop is checked on every frame (~100 ms accuracy).
+    // The A-B loop is checked on every frame (~50 ms accuracy).
     const { a: loopA, b: loopB } = loopPointsRef.current;
     if (loopA !== null && loopB !== null && loopB > loopA && res.state === 'Playing') {
       if (res.position_ms >= loopB && !loopSeekPendingRef.current) {
@@ -294,16 +282,6 @@ export function usePlaybackController({
       // If the user is actively sliding volume, preserve local volume
       const targetVolume = isVolumeInteractingRef.current ? prev.volume : res.volume;
 
-      if (res.state === 'Stopped' && curInitialStartupPositionRef.current !== null && prev.current_track) {
-        const candidate = {
-          ...res,
-          position_ms: curInitialStartupPositionRef.current,
-          duration_ms: prev.duration_ms || res.duration_ms,
-          current_track: prev.current_track,
-          volume: targetVolume,
-        };
-        return shouldCommitStatus(prev, candidate) ? candidate : prev;
-      }
       const merged = {
         ...res,
         position_ms: targetPosition,
@@ -333,16 +311,21 @@ export function usePlaybackController({
     }
 
     if (res.current_track) {
-      if (res.current_track.uri) {
-        const trackUri = res.current_track.uri;
-        curSetFilePath(trackUri);
+      if (res.current_track.uri && lastAppliedFilePathRef.current !== res.current_track.uri) {
+        lastAppliedFilePathRef.current = res.current_track.uri;
+        curSetFilePath(res.current_track.uri);
       }
       if (res.current_track.track_id) {
         const trackId = res.current_track.track_id;
-        curSetActiveTrackId(trackId);
+        if (lastAppliedActiveTrackIdRef.current !== trackId) {
+          lastAppliedActiveTrackIdRef.current = trackId;
+          curSetActiveTrackId(trackId);
+        }
 
         // Loop detection
         if (res.position_ms < 3000 && lastTrackPositionMsRef.current > 5000) {
+          scrobbledTrackIdRef.current = null;
+          lastfmScrobbledTrackIdRef.current = null;
           if (curSetScrobbledTrackId) curSetScrobbledTrackId(null);
           if (curSetLastfmScrobbledTrackId) curSetLastfmScrobbledTrackId(null);
         }
@@ -353,11 +336,12 @@ export function usePlaybackController({
           res.state === 'Playing' &&
           lbEnabled &&
           lbToken &&
-          curScrobbledTrackId !== trackId &&
+          scrobbledTrackIdRef.current !== trackId &&
           res.duration_ms &&
           res.duration_ms >= 30000 &&
           res.position_ms >= Math.min(res.duration_ms * 0.5, 240000)
         ) {
+          scrobbledTrackIdRef.current = trackId;
           if (curSetScrobbledTrackId) curSetScrobbledTrackId(trackId);
           const currentTrackObj = currentTracks.find((t) => t.id === trackId);
           if (currentTrackObj) {
@@ -384,11 +368,12 @@ export function usePlaybackController({
           res.state === 'Playing' &&
           lfEnabled &&
           lfSessionKey &&
-          curLastfmScrobbledTrackId !== trackId &&
+          lastfmScrobbledTrackIdRef.current !== trackId &&
           res.duration_ms &&
           res.duration_ms >= 30000 &&
           res.position_ms >= Math.min(res.duration_ms * 0.5, 240000)
         ) {
+          lastfmScrobbledTrackIdRef.current = trackId;
           if (curSetLastfmScrobbledTrackId) curSetLastfmScrobbledTrackId(trackId);
           const currentTrackObj = currentTracks.find((t) => t.id === trackId);
           if (currentTrackObj) {
@@ -415,8 +400,14 @@ export function usePlaybackController({
               .catch((e: unknown) => console.warn('Failed to send the Last.fm scrobble:', errorMessage(e)));
           }
         }
-      } else if (isStreamUri(res.current_track.uri)) {
-        curSetActiveTrackId(null);
+      } else if (
+        isStreamUri(res.current_track.uri) ||
+        isProviderUri(res.current_track.uri)
+      ) {
+        if (lastAppliedActiveTrackIdRef.current !== null) {
+          lastAppliedActiveTrackIdRef.current = null;
+          curSetActiveTrackId(null);
+        }
       }
     }
   }, []);
@@ -475,13 +466,26 @@ export function usePlaybackController({
       setCurrentTrackBookmarks([]);
       return;
     }
+    let cancelled = false;
     invoke<number | null>('get_bookmark', { trackId: activeTrackId })
-      .then((b) => setCurrentBookmark(b ?? null))
-      .catch(() => setCurrentBookmark(null));
+      .then((b) => {
+        if (!cancelled) setCurrentBookmark(b ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setCurrentBookmark(null);
+      });
 
     invoke<TrackBookmarkDto[]>('get_track_bookmarks', { trackId: activeTrackId })
-      .then((bms) => setCurrentTrackBookmarks(bms ?? []))
-      .catch(() => setCurrentTrackBookmarks([]));
+      .then((bms) => {
+        if (!cancelled) setCurrentTrackBookmarks(bms ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setCurrentTrackBookmarks([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [activeTrackId]);
 
   const refreshTrackBookmarks = useCallback(() => {
@@ -510,7 +514,6 @@ export function usePlaybackController({
       // While an A-B loop is active, seeks outside [A, B) snap to A.
       const { a: loopA, b: loopB } = loopPointsRef.current;
       const val = clampSeekToLoop(target, loopA, loopB);
-      initialStartupPositionRef.current = null;
       isSeekingRef.current = true;
       if (seekReleaseTimerRef.current) {
         clearTimeout(seekReleaseTimerRef.current);
@@ -521,7 +524,7 @@ export function usePlaybackController({
         const shouldFade = typeof fade === 'boolean' ? fade : seekFadeEnabled;
         await invoke('seek', { positionMs: val, fade: shouldFade });
       } catch (e: unknown) {
-        showMessage(`${loc.common.errorPrefix} ${e}`, true);
+        showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
       } finally {
         seekReleaseTimerRef.current = setTimeout(() => {
           isSeekingRef.current = false;
@@ -529,7 +532,7 @@ export function usePlaybackController({
         }, 200);
       }
     },
-    [initialStartupPositionRef, setStatus, showMessage, loc, seekFadeEnabled]
+    [setStatus, showMessage, loc, seekFadeEnabled]
   );
 
   const handleSeek = useCallback(
@@ -546,65 +549,21 @@ export function usePlaybackController({
   // 4. Transport Actions
   const handlePlayPause = useCallback(async () => {
     try {
-      const currentStatus = statusRef.current;
-      if (currentStatus.state === 'Playing') {
+      if (statusRef.current.state === 'Playing') {
         await invoke('pause');
       } else {
-        const currentUri = currentStatus.current_track?.uri || filePath;
-        const targetResumePos = initialStartupPositionRef.current;
-
-        if (isStreamUri(currentUri) && currentUri) {
-          initialStartupPositionRef.current = null;
-          const activeStation = pollingDepsRef.current.currentRadioStation;
-          const playStation = pollingDepsRef.current.onPlayRadioStation;
-          if (currentStatus.state === 'Stopped' && playStation) {
-            const stationToPlay = resolveRestoredRadioStation({
-              savedStation: activeStation?.url === currentUri ? activeStation : null,
-              streamUri: currentUri,
-              fallbackTitle: currentStatus.current_track?.title,
-            });
-            if (stationToPlay) {
-              await playStation(stationToPlay);
-              return;
-            }
-          }
-          await invoke('play');
-          return;
-        }
-
-        // Only load if the engine has no loaded track duration yet (e.g. UI-only session restore).
-        // Reloading unconditionally when `targetResumePos` is set would wipe the backend's position.
-        const needsLoad =
-          Boolean(currentUri) &&
-          !currentStatus.current_track?.duration_ms &&
-          (!currentStatus.duration_ms || currentStatus.duration_ms === 0);
-        if (needsLoad && currentUri) {
-          try {
-            await invoke('load_file', { path: currentUri });
-          } catch (loadErr) {
-            console.warn('load_file pre-check warning:', loadErr);
-          }
-        }
-        if (targetResumePos && targetResumePos > 1000) {
-          try {
-            await invoke('seek', { positionMs: targetResumePos, fade: false });
-          } catch (seekErr) {
-            console.warn('Seek to restored position error:', seekErr);
-          }
-        }
-        initialStartupPositionRef.current = null;
         await invoke('play');
       }
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
-  }, [filePath, initialStartupPositionRef, showMessage, loc]);
+  }, [showMessage, loc]);
 
   const handleStop = useCallback(async () => {
     try {
       await invoke('stop');
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [showMessage, loc]);
 
@@ -782,7 +741,7 @@ export function usePlaybackController({
       if (nextItem) {
         showMessage(fmt(loc.notifications.nextTrackMsg, nextItem.title));
         if (nextItem.uri) setFilePath(nextItem.uri);
-        if (nextItem.track_id) setActiveTrackId(nextItem.track_id);
+        setActiveTrackId(nextItem.track_id ?? null);
       } else {
         showMessage(loc.notifications.queueEndMsg);
       }
@@ -800,7 +759,7 @@ export function usePlaybackController({
       if (prevItem) {
         showMessage(fmt(loc.notifications.prevTrackMsg, prevItem.title));
         if (prevItem.uri) setFilePath(prevItem.uri);
-        if (prevItem.track_id) setActiveTrackId(prevItem.track_id);
+        setActiveTrackId(prevItem.track_id ?? null);
       }
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${e}`, true);
@@ -861,7 +820,17 @@ export function usePlaybackController({
     }
   }, [setStatus, showMessage, loc]);
 
+  const refreshStatus = useCallback(async () => {
+    try {
+      const res = await invoke<PlaybackStatus>('get_status');
+      if (res) applyStatus(res);
+    } catch {
+      // The backend is still initialising
+    }
+  }, [applyStatus]);
+
   return {
+    refreshStatus,
     handlePlayPause,
     handleStop,
     handleSeek,

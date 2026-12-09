@@ -1,4 +1,5 @@
 pub mod analysis;
+pub mod autoeq;
 pub mod bookmarks;
 pub mod devices;
 pub mod dialogs;
@@ -21,6 +22,7 @@ pub mod stems;
 pub mod system;
 pub mod system_icons;
 pub mod themes;
+pub mod tools;
 pub mod updates;
 pub mod url_import;
 pub mod waveform;

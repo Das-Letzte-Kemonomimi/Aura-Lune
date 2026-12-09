@@ -11,6 +11,32 @@ use tracing::{error, info};
 /// Maximum yt-dlp download time (large playlists); a hung process is killed.
 const YTDLP_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
+/// yt-dlp `--audio-format` for the format the UI asked for. `best` ("Original", the default)
+/// copies the downloaded audio stream into an audio file without re-encoding: converting a lossy
+/// stream (YouTube's Opus or AAC) to FLAC only makes it bigger, never better.
+pub fn url_import_audio_format(requested: Option<&str>) -> &'static str {
+    match requested.map(|f| f.trim().to_ascii_lowercase()).as_deref() {
+        Some("flac") => "flac",
+        Some("mp3") => "mp3",
+        Some("opus") => "opus",
+        Some("m4a") => "m4a",
+        Some("wav") => "wav",
+        Some("ogg") => "vorbis",
+        _ => "best",
+    }
+}
+
+/// Format label for an imported file: the chosen target, or with "Original" the file's own type.
+fn imported_format_label(audio_fmt: &str, path: &std::path::Path) -> String {
+    if audio_fmt != "best" {
+        return audio_fmt.to_uppercase();
+    }
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .map(str::to_ascii_uppercase)
+        .unwrap_or_else(|| "ORIGINAL".to_string())
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ImportedItemDto {
     pub file_path: String,
@@ -69,18 +95,12 @@ pub async fn import_audio_from_url(
         clean_url, format, bitrate, download_playlist, max_items
     );
 
-    // 1. Check that yt-dlp is installed
-    let which_res = crate::setup::host_tokio_command("which")
-        .arg("yt-dlp")
-        .output()
-        .await;
-    let has_ytdlp = match which_res {
-        Ok(out) => out.status.success(),
-        Err(_) => false,
-    };
-
-    if !has_ytdlp {
-        return Err(CommandError::not_found("The 'yt-dlp' tool was not found on your system.\n\nTo use the URL audio importer, install 'yt-dlp' and 'ffmpeg':\n• Arch Linux / EndeavourOS / CachyOS: sudo pacman -S yt-dlp ffmpeg\n• Debian / Ubuntu: sudo apt install yt-dlp ffmpeg\n• Fedora: sudo dnf install yt-dlp ffmpeg"));
+    // 1. Check that an app-managed or system yt-dlp is available
+    if !crate::setup::is_ytdlp_available() {
+        return Err(CommandError::tool_missing(format!(
+            "yt-dlp is not installed. Install it in {} to import audio from URLs (converting formats also needs ffmpeg from your package manager).",
+            providers::youtube::TOOLS_SETTINGS_HINT
+        )));
     }
 
     // 2. Determine the target folder
@@ -107,14 +127,7 @@ pub async fn import_audio_from_url(
         .map_err(|e| CommandError::from(e).context("Failed to create the target directory"))?;
 
     // 3. Format choice
-    let audio_fmt = match format.as_deref().unwrap_or("flac").to_lowercase().as_str() {
-        "mp3" => "mp3",
-        "opus" => "opus",
-        "m4a" => "m4a",
-        "wav" => "wav",
-        "ogg" => "vorbis",
-        _ => "flac",
-    };
+    let audio_fmt = url_import_audio_format(format.as_deref());
 
     // 4. Quality / bitrate (cleaned up and mapped to the preferred yt-dlp ffmpeg value)
     let clean_bitrate = match bitrate
@@ -152,7 +165,9 @@ pub async fn import_audio_from_url(
 
     let start_time = std::time::SystemTime::now();
 
-    let mut cmd = crate::setup::host_tokio_command("yt-dlp");
+    let mut cmd = crate::setup::ytdlp_tokio_command();
+    // Never the user's own yt-dlp config: it could redirect the output outside the chosen folder.
+    cmd.arg("--ignore-config");
     if is_playlist {
         cmd.arg("--yes-playlist");
         if let Some(max) = max_items {
@@ -164,7 +179,13 @@ pub async fn import_audio_from_url(
         cmd.arg("--no-playlist");
     }
 
-    cmd.arg("-x")
+    // Audio-only formats (no video to throw away), never a DRC variant, Opus first; sites that
+    // only offer combined files fall back to `best`.
+    cmd.arg("-f")
+        .arg(format!("{}/best", providers::youtube::YTDLP_AUDIO_FORMAT))
+        .arg("-S")
+        .arg(providers::youtube::StreamQuality::Best.format_sort())
+        .arg("-x")
         .arg("--audio-format")
         .arg(audio_fmt)
         .arg("--audio-quality")
@@ -198,7 +219,9 @@ pub async fn import_audio_from_url(
         let trimmed = line.trim();
         if !trimmed.is_empty() {
             let p = PathBuf::from(trimmed);
-            if p.exists() && p.is_file() && !resolved_files.contains(&p) {
+            // The printed path comes from a subprocess: it must be a file inside the target folder.
+            if providers::shared::is_file_inside_dir(&dest_dir, &p) && !resolved_files.contains(&p)
+            {
                 resolved_files.push(p);
             }
         }
@@ -313,7 +336,7 @@ pub async fn import_audio_from_url(
             artist,
             album,
             duration_ms,
-            format: audio_fmt.to_uppercase(),
+            format: imported_format_label(audio_fmt, path),
             track: track_record.cloned(),
         });
     }
@@ -338,7 +361,10 @@ pub async fn import_audio_from_url(
             .unwrap_or_else(|| "Various Artists".to_string()),
         album: first.as_ref().and_then(|i| i.album.clone()),
         duration_ms: first.as_ref().and_then(|i| i.duration_ms),
-        format: audio_fmt.to_uppercase(),
+        format: first
+            .as_ref()
+            .map(|i| i.format.clone())
+            .unwrap_or_else(|| audio_fmt.to_uppercase()),
         track: first.and_then(|i| i.track),
     })
 }

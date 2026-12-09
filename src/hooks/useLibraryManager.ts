@@ -21,6 +21,11 @@ import {
   trackComparator,
   type LibrarySortField,
 } from '../views/library/sections/trackModel';
+import {
+  albumYearSortValue,
+  buildAlbumMinYearMap,
+  compareOptionalNumber,
+} from '../views/library/sections/albumModel';
 import { parseBoolean, parseOneOf, usePersistedState } from './usePersistedState';
 import { useTauriEvent } from './useTauriEvent';
 import { useLibraryRefresh } from './useLibraryRefresh';
@@ -464,15 +469,21 @@ export function useLibraryManager({
         }
       }
     }
+    const albumMinYearMap = albumSortField === 'year' ? buildAlbumMinYearMap(tracks) : null;
 
     list.sort((a, b) => {
+      if (albumSortField === 'year' && albumMinYearMap) {
+        return compareOptionalNumber(
+          albumYearSortValue(a, albumMinYearMap),
+          albumYearSortValue(b, albumMinYearMap),
+          albumSortOrder,
+        );
+      }
       let cmp = 0;
       if (albumSortField === 'title') {
         cmp = collator.compare(a.title || '', b.title || '');
       } else if (albumSortField === 'artist') {
         cmp = collator.compare(a.album_artist || '', b.album_artist || '');
-      } else if (albumSortField === 'year') {
-        cmp = (a.year || 0) - (b.year || 0);
       } else if (albumSortField === 'tracks') {
         const aCount = albumMetaMap.get(a.id)?.count || 0;
         const bCount = albumMetaMap.get(b.id)?.count || 0;
@@ -563,6 +574,16 @@ export function useLibraryManager({
       console.warn('Failed to load the library:', errorMessage(e));
     }
   }, [setActiveTrackId, setFilePath, setStatus]);
+
+  const isScanningRef = useRef(isScanning);
+  useEffect(() => {
+    isScanningRef.current = isScanning;
+  }, [isScanning]);
+  useTauriEvent<number>('auralune://library-tags-refreshed', (updated) => {
+    if (updated > 0 && !isScanningRef.current) {
+      void loadLibrary();
+    }
+  });
 
   const handleScanPaths = useCallback(async (
     paths: string[],

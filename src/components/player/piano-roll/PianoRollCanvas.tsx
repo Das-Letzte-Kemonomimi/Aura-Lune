@@ -702,7 +702,7 @@ export const PianoRollCanvas = React.memo(function PianoRollCanvas(props: PianoR
       />
       <div
         ref={tooltipRef}
-        className="pointer-events-none absolute left-0 top-0 z-5 hidden rounded-md border border-line-accent bg-modal px-2 py-1 text-xs whitespace-nowrap text-fg"
+        className="tooltip-surface absolute top-0 left-0 z-5 hidden"
       />
     </div>
   );

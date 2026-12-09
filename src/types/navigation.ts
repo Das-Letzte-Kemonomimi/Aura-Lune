@@ -3,6 +3,7 @@ export type MainTabType =
   | 'player'
   | 'library'
   | 'playlists'
+  | 'search'
   | 'stem-projects'
   | 'radio'
   | 'dsp'
@@ -18,17 +19,19 @@ export type AppTab = MainTabType | SettingsRedirectTab;
 export type SettingsTab =
   | 'general'
   | 'appearance'
+  | 'shortcuts'
   | 'playback'
   | 'audio'
   | 'library'
   | 'integrations'
-  | 'export'
+  | 'providers'
   | 'data'
+  | 'tools'
   | 'updates'
   | 'about';
 
 /** Tab ids from before the settings reorganisation; entry points may still pass them. */
-export type LegacySettingsTab = 'themes' | 'devices' | 'transcode' | 'backup';
+export type LegacySettingsTab = 'themes' | 'devices' | 'backup';
 
 export type SettingsNavGroupId = 'personal' | 'audio' | 'libraryServices' | 'system';
 
@@ -36,12 +39,14 @@ export type SettingsNavGroupId = 'personal' | 'audio' | 'libraryServices' | 'sys
 export const SETTINGS_TABS: readonly { id: SettingsTab; group: SettingsNavGroupId }[] = [
   { id: 'general', group: 'personal' },
   { id: 'appearance', group: 'personal' },
+  { id: 'shortcuts', group: 'personal' },
   { id: 'playback', group: 'audio' },
   { id: 'audio', group: 'audio' },
   { id: 'library', group: 'libraryServices' },
   { id: 'integrations', group: 'libraryServices' },
-  { id: 'export', group: 'libraryServices' },
+  { id: 'providers', group: 'libraryServices' },
   { id: 'data', group: 'system' },
+  { id: 'tools', group: 'system' },
   { id: 'updates', group: 'system' },
   { id: 'about', group: 'system' },
 ];
@@ -52,7 +57,6 @@ const SETTINGS_TAB_IDS: ReadonlySet<string> = new Set(SETTINGS_TABS.map((t) => t
 const LEGACY_SETTINGS_TABS: Readonly<Record<string, SettingsTab>> = {
   themes: 'appearance',
   devices: 'audio',
-  transcode: 'export',
   backup: 'data',
 };
 
@@ -67,13 +71,14 @@ const MAIN_TABS: ReadonlySet<string> = new Set<MainTabType>([
   'player',
   'library',
   'playlists',
+  'search',
   'stem-projects',
   'radio',
   'dsp',
   'stats',
 ]);
 
-const SETTINGS_REDIRECT_TABS: ReadonlySet<string> = new Set<SettingsRedirectTab>(['themes', 'devices', 'transcode', 'backup', 'playback']);
+const SETTINGS_REDIRECT_TABS: ReadonlySet<string> = new Set<SettingsRedirectTab>(['themes', 'devices', 'backup', 'playback']);
 
 /** Whether the tab is not a main view but a request to open that Settings tab. */
 export function isSettingsRedirectTab(tab: string): tab is SettingsRedirectTab {

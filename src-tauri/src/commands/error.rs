@@ -25,6 +25,8 @@ pub enum ErrorCode {
     Validation,
     /// Network services (MusicBrainz, Last.fm, ListenBrainz, model downloads).
     Network,
+    /// A required external tool (yt-dlp, Deno) is not installed; the UI links to Settings → External tools.
+    ToolMissing,
     /// Other internal errors.
     Internal,
 }
@@ -57,6 +59,10 @@ impl CommandError {
 
     pub fn internal(message: impl Into<String>) -> Self {
         Self::new(ErrorCode::Internal, message)
+    }
+
+    pub fn tool_missing(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::ToolMissing, message)
     }
 
     /// Prefixes the message with the operation context, keeping the error category.
@@ -113,6 +119,7 @@ impl From<audio_engine::AudioEngineError> for CommandError {
             E::Validation(_) => ErrorCode::Validation,
             E::Io(io) if io.kind() == std::io::ErrorKind::NotFound => ErrorCode::NotFound,
             E::Io(_) => ErrorCode::Io,
+            E::ToolMissing(_) => ErrorCode::ToolMissing,
             _ => ErrorCode::Engine,
         };
         Self::new(code, e.to_string())
@@ -202,5 +209,19 @@ impl From<tokio::task::JoinError> for CommandError {
 impl From<dsp_api::DspError> for CommandError {
     fn from(e: dsp_api::DspError) -> Self {
         Self::validation(e.to_string())
+    }
+}
+
+impl From<providers::ProviderError> for CommandError {
+    fn from(e: providers::ProviderError) -> Self {
+        use providers::ProviderError as E;
+        let code = match &e {
+            E::Validation(_) | E::Unsupported(_) => ErrorCode::Validation,
+            E::NotFound(_) => ErrorCode::NotFound,
+            E::ToolMissing(_) => ErrorCode::ToolMissing,
+            E::Auth(_) | E::Network(_) => ErrorCode::Network,
+            E::Internal(_) => ErrorCode::Internal,
+        };
+        Self::new(code, e.to_string())
     }
 }

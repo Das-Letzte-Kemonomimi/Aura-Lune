@@ -3,6 +3,7 @@ import { act, render, screen, fireEvent, cleanup, waitFor } from '@testing-libra
 import { RadioView, CURATED_RADIO_COVERS_COMMIT, type RadioStation } from './RadioView';
 import { clearPreloadedCoverCache } from '../../hooks/usePreloadedCover';
 import { invokeMock } from '../../test/ipcMock';
+import { getTranslations } from '../../i18n';
 
 describe('RadioView', () => {
   beforeEach(() => {
@@ -198,5 +199,38 @@ describe('RadioView', () => {
     const stationCard = stationCardHeading.closest('.bg-card');
     expect(stationCard).toBeTruthy();
     expect(stationCard?.className).not.toContain('bg-accent-pink/5');
+  });
+
+  it('opens a non-blocking ConfirmDialog before deleting a custom station', () => {
+    const loc = getTranslations('en');
+    const onDeleteCustomStation = vi.fn();
+    const customStations: RadioStation[] = [
+      {
+        id: 'custom_1',
+        name: 'Nightride',
+        url: 'https://example.org/nightride.mp3',
+        genre: 'Synthwave',
+      },
+    ];
+
+    render(
+      <RadioView
+        currentLang="en"
+        currentStation={null}
+        isPlaying={false}
+        customStations={customStations}
+        onPlayStation={vi.fn()}
+        onStop={vi.fn()}
+        onOpenAddModal={vi.fn()}
+        onDeleteCustomStation={onDeleteCustomStation}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: loc.radio.deleteStation }));
+    expect(onDeleteCustomStation).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: loc.common.remove }));
+    expect(onDeleteCustomStation).toHaveBeenCalledWith('custom_1');
   });
 });

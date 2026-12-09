@@ -30,6 +30,7 @@ function makeProps(overrides: Partial<PlayerDspMiniBarProps> = {}): PlayerDspMin
     handleToggleStopAfterCurrent: vi.fn(),
     handleRestoreOriginalTrack: vi.fn(),
     setActiveTab: vi.fn(),
+    setIsExportOpen: vi.fn(),
     ...overrides,
   };
 }
@@ -48,6 +49,22 @@ describe('PlayerDspMiniBar', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'SoundTouch' }));
     expect(handleEngineChange).toHaveBeenCalledWith('SoundTouch');
+  });
+
+  it('opens the DSP studio and the export dialog from two separate buttons', () => {
+    const loc = getTranslations('en');
+    const setActiveTab = vi.fn();
+    const setIsExportOpen = vi.fn();
+    render(<PlayerDspMiniBar {...makeProps({ setActiveTab, setIsExportOpen })} />);
+
+    const dspButton = screen.getByRole('button', { name: loc.nav.dsp });
+    expect(dspButton.textContent).toBe(loc.nav.dsp);
+    fireEvent.click(dspButton);
+    expect(setActiveTab).toHaveBeenCalledWith('dsp');
+    expect(setIsExportOpen).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: loc.nav.export }));
+    expect(setIsExportOpen).toHaveBeenCalledWith(true);
   });
 
   it('toggles stop after current track', () => {

@@ -313,7 +313,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
             disabled={loading || saving || identifying}
             title={loc.tagEditor.acoustIdTooltip}
           >
-            {identifying ? <Spinner size="sm" tone="purple" /> : <Sparkles size={15} />}
+            {identifying ? <Spinner size="sm" tone="purple" /> : <Sparkles />}
             {identifying ? loc.tagEditor.identifying : loc.tagEditor.identifyAcoustId}
           </Button>
         </Card>
@@ -402,7 +402,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
                 id={`${formId}-genre`}
                 value={genre}
                 onChange={(e) => setGenre(e.target.value)}
-                placeholder="Anime, J-Pop, OST..."
+                placeholder={loc.tagEditor.genrePlaceholder}
               />
             </TagField>
             <TagField id={`${formId}-track`} label={loc.tagEditor.trackNumber}>
@@ -459,12 +459,12 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
             </>
           ) : savedSuccess ? (
             <>
-              <Check size={16} />
+              <Check />
               {loc.tagEditor.saved}
             </>
           ) : (
             <>
-              <Save size={16} />
+              <Save />
               {loc.tagEditor.saveToFile}
             </>
           )}

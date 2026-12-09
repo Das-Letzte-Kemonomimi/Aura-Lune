@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { usePlaybackQueue } from './usePlaybackQueue';
-import { DEFAULT_QUEUE_COLUMNS } from '../types/queue';
 import { invokeMock } from '../test/ipcMock';
+import { getTranslations } from '../i18n';
 
 beforeEach(() => {
   invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
@@ -64,12 +64,11 @@ describe('usePlaybackQueue hook', () => {
     vi.clearAllMocks();
   });
 
-  it('initializes with default state and default columns', () => {
+  it('initializes with default state', () => {
     const { result } = renderHook(() => usePlaybackQueue());
 
     expect(result.current.isQueueOpen).toBe(false);
     expect(result.current.queue.items).toEqual([]);
-    expect(result.current.queueColumns).toEqual(DEFAULT_QUEUE_COLUMNS);
   });
 
   it('refreshes queue and populates items from Tauri backend', async () => {
@@ -83,21 +82,6 @@ describe('usePlaybackQueue hook', () => {
     expect(result.current.queue.items[0].title).toBe('Track 1');
     expect(result.current.queue.current_index).toBe(0);
     expect(result.current.queue.items_revision).toBe(5);
-  });
-
-  it('toggles column visibility and persists change in localStorage', () => {
-    const { result } = renderHook(() => usePlaybackQueue());
-
-    expect(result.current.queueColumns.showPath).toBe(false);
-
-    act(() => {
-      result.current.toggleColumn('showPath');
-    });
-
-    expect(result.current.queueColumns.showPath).toBe(true);
-
-    const stored = JSON.parse(localStorage.getItem('auralune_queue_columns_v1') || '{}');
-    expect(stored.showPath).toBe(true);
   });
 
   it('notifies on track selected when playing queue index without refetching full queue', async () => {
@@ -160,6 +144,39 @@ describe('usePlaybackQueue hook', () => {
     expect(result.current.queue.items.map((i) => i.id)).toEqual(['item-1']);
   });
 
+  it('leaves no row current when the playing row is removed, and takes the real order for "play next" then', async () => {
+    const { result } = renderHook(() => usePlaybackQueue());
+
+    await act(async () => {
+      await result.current.refreshQueue();
+    });
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'remove_from_queue') return { items_revision: 6, current_index: null, shuffle_cursor: 0, item_count: 1 };
+      if (cmd === 'add_next_to_queue') return { items_revision: 7, current_index: null, shuffle_cursor: 0, item_count: 2 };
+      return null;
+    });
+
+    await act(async () => {
+      await result.current.removeFromQueue('item-1');
+    });
+    expect(result.current.queue.items.map((i) => i.id)).toEqual(['item-2']);
+    expect(result.current.queue.current_index).toBeNull();
+
+    invokeMock.mockClear();
+    await act(async () => {
+      await result.current.addNextToQueue({
+        id: 'item-3',
+        track_id: 3,
+        uri: '/music/track3.flac',
+        title: 'Track 3',
+        artist: 'Artist 3',
+        album: null,
+        duration_ms: 1000,
+      });
+    });
+    expect(invokeMock).toHaveBeenCalledWith('get_queue');
+  });
+
   it('syncs current_index from status in O(1) when items_revision matches, and refetches only when revision differs', async () => {
     const { result } = renderHook(() => usePlaybackQueue());
 
@@ -186,5 +203,156 @@ describe('usePlaybackQueue hook', () => {
     });
 
     expect(invokeMock).toHaveBeenCalledWith('get_queue');
+  });
+
+  it('adds multiple queue items in a single batch IPC command', async () => {
+    const { result } = renderHook(() => usePlaybackQueue());
+    invokeMock.mockClear();
+
+    const batch = [
+      {
+        id: 'b-1',
+        track_id: 1,
+        uri: '/music/1.flac',
+        title: 'One',
+        artist: 'A',
+        album: null,
+        duration_ms: 1000,
+      },
+      {
+        id: 'b-2',
+        track_id: 2,
+        uri: '/music/2.flac',
+        title: 'Two',
+        artist: 'B',
+        album: null,
+        duration_ms: 2000,
+      },
+    ];
+    await act(async () => {
+      await result.current.addItemsToQueue(batch);
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('add_items_to_queue', { items: batch });
+    expect(invokeMock).not.toHaveBeenCalledWith('add_to_queue', expect.anything());
+  });
+});
+
+describe('usePlaybackQueue undo', () => {
+  const rows = ['item-1', 'item-2', 'item-3'].map((id, i) => ({
+    id,
+    track_id: i + 1,
+    uri: `/music/${id}.flac`,
+    title: id,
+    artist: 'Artist',
+    album: null,
+    duration_ms: 1000,
+  }));
+  let revision = 5;
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+    revision = 5;
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_queue') {
+        return { items: rows, current_index: 1, loop_mode: 'None', shuffle: false, shuffle_order: [], shuffle_cursor: 0, items_revision: revision };
+      }
+      if (cmd === 'clear_queue' || cmd === 'remove_from_queue' || cmd === 'remove_queue_items') {
+        revision += 1;
+        return { items_revision: revision, current_index: null, shuffle_cursor: 0, item_count: 0 };
+      }
+      if (cmd === 'add_to_queue') {
+        revision += 1;
+        return { items_revision: revision, current_index: null, shuffle_cursor: 0, item_count: 1 };
+      }
+      if (cmd === 'restore_queue_items') {
+        revision += 1;
+        return { items_revision: revision, current_index: 1, shuffle_cursor: 0, item_count: 3 };
+      }
+      return null;
+    });
+  });
+
+  async function setup() {
+    const notices: { message: string; isError?: boolean; action?: { label: string; onClick: () => void } }[] = [];
+    const hook = renderHook(() =>
+      usePlaybackQueue({ onNotify: (message, isError, action) => notices.push({ message, isError, action }) }),
+    );
+    await act(async () => {
+      await hook.result.current.refreshQueue();
+    });
+    return { ...hook, notices };
+  }
+
+  it('offers Undo after Clear queue and puts every row back', async () => {
+    const { result, notices } = await setup();
+
+    await act(async () => {
+      await result.current.clearQueue();
+    });
+    const toast = notices.at(-1);
+    expect(toast?.action?.label).toBe(getTranslations('en').queue.undo);
+
+    invokeMock.mockClear();
+    await act(async () => {
+      toast?.action?.onClick();
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('restore_queue_items', { items: rows });
+    expect(result.current.queue.items.map((i) => i.id)).toEqual(['item-1', 'item-2', 'item-3']);
+  });
+
+  it('offers Undo after removing rows from the queue', async () => {
+    const { result, notices } = await setup();
+
+    await act(async () => {
+      await result.current.removeFromQueue('item-2');
+    });
+    const single = notices.at(-1);
+    expect(single?.action).toBeDefined();
+    await act(async () => {
+      single?.action?.onClick();
+    });
+    expect(invokeMock).toHaveBeenCalledWith('restore_queue_items', { items: rows });
+
+    await act(async () => {
+      await result.current.removeQueueItems(['item-1', 'item-3']);
+    });
+    expect(notices.at(-1)?.action).toBeDefined();
+  });
+
+  it('refuses to undo once the queue changed, so newer additions are not dropped', async () => {
+    const { result, notices } = await setup();
+    await act(async () => {
+      await result.current.clearQueue();
+    });
+    const toast = notices.at(-1);
+    // Something else changed the queue after the clear.
+    await act(async () => {
+      await result.current.addToQueue(rows[0]);
+    });
+    invokeMock.mockClear();
+
+    await act(async () => {
+      toast?.action?.onClick();
+    });
+
+    expect(invokeMock).not.toHaveBeenCalledWith('restore_queue_items', expect.anything());
+    expect(notices.at(-1)?.message).toBe(getTranslations('en').queue.undoUnavailable);
+    expect(notices.at(-1)?.isError).toBe(true);
+  });
+
+  it('offers no Undo when there was nothing to remove', async () => {
+    invokeMock.mockImplementation(async (cmd: string) =>
+      cmd === 'get_queue'
+        ? { items: [], current_index: null, loop_mode: 'None', shuffle: false, shuffle_order: [], shuffle_cursor: 0, items_revision: 1 }
+        : { items_revision: 2, current_index: null, shuffle_cursor: 0, item_count: 0 },
+    );
+    const { result, notices } = await setup();
+    await act(async () => {
+      await result.current.clearQueue();
+    });
+    expect(notices.at(-1)?.action).toBeUndefined();
   });
 });

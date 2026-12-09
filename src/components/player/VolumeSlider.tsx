@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { RangeSlider } from '../ui';
 import { Volume1, Volume2, VolumeX } from '../ui/icons';
+import { useShortcutBindings } from '../../hooks/useShortcutBindings';
 import { useVolumeCurve } from '../../hooks/useVolumeCurve';
 import { useLiveVolume } from '../../state/livePlayback';
+import { matchAction } from '../../utils/shortcutBindings';
 import {
   DEFAULT_VOLUME_POSITION,
   gainToPosition,
@@ -11,9 +13,6 @@ import {
   volumeIconFor,
   wheelVolumeStep,
 } from '../../utils/volumeCurve';
-
-/** Keys the slider hands back to the global shortcuts (volume, seek, play/pause). */
-const SHORTCUT_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '];
 
 export interface VolumeSliderProps {
   /** Fallback linear gain (0..1); live drag/animation updates come from `livePlayback`. */
@@ -32,6 +31,7 @@ export interface VolumeSliderProps {
 export function VolumeSlider({ gain: gainProp, onGainChange, ariaLabel, title, className }: VolumeSliderProps) {
   const gain = useLiveVolume(gainProp);
   const [curve] = useVolumeCurve();
+  const { bindings } = useShortcutBindings();
   const inputRef = useRef<HTMLInputElement>(null);
   // The wheel and pointer-up listeners read the latest values through this ref.
   const latestRef = useRef({ gain, curve, onGainChange });
@@ -69,8 +69,8 @@ export function VolumeSlider({ gain: gainProp, onGainChange, ariaLabel, title, c
         onGainChange(latestRef.current.gain, true);
       }}
       onKeyDown={(e) => {
-        // Hand the arrow keys and Space back to the global shortcuts.
-        if (SHORTCUT_KEYS.includes(e.key)) e.currentTarget.blur();
+        // Hand every key that has a global shortcut (arrows, Space, M, …) back to the shortcuts.
+        if (matchAction(e.nativeEvent, bindings)) e.currentTarget.blur();
       }}
       title={title}
       className={className}

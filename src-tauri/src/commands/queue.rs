@@ -21,6 +21,15 @@ pub fn new_queue_item_id(prefix: &str) -> String {
     format!("{prefix}-{ms}-{n}")
 }
 
+/// A queue item for a library track with its own id: the same track can sit in the queue more
+/// than once, and removal, highlighting and playlist origins all go by the item id.
+pub fn library_queue_item(track: &storage::TrackRecord, album_title: Option<String>) -> QueueItem {
+    QueueItem {
+        id: new_queue_item_id(&format!("track-{}", track.id)),
+        ..track.to_queue_item(album_title)
+    }
+}
+
 /// Schedules a full queue save (items + cursor) — used when queue contents change.
 pub fn persist_queue_state(state: &AppState) {
     state.queue_saver.request_save();
@@ -36,6 +45,10 @@ pub fn persist_queue_cursor(state: &AppState) {
 pub struct QueueSaver {
     tx: std::sync::Arc<tokio::sync::watch::Sender<u64>>,
     items_dirty: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Set by [`Self::close`]: no save is requested or written afterwards.
+    closed: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Held while the background task writes, so `close` can wait for it.
+    write_gate: std::sync::Arc<tokio::sync::Mutex<()>>,
 }
 
 impl QueueSaver {
@@ -50,6 +63,10 @@ impl QueueSaver {
         let (tx, mut rx) = tokio::sync::watch::channel(0u64);
         let items_dirty = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let items_dirty_bg = items_dirty.clone();
+        let closed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let closed_bg = closed.clone();
+        let write_gate = std::sync::Arc::new(tokio::sync::Mutex::new(()));
+        let write_gate_bg = write_gate.clone();
         rt.spawn(async move {
             while rx.changed().await.is_ok() {
                 let extra_wait = if engine.with_queue(|q| q.items.len() >= 1_000) {
@@ -59,6 +76,10 @@ impl QueueSaver {
                 };
                 tokio::time::sleep(Self::DEBOUNCE + extra_wait).await;
                 rx.borrow_and_update();
+                let _write = write_gate_bg.lock().await;
+                if closed_bg.load(std::sync::atomic::Ordering::Acquire) {
+                    return;
+                }
                 let save_items = items_dirty_bg.swap(false, std::sync::atomic::Ordering::AcqRel);
                 if save_items {
                     let queue = engine.queue();
@@ -73,6 +94,7 @@ impl QueueSaver {
                     loop_mode: q.loop_mode,
                     shuffle: q.shuffle,
                     shuffle_cursor: q.shuffle_cursor,
+                    vacated_slot: q.vacated_slot,
                 });
                 match db.save_queue_cursor(&cursor).await {
                     Ok(true) => {}
@@ -89,16 +111,32 @@ impl QueueSaver {
         Self {
             tx: std::sync::Arc::new(tx),
             items_dirty,
+            closed,
+            write_gate,
         }
     }
 
+    /// Stops all further saves and waits for one that is already writing, so nothing is written
+    /// after the final synchronous save on quit.
+    pub async fn close(&self) {
+        self.closed
+            .store(true, std::sync::atomic::Ordering::Release);
+        drop(self.write_gate.lock().await);
+    }
+
     pub fn request_save(&self) {
+        if self.closed.load(std::sync::atomic::Ordering::Acquire) {
+            return;
+        }
         self.items_dirty
             .store(true, std::sync::atomic::Ordering::Release);
         self.tx.send_modify(|v| *v = v.wrapping_add(1));
     }
 
     pub fn request_cursor_save(&self) {
+        if self.closed.load(std::sync::atomic::Ordering::Acquire) {
+            return;
+        }
         self.tx.send_modify(|v| *v = v.wrapping_add(1));
     }
 }
@@ -131,15 +169,65 @@ pub fn get_queue_shuffle_order(
 pub async fn set_queue(
     items: Vec<QueueItem>,
     start_index: Option<usize>,
+    start_position_ms: Option<u64>,
     state: State<'_, AppState>,
 ) -> Result<Option<QueueItem>, CommandError> {
     let state = state.inner().clone();
     tokio::task::spawn_blocking(move || -> Result<Option<QueueItem>, CommandError> {
         info!("Tauri command: set_queue ({} tracks)", items.len());
-        let active = state.engine.set_queue(items, start_index)?;
+        let start_pos = start_position_ms
+            .filter(|&ms| ms > 0)
+            .map(std::time::Duration::from_millis);
+        let active = state
+            .engine
+            .set_queue_with_position(items, start_index, start_pos)?;
         after_track_switch(&state, active.as_ref());
         persist_queue_state(&state);
         Ok(active)
+    })
+    .await?
+}
+
+/// Atomically appends `items` to the end of the queue without resetting shuffle history
+/// and starts playing `offset` inside the appended slice (optionally at `start_position_ms`).
+#[tauri::command]
+pub async fn extend_and_play_queue(
+    items: Vec<QueueItem>,
+    offset: usize,
+    start_position_ms: Option<u64>,
+    state: State<'_, AppState>,
+) -> Result<Option<QueueItem>, CommandError> {
+    let state = state.inner().clone();
+    tokio::task::spawn_blocking(move || -> Result<Option<QueueItem>, CommandError> {
+        info!(
+            "Tauri command: extend_and_play_queue ({} tracks, offset {})",
+            items.len(),
+            offset
+        );
+        let start_pos = start_position_ms
+            .filter(|&ms| ms > 0)
+            .map(std::time::Duration::from_millis);
+        let active = state.engine.append_and_play(items, offset, start_pos)?;
+        after_track_switch(&state, active.as_ref());
+        persist_queue_state(&state);
+        Ok(active)
+    })
+    .await?
+}
+
+/// Appends multiple `QueueItem`s to the queue in a single IPC call and returns the mutation ack.
+#[tauri::command]
+pub async fn add_items_to_queue(
+    items: Vec<QueueItem>,
+    state: State<'_, AppState>,
+) -> Result<QueueMutationAck, CommandError> {
+    let state = state.inner().clone();
+    tokio::task::spawn_blocking(move || -> Result<QueueMutationAck, CommandError> {
+        info!("Tauri command: add_items_to_queue ({} items)", items.len());
+        state.engine.extend_queue(items);
+        let ack = state.engine.queue_ack();
+        persist_queue_state(&state);
+        Ok(ack)
     })
     .await?
 }
@@ -209,7 +297,7 @@ pub async fn add_uris_to_queue(
     let mut items = Vec::with_capacity(resolved_files.len());
     for uri in &resolved_files {
         let item = if let Some((track, album_title)) = matched.get(uri) {
-            track.to_queue_item(album_title.clone())
+            library_queue_item(track, album_title.clone())
         } else {
             let title = std::path::Path::new(uri)
                 .file_stem()
@@ -351,6 +439,24 @@ pub async fn clear_queue(state: State<'_, AppState>) -> Result<QueueMutationAck,
         info!("Tauri command: clear_queue()");
         let ack = state.engine.clear_queue();
         persist_queue_state(&state);
+        state.session_saver.request_save();
+        Ok(ack)
+    })
+    .await?
+}
+
+/// Puts `items` back as the queue without loading or restarting anything (undo for clear and
+/// remove). The song that is playing keeps playing and keeps its row when it is among `items`.
+#[tauri::command]
+pub async fn restore_queue_items(
+    items: Vec<QueueItem>,
+    state: State<'_, AppState>,
+) -> Result<QueueMutationAck, CommandError> {
+    let state = state.inner().clone();
+    tokio::task::spawn_blocking(move || -> Result<QueueMutationAck, CommandError> {
+        info!("Tauri command: restore_queue_items({} items)", items.len());
+        let ack = state.engine.restore_queue_items(items);
+        persist_queue_state(&state);
         Ok(ack)
     })
     .await?
@@ -360,13 +466,14 @@ pub async fn clear_queue(state: State<'_, AppState>) -> Result<QueueMutationAck,
 pub async fn play_queue_index(
     index: usize,
     expected_id: Option<String>,
+    start_position_ms: Option<u64>,
     state: State<'_, AppState>,
 ) -> Result<Option<QueueItem>, CommandError> {
     let state = state.inner().clone();
     tokio::task::spawn_blocking(move || -> Result<Option<QueueItem>, CommandError> {
         info!(
-            "Tauri command: play_queue_index({}, expected_id: {:?})",
-            index, expected_id
+            "Tauri command: play_queue_index({}, expected_id: {:?}, start_position_ms: {:?})",
+            index, expected_id, start_position_ms
         );
         let target_index = if let Some(ref target_id) = expected_id {
             state.engine.with_queue(|q| {
@@ -386,7 +493,10 @@ pub async fn play_queue_index(
             index
         };
 
-        let active = state.engine.play_index(target_index)?;
+        let start_pos = start_position_ms
+            .filter(|&ms| ms > 0)
+            .map(std::time::Duration::from_millis);
+        let active = state.engine.play_index_at(target_index, start_pos)?;
         after_track_switch(&state, active.as_ref());
         Ok(active)
     })
@@ -428,7 +538,7 @@ pub fn play_previous_internal(state: &AppState) -> Result<Option<QueueItem>, Com
 }
 
 /// Shared handling after a track switch: clears the stream tag (except for radio),
-/// syncs MPRIS and saves the queue.
+/// syncs MPRIS and saves the queue + session.
 fn after_track_switch(state: &AppState, item: Option<&QueueItem>) {
     if let Some(item) = item {
         if !item.id.starts_with("radio-") {
@@ -437,6 +547,7 @@ fn after_track_switch(state: &AppState, item: Option<&QueueItem>) {
         crate::commands::playback::sync_mpris_from_queue_item(item, state);
     }
     persist_queue_cursor(state);
+    state.session_saver.request_save();
 }
 
 #[tauri::command]
@@ -507,5 +618,6 @@ pub async fn set_active_track(
     })
     .await??;
     persist_queue_state(&state);
+    state.session_saver.request_save();
     Ok(())
 }

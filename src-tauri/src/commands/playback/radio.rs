@@ -63,6 +63,7 @@ pub async fn load_radio_stream(
         crate::commands::queue::persist_queue_cursor(&state);
         state.engine.play()?;
         super::sync_initial_station_and_spawn_api(&state, ctx);
+        state.session_saver.request_save();
         Ok(())
     })
     .await?

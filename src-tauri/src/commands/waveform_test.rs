@@ -87,3 +87,21 @@ fn memory_cache_is_keyed_by_path_mtime_and_count() {
         "another bucket count"
     );
 }
+
+#[test]
+fn provider_waveforms_accept_webm_streams() {
+    let provider_exts = allowed_waveform_extensions(true);
+    assert!(domain::paths::has_allowed_extension(
+        Path::new("/tmp/video123.webm"),
+        provider_exts
+    ));
+    assert!(domain::paths::has_allowed_extension(
+        Path::new("/tmp/video123.m4a"),
+        provider_exts
+    ));
+    let local_exts = allowed_waveform_extensions(false);
+    assert!(!domain::paths::has_allowed_extension(
+        Path::new("/tmp/video123.webm"),
+        local_exts
+    ));
+}

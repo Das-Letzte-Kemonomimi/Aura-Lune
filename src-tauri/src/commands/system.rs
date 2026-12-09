@@ -4,6 +4,7 @@ use super::error::CommandError;
 use crate::AppState;
 use audio_engine::Transcoder;
 use domain::transcode::{DspExportSettings, ExportFormat, TimeRange};
+use domain::window::{MiniPlayerMemory, WindowLayout, DEFAULT_WINDOW_SIZE};
 use gstreamer as gst;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
@@ -303,17 +304,64 @@ pub fn reveal_main_window(
     Ok(())
 }
 
+/// Turns the main window into the floating mini player and back. Entering remembers the window's
+/// size, position and maximized state; leaving puts them back. Window errors reach the caller.
 #[tauri::command]
-pub fn set_mini_player_mode(mini: bool, window: tauri::Window) -> Result<(), CommandError> {
+pub fn set_mini_player_mode(
+    mini: bool,
+    window: tauri::Window,
+    memory: State<'_, MiniPlayerMemory>,
+) -> Result<(), CommandError> {
     info!("Tauri command: set_mini_player_mode({})", mini);
     if mini {
-        let _ = window.set_min_size(Some(tauri::LogicalSize::new(320.0, 120.0)));
-        let _ = window.set_size(tauri::LogicalSize::new(360.0, 150.0));
-        let _ = window.set_always_on_top(true);
+        enter_mini_player(&window, &memory)
     } else {
-        let _ = window.set_min_size(Some(tauri::LogicalSize::new(320.0, 120.0)));
-        let _ = window.set_size(tauri::LogicalSize::new(1080.0, 760.0));
-        let _ = window.set_always_on_top(false);
+        leave_mini_player(&window, &memory)
+    }
+}
+
+fn enter_mini_player(
+    window: &tauri::Window,
+    memory: &MiniPlayerMemory,
+) -> Result<(), CommandError> {
+    let maximized = window.is_maximized()?;
+    // The normal size is only readable once the window is not maximized.
+    if maximized {
+        window.unmaximize()?;
+    }
+    let size = window.outer_size()?;
+    // Some platforms (Wayland) do not report a position: then it is simply not restored.
+    let position = window.outer_position().ok().map(|p| (p.x, p.y));
+    memory.remember(WindowLayout {
+        width: size.width,
+        height: size.height,
+        position,
+        maximized,
+    });
+
+    window.set_min_size(Some(tauri::LogicalSize::new(320.0, 120.0)))?;
+    window.set_size(tauri::LogicalSize::new(360.0, 150.0))?;
+    window.set_always_on_top(true)?;
+    Ok(())
+}
+
+fn leave_mini_player(
+    window: &tauri::Window,
+    memory: &MiniPlayerMemory,
+) -> Result<(), CommandError> {
+    window.set_always_on_top(false)?;
+    window.set_min_size(Some(tauri::LogicalSize::new(880.0, 560.0)))?;
+    let Some(layout) = memory.take() else {
+        let (width, height) = DEFAULT_WINDOW_SIZE;
+        window.set_size(tauri::LogicalSize::new(f64::from(width), f64::from(height)))?;
+        return Ok(());
+    };
+    window.set_size(tauri::PhysicalSize::new(layout.width, layout.height))?;
+    if let Some((x, y)) = layout.position {
+        window.set_position(tauri::PhysicalPosition::new(x, y))?;
+    }
+    if layout.maximized {
+        window.maximize()?;
     }
     Ok(())
 }

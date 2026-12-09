@@ -1,11 +1,15 @@
 import React, { useMemo, useEffect, useRef, useState } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
+import { getQueueProviderMeta } from '../api/search';
 import type { TrackRecord, AlbumRecord, PlaybackStatus } from '../types/player';
+import type { ProviderTrackMeta } from '../types/integrations';
 import type { SpectralBandTriple, TrackWaveformData } from '../types/analysis';
 import type { Translations } from '../i18n';
 import { getTransposedKey } from '../utils/harmonicMixing';
 import { readCachedKeyBpm } from '../utils/keyBpmCache';
+import { isProviderUri } from '../utils/providerUri';
 import { usePreloadedCover } from './usePreloadedCover';
+import { useTauriEvent } from './useTauriEvent';
 
 export interface UseCurrentTrackInfoOptions {
   tracks: TrackRecord[];
@@ -32,6 +36,15 @@ export function useCurrentTrackInfo({
 }: UseCurrentTrackInfoOptions) {
   // 1. Resolve matching TrackRecord for current playback
   const currentPlayingTrack = useMemo(() => {
+    const activeUri = status.current_track?.uri || filePath;
+    if (
+      activeUri &&
+      (isProviderUri(activeUri) ||
+        activeUri.startsWith('http://') ||
+        activeUri.startsWith('https://'))
+    ) {
+      return null;
+    }
     // A. Match by track_id from active playback status
     if (status.current_track?.track_id) {
       const match = tracks.find((t) => t.id === status.current_track!.track_id);
@@ -186,14 +199,17 @@ export function useCurrentTrackInfo({
     return text;
   }, [status.engine, dspCombination]);
 
-  // 6. Direct track cover fetching (skipped for HTTP radio streams)
+  // 6. Direct track cover fetching (skipped for HTTP radio streams and remote provider URIs)
   useEffect(() => {
     let isCancelled = false;
     const activePath = currentPlayingTrack?.path || filePath || status.current_track?.uri;
-    const isHttpSource = Boolean(
-      activePath && (activePath.startsWith('http://') || activePath.startsWith('https://'))
+    const isRemoteSource = Boolean(
+      activePath &&
+        (activePath.startsWith('http://') ||
+          activePath.startsWith('https://') ||
+          isProviderUri(activePath))
     );
-    if (activePath && !currentAlbum?.cover_path && !isHttpSource) {
+    if (activePath && !currentAlbum?.cover_path && !isRemoteSource) {
       invoke<string | null>('get_track_cover', { trackPath: activePath })
         .then((cov) => {
           if (!isCancelled) {
@@ -213,23 +229,67 @@ export function useCurrentTrackInfo({
     };
   }, [currentPlayingTrack?.path, filePath, status.current_track?.uri, currentAlbum?.cover_path, setTrackDirectCover]);
 
-  // 7. Radio check and current cover resolution
-  const isPlayingRadio = Boolean(
-    currentRadioStation ||
-    (filePath && (filePath.startsWith('http://') || filePath.startsWith('https://'))) ||
-    (status.current_track?.uri && (status.current_track.uri.startsWith('http://') || status.current_track.uri.startsWith('https://')))
+  // 7. Radio vs provider track check and current cover resolution
+  const activeProviderUri = status.current_track?.uri || '';
+  const isProviderTrack = isProviderUri(activeProviderUri);
+  const [activeProviderMeta, setActiveProviderMeta] = useState<ProviderTrackMeta | null>(null);
+
+  useEffect(() => {
+    setActiveProviderMeta(null);
+    if (
+      !isProviderTrack ||
+      typeof window === 'undefined' ||
+      !('__TAURI_INTERNALS__' in window)
+    ) {
+      return;
+    }
+    let cancelled = false;
+    getQueueProviderMeta([activeProviderUri])
+      .then((map) => {
+        if (cancelled) return;
+        const meta = map?.[activeProviderUri];
+        if (meta) setActiveProviderMeta(meta);
+      })
+      .catch(() => {
+        // Best-effort lookup; live status and events fill in anything missing.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeProviderUri, isProviderTrack]);
+
+  useTauriEvent<ProviderTrackMeta>(
+    'auralune://provider-track-meta-updated',
+    (meta) => {
+      if (meta?.uri && meta.uri === activeProviderUri) {
+        setActiveProviderMeta(meta);
+      }
+    },
+    isProviderTrack && typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window,
   );
 
-  const rawCover = isPlayingRadio
-    ? (status.live_stream_cover_url || currentRadioStation?.coverUrl || null)
-    : (currentAlbum?.cover_path || trackDirectCover || null);
+  const isPlayingRadio = Boolean(
+    !isProviderTrack && (
+      currentRadioStation ||
+      (filePath && (filePath.startsWith('http://') || filePath.startsWith('https://'))) ||
+      (status.current_track?.uri && (status.current_track.uri.startsWith('http://') || status.current_track.uri.startsWith('https://')))
+    )
+  );
+
+  const rawCover = isProviderTrack
+    ? (status.provider_cover_url || activeProviderMeta?.cover_url || null)
+    : isPlayingRadio
+      ? (status.live_stream_cover_url || currentRadioStation?.coverUrl || null)
+      : (currentAlbum?.cover_path || trackDirectCover || null);
 
   const { coverUrl: currentCover, isLoading: isCoverLoading } = usePreloadedCover({
     targetUrl: rawCover,
     fallbackUrl: isPlayingRadio ? (currentRadioStation?.coverUrl ?? null) : null,
-    contextKey: isPlayingRadio
-      ? (currentRadioStation?.url || status.current_track?.uri || 'radio')
-      : 'library',
+    contextKey: isProviderTrack
+      ? (status.current_track?.uri || 'provider')
+      : isPlayingRadio
+        ? (currentRadioStation?.url || status.current_track?.uri || 'radio')
+        : 'library',
   });
 
   // 8. MPRIS metadata synchronization (radio streams sync authoritatively in Rust)
@@ -294,6 +354,9 @@ export function useCurrentTrackInfo({
     if (status.current_track?.title && !status.current_track.title.startsWith('http://') && !status.current_track.title.startsWith('https://')) {
       return status.current_track.title;
     }
+    if (activeProviderMeta?.title) {
+      return activeProviderMeta.title;
+    }
     if (filePath) {
       const candidate = filePath.split('/').pop() || '';
       if (!candidate.startsWith('http')) return candidate;
@@ -302,7 +365,7 @@ export function useCurrentTrackInfo({
       return 'Skrzydła Białe';
     }
     return loc.player.noTrack;
-  }, [cleanLiveTitle, currentRadioStation?.name, currentPlayingTrack?.title, status.current_track?.title, filePath, tracks.length, loc.player.noTrack]);
+  }, [cleanLiveTitle, currentRadioStation?.name, currentPlayingTrack?.title, status.current_track?.title, activeProviderMeta?.title, filePath, tracks.length, loc.player.noTrack]);
 
   const effectiveDisplayArtist = useMemo(() => {
     if (currentRadioStation?.name) {
@@ -317,11 +380,14 @@ export function useCurrentTrackInfo({
     if (status.current_track?.artist && status.current_track.artist !== 'Unknown Artist') {
       return status.current_track.artist;
     }
+    if (activeProviderMeta?.artist && activeProviderMeta.artist !== 'Unknown Artist') {
+      return activeProviderMeta.artist;
+    }
     if (tracks.length === 0 && (!status.current_track?.title || status.current_track.title === 'Skrzydła Białe')) {
       return 'Das Letzte Kemonomimi';
     }
     return isPlayingRadio ? 'Radio' : loc.player.unknownArtist;
-  }, [currentRadioStation, cleanLiveTitle, currentPlayingTrack?.artist, status.current_track?.artist, status.current_track?.title, tracks.length, isPlayingRadio, loc.player.unknownArtist]);
+  }, [currentRadioStation, cleanLiveTitle, currentPlayingTrack?.artist, status.current_track?.artist, activeProviderMeta?.artist, status.current_track?.title, tracks.length, isPlayingRadio, loc.player.unknownArtist]);
 
   // 10. Real FFT Spectral Waveform Profile (extracted via Rust/GStreamer + SQLite cache)
   const WAVEFORM_BUCKETS = 480;
@@ -336,12 +402,16 @@ export function useCurrentTrackInfo({
 
   const waveformSourcePath = currentPlayingTrack?.path || status.current_track?.uri || filePath || '';
   const waveformTrackId = currentPlayingTrack?.id ?? status.current_track?.track_id ?? null;
+  const isTrackLoading = Boolean(status.is_loading);
+  const isProviderCached = Boolean(activeProviderMeta?.is_cached);
+  const isExplicitUncachedProvider = isProviderTrack && activeProviderMeta !== null && !activeProviderMeta.is_cached;
+  const hasStatusDuration = Boolean(status.duration_ms && status.duration_ms > 0);
 
   useEffect(() => {
     const isHttp =
       waveformSourcePath.startsWith('http://') ||
       waveformSourcePath.startsWith('https://');
-    if (isPlayingRadio || !waveformSourcePath || isHttp) {
+    if (isPlayingRadio || !waveformSourcePath || isHttp || isExplicitUncachedProvider) {
       setWaveformState({ key: null, peaks: [], bands: [], isLoading: false });
       return;
     }
@@ -350,6 +420,13 @@ export function useCurrentTrackInfo({
     const cached = waveformCacheRef.current.get(cacheKey);
     if (cached) {
       setWaveformState({ key: cacheKey, peaks: cached.peaks, bands: cached.bands, isLoading: false });
+      return;
+    }
+
+    // Remote provider audio finishes downloading while `is_loading` is true; wait so
+    // the waveform extractor reads the cached local audio file cleanly instead of failing mid-download.
+    if (isProviderTrack && isTrackLoading && !isProviderCached) {
+      setWaveformState({ key: cacheKey, peaks: [], bands: [], isLoading: true });
       return;
     }
 
@@ -363,7 +440,7 @@ export function useCurrentTrackInfo({
     })
       .then((data) => {
         if (isCancelled) return;
-        if (!data || !Array.isArray(data.peaks)) {
+        if (!data || !Array.isArray(data.peaks) || data.peaks.length === 0) {
           setWaveformState({ key: cacheKey, peaks: [], bands: [], isLoading: false });
           return;
         }
@@ -387,7 +464,7 @@ export function useCurrentTrackInfo({
     return () => {
       isCancelled = true;
     };
-  }, [isPlayingRadio, waveformSourcePath, waveformTrackId]);
+  }, [isPlayingRadio, isProviderTrack, isTrackLoading, isProviderCached, isExplicitUncachedProvider, hasStatusDuration, waveformSourcePath, waveformTrackId]);
 
   const trackWaveformPeaks = waveformState.peaks;
   const trackWaveformBands = waveformState.bands;

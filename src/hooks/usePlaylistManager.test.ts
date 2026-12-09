@@ -5,6 +5,7 @@ import { getTranslations } from '../i18n';
 import { invokeMock } from '../test/ipcMock';
 import type { Playlist } from '../types/playlist';
 import type { TrackRecord } from '../types/player';
+import { buildPlaylistOrigins, playlistOriginOf } from '../utils/playlistOrigins';
 
 describe('usePlaylistManager', () => {
   const loc = getTranslations('en');
@@ -57,7 +58,6 @@ describe('usePlaylistManager', () => {
   });
 
   it('forwards stationId, defaultCoverUrl, and defaultDiscordCoverUrl when playing radio, and cleans up orphaned custom covers on delete', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     invokeMock.mockResolvedValue(null);
     const { result } = renderHook(() => usePlaylistManager(defaultProps));
 
@@ -149,5 +149,121 @@ describe('usePlaylistManager', () => {
     });
     expect(result.current.playlistTracks).toEqual([track2]);
     expect(result.current.isPlaylistTracksLoading).toBe(false);
+  });
+
+  describe('undo of a removal', () => {
+    const origins = buildPlaylistOrigins({ id: 1, name: 'First' }, [
+      { id: 'q-a', track_id: 10 },
+      { id: 'q-b', track_id: 11 },
+    ]);
+
+    it('offers Undo on the toast and puts the entry back where it was', async () => {
+      const { result } = renderHook(() => usePlaylistManager(defaultProps));
+      act(() => result.current.recordQueueOrigins(origins, true));
+      await act(async () => {
+        await result.current.handleRemoveTrackFromPlaylist(1, 0, 10);
+      });
+      const toast = defaultProps.showMessage.mock.calls.at(-1);
+      expect(toast?.[2]?.label).toBe(defaultProps.t.queue.undo);
+      expect(playlistOriginOf(result.current.queueOrigins, 'q-a')).toBeNull();
+      expect(playlistOriginOf(result.current.queueOrigins, 'q-b')?.playlistIndex).toBe(0);
+      invokeMock.mockClear();
+
+      await act(async () => {
+        toast?.[2]?.onClick();
+      });
+
+      expect(invokeMock).toHaveBeenCalledWith('insert_track_into_playlist', { playlistId: 1, entryIndex: 0, trackId: 10 });
+      expect(playlistOriginOf(result.current.queueOrigins, 'q-a')?.playlistIndex).toBe(0);
+      expect(playlistOriginOf(result.current.queueOrigins, 'q-b')?.playlistIndex).toBe(1);
+    });
+
+    it('shows no Undo when the removal failed', async () => {
+      invokeMock.mockImplementation((cmd: string) =>
+        cmd === 'remove_track_from_playlist' ? Promise.reject(new Error('db locked')) : Promise.resolve([]),
+      );
+      const { result } = renderHook(() => usePlaylistManager(defaultProps));
+      await act(async () => {
+        await result.current.handleRemoveTrackFromPlaylist(1, 0, 10);
+      });
+      expect(defaultProps.showMessage.mock.calls.at(-1)?.[2]).toBeUndefined();
+    });
+
+    it('reports an error when the undo fails', async () => {
+      const { result } = renderHook(() => usePlaylistManager(defaultProps));
+      await act(async () => {
+        await result.current.handleRemoveTrackFromPlaylist(1, 0, 10);
+      });
+      const action = defaultProps.showMessage.mock.calls.at(-1)?.[2];
+      invokeMock.mockImplementation((cmd: string) =>
+        cmd === 'insert_track_into_playlist' ? Promise.reject(new Error('gone')) : Promise.resolve([]),
+      );
+
+      await act(async () => {
+        action?.onClick();
+      });
+
+      expect(defaultProps.showMessage.mock.calls.at(-1)?.[1]).toBe(true);
+    });
+  });
+
+  describe('queue origins', () => {
+    const origins = buildPlaylistOrigins({ id: 1, name: 'First' }, [
+      { id: 'q-a', track_id: 10 },
+      { id: 'q-b', track_id: 11 },
+    ]);
+
+    it('remembers which playlist queue items came from, and replaces them with the next queue', () => {
+      const { result } = renderHook(() => usePlaylistManager(defaultProps));
+      expect(result.current.queueOrigins.size).toBe(0);
+
+      act(() => result.current.recordQueueOrigins(origins, true));
+      expect(playlistOriginOf(result.current.queueOrigins, 'q-a')?.playlistName).toBe('First');
+
+      act(() => result.current.recordQueueOrigins(new Map(), true));
+      expect(result.current.queueOrigins.size).toBe(0);
+    });
+
+    it('forgets the song once it is removed from the playlist, and shifts the entries after it', async () => {
+      const { result } = renderHook(() => usePlaylistManager(defaultProps));
+      act(() => result.current.recordQueueOrigins(origins, true));
+
+      await act(async () => {
+        await result.current.handleRemoveTrackFromPlaylist(1, 0, 10);
+      });
+
+      expect(invokeMock).toHaveBeenCalledWith('remove_track_from_playlist', {
+        playlistId: 1,
+        entryIndex: 0,
+        trackId: 10,
+      });
+      expect(playlistOriginOf(result.current.queueOrigins, 'q-a')).toBeNull();
+      expect(playlistOriginOf(result.current.queueOrigins, 'q-b')?.playlistIndex).toBe(0);
+    });
+
+    it('keeps the origin when removing the song fails', async () => {
+      invokeMock.mockImplementation((cmd: string) =>
+        cmd === 'remove_track_from_playlist' ? Promise.reject(new Error('db locked')) : Promise.resolve([]),
+      );
+      const { result } = renderHook(() => usePlaylistManager(defaultProps));
+      act(() => result.current.recordQueueOrigins(origins, true));
+
+      await act(async () => {
+        await result.current.handleRemoveTrackFromPlaylist(1, 0, 10);
+      });
+
+      expect(playlistOriginOf(result.current.queueOrigins, 'q-a')).not.toBeNull();
+    });
+
+    it('forgets the whole playlist when it is deleted', async () => {
+      const { result } = renderHook(() => usePlaylistManager(defaultProps));
+      act(() => result.current.recordQueueOrigins(origins, true));
+
+      await act(async () => {
+        await result.current.handleDeletePlaylist(1, 'First');
+      });
+
+      expect(result.current.queueOrigins.size).toBe(0);
+    });
   });
 });

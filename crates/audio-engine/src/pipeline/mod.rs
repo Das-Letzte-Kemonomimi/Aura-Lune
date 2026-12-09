@@ -39,7 +39,7 @@ use gstreamer as gst;
 use gstreamer_base as gst_base;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tracing::{debug, error, info, warn};
 
 /// Events emitted by the player bus.
@@ -50,6 +50,10 @@ pub enum PlayerEvent {
         new: PlaybackState,
     },
     Eos,
+    AdvancePending(QueueItem),
+    /// Repeat of a remote track: the host resolves it off the ticker thread, see
+    /// [`AudioEngine::finish_replay`].
+    ReplayPending(String),
     TrackLooped,
     Error(String),
     Warning(String),
@@ -102,6 +106,9 @@ struct PipelineInner {
     parametric_eq_state: ParametricEqState,
     dynamics_state: DynamicsState,
     replaygain_config: ReplayGainConfig,
+    /// Track gain and peak of the loaded source when known out of band (see
+    /// [`ResolvedSourceUri::replaygain_track_gain_db`]); `None` for ordinary files.
+    source_track_gain: Option<(f64, Option<f64>)>,
     crossfeed_config: CrossfeedConfig,
     silence_trimming_config: SilenceTrimmingConfig,
     reverb_enabled: bool,
@@ -114,6 +121,9 @@ struct PipelineInner {
     /// Deferred seek target stored while the pipeline was `State::Null` (or unprerolled),
     /// applied silently in `State::Paused` before transitioning to `Playing`.
     pending_seek: Option<Duration>,
+    /// True while volume is held at `0.0` waiting for `MessageView::AsyncDone` to finish `pending_seek`.
+    deferred_seek_muted: bool,
+    deferred_seek_started_at: Option<Instant>,
     seek_seq: u64,
     source_gen: u64,
     _stereo_widener: gst::Element,
@@ -172,6 +182,22 @@ impl PipelineInner {
         )
     }
 
+    /// Sets `rgvolume`'s gain properties for an active ReplayGain mode: the user's preamps, plus
+    /// the loaded source's own gain when it is known but not tagged in the stream.
+    fn apply_rgvolume_gain(&self) {
+        let params = match self.source_track_gain {
+            Some((gain_db, peak)) => self
+                .replaygain_config
+                .rgvolume_params_for_known_gain(gain_db, peak),
+            None => self.replaygain_config.rgvolume_params(),
+        };
+        self.rgvolume.set_property("pre-amp", params.pre_amp_db);
+        self.rgvolume
+            .set_property("fallback-gain", params.fallback_gain_db);
+        // Raised headroom lets untagged boosts through; rglimiter guards the peaks.
+        self.rgvolume.set_property("headroom", params.headroom_db);
+    }
+
     /// The only writer of `rglimiter.enabled`: every limiter or ReplayGain change goes through here,
     /// so the order of those changes no longer decides the result.
     fn apply_limiter_state(&self) {
@@ -183,6 +209,46 @@ impl PipelineInner {
 /// A callback run before every manual move to the next track.
 pub type BeforeNextHook = Box<dyn Fn(&AudioEngine) + Send + Sync>;
 
+/// Resolved playable URI plus HTTP User-Agent/headers forwarded to GStreamer `souphttpsrc`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResolvedSourceUri {
+    pub uri: String,
+    pub user_agent: Option<String>,
+    pub headers: Vec<(String, String)>,
+    /// ReplayGain 2.0 track gain (dB) measured outside the stream, for sources that carry no gain
+    /// tags (cached provider downloads). Applied as if the stream were tagged with it.
+    pub replaygain_track_gain_db: Option<f64>,
+    /// Track peak to go with [`Self::replaygain_track_gain_db`] (1.0 = 0 dBFS).
+    pub replaygain_track_peak: Option<f64>,
+}
+
+impl ResolvedSourceUri {
+    pub fn from_uri(uri: impl Into<String>) -> Self {
+        Self {
+            uri: uri.into(),
+            user_agent: None,
+            headers: Vec::new(),
+            replaygain_track_gain_db: None,
+            replaygain_track_peak: None,
+        }
+    }
+}
+
+/// Host callback resolving logical `auralune-provider://` URIs into playable HTTP(S) stream URIs + headers.
+pub type StreamUriResolver =
+    Box<dyn Fn(&str) -> Result<ResolvedSourceUri, AudioEngineError> + Send + Sync>;
+
+/// Marks a manual track switch in progress; see [`AudioEngine::begin_manual_switch`].
+pub(crate) struct ManualSwitchGuard {
+    counter: Arc<AtomicU32>,
+}
+
+impl Drop for ManualSwitchGuard {
+    fn drop(&mut self) {
+        self.counter.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// Thread-safe audio pipeline controller.
 #[derive(Clone)]
 pub struct AudioEngine {
@@ -191,10 +257,24 @@ pub struct AudioEngine {
     stop_after_current: Arc<AtomicBool>,
     /// Host callback run by `play_next` before it moves, see [`AudioEngine::set_before_next_hook`].
     before_next_hook: Arc<OnceLock<BeforeNextHook>>,
+    /// Host callback resolving `auralune-provider://` logical URIs before loading into GStreamer.
+    stream_uri_resolver: Arc<OnceLock<StreamUriResolver>>,
     fade_generation: Arc<AtomicU64>,
+    /// Generation owning the currently active equal-power fade-in (0 when idle).
+    fading_in_gen: Arc<AtomicU64>,
+    /// Lock-free mirror of `PipelineInner.source_gen`, incremented on teardown/stop.
+    source_gen: Arc<AtomicU64>,
+    /// Bumped on every `load_uri` call so superseded async provider resolutions never overwrite a newer track switch.
+    load_generation: Arc<AtomicU64>,
+    /// Generation of the latest in-flight track/stream load (0 when idle), so superseded loads don't pin `is_loading`.
+    loading_gen: Arc<AtomicU64>,
     /// Bumped on every DSP parameter change; the debounced flush resync runs only for the latest.
     dsp_resync_gen: Arc<AtomicU64>,
-    is_fading_in: Arc<AtomicBool>,
+    /// When true, `advance_after_eos` delegates uncached/remote `auralune-provider://` loads via `PlayerEvent::AdvancePending`.
+    defer_remote_eos: Arc<AtomicBool>,
+    /// Number of manual Next/Previous switches in progress; the end-of-track handler stands aside
+    /// while it is not zero, so one track change never moves the queue twice.
+    manual_switches: Arc<AtomicU32>,
     volume_element: gst::Element,
     atomic_volume: Arc<AtomicU64>,
     /// Persistent fader worker handle (exits cleanly when the last engine clone drops).

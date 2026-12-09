@@ -41,7 +41,7 @@ export const LibraryRefreshPanel: React.FC<LibraryRefreshPanelProps> = ({
       <Card highlight="cyan" role="status" aria-live="polite">
         <div className="mb-2 flex items-center justify-between gap-3 text-ui">
           <span className="flex items-center gap-2 font-semibold">
-            <RefreshCw size={14} className="animate-spin text-accent-cyan" />
+            <RefreshCw size={14} className="text-accent-cyan motion-safe:animate-spin" />
             {phaseLabel}
           </span>
           {total > 0 && (
@@ -68,7 +68,7 @@ export const LibraryRefreshPanel: React.FC<LibraryRefreshPanelProps> = ({
           {fmt(title, String(summary.tracks_checked))}
         </p>
         <IconButton size="sm" label={loc.common.close} onClick={dismissLibraryRefreshSummary}>
-          <X size={14} />
+          <X />
         </IconButton>
       </div>
       {lines.length === 0 && added === 0 && summary.possible_duplicates === 0 ? (
@@ -84,7 +84,7 @@ export const LibraryRefreshPanel: React.FC<LibraryRefreshPanelProps> = ({
               {fmt(loc.library.refreshSummary.possible_duplicates, String(summary.possible_duplicates))}
               {setIsDuplicateFinderOpen && (
                 <Button size="sm" onClick={() => setIsDuplicateFinderOpen(true)}>
-                  <Copy size={13} className="text-accent-cyan" />
+                  <Copy className="text-accent-cyan" />
                   {loc.library.duplicateFinder}
                 </Button>
               )}

@@ -68,7 +68,7 @@ export const SummarySlide = React.memo(function SummarySlide({ card, saveState, 
       </Reveal>
       <Reveal step={10} className="pointer-events-auto flex flex-col items-center gap-2">
         <Button variant="primary" onClick={onSave} disabled={saveState.kind === 'saving'}>
-          {saveState.kind === 'saving' ? <Spinner size="sm" /> : <Download size={14} />} {saveLabels.save}
+          {saveState.kind === 'saving' ? <Spinner size="sm" /> : <Download />} {saveLabels.save}
         </Button>
         <p role="status" aria-live="polite" className="max-w-md text-ui break-all text-white/85">
           {saveState.kind === 'saved' && fmt(saveLabels.saved, saveState.path)}

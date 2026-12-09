@@ -58,4 +58,20 @@ describe('LibraryColumnPicker', () => {
     renderPicker(['year', 'added']);
     expect(screen.getByRole('status').textContent).toContain(`${loc.library.sortYear}, ${loc.library.colAdded}`);
   });
+
+  it('lists only the columns it is given', () => {
+    const table = {
+      cfg: DEFAULT_LIBRARY_TABLE,
+      toggle: vi.fn(),
+      reset: vi.fn(),
+      resetWidths: vi.fn(),
+      setCompact: vi.fn(),
+      setShowCovers: vi.fn(),
+    };
+    render(<LibraryColumnPicker loc={loc} table={table} hiddenByFit={[]} columnIds={['index', 'title', 'artist', 'genre', 'actions']} />);
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(loc.library.columns) }));
+    expect(screen.getByRole('checkbox', { name: loc.library.colGenre })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: loc.library.colBpm })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: loc.library.rating })).toBeNull();
+  });
 });

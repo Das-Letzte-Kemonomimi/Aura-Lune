@@ -4,7 +4,7 @@ import { cn } from '../../utils/cn';
 
 /* The focus ring comes from `styles/base.css`; never add `outline-none` to a field. */
 const fieldVariants = cva(
-  'w-full rounded-lg border border-line bg-black/30 text-fg focus-visible:border-accent-pink disabled:opacity-45',
+  'w-full rounded-lg border border-line bg-field text-fg',
   {
     variants: {
       size: {

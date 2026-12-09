@@ -1,22 +1,20 @@
-import React, { useState } from 'react';
-import { Activity, ChevronDown, Headphones, Power, Sliders } from '../../../components/ui/icons';
-import { EQUALIZER_BANDS } from '../../../types/equalizer';
+import React from 'react';
+import { Activity, Headphones, Power, Sliders } from '../../../components/ui/icons';
 import type { PlaybackStatus } from '../../../types/player';
 import type { DspStudioViewProps } from '../DspStudioView';
 import { ToggleSwitch } from '../../../components';
 import {
-  Badge,
   Button,
   Card,
   Chip,
-  MenuItem,
-  Popover,
-  RangeSlider,
   SectionHeader,
   StatusDot,
 } from '../../../components/ui';
-import { cn } from '../../../utils/cn';
-import { presetLabel } from '../../../utils/dspPresetLabels';
+import { GraphicEqCurve } from '../../../components/eq/GraphicEqCurve';
+import { EqPresetPicker } from './graphic-eq/EqPresetPicker';
+import { GraphicEqFaders } from './graphic-eq/GraphicEqFaders';
+
+const EMPTY_BANDS: readonly number[] = [];
 
 export type DspGraphicEqRackProps = Pick<
   DspStudioViewProps,
@@ -36,8 +34,6 @@ export type DspGraphicEqRackProps = Pick<
   status: PlaybackStatus;
 };
 
-const formatGain = (gain: number) => `${gain > 0 ? '+' : ''}${gain.toFixed(1)} dB`;
-
 export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
   eqAutoStartup,
   eqPresets,
@@ -53,16 +49,7 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
   setIsParametricEqOpen,
   status,
 }) => {
-  const [isPresetMenuOpen, setIsPresetMenuOpen] = useState(false);
-  const closePresetMenu = () => setIsPresetMenuOpen(false);
-  // Sliders moved by hand leave the "custom" sentinel id, which is not in the list: show it as its own row.
-  const isCustom = Boolean(selectedEqPreset) && !eqPresets.some((p) => p.id === selectedEqPreset);
-  const selectedLabel = presetLabel(
-    loc,
-    'eq',
-    selectedEqPreset,
-    eqPresets.find((p) => p.id === selectedEqPreset)?.name ?? selectedEqPreset,
-  );
+  const bands = status.equalizer_bands ?? EMPTY_BANDS;
   const dynamicsOn = status.compressor_enabled || status.saturator_enabled;
 
   return (
@@ -76,44 +63,13 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
       />
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Popover
-          open={isPresetMenuOpen}
-          onClose={closePresetMenu}
-          label={loc.dsp.eqPresets}
-          className="max-h-90 min-w-55 overflow-y-auto"
-          trigger={
-            <Button
-              size="sm"
-              aria-haspopup="menu"
-              aria-expanded={isPresetMenuOpen}
-              title={loc.dsp.eqPresets}
-              onClick={() => setIsPresetMenuOpen((open) => !open)}
-            >
-              <Sliders size={13} className="text-accent-pink" />
-              {selectedLabel}
-              <ChevronDown
-                size={12}
-                className={cn('text-fg-muted transition-transform duration-200', isPresetMenuOpen && 'rotate-180')}
-              />
-            </Button>
-          }
-        >
-          <div aria-hidden="true" className="label-caps px-3 py-1">{loc.dsp.eqPresets}</div>
-          {isCustom && (
-            <MenuItem selected onClick={closePresetMenu}>
-              {selectedLabel}
-            </MenuItem>
-          )}
-          {eqPresets.map((preset) => (
-            <MenuItem
-              key={preset.id}
-              selected={preset.id === selectedEqPreset}
-              onClick={() => handleApplyEqPreset(preset.id)}
-            >
-              {presetLabel(loc, 'eq', preset.id, preset.name)}
-            </MenuItem>
-          ))}
-        </Popover>
+        <EqPresetPicker
+          loc={loc}
+          presets={eqPresets}
+          selectedId={selectedEqPreset}
+          currentBands={bands}
+          onSelect={handleApplyEqPreset}
+        />
 
         <Button size="sm" onClick={handleResetEq}>
           {loc.dsp.reset} (0 dB)
@@ -127,7 +83,7 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
           onClick={() => setIsAutoEqOpen(true)}
           title={loc.dsp.autoEqHarmanTooltip}
         >
-          <Headphones size={13} /> AutoEQ
+          <Headphones /> AutoEQ
         </Button>
 
         {/* Multi-band parametric equalizer; the dot shows it is processing */}
@@ -138,7 +94,7 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
           onClick={() => setIsParametricEqOpen(true)}
           title={loc.parametricEq.subtitle}
         >
-          <Sliders size={13} /> PEQ Studio
+          <Sliders /> {loc.dsp.peqStudioBtn}
           {status.parametric_eq_enabled && <StatusDot tone="purple" />}
         </Button>
 
@@ -150,45 +106,24 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
           onClick={() => setIsDynamicsStudioOpen(true)}
           title={loc.dsp.dynamicsStudioTooltip}
         >
-          <Activity size={13} /> Dynamics Studio
+          <Activity /> {loc.dsp.dynamicsStudioBtn}
           {dynamicsOn && <StatusDot tone="pink" />}
         </Button>
 
         <Chip pressed={eqAutoStartup} tone="green" onClick={handleToggleEqAutoStartup} title={loc.dsp.eqAutostart}>
-          <Power size={12} /> {loc.dsp.eqAutostartShort}
+          <Power /> {loc.dsp.eqAutostartShort}
         </Chip>
       </div>
 
+      <GraphicEqCurve
+        className="mt-4"
+        bands={bands}
+        enabled={Boolean(status.equalizer_enabled)}
+        label={loc.dsp.eqCurveLabel}
+      />
+
       {/* 10 bands; the preamp sits beside this card in its own auto-width rack */}
-      <div className="mt-4">
-        {/* 10 bands in responsive 1-2 columns */}
-        <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
-          {EQUALIZER_BANDS.map((band, idx) => {
-            const gain = status.equalizer_bands?.[idx] ?? 0;
-            return (
-              <Card key={band.freq} variant="inset" padding="xs" className="flex flex-col gap-2">
-                <div className="flex items-center justify-between">
-                  <span>
-                    <span className="mr-1.5 text-sm font-bold text-fg">{band.freq}</span>
-                    <span className="text-xxs text-fg-muted">({band.label})</span>
-                  </span>
-                  <Badge mono tone={gain > 0 ? 'pink' : gain < 0 ? 'cyan' : 'neutral'}>
-                    {formatGain(gain)}
-                  </Badge>
-                </div>
-                <RangeSlider
-                  aria-label={`${band.freq} (${band.label})`}
-                  min={-24}
-                  max={12}
-                  step={0.5}
-                  value={gain}
-                  onChange={(v) => handleEqBandChange(idx, v)}
-                />
-              </Card>
-            );
-          })}
-        </div>
-      </div>
+      <GraphicEqFaders className="mt-4" bands={bands} onBandChange={handleEqBandChange} />
     </Card>
   );
 };

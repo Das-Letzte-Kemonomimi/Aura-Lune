@@ -1,11 +1,10 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useId, useMemo } from 'react';
 import {
   Music,
   RotateCcw,
   Download,
   X,
   Repeat,
-  Sparkles,
 } from '../ui/icons';
 import { errorMessage, invoke } from '../../api/ipc';
 import type { TrackChordsData } from '../../types/analysis';
@@ -26,7 +25,8 @@ import {
 import { getTransposedKey } from '../../utils/harmonicMixing';
 import { ChordChart, ChordOverview } from './ChordChart';
 import { cn } from '../../utils/cn';
-import { Button, Callout, Card, Chip, IconButton, IconTile, ModalBody, ModalFooter, ModalHeader, ModalShell, TextArea } from '../ui';
+import { cssVars } from '../../utils/cssVars';
+import { Button, Callout, Card, Chip, IconButton, IconTile, ModalBody, ModalFooter, ModalHeader, ModalShell, TextArea, Spinner } from '../ui';
 
 export interface ChordTimelineViewProps {
   trackId?: number;
@@ -68,6 +68,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
   const [editValue, setEditChordValue] = useState<string>('');
   const [exportFormat, setExportFormat] = useState<'chordpro' | 'text' | 'json'>('text');
   const [exportOutput, setExportOutput] = useState<string | null>(null);
+  const exportTitleId = useId();
 
   // Fetch the data or analyse
   useEffect(() => {
@@ -223,7 +224,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
               pressed={showTransposed}
               onClick={() => setShowTransposed(!showTransposed)}
               title={t.player.transposeToggleTooltip}
-              className="px-3.5 py-2 text-ui"
+              size="md"
             >
               {hasPitchShift && !hasSpeedChange
                 ? fmt(t.player.transposition, roundedSemitones > 0 ? `+${roundedSemitones}` : String(roundedSemitones), showTransposed ? t.player.transposedOn : t.player.transposedOrig)
@@ -234,14 +235,14 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
           )}
 
           <IconButton variant="secondary" label={t.player.recomputeChordsTooltip} onClick={handleRecompute} disabled={loading}>
-            <RotateCcw size={16} className={cn(loading && 'motion-safe:animate-spin')} />
+            <RotateCcw className={cn(loading && 'motion-safe:animate-spin')} />
           </IconButton>
           <IconButton variant="secondary" label={fmt(t.player.exportChords, exportFormat.toUpperCase())} onClick={() => handleExport(exportFormat)}>
-            <Download size={16} />
+            <Download />
           </IconButton>
           {onClose && (
-            <IconButton variant="secondary" label={t.common.close} onClick={onClose}>
-              <X size={16} />
+            <IconButton label={t.common.close} onClick={onClose}>
+              <X />
             </IconButton>
           )}
         </div>
@@ -249,21 +250,17 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
 
       {/* Current and next chord */}
       <div
-        className="flex flex-wrap items-center justify-between gap-4 rounded-2xl px-5 py-4"
-        style={{
-          background: `linear-gradient(135deg, ${activeColor}1f, rgba(15, 20, 34, 0.4))`,
-          border: `1px solid ${activeColor}55`,
-        }}
+        className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-(--chord)/35 bg-linear-135 from-(--chord)/10 to-ink/40 px-5 py-4"
+        style={cssVars({ '--chord': activeColor })}
       >
         <div className="flex flex-wrap items-center gap-7">
           <div>
-            <div className="mb-1 text-xxs font-bold tracking-wider text-fg-secondary uppercase">
+            <div className="label-caps mb-1 text-xxs text-fg-secondary">
               {t.player.currentChord}
             </div>
             <div className="flex items-baseline gap-2.5">
               <span
-                className="font-mono text-5xl leading-none font-black"
-                style={{ color: activeColor, textShadow: `0 0 22px ${activeColor}80` }}
+                className="font-mono text-5xl leading-none font-black text-(--chord) text-shadow-[0_0_--spacing(5.5)] text-shadow-(color:--chord)/50"
               >
                 {currentDisplayChord}
               </span>
@@ -277,7 +274,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
 
           {nextChord && (
             <div>
-              <div className="mb-1 text-xxs font-bold tracking-wider text-fg-secondary uppercase">
+              <div className="label-caps mb-1 text-xxs text-fg-secondary">
                 {t.player.chordNext}
               </div>
               <span
@@ -292,7 +289,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
 
         {activeChord && onSetLoop && (
           <Button onClick={() => onSetLoop(activeChord.start_ms, activeChord.end_ms)}>
-            <Repeat size={14} />
+            <Repeat />
             {t.player.loopChord}
           </Button>
         )}
@@ -302,7 +299,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
       <div className="flex min-h-55 flex-1 flex-col gap-3">
         {loading ? (
           <div className="flex flex-col items-center justify-center gap-3 p-12">
-            <Sparkles size={28} className="text-accent-pink motion-safe:animate-spin" />
+            <Spinner size="lg" />
             <p className="text-sm text-fg-secondary">
               {t.player.detectingChords}
             </p>
@@ -359,9 +356,9 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
 
       {/* Export modal */}
       {exportOutput && (
-        <ModalShell onClose={() => setExportOutput(null)} layer="tool" size="md" labelledBy="chord-export-title">
+        <ModalShell onClose={() => setExportOutput(null)} layer="tool" size="md" labelledBy={exportTitleId}>
           <ModalHeader
-            titleId="chord-export-title"
+            titleId={exportTitleId}
             title={fmt(t.analysis.exportChordsTitle, exportFormat.toUpperCase())}
             onClose={() => setExportOutput(null)}
             closeLabel={t.common.close}
@@ -379,8 +376,10 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
             <Button
               variant="primary"
               onClick={() => {
-                navigator.clipboard.writeText(exportOutput);
-                setExportOutput(null);
+                navigator.clipboard
+                  .writeText(exportOutput)
+                  .then(() => setExportOutput(null))
+                  .catch(() => setExportOutput(null));
               }}
             >
               {t.common.copyToClipboard}

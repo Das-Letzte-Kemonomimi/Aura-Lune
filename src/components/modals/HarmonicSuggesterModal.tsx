@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { X, Disc3, Sliders, Play, ListPlus, Zap, Search, Check, Music2 } from '../ui/icons';
 import { errorMessage, invoke } from '../../api/ipc';
 import { type Language, getTranslations } from '../../i18n';
@@ -169,15 +169,21 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
     }
   }, [effectiveCurrentTrack, onTrackKeyBpmUpdated]);
 
-  const hasCamelot = Boolean(currentCamelot);
-  const hasBpm = Boolean(effectiveBpm);
+  const attemptedAutoAnalysisRef = useRef<Set<string>>(new Set());
 
-  // Try to detect the key and BPM automatically on open for a track that has none
+  // Try to detect the key and BPM automatically once per track per modal session.
   useEffect(() => {
-    if (isOpen && effectiveCurrentTrack && (!currentCamelot || !effectiveBpm) && !isAnalyzingCurrent) {
-      handleAnalyzeCurrent();
+    if (!isOpen) {
+      attemptedAutoAnalysisRef.current.clear();
+      return;
     }
-  }, [isOpen, effectiveCurrentTrack, currentCamelot, effectiveBpm, hasCamelot, hasBpm, isAnalyzingCurrent, handleAnalyzeCurrent]);
+    if (!effectiveCurrentTrack || isAnalyzingCurrent) return;
+    if (currentCamelot && effectiveBpm) return;
+    const trackKey = `${effectiveCurrentTrack.id ?? ''}:${effectiveCurrentTrack.uri}`;
+    if (attemptedAutoAnalysisRef.current.has(trackKey)) return;
+    attemptedAutoAnalysisRef.current.add(trackKey);
+    void handleAnalyzeCurrent();
+  }, [isOpen, effectiveCurrentTrack, currentCamelot, effectiveBpm, isAnalyzingCurrent, handleAnalyzeCurrent]);
 
   // Ranking of library tracks
   const rankedTracks = useMemo(() => {
@@ -294,7 +300,7 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
             )}
             {(!currentCamelot || !effectiveBpm) && effectiveCurrentTrack && (
               <Button size="sm" onClick={handleAnalyzeCurrent} disabled={isAnalyzingCurrent}>
-                {isAnalyzingCurrent ? <Spinner size="sm" /> : <Zap size={12} />}
+                {isAnalyzingCurrent ? <Spinner size="sm" /> : <Zap />}
                 {loc.harmonicSuggester.detectNow}
               </Button>
             )}
@@ -304,7 +310,7 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
         <Card padding="none" className="flex flex-col justify-between p-3.5">
           <div>
             <div className="label-caps mb-1.5 flex items-center gap-1.5 text-accent-purple">
-              <Sliders size={14} /> DJ Beat-Matched Crossfade
+              <Sliders size={14} /> {loc.harmonicSuggester.beatCrossfadeTitle}
             </div>
             <div className="mb-2 text-ui text-fg-muted">
               {loc.harmonicSuggester.beatMatchedTransition}{' '}
@@ -359,7 +365,7 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
             endAction={
               searchQuery && (
                 <IconButton size="xs" label={loc.common.clear} onClick={() => setSearchQuery('')}>
-                  <X size={14} />
+                  <X />
                 </IconButton>
               )
             }
@@ -367,10 +373,10 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
         </div>
 
         <Chip tone="green" pressed={filterOnlyInKey} onClick={() => setFilterOnlyInKey(!filterOnlyInKey)}>
-          {filterOnlyInKey && <Check size={14} />} {loc.harmonicSuggester.compatibleCamelotOnly}
+          {filterOnlyInKey && <Check />} {loc.harmonicSuggester.compatibleCamelotOnly}
         </Chip>
         <Chip tone="cyan" pressed={filterOnlyBpm} onClick={() => setFilterOnlyBpm(!filterOnlyBpm)}>
-          {filterOnlyBpm && <Check size={14} />} {loc.harmonicSuggester.compatibleBpmOnly}
+          {filterOnlyBpm && <Check />} {loc.harmonicSuggester.compatibleBpmOnly}
         </Chip>
 
         <div className="ml-auto text-ui text-fg-muted" role="status">
@@ -434,14 +440,14 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
                       onClick={() => onSyncTempo(track.bpm!)}
                       title={fmt(loc.harmonicSuggester.syncTempoTooltip, track.bpm.toFixed(1))}
                     >
-                      <Zap size={12} /> Sync BPM
+                      <Zap /> {loc.harmonicSuggester.syncBpm}
                     </Button>
                   )}
                   <Button size="sm" onClick={() => onEnqueueTrack(track, true)} title={loc.harmonicSuggester.enqueueNext}>
-                    <ListPlus size={14} /> {loc.harmonicSuggester.nextBtn}
+                    <ListPlus /> {loc.harmonicSuggester.nextBtn}
                   </Button>
                   <Button variant="primary" size="sm" onClick={() => onPlayTrack(track)} title={loc.harmonicSuggester.playNowCrossfade}>
-                    <Play size={13} fill="currentColor" /> Mix Now
+                    <Play fill="currentColor" /> {loc.harmonicSuggester.mixNow}
                   </Button>
                 </div>
               </Card>

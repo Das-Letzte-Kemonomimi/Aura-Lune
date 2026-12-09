@@ -9,6 +9,7 @@ import type { PlayerVisualColumnProps } from './PlayerVisualColumn';
 function statusUnchanged(a: PlaybackStatus, b: PlaybackStatus): boolean {
   return (
     a.state === b.state &&
+    Boolean(a.is_loading) === Boolean(b.is_loading) &&
     a.tempo_ratio === b.tempo_ratio &&
     a.rate_ratio === b.rate_ratio &&
     a.engine === b.engine &&

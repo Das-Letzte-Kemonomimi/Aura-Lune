@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { RotateCcw, Settings, SlidersHorizontal, X } from '../../../components/ui/icons';
-import { Button, Chip, IconButton, Popover, SectionHeader } from '../../../components/ui';
+import { Button, Checkbox, Chip, IconButton, Popover, SectionHeader } from '../../../components/ui';
 import type { Translations } from '../../../i18n';
 import type { LibraryTableConfigApi } from '../../../hooks/useLibraryTableConfig';
 import { fmt } from '../../../utils/fmt';
@@ -9,33 +9,23 @@ import { libraryColumnGroupLabels, libraryColumnLabels } from './libraryLabels';
 
 const GROUPS: readonly LibraryColumnGroup[] = ['basic', 'album', 'audio', 'stats', 'file'];
 
-const OPTION_CLASS =
-  'flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-transparent px-2.5 py-1.5 text-ui text-fg-muted hover:bg-white/5 has-checked:border-accent-purple/35 has-checked:bg-accent-purple/15 has-checked:text-fg';
-
-function Option({ label, checked, onChange }: { label: string; checked: boolean; onChange: () => void }) {
-  return (
-    <label className={OPTION_CLASS}>
-      <span className="truncate">{label}</span>
-      <input type="checkbox" checked={checked} onChange={onChange} className="accent-accent-purple" />
-    </label>
-  );
-}
-
 export interface LibraryColumnPickerProps {
   loc: Translations;
   table: Pick<LibraryTableConfigApi, 'cfg' | 'toggle' | 'reset' | 'resetWidths' | 'setCompact' | 'setShowCovers'>;
   /** Chosen columns the window is currently too narrow for. */
   hiddenByFit: readonly LibraryColumnId[];
+  /** Columns the table can show; defaults to every library column. */
+  columnIds?: readonly LibraryColumnId[];
 }
 
 /** "Columns" chip with a popover to choose the track table's columns and density. */
-export function LibraryColumnPicker({ loc, table, hiddenByFit }: LibraryColumnPickerProps) {
+export function LibraryColumnPicker({ loc, table, hiddenByFit, columnIds }: LibraryColumnPickerProps) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const { cfg } = table;
   const labels = libraryColumnLabels(loc);
   const groupLabels = libraryColumnGroupLabels(loc);
-  const optional = LIBRARY_COLUMNS.filter((c) => !c.required);
+  const optional = LIBRARY_COLUMNS.filter((c) => !c.required && (!columnIds || columnIds.includes(c.id)));
 
   return (
     <Popover
@@ -47,7 +37,7 @@ export function LibraryColumnPicker({ loc, table, hiddenByFit }: LibraryColumnPi
       className="w-96 max-w-[90vw] gap-3 p-4"
       trigger={
         <Chip tone="purple" pressed={open} onClick={() => setOpen((prev) => !prev)} aria-haspopup="dialog">
-          <SlidersHorizontal size={13} />
+          <SlidersHorizontal />
           {loc.library.columns}
         </Chip>
       }
@@ -58,7 +48,7 @@ export function LibraryColumnPicker({ loc, table, hiddenByFit }: LibraryColumnPi
         description={loc.library.columnsDesc}
         actions={
           <IconButton size="sm" label={loc.common.close} onClick={close}>
-            <X size={15} />
+            <X />
           </IconButton>
         }
       />
@@ -71,7 +61,7 @@ export function LibraryColumnPicker({ loc, table, hiddenByFit }: LibraryColumnPi
               {optional
                 .filter((c) => c.group === group)
                 .map((c) => (
-                  <Option
+                  <Checkbox
                     key={c.id}
                     label={c.id === 'index' ? loc.library.colIndex : labels[c.id]}
                     checked={cfg.visible.includes(c.id)}
@@ -84,8 +74,8 @@ export function LibraryColumnPicker({ loc, table, hiddenByFit }: LibraryColumnPi
       </div>
 
       <div className="grid grid-cols-2 gap-1 border-t border-line pt-3">
-        <Option label={loc.library.compactRows} checked={cfg.compact} onChange={() => table.setCompact(!cfg.compact)} />
-        <Option label={loc.library.showCovers} checked={cfg.showCovers} onChange={() => table.setShowCovers(!cfg.showCovers)} />
+        <Checkbox label={loc.library.compactRows} checked={cfg.compact} onChange={() => table.setCompact(!cfg.compact)} />
+        <Checkbox label={loc.library.showCovers} checked={cfg.showCovers} onChange={() => table.setShowCovers(!cfg.showCovers)} />
       </div>
 
       {hiddenByFit.length > 0 && (
@@ -97,10 +87,10 @@ export function LibraryColumnPicker({ loc, table, hiddenByFit }: LibraryColumnPi
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
         <div className="flex gap-1">
           <Button variant="ghost" size="sm" onClick={table.resetWidths}>
-            <RotateCcw size={12} /> {loc.library.resetWidths}
+            <RotateCcw /> {loc.library.resetWidths}
           </Button>
           <Button variant="ghost" size="sm" onClick={table.reset}>
-            <RotateCcw size={12} /> {loc.library.resetColumns}
+            <RotateCcw /> {loc.library.resetColumns}
           </Button>
         </div>
         <Button variant="tinted" tone="purple" size="sm" onClick={close}>

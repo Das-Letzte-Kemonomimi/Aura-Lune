@@ -16,6 +16,9 @@ vi.mock('../../views/dsp/DspStudioView', () => ({
 vi.mock('../../views/playlists/PlaylistsView', () => ({
   PlaylistsView: () => <div data-testid="playlists-view">Playlists View</div>,
 }));
+vi.mock('../../views/search/SearchView', () => ({
+  SearchView: () => <div data-testid="search-view">Search View</div>,
+}));
 vi.mock('../../views/stems/StemProjectsLibraryView', () => ({
   StemProjectsLibraryView: () => <div data-testid="stem-projects-view">Stem Projects View</div>,
 }));
@@ -88,6 +91,11 @@ describe('MainContentRouter component', () => {
     expect(await screen.findByTestId('playlists-view')).toBeTruthy();
   });
 
+  it('renders SearchView when activeTab is search', async () => {
+    render(<MainContentRouter {...dummyProps} activeTab="search" />);
+    expect(await screen.findByTestId('search-view')).toBeTruthy();
+  });
+
   it('renders StemProjectsLibraryView when activeTab is stem-projects', async () => {
     render(<MainContentRouter {...dummyProps} activeTab="stem-projects" />);
     expect(await screen.findByTestId('stem-projects-view')).toBeTruthy();
@@ -105,12 +113,12 @@ describe('MainContentRouter component', () => {
 
   it('applies bottom dock clearance padding when dock is visible', () => {
     const { rerender } = render(<MainContentRouter {...dummyProps} activeTab="player" isPlayerScrolledDown={false} />);
-    expect(screen.getByRole('main').className).not.toContain('pb-[calc(var(--dock-height)');
+    expect(screen.getByRole('main').className).not.toContain('pb-above-dock-3');
 
     rerender(<MainContentRouter {...dummyProps} activeTab="player" isPlayerScrolledDown />);
-    expect(screen.getByRole('main').className).toContain('pb-[calc(var(--dock-height)');
+    expect(screen.getByRole('main').className).toContain('pb-above-dock-3');
 
     rerender(<MainContentRouter {...dummyProps} activeTab="library" isPlayerScrolledDown={false} />);
-    expect(screen.getByRole('main').className).toContain('pb-[calc(var(--dock-height)');
+    expect(screen.getByRole('main').className).toContain('pb-above-dock-3');
   });
 });

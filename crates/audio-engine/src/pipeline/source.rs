@@ -2,18 +2,113 @@
 
 use super::*;
 
+struct LoadingGuard<'a> {
+    target: &'a AtomicU64,
+    gen: u64,
+}
+
+impl Drop for LoadingGuard<'_> {
+    fn drop(&mut self) {
+        let _ = self
+            .target
+            .compare_exchange(self.gen, 0, Ordering::SeqCst, Ordering::SeqCst);
+    }
+}
+
 impl AudioEngine {
+    /// Registers the host resolver for `auralune-provider://` logical URIs.
+    pub fn set_stream_uri_resolver(&self, resolver: StreamUriResolver) {
+        let _ = self.stream_uri_resolver.set(resolver);
+    }
+
     /// Loads a local file or URI for playback, including Japanese characters and spaces in the URI.
     pub fn load_uri(&self, uri_or_path: &str) -> Result<(), AudioEngineError> {
-        let uri = crate::uri::media_uri_checked(uri_or_path)?;
+        let _ = self.load_uri_checked(uri_or_path)?;
+        Ok(())
+    }
+
+    /// Loads `uri_or_path` unless a newer `load_uri*` call superseded it while resolving
+    /// a remote `auralune-provider://` stream. Returns `true` when loaded, `false` if superseded.
+    pub(crate) fn load_uri_checked(&self, uri_or_path: &str) -> Result<bool, AudioEngineError> {
+        let req_gen = self.load_generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let is_provider_uri = uri_or_path.starts_with("auralune-provider://");
+        self.loading_gen.store(req_gen, Ordering::SeqCst);
+        let _loading_guard = LoadingGuard {
+            target: &self.loading_gen,
+            gen: req_gen,
+        };
+        let (stored_uri, resolved_source) = if is_provider_uri {
+            let resolver = self.stream_uri_resolver.get().ok_or_else(|| {
+                AudioEngineError::Validation(
+                    "No provider stream resolver is configured for remote playback.".to_string(),
+                )
+            })?;
+            let resolve_started = std::time::Instant::now();
+            let resolved = resolver(uri_or_path)?;
+            info!(
+                "Resolved remote source in {} ms: {}",
+                resolve_started.elapsed().as_millis(),
+                uri_or_path
+            );
+            (uri_or_path.to_string(), resolved)
+        } else {
+            let uri = crate::uri::media_uri_checked(uri_or_path)?;
+            (uri.clone(), ResolvedSourceUri::from_uri(uri))
+        };
         let _source_guard = self.source_lock.lock_safe();
 
+        if self.load_generation.load(Ordering::SeqCst) != req_gen {
+            info!(
+                "Skipping superseded source load for URI: {}",
+                domain::redact::redact_urls(&stored_uri)
+            );
+            return Ok(false);
+        }
+
         let (pipeline, queue_sink_pad) = self.teardown_source_unlocked()?;
+        // Before the new decoder exists, so its first samples already play at this gain.
+        self.set_source_track_gain(
+            resolved_source
+                .replaygain_track_gain_db
+                .map(|gain_db| (gain_db, resolved_source.replaygain_track_peak)),
+        );
 
         let uri_decoder = gst::ElementFactory::make("uridecodebin")
-            .property("uri", &uri)
+            .property("uri", &resolved_source.uri)
             .build()
             .map_err(|_| AudioEngineError::MissingElement("uridecodebin"))?;
+
+        let source_ua = resolved_source.user_agent.clone();
+        let source_headers = resolved_source.headers.clone();
+        if is_provider_uri || source_ua.is_some() || !source_headers.is_empty() {
+            uri_decoder.connect("source-setup", false, move |values| {
+                if let Some(src_val) = values.get(1) {
+                    if let Ok(src_elem) = src_val.get::<gst::Element>() {
+                        if is_provider_uri && src_elem.find_property("iradio-mode").is_some() {
+                            src_elem.set_property("iradio-mode", false);
+                        }
+                        if src_elem.find_property("location-trusted").is_some() {
+                            src_elem.set_property("location-trusted", true);
+                        }
+                        if let Some(ref ua) = source_ua {
+                            if src_elem.find_property("user-agent").is_some() {
+                                src_elem.set_property("user-agent", ua.as_str());
+                            }
+                        }
+                        if !source_headers.is_empty()
+                            && src_elem.find_property("extra-headers").is_some()
+                        {
+                            let mut st = gst::Structure::new_empty("extra-headers");
+                            for (key, value) in &source_headers {
+                                st.set(key.as_str(), value.as_str());
+                            }
+                            src_elem.set_property("extra-headers", &st);
+                        }
+                    }
+                }
+                None
+            });
+        }
 
         pipeline.add(&uri_decoder)?;
 
@@ -52,16 +147,16 @@ impl AudioEngine {
         {
             let mut inner = self.inner.lock_safe();
             inner.uri_decoder = Some(uri_decoder);
-            inner.current_uri = Some(uri.to_string());
-            if !uri.starts_with("stem") {
-                inner.original_track_uri = Some(uri.to_string());
+            inner.current_uri = Some(stored_uri.clone());
+            if !stored_uri.starts_with("stem") {
+                inner.original_track_uri = Some(stored_uri.clone());
                 inner.active_stem_project_id = None;
             }
             inner.state = PlaybackState::Stopped;
         }
 
-        info!("Loaded URI: {}", uri);
-        Ok(())
+        info!("Loaded URI: {}", domain::redact::redact_urls(&stored_uri));
+        Ok(true)
     }
 
     /// Loads a track's separated stems into the pipeline with a synchronous multitrack mixer (audiomixer).
@@ -78,6 +173,7 @@ impl AudioEngine {
     ) -> Result<(), AudioEngineError> {
         let _source_guard = self.source_lock.lock_safe();
         let (pipeline, queue_sink_pad) = self.teardown_source_unlocked()?;
+        self.set_source_track_gain(None);
         let audiomixer = Self::add_stem_mixer(&pipeline, &queue_sink_pad)?;
 
         let stem_list = [
@@ -100,7 +196,7 @@ impl AudioEngine {
 
         let _ = audiomixer.sync_state_with_parent();
 
-        let (volume_el, user_vol) = {
+        let (volume_el, start_source_gen) = {
             let mut inner = self.inner.lock_safe();
             if let Some(orig) = original_uri {
                 inner.original_track_uri = Some(orig);
@@ -114,11 +210,11 @@ impl AudioEngine {
             inner.stem_mixer_state = initial_state;
             inner.current_uri = Some(format!("stems://{}", stems.track_id));
             Self::prepare_stem_start_locked(&mut inner, seek_pos, start_playing);
-            (inner.volume.clone(), self.volume())
+            (inner.volume.clone(), inner.source_gen)
         };
 
         if start_playing {
-            Self::finish_stem_start_unlocked(&pipeline, &volume_el, user_vol, seek_pos);
+            self.finish_stem_start_unlocked(&pipeline, &volume_el, seek_pos, start_source_gen);
         }
 
         info!("Loaded stems for track {}", stems.track_id);
@@ -175,7 +271,7 @@ impl AudioEngine {
 
         let _ = audiomixer.sync_state_with_parent();
 
-        let (volume_el, user_vol) = {
+        let (volume_el, start_source_gen) = {
             let mut inner = self.inner.lock_safe();
             if let Some(orig) = original_uri {
                 inner.original_track_uri = Some(orig);
@@ -188,11 +284,11 @@ impl AudioEngine {
             });
             inner.current_uri = Some(format!("stemproject://{project_id}"));
             Self::prepare_stem_start_locked(&mut inner, seek_pos, start_playing);
-            (inner.volume.clone(), self.volume())
+            (inner.volume.clone(), inner.source_gen)
         };
 
         if start_playing {
-            Self::finish_stem_start_unlocked(&pipeline, &volume_el, user_vol, seek_pos);
+            self.finish_stem_start_unlocked(&pipeline, &volume_el, seek_pos, start_source_gen);
         }
 
         info!(
@@ -290,7 +386,17 @@ impl AudioEngine {
 
     /// Stops the pipeline and removes the current source (decoder or stem mixer) without holding
     /// `inner` across GStreamer's `State::Null` transition. Callers must hold `self.source_lock`.
+    /// Records the next source's out-of-band track gain and, with ReplayGain on, applies it.
+    fn set_source_track_gain(&self, gain: Option<(f64, Option<f64>)>) {
+        let mut inner = self.inner.lock_safe();
+        inner.source_track_gain = gain;
+        if inner.replaygain_config.mode != domain::replaygain::ReplayGainMode::Off {
+            inner.apply_rgvolume_gain();
+        }
+    }
+
     fn teardown_source_unlocked(&self) -> Result<(gst::Pipeline, gst::Pad), AudioEngineError> {
+        self.bump_fade_generation();
         let (pipeline, queue_in, dsp, old_decoder, old_stems) = {
             let mut inner = self.inner.lock_safe();
             inner.cached_duration = None;
@@ -299,7 +405,10 @@ impl AudioEngine {
             inner.base_media_pos = Duration::ZERO;
             inner.base_sink_pts = Duration::ZERO;
             inner.pending_seek = None;
+            inner.deferred_seek_muted = false;
+            inner.deferred_seek_started_at = None;
             inner.source_gen = inner.source_gen.wrapping_add(1);
+            self.source_gen.store(inner.source_gen, Ordering::SeqCst);
             (
                 inner.pipeline.clone(),
                 inner.queue_in.clone(),
@@ -415,11 +524,12 @@ impl AudioEngine {
         seek_pos: Option<Duration>,
         start_playing: bool,
     ) {
-        inner.pending_seek = None;
-        if let Some(pos) = seek_pos {
-            inner.base_media_pos = pos;
-            inner.base_sink_pts = pos;
-        }
+        let pos = seek_pos.unwrap_or(Duration::ZERO);
+        inner.base_media_pos = pos;
+        inner.base_sink_pts = pos;
+        inner.pending_seek = seek_pos.filter(|p| !p.is_zero());
+        inner.deferred_seek_muted = false;
+        inner.deferred_seek_started_at = None;
         inner.state = if start_playing {
             PlaybackState::Playing
         } else {
@@ -428,18 +538,38 @@ impl AudioEngine {
     }
 
     fn finish_stem_start_unlocked(
+        &self,
         pipeline: &gst::Pipeline,
         volume: &gst::Element,
-        user_volume: f64,
         seek_pos: Option<Duration>,
+        start_source_gen: u64,
     ) {
-        volume.set_property("volume", user_volume);
-        let _ = pipeline.set_state(gst::State::Playing);
-        if let Some(pos) = seek_pos {
-            let _ = pipeline.seek_simple(
-                gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT,
-                gst::ClockTime::from_nseconds(pos.as_nanos() as u64),
-            );
+        let target_pos = seek_pos.filter(|p| !p.is_zero());
+        if let Some(pos) = target_pos {
+            volume.set_property("volume", 0.0f64);
+            let seeked =
+                Self::preroll_and_seek_unlocked(pipeline, pos, Duration::from_millis(1500))
+                    .unwrap_or(false);
+            let mut inner = self.inner.lock_safe();
+            if inner.source_gen != start_source_gen {
+                return;
+            }
+            inner.base_media_pos = pos;
+            inner.base_sink_pts = pos;
+            if seeked {
+                inner.pending_seek = None;
+                inner.deferred_seek_muted = false;
+                inner.deferred_seek_started_at = None;
+                drop(inner);
+                volume.set_property("volume", self.volume());
+            } else {
+                inner.pending_seek = Some(pos);
+                inner.deferred_seek_muted = true;
+                inner.deferred_seek_started_at = Some(Instant::now());
+            }
+        } else {
+            volume.set_property("volume", self.volume());
         }
+        let _ = pipeline.set_state(gst::State::Playing);
     }
 }

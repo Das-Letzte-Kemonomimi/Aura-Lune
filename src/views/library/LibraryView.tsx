@@ -8,7 +8,6 @@ import { formatAlbumDuration } from "../../utils/timeFormat";
 import {
   Clock,
   Disc,
-  Loader2,
   Music,
 } from "../../components/ui/icons";
 import { FacetsFilterPane } from '../../components';
@@ -20,7 +19,7 @@ import { LibraryToolbar } from './sections/LibraryToolbar';
 import { LibraryScanPanel } from './sections/LibraryScanPanel';
 import { LibraryHeader } from './sections/LibraryHeader';
 import { LibraryRefreshPanel } from './sections/LibraryRefreshPanel';
-import { Card } from '../../components/ui';
+import { Badge, Card, ViewPage, Spinner } from '../../components/ui';
 import { LibraryContentSkeleton } from '../../components';
 
 const LibraryTracksView = React.lazy(() => import('./sections/LibraryTracksView').then((m) => ({ default: m.LibraryTracksView })));
@@ -214,19 +213,19 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
   );
 
   return (
-    <div className="flex flex-col gap-4">
+    <ViewPage>
       <Card variant="panel" padding="md" className="relative flex flex-col gap-4">
         {props.coverSyncProgress.running && (
           <div role="status" aria-live="polite" className="flex justify-end">
-            <div className="inline-flex items-center gap-2 rounded-full border border-accent-pink/35 bg-accent-pink/15 px-3 py-1 text-xs font-semibold text-accent-pink">
-              <Loader2 size={13} className="shrink-0 animate-spin" />
+            <Badge tone="pink" shape="pill" className="gap-2 px-3 py-1 text-xs">
+              <Spinner size="sm" tone="current" />
               <span>{loc.library.syncingMissingCovers}</span>
               {props.coverSyncProgress.total > 0 && (
                 <span className="font-mono font-bold tabular-nums">
                   {props.coverSyncProgress.processed}/{props.coverSyncProgress.total}
                 </span>
               )}
-            </div>
+            </Badge>
           </div>
         )}
 
@@ -331,6 +330,6 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
 
       {/* MusicBrainz release matching modal */}
       {selectedAlbumForMb && <LibraryMusicBrainzMatchPanel {...props} />}
-    </div>
+    </ViewPage>
   );
 });

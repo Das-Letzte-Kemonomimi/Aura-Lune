@@ -5,8 +5,7 @@ import type { Translations } from '../../../i18n';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
 import { Badge, Button, Card, IconButton, MenuItem, Popover, ProgressBar } from '../../../components/ui';
-import { MIXED_FORMAT, type AlbumStats } from './albumModel';
-import { NowPlayingMark } from './trackRowParts';
+import { formatAlbumYears, MIXED_FORMAT, resolveAlbumYears, type AlbumStats } from './albumModel';
 
 export type AlbumTileSize = 'compact' | 'medium' | 'large';
 
@@ -92,6 +91,35 @@ function AlbumCover({
 const progressLabelOf = (loc: Translations, stats: AlbumStats) =>
   fmt(loc.library.albumProgressTooltip, String(stats.heardCount), String(stats.trackCount), String(stats.playCount));
 
+function sameYears(a: readonly number[], b: readonly number[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+/** Release year(s) badge; nothing when the album and its tracks carry no year tag. */
+function AlbumYearBadge({
+  album,
+  stats,
+  yearLabel,
+}: {
+  album: Pick<AlbumRecord, 'year'>;
+  stats: Pick<AlbumStats, 'years'>;
+  yearLabel: string;
+}) {
+  const years = resolveAlbumYears(album, stats);
+  const yearText = formatAlbumYears(years);
+  if (!yearText) return null;
+  const yearTooltip = years.length > 1 ? `${yearLabel}: ${years.join(', ')}` : undefined;
+  return (
+    <Badge tone="purple" size="xs" mono title={yearTooltip}>
+      {yearText}
+    </Badge>
+  );
+}
+
 /** Compares tiles by value: the stats map is rebuilt on every play count change, its entries are not new data. */
 function sameTile(a: AlbumTileProps, b: AlbumTileProps): boolean {
   return (
@@ -104,7 +132,8 @@ function sameTile(a: AlbumTileProps, b: AlbumTileProps): boolean {
     a.stats.format === b.stats.format &&
     a.stats.hiRes === b.stats.hiRes &&
     a.stats.playCount === b.stats.playCount &&
-    a.stats.heardCount === b.stats.heardCount
+    a.stats.heardCount === b.stats.heardCount &&
+    sameYears(a.stats.years, b.stats.years)
   );
 }
 
@@ -128,7 +157,7 @@ export const AlbumTile = React.memo(function AlbumTile({
       aria-current={current ? 'true' : undefined}
       title={progressLabelOf(loc, stats)}
       className={cn(
-        'group flex cursor-pointer flex-col rounded-2xl',
+        'group flex cursor-pointer flex-col',
         compact ? 'gap-2 p-2.5' : 'gap-2.5 p-3',
         OFFSCREEN_SKIP,
         PLAYING_CARD,
@@ -137,11 +166,6 @@ export const AlbumTile = React.memo(function AlbumTile({
     >
       <AlbumCover album={album} iconSize={compact ? 36 : 46} className="aspect-square w-full overflow-hidden rounded-xl">
         <AlbumFormatBadge stats={stats} mixedLabel={loc.library.albumFormatMixed} className="absolute top-2 left-2 bg-black/75" />
-        {current && (
-          <div className="absolute top-2 right-2 flex size-6 items-center justify-center rounded-full bg-black/75">
-            <NowPlayingMark playing={playback === 'playing'} />
-          </div>
-        )}
         {/* Hover / focus artwork overlay */}
         <div className="absolute inset-0 flex items-end justify-between gap-1.5 bg-linear-to-t from-black/80 via-black/30 to-transparent p-2.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
           <div className="flex items-center gap-1.5">
@@ -154,7 +178,7 @@ export const AlbumTile = React.memo(function AlbumTile({
                 actions.play(album);
               }}
             >
-              <Play size={14} fill="currentColor" />
+              <Play fill="currentColor" />
             </IconButton>
             <IconButton
               variant="overlay"
@@ -166,7 +190,7 @@ export const AlbumTile = React.memo(function AlbumTile({
               }}
               className="text-accent-cyan"
             >
-              <Plus size={14} />
+              <Plus />
             </IconButton>
           </div>
           <IconButton
@@ -179,7 +203,7 @@ export const AlbumTile = React.memo(function AlbumTile({
             }}
             className="text-accent-pink"
           >
-            <Sparkles size={13} />
+            <Sparkles />
           </IconButton>
         </div>
       </AlbumCover>
@@ -191,7 +215,7 @@ export const AlbumTile = React.memo(function AlbumTile({
               {album.title}
             </h4>
             <p className="mt-1 truncate text-xs text-fg-secondary">
-              {album.album_artist} {album.year ? `• ${album.year}` : ''}
+              {album.album_artist}
             </p>
           </div>
           <div onClick={(e) => e.stopPropagation()}>
@@ -208,7 +232,7 @@ export const AlbumTile = React.memo(function AlbumTile({
                   label={loc.library.moreActions}
                   onClick={() => setMenuOpen((prev) => !prev)}
                 >
-                  <MoreVertical size={14} />
+                  <MoreVertical />
                 </IconButton>
               }
             >
@@ -233,6 +257,7 @@ export const AlbumTile = React.memo(function AlbumTile({
             {stats.trackCount} {loc.library.tracks}
           </Badge>
           {durText && <span>• {durText}</span>}
+          <AlbumYearBadge album={album} stats={stats} yearLabel={loc.library.sortYear} />
           {album.release_mbid && (
             <Badge size="xs" mono>
               MBID
@@ -260,9 +285,8 @@ export const AlbumRow = React.memo(function AlbumRow({ album, stats, durText, pl
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          {current && <NowPlayingMark playing={playback === 'playing'} />}
-          <span className="truncate text-md font-bold text-fg">{album.title}</span>
-          {album.year && <span className="text-xs font-semibold text-fg-muted">({album.year})</span>}
+          <span className={cn('truncate text-md font-bold', current ? 'text-accent-pink' : 'text-fg')}>{album.title}</span>
+          <AlbumYearBadge album={album} stats={stats} yearLabel={loc.library.sortYear} />
           <AlbumFormatBadge stats={stats} mixedLabel={loc.library.albumFormatMixed} />
           {album.release_mbid && (
             <Badge tone="cyan" size="xs" mono>
@@ -291,13 +315,13 @@ export const AlbumRow = React.memo(function AlbumRow({ album, stats, durText, pl
           {loc.player.play}
         </Button>
         <IconButton variant="secondary" size="sm" label={loc.library.addToQueue} onClick={() => actions.queue(album)} className="text-accent-cyan">
-          <Plus size={13} />
+          <Plus />
         </IconButton>
         <IconButton variant="secondary" size="sm" label={loc.covers.matchCover} title={loc.covers.matchCoverTitle} onClick={() => actions.coverPicker(album)} className="text-accent-pink">
-          <Sparkles size={12} />
+          <Sparkles />
         </IconButton>
         <IconButton variant="secondary" size="sm" label="MusicBrainz" onClick={() => actions.musicBrainz(album)}>
-          <Search size={12} />
+          <Search />
         </IconButton>
       </div>
     </Card>

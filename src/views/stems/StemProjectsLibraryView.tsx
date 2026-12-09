@@ -13,7 +13,7 @@ import { formatBytes } from '../../utils/fileSizeFormat';
 import { getTranslations, type Language } from '../../i18n';
 import { useTauriEvent } from '../../hooks/useTauriEvent';
 import { fmt } from '../../utils/fmt';
-import { Badge, Button, Callout, Card, EmptyState, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, PageHeader, TextField } from '../../components/ui';
+import { Badge, Button, Callout, Card, EmptyState, IconButton, PageHeader, TextField, ViewPage, ConfirmDialog } from '../../components/ui';
 import { StemProjectsCardSkeleton } from '../../components';
 
 interface StemProjectsLibraryViewProps {
@@ -117,17 +117,17 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
   };
 
   return (
-    <div className="flex w-full flex-col gap-4">
+    <ViewPage className="w-full">
       {/* Library section header */}
       <Card variant="panel" padding="md">
         <PageHeader
-          icon={<Layers size={20} />}
+          icon={<Layers />}
           title={t.stems.title}
           description={t.stems.subtitle}
           actions={
             onOpenCreateProject && (
               <Button variant="primary" onClick={onOpenCreateProject}>
-                <Layers size={16} />
+                <Layers />
                 {t.stems.newProject}
               </Button>
             )
@@ -136,7 +136,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
       </Card>
 
       {error && (
-        <Callout tone="red">
+        <Callout tone="danger">
           {error}
         </Callout>
       )}
@@ -150,7 +150,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(66),1fr))] gap-4">
           {projects.map((project) => (
-            <Card key={project.id} padding="sm" className="flex flex-col gap-3 rounded-2xl">
+            <Card key={project.id} padding="sm" className="flex flex-col gap-3">
               {/* Title and status */}
               <div className="flex items-start justify-between gap-2.5">
                 <div className="min-w-0 flex-1">
@@ -200,13 +200,13 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
               {/* Action buttons */}
               <div className="mt-auto flex items-center justify-between pt-1.5">
                 <Button variant="primary" onClick={() => onOpenProject(project.id)}>
-                  <Play size={14} fill="currentColor" />
+                  <Play fill="currentColor" />
                   {t.stems.openStudio}
                 </Button>
 
                 <div className="flex gap-1">
                   <IconButton size="sm" label={t.stems.renameProject} onClick={() => handleStartRename(project)}>
-                    <Edit3 size={15} />
+                    <Edit3 />
                   </IconButton>
                   <IconButton
                     size="sm"
@@ -214,7 +214,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
                     onClick={() => setPendingDelete({ id: project.id, title: project.title })}
                     className="text-accent-red hover:text-accent-red"
                   >
-                    <Trash2 size={15} />
+                    <Trash2 />
                   </IconButton>
                 </div>
               </div>
@@ -223,28 +223,16 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
         </div>
       )}
 
-      {pendingDelete && (
-        <ModalShell onClose={() => setPendingDelete(null)} size="sm" labelledBy="stem-delete-title">
-          <ModalHeader
-            titleId="stem-delete-title"
-            icon={<Trash2 size={18} />}
-            tone="red"
-            title={t.stems.deleteProject}
-            onClose={() => setPendingDelete(null)}
-          />
-          <ModalBody>
-            <p className="text-ui text-fg-secondary">
-              {fmt(t.stems.deleteConfirm, pendingDelete.title)}
-            </p>
-          </ModalBody>
-          <ModalFooter>
-            <Button onClick={() => setPendingDelete(null)}>{t.common.cancel}</Button>
-            <Button variant="danger" onClick={handleConfirmDelete}>
-              <Trash2 size={14} /> {t.stems.deleteProject}
-            </Button>
-          </ModalFooter>
-        </ModalShell>
-      )}
-    </div>
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={handleConfirmDelete}
+        icon={<Trash2 size={20} />}
+        title={t.stems.deleteProject}
+        message={fmt(t.stems.deleteConfirm, pendingDelete?.title ?? '')}
+        confirmLabel={t.stems.deleteProject}
+        cancelLabel={t.common.cancel}
+      />
+    </ViewPage>
   );
 };

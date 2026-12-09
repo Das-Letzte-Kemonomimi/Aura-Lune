@@ -92,7 +92,7 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = ({
             aria-label={loc.player.clearLoop}
             className="px-1.5 py-0.5"
           >
-            <X size={11} />
+            <X />
           </Button>
         </div>
       )}
@@ -108,7 +108,7 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = ({
       title={loc.player.seekFadeDesc}
       className="rounded-full px-2.5 py-1"
     >
-      <Zap size={11} />
+      <Zap />
       {loc.player.seekFadeShort}
     </Chip>
   );

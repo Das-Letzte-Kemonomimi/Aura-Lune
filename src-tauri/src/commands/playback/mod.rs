@@ -143,8 +143,11 @@ pub struct PlaybackStatusDto {
     pub replaygain_status: (f64, f64, bool),
     pub live_stream_title: Option<String>,
     pub live_stream_cover_url: Option<String>,
+    pub provider_cover_url: Option<String>,
     pub is_stems_active: bool,
     pub active_stem_project_id: Option<i64>,
+    #[serde(default)]
+    pub is_loading: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -297,7 +300,12 @@ pub async fn resolve_queue_item(path: &str, state: &AppState) -> QueueItem {
     }
 
     if let Some(tr) = track_opt {
-        return state.db.queue_item_for_track(&tr).await;
+        // A fresh id per call: the same file can be queued again.
+        let item = state.db.queue_item_for_track(&tr).await;
+        return QueueItem {
+            id: crate::commands::queue::new_queue_item_id(&format!("track-{}", tr.id)),
+            ..item
+        };
     }
 
     let fallback_stem = Path::new(path)
@@ -385,56 +393,52 @@ pub async fn enqueue_and_play_files(
 
     clear_radio_state(state);
 
-    if playback_mode == "append" {
+    let played = if playback_mode == "append" {
         let state_bg = state.clone();
         tokio::task::spawn_blocking(move || {
-            let mut items = state_bg.engine.with_queue(|q| q.items.clone());
-            let start_index = items.len();
-            items.extend(new_items);
-            let _ = state_bg.engine.set_queue(items, Some(start_index));
-            let _ = state_bg.engine.play_with_fade(true);
-        })
-        .await
-        .map_err(|e| tracing::warn!("enqueue_and_play_files failed: {}", e))
-        .ok();
-    } else {
-        let first_item = new_items.first().cloned();
-        let state_bg = state.clone();
-        let played = tokio::task::spawn_blocking(move || {
-            let _ = state_bg.engine.set_queue(new_items, Some(0));
-            if let Some(ref first) = first_item {
-                state_bg.engine.set_active_item(first.clone());
+            match state_bg.engine.append_and_play(new_items, 0, None) {
+                Ok(item) => item,
+                Err(e) => {
+                    tracing::warn!("enqueue_and_play_files append_and_play failed: {e}");
+                    None
+                }
             }
-            let _ = state_bg.engine.play_with_fade(true);
-            first_item
         })
         .await
+        .map_err(|e| tracing::warn!("enqueue_and_play_files failed: {e}"))
         .ok()
-        .flatten();
-        if let Some(first) = played {
-            sync_mpris_from_queue_item(&first, state);
-        }
-    }
+        .flatten()
+    } else {
+        let state_bg = state.clone();
+        tokio::task::spawn_blocking(
+            move || match state_bg.engine.set_queue(new_items, Some(0)) {
+                Ok(item) => item,
+                Err(e) => {
+                    tracing::warn!("enqueue_and_play_files set_queue failed: {e}");
+                    None
+                }
+            },
+        )
+        .await
+        .map_err(|e| tracing::warn!("enqueue_and_play_files failed: {e}"))
+        .ok()
+        .flatten()
+    };
 
-    if let Some(mpris) = &state.mpris {
-        let m = mpris.clone();
-        state.rt.spawn(async move {
-            m.update_playback_status(PlaybackState::Playing).await;
-        });
+    if let Some(first) = played {
+        sync_mpris_from_queue_item(&first, state);
+    } else if let Some(mpris) = &state.mpris {
+        mpris.enqueue_playback_status(PlaybackState::Playing);
     }
 
     persist_queue_state(state);
+    state.session_saver.request_save();
     let _ = app_handle.emit("queue_changed", ());
 }
 
 /// Plays audio via the audio engine and updates desktop status.
 pub fn play_internal(state: &AppState) -> Result<(), CommandError> {
     let was_stopped = state.engine.state() == PlaybackState::Stopped;
-    if state.engine.current_uri().is_none() {
-        if let Some(item) = state.engine.current_item() {
-            let _ = state.engine.load_uri(&item.uri);
-        }
-    }
     state.engine.play_with_fade(true)?;
     if was_stopped {
         if let Some(ctx) = state
@@ -444,10 +448,12 @@ pub fn play_internal(state: &AppState) -> Result<(), CommandError> {
             .and_then(|guard| guard.active.clone())
         {
             sync_initial_station_and_spawn_api(state, ctx);
+            state.session_saver.request_save();
             return Ok(());
         }
     }
     sync_desktop_playback_state(state, PlaybackState::Playing);
+    state.session_saver.request_save();
     Ok(())
 }
 
@@ -455,6 +461,16 @@ pub fn play_internal(state: &AppState) -> Result<(), CommandError> {
 pub fn pause_internal(state: &AppState) -> Result<(), CommandError> {
     state.engine.pause_with_fade(true)?;
     sync_desktop_playback_state(state, PlaybackState::Paused);
+    state.session_saver.request_save();
+    Ok(())
+}
+
+/// Stops playback, clears live radio context, updates desktop status, and persists session state.
+pub fn stop_internal(state: &AppState) -> Result<(), CommandError> {
+    clear_radio_state(state);
+    state.engine.stop()?;
+    sync_desktop_playback_state(state, PlaybackState::Stopped);
+    state.session_saver.request_save();
     Ok(())
 }
 
@@ -470,15 +486,14 @@ pub fn seek_internal(
         .seek_with_fade(Duration::from_millis(position_ms), should_fade)?;
 
     if let Some(mpris) = &state.mpris {
-        let m = mpris.clone();
-        state.rt.spawn(async move {
-            m.emit_seeked(position_ms).await;
-        });
+        mpris.enqueue_seeked(position_ms);
     }
 
     if let Some(discord) = &state.discord_rpc {
         discord.update_position(position_ms);
     }
+
+    state.session_saver.request_save();
 
     Ok(())
 }
@@ -492,11 +507,33 @@ pub async fn load_file(path: String, state: State<'_, AppState>) -> Result<(), C
 
     clear_radio_state(&state);
 
-    let queue_item = resolve_queue_item(&path, &state).await;
+    let queue_item = if path.starts_with("auralune-provider://") {
+        state
+            .engine
+            .current_item()
+            .filter(|it| it.uri == path)
+            .or_else(|| {
+                state
+                    .engine
+                    .with_queue(|q| q.items.iter().find(|it| it.uri == path).cloned())
+            })
+            .unwrap_or_else(|| QueueItem {
+                id: crate::commands::queue::new_queue_item_id("provider"),
+                track_id: None,
+                uri: path.clone(),
+                title: path.clone(),
+                artist: "Streaming".to_string(),
+                album: None,
+                duration_ms: 0,
+            })
+    } else {
+        resolve_queue_item(&path, &state).await
+    };
 
     state.engine.set_active_item(queue_item.clone());
     sync_mpris_from_queue_item(&queue_item, &state);
     persist_queue_state(&state);
+    state.session_saver.request_save();
     Ok(())
 }
 
@@ -517,13 +554,8 @@ pub async fn pause(state: State<'_, AppState>) -> Result<(), CommandError> {
 #[tauri::command]
 pub async fn stop(state: State<'_, AppState>) -> Result<(), CommandError> {
     let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
-        clear_radio_state(&state);
-        state.engine.stop()?;
-        sync_desktop_playback_state(&state, PlaybackState::Stopped);
-        Ok(())
-    })
-    .await?
+    tokio::task::spawn_blocking(move || -> Result<(), CommandError> { stop_internal(&state) })
+        .await?
 }
 
 #[tauri::command]
@@ -556,6 +588,7 @@ pub fn set_volume(
     if let Some(mpris) = &state.mpris {
         state.mpris_volume.schedule_update(mpris, &state.rt, volume);
     }
+    state.session_saver.request_periodic_save();
     Ok(())
 }
 

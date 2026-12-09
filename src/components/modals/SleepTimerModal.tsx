@@ -3,7 +3,7 @@ import { Moon, Clock, VolumeX, Check, BellOff, Sliders } from '../ui/icons';
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
-import { cssVars } from '../../utils/cssVars';
+import { fmt } from '../../utils/fmt';
 import { ToggleSwitch } from '../common';
 import {
   Button,
@@ -16,6 +16,7 @@ import {
   ModalHeader,
   ModalShell,
   NudgeButtons,
+  RangeSlider,
   SettingRow,
   TextField,
 } from '../ui';
@@ -94,7 +95,6 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
   };
 
   const custom = !isEndOfTrack;
-  const sliderPercent = Math.min(100, Math.max(0, ((Math.min(SLIDER_MAX, selectedMinutes) - 1) / (SLIDER_MAX - 1)) * 100));
 
   return (
     <ModalShell onClose={onClose} layer="nested" size="sm" labelledBy={`${id}-title`}>
@@ -120,7 +120,7 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
               </div>
             </div>
             <Button variant="danger" size="sm" onClick={cancelAndClose}>
-              <BellOff size={13} /> {loc.sleepTimerModal.cancel}
+              <BellOff /> {loc.sleepTimerModal.cancel}
             </Button>
           </Callout>
         )}
@@ -146,12 +146,12 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
                 key={mins}
                 pressed={!isEndOfTrack && selectedMinutes === mins}
                 onClick={() => setMinutes(mins)}
-                className="py-2 text-ui"
+                size="md"
               >
                 {mins} {loc.stats.minsUnit}
               </Chip>
             ))}
-            <Chip pressed={isEndOfTrack} onClick={() => setIsEndOfTrack(true)} className="py-2 text-ui">
+            <Chip size="md" pressed={isEndOfTrack} onClick={() => setIsEndOfTrack(true)}>
               {loc.sleepTimerModal.endOfTrack}
             </Chip>
           </div>
@@ -194,21 +194,20 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
             className="mb-3 *:flex-1 *:py-1"
           />
 
-          <input
-            type="range"
+          <RangeSlider
             aria-label={loc.sleepTimerModal.customDuration}
             min={MIN_MINUTES}
             max={SLIDER_MAX}
             value={Math.min(SLIDER_MAX, selectedMinutes)}
-            onChange={(e) => setMinutes(Number(e.target.value))}
-            className={cn('w-full', custom && 'range-fill')}
-            style={custom ? cssVars({ '--fill': `${sliderPercent}%` }) : undefined}
+            onChange={setMinutes}
+            // Greyed while "end of track" is chosen instead of a custom duration.
+            fillColor={custom ? undefined : 'var(--text-muted)'}
           />
           <div className="mt-1 flex justify-between font-mono text-2xs text-fg-muted">
-            <span>1 min</span>
-            <span>45 min</span>
-            <span>90 min (1.5h)</span>
-            <span>180 min (3h)</span>
+            <span>{fmt(loc.sleepTimerModal.minutesShort, '1')}</span>
+            <span>{fmt(loc.sleepTimerModal.minutesShort, '45')}</span>
+            <span>{fmt(loc.sleepTimerModal.minutesShort, '90')} (1.5h)</span>
+            <span>{fmt(loc.sleepTimerModal.minutesShort, '180')} (3h)</span>
           </div>
         </Card>
 
@@ -225,7 +224,7 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
       </ModalBody>
 
       <ModalFooter>
-        <Button onClick={onClose}>{loc.settings.close}</Button>
+        <Button onClick={onClose}>{loc.common.close}</Button>
         <Button
           variant="primary"
           onClick={() => {
@@ -233,7 +232,7 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
             onClose();
           }}
         >
-          <Check size={15} /> {loc.sleepTimerModal.startTimer}
+          <Check /> {loc.sleepTimerModal.startTimer}
         </Button>
       </ModalFooter>
     </ModalShell>

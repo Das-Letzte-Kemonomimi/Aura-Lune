@@ -63,7 +63,7 @@ export const MusicFoldersGroup: React.FC<MusicFoldersGroupProps> = ({
         label={text.title}
         actions={
           <Button variant="tinted" tone="cyan" size="sm" disabled={disabled} onClick={onAddLibraryFolder}>
-            <FolderPlus size={14} />
+            <FolderPlus />
             {text.add}
           </Button>
         }
@@ -95,7 +95,7 @@ export const MusicFoldersGroup: React.FC<MusicFoldersGroupProps> = ({
                     disabled={disabled}
                     onClick={() => setConfirmingPath(folder.path)}
                   >
-                    <Trash2 size={14} />
+                    <Trash2 />
                   </IconButton>
                 </div>
                 {confirmingPath === folder.path && (
@@ -119,7 +119,7 @@ export const MusicFoldersGroup: React.FC<MusicFoldersGroupProps> = ({
           description={text.checkDesc}
           control={
             <Button size="sm" disabled={disabled || libraryFolders.length === 0} onClick={onCheckLibraryFolders}>
-              <RefreshCw size={14} />
+              <RefreshCw />
               {text.check}
             </Button>
           }

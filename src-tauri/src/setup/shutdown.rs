@@ -12,6 +12,15 @@ pub fn on_exit(app: &AppHandle) {
         return;
     };
     info!("Quitting Auralune: saving state and releasing resources");
+    crate::setup::playback_ticker::stop_playback_ticker();
+    crate::setup::playback_ticker::flush_listening_on_exit(&state);
+    // Debounced writers must not fire after the final saves below (they would store the stopped
+    // engine, position 0).
+    state.rt.block_on(async {
+        state.session_saver.close().await;
+        state.queue_saver.close().await;
+    });
+    crate::setup::session::save_session_sync(&state.db, &state.rt, &state.engine, &state.radio);
     let queue = state.engine.queue();
     if let Err(e) = state.rt.block_on(state.db.save_queue_state(&queue)) {
         warn!("Failed to save the queue on quit: {}", e);
@@ -24,8 +33,6 @@ pub fn on_exit(app: &AppHandle) {
     ) {
         warn!("Failed to save the volume on quit: {}", e);
     }
-    crate::setup::playback_ticker::stop_playback_ticker();
-    crate::setup::playback_ticker::flush_listening_on_exit(&state);
     let _ = state.engine.stop();
     if let Some(ipc) = &state.control_ipc {
         ipc.stop();

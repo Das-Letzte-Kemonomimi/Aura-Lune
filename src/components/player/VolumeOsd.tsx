@@ -26,9 +26,9 @@ const OSD_POSITIONS: Record<string, string> = {
   center: 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2',
   'top-right': 'top-8 right-8',
   'top-left': 'top-8 left-8',
-  'bottom-center': 'bottom-[calc(var(--dock-height)+--spacing(11))] left-1/2 -translate-x-1/2',
-  'bottom-right': 'bottom-[calc(var(--dock-height)+--spacing(11))] right-8',
-  'bottom-left': 'bottom-[calc(var(--dock-height)+--spacing(11))] left-8',
+  'bottom-center': 'bottom-above-dock-11 left-1/2 -translate-x-1/2',
+  'bottom-right': 'bottom-above-dock-11 right-8',
+  'bottom-left': 'bottom-above-dock-11 left-8',
 };
 
 export const VolumeOsd: React.FC<VolumeOsdProps> = ({ volume: volumeProp, position, unit = 'percent' }) => {
@@ -107,7 +107,7 @@ export const VolumeOsd: React.FC<VolumeOsdProps> = ({ volume: volumeProp, positi
       {/* Volume bar indicator */}
       <div className="relative h-2 w-35 overflow-hidden rounded-sm bg-white/10">
         <div
-          className="h-full rounded-sm bg-linear-to-r from-accent-cyan to-accent-pink shadow-halo-sm shadow-accent-pink/50 transition-[width] duration-75"
+          className="h-full rounded-sm bg-linear-to-r from-accent-cyan to-accent-pink shadow-halo-sm shadow-accent-pink/50 transition-[width] duration-150"
           style={{ width: `${Math.min(100, percentage)}%` }}
         />
       </div>

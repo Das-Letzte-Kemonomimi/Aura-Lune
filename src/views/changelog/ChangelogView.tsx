@@ -16,7 +16,7 @@ import { type Language, getTranslations } from '../../i18n';
 import rawReleases from '../../data/changelog.json';
 import { fmt } from '../../utils/fmt';
 import { cn } from '../../utils/cn';
-import { Badge, Button, Card, Chip, IconButton, SectionHeader } from '../../components/ui';
+import { Badge, Button, Card, Chip, IconButton, PageHeader } from '../../components/ui';
 import {
   headerRelease,
   pageItems,
@@ -111,22 +111,19 @@ export const ChangelogView: React.FC<ChangelogViewProps> = ({ currentLang, chann
   };
 
   return (
-    <div ref={containerRef} className="mx-auto flex max-w-210 flex-col gap-5">
-      {/* Section header */}
-      <Card padding="none" className="border-l-4 border-l-accent-pink px-6 py-5">
-        <SectionHeader
-          icon={<Sparkles size={16} />}
-          title={loc.changelog.title}
-          description={loc.changelog.subtitle}
-          actions={
-            highlightedRelease ? (
-              <Badge tone={highlightedRelease.isDev ? 'cyan' : 'purple'} size="sm" mono className="font-bold">
-                <Tag size={12} /> v{highlightedRelease.version} • {highlightedRelease.codename}
-              </Badge>
-            ) : undefined
-          }
-        />
-      </Card>
+    <div ref={containerRef} className="flex flex-col gap-5">
+      <PageHeader
+        icon={<Sparkles />}
+        title={loc.changelog.title}
+        description={loc.changelog.subtitle}
+        actions={
+          highlightedRelease ? (
+            <Badge tone={highlightedRelease.isDev ? 'cyan' : 'purple'} size="sm" mono className="font-bold">
+              <Tag size={12} /> v{highlightedRelease.version} • {highlightedRelease.codename}
+            </Badge>
+          ) : undefined
+        }
+      />
 
       {/* Page navigation / filter bar at the top */}
       <Card variant="inset" padding="none" className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 text-ui">
@@ -222,10 +219,10 @@ export const ChangelogView: React.FC<ChangelogViewProps> = ({ currentLang, chann
       {totalPages > 1 && (
         <nav aria-label={fmt(loc.changelog.page, String(clampedPage), String(totalPages))} className="mt-2 mb-6 flex flex-wrap items-center justify-center gap-2">
           <IconButton variant="secondary" label={loc.changelog.first} disabled={onFirstPage} onClick={() => handlePageChange(1)}>
-            <ChevronsLeft size={15} />
+            <ChevronsLeft />
           </IconButton>
           <Button disabled={onFirstPage} onClick={() => handlePageChange(clampedPage - 1)}>
-            <ChevronLeft size={15} /> {loc.changelog.prev}
+            <ChevronLeft /> {loc.changelog.prev}
           </Button>
 
           <div className="flex items-center gap-1">
@@ -249,10 +246,10 @@ export const ChangelogView: React.FC<ChangelogViewProps> = ({ currentLang, chann
           </div>
 
           <Button disabled={onLastPage} onClick={() => handlePageChange(clampedPage + 1)}>
-            {loc.changelog.next} <ChevronRight size={15} />
+            {loc.changelog.next} <ChevronRight />
           </Button>
           <IconButton variant="secondary" label={loc.changelog.last} disabled={onLastPage} onClick={() => handlePageChange(totalPages)}>
-            <ChevronsRight size={15} />
+            <ChevronsRight />
           </IconButton>
         </nav>
       )}

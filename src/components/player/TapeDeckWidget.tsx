@@ -229,7 +229,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
         {/* Mechanical digital counter */}
         <div
           className={cn(
-            'shrink-0 rounded-sm border bg-ink px-1.5 py-px font-mono text-xs tracking-widest shadow-inner',
+            'shrink-0 rounded-sm border bg-ink px-1.5 py-px font-mono text-xs tracking-widest inset-shadow-well',
             themeClasses.border,
             themeClasses.text,
           )}
@@ -482,7 +482,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
       </div>
 
       {/* Bottom control bar: two compact rows that fit cleanly inside 265px */}
-      <div className="z-20 flex flex-col gap-1 border-t border-line pt-1.5 text-2xs font-bold">
+      <div className="flex flex-col gap-1 border-t border-line pt-1.5 text-2xs font-bold">
         {/* Row 1: Tape speed, Lo-Fi FX, and transport LED */}
         <div className="flex items-center justify-between gap-1">
           <div className="flex items-center gap-1 rounded-md bg-black/45 p-0.5">
@@ -517,7 +517,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
               title={t.player.tapeLoFiTooltip}
               className="gap-1 px-1.5 text-2xs"
             >
-              <Sparkles size={10} />
+              <Sparkles />
               {simConfig.enabled ? `${Math.round(simConfig.intensity * 100)}%` : 'FX'}
             </Chip>
           </div>
@@ -529,8 +529,8 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
                 isPlaying ? themeClasses.dot : 'bg-fg-muted/50',
               )}
             />
-            <span className={cn('font-mono text-2xs font-bold', isPlaying ? themeClasses.text : 'text-fg-muted')}>
-              {isPlaying ? 'PLAY' : 'STOP'}
+            <span className={cn('font-mono text-2xs font-bold uppercase', isPlaying ? themeClasses.text : 'text-fg-muted')}>
+              {isPlaying ? t.player.play : t.player.stop}
             </span>
           </div>
         </div>
@@ -582,7 +582,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
                   title={swatch.label}
                   onClick={() => setTapeType(swatch.type)}
                   className={cn(
-                    'size-4.5 rounded-full border transition-transform',
+                    'size-4.5 rounded-full border motion-safe:transition-transform',
                     swatch.swatchClass,
                     selected ? 'scale-110 border-white ring-1 ring-white/80' : 'border-white/25 opacity-80 hover:opacity-100',
                   )}

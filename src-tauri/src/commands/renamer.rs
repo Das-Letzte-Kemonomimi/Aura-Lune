@@ -97,21 +97,56 @@ pub async fn execute_rename_tracks(
                 continue;
             }
         };
+        if !domain::paths::has_allowed_extension(&new_p, super::paths::AUDIO_EXTENSIONS) {
+            warn!(
+                "Rejected rename {} -> {}: unsupported audio extension",
+                track.path, target_path
+            );
+            continue;
+        }
         let old_p = std::path::PathBuf::from(&track.path);
         let renamed =
             tokio::task::spawn_blocking(move || -> std::io::Result<Option<std::path::PathBuf>> {
-                if new_p.exists() && !allow_overwrite {
-                    warn!(
-                        "Skipped {}: the target file already exists",
-                        new_p.display()
-                    );
-                    return Ok(None);
+                let Some(old_parent) = old_p.parent() else {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidInput,
+                        "Source track has no parent directory",
+                    ));
+                };
+                let old_parent_canon = old_parent.canonicalize()?;
+                let resolved_new = super::paths::ensure_writable(&new_p).map_err(|e| {
+                    std::io::Error::new(std::io::ErrorKind::PermissionDenied, e.message)
+                })?;
+                if !resolved_new.starts_with(&old_parent_canon) {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::PermissionDenied,
+                        "Target path escapes the source folder via symlink",
+                    ));
                 }
-                if let Some(parent) = new_p.parent() {
+                match fs::symlink_metadata(&resolved_new) {
+                    Ok(meta) => {
+                        if meta.file_type().is_symlink() {
+                            return Err(std::io::Error::new(
+                                std::io::ErrorKind::PermissionDenied,
+                                "Refusing to overwrite a symlink target",
+                            ));
+                        }
+                        if !allow_overwrite {
+                            warn!(
+                                "Skipped {}: the target file already exists",
+                                resolved_new.display()
+                            );
+                            return Ok(None);
+                        }
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(e),
+                }
+                if let Some(parent) = resolved_new.parent() {
                     fs::create_dir_all(parent)?;
                 }
-                fs::rename(&old_p, &new_p)?;
-                Ok(Some(new_p))
+                fs::rename(&old_p, &resolved_new)?;
+                Ok(Some(resolved_new))
             })
             .await?;
 

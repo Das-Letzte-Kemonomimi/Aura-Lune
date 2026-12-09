@@ -141,6 +141,8 @@ export const ChordChart: React.FC<ChordChartProps> = ({
                     tabIndex={0}
                     onClick={() => !isEditing && onSeek(cell.start_ms)}
                     onKeyDown={(e) => {
+                      // Keys from the edit button or field inside the cell belong to them, not to seeking.
+                      if (e.target !== e.currentTarget) return;
                       if (!isEditing && (e.key === 'Enter' || e.key === ' ')) {
                         e.preventDefault();
                         onSeek(cell.start_ms);
@@ -151,7 +153,6 @@ export const ChordChart: React.FC<ChordChartProps> = ({
                       ...cssVars({ '--chord': color }),
                       flex: `${Math.max(1, cell.end_ms - cell.start_ms)} 1 0`,
                       minWidth: `${chordMinWidth(label, fontRem)}px`,
-                      background: `${color}${isActive ? '33' : '1a'}`,
                       borderLeft: `4px ${lowConfidence ? 'dotted' : 'solid'} ${color}`,
                     }}
                   >
@@ -159,8 +160,8 @@ export const ChordChart: React.FC<ChordChartProps> = ({
                       <>
                         {/* Background fill: how much of the chord has already sounded */}
                         <div
-                          className="pointer-events-none absolute top-0 bottom-0 left-0"
-                          style={{ width: `${progress * 100}%`, background: `${color}55` }}
+                          className="pointer-events-none absolute top-0 bottom-0 left-0 bg-(--chord)/35"
+                          style={{ width: `${progress * 100}%` }}
                         />
                         {/* Thick progress bar with a glow and a position marker */}
                         <div
@@ -192,7 +193,7 @@ export const ChordChart: React.FC<ChordChartProps> = ({
                           className="w-13 rounded-md border border-(--chord) bg-deep px-1 py-0.5 text-center font-mono text-sm text-fg"
                         />
                         <IconButton size="xs" label={saveLabel} onClick={onCommitEdit} className="text-accent-green hover:text-accent-green">
-                          <Check size={15} />
+                          <Check />
                         </IconButton>
                       </div>
                     ) : (
@@ -217,7 +218,7 @@ export const ChordChart: React.FC<ChordChartProps> = ({
                         }}
                         className="absolute top-1 right-1 bg-black/45 text-fg-secondary opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
                       >
-                        <Edit3 size={11} />
+                        <Edit3 />
                       </IconButton>
                     )}
                   </div>

@@ -40,7 +40,7 @@
   .label-caps {
     font-size: var(--text-xs);
     font-weight: 700;
-    letter-spacing: var(--tracking-wider);
+    letter-spacing: var(--tracking-label);
     text-transform: uppercase;
     color: var(--text-muted);
   }
@@ -83,16 +83,31 @@
 
 /*
  * Filled track for range inputs: set `--fill` (a percentage) inline, e.g.
- * `style={{ '--fill': `${pct}%` }}`.
+ * `style={{ '--fill': `${pct}%` }}`. `--range-color` replaces the pink-to-purple fill (and the thumb,
+ * see base.css) with one colour; `--fill-direction: to top` is for vertical sliders.
  */
 @utility range-fill {
   background: linear-gradient(
-    to right,
-    var(--accent-pink) 0%,
-    var(--accent-purple) var(--fill, 0%),
+    var(--fill-direction, to right),
+    var(--range-color, var(--accent-pink)) 0%,
+    var(--range-color, var(--accent-purple)) var(--fill, 0%),
     rgba(255, 255, 255, 0.12) var(--fill, 0%),
     rgba(255, 255, 255, 0.12) 100%
   );
+}
+
+/* Clears the bottom playback dock plus a gap on the spacing scale: `bottom-above-dock-3.5`. */
+/* Small floating readout over a chart or canvas; position and show it at the call site. */
+@utility tooltip-surface {
+  @apply pointer-events-none rounded-lg border border-line bg-ink/95 px-2 py-1 text-xs whitespace-nowrap text-fg shadow-panel;
+}
+
+@utility bottom-above-dock-* {
+  bottom: calc(var(--dock-height) + --spacing(--value(number)));
+}
+
+@utility pb-above-dock-* {
+  padding-bottom: calc(var(--dock-height) + --spacing(--value(number)));
 }
 
 @utility scrollbar-none {

@@ -106,8 +106,8 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
           placeholder="m:ss.mmm"
           nudgeBase={parsedA ?? currentPositionMs}
           maxMs={maxMs}
-          setNowLabel={loc.player.useCurrentPos || 'Set now'}
-          jumpLabel={loc.player.jumpToA || 'Jump to A'}
+          setNowLabel={loc.player.useCurrentPos}
+          jumpLabel={loc.player.jumpToA}
           nudgeLabel={loc.loopEditor.nudgeLabel}
           onSetNow={() => setInputA(loopPointInputText(currentPositionMs))}
           onSeek={onSeek}
@@ -122,8 +122,8 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
           placeholder="m:ss.mmm"
           nudgeBase={parsedB ?? currentPositionMs}
           maxMs={maxMs}
-          setNowLabel={loc.player.useCurrentPos || 'Set now'}
-          jumpLabel={loc.player.jumpToA ? loc.player.jumpToA.replace('A', 'B') : 'Jump to B'}
+          setNowLabel={loc.player.useCurrentPos}
+          jumpLabel={loc.player.jumpToB}
           nudgeLabel={loc.loopEditor.nudgeLabel}
           onSetNow={() => setInputB(loopPointInputText(currentPositionMs))}
           onSeek={onSeek}
@@ -160,7 +160,7 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
 
       <ModalFooter className="flex-wrap justify-between">
         <Button variant="danger" onClick={handleClear}>
-          <RotateCcw size={14} /> {loc.player.clearLoop}
+          <RotateCcw /> {loc.player.clearLoop}
         </Button>
 
         <div className="flex flex-wrap gap-2">
@@ -175,7 +175,7 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
                 onClose();
               }}
             >
-              <Scissors size={14} /> {loc.loopEditor.exportLoop}
+              <Scissors /> {loc.loopEditor.exportLoop}
             </Button>
           )}
           {onSaveAsTrackBookmarks && (
@@ -186,12 +186,12 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
               title={loc.loopEditor.saveBookmarksTitle}
               onClick={() => onSaveAsTrackBookmarks(parsedA, parsedB)}
             >
-              <Bookmark size={14} /> {loc.loopEditor.saveBookmarks}
+              <Bookmark /> {loc.loopEditor.saveBookmarks}
             </Button>
           )}
           <Button onClick={onClose}>{loc.common.cancel}</Button>
           <Button variant="primary" onClick={handleApply} disabled={invalidRange}>
-            <Check size={14} /> {loc.player.applyAndClose}
+            <Check /> {loc.player.applyAndClose}
           </Button>
         </div>
       </ModalFooter>
@@ -248,7 +248,7 @@ function LoopPointCard({
           </Button>
           {parsed !== null && (
             <Button size="sm" onClick={() => onSeek(parsed)} title={jumpLabel}>
-              <Play size={10} fill="currentColor" /> {jumpLabel}
+              <Play fill="currentColor" /> {jumpLabel}
             </Button>
           )}
         </div>

@@ -2,6 +2,178 @@
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
+use std::sync::{OnceLock, RwLock};
+
+static APP_DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
+static YTDLP_LAUNCH: RwLock<Option<YtDlpLaunch>> = RwLock::new(None);
+
+/// JavaScript runtimes yt-dlp can use to solve YouTube challenges, in yt-dlp's priority order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JsRuntimeKind {
+    Deno,
+    Node,
+}
+
+impl JsRuntimeKind {
+    /// Name used by yt-dlp's `--js-runtimes NAME[:PATH]`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Deno => "deno",
+            Self::Node => "node",
+        }
+    }
+}
+
+/// How to start yt-dlp: the chosen executable and the JS runtime passed to it explicitly.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct YtDlpLaunch {
+    pub executable: Option<PathBuf>,
+    pub js_runtime: Option<(JsRuntimeKind, PathBuf)>,
+    /// Version of `executable` from `--version`; `None` when not probed (yet) or unreadable.
+    pub version: Option<String>,
+}
+
+/// Records Tauri's resolved app data directory once during app startup.
+pub fn set_app_data_dir(dir: PathBuf) {
+    let _ = APP_DATA_DIR.set(dir);
+}
+
+/// Returns the app data directory recorded at startup, if any.
+pub fn app_data_dir() -> Option<&'static Path> {
+    APP_DATA_DIR.get().map(PathBuf::as_path)
+}
+
+/// Returns the user-writable directory holding app-managed tools (`yt-dlp`, `deno`).
+pub fn managed_tools_dir_in(data_dir: &Path) -> PathBuf {
+    data_dir.join("bin")
+}
+
+/// Returns the user-writable managed `yt-dlp` binary path inside `data_dir`.
+pub fn managed_ytdlp_path_in(data_dir: &Path) -> PathBuf {
+    managed_tools_dir_in(data_dir).join("yt-dlp")
+}
+
+/// Returns the user-writable managed `deno` binary path inside `data_dir`.
+pub fn managed_deno_path_in(data_dir: &Path) -> PathBuf {
+    managed_tools_dir_in(data_dir).join("deno")
+}
+
+/// Stores the launch configuration chosen by the tools manager after probing versions.
+pub fn set_ytdlp_launch(launch: YtDlpLaunch) {
+    if let Ok(mut guard) = YTDLP_LAUNCH.write() {
+        *guard = Some(launch);
+    }
+}
+
+/// Returns the current yt-dlp launch configuration (the probed one, or a quick presence-based guess).
+pub fn current_ytdlp_launch() -> YtDlpLaunch {
+    if let Ok(guard) = YTDLP_LAUNCH.read() {
+        if let Some(ref launch) = *guard {
+            return launch.clone();
+        }
+    }
+    quick_ytdlp_launch(app_data_dir(), host_path_without_appdir().as_deref())
+}
+
+/// Presence-only launch resolution (no version probes): managed copies first, then the host `PATH`.
+pub fn quick_ytdlp_launch(data_dir: Option<&Path>, path_var: Option<&OsStr>) -> YtDlpLaunch {
+    let managed = |path: PathBuf| is_executable_file(&path).then_some(path);
+    let executable = data_dir
+        .map(managed_ytdlp_path_in)
+        .and_then(managed)
+        .or_else(|| find_executable_path_in_path(path_var, &["yt-dlp"]).map(|(_, p)| p));
+    let js_runtime = data_dir
+        .map(managed_deno_path_in)
+        .and_then(managed)
+        .or_else(|| find_executable_path_in_path(path_var, &["deno"]).map(|(_, p)| p))
+        .map(|p| (JsRuntimeKind::Deno, p))
+        .or_else(|| {
+            find_executable_path_in_path(path_var, &["node", "nodejs"])
+                .map(|(_, p)| (JsRuntimeKind::Node, p))
+        });
+    YtDlpLaunch {
+        executable,
+        js_runtime,
+        version: None,
+    }
+}
+
+/// Global yt-dlp options for a launch: the JS runtime is always named explicitly, because yt-dlp
+/// enables only Deno by default and ignores node unless the defaults are cleared first.
+/// A yt-dlp that predates the options (see `YTDLP_MIN_VERSION`) gets none, since it would reject them.
+pub fn ytdlp_launch_args(launch: &YtDlpLaunch) -> Vec<OsString> {
+    let Some((kind, path)) = launch.js_runtime.as_ref() else {
+        return Vec::new();
+    };
+    if !crate::commands::tools::versions::ytdlp_supports_js_runtimes(launch.version.as_deref()) {
+        return Vec::new();
+    }
+    let mut runtime = OsString::from(format!("{}:", kind.as_str()));
+    runtime.push(path.as_os_str());
+    vec![
+        OsString::from("--no-js-runtimes"),
+        OsString::from("--js-runtimes"),
+        runtime,
+    ]
+}
+
+pub fn is_executable_file(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        path.metadata()
+            .map(|m| m.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false)
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+/// Resolves the first executable matching any name in `names` within a `PATH`-formatted string.
+pub fn find_executable_path_in_path(
+    path_var: Option<&OsStr>,
+    names: &[&str],
+) -> Option<(String, PathBuf)> {
+    let raw_path = path_var?;
+    for dir in std::env::split_paths(raw_path) {
+        if dir.as_os_str().is_empty() {
+            continue;
+        }
+        for name in names {
+            let candidate = dir.join(name);
+            if is_executable_file(&candidate) {
+                return Some(((*name).to_string(), candidate));
+            }
+        }
+    }
+    None
+}
+
+/// Returns host `PATH` with any mounted `APPDIR` entries removed.
+pub fn host_path_without_appdir() -> Option<OsString> {
+    let appdir = std::env::var_os("APPDIR").filter(|s| !s.is_empty());
+    let raw = std::env::var_os("PATH")?;
+    let Some(appdir_val) = appdir.as_deref() else {
+        return Some(raw);
+    };
+    let appdir_path = Path::new(appdir_val);
+    let kept: Vec<PathBuf> = std::env::split_paths(&raw)
+        .filter(|p| !path_is_inside_appdir(p, appdir_path))
+        .collect();
+    std::env::join_paths(kept).ok()
+}
+
+/// Returns whether an app-managed or system `yt-dlp` executable is available.
+pub fn is_ytdlp_available() -> bool {
+    current_ytdlp_launch()
+        .executable
+        .is_some_and(|p| is_executable_file(&p))
+}
 
 const APPIMAGE_PATH_LIST_VARS: &[&str] = &[
     "LD_LIBRARY_PATH",
@@ -192,6 +364,51 @@ pub fn host_command(program: impl AsRef<OsStr>) -> std::process::Command {
 pub fn host_tokio_command(program: impl AsRef<OsStr>) -> tokio::process::Command {
     let mut cmd = tokio::process::Command::new(program);
     strip_appimage_env_tokio(&mut cmd);
+    cmd
+}
+
+/// Niceness for background child processes: well below playback and the UI, still above batch jobs.
+#[cfg(target_os = "linux")]
+const BACKGROUND_NICE: libc::c_int = 10;
+/// `ioprio_set` target kind for one process (`IOPRIO_WHO_PROCESS` in `linux/ioprio.h`).
+#[cfg(target_os = "linux")]
+const IOPRIO_WHO_PROCESS: libc::c_int = 1;
+/// Idle I/O scheduling class (`IOPRIO_CLASS_IDLE << IOPRIO_CLASS_SHIFT`): disk access only when
+/// nothing else needs the disk.
+#[cfg(target_os = "linux")]
+const IOPRIO_IDLE: libc::c_int = 3 << 13;
+
+/// Starts `cmd`'s child at background priority (nice 10, idle I/O class), for work nobody is
+/// waiting on, such as pre-loading upcoming tracks. The child's own children (Deno, ffmpeg) inherit
+/// it. If the kernel refuses (for example, the app already runs at a higher niceness), the child
+/// keeps the app's priority.
+pub fn lower_child_priority(cmd: &mut tokio::process::Command) {
+    #[cfg(target_os = "linux")]
+    // SAFETY: the hook runs in the forked child before `exec`. It only makes the async-signal-safe
+    // `setpriority` and raw `ioprio_set` calls, allocates nothing, takes no locks and ignores
+    // their results.
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::setpriority(libc::PRIO_PROCESS, 0, BACKGROUND_NICE);
+            libc::syscall(libc::SYS_ioprio_set, IOPRIO_WHO_PROCESS, 0, IOPRIO_IDLE);
+            Ok(())
+        });
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = cmd;
+}
+
+/// Builds a host-sanitized `tokio::process::Command` for the managed (or system) `yt-dlp`, with the
+/// chosen JS runtime already passed. A missing binary falls back to the bare name, so spawning
+/// fails with `NotFound` and callers report the tool as missing.
+pub fn ytdlp_tokio_command() -> tokio::process::Command {
+    let launch = current_ytdlp_launch();
+    let program = launch
+        .executable
+        .clone()
+        .unwrap_or_else(|| PathBuf::from("yt-dlp"));
+    let mut cmd = host_tokio_command(program);
+    cmd.args(ytdlp_launch_args(&launch));
     cmd
 }
 

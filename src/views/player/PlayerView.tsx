@@ -5,10 +5,12 @@ import type { TapeType } from '../../components';
 import { SpectrumVisualizer } from '../../components';
 import type { AlbumRecord, DspEngineType, TrackRecord, PlaybackStatus } from '../../types/player';
 import type { SpectralBandTriple } from '../../types/analysis';
-import { type QueueItem, type PlaybackQueue, type QueueColumnConfig, type QueueCleanupAction } from '../../types/queue';
+import { type QueueItem, type PlaybackQueue, type QueueCleanupAction } from '../../types/queue';
 import type { TrackBookmarkDto } from '../../types/player';
+import type { PlaylistOrigin } from '../../utils/playlistOrigins';
 import type { DspCombinationInfo } from '../dsp/DspStudioView';
 import { type Language, getTranslations } from '../../i18n';
+import type { AmbienceMode } from '../../components/player';
 import { PlayerQueuePanel } from './sections/PlayerQueuePanel';
 import { buildQueueTrackLookup } from './queueTrackMeta';
 import { PlayerDspMiniBar } from './sections/PlayerDspMiniBar';
@@ -19,6 +21,8 @@ import { PlayerVisualColumn } from './sections/PlayerVisualColumn';
 import { currentPositionMs } from '../../state/livePlayback';
 import { PlayerToolbar } from './sections/PlayerToolbar';
 import { PlayerTrackHeader } from './sections/PlayerTrackHeader';
+import { PlayerTrackTools } from './sections/PlayerTrackTools';
+import { PlayerAtmosphereBar } from './sections/PlayerAtmosphereBar';
 import { Card } from '../../components/ui';
 
 export interface PlayerViewProps {
@@ -34,6 +38,14 @@ export interface PlayerViewProps {
   currentCover?: string | null;
   isCoverLoading?: boolean;
   cleanLiveTitle?: string | null;
+  /** The playlist the playing song was queued from, or null when it did not come from one. */
+  nowPlayingPlaylist: PlaylistOrigin | null;
+  /** Removes the playing song from that playlist; it keeps playing and stays in the queue. */
+  handleRemoveNowPlayingFromPlaylist: () => void;
+  /** Whether the playing song is a library track, which can go into a playlist. */
+  canAddNowPlayingToPlaylist: boolean;
+  /** Opens the add-to-playlist picker for the playing song. */
+  handleAddNowPlayingToPlaylist: () => void;
   effectiveDisplayTitle: string;
   effectiveDisplayArtist: string;
   filePath: string | null;
@@ -47,7 +59,6 @@ export interface PlayerViewProps {
   handleToggleInfinityQueue: () => void;
   setIsAudioPathModalOpen: (v: boolean) => void;
   setIsLoFiModalOpen: (v: boolean) => void;
-  setIsShortcutsModalOpen: (v: boolean) => void;
   setIsLoopEditorOpen: (v: boolean) => void;
   setIsBookmarksModalOpen: (v: boolean) => void;
   setIsSaveQueueModalOpen: (v: boolean) => void;
@@ -58,6 +69,20 @@ export interface PlayerViewProps {
   revealLyrics?: boolean;
   onLyricsRevealed?: () => void;
   setShowLyrics: (v: boolean | ((p: boolean) => boolean)) => void;
+  showDesktopLyrics: boolean;
+  onToggleDesktopLyrics: () => void;
+  setIsKeyBpmModalOpen: (v: boolean) => void;
+  setIsAnalysisModalOpen: (v: boolean) => void;
+  setIsHarmonicSuggesterOpen: (v: boolean) => void;
+  setIsExportOpen: (v: boolean) => void;
+  ambienceMode: AmbienceMode;
+  onCycleAmbience: () => void;
+  isSoundscapeOpen: boolean;
+  setIsSoundscapeOpen: (v: boolean) => void;
+  setIsSleepTimerOpen: (v: boolean) => void;
+  /** Ticks once a second while a timer runs. Only `PlayerAtmosphereBar` may receive it. */
+  sleepTimerRemainingSec: number | null;
+  sleepTimerTargetMode: 'time' | 'end_of_track' | null;
   nowPlayingVisualMode: "cover" | "turntable" | "tape" | "vumeter";
   handleSelectNowPlayingVisualMode: (m: "cover" | "turntable" | "tape" | "vumeter") => void;
   vinylRpm: 33 | 45;
@@ -71,7 +96,7 @@ export interface PlayerViewProps {
   dspBadgeText: string;
   dspBadgeTitle: string;
   dspCombination: DspCombinationInfo;
-  lastActiveDspEngineRef: React.MutableRefObject<'RubberBand' | 'SoundTouch'>;
+  lastActiveDspEngineRef: React.RefObject<'RubberBand' | 'SoundTouch'>;
   trackWaveformPeaks: number[] | null;
   trackWaveformBands?: SpectralBandTriple[] | null;
   isWaveformLoading?: boolean;
@@ -85,9 +110,6 @@ export interface PlayerViewProps {
   handleDeleteBookmark: (e?: React.MouseEvent) => void | Promise<void>;
   handleJumpToBookmark: (pos: number) => void | Promise<void>;
   queue: PlaybackQueue;
-  queueColumns: QueueColumnConfig;
-  toggleQueueColumn: (key: keyof QueueColumnConfig) => void;
-  resetQueueColumns: () => void;
   isQuickLoadOpen: boolean;
   setIsQuickLoadOpen: (v: boolean | ((p: boolean) => boolean)) => void;
   handleMoveQueueItem: (from: number, to: number, e?: React.MouseEvent) => void | Promise<void>;
@@ -129,7 +151,10 @@ export interface PlayerViewProps {
   showMessage: (msg: string, isError?: boolean) => void;
 }
 
-export const PlayerView: React.FC<PlayerViewProps> = React.memo((props) => {
+export const PlayerView: React.FC<PlayerViewProps> = React.memo((allProps) => {
+  // The countdown changes every second. The other sections get `props` without it, so
+  // their memoization (and the heavy visual column) is not defeated by the ticking value.
+  const { sleepTimerRemainingSec, sleepTimerTargetMode, ...props } = allProps;
   const {
     layoutMaxWidth,
     language,
@@ -170,12 +195,22 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((props) => {
 
                 {/* Main player deck: container-aware 2-column layout */}
                 <div className="grid grid-cols-1 items-start gap-4 @3xl:grid-cols-[--spacing(64)_minmax(0,1fr)] @5xl:grid-cols-[--spacing(69)_minmax(0,1fr)] @5xl:gap-5">
-                  {/* Left column: cover / vinyl / tape / VU meter */}
-                  <PlayerVisualColumn {...props} status={status} />
+                  {/* Left column: cover / vinyl / tape / VU meter, with the atmosphere tiles under it */}
+                  <div className="flex w-full min-w-0 flex-col items-center gap-2.5">
+                    <PlayerVisualColumn {...props} status={status} />
+                    <PlayerAtmosphereBar
+                      {...props}
+                      sleepTimerRemainingSec={sleepTimerRemainingSec}
+                      sleepTimerTargetMode={sleepTimerTargetMode}
+                    />
+                  </div>
 
                   {/* Right column: title, artist, spectrogram, seeker and buttons */}
                   <div className="flex min-w-0 flex-col gap-2.5">
                     <PlayerTrackHeader {...props} status={status} />
+
+                    {/* Track analysis tools and the desktop lyrics overlay */}
+                    <PlayerTrackTools {...props} />
 
                     {/* Live animated canvas spectrum visualizer */}
                     <SpectrumVisualizer

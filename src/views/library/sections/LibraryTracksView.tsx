@@ -1,17 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, BarChart3, FilePlus, FolderOpen, FolderPlus, ListPlus, Search, Sliders, SortAscending, SortDescending, Tag as TagIcon } from '../../../components/ui/icons';
+import { Activity, BarChart3, Crosshair, FilePlus, FolderOpen, FolderPlus, ListPlus, Search, Sliders, SortAscending, SortDescending, Tag as TagIcon } from '../../../components/ui/icons';
 import type { LibraryViewProps } from '../LibraryView';
 import { usePersistedState } from '../../../hooks/usePersistedState';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
-import { Button, EmptyState } from '../../../components/ui';
+import { Button, EmptyState, IconButton } from '../../../components/ui';
 import { type LibraryTableConfigApi, useLibraryTableConfig } from '../../../hooks/useLibraryTableConfig';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { cssVars } from '../../../utils/cssVars';
 import type { TrackRecord } from '../../../types/library';
 import type { TrackMenuEntry } from './trackRowParts';
 import { libraryColumnLabels, librarySortLabels } from './libraryLabels';
-import { ALIGN_CLASS, type LibraryCellEnv, type LibraryRowActions } from './libraryColumnCells';
+import { ALIGN_CLASS, createLibraryCellEnv, type LibraryCellEnv, type LibraryRowActions } from './libraryColumnCells';
 import { LibraryTrackRow } from './LibraryTrackRow';
 import { ColumnResizeHandle } from './ColumnResizeHandle';
 import { fitColumns, gridTemplate, libraryColumn, type LibraryColumnId } from './libraryColumnsModel';
@@ -69,10 +69,10 @@ function SortableHeader({
           variant="ghost"
           onClick={() => onSort(field)}
           title={tooltip}
-          className={cn('min-w-0 gap-1 p-0 text-xs font-bold tracking-wider uppercase', active ? 'text-accent-pink' : 'text-fg-muted')}
+          className={cn('label-caps min-w-0 gap-1 p-0 text-xs font-bold', active ? 'text-accent-pink' : 'text-fg-muted')}
         >
           <span className="truncate">{label}</span>
-          {active && (sortOrder === 'asc' ? <SortAscending size={13} className="shrink-0" /> : <SortDescending size={13} className="shrink-0" />)}
+          {active && (sortOrder === 'asc' ? <SortAscending className="shrink-0" /> : <SortDescending className="shrink-0" />)}
         </Button>
       )}
       {resizeHandle}
@@ -117,7 +117,6 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
   sortField,
   sortOrder,
   sortedTracks,
-  status,
   table: propTable,
   tracks,
 }) => {
@@ -166,6 +165,16 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
     rowsRef.current?.children[pendingJump - start]?.scrollIntoView({ block: 'start' });
     setPendingJump(null);
   }, [pendingJump, page, pageSize, start]);
+
+  // "Go to playing track": the row may sit on another page, so this reuses the A–Z rail's jump.
+  const playingId = activeTrackId ?? currentPlayingTrack?.id ?? null;
+  const playingIndex = useMemo(
+    () => (playingId === null ? -1 : sortedTracks.findIndex((track) => track.id === playingId)),
+    [playingId, sortedTracks],
+  );
+  const goToPlaying = useCallback(() => {
+    if (playingIndex >= 0) jumpToTrack(playingIndex);
+  }, [jumpToTrack, playingIndex]);
 
   const summaryParts = [
     total !== tracks.length ? fmt(loc.library.resultsCount, String(total), String(tracks.length)) : null,
@@ -226,22 +235,7 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
     setTrackToAddToPlaylist,
   ]);
   const [nowSec] = useState(() => Math.floor(Date.now() / 1000));
-  const env = useMemo<LibraryCellEnv>(() => ({
-    loc,
-    actions,
-    formatTime,
-    nowSec,
-    listenUnits: { hours: loc.stats.hoursUnit, mins: loc.stats.minsUnit, secs: loc.stats.secsUnit },
-    relativeLabels: {
-      never: loc.player.neverPlayed,
-      justNow: loc.stats.relativeJustNow,
-      minutesAgo: loc.stats.relativeMinutesAgo,
-      hoursAgo: loc.stats.relativeHoursAgo,
-      daysAgo: loc.stats.relativeDaysAgo,
-      oneDayAgo: loc.stats.relativeOneDayAgo,
-    },
-  }), [actions, formatTime, loc, nowSec]);
-  const isPlaying = status.state === 'Playing';
+  const env = useMemo<LibraryCellEnv>(() => createLibraryCellEnv(loc, actions, formatTime, nowSec), [actions, formatTime, loc, nowSec]);
 
   return (
     <div ref={topRef} className="scroll-mt-2">
@@ -252,16 +246,23 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
       )}
 
       {total > 0 && (
-        <div className="mb-2">
-          <LibraryPagination
-            page={page}
-            pageSize={pageSize}
-            total={total}
-            summary={summaryText}
-            onPageChange={goToPage}
-            onPageSizeChange={setPageSize}
-            loc={loc}
-          />
+        <div className="mb-2 flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <LibraryPagination
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              summary={summaryText}
+              onPageChange={goToPage}
+              onPageSizeChange={setPageSize}
+              loc={loc}
+            />
+          </div>
+          {playingId !== null && (
+            <IconButton size="sm" label={loc.library.goToPlaying} disabled={playingIndex < 0} onClick={goToPlaying}>
+              <Crosshair />
+            </IconButton>
+          )}
         </div>
       )}
 
@@ -279,7 +280,7 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
               <div
                 role="row"
                 aria-rowindex={1}
-                className="grid h-9 items-center border-x border-transparent text-xs font-bold tracking-wider text-fg-muted uppercase [grid-template-columns:var(--lib-cols)]"
+                className="grid h-9 items-center border-x border-transparent label-caps [grid-template-columns:var(--lib-cols)]"
               >
                 {shown.map((id, i) => (
                   <SortableHeader
@@ -320,10 +321,10 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
                         action={
                           <div className="flex flex-wrap justify-center gap-2.5">
                             <Button variant="primary" onClick={handlePickFolder}>
-                              <FolderPlus size={14} /> {loc.library.addFolder}...
+                              <FolderPlus /> {loc.library.addFolder}...
                             </Button>
                             <Button onClick={handlePickFiles}>
-                              <FilePlus size={14} className="text-accent-cyan" /> {loc.library.addFiles}...
+                              <FilePlus className="text-accent-cyan" /> {loc.library.addFiles}...
                             </Button>
                           </div>
                         }
@@ -348,7 +349,6 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
                       album={track.album_id != null ? albumById.get(track.album_id) : undefined}
                       shown={shown}
                       isCurrent={isCurrent}
-                      isPlaying={isCurrent && isPlaying}
                       compact={cfg.compact}
                       showCovers={cfg.showCovers}
                       env={env}

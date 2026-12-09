@@ -172,21 +172,28 @@ impl DspParams {
         Ok(params)
     }
 
-    /// Validates the parameter ranges.
+    /// Validates the parameter ranges against the selected engine's capabilities.
     pub fn validate(&self) -> Result<(), DspError> {
+        let caps = self.engine.capabilities();
         if !self.pitch_semitones.is_finite()
-            || self.pitch_semitones < -24.0
-            || self.pitch_semitones > 24.0
+            || self.pitch_semitones < caps.min_pitch_semitones
+            || self.pitch_semitones > caps.max_pitch_semitones
         {
             return Err(DspError::InvalidParameter(format!(
-                "pitch_semitones ({}) outside the allowed range [-24.0, 24.0]",
-                self.pitch_semitones
+                "pitch_semitones ({}) outside the allowed range [{:.1}, {:.1}] for {}",
+                self.pitch_semitones,
+                caps.min_pitch_semitones,
+                caps.max_pitch_semitones,
+                self.engine
             )));
         }
-        if !self.tempo_ratio.is_finite() || self.tempo_ratio < 0.15 || self.tempo_ratio > 4.0 {
+        if !self.tempo_ratio.is_finite()
+            || self.tempo_ratio < caps.min_tempo_ratio
+            || self.tempo_ratio > caps.max_tempo_ratio
+        {
             return Err(DspError::InvalidParameter(format!(
-                "tempo_ratio ({}) outside the allowed range [0.15, 4.0]",
-                self.tempo_ratio
+                "tempo_ratio ({}) outside the allowed range [{:.2}, {:.2}] for {}",
+                self.tempo_ratio, caps.min_tempo_ratio, caps.max_tempo_ratio, self.engine
             )));
         }
         if !self.rate_ratio.is_finite() || self.rate_ratio < 0.15 || self.rate_ratio > 4.0 {

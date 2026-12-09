@@ -6,7 +6,8 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
 - **Purpose**: Pure Rust domain entities, data transfer objects, and validation rules. **Zero I/O dependencies** (no file system, network, or audio hardware access).
 - **Key Modules**:
   - `queue`: `QueueItem`, `PlaybackQueue`, `LoopMode` (Sequential, Queue, Track).
-  - `equalizer`: 10-band graphic EQ presets and gain clamping (`-12.0` to `+12.0 dB`).
+  - `equalizer`: 10-band graphic EQ presets (each with a `category`: basic, genre, voice or headphone) and gain clamping (`-24.0` to `+12.0 dB`).
+  - `autoeq`: AutoEq catalog rules. It parses `results/INDEX.md` and `FixedBandEQ.txt` (strict: exactly ten peak filters at 31 Hz ... 16 kHz, Q 1.41; gains clamped; path segments validated) and searches the index. Pure, because both inputs come from the network.
   - `parametric_eq`: Biquad filter types (`Peak`, `LowShelf`, `HighShelf`, `LowPass`, `HighPass`, `BandPass`, `Notch`), EqualizerAPO format export and import.
   - `theme`: Anime aesthetic color tokens (`ThemeTokens`), background wallpaper opacity and blur properties.
   - `replaygain`: ReplayGain 2.0 ITU-R BS.1770 modes (`Off`, `Track`, `Album`, `Auto`) and target loudness settings.
@@ -23,6 +24,7 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
   - `version`: semver comparison (`Version::parse`, `is_newer`) — prerelease `1.1.6-dev` < `1.1.6`; used by the updater.
 - **Tests**: Located in `crates/domain/tests/`:
   - `dsp_models_test.rs`: EQ, parametric EQ, compressor, saturator, crossfeed, silence trimming.
+  - `autoeq_test.rs`: AutoEq index and `FixedBandEQ` parsing (real upstream samples, hostile input), search, paging.
   - `stem_and_library_models_test.rs`: Stem volume mappings, renamer, theme validation, bluetooth codecs.
   - `cue_and_m3u_parsers_test.rs`: CUE pregap calculation and M3U/M3U8 roundtrip export.
   - `version_test.rs`: semver ordering and malformed version rejection.
@@ -96,9 +98,10 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
 
 ## `crates/metadata`
 - **Purpose**: External online metadata enrichment and social scrobbling.
-- **Clients**: `AcoustidClient`, `CoverArtArchiveClient`, `LastFmClient`, `ListenBrainzClient`, `lyrics`, `urlencoding`.
+- **Clients**: `AcoustidClient`, `CoverArtArchiveClient`, `LastFmClient`, `ListenBrainzClient`, `AutoEqCatalogClient` (`autoeq.rs`), `lyrics`, `urlencoding`.
+- **AutoEQ catalog (`autoeq.rs`)**: downloads the AutoEq `INDEX.md` and one `FixedBandEQ.txt` per headphone from `raw.githubusercontent.com` only (pinned host, https). Every URL is built from validated index segments, never from a UI string; a profile is fetched only if its `source`/`rig`/`form`/`name` is in the cached index. Bodies are streamed with caps (`MAX_INDEX_BYTES` 4 MB, `MAX_PROFILE_BYTES` 8 KB). The index is cached as compact JSON in `<cache>/autoeq/index.json`, each profile in `<cache>/autoeq/profiles/<md5>.json`, both with a 7-day TTL; a bad answer never replaces a good cache, and a stale profile is still served offline. See ADR 0014.
 - **HTTP rules (`http.rs`)**: build clients with `http::build_client(timeout)` (single `USER_AGENT` with version + repo URL); send API calls through `http::send_with_retry` (3 attempts, backoff, `Retry-After` ≤ 5 s, retries only network errors and 429/502/503/504); per-service `RateLimiter` (MusicBrainz 1/s, AcoustID 3/s). `fpcalc` runs with `FPCALC_TIMEOUT` (60 s) and `kill_on_drop`. `build_client` refuses redirects from a public host to `localhost`/private IPs; URLs chosen by the UI (e.g. `apply_cover_url`) must pass `net_guard::ensure_public_https_url` (https only, every resolved IP public). Cover bodies are streamed with the `MAX_COVER_BYTES` cap.
-- **Tests**: Located in `crates/metadata/tests/` (`acoustid_fingerprint_test.rs`, `scrobbler_test.rs`, `lyrics_parser_test.rs`, `cover_art_archive_test.rs`).
+- **Tests**: Located in `crates/metadata/tests/` (`acoustid_fingerprint_test.rs`, `scrobbler_test.rs`, `lyrics_parser_test.rs`, `cover_art_archive_test.rs`, `autoeq_catalog_test.rs` against a local server).
 
 ## `crates/downloads`
 - **Purpose**: Managed asynchronous HTTP asset downloads (AI separation models) with progress reporting, path traversal protection, and SHA-256 verification.

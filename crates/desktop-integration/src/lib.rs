@@ -3,12 +3,14 @@
 //! (`$XDG_RUNTIME_DIR/auralune/auralune.json`) and the direct IPC control channels
 //! over FIFO/socket (`$XDG_RUNTIME_DIR/auralune/ctl`, `$XDG_RUNTIME_DIR/auralune/auralune.sock`).
 
+pub mod bridge;
 pub mod control_ipc;
 pub mod discord_rpc;
 pub mod mpris;
 pub mod runtime_dir;
 pub mod waybar;
 
+pub use bridge::{EngineHostBridge, HostBridgeError, PlaybackHostBridge};
 pub use control_ipc::ControlIpcServer;
 pub use discord_rpc::{
     build_activity_payload, next_reconnect_backoff, DiscordRpcController, DiscordRpcStatus,

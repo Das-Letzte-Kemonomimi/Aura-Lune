@@ -124,6 +124,19 @@ export function useDspManager({
       .catch((e: unknown) => console.warn('Failed to read preamp_auto:', errorMessage(e)));
   }, [loadPresets]);
 
+  useEffect(() => {
+    const pitchRef = pitchThrottleRef;
+    const tempoRef = tempoThrottleRef;
+    const rateRef = rateThrottleRef;
+    return () => {
+      if (dspSaveTimeoutRef.current) clearTimeout(dspSaveTimeoutRef.current);
+      if (preampSaveTimeoutRef.current) clearTimeout(preampSaveTimeoutRef.current);
+      if (pitchRef.current.timer !== null) clearTimeout(pitchRef.current.timer);
+      if (tempoRef.current.timer !== null) clearTimeout(tempoRef.current.timer);
+      if (rateRef.current.timer !== null) clearTimeout(rateRef.current.timer);
+    };
+  }, []);
+
   // Persist DSP settings debounced
   const persistDspSettings = useCallback((engine: string, pitch: number, tempo: number, rate: number) => {
     if (!dspAutoStartupRef.current) return;
@@ -529,13 +542,20 @@ export function useDspManager({
         await invoke('set_equalizer_bands', { bands: targetBands }).catch((e: unknown) =>
           console.warn('Failed to mirror EQ bands:', errorMessage(e))
         );
+        // The bands come with their own preamp (an AutoEQ profile's cut, otherwise none); with Auto
+        // preamp on, the effect below sets it from the bands instead.
+        if (!preampAuto) {
+          await invoke('set_equalizer_preamp', { preampDb: preset?.preampDb ?? 0 }).catch((e: unknown) =>
+            console.warn('Failed to set the EQ preamp for the preset:', errorMessage(e))
+          );
+        }
         setStatus((prev) => ({ ...prev, equalizer_bands: [...targetBands] }));
         showMessage(fmt(loc.notifications.eqAppliedPreset, presetLabel(loc, 'eq', presetId, preset?.name ?? presetId)));
       } catch (e: unknown) {
         showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
       }
     },
-    [eqPresets, status.equalizer_enabled, setStatus, showMessage, loc]
+    [eqPresets, preampAuto, status.equalizer_enabled, setStatus, showMessage, loc]
   );
 
   const handleResetEq = useCallback(async () => {
@@ -568,10 +588,17 @@ export function useDspManager({
         // No locale key matches this id, so the menu shows the name as given.
         const autoEqId = `autoeq:${profileName}`;
         const autoEqLabel = `🎧 ${profileName} (AutoEQ)`;
-        setEqPresets((prev) => {
-          if (prev.some((p) => p.id === autoEqId)) return prev;
-          return [...prev, { id: autoEqId, name: autoEqLabel, bands }];
-        });
+        const entry: EqualizerPreset = {
+          id: autoEqId,
+          name: autoEqLabel,
+          category: 'autoeq',
+          bands,
+          preampDb: preampDb || 0,
+        };
+        // Applying a profile again refreshes its card: the bands and cut of the newest apply win.
+        setEqPresets((prev) =>
+          prev.some((p) => p.id === autoEqId) ? prev.map((p) => (p.id === autoEqId ? entry : p)) : [...prev, entry],
+        );
         setSelectedEqPreset(autoEqId);
         setStatus((prev) => ({ ...prev, equalizer_bands: bands, equalizer_enabled: true }));
         showMessage(

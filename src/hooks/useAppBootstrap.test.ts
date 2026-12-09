@@ -51,7 +51,6 @@ function makeOptions(overrides: Partial<UseAppBootstrapOptions> = {}): UseAppBoo
     refreshQueue: vi.fn(),
     setAppVersion: vi.fn(),
     setLanguage: vi.fn(),
-    setSeekFadeEnabled: vi.fn(),
     setCloseToTray: vi.fn(),
     setListeningHistoryEnabled: vi.fn(),
     setCrossfadeDuration: vi.fn(),
@@ -59,7 +58,6 @@ function makeOptions(overrides: Partial<UseAppBootstrapOptions> = {}): UseAppBoo
     setStereoWidenerActive: vi.fn(),
     setStereoWidenerAmount: vi.fn(),
     setLimiterEnabled: vi.fn(),
-    setEqAutoStartup: vi.fn(),
     handleDropPaths: vi.fn().mockResolvedValue(undefined),
     stereoWidenerActive: false,
     stereoWidenerAmount: 0.15,
@@ -201,6 +199,34 @@ describe('useAppBootstrap', () => {
 
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledWith(['/music/x.flac']);
+  });
+
+  it('routes dropped image/video paths to wallpaper handler without showing audio overlay when appearance background drop is active', async () => {
+    const handleDropPaths = vi.fn().mockResolvedValue(undefined);
+    const onDropWallpaperPath = vi.fn().mockResolvedValue(undefined);
+    const { result } = renderHook(() =>
+      useAppBootstrap(
+        makeOptions({
+          handleDropPaths,
+          isWallpaperDropActive: true,
+          onDropWallpaperPath,
+        }),
+      ),
+    );
+    await act(async () => {});
+
+    act(() => {
+      dragHandlers.webview?.({ payload: { type: 'enter' } });
+    });
+    expect(result.current.isDraggingOver).toBe(false);
+    expect(result.current.isDraggingWallpaper).toBe(true);
+
+    act(() => {
+      dragHandlers.webview?.({ payload: { type: 'drop', paths: ['/home/user/wall.png'] } });
+    });
+    expect(result.current.isDraggingWallpaper).toBe(false);
+    expect(onDropWallpaperPath).toHaveBeenCalledWith('/home/user/wall.png');
+    expect(handleDropPaths).not.toHaveBeenCalled();
   });
 
   describe('bootState', () => {

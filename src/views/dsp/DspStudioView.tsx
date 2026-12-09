@@ -13,7 +13,7 @@ import { DspRateSlider } from './sections/DspRateSlider';
 import { DspTempoSlider } from './sections/DspTempoSlider';
 import { DspPitchSlider } from './sections/DspPitchSlider';
 import { DspEngineSelector } from './sections/DspEngineSelector';
-import { Badge, Button, Card, Chip, PageHeader, SectionHeader } from '../../components/ui';
+import { Badge, Button, Card, Chip, PageHeader, SectionHeader, ViewPage } from '../../components/ui';
 
 export interface DspCombinationInfo {
   pitchSt: number;
@@ -43,7 +43,7 @@ export interface DspStudioViewProps {
   dspBlockSize: number;
   dspCombination: DspCombinationInfo;
   bassBoost: number;
-  lastBassBoostRef?: React.MutableRefObject<number>;
+  lastBassBoostRef?: React.RefObject<number>;
   stereoWidenerActive: boolean;
   stereoWidenerAmount: number;
   limiterEnabled: boolean;
@@ -122,29 +122,29 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
   } = props;
 
   return (
-    <div className="flex flex-col gap-4">
+    <ViewPage>
       <Card variant="panel" padding="md">
         <PageHeader
           title={loc.dsp.title}
           description={loc.dsp.subtitle}
-          icon={<Sliders size={18} />}
+          icon={<Sliders />}
           tone="purple"
           actions={
             <>
               {/* Remember the DSP parameters at start-up */}
-              <Chip pressed={dspAutoStartup} tone="green" onClick={handleToggleDspAutoStartup} title={loc.dsp.dspAutostart}>
-                <Power size={13} /> {loc.dsp.dspAutostartShort}
+              <Chip size="md" pressed={dspAutoStartup} tone="green" onClick={handleToggleDspAutoStartup} title={loc.dsp.dspAutostart}>
+                <Power /> {loc.dsp.dspAutostartShort}
               </Chip>
               {/* Save the current settings as the start-up default */}
-              <Button variant="tinted" tone="amber" size="sm" onClick={handleSaveDspStartupDefault}>
-                <Save size={13} /> {loc.dsp.dspSaveStartupBtn}
+              <Button variant="tinted" tone="amber" onClick={handleSaveDspStartupDefault}>
+                <Save /> {loc.dsp.dspSaveStartupBtn}
               </Button>
               {/* Default start-up engine */}
               <Badge title={loc.dsp.defaultEngineStartup}>
-                Start: <strong className={dspDefaultEngine === 'Bypass' ? 'text-accent-green' : 'text-accent-pink'}>{dspDefaultEngine}</strong>
+                {loc.dsp.startupShort}: <strong className={dspDefaultEngine === 'Bypass' ? 'text-accent-green' : 'text-accent-pink'}>{dspDefaultEngine}</strong>
               </Badge>
-              <Button size="sm" onClick={handleResetDsp}>
-                <RotateCcw size={13} /> {loc.dsp.reset}
+              <Button onClick={handleResetDsp}>
+                <RotateCcw /> {loc.dsp.reset}
               </Button>
             </>
           }
@@ -157,7 +157,7 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
       {/* Dedicated pitch, tempo and linked playback speed category */}
       <Card variant="panel" padding="md">
         <SectionHeader
-          icon={<Gauge size={18} />}
+          icon={<Gauge />}
           tone="pink"
           title={loc.dsp.timePitchTitle}
           description={loc.dsp.timePitchDesc}
@@ -181,7 +181,7 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
       {/* Spatial acoustics & mastering effects (Bass boost, widener, limiter, crossfeed & Freeverb) */}
       <Card variant="panel" padding="md" className="flex flex-col gap-4">
         <SectionHeader
-          icon={<Sparkles size={18} />}
+          icon={<Sparkles />}
           tone="cyan"
           title={loc.dsp.spatialMasteringTitle}
           description={loc.dsp.spatialMasteringDesc}
@@ -193,7 +193,7 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
       {/* FFT spectrum analyser */}
       <Card>
         <SectionHeader
-          icon={<Activity size={18} />}
+          icon={<Activity />}
           tone="cyan"
           title={loc.dsp.spectrumTitle}
           actions={<span className="font-mono text-xs text-fg-muted">{loc.dsp.spectrumMeta}</span>}
@@ -205,6 +205,6 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
           className="mt-4 h-27.5 w-full"
         />
       </Card>
-    </div>
+    </ViewPage>
   );
 };

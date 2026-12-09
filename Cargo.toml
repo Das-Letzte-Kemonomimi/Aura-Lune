@@ -12,11 +12,12 @@ members = [
     "crates/desktop-integration",
     "crates/metadata",
     "crates/downloads",
+    "crates/providers",
     "src-tauri",
 ]
 
 [workspace.package]
-version = "2.4.1"
+version = "2.5.0"
 
 edition = "2021"
 license = "GPL-3.0-or-later"
@@ -30,6 +31,7 @@ gstreamer-base = "0.25"
 gstreamer-audio = "0.25"
 gstreamer-app = "0.25"
 glib = "0.22"
+libc = "0.2"
 thiserror = "2.0"
 unicode-normalization = "0.1"
 tracing = "0.1"
@@ -45,6 +47,11 @@ hex = "0.4"
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+async-trait = "0.1"
+md-5 = "0.11.0"
+sha1 = "0.10"
+url = "2"
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [profile.release]
 lto = "thin"

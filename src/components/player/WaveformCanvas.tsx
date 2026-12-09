@@ -791,8 +791,8 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
           aria-hidden="true"
           style={{ display: 'none', left: '0px' }}
           className={cn(
-            'pointer-events-none absolute bottom-full -translate-x-1/2 mb-1.5 z-20 rounded-sm border bg-ink/95 px-1.5 py-0.5 font-mono text-xxs font-bold whitespace-nowrap text-fg shadow-lift',
-            isDragging ? 'border-accent-pink shadow-accent-pink/55' : 'border-accent-cyan shadow-black/60',
+            'tooltip-surface absolute bottom-full z-20 mb-1.5 -translate-x-1/2 font-mono font-bold',
+            isDragging ? 'border-accent-pink' : 'border-accent-cyan',
           )}
         />
 
@@ -801,13 +801,12 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
           ref={containerRef}
           aria-busy={isLoading && !hasRealPeaks}
           className={cn(
-            'relative w-full touch-none overflow-hidden rounded-xl border waveform-container',
+            'relative w-full touch-none overflow-hidden rounded-xl border bg-ink/70 waveform-container',
             isDragging ? 'border-accent-pink transition-none' : 'border-line transition-[border-color,box-shadow] duration-200',
             isDragging ? 'cursor-grabbing' : isScrolling ? 'cursor-grab' : onSeek || onSeekCommit ? 'cursor-pointer' : 'cursor-default',
           )}
           style={{
             height: `${height}px`,
-            background: 'rgba(10, 12, 22, 0.72)',
             boxShadow: isDragging
               ? '0 0 16px rgba(244, 63, 94, 0.35), inset 0 2px 8px rgba(0,0,0,0.4)'
               : 'inset 0 2px 8px rgba(0,0,0,0.4)',

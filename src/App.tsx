@@ -11,6 +11,7 @@ import { useSessionManager } from './hooks/useSessionManager';
 import { useAudioSettings } from './hooks/useAudioSettings';
 import { useLibraryManager } from './hooks/useLibraryManager';
 import { usePlaybackController } from './hooks/usePlaybackController';
+import { useSearchIntegrations } from './hooks/useSearchIntegrations';
 import { useDspManager } from './hooks/useDspManager';
 import { useModalManager } from './hooks/useModalManager';
 import { usePlaybackQueue } from './hooks/usePlaybackQueue';
@@ -24,6 +25,7 @@ import { useMainRouterProps } from './hooks/useMainRouterProps';
 import { useAppSettingsModalProps } from './views/settings/useAppSettingsModalProps';
 import { AppModalsContainer } from './components';
 import { useAppModalsProps } from './components';
+import { buildExportFormProps } from './components/modals/exportModalProps';
 import { MainContentRouter } from './components';
 import { AppHeader } from './components';
 import { useAppHeaderProps } from './components';
@@ -48,7 +50,7 @@ import {
   AnimeAmbienceFX,
   VolumeOsd,
 } from './components';
-import { BigScreenView } from './views';
+import { BigScreenView } from './views/player/BigScreenView';
 
 import { useAmbienceMode, useAmbienceOpacity } from './hooks/useAmbienceMode';
 import { useAppPreferences } from './hooks/useAppPreferences';
@@ -70,10 +72,12 @@ import { useMiniPlayer } from './hooks/useMiniPlayer';
 import { cn } from './utils/cn';
 import { fmt } from './utils/fmt';
 import { parseOneOf, usePersistedState } from './hooks/usePersistedState';
+import { resolveActiveTabAfterNavVisibilityChange, useNavTabs } from './hooks/useNavTabs';
 import { useToasts } from './hooks/useToasts';
 import { useUpdateManager } from './hooks/useUpdateManager';
 import { usePlaybackErrorToasts } from './hooks/usePlaybackErrorToasts';
-import { AlertTriangle } from './components/ui/icons';
+import { useToolMissingToasts } from './hooks/useToolMissingToasts';
+import { Toaster } from './components/ui';
 
 export type { AlbumPlaybackBehavior };
 
@@ -95,6 +99,7 @@ export default function App() {
   const { toasts, showMessage, dismiss: dismissToast } = useToasts();
   const updateManager = useUpdateManager();
   usePlaybackErrorToasts(showMessage);
+  useToolMissingToasts(showMessage, loc);
 
   const mainContentRef = useRef<HTMLElement | null>(null);
 
@@ -134,10 +139,8 @@ export default function App() {
     replaygainMode,
     setReplaygainStatus,
     seekFadeEnabled,
-    setSeekFadeEnabled,
     handleToggleSeekFade,
     eqAutoStartup,
-    setEqAutoStartup,
     handleToggleEqAutoStartup,
   } = audioSettings;
 
@@ -146,6 +149,9 @@ export default function App() {
   const {
     isSettingsOpen,
     setIsSettingsOpen,
+    isExportOpen,
+    setIsExportOpen,
+    openAddToPlaylist,
     settingsTab,
     setSettingsTab,
     setIsQuickLoadOpen,
@@ -188,8 +194,6 @@ export default function App() {
     'cover',
     { parse: (raw) => (isNowPlayingVisualMode(raw) ? raw : undefined) },
   );
-  // Session restore sets the mode through the same persisted setter
-  const setNowPlayingVisualMode = handleSelectNowPlayingVisualMode;
 
   // Visual parameters: vinyl RPM, tape speed, tape type
   const [vinylRpm, handleSelectVinylRpm] = usePersistedState<33 | 45>('auralune_vinyl_rpm', 33, {
@@ -203,6 +207,13 @@ export default function App() {
   });
 
   const [activeTab, setActiveTab] = useState<AppTab>('player');
+  const [hasOpenedSearch, setHasOpenedSearch] = useState(false);
+
+  useEffect(() => {
+    if (activeTab === 'search') {
+      setHasOpenedSearch(true);
+    }
+  }, [activeTab]);
 
   const preferences = useAppPreferences({ showMessage, loc: t });
   const {
@@ -237,7 +248,6 @@ export default function App() {
 
   const {
     volumeUnit,
-    setVolumeUnit,
     handleSetVolumeUnit,
     handleToggleVolumeUnit,
     volumeCurve,
@@ -245,9 +255,7 @@ export default function App() {
     formatVolumeValue,
   } = useVolumeUnit({ loc: t, showMessage });
 
-  // Manually typed DSP values (pitch, tempo, speed)
-  const initialStartupPositionRef = useRef<number | null>(null);
-
+  // Active cover override (for live radio streams / direct URLs)
   const [trackDirectCover, setTrackDirectCover] = useState<string | null>(null);
 
   // PLAYLISTS & RADIO
@@ -257,7 +265,6 @@ export default function App() {
     loc,
     t: loc,
     showMessage,
-    initialStartupPositionRef,
     setTrackDirectCover,
     setActiveTrackId,
   });
@@ -266,7 +273,6 @@ export default function App() {
     currentRadioStation: storedRadioStation,
     refreshPlaylists,
     setShowPlaylistModal,
-    setTrackToAddToPlaylist,
   } = playlistManager;
   // The station kept in UI state is active only while the engine plays a stream
   // (after switching to the library / a stem project it must not mask the track).
@@ -276,7 +282,6 @@ export default function App() {
   const playbackQueue = usePlaybackQueue({
     onNotify: showMessage,
     onTrackSelected: ({ uri, trackId, title }) => {
-      initialStartupPositionRef.current = null;
       if (uri) setFilePath(uri);
       if (trackId) setActiveTrackId(trackId);
       setStatus((prev) => ({ ...prev, state: 'Playing' }));
@@ -318,6 +323,7 @@ export default function App() {
     setCustomBgPath,
     loadThemes,
     handleSelectIconStyle,
+    applyWallpaperFromPath,
     handlePickWallpaperFromDisk,
     handleWallpaperDrop,
     handleUploadBgImage,
@@ -356,7 +362,6 @@ export default function App() {
   const playbackController = usePlaybackController({
     status,
     setStatus,
-    filePath,
     setFilePath,
     activeTrackId,
     setActiveTrackId,
@@ -366,7 +371,6 @@ export default function App() {
     onRefreshShuffleOrder: refreshShuffleOrder,
     seekFadeEnabled,
     instantVolume,
-    initialStartupPositionRef,
     tracks,
     setTracks,
     albums,
@@ -381,8 +385,6 @@ export default function App() {
     lastfmCustomSecret,
     lastfmScrobbledTrackId,
     setLastfmScrobbledTrackId,
-    currentRadioStation,
-    onPlayRadioStation: playlistManager.handlePlayRadioStation,
     showMessage,
     loc,
   });
@@ -404,8 +406,16 @@ export default function App() {
     setCurrentBookmark,
     currentTrackBookmarks,
     refreshTrackBookmarks,
+    refreshStatus,
     statusRef,
   } = playbackController;
+
+  const searchManager = useSearchIntegrations({
+    enabled: hasOpenedSearch,
+    refreshQueue,
+    refreshStatus,
+    showMessage,
+  });
 
   // Dynamic app version (from package.json / Cargo.toml)
   const [appVersion, setAppVersion] = useState<string>(
@@ -433,7 +443,7 @@ export default function App() {
   }, []);
 
   // Mini-player state (Floating PiP Widget)
-  const { isMiniPlayer, toggleMiniPlayer } = useMiniPlayer();
+  const { isMiniPlayer, toggleMiniPlayer } = useMiniPlayer({ showMessage, errorPrefix: t.common.errorPrefix });
 
   // Anime ambient effects (Sakura Petals / Cyberpunk Rain / Meteors / Matrix / Momiji)
   const [ambienceOpacity] = useAmbienceOpacity();
@@ -444,6 +454,11 @@ export default function App() {
 
   // Kiosk / Big Screen Now Playing full-screen mode
   const [isBigScreen, setIsBigScreen] = useState(false);
+
+  // The mini player replaces the whole window, so Big Screen would still be open behind it.
+  useEffect(() => {
+    if (isMiniPlayer) setIsBigScreen(false);
+  }, [isMiniPlayer]);
 
   // Detects scrolling below the top player panel
   const [isPlayerScrolledDown, setIsPlayerScrolledDown] = useState(false);
@@ -496,6 +511,7 @@ export default function App() {
     queue,
     refreshQueue,
     albumPlaybackMode,
+    onPlaylistQueued: playlistManager.recordQueueOrigins,
     activeTrackId,
     setActiveTrackId,
     setFilePath,
@@ -518,7 +534,6 @@ export default function App() {
     filteredTracks,
     statsModalTrack: modalManager.statsModalTrack,
     setStatsModalTrack,
-    initialStartupPositionRef,
     showMessage,
     loc,
   });
@@ -539,17 +554,28 @@ export default function App() {
     }
   }, [activeTab, setIsSettingsOpen, setSettingsTab]);
 
+  // If the user hides the currently active view in Settings, return to Now Playing immediately.
+  const { hiddenTabs } = useNavTabs();
+  const prevHiddenTabsRef = useRef(hiddenTabs);
+  useEffect(() => {
+    const prev = prevHiddenTabsRef.current;
+    prevHiddenTabsRef.current = hiddenTabs;
+    const nextTab = resolveActiveTabAfterNavVisibilityChange(activeTab, prev, hiddenTabs);
+    if (nextTab !== activeTab) {
+      setActiveTab(nextTab);
+    }
+  }, [activeTab, hiddenTabs]);
+
 
 
   // Services, settings, drag & drop and window events (useAppBootstrap)
-  const { isDraggingOver, setIsDraggingOver, bootState } = useAppBootstrap({
+  const { isDraggingOver, setIsDraggingOver, isDraggingWallpaper, bootState } = useAppBootstrap({
     refreshDevices,
     loadLibrary,
     loadThemes,
     refreshQueue,
     setAppVersion,
     setLanguage,
-    setSeekFadeEnabled,
     setCloseToTray,
     setListeningHistoryEnabled: setListeningHistoryEnabledState,
     setAutoFetchCoversBg,
@@ -558,31 +584,16 @@ export default function App() {
     setStereoWidenerActive,
     setStereoWidenerAmount,
     setLimiterEnabled,
-    setEqAutoStartup,
     handleDropPaths,
+    isWallpaperDropActive: isSettingsOpen && settingsTab === 'appearance',
+    onDropWallpaperPath: applyWallpaperFromPath,
     stereoWidenerActive,
     stereoWidenerAmount,
     albumPlaybackMode,
   });
 
-  // Playback session and autosave (useSessionManager)
+  // Playback session preference (useSessionManager)
   const sessionManager = useSessionManager({
-    status,
-    setStatus,
-    filePath,
-    setFilePath,
-    currentPlayingTrack,
-    activeTrackId,
-    setActiveTrackId,
-    volumeUnit,
-    setVolumeUnit,
-    nowPlayingVisualMode,
-    setNowPlayingVisualMode,
-    currentAlbum,
-    currentRadioStation,
-    setCurrentRadioStation: playlistManager.setCurrentRadioStation,
-    customRadioStations: playlistManager.customRadioStations,
-    initialStartupPositionRef,
     showMessage,
     loc,
   });
@@ -677,10 +688,8 @@ export default function App() {
     loc,
     t: loc,
     showMessage,
-    setSettingsTab,
-    isSettingsOpen,
-    settingsTab,
-    setIsSettingsOpen,
+    isExportOpen,
+    setIsExportOpen,
     refreshTrackBookmarks,
     handleAddTrackToQueue,
     loadLibrary,
@@ -692,9 +701,6 @@ export default function App() {
     isTranscoding,
     transcodeProgress,
     transcodeElapsedSeconds,
-    lastExportedTrack,
-    setLastExportedTrack,
-    handleUseCurrentTrackAsSource,
     handleExportLoopFromModal,
     handleSaveLoopAsBookmarks,
   } = transcodeManager;
@@ -743,8 +749,8 @@ export default function App() {
     loc,
     appVersion,
     updateManager,
+    showMessage,
     audioSettings,
-    transcodeManager,
     themeManager,
     modalManager,
     sessionManager,
@@ -760,31 +766,12 @@ export default function App() {
       volumeCurve,
       handleSetVolumeCurve,
     },
-    transcode: {
-      currentPlayingTrack,
-      status,
-      filePath,
-      setFilePath,
-      reverbEnabled,
-      reverbLevel,
-      loopPointA,
-      loopPointB,
-      currentTrackBookmarks,
-      lastExportedTrack,
-      setLastExportedTrack,
-      handlePlayLibraryTrack,
-      handleAddTrackToQueue,
-      setTrackToAddToPlaylist,
-      setShowPlaylistModal,
-      handleOpenContainingFolder,
-      showMessage,
-      handleUseCurrentTrackAsSource,
-    },
     themes: {
       setLanguage: changeLanguage,
       customBgPath,
       setCustomBgPath,
       themeBgImage,
+      isExternalWallpaperDrag: isDraggingWallpaper,
       handlePickWallpaperFromDisk,
       handleWallpaperDrop,
       handleUploadBgImage,
@@ -841,6 +828,13 @@ export default function App() {
     setShowLyrics,
     revealLyrics,
     onLyricsRevealed,
+    showDesktopLyrics,
+    onToggleDesktopLyrics: toggleDesktopLyrics,
+    ambienceMode,
+    onCycleAmbience: cycleAmbienceMode,
+    setIsSleepTimerOpen,
+    sleepTimerRemainingSec,
+    sleepTimerTargetMode,
     nowPlayingVisualMode,
     handleSelectNowPlayingVisualMode,
     vinylRpm,
@@ -879,10 +873,36 @@ export default function App() {
     playlistsManager: playlistManager,
     musicbrainz: musicBrainzManager,
     mastering: masteringEffects,
+    searchManager,
   });
+
+  // Built only while the dialog is open, so a closed dialog does not invalidate the modals' props.
+  const exportFormProps = isExportOpen
+    ? buildExportFormProps({
+        language,
+        loc,
+        transcode: transcodeManager,
+        currentPlayingTrack,
+        status,
+        filePath,
+        setFilePath,
+        reverbEnabled,
+        reverbLevel,
+        loopPointA,
+        loopPointB,
+        currentTrackBookmarks,
+        onPlayLibraryTrack: handlePlayLibraryTrack,
+        onAddTrackToQueue: handleAddTrackToQueue,
+        onAddToPlaylist: openAddToPlaylist,
+        onOpenContainingFolder: handleOpenContainingFolder,
+        onShowMessage: showMessage,
+        onClose: () => setIsExportOpen(false),
+      })
+    : null;
 
   const appModalsProps = useAppModalsProps({
     modals: modalManager,
+    exportFormProps,
     library: libraryManager,
     libraryActions,
     playback: playbackController,
@@ -948,10 +968,9 @@ export default function App() {
     setIsDraggingOver(false);
   }, [setIsDraggingOver]);
 
-  const openTranscodeSettings = useCallback(() => {
-    setSettingsTab('export');
-    setIsSettingsOpen(true);
-  }, [setSettingsTab, setIsSettingsOpen]);
+  const openExport = useCallback(() => {
+    setIsExportOpen(true);
+  }, [setIsExportOpen]);
 
   const handleUploadCurrentAlbumCover = useCallback(() => {
     handleUploadCustomCoverDirect(currentAlbum);
@@ -978,17 +997,6 @@ export default function App() {
     playlists,
     language,
     loc,
-    sleepTimerRemainingSec,
-    sleepTimerTargetMode,
-    setIsSleepTimerOpen,
-    showLyrics,
-    setShowLyrics,
-    showDesktopLyrics,
-    toggleDesktopLyrics,
-    ambienceMode,
-    cycleAmbienceMode,
-    setIsBigScreen,
-    toggleMiniPlayer,
   });
 
   const toggleQueue = useCallback(() => setIsQueueOpen((prev) => !prev), [setIsQueueOpen]);
@@ -1009,8 +1017,8 @@ export default function App() {
     queue,
     formatTime,
     formatVolumeValue,
-    mainContentRef,
     setActiveTab,
+    setIsBigScreen,
     playbackController,
     dspManager,
     toggleMiniPlayer,
@@ -1088,19 +1096,6 @@ export default function App() {
         {/* Top bar / header */}
         <AppHeader {...appHeaderProps} />
 
-        {/* Notification message */}
-        {toasts.map((toast) => (
-          <div
-            key={toast.id}
-            role={toast.level === 'error' ? 'alert' : 'status'}
-            onClick={() => dismissToast(toast.id)}
-            className="mb-2 cursor-pointer rounded-xl border border-accent-purple bg-accent-purple/20 px-4 py-2.5 text-sm text-fg"
-          >
-            {toast.level === 'error' && <AlertTriangle size={14} className="icon-inline mr-1.5" />}
-            {toast.text}
-          </div>
-        ))}
-
         {/* Main content */}
         <MainContentRouter
           mainContentRef={mainContentRef}
@@ -1140,6 +1135,7 @@ export default function App() {
           format={currentPlayingTrack?.format || 'FLAC'}
           coverUrl={currentCover}
           isCoverLoading={isCoverLoading}
+          isTrackLoading={Boolean(status.is_loading)}
           trackPath={currentPlayingTrack?.path || status.current_track?.uri || filePath || null}
           isPlaying={status.state === 'Playing'}
           positionMs={currentPositionMs(status.position_ms)}
@@ -1184,8 +1180,9 @@ export default function App() {
             audioProps={settingsModalProps.audioProps}
             libraryProps={settingsModalProps.libraryProps}
             integrationsProps={settingsModalProps.integrationsProps}
-            transcodeProps={settingsModalProps.transcodeProps}
+            providersProps={settingsModalProps.providersProps}
             dataProps={settingsModalProps.dataProps}
+            toolsProps={settingsModalProps.toolsProps}
             updatesProps={settingsModalProps.updatesProps}
             aboutProps={settingsModalProps.aboutProps}
             updateAvailable={updateManager.hasUpdate}
@@ -1194,18 +1191,23 @@ export default function App() {
       )}
 
       <AppModalsContainer {...appModalsProps} />
-      {/* Floating Background Export Badge */}
-      <BackgroundExportBadge
-        isTranscoding={isTranscoding}
-        activeTab={activeTab}
-        isPlayerScrolledDown={isPlayerScrolledDown}
-        transcodeProgress={transcodeProgress}
-        transcodeElapsedSeconds={transcodeElapsedSeconds}
-        transcodeOutput={transcodeOutput}
-        onOpenTranscodeSettings={openTranscodeSettings}
-        loc={loc}
-      />
-      {/* Outside the main container: its `z-1` stacking context would trap the overlay's `z-120`. */}
+      {/* Notifications float above dialogs and the big-screen view, so they sit outside both. */}
+      <Toaster
+        toasts={toasts}
+        onDismiss={dismissToast}
+        closeLabel={loc.common.close}
+        aboveDock={!isBigScreen && (activeTab !== 'player' || isPlayerScrolledDown)}
+      >
+        <BackgroundExportBadge
+          isTranscoding={isTranscoding}
+          transcodeProgress={transcodeProgress}
+          transcodeElapsedSeconds={transcodeElapsedSeconds}
+          transcodeOutput={transcodeOutput}
+          onOpenExport={openExport}
+          loc={loc}
+        />
+      </Toaster>
+      {/* Outside the main container: its `z-1` stacking context would trap the overlay's `z-124`. */}
       <DragDropOverlay
         isDraggingOver={isDraggingOver}
         onDismiss={dismissDragOverlay}

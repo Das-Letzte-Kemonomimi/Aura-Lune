@@ -9,14 +9,14 @@ import {
   Globe,
   Image as ImageIcon,
   Layers,
-  Loader2,
   Music,
   RefreshCw,
   Shuffle,
   SlidersHorizontal,
 } from '../../../components/ui/icons';
 import type { LibraryViewProps } from '../LibraryView';
-import { Badge, Button, Chip, MenuItem, PageHeader, Popover } from '../../../components/ui';
+import { cn } from '../../../utils/cn';
+import { Badge, Button, MenuItem, PageHeader, Popover, Spinner } from '../../../components/ui';
 
 export type LibraryHeaderProps = Pick<LibraryViewProps, 'loc' | 'filteredTracks' | 'tracks' | 'albumsWithoutCoverCount' | 'coverSyncProgress' | 'handleShuffleAll' | 'setShowDownloadHub' | 'setIsUrlImportModalOpen' | 'handlePickFolder' | 'handlePickFiles' | 'setIsScanFolderOpen' | 'isScanFolderOpen' | 'libraryRefresh' | 'startLibraryRefresh' | 'handleTriggerBackgroundCoverFetch' | 'setIsFacetsFilterEnabled' | 'isFacetsFilterEnabled' | 'setIsDuplicateFinderOpen' | 'setIsFileRenamerOpen'>;
 
@@ -52,7 +52,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
 
   return (
     <PageHeader
-      icon={<Music size={20} />}
+      icon={<Music />}
       tone="purple"
       title={
         <span className="flex flex-wrap items-center gap-2">
@@ -71,7 +71,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
             disabled={isRefreshing}
             title={loc.library.refreshLibraryTooltip}
           >
-            <RefreshCw size={15} className={isRefreshing ? 'animate-spin text-accent-cyan' : 'text-accent-cyan'} />
+            <RefreshCw className={cn('text-accent-cyan', isRefreshing && 'motion-safe:animate-spin')} />
             {loc.library.refreshLibrary}
             {isRefreshing && (
               <Badge tone="cyan" size="xs" mono>
@@ -80,14 +80,19 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
             )}
           </Button>
           <Button variant="primary" onClick={() => handleShuffleAll()} title={loc.library.shuffleAllTooltip}>
-            <Shuffle size={15} /> {loc.library.shuffleAll}
+            <Shuffle /> {loc.library.shuffleAll}
           </Button>
           <Button variant="tinted" tone="pink" onClick={handlePickFolder}>
-            <FolderPlus size={15} /> {loc.library.addFolder}
+            <FolderPlus /> {loc.library.addFolder}
           </Button>
-          <Chip tone="pink" pressed={isFacetsFilterEnabled} onClick={() => setIsFacetsFilterEnabled((prev) => !prev)} className="py-2 text-ui">
-            <Layers size={14} /> {loc.library.facetsToggle}
-          </Chip>
+          <Button
+            variant={isFacetsFilterEnabled ? 'tinted' : 'secondary'}
+            tone="pink"
+            aria-pressed={isFacetsFilterEnabled}
+            onClick={() => setIsFacetsFilterEnabled((prev) => !prev)}
+          >
+            <Layers /> {loc.library.facetsToggle}
+          </Button>
           <Popover
             open={toolsOpen}
             onClose={() => setToolsOpen(false)}
@@ -103,7 +108,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                 aria-expanded={toolsOpen}
                 aria-haspopup="menu"
               >
-                {isSyncingCovers ? <Loader2 size={14} className="animate-spin" /> : <SlidersHorizontal size={14} />}
+                {isSyncingCovers ? <Spinner tone="current" /> : <SlidersHorizontal />}
                 <span>{loc.library.moreActions}</span>
                 {albumsWithoutCoverCount > 0 && !isSyncingCovers && (
                   <Badge tone="amber" size="xs" mono>
@@ -152,7 +157,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
             </MenuItem>
             <MenuItem
               disabled={isSyncingCovers}
-              icon={isSyncingCovers ? <Loader2 size={15} className="animate-spin text-accent-pink" /> : <ImageIcon size={15} className="text-accent-pink" />}
+              icon={isSyncingCovers ? <Spinner size="sm" /> : <ImageIcon size={15} className="text-accent-pink" />}
               onClick={() => {
                 setToolsOpen(false);
                 void handleTriggerBackgroundCoverFetch();

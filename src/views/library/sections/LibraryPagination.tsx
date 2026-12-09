@@ -56,10 +56,10 @@ export const LibraryPagination = React.memo(function LibraryPagination({
       {count > 1 && (
         <nav aria-label={loc.library.pageNav} className="flex items-center gap-1">
           <IconButton size="sm" label={loc.library.pageFirst} disabled={page <= 1} onClick={() => onPageChange(1)}>
-            <ChevronsLeft size={14} />
+            <ChevronsLeft />
           </IconButton>
           <IconButton size="sm" label={loc.library.pagePrev} disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
-            <ChevronLeft size={14} />
+            <ChevronLeft />
           </IconButton>
           {items.map((item, i) =>
             item === 'gap' ? (
@@ -82,10 +82,10 @@ export const LibraryPagination = React.memo(function LibraryPagination({
             ),
           )}
           <IconButton size="sm" label={loc.library.pageNext} disabled={page >= count} onClick={() => onPageChange(page + 1)}>
-            <ChevronRight size={14} />
+            <ChevronRight />
           </IconButton>
           <IconButton size="sm" label={loc.library.pageLast} disabled={page >= count} onClick={() => onPageChange(count)}>
-            <ChevronsRight size={14} />
+            <ChevronsRight />
           </IconButton>
         </nav>
       )}

@@ -12,7 +12,7 @@ description: Styling Aura-Lune React components with Tailwind CSS v4: theme toke
 | `src/index.css` | Entry importing Tailwind and the partials below. No rules of its own. |
 | `src/styles/theme.css` | `:root` runtime theme defaults, `@theme inline` colour/shadow bridge, `@theme` scales, keyframes |
 | `src/styles/base.css` | `@layer base`: element defaults (body, range, select, buttons, scrollbars) |
-| `src/styles/utilities.css` | `@layer components` (`label-caps`, `skeleton-shimmer`, `anime-*`) and `@utility` helpers (`bg-accent-gradient`, `range-fill`, `bg-modal`, `bg-cover-placeholder`, `scrollbar-none`) |
+| `src/styles/utilities.css` | `@layer components` (`label-caps`, `skeleton-shimmer`, `anime-*`) and `@utility` helpers (`bg-accent-gradient`, `range-fill`, `bg-modal`, `bg-cover-placeholder`, `bottom-above-dock-*`, `pb-above-dock-*`, `scrollbar-none`, `tooltip-surface`) |
 | `src/utils/cn.ts` | `cn()` = `clsx` + project-aware `tailwind-merge` |
 | `src/components/ui/` | Shared primitives (`ModalShell`, `Button`, `IconButton`, `Card`, `SettingRow`, `TextField`, `Badge`, `Popover`, `Callout`, `tones.ts`, …) |
 | `src/utils/cssVars.ts` | `cssVars()` types runtime `--*` custom properties for `style` |
@@ -27,7 +27,7 @@ The theme engine (`useThemeManager`) rewrites `--bg-*`, `--accent-*`, and `--tex
 - **Borders**: `border-line` (subtle), `border-line-accent` (emphasis)
 - **Text**: `text-fg`, `text-fg-secondary`, `text-fg-muted`
 - **Accents**: `{bg,text,border,fill,…}-accent-{pink,purple,cyan,green,amber}`, fixed `accent-red`, `on-accent`; fixed brands `discord`, `lastfm`, `listenbrainz`
-- **Shadows**: `shadow-panel`, `shadow-accent-glow`, `shadow-modal`, `shadow-drawer`, `shadow-dock`, tintable `shadow-halo-sm|halo|halo-md|halo-lg|halo-xl|halo-2xl` (pair with e.g. `shadow-accent-cyan/40`), `shadow-lift`
+- **Shadows**: `shadow-panel`, `shadow-modal`, `shadow-drawer`, `shadow-dock`, tintable `shadow-halo-sm|halo|halo-md|halo-lg|halo-xl|halo-2xl` (pair with e.g. `shadow-accent-cyan/40`), `shadow-lift`
 - **Text shadows / Fonts**: `text-shadow-soft|deep|glow`; `font-sans` (Outfit), `font-mono` (JetBrains Mono)
 
 Use slash opacity (`bg-accent-pink/15`, `border-accent-cyan/35`) in multiples of 5 (plus `/8` for hover surfaces) so utilities compile to live `color-mix()`. Colours outside the theme use Tailwind defaults (`text-slate-300`, `text-sky-400`), never hex. Tints come from `components/ui/tones.ts`.
@@ -40,7 +40,7 @@ Use slash opacity (`bg-accent-pink/15`, `border-accent-cyan/35`) in multiples of
   Each step moves by `--font-delta` (the user's font size, 13–20 px, floor 9 px), so a fixed height around text needs room to grow; virtualised rows use `growRowHeight()` from `utils/typography.ts`.
 - **Line height / tracking**: `leading-tight|snug|normal|relaxed`; `tracking-wide|wider|label|widest`.
 - **Radius**: `rounded-md` (small controls, badges), `rounded-lg` (buttons, fields, chips), `rounded-xl` (cards, popovers), `rounded-2xl` (modals, panels), `rounded-full` (round icons, dots).
-- **z-index** (local inside a component: `z-1`…`z-20`; app layers): `30` header · `40` dock · `50` queue drawer/popovers · `60` `modal` · `70` `nested` · `80` `system` · `90` `studio` · `100` `tool` · `110` `toolDialog` · `120` `top` (command palette, recap, key/BPM, drag-drop, desktop lyrics) · `130` volume OSD · `140` fatal error.
+- **z-index** (local inside a component: `z-1`…`z-20`; app layers): `30` header · `40` dock · `50` queue drawer/popovers · `60` `modal` · `70` `nested` · `80` `system` · `90` `studio` · `100` `tool` · `110` `toolDialog` · `115` desktop lyrics · `120` `top` (command palette, recap, key/BPM) · `124` drag-and-drop overlay · `125` toast (`Toaster`) · `130` volume OSD · `140` startup splash and fatal error.
   `ModalShell`'s `layer` acts as a floor so nested dialogs stay above parent studios and Escape closes the topmost dialog. Render nested dialogs next to the parent shell, not inside a `z-*` + `position` wrapper.
 - **Breakpoints & Grids**: `max-nav:` (62.5rem); arbitrary grid tracks use `--spacing(n)` (`grid-cols-[repeat(auto-fit,minmax(--spacing(70),1fr))]`). Reserve `px` only for 1–2px hairlines, shadow/blur offsets inside tokens, or canvas math.
 

@@ -1,16 +1,18 @@
 use super::super::error::CommandError;
 use crate::AppState;
+use desktop_integration::HostBridgeError;
 use domain::queue::QueueItem;
 use domain::PlaybackState;
 use tauri::State;
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static MPRIS_METADATA_SEQ: AtomicU64 = AtomicU64::new(1);
+
 /// Synchronizes playback state changes to desktop integrations (MPRIS D-Bus and Discord RPC).
 pub fn sync_desktop_playback_state(state: &AppState, new_state: PlaybackState) {
     if let Some(mpris) = &state.mpris {
-        let m = mpris.clone();
-        state.rt.spawn(async move {
-            m.update_playback_status(new_state).await;
-        });
+        mpris.enqueue_playback_status(new_state);
     }
 
     let Some(discord) = &state.discord_rpc else {
@@ -222,6 +224,7 @@ fn lookup_discord_cached_art(
 
 /// Synchronizes currently playing track metadata to MPRIS and Discord Rich Presence.
 pub fn sync_mpris_from_queue_item(item: &QueueItem, state: &AppState) {
+    let meta_seq = MPRIS_METADATA_SEQ.fetch_add(1, Ordering::Relaxed) + 1;
     let title = item.title.clone();
     let artist = item.artist.clone();
     let album = item.album.clone().unwrap_or_default();
@@ -239,7 +242,6 @@ pub fn sync_mpris_from_queue_item(item: &QueueItem, state: &AppState) {
     let cached_art = lookup_discord_cached_art(state, &keys, None, &keys.cache_key);
 
     if let Some(mpris) = &state.mpris {
-        let m = mpris.clone();
         let track_info = desktop_integration::MprisTrackInfo {
             title: title.clone(),
             artist: artist.clone(),
@@ -247,10 +249,33 @@ pub fn sync_mpris_from_queue_item(item: &QueueItem, state: &AppState) {
             duration_ms,
             art_url: cached_art.clone(),
         };
-        state.rt.spawn(async move {
-            m.update_track(track_info).await;
-            m.update_playback_status(PlaybackState::Playing).await;
-        });
+        mpris.enqueue_track(track_info);
+        mpris.enqueue_playback_status(state.engine.state());
+
+        if cached_art.is_none() {
+            if let Some(tid) = item.track_id {
+                let mpris = mpris.clone();
+                let st = state.clone();
+                let t = title.clone();
+                let a = artist.clone();
+                let alb = album.clone();
+                state.rt.spawn(async move {
+                    let media_url = format!("auralune-media://localhost/cover/track/{tid}?s=768");
+                    if let Some(local_art) = resolve_art_url_for_mpris(&st, Some(&media_url)).await
+                    {
+                        if MPRIS_METADATA_SEQ.load(Ordering::Relaxed) == meta_seq {
+                            mpris.enqueue_track(desktop_integration::MprisTrackInfo {
+                                title: t,
+                                artist: a,
+                                album: alb,
+                                duration_ms,
+                                art_url: Some(local_art),
+                            });
+                        }
+                    }
+                });
+            }
+        }
     }
 
     if let Some(discord) = &state.discord_rpc {
@@ -305,23 +330,19 @@ pub async fn update_mpris_metadata(
     if track_id.is_none() && state.radio.lock().ok().is_some_and(|r| r.active.is_some()) {
         return Ok(());
     }
+    let meta_seq = MPRIS_METADATA_SEQ.fetch_add(1, Ordering::Relaxed) + 1;
     let normalized_art = resolve_art_url_for_mpris(&state, art_url.as_deref()).await;
+    if MPRIS_METADATA_SEQ.load(Ordering::Relaxed) != meta_seq {
+        return Ok(());
+    }
 
     if let Some(mpris) = &state.mpris {
-        let m = mpris.clone();
-        let t_clone = title.clone();
-        let a_clone = artist.clone();
-        let al_clone = album.clone();
-        let art_clone = normalized_art.clone();
-        state.rt.spawn(async move {
-            m.update_track(desktop_integration::MprisTrackInfo {
-                title: t_clone,
-                artist: a_clone,
-                album: al_clone,
-                duration_ms,
-                art_url: art_clone,
-            })
-            .await;
+        mpris.enqueue_track(desktop_integration::MprisTrackInfo {
+            title: title.clone(),
+            artist: artist.clone(),
+            album: album.clone(),
+            duration_ms,
+            art_url: normalized_art.clone(),
         });
     }
 
@@ -587,4 +608,169 @@ pub(super) fn spawn_discord_cover_search(
             ..track
         });
     });
+}
+
+/// Host playback coordinator wiring MPRIS & FIFO/Unix-socket controls to `src-tauri`'s handlers
+/// so desktop controls persist queue cursors, session state, radio polling, and Discord RPC identically to the UI.
+pub struct HostPlaybackBridge {
+    fallback: desktop_integration::EngineHostBridge,
+    slot: std::sync::OnceLock<(AppState, tauri::AppHandle)>,
+}
+
+impl HostPlaybackBridge {
+    pub fn new(engine: std::sync::Arc<audio_engine::AudioEngine>) -> Self {
+        Self {
+            fallback: desktop_integration::EngineHostBridge::new(engine),
+            slot: std::sync::OnceLock::new(),
+        }
+    }
+
+    /// Attaches the initialized `AppState` and `AppHandle` once startup completes.
+    pub fn attach(&self, state: AppState, app_handle: tauri::AppHandle) {
+        let _ = self.slot.set((state, app_handle));
+    }
+}
+
+impl desktop_integration::PlaybackHostBridge for HostPlaybackBridge {
+    fn play(&self) -> Result<(), HostBridgeError> {
+        let Some((state, _)) = self.slot.get() else {
+            return self.fallback.play();
+        };
+        super::play_internal(state).map_err(HostBridgeError::host)
+    }
+
+    fn pause(&self) -> Result<(), HostBridgeError> {
+        let Some((state, _)) = self.slot.get() else {
+            return self.fallback.pause();
+        };
+        super::pause_internal(state).map_err(HostBridgeError::host)
+    }
+
+    fn play_pause(&self) -> Result<PlaybackState, HostBridgeError> {
+        let Some((state, _)) = self.slot.get() else {
+            return self.fallback.play_pause();
+        };
+        if state.engine.state() == PlaybackState::Playing {
+            super::pause_internal(state).map_err(HostBridgeError::host)?;
+            Ok(PlaybackState::Paused)
+        } else {
+            super::play_internal(state).map_err(HostBridgeError::host)?;
+            Ok(PlaybackState::Playing)
+        }
+    }
+
+    fn stop(&self) -> Result<(), HostBridgeError> {
+        let Some((state, _)) = self.slot.get() else {
+            return self.fallback.stop();
+        };
+        super::stop_internal(state).map_err(HostBridgeError::host)
+    }
+
+    fn next(&self) -> Result<Option<QueueItem>, HostBridgeError> {
+        let Some((state, _)) = self.slot.get() else {
+            return self.fallback.next();
+        };
+        crate::commands::queue::play_next_internal(state).map_err(HostBridgeError::host)
+    }
+
+    fn previous(&self) -> Result<Option<QueueItem>, HostBridgeError> {
+        let Some((state, _)) = self.slot.get() else {
+            return self.fallback.previous();
+        };
+        crate::commands::queue::play_previous_internal(state).map_err(HostBridgeError::host)
+    }
+
+    fn seek_to(&self, position_ms: u64) -> Result<(), HostBridgeError> {
+        let Some((state, _)) = self.slot.get() else {
+            return self.fallback.seek_to(position_ms);
+        };
+        super::seek_internal(state, position_ms, Some(true)).map_err(HostBridgeError::host)
+    }
+
+    fn seek_by(&self, offset_ms: i64) -> Result<(), HostBridgeError> {
+        let Some((state, _)) = self.slot.get() else {
+            return self.fallback.seek_by(offset_ms);
+        };
+        let cur = state
+            .engine
+            .position()
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        let dur = state
+            .engine
+            .duration()
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(i64::MAX);
+        let target = cur.saturating_add(offset_ms).clamp(0, dur.max(0)) as u64;
+        super::seek_internal(state, target, Some(true)).map_err(HostBridgeError::host)
+    }
+
+    fn set_loop_mode(&self, mode: domain::queue::LoopMode) {
+        let Some((state, _)) = self.slot.get() else {
+            self.fallback.set_loop_mode(mode);
+            return;
+        };
+        state.engine.set_loop_mode(mode);
+        crate::commands::queue::persist_queue_cursor(state);
+    }
+
+    fn set_shuffle(&self, enabled: bool) {
+        let Some((state, _)) = self.slot.get() else {
+            self.fallback.set_shuffle(enabled);
+            return;
+        };
+        state.engine.set_shuffle(enabled);
+        crate::commands::queue::persist_queue_cursor(state);
+    }
+
+    fn set_volume(&self, volume: f64) -> Result<(), HostBridgeError> {
+        let Some((state, _)) = self.slot.get() else {
+            return self.fallback.set_volume(volume);
+        };
+        state
+            .engine
+            .set_volume(volume)
+            .map_err(HostBridgeError::from)?;
+        if let Some(mpris) = &state.mpris {
+            state.mpris_volume.schedule_update(mpris, &state.rt, volume);
+        }
+        state.session_saver.request_periodic_save();
+        Ok(())
+    }
+
+    fn set_rate_ratio(&self, rate: f64) -> Result<(), HostBridgeError> {
+        let Some((state, _)) = self.slot.get() else {
+            return self.fallback.set_rate_ratio(rate);
+        };
+        state
+            .engine
+            .set_rate_ratio(rate)
+            .map_err(HostBridgeError::from)
+    }
+
+    fn open_uri(&self, uri: &str) -> Result<(), HostBridgeError> {
+        let Some((state, _)) = self.slot.get() else {
+            return self.fallback.open_uri(uri);
+        };
+        state.engine.load_uri(uri).map_err(HostBridgeError::from)?;
+        super::clear_radio_state(state);
+        let queue_item = state.rt.block_on(super::resolve_queue_item(uri, state));
+        state.engine.set_active_item(queue_item.clone());
+        state
+            .engine
+            .play_with_fade(true)
+            .map_err(HostBridgeError::from)?;
+        sync_mpris_from_queue_item(&queue_item, state);
+        crate::commands::queue::persist_queue_state(state);
+        state.session_saver.request_save();
+        Ok(())
+    }
+
+    fn quit(&self) {
+        let Some((_, app_handle)) = self.slot.get() else {
+            self.fallback.quit();
+            return;
+        };
+        app_handle.exit(0);
+    }
 }

@@ -2,6 +2,7 @@ import React from 'react';
 import { Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Repeat1 } from '../../ui/icons';
 import { type BottomPlaybackDockProps } from '../BottomPlaybackDock';
 import { Chip, IconButton } from '../../ui';
+import { useShortcutTitle } from '../../../hooks/useShortcutBindings';
 
 /** Round transport toggle (shuffle, loop). */
 const ROUND_TOGGLE = 'relative size-9 rounded-full p-0';
@@ -23,6 +24,7 @@ export const DockTransport: React.FC<DockTransportProps> = ({
   onCycleLoopMode,
 }) => {
   const t = loc;
+  const titled = useShortcutTitle(loc);
   const loopTitle =
     queue.loop_mode === 'Track' ? loc.player.loopTrack : queue.loop_mode === 'Queue' ? loc.player.loopQueue : loc.player.loopOff;
 
@@ -33,19 +35,19 @@ export const DockTransport: React.FC<DockTransportProps> = ({
         pressed={queue.shuffle}
         onClick={onToggleShuffle}
         aria-label={queue.shuffle ? loc.player.shuffleOn : loc.player.shuffleOff}
-        title={queue.shuffle ? loc.player.shuffleOn : loc.player.shuffleOff}
+        title={titled('shuffle', queue.shuffle ? loc.player.shuffleOn : loc.player.shuffleOff)}
         className={ROUND_TOGGLE}
       >
-        <Shuffle size={16} />
+        <Shuffle className="size-4" />
       </Chip>
 
       <IconButton
-        size="md"
+        variant="transport"
         label={t.bottomDock.prevTooltip}
+        title={titled('previousTrack', t.bottomDock.prevTooltip)}
         onClick={onPrevious}
-        className="size-9 rounded-full border-transparent bg-white/8 text-fg"
       >
-        <SkipBack size={18} />
+        <SkipBack />
       </IconButton>
 
       <IconButton
@@ -53,21 +55,22 @@ export const DockTransport: React.FC<DockTransportProps> = ({
         size="lg"
         onClick={onPlayPause}
         label={status.state === 'Playing' ? t.bottomDock.pauseTooltip : t.bottomDock.playTooltip}
+        title={titled('playPause', status.state === 'Playing' ? t.bottomDock.pauseTooltip : t.bottomDock.playTooltip)}
       >
         {status.state === 'Playing' ? (
-          <Pause size={19} fill="currentColor" />
+          <Pause fill="currentColor" />
         ) : (
-          <Play size={19} fill="currentColor" />
+          <Play fill="currentColor" />
         )}
       </IconButton>
 
       <IconButton
-        size="md"
+        variant="transport"
         label={t.bottomDock.nextTooltip}
+        title={titled('nextTrack', t.bottomDock.nextTooltip)}
         onClick={onNext}
-        className="size-9 rounded-full border-transparent bg-white/8 text-fg"
       >
-        <SkipForward size={18} />
+        <SkipForward />
       </IconButton>
 
       <Chip
@@ -75,10 +78,10 @@ export const DockTransport: React.FC<DockTransportProps> = ({
         pressed={queue.loop_mode !== 'None'}
         onClick={onCycleLoopMode}
         aria-label={loopTitle}
-        title={loopTitle}
+        title={titled('loop', loopTitle)}
         className={ROUND_TOGGLE}
       >
-        {queue.loop_mode === 'Track' ? <Repeat1 size={16} /> : <Repeat size={16} />}
+        {queue.loop_mode === 'Track' ? <Repeat1 className="size-4" /> : <Repeat className="size-4" />}
         {queue.loop_mode === 'Queue' && (
           <span aria-hidden="true" className="absolute right-1 bottom-1 size-1 rounded-full bg-accent-pink" />
         )}
