@@ -11,9 +11,8 @@ pub use cache::{
     CachedYouTubeSidecar, DEFAULT_MAX_CACHED_AUDIO_BYTES,
 };
 pub use ytdlp::{
-    classify_ytdlp_error, detect_ytdlp_tool_limitation, detect_ytdlp_tool_limitation_in_path,
-    find_executable_in_path, resolve_cached_local_stream, run_ytdlp_command, DefaultYtDlpRunner,
-    YtDlpRunner,
+    classify_ytdlp_error, detect_ytdlp_tool_limitation, resolve_cached_local_stream,
+    run_ytdlp_command, DefaultYtDlpRunner, YtDlpRunner, TOOLS_SETTINGS_HINT,
 };
 
 use crate::browse_cache::{compute_scope_hash, BrowseDiskCache};

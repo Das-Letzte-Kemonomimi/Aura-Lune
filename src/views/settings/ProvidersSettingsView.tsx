@@ -19,7 +19,7 @@ export const ProvidersSettingsView: React.FC<ProvidersSettingsViewProps> = ({ lo
     providers,
     activeProvider,
     cacheStats,
-    ytdlpStatus,
+    toolsStatus,
     isSubmittingAuth,
     isUpdatingYtdlp,
     authError,
@@ -46,8 +46,8 @@ export const ProvidersSettingsView: React.FC<ProvidersSettingsViewProps> = ({ lo
 
   const handleUpdateYtdlp = async () => {
     const status = await updateYtDlp();
-    if (status?.version) {
-      showMessage?.(fmt(copy.ytdlpUpdatedMsg, status.version));
+    if (status?.yt_dlp.version) {
+      showMessage?.(fmt(copy.ytdlpUpdatedMsg, status.yt_dlp.version));
     }
   };
 
@@ -58,7 +58,7 @@ export const ProvidersSettingsView: React.FC<ProvidersSettingsViewProps> = ({ lo
         providers={providers}
         activeProvider={activeProvider}
         cacheStats={cacheStats}
-        ytdlpStatus={ytdlpStatus}
+        toolsStatus={toolsStatus}
         isSubmitting={isSubmittingAuth}
         isUpdatingYtdlp={isUpdatingYtdlp}
         authError={authError}

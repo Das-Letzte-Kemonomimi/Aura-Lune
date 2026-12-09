@@ -26,6 +26,7 @@ fn test_every_code_uses_snake_case_known_to_frontend() {
         (ErrorCode::NotFound, "not_found"),
         (ErrorCode::Validation, "validation"),
         (ErrorCode::Network, "network"),
+        (ErrorCode::ToolMissing, "tool_missing"),
         (ErrorCode::Internal, "internal"),
     ];
     let ipc_ts = std::fs::read_to_string(
@@ -107,7 +108,7 @@ fn test_crate_errors_map_to_meaningful_codes() {
     );
     assert_eq!(
         code_of(providers::ProviderError::ToolMissing("yt-dlp".into())),
-        ErrorCode::NotFound
+        ErrorCode::ToolMissing
     );
     assert_eq!(
         code_of(providers::ProviderError::Auth("bad cookie".into())),

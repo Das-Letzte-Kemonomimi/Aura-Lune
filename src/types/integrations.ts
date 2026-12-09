@@ -112,15 +112,4 @@ export interface ProviderCacheStats {
   cover_bytes?: number;
 }
 
-export type YtDlpBinarySource = 'managed' | 'bundled' | 'system' | 'missing';
-
-export interface YtDlpStatus {
-  source: YtDlpBinarySource;
-  available: boolean;
-  version: string | null;
-  executable_path: string | null;
-  has_managed_override: boolean;
-  js_runtime: string | null;
-}
-
 export type QueueInsertMode = 'play_next' | 'append';

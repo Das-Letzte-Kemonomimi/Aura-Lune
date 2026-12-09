@@ -34,7 +34,7 @@ All commands are organized by domain under `src-tauri/src/commands/`:
 **Queue item IDs** — items not from the library get `queue::new_queue_item_id(prefix)` (time + process-wide counter). Never build IDs from a timestamp alone.
 
 **Error contract** — every command returns `Result<T, CommandError>` ([`commands/error.rs`](../../src-tauri/src/commands/error.rs)).
-`CommandError` serializes to `{ "code": "not_found", "message": "…" }` with codes `storage | engine | io | not_found | validation | network | internal`.
+`CommandError` serializes to `{ "code": "not_found", "message": "…" }` with codes `storage | engine | io | not_found | validation | network | tool_missing | internal` (`tool_missing`: yt-dlp or Deno is not installed; the UI links to Settings → External tools).
 `From` impls exist for every crate error (`StorageError`, `AudioEngineError`, `AnalysisError`, `TagError`, `DomainError`, `ScrobbleError`, `MetadataError`, `DownloadError`, `LibraryError`, `DspError`, `io::Error`, …), so use `?` directly.
 Add context with `.map_err(|e| CommandError::from(e).context("Błąd …"))` — never `.map_err(|e| e.to_string())`, which flattens the code to `internal`.
 
@@ -62,6 +62,12 @@ Add context with `.map_err(|e| CommandError::from(e).context("Błąd …"))` —
 | [`fonts.rs`](../../src-tauri/src/commands/fonts.rs) | Installed fonts for the UI font setting | `list_system_fonts` (family names from `fc-list`, sorted, without hidden families) |
 | [`system.rs`](../../src-tauri/src/commands/system.rs) | Diagnostics & system info | `get_system_audio_health`, `get_app_memory_stats`, `show_in_file_manager` |
 | [`updates.rs`](../../src-tauri/src/commands/updates.rs) | Channel-aware updates (see below) | `get_build_info`, `get_cached_update_info`, `check_for_update(force)`, `install_update`, `restart_after_update` |
+| [`tools/`](../../src-tauri/src/commands/tools/mod.rs) | App-managed external tools (yt-dlp, Deno) | `tools_get_status`, `tools_install(tool)`, `tools_remove(tool)`, `tools_check_updates` (see below) |
+
+**External tools** (`commands/tools/`): yt-dlp (YouTube Music, URL import, browser cookie import) and Deno (the JavaScript runtime yt-dlp needs for YouTube):
+- **Resolution**: an app-managed copy in `<app data>/bin/{yt-dlp,deno}` wins over the host `PATH` (AppImage entries stripped). Nothing is bundled. `refresh_tools_sync` probes versions and stores a `setup::YtDlpLaunch` (executable + JS runtime). `setup::ytdlp_tokio_command()` always passes the runtime explicitly (`--no-js-runtimes --js-runtimes <deno|node>:<path>`), because yt-dlp enables only Deno by default. Runtime order: Deno ≥ 2.3 (managed, then system), then node, then any Deno.
+- **Install**: GitHub `releases/latest/download` only (`validate_asset_url` + `ensure_public_https_url`). The SHA-256 comes from `SHA2-256SUMS` (yt-dlp) or `<asset>.sha256sum` (Deno zip). The download is verified, Deno is extracted from its zip (single entry, size-capped), then `chmod 755`, a `--version` self-check and an atomic rename into place. Progress goes out on `auralune://tool-install-progress`. `<app data>/bin/tools.json` records each managed tool's asset checksum and version.
+- **Auto-update**: setting `tools_auto_update` (missing means on). About once a day (`tools_last_update_check_ms`), the published checksum of each **managed** tool is compared with `tools.json`, and newer releases are installed in the background (`auralune://tools-updated`). System installs are never touched.
 
 **Updates** (`commands/updates.rs` + `src/updater/`) — all GitHub traffic runs in Rust (the WebView CSP blocks it; `security_config_test.rs` must keep passing, never loosen `connect-src` for this):
 - **Build identity**: `build.rs` embeds `AURALUNE_BUILD_COMMIT` (env → `GITHUB_SHA` → `git rev-parse HEAD` → `unknown`) and `AURALUNE_BUILD_CHANNEL` (env, else `dev` when the version has a `-dev` suffix); read through `updater::{BUILD_COMMIT, BUILD_CHANNEL, current_build_info}`. The effective channel is `dev` when `install_identity` says so (`AURALUNE_CHANNEL`/AppImage path) or the build is dev.

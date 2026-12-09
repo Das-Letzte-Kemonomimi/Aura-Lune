@@ -69,9 +69,12 @@ pub async fn import_audio_from_url(
         clean_url, format, bitrate, download_playlist, max_items
     );
 
-    // 1. Check that bundled or system yt-dlp is available
+    // 1. Check that an app-managed or system yt-dlp is available
     if !crate::setup::is_ytdlp_available() {
-        return Err(CommandError::not_found("The 'yt-dlp' tool was not found on your system.\n\nTo use the URL audio importer, install 'yt-dlp' and 'ffmpeg':\n• Arch Linux / EndeavourOS / CachyOS: sudo pacman -S yt-dlp ffmpeg\n• Debian / Ubuntu: sudo apt install yt-dlp ffmpeg\n• Fedora: sudo dnf install yt-dlp ffmpeg"));
+        return Err(CommandError::tool_missing(format!(
+            "yt-dlp is not installed. Install it in {} to import audio from URLs (converting formats also needs ffmpeg from your package manager).",
+            providers::youtube::TOOLS_SETTINGS_HINT
+        )));
     }
 
     // 2. Determine the target folder

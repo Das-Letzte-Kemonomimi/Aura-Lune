@@ -46,7 +46,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
     enabledProviders,
     activeProvider,
     cacheStats,
-    ytdlpStatus,
+    toolsStatus,
     isLoadingProviders,
     searchQuery,
     setSearchQuery,
@@ -113,8 +113,8 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
   const handleUpdateYtdlp = async (): Promise<void> => {
     const status = await updateYtDlp();
-    if (status?.version) {
-      showMessage?.(fmt(copy.ytdlpUpdatedMsg, status.version));
+    if (status?.yt_dlp.version) {
+      showMessage?.(fmt(copy.ytdlpUpdatedMsg, status.yt_dlp.version));
     }
   };
 
@@ -264,7 +264,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
           onSignOutProvider={signOutProvider}
           onSwitchToGuestMode={switchToGuestMode}
           cacheStats={cacheStats}
-          ytdlpStatus={ytdlpStatus}
+          toolsStatus={toolsStatus}
           isUpdatingYtdlp={isUpdatingYtdlp}
           onUpdateCacheSettings={updateCacheSettings}
           onClearStreamCache={handleClearStreamCache}

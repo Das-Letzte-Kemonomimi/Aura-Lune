@@ -41,6 +41,7 @@ pub use commands::stems::*;
 pub use commands::system::*;
 pub use commands::system_icons::*;
 pub use commands::themes::*;
+pub use commands::tools::{tools_check_updates, tools_get_status, tools_install, tools_remove};
 pub use commands::updates::*;
 pub use commands::url_import::*;
 pub use commands::waveform::*;
@@ -375,9 +376,10 @@ pub fn run() {
             search_open_youtube_auth_browser,
             search_import_youtube_browser_cookies,
             search_provider_sign_out,
-            search_get_ytdlp_status,
-            search_update_ytdlp,
-            search_reset_ytdlp,
+            tools_get_status,
+            tools_install,
+            tools_remove,
+            tools_check_updates,
             get_track_bookmarks,
             add_track_bookmark,
             update_track_bookmark,

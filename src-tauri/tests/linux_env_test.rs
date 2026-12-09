@@ -1,9 +1,8 @@
 //! Unit tests for AppImage/Linux environment isolation and host-subprocess sanitization.
 
 use auralune_desktop::setup::linux_env::{
-    appimage_gst_registry_path, bundled_gst_plugins_dir, bundled_gst_scanner,
-    resolve_ytdlp_executable_from, resolve_ytdlp_executable_with_managed,
-    sanitize_host_env_from_iter,
+    appimage_gst_registry_path, bundled_gst_plugins_dir, bundled_gst_scanner, quick_ytdlp_launch,
+    sanitize_host_env_from_iter, ytdlp_launch_args, JsRuntimeKind, YtDlpLaunch,
 };
 use std::collections::HashMap;
 use std::ffi::OsStr;
@@ -129,62 +128,83 @@ fn sanitize_host_env_removes_appimage_gst_registry_override() {
     assert!(to_remove.contains(&"GST_REGISTRY"));
 }
 
-#[test]
-fn resolve_ytdlp_executable_prefers_bundled_layouts_before_system_fallback() {
+fn write_executable(path: &Path) {
     use std::os::unix::fs::PermissionsExt;
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, b"#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
 
-    let base = std::env::temp_dir().join(format!("auralune-ytdlp-res-test-{}", std::process::id()));
+#[test]
+fn quick_ytdlp_launch_prefers_managed_copies_over_path() {
+    let base = std::env::temp_dir().join(format!("auralune-launch-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
+    let data_dir = base.join("data");
+    let path_dir = base.join("path");
+    std::fs::create_dir_all(&path_dir).unwrap();
+    let path_var = path_dir.as_os_str();
 
-    // Fallback when nothing bundled exists.
+    // Nothing anywhere: no executable, no runtime.
     assert_eq!(
-        resolve_ytdlp_executable_from(Some(&base), None, None),
-        PathBuf::from("yt-dlp")
+        quick_ytdlp_launch(Some(&data_dir), Some(path_var)),
+        YtDlpLaunch::default()
     );
 
-    // .deb / relative lib layout from current_exe (/usr/bin/auralune-desktop -> /usr/lib/Auralune/bin/yt-dlp)
-    let deb_bin_dir = base.join("usr/bin");
-    let deb_res_bin = base.join("usr/lib/Auralune/bin");
-    std::fs::create_dir_all(&deb_bin_dir).unwrap();
-    std::fs::create_dir_all(&deb_res_bin).unwrap();
-    let exe_path = deb_bin_dir.join("auralune-desktop");
-    let bundled_deb = deb_res_bin.join("yt-dlp");
-    std::fs::write(&exe_path, b"bin").unwrap();
-    std::fs::write(&bundled_deb, b"#!/bin/sh\n").unwrap();
-    std::fs::set_permissions(&bundled_deb, std::fs::Permissions::from_mode(0o755)).unwrap();
-
+    // System tools only: yt-dlp and node from PATH.
+    write_executable(&path_dir.join("yt-dlp"));
+    write_executable(&path_dir.join("node"));
+    let system = quick_ytdlp_launch(Some(&data_dir), Some(path_var));
+    assert_eq!(system.executable, Some(path_dir.join("yt-dlp")));
     assert_eq!(
-        resolve_ytdlp_executable_from(None, Some(&exe_path), None),
-        bundled_deb
+        system.js_runtime,
+        Some((JsRuntimeKind::Node, path_dir.join("node")))
     );
 
-    // Explicit resource_dir wins first.
-    let res_root = base.join("res");
-    let res_bin_dir = res_root.join("bin");
-    std::fs::create_dir_all(&res_bin_dir).unwrap();
-    let res_ytdlp = res_bin_dir.join("yt-dlp");
-    std::fs::write(&res_ytdlp, b"#!/bin/sh\n").unwrap();
-    std::fs::set_permissions(&res_ytdlp, std::fs::Permissions::from_mode(0o755)).unwrap();
-
+    // System deno beats node.
+    write_executable(&path_dir.join("deno"));
+    let with_deno = quick_ytdlp_launch(Some(&data_dir), Some(path_var));
     assert_eq!(
-        resolve_ytdlp_executable_from(Some(&res_root), Some(&exe_path), None),
-        res_ytdlp
+        with_deno.js_runtime,
+        Some((JsRuntimeKind::Deno, path_dir.join("deno")))
     );
 
-    // Managed override wins even over explicit resource_dir / bundled layouts.
-    let managed_ytdlp = base.join("data/bin/yt-dlp");
-    std::fs::create_dir_all(managed_ytdlp.parent().unwrap()).unwrap();
-    std::fs::write(&managed_ytdlp, b"#!/bin/sh\n").unwrap();
-    std::fs::set_permissions(&managed_ytdlp, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // Managed copies win over PATH.
+    write_executable(&data_dir.join("bin/yt-dlp"));
+    write_executable(&data_dir.join("bin/deno"));
+    let managed = quick_ytdlp_launch(Some(&data_dir), Some(path_var));
+    assert_eq!(managed.executable, Some(data_dir.join("bin/yt-dlp")));
     assert_eq!(
-        resolve_ytdlp_executable_with_managed(
-            Some(&managed_ytdlp),
-            Some(&res_root),
-            Some(&exe_path),
-            None
-        ),
-        managed_ytdlp
+        managed.js_runtime,
+        Some((JsRuntimeKind::Deno, data_dir.join("bin/deno")))
     );
 
     let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn ytdlp_launch_args_always_name_the_runtime_explicitly() {
+    assert!(ytdlp_launch_args(&YtDlpLaunch::default()).is_empty());
+
+    let node = YtDlpLaunch {
+        executable: Some(PathBuf::from("/usr/bin/yt-dlp")),
+        js_runtime: Some((JsRuntimeKind::Node, PathBuf::from("/usr/bin/node"))),
+    };
+    // Node only works when yt-dlp's default (deno) list is cleared first.
+    assert_eq!(
+        ytdlp_launch_args(&node),
+        vec![
+            OsStr::new("--no-js-runtimes").to_os_string(),
+            OsStr::new("--js-runtimes").to_os_string(),
+            OsStr::new("node:/usr/bin/node").to_os_string(),
+        ]
+    );
+
+    let deno = YtDlpLaunch {
+        executable: None,
+        js_runtime: Some((JsRuntimeKind::Deno, PathBuf::from("/data/bin/deno"))),
+    };
+    assert_eq!(
+        ytdlp_launch_args(&deno).last().map(|s| s.to_os_string()),
+        Some(OsStr::new("deno:/data/bin/deno").to_os_string())
+    );
 }
