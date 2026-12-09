@@ -875,6 +875,7 @@ pub fn init_app(
     crate::setup::autoplay::install_next_hook(&app_state);
     let _ = app_state.provider_events.set(app.handle().clone());
     app.manage(app_state.clone());
+    app.manage(domain::window::MiniPlayerMemory::default());
     spawn_startup_tasks(&rt, app.handle().clone(), &app_state, data_dir, icon_style);
     setup_tray_and_window_events(app)?;
     crate::setup::configure_linux_webview(app);

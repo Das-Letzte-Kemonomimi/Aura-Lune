@@ -443,7 +443,7 @@ export default function App() {
   }, []);
 
   // Mini-player state (Floating PiP Widget)
-  const { isMiniPlayer, toggleMiniPlayer } = useMiniPlayer();
+  const { isMiniPlayer, toggleMiniPlayer } = useMiniPlayer({ showMessage, errorPrefix: t.common.errorPrefix });
 
   // Anime ambient effects (Sakura Petals / Cyberpunk Rain / Meteors / Matrix / Momiji)
   const [ambienceOpacity] = useAmbienceOpacity();
@@ -454,6 +454,11 @@ export default function App() {
 
   // Kiosk / Big Screen Now Playing full-screen mode
   const [isBigScreen, setIsBigScreen] = useState(false);
+
+  // The mini player replaces the whole window, so Big Screen would still be open behind it.
+  useEffect(() => {
+    if (isMiniPlayer) setIsBigScreen(false);
+  }, [isMiniPlayer]);
 
   // Detects scrolling below the top player panel
   const [isPlayerScrolledDown, setIsPlayerScrolledDown] = useState(false);
