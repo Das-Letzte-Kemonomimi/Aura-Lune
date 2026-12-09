@@ -8,17 +8,23 @@ import { fmt } from '../utils/fmt';
 import {
   NO_PLAYLIST_ORIGINS,
   mergePlaylistOrigins,
+  originsAtPlaylistEntry,
+  withPlaylistEntryRestored,
   withoutPlaylist,
   withoutPlaylistEntry,
   type PlaylistOrigins,
 } from '../utils/playlistOrigins';
 import { usePersistedState } from './usePersistedState';
+import type { ToastAction } from './useToasts';
+
+/** How long the Undo button stays on the toast after a removal. */
+const UNDO_WINDOW_MS = 6000;
 
 export interface UsePlaylistManagerProps {
   language: Language;
   loc: Translations;
   t: ReturnType<typeof getTranslations>;
-  showMessage: (msg: string, isError?: boolean) => void;
+  showMessage: (msg: string, isError?: boolean, action?: ToastAction) => void;
   setTrackDirectCover?: (c: string | null) => void;
   setActiveTrackId?: (id: number | null) => void;
 }
@@ -46,6 +52,10 @@ export function usePlaylistManager({
 
   // Which playlist the queue items were queued from (not saved: it resets with the app).
   const [queueOrigins, setQueueOrigins] = useState<PlaylistOrigins>(NO_PLAYLIST_ORIGINS);
+  const queueOriginsRef = useRef(queueOrigins);
+  useEffect(() => {
+    queueOriginsRef.current = queueOrigins;
+  }, [queueOrigins]);
   const recordQueueOrigins = useCallback(
     (added: PlaylistOrigins, replace: boolean) => setQueueOrigins((prev) => mergePlaylistOrigins(prev, added, replace)),
     [],
@@ -197,22 +207,43 @@ export function usePlaylistManager({
     }
   }, [showMessage, t.notifications.addedToPlaylistMsg, t.common.errorPrefix, refreshPlaylists]);
 
+  const reloadPlaylistTracks = useCallback(async (playlistId: number) => {
+    const reqId = ++playlistTracksRequestRef.current;
+    const tr = await invoke<TrackRecord[]>('get_playlist_tracks', { playlistId });
+    if (playlistTracksRequestRef.current === reqId && selectedPlaylistIdRef.current === playlistId) {
+      setPlaylistTracks(tr);
+    }
+  }, []);
+
   const handleRemoveTrackFromPlaylist = useCallback(async (playlistId: number, entryIndex: number, trackId: number, e?: React.MouseEvent) => {
     e?.stopPropagation();
     try {
+      // What the removal makes the queue forget, kept for the undo.
+      const forgotten = originsAtPlaylistEntry(queueOriginsRef.current, playlistId, entryIndex);
       await invoke('remove_track_from_playlist', { playlistId, entryIndex, trackId });
       setQueueOrigins((prev) => withoutPlaylistEntry(prev, playlistId, entryIndex));
-      const reqId = ++playlistTracksRequestRef.current;
-      const tr = await invoke<TrackRecord[]>('get_playlist_tracks', { playlistId });
-      if (playlistTracksRequestRef.current === reqId && selectedPlaylistIdRef.current === playlistId) {
-        setPlaylistTracks(tr);
-      }
+      await reloadPlaylistTracks(playlistId);
       await refreshPlaylists();
-      showMessage(t.notifications.removedFromPlaylistMsg);
+      showMessage(t.notifications.removedFromPlaylistMsg, false, {
+        label: t.queue.undo,
+        durationMs: UNDO_WINDOW_MS,
+        onClick: () => {
+          void (async () => {
+            try {
+              await invoke('insert_track_into_playlist', { playlistId, entryIndex, trackId });
+              setQueueOrigins((prev) => withPlaylistEntryRestored(prev, playlistId, entryIndex, forgotten));
+              await reloadPlaylistTracks(playlistId);
+              await refreshPlaylists();
+            } catch (err: unknown) {
+              showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
+            }
+          })();
+        },
+      });
     } catch (err: unknown) {
       showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
     }
-  }, [showMessage, t.notifications.removedFromPlaylistMsg, t.common.errorPrefix, refreshPlaylists]);
+  }, [showMessage, t.notifications.removedFromPlaylistMsg, t.queue.undo, t.common.errorPrefix, refreshPlaylists, reloadPlaylistTracks]);
 
   const handleExportPlaylistM3u8 = useCallback(async (pl: Playlist) => {
     try {

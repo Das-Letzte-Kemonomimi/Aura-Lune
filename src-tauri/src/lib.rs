@@ -325,6 +325,7 @@ pub fn run() {
             list_playlists,
             add_track_to_playlist,
             remove_track_from_playlist,
+            insert_track_into_playlist,
             get_playlist_tracks,
             get_lyrics,
             set_mini_player_mode,

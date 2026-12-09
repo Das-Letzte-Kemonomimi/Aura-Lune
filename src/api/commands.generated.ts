@@ -100,6 +100,7 @@ export const COMMAND_NAMES = [
   'import_playlist_m3u8',
   'import_profile_backup',
   'import_theme_json',
+  'insert_track_into_playlist',
   'install_update',
   'lastfm_fetch_session',
   'lastfm_get_auth_url',

@@ -129,6 +129,25 @@ pub async fn remove_track_from_playlist(
         .map_err(CommandError::from)
 }
 
+/// Puts a removed entry back at `entry_index` (undo for `remove_track_from_playlist`).
+#[tauri::command]
+pub async fn insert_track_into_playlist(
+    playlist_id: i64,
+    entry_index: usize,
+    track_id: i64,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    info!(
+        "Tauri command: insert_track_into_playlist(playlist: {}, entry: {}, track: {})",
+        playlist_id, entry_index, track_id
+    );
+    state
+        .db
+        .insert_track_into_playlist(playlist_id, entry_index, track_id)
+        .await
+        .map_err(CommandError::from)
+}
+
 #[tauri::command]
 pub async fn get_playlist_tracks(
     playlist_id: i64,
