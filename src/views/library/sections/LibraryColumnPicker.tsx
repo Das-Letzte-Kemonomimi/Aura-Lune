@@ -14,16 +14,18 @@ export interface LibraryColumnPickerProps {
   table: Pick<LibraryTableConfigApi, 'cfg' | 'toggle' | 'reset' | 'resetWidths' | 'setCompact' | 'setShowCovers'>;
   /** Chosen columns the window is currently too narrow for. */
   hiddenByFit: readonly LibraryColumnId[];
+  /** Columns the table can show; defaults to every library column. */
+  columnIds?: readonly LibraryColumnId[];
 }
 
 /** "Columns" chip with a popover to choose the track table's columns and density. */
-export function LibraryColumnPicker({ loc, table, hiddenByFit }: LibraryColumnPickerProps) {
+export function LibraryColumnPicker({ loc, table, hiddenByFit, columnIds }: LibraryColumnPickerProps) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const { cfg } = table;
   const labels = libraryColumnLabels(loc);
   const groupLabels = libraryColumnGroupLabels(loc);
-  const optional = LIBRARY_COLUMNS.filter((c) => !c.required);
+  const optional = LIBRARY_COLUMNS.filter((c) => !c.required && (!columnIds || columnIds.includes(c.id)));
 
   return (
     <Popover

@@ -5,7 +5,7 @@ import type { TapeType } from '../../components';
 import { SpectrumVisualizer } from '../../components';
 import type { AlbumRecord, DspEngineType, TrackRecord, PlaybackStatus } from '../../types/player';
 import type { SpectralBandTriple } from '../../types/analysis';
-import { type QueueItem, type PlaybackQueue, type QueueColumnConfig, type QueueCleanupAction } from '../../types/queue';
+import { type QueueItem, type PlaybackQueue, type QueueCleanupAction } from '../../types/queue';
 import type { TrackBookmarkDto } from '../../types/player';
 import type { DspCombinationInfo } from '../dsp/DspStudioView';
 import { type Language, getTranslations } from '../../i18n';
@@ -101,9 +101,6 @@ export interface PlayerViewProps {
   handleDeleteBookmark: (e?: React.MouseEvent) => void | Promise<void>;
   handleJumpToBookmark: (pos: number) => void | Promise<void>;
   queue: PlaybackQueue;
-  queueColumns: QueueColumnConfig;
-  toggleQueueColumn: (key: keyof QueueColumnConfig) => void;
-  resetQueueColumns: () => void;
   isQuickLoadOpen: boolean;
   setIsQuickLoadOpen: (v: boolean | ((p: boolean) => boolean)) => void;
   handleMoveQueueItem: (from: number, to: number, e?: React.MouseEvent) => void | Promise<void>;

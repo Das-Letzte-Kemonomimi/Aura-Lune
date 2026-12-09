@@ -11,7 +11,7 @@ import { cssVars } from '../../../utils/cssVars';
 import type { TrackRecord } from '../../../types/library';
 import type { TrackMenuEntry } from './trackRowParts';
 import { libraryColumnLabels, librarySortLabels } from './libraryLabels';
-import { ALIGN_CLASS, type LibraryCellEnv, type LibraryRowActions } from './libraryColumnCells';
+import { ALIGN_CLASS, createLibraryCellEnv, type LibraryCellEnv, type LibraryRowActions } from './libraryColumnCells';
 import { LibraryTrackRow } from './LibraryTrackRow';
 import { ColumnResizeHandle } from './ColumnResizeHandle';
 import { fitColumns, gridTemplate, libraryColumn, type LibraryColumnId } from './libraryColumnsModel';
@@ -225,21 +225,7 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
     setTrackToAddToPlaylist,
   ]);
   const [nowSec] = useState(() => Math.floor(Date.now() / 1000));
-  const env = useMemo<LibraryCellEnv>(() => ({
-    loc,
-    actions,
-    formatTime,
-    nowSec,
-    listenUnits: { hours: loc.stats.hoursUnit, mins: loc.stats.minsUnit, secs: loc.stats.secsUnit },
-    relativeLabels: {
-      never: loc.player.neverPlayed,
-      justNow: loc.stats.relativeJustNow,
-      minutesAgo: loc.stats.relativeMinutesAgo,
-      hoursAgo: loc.stats.relativeHoursAgo,
-      daysAgo: loc.stats.relativeDaysAgo,
-      oneDayAgo: loc.stats.relativeOneDayAgo,
-    },
-  }), [actions, formatTime, loc, nowSec]);
+  const env = useMemo<LibraryCellEnv>(() => createLibraryCellEnv(loc, actions, formatTime, nowSec), [actions, formatTime, loc, nowSec]);
 
   return (
     <div ref={topRef} className="scroll-mt-2">

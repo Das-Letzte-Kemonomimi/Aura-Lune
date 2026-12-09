@@ -131,6 +131,11 @@ export const QueueHeader: React.FC<QueueHeaderProps> = React.memo(({
               {loc.queue.saveAsPlaylist}
             </Button>
 
+            <Button variant="danger" size="sm" onClick={onClearQueue} title={loc.queue.clear}>
+              <Trash2 />
+              {loc.queue.clear}
+            </Button>
+
             <IconButton
               size="sm"
               variant="secondary"
