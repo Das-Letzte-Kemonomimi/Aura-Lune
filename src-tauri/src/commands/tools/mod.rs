@@ -209,6 +209,7 @@ pub fn refresh_tools_sync(data_dir: &Path) -> ExternalToolsStatus {
     crate::setup::set_ytdlp_launch(YtDlpLaunch {
         executable: ytdlp_path.clone(),
         js_runtime: js_runtime.clone(),
+        version: ytdlp_version.clone(),
     });
     crate::commands::integrations::search::refresh_youtube_tool_limitation();
 
@@ -218,7 +219,7 @@ pub fn refresh_tools_sync(data_dir: &Path) -> ExternalToolsStatus {
             ToolId::YtDlp,
             managed_ytdlp.as_ref(),
             ytdlp_path.as_ref().map(|p| (p, ytdlp_version)),
-            None,
+            Some(versions::YTDLP_MIN_VERSION),
         ),
         deno: tool_status(
             ToolId::Deno,

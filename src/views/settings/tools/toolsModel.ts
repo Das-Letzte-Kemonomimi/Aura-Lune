@@ -5,6 +5,14 @@ import type { ExternalToolsStatus, ToolSource, ToolStatus } from '../../../types
 /** Lowest Deno release yt-dlp enables by default (mirrors `DENO_MIN_VERSION` in the backend). */
 export const DENO_MIN_VERSION_LABEL = '2.3';
 
+/** First yt-dlp release with the JS runtime options (mirrors `YTDLP_MIN_VERSION` in the backend). */
+export const YTDLP_MIN_VERSION_LABEL = '2025.11.12';
+
+/** The oldest version of a tool that works, as shown in the "too old" notice. */
+export function toolMinVersionLabel(id: ToolStatus['id']): string {
+  return id === 'deno' ? DENO_MIN_VERSION_LABEL : YTDLP_MIN_VERSION_LABEL;
+}
+
 export type ToolPrimaryAction =
   /** Download the app-managed copy; `emphasis` is false when a working system copy exists. */
   | { kind: 'install'; emphasis: boolean }

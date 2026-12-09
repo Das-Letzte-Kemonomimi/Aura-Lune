@@ -193,3 +193,17 @@ async fn live_install_puts_managed_tools_in_use() {
         "fresh installs report updates: {pending:?}"
     );
 }
+
+#[test]
+fn ytdlp_js_runtime_options_need_2025_11_12_or_newer() {
+    use auralune_desktop::commands::tools::versions::{
+        meets_min_version, ytdlp_supports_js_runtimes, YTDLP_MIN_VERSION,
+    };
+    assert!(!ytdlp_supports_js_runtimes(Some("2025.10.22")));
+    assert!(ytdlp_supports_js_runtimes(Some("2025.11.12")));
+    assert!(ytdlp_supports_js_runtimes(Some("2026.03.17.post1")));
+    assert!(ytdlp_supports_js_runtimes(None));
+    // The same bar decides whether Settings offers an update.
+    assert!(!meets_min_version(Some("2024.04.09"), YTDLP_MIN_VERSION));
+    assert!(meets_min_version(Some("2026.12.06"), YTDLP_MIN_VERSION));
+}

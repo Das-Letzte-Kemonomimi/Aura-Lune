@@ -103,6 +103,18 @@ describe('ToolsSettingsView', () => {
     expect(screen.getByText(loc.tools.jsRuntimeNone)).toBeTruthy();
   });
 
+  it('explains a yt-dlp that is too old and offers the managed copy', async () => {
+    mockBackend(
+      toolsStatus('system', 'managed', {
+        yt_dlp: toolStatus('yt_dlp', 'system', { version: '2024.04.09', meets_min_version: false }),
+      }),
+    );
+    await renderView();
+
+    expect(await screen.findByText('This version is too old. Version 2025.11.12 or newer is needed.')).toBeTruthy();
+    expect(card('yt_dlp').getByRole('button', { name: loc.tools.install })).toBeTruthy();
+  });
+
   it('saves the auto-update toggle and checks for updates on demand', async () => {
     mockBackend(toolsStatus('managed', 'managed'));
     await renderView();
