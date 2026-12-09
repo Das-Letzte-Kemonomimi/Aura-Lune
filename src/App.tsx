@@ -75,6 +75,7 @@ import { resolveActiveTabAfterNavVisibilityChange, useNavTabs } from './hooks/us
 import { useToasts } from './hooks/useToasts';
 import { useUpdateManager } from './hooks/useUpdateManager';
 import { usePlaybackErrorToasts } from './hooks/usePlaybackErrorToasts';
+import { useToolMissingToasts } from './hooks/useToolMissingToasts';
 import { Toaster } from './components/ui';
 
 export type { AlbumPlaybackBehavior };
@@ -97,6 +98,7 @@ export default function App() {
   const { toasts, showMessage, dismiss: dismissToast } = useToasts();
   const updateManager = useUpdateManager();
   usePlaybackErrorToasts(showMessage);
+  useToolMissingToasts(showMessage, loc);
 
   const mainContentRef = useRef<HTMLElement | null>(null);
 
@@ -1177,6 +1179,7 @@ export default function App() {
             providersProps={settingsModalProps.providersProps}
             transcodeProps={settingsModalProps.transcodeProps}
             dataProps={settingsModalProps.dataProps}
+            toolsProps={settingsModalProps.toolsProps}
             updatesProps={settingsModalProps.updatesProps}
             aboutProps={settingsModalProps.aboutProps}
             updateAvailable={updateManager.hasUpdate}

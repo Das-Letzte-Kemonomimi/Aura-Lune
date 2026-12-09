@@ -66,7 +66,6 @@ export const SearchView: React.FC<SearchViewProps> = ({
     isLoadingCollection,
     canGoHome,
     isSubmittingAuth,
-    isUpdatingYtdlp,
     isStartingPlayback,
     authError,
     setAuthError,
@@ -92,8 +91,6 @@ export const SearchView: React.FC<SearchViewProps> = ({
     switchToGuestMode,
     updateCacheSettings,
     clearStreamCache,
-    updateYtDlp,
-    resetYtDlp,
   } = searchManager ?? localSearch;
 
   const openProviders = () => {
@@ -109,13 +106,6 @@ export const SearchView: React.FC<SearchViewProps> = ({
     const freed = await clearStreamCache();
     const mb = (freed / (1024 * 1024)).toFixed(1);
     showMessage?.(fmt(copy.clearedCacheMsg, mb));
-  };
-
-  const handleUpdateYtdlp = async (): Promise<void> => {
-    const status = await updateYtDlp();
-    if (status?.yt_dlp.version) {
-      showMessage?.(fmt(copy.ytdlpUpdatedMsg, status.yt_dlp.version));
-    }
   };
 
   return (
@@ -265,11 +255,8 @@ export const SearchView: React.FC<SearchViewProps> = ({
           onSwitchToGuestMode={switchToGuestMode}
           cacheStats={cacheStats}
           toolsStatus={toolsStatus}
-          isUpdatingYtdlp={isUpdatingYtdlp}
           onUpdateCacheSettings={updateCacheSettings}
           onClearStreamCache={handleClearStreamCache}
-          onUpdateYtdlp={handleUpdateYtdlp}
-          onResetYtdlp={resetYtDlp}
         />
       )}
     </ViewPage>

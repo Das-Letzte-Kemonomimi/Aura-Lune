@@ -14,7 +14,7 @@ import {
   signOutSearchProvider,
   updateSearchCacheSettings,
 } from '../api/search';
-import { getToolsStatus, installTool, removeTool } from '../api/tools';
+import { TOOLS_UPDATED_EVENT, getToolsStatus } from '../api/tools';
 import { useTauriEvent } from './useTauriEvent';
 import type { ProviderCacheStats, ProviderStatus } from '../types/integrations';
 import type { ExternalToolsStatus } from '../types/tools';
@@ -51,7 +51,6 @@ export function useProvidersConfig({
   const [isLoadingProviders, setIsLoadingProviders] = useState(enabled);
   const [activeProviderId, setActiveProviderId] = useState<string>('youtube');
   const [isSubmittingAuth, setIsSubmittingAuth] = useState(false);
-  const [isUpdatingYtdlp, setIsUpdatingYtdlp] = useState(false);
   const [cacheStats, setCacheStats] = useState<ProviderCacheStats | null>(null);
   const [toolsStatus, setToolsStatus] = useState<ExternalToolsStatus | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -359,45 +358,15 @@ export function useProvidersConfig({
     await selectProvider('youtube');
   }, [providers, selectProvider, signOutProvider, toggleProviderEnabled]);
 
-  const updateYtDlp = useCallback(async (): Promise<ExternalToolsStatus | null> => {
-    setIsUpdatingYtdlp(true);
-    setAuthError(null);
-    try {
-      const status = await installTool('yt_dlp');
-      if (status) setToolsStatus(status);
-      const list = await listSearchProviders();
-      setProviders(list);
-      notifyProvidersChanged(instanceToken);
-      return status;
-    } catch (e: unknown) {
-      const msg = errorMessage(e);
-      setAuthError(msg);
-      showMessage?.(msg, true);
-      return null;
-    } finally {
-      setIsUpdatingYtdlp(false);
-    }
-  }, [instanceToken, showMessage]);
-
-  const resetYtDlp = useCallback(async (): Promise<ExternalToolsStatus | null> => {
-    setIsUpdatingYtdlp(true);
-    setAuthError(null);
-    try {
-      const status = await removeTool('yt_dlp');
-      if (status) setToolsStatus(status);
-      const list = await listSearchProviders();
-      setProviders(list);
-      notifyProvidersChanged(instanceToken);
-      return status;
-    } catch (e: unknown) {
-      const msg = errorMessage(e);
-      setAuthError(msg);
-      showMessage?.(msg, true);
-      return null;
-    } finally {
-      setIsUpdatingYtdlp(false);
-    }
-  }, [instanceToken, showMessage]);
+  // A background auto-update changed the tools: refresh the status line and the YouTube limitation.
+  useTauriEvent<ExternalToolsStatus>(
+    TOOLS_UPDATED_EVENT,
+    (status) => {
+      setToolsStatus(status);
+      void refreshProviders();
+    },
+    enabled && isTauriRuntime,
+  );
 
   return useMemo(
     () => ({
@@ -409,7 +378,6 @@ export function useProvidersConfig({
       toolsStatus,
       isLoadingProviders,
       isSubmittingAuth,
-      isUpdatingYtdlp,
       authError,
       setAuthError,
       refreshProviders,
@@ -424,8 +392,6 @@ export function useProvidersConfig({
       switchToGuestMode,
       updateCacheSettings,
       clearStreamCache,
-      updateYtDlp,
-      resetYtDlp,
     }),
     [
       activeProvider,
@@ -439,18 +405,15 @@ export function useProvidersConfig({
       importYouTubeFromBrowser,
       isLoadingProviders,
       isSubmittingAuth,
-      isUpdatingYtdlp,
       openYouTubeBrowserAuth,
       providers,
       refreshProviders,
-      resetYtDlp,
       selectProvider,
       signInYouTube,
       signOutProvider,
       switchToGuestMode,
       toggleProviderEnabled,
       updateCacheSettings,
-      updateYtDlp,
       toolsStatus,
     ],
   );

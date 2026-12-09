@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { ExternalLink } from '../../../components/ui/icons';
-import { Button, FieldLabel, Spinner, TextArea } from '../../../components/ui';
+import { AlertCircle, ExternalLink, Wrench } from '../../../components/ui/icons';
+import { Button, Callout, FieldLabel, Spinner, TextArea } from '../../../components/ui';
 import type { SearchCopy } from '../searchCopy';
 
 export interface YouTubeAuthFormProps {
@@ -10,6 +10,8 @@ export interface YouTubeAuthFormProps {
   onOpenYouTubeBrowserAuth?: () => Promise<boolean>;
   onImportYouTubeBrowserCookies?: (options?: { quietNoSession?: boolean }) => Promise<boolean>;
   onSuccess: () => void;
+  /** Shown above the sign-in buttons when browser cookie import cannot run (yt-dlp missing). */
+  toolsNotice?: { text: string; actionLabel: string; onAction: () => void };
 }
 
 export const YouTubeAuthForm: React.FC<YouTubeAuthFormProps> = ({
@@ -19,6 +21,7 @@ export const YouTubeAuthForm: React.FC<YouTubeAuthFormProps> = ({
   onOpenYouTubeBrowserAuth,
   onImportYouTubeBrowserCookies,
   onSuccess,
+  toolsNotice,
 }) => {
   const id = useId();
   const [ytBrowserOpened, setYtBrowserOpened] = useState(false);
@@ -62,6 +65,17 @@ export const YouTubeAuthForm: React.FC<YouTubeAuthFormProps> = ({
 
   return (
     <div className="flex flex-col gap-3 border-t border-line pt-3">
+      {toolsNotice && (
+        <Callout tone="amber" icon={<AlertCircle size={15} />}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="min-w-0 flex-1">{toolsNotice.text}</span>
+            <Button variant="tinted" tone="cyan" size="sm" onClick={toolsNotice.onAction}>
+              <Wrench />
+              {toolsNotice.actionLabel}
+            </Button>
+          </div>
+        </Callout>
+      )}
       {(onOpenYouTubeBrowserAuth || onImportYouTubeBrowserCookies) && (
         ytBrowserOpened ? (
           <div className="flex flex-col gap-2.5 rounded-xl border border-accent-cyan/40 bg-accent-cyan/10 p-3">

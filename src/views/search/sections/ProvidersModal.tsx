@@ -6,6 +6,7 @@ import type { ExternalToolsStatus } from '../../../types/tools';
 import type { Translations } from '../../../i18n';
 import { resolveSearchCopy } from '../searchCopy';
 import { ProvidersPanel } from './ProvidersPanel';
+import { requestOpenSettings } from '../../../state/settingsNavigation';
 
 interface ProvidersModalProps {
   onClose: () => void;
@@ -15,7 +16,6 @@ interface ProvidersModalProps {
   cacheStats?: ProviderCacheStats | null;
   toolsStatus?: ExternalToolsStatus | null;
   isSubmitting: boolean;
-  isUpdatingYtdlp?: boolean;
   authError: string | null;
   onClearError: () => void;
   onToggleProviderEnabled: (providerId: string, enabled: boolean) => Promise<unknown>;
@@ -28,8 +28,6 @@ interface ProvidersModalProps {
   onSwitchToGuestMode: () => Promise<void>;
   onUpdateCacheSettings?: (cacheEnabled: boolean, maxCacheMb: number) => Promise<unknown>;
   onClearStreamCache?: () => Promise<void>;
-  onUpdateYtdlp?: () => Promise<unknown>;
-  onResetYtdlp?: () => Promise<unknown>;
 }
 
 export const ProvidersModal: React.FC<ProvidersModalProps> = ({
@@ -40,7 +38,6 @@ export const ProvidersModal: React.FC<ProvidersModalProps> = ({
   cacheStats,
   toolsStatus,
   isSubmitting,
-  isUpdatingYtdlp,
   authError,
   onClearError,
   onToggleProviderEnabled,
@@ -53,8 +50,6 @@ export const ProvidersModal: React.FC<ProvidersModalProps> = ({
   onSwitchToGuestMode,
   onUpdateCacheSettings,
   onClearStreamCache,
-  onUpdateYtdlp,
-  onResetYtdlp,
 }) => {
   const copy = resolveSearchCopy(loc);
   const id = useId();
@@ -78,7 +73,6 @@ export const ProvidersModal: React.FC<ProvidersModalProps> = ({
           cacheStats={cacheStats}
           toolsStatus={toolsStatus}
           isSubmitting={isSubmitting}
-          isUpdatingYtdlp={isUpdatingYtdlp}
           authError={authError}
           onClearError={onClearError}
           onToggleProviderEnabled={onToggleProviderEnabled}
@@ -91,8 +85,11 @@ export const ProvidersModal: React.FC<ProvidersModalProps> = ({
           onSwitchToGuestMode={onSwitchToGuestMode}
           onUpdateCacheSettings={onUpdateCacheSettings}
           onClearStreamCache={onClearStreamCache}
-          onUpdateYtdlp={onUpdateYtdlp}
-          onResetYtdlp={onResetYtdlp}
+          onManageTools={() => {
+            // Settings opens on top of the app, so this dialog steps aside first.
+            onClose();
+            requestOpenSettings('tools');
+          }}
         />
       </ModalBody>
     </ModalShell>

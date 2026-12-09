@@ -11,6 +11,7 @@ import {
   Save,
   Download,
   Info,
+  Wrench,
 } from '../../components/ui/icons';
 import { type Translations } from '../../i18n';
 
@@ -35,6 +36,7 @@ const TAB_ICONS: Record<SettingsTab, React.ReactNode> = {
   providers: <Globe size={15} />,
   export: <FileAudio size={15} />,
   data: <Save size={15} />,
+  tools: <Wrench size={15} />,
   updates: <Download size={15} />,
   about: <Info size={15} />,
 };

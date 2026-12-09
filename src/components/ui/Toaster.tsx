@@ -1,7 +1,7 @@
 import type React from 'react';
 import type { Toast, ToastLevel } from '../../hooks/useToasts';
 import { cn } from '../../utils/cn';
-import { IconButton } from './Button';
+import { Button, IconButton } from './Button';
 import { AlertTriangle, Info, X } from './icons';
 import { calloutTones, textTones, type Tone } from './tones';
 
@@ -44,7 +44,23 @@ export function Toaster({ toasts, onDismiss, closeLabel, aboveDock = false, chil
           >
             <div className={cn('flex items-start gap-2.5 rounded-xl border py-2 pr-2 pl-3.5', calloutTones[tone])}>
               <Icon size={16} className={cn('mt-1.5 shrink-0', textTones[tone])} aria-hidden="true" />
-              <span className="min-w-0 flex-1 py-1 text-sm break-words text-fg">{toast.text}</span>
+              <div className="flex min-w-0 flex-1 flex-col items-start gap-2 py-1">
+                <span className="text-sm break-words text-fg">{toast.text}</span>
+                {toast.action && (
+                  <Button
+                    size="sm"
+                    variant="tinted"
+                    tone={tone}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toast.action?.onClick();
+                      onDismiss(toast.id);
+                    }}
+                  >
+                    {toast.action.label}
+                  </Button>
+                )}
+              </div>
               <IconButton
                 size="sm"
                 label={closeLabel}

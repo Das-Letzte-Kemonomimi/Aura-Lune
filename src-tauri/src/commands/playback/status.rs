@@ -72,10 +72,12 @@ pub fn tick_status(state: &AppState, errors: &mut Vec<String>) -> PlaybackStatus
                         Err(e) => {
                             let message = format!("Failed to advance to next remote track: {e}");
                             error!("{message}");
+                            // The code lets the UI offer a fix (e.g. open Settings → External tools).
+                            let code = crate::commands::error::CommandError::from(e).code;
                             if let Some(app) = st.provider_events.get() {
                                 let _ = app.emit(
                                     PLAYBACK_ERROR_EVENT,
-                                    serde_json::json!({ "message": message }),
+                                    serde_json::json!({ "message": message, "code": code }),
                                 );
                             }
                         }

@@ -51,6 +51,24 @@ describe('useToasts', () => {
     expect(result.current.toasts).toHaveLength(0);
   });
 
+  it('keeps the action of a message when the same text repeats without one', () => {
+    const { result } = renderHook(() => useToasts());
+    const onClick = vi.fn();
+    act(() => result.current.showMessage('yt-dlp is missing', true, { label: 'Open', onClick }));
+    act(() => result.current.showMessage('yt-dlp is missing', true));
+    expect(result.current.toasts).toHaveLength(1);
+    expect(result.current.toasts[0].action?.label).toBe('Open');
+  });
+
+  it('keeps a toast with an action on screen longer than a plain error', () => {
+    const { result } = renderHook(() => useToasts());
+    act(() => result.current.showMessage('fixable', true, { label: 'Fix', onClick: vi.fn() }));
+    act(() => vi.advanceTimersByTime(6000));
+    expect(result.current.toasts.map((t) => t.text)).toEqual(['fixable']);
+    act(() => vi.advanceTimersByTime(2500));
+    expect(result.current.toasts).toHaveLength(0);
+  });
+
   it('keeps a stable showMessage reference across renders', () => {
     const { result, rerender } = renderHook(() => useToasts());
     const first = result.current.showMessage;
