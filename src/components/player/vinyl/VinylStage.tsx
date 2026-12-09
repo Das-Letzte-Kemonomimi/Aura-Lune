@@ -38,7 +38,7 @@ export interface VinylStageProps {
 
 /**
  * The vinyl artwork shared by Now Playing and Big Screen: the cover as a record sleeve, the record sliding
- * out of it and turning while playing, and a tonearm that tracks the song. The stage keeps a 3:2 ratio and
+ * out of it and turning while playing, and a tonearm that tracks the song. The stage keeps an 8:5 ratio and
  * scales with its width.
  */
 export const VinylStage: React.FC<VinylStageProps> = ({
@@ -69,7 +69,7 @@ export const VinylStage: React.FC<VinylStageProps> = ({
   });
 
   return (
-    <div className={cn('group relative aspect-3/2 w-full select-none', className)}>
+    <div className={cn('group relative aspect-8/5 w-full select-none', className)}>
       {/* Ambient glow taken from the cover. Static blur; only its opacity changes. */}
       <div
         aria-hidden="true"
@@ -78,7 +78,7 @@ export const VinylStage: React.FC<VinylStageProps> = ({
           isPlaying ? 'opacity-45' : 'opacity-20',
           !coverUrl && 'bg-accent-gradient',
         )}
-        style={stageBox(SLEEVE.x + 8, SLEEVE.y + 8, SLEEVE.size + 40, SLEEVE.size - 16)}
+        style={stageBox(SLEEVE.x + 8, SLEEVE.y + 8, SLEEVE.size + 52, SLEEVE.size - 16)}
       >
         {coverUrl && <img src={coverUrl} alt="" draggable={false} decoding="async" className="size-full object-cover" />}
       </div>
