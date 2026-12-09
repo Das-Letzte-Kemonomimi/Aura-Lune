@@ -91,7 +91,7 @@ describe('PlayerVisualColumn', () => {
     }
   });
 
-  it('shows the cover on the vinyl sleeve and moves the tonearm with the track position', () => {
+  it('shows the cover on the record label and moves the tonearm with the track position', () => {
     const playingAt = (position_ms: number) =>
       makeProps({
         nowPlayingVisualMode: 'turntable',
@@ -101,7 +101,7 @@ describe('PlayerVisualColumn', () => {
     const armAngle = () => parseFloat(screen.getByTestId('vinyl-tonearm').style.transform.replace('rotate(', ''));
 
     const { rerender } = render(<PlayerVisualColumn {...playingAt(0)} />);
-    expect(screen.getByTestId('vinyl-sleeve-cover').getAttribute('src')).toContain('/covers/elma.jpg');
+    expect(screen.getByTestId('vinyl-label-cover').getAttribute('src')).toContain('/covers/elma.jpg');
     const atStart = armAngle();
 
     rerender(<PlayerVisualColumn {...playingAt(200_000)} />);

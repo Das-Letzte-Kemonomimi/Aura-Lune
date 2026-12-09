@@ -38,15 +38,9 @@ describe('VinylStage', () => {
     }
   });
 
-  it('shows the cover on the sleeve and on the record label', () => {
+  it('shows the cover on the record label', () => {
     const { getByTestId } = render(<VinylStage isPlaying={false} coverUrl="cover.jpg" />);
-    expect(getByTestId('vinyl-sleeve-cover').getAttribute('src')).toBe('cover.jpg');
     expect(getByTestId('vinyl-label-cover').getAttribute('src')).toBe('cover.jpg');
-  });
-
-  it('falls back to a plain die-cut sleeve without a cover', () => {
-    const { getByTestId } = render(<VinylStage isPlaying={false} />);
-    expect(getByTestId('vinyl-sleeve-plain')).toBeTruthy();
   });
 
   it('is a labelled play/pause button when given a handler', () => {
@@ -64,8 +58,29 @@ describe('VinylStage', () => {
     expect(armAngle()).toBeGreaterThan(5);
   });
 
-  it('plays a 7″ single at 45 RPM', () => {
-    const { container } = render(<VinylStage isPlaying rpm={45} />);
-    expect(container.querySelector('[data-format="single"]')).toBeTruthy();
+  it('keeps the record the same size at 45 RPM', () => {
+    const recordBox = (rpm: 33 | 45) => {
+      const { getByTestId, unmount } = render(<VinylStage isPlaying rpm={rpm} />);
+      const { width, height } = getByTestId('vinyl-record').style;
+      unmount();
+      return { width, height };
+    };
+    expect(recordBox(45)).toEqual(recordBox(33));
+  });
+
+  it('sets the record on a platter dish that is slightly larger than it', () => {
+    const { getByTestId } = render(<VinylStage isPlaying={false} />);
+    expect(getByTestId('vinyl-record').style.width).toBe('84%');
+    expect(getByTestId('vinyl-dish').style.width).toBe('90%');
+  });
+
+  it('swings the tonearm further in at 45 RPM than at 33⅓', () => {
+    const armAngle = (rpm: 33 | 45) => {
+      const { getByTestId, unmount } = render(<VinylStage isPlaying rpm={rpm} progress={0.5} />);
+      const angle = parseFloat(getByTestId('vinyl-tonearm').style.transform.replace('rotate(', ''));
+      unmount();
+      return angle;
+    };
+    expect(armAngle(45)).toBeGreaterThan(armAngle(33));
   });
 });

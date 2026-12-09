@@ -35,7 +35,7 @@ interface VinylTurntableProps {
   className?: string;
 }
 
-/** Now Playing vinyl mode: the sleeve-and-record stage with the speed switch, Lo-Fi FX and speed readout under it. */
+/** Now Playing vinyl mode: a turntable plinth holding the record-and-tonearm stage, with the speed switch, Lo-Fi FX and speed readout under it. */
 export const VinylTurntable: React.FC<VinylTurntableProps> = ({
   currentLang,
   coverUrl,
@@ -102,7 +102,13 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
     : 'LO-FI';
 
   return (
-    <div className={cn('flex w-full max-w-69 flex-col items-center gap-2.5', className)}>
+    <div
+      className={cn(
+        'flex w-full max-w-69 flex-col items-center gap-2.5 overflow-hidden rounded-3xl border border-line bg-linear-to-br from-surface via-deep to-ink p-3.5 inset-shadow-well transition-shadow duration-700',
+        isPlaying ? 'shadow-halo-xl shadow-accent-pink/20' : 'shadow-panel',
+        className,
+      )}
+    >
       <VinylStage
         coverUrl={coverUrl}
         isCoverLoading={isCoverLoading}

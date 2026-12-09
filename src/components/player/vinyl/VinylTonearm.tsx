@@ -34,7 +34,7 @@ export const VinylTonearm: React.FC<VinylTonearmProps> = ({ angle, isPlaying }) 
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id={tubeId} gradientUnits="userSpaceOnUse" x1={PX - 1.4} y1="0" x2={PX + 1.4} y2="0">
+        <linearGradient id={tubeId} gradientUnits="userSpaceOnUse" x1={PX - 1.2} y1="0" x2={PX + 1.2} y2="0">
           <stop offset="0%" stopColor="#71717a" />
           <stop offset="45%" stopColor="#f4f4f5" />
           <stop offset="100%" stopColor="#52525b" />
@@ -69,14 +69,14 @@ export const VinylTonearm: React.FC<VinylTonearmProps> = ({ angle, isPlaying }) 
         style={{ transform: `rotate(${angle.toFixed(2)}deg)`, transformOrigin: `${PX}px ${PY}px`, transformBox: 'view-box' }}
       >
         {/* Shadow of the arm on the record */}
-        <path d={TUBE_D} transform="translate(1.6 2.4)" fill="none" stroke="#000" strokeOpacity="0.4" strokeWidth="2.4" strokeLinecap="round" />
+        <path d={TUBE_D} transform="translate(1.6 2.4)" fill="none" stroke="#000" strokeOpacity="0.4" strokeWidth="2.1" strokeLinecap="round" />
 
         {/* Counterweight */}
         <rect x={PX - 0.9} y={PY - 9} width="1.8" height="9" fill="#a1a1aa" />
         <rect x={PX - 4.6} y={PY - 17} width="9.2" height="8.5" rx="1.6" fill={`url(#${weightId})`} stroke="#52525b" strokeWidth="0.5" />
 
         {/* Tube */}
-        <path d={TUBE_D} fill="none" stroke={`url(#${tubeId})`} strokeWidth="2.2" strokeLinecap="round" />
+        <path d={TUBE_D} fill="none" stroke={`url(#${tubeId})`} strokeWidth="1.9" strokeLinecap="round" />
         <circle cx={PX} cy={PY} r="3.4" fill="#27272a" stroke="#d4d4d8" strokeWidth="0.7" />
 
         {/* Headshell, cartridge and stylus */}

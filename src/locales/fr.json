@@ -157,7 +157,7 @@
     "tapeTypeChrome": "Bande Chrome (Type II — bande carbone nette)",
     "tapeTypeMetal": "Bande Métal (Type IV — bobines NAB dorées)",
     "vinylSpeed33": "Vitesse nominale 33⅓ RPM (LP 12″ standard)",
-    "vinylSpeed45": "Vitesse nominale 45 RPM (Single 7″, rotation rapide)",
+    "vinylSpeed45": "Vitesse nominale 45 RPM (rotation plus rapide)",
     "vinylLoFiTooltip": "Ouvrir le studio Lo-Fi vinyle & cassette (FX analogiques)",
     "currentChord": "Accord actuel :",
     "recomputeChordsTooltip": "Recalculer les accords",

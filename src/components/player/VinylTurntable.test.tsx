@@ -64,15 +64,16 @@ describe('VinylTurntable', () => {
     expect(onTogglePlayPause).toHaveBeenCalledOnce();
   });
 
-  it('switches to 45 RPM and plays a 7″ single', () => {
+  it('switches to 45 RPM without resizing the record', () => {
     const onRpmChange = vi.fn();
-    const { getByRole, container, rerender } = render(<VinylTurntable isPlaying={false} rpm={33} onRpmChange={onRpmChange} />);
+    const { getByRole, getByTestId, rerender } = render(<VinylTurntable isPlaying={false} rpm={33} onRpmChange={onRpmChange} />);
+    const size33 = getByTestId('vinyl-record').style.width;
     fireEvent.click(getByRole('button', { name: '45' }));
     expect(onRpmChange).toHaveBeenCalledWith(45);
 
     rerender(<VinylTurntable isPlaying={false} rpm={45} onRpmChange={onRpmChange} />);
     expect(getByRole('button', { name: '45' }).getAttribute('aria-pressed')).toBe('true');
-    expect(container.querySelector('[data-format="single"]')).toBeTruthy();
+    expect(getByTestId('vinyl-record').style.width).toBe(size33);
   });
 
   it('puts the BPM and the DSP path in the speed readout tooltip', () => {

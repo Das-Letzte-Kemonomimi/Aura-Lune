@@ -39,9 +39,8 @@ describe('BigScreenVinyl', () => {
     expect(armAngle()).toBe(0);
   });
 
-  it('shows the cover on the sleeve and the record label', () => {
+  it('shows the cover on the record label', () => {
     render(<BigScreenVinyl isPlaying={false} tempoRatio={1} progress={0} showLyrics coverUrl="cover.jpg" />);
-    expect(screen.getByTestId('vinyl-sleeve-cover').getAttribute('src')).toBe('cover.jpg');
     expect(screen.getByTestId('vinyl-label-cover').getAttribute('src')).toBe('cover.jpg');
   });
 });

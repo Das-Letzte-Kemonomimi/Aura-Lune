@@ -1,85 +1,70 @@
 import { describe, it, expect } from 'vitest';
 import {
   ARM_REST,
+  DISH_RIM,
+  GROOVES,
   PIVOT,
-  SLEEVE,
-  SLEEVE_RIGHT,
+  RECORD,
+  STAGE_H,
   STAGE_W,
   armAngleForRadius,
-  formatForRpm,
   platterDegPerSec,
-  recordGeometry,
   rpmReadout,
   stageBox,
   stylusPoint,
   tonearmAngle,
-  type VinylFormat,
 } from './vinylModel';
 
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
-const FORMATS: VinylFormat[] = ['lp', 'single'];
 
-describe('recordGeometry', () => {
-  it.each(FORMATS)('%s: slides out of the sleeve to the right and stays on the stage', (format) => {
-    const geo = recordGeometry(format);
-    const radius = geo.diameter / 2;
-    expect(geo.centerOut.x).toBeGreaterThan(geo.centerIn.x);
-    expect(geo.centerIn.y).toBe(geo.centerOut.y);
-    // Paused: only a sliver peeks out of the sleeve.
-    expect(geo.centerIn.x + radius).toBeGreaterThan(SLEEVE.x + SLEEVE.size);
-    expect(geo.centerIn.x + radius - (SLEEVE.x + SLEEVE.size)).toBeLessThan(radius * 0.25);
-    // Playing: the right edge stays inside the stage.
-    expect(geo.centerOut.x + radius).toBeLessThan(STAGE_W);
+describe('record geometry', () => {
+  it('fits the record and its dish inside the square stage', () => {
+    const reach = RECORD.diameter / 2 + DISH_RIM;
+    expect(RECORD.center.x - reach).toBeGreaterThanOrEqual(0);
+    expect(RECORD.center.y - reach).toBeGreaterThanOrEqual(0);
+    expect(RECORD.center.x + reach).toBeLessThanOrEqual(STAGE_W);
+    expect(RECORD.center.y + reach).toBeLessThanOrEqual(STAGE_H);
   });
 
-  it.each(FORMATS)('%s: while playing, the whole label shows beside the sleeve', (format) => {
-    const geo = recordGeometry(format);
-    const labelLeft = geo.centerOut.x - (geo.diameter * geo.labelRatio) / 2;
-    expect(labelLeft).toBeGreaterThan(SLEEVE_RIGHT);
+  it('puts the tonearm pivot at the top right, clear of the dish', () => {
+    expect(PIVOT.x).toBeGreaterThan(RECORD.center.x);
+    expect(PIVOT.y).toBeLessThan(RECORD.center.y);
+    expect(distance(PIVOT, RECORD.center)).toBeGreaterThan(RECORD.diameter / 2 + DISH_RIM + 8);
   });
 
-  it.each(FORMATS)('%s: the tonearm pivot stays clear of the record', (format) => {
-    const geo = recordGeometry(format);
-    expect(distance(PIVOT, geo.centerOut)).toBeGreaterThan(geo.diameter / 2 + 8);
-  });
-
-  it('makes the 7″ single smaller than the LP, with a larger label and spindle hole', () => {
-    const lp = recordGeometry('lp');
-    const single = recordGeometry('single');
-    expect(single.diameter).toBeLessThan(lp.diameter * 0.7);
-    expect(single.labelRatio).toBeGreaterThan(lp.labelRatio);
-    expect(single.holeRatio).toBeGreaterThan(lp.holeRatio * 3);
-  });
-
-  it('maps 45 RPM to a single and 33⅓ to an LP', () => {
-    expect(formatForRpm(45)).toBe('single');
-    expect(formatForRpm(33)).toBe('lp');
+  it('keeps the run-out groove outside the label at both speeds', () => {
+    for (const rpm of [33, 45] as const) expect(GROOVES[rpm].runOutRatio).toBeGreaterThan(RECORD.labelRatio);
   });
 });
 
 describe('tonearm', () => {
-  it.each(FORMATS)('%s: the parked arm rests off the record', (format) => {
-    const geo = recordGeometry(format);
-    expect(tonearmAngle({ playing: false, progress: 0.5, format })).toBe(0);
-    expect(distance(stylusPoint(0), geo.centerOut)).toBeGreaterThan(geo.diameter / 2);
+  it('parks off the record when paused', () => {
+    expect(tonearmAngle({ playing: false, rpm: 33, progress: 0.5 })).toBe(0);
+    expect(distance(stylusPoint(0), RECORD.center)).toBeGreaterThan(RECORD.diameter / 2 + DISH_RIM);
     expect(stylusPoint(0)).toEqual(ARM_REST);
   });
 
-  it.each(FORMATS)('%s: lands on the lead-in groove and ends on the run-out groove', (format) => {
-    const geo = recordGeometry(format);
-    const radius = geo.diameter / 2;
-    const start = tonearmAngle({ playing: true, progress: 0, format });
-    const end = tonearmAngle({ playing: true, progress: 1, format });
-    expect(distance(stylusPoint(start), geo.centerOut)).toBeCloseTo(radius * geo.leadInRatio, 5);
-    expect(distance(stylusPoint(end), geo.centerOut)).toBeCloseTo(radius * geo.runOutRatio, 5);
+  it.each([33, 45] as const)('lands on the lead-in groove and ends on the run-out groove at %i RPM', (rpm) => {
+    const radius = RECORD.diameter / 2;
+    const start = tonearmAngle({ playing: true, rpm, progress: 0 });
+    const end = tonearmAngle({ playing: true, rpm, progress: 1 });
+    expect(distance(stylusPoint(start), RECORD.center)).toBeCloseTo(radius * GROOVES[rpm].leadInRatio, 5);
+    expect(distance(stylusPoint(end), RECORD.center)).toBeCloseTo(radius * GROOVES[rpm].runOutRatio, 5);
     // Swings clockwise (onto the record) and further in as the side plays.
     expect(start).toBeGreaterThan(0);
     expect(end).toBeGreaterThan(start);
     expect(end).toBeLessThan(60);
   });
 
+  it('rides closer to the label at 45 RPM than at 33⅓', () => {
+    for (const progress of [0, 0.5, 1]) {
+      const at = (rpm: 33 | 45) => distance(stylusPoint(tonearmAngle({ playing: true, rpm, progress })), RECORD.center);
+      expect(at(45)).toBeLessThan(at(33));
+    }
+  });
+
   it('moves steadily with progress and clamps out-of-range values', () => {
-    const at = (progress: number) => tonearmAngle({ playing: true, progress, format: 'lp' });
+    const at = (progress: number) => tonearmAngle({ playing: true, rpm: 33, progress });
     expect(at(0.25)).toBeGreaterThan(at(0));
     expect(at(0.75)).toBeGreaterThan(at(0.25));
     expect(at(-1)).toBe(at(0));
@@ -88,7 +73,7 @@ describe('tonearm', () => {
   });
 
   it('returns 0 for a groove the arm cannot reach', () => {
-    expect(armAngleForRadius(500, recordGeometry('lp').centerOut)).toBe(0);
+    expect(armAngleForRadius(500, RECORD.center)).toBe(0);
   });
 });
 
@@ -109,6 +94,6 @@ describe('speed readout', () => {
 
 describe('stageBox', () => {
   it('converts stage units to percentages of the stage', () => {
-    expect(stageBox(80, 50, 16, 10)).toEqual({ left: '50.000%', top: '50.000%', width: '10.000%', height: '10.000%' });
+    expect(stageBox(50, 25, 10, 20)).toEqual({ left: '50.000%', top: '25.000%', width: '10.000%', height: '20.000%' });
   });
 });

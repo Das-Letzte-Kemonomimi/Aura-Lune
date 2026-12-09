@@ -157,7 +157,7 @@
     "tapeTypeChrome": "Cinta de cromo (Tipo II / dióxido de cromo — cinta de carbono limpia)",
     "tapeTypeMetal": "Cinta de metal (Tipo IV / partículas de metal puro — bobinas NAB doradas)",
     "vinylSpeed33": "Velocidad nominal 33⅓ RPM (LP estándar de 12″)",
-    "vinylSpeed45": "Velocidad nominal 45 RPM (sencillo de 7″, giro más rápido)",
+    "vinylSpeed45": "Velocidad nominal 45 RPM (giro más rápido)",
     "vinylLoFiTooltip": "Abrir el estudio Lo-Fi de vinilo y cinta (ventana de efectos analógicos)",
     "currentChord": "Acorde actual:",
     "recomputeChordsTooltip": "Volver a calcular los acordes",
