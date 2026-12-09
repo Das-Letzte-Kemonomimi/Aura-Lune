@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   ARM_REST,
+  PIVOT,
   SLEEVE,
+  SLEEVE_RIGHT,
   STAGE_W,
   armAngleForRadius,
   formatForRpm,
@@ -28,6 +30,17 @@ describe('recordGeometry', () => {
     expect(geo.centerIn.x + radius - (SLEEVE.x + SLEEVE.size)).toBeLessThan(radius * 0.25);
     // Playing: the right edge stays inside the stage.
     expect(geo.centerOut.x + radius).toBeLessThan(STAGE_W);
+  });
+
+  it.each(FORMATS)('%s: while playing, the whole label shows beside the sleeve', (format) => {
+    const geo = recordGeometry(format);
+    const labelLeft = geo.centerOut.x - (geo.diameter * geo.labelRatio) / 2;
+    expect(labelLeft).toBeGreaterThan(SLEEVE_RIGHT);
+  });
+
+  it.each(FORMATS)('%s: the tonearm pivot stays clear of the record', (format) => {
+    const geo = recordGeometry(format);
+    expect(distance(PIVOT, geo.centerOut)).toBeGreaterThan(geo.diameter / 2 + 8);
   });
 
   it('makes the 7″ single smaller than the LP, with a larger label and spindle hole', () => {
@@ -95,6 +108,6 @@ describe('speed readout', () => {
 
 describe('stageBox', () => {
   it('converts stage units to percentages of the stage', () => {
-    expect(stageBox(75, 50, 15, 10)).toEqual({ left: '50.000%', top: '50.000%', width: '10.000%', height: '10.000%' });
+    expect(stageBox(80, 50, 16, 10)).toEqual({ left: '50.000%', top: '50.000%', width: '10.000%', height: '10.000%' });
   });
 });

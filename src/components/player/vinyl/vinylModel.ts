@@ -1,7 +1,7 @@
 /**
  * Geometry of the "sleeve + record" vinyl stage, without React.
  *
- * Everything is laid out in stage units: the stage is `STAGE_W` × `STAGE_H` (3:2), so a value converts to a
+ * Everything is laid out in stage units: the stage is `STAGE_W` × `STAGE_H` (8:5), so a value converts to a
  * CSS percentage of the stage with `x / STAGE_W` or `y / STAGE_H`. The tonearm SVG uses the same units as
  * its viewBox, so the angles below land the stylus on the right groove at any rendered size.
  */
@@ -10,16 +10,18 @@ export type VinylRpm = 33 | 45;
 /** 33⅓ RPM plays a 12″ LP, 45 RPM a 7″ single. */
 export type VinylFormat = 'lp' | 'single';
 
-export const STAGE_W = 150;
+export const STAGE_W = 160;
 export const STAGE_H = 100;
 
 /** The square album sleeve, at the left of the stage. */
-export const SLEEVE = { x: 4, y: 6, size: 88 } as const;
-const SLEEVE_RIGHT = SLEEVE.x + SLEEVE.size;
+export const SLEEVE = { x: 4, y: 8, size: 84 } as const;
+export const SLEEVE_RIGHT = SLEEVE.x + SLEEVE.size;
 const SLEEVE_CENTER_Y = SLEEVE.y + SLEEVE.size / 2;
+/** While playing, the whole label clears the sleeve edge by this much. */
+export const LABEL_CLEARANCE = 2.5;
 
 /** Tonearm pivot (top right) and the distance from the pivot to the stylus tip. */
-export const PIVOT = { x: 138, y: 16 } as const;
+export const PIVOT = { x: 150, y: 16 } as const;
 export const ARM_LENGTH = 52;
 /** Arm rest: where the stylus sits when the arm is parked (pointing straight down). */
 export const ARM_REST = { x: PIVOT.x, y: PIVOT.y + ARM_LENGTH } as const;
@@ -49,9 +51,8 @@ export interface RecordGeometry {
 interface FormatSpec {
   /** Diameter relative to the sleeve side. */
   sizeRatio: number;
-  /** Share of the diameter visible beside the sleeve while paused / playing. */
+  /** Share of the diameter peeking out of the sleeve while paused. */
   peekIn: number;
-  peekOut: number;
   labelRatio: number;
   holeRatio: number;
   leadInRatio: number;
@@ -59,8 +60,8 @@ interface FormatSpec {
 }
 
 const FORMATS: Record<VinylFormat, FormatSpec> = {
-  lp: { sizeRatio: 0.94, peekIn: 0.08, peekOut: 0.55, labelRatio: 0.36, holeRatio: 0.03, leadInRatio: 0.95, runOutRatio: 0.45 },
-  single: { sizeRatio: 0.58, peekIn: 0.08, peekOut: 0.62, labelRatio: 0.48, holeRatio: 0.16, leadInRatio: 0.93, runOutRatio: 0.56 },
+  lp: { sizeRatio: 0.94, peekIn: 0.08, labelRatio: 0.36, holeRatio: 0.03, leadInRatio: 0.95, runOutRatio: 0.45 },
+  single: { sizeRatio: 0.58, peekIn: 0.08, labelRatio: 0.48, holeRatio: 0.16, leadInRatio: 0.93, runOutRatio: 0.56 },
 };
 
 export function formatForRpm(rpm: VinylRpm): VinylFormat {
@@ -70,12 +71,13 @@ export function formatForRpm(rpm: VinylRpm): VinylFormat {
 export function recordGeometry(format: VinylFormat): RecordGeometry {
   const spec = FORMATS[format];
   const diameter = SLEEVE.size * spec.sizeRatio;
-  const centerX = (peek: number) => SLEEVE_RIGHT + peek * diameter - diameter / 2;
+  const labelRadius = (diameter * spec.labelRatio) / 2;
   return {
     format,
     diameter,
-    centerIn: { x: centerX(spec.peekIn), y: SLEEVE_CENTER_Y },
-    centerOut: { x: centerX(spec.peekOut), y: SLEEVE_CENTER_Y },
+    centerIn: { x: SLEEVE_RIGHT + spec.peekIn * diameter - diameter / 2, y: SLEEVE_CENTER_Y },
+    // Out far enough that the whole label (the cover) shows beside the sleeve.
+    centerOut: { x: SLEEVE_RIGHT + labelRadius + LABEL_CLEARANCE, y: SLEEVE_CENTER_Y },
     labelRatio: spec.labelRatio,
     holeRatio: spec.holeRatio,
     leadInRatio: spec.leadInRatio,
