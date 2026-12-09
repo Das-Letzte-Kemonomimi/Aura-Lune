@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   NO_PLAYLIST_ORIGINS,
+  originsAtPlaylistEntry,
+  withPlaylistEntryRestored,
   buildPlaylistOrigins,
   mergePlaylistOrigins,
   playlistOriginOf,
@@ -116,5 +118,48 @@ describe('withoutPlaylist', () => {
   it('returns the same map when nothing matched', () => {
     const origins = buildPlaylistOrigins(roadTrip, items);
     expect(withoutPlaylist(origins, 99)).toBe(origins);
+  });
+});
+
+describe('undoing the removal of a playlist entry', () => {
+  const dupes = [
+    { id: 'q-a', track_id: 10 },
+    { id: 'q-b', track_id: 11 },
+    { id: 'q-a2', track_id: 10 },
+  ];
+
+  it('finds the queue items made from one entry of a playlist', () => {
+    const origins = buildPlaylistOrigins(roadTrip, dupes);
+    expect([...originsAtPlaylistEntry(origins, 3, 1).keys()]).toEqual(['q-b']);
+    expect(originsAtPlaylistEntry(origins, 3, 7).size).toBe(0);
+    expect(originsAtPlaylistEntry(origins, 8, 1).size).toBe(0);
+  });
+
+  it('puts the removed entry back and moves the later entries up again', () => {
+    const origins = buildPlaylistOrigins(roadTrip, dupes);
+    const removed = originsAtPlaylistEntry(origins, 3, 0);
+    const afterRemoval = withoutPlaylistEntry(origins, 3, 0);
+
+    const restored = withPlaylistEntryRestored(afterRemoval, 3, 0, removed);
+
+    expect(restored.get('q-a')?.playlistIndex).toBe(0);
+    expect(restored.get('q-b')?.playlistIndex).toBe(1);
+    expect(restored.get('q-a2')?.playlistIndex).toBe(2);
+  });
+
+  it('leaves another playlist alone', () => {
+    const merged = mergePlaylistOrigins(
+      buildPlaylistOrigins(roadTrip, [{ id: 'q-a', track_id: 10 }]),
+      buildPlaylistOrigins({ id: 4, name: 'Focus' }, [{ id: 'q-z', track_id: 10 }]),
+      false,
+    );
+    const restored = withPlaylistEntryRestored(merged, 3, 0, new Map());
+    expect(restored.get('q-z')?.playlistIndex).toBe(0);
+    expect(restored.get('q-a')?.playlistIndex).toBe(1);
+  });
+
+  it('returns the same map when there is nothing to move or put back', () => {
+    const origins = buildPlaylistOrigins(roadTrip, items);
+    expect(withPlaylistEntryRestored(origins, 8, 0, new Map())).toBe(origins);
   });
 });

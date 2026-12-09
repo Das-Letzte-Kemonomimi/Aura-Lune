@@ -74,6 +74,10 @@
       {
         "en": "Clearing or removing songs from the queue can now be undone from the message that appears.",
         "pl": "Wyczyszczenie kolejki lub usunięcie z niej utworów można teraz cofnąć w pojawiającym się komunikacie."
+      },
+      {
+        "en": "Removing a song from a playlist can now be undone from the message that appears.",
+        "pl": "Usunięcie utworu z playlisty można teraz cofnąć w pojawiającym się komunikacie."
       }
     ],
     "changed": [

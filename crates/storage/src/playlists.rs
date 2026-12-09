@@ -3,6 +3,30 @@
 use crate::{Database, QueueCursorState, StorageError, TrackRecord};
 use sqlx::Row;
 
+/// Rewrites a playlist as `track_ids` at positions `0..n`. The primary key includes `track_id` and
+/// `position`, so rewriting the rows is simpler and safer than shifting positions in place.
+async fn write_playlist_entries(
+    tx: &mut sqlx::SqliteConnection,
+    playlist_id: i64,
+    track_ids: &[i64],
+) -> Result<(), StorageError> {
+    sqlx::query("DELETE FROM playlist_tracks WHERE playlist_id = ?1;")
+        .bind(playlist_id)
+        .execute(&mut *tx)
+        .await?;
+    for (position, track_id) in track_ids.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (?1, ?2, ?3);",
+        )
+        .bind(playlist_id)
+        .bind(track_id)
+        .bind(position as i64)
+        .execute(&mut *tx)
+        .await?;
+    }
+    Ok(())
+}
+
 impl Database {
     /// Creates a new playlist and returns its ID.
     pub async fn create_playlist(&self, name: &str) -> Result<i64, StorageError> {
@@ -144,23 +168,28 @@ impl Database {
             .into());
         }
         entries.remove(entry_index);
+        write_playlist_entries(&mut tx, playlist_id, &entries).await?;
+        tx.commit().await?;
+        Ok(())
+    }
 
-        // The primary key includes `track_id` and `position`, so rewriting the rows is simpler and
-        // safer than shifting positions in place.
-        sqlx::query("DELETE FROM playlist_tracks WHERE playlist_id = ?1;")
-            .bind(playlist_id)
-            .execute(&mut *tx)
-            .await?;
-        for (position, entry_track_id) in entries.into_iter().enumerate() {
-            sqlx::query(
-                "INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (?1, ?2, ?3);",
-            )
-            .bind(playlist_id)
-            .bind(entry_track_id)
-            .bind(position as i64)
-            .execute(&mut *tx)
-            .await?;
-        }
+    /// Inserts one entry into a playlist at `entry_index` (0-based, in `position` order; past the
+    /// end appends) and shifts the later entries up. Undo for [`Self::remove_track_from_playlist`].
+    pub async fn insert_track_into_playlist(
+        &self,
+        playlist_id: i64,
+        entry_index: usize,
+        track_id: i64,
+    ) -> Result<(), StorageError> {
+        let mut tx = self.pool.begin().await?;
+        let mut entries: Vec<i64> = sqlx::query_scalar(
+            "SELECT track_id FROM playlist_tracks WHERE playlist_id = ?1 ORDER BY position ASC;",
+        )
+        .bind(playlist_id)
+        .fetch_all(&mut *tx)
+        .await?;
+        entries.insert(entry_index.min(entries.len()), track_id);
+        write_playlist_entries(&mut tx, playlist_id, &entries).await?;
         tx.commit().await?;
         Ok(())
     }

@@ -73,6 +73,42 @@ export function withoutPlaylistEntry(origins: PlaylistOrigins, playlistId: numbe
   return next ?? origins;
 }
 
+/** The queue items made from entry `entryIndex` of `playlistId` (what a removal of that entry forgets). */
+export function originsAtPlaylistEntry(
+  origins: PlaylistOrigins,
+  playlistId: number,
+  entryIndex: number,
+): Map<string, PlaylistOrigin> {
+  const found = new Map<string, PlaylistOrigin>();
+  for (const [id, origin] of origins) {
+    if (origin.playlistId === playlistId && origin.playlistIndex === entryIndex) found.set(id, origin);
+  }
+  return found;
+}
+
+/**
+ * Undoes [`withoutPlaylistEntry`]: moves the entries of `playlistId` at or after `entryIndex` up by one
+ * and puts `removed` (what [`originsAtPlaylistEntry`] found before the removal) back. Returns `origins`
+ * itself when nothing changes.
+ */
+export function withPlaylistEntryRestored(
+  origins: PlaylistOrigins,
+  playlistId: number,
+  entryIndex: number,
+  removed: ReadonlyMap<string, PlaylistOrigin>,
+): PlaylistOrigins {
+  let next: Map<string, PlaylistOrigin> | null = null;
+  for (const [id, origin] of origins) {
+    if (origin.playlistId !== playlistId || origin.playlistIndex < entryIndex) continue;
+    next ??= new Map(origins);
+    next.set(id, { ...origin, playlistIndex: origin.playlistIndex + 1 });
+  }
+  if (removed.size === 0) return next ?? origins;
+  next ??= new Map(origins);
+  for (const [id, origin] of removed) next.set(id, origin);
+  return next;
+}
+
 /** Forgets every queue item made from `playlistId`. Returns `origins` itself when none matched. */
 export function withoutPlaylist(origins: PlaylistOrigins, playlistId: number): PlaylistOrigins {
   return filterOrigins(origins, (o) => o.playlistId === playlistId);

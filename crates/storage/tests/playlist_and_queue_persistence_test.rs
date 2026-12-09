@@ -487,3 +487,48 @@ async fn test_queue_cursor_overlay_carries_the_vacated_slot() {
     assert_eq!(restored.current_index, Some(1));
     assert_eq!(restored.vacated_slot, None);
 }
+
+#[tokio::test]
+async fn insert_track_into_playlist_puts_a_removed_entry_back_where_it_was() {
+    let db = setup_test_db().await;
+    let (pl, ids) = playlist_with(&db, &["A", "B", "C"]).await;
+    for id in &ids {
+        db.add_track_to_playlist(pl, *id).await.unwrap();
+    }
+    db.remove_track_from_playlist(pl, 1, ids[1]).await.unwrap();
+    assert_eq!(playlist_ids(&db, pl).await, [ids[0], ids[2]]);
+
+    db.insert_track_into_playlist(pl, 1, ids[1]).await.unwrap();
+
+    assert_eq!(playlist_ids(&db, pl).await, ids);
+}
+
+#[tokio::test]
+async fn insert_track_into_playlist_works_at_both_ends_and_keeps_duplicates() {
+    let db = setup_test_db().await;
+    let (pl, ids) = playlist_with(&db, &["A", "B"]).await;
+    let (a, b) = (ids[0], ids[1]);
+    db.add_track_to_playlist(pl, a).await.unwrap();
+
+    db.insert_track_into_playlist(pl, 0, b).await.unwrap();
+    db.insert_track_into_playlist(pl, 2, a).await.unwrap();
+    db.insert_track_into_playlist(pl, 99, b).await.unwrap(); // past the end appends
+
+    assert_eq!(playlist_ids(&db, pl).await, [b, a, a, b]);
+}
+
+#[tokio::test]
+async fn insert_track_into_playlist_keeps_positions_contiguous_for_later_adds() {
+    let db = setup_test_db().await;
+    let (pl, ids) = playlist_with(&db, &["A", "B", "C"]).await;
+    db.add_track_to_playlist(pl, ids[0]).await.unwrap();
+    db.add_track_to_playlist(pl, ids[2]).await.unwrap();
+
+    db.insert_track_into_playlist(pl, 1, ids[1]).await.unwrap();
+    db.add_track_to_playlist(pl, ids[0]).await.unwrap();
+
+    assert_eq!(
+        playlist_ids(&db, pl).await,
+        [ids[0], ids[1], ids[2], ids[0]]
+    );
+}
