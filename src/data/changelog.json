@@ -8,16 +8,12 @@
     "isLatest": false,
     "added": [
       {
-        "en": "Added a new Search tab with free account-free YouTube Music browsing and playback (plus optional sign-in) and self-hosted Navidrome support.",
-        "pl": "Dodano nową zakładkę Szukaj z darmowym przeglądaniem i odtwarzaniem YouTube Music bez konta (z opcją logowania) oraz obsługą własnego serwera Navidrome."
+        "en": "A new Search tab lets you browse and play YouTube Music for free without an account, as well as music from your own Navidrome or Jellyfin server. Sign in to YouTube Music through your browser (the login is kept in your system keyring) to see your own playlists and favorites.",
+        "pl": "Nowa zakładka Szukaj pozwala za darmo i bez konta przeglądać i odtwarzać YouTube Music, a także muzykę z własnego serwera Navidrome lub Jellyfin. Zaloguj się do YouTube Music przez przeglądarkę (dane logowania trafiają do systemowego pęku kluczy), aby zobaczyć swoje playlisty i ulubione."
       },
       {
-        "en": "Search providers now include self-hosted Jellyfin libraries, YouTube Music sign-in via your default browser with system keyring storage, and personal playlists and favorites on the Search home view.",
-        "pl": "Źródła wyszukiwania obsługują teraz własne serwery Jellyfin, logowanie do YouTube Music przez domyślną przeglądarkę z zapisem w systemowym pęku kluczy oraz Twoje playlisty i ulubione na ekranie głównym Szukaj."
-      },
-      {
-        "en": "Added a dedicated Settings → Providers tab for managing music source accounts alongside an offline stream cache limit (2 GB default) that automatically removes the oldest songs when full.",
-        "pl": "Dodano dedykowaną zakładkę Ustawienia → Dostawcy do zarządzania kontami źródeł muzyki oraz konfiguracją limitu pamięci podręcznej strumieni (domyślnie 2 GB) z automatycznym usuwaniem najstarszych utworów."
+        "en": "The new Settings → Providers tab manages your music sources: turn each one on or off, sign in, and set how much space streamed songs may use (2 GB by default, the oldest songs are removed first).",
+        "pl": "Nowa zakładka Ustawienia → Dostawcy służy do zarządzania źródłami muzyki: możesz włączać i wyłączać każde z nich, logować się oraz ustawić, ile miejsca mogą zajmować utwory ze strumienia (domyślnie 2 GB, najstarsze są usuwane jako pierwsze)."
       },
       {
         "en": "New Settings → External tools page: install yt-dlp and Deno with one click, see which copies are in use, and let Aura-Lune keep them up to date once a day. When YouTube Music, importing from a URL or browser sign-in needs a missing tool, a Set up button takes you straight there. YouTube Music also pre-loads the next two songs in your queue.",
@@ -82,20 +78,12 @@
     ],
     "changed": [
       {
-        "en": "Search providers now have enable/disable switches in Settings → Providers, the Search toolbar switches between enabled sources from a dropdown, and a Home button returns directly from search results to browsing.",
-        "pl": "Dostawcy w Ustawienia → Dostawcy mają teraz przełączniki włączania i wyłączania, pasek Szukaj pozwala wybierać aktywne źródło z rozwijanej listy, a przycisk Start pozwala wrócić z wyników do ekranu przeglądania."
-      },
-      {
         "en": "The Player bar layout setting moved from Settings → General to Settings → Appearance.",
         "pl": "Wybór wyglądu paska odtwarzacza przeniósł się z Ustawienia → Ogólne do Ustawienia → Wygląd."
       },
       {
         "en": "Album cards and rows in the Library now show each album's release year or year range alongside its track count and duration, and sorting albums by release year puts albums without a year at the end.",
         "pl": "Karty i wiersze albumów w Bibliotece wyświetlają teraz rok lub zakres lat wydania obok liczby utworów i czasu trwania, a sortowanie albumów po roku wydania umieszcza albumy bez podanego roku na końcu."
-      },
-      {
-        "en": "Search categories, category covers, and personal shelves now cache locally across restarts within the configured offline cache limit, while Settings → Providers focuses exclusively on YouTube Music, Navidrome, and Jellyfin.",
-        "pl": "Kategorie wyszukiwania, ich okładki oraz osobiste listy zapisują się teraz lokalnie w ramach ustawionego limitu pamięci podręcznej, a zakładka Ustawienia → Dostawcy skupia się wyłącznie na YouTube Music, Navidrome i Jellyfin."
       },
       {
         "en": "Removed the lightning icon overlay from playing tracks and albums in the Queue and Library so cover art stays completely unobstructed.",
@@ -108,10 +96,6 @@
       {
         "en": "The Vinyl display has a new look: a big record sits on its turntable in a dark panel and spins when you press play, with your album cover on a larger label, and the tonearm follows the song from the first groove to the last. Switching to 45 keeps the record the same size, spins it faster and moves the needle a little closer to the label. The 33⅓ / 45 switch and the Lo-Fi button sit in one tidy row underneath, and Full Screen uses the same design with smooth speed changes.",
         "pl": "Widok Winyl ma nowy wygląd: duża płyta leży na gramofonie w ciemnym panelu i kręci się po naciśnięciu odtwarzania, a na jej większej etykiecie widać okładkę albumu, natomiast ramię gramofonu przesuwa się razem z utworem od pierwszego do ostatniego rowka. Przełączenie na 45 nie zmienia rozmiaru płyty, przyspiesza ją i przysuwa igłę trochę bliżej etykiety. Przełącznik 33⅓ / 45 i przycisk Lo-Fi są teraz w jednym rzędzie pod spodem, a Pełny ekran korzysta z tego samego wyglądu z płynną zmianą prędkości."
-      },
-      {
-        "en": "YouTube Music tracks start much faster: Aura-Lune now asks YouTube for the song in a way that skips the hidden ad wait, which cut the start time from around 8 seconds to under 2 in our tests. A track that cannot load no longer retries for a long time when the problem is your sign-in or a missing tool, and pre-loading the next songs now runs quietly in the background, one at a time, so it does not cause stutters while you listen.",
-        "pl": "Utwory z YouTube Music startują znacznie szybciej: Aura-Lune pobiera teraz utwór z YouTube w sposób, który omija ukryte oczekiwanie na reklamę, co w naszych testach skróciło start z około 8 sekund do niecałych 2. Utwór, którego nie da się wczytać, nie jest już długo ponawiany, gdy problemem jest logowanie albo brakujące narzędzie, a wczytywanie kolejnych utworów działa teraz po cichu w tle, po jednym naraz, więc nie powoduje zacięć podczas słuchania."
       },
       {
         "en": "Import from URL has a new Original format, now the default: it saves the audio exactly as the site sends it, with no re-encoding, so you keep the best quality the source has in a much smaller file than FLAC. The other formats are still there when you want a conversion.",
@@ -143,14 +127,6 @@
       }
     ],
     "fixed": [
-      {
-        "en": "YouTube Music browser sign-in now opens the Google account sign-in prompt directly in your default browser and completes session import automatically when you return to Auralune.",
-        "pl": "Logowanie do YouTube Music przez przeglądarkę otwiera teraz bezpośrednio ekran logowania konta Google w domyślnej przeglądarce i automatycznie kończy import sesji po powrocie do aplikacji."
-      },
-      {
-        "en": "Queued and playing streams now load artwork and audio quality badges (for example YT - OPUS 160kbps 48kHz) automatically, display spectral waveforms from cached audio, and show a loading indicator on the bottom player bar while buffering.",
-        "pl": "Strumieniowane utwory w kolejce i odtwarzaczu automatycznie pobierają okładki oraz etykiety jakości (np. YT - OPUS 160kbps 48kHz), generują falę widmową z pamięci podręcznej i pokazują stan ładowania na dolnym pasku odtwarzania."
-      },
       {
         "en": "Playback now resumes at the exact queued track and saved timestamp on restart—including unindexed local files—without jumping back to zero or another library track.",
         "pl": "Odtwarzanie po ponownym uruchomieniu aplikacji wznawia się dokładnie na zapisanym utworze w kolejce i w zapisanym czasie (także dla plików spoza biblioteki), bez przeskoku na początek ani do innego nagrania."
@@ -184,36 +160,12 @@
         "pl": "Gdy utworu nie da się odtworzyć (np. plik został usunięty), pojawia się komunikat o błędzie, a poprzedni utwór gra dalej, zamiast zapadać w ciszę."
       },
       {
-        "en": "Error messages for broken Navidrome or Jellyfin streams no longer show your server login details.",
-        "pl": "Komunikaty o błędach przy uszkodzonych strumieniach Navidrome i Jellyfin nie pokazują już danych logowania do serwera."
-      },
-      {
-        "en": "Streamed songs that were only partly downloaded are no longer played from the cache.",
-        "pl": "Utwory ze strumienia pobrane tylko częściowo nie są już odtwarzane z pamięci podręcznej."
-      },
-      {
-        "en": "Quitting the app while a song is playing no longer resets the saved position to the start, so the song resumes where you left it.",
-        "pl": "Zamknięcie aplikacji podczas odtwarzania nie zeruje już zapisanej pozycji, więc utwór wznawia się tam, gdzie go zostawiono."
-      },
-      {
-        "en": "YouTube Music playback no longer fails with an old yt-dlp from your system. Settings shows that it is too old and offers to install a current copy.",
-        "pl": "Odtwarzanie z YouTube Music nie psuje się już przy starym yt-dlp z systemu. Ustawienia pokazują, że jest za stary, i proponują instalację aktualnej wersji."
-      },
-      {
-        "en": "Picking a song while a streamed track is still loading no longer jumps to a different song, and repeating a streamed track no longer freezes playback controls.",
-        "pl": "Wybranie utworu, gdy ładuje się utwór ze strumienia, nie przeskakuje już do innego, a powtarzanie utworu ze strumienia nie zawiesza już sterowania."
-      },
-      {
         "en": "Clear queue now stays cleared when Autoplay is on: the current song finishes and playback stops, until you add songs again.",
         "pl": "Wyczyszczona kolejka zostaje pusta także przy włączonym Autoodtwarzaniu: bieżący utwór dogrywa się do końca i odtwarzanie się zatrzymuje, dopóki nie dodasz nowych utworów."
       },
       {
         "en": "Adding the same song to the queue twice from a folder or by drag and drop now works: removing or highlighting one copy no longer affects the other.",
         "pl": "Dodanie tego samego utworu do kolejki dwa razy z folderu lub przez przeciągnięcie działa teraz poprawnie: usunięcie lub podświetlenie jednej kopii nie wpływa na drugą."
-      },
-      {
-        "en": "With the stream cache turned off, the next streamed song is no longer prepared in the background in a way that could cut off the song that is playing.",
-        "pl": "Przy wyłączonej pamięci podręcznej strumieni kolejny utwór nie jest już przygotowywany w tle w sposób, który mógł przerwać aktualnie grający utwór."
       },
       {
         "en": "Large video wallpapers no longer use a lot of memory when they load.",
@@ -224,20 +176,12 @@
         "pl": "Wybranie wbudowanego presetu equalizera po profilu słuchawek (AutoEQ) nie zachowuje już obniżenia głośności z profilu, a ponowne zastosowanie profilu używa jego najnowszych wartości."
       },
       {
-        "en": "Shortcuts: a key you assign on the numpad is no longer taken over by the built-in number and plus shortcuts, swapping keeps the other action's remaining keys, and keys the app window needs for itself (copy, paste, reload) can no longer be assigned.",
-        "pl": "Skróty: klawisz przypisany na klawiaturze numerycznej nie jest już przejmowany przez wbudowane skróty cyfr i plusa, zamiana zachowuje pozostałe klawisze drugiej akcji, a klawiszy potrzebnych oknu aplikacji (kopiuj, wklej, odśwież) nie można już przypisać."
-      },
-      {
         "en": "The mini player now remembers your window: leaving it brings back the same size, position and maximized state, and it shows an error if the window cannot be changed.",
         "pl": "Mini odtwarzacz zapamiętuje okno: po wyjściu wraca ten sam rozmiar, pozycja i stan maksymalizacji, a gdy okna nie da się zmienić, pokazuje błąd."
       },
       {
         "en": "Exporting a song no longer starts with a made-up file name, and the export window no longer replaces the name or time range you typed when the playing song changes.",
         "pl": "Eksport utworu nie zaczyna się już od zmyślonej nazwy pliku, a okno eksportu nie zastępuje już wpisanej nazwy ani zakresu czasu, gdy zmienia się odtwarzany utwór."
-      },
-      {
-        "en": "The new equalizer presets (Jazz, Hip-Hop, Metal and more) now have names in your language, and the video wallpaper preview in Appearance settings no longer plays a second copy of the video.",
-        "pl": "Nowe presety equalizera (Jazz, Hip-Hop, Metal i inne) mają teraz nazwy w Twoim języku, a podgląd tapety wideo w ustawieniach wyglądu nie odtwarza już drugiej kopii filmu."
       }
     ]
   },
