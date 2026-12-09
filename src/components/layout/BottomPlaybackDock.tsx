@@ -57,8 +57,11 @@ export interface BottomPlaybackDockProps {
 
 const BAR = 'fixed inset-x-0 bottom-0 z-40 h-(--dock-height) items-center gap-3 border-t border-line-accent bg-ink/95 px-4 shadow-dock motion-safe:animate-fade-in xl:gap-4 xl:px-6';
 
-/** Three zones with the middle one always centred on the bar. */
-const THREE_ZONES = 'grid xl:grid-cols-[minmax(0,1fr)_minmax(0,37rem)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)_minmax(0,1fr)]';
+/**
+ * Three zones with the middle one always centred on the bar. The middle track also has a
+ * percentage cap, which leaves the side zones enough room on narrower windows.
+ */
+const THREE_ZONES = 'grid xl:grid-cols-[minmax(0,1fr)_minmax(0,min(37rem,32%))_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,min(28rem,32%))_minmax(0,1fr)]';
 
 /**
  * The bottom player bar. The three layouts arrange the same pieces; live position and volume
@@ -87,7 +90,7 @@ export const BottomPlaybackDock: React.FC<BottomPlaybackDockProps> = React.memo(
   if (layout === 'compact') {
     return (
       <div className={cn(BAR, 'flex')} data-layout={layout}>
-        <div className="flex w-72 min-w-0 shrink items-center gap-3 max-xl:w-56">
+        <div className="flex w-72 min-w-0 shrink items-center gap-3 max-xl:w-56 max-[70rem]:w-44">
           <DockCover {...props} compact />
           <DockTrackText {...props} />
         </div>

@@ -33,7 +33,7 @@ export const DockVolumeCluster: React.FC<{
         gain={volume}
         onGainChange={onVolumeChange}
         title={`${loc.player.volume}: ${formatVolumeValue(volume)}`}
-        className="mr-2 h-1.5 w-20 max-xl:w-14 max-lg:hidden"
+        className="mr-2 h-1.5 w-20 max-xl:w-14 max-lg:hidden @max-[32rem]:w-14 @max-[23rem]:hidden"
       />
     </ToolGroup>
   );

@@ -2,7 +2,7 @@
   {
     "version": "2.4.2-dev",
     "codename": "Development Channel",
-    "date": "2026-12-08",
+    "date": "2026-12-09",
     "author": "Das Letzte Kemonomimi & Kamuri",
     "isDev": true,
     "isLatest": false,
@@ -78,6 +78,10 @@
       {
         "en": "Notifications now appear above open dialogs and in big-screen mode, and the stem mixer sliders show their colours again.",
         "pl": "Powiadomienia pojawiają się teraz nad otwartymi oknami i w trybie pełnoekranowym, a suwaki miksera ścieżek znów pokazują swoje kolory."
+      },
+      {
+        "en": "The bottom player bar no longer lets its buttons overlap the playback controls on smaller windows.",
+        "pl": "Dolny pasek odtwarzacza nie pozwala już, by jego przyciski nachodziły na sterowanie odtwarzaniem w mniejszych oknach."
       }
     ]
   },
