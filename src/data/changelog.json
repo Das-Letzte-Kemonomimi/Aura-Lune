@@ -206,6 +206,10 @@
       {
         "en": "Shortcuts: a key you assign on the numpad is no longer taken over by the built-in number and plus shortcuts, swapping keeps the other action's remaining keys, and keys the app window needs for itself (copy, paste, reload) can no longer be assigned.",
         "pl": "Skróty: klawisz przypisany na klawiaturze numerycznej nie jest już przejmowany przez wbudowane skróty cyfr i plusa, zamiana zachowuje pozostałe klawisze drugiej akcji, a klawiszy potrzebnych oknu aplikacji (kopiuj, wklej, odśwież) nie można już przypisać."
+      },
+      {
+        "en": "The mini player now remembers your window: leaving it brings back the same size, position and maximized state, and it shows an error if the window cannot be changed.",
+        "pl": "Mini odtwarzacz zapamiętuje okno: po wyjściu wraca ten sam rozmiar, pozycja i stan maksymalizacji, a gdy okna nie da się zmienić, pokazuje błąd."
       }
     ]
   },
