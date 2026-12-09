@@ -397,10 +397,11 @@ describe('useMainRouterProps', () => {
       playlistId: 3,
       playlistName: 'Road trip',
       trackId: 10,
+      playlistIndex: 0,
     });
 
     playing.result.current.playerProps.handleRemoveNowPlayingFromPlaylist();
-    expect(handleRemoveTrackFromPlaylist).toHaveBeenCalledWith(3, 10);
+    expect(handleRemoveTrackFromPlaylist).toHaveBeenCalledWith(3, 0, 10);
 
     const elsewhere = renderHook(() =>
       useMainRouterProps({ ...base, status: { ...DEFAULT_PLAYBACK_STATUS, current_track: { id: 'other' } } }),

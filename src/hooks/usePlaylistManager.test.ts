@@ -168,17 +168,21 @@ describe('usePlaylistManager', () => {
       expect(result.current.queueOrigins.size).toBe(0);
     });
 
-    it('forgets the song once it is removed from the playlist', async () => {
+    it('forgets the song once it is removed from the playlist, and shifts the entries after it', async () => {
       const { result } = renderHook(() => usePlaylistManager(defaultProps));
       act(() => result.current.recordQueueOrigins(origins, true));
 
       await act(async () => {
-        await result.current.handleRemoveTrackFromPlaylist(1, 10);
+        await result.current.handleRemoveTrackFromPlaylist(1, 0, 10);
       });
 
-      expect(invokeMock).toHaveBeenCalledWith('remove_track_from_playlist', { playlistId: 1, trackId: 10 });
+      expect(invokeMock).toHaveBeenCalledWith('remove_track_from_playlist', {
+        playlistId: 1,
+        entryIndex: 0,
+        trackId: 10,
+      });
       expect(playlistOriginOf(result.current.queueOrigins, 'q-a')).toBeNull();
-      expect(playlistOriginOf(result.current.queueOrigins, 'q-b')).not.toBeNull();
+      expect(playlistOriginOf(result.current.queueOrigins, 'q-b')?.playlistIndex).toBe(0);
     });
 
     it('keeps the origin when removing the song fails', async () => {
@@ -189,7 +193,7 @@ describe('usePlaylistManager', () => {
       act(() => result.current.recordQueueOrigins(origins, true));
 
       await act(async () => {
-        await result.current.handleRemoveTrackFromPlaylist(1, 10);
+        await result.current.handleRemoveTrackFromPlaylist(1, 0, 10);
       });
 
       expect(playlistOriginOf(result.current.queueOrigins, 'q-a')).not.toBeNull();

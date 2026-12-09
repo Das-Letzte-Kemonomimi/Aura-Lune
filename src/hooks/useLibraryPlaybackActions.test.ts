@@ -243,7 +243,7 @@ describe('useLibraryPlaybackActions', () => {
       const [origins, replace] = onPlaylistQueued.mock.calls[0] as [Map<string, unknown>, boolean];
       expect(replace).toBe(true);
       expect([...origins.keys()]).toEqual(items.map((item) => item.id));
-      expect(origins.get(items[1].id)).toEqual({ playlistId: 3, playlistName: 'Road trip', trackId: 2 });
+      expect(origins.get(items[1].id)).toEqual({ playlistId: 3, playlistName: 'Road trip', trackId: 2, playlistIndex: 1 });
     });
 
     it('forgets the playlist when a plain library play replaces the queue', async () => {

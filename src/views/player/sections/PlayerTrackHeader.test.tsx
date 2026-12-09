@@ -71,7 +71,7 @@ describe('PlayerTrackHeader', () => {
     const loc = getTranslations('en');
     render(
       <PlayerTrackHeader
-        {...makeProps({ loc, nowPlayingPlaylist: { playlistId: 3, playlistName: 'Road trip', trackId: 1 } })}
+        {...makeProps({ loc, nowPlayingPlaylist: { playlistId: 3, playlistName: 'Road trip', trackId: 1, playlistIndex: 0 } })}
       />,
     );
     expect(screen.getByText('Playing from playlist: Road trip')).toBeTruthy();

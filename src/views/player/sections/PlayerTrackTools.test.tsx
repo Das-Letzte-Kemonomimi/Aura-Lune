@@ -70,7 +70,7 @@ describe('PlayerTrackTools', () => {
   });
 
   it('offers to remove the playing song from the playlist it came from', () => {
-    const props = makeProps({ nowPlayingPlaylist: { playlistId: 3, playlistName: 'Road trip', trackId: 9 } });
+    const props = makeProps({ nowPlayingPlaylist: { playlistId: 3, playlistName: 'Road trip', trackId: 9, playlistIndex: 0 } });
     render(<PlayerTrackTools {...props} />);
 
     const button = screen.getByRole('button', { name: loc.playlists.removeCurrent });

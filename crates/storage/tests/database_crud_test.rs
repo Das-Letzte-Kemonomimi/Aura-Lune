@@ -229,7 +229,9 @@ async fn test_playlist_lifecycle_and_track_ordering() {
     assert_eq!(pl_tracks[0].id, t1_id);
     assert_eq!(pl_tracks[1].id, t2_id);
 
-    db.remove_track_from_playlist(pl_id, t1_id).await.unwrap();
+    db.remove_track_from_playlist(pl_id, 0, t1_id)
+        .await
+        .unwrap();
     let remaining = db.get_playlist_tracks(pl_id).await.unwrap();
     assert_eq!(remaining.len(), 1);
     assert_eq!(remaining[0].id, t2_id);

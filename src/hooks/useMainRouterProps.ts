@@ -126,7 +126,7 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
   const handleRemoveNowPlayingFromPlaylist = useStableCallback(() => {
     const origin = playlistOriginOf(p.queueOrigins, p.status?.current_track?.id);
     if (!origin) return;
-    void p.handleRemoveTrackFromPlaylist(origin.playlistId, origin.trackId);
+    void p.handleRemoveTrackFromPlaylist(origin.playlistId, origin.playlistIndex, origin.trackId);
   });
   const handleStatsPlayTrack = useStableCallback((track: TrackRecord) => {
     if (p.handlePlayLibraryTrack) {

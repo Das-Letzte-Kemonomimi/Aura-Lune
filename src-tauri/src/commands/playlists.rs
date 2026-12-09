@@ -114,16 +114,17 @@ pub async fn add_track_to_playlist(
 #[tauri::command]
 pub async fn remove_track_from_playlist(
     playlist_id: i64,
+    entry_index: usize,
     track_id: i64,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     info!(
-        "Tauri command: remove_track_from_playlist(playlist: {}, track: {})",
-        playlist_id, track_id
+        "Tauri command: remove_track_from_playlist(playlist: {}, entry: {}, track: {})",
+        playlist_id, entry_index, track_id
     );
     state
         .db
-        .remove_track_from_playlist(playlist_id, track_id)
+        .remove_track_from_playlist(playlist_id, entry_index, track_id)
         .await
         .map_err(CommandError::from)
 }

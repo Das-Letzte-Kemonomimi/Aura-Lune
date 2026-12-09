@@ -150,6 +150,10 @@
       {
         "en": "The bottom player bar no longer lets its buttons overlap the playback controls on smaller windows.",
         "pl": "Dolny pasek odtwarzacza nie pozwala już, by jego przyciski nachodziły na sterowanie odtwarzaniem w mniejszych oknach."
+      },
+      {
+        "en": "Removing a song from a playlist now removes only the copy you picked, so a song that is in the playlist twice stays once.",
+        "pl": "Usunięcie utworu z playlisty usuwa teraz tylko wybraną kopię, więc utwór, który jest na liście dwa razy, zostaje raz."
       }
     ]
   },

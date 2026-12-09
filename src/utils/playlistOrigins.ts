@@ -9,6 +9,8 @@ export interface PlaylistOrigin {
   playlistName: string;
   /** Library track the queue item was made from. */
   trackId: number;
+  /** 0-based position of the entry in the playlist; one song can appear in a playlist several times. */
+  playlistIndex: number;
 }
 
 /** Queue item id → the playlist it came from. */
@@ -28,10 +30,11 @@ export function buildPlaylistOrigins(
   items: readonly { id: string; track_id: number | null }[],
 ): Map<string, PlaylistOrigin> {
   const origins = new Map<string, PlaylistOrigin>();
-  for (const item of items) {
-    if (item.track_id === null) continue;
-    origins.set(item.id, { playlistId: playlist.id, playlistName: playlist.name, trackId: item.track_id });
-  }
+  // The queue was built from the playlist in order, so an item's index in the list is its playlist index.
+  items.forEach((item, playlistIndex) => {
+    if (item.track_id === null) return;
+    origins.set(item.id, { playlistId: playlist.id, playlistName: playlist.name, trackId: item.track_id, playlistIndex });
+  });
   return origins;
 }
 
@@ -55,9 +58,19 @@ export function playlistOriginOf(
   return origins.get(queueItemId) ?? null;
 }
 
-/** Forgets every queue item made from `trackId` of `playlistId`. Returns `origins` itself when none matched. */
-export function withoutPlaylistTrack(origins: PlaylistOrigins, playlistId: number, trackId: number): PlaylistOrigins {
-  return filterOrigins(origins, (o) => o.playlistId === playlistId && o.trackId === trackId);
+/**
+ * Applies the removal of entry `entryIndex` of `playlistId`: forgets the queue item made from it and moves
+ * the later entries of that playlist down by one. Returns `origins` itself when nothing was affected.
+ */
+export function withoutPlaylistEntry(origins: PlaylistOrigins, playlistId: number, entryIndex: number): PlaylistOrigins {
+  let next: Map<string, PlaylistOrigin> | null = null;
+  for (const [id, origin] of origins) {
+    if (origin.playlistId !== playlistId || origin.playlistIndex < entryIndex) continue;
+    next ??= new Map(origins);
+    if (origin.playlistIndex === entryIndex) next.delete(id);
+    else next.set(id, { ...origin, playlistIndex: origin.playlistIndex - 1 });
+  }
+  return next ?? origins;
 }
 
 /** Forgets every queue item made from `playlistId`. Returns `origins` itself when none matched. */

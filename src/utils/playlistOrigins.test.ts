@@ -5,7 +5,7 @@ import {
   mergePlaylistOrigins,
   playlistOriginOf,
   withoutPlaylist,
-  withoutPlaylistTrack,
+  withoutPlaylistEntry,
 } from './playlistOrigins';
 
 const roadTrip = { id: 3, name: 'Road trip' };
@@ -18,8 +18,8 @@ const items = [
 describe('buildPlaylistOrigins', () => {
   it('maps each queue item with a library track to its playlist', () => {
     const origins = buildPlaylistOrigins(roadTrip, items);
-    expect(origins.get('q-a')).toEqual({ playlistId: 3, playlistName: 'Road trip', trackId: 10 });
-    expect(origins.get('q-b')).toEqual({ playlistId: 3, playlistName: 'Road trip', trackId: 11 });
+    expect(origins.get('q-a')).toEqual({ playlistId: 3, playlistName: 'Road trip', trackId: 10, playlistIndex: 0 });
+    expect(origins.get('q-b')).toEqual({ playlistId: 3, playlistName: 'Road trip', trackId: 11, playlistIndex: 1 });
   });
 
   it('skips items that are not library tracks', () => {
@@ -64,28 +64,42 @@ describe('playlistOriginOf', () => {
   });
 });
 
-describe('withoutPlaylistTrack', () => {
-  it('forgets every queue item made from that track of that playlist', () => {
-    const origins = buildPlaylistOrigins(roadTrip, [
-      { id: 'q-a', track_id: 10 },
-      { id: 'q-a2', track_id: 10 },
-      { id: 'q-b', track_id: 11 },
-    ]);
-    expect([...withoutPlaylistTrack(origins, 3, 10).keys()]).toEqual(['q-b']);
+describe('withoutPlaylistEntry', () => {
+  const dupes = [
+    { id: 'q-a', track_id: 10 },
+    { id: 'q-b', track_id: 11 },
+    { id: 'q-a2', track_id: 10 },
+  ];
+
+  it('forgets only the removed copy of a song that is in the playlist twice', () => {
+    const origins = buildPlaylistOrigins(roadTrip, dupes);
+    const next = withoutPlaylistEntry(origins, 3, 2);
+    expect([...next.keys()]).toEqual(['q-a', 'q-b']);
   });
 
-  it('keeps the same track in another playlist', () => {
+  it('moves the later entries of the same playlist down by one', () => {
+    const origins = buildPlaylistOrigins(roadTrip, dupes);
+    const next = withoutPlaylistEntry(origins, 3, 0);
+    expect([...next.keys()]).toEqual(['q-b', 'q-a2']);
+    expect(next.get('q-b')?.playlistIndex).toBe(0);
+    expect(next.get('q-a2')?.playlistIndex).toBe(1);
+  });
+
+  it('leaves another playlist alone, even at the same index', () => {
     const merged = mergePlaylistOrigins(
       buildPlaylistOrigins(roadTrip, [{ id: 'q-a', track_id: 10 }]),
       buildPlaylistOrigins({ id: 4, name: 'Focus' }, [{ id: 'q-z', track_id: 10 }]),
       false,
     );
-    expect([...withoutPlaylistTrack(merged, 3, 10).keys()]).toEqual(['q-z']);
+    const next = withoutPlaylistEntry(merged, 3, 0);
+    expect([...next.keys()]).toEqual(['q-z']);
+    expect(next.get('q-z')?.playlistIndex).toBe(0);
   });
 
-  it('returns the same map when nothing matched', () => {
+  it('returns the same map when no entry of that playlist is at or after the index', () => {
     const origins = buildPlaylistOrigins(roadTrip, items);
-    expect(withoutPlaylistTrack(origins, 3, 999)).toBe(origins);
+    expect(withoutPlaylistEntry(origins, 3, 99)).toBe(origins);
+    expect(withoutPlaylistEntry(origins, 8, 0)).toBe(origins);
   });
 });
 
