@@ -214,6 +214,10 @@
       {
         "en": "Exporting a song no longer starts with a made-up file name, and the export window no longer replaces the name or time range you typed when the playing song changes.",
         "pl": "Eksport utworu nie zaczyna się już od zmyślonej nazwy pliku, a okno eksportu nie zastępuje już wpisanej nazwy ani zakresu czasu, gdy zmienia się odtwarzany utwór."
+      },
+      {
+        "en": "The new equalizer presets (Jazz, Hip-Hop, Metal and more) now have names in your language, and the video wallpaper preview in Appearance settings no longer plays a second copy of the video.",
+        "pl": "Nowe presety equalizera (Jazz, Hip-Hop, Metal i inne) mają teraz nazwy w Twoim języku, a podgląd tapety wideo w ustawieniach wyglądu nie odtwarza już drugiej kopii filmu."
       }
     ]
   },

@@ -5,7 +5,7 @@ import { Drawer, ModalShell } from './Modal';
 describe('Drawer', () => {
   afterEach(cleanup);
 
-  it('is a modal dialog that Escape closes', () => {
+  it('is a dialog that Escape closes, and does not claim to be modal without a focus trap', () => {
     const onClose = vi.fn();
     render(
       <Drawer onClose={onClose} labelledBy="drawer-title">
@@ -13,7 +13,7 @@ describe('Drawer', () => {
       </Drawer>,
     );
 
-    expect(screen.getByRole('dialog', { name: 'Queue' }).getAttribute('aria-modal')).toBe('true');
+    expect(screen.getByRole('dialog', { name: 'Queue' }).hasAttribute('aria-modal')).toBe(false);
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledOnce();
   });

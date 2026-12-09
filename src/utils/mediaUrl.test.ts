@@ -49,4 +49,9 @@ describe('background media helpers', () => {
     expect(normalizeLocalFilePathInput("'/home/user/wall.jpg'")).toBe('/home/user/wall.jpg');
     expect(normalizeLocalFilePathInput('file:///home/user/Anime%20Wall.webp')).toBe('/home/user/Anime Wall.webp');
   });
+
+  it('returns a file:// path with a broken percent escape as it is instead of throwing', () => {
+    expect(normalizeLocalFilePathInput('file:///home/user/100%.png')).toBe('/home/user/100%.png');
+    expect(normalizeLocalFilePathInput('file:///home/user/bad%E0%A4%A.png')).toBe('/home/user/bad%E0%A4%A.png');
+  });
 });

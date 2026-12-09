@@ -201,8 +201,8 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
               className="items-stretch gap-2 p-3 aria-pressed:text-fg"
             >
               {/* A miniature window: header bar above the content column */}
-              <span aria-hidden="true" className="flex h-16 flex-col gap-1.5 rounded-lg border border-line bg-black/30 p-1.5">
-                <span className="h-1.5 w-full shrink-0 rounded-full bg-white/20" />
+              <span aria-hidden="true" className="flex h-16 flex-col gap-1.5 rounded-lg border border-line bg-ink/30 p-1.5">
+                <span className="h-1.5 w-full shrink-0 rounded-full bg-fg/20" />
                 <span className={cn('mx-auto flex-1 rounded-md bg-accent-cyan/35', opt.column)} />
               </span>
               <span className="text-center text-sm font-bold">{opt.label}</span>
@@ -297,7 +297,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             {navTabs(loc).filter((tab) => tab.id !== PINNED_NAV_TAB).map((tab) => (
               <div
                 key={tab.id}
-                className="flex items-center gap-2 rounded-xl border border-line bg-black/20 px-3 py-2 text-ui font-semibold text-fg [&>svg]:shrink-0"
+                className="flex items-center gap-2 rounded-xl border border-line bg-ink/20 px-3 py-2 text-ui font-semibold text-fg [&>svg]:shrink-0"
               >
                 {tab.icon}
                 <label htmlFor={`${id}-nav-${tab.id}`} className="min-w-0 flex-1 truncate">
@@ -336,7 +336,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
                   onClick={() => onSelectIconStyle(opt.style)}
                   className="justify-start px-3 py-2.5 aria-pressed:text-fg"
                 >
-                  <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-line bg-black/45">
+                  <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-line bg-ink/45">
                     <img src={opt.src} alt={opt.alt} className="size-9 rounded-lg object-contain" />
                   </span>
                   <span className="flex-1">
@@ -367,7 +367,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
               onClick={onPickWallpaperFromDisk}
               className={cn(
                 'flex items-center justify-center gap-3 rounded-xl border-2 border-dashed px-4 py-4',
-                isDraggingWallpaper || isExternalWallpaperDrag ? highlightTones.pink : 'border-white/20 bg-black/20',
+                isDraggingWallpaper || isExternalWallpaperDrag ? highlightTones.pink : 'border-line bg-ink/20',
               )}
             >
               <span
@@ -403,12 +403,11 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
 
             {/* Preview of the wallpaper in use */}
             {themeBgImage && (
-              <div className="flex items-center gap-3 rounded-xl border border-line bg-black/20 p-2.5">
+              <div className="flex items-center gap-3 rounded-xl border border-line bg-ink/20 p-2.5">
                 {isVideoBackgroundRef(themeBgImage) ? (
                   <video
                     src={themeBgImage}
-                    autoPlay
-                    loop
+                    preload="metadata"
                     muted
                     playsInline
                     className="h-12 w-20 shrink-0 rounded-lg border border-line object-cover"

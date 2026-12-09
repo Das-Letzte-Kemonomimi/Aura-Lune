@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useId, useMemo } from 'react';
 import { cn } from '../../utils/cn';
 import {
   GRAPHIC_EQ_BAND_SHAPES,
@@ -38,6 +38,8 @@ export interface GraphicEqCurveProps {
 
 /** Live frequency response of the 10-band graphic EQ (what the engine really applies). */
 export const GraphicEqCurve: React.FC<GraphicEqCurveProps> = React.memo(({ bands, enabled, label, targetCurve, className }) => {
+  // Two curves can be on screen at once (the AutoEQ preview next to the live one): one id each.
+  const gradientId = `graphicEqArea${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
   const { line, area } = useMemo(() => curvePaths(sampleGraphicEqCurve(bands, 200), BOX), [bands]);
   const targetLine = useMemo(() => (targetCurve ? curvePaths(targetCurve, BOX).line : ''), [targetCurve]);
   const markers = useMemo(
@@ -56,11 +58,11 @@ export const GraphicEqCurve: React.FC<GraphicEqCurveProps> = React.memo(({ bands
       aria-label={label}
       data-testid="graphic-eq-curve"
       data-enabled={enabled}
-      className={cn('relative h-44 overflow-hidden rounded-lg border border-line bg-black/20', className)}
+      className={cn('relative h-44 overflow-hidden rounded-lg border border-line bg-ink/20', className)}
     >
       <svg viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`} preserveAspectRatio="none" className="absolute inset-0 size-full">
         <defs>
-          <linearGradient id="graphicEqAreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={gradientId} className="text-accent-pink" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="currentColor" stopOpacity="0.35" />
             <stop offset="100%" stopColor="currentColor" stopOpacity="0.03" />
           </linearGradient>
@@ -111,7 +113,7 @@ export const GraphicEqCurve: React.FC<GraphicEqCurveProps> = React.memo(({ bands
         )}
 
         <g className={cn('text-accent-pink motion-safe:transition-opacity motion-safe:duration-200', !enabled && 'opacity-35')}>
-          {area && <path d={area} fill="url(#graphicEqAreaGrad)" />}
+          {area && <path d={area} fill={`url(#${gradientId})`} />}
           {line && (
             <path
               d={line}

@@ -132,7 +132,21 @@ describe('AppearanceSettingsView background', () => {
     expect(onRemoveBgImage).toHaveBeenCalledTimes(1);
   });
 
-  it('renders a muted looping video preview for animated backgrounds', () => {
+  it('keeps the video preview quiet: metadata only, no second playing copy of the wallpaper', () => {
+    const { container } = render(
+      <AppearanceSettingsView
+        {...props}
+        themeBgImage="auralune-media://localhost/bg/loop.mp4"
+      />,
+    );
+
+    const video = container.querySelector('video');
+    expect(video?.getAttribute('preload')).toBe('metadata');
+    expect(video?.hasAttribute('autoplay')).toBe(false);
+    expect(video?.muted).toBe(true);
+  });
+
+  it('renders a muted video preview for animated backgrounds', () => {
     const { container } = render(
       <AppearanceSettingsView
         {...props}

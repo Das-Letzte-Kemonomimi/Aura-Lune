@@ -195,7 +195,6 @@ export function Drawer({ onClose, labelledBy, className, ...props }: DrawerProps
   return (
     <div
       role="dialog"
-      aria-modal="true"
       aria-labelledby={labelledBy}
       className={cn(
         'fixed inset-y-0 right-0 z-50 flex w-105 max-w-[90vw] flex-col border-l border-line-accent bg-modal text-fg shadow-drawer motion-safe:animate-drawer-in',
