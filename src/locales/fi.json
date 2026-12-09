@@ -1382,7 +1382,6 @@
     "mutedTooltip": "Mykistetty (palauta napsauttamalla)",
     "volumeTooltip": "Äänenvoimakkuus",
     "maximizeTooltip": "Avaa toistimen koko näkymä",
-    "scrollToTop": "Vieritä ylös soittimeen",
     "selectDspEngine": "Valitse DSP-moottori:",
     "selectDspEngineList": "Valitse tietty DSP-moottori listasta",
     "dspEngineCycleTooltip": "DSP-moottori: {0}. Napsauta vaihtaaksesi heti.",

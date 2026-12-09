@@ -1382,7 +1382,6 @@
     "mutedTooltip": "Звук выключен (нажмите для включения)",
     "volumeTooltip": "Громкость",
     "maximizeTooltip": "Открыть полный плеер",
-    "scrollToTop": "Наверх",
     "selectDspEngine": "Выбрать движок DSP:",
     "selectDspEngineList": "Выбрать конкретный движок DSP",
     "dspEngineCycleTooltip": "Движок DSP: {0}. Нажмите для переключения.",

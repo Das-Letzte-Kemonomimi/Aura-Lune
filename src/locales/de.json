@@ -1382,7 +1382,6 @@
     "mutedTooltip": "Stummgeschaltet (Klicken zum Aufheben)",
     "volumeTooltip": "Lautstärke",
     "maximizeTooltip": "Vollansicht des Players öffnen",
-    "scrollToTop": "Nach oben zum Player scrollen",
     "selectDspEngine": "DSP-Engine auswählen:",
     "selectDspEngineList": "Spezifische DSP-Engine auswählen",
     "dspEngineCycleTooltip": "DSP-Engine: {0}. Klicken, um sofort umzuschalten.",

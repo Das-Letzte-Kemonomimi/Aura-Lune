@@ -1382,7 +1382,6 @@
     "mutedTooltip": "Wyciszony (kliknij by przywrócić)",
     "volumeTooltip": "Głośność",
     "maximizeTooltip": "Otwórz pełny widok Odtwarzacza",
-    "scrollToTop": "Przewiń do góry do odtwarzacza",
     "selectDspEngine": "Wybierz silnik DSP:",
     "selectDspEngineList": "Wybierz konkretny silnik DSP z listy",
     "dspEngineCycleTooltip": "Silnik DSP: {0}. Kliknij, aby natychmiast przełączyć.",

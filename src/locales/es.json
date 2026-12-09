@@ -1382,7 +1382,6 @@
     "mutedTooltip": "Silenciado (clic para activar)",
     "volumeTooltip": "Volumen",
     "maximizeTooltip": "Abrir el reproductor completo",
-    "scrollToTop": "Subir al inicio",
     "selectDspEngine": "Elegir motor DSP:",
     "selectDspEngineList": "Elegir un motor DSP concreto",
     "dspEngineCycleTooltip": "Motor DSP: {0}. Clic para cambiar.",

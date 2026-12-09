@@ -68,6 +68,10 @@
       {
         "en": "Import from URL has a new Original format, now the default: it saves the audio exactly as the site sends it, with no re-encoding, so you keep the best quality the source has in a much smaller file than FLAC. The other formats are still there when you want a conversion.",
         "pl": "Import z URL ma nowy format Oryginał, teraz domyślny: zapisuje dźwięk dokładnie tak, jak wysyła go serwis, bez ponownego kodowania, więc zachowujesz najlepszą jakość źródła w znacznie mniejszym pliku niż FLAC. Pozostałe formaty nadal są dostępne, gdy chcesz konwersji."
+      },
+      {
+        "en": "The player bar now has a mini player button followed by an always-visible button that opens the full-screen player. The scroll-to-top button is gone, and the cover art opens Now Playing only when you are on another tab.",
+        "pl": "Pasek odtwarzacza ma teraz przycisk mini odtwarzacza oraz zawsze widoczny przycisk otwierający odtwarzacz pełnoekranowy. Przycisk przewijania do góry zniknął, a okładka otwiera Teraz odtwarzane tylko wtedy, gdy jesteś na innej karcie."
       }
     ],
     "fixed": [

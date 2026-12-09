@@ -1382,7 +1382,6 @@
     "mutedTooltip": "Muet (cliquer pour rétablir)",
     "volumeTooltip": "Volume",
     "maximizeTooltip": "Ouvrir la vue Lecteur complète",
-    "scrollToTop": "Haut de page",
     "selectDspEngine": "Choisir le moteur DSP :",
     "selectDspEngineList": "Choisir un moteur DSP précis",
     "dspEngineCycleTooltip": "Moteur DSP : {0}. Cliquer pour changer.",
