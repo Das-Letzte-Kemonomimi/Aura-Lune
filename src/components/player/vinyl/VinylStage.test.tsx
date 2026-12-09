@@ -24,6 +24,20 @@ describe('VinylStage', () => {
     expect(raf.pending()).toBe(0);
   });
 
+  it('keeps the record still with reduced motion, while the tonearm still shows playback', () => {
+    raf = installFakeRaf();
+    const matchMedia = vi.fn((query: string) => ({ matches: query.includes('reduce'), media: query }));
+    vi.stubGlobal('matchMedia', matchMedia);
+    try {
+      const { container, getByTestId } = render(<VinylStage isPlaying progress={0.5} />);
+      for (let i = 0; i < 30; i++) raf.step(16);
+      expect(container.querySelector<HTMLElement>('[data-testid="vinyl-platter"]')?.style.transform).toBe('');
+      expect(parseFloat(getByTestId('vinyl-tonearm').style.transform.replace('rotate(', ''))).toBeGreaterThan(5);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('shows the cover on the sleeve and on the record label', () => {
     const { getByTestId } = render(<VinylStage isPlaying={false} coverUrl="cover.jpg" />);
     expect(getByTestId('vinyl-sleeve-cover').getAttribute('src')).toBe('cover.jpg');
