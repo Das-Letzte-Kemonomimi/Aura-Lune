@@ -421,7 +421,7 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
         <KeyboardShortcutsModal
           isOpen={isShortcutsModalOpen}
           onClose={() => setIsShortcutsModalOpen(false)}
-          currentLang={language}
+          loc={loc}
         />
       )}
 

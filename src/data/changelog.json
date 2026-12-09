@@ -30,6 +30,10 @@
       {
         "en": "ReplayGain now works for YouTube Music: after a song is downloaded, Aura-Lune measures its loudness once in the background, so from the next play on it sits at the same level as your tagged library tracks instead of jumping louder or quieter.",
         "pl": "ReplayGain działa teraz także dla YouTube Music: po pobraniu utworu Aura-Lune raz mierzy w tle jego głośność, więc od następnego odtworzenia gra on na tym samym poziomie co utwory z tagami w Twojej bibliotece, zamiast nagle być głośniejszy lub cichszy."
+      },
+      {
+        "en": "Keyboard shortcuts can now be changed. The new Settings → Shortcuts tab lists every shortcut, lets you press a new key combination, warns when a key is already taken and can reset one or all of them. Keys 5 to 8 open Search, Stem Projects, Radio and Stats, and Ctrl+, opens Settings.",
+        "pl": "Skróty klawiszowe można teraz zmieniać. Nowa zakładka Ustawienia → Skróty pokazuje wszystkie skróty, pozwala nacisnąć nową kombinację klawiszy, ostrzega, gdy klawisz jest już zajęty, i umożliwia przywrócenie jednego lub wszystkich skrótów. Klawisze od 5 do 8 otwierają Szukaj, Projekty stemów, Radio i Statystyki, a Ctrl+, otwiera Ustawienia."
       }
     ],
     "changed": [
@@ -72,6 +76,10 @@
       {
         "en": "The player bar now has a mini player button followed by an always-visible button that opens the full-screen player. The scroll-to-top button is gone, and the cover art opens Now Playing only when you are on another tab.",
         "pl": "Pasek odtwarzacza ma teraz przycisk mini odtwarzacza oraz zawsze widoczny przycisk otwierający odtwarzacz pełnoekranowy. Przycisk przewijania do góry zniknął, a okładka otwiera Teraz odtwarzane tylko wtedy, gdy jesteś na innej karcie."
+      },
+      {
+        "en": "The list of shortcuts moved from Settings → About to its own tab, the Changelog button is gone from About (the changelog is still under Updates), and the no-warranty notice now sits right below the links in smaller text.",
+        "pl": "Lista skrótów przeniosła się z Ustawienia → O programie do własnej zakładki, z O programie zniknął przycisk Dziennika zmian (nadal jest w Aktualizacjach), a informacja o braku gwarancji jest teraz tuż pod linkami, mniejszą czcionką."
       }
     ],
     "fixed": [

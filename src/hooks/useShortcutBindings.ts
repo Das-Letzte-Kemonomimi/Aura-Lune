@@ -1,0 +1,107 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { usePersistedState } from './usePersistedState';
+import {
+  formatActionKeys,
+  getShortcutAction,
+  isCustomized,
+  parseShortcutOverrides,
+  resolveBindings,
+  serializeBinding,
+  type Binding,
+  type KeyboardLayout,
+  type ShortcutActionId,
+  type ShortcutOverrides,
+} from '../utils/shortcutBindings';
+
+export const SHORTCUTS_STORAGE_KEY = 'auralune_shortcuts';
+
+const NO_OVERRIDES: ShortcutOverrides = {};
+
+interface KeyboardLike {
+  getLayoutMap?: () => Promise<KeyboardLayout>;
+}
+
+let layoutPromise: Promise<KeyboardLayout | null> | null = null;
+
+/** The user's keyboard layout, where the browser can tell (`null` otherwise); read once. */
+function loadKeyboardLayout(): Promise<KeyboardLayout | null> {
+  if (layoutPromise) return layoutPromise;
+  const keyboard = (navigator as Navigator & { keyboard?: KeyboardLike }).keyboard;
+  layoutPromise = (keyboard?.getLayoutMap?.() ?? Promise.resolve(null)).catch(() => null);
+  return layoutPromise;
+}
+
+/** The keyboard layout, so key labels show what is printed on the user's keys. */
+export function useKeyboardLayout(): KeyboardLayout | null {
+  const [layout, setLayout] = useState<KeyboardLayout | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void loadKeyboardLayout().then((map) => {
+      if (!cancelled) setLayout(map);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return layout;
+}
+
+/**
+ * The keys of every shortcut action: the defaults with the user's choices on top, saved in
+ * local storage. Every component using it (hotkeys, Settings, the cheat sheet) stays in sync.
+ */
+export function useShortcutBindings() {
+  const [overrides, setOverrides] = usePersistedState<ShortcutOverrides>(SHORTCUTS_STORAGE_KEY, NO_OVERRIDES, {
+    parse: parseShortcutOverrides,
+    serialize: JSON.stringify,
+  });
+  const bindings = useMemo(() => resolveBindings(overrides), [overrides]);
+
+  /** Gives `id` one key combination of the user's choice (the caller checks for conflicts first). */
+  const setBinding = useCallback(
+    (id: ShortcutActionId, binding: Binding) => {
+      const action = getShortcutAction(id);
+      if (action.fixed) return;
+      setOverrides((prev) => ({ ...prev, [id]: serializeBinding(binding) }));
+    },
+    [setOverrides],
+  );
+
+  /** Puts `binding` on `id` and hands `id`'s previous key to `otherId`. */
+  const swapBindings = useCallback(
+    (id: ShortcutActionId, binding: Binding, otherId: ShortcutActionId) => {
+      if (getShortcutAction(id).fixed || getShortcutAction(otherId).fixed) return;
+      const previous = bindings[id][0];
+      setOverrides((prev) => ({
+        ...prev,
+        [id]: serializeBinding(binding),
+        [otherId]: serializeBinding(previous),
+      }));
+    },
+    [bindings, setOverrides],
+  );
+
+  const resetBinding = useCallback(
+    (id: ShortcutActionId) => {
+      setOverrides((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    },
+    [setOverrides],
+  );
+
+  const resetAll = useCallback(() => setOverrides(NO_OVERRIDES), [setOverrides]);
+
+  const customized = useCallback((id: ShortcutActionId) => isCustomized(bindings, id), [bindings]);
+
+  return { bindings, setBinding, swapBindings, resetBinding, resetAll, isCustomized: customized };
+}
+
+/** The keys of every action as text (e.g. 'F2 / Shift + M'), labelled for the user's keyboard layout. */
+export function useShortcutKeyLabels() {
+  const { bindings } = useShortcutBindings();
+  const layout = useKeyboardLayout();
+  return useCallback((id: ShortcutActionId) => formatActionKeys(bindings[id], layout), [bindings, layout]);
+}

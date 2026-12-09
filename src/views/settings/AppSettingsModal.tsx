@@ -12,6 +12,7 @@ import { DataSettingsView, type DataSettingsViewProps } from './DataSettingsView
 import { ToolsSettingsView, type ToolsSettingsViewProps } from './ToolsSettingsView';
 import { UpdatesSettingsView, type UpdatesSettingsViewProps } from './UpdatesSettingsView';
 import { AboutSettingsView, type AboutSettingsViewProps } from './AboutSettingsView';
+import { ShortcutsSettingsView } from './ShortcutsSettingsView';
 import { type Translations } from '../../i18n';
 
 export interface AppSettingsModalProps {
@@ -66,6 +67,7 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
     >
       {activeTab === 'general' && <GeneralSettingsView {...generalProps} />}
       {activeTab === 'appearance' && <AppearanceSettingsView {...appearanceProps} />}
+      {activeTab === 'shortcuts' && <ShortcutsSettingsView loc={loc} />}
       {activeTab === 'playback' && <PlaybackSettingsView {...playbackProps} />}
       {activeTab === 'audio' && <AudioEngineSettingsView {...audioProps} />}
       {activeTab === 'library' && <LibrarySettingsView {...libraryProps} />}

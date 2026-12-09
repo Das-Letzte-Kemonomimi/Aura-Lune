@@ -1,7 +1,7 @@
 import React from 'react';
 import { openExternalUrl } from '../../api/ipc';
-import { Activity, AlertTriangle, History, Music, HeartHandshake, ExternalLink } from '../../components/ui/icons';
-import { Badge, Button, Callout, Kbd, SettingRow, SettingsGroup, type ToneOrNeutral } from '../../components/ui';
+import { Activity, AlertTriangle, Music, HeartHandshake, ExternalLink } from '../../components/ui/icons';
+import { Badge, Button, Callout, SettingRow, SettingsGroup, type ToneOrNeutral } from '../../components/ui';
 import { textTones } from '../../components/ui/tones';
 import { type Language, type Translations } from '../../i18n';
 import type { BuildInfo } from '../../types/updates';
@@ -25,7 +25,6 @@ export interface AboutSettingsViewProps {
   language: Language;
   loc: Translations;
   onOpenHealthCheck: () => void;
-  onOpenChangelog: () => void;
 }
 
 export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
@@ -35,7 +34,6 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
   language: _language,
   loc,
   onOpenHealthCheck,
-  onOpenChangelog,
 }) => {
   const handleOpenExternalUrl = async (url: string) => {
     try {
@@ -50,19 +48,6 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
     { label: loc.settings.aboutDsp, value: 'SoundTouch & Rubber Band', desc: loc.settings.aboutDspDesc, tone: 'cyan' },
     { label: loc.settings.aboutLibrary, value: 'SQLite (sqlx) + Cover Art Archive', desc: loc.settings.aboutLibraryDesc, tone: 'purple' },
     { label: loc.settings.aboutLicense, value: 'GPL-3.0-or-later', desc: loc.settings.aboutLicenseDesc, tone: 'green' },
-  ];
-
-  const shortcuts = [
-    { key: 'Space', desc: loc.shortcuts.playPause },
-    { key: '← / →', desc: loc.shortcuts.seekFwdBack },
-    { key: 'Ctrl + ← / →', desc: `${loc.shortcuts.prevTrack} / ${loc.shortcuts.nextTrack}` },
-    { key: '↑ / ↓', desc: loc.shortcuts.volUpDown },
-    { key: 'M', desc: loc.shortcuts.muteUnmute },
-    { key: 'N / P', desc: `${loc.shortcuts.nextTrack} / ${loc.shortcuts.prevTrack}` },
-    { key: 'Q', desc: loc.nav.queue },
-    { key: 'F / Ctrl+F', desc: loc.library.searchPlaceholder },
-    { key: '1, 2, 3, 4', desc: `${loc.nav.nowPlaying}, ${loc.nav.library}, ${loc.nav.playlists}, ${loc.nav.dsp}` },
-    { key: 'Esc', desc: loc.common.close },
   ];
 
   return (
@@ -92,16 +77,10 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
         </>
       }
       actions={
-        <>
-          <Button onClick={onOpenHealthCheck}>
-            <Activity />
-            {loc.healthCheck.title}
-          </Button>
-          <Button onClick={onOpenChangelog}>
-            <History />
-            {loc.settings.changelog}
-          </Button>
-        </>
+        <Button onClick={onOpenHealthCheck}>
+          <Activity />
+          {loc.healthCheck.title}
+        </Button>
       }
     >
       {/* Creator links: Bandcamp & the Sorta app for AuDHD / ADHD */}
@@ -145,6 +124,12 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
         />
       </SettingsGroup>
 
+      {/* No warranty, right under the links: the long text is set small */}
+      <Callout tone="amber" icon={<AlertTriangle size={18} />}>
+        <h4 className="mb-1 text-md font-extrabold text-accent-amber">{loc.settings.disclaimerTitle}</h4>
+        <p className="text-xs leading-normal text-fg-muted">{loc.settings.disclaimerBody}</p>
+      </Callout>
+
       <SettingsGroup label={loc.settings.group.builtWith}>
         {techCards.map((card) => (
           <SettingRow
@@ -160,29 +145,6 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
           />
         ))}
       </SettingsGroup>
-
-      {/* Keyboard shortcuts */}
-      <SettingsGroup label={loc.shortcuts.title}>
-        <div className="@container">
-          <ul className="grid grid-cols-1 @xl:grid-cols-2">
-            {shortcuts.map((item) => (
-              <li
-                key={item.key}
-                className="flex items-center justify-between gap-3 border-t border-line px-4 py-2 text-ui first:border-t-0 @xl:nth-[2]:border-t-0"
-              >
-                <span className="text-fg-secondary">{item.desc}</span>
-                <Kbd>{item.key}</Kbd>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </SettingsGroup>
-
-      {/* Disclaimer / no warranty */}
-      <Callout tone="amber" icon={<AlertTriangle size={18} />}>
-        <h4 className="mb-1.5 text-md font-extrabold text-accent-amber">{loc.settings.disclaimerTitle}</h4>
-        <p className="text-ui leading-relaxed text-fg-secondary">{loc.settings.disclaimerBody}</p>
-      </Callout>
     </SettingsPage>
   );
 };

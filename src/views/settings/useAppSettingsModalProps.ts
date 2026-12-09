@@ -23,7 +23,6 @@ import type { TranscodeSettingsViewProps } from './TranscodeSettingsView';
 import type { AppearanceSettingsViewProps } from './AppearanceSettingsView';
 import type { UpdatesSettingsViewProps } from './UpdatesSettingsView';
 import type { AboutSettingsViewProps } from './AboutSettingsView';
-import type { LegacySettingsTab, SettingsTab } from '../../types/navigation';
 import type { DataSettingsViewProps } from './DataSettingsView';
 
 export interface UseAppSettingsModalPropsParams {
@@ -99,7 +98,6 @@ export interface UseAppSettingsModalPropsParams {
   about?: Partial<{
     appIconStyle: AboutSettingsViewProps['appIconStyle'];
     setIsHealthCheckModalOpen: (v: boolean) => void;
-    setSettingsTab: (t: SettingsTab | LegacySettingsTab) => void;
     setIsOnboardingOpen: (v: boolean) => void;
   }>;
   backup?: Partial<{
@@ -441,7 +439,6 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     language,
     loc,
     onOpenHealthCheck: () => about.setIsHealthCheckModalOpen(true),
-    onOpenChangelog: () => about.setSettingsTab('updates'),
   };
 
   return {

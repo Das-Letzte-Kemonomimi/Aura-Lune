@@ -28,6 +28,7 @@ describe('normalizeSettingsTab', () => {
     ['transcode', 'export'],
     ['backup', 'data'],
     ['updates', 'updates'],
+    ['shortcuts', 'shortcuts'],
     ['about', 'about'],
     ['playback', 'playback'],
     ['integrations', 'integrations'],
