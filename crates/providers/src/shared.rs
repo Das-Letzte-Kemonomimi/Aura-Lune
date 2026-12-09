@@ -67,6 +67,15 @@ impl ProviderHttp {
     }
 }
 
+/// Whether `path` is a file that resolves, symlinks included, to a place inside `dir`.
+/// Both are canonicalized, so `..` segments and links pointing out of `dir` do not count.
+pub fn is_file_inside_dir(dir: &std::path::Path, path: &std::path::Path) -> bool {
+    let (Ok(dir), Ok(path)) = (dir.canonicalize(), path.canonicalize()) else {
+        return false;
+    };
+    path.is_file() && path.starts_with(dir)
+}
+
 /// Normalizes a `Content-Type` header (`image/png; charset=utf-8` -> `image/png`) and streams
 /// the image payload bounded by `metadata::MAX_COVER_BYTES`.
 pub async fn read_bounded_image_response(

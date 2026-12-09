@@ -152,14 +152,14 @@ impl YouTubeMusicProvider {
         }
     }
 
-    fn effective_cache_dir(&self) -> PathBuf {
-        let dir = self
-            .config
-            .stream_cache_dir
-            .clone()
-            .unwrap_or_else(|| std::env::temp_dir().join("auralune-ytdlp-streams"));
+    /// The configured stream cache directory. There is no fallback under `/tmp`: a shared,
+    /// predictable directory is not somewhere to put downloaded files.
+    fn effective_cache_dir(&self) -> Result<PathBuf, ProviderError> {
+        let dir = self.config.stream_cache_dir.clone().ok_or_else(|| {
+            ProviderError::Internal("The YouTube stream cache directory is not configured.".into())
+        })?;
         cache::sweep_stale_part_files_once(&dir);
-        dir
+        Ok(dir)
     }
 
     /// Whether the primary player client failed often enough to be skipped (see
@@ -363,7 +363,7 @@ impl MusicProvider for YouTubeMusicProvider {
                 .map(|guard| guard.contains(&video_id))
                 .unwrap_or(false);
 
-        let cache_dir = self.effective_cache_dir();
+        let cache_dir = self.effective_cache_dir()?;
         if self.config.cache_enabled && !use_fallback_client {
             let disk_dir = cache_dir.clone();
             let disk_id = video_id.clone();
@@ -469,7 +469,9 @@ impl MusicProvider for YouTubeMusicProvider {
         }
         self.stream_cache.invalidate(external_id);
         let safe_id = sanitize_cache_id(external_id);
-        cache::remove_cached_audio_files(&self.effective_cache_dir(), &safe_id);
+        if let Ok(dir) = self.effective_cache_dir() {
+            cache::remove_cached_audio_files(&dir, &safe_id);
+        }
         if let Ok(mut guard) = self.fallback_clients.write() {
             guard.insert(external_id.to_string());
         }
@@ -477,7 +479,7 @@ impl MusicProvider for YouTubeMusicProvider {
 
     async fn cached_audio_path(&self, external_id: &str) -> Option<PathBuf> {
         let safe_id = sanitize_cache_id(external_id);
-        cache::find_cached_audio_file(&self.effective_cache_dir(), &safe_id)
+        cache::find_cached_audio_file(&self.effective_cache_dir().ok()?, &safe_id)
     }
 
     async fn browse_categories(&self) -> Result<Vec<BrowseCategory>, ProviderError> {
@@ -614,7 +616,7 @@ impl MusicProvider for YouTubeMusicProvider {
                 "Only track metadata lookup is supported.".to_string(),
             ));
         }
-        let cache_dir = self.effective_cache_dir();
+        let cache_dir = self.effective_cache_dir()?;
         if self.config.cache_enabled {
             if let Some(sidecar) = cache::read_sidecar_meta(&cache_dir, external_id) {
                 if let Some(title) = sidecar.title.clone() {
@@ -681,7 +683,9 @@ impl MusicProvider for YouTubeMusicProvider {
                 .ok()
                 .and_then(|m| m.get(trimmed).cloned());
             let sidecar_hit = mem_hit.or_else(|| {
-                cache::read_sidecar_meta(&self.effective_cache_dir(), trimmed)
+                self.effective_cache_dir()
+                    .ok()
+                    .and_then(|dir| cache::read_sidecar_meta(&dir, trimmed))
                     .and_then(|s| s.cover_url)
             });
             let info_hit = if let Some(url) = sidecar_hit {
@@ -766,7 +770,7 @@ impl MusicProvider for YouTubeMusicProvider {
             guard.clear();
         }
         self.primary_client_failures.store(0, Ordering::Relaxed);
-        let cache_dir = self.effective_cache_dir();
+        let cache_dir = self.effective_cache_dir()?;
         Ok(
             tokio::task::spawn_blocking(move || clear_cached_audio_dir(&cache_dir))
                 .await

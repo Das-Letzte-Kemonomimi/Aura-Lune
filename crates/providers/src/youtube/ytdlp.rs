@@ -256,9 +256,10 @@ pub async fn run_ytdlp_command(
         if let Some(cached) = resolve_cached_local_stream(cache_dir, video_id, quality) {
             return Ok(cached);
         }
-    } else {
-        cache::remove_cached_audio_files(cache_dir, &safe_id);
     }
+    // A file left over from a lower quality tier (or a failed client) would make yt-dlp report
+    // "already downloaded" and keep it, mislabelled with the new tier.
+    cache::remove_cached_audio_files(cache_dir, &safe_id);
 
     tokio::fs::create_dir_all(cache_dir).await.map_err(|e| {
         ProviderError::Internal(format!(
@@ -267,7 +268,9 @@ pub async fn run_ytdlp_command(
     })?;
 
     let output_template = cache_dir.join(format!("{safe_id}.%(ext)s"));
-    cmd.arg("--no-playlist")
+    // Never the user's own yt-dlp config: it could change the output path or the format.
+    cmd.arg("--ignore-config")
+        .arg("--no-playlist")
         .arg("--no-warnings")
         .arg("--no-simulate")
         .arg("--concurrent-fragments")
@@ -349,7 +352,12 @@ pub async fn run_ytdlp_command(
         .filter(|l| !l.is_empty())
         .collect();
     let parsed_meta = lines.iter().find_map(|l| parse_ytdlp_print_meta(l));
-    let printed_path = lines.iter().rev().map(PathBuf::from).find(|p| p.is_file());
+    // Only a file inside the cache counts: the printed path comes from a subprocess output.
+    let printed_path = lines
+        .iter()
+        .rev()
+        .map(PathBuf::from)
+        .find(|p| crate::shared::is_file_inside_dir(cache_dir, p));
 
     let final_path = printed_path
         .or_else(|| cache::find_cached_audio_file(cache_dir, &safe_id))

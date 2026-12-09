@@ -349,7 +349,8 @@ pub async fn search_import_youtube_browser_cookies(
         "--cookies",
     ])
     .arg(&temp_path)
-    .arg("--list-impersonate-targets");
+    .arg("--list-impersonate-targets")
+    .kill_on_drop(true);
 
     let output = tokio::time::timeout(COOKIE_IMPORT_TIMEOUT, cmd.output())
         .await

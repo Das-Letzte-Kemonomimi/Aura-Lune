@@ -166,6 +166,8 @@ pub async fn import_audio_from_url(
     let start_time = std::time::SystemTime::now();
 
     let mut cmd = crate::setup::ytdlp_tokio_command();
+    // Never the user's own yt-dlp config: it could redirect the output outside the chosen folder.
+    cmd.arg("--ignore-config");
     if is_playlist {
         cmd.arg("--yes-playlist");
         if let Some(max) = max_items {
@@ -217,7 +219,9 @@ pub async fn import_audio_from_url(
         let trimmed = line.trim();
         if !trimmed.is_empty() {
             let p = PathBuf::from(trimmed);
-            if p.exists() && p.is_file() && !resolved_files.contains(&p) {
+            // The printed path comes from a subprocess: it must be a file inside the target folder.
+            if providers::shared::is_file_inside_dir(&dest_dir, &p) && !resolved_files.contains(&p)
+            {
                 resolved_files.push(p);
             }
         }
