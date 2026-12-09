@@ -36,7 +36,6 @@ describe('useMainRouterProps', () => {
       handleToggleInfinityQueue: vi.fn(),
       setIsAudioPathModalOpen: vi.fn(),
       setIsLoFiModalOpen: vi.fn(),
-      setIsShortcutsModalOpen: vi.fn(),
       setIsLoopEditorOpen: vi.fn(),
       setIsBookmarksModalOpen: vi.fn(),
       setIsSaveQueueModalOpen: vi.fn(),
@@ -343,6 +342,46 @@ describe('useMainRouterProps', () => {
     expect(result.current.playlistsProps.playlists).toHaveLength(1);
     expect(result.current.statsProps).toBeDefined();
     expect(result.current.statsProps.currentLang).toBe('en');
+  });
+
+  it('passes the Now Playing tool and atmosphere props from App values and the modal bundle', () => {
+    const loc = getTranslations('en');
+    const setIsKeyBpmModalOpen = vi.fn();
+    const setIsAnalysisModalOpen = vi.fn();
+    const setIsHarmonicSuggesterOpen = vi.fn();
+    const setIsSoundscapeOpen = vi.fn();
+    const setIsSleepTimerOpen = vi.fn();
+    const onToggleDesktopLyrics = vi.fn();
+    const onCycleAmbience = vi.fn();
+
+    const { result } = renderHook(() =>
+      useMainRouterProps({
+        language: 'en',
+        loc,
+        modals: { setIsKeyBpmModalOpen, setIsAnalysisModalOpen, setIsHarmonicSuggesterOpen, setIsSoundscapeOpen, isSoundscapeOpen: true },
+        showDesktopLyrics: true,
+        onToggleDesktopLyrics,
+        ambienceMode: 'snow',
+        onCycleAmbience,
+        setIsSleepTimerOpen,
+        sleepTimerRemainingSec: 90,
+        sleepTimerTargetMode: 'time',
+      } as any),
+    );
+
+    const player = result.current.playerProps;
+    expect(player.setIsKeyBpmModalOpen).toBe(setIsKeyBpmModalOpen);
+    expect(player.setIsAnalysisModalOpen).toBe(setIsAnalysisModalOpen);
+    expect(player.setIsHarmonicSuggesterOpen).toBe(setIsHarmonicSuggesterOpen);
+    expect(player.setIsSoundscapeOpen).toBe(setIsSoundscapeOpen);
+    expect(player.isSoundscapeOpen).toBe(true);
+    expect(player.setIsSleepTimerOpen).toBe(setIsSleepTimerOpen);
+    expect(player.showDesktopLyrics).toBe(true);
+    expect(player.onToggleDesktopLyrics).toBe(onToggleDesktopLyrics);
+    expect(player.ambienceMode).toBe('snow');
+    expect(player.onCycleAmbience).toBe(onCycleAmbience);
+    expect(player.sleepTimerRemainingSec).toBe(90);
+    expect(player.sleepTimerTargetMode).toBe('time');
   });
 
   it('switches to library albums detail when handleOpenAlbumInLibrary is called', () => {

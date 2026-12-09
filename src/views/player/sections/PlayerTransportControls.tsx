@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bookmark, ChevronDown, Keyboard, Mic2, Pause, Play, Repeat, Repeat1, Shuffle, Sliders, SkipBack, SkipForward, X } from '../../../components/ui/icons';
+import { Bookmark, ChevronDown, Pause, Play, Repeat, Repeat1, Shuffle, Sliders, SkipBack, SkipForward, X } from '../../../components/ui/icons';
 import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { currentPositionMs, useLiveVolume } from '../../../state/livePlayback';
@@ -8,7 +8,7 @@ import { cn } from '../../../utils/cn';
 import { Button, Chip, IconButton, ToolGroup } from '../../../components/ui';
 import { VolumeIcon, VolumeSlider } from '../../../components';
 
-export type PlayerTransportControlsProps = Pick<PlayerViewProps, 'currentBookmark' | 'handleSaveBookmark' | 'loc' | 'activeTrackId' | 'handleJumpToBookmark' | 'formatTime' | 'handleDeleteBookmark' | 'showMessage' | 'setIsBookmarksModalOpen' | 'currentTrackBookmarks' | 'setLoopPointA' | 'formatTimeMs' | 'loopPointA' | 'setLoopPointB' | 'loopPointB' | 'setIsLoopEditorOpen' | 'setIsShortcutsModalOpen' | 'setShowLyrics' | 'showLyrics' | 'handleToggleShuffle' | 'queue' | 'handlePrevious' | 'handlePlayPause' | 'handleNext' | 'handleCycleLoopMode' | 'handleToggleMute' | 'handleVolumeChange' | 'formatVolumeValue' | 'handleToggleVolumeUnit' | 'volumeUnit'> & {
+export type PlayerTransportControlsProps = Pick<PlayerViewProps, 'currentBookmark' | 'handleSaveBookmark' | 'loc' | 'activeTrackId' | 'handleJumpToBookmark' | 'formatTime' | 'handleDeleteBookmark' | 'showMessage' | 'setIsBookmarksModalOpen' | 'currentTrackBookmarks' | 'setLoopPointA' | 'formatTimeMs' | 'loopPointA' | 'setLoopPointB' | 'loopPointB' | 'setIsLoopEditorOpen' | 'handleToggleShuffle' | 'queue' | 'handlePrevious' | 'handlePlayPause' | 'handleNext' | 'handleCycleLoopMode' | 'handleToggleMute' | 'handleVolumeChange' | 'formatVolumeValue' | 'handleToggleVolumeUnit' | 'volumeUnit'> & {
   status: PlaybackStatus;
 };
 
@@ -94,11 +94,8 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
   queue,
   setIsBookmarksModalOpen,
   setIsLoopEditorOpen,
-  setIsShortcutsModalOpen,
   setLoopPointA,
   setLoopPointB,
-  setShowLyrics,
-  showLyrics,
   showMessage,
   status,
   volumeUnit,
@@ -281,18 +278,6 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
             </Button>
           )}
         </div>
-
-        </ToolGroup>
-
-        <ToolGroup size="sm" className="flex items-center gap-1">
-        <IconButton size="sm" variant="secondary" label={loc.shortcuts.title} onClick={() => setIsShortcutsModalOpen(true)}>
-          <Keyboard />
-        </IconButton>
-
-        <Chip tone="cyan" pressed={showLyrics} onClick={() => setShowLyrics(!showLyrics)} title={loc.shortcuts.lyrics} className="h-7">
-          <Mic2 />
-          {loc.player.lyrics}
-        </Chip>
 
         </ToolGroup>
       </div>
