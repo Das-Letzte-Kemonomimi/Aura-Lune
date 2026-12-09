@@ -64,7 +64,13 @@ pub struct YouTubeConfig {
     pub cache_max_bytes: u64,
     /// Bitrate ceiling for new downloads; cached files below it are downloaded again.
     pub stream_quality: StreamQuality,
+    /// Video ids of the tracks playing right now. Their cached files survive a prune, even with
+    /// the cache off (budget 0), which otherwise deletes every file but the one just resolved.
+    pub playing_ids: Option<PlayingIds>,
 }
+
+/// Returns the YouTube video ids that are playing now (see [`YouTubeConfig::playing_ids`]).
+pub type PlayingIds = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
 
 impl Default for YouTubeConfig {
     fn default() -> Self {
@@ -79,6 +85,7 @@ impl Default for YouTubeConfig {
             tool_limitation: None,
             cache_enabled: true,
             cache_max_bytes: DEFAULT_MAX_CACHED_AUDIO_BYTES,
+            playing_ids: None,
             stream_quality: StreamQuality::default(),
         }
     }
@@ -446,8 +453,21 @@ impl MusicProvider for YouTubeMusicProvider {
             let dir = cache_dir.clone();
             let cache_enabled = self.config.cache_enabled;
             let vid = video_id.clone();
+            let playing = self
+                .config
+                .playing_ids
+                .as_ref()
+                .map(|ids| ids())
+                .unwrap_or_default();
             let _ = tokio::task::spawn_blocking(move || {
-                cache::prune_audio_cache_to_budget(&dir, Some(&path), budget);
+                let mut keep = vec![path];
+                keep.extend(
+                    playing.iter().filter_map(|id| {
+                        cache::find_cached_audio_file(&dir, &sanitize_cache_id(id))
+                    }),
+                );
+                let keep_refs: Vec<&std::path::Path> = keep.iter().map(PathBuf::as_path).collect();
+                cache::prune_audio_cache_to_budget(&dir, &keep_refs, budget);
                 if !cache_enabled {
                     let _ = std::fs::remove_file(cache::sidecar_meta_path(
                         &dir,

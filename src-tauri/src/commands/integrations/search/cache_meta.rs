@@ -669,7 +669,7 @@ async fn download_remote_stream_to_cache(
     let prune_dir = dir.clone();
     let keep = target.clone();
     let _ = tokio::task::spawn_blocking(move || {
-        prune_audio_cache_to_budget(&prune_dir, Some(&keep), max_bytes);
+        prune_audio_cache_to_budget(&prune_dir, &[keep.as_path()], max_bytes);
     })
     .await;
     Some(target)
@@ -808,10 +808,10 @@ pub fn prune_all_provider_caches_sync(data_dir: &Path, max_bytes: u64) {
     }
     // Split excess trimming proportionally / prune both to fit remaining audio cap
     let yt_budget = audio_budget.saturating_sub(other_bytes.min(audio_budget / 2));
-    prune_audio_cache_to_budget(&yt_dir, None, yt_budget);
+    prune_audio_cache_to_budget(&yt_dir, &[], yt_budget);
     let (_, yt_after) = cached_dir_stats(&yt_dir);
     let remaining_budget = audio_budget.saturating_sub(yt_after);
-    prune_audio_cache_to_budget(&other_dir, None, remaining_budget);
+    prune_audio_cache_to_budget(&other_dir, &[], remaining_budget);
 }
 
 pub fn clear_all_provider_caches_sync(data_dir: &Path) -> u64 {

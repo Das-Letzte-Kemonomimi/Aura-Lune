@@ -13,6 +13,35 @@ const PREWARM_QUEUE_WINDOW: usize = 3;
 /// what made playback stutter. Foreground resolves never wait for this gate.
 static PREWARM_GATE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
 
+/// Logical URI of the track playing now, kept by the playback ticker. The providers read it to keep
+/// that track's cached file out of their cache prune.
+static PLAYING_URI: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+
+/// Records the URI of the track playing now (`None` when nothing plays).
+pub fn note_playing_uri(uri: Option<&str>) {
+    let unchanged = PLAYING_URI
+        .read()
+        .map(|current| current.as_deref() == uri)
+        .unwrap_or(true);
+    if unchanged {
+        return;
+    }
+    if let Ok(mut current) = PLAYING_URI.write() {
+        *current = uri.map(str::to_string);
+    }
+}
+
+/// YouTube video ids of the track playing now: at most one.
+pub fn playing_youtube_ids() -> Vec<String> {
+    let uri = PLAYING_URI.read().ok().and_then(|current| current.clone());
+    uri.as_deref()
+        .and_then(parse_logical_uri)
+        .filter(|(provider_id, _, _)| provider_id == "youtube")
+        .map(|(_, _, external_id)| external_id)
+        .into_iter()
+        .collect()
+}
+
 tokio::task_local! {
     /// Set while a pre-warm resolves, so the yt-dlp runner can start its process at background
     /// priority (see [`crate::setup::lower_child_priority`]).

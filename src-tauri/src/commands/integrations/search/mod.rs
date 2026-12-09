@@ -17,7 +17,8 @@ pub use cache_meta::{
     search_get_cache_stats, search_get_queue_provider_meta, search_update_cache_settings,
 };
 pub use resolution::{
-    invalidate_provider_stream, prewarm_provider_uri, resolve_provider_uri_blocking,
+    invalidate_provider_stream, note_playing_uri, prewarm_provider_uri,
+    resolve_provider_uri_blocking,
 };
 
 use super::super::error::CommandError;
@@ -165,6 +166,7 @@ pub fn build_provider_registry_with_innertube(
             .get(YOUTUBE_STREAM_QUALITY_KEY)
             .map(|raw| StreamQuality::from_setting(raw))
             .unwrap_or_default(),
+        playing_ids: Some(Arc::new(resolution::playing_youtube_ids)),
     };
     let nav_config = NavidromeConfig {
         server_url: settings.get(NAVIDROME_URL_KEY).cloned().unwrap_or_default(),

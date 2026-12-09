@@ -143,3 +143,33 @@ fn test_playback_sample_without_a_track_has_no_ids() {
     let s = playback_sample(&status, 0, 0, 0);
     assert!(s.queue_item_id.is_none() && s.track_id.is_none());
 }
+
+#[test]
+fn prewarm_is_skipped_when_the_provider_cache_is_off() {
+    use auralune_desktop::setup::playback_ticker::prewarm_wanted;
+
+    let playing = sample_dto(PlaybackState::Playing, 10_000);
+    assert!(prewarm_wanted(&playing, true));
+    // With the cache off every resolve prunes all files but its own, so a pre-warm of the next
+    // track would delete the file that is playing.
+    assert!(!prewarm_wanted(&playing, false));
+}
+
+#[test]
+fn prewarm_waits_for_steady_playback() {
+    use auralune_desktop::setup::playback_ticker::prewarm_wanted;
+
+    assert!(!prewarm_wanted(
+        &sample_dto(PlaybackState::Playing, 500),
+        true
+    ));
+    assert!(!prewarm_wanted(
+        &sample_dto(PlaybackState::Paused, 10_000),
+        true
+    ));
+    let loading = PlaybackStatusDto {
+        is_loading: true,
+        ..sample_dto(PlaybackState::Playing, 10_000)
+    };
+    assert!(!prewarm_wanted(&loading, true));
+}

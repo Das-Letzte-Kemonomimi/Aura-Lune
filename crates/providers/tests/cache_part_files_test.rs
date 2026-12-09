@@ -55,7 +55,7 @@ fn stats_and_prune_ignore_part_files() {
     let (tracks, _bytes) = cached_dir_stats(&dir);
     assert_eq!(tracks, 1);
 
-    prune_audio_cache_to_budget(&dir, None, 0);
+    prune_audio_cache_to_budget(&dir, &[], 0);
     assert!(
         dir.join(part_file_name("half", 1, 1)).exists(),
         "an in-flight download is not the prune's to delete"
