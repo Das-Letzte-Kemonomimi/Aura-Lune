@@ -186,6 +186,10 @@
       {
         "en": "Clear queue now stays cleared when Autoplay is on: the current song finishes and playback stops, until you add songs again.",
         "pl": "Wyczyszczona kolejka zostaje pusta także przy włączonym Autoodtwarzaniu: bieżący utwór dogrywa się do końca i odtwarzanie się zatrzymuje, dopóki nie dodasz nowych utworów."
+      },
+      {
+        "en": "Adding the same song to the queue twice from a folder or by drag and drop now works: removing or highlighting one copy no longer affects the other.",
+        "pl": "Dodanie tego samego utworu do kolejki dwa razy z folderu lub przez przeciągnięcie działa teraz poprawnie: usunięcie lub podświetlenie jednej kopii nie wpływa na drugą."
       }
     ]
   },
