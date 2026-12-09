@@ -438,3 +438,30 @@ fn set_active_item_clears_active_stream_and_preserves_duplicate_index() {
     assert_eq!(q.current_index, Some(2));
     assert!(q.active_stream.is_none());
 }
+
+#[test]
+fn restore_cursor_puts_back_the_playing_position_after_a_failed_switch() {
+    let mut q = shuffled_queue(6, 2);
+    q.next();
+    let cursor = q.cursor();
+    let playing = q.current_item().unwrap().id.clone();
+
+    q.next();
+    q.next();
+    assert!(q.restore_cursor(&cursor));
+
+    assert_eq!(q.current_item().unwrap().id, playing);
+    assert_eq!(q.shuffle_order[q.shuffle_cursor], q.current_index.unwrap());
+}
+
+#[test]
+fn restore_cursor_refuses_a_position_beyond_a_shrunk_queue() {
+    let mut q = PlaybackQueue::new();
+    q.set_items(items(5), Some(4));
+    let cursor = q.cursor();
+
+    q.set_items(items(2), Some(0));
+
+    assert!(!q.restore_cursor(&cursor));
+    assert_eq!(q.current_index, Some(0));
+}

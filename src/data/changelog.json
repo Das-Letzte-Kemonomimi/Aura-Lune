@@ -158,6 +158,10 @@
       {
         "en": "Removing the song that is playing from the queue no longer jumps to its neighbour: the song keeps playing, and the next one starts when it ends.",
         "pl": "Usunięcie z kolejki odtwarzanego utworu nie przeskakuje już do sąsiedniego: utwór gra dalej, a następny zaczyna się, gdy ten się skończy."
+      },
+      {
+        "en": "If a song cannot be played (for example its file was deleted), you now get an error message and the previous song keeps playing, instead of going silent.",
+        "pl": "Gdy utworu nie da się odtworzyć (np. plik został usunięty), pojawia się komunikat o błędzie, a poprzedni utwór gra dalej, zamiast zapadać w ciszę."
       }
     ]
   },
