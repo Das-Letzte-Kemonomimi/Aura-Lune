@@ -627,6 +627,7 @@
     "albumFilterMissingCoverHint": "Альбомы без обложки",
     "alphaJumpLabel": "Перейти к букве",
     "alphaJumpOther": "Цифры и символы",
+    "goToPlaying": "Перейти к текущему треку",
     "pageRange": "{0}–{1} из {2}",
     "pageNav": "Страницы",
     "pageFirst": "Первая страница",

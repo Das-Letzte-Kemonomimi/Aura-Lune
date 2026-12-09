@@ -63,6 +63,50 @@ describe('PlayerQueuePanel', () => {
     vi.clearAllMocks();
   });
 
+  describe('scrolling to the playing track', () => {
+    const scrollTo = vi.fn();
+    const longQueue = (currentIndex: number | null): PlaybackQueue => ({
+      items: Array.from({ length: 60 }, (_, i) => ({
+        id: `q-${i}`,
+        track_id: i,
+        uri: `file:///music/${i}.flac`,
+        title: `Song ${i}`,
+        artist: 'Artist',
+        album: 'Album',
+        duration_ms: 180_000,
+      })),
+      current_index: currentIndex,
+      loop_mode: 'None',
+      shuffle: false,
+      shuffle_order: [],
+      shuffle_cursor: 0,
+    });
+
+    beforeEach(() => {
+      scrollTo.mockClear();
+      Element.prototype.scrollTo = scrollTo as unknown as typeof Element.prototype.scrollTo;
+    });
+
+    it('brings the playing track into view when the panel first shows it', () => {
+      render(<PlayerQueuePanel {...makeProps({ queue: longQueue(40) })} />);
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      expect(scrollTo.mock.calls[0][0].top).toBeGreaterThan(0);
+    });
+
+    it('does not scroll again when the playing track changes later', () => {
+      const { rerender } = render(<PlayerQueuePanel {...makeProps({ queue: longQueue(40) })} />);
+      rerender(<PlayerQueuePanel {...makeProps({ queue: longQueue(41) })} />);
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for a playing track, then scrolls once', () => {
+      const { rerender } = render(<PlayerQueuePanel {...makeProps({ queue: longQueue(null) })} />);
+      expect(scrollTo).not.toHaveBeenCalled();
+      rerender(<PlayerQueuePanel {...makeProps({ queue: longQueue(30) })} />);
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('renders empty state when queue has no items', () => {
     const props = makeProps({
       queue: { items: [], current_index: null, loop_mode: 'None', shuffle: false, shuffle_order: [], shuffle_cursor: 0 },

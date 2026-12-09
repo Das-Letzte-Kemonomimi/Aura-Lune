@@ -627,6 +627,7 @@
     "albumFilterMissingCoverHint": "Albumit ilman kantta",
     "alphaJumpLabel": "Siirry kirjaimeen",
     "alphaJumpOther": "Numerot ja symbolit",
+    "goToPlaying": "Siirry soivaan kappaleeseen",
     "pageRange": "{0}–{1} / {2}",
     "pageNav": "Sivutus",
     "pageFirst": "Ensimmäinen sivu",

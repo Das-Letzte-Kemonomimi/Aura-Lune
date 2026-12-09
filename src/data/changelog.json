@@ -66,6 +66,10 @@
       {
         "en": "Tooltips on the player bar and Now Playing buttons now show their keyboard shortcut, and key names such as Ctrl and Space follow your language.",
         "pl": "Podpowiedzi przycisków paska odtwarzacza i ekranu Teraz odtwarzane pokazują teraz skrót klawiszowy, a nazwy klawiszy, takie jak Ctrl czy Spacja, są w Twoim języku."
+      },
+      {
+        "en": "The Library has a Go to playing track button, and the queue now opens on the song that is playing.",
+        "pl": "Biblioteka ma przycisk Przejdź do granego utworu, a kolejka otwiera się teraz na aktualnie granym utworze."
       }
     ],
     "changed": [

@@ -627,6 +627,7 @@
     "albumFilterMissingCoverHint": "Albums sans pochette",
     "alphaJumpLabel": "Aller à la lettre",
     "alphaJumpOther": "Chiffres et symboles",
+    "goToPlaying": "Aller au titre en cours",
     "pageRange": "{0}–{1} sur {2}",
     "pageNav": "Pagination",
     "pageFirst": "Première page",

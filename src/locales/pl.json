@@ -627,6 +627,7 @@
     "albumFilterMissingCoverHint": "Albumy bez okładki",
     "alphaJumpLabel": "Skocz do litery",
     "alphaJumpOther": "Cyfry i symbole",
+    "goToPlaying": "Przejdź do granego utworu",
     "pageRange": "{0}–{1} z {2}",
     "pageNav": "Stronicowanie",
     "pageFirst": "Pierwsza strona",

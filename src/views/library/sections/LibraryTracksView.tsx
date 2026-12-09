@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, BarChart3, FilePlus, FolderOpen, FolderPlus, ListPlus, Search, Sliders, SortAscending, SortDescending, Tag as TagIcon } from '../../../components/ui/icons';
+import { Activity, BarChart3, Crosshair, FilePlus, FolderOpen, FolderPlus, ListPlus, Search, Sliders, SortAscending, SortDescending, Tag as TagIcon } from '../../../components/ui/icons';
 import type { LibraryViewProps } from '../LibraryView';
 import { usePersistedState } from '../../../hooks/usePersistedState';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
-import { Button, EmptyState } from '../../../components/ui';
+import { Button, EmptyState, IconButton } from '../../../components/ui';
 import { type LibraryTableConfigApi, useLibraryTableConfig } from '../../../hooks/useLibraryTableConfig';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { cssVars } from '../../../utils/cssVars';
@@ -166,6 +166,16 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
     setPendingJump(null);
   }, [pendingJump, page, pageSize, start]);
 
+  // "Go to playing track": the row may sit on another page, so this reuses the A–Z rail's jump.
+  const playingId = activeTrackId ?? currentPlayingTrack?.id ?? null;
+  const playingIndex = useMemo(
+    () => (playingId === null ? -1 : sortedTracks.findIndex((track) => track.id === playingId)),
+    [playingId, sortedTracks],
+  );
+  const goToPlaying = useCallback(() => {
+    if (playingIndex >= 0) jumpToTrack(playingIndex);
+  }, [jumpToTrack, playingIndex]);
+
   const summaryParts = [
     total !== tracks.length ? fmt(loc.library.resultsCount, String(total), String(tracks.length)) : null,
     sortField !== 'default' || sortOrder !== 'asc'
@@ -236,16 +246,23 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
       )}
 
       {total > 0 && (
-        <div className="mb-2">
-          <LibraryPagination
-            page={page}
-            pageSize={pageSize}
-            total={total}
-            summary={summaryText}
-            onPageChange={goToPage}
-            onPageSizeChange={setPageSize}
-            loc={loc}
-          />
+        <div className="mb-2 flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <LibraryPagination
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              summary={summaryText}
+              onPageChange={goToPage}
+              onPageSizeChange={setPageSize}
+              loc={loc}
+            />
+          </div>
+          {playingId !== null && (
+            <IconButton size="sm" label={loc.library.goToPlaying} disabled={playingIndex < 0} onClick={goToPlaying}>
+              <Crosshair />
+            </IconButton>
+          )}
         </div>
       )}
 

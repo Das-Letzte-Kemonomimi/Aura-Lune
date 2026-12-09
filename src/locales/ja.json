@@ -627,6 +627,7 @@
     "albumFilterMissingCoverHint": "カバー画像がないアルバム",
     "alphaJumpLabel": "文字へジャンプ",
     "alphaJumpOther": "数字・記号",
+    "goToPlaying": "再生中のトラックへ移動",
     "pageRange": "{0}–{1} / {2}",
     "pageNav": "ページ移動",
     "pageFirst": "最初のページ",

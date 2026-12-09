@@ -248,6 +248,15 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
     }
   }, [currentDisplayIndex, scrollToDisplayIndex]);
 
+  // Opening the queue lands on the playing track instead of the top of a long list: once, when the
+  // panel first has a current track (the buttons and the hotkey cover later jumps).
+  const didInitialScrollRef = useRef(false);
+  useEffect(() => {
+    if (didInitialScrollRef.current || currentDisplayIndex < 0) return;
+    didInitialScrollRef.current = true;
+    scrollToDisplayIndex(currentDisplayIndex, 'center');
+  }, [currentDisplayIndex, scrollToDisplayIndex]);
+
   const handleClearSelection = useCallback(() => {
     selectionAnchorRef.current = null;
     setSelectedIds(new Set());
