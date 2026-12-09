@@ -170,6 +170,10 @@
       {
         "en": "Streamed songs that were only partly downloaded are no longer played from the cache.",
         "pl": "Utwory ze strumienia pobrane tylko częściowo nie są już odtwarzane z pamięci podręcznej."
+      },
+      {
+        "en": "Quitting the app while a song is playing no longer resets the saved position to the start, so the song resumes where you left it.",
+        "pl": "Zamknięcie aplikacji podczas odtwarzania nie zeruje już zapisanej pozycji, więc utwór wznawia się tam, gdzie go zostawiono."
       }
     ]
   },

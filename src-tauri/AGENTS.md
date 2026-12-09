@@ -59,7 +59,7 @@ Commands that write a file the UI names call `paths::ensure_writable`. Commands 
 - Queue persistence: `persist_queue_state` only signals `AppState.queue_saver` (`QueueSaver`, one debounced writer, 300 ms). Never spawn ad-hoc save tasks.
 - Queue items not from the library get `queue::new_queue_item_id(prefix)` (time + process-wide counter). Never build IDs from a timestamp alone.
 - Tray actions and the single-instance handler call the same `*_internal` functions as the commands (`play_internal`, `play_next_internal`, …). Never duplicate the logic.
-- `shutdown::on_exit` saves the queue and the master volume synchronously, stops the ticker (waiting for the in-flight tick), the engine and the control IPC.
+- `shutdown::on_exit` stops the ticker (waiting for the in-flight tick), closes `SessionSaver` and `QueueSaver` (so no debounced write lands after the final save), saves the session, queue and master volume synchronously, then stops the engine and the control IPC.
 - Startup failures (DB, app data dir, GStreamer) go through `setup/fatal.rs` (zenity/kdialog message + exit), never `panic!`.
 
 ### Updater
