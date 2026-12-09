@@ -249,6 +249,8 @@
     "selectAll": "Seleccionar todo",
     "clearSelection": "Quitar selección",
     "removedMultiple": "Se quitaron {0} pistas de la cola",
+    "undo": "Deshacer",
+    "undoUnavailable": "La cola ha cambiado desde entonces, así que no se puede deshacer.",
     "movingTracks": "Moviendo {0} pistas",
     "movingTrack": "Moviendo 1 pista",
     "matchCount": "{0} de {1}",

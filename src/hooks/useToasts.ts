@@ -6,6 +6,8 @@ export type ToastLevel = 'info' | 'error';
 export interface ToastAction {
   label: string;
   onClick: () => void;
+  /** How long the toast stays, instead of the default for a message with a button. */
+  durationMs?: number;
 }
 
 export interface Toast {
@@ -52,7 +54,8 @@ export function useToasts({ showInfo = false, maxVisible = 3, durationMs }: UseT
     (text: string, isError = false, action?: ToastAction) => {
       const level: ToastLevel = isError ? 'error' : 'info';
       const { showInfo: info, maxVisible: max, durationMs: durations } = config.current;
-      if (level === 'info' && !info) return;
+      // A message with a button is something to act on (Undo, "Open External tools"): never hidden.
+      if (level === 'info' && !info && !action) return;
       const id = nextId.current++;
       setToasts((list) => {
         const duplicate = list.find((t) => t.text === text && t.level === level);
@@ -64,7 +67,7 @@ export function useToasts({ showInfo = false, maxVisible = 3, durationMs }: UseT
       });
       const baseDuration = durations?.[level] ?? DEFAULT_DURATION[level];
       // A toast with a button stays long enough to reach it.
-      const duration = action ? Math.max(baseDuration, ACTION_MIN_DURATION_MS) : baseDuration;
+      const duration = action ? (action.durationMs ?? Math.max(baseDuration, ACTION_MIN_DURATION_MS)) : baseDuration;
       timers.current.set(id, setTimeout(() => dismiss(id), duration));
 
       function dismissTimer(oldId: number) {

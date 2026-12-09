@@ -306,6 +306,7 @@ pub fn run() {
             move_shuffle_items,
             cleanup_queue,
             clear_queue,
+            restore_queue_items,
             play_queue_index,
             play_next,
             play_previous,

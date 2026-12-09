@@ -223,6 +223,14 @@ impl AudioEngine {
         q.ack()
     }
 
+    /// Puts `items` back as the queue without loading anything; the song playing now keeps playing
+    /// (see [`PlaybackQueue::restore_items`]). Undo for clear and remove.
+    pub fn restore_queue_items(&self, items: Vec<QueueItem>) -> QueueMutationAck {
+        let mut q = self.queue.lock_safe();
+        q.restore_items(items);
+        q.ack()
+    }
+
     /// Clears the whole playback queue.
     pub fn clear_queue(&self) -> QueueMutationAck {
         let mut q = self.queue.lock_safe();

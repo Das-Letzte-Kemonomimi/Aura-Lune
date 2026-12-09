@@ -249,6 +249,8 @@
     "selectAll": "全选",
     "clearSelection": "取消选择",
     "removedMultiple": "已从队列移除 {0} 首曲目",
+    "undo": "撤销",
+    "undoUnavailable": "此后队列已更改，无法撤销。",
     "movingTracks": "正在移动 {0} 首曲目",
     "movingTrack": "正在移动 1 首曲目",
     "matchCount": "{0} / {1}",

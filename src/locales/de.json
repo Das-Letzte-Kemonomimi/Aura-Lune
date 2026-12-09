@@ -249,6 +249,8 @@
     "selectAll": "Alle auswählen",
     "clearSelection": "Auswahl aufheben",
     "removedMultiple": "{0} Titel aus Warteschlange entfernt",
+    "undo": "Rückgängig",
+    "undoUnavailable": "Die Warteschlange hat sich seitdem geändert, daher lässt sich das nicht rückgängig machen.",
     "movingTracks": "{0} Titel verschieben",
     "movingTrack": "1 Titel verschieben",
     "matchCount": "{0} von {1}",

@@ -445,6 +445,23 @@ pub async fn clear_queue(state: State<'_, AppState>) -> Result<QueueMutationAck,
     .await?
 }
 
+/// Puts `items` back as the queue without loading or restarting anything (undo for clear and
+/// remove). The song that is playing keeps playing and keeps its row when it is among `items`.
+#[tauri::command]
+pub async fn restore_queue_items(
+    items: Vec<QueueItem>,
+    state: State<'_, AppState>,
+) -> Result<QueueMutationAck, CommandError> {
+    let state = state.inner().clone();
+    tokio::task::spawn_blocking(move || -> Result<QueueMutationAck, CommandError> {
+        info!("Tauri command: restore_queue_items({} items)", items.len());
+        let ack = state.engine.restore_queue_items(items);
+        persist_queue_state(&state);
+        Ok(ack)
+    })
+    .await?
+}
+
 #[tauri::command]
 pub async fn play_queue_index(
     index: usize,

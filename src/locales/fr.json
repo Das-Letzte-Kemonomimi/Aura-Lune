@@ -249,6 +249,8 @@
     "selectAll": "Tout sélectionner",
     "clearSelection": "Effacer la sélection",
     "removedMultiple": "{0} pistes retirées de la file",
+    "undo": "Annuler",
+    "undoUnavailable": "La file a changé depuis, donc l’annulation n’est plus possible.",
     "movingTracks": "Déplacement de {0} pistes",
     "movingTrack": "Déplacement d'1 piste",
     "matchCount": "{0} sur {1}",

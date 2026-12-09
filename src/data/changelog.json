@@ -70,6 +70,10 @@
       {
         "en": "The Library has a Go to playing track button, and the queue now opens on the song that is playing.",
         "pl": "Biblioteka ma przycisk Przejdź do granego utworu, a kolejka otwiera się teraz na aktualnie granym utworze."
+      },
+      {
+        "en": "Clearing or removing songs from the queue can now be undone from the message that appears.",
+        "pl": "Wyczyszczenie kolejki lub usunięcie z niej utworów można teraz cofnąć w pojawiającym się komunikacie."
       }
     ],
     "changed": [

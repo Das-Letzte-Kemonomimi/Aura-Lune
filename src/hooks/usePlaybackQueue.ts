@@ -10,12 +10,16 @@ import type {
 import type { TrackRecord, AlbumRecord } from '../types/player';
 import { getTranslations, type Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
+import type { ToastAction } from './useToasts';
 import {
   applyOptimisticMoveItem,
   applyOptimisticMoveItems,
   applyOptimisticMoveShuffleItems,
   applyOptimisticRemoveIds,
 } from '../views/player/sections/queue/queueModel';
+
+/** How long the Undo button stays on the toast after a removal. */
+const UNDO_WINDOW_MS = 6000;
 
 export interface QueueStatusSyncPayload {
   currentIndex?: number | null;
@@ -26,7 +30,7 @@ export interface QueueStatusSyncPayload {
 }
 
 export interface UsePlaybackQueueProps {
-  onNotify?: (message: string, isError?: boolean) => void;
+  onNotify?: (message: string, isError?: boolean, action?: ToastAction) => void;
   onTrackSelected?: (track: { uri: string; trackId: number | null; title: string }) => void;
   albums?: AlbumRecord[];
   loc?: Translations;
@@ -81,9 +85,9 @@ export function usePlaybackQueue({
   const [isQueueOpen, setIsQueueOpen] = useState(false);
 
   const notify = useCallback(
-    (msg: string, isError = false) => {
+    (msg: string, isError = false, action?: ToastAction) => {
       if (onNotify) {
-        onNotify(msg, isError);
+        onNotify(msg, isError, action);
       }
     },
     [onNotify],
@@ -247,6 +251,42 @@ export function usePlaybackQueue({
     [commitQueue, refreshQueue, notify],
   );
 
+  /** Puts back the rows of `snapshot` unless the queue changed after the removal that offered the undo. */
+  const undoRemoval = useCallback(
+    async (snapshot: QueueItem[], revisionAfter: number | undefined) => {
+      if (queueRef.current.items_revision !== revisionAfter) {
+        notify(tRef.current.queue.undoUnavailable, true);
+        return;
+      }
+      pendingMutationsRef.current += 1;
+      try {
+        await invoke<QueueMutationAck>('restore_queue_items', { items: snapshot });
+        await refreshQueue();
+      } catch (e: unknown) {
+        notify(fmt(tRef.current.notifications.queueRemoveError, errorMessage(e)), true);
+      } finally {
+        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+      }
+    },
+    [notify, refreshQueue],
+  );
+
+  /** A message about a removal, with an Undo button while the rows are still known. */
+  const notifyRemoval = useCallback(
+    (message: string, snapshot: PlaybackQueue, revisionAfter: number) => {
+      if (snapshot.items.length === 0) {
+        notify(message);
+        return;
+      }
+      notify(message, false, {
+        label: tRef.current.queue.undo,
+        onClick: () => void undoRemoval(snapshot.items, revisionAfter),
+        durationMs: UNDO_WINDOW_MS,
+      });
+    },
+    [notify, undoRemoval],
+  );
+
   const removeFromQueue = useCallback(
     async (id: string, e?: React.MouseEvent) => {
       e?.stopPropagation();
@@ -258,7 +298,7 @@ export function usePlaybackQueue({
       try {
         const ack = await invoke<QueueMutationAck>('remove_from_queue', { id });
         applyAck(ack, optimistic.items.length);
-        notify(tRef.current.notifications.trackRemovedFromQueue);
+        notifyRemoval(tRef.current.notifications.trackRemovedFromQueue, snapshot, ack.items_revision);
       } catch (err: unknown) {
         commitQueue(snapshot);
         notify(fmt(tRef.current.notifications.queueRemoveError, errorMessage(err)), true);
@@ -266,7 +306,7 @@ export function usePlaybackQueue({
         pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
     },
-    [commitQueue, applyAck, notify],
+    [commitQueue, applyAck, notify, notifyRemoval],
   );
 
   const removeQueueItems = useCallback(
@@ -283,10 +323,12 @@ export function usePlaybackQueue({
       try {
         const ack = await invoke<QueueMutationAck>('remove_queue_items', { ids });
         applyAck(ack, optimistic.items.length);
-        notify(
+        notifyRemoval(
           removedCount === 1
             ? tRef.current.notifications.trackRemovedFromQueue
             : fmt(tRef.current.queue.removedMultiple, String(removedCount)),
+          snapshot,
+          ack.items_revision,
         );
       } catch (err: unknown) {
         commitQueue(snapshot);
@@ -295,7 +337,7 @@ export function usePlaybackQueue({
         pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
     },
-    [commitQueue, applyAck, notify],
+    [commitQueue, applyAck, notify, notifyRemoval],
   );
 
   const moveQueueItem = useCallback(
@@ -397,14 +439,14 @@ export function usePlaybackQueue({
     try {
       const ack = await invoke<QueueMutationAck>('clear_queue');
       applyAck(ack, 0);
-      notify(tRef.current.notifications.queueCleared);
+      notifyRemoval(tRef.current.notifications.queueCleared, snapshot, ack.items_revision);
     } catch (e: unknown) {
       commitQueue(snapshot);
       notify(fmt(tRef.current.notifications.queueClearError, errorMessage(e)), true);
     } finally {
       pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
     }
-  }, [commitQueue, applyAck, notify]);
+  }, [commitQueue, applyAck, notify, notifyRemoval]);
 
   const addToQueue = useCallback(
     async (item: QueueItem) => {

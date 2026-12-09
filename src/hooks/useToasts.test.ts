@@ -3,6 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useToasts } from './useToasts';
 
 describe('useToasts', () => {
+  it('shows a message with a button even though info messages are off, since the button is the point', () => {
+    const { result } = renderHook(() => useToasts());
+    act(() => result.current.showMessage('Cleared', false, { label: 'Undo', onClick: () => {} }));
+    expect(result.current.toasts.map((t) => t.text)).toEqual(['Cleared']);
+
+    act(() => result.current.showMessage('Plain info'));
+    expect(result.current.toasts.map((t) => t.text)).toEqual(['Cleared']);
+  });
+
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
@@ -66,6 +75,15 @@ describe('useToasts', () => {
     act(() => vi.advanceTimersByTime(6000));
     expect(result.current.toasts.map((t) => t.text)).toEqual(['fixable']);
     act(() => vi.advanceTimersByTime(2500));
+    expect(result.current.toasts).toHaveLength(0);
+  });
+
+  it('lets an action set how long its toast stays', () => {
+    const { result } = renderHook(() => useToasts());
+    act(() => result.current.showMessage('Cleared', false, { label: 'Undo', onClick: vi.fn(), durationMs: 6000 }));
+    act(() => vi.advanceTimersByTime(5900));
+    expect(result.current.toasts).toHaveLength(1);
+    act(() => vi.advanceTimersByTime(200));
     expect(result.current.toasts).toHaveLength(0);
   });
 
