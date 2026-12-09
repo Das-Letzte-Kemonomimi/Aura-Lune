@@ -8,6 +8,8 @@ export interface EqualizerPreset {
   /** Gallery group. `autoeq` marks a headphone profile applied this session (frontend only). */
   category: EqualizerPresetCategory | 'autoeq';
   bands: number[];
+  /** EQ preamp cut (dB) that goes with the bands. Set for AutoEQ profiles; built-in presets use 0. */
+  preampDb?: number;
 }
 
 export const EQUALIZER_BANDS = [
