@@ -106,6 +106,12 @@ impl AudioEngine {
         q.set_items(items, current_index);
     }
 
+    /// Restores the "queue was cleared by the user" flag, so Autoplay stays off after a restart
+    /// until songs are added again. Call it after [`Self::restore_queue`].
+    pub fn restore_cleared_by_user(&self, cleared: bool) {
+        self.queue.lock_safe().cleared_by_user = cleared;
+    }
+
     /// Restores the place a removed playing track left in the queue. Call it after the shuffle
     /// mode is restored and before the session reactivates the track.
     pub fn restore_vacated_slot(&self, slot: Option<usize>) {

@@ -178,3 +178,31 @@ fn fills_again_when_the_added_tracks_are_cleared_near_the_end() {
     // The user cleared the upcoming tracks again.
     assert!(filler.should_fill(&status(175_000, "a"), None, true, true));
 }
+
+#[test]
+fn a_cleared_queue_does_not_trigger_a_fill_until_songs_are_added_again() {
+    use domain::queue::PlaybackQueue;
+
+    let item = |id: &str, track_id: i64| QueueItem {
+        id: id.to_string(),
+        track_id: Some(track_id),
+        uri: format!("/m/{id}.flac"),
+        title: id.to_string(),
+        artist: "Artist".to_string(),
+        album: None,
+        duration_ms: 180_000,
+    };
+    let mut queue = PlaybackQueue::default();
+    queue.set_items(vec![item("a", 1), item("b", 2)], Some(1));
+    queue.clear();
+
+    let mut filler = AutoplayFiller::default();
+    assert!(
+        !filler.should_fill(&status(165_000, "b"), None, true, queue.wants_autoplay()),
+        "the user emptied the queue on purpose"
+    );
+
+    queue.add_item(item("c", 3));
+    queue.select_index(0);
+    assert!(filler.should_fill(&status(165_000, "c"), None, true, queue.wants_autoplay()));
+}

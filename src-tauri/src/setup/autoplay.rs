@@ -84,7 +84,7 @@ impl AutoplayFiller {
         audible_end_ms: Option<u64>,
     ) {
         let enabled = state.autoplay_enabled.load(Ordering::Relaxed);
-        let at_end = state.engine.with_queue(PlaybackQueue::is_at_end);
+        let at_end = state.engine.with_queue(PlaybackQueue::wants_autoplay);
         if !self.should_fill(status, audible_end_ms, enabled, at_end) {
             return;
         }
@@ -139,7 +139,7 @@ struct QueueEnd {
 fn queue_end(engine: &AudioEngine) -> Option<QueueEnd> {
     engine.with_queue(|queue| {
         let current = queue.current_item()?;
-        if current.track_id.is_none() || !queue.is_at_end() {
+        if current.track_id.is_none() || !queue.wants_autoplay() {
             return None;
         }
         Some(QueueEnd {

@@ -87,6 +87,10 @@ pub struct PlaybackQueue {
     /// slot is the previous one. `current_index` is `None` while it is set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vacated_slot: Option<usize>,
+    /// Set by [`Self::clear`] ("Clear queue"): the user wants the queue empty, so Autoplay must not
+    /// refill it. Any later add or replacement of the queue resets it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cleared_by_user: bool,
 }
 
 impl PlaybackQueue {
@@ -114,6 +118,7 @@ impl PlaybackQueue {
         let count = items.len();
         self.items = items;
         self.vacated_slot = None;
+        self.cleared_by_user = false;
         self.current_index = if count == 0 {
             None
         } else {
@@ -287,6 +292,7 @@ impl PlaybackQueue {
     /// Appends a track to the end of the queue.
     pub fn add_item(&mut self, item: QueueItem) {
         let inserted_idx = self.items.len();
+        self.cleared_by_user = false;
         self.items.push(item);
         if self.current_index.is_none() && self.vacated_slot.is_none() {
             self.current_index = Some(0);
@@ -302,6 +308,7 @@ impl PlaybackQueue {
         if self.items.len() == prev_len {
             return;
         }
+        self.cleared_by_user = false;
         if self.current_index.is_none() && self.vacated_slot.is_none() {
             self.current_index = Some(0);
         }
@@ -340,6 +347,7 @@ impl PlaybackQueue {
             None => match self.vacated_slot {
                 // The removed playing track left a gap: "play next" fills it.
                 Some(slot) => {
+                    self.cleared_by_user = false;
                     let insert_pos = if self.shuffle {
                         self.items.len()
                     } else {
@@ -725,6 +733,7 @@ impl PlaybackQueue {
 
     /// Clears the whole playback queue.
     pub fn clear(&mut self) {
+        self.cleared_by_user = true;
         if self.items.is_empty() && self.current_index.is_none() {
             return;
         }
@@ -804,9 +813,17 @@ impl PlaybackQueue {
         ids
     }
 
+    /// Whether Autoplay may extend the queue: the last track plays and the user has not cleared the queue.
+    pub fn wants_autoplay(&self) -> bool {
+        !self.cleared_by_user && self.is_at_end()
+    }
+
     /// Appends `items` only while `current_id` is still the last track that will play, so a
-    /// batch picked in the background never lands in a queue the user has since changed.
+    /// batch picked in the background never lands in a queue the user has since changed (or cleared).
     pub fn extend_if_at_end(&mut self, current_id: &str, items: Vec<QueueItem>) -> bool {
+        if self.cleared_by_user {
+            return false;
+        }
         let still_current = self.current_item().is_some_and(|i| i.id == current_id);
         if items.is_empty() || !still_current || !self.is_at_end() {
             return false;
