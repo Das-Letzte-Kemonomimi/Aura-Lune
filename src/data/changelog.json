@@ -182,6 +182,10 @@
       {
         "en": "Picking a song while a streamed track is still loading no longer jumps to a different song, and repeating a streamed track no longer freezes playback controls.",
         "pl": "Wybranie utworu, gdy ładuje się utwór ze strumienia, nie przeskakuje już do innego, a powtarzanie utworu ze strumienia nie zawiesza już sterowania."
+      },
+      {
+        "en": "Clear queue now stays cleared when Autoplay is on: the current song finishes and playback stops, until you add songs again.",
+        "pl": "Wyczyszczona kolejka zostaje pusta także przy włączonym Autoodtwarzaniu: bieżący utwór dogrywa się do końca i odtwarzanie się zatrzymuje, dopóki nie dodasz nowych utworów."
       }
     ]
   },

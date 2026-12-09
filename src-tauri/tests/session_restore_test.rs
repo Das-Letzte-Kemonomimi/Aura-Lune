@@ -95,6 +95,7 @@ fn restore_startup_disabled_clears_queue_cursor_and_does_not_load_session() {
         active_stream: None,
         items_revision: 1,
         vacated_slot: None,
+        cleared_by_user: false,
     };
 
     let session_json = serde_json::to_string(&SavedSessionState {
@@ -224,6 +225,7 @@ fn duplicate_queue_entries_preserve_exact_queue_item_id_and_snapshot() {
         active_stream: None,
         items_revision: 1,
         vacated_slot: None,
+        cleared_by_user: false,
     };
 
     let session = SavedSessionState {
@@ -271,5 +273,33 @@ fn duplicate_queue_entries_preserve_exact_queue_item_id_and_snapshot() {
     assert_eq!(snap.is_demo, Some(false));
 
     let _ = engine.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn restore_startup_keeps_autoplay_off_for_a_queue_the_user_cleared() {
+    let dir = temp_test_dir("session_cleared");
+    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    let db = rt
+        .block_on(Database::open(&dir.join("lib.db")))
+        .expect("open db");
+    let engine = AudioEngine::new().expect("engine init");
+    let saved_queue = PlaybackQueue {
+        cleared_by_user: true,
+        ..Default::default()
+    };
+
+    restore_startup_state(
+        &rt,
+        &db,
+        &engine,
+        &dir,
+        &HashMap::new(),
+        Some(saved_queue),
+        None,
+        &None,
+    );
+
+    assert!(engine.queue().cleared_by_user);
     let _ = std::fs::remove_dir_all(&dir);
 }

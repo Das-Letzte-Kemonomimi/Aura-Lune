@@ -277,6 +277,9 @@ pub fn restore_startup_state(
         if should_restore_session && start_idx.is_none() {
             engine.restore_vacated_slot(q.vacated_slot);
         }
+        if should_restore_session {
+            engine.restore_cleared_by_user(q.cleared_by_user);
+        }
     }
 
     restore_playback_session_inner(
