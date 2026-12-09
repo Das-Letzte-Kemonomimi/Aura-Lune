@@ -132,7 +132,12 @@ export function planPostToolChecks(relPath, root) {
   if (!relPath) return [];
   const checks = [];
   if (relPath.endsWith('.rs')) {
-    checks.push({ label: `rustfmt ${relPath}`, cmd: 'rustfmt', args: ['--check', relPath] });
+    // Single-file rustfmt has no Cargo context, so the workspace edition is passed explicitly.
+    checks.push({
+      label: `rustfmt ${relPath}`,
+      cmd: 'rustfmt',
+      args: ['--edition', '2021', '--check', relPath],
+    });
   } else if (
     (relPath.startsWith('src/') || relPath.startsWith('scripts/')) &&
     /\.(ts|tsx|js|mjs)$/.test(relPath) &&
