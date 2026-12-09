@@ -147,6 +147,41 @@ describe('ShortcutsSettingsView', () => {
       keyDown('KeyM', 'M', { shiftKey: true });
       expect(screen.getByText(`Shift + M is already used by “${loc.shortcuts.miniPlayer}”.`)).toBeDefined();
     });
+
+    it('swapping a key of an action with several keys leaves its other keys alone', () => {
+      render(<ShortcutsSettingsView loc={loc} />);
+      fireEvent.click(changeButton(loc.shortcuts.shuffle));
+      keyDown('F2', 'F2');
+      fireEvent.click(screen.getByRole('button', { name: loc.shortcuts.swap }));
+
+      expect(saved()).toEqual({ shuffle: 'F2', miniPlayer: 'KeyS,~1' });
+      expect(changeButton(loc.shortcuts.miniPlayer).textContent).toBe('S / Shift + M');
+    });
+
+    it.each([
+      ['Ctrl + C', 'KeyC', 'c', { ctrlKey: true }],
+      ['Ctrl + R', 'KeyR', 'r', { ctrlKey: true }],
+      ['F5', 'F5', 'F5', {}],
+      ['F12', 'F12', 'F12', {}],
+    ])('refuses %s, which the WebView keeps for itself', (label, code, key, mods) => {
+      render(<ShortcutsSettingsView loc={loc} />);
+      fireEvent.click(changeButton(loc.shortcuts.shuffle));
+
+      keyDown(code, key, mods);
+
+      expect(screen.getByText(`${label} is reserved and cannot be assigned.`)).toBeDefined();
+      expect(saved()).toEqual({});
+      expect(changeButton(loc.shortcuts.shuffle).textContent).toBe(loc.shortcuts.pressKeys);
+    });
+
+    it('warns about a numpad key that produces a character a built-in reads', () => {
+      render(<ShortcutsSettingsView loc={loc} />);
+      fireEvent.click(changeButton(loc.shortcuts.shuffle));
+
+      keyDown('Numpad1', '1');
+
+      expect(screen.getByText(`Num 1 is already used by “${loc.nav.nowPlaying}”.`)).toBeDefined();
+    });
   });
 
   describe('resetting', () => {

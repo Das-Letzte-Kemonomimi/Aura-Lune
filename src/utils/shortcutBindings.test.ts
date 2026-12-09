@@ -4,15 +4,18 @@ import {
   SHORTCUT_ACTIONS,
   bindingFromEvent,
   findConflict,
+  findConflictDetail,
   formatActionKeys,
   formatBinding,
   getShortcutAction,
+  isBrowserReserved,
   isCustomized,
   matchAction,
   parseBinding,
   parseShortcutOverrides,
   resolveBindings,
   serializeBinding,
+  type Binding,
   type KeyEventLike,
   type ShortcutActionId,
 } from './shortcutBindings';
@@ -288,5 +291,108 @@ describe('isCustomized', () => {
     const resolved = resolveBindings({ shuffle: 'KeyU' });
     expect(isCustomized(resolved, 'shuffle')).toBe(true);
     expect(isCustomized(resolved, 'loop')).toBe(false);
+  });
+});
+
+describe('user keys are matched before the characters a built-in reads', () => {
+  it('keeps a key the user put on the numpad away from Go to player', () => {
+    const resolved = resolveBindings({ queue: 'Numpad1' });
+    expect(matchAction(press('Numpad1', '1'), resolved)).toBe('queue');
+    expect(matchAction(press('Digit1', '1'), resolved)).toBe('goPlayer');
+  });
+
+  it('keeps NumpadAdd away from Tempo up, which still answers to +', () => {
+    const resolved = resolveBindings({ shuffle: 'NumpadAdd' });
+    expect(matchAction(press('NumpadAdd', '+'), resolved)).toBe('shuffle');
+    expect(matchAction(press('Equal', '+', { shiftKey: true }), resolved)).toBe('tempoUp');
+  });
+
+  it('still lets a character default work on another layout', () => {
+    // `?` sits on another physical key on some layouts.
+    expect(matchAction(press('Minus', '?', { shiftKey: true }), defaults)).toBe('toggleHelp');
+  });
+});
+
+describe('findConflict with the character a key produces', () => {
+  const numpad1 = { code: 'Numpad1', mod: false, shift: false, alt: false };
+
+  it('flags a key that produces a character a built-in reads', () => {
+    expect(findConflict(defaults, 'shuffle', numpad1, '1')).toBe('goPlayer');
+    expect(findConflict(defaults, 'shuffle', { ...numpad1, code: 'NumpadAdd' }, '+')).toBe('tempoUp');
+  });
+
+  it('ignores the character when it is not known or does not match', () => {
+    expect(findConflict(defaults, 'shuffle', numpad1)).toBeNull();
+    expect(findConflict(defaults, 'shuffle', numpad1, 'x')).toBeNull();
+  });
+
+  it('needs the same modifiers for a character match', () => {
+    expect(findConflict(defaults, 'shuffle', { ...numpad1, mod: true }, '1')).toBeNull();
+  });
+
+  it('names the combination of the other action that clashes', () => {
+    const found = findConflictDetail(defaults, 'shuffle', { code: 'F2', mod: false, shift: false, alt: false });
+    expect(found?.id).toBe('miniPlayer');
+    expect(found?.binding).toBe(getShortcutAction('miniPlayer').defaults[0]);
+  });
+});
+
+describe('isBrowserReserved', () => {
+  const combo = (code: string, extra: Partial<Binding> = {}): Binding => ({
+    code,
+    mod: false,
+    shift: false,
+    alt: false,
+    ...extra,
+  });
+
+  it.each(['KeyC', 'KeyV', 'KeyX', 'KeyA', 'KeyZ', 'KeyY', 'KeyW', 'KeyR'])('reserves Ctrl+%s', (code) => {
+    expect(isBrowserReserved(combo(code, { mod: true }))).toBe(true);
+    expect(isBrowserReserved(combo(code, { mod: true, shift: true }))).toBe(true);
+  });
+
+  it('reserves F5 and F12 with any modifiers', () => {
+    expect(isBrowserReserved(combo('F5'))).toBe(true);
+    expect(isBrowserReserved(combo('F12', { shift: true }))).toBe(true);
+  });
+
+  it('leaves plain letters and other Ctrl combinations free', () => {
+    expect(isBrowserReserved(combo('KeyC'))).toBe(false);
+    expect(isBrowserReserved(combo('KeyU', { mod: true }))).toBe(false);
+    expect(isBrowserReserved(combo('F2'))).toBe(false);
+  });
+
+  it('is never true for a built-in shortcut', () => {
+    for (const action of SHORTCUT_ACTIONS) {
+      for (const binding of action.defaults) expect(isBrowserReserved(binding)).toBe(false);
+    }
+  });
+});
+
+describe('several keys per action', () => {
+  it('reads a comma-separated list and the ~N reference to a built-in key', () => {
+    const resolved = resolveBindings({ miniPlayer: 'KeyU,~1' });
+    expect(resolved.miniPlayer).toEqual([
+      { code: 'KeyU', mod: false, shift: false, alt: false },
+      getShortcutAction('miniPlayer').defaults[1],
+    ]);
+    expect(matchAction(press('KeyM', 'M', { shiftKey: true }), resolved)).toBe('miniPlayer');
+    expect(matchAction(press('F2', 'F2'), resolved)).toBeNull();
+  });
+
+  it('keeps the characters of a referenced built-in key', () => {
+    const resolved = resolveBindings({ zoomIn: '~0,KeyU' });
+    expect(matchAction(press('Equal', '+', { ctrlKey: true, shiftKey: true }), resolved)).toBe('zoomIn');
+  });
+
+  it('falls back to the defaults when any key of the list clashes with another action', () => {
+    const resolved = resolveBindings({ shuffle: 'KeyU,KeyN' });
+    expect(resolved.shuffle).toEqual(getShortcutAction('shuffle').defaults);
+  });
+
+  it('normalises a saved list and drops lists with unreadable parts', () => {
+    expect(parseShortcutOverrides('{"miniPlayer":"Shift+Mod+KeyU,~1","loop":"KeyU,Bad+KeyX","queue":"~9"}')).toEqual({
+      miniPlayer: 'Mod+Shift+KeyU,~1',
+    });
   });
 });

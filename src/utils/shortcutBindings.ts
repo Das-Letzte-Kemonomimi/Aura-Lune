@@ -200,8 +200,41 @@ export const VIEW_ACTION_TABS: Readonly<Partial<Record<ShortcutActionId, MainTab
 // Bindings in use: defaults, with the user's choices on top.
 // ---------------------------------------------------------------------------
 
-/** What is saved: only the actions the user changed, each as a serialized `Binding`. */
+/**
+ * What is saved: only the actions the user changed. Each value is a comma-separated list of
+ * serialized `Binding`s (usually just one). `~N` stands for the action's own Nth built-in
+ * combination, so a swap can keep it with its `chars`.
+ */
 export type ShortcutOverrides = Partial<Record<ShortcutActionId, string>>;
+
+/** Most combinations one action may hold. */
+const MAX_BINDINGS_PER_ACTION = 4;
+const DEFAULT_REF = /^~(\d+)$/;
+
+/** Reads a saved list of combinations for `action`; `null` when any part is unreadable. */
+export function parseBindingList(text: unknown, action: ShortcutAction): DefaultBinding[] | null {
+  if (typeof text !== 'string') return null;
+  const parts = text.split(',');
+  if (parts.length > MAX_BINDINGS_PER_ACTION) return null;
+  const list: DefaultBinding[] = [];
+  for (const part of parts) {
+    const ref = DEFAULT_REF.exec(part);
+    const parsed = ref ? action.defaults[Number(ref[1])] : parseBinding(part);
+    if (!parsed) return null;
+    list.push(parsed);
+  }
+  return list;
+}
+
+/** Text form of a list of combinations; the action's own built-in ones are written as `~N`. */
+export function serializeBindingList(list: readonly DefaultBinding[], action: ShortcutAction): string {
+  return list
+    .map((b) => {
+      const index = action.defaults.indexOf(b);
+      return index >= 0 ? `~${index}` : serializeBinding(b);
+    })
+    .join(',');
+}
 
 /** The combinations that currently trigger each action. */
 export type ResolvedBindings = Readonly<Record<ShortcutActionId, readonly DefaultBinding[]>>;
@@ -263,26 +296,70 @@ export function bindingFromEvent(e: KeyEventLike): Binding | null {
 const sameBinding = (a: Binding, b: Binding): boolean =>
   a.code === b.code && a.mod === b.mod && a.shift === b.shift && a.alt === b.alt;
 
-/** Whether two combinations would fire on the same key press. A `chars` default ignores Shift. */
-function collides(candidate: Binding, other: DefaultBinding): boolean {
-  if (candidate.code !== other.code || candidate.mod !== other.mod || candidate.alt !== other.alt) return false;
+/**
+ * Whether two combinations would fire on the same key press. A `chars` default ignores Shift, and
+ * answers to the character a key produces (`key`, when known) whatever physical key makes it.
+ */
+function collides(candidate: Binding, other: DefaultBinding, key?: string): boolean {
+  if (candidate.mod !== other.mod || candidate.alt !== other.alt) return false;
+  if (key !== undefined && other.chars?.includes(key)) return true;
+  if (candidate.code !== other.code) return false;
   return candidate.shift === other.shift || Boolean(other.chars?.length);
 }
 
 const toDefaults = (): Record<ShortcutActionId, readonly DefaultBinding[]> =>
   Object.fromEntries(SHORTCUT_ACTIONS.map((a) => [a.id, a.defaults])) as Record<ShortcutActionId, readonly DefaultBinding[]>;
 
+/** An action's combination that would also fire on a candidate. */
+export interface ShortcutConflict {
+  id: ShortcutActionId;
+  binding: DefaultBinding;
+}
+
+/**
+ * The action (other than `except`) whose keys would also fire on `candidate`, with the one
+ * combination that clashes. `key` is the character the candidate key press produced, if known.
+ */
+export function findConflictDetail(
+  bindings: ResolvedBindings,
+  except: ShortcutActionId,
+  candidate: Binding,
+  key?: string,
+): ShortcutConflict | null {
+  for (const action of SHORTCUT_ACTIONS) {
+    if (action.id === except) continue;
+    const binding = bindings[action.id].find((b) => collides(candidate, b, key));
+    if (binding) return { id: action.id, binding };
+  }
+  return null;
+}
+
 /** The action (other than `except`) whose keys would also fire on `candidate`. */
 export function findConflict(
   bindings: ResolvedBindings,
   except: ShortcutActionId,
   candidate: Binding,
+  key?: string,
 ): ShortcutActionId | null {
-  for (const action of SHORTCUT_ACTIONS) {
-    if (action.id === except) continue;
-    if (bindings[action.id].some((b) => collides(candidate, b))) return action.id;
-  }
-  return null;
+  return findConflictDetail(bindings, except, candidate, key)?.id ?? null;
+}
+
+/** Combinations the browser engine keeps for itself (copy, paste, reload, DevTools, …). */
+const RESERVED_MOD_CODES: ReadonlySet<string> = new Set([
+  'KeyC',
+  'KeyV',
+  'KeyX',
+  'KeyA',
+  'KeyZ',
+  'KeyY',
+  'KeyW',
+  'KeyR',
+]);
+
+/** Whether the WebView handles `binding` itself, so an app shortcut on it would misfire or never fire. */
+export function isBrowserReserved(binding: Binding): boolean {
+  if (binding.code === 'F5' || binding.code === 'F12') return true;
+  return binding.mod && !binding.alt && RESERVED_MOD_CODES.has(binding.code);
 }
 
 /**
@@ -290,24 +367,24 @@ export function findConflict(
  * keys that clash with another action are ignored, so a hand-edited or outdated value is harmless.
  */
 export function resolveBindings(overrides: ShortcutOverrides): ResolvedBindings {
-  const chosen: [ShortcutActionId, Binding][] = [];
+  const chosen: [ShortcutActionId, readonly DefaultBinding[]][] = [];
   for (const action of SHORTCUT_ACTIONS) {
     if (action.fixed) continue;
-    const binding = parseBinding(overrides[action.id]);
-    if (binding) chosen.push([action.id, binding]);
+    const list = parseBindingList(overrides[action.id], action);
+    if (list) chosen.push([action.id, list]);
   }
 
   const resolved = toDefaults();
-  for (const [id, binding] of chosen) resolved[id] = [binding];
+  for (const [id, list] of chosen) resolved[id] = list;
 
   // Where two actions end up on the same key, the one earlier in the list keeps its choice and the
   // other falls back to its defaults. Falling back can expose another clash, so repeat until stable.
   let changed = true;
   while (changed) {
     changed = false;
-    for (const [id, binding] of [...chosen].reverse()) {
-      if (resolved[id][0] !== binding) continue;
-      if (findConflict(resolved, id, binding) === null) continue;
+    for (const [id, list] of [...chosen].reverse()) {
+      if (resolved[id] !== list) continue;
+      if (!list.some((binding) => findConflict(resolved, id, binding) !== null)) continue;
       resolved[id] = getShortcutAction(id).defaults;
       changed = true;
     }
@@ -328,8 +405,8 @@ export function parseShortcutOverrides(raw: string): ShortcutOverrides | undefin
   const clean: ShortcutOverrides = {};
   for (const action of SHORTCUT_ACTIONS) {
     if (action.fixed) continue;
-    const binding = parseBinding((value as Record<string, unknown>)[action.id]);
-    if (binding) clean[action.id] = serializeBinding(binding);
+    const list = parseBindingList((value as Record<string, unknown>)[action.id], action);
+    if (list) clean[action.id] = serializeBindingList(list, action);
   }
   return clean;
 }
@@ -340,10 +417,14 @@ export function parseShortcutOverrides(raw: string): ShortcutOverrides | undefin
 
 const SHIFT_TOLERANT_CODE = /^(Key[A-Z]|Arrow(Up|Down|Left|Right)|Space)$/;
 
-function matchesExactly(e: KeyEventLike, b: DefaultBinding): boolean {
+function matchesByCode(e: KeyEventLike, b: DefaultBinding): boolean {
   if ((e.ctrlKey || e.metaKey) !== b.mod || e.altKey !== b.alt) return false;
-  if (b.chars?.includes(e.key)) return true;
   return e.code === b.code && e.shiftKey === b.shift;
+}
+
+function matchesByChar(e: KeyEventLike, b: DefaultBinding): boolean {
+  if ((e.ctrlKey || e.metaKey) !== b.mod || e.altKey !== b.alt) return false;
+  return Boolean(b.chars?.includes(e.key));
 }
 
 function matchesLoosely(e: KeyEventLike, b: DefaultBinding, action: ShortcutAction): boolean {
@@ -356,13 +437,18 @@ function matchesLoosely(e: KeyEventLike, b: DefaultBinding, action: ShortcutActi
 }
 
 /**
- * The action a key press triggers, or `null`. An exact match always wins over a tolerant one, so
- * `Shift+M` is the mini player while `M` (even with Shift held by mistake elsewhere) stays mute.
+ * The action a key press triggers, or `null`. The physical key wins first (so a key the user chose,
+ * such as Numpad 1, is not taken over by a built-in that reads the character `1`), then the
+ * character a built-in reads, then the tolerant matches. An exact match always wins over a tolerant
+ * one, so `Shift+M` is the mini player while `M` (even with Shift held by mistake elsewhere) stays mute.
  */
 export function matchAction(e: KeyEventLike, bindings: ResolvedBindings): ShortcutActionId | null {
   if (!e.code && !e.key) return null;
   for (const action of SHORTCUT_ACTIONS) {
-    if (bindings[action.id].some((b) => matchesExactly(e, b))) return action.id;
+    if (bindings[action.id].some((b) => matchesByCode(e, b))) return action.id;
+  }
+  for (const action of SHORTCUT_ACTIONS) {
+    if (bindings[action.id].some((b) => matchesByChar(e, b))) return action.id;
   }
   for (const action of SHORTCUT_ACTIONS) {
     if (bindings[action.id].some((b) => matchesLoosely(e, b, action))) return action.id;

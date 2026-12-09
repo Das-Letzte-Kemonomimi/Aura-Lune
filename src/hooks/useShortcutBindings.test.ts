@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SHORTCUTS_STORAGE_KEY, useShortcutBindings, useShortcutKeyLabels } from './useShortcutBindings';
-import { matchAction, type KeyEventLike } from '../utils/shortcutBindings';
+import { getShortcutAction, matchAction, type KeyEventLike } from '../utils/shortcutBindings';
 
 const press = (code: string, key: string, mods: Partial<KeyEventLike> = {}): KeyEventLike => ({
   code,
@@ -66,6 +66,28 @@ describe('useShortcutBindings', () => {
 
     expect(matchAction(press('KeyL', 'l'), result.current.bindings)).toBe('shuffle');
     expect(matchAction(press('KeyS', 's'), result.current.bindings)).toBe('loop');
+  });
+
+  it('swaps only the key that clashed and keeps the other action’s remaining keys', () => {
+    const { result } = renderHook(() => useShortcutBindings());
+    const collided = getShortcutAction('miniPlayer').defaults[0]; // F2
+    act(() => result.current.swapBindings('shuffle', plain('F2'), 'miniPlayer', collided));
+
+    expect(matchAction(press('F2', 'F2'), result.current.bindings)).toBe('shuffle');
+    // The mini player gets shuffle's old key in place of F2, and keeps Shift+M.
+    expect(matchAction(press('KeyS', 's'), result.current.bindings)).toBe('miniPlayer');
+    expect(matchAction(press('KeyM', 'M', { shiftKey: true }), result.current.bindings)).toBe('miniPlayer');
+  });
+
+  it('keeps the characters of the other action’s remaining built-in keys', () => {
+    const { result } = renderHook(() => useShortcutBindings());
+    const collided = getShortcutAction('zoomIn').defaults[1]; // Ctrl + Numpad +
+    act(() => result.current.swapBindings('shuffle', plain('NumpadAdd', { mod: true }), 'zoomIn', collided));
+
+    expect(matchAction(press('NumpadAdd', '+', { ctrlKey: true }), result.current.bindings)).toBe('shuffle');
+    // Ctrl + the + character still zooms in, whatever key makes it.
+    expect(matchAction(press('Equal', '+', { ctrlKey: true, shiftKey: true }), result.current.bindings)).toBe('zoomIn');
+    expect(matchAction(press('KeyS', 's'), result.current.bindings)).toBe('zoomIn');
   });
 
   it('resets one action or all of them', () => {
