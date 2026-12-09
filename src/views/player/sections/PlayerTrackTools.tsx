@@ -5,6 +5,7 @@ import { Button, Chip, ToolGroup, type Tone } from '../../../components/ui';
 import { textTones } from '../../../components/ui/tones';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
+import { useShortcutTitle } from '../../../hooks/useShortcutBindings';
 
 export type PlayerTrackToolsProps = Pick<
   PlayerViewProps,
@@ -76,7 +77,9 @@ export const PlayerTrackTools: React.FC<PlayerTrackToolsProps> = React.memo(({
   setShowLyrics,
   showDesktopLyrics,
   showLyrics,
-}) => (
+}) => {
+  const titled = useShortcutTitle(loc);
+  return (
   <div className="flex flex-wrap items-center gap-2">
     <ToolGroup label={loc.nav.analysisBtn} className="flex items-center gap-0.5">
       <ToolButton icon={<Activity />} tone="cyan" title={loc.nav.keyBpmTitle} onClick={() => setIsKeyBpmModalOpen(true)}>
@@ -100,7 +103,7 @@ export const PlayerTrackTools: React.FC<PlayerTrackToolsProps> = React.memo(({
         icon={<Mic2 />}
         tone="cyan"
         pressed={showLyrics}
-        title={loc.shortcuts.lyrics}
+        title={titled('lyrics', loc.shortcuts.lyrics)}
         onClick={() => setShowLyrics(!showLyrics)}
       >
         {loc.nav.lyrics}
@@ -141,4 +144,5 @@ export const PlayerTrackTools: React.FC<PlayerTrackToolsProps> = React.memo(({
       </ToolGroup>
     )}
   </div>
-));
+  );
+});

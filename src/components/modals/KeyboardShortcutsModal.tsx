@@ -15,7 +15,7 @@ interface KeyboardShortcutsModalProps {
 /** Read-only cheat sheet of every shortcut, with the user's current keys. */
 export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ isOpen, onClose, loc }) => {
   const titleId = useId();
-  const keysOf = useShortcutKeyLabels();
+  const keysOf = useShortcutKeyLabels(loc);
   if (!isOpen) return null;
 
   return (
