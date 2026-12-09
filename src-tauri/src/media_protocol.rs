@@ -32,6 +32,9 @@ const CACHE_CONTROL_IMMUTABLE: &str = "public, max-age=31536000, immutable";
 const CACHE_CONTROL_AUDIO: &str = "no-cache";
 /// Largest slice of an audio file served per request; the WebView asks for the rest with `Range`.
 pub const AUDIO_CHUNK_BYTES: u64 = 2 * 1024 * 1024;
+/// Largest image answered whole (`200`) to a request without `Range`. A wallpaper or cover has to
+/// arrive complete, so this is generous; anything bigger, and every video, goes out in chunks.
+pub const MAX_FULL_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
 
 static APP_DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
 static COVER_GENERATIONS: OnceLock<RwLock<HashMap<i64, u64>>> = OnceLock::new();
@@ -724,7 +727,10 @@ pub fn serve_media_file(
     let total_len = meta.len();
     let mime = content_type_for_path(&resolved);
 
-    if range_header.is_some() {
+    // A whole file is only read into memory for an image of a sane size; everything else (video
+    // backgrounds, huge images) is answered in chunks, with or without a `Range` header.
+    let whole_image = mime.starts_with("image/") && total_len <= MAX_FULL_IMAGE_BYTES;
+    if range_header.is_some() || !whole_image {
         let Some(range) = audio_chunk_range(range_header, total_len) else {
             return response_416(total_len);
         };

@@ -1,7 +1,7 @@
 use auralune_desktop::media_protocol::{
     album_cover_url, audio_chunk_range, bump_album_cover_version, current_cover_url,
     parse_media_route, parse_range, radio_cover_url, response_options, serve_media_file,
-    track_cover_url, ByteRange, MediaRoute, AUDIO_CHUNK_BYTES,
+    track_cover_url, ByteRange, MediaRoute, AUDIO_CHUNK_BYTES, MAX_FULL_IMAGE_BYTES,
 };
 
 #[test]
@@ -227,5 +227,76 @@ fn preflight_head_and_range_cap_set_cors_and_lengths() {
         &format!("bytes 0-{}/{total}", AUDIO_CHUNK_BYTES - 1)
     );
 
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+fn sparse_file(path: &std::path::Path, len: u64) {
+    let file = std::fs::File::create(path).unwrap();
+    file.set_len(len).unwrap();
+}
+
+#[test]
+fn a_huge_image_without_a_range_is_answered_in_chunks_not_read_whole() {
+    let tmp = std::env::temp_dir().join(format!("auralune-media-huge-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let total = MAX_FULL_IMAGE_BYTES + 1;
+    sparse_file(&tmp.join("huge.png"), total);
+
+    let resp = serve_media_file(&tmp, "huge.png", &["png"], None, false);
+
+    assert_eq!(resp.status(), 206);
+    assert_eq!(resp.body().len(), AUDIO_CHUNK_BYTES as usize);
+    assert_eq!(
+        resp.headers().get("content-range").unwrap(),
+        &format!("bytes 0-{}/{total}", AUDIO_CHUNK_BYTES - 1)
+    );
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn an_image_up_to_the_cap_is_still_answered_whole() {
+    let tmp = std::env::temp_dir().join(format!("auralune-media-cap-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let len = AUDIO_CHUNK_BYTES * 3;
+    std::fs::write(tmp.join("wallpaper.webp"), vec![0x42u8; len as usize]).unwrap();
+
+    let resp = serve_media_file(&tmp, "wallpaper.webp", &["webp"], None, false);
+
+    assert_eq!(resp.status(), 200);
+    assert_eq!(resp.body().len(), len as usize);
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn a_video_without_a_range_is_answered_in_chunks() {
+    let tmp = std::env::temp_dir().join(format!("auralune-media-video-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let total = AUDIO_CHUNK_BYTES * 4;
+    sparse_file(&tmp.join("loop.mp4"), total);
+
+    let resp = serve_media_file(&tmp, "loop.mp4", &["mp4"], None, false);
+
+    assert_eq!(resp.status(), 206);
+    assert_eq!(resp.body().len(), AUDIO_CHUNK_BYTES as usize);
+    assert_eq!(
+        resp.headers().get("content-range").unwrap(),
+        &format!("bytes 0-{}/{total}", AUDIO_CHUNK_BYTES - 1)
+    );
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn a_head_request_for_a_huge_image_reads_nothing() {
+    let tmp = std::env::temp_dir().join(format!("auralune-media-head-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    sparse_file(&tmp.join("huge.jpg"), MAX_FULL_IMAGE_BYTES * 2);
+
+    let resp = serve_media_file(&tmp, "huge.jpg", &["jpg"], None, true);
+
+    assert!(resp.body().is_empty());
     let _ = std::fs::remove_dir_all(&tmp);
 }

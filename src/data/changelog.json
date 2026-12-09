@@ -194,6 +194,10 @@
       {
         "en": "With the stream cache turned off, the next streamed song is no longer prepared in the background in a way that could cut off the song that is playing.",
         "pl": "Przy wyłączonej pamięci podręcznej strumieni kolejny utwór nie jest już przygotowywany w tle w sposób, który mógł przerwać aktualnie grający utwór."
+      },
+      {
+        "en": "Large video wallpapers no longer use a lot of memory when they load.",
+        "pl": "Duże tapety wideo nie zajmują już dużo pamięci podczas ładowania."
       }
     ]
   },
