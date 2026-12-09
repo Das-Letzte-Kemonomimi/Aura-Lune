@@ -103,6 +103,9 @@ export interface ProviderTrackMeta {
   is_cached: boolean;
 }
 
+/** Bitrate ceiling for YouTube downloads (setting `youtube_stream_quality`). */
+export type YouTubeStreamQuality = 'best' | 'balanced' | 'data_saver';
+
 export interface ProviderCacheStats {
   cache_enabled: boolean;
   max_mb: number;

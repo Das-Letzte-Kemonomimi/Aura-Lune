@@ -396,6 +396,7 @@ impl AudioEngine {
             parametric_eq_state: ParametricEqState::default(),
             dynamics_state: DynamicsState::default(),
             replaygain_config: ReplayGainConfig::default(),
+            source_track_gain: None,
             crossfeed_config: CrossfeedConfig::default(),
             silence_trimming_config: SilenceTrimmingConfig::default(),
             reverb_enabled: false,

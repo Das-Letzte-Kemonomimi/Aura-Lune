@@ -1,4 +1,5 @@
 import { invoke } from './ipc';
+import { getSetting } from './settings';
 import type {
   BrowseCategory,
   BrowseSection,
@@ -10,6 +11,7 @@ import type {
   ProviderTrackMeta,
   QueueInsertMode,
   SearchResults,
+  YouTubeStreamQuality,
 } from '../types/integrations';
 import type { QueueItem, QueueMutationAck } from '../types/queue';
 
@@ -159,6 +161,19 @@ export function updateSearchCacheSettings(
     cacheEnabled,
     maxCacheMb,
   });
+}
+
+const YOUTUBE_STREAM_QUALITIES: readonly YouTubeStreamQuality[] = ['best', 'balanced', 'data_saver'];
+
+/** Reads the stored YouTube stream quality; a missing or unknown value means `best`. */
+export async function getYouTubeStreamQuality(): Promise<YouTubeStreamQuality> {
+  const raw = await getSetting('youtube_stream_quality');
+  return YOUTUBE_STREAM_QUALITIES.find((q) => q === raw) ?? 'best';
+}
+
+/** Stores the YouTube stream quality; the backend rebuilds the providers to apply it. */
+export function setYouTubeStreamQuality(quality: YouTubeStreamQuality): Promise<void> {
+  return invoke<void>('search_set_youtube_quality', { quality });
 }
 
 export function getQueueProviderMeta(

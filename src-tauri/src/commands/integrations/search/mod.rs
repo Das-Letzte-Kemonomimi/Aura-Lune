@@ -3,6 +3,7 @@
 pub mod auth;
 pub mod auth_browser;
 pub mod cache_meta;
+pub mod loudness;
 pub mod resolution;
 pub mod secrets;
 
@@ -25,7 +26,9 @@ use super::super::queue::{new_queue_item_id, persist_queue_state};
 use crate::AppState;
 use async_trait::async_trait;
 use domain::queue::{QueueItem, QueueMutationAck};
-use providers::youtube::{detect_ytdlp_tool_limitation, run_ytdlp_command, YtDlpRunner};
+use providers::youtube::{
+    detect_ytdlp_tool_limitation, run_ytdlp_command, StreamQuality, YtDlpRequest, YtDlpRunner,
+};
 use providers::{
     build_logical_uri, BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind,
     CollectionDetail, JellyfinConfig, NavidromeConfig, ProviderError, ProviderLimitation,
@@ -36,12 +39,14 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tauri::State;
+use tauri::{Manager, State};
 
 pub const SEARCH_ACTIVE_PROVIDER_KEY: &str = "search_active_provider";
 pub const SEARCH_ENABLED_PROVIDERS_KEY: &str = "search_enabled_providers";
 pub const YOUTUBE_COOKIE_KEY: &str = "youtube_session_cookie";
 pub const YOUTUBE_ACCOUNT_LABEL_KEY: &str = "youtube_account_label";
+/// `best` (default) | `balanced` | `data_saver` (see [`StreamQuality`]).
+pub const YOUTUBE_STREAM_QUALITY_KEY: &str = "youtube_stream_quality";
 pub const NAVIDROME_URL_KEY: &str = "navidrome_server_url";
 pub const NAVIDROME_USER_KEY: &str = "navidrome_username";
 pub const NAVIDROME_PASS_KEY: &str = "navidrome_password";
@@ -66,25 +71,13 @@ struct HostYtDlpRunner;
 impl YtDlpRunner for HostYtDlpRunner {
     async fn resolve_audio_stream(
         &self,
-        video_id: &str,
-        watch_url: &str,
-        cache_dir: &Path,
-        cookies_path: Option<&Path>,
-        use_fallback_client: bool,
+        request: &YtDlpRequest<'_>,
     ) -> Result<ResolvedStream, ProviderError> {
         let mut cmd = crate::setup::ytdlp_tokio_command();
         if resolution::is_background_resolve() {
             crate::setup::lower_child_priority(&mut cmd);
         }
-        run_ytdlp_command(
-            cmd,
-            video_id,
-            watch_url,
-            cache_dir,
-            cookies_path,
-            use_fallback_client,
-        )
-        .await
+        run_ytdlp_command(cmd, request).await
     }
 }
 
@@ -168,6 +161,10 @@ pub fn build_provider_registry_with_innertube(
         tool_limitation: cached_youtube_tool_limitation(),
         cache_enabled,
         cache_max_bytes: cache_meta::max_bytes_for_mb(cache_max_mb),
+        stream_quality: settings
+            .get(YOUTUBE_STREAM_QUALITY_KEY)
+            .map(|raw| StreamQuality::from_setting(raw))
+            .unwrap_or_default(),
     };
     let nav_config = NavidromeConfig {
         server_url: settings.get(NAVIDROME_URL_KEY).cloned().unwrap_or_default(),
@@ -199,6 +196,22 @@ pub fn build_provider_registry_with_innertube(
         Some(browse_cache_dir),
         cache_enabled,
     ))
+}
+
+/// Stores the YouTube stream quality and rebuilds the providers so the next download uses it.
+/// Cached files below the new tier are downloaded again when they are next played.
+#[tauri::command]
+pub async fn search_set_youtube_quality(
+    quality: StreamQuality,
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    state
+        .db
+        .set_app_setting(YOUTUBE_STREAM_QUALITY_KEY, quality.as_str())
+        .await?;
+    let data_dir = app.path().app_data_dir()?;
+    reload_registry_from_db(&state, &data_dir).await
 }
 
 pub async fn reload_registry_from_db(

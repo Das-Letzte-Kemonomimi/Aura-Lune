@@ -14,7 +14,11 @@ import {
   Card,
 } from '../../../components/ui';
 import { ToggleSwitch } from '../../../components';
-import type { ProviderCacheStats, ProviderStatus } from '../../../types/integrations';
+import type {
+  ProviderCacheStats,
+  ProviderStatus,
+  YouTubeStreamQuality,
+} from '../../../types/integrations';
 import type { ExternalToolsStatus } from '../../../types/tools';
 import { toolSourceLabel, youtubeNeedsTools } from '../../settings/tools/toolsModel';
 import type { Translations } from '../../../i18n';
@@ -24,6 +28,7 @@ import { resolveSearchCopy } from '../searchCopy';
 import { YouTubeAuthForm } from './YouTubeAuthForm';
 import { SelfHostedAuthForm } from './SelfHostedAuthForm';
 import { StreamCacheCard } from './StreamCacheCard';
+import { YouTubeQualityRow } from './YouTubeQualityRow';
 
 export interface ProvidersPanelProps {
   loc: Translations;
@@ -43,6 +48,8 @@ export interface ProvidersPanelProps {
   onSignOutProvider: (providerId: string) => Promise<boolean>;
   onSwitchToGuestMode: () => Promise<void>;
   onUpdateCacheSettings?: (cacheEnabled: boolean, maxCacheMb: number) => Promise<unknown>;
+  youtubeQuality?: YouTubeStreamQuality;
+  onChangeYouTubeQuality?: (quality: YouTubeStreamQuality) => Promise<unknown>;
   onClearStreamCache?: () => Promise<void>;
   /** Opens Settings → External tools (yt-dlp and Deno are managed there). */
   onManageTools?: () => void;
@@ -60,6 +67,8 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
   providers,
   activeProvider,
   cacheStats,
+  youtubeQuality = 'best',
+  onChangeYouTubeQuality,
   toolsStatus,
   isSubmitting,
   authError,
@@ -235,6 +244,15 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
                     </Button>
                   )}
                 </div>
+              )}
+
+              {provider.id === 'youtube' && onChangeYouTubeQuality && (
+                <YouTubeQualityRow
+                  copy={copy}
+                  value={youtubeQuality}
+                  disabled={isSubmitting}
+                  onChange={onChangeYouTubeQuality}
+                />
               )}
 
               {provider.id === 'youtube' && isFormOpen && (

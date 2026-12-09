@@ -11,6 +11,32 @@ use tracing::{error, info};
 /// Maximum yt-dlp download time (large playlists); a hung process is killed.
 const YTDLP_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
+/// yt-dlp `--audio-format` for the format the UI asked for. `best` ("Original", the default)
+/// copies the downloaded audio stream into an audio file without re-encoding: converting a lossy
+/// stream (YouTube's Opus or AAC) to FLAC only makes it bigger, never better.
+pub fn url_import_audio_format(requested: Option<&str>) -> &'static str {
+    match requested.map(|f| f.trim().to_ascii_lowercase()).as_deref() {
+        Some("flac") => "flac",
+        Some("mp3") => "mp3",
+        Some("opus") => "opus",
+        Some("m4a") => "m4a",
+        Some("wav") => "wav",
+        Some("ogg") => "vorbis",
+        _ => "best",
+    }
+}
+
+/// Format label for an imported file: the chosen target, or with "Original" the file's own type.
+fn imported_format_label(audio_fmt: &str, path: &std::path::Path) -> String {
+    if audio_fmt != "best" {
+        return audio_fmt.to_uppercase();
+    }
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .map(str::to_ascii_uppercase)
+        .unwrap_or_else(|| "ORIGINAL".to_string())
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ImportedItemDto {
     pub file_path: String,
@@ -101,14 +127,7 @@ pub async fn import_audio_from_url(
         .map_err(|e| CommandError::from(e).context("Failed to create the target directory"))?;
 
     // 3. Format choice
-    let audio_fmt = match format.as_deref().unwrap_or("flac").to_lowercase().as_str() {
-        "mp3" => "mp3",
-        "opus" => "opus",
-        "m4a" => "m4a",
-        "wav" => "wav",
-        "ogg" => "vorbis",
-        _ => "flac",
-    };
+    let audio_fmt = url_import_audio_format(format.as_deref());
 
     // 4. Quality / bitrate (cleaned up and mapped to the preferred yt-dlp ffmpeg value)
     let clean_bitrate = match bitrate
@@ -158,7 +177,13 @@ pub async fn import_audio_from_url(
         cmd.arg("--no-playlist");
     }
 
-    cmd.arg("-x")
+    // Audio-only formats (no video to throw away), never a DRC variant, Opus first; sites that
+    // only offer combined files fall back to `best`.
+    cmd.arg("-f")
+        .arg(format!("{}/best", providers::youtube::YTDLP_AUDIO_FORMAT))
+        .arg("-S")
+        .arg(providers::youtube::StreamQuality::Best.format_sort())
+        .arg("-x")
         .arg("--audio-format")
         .arg(audio_fmt)
         .arg("--audio-quality")
@@ -307,7 +332,7 @@ pub async fn import_audio_from_url(
             artist,
             album,
             duration_ms,
-            format: audio_fmt.to_uppercase(),
+            format: imported_format_label(audio_fmt, path),
             track: track_record.cloned(),
         });
     }
@@ -332,7 +357,10 @@ pub async fn import_audio_from_url(
             .unwrap_or_else(|| "Various Artists".to_string()),
         album: first.as_ref().and_then(|i| i.album.clone()),
         duration_ms: first.as_ref().and_then(|i| i.duration_ms),
-        format: audio_fmt.to_uppercase(),
+        format: first
+            .as_ref()
+            .map(|i| i.format.clone())
+            .unwrap_or_else(|| audio_fmt.to_uppercase()),
         track: first.and_then(|i| i.track),
     })
 }

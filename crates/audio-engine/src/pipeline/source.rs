@@ -63,6 +63,12 @@ impl AudioEngine {
         }
 
         let (pipeline, queue_sink_pad) = self.teardown_source_unlocked()?;
+        // Before the new decoder exists, so its first samples already play at this gain.
+        self.set_source_track_gain(
+            resolved_source
+                .replaygain_track_gain_db
+                .map(|gain_db| (gain_db, resolved_source.replaygain_track_peak)),
+        );
 
         let uri_decoder = gst::ElementFactory::make("uridecodebin")
             .property("uri", &resolved_source.uri)
@@ -164,6 +170,7 @@ impl AudioEngine {
     ) -> Result<(), AudioEngineError> {
         let _source_guard = self.source_lock.lock_safe();
         let (pipeline, queue_sink_pad) = self.teardown_source_unlocked()?;
+        self.set_source_track_gain(None);
         let audiomixer = Self::add_stem_mixer(&pipeline, &queue_sink_pad)?;
 
         let stem_list = [
@@ -376,6 +383,15 @@ impl AudioEngine {
 
     /// Stops the pipeline and removes the current source (decoder or stem mixer) without holding
     /// `inner` across GStreamer's `State::Null` transition. Callers must hold `self.source_lock`.
+    /// Records the next source's out-of-band track gain and, with ReplayGain on, applies it.
+    fn set_source_track_gain(&self, gain: Option<(f64, Option<f64>)>) {
+        let mut inner = self.inner.lock_safe();
+        inner.source_track_gain = gain;
+        if inner.replaygain_config.mode != domain::replaygain::ReplayGainMode::Off {
+            inner.apply_rgvolume_gain();
+        }
+    }
+
     fn teardown_source_unlocked(&self) -> Result<(gst::Pipeline, gst::Pad), AudioEngineError> {
         self.bump_fade_generation();
         let (pipeline, queue_in, dsp, old_decoder, old_stems) = {

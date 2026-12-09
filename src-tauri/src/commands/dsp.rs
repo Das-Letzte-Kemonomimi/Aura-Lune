@@ -504,7 +504,11 @@ pub fn set_replaygain_config(
     state
         .engine
         .set_replaygain(config)
-        .map_err(CommandError::from)
+        .map_err(CommandError::from)?;
+    crate::commands::integrations::search::loudness::set_analysis_enabled(
+        config.mode != domain::replaygain::ReplayGainMode::Off,
+    );
+    Ok(())
 }
 
 #[tauri::command]

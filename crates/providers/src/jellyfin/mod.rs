@@ -204,6 +204,7 @@ impl MusicProvider for JellyfinProvider {
             )],
             expires_at_epoch_ms: None,
             duration_ms: None,
+            ..Default::default()
         })
     }
 

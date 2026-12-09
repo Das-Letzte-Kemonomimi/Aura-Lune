@@ -29,7 +29,7 @@ export type UrlImportFormProps = Pick<UrlAudioImportModalProps, 'onClose'> & {
   errorMessage: string | null;
 };
 
-/** Encoder settings offered per lossy format (FLAC has none). `0` is MP3 V0 VBR. */
+/** Encoder settings offered per lossy format (Original and FLAC have none). `0` is MP3 V0 VBR. */
 const BITRATES: Record<string, readonly { id: string; label: string; desc: string }[]> = {
   mp3: [
     { id: '320k', label: '320 kbps (CBR)', desc: 'Studio' },
@@ -83,6 +83,7 @@ export const UrlImportForm: React.FC<UrlImportFormProps> = ({
 }) => {
   const id = useId();
   const formats = [
+    { id: 'original', name: loc.urlImport.formatOriginal, desc: loc.urlImport.formatOriginalDesc },
     { id: 'flac', name: 'FLAC', desc: loc.urlImport.formatFlacDesc },
     { id: 'mp3', name: 'MP3', desc: loc.urlImport.formatMp3Desc },
     { id: 'opus', name: 'OPUS', desc: loc.urlImport.formatOpusDesc },
@@ -121,7 +122,7 @@ export const UrlImportForm: React.FC<UrlImportFormProps> = ({
         <span id={`${id}-format`} className="label-caps mb-1.5 block">
           {loc.urlImport.targetFormat}
         </span>
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-5 gap-2">
           {formats.map((f) => (
             <OptionCard
               key={f.id}
@@ -158,7 +159,7 @@ export const UrlImportForm: React.FC<UrlImportFormProps> = ({
         </Card>
       ) : (
         <Callout tone="cyan" icon={<Sparkles size={16} />} className="py-2.5">
-          {loc.urlImport.flacLosslessNotice}
+          {format === 'original' ? loc.urlImport.originalNotice : loc.urlImport.flacLosslessNotice}
         </Callout>
       )}
 

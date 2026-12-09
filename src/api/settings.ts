@@ -46,6 +46,7 @@ export const SETTING_KEYS = [
   'update_last_checked',
   'update_skipped_version',
   'youtube_account_label',
+  'youtube_stream_quality',
 ] as const;
 
 export type SettingKey = (typeof SETTING_KEYS)[number];

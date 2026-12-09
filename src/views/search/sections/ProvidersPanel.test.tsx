@@ -238,4 +238,32 @@ describe('ProvidersPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: loc.searchView.signInBtn }));
     expect(screen.getByText(loc.tools.cookieImportNeedsYtdlp)).toBeTruthy();
   });
+
+  it('shows the YouTube stream quality and saves a new choice', () => {
+    const onChangeYouTubeQuality = vi.fn().mockResolvedValue(true);
+    render(
+      <ProvidersPanel
+        loc={loc}
+        providers={[YT_GUEST]}
+        activeProvider={YT_GUEST}
+        isSubmitting={false}
+        authError={null}
+        onClearError={vi.fn()}
+        onToggleProviderEnabled={vi.fn().mockResolvedValue([])}
+        onSignInYouTube={vi.fn().mockResolvedValue(true)}
+        onImportYouTubeBrowserCookies={vi.fn().mockResolvedValue(false)}
+        onConfigureNavidrome={vi.fn().mockResolvedValue(true)}
+        onSignOutProvider={vi.fn().mockResolvedValue(true)}
+        onSwitchToGuestMode={vi.fn().mockResolvedValue(undefined)}
+        youtubeQuality="balanced"
+        onChangeYouTubeQuality={onChangeYouTubeQuality}
+      />,
+    );
+
+    const trigger = screen.getByRole('combobox', { name: loc.searchView.youtubeQualityLabel });
+    expect(trigger.textContent).toContain(loc.searchView.youtubeQualityBalanced);
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('option', { name: loc.searchView.youtubeQualityDataSaver }));
+    expect(onChangeYouTubeQuality).toHaveBeenCalledWith('data_saver');
+  });
 });

@@ -3,6 +3,7 @@
 pub mod cache;
 pub mod innertube;
 pub mod parser;
+pub mod quality;
 pub mod ytdlp;
 
 pub use cache::{
@@ -10,10 +11,11 @@ pub use cache::{
     sanitize_cache_id, sidecar_meta_path, touch_cache_file, write_sidecar_meta,
     CachedYouTubeSidecar, DEFAULT_MAX_CACHED_AUDIO_BYTES,
 };
+pub use quality::{StreamQuality, YTDLP_AUDIO_FORMAT};
 pub use ytdlp::{
     classify_ytdlp_error, detect_ytdlp_tool_limitation, player_client_extractor_args,
     resolve_cached_local_stream, run_ytdlp_command, should_retry_with_default_client,
-    DefaultYtDlpRunner, YtDlpRunner, PRIMARY_PLAYER_CLIENT, TOOLS_SETTINGS_HINT,
+    DefaultYtDlpRunner, YtDlpRequest, YtDlpRunner, PRIMARY_PLAYER_CLIENT, TOOLS_SETTINGS_HINT,
 };
 
 use crate::browse_cache::{compute_scope_hash, BrowseDiskCache};
@@ -60,6 +62,8 @@ pub struct YouTubeConfig {
     pub tool_limitation: Option<ProviderLimitation>,
     pub cache_enabled: bool,
     pub cache_max_bytes: u64,
+    /// Bitrate ceiling for new downloads; cached files below it are downloaded again.
+    pub stream_quality: StreamQuality,
 }
 
 impl Default for YouTubeConfig {
@@ -75,6 +79,7 @@ impl Default for YouTubeConfig {
             tool_limitation: None,
             cache_enabled: true,
             cache_max_bytes: DEFAULT_MAX_CACHED_AUDIO_BYTES,
+            stream_quality: StreamQuality::default(),
         }
     }
 }
@@ -336,6 +341,8 @@ impl MusicProvider for YouTubeMusicProvider {
         let _singleflight = video_lock.lock().await;
 
         if let Some(cached) = self.stream_cache.get(&video_id) {
+            // The memory cache only holds streams resolved at the current quality setting: a
+            // setting change rebuilds the provider, and with it this cache.
             let valid = reqwest::Url::parse(&cached.url)
                 .ok()
                 .and_then(|u| u.to_file_path().ok())
@@ -357,8 +364,9 @@ impl MusicProvider for YouTubeMusicProvider {
         if self.config.cache_enabled && !use_fallback_client {
             let disk_dir = cache_dir.clone();
             let disk_id = video_id.clone();
+            let quality = self.config.stream_quality;
             if let Ok(Some(mut disk_stream)) = tokio::task::spawn_blocking(move || {
-                resolve_cached_local_stream(&disk_dir, &disk_id)
+                resolve_cached_local_stream(&disk_dir, &disk_id, quality)
             })
             .await
             {
@@ -379,15 +387,16 @@ impl MusicProvider for YouTubeMusicProvider {
             .as_deref()
             .filter(|_| self.cookie_opt().is_some());
 
-        let mut resolved = match run_ytdlp_download(
-            self.config.ytdlp_runner.as_deref(),
-            &video_id,
-            &watch_url,
-            &cache_dir,
+        let request = YtDlpRequest {
+            video_id: &video_id,
+            watch_url: &watch_url,
+            cache_dir: &cache_dir,
             cookies_path,
             use_fallback_client,
-        )
-        .await
+            quality: self.config.stream_quality,
+        };
+        let mut resolved = match run_ytdlp_download(self.config.ytdlp_runner.as_deref(), &request)
+            .await
         {
             Ok(stream) => {
                 if !use_fallback_client {
@@ -404,15 +413,13 @@ impl MusicProvider for YouTubeMusicProvider {
                 if let Ok(mut guard) = self.fallback_clients.write() {
                     guard.insert(video_id.clone());
                 }
-                let stream = run_ytdlp_download(
-                    self.config.ytdlp_runner.as_deref(),
-                    &video_id,
-                    &watch_url,
-                    &cache_dir,
-                    cookies_path,
-                    true,
-                )
-                .await?;
+                let fallback_request = YtDlpRequest {
+                    use_fallback_client: true,
+                    ..request
+                };
+                let stream =
+                    run_ytdlp_download(self.config.ytdlp_runner.as_deref(), &fallback_request)
+                        .await?;
                 // Count only failures the default clients fixed: those point at the primary client.
                 let failures = self.primary_client_failures.fetch_add(1, Ordering::Relaxed) + 1;
                 if failures == PRIMARY_CLIENT_MAX_FAILURES {

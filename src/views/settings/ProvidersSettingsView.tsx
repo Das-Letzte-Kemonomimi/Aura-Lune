@@ -34,6 +34,8 @@ export const ProvidersSettingsView: React.FC<ProvidersSettingsViewProps> = ({ lo
     switchToGuestMode,
     updateCacheSettings,
     clearStreamCache,
+    youtubeQuality,
+    updateYouTubeQuality,
   } = useProvidersConfig({ showMessage });
 
   const handleClearStreamCache = async () => {
@@ -62,6 +64,8 @@ export const ProvidersSettingsView: React.FC<ProvidersSettingsViewProps> = ({ lo
         onSignOutProvider={signOutProvider}
         onSwitchToGuestMode={switchToGuestMode}
         onUpdateCacheSettings={updateCacheSettings}
+        youtubeQuality={youtubeQuality}
+        onChangeYouTubeQuality={updateYouTubeQuality}
         onClearStreamCache={handleClearStreamCache}
         onManageTools={() => requestOpenSettings('tools')}
       />

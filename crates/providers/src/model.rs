@@ -154,7 +154,7 @@ pub struct CollectionDetail {
     pub tracks: Vec<CatalogItem>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ResolvedStream {
     pub url: String,
     pub mime_type: Option<String>,
@@ -168,6 +168,12 @@ pub struct ResolvedStream {
     pub headers: Vec<(String, String)>,
     pub expires_at_epoch_ms: Option<u64>,
     pub duration_ms: Option<u64>,
+    /// ReplayGain 2.0 track gain known for a stream that carries no gain tags (dB).
+    #[serde(default)]
+    pub replaygain_track_gain_db: Option<f64>,
+    /// Track peak to go with [`Self::replaygain_track_gain_db`] (1.0 = 0 dBFS).
+    #[serde(default)]
+    pub replaygain_track_peak: Option<f64>,
 }
 
 /// Persisted/runtime track metadata & audio quality readout for queued/active remote items.
@@ -200,7 +206,12 @@ pub struct ProviderCacheStats {
     pub cover_bytes: u64,
 }
 
-/// Formats a compact queue quality badge label such as `YT - OPUS 160kbps 48kHz` or `ND - FLAC 96kHz`.
+/// YouTube streams at or above this bitrate are the 256 kbps formats only Premium accounts get
+/// (Opus 774, AAC 141); the free Opus stream stays around 130–160 kbps.
+const YOUTUBE_PREMIUM_MIN_KBPS: u32 = 200;
+
+/// Formats a compact queue quality badge label such as `YT - OPUS 160kbps 48kHz`,
+/// `YT - OPUS 256kbps 48kHz · Premium` or `ND - FLAC 96kHz`.
 pub fn format_provider_quality_label(
     provider_id: &str,
     codec: Option<&str>,
@@ -247,9 +258,15 @@ pub fn format_provider_quality_label(
         details.push(s);
     }
     if details.is_empty() {
-        format!("{prefix} - STREAM")
+        return format!("{prefix} - STREAM");
+    }
+    let premium =
+        lower == "youtube" && bitrate_kbps.is_some_and(|br| br >= YOUTUBE_PREMIUM_MIN_KBPS);
+    let label = format!("{prefix} - {}", details.join(" "));
+    if premium {
+        format!("{label} · Premium")
     } else {
-        format!("{prefix} - {}", details.join(" "))
+        label
     }
 }
 

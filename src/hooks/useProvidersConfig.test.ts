@@ -109,4 +109,45 @@ describe('useProvidersConfig', () => {
     act(() => notifyProvidersChanged(0));
     await waitFor(() => expect(result.current.toolsStatus?.yt_dlp.source).toBe('managed'));
   });
+
+  it('loads the stored YouTube quality and saves a new one', async () => {
+    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === 'search_providers_list') return [YT_GUEST];
+      if (cmd === 'get_app_setting' && args?.key === 'youtube_stream_quality') return 'data_saver';
+      return null;
+    });
+
+    const { result } = renderHook(() => useProvidersConfig());
+    await waitFor(() => expect(result.current.youtubeQuality).toBe('data_saver'));
+
+    let saved = false;
+    await act(async () => {
+      saved = await result.current.updateYouTubeQuality('balanced');
+    });
+    expect(saved).toBe(true);
+    expect(invokeMock).toHaveBeenCalledWith('search_set_youtube_quality', { quality: 'balanced' });
+    expect(result.current.youtubeQuality).toBe('balanced');
+  });
+
+  it('keeps the previous YouTube quality and reports the error when saving fails', async () => {
+    const messages: string[] = [];
+    const showMessage = (msg: string) => {
+      messages.push(msg);
+    };
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') return [YT_GUEST];
+      if (cmd === 'search_set_youtube_quality') throw new Error('database is locked');
+      return null;
+    });
+
+    const { result } = renderHook(() => useProvidersConfig({ showMessage }));
+    await waitFor(() => expect(result.current.providers).toHaveLength(1));
+    expect(result.current.youtubeQuality).toBe('best');
+
+    await act(async () => {
+      await result.current.updateYouTubeQuality('data_saver');
+    });
+    expect(result.current.youtubeQuality).toBe('best');
+    expect(messages).toEqual(['database is locked']);
+  });
 });

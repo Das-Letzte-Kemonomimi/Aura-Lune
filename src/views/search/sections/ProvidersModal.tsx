@@ -1,7 +1,11 @@
 import React, { useId } from 'react';
 import { Plug } from '../../../components/ui/icons';
 import { ModalBody, ModalHeader, ModalShell } from '../../../components/ui';
-import type { ProviderCacheStats, ProviderStatus } from '../../../types/integrations';
+import type {
+  ProviderCacheStats,
+  ProviderStatus,
+  YouTubeStreamQuality,
+} from '../../../types/integrations';
 import type { ExternalToolsStatus } from '../../../types/tools';
 import type { Translations } from '../../../i18n';
 import { resolveSearchCopy } from '../searchCopy';
@@ -27,6 +31,8 @@ interface ProvidersModalProps {
   onSignOutProvider: (providerId: string) => Promise<boolean>;
   onSwitchToGuestMode: () => Promise<void>;
   onUpdateCacheSettings?: (cacheEnabled: boolean, maxCacheMb: number) => Promise<unknown>;
+  youtubeQuality?: YouTubeStreamQuality;
+  onChangeYouTubeQuality?: (quality: YouTubeStreamQuality) => Promise<unknown>;
   onClearStreamCache?: () => Promise<void>;
 }
 
@@ -49,6 +55,8 @@ export const ProvidersModal: React.FC<ProvidersModalProps> = ({
   onSignOutProvider,
   onSwitchToGuestMode,
   onUpdateCacheSettings,
+  youtubeQuality,
+  onChangeYouTubeQuality,
   onClearStreamCache,
 }) => {
   const copy = resolveSearchCopy(loc);
@@ -84,6 +92,8 @@ export const ProvidersModal: React.FC<ProvidersModalProps> = ({
           onSignOutProvider={onSignOutProvider}
           onSwitchToGuestMode={onSwitchToGuestMode}
           onUpdateCacheSettings={onUpdateCacheSettings}
+          youtubeQuality={youtubeQuality}
+          onChangeYouTubeQuality={onChangeYouTubeQuality}
           onClearStreamCache={onClearStreamCache}
           onManageTools={() => {
             // Settings opens on top of the app, so this dialog steps aside first.

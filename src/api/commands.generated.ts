@@ -181,6 +181,7 @@ export const COMMAND_NAMES = [
   'search_queue_items',
   'search_set_active_provider',
   'search_set_provider_enabled',
+  'search_set_youtube_quality',
   'search_sign_in_youtube',
   'search_update_cache_settings',
   'seek',

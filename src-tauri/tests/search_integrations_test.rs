@@ -294,3 +294,51 @@ fn provider_waveform_waits_only_for_the_playing_track_start() {
     );
     assert_eq!(provider_waveform_wait_ms(None, 0, uri), None);
 }
+
+#[test]
+fn provider_track_gain_comes_from_the_stream_or_the_cached_file_sidecar() {
+    use auralune_desktop::commands::integrations::search::loudness::{
+        known_track_gain, sidecar_location,
+    };
+    use providers::youtube::{write_sidecar_meta, CachedYouTubeSidecar};
+    use providers::ResolvedStream;
+
+    let dir = std::env::temp_dir().join(format!(
+        "auralune_loudness_sidecar_test_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let audio = dir.join("loud42.webm");
+    std::fs::write(&audio, [0u8; 16]).unwrap();
+
+    assert_eq!(
+        sidecar_location(&audio),
+        Some((dir.clone(), "loud42".to_string()))
+    );
+
+    let stream = ResolvedStream {
+        local_path: Some(audio.to_string_lossy().into_owned()),
+        ..Default::default()
+    };
+    assert_eq!(known_track_gain(&stream), None);
+
+    write_sidecar_meta(
+        &dir,
+        "loud42",
+        &CachedYouTubeSidecar {
+            track_gain_db: Some(-8.25),
+            track_peak: Some(0.97),
+            ..Default::default()
+        },
+    );
+    assert_eq!(known_track_gain(&stream), Some((-8.25, Some(0.97))));
+
+    let carried = ResolvedStream {
+        replaygain_track_gain_db: Some(-3.0),
+        ..stream.clone()
+    };
+    assert_eq!(known_track_gain(&carried), Some((-3.0, None)));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
