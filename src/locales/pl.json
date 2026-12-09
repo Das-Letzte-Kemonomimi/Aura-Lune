@@ -249,6 +249,8 @@
     "selectAll": "Zaznacz wszystkie",
     "clearSelection": "Wyczyść zaznaczenie",
     "removedMultiple": "Usunięto {0} utworów z kolejki",
+    "undo": "Cofnij",
+    "undoUnavailable": "Kolejka od tego czasu się zmieniła, więc nie można tego cofnąć.",
     "movingTracks": "Przenoszenie {0} utworów",
     "movingTrack": "Przenoszenie 1 utworu",
     "matchCount": "{0} z {1}",

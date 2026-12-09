@@ -249,6 +249,8 @@
     "selectAll": "Valitse kaikki",
     "clearSelection": "Tyhjennä valinta",
     "removedMultiple": "Poistettu {0} kappaletta jonosta",
+    "undo": "Kumoa",
+    "undoUnavailable": "Jono on sittemmin muuttunut, joten tätä ei voi kumota.",
     "movingTracks": "Siirretään {0} kappaletta",
     "movingTrack": "Siirretään 1 kappale",
     "matchCount": "{0} / {1}",

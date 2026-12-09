@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { usePlaybackQueue } from './usePlaybackQueue';
 import { invokeMock } from '../test/ipcMock';
+import { getTranslations } from '../i18n';
 
 beforeEach(() => {
   invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
@@ -234,5 +235,124 @@ describe('usePlaybackQueue hook', () => {
 
     expect(invokeMock).toHaveBeenCalledWith('add_items_to_queue', { items: batch });
     expect(invokeMock).not.toHaveBeenCalledWith('add_to_queue', expect.anything());
+  });
+});
+
+describe('usePlaybackQueue undo', () => {
+  const rows = ['item-1', 'item-2', 'item-3'].map((id, i) => ({
+    id,
+    track_id: i + 1,
+    uri: `/music/${id}.flac`,
+    title: id,
+    artist: 'Artist',
+    album: null,
+    duration_ms: 1000,
+  }));
+  let revision = 5;
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+    revision = 5;
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_queue') {
+        return { items: rows, current_index: 1, loop_mode: 'None', shuffle: false, shuffle_order: [], shuffle_cursor: 0, items_revision: revision };
+      }
+      if (cmd === 'clear_queue' || cmd === 'remove_from_queue' || cmd === 'remove_queue_items') {
+        revision += 1;
+        return { items_revision: revision, current_index: null, shuffle_cursor: 0, item_count: 0 };
+      }
+      if (cmd === 'add_to_queue') {
+        revision += 1;
+        return { items_revision: revision, current_index: null, shuffle_cursor: 0, item_count: 1 };
+      }
+      if (cmd === 'restore_queue_items') {
+        revision += 1;
+        return { items_revision: revision, current_index: 1, shuffle_cursor: 0, item_count: 3 };
+      }
+      return null;
+    });
+  });
+
+  async function setup() {
+    const notices: { message: string; isError?: boolean; action?: { label: string; onClick: () => void } }[] = [];
+    const hook = renderHook(() =>
+      usePlaybackQueue({ onNotify: (message, isError, action) => notices.push({ message, isError, action }) }),
+    );
+    await act(async () => {
+      await hook.result.current.refreshQueue();
+    });
+    return { ...hook, notices };
+  }
+
+  it('offers Undo after Clear queue and puts every row back', async () => {
+    const { result, notices } = await setup();
+
+    await act(async () => {
+      await result.current.clearQueue();
+    });
+    const toast = notices.at(-1);
+    expect(toast?.action?.label).toBe(getTranslations('en').queue.undo);
+
+    invokeMock.mockClear();
+    await act(async () => {
+      toast?.action?.onClick();
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('restore_queue_items', { items: rows });
+    expect(result.current.queue.items.map((i) => i.id)).toEqual(['item-1', 'item-2', 'item-3']);
+  });
+
+  it('offers Undo after removing rows from the queue', async () => {
+    const { result, notices } = await setup();
+
+    await act(async () => {
+      await result.current.removeFromQueue('item-2');
+    });
+    const single = notices.at(-1);
+    expect(single?.action).toBeDefined();
+    await act(async () => {
+      single?.action?.onClick();
+    });
+    expect(invokeMock).toHaveBeenCalledWith('restore_queue_items', { items: rows });
+
+    await act(async () => {
+      await result.current.removeQueueItems(['item-1', 'item-3']);
+    });
+    expect(notices.at(-1)?.action).toBeDefined();
+  });
+
+  it('refuses to undo once the queue changed, so newer additions are not dropped', async () => {
+    const { result, notices } = await setup();
+    await act(async () => {
+      await result.current.clearQueue();
+    });
+    const toast = notices.at(-1);
+    // Something else changed the queue after the clear.
+    await act(async () => {
+      await result.current.addToQueue(rows[0]);
+    });
+    invokeMock.mockClear();
+
+    await act(async () => {
+      toast?.action?.onClick();
+    });
+
+    expect(invokeMock).not.toHaveBeenCalledWith('restore_queue_items', expect.anything());
+    expect(notices.at(-1)?.message).toBe(getTranslations('en').queue.undoUnavailable);
+    expect(notices.at(-1)?.isError).toBe(true);
+  });
+
+  it('offers no Undo when there was nothing to remove', async () => {
+    invokeMock.mockImplementation(async (cmd: string) =>
+      cmd === 'get_queue'
+        ? { items: [], current_index: null, loop_mode: 'None', shuffle: false, shuffle_order: [], shuffle_cursor: 0, items_revision: 1 }
+        : { items_revision: 2, current_index: null, shuffle_cursor: 0, item_count: 0 },
+    );
+    const { result, notices } = await setup();
+    await act(async () => {
+      await result.current.clearQueue();
+    });
+    expect(notices.at(-1)?.action).toBeUndefined();
   });
 });

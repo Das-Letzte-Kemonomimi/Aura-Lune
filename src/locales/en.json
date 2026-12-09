@@ -249,6 +249,8 @@
     "selectAll": "Select all",
     "clearSelection": "Clear selection",
     "removedMultiple": "Removed {0} tracks from queue",
+    "undo": "Undo",
+    "undoUnavailable": "The queue changed since, so this cannot be undone.",
     "movingTracks": "Moving {0} tracks",
     "movingTrack": "Moving 1 track",
     "matchCount": "{0} of {1}",

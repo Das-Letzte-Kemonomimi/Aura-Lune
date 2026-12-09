@@ -249,6 +249,8 @@
     "selectAll": "Selecionar tudo",
     "clearSelection": "Limpar seleção",
     "removedMultiple": "{0} faixas removidas da fila",
+    "undo": "Desfazer",
+    "undoUnavailable": "A fila mudou desde então, então não é possível desfazer.",
     "movingTracks": "Movendo {0} faixas",
     "movingTrack": "Movendo 1 faixa",
     "matchCount": "{0} de {1}",

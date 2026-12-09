@@ -249,6 +249,8 @@
     "selectAll": "すべて選択",
     "clearSelection": "選択解除",
     "removedMultiple": "キューから {0} 曲を削除しました",
+    "undo": "元に戻す",
+    "undoUnavailable": "その後キューが変更されたため、元に戻せません。",
     "movingTracks": "{0} 曲を移動中",
     "movingTrack": "1 曲を移動中",
     "matchCount": "{0} / {1}",

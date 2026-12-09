@@ -249,6 +249,8 @@
     "selectAll": "Elige omnes",
     "clearSelection": "Purga electionem",
     "removedMultiple": "Cantus {0} ex ordine sublati sunt",
+    "undo": "Revoca",
+    "undoUnavailable": "Series interim mutata est, itaque hoc revocari non potest.",
     "movingTracks": "Moventur cantus {0}",
     "movingTrack": "Movetur 1 cantus",
     "matchCount": "{0} ex {1}",

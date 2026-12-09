@@ -133,6 +133,28 @@ impl PlaybackQueue {
         self.rebuild_shuffle_order();
     }
 
+    /// Puts `items` back as the queue (undo of a clear or a removal) without changing what plays.
+    ///
+    /// The song playing now stays current: when a row with its id is among `items`, that row is
+    /// current again; otherwise the song plays on beside the queue, like a stream. A shuffled
+    /// queue gets a fresh order that starts at the playing row.
+    pub fn restore_items(&mut self, items: Vec<QueueItem>) {
+        let playing = self.current_item().cloned();
+        self.items = items;
+        self.vacated_slot = None;
+        self.cleared_by_user = false;
+        self.current_index = None;
+        self.active_stream = None;
+        if let Some(playing) = playing {
+            match self.items.iter().position(|i| i.id == playing.id) {
+                Some(index) => self.current_index = Some(index),
+                None => self.active_stream = Some(playing),
+            }
+        }
+        self.bump_items_revision();
+        self.rebuild_shuffle_order();
+    }
+
     /// Sets the currently playing track in the queue if it exists there.
     /// A track that is not in the queue is not added automatically: the playback
     /// queue only holds tracks the user added on purpose.
