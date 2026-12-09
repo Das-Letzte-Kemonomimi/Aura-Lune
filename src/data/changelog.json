@@ -52,6 +52,10 @@
       {
         "en": "The look is now consistent across the app: lists, album and artist pages, dialogs, buttons and loading spinners match, and more of the interface is translated.",
         "pl": "Wygląd jest teraz spójny w całej aplikacji: listy, strony albumów i wykonawców, okna, przyciski i wskaźniki ładowania wyglądają tak samo, a większa część interfejsu jest przetłumaczona."
+      },
+      {
+        "en": "The Vinyl display has a new look: your album cover is now the record sleeve, the record slides out and spins when you press play, and the tonearm follows the song from the first groove to the last. The 33⅓ / 45 switch and the Lo-Fi button sit in one tidy row underneath, and Full Screen uses the same design with smooth speed changes.",
+        "pl": "Widok Winyl ma nowy wygląd: okładka albumu jest teraz kopertą płyty, płyta wysuwa się z niej i kręci po naciśnięciu odtwarzania, a ramię gramofonu przesuwa się razem z utworem od pierwszego do ostatniego rowka. Przełącznik 33⅓ / 45 i przycisk Lo-Fi są teraz w jednym rzędzie pod spodem, a Pełny ekran korzysta z tego samego wyglądu z płynną zmianą prędkości."
       }
     ],
     "fixed": [

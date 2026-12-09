@@ -65,7 +65,8 @@ export const VinylTonearm: React.FC<VinylTonearmProps> = ({ angle, isPlaying }) 
           'motion-safe:transition-transform motion-safe:duration-700 motion-safe:ease-out',
           isPlaying ? 'delay-300' : 'delay-0',
         )}
-        style={{ transform: `rotate(${angle.toFixed(2)}deg)`, transformOrigin: `${PX}px ${PY}px` }}
+        // `view-box` spelled out so the origin is read in viewBox units in every engine (WebKitGTK included).
+        style={{ transform: `rotate(${angle.toFixed(2)}deg)`, transformOrigin: `${PX}px ${PY}px`, transformBox: 'view-box' }}
       >
         {/* Shadow of the arm on the record */}
         <path d={TUBE_D} transform="translate(1.6 2.4)" fill="none" stroke="#000" strokeOpacity="0.4" strokeWidth="2.4" strokeLinecap="round" />
