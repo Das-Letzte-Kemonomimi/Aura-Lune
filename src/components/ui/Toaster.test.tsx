@@ -23,6 +23,21 @@ describe('Toaster', () => {
     expect(onDismiss).toHaveBeenCalledExactlyOnceWith(2);
   });
 
+  it('runs a toast action and dismisses the toast', () => {
+    const onClick = vi.fn();
+    const onDismiss = vi.fn();
+    render(
+      <Toaster
+        toasts={[{ id: 3, level: 'error', text: 'yt-dlp is missing', action: { label: 'Open External tools', onClick } }]}
+        onDismiss={onDismiss}
+        closeLabel="Close"
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open External tools' }));
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onDismiss).toHaveBeenCalledExactlyOnceWith(3);
+  });
+
   it('keeps other notices in the same stack', () => {
     render(
       <Toaster toasts={[]} onDismiss={vi.fn()} closeLabel="Close">

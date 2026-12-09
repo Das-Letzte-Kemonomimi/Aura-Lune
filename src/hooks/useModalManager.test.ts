@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useModalManager } from './useModalManager';
+import { requestOpenSettings } from '../state/settingsNavigation';
 import type { TrackRecord } from '../types/player';
 
 describe('useModalManager', () => {
@@ -83,6 +84,13 @@ describe('useModalManager', () => {
 
     expect(result.current.isSettingsOpen).toBe(true);
     expect(result.current.settingsTab).toBe('export');
+  });
+
+  it('opens settings on the tab another component requests', () => {
+    const { result } = renderHook(() => useModalManager());
+    act(() => requestOpenSettings('tools'));
+    expect(result.current.isSettingsOpen).toBe(true);
+    expect(result.current.settingsTab).toBe('tools');
   });
 
   it('remembers the last settings tab across mounts', () => {

@@ -1,5 +1,6 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { parseBoolean, usePersistedState } from './usePersistedState';
+import { OPEN_SETTINGS_EVENT } from '../state/settingsNavigation';
 import type { TrackRecord } from '../types/player';
 import type { TrackStatsData } from '../components';
 
@@ -121,6 +122,14 @@ export function useModalManager() {
     }
     setIsSettingsOpen(true);
   }, [setSettingsTab]);
+
+  // `requestOpenSettings(tab)` from components that have no route to this hook.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handler = (event: Event) => openSettings((event as CustomEvent<SettingsTab>).detail);
+    window.addEventListener(OPEN_SETTINGS_EVENT, handler);
+    return () => window.removeEventListener(OPEN_SETTINGS_EVENT, handler);
+  }, [openSettings]);
 
   const closeAllModals = useCallback(() => {
     setIsSaveQueueModalOpen(false);

@@ -90,6 +90,7 @@ describe('AppSettingsModal', () => {
       onJsonImportContentChange: vi.fn(),
       onImportTheme: vi.fn(),
     },
+    toolsProps: { language: 'en' as const, loc },
     updatesProps: {} as any,
     aboutProps: {
       appIconStyle: 'classic' as const,
@@ -118,7 +119,7 @@ describe('AppSettingsModal', () => {
   it('lists every settings tab in the navigation and marks the active one', () => {
     render(<AppSettingsModal {...defaultProps} activeTab="library" />);
     const tabs = screen.getAllByRole('tab');
-    expect(tabs).toHaveLength(11);
+    expect(tabs).toHaveLength(12);
     expect(screen.getByRole('tab', { name: loc.settings.nav.library }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe('settings-tab-library');
   });

@@ -119,6 +119,7 @@ impl From<audio_engine::AudioEngineError> for CommandError {
             E::Validation(_) => ErrorCode::Validation,
             E::Io(io) if io.kind() == std::io::ErrorKind::NotFound => ErrorCode::NotFound,
             E::Io(_) => ErrorCode::Io,
+            E::ToolMissing(_) => ErrorCode::ToolMissing,
             _ => ErrorCode::Engine,
         };
         Self::new(code, e.to_string())

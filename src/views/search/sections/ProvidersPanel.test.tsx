@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../locales/en.json';
 import type { Translations } from '../../../i18n';
 import type { ProviderStatus } from '../../../types/integrations';
+import type { ExternalToolsStatus } from '../../../types/tools';
+import { toolsStatus } from '../../../test/toolsFixtures';
 import { ProvidersPanel } from './ProvidersPanel';
 
 const loc = en as unknown as Translations;
@@ -188,59 +190,52 @@ describe('ProvidersPanel', () => {
     expect(jfUserInput.value).toBe('');
   });
 
-  it('renders yt-dlp status and update/reset controls inside the YouTube card', () => {
-    const onUpdateYtdlp = vi.fn().mockResolvedValue(undefined);
-    const onResetYtdlp = vi.fn().mockResolvedValue(undefined);
-
+  const renderYouTube = (status: ExternalToolsStatus, provider: ProviderStatus, onManageTools = vi.fn()) => {
     render(
       <ProvidersPanel
         loc={loc}
-        providers={[YT_GUEST]}
-        activeProvider={YT_GUEST}
-        toolsStatus={{
-          yt_dlp: {
-            id: 'yt_dlp',
-            source: 'managed',
-            available: true,
-            version: '2026.04.01',
-            executable_path: '/home/user/.local/share/auralune/bin/yt-dlp',
-            has_managed_copy: true,
-            meets_min_version: true,
-            update_available: false,
-          },
-          deno: {
-            id: 'deno',
-            source: 'missing',
-            available: false,
-            version: null,
-            executable_path: null,
-            has_managed_copy: false,
-            meets_min_version: false,
-            update_available: false,
-          },
-          js_runtime: { name: 'deno', path: '/usr/bin/deno' },
-          auto_update: true,
-          last_update_check_ms: null,
-        }}
+        providers={[provider]}
+        activeProvider={provider}
+        toolsStatus={status}
         isSubmitting={false}
         authError={null}
         onClearError={vi.fn()}
         onToggleProviderEnabled={vi.fn().mockResolvedValue([])}
         onSignInYouTube={vi.fn().mockResolvedValue(true)}
+        onImportYouTubeBrowserCookies={vi.fn().mockResolvedValue(false)}
         onConfigureNavidrome={vi.fn().mockResolvedValue(true)}
         onSignOutProvider={vi.fn().mockResolvedValue(true)}
         onSwitchToGuestMode={vi.fn().mockResolvedValue(undefined)}
-        onUpdateYtdlp={onUpdateYtdlp}
-        onResetYtdlp={onResetYtdlp}
+        onManageTools={onManageTools}
       />,
     );
+    return onManageTools;
+  };
 
-    expect(screen.getByText('Managed update · 2026.04.01')).toBeTruthy();
+  it('shows the yt-dlp in use and links to External tools', () => {
+    const onManageTools = renderYouTube(toolsStatus('managed', 'managed'), YT_GUEST);
+
+    expect(screen.getByText(`${loc.tools.sourceManaged} · 2026.12.06`)).toBeTruthy();
     expect(screen.getByText('JS runtime: deno')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: loc.tools.manage }));
+    expect(onManageTools).toHaveBeenCalledTimes(1);
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Update yt-dlp' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Use default' }));
-    expect(onUpdateYtdlp).toHaveBeenCalledTimes(1);
-    expect(onResetYtdlp).toHaveBeenCalledTimes(1);
+  it('offers Set up on the YouTube limitation when yt-dlp is missing', () => {
+    const limited: ProviderStatus = {
+      ...YT_GUEST,
+      limitation: { severity: 'blocked', summary: 'yt-dlp is not installed.' },
+    };
+    const onManageTools = renderYouTube(toolsStatus('missing', 'managed'), limited);
+
+    fireEvent.click(screen.getByRole('button', { name: loc.tools.setUp }));
+    expect(onManageTools).toHaveBeenCalledTimes(1);
+  });
+
+  it('explains in the sign-in form that browser sign-in needs yt-dlp', () => {
+    renderYouTube(toolsStatus('missing', 'managed'), YT_GUEST);
+
+    fireEvent.click(screen.getByRole('button', { name: loc.searchView.signInBtn }));
+    expect(screen.getByText(loc.tools.cookieImportNeedsYtdlp)).toBeTruthy();
   });
 });

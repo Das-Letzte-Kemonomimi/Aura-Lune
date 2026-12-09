@@ -21,7 +21,9 @@ import {
   Waves,
   Disc3,
   Headphones,
+  Wrench,
 } from '../ui/icons';
+import { requestOpenSettings } from '../../state/settingsNavigation';
 import { type Language, getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
 import { Kbd, ModalShell } from '../ui';
@@ -209,6 +211,17 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           if (onOpenUrlImportModal) {
             onOpenUrlImportModal();
           }
+          onClose();
+        },
+      },
+      {
+        id: 'action-external-tools',
+        type: 'action',
+        title: loc.commandPalette.actionExternalTools,
+        subtitle: loc.commandPalette.actionExternalToolsSubtitle,
+        icon: <Wrench size={18} />,
+        onExecute: () => {
+          requestOpenSettings('tools');
           onClose();
         },
       },

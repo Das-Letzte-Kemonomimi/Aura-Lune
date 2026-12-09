@@ -18,6 +18,7 @@ import type { AudioEngineSettingsViewProps } from './AudioEngineSettingsView';
 import type { LibrarySettingsViewProps } from './LibrarySettingsView';
 import type { IntegrationsSettingsViewProps } from './IntegrationsSettingsView';
 import type { ProvidersSettingsViewProps } from './ProvidersSettingsView';
+import type { ToolsSettingsViewProps } from './ToolsSettingsView';
 import type { TranscodeSettingsViewProps } from './TranscodeSettingsView';
 import type { AppearanceSettingsViewProps } from './AppearanceSettingsView';
 import type { UpdatesSettingsViewProps } from './UpdatesSettingsView';
@@ -362,6 +363,8 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     showMessage: transcode.showMessage,
   };
 
+  const toolsProps: ToolsSettingsViewProps = { language, loc };
+
   const transcodeProps: TranscodeSettingsViewProps = {
     language,
     loc,
@@ -451,6 +454,7 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     providersProps,
     transcodeProps,
     dataProps,
+    toolsProps,
     updatesProps,
     aboutProps,
   };

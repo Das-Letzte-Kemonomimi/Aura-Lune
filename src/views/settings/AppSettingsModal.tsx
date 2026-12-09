@@ -9,6 +9,7 @@ import { IntegrationsSettingsView, type IntegrationsSettingsViewProps } from './
 import { ProvidersSettingsView, type ProvidersSettingsViewProps } from './ProvidersSettingsView';
 import { TranscodeSettingsView, type TranscodeSettingsViewProps } from './TranscodeSettingsView';
 import { DataSettingsView, type DataSettingsViewProps } from './DataSettingsView';
+import { ToolsSettingsView, type ToolsSettingsViewProps } from './ToolsSettingsView';
 import { UpdatesSettingsView, type UpdatesSettingsViewProps } from './UpdatesSettingsView';
 import { AboutSettingsView, type AboutSettingsViewProps } from './AboutSettingsView';
 import { type Translations } from '../../i18n';
@@ -28,6 +29,7 @@ export interface AppSettingsModalProps {
   providersProps: ProvidersSettingsViewProps;
   transcodeProps: TranscodeSettingsViewProps;
   dataProps: DataSettingsViewProps;
+  toolsProps: ToolsSettingsViewProps;
   updatesProps: UpdatesSettingsViewProps;
   aboutProps: AboutSettingsViewProps;
   updateAvailable?: boolean;
@@ -48,6 +50,7 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
   providersProps,
   transcodeProps,
   dataProps,
+  toolsProps,
   updatesProps,
   aboutProps,
   updateAvailable,
@@ -70,6 +73,7 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
       {activeTab === 'providers' && <ProvidersSettingsView {...providersProps} />}
       {activeTab === 'export' && <TranscodeSettingsView {...transcodeProps} />}
       {activeTab === 'data' && <DataSettingsView {...dataProps} />}
+      {activeTab === 'tools' && <ToolsSettingsView {...toolsProps} />}
       {activeTab === 'updates' && <UpdatesSettingsView {...updatesProps} />}
       {activeTab === 'about' && <AboutSettingsView {...aboutProps} />}
     </SettingsModal>

@@ -4,9 +4,8 @@ import {
   Check,
   Globe,
   HardDrive,
-  RefreshCw,
-  RotateCcw,
   Users,
+  Wrench,
 } from '../../../components/ui/icons';
 import {
   Badge,
@@ -16,7 +15,8 @@ import {
 } from '../../../components/ui';
 import { ToggleSwitch } from '../../../components';
 import type { ProviderCacheStats, ProviderStatus } from '../../../types/integrations';
-import type { ExternalToolsStatus, ToolSource } from '../../../types/tools';
+import type { ExternalToolsStatus } from '../../../types/tools';
+import { toolSourceLabel, youtubeNeedsTools } from '../../settings/tools/toolsModel';
 import type { Translations } from '../../../i18n';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
@@ -32,7 +32,6 @@ export interface ProvidersPanelProps {
   cacheStats?: ProviderCacheStats | null;
   toolsStatus?: ExternalToolsStatus | null;
   isSubmitting: boolean;
-  isUpdatingYtdlp?: boolean;
   authError: string | null;
   onClearError: () => void;
   onToggleProviderEnabled: (providerId: string, enabled: boolean) => Promise<unknown>;
@@ -45,28 +44,14 @@ export interface ProvidersPanelProps {
   onSwitchToGuestMode: () => Promise<void>;
   onUpdateCacheSettings?: (cacheEnabled: boolean, maxCacheMb: number) => Promise<unknown>;
   onClearStreamCache?: () => Promise<void>;
-  onUpdateYtdlp?: () => Promise<unknown>;
-  onResetYtdlp?: () => Promise<unknown>;
+  /** Opens Settings → External tools (yt-dlp and Deno are managed there). */
+  onManageTools?: () => void;
 }
 
 type SelfHostedId = 'navidrome' | 'jellyfin';
 
 function isSelfHostedId(id: string): id is SelfHostedId {
   return id === 'navidrome' || id === 'jellyfin';
-}
-
-function formatYtDlpSource(
-  source: ToolSource,
-  copy: ReturnType<typeof resolveSearchCopy>,
-): string {
-  switch (source) {
-    case 'managed':
-      return copy.ytdlpSourceManaged;
-    case 'system':
-      return copy.ytdlpSourceSystem;
-    case 'missing':
-      return copy.ytdlpSourceMissing;
-  }
 }
 
 /** Shared body used by both the `Settings → Providers` tab and the quick-setup modal. */
@@ -77,7 +62,6 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
   cacheStats,
   toolsStatus,
   isSubmitting,
-  isUpdatingYtdlp = false,
   authError,
   onClearError,
   onToggleProviderEnabled,
@@ -90,8 +74,7 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
   onSwitchToGuestMode,
   onUpdateCacheSettings,
   onClearStreamCache,
-  onUpdateYtdlp,
-  onResetYtdlp,
+  onManageTools,
 }) => {
   const copy = resolveSearchCopy(loc);
   const id = useId();
@@ -219,7 +202,15 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
                   tone={provider.limitation.severity === 'blocked' ? 'red' : 'amber'}
                   icon={<AlertCircle size={15} />}
                 >
-                  {provider.limitation.summary}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="min-w-0 flex-1">{provider.limitation.summary}</span>
+                    {provider.id === 'youtube' && onManageTools && youtubeNeedsTools(toolsStatus) && (
+                      <Button variant="tinted" tone="cyan" size="sm" onClick={onManageTools}>
+                        <Wrench />
+                        {loc.tools.setUp}
+                      </Button>
+                    )}
+                  </div>
                 </Callout>
               )}
 
@@ -228,7 +219,7 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="font-semibold text-fg">{copy.ytdlpEngineLabel}</span>
                     <Badge tone={toolsStatus.yt_dlp.available ? 'cyan' : 'amber'} size="sm">
-                      {formatYtDlpSource(toolsStatus.yt_dlp.source, copy)}
+                      {toolSourceLabel(toolsStatus.yt_dlp.source, loc)}
                       {toolsStatus.yt_dlp.version ? ` · ${toolsStatus.yt_dlp.version}` : ''}
                     </Badge>
                     <span className="text-fg-muted">
@@ -237,32 +228,11 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
                         : copy.ytdlpJsRuntimeMissing}
                     </span>
                   </div>
-                  {(onUpdateYtdlp || (toolsStatus.yt_dlp.has_managed_copy && onResetYtdlp)) && (
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      {toolsStatus.yt_dlp.has_managed_copy && onResetYtdlp && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={isSubmitting || isUpdatingYtdlp}
-                          onClick={() => void onResetYtdlp()}
-                        >
-                          <RotateCcw />
-                          {copy.ytdlpResetBtn}
-                        </Button>
-                      )}
-                      {onUpdateYtdlp && (
-                        <Button
-                          variant="tinted"
-                          tone="cyan"
-                          size="sm"
-                          disabled={isSubmitting || isUpdatingYtdlp}
-                          onClick={() => void onUpdateYtdlp()}
-                        >
-                          <RefreshCw className={cn(isUpdatingYtdlp && 'motion-safe:animate-spin')} />
-                          {isUpdatingYtdlp ? copy.ytdlpUpdatingBtn : copy.ytdlpUpdateBtn}
-                        </Button>
-                      )}
-                    </div>
+                  {onManageTools && (
+                    <Button variant="ghost" size="sm" onClick={onManageTools}>
+                      <Wrench />
+                      {loc.tools.manage}
+                    </Button>
                   )}
                 </div>
               )}
@@ -275,6 +245,11 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
                   onOpenYouTubeBrowserAuth={onOpenYouTubeBrowserAuth}
                   onImportYouTubeBrowserCookies={onImportYouTubeBrowserCookies}
                   onSuccess={() => setExpandedAuth(null)}
+                  toolsNotice={
+                    onManageTools && toolsStatus && !toolsStatus.yt_dlp.available
+                      ? { text: loc.tools.cookieImportNeedsYtdlp, actionLabel: loc.tools.setUp, onAction: onManageTools }
+                      : undefined
+                  }
                 />
               )}
 

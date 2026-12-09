@@ -1,7 +1,8 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { invokeMock } from '../test/ipcMock';
-import { useProvidersConfig } from './useProvidersConfig';
+import { notifyProvidersChanged, useProvidersConfig } from './useProvidersConfig';
+import { toolsStatus } from '../test/toolsFixtures';
 import type { ProviderStatus } from '../types/integrations';
 
 const YT_GUEST: ProviderStatus = {
@@ -90,59 +91,22 @@ describe('useProvidersConfig', () => {
     expect(result.current.activeProvider?.id).toBe('youtube');
   });
 
-  it('loads tool status and installs or removes the managed yt-dlp', async () => {
-    const toolsStatus = (source: 'managed' | 'system', version: string) => ({
-      yt_dlp: {
-        id: 'yt_dlp',
-        source,
-        available: true,
-        version,
-        executable_path: source === 'managed' ? '/data/bin/yt-dlp' : '/usr/bin/yt-dlp',
-        has_managed_copy: source === 'managed',
-        meets_min_version: true,
-        update_available: false,
-      },
-      deno: {
-        id: 'deno',
-        source: 'system',
-        available: true,
-        version: '2.9.8',
-        executable_path: '/usr/bin/deno',
-        has_managed_copy: false,
-        meets_min_version: true,
-        update_available: false,
-      },
-      js_runtime: { name: 'deno', path: '/usr/bin/deno' },
-      auto_update: true,
-      last_update_check_ms: null,
-    });
-    const systemStatus = toolsStatus('system', '2026.01.01');
-    const managedStatus = toolsStatus('managed', '2026.04.01');
+  it('loads the tools status and refreshes it when External tools changes something', async () => {
+    let current = toolsStatus('system', 'system');
     invokeMock.mockImplementation(async (cmd: string) => {
       if (cmd === 'search_providers_list') return [YT_GUEST];
       if (cmd === 'search_get_cache_stats') {
         return { cache_enabled: true, max_mb: 2048, used_bytes: 0, cached_tracks: 0 };
       }
-      if (cmd === 'tools_get_status') return systemStatus;
-      if (cmd === 'tools_install') return managedStatus;
-      if (cmd === 'tools_remove') return systemStatus;
+      if (cmd === 'tools_get_status') return current;
       return null;
     });
 
     const { result } = renderHook(() => useProvidersConfig());
-    await waitFor(() => expect(result.current.toolsStatus?.yt_dlp.version).toBe('2026.01.01'));
+    await waitFor(() => expect(result.current.toolsStatus?.yt_dlp.source).toBe('system'));
 
-    await act(async () => {
-      await result.current.updateYtDlp();
-    });
-    expect(invokeMock).toHaveBeenCalledWith('tools_install', { tool: 'yt_dlp' });
-    expect(result.current.toolsStatus?.yt_dlp.source).toBe('managed');
-    expect(result.current.toolsStatus?.yt_dlp.has_managed_copy).toBe(true);
-
-    await act(async () => {
-      await result.current.resetYtDlp();
-    });
-    expect(invokeMock).toHaveBeenCalledWith('tools_remove', { tool: 'yt_dlp' });
-    expect(result.current.toolsStatus?.yt_dlp.source).toBe('system');
+    current = toolsStatus('managed', 'managed');
+    act(() => notifyProvidersChanged(0));
+    await waitFor(() => expect(result.current.toolsStatus?.yt_dlp.source).toBe('managed'));
   });
 });

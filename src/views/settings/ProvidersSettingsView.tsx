@@ -6,6 +6,7 @@ import { fmt } from '../../utils/fmt';
 import { resolveSearchCopy } from '../search/searchCopy';
 import { ProvidersPanel } from '../search/sections/ProvidersPanel';
 import { SettingsPage } from './SettingsPage';
+import { requestOpenSettings } from '../../state/settingsNavigation';
 
 export interface ProvidersSettingsViewProps {
   loc: Translations;
@@ -21,7 +22,6 @@ export const ProvidersSettingsView: React.FC<ProvidersSettingsViewProps> = ({ lo
     cacheStats,
     toolsStatus,
     isSubmittingAuth,
-    isUpdatingYtdlp,
     authError,
     setAuthError,
     toggleProviderEnabled,
@@ -34,21 +34,12 @@ export const ProvidersSettingsView: React.FC<ProvidersSettingsViewProps> = ({ lo
     switchToGuestMode,
     updateCacheSettings,
     clearStreamCache,
-    updateYtDlp,
-    resetYtDlp,
   } = useProvidersConfig({ showMessage });
 
   const handleClearStreamCache = async () => {
     const freed = await clearStreamCache();
     const mb = (freed / (1024 * 1024)).toFixed(1);
     showMessage?.(fmt(copy.clearedCacheMsg, mb));
-  };
-
-  const handleUpdateYtdlp = async () => {
-    const status = await updateYtDlp();
-    if (status?.yt_dlp.version) {
-      showMessage?.(fmt(copy.ytdlpUpdatedMsg, status.yt_dlp.version));
-    }
   };
 
   return (
@@ -60,7 +51,6 @@ export const ProvidersSettingsView: React.FC<ProvidersSettingsViewProps> = ({ lo
         cacheStats={cacheStats}
         toolsStatus={toolsStatus}
         isSubmitting={isSubmittingAuth}
-        isUpdatingYtdlp={isUpdatingYtdlp}
         authError={authError}
         onClearError={() => setAuthError(null)}
         onToggleProviderEnabled={toggleProviderEnabled}
@@ -73,8 +63,7 @@ export const ProvidersSettingsView: React.FC<ProvidersSettingsViewProps> = ({ lo
         onSwitchToGuestMode={switchToGuestMode}
         onUpdateCacheSettings={updateCacheSettings}
         onClearStreamCache={handleClearStreamCache}
-        onUpdateYtdlp={handleUpdateYtdlp}
-        onResetYtdlp={resetYtDlp}
+        onManageTools={() => requestOpenSettings('tools')}
       />
     </SettingsPage>
   );

@@ -2,10 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 export type ToastLevel = 'info' | 'error';
 
+/** A button on a toast that fixes the problem (e.g. "Open External tools"). */
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 export interface Toast {
   id: number;
   level: ToastLevel;
   text: string;
+  action?: ToastAction;
 }
 
 export interface UseToastsOptions {
@@ -17,10 +24,12 @@ export interface UseToastsOptions {
 }
 
 const DEFAULT_DURATION: Record<ToastLevel, number> = { info: 2500, error: 5000 };
+const ACTION_MIN_DURATION_MS = 8000;
 
 /**
  * In-app notification queue. Each message has its own timer (cleared on
- * unmount), new messages do not overwrite earlier ones, and identical text is not duplicated.
+ * unmount), new messages do not overwrite earlier ones, and identical text is not duplicated
+ * (a repeat keeps the action of the message it replaces).
  * `showMessage` has a stable reference, so it is safe in effect dependencies.
  */
 export function useToasts({ showInfo = false, maxVisible = 3, durationMs }: UseToastsOptions = {}) {
@@ -40,19 +49,22 @@ export function useToasts({ showInfo = false, maxVisible = 3, durationMs }: UseT
   }, []);
 
   const showMessage = useCallback(
-    (text: string, isError = false) => {
+    (text: string, isError = false, action?: ToastAction) => {
       const level: ToastLevel = isError ? 'error' : 'info';
       const { showInfo: info, maxVisible: max, durationMs: durations } = config.current;
       if (level === 'info' && !info) return;
       const id = nextId.current++;
       setToasts((list) => {
-        const withoutDuplicate = list.filter((t) => !(t.text === text && t.level === level));
-        for (const t of list) if (!withoutDuplicate.includes(t)) dismissTimer(t.id);
-        const next = [...withoutDuplicate, { id, level, text }];
+        const duplicate = list.find((t) => t.text === text && t.level === level);
+        const withoutDuplicate = list.filter((t) => t !== duplicate);
+        if (duplicate) dismissTimer(duplicate.id);
+        const next = [...withoutDuplicate, { id, level, text, action: action ?? duplicate?.action }];
         for (const t of next.slice(0, Math.max(0, next.length - max))) dismissTimer(t.id);
         return next.slice(-max);
       });
-      const duration = durations?.[level] ?? DEFAULT_DURATION[level];
+      const baseDuration = durations?.[level] ?? DEFAULT_DURATION[level];
+      // A toast with a button stays long enough to reach it.
+      const duration = action ? Math.max(baseDuration, ACTION_MIN_DURATION_MS) : baseDuration;
       timers.current.set(id, setTimeout(() => dismiss(id), duration));
 
       function dismissTimer(oldId: number) {

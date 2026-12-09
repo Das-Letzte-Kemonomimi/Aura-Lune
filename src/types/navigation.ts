@@ -26,6 +26,7 @@ export type SettingsTab =
   | 'providers'
   | 'export'
   | 'data'
+  | 'tools'
   | 'updates'
   | 'about';
 
@@ -45,6 +46,7 @@ export const SETTINGS_TABS: readonly { id: SettingsTab; group: SettingsNavGroupI
   { id: 'providers', group: 'libraryServices' },
   { id: 'export', group: 'libraryServices' },
   { id: 'data', group: 'system' },
+  { id: 'tools', group: 'system' },
   { id: 'updates', group: 'system' },
   { id: 'about', group: 'system' },
 ];

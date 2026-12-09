@@ -81,6 +81,10 @@ fn test_crate_errors_map_to_meaningful_codes() {
         ErrorCode::Engine
     );
     assert_eq!(
+        code_of(audio_engine::AudioEngineError::ToolMissing("yt-dlp".into())),
+        ErrorCode::ToolMissing
+    );
+    assert_eq!(
         code_of(audio_engine::AnalysisError::FileNotFound("/x".into())),
         ErrorCode::NotFound
     );
