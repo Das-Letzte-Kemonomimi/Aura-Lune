@@ -23,6 +23,8 @@ export type IpcErrorCode =
   | 'not_found'
   | 'validation'
   | 'network'
+  /** A required external tool (yt-dlp, Deno) is missing; offer Settings → External tools. */
+  | 'tool_missing'
   | 'internal'
   /** The backend returned plain text or an unknown error shape. */
   | 'unknown';
@@ -34,6 +36,7 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<IpcErrorCode>([
   'not_found',
   'validation',
   'network',
+  'tool_missing',
   'internal',
   'unknown',
 ]);

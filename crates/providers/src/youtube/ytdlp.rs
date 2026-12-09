@@ -181,9 +181,10 @@ pub fn classify_ytdlp_error(stderr: &str) -> ProviderError {
         || lower.contains("nsig extraction failed")
         || lower.contains("only images are available")
         || lower.contains("requested format is not available")
+        || lower.contains("javascript runtime")
     {
         return ProviderError::Network(format!(
-            "yt-dlp stream extraction failed ({msg}). Try updating yt-dlp in Settings -> Providers or checking that deno/node is installed."
+            "yt-dlp stream extraction failed ({msg}). Update yt-dlp and install Deno in {TOOLS_SETTINGS_HINT}."
         ));
     }
     ProviderError::Network(format!("yt-dlp download failed: {msg}"))
@@ -255,9 +256,9 @@ pub async fn run_ytdlp_command(
         })?
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
-                ProviderError::ToolMissing(
-                    "The 'yt-dlp' tool was not found on your system.\n\nInstall 'yt-dlp' to stream YouTube Music:\n• Arch Linux: sudo pacman -S yt-dlp\n• Debian / Ubuntu: sudo apt install yt-dlp\n• Fedora: sudo dnf install yt-dlp".to_string(),
-                )
+                ProviderError::ToolMissing(format!(
+                    "yt-dlp is not installed. Install it in {TOOLS_SETTINGS_HINT} to stream YouTube Music."
+                ))
             } else {
                 ProviderError::Internal(format!("Failed to start yt-dlp: {e}"))
             }
@@ -357,67 +358,29 @@ pub async fn run_ytdlp_download(
     }
 }
 
-pub fn find_executable_in_path(path_var: Option<&std::ffi::OsStr>, names: &[&str]) -> bool {
-    let Some(raw_path) = path_var else {
-        return false;
-    };
-    for dir in std::env::split_paths(raw_path) {
-        if dir.as_os_str().is_empty() {
-            continue;
-        }
-        for name in names {
-            let candidate = dir.join(name);
-            if !candidate.is_file() {
-                continue;
-            }
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                if candidate
-                    .metadata()
-                    .map(|m| m.permissions().mode() & 0o111 != 0)
-                    .unwrap_or(false)
-                {
-                    return true;
-                }
-            }
-            #[cfg(not(unix))]
-            {
-                return true;
-            }
-        }
-    }
-    false
-}
+/// Settings location shown in tool-related messages (the External tools tab).
+pub const TOOLS_SETTINGS_HINT: &str = "Settings → External tools";
 
-/// Checks whether `yt-dlp` (already resolved or on `PATH`) and a JS runtime (`deno`/`node`/`bun`) exist.
+/// Returns the YouTube warning for missing external tools, given what the host found.
 pub fn detect_ytdlp_tool_limitation(
     has_ytdlp: bool,
-    path_var: Option<&std::ffi::OsStr>,
+    has_js_runtime: bool,
 ) -> Option<ProviderLimitation> {
     if !has_ytdlp {
         return Some(ProviderLimitation {
             severity: LimitationSeverity::Warning,
-            summary:
-                "yt-dlp was not found on your PATH. Install yt-dlp (plus deno or node) to stream YouTube Music."
-                    .to_string(),
+            summary: format!(
+                "yt-dlp is not installed. Install it in {TOOLS_SETTINGS_HINT} to stream YouTube Music."
+            ),
         });
     }
-    if !find_executable_in_path(path_var, &["deno", "node", "nodejs", "bun", "qjs"]) {
+    if !has_js_runtime {
         return Some(ProviderLimitation {
             severity: LimitationSeverity::Warning,
-            summary:
-                "No JavaScript runtime (deno or node) was found for yt-dlp; some YouTube Music streams may fail to load."
-                    .to_string(),
+            summary: format!(
+                "No JavaScript runtime was found for yt-dlp, so some YouTube Music tracks may fail to load. Install Deno in {TOOLS_SETTINGS_HINT}."
+            ),
         });
     }
     None
-}
-
-/// Checks whether `yt-dlp` and a JS runtime (`deno`/`node`/`bun`) are present in `PATH`.
-pub fn detect_ytdlp_tool_limitation_in_path(
-    path_var: Option<&std::ffi::OsStr>,
-) -> Option<ProviderLimitation> {
-    let has_ytdlp = find_executable_in_path(path_var, &["yt-dlp"]);
-    detect_ytdlp_tool_limitation(has_ytdlp, path_var)
 }

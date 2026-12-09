@@ -15,12 +15,8 @@ import {
   Card,
 } from '../../../components/ui';
 import { ToggleSwitch } from '../../../components';
-import type {
-  ProviderCacheStats,
-  ProviderStatus,
-  YtDlpBinarySource,
-  YtDlpStatus,
-} from '../../../types/integrations';
+import type { ProviderCacheStats, ProviderStatus } from '../../../types/integrations';
+import type { ExternalToolsStatus, ToolSource } from '../../../types/tools';
 import type { Translations } from '../../../i18n';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
@@ -34,7 +30,7 @@ export interface ProvidersPanelProps {
   providers: ProviderStatus[];
   activeProvider: ProviderStatus | null;
   cacheStats?: ProviderCacheStats | null;
-  ytdlpStatus?: YtDlpStatus | null;
+  toolsStatus?: ExternalToolsStatus | null;
   isSubmitting: boolean;
   isUpdatingYtdlp?: boolean;
   authError: string | null;
@@ -60,14 +56,12 @@ function isSelfHostedId(id: string): id is SelfHostedId {
 }
 
 function formatYtDlpSource(
-  source: YtDlpBinarySource,
+  source: ToolSource,
   copy: ReturnType<typeof resolveSearchCopy>,
 ): string {
   switch (source) {
     case 'managed':
       return copy.ytdlpSourceManaged;
-    case 'bundled':
-      return copy.ytdlpSourceBundled;
     case 'system':
       return copy.ytdlpSourceSystem;
     case 'missing':
@@ -81,7 +75,7 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
   providers,
   activeProvider,
   cacheStats,
-  ytdlpStatus,
+  toolsStatus,
   isSubmitting,
   isUpdatingYtdlp = false,
   authError,
@@ -229,23 +223,23 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
                 </Callout>
               )}
 
-              {provider.id === 'youtube' && ytdlpStatus && (
+              {provider.id === 'youtube' && toolsStatus && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-black/25 px-3 py-2 text-xs">
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="font-semibold text-fg">{copy.ytdlpEngineLabel}</span>
-                    <Badge tone={ytdlpStatus.available ? 'cyan' : 'amber'} size="sm">
-                      {formatYtDlpSource(ytdlpStatus.source, copy)}
-                      {ytdlpStatus.version ? ` · ${ytdlpStatus.version}` : ''}
+                    <Badge tone={toolsStatus.yt_dlp.available ? 'cyan' : 'amber'} size="sm">
+                      {formatYtDlpSource(toolsStatus.yt_dlp.source, copy)}
+                      {toolsStatus.yt_dlp.version ? ` · ${toolsStatus.yt_dlp.version}` : ''}
                     </Badge>
                     <span className="text-fg-muted">
-                      {ytdlpStatus.js_runtime
-                        ? fmt(copy.ytdlpJsRuntimeLabel, ytdlpStatus.js_runtime)
+                      {toolsStatus.js_runtime
+                        ? fmt(copy.ytdlpJsRuntimeLabel, toolsStatus.js_runtime.name)
                         : copy.ytdlpJsRuntimeMissing}
                     </span>
                   </div>
-                  {(onUpdateYtdlp || (ytdlpStatus.has_managed_override && onResetYtdlp)) && (
+                  {(onUpdateYtdlp || (toolsStatus.yt_dlp.has_managed_copy && onResetYtdlp)) && (
                     <div className="flex shrink-0 items-center gap-1.5">
-                      {ytdlpStatus.has_managed_override && onResetYtdlp && (
+                      {toolsStatus.yt_dlp.has_managed_copy && onResetYtdlp && (
                         <Button
                           variant="ghost"
                           size="sm"

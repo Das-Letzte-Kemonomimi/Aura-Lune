@@ -15,11 +15,11 @@ pub mod update_checker;
 pub use app_init::init_app;
 pub use background_covers::spawn_background_cover_worker;
 pub use linux_env::{
-    configure_linux_webview, find_executable_path_in_path, host_command, host_path_without_appdir,
-    host_tokio_command, init_linux_environment, is_executable_file, is_ytdlp_available,
-    managed_ytdlp_path, managed_ytdlp_path_in, resolve_bundled_ytdlp_executable,
-    resolve_ytdlp_executable, set_app_data_dir, set_app_resource_dir, set_preferred_ytdlp_override,
-    strip_appimage_env, ytdlp_tokio_command,
+    app_data_dir, configure_linux_webview, current_ytdlp_launch, find_executable_path_in_path,
+    host_command, host_path_without_appdir, host_tokio_command, init_linux_environment,
+    is_executable_file, is_ytdlp_available, managed_deno_path_in, managed_tools_dir_in,
+    managed_ytdlp_path_in, quick_ytdlp_launch, set_app_data_dir, set_ytdlp_launch,
+    strip_appimage_env, ytdlp_launch_args, ytdlp_tokio_command, JsRuntimeKind, YtDlpLaunch,
 };
 pub use playback_ticker::spawn_playback_ticker;
 pub use tray::setup_tray_and_window_events;

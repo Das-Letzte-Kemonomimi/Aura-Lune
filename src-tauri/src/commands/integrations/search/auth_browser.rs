@@ -361,9 +361,10 @@ pub async fn search_import_youtube_browser_cookies(
         })?
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
-                CommandError::validation(
-                    "The 'yt-dlp' tool was not found on your PATH. Install yt-dlp or paste cookies manually below.",
-                )
+                CommandError::tool_missing(format!(
+                    "yt-dlp is not installed. Install it in {} or paste cookies manually below.",
+                    providers::youtube::TOOLS_SETTINGS_HINT
+                ))
             } else {
                 CommandError::from(e).context("Failed to run yt-dlp browser cookie import")
             }

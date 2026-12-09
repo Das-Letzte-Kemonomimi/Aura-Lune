@@ -178,45 +178,19 @@ async fn youtube_invalidate_stream_clears_cache_and_switches_to_fallback_client(
 
 #[test]
 fn detect_ytdlp_tool_limitation_reports_missing_tools() {
-    use providers::youtube::detect_ytdlp_tool_limitation_in_path;
+    use providers::youtube::detect_ytdlp_tool_limitation;
 
-    let tmp = std::env::temp_dir().join(format!(
-        "auralune-path-test-{}",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    let _ = std::fs::remove_dir_all(&tmp);
-    std::fs::create_dir_all(&tmp).unwrap();
-
-    // Empty PATH -> missing yt-dlp warning
-    let missing_all = detect_ytdlp_tool_limitation_in_path(Some(tmp.as_os_str()));
+    let missing_all = detect_ytdlp_tool_limitation(false, false);
     assert!(missing_all
         .as_ref()
-        .is_some_and(|l| l.summary.contains("yt-dlp")));
+        .is_some_and(|l| l.summary.contains("yt-dlp") && l.summary.contains("External tools")));
 
-    let create_exec = |name: &str| {
-        let p = tmp.join(name);
-        std::fs::write(&p, "#!/bin/sh\nexit 0\n").unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-    };
-
-    create_exec("yt-dlp");
-    let missing_js = detect_ytdlp_tool_limitation_in_path(Some(tmp.as_os_str()));
+    let missing_js = detect_ytdlp_tool_limitation(true, false);
     assert!(missing_js
         .as_ref()
-        .is_some_and(|l| l.summary.contains("JavaScript runtime")));
+        .is_some_and(|l| l.summary.contains("JavaScript runtime") && l.summary.contains("Deno")));
 
-    create_exec("deno");
-    let ok = detect_ytdlp_tool_limitation_in_path(Some(tmp.as_os_str()));
-    assert!(ok.is_none());
-
-    let _ = std::fs::remove_dir_all(&tmp);
+    assert!(detect_ytdlp_tool_limitation(true, true).is_none());
 }
 
 #[tokio::test]
@@ -476,7 +450,12 @@ fn classify_ytdlp_error_distinguishes_auth_and_extraction_errors() {
 
     let sig = classify_ytdlp_error("ERROR: nsig extraction failed: some players may fail");
     assert!(matches!(sig, ProviderError::Network(_)));
-    assert!(sig.to_string().contains("Settings -> Providers"));
+    assert!(sig.to_string().contains("External tools"));
+
+    let no_js = classify_ytdlp_error(
+        "WARNING: [youtube] No supported JavaScript runtime could be found.\nERROR: Requested format is not available",
+    );
+    assert!(no_js.to_string().contains("install Deno"));
 }
 
 #[tokio::test]

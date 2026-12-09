@@ -4,13 +4,31 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::{OnceLock, RwLock};
 
-static APP_RESOURCE_DIR: OnceLock<PathBuf> = OnceLock::new();
 static APP_DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
-static PREFERRED_YTDLP_OVERRIDE: RwLock<Option<PathBuf>> = RwLock::new(None);
+static YTDLP_LAUNCH: RwLock<Option<YtDlpLaunch>> = RwLock::new(None);
 
-/// Records Tauri's resolved resource directory once during app startup.
-pub fn set_app_resource_dir(dir: PathBuf) {
-    let _ = APP_RESOURCE_DIR.set(dir);
+/// JavaScript runtimes yt-dlp can use to solve YouTube challenges, in yt-dlp's priority order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JsRuntimeKind {
+    Deno,
+    Node,
+}
+
+impl JsRuntimeKind {
+    /// Name used by yt-dlp's `--js-runtimes NAME[:PATH]`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Deno => "deno",
+            Self::Node => "node",
+        }
+    }
+}
+
+/// How to start yt-dlp: the chosen executable and the JS runtime passed to it explicitly.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct YtDlpLaunch {
+    pub executable: Option<PathBuf>,
+    pub js_runtime: Option<(JsRuntimeKind, PathBuf)>,
 }
 
 /// Records Tauri's resolved app data directory once during app startup.
@@ -18,21 +36,78 @@ pub fn set_app_data_dir(dir: PathBuf) {
     let _ = APP_DATA_DIR.set(dir);
 }
 
+/// Returns the app data directory recorded at startup, if any.
+pub fn app_data_dir() -> Option<&'static Path> {
+    APP_DATA_DIR.get().map(PathBuf::as_path)
+}
+
+/// Returns the user-writable directory holding app-managed tools (`yt-dlp`, `deno`).
+pub fn managed_tools_dir_in(data_dir: &Path) -> PathBuf {
+    data_dir.join("bin")
+}
+
 /// Returns the user-writable managed `yt-dlp` binary path inside `data_dir`.
 pub fn managed_ytdlp_path_in(data_dir: &Path) -> PathBuf {
-    data_dir.join("bin").join("yt-dlp")
+    managed_tools_dir_in(data_dir).join("yt-dlp")
 }
 
-/// Returns the configured user-writable managed `yt-dlp` binary path, if `app_data_dir` was initialized.
-pub fn managed_ytdlp_path() -> Option<PathBuf> {
-    APP_DATA_DIR.get().map(|d| managed_ytdlp_path_in(d))
+/// Returns the user-writable managed `deno` binary path inside `data_dir`.
+pub fn managed_deno_path_in(data_dir: &Path) -> PathBuf {
+    managed_tools_dir_in(data_dir).join("deno")
 }
 
-/// Updates the cached preferred `yt-dlp` binary path computed after version probing.
-pub fn set_preferred_ytdlp_override(path: Option<PathBuf>) {
-    if let Ok(mut guard) = PREFERRED_YTDLP_OVERRIDE.write() {
-        *guard = path;
+/// Stores the launch configuration chosen by the tools manager after probing versions.
+pub fn set_ytdlp_launch(launch: YtDlpLaunch) {
+    if let Ok(mut guard) = YTDLP_LAUNCH.write() {
+        *guard = Some(launch);
     }
+}
+
+/// Returns the current yt-dlp launch configuration (the probed one, or a quick presence-based guess).
+pub fn current_ytdlp_launch() -> YtDlpLaunch {
+    if let Ok(guard) = YTDLP_LAUNCH.read() {
+        if let Some(ref launch) = *guard {
+            return launch.clone();
+        }
+    }
+    quick_ytdlp_launch(app_data_dir(), host_path_without_appdir().as_deref())
+}
+
+/// Presence-only launch resolution (no version probes): managed copies first, then the host `PATH`.
+pub fn quick_ytdlp_launch(data_dir: Option<&Path>, path_var: Option<&OsStr>) -> YtDlpLaunch {
+    let managed = |path: PathBuf| is_executable_file(&path).then_some(path);
+    let executable = data_dir
+        .map(managed_ytdlp_path_in)
+        .and_then(managed)
+        .or_else(|| find_executable_path_in_path(path_var, &["yt-dlp"]).map(|(_, p)| p));
+    let js_runtime = data_dir
+        .map(managed_deno_path_in)
+        .and_then(managed)
+        .or_else(|| find_executable_path_in_path(path_var, &["deno"]).map(|(_, p)| p))
+        .map(|p| (JsRuntimeKind::Deno, p))
+        .or_else(|| {
+            find_executable_path_in_path(path_var, &["node", "nodejs"])
+                .map(|(_, p)| (JsRuntimeKind::Node, p))
+        });
+    YtDlpLaunch {
+        executable,
+        js_runtime,
+    }
+}
+
+/// Global yt-dlp options for a launch: the JS runtime is always named explicitly, because yt-dlp
+/// enables only Deno by default and ignores node unless the defaults are cleared first.
+pub fn ytdlp_launch_args(launch: &YtDlpLaunch) -> Vec<OsString> {
+    let Some((kind, path)) = launch.js_runtime.as_ref() else {
+        return Vec::new();
+    };
+    let mut runtime = OsString::from(format!("{}:", kind.as_str()));
+    runtime.push(path.as_os_str());
+    vec![
+        OsString::from("--no-js-runtimes"),
+        OsString::from("--js-runtimes"),
+        runtime,
+    ]
 }
 
 pub fn is_executable_file(path: &Path) -> bool {
@@ -72,89 +147,6 @@ pub fn find_executable_path_in_path(
     None
 }
 
-/// Resolves the bundled `yt-dlp` binary from explicit app paths (`resource_dir`, `current_exe`, `APPDIR`).
-pub fn resolve_bundled_ytdlp_executable_from(
-    resource_dir: Option<&Path>,
-    current_exe: Option<&Path>,
-    appdir: Option<&OsStr>,
-) -> Option<PathBuf> {
-    let mut candidates = Vec::new();
-    if let Some(res) = resource_dir {
-        candidates.push(res.join("bin").join("yt-dlp"));
-    }
-    if let Some(exe_dir) = current_exe.and_then(Path::parent) {
-        candidates.push(exe_dir.join("bin").join("yt-dlp"));
-        candidates.push(exe_dir.join("resources").join("bin").join("yt-dlp"));
-        if let Some(prefix) = exe_dir.parent() {
-            candidates.push(prefix.join("lib/Auralune/bin/yt-dlp"));
-        }
-        candidates.push(exe_dir.join("auralune-yt-dlp"));
-    }
-    if let Some(dir) = appdir.filter(|s| !s.is_empty()) {
-        let base = Path::new(dir);
-        candidates.push(base.join("usr/lib/Auralune/bin/yt-dlp"));
-        candidates.push(base.join("usr/bin/auralune-yt-dlp"));
-        candidates.push(base.join("usr/bin/yt-dlp"));
-    }
-
-    candidates.into_iter().find(|p| is_executable_file(p))
-}
-
-/// Pure resolver checking an optional managed override first, then bundled layouts, then `yt-dlp` on `PATH`.
-pub fn resolve_ytdlp_executable_with_managed(
-    managed_bin: Option<&Path>,
-    resource_dir: Option<&Path>,
-    current_exe: Option<&Path>,
-    appdir: Option<&OsStr>,
-) -> PathBuf {
-    if let Some(managed) = managed_bin.filter(|p| is_executable_file(p)) {
-        return managed.to_path_buf();
-    }
-    resolve_bundled_ytdlp_executable_from(resource_dir, current_exe, appdir)
-        .unwrap_or_else(|| PathBuf::from("yt-dlp"))
-}
-
-/// Pure resolver for the bundled `yt-dlp` binary across Tauri resource dirs, `.deb`, and AppImage layouts.
-pub fn resolve_ytdlp_executable_from(
-    resource_dir: Option<&Path>,
-    current_exe: Option<&Path>,
-    appdir: Option<&OsStr>,
-) -> PathBuf {
-    resolve_ytdlp_executable_with_managed(None, resource_dir, current_exe, appdir)
-}
-
-/// Returns the bundled `yt-dlp` executable for the running process, if present.
-pub fn resolve_bundled_ytdlp_executable() -> Option<PathBuf> {
-    resolve_bundled_ytdlp_executable_from(
-        APP_RESOURCE_DIR.get().map(PathBuf::as_path),
-        std::env::current_exe().ok().as_deref(),
-        std::env::var_os("APPDIR").as_deref(),
-    )
-}
-
-/// Resolves the active `yt-dlp` binary (managed user update first, then version-checked system/bundled winner).
-pub fn resolve_ytdlp_executable() -> PathBuf {
-    let managed = managed_ytdlp_path();
-    if let Some(ref m) = managed {
-        if is_executable_file(m) {
-            return m.clone();
-        }
-    }
-    if let Ok(guard) = PREFERRED_YTDLP_OVERRIDE.read() {
-        if let Some(ref chosen) = *guard {
-            if is_executable_file(chosen) {
-                return chosen.clone();
-            }
-        }
-    }
-    resolve_ytdlp_executable_with_managed(
-        managed.as_deref(),
-        APP_RESOURCE_DIR.get().map(PathBuf::as_path),
-        std::env::current_exe().ok().as_deref(),
-        std::env::var_os("APPDIR").as_deref(),
-    )
-}
-
 /// Returns host `PATH` with any mounted `APPDIR` entries removed.
 pub fn host_path_without_appdir() -> Option<OsString> {
     let appdir = std::env::var_os("APPDIR").filter(|s| !s.is_empty());
@@ -169,13 +161,11 @@ pub fn host_path_without_appdir() -> Option<OsString> {
     std::env::join_paths(kept).ok()
 }
 
-/// Returns whether a bundled or system `yt-dlp` executable is available.
+/// Returns whether an app-managed or system `yt-dlp` executable is available.
 pub fn is_ytdlp_available() -> bool {
-    let bin = resolve_ytdlp_executable();
-    if bin.components().count() > 1 {
-        return is_executable_file(&bin);
-    }
-    providers::youtube::find_executable_in_path(host_path_without_appdir().as_deref(), &["yt-dlp"])
+    current_ytdlp_launch()
+        .executable
+        .is_some_and(|p| is_executable_file(&p))
 }
 
 const APPIMAGE_PATH_LIST_VARS: &[&str] = &[
@@ -370,9 +360,18 @@ pub fn host_tokio_command(program: impl AsRef<OsStr>) -> tokio::process::Command
     cmd
 }
 
-/// Builds a host-sanitized `tokio::process::Command` pointing at the bundled (or system) `yt-dlp`.
+/// Builds a host-sanitized `tokio::process::Command` for the managed (or system) `yt-dlp`, with the
+/// chosen JS runtime already passed. A missing binary falls back to the bare name, so spawning
+/// fails with `NotFound` and callers report the tool as missing.
 pub fn ytdlp_tokio_command() -> tokio::process::Command {
-    host_tokio_command(resolve_ytdlp_executable())
+    let launch = current_ytdlp_launch();
+    let program = launch
+        .executable
+        .clone()
+        .unwrap_or_else(|| PathBuf::from("yt-dlp"));
+    let mut cmd = host_tokio_command(program);
+    cmd.args(ytdlp_launch_args(&launch));
+    cmd
 }
 
 /// Initialises the Linux environment variables (GStreamer, WebKit2GTK, glib).

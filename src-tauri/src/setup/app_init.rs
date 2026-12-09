@@ -694,20 +694,24 @@ fn spawn_startup_tasks(
             .await;
     });
 
-    let state_for_ytdlp = app_state.clone();
-    let ytdlp_data_dir = data_dir.clone();
+    let state_for_tools = app_state.clone();
+    let tools_data_dir = data_dir.clone();
     rt.spawn(async move {
-        let dir = ytdlp_data_dir.clone();
-        let _ = tokio::task::spawn_blocking(move || {
-            crate::commands::integrations::search::refresh_ytdlp_resolution_sync(&dir)
-        })
-        .await;
+        let dir = tools_data_dir.clone();
+        let _ =
+            tokio::task::spawn_blocking(move || crate::commands::tools::refresh_tools_sync(&dir))
+                .await;
         let _ = crate::commands::integrations::search::reload_registry_from_db(
-            &state_for_ytdlp,
-            &ytdlp_data_dir,
+            &state_for_tools,
+            &tools_data_dir,
         )
         .await;
     });
+    crate::commands::tools::spawn_tools_auto_update(
+        app_state.clone(),
+        app_handle.clone(),
+        data_dir.clone(),
+    );
 
     let cli_args = std::env::args().collect::<Vec<String>>();
     let initial_files = extract_audio_paths_from_args(&cli_args, None);
@@ -816,9 +820,6 @@ pub fn init_app(
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| providers::DEFAULT_PROVIDER_ID.to_string());
-    if let Ok(resource_dir) = app.path().resource_dir() {
-        crate::setup::set_app_resource_dir(resource_dir);
-    }
     crate::setup::set_app_data_dir(data_dir.clone());
 
     let youtube_innertube = Arc::new(providers::youtube::innertube::InnerTubeClient::new());

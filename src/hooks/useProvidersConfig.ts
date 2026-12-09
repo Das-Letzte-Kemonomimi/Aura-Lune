@@ -5,20 +5,19 @@ import {
   configureJellyfinProvider,
   configureNavidromeProvider,
   getSearchCacheStats,
-  getYtDlpStatus,
   importYouTubeBrowserCookies,
   listSearchProviders,
   openYouTubeAuthBrowser,
-  resetYtDlpBinary,
   setActiveSearchProvider,
   setSearchProviderEnabled,
   signInYouTubeProvider,
   signOutSearchProvider,
   updateSearchCacheSettings,
-  updateYtDlpBinary,
 } from '../api/search';
+import { getToolsStatus, installTool, removeTool } from '../api/tools';
 import { useTauriEvent } from './useTauriEvent';
-import type { ProviderCacheStats, ProviderStatus, YtDlpStatus } from '../types/integrations';
+import type { ProviderCacheStats, ProviderStatus } from '../types/integrations';
+import type { ExternalToolsStatus } from '../types/tools';
 
 export const PROVIDERS_CHANGED_EVENT = 'auralune:providers-changed';
 let nextInstanceToken = 1;
@@ -54,7 +53,7 @@ export function useProvidersConfig({
   const [isSubmittingAuth, setIsSubmittingAuth] = useState(false);
   const [isUpdatingYtdlp, setIsUpdatingYtdlp] = useState(false);
   const [cacheStats, setCacheStats] = useState<ProviderCacheStats | null>(null);
-  const [ytdlpStatus, setYtdlpStatus] = useState<YtDlpStatus | null>(null);
+  const [toolsStatus, setToolsStatus] = useState<ExternalToolsStatus | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [instanceToken] = useState(() => nextInstanceToken++);
 
@@ -82,12 +81,12 @@ export function useProvidersConfig({
     }
   }, []);
 
-  const refreshYtDlpStatus = useCallback(async () => {
+  const refreshToolsStatus = useCallback(async () => {
     try {
-      const status = await getYtDlpStatus();
-      if (status) setYtdlpStatus(status);
+      const status = await getToolsStatus();
+      if (status) setToolsStatus(status);
     } catch {
-      // Non-fatal: older mocks or non-Tauri environments may not return yt-dlp status.
+      // Non-fatal: older mocks or non-Tauri environments may not return tool status.
     }
   }, []);
 
@@ -97,7 +96,7 @@ export function useProvidersConfig({
       const [list] = await Promise.all([
         listSearchProviders(),
         refreshCacheStats(),
-        refreshYtDlpStatus(),
+        refreshToolsStatus(),
       ]);
       setProviders(list);
       const enabledList = list.filter((p) => p.is_enabled);
@@ -109,7 +108,7 @@ export function useProvidersConfig({
     } finally {
       setIsLoadingProviders(false);
     }
-  }, [onActiveProviderChanged, refreshCacheStats, refreshYtDlpStatus, showMessage]);
+  }, [onActiveProviderChanged, refreshCacheStats, refreshToolsStatus, showMessage]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -360,12 +359,12 @@ export function useProvidersConfig({
     await selectProvider('youtube');
   }, [providers, selectProvider, signOutProvider, toggleProviderEnabled]);
 
-  const updateYtDlp = useCallback(async (): Promise<YtDlpStatus | null> => {
+  const updateYtDlp = useCallback(async (): Promise<ExternalToolsStatus | null> => {
     setIsUpdatingYtdlp(true);
     setAuthError(null);
     try {
-      const status = await updateYtDlpBinary();
-      if (status) setYtdlpStatus(status);
+      const status = await installTool('yt_dlp');
+      if (status) setToolsStatus(status);
       const list = await listSearchProviders();
       setProviders(list);
       notifyProvidersChanged(instanceToken);
@@ -380,12 +379,12 @@ export function useProvidersConfig({
     }
   }, [instanceToken, showMessage]);
 
-  const resetYtDlp = useCallback(async (): Promise<YtDlpStatus | null> => {
+  const resetYtDlp = useCallback(async (): Promise<ExternalToolsStatus | null> => {
     setIsUpdatingYtdlp(true);
     setAuthError(null);
     try {
-      const status = await resetYtDlpBinary();
-      if (status) setYtdlpStatus(status);
+      const status = await removeTool('yt_dlp');
+      if (status) setToolsStatus(status);
       const list = await listSearchProviders();
       setProviders(list);
       notifyProvidersChanged(instanceToken);
@@ -407,7 +406,7 @@ export function useProvidersConfig({
       activeProvider,
       activeProviderId,
       cacheStats,
-      ytdlpStatus,
+      toolsStatus,
       isLoadingProviders,
       isSubmittingAuth,
       isUpdatingYtdlp,
@@ -452,7 +451,7 @@ export function useProvidersConfig({
       toggleProviderEnabled,
       updateCacheSettings,
       updateYtDlp,
-      ytdlpStatus,
+      toolsStatus,
     ],
   );
 }

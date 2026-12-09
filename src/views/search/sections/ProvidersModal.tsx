@@ -1,7 +1,8 @@
 import React, { useId } from 'react';
 import { Plug } from '../../../components/ui/icons';
 import { ModalBody, ModalHeader, ModalShell } from '../../../components/ui';
-import type { ProviderCacheStats, ProviderStatus, YtDlpStatus } from '../../../types/integrations';
+import type { ProviderCacheStats, ProviderStatus } from '../../../types/integrations';
+import type { ExternalToolsStatus } from '../../../types/tools';
 import type { Translations } from '../../../i18n';
 import { resolveSearchCopy } from '../searchCopy';
 import { ProvidersPanel } from './ProvidersPanel';
@@ -12,7 +13,7 @@ interface ProvidersModalProps {
   providers: ProviderStatus[];
   activeProvider: ProviderStatus | null;
   cacheStats?: ProviderCacheStats | null;
-  ytdlpStatus?: YtDlpStatus | null;
+  toolsStatus?: ExternalToolsStatus | null;
   isSubmitting: boolean;
   isUpdatingYtdlp?: boolean;
   authError: string | null;
@@ -37,7 +38,7 @@ export const ProvidersModal: React.FC<ProvidersModalProps> = ({
   providers,
   activeProvider,
   cacheStats,
-  ytdlpStatus,
+  toolsStatus,
   isSubmitting,
   isUpdatingYtdlp,
   authError,
@@ -75,7 +76,7 @@ export const ProvidersModal: React.FC<ProvidersModalProps> = ({
           providers={providers}
           activeProvider={activeProvider}
           cacheStats={cacheStats}
-          ytdlpStatus={ytdlpStatus}
+          toolsStatus={toolsStatus}
           isSubmitting={isSubmitting}
           isUpdatingYtdlp={isUpdatingYtdlp}
           authError={authError}

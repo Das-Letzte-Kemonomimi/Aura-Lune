@@ -5,7 +5,6 @@ pub mod auth_browser;
 pub mod cache_meta;
 pub mod resolution;
 pub mod secrets;
-pub mod ytdlp_manager;
 
 pub(crate) use auth::persist_verified_youtube_session;
 pub use auth::{
@@ -18,10 +17,6 @@ pub use cache_meta::{
 };
 pub use resolution::{
     invalidate_provider_stream, prewarm_provider_uri, resolve_provider_uri_blocking,
-};
-pub use ytdlp_manager::{
-    refresh_ytdlp_resolution_sync, search_get_ytdlp_status, search_reset_ytdlp,
-    search_update_ytdlp, YtDlpBinarySource, YtDlpStatus,
 };
 
 use super::super::error::CommandError;
@@ -101,9 +96,12 @@ static TOOL_LIMITATION_CACHE: std::sync::RwLock<Option<Option<ProviderLimitation
     std::sync::RwLock::new(None);
 
 fn compute_youtube_tool_limitation() -> Option<ProviderLimitation> {
-    let has_ytdlp = crate::setup::is_ytdlp_available();
-    let host_path = crate::setup::host_path_without_appdir();
-    detect_ytdlp_tool_limitation(has_ytdlp, host_path.as_deref())
+    let launch = crate::setup::current_ytdlp_launch();
+    let has_ytdlp = launch
+        .executable
+        .as_deref()
+        .is_some_and(crate::setup::is_executable_file);
+    detect_ytdlp_tool_limitation(has_ytdlp, launch.js_runtime.is_some())
 }
 
 /// Recomputes and stores YouTube external-tool warnings (`yt-dlp` / JS runtime) after runtime updates.

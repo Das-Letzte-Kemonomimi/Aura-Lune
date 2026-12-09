@@ -25,6 +25,8 @@ pub enum ErrorCode {
     Validation,
     /// Network services (MusicBrainz, Last.fm, ListenBrainz, model downloads).
     Network,
+    /// A required external tool (yt-dlp, Deno) is not installed; the UI links to Settings → External tools.
+    ToolMissing,
     /// Other internal errors.
     Internal,
 }
@@ -57,6 +59,10 @@ impl CommandError {
 
     pub fn internal(message: impl Into<String>) -> Self {
         Self::new(ErrorCode::Internal, message)
+    }
+
+    pub fn tool_missing(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::ToolMissing, message)
     }
 
     /// Prefixes the message with the operation context, keeping the error category.
@@ -210,7 +216,8 @@ impl From<providers::ProviderError> for CommandError {
         use providers::ProviderError as E;
         let code = match &e {
             E::Validation(_) | E::Unsupported(_) => ErrorCode::Validation,
-            E::NotFound(_) | E::ToolMissing(_) => ErrorCode::NotFound,
+            E::NotFound(_) => ErrorCode::NotFound,
+            E::ToolMissing(_) => ErrorCode::ToolMissing,
             E::Auth(_) | E::Network(_) => ErrorCode::Network,
             E::Internal(_) => ErrorCode::Internal,
         };

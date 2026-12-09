@@ -197,13 +197,30 @@ describe('ProvidersPanel', () => {
         loc={loc}
         providers={[YT_GUEST]}
         activeProvider={YT_GUEST}
-        ytdlpStatus={{
-          source: 'managed',
-          available: true,
-          version: '2026.04.01',
-          executable_path: '/home/user/.local/share/auralune/bin/yt-dlp',
-          has_managed_override: true,
-          js_runtime: 'deno',
+        toolsStatus={{
+          yt_dlp: {
+            id: 'yt_dlp',
+            source: 'managed',
+            available: true,
+            version: '2026.04.01',
+            executable_path: '/home/user/.local/share/auralune/bin/yt-dlp',
+            has_managed_copy: true,
+            meets_min_version: true,
+            update_available: false,
+          },
+          deno: {
+            id: 'deno',
+            source: 'missing',
+            available: false,
+            version: null,
+            executable_path: null,
+            has_managed_copy: false,
+            meets_min_version: false,
+            update_available: false,
+          },
+          js_runtime: { name: 'deno', path: '/usr/bin/deno' },
+          auto_update: true,
+          last_update_check_ms: null,
         }}
         isSubmitting={false}
         authError={null}
