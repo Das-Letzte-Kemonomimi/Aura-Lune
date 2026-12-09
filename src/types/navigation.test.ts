@@ -25,7 +25,6 @@ describe('normalizeSettingsTab', () => {
   it.each([
     ['themes', 'appearance'],
     ['devices', 'audio'],
-    ['transcode', 'export'],
     ['backup', 'data'],
     ['updates', 'updates'],
     ['shortcuts', 'shortcuts'],

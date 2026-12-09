@@ -1,12 +1,12 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { TranscodeSettingsView, type TranscodeSettingsViewProps } from './TranscodeSettingsView';
-import { getTranslations } from '../../i18n';
-import { DEFAULT_PLAYBACK_STATUS } from '../../types/player';
+import { ExportForm, type ExportFormProps } from './ExportForm';
+import { getTranslations } from '../../../i18n';
+import { DEFAULT_PLAYBACK_STATUS } from '../../../types/player';
 
 const loc = getTranslations('en');
 
-function makeProps(overrides: Partial<TranscodeSettingsViewProps> = {}): TranscodeSettingsViewProps {
+function makeProps(overrides: Partial<ExportFormProps> = {}): ExportFormProps {
   return {
     language: 'en',
     loc,
@@ -56,13 +56,13 @@ function makeProps(overrides: Partial<TranscodeSettingsViewProps> = {}): Transco
   };
 }
 
-describe('TranscodeSettingsView', () => {
+describe('ExportForm', () => {
   afterEach(cleanup);
 
   it('reflects unchecked auto-enqueue state and forwards toggle changes', () => {
     const onChangeUnchecked = vi.fn();
     const { rerender } = render(
-      <TranscodeSettingsView
+      <ExportForm
         {...makeProps({ transcodeAutoEnqueue: false, onTranscodeAutoEnqueueChange: onChangeUnchecked })}
       />,
     );
@@ -74,7 +74,7 @@ describe('TranscodeSettingsView', () => {
 
     const onChangeChecked = vi.fn();
     rerender(
-      <TranscodeSettingsView
+      <ExportForm
         {...makeProps({ transcodeAutoEnqueue: true, onTranscodeAutoEnqueueChange: onChangeChecked })}
       />,
     );

@@ -84,6 +84,10 @@
       {
         "en": "The top bar is now a single slim row: the Ctrl K search and Settings sit next to the main tabs. Key & BPM, Analysis, Harmonic DJ and Desktop LRC moved under the track title in Now Playing, and Effects, Soundscape and the sleep timer moved under the cover.",
         "pl": "Górny pasek to teraz jeden wąski rząd: wyszukiwanie Ctrl K i Ustawienia są obok głównych zakładek. Tonacja i BPM, Analiza, DJ Harmoniczny i Pulpit LRC trafiły pod tytuł utworu w Odtwarzaczu, a Efekty, Dźwięki tła i wyłącznik czasowy pod okładkę."
+      },
+      {
+        "en": "Export now has its own window. Open it with the new Export button next to Equalizer & DSP on Now Playing, and it is no longer a Settings tab.",
+        "pl": "Eksport ma teraz własne okno. Otworzysz je nowym przyciskiem Eksport obok przycisku Korektor & DSP w widoku Odtwarzacz, a nie jest już kartą w Ustawieniach."
       }
     ],
     "fixed": [

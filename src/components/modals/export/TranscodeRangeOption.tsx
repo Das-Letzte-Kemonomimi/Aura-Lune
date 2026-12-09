@@ -6,10 +6,10 @@ import { textTones } from '../../../components/ui/tones';
 import { formatTimeMs } from '../../../utils/timeFormat';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
-import type { TranscodeSettingsViewProps } from '../TranscodeSettingsView';
+import type { ExportFormProps } from './ExportForm';
 
 export type TranscodeRangeOptionProps = Pick<
-  TranscodeSettingsViewProps,
+  ExportFormProps,
   | 'transcodeApplyRange'
   | 'onTranscodeApplyRangeChange'
   | 'loc'

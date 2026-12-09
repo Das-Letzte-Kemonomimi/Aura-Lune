@@ -179,6 +179,7 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     setIsKeyBpmModalOpen: p.setIsKeyBpmModalOpen,
     setIsAnalysisModalOpen: p.setIsAnalysisModalOpen,
     setIsHarmonicSuggesterOpen: p.setIsHarmonicSuggesterOpen,
+    setIsExportOpen: p.setIsExportOpen,
     ambienceMode: p.ambienceMode,
     onCycleAmbience: p.onCycleAmbience,
     isSoundscapeOpen: p.isSoundscapeOpen,

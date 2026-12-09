@@ -1,10 +1,10 @@
 import React from 'react';
 import { Wand2 } from '../../../components/ui/icons';
 import { Badge, ToggleCard } from '../../../components/ui';
-import type { TranscodeSettingsViewProps } from '../TranscodeSettingsView';
+import type { ExportFormProps } from './ExportForm';
 
 export type TranscodeDspOptionProps = Pick<
-  TranscodeSettingsViewProps,
+  ExportFormProps,
   'transcodeApplyDsp' | 'onTranscodeApplyDspChange' | 'loc' | 'status' | 'reverbEnabled' | 'reverbLevel'
 >;
 

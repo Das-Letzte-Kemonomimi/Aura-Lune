@@ -7,7 +7,6 @@ import { AudioEngineSettingsView, type AudioEngineSettingsViewProps } from './Au
 import { LibrarySettingsView, type LibrarySettingsViewProps } from './LibrarySettingsView';
 import { IntegrationsSettingsView, type IntegrationsSettingsViewProps } from './IntegrationsSettingsView';
 import { ProvidersSettingsView, type ProvidersSettingsViewProps } from './ProvidersSettingsView';
-import { TranscodeSettingsView, type TranscodeSettingsViewProps } from './TranscodeSettingsView';
 import { DataSettingsView, type DataSettingsViewProps } from './DataSettingsView';
 import { ToolsSettingsView, type ToolsSettingsViewProps } from './ToolsSettingsView';
 import { UpdatesSettingsView, type UpdatesSettingsViewProps } from './UpdatesSettingsView';
@@ -28,7 +27,6 @@ export interface AppSettingsModalProps {
   libraryProps: LibrarySettingsViewProps;
   integrationsProps: IntegrationsSettingsViewProps;
   providersProps: ProvidersSettingsViewProps;
-  transcodeProps: TranscodeSettingsViewProps;
   dataProps: DataSettingsViewProps;
   toolsProps: ToolsSettingsViewProps;
   updatesProps: UpdatesSettingsViewProps;
@@ -49,7 +47,6 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
   libraryProps,
   integrationsProps,
   providersProps,
-  transcodeProps,
   dataProps,
   toolsProps,
   updatesProps,
@@ -73,7 +70,6 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
       {activeTab === 'library' && <LibrarySettingsView {...libraryProps} />}
       {activeTab === 'integrations' && <IntegrationsSettingsView {...integrationsProps} />}
       {activeTab === 'providers' && <ProvidersSettingsView {...providersProps} />}
-      {activeTab === 'export' && <TranscodeSettingsView {...transcodeProps} />}
       {activeTab === 'data' && <DataSettingsView {...dataProps} />}
       {activeTab === 'tools' && <ToolsSettingsView {...toolsProps} />}
       {activeTab === 'updates' && <UpdatesSettingsView {...updatesProps} />}

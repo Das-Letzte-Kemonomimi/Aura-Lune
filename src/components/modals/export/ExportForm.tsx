@@ -1,5 +1,5 @@
 import React, { useId } from 'react';
-import { FileAudio, ShieldCheck, Music, FolderOpen, Save, ArrowRight, ListPlus } from '../../components/ui/icons';
+import { ShieldCheck, Music, FolderOpen, Save, ArrowRight, ListPlus } from '../../ui/icons';
 import {
   Button,
   Callout,
@@ -12,18 +12,17 @@ import {
   Spinner,
   TextField,
   ToggleCard,
-} from '../../components/ui';
-import { type Language, type Translations } from '../../i18n';
-import { type PlaybackStatus, type TrackRecord, type TrackBookmarkDto } from '../../types/player';
-import { formatTimeMs, parseTimeToMs } from '../../utils/timeFormat';
-import { TranscodeResultPanel } from './transcode/TranscodeResultPanel';
-import { TranscodeRangeOption } from './transcode/TranscodeRangeOption';
-import { TranscodeDspOption } from './transcode/TranscodeDspOption';
-import { fmt } from '../../utils/fmt';
-import { cn } from '../../utils/cn';
-import { SettingsPage } from './SettingsPage';
+} from '../../ui';
+import { type Language, type Translations } from '../../../i18n';
+import { type PlaybackStatus, type TrackRecord, type TrackBookmarkDto } from '../../../types/player';
+import { formatTimeMs, parseTimeToMs } from '../../../utils/timeFormat';
+import { TranscodeResultPanel } from './TranscodeResultPanel';
+import { TranscodeRangeOption } from './TranscodeRangeOption';
+import { TranscodeDspOption } from './TranscodeDspOption';
+import { fmt } from '../../../utils/fmt';
+import { cn } from '../../../utils/cn';
 
-export interface TranscodeSettingsViewProps {
+export interface ExportFormProps {
   language: Language;
   loc: Translations;
   currentPlayingTrack: TrackRecord | null;
@@ -70,7 +69,7 @@ export interface TranscodeSettingsViewProps {
   onShowMessage: (msg: string) => void;
 }
 
-export const TranscodeSettingsView: React.FC<TranscodeSettingsViewProps> = (props) => {
+export const ExportForm: React.FC<ExportFormProps> = (props) => {
   const {
     loc,
     currentPlayingTrack,
@@ -136,7 +135,7 @@ export const TranscodeSettingsView: React.FC<TranscodeSettingsViewProps> = (prop
   const formatLabels = { Opus: 'Ogg Opus', Flac: loc.settings.losslessFlac, Wav: loc.settings.wavPcm } as const;
 
   return (
-    <SettingsPage title={loc.settings.exportOpus} icon={<FileAudio />} tone="cyan">
+    <div className="flex flex-col gap-4">
       {/* Safety banner */}
       <Callout tone="green" icon={<ShieldCheck size={20} />}>
         <strong className="text-sm text-accent-green">{loc.settings.transcodeIntegrity}</strong>
@@ -270,6 +269,6 @@ export const TranscodeSettingsView: React.FC<TranscodeSettingsViewProps> = (prop
 
       {/* Actions after a successful render */}
       {lastExportedTrack && <TranscodeResultPanel {...props} lastExportedTrack={lastExportedTrack} />}
-    </SettingsPage>
+    </div>
   );
 };

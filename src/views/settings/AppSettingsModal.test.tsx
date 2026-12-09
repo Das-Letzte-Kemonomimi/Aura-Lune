@@ -79,7 +79,6 @@ describe('AppSettingsModal', () => {
     },
     integrationsProps: {} as any,
     providersProps: { loc },
-    transcodeProps: {} as any,
     dataProps: {
       loc,
       onExportBackup: vi.fn(),
@@ -119,7 +118,7 @@ describe('AppSettingsModal', () => {
   it('lists every settings tab in the navigation and marks the active one', () => {
     render(<AppSettingsModal {...defaultProps} activeTab="library" />);
     const tabs = screen.getAllByRole('tab');
-    expect(tabs).toHaveLength(13);
+    expect(tabs).toHaveLength(12);
     expect(screen.getByRole('tab', { name: loc.settings.nav.library }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe('settings-tab-library');
   });

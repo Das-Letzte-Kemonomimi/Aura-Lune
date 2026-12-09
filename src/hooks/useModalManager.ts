@@ -20,6 +20,7 @@ export function useModalManager() {
   const [isSaveQueueModalOpen, setIsSaveQueueModalOpen] = useState(false);
   const [isAddStationModalOpen, setIsAddStationModalOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isExportOpen, setIsExportOpen] = useState(false);
   // The last open settings tab is remembered; legacy ids from older entry points are mapped to the new tabs.
   const [settingsTab, setPersistedSettingsTab] = usePersistedState<SettingsTab>('auralune_settings_tab', 'general', {
     parse: normalizeSettingsTab,
@@ -135,6 +136,7 @@ export function useModalManager() {
     setIsSaveQueueModalOpen(false);
     setIsAddStationModalOpen(false);
     setIsSettingsOpen(false);
+    setIsExportOpen(false);
     setShowDownloadHub(false);
     setIsQuickLoadOpen(false);
     setIsOnboardingOpen(false);
@@ -175,6 +177,8 @@ export function useModalManager() {
     setIsAddStationModalOpen,
     isSettingsOpen,
     setIsSettingsOpen,
+    isExportOpen,
+    setIsExportOpen,
     settingsTab,
     setSettingsTab,
     showDownloadHub,

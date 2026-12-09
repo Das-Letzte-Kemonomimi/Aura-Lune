@@ -65,6 +65,7 @@ export interface PlayerViewProps {
   setIsKeyBpmModalOpen: (v: boolean) => void;
   setIsAnalysisModalOpen: (v: boolean) => void;
   setIsHarmonicSuggesterOpen: (v: boolean) => void;
+  setIsExportOpen: (v: boolean) => void;
   ambienceMode: AmbienceMode;
   onCycleAmbience: () => void;
   isSoundscapeOpen: boolean;
