@@ -1,4 +1,5 @@
 pub mod analysis;
+pub mod autoeq;
 pub mod bookmarks;
 pub mod devices;
 pub mod dialogs;

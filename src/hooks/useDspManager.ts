@@ -583,7 +583,7 @@ export function useDspManager({
         const autoEqLabel = `🎧 ${profileName} (AutoEQ)`;
         setEqPresets((prev) => {
           if (prev.some((p) => p.id === autoEqId)) return prev;
-          return [...prev, { id: autoEqId, name: autoEqLabel, bands }];
+          return [...prev, { id: autoEqId, name: autoEqLabel, category: 'autoeq', bands }];
         });
         setSelectedEqPreset(autoEqId);
         setStatus((prev) => ({ ...prev, equalizer_bands: bands, equalizer_enabled: true }));

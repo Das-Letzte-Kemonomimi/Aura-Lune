@@ -271,7 +271,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         title: loc.commandPalette.actionAutoEq,
         subtitle: loc.commandPalette.actionAutoEqSubtitle,
         icon: <Headphones size={18} />,
-        badge: 'Harman EQ',
+        badge: 'AutoEQ',
         onExecute: () => {
           if (onOpenAutoEq) {
             onOpenAutoEq();

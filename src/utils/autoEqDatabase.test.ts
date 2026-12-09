@@ -1,52 +1,111 @@
 // @vitest-environment node
-import { describe, it, expect } from 'vitest';
-import { AUTO_EQ_PROFILES, AUTO_EQ_BRANDS } from './autoEqDatabase';
+import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  AUTO_EQ_FORMS,
+  decodeAutoEqBundle,
+  loadAutoEqBundle,
+  type AutoEqBundle,
+  type AutoEqBundleFile,
+} from './autoEqDatabase';
 
-describe('autoEqDatabase - Headphone EQ profiles integrity', () => {
-  it('contains valid and unique profile IDs', () => {
-    expect(AUTO_EQ_PROFILES.length).toBeGreaterThan(20);
-    const idSet = new Set<string>();
+function file(overrides: Partial<AutoEqBundleFile> = {}): AutoEqBundleFile {
+  return {
+    schemaVersion: 1,
+    upstreamCommit: 'abc',
+    sources: ['oratory1990', 'crinacle'],
+    rigs: ['', 'GRAS 43AG-7'],
+    forms: ['over-ear', 'in-ear', 'earbud'],
+    profiles: [['Sennheiser HD 600', 0, 0, 0, -75, 69, 33, -11, -16, 6, -8, 1, -10, 39, -65]],
+    ...overrides,
+  };
+}
 
-    for (const profile of AUTO_EQ_PROFILES) {
-      expect(profile.id).toBeTruthy();
-      expect(idSet.has(profile.id), `Duplicate AutoEq profile ID: ${profile.id}`).toBe(false);
-      idSet.add(profile.id);
-    }
+describe('decodeAutoEqBundle', () => {
+  it('turns tenth-dB rows into profiles', () => {
+    const { profiles } = decodeAutoEqBundle(file());
+    expect(profiles).toEqual([
+      {
+        id: 'over-ear|Sennheiser HD 600',
+        name: 'Sennheiser HD 600',
+        source: 'oratory1990',
+        rig: '',
+        form: 'over-ear',
+        bands: [6.9, 3.3, -1.1, -1.6, 0.6, -0.8, 0.1, -1, 3.9, -6.5],
+        preampDb: -7.5,
+        origin: 'bundled',
+      },
+    ]);
   });
 
-  it('guarantees each profile has exactly 10 EQ bands with safe gain ranges', () => {
-    for (const profile of AUTO_EQ_PROFILES) {
-      expect(profile.bands.length).toBe(10);
-      for (let i = 0; i < 10; i++) {
-        const gain = profile.bands[i];
-        expect(Number.isFinite(gain), `Non-finite gain in ${profile.name} at band ${i}`).toBe(true);
-        // Gains shouldn't exceed extreme ranges (-24 dB to +18 dB)
+  it('skips malformed rows instead of throwing', () => {
+    const good = file().profiles[0];
+    const { profiles } = decodeAutoEqBundle(
+      file({
+        profiles: [
+          good,
+          ['Short row', 0, 0, 0, -10],
+          [42, 0, 0, 0, -75, 69, 33, -11, -16, 6, -8, 1, -10, 39, -65],
+          ['Bad source', 9, 0, 0, -75, 69, 33, -11, -16, 6, -8, 1, -10, 39, -65],
+          ['Bad form', 0, 0, 7, -75, 69, 33, -11, -16, 6, -8, 1, -10, 39, -65],
+          ['NaN gain', 0, 0, 0, -75, 69, 33, -11, -16, 6, -8, 1, -10, 39, Number.NaN],
+          ['Text gain', 0, 0, 0, -75, 69, 33, -11, -16, 6, -8, 1, -10, 39, '5'],
+        ],
+      }),
+    );
+    expect(profiles.map((p) => p.name)).toEqual(['Sennheiser HD 600']);
+  });
+
+  it('drops duplicate ids and never reports a positive preamp', () => {
+    const row = ['Dup', 1, 1, 1, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const { profiles } = decodeAutoEqBundle(file({ profiles: [row, row] }));
+    expect(profiles).toHaveLength(1);
+    expect(profiles[0].preampDb).toBe(0);
+    expect(profiles[0].rig).toBe('GRAS 43AG-7');
+    expect(profiles[0].form).toBe('in-ear');
+  });
+
+  it('yields no profiles for an unknown schema version', () => {
+    expect(decodeAutoEqBundle(file({ schemaVersion: 99 })).profiles).toEqual([]);
+  });
+});
+
+describe('built-in AutoEQ catalog (generated from AutoEq)', () => {
+  let bundle: AutoEqBundle;
+  beforeAll(async () => {
+    bundle = await loadAutoEqBundle();
+  });
+
+  it('holds thousands of profiles, pinned to an upstream commit', () => {
+    expect(bundle.profiles.length).toBeGreaterThan(3000);
+    expect(bundle.upstreamCommit).toMatch(/^[0-9a-f]{40}$/);
+  });
+
+  it('has unique ids', () => {
+    expect(new Set(bundle.profiles.map((p) => p.id)).size).toBe(bundle.profiles.length);
+  });
+
+  it('keeps every profile inside the engine range with a safe preamp', () => {
+    for (const profile of bundle.profiles) {
+      expect(profile.bands).toHaveLength(10);
+      for (const gain of profile.bands) {
+        expect(Number.isFinite(gain)).toBe(true);
         expect(gain).toBeGreaterThanOrEqual(-24);
-        expect(gain).toBeLessThanOrEqual(18);
+        expect(gain).toBeLessThanOrEqual(12);
       }
-    }
-  });
-
-  it('ensures safe preamp values to prevent digital clipping', () => {
-    for (const profile of AUTO_EQ_PROFILES) {
-      // Preamp should be <= 0 dB to avoid digital overs, or at most a minor headroom offset
       expect(profile.preampDb).toBeLessThanOrEqual(0);
-      expect(Number.isFinite(profile.preampDb)).toBe(true);
+      expect(profile.source).not.toBe('');
+      expect(AUTO_EQ_FORMS).toContain(profile.form);
     }
   });
 
-  it('includes declared headphone brands in profile list', () => {
-    const declaredBrands = new Set(AUTO_EQ_BRANDS.filter((b) => b !== 'All'));
-    const foundBrands = new Set(AUTO_EQ_PROFILES.map((p) => p.brand));
+  it('contains the real Sennheiser HD 600 measurement from oratory1990', () => {
+    const hd600 = bundle.profiles.find((p) => p.id === 'over-ear|Sennheiser HD 600');
+    expect(hd600?.source).toBe('oratory1990');
+    expect(hd600?.bands).toEqual([6.9, 3.3, -1.1, -1.6, 0.6, -0.8, 0.1, -1, 3.9, -6.5]);
+    expect(hd600?.preampDb).toBe(-7.5);
+  });
 
-    // Ensure all declared filter brands are present in the profiles
-    for (const brand of declaredBrands) {
-      expect(foundBrands.has(brand)).toBe(true);
-    }
-
-    // Ensure prominent audiophile brands are covered
-    expect(foundBrands.has('Moondrop')).toBe(true);
-    expect(foundBrands.has('Sennheiser')).toBe(true);
-    expect(foundBrands.has('Sony')).toBe(true);
+  it('loads once and reuses the same result', async () => {
+    expect(await loadAutoEqBundle()).toBe(bundle);
   });
 });

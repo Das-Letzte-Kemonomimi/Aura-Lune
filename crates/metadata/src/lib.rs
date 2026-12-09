@@ -8,6 +8,7 @@
 //! - covers are downloaded from Cover Art Archive and cached locally.
 
 pub mod acoustid;
+pub mod autoeq;
 pub mod cover_archive;
 pub mod cover_io;
 pub mod cover_query;

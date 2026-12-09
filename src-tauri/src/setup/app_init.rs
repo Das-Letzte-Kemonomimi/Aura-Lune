@@ -23,6 +23,7 @@ use domain::{ParametricEqState, PlaybackState};
 use downloads::DownloadManager;
 use dsp_api::{DspEngine, DspParams};
 use library::LibraryScanner;
+use metadata::autoeq::AutoEqCatalogClient;
 use metadata::{CoverArtArchiveClient, LastFmClient, ListenBrainzClient, MusicBrainzClient};
 use std::collections::HashMap;
 use std::fs;
@@ -574,6 +575,7 @@ fn build_app_state(
         discord_rpc,
         mb: Arc::new(MusicBrainzClient::new()),
         cover_archive: Arc::new(CoverArtArchiveClient::new(cache_dir)),
+        autoeq: Arc::new(AutoEqCatalogClient::new(cache_dir)),
         listenbrainz: Arc::new(ListenBrainzClient::new()),
         lastfm: Arc::new(LastFmClient::new()),
         downloads: Arc::new(DownloadManager::new()),
