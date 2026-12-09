@@ -198,6 +198,10 @@
       {
         "en": "Large video wallpapers no longer use a lot of memory when they load.",
         "pl": "Duże tapety wideo nie zajmują już dużo pamięci podczas ładowania."
+      },
+      {
+        "en": "Choosing a built-in equalizer preset after a headphone (AutoEQ) profile no longer keeps the profile's volume cut, and applying a profile again uses its newest values.",
+        "pl": "Wybranie wbudowanego presetu equalizera po profilu słuchawek (AutoEQ) nie zachowuje już obniżenia głośności z profilu, a ponowne zastosowanie profilu używa jego najnowszych wartości."
       }
     ]
   },
