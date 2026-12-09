@@ -598,6 +598,13 @@ async fn download_remote_stream_to_cache(
     }
     let dir = remote_audio_cache_dir(data_dir);
     tokio::fs::create_dir_all(&dir).await.ok()?;
+    {
+        let sweep_dir = dir.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            providers::youtube::cache::sweep_stale_part_files_once(&sweep_dir);
+        })
+        .await;
+    }
     let key = remote_cache_key(provider_id, external_id);
     let key_lock = acquire_remote_download_lock(&key).await;
     let _singleflight = key_lock.lock().await;
@@ -633,7 +640,11 @@ async fn download_remote_stream_to_cache(
 
     static PART_SEQ: AtomicU64 = AtomicU64::new(1);
     let seq = PART_SEQ.fetch_add(1, Ordering::Relaxed);
-    let part_path = dir.join(format!("{key}.{ext}.part.{}.{seq}", std::process::id()));
+    let part_path = dir.join(providers::youtube::cache::part_file_name(
+        &key,
+        std::process::id(),
+        seq,
+    ));
     let mut part_cleanup = PartFileCleanup(Some(part_path.clone()));
 
     let mut file = tokio::fs::File::create(&part_path).await.ok()?;

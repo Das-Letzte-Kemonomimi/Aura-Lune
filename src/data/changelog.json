@@ -166,6 +166,10 @@
       {
         "en": "Error messages for broken Navidrome or Jellyfin streams no longer show your server login details.",
         "pl": "Komunikaty o błędach przy uszkodzonych strumieniach Navidrome i Jellyfin nie pokazują już danych logowania do serwera."
+      },
+      {
+        "en": "Streamed songs that were only partly downloaded are no longer played from the cache.",
+        "pl": "Utwory ze strumienia pobrane tylko częściowo nie są już odtwarzane z pamięci podręcznej."
       }
     ]
   },
