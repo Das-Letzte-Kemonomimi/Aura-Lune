@@ -12,7 +12,8 @@ import {
   type QueueViewMode,
 } from '../views/player/sections/queue/queueModel';
 
-export const QUEUE_ROW_HEIGHT_NORMAL = 60;
+/** Same heights as the library table's rows (`trackRowHeight`: h-14 and h-11). */
+export const QUEUE_ROW_HEIGHT_NORMAL = 56;
 export const QUEUE_ROW_GAP_NORMAL = 4;
 /** Stride at the default font size. */
 export const QUEUE_ROW_STRIDE_NORMAL = QUEUE_ROW_HEIGHT_NORMAL + QUEUE_ROW_GAP_NORMAL;

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Flame, Heart, Play, Plus } from '../../../components/ui/icons';
-import { Badge, Button } from '../../../components/ui';
+import { Button } from '../../../components/ui';
 import type { AlbumRecord, TrackRecord } from '../../../types/library';
 import type { Translations } from '../../../i18n';
 import { cn } from '../../../utils/cn';
@@ -8,7 +8,7 @@ import { fmt } from '../../../utils/fmt';
 import { formatBytes } from '../../../utils/fileSizeFormat';
 import { formatListenTime, formatRelativeTime, type ListenTimeUnits, type RelativeTimeLabels } from '../../../utils/timeFormat';
 import { parseCamelotKey } from '../../../utils/harmonicMixing';
-import { StarRating, TrackAction, TrackCover, TrackFormatBadge, TrackRowMenu, type TrackMenuEntry } from './trackRowParts';
+import { StarRating, TrackAction, TrackQualityCell, TrackRowMenu, TrackTitleCell, type TrackMenuEntry } from './trackRowParts';
 import { formatAddedDate, formatReplayGain, formatSampleRate, formatTrackNumber, isHiRes, trackBitrateKbps } from './trackModel';
 import type { LibraryColumnDef, LibraryColumnId } from './libraryColumnsModel';
 
@@ -69,6 +69,32 @@ function text(value: string | number | null | undefined, className = 'truncate t
 
 const mono = (value: string | number | null | undefined, title?: string) => text(value, MUTED_MONO, title);
 
+export { EMPTY as EMPTY_CELL, text as textCell, mono as monoCell };
+
+/** Builds the shared cell inputs of a table; the caller memoises the result. */
+export function createLibraryCellEnv(
+  loc: Translations,
+  actions: LibraryRowActions,
+  formatTime: (ms: number) => string,
+  nowSec: number,
+): LibraryCellEnv {
+  return {
+    loc,
+    actions,
+    formatTime,
+    nowSec,
+    listenUnits: { hours: loc.stats.hoursUnit, mins: loc.stats.minsUnit, secs: loc.stats.secsUnit },
+    relativeLabels: {
+      never: loc.player.neverPlayed,
+      justNow: loc.stats.relativeJustNow,
+      minutesAgo: loc.stats.relativeMinutesAgo,
+      hoursAgo: loc.stats.relativeHoursAgo,
+      daysAgo: loc.stats.relativeDaysAgo,
+      oneDayAgo: loc.stats.relativeOneDayAgo,
+    },
+  };
+}
+
 function channelLabel(channels: number, loc: Translations): string {
   if (channels === 1) return loc.library.channelsMono;
   if (channels === 2) return loc.library.channelsStereo;
@@ -83,47 +109,32 @@ function titleCell(row: LibraryCellRow, loc: Translations): React.ReactNode {
     .filter(Boolean)
     .join(' • ');
   return (
-    <div className="flex min-w-0 items-center gap-2.5">
-      {showCovers && (
-        <TrackCover
-          src={album?.cover_path}
-          compact={compact}
-        />
-      )}
-      <div className="min-w-0">
-        <div className={cn('flex items-center gap-1.5 text-sm', isCurrent ? 'font-bold text-accent-pink' : 'font-semibold text-fg')}>
-          {track.is_favorite && <Heart size={12} fill="currentColor" className="shrink-0 text-accent-pink" />}
-          <span className="truncate" title={track.title}>
-            {track.title}
-          </span>
-        </div>
-        {subline && !compact && (
-          <div className={cn('truncate text-xs', isCurrent ? 'text-accent-cyan' : 'text-fg-muted')} title={subline}>
-            {subline}
-          </div>
-        )}
-      </div>
-    </div>
+    <TrackTitleCell
+      title={track.title}
+      subline={subline}
+      coverSrc={album?.cover_path}
+      showCover={showCovers}
+      compact={compact}
+      isCurrent={isCurrent}
+      favorite={track.is_favorite}
+    />
   );
 }
 
 function qualityCell(track: TrackRecord): React.ReactNode {
   const gain = formatReplayGain(track.replaygain_track_gain);
   return (
-    <div className="min-w-0">
-      <div className="flex items-center gap-1.5">
-        <TrackFormatBadge track={track} suffix={isHiRes(track) ? ' Hi-Res' : undefined} />
-        {gain && (
-          <Badge tone="purple" mono title={`ReplayGain: ${gain} (Peak: ${track.replaygain_track_peak ? track.replaygain_track_peak.toFixed(3) : '1.0'})`}>
-            RG
-          </Badge>
-        )}
-      </div>
-      <div className="mt-0.5 truncate font-mono text-xxs text-fg-muted">
-        {formatSampleRate(track.sample_rate)}
-        {track.bit_depth ? ` / ${track.bit_depth}-bit` : ''}
-      </div>
-    </div>
+    <TrackQualityCell
+      format={track.format}
+      hiRes={isHiRes(track)}
+      formatSuffix={isHiRes(track) ? ' Hi-Res' : undefined}
+      gain={
+        gain
+          ? { label: 'RG', title: `ReplayGain: ${gain} (Peak: ${track.replaygain_track_peak ? track.replaygain_track_peak.toFixed(3) : '1.0'})` }
+          : null
+      }
+      detail={`${formatSampleRate(track.sample_rate)}${track.bit_depth ? ` / ${track.bit_depth}-bit` : ''}`}
+    />
   );
 }
 

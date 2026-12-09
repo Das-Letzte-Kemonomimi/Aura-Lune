@@ -63,6 +63,7 @@ Reference for the React 19 + TypeScript frontend in `src/`. Rules agents must fo
 - **`useLibraryRefresh`**: "Refresh library" state, composed into `useLibraryManager`: runs `refresh_library`, follows `auralune://library-refresh-progress` (and reads `get_library_refresh_progress` on mount to pick up a running refresh), then reloads the library and keeps the summary until dismissed. `startLibraryCheck` is the quick variant (`check_library_folders`).
 - **`useLibraryFolders`**: the music folders in Settings → Library, composed into `useLibraryManager`: list, add (`pick_folder` → `add_library_folder` → quick check), remove, and the optional check once at startup (`library_check_on_startup`). Errors are shown inside the settings window.
 - **`useVirtualScroll` & `useQueueVirtualScroll`**: Windowed rendering for the playback queue (mounted inside `PlayerQueuePanel` so the scroll listener is only attached while the player tab is active). The library track table is paginated instead: a CSS-grid table (`LibraryTracksView`) with user-chosen, drag-resizable columns (`libraryColumnsModel.ts`, persisted by `useLibraryTableConfig`), sorting in `trackModel.ts` and an 11-slot page window in `paginationModel.ts` (page size persisted, 100 by default).
+- **`useColumnTableConfig`, `useLibraryTableConfig` & `useQueueTableConfig`**: persisted column choice, widths and density of a column-configurable track table. The Now Playing queue shares the library's column system (`fitColumns`, `ColumnResizeHandle`, `LibraryColumnPicker`) with a subset of its columns (`queueColumnsModel.ts`: no Plays or Rating) behind a fixed leading gutter for the selection checkbox and drag grip. Its cells are `queueColumnCells.tsx`: queue-item columns render from the item and its resolved metadata, the read-only library columns (Genre, Year, BPM, …) delegate to `renderLibraryCell` when the item has a library track and show "—" otherwise. `useQueueTableConfig` reads the legacy `auralune_queue_columns_v1` flags once and saves to `auralune_queue_table`.
 
 ## Prop Builder Hooks
 Builders merge domain-hook results ("managers") with values from `App`. Managers are typed as `ReturnType<typeof useXManager>`; merged values are asserted to the intersection of their sources, so every value's **type** is checked, but **completeness** is not. After changing a view's props, check that every value is still provided by a manager or by `App`; missing values are silently `undefined` at runtime (that bug class broke crossfeed, add-to-queue and restore-session before Phase 5).
@@ -128,7 +129,7 @@ Builders merge domain-hook results ("managers") with values from `App`. Managers
 - Tests: `src/test/setup.ts` globally mocks `@tauri-apps/api/core`; import the shared mock with `import { invokeMock } from '../test/ipcMock'` (reset to resolve `undefined` before each test). Do not add per-file `vi.mock('@tauri-apps/api/core')` blocks.
 
 ## Type Contracts (`src/types`)
-- `queue.ts`: `QueueItem`, `PlaybackQueue`, `QueueColumnConfig`.
+- `queue.ts`: `QueueItem`, `PlaybackQueue`.
 - `playlist.ts`: `Playlist`.
 - `theme.ts`: `ThemeTokens`, `Theme`.
 - `equalizer.ts`: `EqualizerPreset`, `EQUALIZER_BANDS`.

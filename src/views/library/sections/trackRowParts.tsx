@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Disc, MoreVertical, Star } from '../../../components/ui/icons';
+import { Disc, Heart, MoreVertical, Star } from '../../../components/ui/icons';
 import type { TrackRecord } from '../../../types/library';
 import { Badge, IconButton, MenuItem, Popover, type ToneOrNeutral } from '../../../components/ui';
 import { textTones } from '../../../components/ui/tones';
@@ -98,6 +98,70 @@ export const TrackCover = React.memo(function TrackCover({
     </div>
   );
 });
+
+export interface TrackTitleCellProps {
+  title: string;
+  /** Second line (artist and album when their columns are hidden); omitted in compact rows. */
+  subline?: string;
+  coverSrc: string | null | undefined;
+  showCover: boolean;
+  compact: boolean;
+  isCurrent: boolean;
+  favorite?: boolean | null;
+}
+
+/** Title cell of a track table: optional cover, title with a favourite heart, and a subline. */
+export function TrackTitleCell({ title, subline, coverSrc, showCover, compact, isCurrent, favorite }: TrackTitleCellProps) {
+  return (
+    <div className="flex min-w-0 items-center gap-2.5">
+      {showCover && <TrackCover src={coverSrc} compact={compact} />}
+      <div className="min-w-0">
+        <div className={cn('flex items-center gap-1.5 text-sm', isCurrent ? 'font-bold text-accent-pink' : 'font-semibold text-fg')}>
+          {favorite && <Heart size={12} fill="currentColor" className="shrink-0 text-accent-pink" />}
+          <span className="truncate" title={title}>
+            {title}
+          </span>
+        </div>
+        {subline && !compact && (
+          <div className={cn('truncate text-xs', isCurrent ? 'text-accent-cyan' : 'text-fg-muted')} title={subline}>
+            {subline}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export interface TrackQualityCellProps {
+  format: string;
+  hiRes: boolean;
+  /** Text after the format, e.g. " Hi-Res". */
+  formatSuffix?: string;
+  /** ReplayGain pill: its visible text and tooltip. */
+  gain?: { label: string; title: string } | null;
+  /** Sample rate and bit depth line. */
+  detail: string;
+}
+
+/** Quality cell of a track table: format pill, optional ReplayGain pill and a sample rate / bit depth line. */
+export function TrackQualityCell({ format, hiRes, formatSuffix, gain, detail }: TrackQualityCellProps) {
+  return (
+    <div className="min-w-0">
+      <div className="flex items-center gap-1.5">
+        <Badge tone={hiRes ? 'cyan' : 'neutral'} mono>
+          {format}
+          {formatSuffix}
+        </Badge>
+        {gain && (
+          <Badge tone="purple" mono title={gain.title}>
+            {gain.label}
+          </Badge>
+        )}
+      </div>
+      {detail && <div className="mt-0.5 truncate font-mono text-xxs text-fg-muted">{detail}</div>}
+    </div>
+  );
+}
 
 export interface TrackMenuEntry {
   label: string;

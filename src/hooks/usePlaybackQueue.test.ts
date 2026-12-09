@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { usePlaybackQueue } from './usePlaybackQueue';
-import { DEFAULT_QUEUE_COLUMNS } from '../types/queue';
 import { invokeMock } from '../test/ipcMock';
 
 beforeEach(() => {
@@ -64,12 +63,11 @@ describe('usePlaybackQueue hook', () => {
     vi.clearAllMocks();
   });
 
-  it('initializes with default state and default columns', () => {
+  it('initializes with default state', () => {
     const { result } = renderHook(() => usePlaybackQueue());
 
     expect(result.current.isQueueOpen).toBe(false);
     expect(result.current.queue.items).toEqual([]);
-    expect(result.current.queueColumns).toEqual(DEFAULT_QUEUE_COLUMNS);
   });
 
   it('refreshes queue and populates items from Tauri backend', async () => {
@@ -83,21 +81,6 @@ describe('usePlaybackQueue hook', () => {
     expect(result.current.queue.items[0].title).toBe('Track 1');
     expect(result.current.queue.current_index).toBe(0);
     expect(result.current.queue.items_revision).toBe(5);
-  });
-
-  it('toggles column visibility and persists change in localStorage', () => {
-    const { result } = renderHook(() => usePlaybackQueue());
-
-    expect(result.current.queueColumns.showPath).toBe(false);
-
-    act(() => {
-      result.current.toggleColumn('showPath');
-    });
-
-    expect(result.current.queueColumns.showPath).toBe(true);
-
-    const stored = JSON.parse(localStorage.getItem('auralune_queue_columns_v1') || '{}');
-    expect(stored.showPath).toBe(true);
   });
 
   it('notifies on track selected when playing queue index without refetching full queue', async () => {

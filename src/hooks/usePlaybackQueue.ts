@@ -3,12 +3,10 @@ import { errorMessage, invoke } from '../api/ipc';
 import type {
   PlaybackQueue,
   QueueCleanupAction,
-  QueueColumnConfig,
   QueueItem,
   QueueMutationAck,
   QueueShuffleOrderDto,
 } from '../types/queue';
-import { DEFAULT_QUEUE_COLUMNS } from '../types/queue';
 import type { TrackRecord, AlbumRecord } from '../types/player';
 import { getTranslations, type Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
@@ -18,9 +16,6 @@ import {
   applyOptimisticMoveShuffleItems,
   applyOptimisticRemoveIds,
 } from '../views/player/sections/queue/queueModel';
-import { usePersistedState } from './usePersistedState';
-
-const QUEUE_COLUMNS_STORAGE_KEY = 'auralune_queue_columns_v1';
 
 export interface QueueStatusSyncPayload {
   currentIndex?: number | null;
@@ -84,19 +79,6 @@ export function usePlaybackQueue({
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
 
   const [isQueueOpen, setIsQueueOpen] = useState(false);
-
-  const [queueColumns, setQueueColumns] = usePersistedState<QueueColumnConfig>(
-    QUEUE_COLUMNS_STORAGE_KEY,
-    DEFAULT_QUEUE_COLUMNS,
-    {
-      parse: (raw) => {
-        const parsed = JSON.parse(raw);
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
-        return { ...DEFAULT_QUEUE_COLUMNS, ...(parsed as Partial<QueueColumnConfig>) };
-      },
-      serialize: JSON.stringify,
-    },
-  );
 
   const notify = useCallback(
     (msg: string, isError = false) => {
@@ -517,17 +499,6 @@ export function usePlaybackQueue({
     [refreshQueue, notify],
   );
 
-  const toggleColumn = useCallback(
-    (key: keyof QueueColumnConfig) => {
-      setQueueColumns((prev) => ({ ...prev, [key]: !prev[key] }));
-    },
-    [setQueueColumns],
-  );
-
-  const resetQueueColumns = useCallback(() => {
-    setQueueColumns(DEFAULT_QUEUE_COLUMNS);
-  }, [setQueueColumns]);
-
   const addTrackToQueue = useCallback(
     async (track: TrackRecord, e?: React.MouseEvent) => {
       e?.stopPropagation();
@@ -620,8 +591,6 @@ export function usePlaybackQueue({
     setQueue: commitQueue,
     isQueueOpen,
     setIsQueueOpen,
-    queueColumns,
-    setQueueColumns,
     refreshQueue,
     refreshShuffleOrder,
     syncQueueFromStatus,
@@ -637,8 +606,6 @@ export function usePlaybackQueue({
     addNextToQueue,
     setEntireQueue,
     addUrisToQueue,
-    toggleColumn,
-    resetQueueColumns,
     addTrackToQueue,
     addTrackNextToQueue,
     enqueueMixNextTrack,

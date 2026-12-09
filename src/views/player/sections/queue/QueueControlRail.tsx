@@ -1,42 +1,28 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
   Infinity as InfinityIcon,
   Repeat,
   Repeat1,
-  RotateCcw,
   Search,
-  Settings,
   Shuffle,
-  SlidersHorizontal,
   X,
 } from '../../../../components/ui/icons';
 import type { Translations } from '../../../../i18n';
-import type { PlaybackQueue, QueueColumnConfig } from '../../../../types/queue';
+import type { PlaybackQueue } from '../../../../types/queue';
 import type { QueueViewMode } from './queueModel';
 import {
   Badge,
-  Button,
   Chip,
   IconButton,
-  Popover,
-  SectionHeader,
   SegmentedControl,
   TextField,
   ToolGroup,
-  Checkbox,
 } from '../../../../components/ui';
 import { fmt } from '../../../../utils/fmt';
-
-const QUEUE_COLUMN_OPTIONS: readonly { key: keyof QueueColumnConfig; label: (t: Translations) => string }[] = [
-  { key: 'showIndex', label: (t) => t.queue.colIndex },
-  { key: 'showCover', label: (t) => t.queue.colCover },
-  { key: 'showArtist', label: (t) => t.queue.colArtist },
-  { key: 'showAlbum', label: (t) => t.queue.colAlbum },
-  { key: 'showFormatBadge', label: (t) => t.queue.colFormat },
-  { key: 'showDuration', label: (t) => t.queue.colDuration },
-  { key: 'showPath', label: (t) => t.queue.colPath },
-  { key: 'compactMode', label: (t) => t.queue.compactMode },
-];
+import type { QueueTableConfigApi } from '../../../../hooks/useQueueTableConfig';
+import { LibraryColumnPicker } from '../../../library/sections/LibraryColumnPicker';
+import type { LibraryColumnId } from '../../../library/sections/libraryColumnsModel';
+import { QUEUE_COLUMN_IDS } from './queueColumnsModel';
 
 export interface QueueControlRailProps {
   loc: Translations;
@@ -51,9 +37,9 @@ export interface QueueControlRailProps {
   totalCount: number;
   displayCount: number;
   isSearchFiltering: boolean;
-  queueColumns: QueueColumnConfig;
-  onToggleQueueColumn: (key: keyof QueueColumnConfig) => void;
-  onResetQueueColumns: () => void;
+  table: QueueTableConfigApi;
+  /** Chosen columns the table is currently too narrow for. */
+  hiddenByFit: readonly LibraryColumnId[];
   onCycleLoopMode: () => void;
   onToggleShuffle: () => void;
   onToggleInfinityQueue: () => void;
@@ -72,15 +58,12 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
   totalCount,
   displayCount,
   isSearchFiltering,
-  queueColumns,
-  onToggleQueueColumn,
-  onResetQueueColumns,
+  table,
+  hiddenByFit,
   onCycleLoopMode,
   onToggleShuffle,
   onToggleInfinityQueue,
 }) => {
-  const [isColumnConfigOpen, setIsColumnConfigOpen] = useState(false);
-
   const loopLabel =
     loopMode === 'None'
       ? loc.queue.loopNone
@@ -169,55 +152,7 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
           </>
         )}
 
-        <Popover
-          open={isColumnConfigOpen}
-          onClose={() => setIsColumnConfigOpen(false)}
-          role="dialog"
-          label={loc.queue.customizeTitle}
-          align="end"
-          className="w-80 gap-3 p-4"
-          trigger={
-            <Chip
-              className="rounded-xl"
-              tone="purple"
-              pressed={isColumnConfigOpen}
-              onClick={() => setIsColumnConfigOpen((prev) => !prev)}
-              aria-haspopup="dialog"
-            >
-              <SlidersHorizontal />
-              {loc.queue.customizeView}
-            </Chip>
-          }
-        >
-          <SectionHeader
-            icon={<Settings size={15} />}
-            title={loc.queue.customizeTitle}
-            description={loc.queue.customizeDesc}
-            actions={
-              <IconButton size="sm" label={loc.common.close} onClick={() => setIsColumnConfigOpen(false)}>
-                <X />
-              </IconButton>
-            }
-          />
-          <div className="flex flex-col gap-1">
-            {QUEUE_COLUMN_OPTIONS.map((col) => (
-              <Checkbox
-                key={col.key}
-                label={col.label(loc)}
-                checked={queueColumns[col.key]}
-                onChange={() => onToggleQueueColumn(col.key)}
-              />
-            ))}
-          </div>
-          <div className="flex items-center justify-between border-t border-line pt-3">
-            <Button variant="ghost" size="sm" onClick={onResetQueueColumns}>
-              <RotateCcw /> {loc.queue.resetDefaults}
-            </Button>
-            <Button variant="tinted" tone="purple" size="sm" onClick={() => setIsColumnConfigOpen(false)}>
-              {loc.queue.done}
-            </Button>
-          </div>
-        </Popover>
+        <LibraryColumnPicker loc={loc} table={table} hiddenByFit={hiddenByFit} columnIds={QUEUE_COLUMN_IDS} />
       </div>
     </ToolGroup>
   );

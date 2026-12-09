@@ -34,6 +34,10 @@
       {
         "en": "Keyboard shortcuts can now be changed. The new Settings → Shortcuts tab lists every shortcut, lets you press a new key combination, warns when a key is already taken and can reset one or all of them. Keys 5 to 8 open Search, Stem Projects, Radio and Stats, and Ctrl+, opens Settings.",
         "pl": "Skróty klawiszowe można teraz zmieniać. Nowa zakładka Ustawienia → Skróty pokazuje wszystkie skróty, pozwala nacisnąć nową kombinację klawiszy, ostrzega, gdy klawisz jest już zajęty, i umożliwia przywrócenie jednego lub wszystkich skrótów. Klawisze od 5 do 8 otwierają Szukaj, Projekty stemów, Radio i Statystyki, a Ctrl+, otwiera Ustawienia."
+      },
+      {
+        "en": "Now Playing has a visible Clear queue button, so you no longer have to open the menu to empty the queue.",
+        "pl": "Odtwarzanie ma teraz widoczny przycisk Wyczyść kolejkę, więc nie trzeba już otwierać menu, żeby opróżnić kolejkę."
       }
     ],
     "changed": [
@@ -88,6 +92,10 @@
       {
         "en": "Export now has its own window. Open it with the new Export button next to Equalizer & DSP on Now Playing, and it is no longer a Settings tab.",
         "pl": "Eksport ma teraz własne okno. Otworzysz je nowym przyciskiem Eksport obok przycisku Korektor & DSP w widoku Odtwarzacz, a nie jest już kartą w Ustawieniach."
+      },
+      {
+        "en": "The queue table now looks and works like the Library table: choose your columns (including genre, year and BPM), drag column edges to resize them, and narrow windows hide the least important columns first. Your earlier column choices carry over.",
+        "pl": "Tabela kolejki wygląda i działa teraz jak tabela Biblioteki: wybierz kolumny (w tym gatunek, rok i BPM), przeciągnij krawędzie kolumn, aby zmienić ich szerokość, a w wąskim oknie najmniej ważne kolumny ukrywają się jako pierwsze. Twój dotychczasowy wybór kolumn zostaje zachowany."
       }
     ],
     "fixed": [

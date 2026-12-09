@@ -26,8 +26,12 @@ export interface ColumnResizeHandleProps {
   widths: LibraryColumnWidths;
   /** Width the columns may fill (px); `0` = not measured, only the column limits apply. */
   available: number;
-  /** The table root holding the `--lib-cols` variable. */
+  /** The table root holding the grid-template variable. */
   tableRef: React.RefObject<HTMLElement | null>;
+  /** Name of that CSS variable. Default `--lib-cols`. */
+  cssVar?: string;
+  /** Fixed grid track(s) in front of the columns (e.g. `64px `), kept while resizing. */
+  leadingTrack?: string;
   /** Saves new widths (one call per finished drag or key press). */
   onCommit: (widths: LibraryColumnWidths) => void;
 }
@@ -46,13 +50,24 @@ interface DragState {
  * focus and drag. Double-click resets the column; ←/→ resize it by 8px
  * (Shift: 32px) and Home/End jump to its limits.
  */
-export function ColumnResizeHandle({ id, label, edge, shown, widths, available, tableRef, onCommit }: ColumnResizeHandleProps) {
+export function ColumnResizeHandle({
+  id,
+  label,
+  edge,
+  shown,
+  widths,
+  available,
+  tableRef,
+  cssVar = '--lib-cols',
+  leadingTrack = '',
+  onCommit,
+}: ColumnResizeHandleProps) {
   const dragRef = useRef<DragState | null>(null);
   const [dragging, setDragging] = useState(false);
   const def = libraryColumn(id);
 
   const applyTemplate = (next: LibraryColumnWidths) => {
-    tableRef.current?.style.setProperty('--lib-cols', gridTemplate(shown, next));
+    tableRef.current?.style.setProperty(cssVar, `${leadingTrack}${gridTemplate(shown, next)}`);
   };
 
   const finish = (e: React.PointerEvent<HTMLDivElement>) => {
