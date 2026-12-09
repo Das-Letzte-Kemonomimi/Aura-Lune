@@ -5,7 +5,6 @@ set -euo pipefail
 # linuxdeploy/appimagetool helper binary from target/release/bundle/appimage/tools/.
 
 REQUIRE_GSTREAMER=false
-REQUIRE_YTDLP=false
 APPIMAGE_ARG=""
 
 for arg in "$@"; do
@@ -13,16 +12,13 @@ for arg in "$@"; do
         --require-gstreamer)
             REQUIRE_GSTREAMER=true
             ;;
-        --require-ytdlp)
-            REQUIRE_YTDLP=true
-            ;;
         -h|--help)
-            echo "Usage: $0 [--require-gstreamer] [--require-ytdlp] <path-to-AppImage>"
+            echo "Usage: $0 [--require-gstreamer] <path-to-AppImage>"
             exit 0
             ;;
         *)
             if [[ -n "$APPIMAGE_ARG" ]]; then
-                echo "Usage: $0 [--require-gstreamer] [--require-ytdlp] <path-to-AppImage>" >&2
+                echo "Usage: $0 [--require-gstreamer] <path-to-AppImage>" >&2
                 exit 1
             fi
             APPIMAGE_ARG="$arg"
@@ -31,7 +27,7 @@ for arg in "$@"; do
 done
 
 if [[ -z "$APPIMAGE_ARG" ]]; then
-    echo "Usage: $0 [--require-gstreamer] [--require-ytdlp] <path-to-AppImage>" >&2
+    echo "Usage: $0 [--require-gstreamer] <path-to-AppImage>" >&2
     exit 1
 fi
 
@@ -68,11 +64,6 @@ if [[ "$REQUIRE_GSTREAMER" == true ]]; then
     PATTERNS+=(
         "apprun-hooks/linuxdeploy-plugin-gstreamer.sh"
         "usr/lib/gstreamer-1.0/libgstcoreelements.so"
-    )
-fi
-if [[ "$REQUIRE_YTDLP" == true ]]; then
-    PATTERNS+=(
-        "usr/lib/Auralune/bin/yt-dlp"
     )
 fi
 
@@ -113,13 +104,6 @@ if [[ "$REQUIRE_GSTREAMER" == true ]]; then
     fi
     if [[ ! -f "$ROOT/usr/lib/gstreamer-1.0/libgstcoreelements.so" ]]; then
         echo "::error::AppImage missing bundled GStreamer coreelements plugin: $APPIMAGE" >&2
-        exit 1
-    fi
-fi
-
-if [[ "$REQUIRE_YTDLP" == true ]]; then
-    if [[ ! -x "$ROOT/usr/lib/Auralune/bin/yt-dlp" ]]; then
-        echo "::error::AppImage missing executable bundled yt-dlp (usr/lib/Auralune/bin/yt-dlp): $APPIMAGE" >&2
         exit 1
     fi
 fi

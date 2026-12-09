@@ -88,8 +88,5 @@ done
 if ! grep -q "^$NAME/usr/lib/gstreamer-1.0/" <<<"$LISTING"; then
     echo "::warning::Portable tarball has no bundled GStreamer plugins (built without bundleMediaFramework?)." >&2
 fi
-if ! grep -qx "$NAME/usr/lib/Auralune/bin/yt-dlp" <<<"$LISTING"; then
-    echo "::warning::Portable tarball is missing bundled yt-dlp ($NAME/usr/lib/Auralune/bin/yt-dlp)." >&2
-fi
 
 echo "Built portable tarball: $TARBALL ($(du -h "$TARBALL" | cut -f1))"

@@ -20,10 +20,6 @@
         "pl": "Dodano dedykowaną zakładkę Ustawienia → Dostawcy do zarządzania kontami źródeł muzyki oraz konfiguracją limitu pamięci podręcznej strumieni (domyślnie 2 GB) z automatycznym usuwaniem najstarszych utworów."
       },
       {
-        "en": "Desktop AppImage, portable archive, and Debian packages now bundle standalone yt-dlp out of the box so YouTube Music playback and URL importing work without manual setup.",
-        "pl": "Pakiety AppImage, archiwum przenośne oraz paczki Debiana zawierają teraz wbudowane narzędzie yt-dlp, dzięki czemu odtwarzanie YouTube Music i import z adresów URL działają od razu po instalacji."
-      },
-      {
         "en": "New Settings → External tools page: install yt-dlp and Deno with one click, see which copies are in use, and let Aura-Lune keep them up to date once a day. When YouTube Music, importing from a URL or browser sign-in needs a missing tool, a Set up button takes you straight there. YouTube Music also pre-loads the next two songs in your queue.",
         "pl": "Nowa strona Ustawienia → Narzędzia zewnętrzne: zainstaluj yt-dlp i Deno jednym kliknięciem, sprawdź, które kopie są używane, i pozwól Aura-Lune aktualizować je raz dziennie. Gdy YouTube Music, import z adresu URL lub logowanie przez przeglądarkę potrzebuje brakującego narzędzia, przycisk Skonfiguruj prowadzi prosto tam. YouTube Music wczytuje też z wyprzedzeniem dwa kolejne utwory z kolejki."
       }

@@ -30,7 +30,6 @@ tests/fixtures/*.flac
 packaging/archlinux/src/
 packaging/archlinux/pkg/
 packaging/archlinux/*.pkg.tar.*
-src-tauri/resources/bin/
 *.AppImage
 
 # Local agent state. Base repo skills live in skills/, pinned external skills in skills-lock.json,

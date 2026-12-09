@@ -234,7 +234,7 @@ Pobieranie: **[najnowsze wydanie](https://github.com/Das-Letzte-Kemonomimi/Aura-
 - **Biblioteka SQLite i organizacja**: szybkie skanowanie przyrostowe (`sqlx` WAL), **3-kolumnowy panel fasetowy** (Gatunek → Wykonawca → Album), inteligentne playlisty, wyszukiwarka duplikatów, playlisty M3U/M3U8, arkusze CUE oraz natywny Drag & Drop.
 - **Metadane i narzędzia plikowe**: **Edytor Tagów** w stylu foobar2000, wyszukiwanie **MusicBrainz**, fingerprinting akustyczny **Chromaprint / AcoustID**, okładki z **Cover Art Archive** i wzorcowy **Renamer Plików**.
 - **Zsynchronizowane teksty LRC**: pobieranie z **LRCLIB**, edytor znaczników czasu, konwersja **japońskiego Romaji** (*Oryginał* / *Romaji* / *Dual*) oraz **pływający tekst na pulpicie**.
-- **Radio, Pejzaże i Transkoder**: stacje Web Radio (Anime/J-Pop/Lo-Fi + własne strumienie), **Generator pejzaży dźwiękowych**, asynchroniczny **Transkoder** (Opus, FLAC, WAV z opcją wypalenia DSP i przycięcia A-B), importer URL (`yt-dlp`) oraz **Centrum Pobierania**.
+- **Radio, Pejzaże i Transkoder**: stacje Web Radio (Anime/J-Pop/Lo-Fi + własne strumienie), **Generator pejzaży dźwiękowych**, asynchroniczny **Transkoder** (Opus, FLAC, WAV z opcją wypalenia DSP i przycięcia A-B), importer URL (`yt-dlp`, instalacja jednym kliknięciem w Ustawienia → Narzędzia zewnętrzne) oraz **Centrum Pobierania**.
 
 </details>
 
@@ -269,6 +269,8 @@ Wszystkie paczki oraz plik `SHA256SUMS` znajdziesz w **[GitHub Releases](https:/
 ```bash
 sha256sum -c SHA256SUMS --ignore-missing
 ```
+
+> **YouTube Music i import z URL** wymagają `yt-dlp` (a YouTube także `deno`). Żadna paczka ich nie zawiera: zainstalujesz je jednym kliknięciem w **Ustawienia → Narzędzia zewnętrzne**, które też dbają o ich aktualizacje. Wersje z menedżera pakietów również działają.
 
 ### 1. Instalator jednym poleceniem (dowolna dystrybucja)
 Instaluje lub aktualizuje Auralune w katalogu `~/.local`, bez uprawnień roota:

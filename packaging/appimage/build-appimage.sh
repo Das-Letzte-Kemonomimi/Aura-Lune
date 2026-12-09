@@ -38,11 +38,6 @@ echo "--> Configuring AppRun..."
 cp "${ROOT_DIR}/packaging/appimage/AppRun" "${APPDIR}/AppRun"
 chmod +x "${APPDIR}/AppRun"
 
-echo "--> Staging bundled yt-dlp..."
-bash "${ROOT_DIR}/packaging/fetch-ytdlp.sh" --if-missing --allow-system-fallback
-mkdir -p "${APPDIR}/usr/lib/Auralune/bin"
-install -m755 "${ROOT_DIR}/src-tauri/resources/bin/yt-dlp" "${APPDIR}/usr/lib/Auralune/bin/yt-dlp"
-
 echo "=== AppDir prepared in: ${APPDIR} ==="
 
 # 2. Generate the .AppImage with appimagetool (if available)
