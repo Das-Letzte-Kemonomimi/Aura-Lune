@@ -289,7 +289,7 @@ fn lru_cache_budget_prunes_oldest_audio_files_and_sidecars() {
     assert_eq!(count_before, 2);
     assert!(bytes_before >= 12000);
 
-    let freed = prune_audio_cache_to_budget(&dir, None, 7000);
+    let freed = prune_audio_cache_to_budget(&dir, &[], 7000);
     assert_eq!(freed, 6000);
     assert!(!old_file.exists());
     assert!(!dir.join("old1.meta.json").exists());
@@ -338,7 +338,7 @@ fn lru_cache_budget_zero_prunes_orphaned_sidecars_and_waveforms() {
     let orphan_wave = dir.join("orphan1.wave.json");
     std::fs::write(&orphan_wave, b"{}").unwrap();
 
-    prune_audio_cache_to_budget(&dir, None, 0);
+    prune_audio_cache_to_budget(&dir, &[], 0);
     assert!(!dir.join("orphan1.meta.json").exists());
     assert!(!orphan_wave.exists());
 

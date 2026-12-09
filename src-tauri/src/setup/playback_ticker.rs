@@ -149,6 +149,9 @@ fn run(app: AppHandle) {
 
         record_listening(&app, &state, &status, now_ms);
 
+        crate::commands::integrations::note_playing_uri(
+            status.current_track.as_ref().map(|t| t.uri.as_str()),
+        );
         trimmer.on_tick(&state, &status);
         autoplay.on_tick(&state, &status, trimmer.audible_end_ms());
         maybe_prewarm_next_provider_track(&state, &status, &mut last_prewarmed_uris);
@@ -169,6 +172,16 @@ fn next_interval(status: &PlaybackStatusDto) -> Duration {
 const PREWARM_MIN_PLAY_MS: u64 = 2_000;
 const PREWARM_LOOKAHEAD: usize = 2;
 
+/// Whether to pre-warm the upcoming remote tracks now: steady playback, and a provider cache that
+/// can hold them. With the cache off every resolve prunes all files but its own, so a pre-warm
+/// would delete the file that is playing.
+pub fn prewarm_wanted(status: &PlaybackStatusDto, provider_cache_enabled: bool) -> bool {
+    provider_cache_enabled
+        && status.state == PlaybackState::Playing
+        && !status.is_loading
+        && status.position_ms >= PREWARM_MIN_PLAY_MS
+}
+
 /// Pre-warms up to two upcoming queued `auralune-provider://` items shortly after playback starts
 /// so manual skips and automatic track transitions stay smooth without cold stalls.
 fn maybe_prewarm_next_provider_track(
@@ -177,12 +190,8 @@ fn maybe_prewarm_next_provider_track(
     last_prewarmed_uris: &mut Vec<String>,
 ) {
     if STOP_REQUESTED.load(Ordering::Relaxed)
-        || status.state != PlaybackState::Playing
-        || status.is_loading
+        || !prewarm_wanted(status, state.provider_cache_enabled.load(Ordering::Relaxed))
     {
-        return;
-    }
-    if status.position_ms < PREWARM_MIN_PLAY_MS {
         return;
     }
     let upcoming_uris: Vec<String> = state.engine.with_queue(|q| {

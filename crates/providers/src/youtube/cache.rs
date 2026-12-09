@@ -220,12 +220,9 @@ fn remove_companion_sidecars(audio_path: &Path) {
 }
 
 /// Evicts oldest-used audio cache files (and their `.meta.json` / `.wave.json` companions)
-/// until total audio cache size fits within `max_bytes`, returning bytes freed.
-pub fn prune_audio_cache_to_budget(
-    cache_dir: &Path,
-    keep_path: Option<&Path>,
-    max_bytes: u64,
-) -> u64 {
+/// until total audio cache size fits within `max_bytes`, returning bytes freed. The files in `keep`
+/// (the one just resolved, the one playing now) are never evicted, but count towards the size.
+pub fn prune_audio_cache_to_budget(cache_dir: &Path, keep: &[&Path], max_bytes: u64) -> u64 {
     let Ok(entries) = std::fs::read_dir(cache_dir) else {
         return 0;
     };
@@ -245,7 +242,7 @@ pub fn prune_audio_cache_to_budget(
         }
         let meta = entry.metadata().ok();
         let len = meta.as_ref().map(|m| m.len()).unwrap_or(0);
-        if keep_path.is_some_and(|k| k == path.as_path()) {
+        if keep.contains(&path.as_path()) {
             keep_bytes = keep_bytes.saturating_add(len);
             continue;
         }
@@ -278,10 +275,12 @@ pub fn prune_audio_cache_to_budget(
     }
     if max_bytes == 0 {
         // Clean up any orphaned sidecar files whose audio file was already removed.
-        let keep_stem = keep_path
-            .and_then(|p| p.file_stem())
-            .and_then(|s| s.to_str())
-            .map(str::to_string);
+        let keep_stems: Vec<String> = keep
+            .iter()
+            .filter_map(|p| p.file_stem())
+            .filter_map(|s| s.to_str())
+            .map(str::to_string)
+            .collect();
         if let Ok(entries) = std::fs::read_dir(cache_dir) {
             for entry in entries.flatten() {
                 let path = entry.path();
@@ -292,9 +291,9 @@ pub fn prune_audio_cache_to_budget(
                     continue;
                 };
                 if (name.ends_with(".meta.json") || name.ends_with(".wave.json"))
-                    && keep_stem
-                        .as_deref()
-                        .is_none_or(|stem| !name.starts_with(&format!("{stem}.")))
+                    && !keep_stems
+                        .iter()
+                        .any(|stem| name.starts_with(&format!("{stem}.")))
                 {
                     let _ = std::fs::remove_file(path);
                 }
