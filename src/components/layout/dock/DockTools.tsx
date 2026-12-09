@@ -25,7 +25,6 @@ const DSP_ENGINES: readonly { id: DspEngineType; name: string; desc: (loc: Trans
 
 export type DockToolsProps = Pick<
   BottomPlaybackDockProps,
-  | 'activeTab'
   | 'loc'
   | 'status'
   | 'queue'
@@ -38,8 +37,8 @@ export type DockToolsProps = Pick<
   | 'onToggleMute'
   | 'onVolumeChange'
   | 'formatVolumeValue'
-  | 'onScrollToTopOrSwitchTab'
   | 'onToggleMiniPlayer'
+  | 'onOpenBigScreen'
 > & { compact?: boolean };
 
 /**
@@ -49,7 +48,6 @@ export type DockToolsProps = Pick<
  */
 export const DockTools: React.FC<DockToolsProps> = ({
   compact,
-  activeTab,
   loc,
   status,
   queue,
@@ -62,8 +60,8 @@ export const DockTools: React.FC<DockToolsProps> = ({
   onToggleMute,
   onVolumeChange,
   formatVolumeValue,
-  onScrollToTopOrSwitchTab,
   onToggleMiniPlayer,
+  onOpenBigScreen,
 }) => {
   const [isDspQuickMenuOpen, setIsDspQuickMenuOpen] = useState(false);
   const closeDspMenu = () => setIsDspQuickMenuOpen(false);
@@ -197,21 +195,11 @@ export const DockTools: React.FC<DockToolsProps> = ({
       />
 
       <ToolGroup className="flex items-center gap-1">
-        <IconButton
-          variant="ghost"
-          size="toolbar"
-          label={activeTab === 'player' ? loc.bottomDock.scrollToTop : loc.bottomDock.openFullPlayer}
-          onClick={onScrollToTopOrSwitchTab}
-        >
-          {activeTab === 'player' ? <ChevronUp /> : <Maximize2 />}
-        </IconButton>
-        <IconButton
-          variant="ghost"
-          size="toolbar"
-          label={loc.bottomDock.maximizeTooltip}
-          onClick={onToggleMiniPlayer}
-        >
+        <IconButton variant="ghost" size="toolbar" label={loc.nav.miniPlayer} onClick={onToggleMiniPlayer}>
           <Minimize2 />
+        </IconButton>
+        <IconButton variant="ghost" size="toolbar" label={loc.bottomDock.maximizeTooltip} onClick={onOpenBigScreen}>
+          <Maximize2 />
         </IconButton>
       </ToolGroup>
     </div>

@@ -1382,7 +1382,6 @@
     "mutedTooltip": "ミュート中（クリックで解除）",
     "volumeTooltip": "音量",
     "maximizeTooltip": "フルプレーヤー表示を開く",
-    "scrollToTop": "先頭へスクロール",
     "selectDspEngine": "DSP エンジンを選択:",
     "selectDspEngineList": "DSP エンジンを指定",
     "dspEngineCycleTooltip": "DSP エンジン: {0}。クリックで即時切替。",

@@ -26,7 +26,7 @@ export interface BottomPlaybackDockProps {
   filePath: string;
   queue: PlaybackQueue;
   formatTime: (ms: number) => string;
-  onScrollToTopOrSwitchTab: () => void;
+  onOpenPlayer: () => void;
   onToggleShuffle: () => void;
   onPrevious: () => void;
   onPlayPause: () => void;
@@ -42,6 +42,7 @@ export interface BottomPlaybackDockProps {
   /** Volume readout in the user's unit (`useVolumeUnit().formatVolumeValue`). */
   formatVolumeValue: (gain: number) => string;
   onToggleMiniPlayer: () => void;
+  onOpenBigScreen: () => void;
   layout: PlayerBarLayout;
   /** Absent when the playing source is not a library track. */
   onToggleFavorite?: (trackId: number) => void;

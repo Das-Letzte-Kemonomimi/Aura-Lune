@@ -1382,7 +1382,6 @@
     "mutedTooltip": "已静音（点击取消静音）",
     "volumeTooltip": "音量",
     "maximizeTooltip": "打开完整播放器视图",
-    "scrollToTop": "回到顶部",
     "selectDspEngine": "选择 DSP 引擎:",
     "selectDspEngineList": "选择特定 DSP 引擎",
     "dspEngineCycleTooltip": "DSP 引擎: {0}。点击立即切换。",

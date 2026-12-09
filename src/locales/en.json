@@ -1383,7 +1383,6 @@
     "mutedTooltip": "Muted (click to unmute)",
     "volumeTooltip": "Volume",
     "maximizeTooltip": "Open full Player view",
-    "scrollToTop": "Scroll to top",
     "selectDspEngine": "Select DSP Engine:",
     "selectDspEngineList": "Select specific DSP engine",
     "dspEngineCycleTooltip": "DSP Engine: {0}. Click to cycle immediately.",

@@ -1382,7 +1382,6 @@
     "mutedTooltip": "Obmutatum (premito ad vocem reddendam)",
     "volumeTooltip": "Volumen",
     "maximizeTooltip": "Aperi plenam faciem Lusoris",
-    "scrollToTop": "Ad summum volvere",
     "selectDspEngine": "Elige motrum DSP:",
     "selectDspEngineList": "Elige motrum DSP ex indice",
     "dspEngineCycleTooltip": "Motor DSP: {0}. Preme ut statim mutes.",
