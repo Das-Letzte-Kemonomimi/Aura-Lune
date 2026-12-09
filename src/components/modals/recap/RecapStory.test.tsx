@@ -65,6 +65,21 @@ describe('RecapStory', () => {
     expect(currentPip()).toBe(2);
   });
 
+  it('does not drop an arrow key pressed the moment the slides appear', async () => {
+    // A MutationObserver runs right after React updates the DOM, before any passive effect.
+    let pressed = false;
+    const observer = new MutationObserver(() => {
+      if (pressed || screen.queryAllByRole('button', { name: /^Slide \d+ of \d+$/ }).length === 0) return;
+      pressed = true;
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    setup();
+    await waitFor(() => expect(currentPip()).toBe(1));
+    observer.disconnect();
+  });
+
   it('turns pages with the tap zones and a pip', async () => {
     setup();
     await screen.findByRole('heading', { name: 'Last 30 days' });
