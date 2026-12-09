@@ -79,11 +79,21 @@ describe('useModalManager', () => {
     const { result } = renderHook(() => useModalManager());
 
     act(() => {
-      result.current.openSettings('transcode');
+      result.current.openSettings('devices');
     });
 
     expect(result.current.isSettingsOpen).toBe(true);
-    expect(result.current.settingsTab).toBe('export');
+    expect(result.current.settingsTab).toBe('audio');
+  });
+
+  it('closeAllModals closes the export dialog', () => {
+    const { result } = renderHook(() => useModalManager());
+
+    act(() => result.current.setIsExportOpen(true));
+    expect(result.current.isExportOpen).toBe(true);
+
+    act(() => result.current.closeAllModals());
+    expect(result.current.isExportOpen).toBe(false);
   });
 
   it('opens settings on the tab another component requests', () => {

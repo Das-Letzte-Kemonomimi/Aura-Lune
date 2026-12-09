@@ -25,6 +25,7 @@ import { useMainRouterProps } from './hooks/useMainRouterProps';
 import { useAppSettingsModalProps } from './views/settings/useAppSettingsModalProps';
 import { AppModalsContainer } from './components';
 import { useAppModalsProps } from './components';
+import { buildExportFormProps } from './components/modals/exportModalProps';
 import { MainContentRouter } from './components';
 import { AppHeader } from './components';
 import { useAppHeaderProps } from './components';
@@ -148,6 +149,9 @@ export default function App() {
   const {
     isSettingsOpen,
     setIsSettingsOpen,
+    isExportOpen,
+    setIsExportOpen,
+    openAddToPlaylist,
     settingsTab,
     setSettingsTab,
     setIsQuickLoadOpen,
@@ -269,7 +273,6 @@ export default function App() {
     currentRadioStation: storedRadioStation,
     refreshPlaylists,
     setShowPlaylistModal,
-    setTrackToAddToPlaylist,
   } = playlistManager;
   // The station kept in UI state is active only while the engine plays a stream
   // (after switching to the library / a stem project it must not mask the track).
@@ -679,10 +682,8 @@ export default function App() {
     loc,
     t: loc,
     showMessage,
-    setSettingsTab,
-    isSettingsOpen,
-    settingsTab,
-    setIsSettingsOpen,
+    isExportOpen,
+    setIsExportOpen,
     refreshTrackBookmarks,
     handleAddTrackToQueue,
     loadLibrary,
@@ -694,9 +695,6 @@ export default function App() {
     isTranscoding,
     transcodeProgress,
     transcodeElapsedSeconds,
-    lastExportedTrack,
-    setLastExportedTrack,
-    handleUseCurrentTrackAsSource,
     handleExportLoopFromModal,
     handleSaveLoopAsBookmarks,
   } = transcodeManager;
@@ -745,8 +743,8 @@ export default function App() {
     loc,
     appVersion,
     updateManager,
+    showMessage,
     audioSettings,
-    transcodeManager,
     themeManager,
     modalManager,
     sessionManager,
@@ -761,26 +759,6 @@ export default function App() {
       handleSetVolumeUnit,
       volumeCurve,
       handleSetVolumeCurve,
-    },
-    transcode: {
-      currentPlayingTrack,
-      status,
-      filePath,
-      setFilePath,
-      reverbEnabled,
-      reverbLevel,
-      loopPointA,
-      loopPointB,
-      currentTrackBookmarks,
-      lastExportedTrack,
-      setLastExportedTrack,
-      handlePlayLibraryTrack,
-      handleAddTrackToQueue,
-      setTrackToAddToPlaylist,
-      setShowPlaylistModal,
-      handleOpenContainingFolder,
-      showMessage,
-      handleUseCurrentTrackAsSource,
     },
     themes: {
       setLanguage: changeLanguage,
@@ -892,8 +870,33 @@ export default function App() {
     searchManager,
   });
 
+  // Built only while the dialog is open, so a closed dialog does not invalidate the modals' props.
+  const exportFormProps = isExportOpen
+    ? buildExportFormProps({
+        language,
+        loc,
+        transcode: transcodeManager,
+        currentPlayingTrack,
+        status,
+        filePath,
+        setFilePath,
+        reverbEnabled,
+        reverbLevel,
+        loopPointA,
+        loopPointB,
+        currentTrackBookmarks,
+        onPlayLibraryTrack: handlePlayLibraryTrack,
+        onAddTrackToQueue: handleAddTrackToQueue,
+        onAddToPlaylist: openAddToPlaylist,
+        onOpenContainingFolder: handleOpenContainingFolder,
+        onShowMessage: showMessage,
+        onClose: () => setIsExportOpen(false),
+      })
+    : null;
+
   const appModalsProps = useAppModalsProps({
     modals: modalManager,
+    exportFormProps,
     library: libraryManager,
     libraryActions,
     playback: playbackController,
@@ -959,10 +962,9 @@ export default function App() {
     setIsDraggingOver(false);
   }, [setIsDraggingOver]);
 
-  const openTranscodeSettings = useCallback(() => {
-    setSettingsTab('export');
-    setIsSettingsOpen(true);
-  }, [setSettingsTab, setIsSettingsOpen]);
+  const openExport = useCallback(() => {
+    setIsExportOpen(true);
+  }, [setIsExportOpen]);
 
   const handleUploadCurrentAlbumCover = useCallback(() => {
     handleUploadCustomCoverDirect(currentAlbum);
@@ -1173,7 +1175,6 @@ export default function App() {
             libraryProps={settingsModalProps.libraryProps}
             integrationsProps={settingsModalProps.integrationsProps}
             providersProps={settingsModalProps.providersProps}
-            transcodeProps={settingsModalProps.transcodeProps}
             dataProps={settingsModalProps.dataProps}
             toolsProps={settingsModalProps.toolsProps}
             updatesProps={settingsModalProps.updatesProps}
@@ -1196,7 +1197,7 @@ export default function App() {
           transcodeProgress={transcodeProgress}
           transcodeElapsedSeconds={transcodeElapsedSeconds}
           transcodeOutput={transcodeOutput}
-          onOpenTranscodeSettings={openTranscodeSettings}
+          onOpenExport={openExport}
           loc={loc}
         />
       </Toaster>

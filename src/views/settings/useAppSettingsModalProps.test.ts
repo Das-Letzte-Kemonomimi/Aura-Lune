@@ -3,7 +3,7 @@ import { useAppSettingsModalProps, type UseAppSettingsModalPropsParams } from '.
 import { getTranslations } from '../../i18n';
 
 describe('useAppSettingsModalProps', () => {
-  it('bundles devicesProps, transcodeProps, themesProps, aboutProps, backupProps correctly', () => {
+  it('bundles audioProps, appearanceProps, aboutProps, backupProps correctly', () => {
     const loc = getTranslations('en');
     const mockAudioDevices: any = {
       setIsHealthCheckModalOpen: vi.fn(),
@@ -55,52 +55,6 @@ describe('useAppSettingsModalProps', () => {
       handleEnableProAudio: vi.fn(),
       handleSetCardProfile: vi.fn(),
       handleSetBluetoothCodec: vi.fn(),
-    };
-
-    const mockTranscode: any = {
-      currentPlayingTrack: null,
-      status: {},
-      filePath: '/path',
-      setFilePath: vi.fn(),
-      isPickingSource: false,
-      handlePickTranscodeSource: vi.fn(),
-      transcodeOutput: '/out',
-      setTranscodeOutput: vi.fn(),
-      isPickingDestination: false,
-      handlePickTranscodeDestination: vi.fn(),
-      transcodeFormat: 'Opus',
-      setTranscodeFormat: vi.fn(),
-      transcodeBitrate: 192,
-      setTranscodeBitrate: vi.fn(),
-      transcodeApplyDsp: false,
-      setTranscodeApplyDsp: vi.fn(),
-      reverbEnabled: false,
-      reverbLevel: 0,
-      transcodeApplyRange: false,
-      setTranscodeApplyRange: vi.fn(),
-      transcodeRangeA: '',
-      setTranscodeRangeA: vi.fn(),
-      transcodeRangeB: '',
-      setTranscodeRangeB: vi.fn(),
-      loopPointA: null,
-      loopPointB: null,
-      currentTrackBookmarks: [],
-      transcodeAutoEnqueue: true,
-      setTranscodeAutoEnqueue: vi.fn(),
-      isTranscoding: false,
-      transcodeProgress: null,
-      transcodeElapsedSeconds: 0,
-      setIsSettingsOpen: vi.fn(),
-      handleTranscode: vi.fn(),
-      lastExportedTrack: null,
-      setLastExportedTrack: vi.fn(),
-      handlePlayLibraryTrack: vi.fn(),
-      handleAddTrackToQueue: vi.fn(),
-      setTrackToAddToPlaylist: vi.fn(),
-      setShowPlaylistModal: vi.fn(),
-      handleOpenContainingFolder: vi.fn(),
-      showMessage: vi.fn(),
-      handleUseCurrentTrackAsSource: vi.fn(),
     };
 
     const mockThemes: any = {
@@ -187,16 +141,15 @@ describe('useAppSettingsModalProps', () => {
       language: 'en',
       loc,
       appVersion: '1.2.3',
+      showMessage: vi.fn(),
       updateManager: {} as any,
       audioDevices: mockAudioDevices,
-      transcode: mockTranscode,
       themes: mockThemes,
       about: mockAbout,
       backup: mockBackup,
     });
 
     expect(result.generalProps.language).toBe('en');
-    expect(result.transcodeProps.filePath).toBe('/path');
     expect(result.appearanceProps.uiScale).toBe(1);
     expect(result.aboutProps.appIconStyle).toBe('default');
     expect(result.generalProps.closeToTray).toBe(false);
@@ -227,13 +180,13 @@ describe('useAppSettingsModalProps', () => {
       language: 'en',
       loc,
       appVersion: '1.2.3',
+      showMessage: vi.fn(),
       updateManager: {} as any,
       // Partial manager mocks: the test checks only the About tab fields.
       themeManager: mockThemeManager as unknown as UseAppSettingsModalPropsParams['themeManager'],
       modalManager: mockModalManager as unknown as UseAppSettingsModalPropsParams['modalManager'],
       sessionManager: mockSessionManager as unknown as UseAppSettingsModalPropsParams['sessionManager'],
       audioDevices: {} as any,
-      transcode: {} as any,
       themes: {} as any,
       about: {} as any,
       backup: {} as any,

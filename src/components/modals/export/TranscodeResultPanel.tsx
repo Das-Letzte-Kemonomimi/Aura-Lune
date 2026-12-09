@@ -1,13 +1,13 @@
 import React from 'react';
 import { FolderOpen, CheckCircle, X, Play, Plus, ListPlus } from '../../../components/ui/icons';
 import { Button, Card, IconButton, SectionHeader } from '../../../components/ui';
-import type { TranscodeSettingsViewProps } from '../TranscodeSettingsView';
+import type { ExportFormProps } from './ExportForm';
 
 export type TranscodeResultPanelProps = Pick<
-  TranscodeSettingsViewProps,
+  ExportFormProps,
   'loc' | 'onDismissLastExported' | 'onPlayLibraryTrack' | 'onAddTrackToQueue' | 'onAddToPlaylist' | 'onOpenContainingFolder'
 > & {
-  lastExportedTrack: NonNullable<TranscodeSettingsViewProps['lastExportedTrack']>;
+  lastExportedTrack: NonNullable<ExportFormProps['lastExportedTrack']>;
 };
 
 export const TranscodeResultPanel: React.FC<TranscodeResultPanelProps> = ({

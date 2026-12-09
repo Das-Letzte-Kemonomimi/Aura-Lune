@@ -8,7 +8,7 @@ interface BackgroundExportBadgeProps {
   transcodeProgress: { percent: number } | null;
   transcodeElapsedSeconds: number;
   transcodeOutput: string;
-  onOpenTranscodeSettings: () => void;
+  onOpenExport: () => void;
   loc: Translations;
 }
 
@@ -17,7 +17,7 @@ export const BackgroundExportBadge: React.FC<BackgroundExportBadgeProps> = ({
   transcodeProgress,
   transcodeElapsedSeconds,
   transcodeOutput,
-  onOpenTranscodeSettings,
+  onOpenExport,
   loc,
 }) => {
   if (!isTranscoding) return null;
@@ -49,7 +49,7 @@ export const BackgroundExportBadge: React.FC<BackgroundExportBadgeProps> = ({
         </div>
         <div className="truncate text-xxs text-fg-secondary">{outputFileName}</div>
       </div>
-      <Button size="sm" onClick={onOpenTranscodeSettings} title={loc.notifications.exportDetailsTooltip} className="shrink-0">
+      <Button size="sm" onClick={onOpenExport} title={loc.notifications.exportDetailsTooltip} className="shrink-0">
         {loc.notifications.exportDetails}
       </Button>
     </div>

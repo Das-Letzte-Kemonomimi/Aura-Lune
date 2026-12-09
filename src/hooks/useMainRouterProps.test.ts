@@ -350,6 +350,7 @@ describe('useMainRouterProps', () => {
     const setIsAnalysisModalOpen = vi.fn();
     const setIsHarmonicSuggesterOpen = vi.fn();
     const setIsSoundscapeOpen = vi.fn();
+    const setIsExportOpen = vi.fn();
     const setIsSleepTimerOpen = vi.fn();
     const onToggleDesktopLyrics = vi.fn();
     const onCycleAmbience = vi.fn();
@@ -358,7 +359,7 @@ describe('useMainRouterProps', () => {
       useMainRouterProps({
         language: 'en',
         loc,
-        modals: { setIsKeyBpmModalOpen, setIsAnalysisModalOpen, setIsHarmonicSuggesterOpen, setIsSoundscapeOpen, isSoundscapeOpen: true },
+        modals: { setIsKeyBpmModalOpen, setIsAnalysisModalOpen, setIsHarmonicSuggesterOpen, setIsExportOpen, setIsSoundscapeOpen, isSoundscapeOpen: true },
         showDesktopLyrics: true,
         onToggleDesktopLyrics,
         ambienceMode: 'snow',
@@ -373,6 +374,7 @@ describe('useMainRouterProps', () => {
     expect(player.setIsKeyBpmModalOpen).toBe(setIsKeyBpmModalOpen);
     expect(player.setIsAnalysisModalOpen).toBe(setIsAnalysisModalOpen);
     expect(player.setIsHarmonicSuggesterOpen).toBe(setIsHarmonicSuggesterOpen);
+    expect(player.setIsExportOpen).toBe(setIsExportOpen);
     expect(player.setIsSoundscapeOpen).toBe(setIsSoundscapeOpen);
     expect(player.isSoundscapeOpen).toBe(true);
     expect(player.setIsSleepTimerOpen).toBe(setIsSleepTimerOpen);

@@ -47,8 +47,7 @@ describe('useTranscodeManager', () => {
     loc,
     t: loc,
     showMessage: vi.fn(),
-    setSettingsTab: vi.fn(),
-    setIsSettingsOpen: vi.fn(),
+    setIsExportOpen: vi.fn(),
     refreshTrackBookmarks: vi.fn(),
     handleAddTrackToQueue: vi.fn().mockResolvedValue(undefined),
     loadLibrary: vi.fn().mockResolvedValue(undefined),
@@ -193,5 +192,20 @@ describe('useTranscodeManager', () => {
     });
 
     expect(result.current.transcodeOutput).toBe('/music/track_loop_10000-25000.opus');
+  });
+
+  it('opens the export dialog with the A-B range from the loop editor', () => {
+    const props = createProps();
+    const { result } = renderHook(() => useTranscodeManager(props));
+
+    act(() => {
+      result.current.handleExportLoopFromModal(10_000, 25_000);
+    });
+
+    expect(props.setIsExportOpen).toHaveBeenCalledWith(true);
+    expect(result.current.transcodeApplyRange).toBe(true);
+    expect(result.current.transcodeRangeA).toBe('0:10.000');
+    expect(result.current.transcodeRangeB).toBe('0:25.000');
+    expect(result.current.transcodeOutput).toBe('/path/to/audio_loop_10000-25000.opus');
   });
 });

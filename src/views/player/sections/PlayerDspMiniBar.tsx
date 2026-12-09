@@ -1,5 +1,5 @@
 import React from 'react';
-import { Minus, Plus, RotateCcw, Sliders, Square } from '../../../components/ui/icons';
+import { FileAudio, Minus, Plus, RotateCcw, Sliders, Square } from '../../../components/ui/icons';
 import type { DspEngineType, PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { cn } from '../../../utils/cn';
@@ -7,7 +7,7 @@ import { Badge, Button, Card, Chip, IconButton, SegmentedControl, ToolGroup, typ
 
 export type PlayerDspMiniBarProps = Pick<
   PlayerViewProps,
-  'handleEngineChange' | 'handleToggleStopAfterCurrent' | 'loc' | 'handleRestoreOriginalTrack' | 'handlePitchChange' | 'handleTempoChange' | 'setActiveTab'
+  'handleEngineChange' | 'handleToggleStopAfterCurrent' | 'loc' | 'handleRestoreOriginalTrack' | 'handlePitchChange' | 'handleTempoChange' | 'setActiveTab' | 'setIsExportOpen'
 > & {
   status: PlaybackStatus;
 };
@@ -39,6 +39,7 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
   handleToggleStopAfterCurrent,
   loc,
   setActiveTab,
+  setIsExportOpen,
   status,
 }) => {
   const bypass = status.engine === 'Bypass';
@@ -214,7 +215,11 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
         )}
         <Button variant="tinted" tone="purple" size="sm" onClick={() => setActiveTab('dsp')}>
           <Sliders />
-          {loc.nav.dsp} &rarr;
+          {loc.nav.dsp}
+        </Button>
+        <Button variant="tinted" tone="cyan" size="sm" onClick={() => setIsExportOpen(true)} title={loc.settings.exportOpus}>
+          <FileAudio />
+          {loc.nav.export}
         </Button>
       </div>
     </Card>

@@ -42,7 +42,7 @@ describe('i18n dictionaries', () => {
 
   // The header and the settings rail have no room to grow: keep these labels short.
   const NAV_KEYS = [
-    'nowPlaying', 'library', 'playlists', 'search', 'stemProjects', 'radio', 'dsp', 'stats', 'recap', 'keyBpmBtn',
+    'nowPlaying', 'library', 'playlists', 'search', 'stemProjects', 'radio', 'dsp', 'export', 'stats', 'recap', 'keyBpmBtn',
     'analysisBtn', 'harmonicDj', 'lyrics', 'desktopLrc', 'effects', 'soundscape', 'miniPlayer', 'queue',
   ] as const;
   const LABEL_BUDGET = 20;
