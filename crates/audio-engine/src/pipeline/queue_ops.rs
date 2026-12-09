@@ -104,6 +104,13 @@ impl AudioEngine {
         q.set_items(items, current_index);
     }
 
+    /// Restores the place a removed playing track left in the queue. Call it after the shuffle
+    /// mode is restored and before the session reactivates the track.
+    pub fn restore_vacated_slot(&self, slot: Option<usize>) {
+        let mut q = self.queue.lock_safe();
+        q.restore_vacated_slot(slot);
+    }
+
     /// Updates missing/placeholder metadata (`title`, `artist`, `album`, `duration_ms`) on queue items matching `uri`.
     pub fn update_item_metadata_by_uri(
         &self,

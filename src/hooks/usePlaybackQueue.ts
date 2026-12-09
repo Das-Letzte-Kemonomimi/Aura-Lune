@@ -448,7 +448,10 @@ export function usePlaybackQueue({
       }));
       try {
         const ack = await invoke<QueueMutationAck>('add_next_to_queue', { item });
-        if (!applyAck(ack, nextItems.length)) {
+        // Without a current row (its song was removed and still plays) the backend puts the item where
+        // that song sat, which the local mirror cannot know: take the real order.
+        const slotUnknown = snapshot.current_index === null && snapshot.items.length > 0;
+        if (!applyAck(ack, nextItems.length) || slotUnknown) {
           await refreshQueue();
         } else if (queueRef.current.shuffle) {
           void refreshShuffleOrder();

@@ -231,10 +231,13 @@ fn test_batch_remove_items_updates_current_index_and_shuffle() {
         q.items.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(),
         vec!["q-1", "q-3", "q-5"]
     );
-    // q-2 was removed -> falls forward to q-3 (now index 1)
-    assert_eq!(q.current_index, Some(1));
+    // q-2 was removed while playing: it keeps playing outside the rows, and the shuffle order
+    // stays a permutation of the three remaining rows.
+    assert_eq!(q.current_index, None);
+    assert_eq!(q.current_item().map(|i| i.id.as_str()), Some("q-2"));
     assert_eq!(q.shuffle_order.len(), 3);
-    assert_eq!(q.shuffle_order[q.shuffle_cursor], 1);
+    let unique: HashSet<_> = q.shuffle_order.iter().copied().collect();
+    assert_eq!(unique.len(), 3);
 }
 
 #[test]

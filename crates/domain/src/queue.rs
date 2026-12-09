@@ -70,6 +70,13 @@ pub struct PlaybackQueue {
     /// Monotonically incremented whenever `items` (content or order) changes.
     #[serde(default)]
     pub items_revision: u64,
+    /// Set while the playing track was removed from `items` and keeps playing from `active_stream`.
+    ///
+    /// It marks where the removed track sat in the play order (`items` order, or `shuffle_order`
+    /// while shuffling): the item that took its place is the next one, and the item before the
+    /// slot is the previous one. `current_index` is `None` while it is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vacated_slot: Option<usize>,
 }
 
 impl PlaybackQueue {
@@ -96,6 +103,7 @@ impl PlaybackQueue {
     pub fn set_items(&mut self, items: Vec<QueueItem>, start_index: Option<usize>) {
         let count = items.len();
         self.items = items;
+        self.vacated_slot = None;
         self.current_index = if count == 0 {
             None
         } else {
@@ -114,6 +122,14 @@ impl PlaybackQueue {
     /// A track that is not in the queue is not added automatically: the playback
     /// queue only holds tracks the user added on purpose.
     pub fn set_active_item(&mut self, item: QueueItem) {
+        // The removed playing track is activated again: it stays outside the queue rows, even
+        // when another row holds the same song.
+        if self.vacated_slot.is_some()
+            && self.active_stream.as_ref().is_some_and(|a| a.id == item.id)
+        {
+            self.active_stream = Some(item);
+            return;
+        }
         let matches = |i: &QueueItem| {
             i.id == item.id
                 || i.uri == item.uri
@@ -136,13 +152,41 @@ impl PlaybackQueue {
             self.current_index = Some(pos);
             self.active_stream = None;
             self.bump_items_revision();
+            self.vacated_slot = None;
             if let Some(cursor) = self.shuffle_order.iter().position(|&i| i == pos) {
                 self.shuffle_cursor = cursor;
             }
         } else {
+            // The removed playing track is activated again (e.g. after a session restore): the
+            // queue still continues from the place it left.
+            let same_track = self
+                .active_stream
+                .as_ref()
+                .is_none_or(|a| a.id == item.id || a.uri == item.uri);
+            if !(self.vacated_slot.is_some() && same_track) {
+                self.vacated_slot = None;
+            }
             self.current_index = None;
             self.active_stream = Some(item);
         }
+    }
+
+    /// Restores the place a removed playing track left in the queue (see [`Self::vacated_slot`]).
+    ///
+    /// Only meaningful while no queue row is current. A shuffled queue is reshuffled on restore,
+    /// so it resumes from the start of the new order.
+    pub fn restore_vacated_slot(&mut self, slot: Option<usize>) {
+        if self.current_index.is_some() || self.items.is_empty() {
+            return;
+        }
+        self.vacated_slot = slot.map(|s| {
+            if self.shuffle {
+                0
+            } else {
+                s.min(self.items.len())
+            }
+        });
+        self.align_shuffle_cursor();
     }
 
     /// Selects a specific queue index and aligns the shuffle cursor without disturbing order.
@@ -150,7 +194,13 @@ impl PlaybackQueue {
         if index >= self.items.len() {
             return None;
         }
+        self.enter_item(index)
+    }
+
+    /// Makes `index` the playing queue row and aligns the shuffle cursor with it.
+    fn enter_item(&mut self, index: usize) -> Option<&QueueItem> {
         self.current_index = Some(index);
+        self.vacated_slot = None;
         self.active_stream = None;
         if self.shuffle && !self.shuffle_order.is_empty() {
             if let Some(pos) = self.shuffle_order.iter().position(|&x| x == index) {
@@ -228,7 +278,7 @@ impl PlaybackQueue {
     pub fn add_item(&mut self, item: QueueItem) {
         let inserted_idx = self.items.len();
         self.items.push(item);
-        if self.current_index.is_none() && !self.items.is_empty() {
+        if self.current_index.is_none() && self.vacated_slot.is_none() {
             self.current_index = Some(0);
         }
         self.bump_items_revision();
@@ -242,7 +292,7 @@ impl PlaybackQueue {
         if self.items.len() == prev_len {
             return;
         }
-        if self.current_index.is_none() {
+        if self.current_index.is_none() && self.vacated_slot.is_none() {
             self.current_index = Some(0);
         }
         self.bump_items_revision();
@@ -277,7 +327,20 @@ impl PlaybackQueue {
                 self.bump_items_revision();
                 self.insert_into_shuffle_order(insert_pos, true);
             }
-            None => self.add_item(item),
+            None => match self.vacated_slot {
+                // The removed playing track left a gap: "play next" fills it.
+                Some(slot) => {
+                    let insert_pos = if self.shuffle {
+                        self.items.len()
+                    } else {
+                        slot.min(self.items.len())
+                    };
+                    self.items.insert(insert_pos, item);
+                    self.bump_items_revision();
+                    self.insert_into_shuffle_order(insert_pos, true);
+                }
+                None => self.add_item(item),
+            },
         }
     }
 
@@ -287,15 +350,29 @@ impl PlaybackQueue {
         if self.items.len() == 1 {
             self.keep_playing_track();
         }
+        // Where the item sat in the play order, before it leaves the queue.
+        let order_pos = if self.shuffle {
+            self.shuffle_order.iter().position(|&x| x == pos)
+        } else {
+            Some(pos)
+        };
         let removed = self.items.remove(pos);
 
         if self.items.is_empty() {
             self.current_index = None;
+            self.vacated_slot = None;
         } else if let Some(cur) = self.current_index {
             if cur == pos {
-                self.current_index = Some(pos.min(self.items.len() - 1));
+                // The track keeps playing; the queue continues around the place it left.
+                self.active_stream = Some(removed.clone());
+                self.current_index = None;
+                self.vacated_slot = Some(order_pos.unwrap_or(pos));
             } else if cur > pos {
                 self.current_index = Some(cur - 1);
+            }
+        } else if let Some(slot) = self.vacated_slot {
+            if !self.shuffle && pos < slot {
+                self.vacated_slot = Some(slot - 1);
             }
         }
 
@@ -310,14 +387,19 @@ impl PlaybackQueue {
             return 0;
         }
         let old_len = self.items.len();
-        if self.items.iter().all(|i| ids.contains(&i.id)) {
+        let all_removed = self.items.iter().all(|i| ids.contains(&i.id));
+        if all_removed {
             self.keep_playing_track();
         }
         let mut old_to_new: Vec<Option<usize>> = Vec::with_capacity(old_len);
         let mut kept: Vec<QueueItem> = Vec::with_capacity(old_len);
+        let mut playing_removed: Option<QueueItem> = None;
 
-        for item in self.items.drain(..) {
+        for (old_idx, item) in self.items.drain(..).enumerate() {
             if ids.contains(&item.id) {
+                if Some(old_idx) == self.current_index {
+                    playing_removed = Some(item);
+                }
                 old_to_new.push(None);
             } else {
                 let new_idx = kept.len();
@@ -332,27 +414,46 @@ impl PlaybackQueue {
             return 0;
         }
 
-        self.current_index = if self.items.is_empty() {
-            None
-        } else if let Some(old_cur) = self.current_index {
-            old_to_new
-                .get(old_cur)
-                .copied()
-                .flatten()
-                .or_else(|| {
-                    old_to_new[old_cur.min(old_len)..]
-                        .iter()
-                        .find_map(|&mapped| mapped)
-                })
-                .or_else(|| {
-                    old_to_new[..old_cur.min(old_len)]
-                        .iter()
-                        .rev()
-                        .find_map(|&mapped| mapped)
-                })
-        } else {
-            None
+        // Entries of the play order that survive, before position `order_pos`.
+        let kept_before = |order_pos: usize| -> usize {
+            let order_pos = order_pos.min(old_len);
+            if self.shuffle && self.shuffle_order.len() == old_len {
+                self.shuffle_order[..order_pos]
+                    .iter()
+                    .filter(|&&old_idx| old_to_new.get(old_idx).copied().flatten().is_some())
+                    .count()
+            } else {
+                old_to_new[..order_pos]
+                    .iter()
+                    .filter(|mapped| mapped.is_some())
+                    .count()
+            }
         };
+        let old_order_pos = |old_idx: usize| -> usize {
+            if self.shuffle && self.shuffle_order.len() == old_len {
+                self.shuffle_order
+                    .iter()
+                    .position(|&x| x == old_idx)
+                    .unwrap_or(old_idx)
+            } else {
+                old_idx
+            }
+        };
+
+        if self.items.is_empty() {
+            self.current_index = None;
+            self.vacated_slot = None;
+        } else if let Some(playing) = playing_removed {
+            // The track keeps playing; the queue continues around the place it left.
+            let old_cur = self.current_index.unwrap_or(0);
+            self.vacated_slot = Some(kept_before(old_order_pos(old_cur)));
+            self.active_stream = Some(playing);
+            self.current_index = None;
+        } else if let Some(old_cur) = self.current_index {
+            self.current_index = old_to_new.get(old_cur).copied().flatten();
+        } else if let Some(slot) = self.vacated_slot {
+            self.vacated_slot = Some(kept_before(slot));
+        }
 
         if self.shuffle {
             if self.shuffle_order.len() == old_len {
@@ -393,6 +494,16 @@ impl PlaybackQueue {
             } else if from_idx > cur && to_idx <= cur {
                 self.current_index = Some(cur + 1);
             }
+        } else if let Some(slot) = self.vacated_slot.filter(|_| !self.shuffle) {
+            // The slot stays between the same two neighbours.
+            let mut moved_slot = slot;
+            if from_idx < moved_slot {
+                moved_slot -= 1;
+            }
+            if to_idx < moved_slot {
+                moved_slot += 1;
+            }
+            self.vacated_slot = Some(moved_slot);
         }
 
         self.bump_items_revision();
@@ -410,6 +521,8 @@ impl PlaybackQueue {
 
         if let Some(cur) = self.current_index {
             self.current_index = Some(old_to_new[cur]);
+        } else if let Some(slot) = self.vacated_slot.filter(|_| !self.shuffle) {
+            self.vacated_slot = Some(slot_after_move(&old_to_new, slot));
         }
 
         if self.shuffle {
@@ -437,8 +550,13 @@ impl PlaybackQueue {
         if !self.shuffle || self.shuffle_order.len() != self.items.len() {
             return false;
         }
-        if partition_and_move(&mut self.shuffle_order, from_positions, insert_slot).is_none() {
+        let Some(old_to_new) =
+            partition_and_move(&mut self.shuffle_order, from_positions, insert_slot)
+        else {
             return false;
+        };
+        if let Some(slot) = self.vacated_slot {
+            self.vacated_slot = Some(slot_after_move(&old_to_new, slot));
         }
         self.align_shuffle_cursor();
         self.bump_items_revision();
@@ -449,6 +567,17 @@ impl PlaybackQueue {
     pub fn cleanup(&mut self, action: QueueCleanupAction) -> usize {
         match action {
             QueueCleanupAction::RemovePlayed => {
+                if let Some(slot) = self.vacated_slot {
+                    // The removed playing track left a gap: everything before it was played.
+                    if self.shuffle || slot == 0 || slot > self.items.len() {
+                        return 0;
+                    }
+                    self.items.drain(0..slot);
+                    self.vacated_slot = Some(0);
+                    self.bump_items_revision();
+                    self.rebuild_shuffle_order();
+                    return slot;
+                }
                 let Some(cur) = self.current_index else {
                     return 0;
                 };
@@ -465,6 +594,14 @@ impl PlaybackQueue {
                 let keep = match self.current_index {
                     Some(cur) if cur + 1 < self.items.len() => cur + 1,
                     Some(_) => return 0,
+                    None if self.vacated_slot.is_some() => {
+                        // Only a sequential gap has an upcoming part in `items` order.
+                        let slot = self.vacated_slot.unwrap_or(0);
+                        if self.shuffle || slot >= self.items.len() {
+                            return 0;
+                        }
+                        slot
+                    }
                     None => {
                         let count = self.items.len();
                         if count == 0 {
@@ -492,6 +629,7 @@ impl PlaybackQueue {
                 let cur_key = self
                     .current_index
                     .and_then(|idx| self.items.get(idx))
+                    .or(self.vacated_slot.and(self.active_stream.as_ref()))
                     .map(dedupe_key);
                 if let Some(ref key) = cur_key {
                     seen.insert(key.clone());
@@ -512,8 +650,16 @@ impl PlaybackQueue {
                 let start = match self.current_index {
                     Some(cur) if cur + 1 < self.items.len() => cur + 1,
                     Some(_) => return 0,
-                    None => 0,
+                    None => match self.vacated_slot {
+                        // Only a sequential gap has an upcoming part in `items` order.
+                        Some(_) if self.shuffle => return 0,
+                        Some(slot) => slot,
+                        None => 0,
+                    },
                 };
+                if start >= self.items.len() {
+                    return 0;
+                }
                 let slice = &mut self.items[start..];
                 if slice.len() <= 1 {
                     return 0;
@@ -547,6 +693,7 @@ impl PlaybackQueue {
         self.keep_playing_track();
         self.items.clear();
         self.current_index = None;
+        self.vacated_slot = None;
         self.shuffle_order.clear();
         self.shuffle_cursor = 0;
         self.bump_items_revision();
@@ -570,6 +717,9 @@ impl PlaybackQueue {
         if self.items.is_empty() {
             return self.active_stream.is_some();
         }
+        if self.vacated_slot.is_some() {
+            return self.next_from_vacated_slot().is_none();
+        }
         let Some(index) = self.current_index else {
             return false;
         };
@@ -584,6 +734,15 @@ impl PlaybackQueue {
         if self.items.is_empty() {
             let playing = self.active_stream.as_ref().and_then(|item| item.track_id);
             return playing.into_iter().take(limit).collect();
+        }
+        if let Some(slot) = self.vacated_slot {
+            let mut ids: Vec<i64> = (0..slot)
+                .filter_map(|pos| self.item_at_order(pos))
+                .filter_map(|idx| self.items.get(idx).and_then(|item| item.track_id))
+                .collect();
+            ids.extend(self.active_stream.as_ref().and_then(|item| item.track_id));
+            let skip = ids.len().saturating_sub(limit);
+            return ids.split_off(skip);
         }
         let Some(index) = self.current_index else {
             return Vec::new();
@@ -632,11 +791,33 @@ impl PlaybackQueue {
         if count == 0 || self.items.is_empty() {
             return Vec::new();
         }
-        if self.loop_mode == LoopMode::Track && self.current_index.is_some() {
+        if self.loop_mode == LoopMode::Track && self.is_playing_something() {
             return self.current_item().into_iter().collect();
         }
 
         let mut out = Vec::with_capacity(count);
+        if let Some(slot) = self.vacated_slot {
+            let len = self.order_len();
+            for offset in 0..count {
+                let target_pos = slot + offset;
+                let idx_opt = if target_pos < len {
+                    self.item_at_order(target_pos)
+                } else if self.loop_mode == LoopMode::Queue {
+                    self.item_at_order(target_pos % len)
+                } else {
+                    None
+                };
+                if let Some(item) = idx_opt.and_then(|idx| self.items.get(idx)) {
+                    if !out
+                        .iter()
+                        .any(|existing: &&QueueItem| existing.id == item.id)
+                    {
+                        out.push(item);
+                    }
+                }
+            }
+            return out;
+        }
         if self.shuffle && !self.shuffle_order.is_empty() {
             let len = self.shuffle_order.len();
             for offset in 1..=count {
@@ -692,8 +873,13 @@ impl PlaybackQueue {
         if self.items.is_empty() {
             return None;
         }
-        if self.loop_mode == LoopMode::Track && self.current_index.is_some() {
+        if self.loop_mode == LoopMode::Track && self.is_playing_something() {
             return self.current_item();
+        }
+        if self.vacated_slot.is_some() {
+            return self
+                .next_from_vacated_slot()
+                .and_then(|idx| self.items.get(idx));
         }
         if self.shuffle && !self.shuffle_order.is_empty() {
             return if self.shuffle_cursor + 1 < self.shuffle_order.len() {
@@ -727,8 +913,13 @@ impl PlaybackQueue {
             return None;
         }
 
-        if self.loop_mode == LoopMode::Track && self.current_index.is_some() {
+        if self.loop_mode == LoopMode::Track && self.is_playing_something() {
             return self.current_item();
+        }
+
+        if self.vacated_slot.is_some() {
+            let idx = self.next_from_vacated_slot()?;
+            return self.enter_item(idx);
         }
 
         if self.shuffle && !self.shuffle_order.is_empty() {
@@ -776,8 +967,15 @@ impl PlaybackQueue {
             return None;
         }
 
-        if self.loop_mode == LoopMode::Track && self.current_index.is_some() {
+        if self.loop_mode == LoopMode::Track && self.is_playing_something() {
             return self.current_item();
+        }
+
+        if self.vacated_slot.is_some() {
+            return match self.previous_from_vacated_slot() {
+                Some(idx) => self.enter_item(idx),
+                None => self.current_item(),
+            };
         }
 
         if self.shuffle && !self.shuffle_order.is_empty() {
@@ -830,6 +1028,13 @@ impl PlaybackQueue {
     }
 
     fn align_shuffle_cursor(&mut self) {
+        if let Some(slot) = self.vacated_slot {
+            // No row is current: the cursor sits on the last entry before the slot.
+            self.shuffle_cursor = slot
+                .saturating_sub(1)
+                .min(self.shuffle_order.len().saturating_sub(1));
+            return;
+        }
         if let Some(cur) = self.current_index {
             if let Some(pos) = self.shuffle_order.iter().position(|&x| x == cur) {
                 self.shuffle_cursor = pos;
@@ -837,6 +1042,55 @@ impl PlaybackQueue {
             }
         }
         self.shuffle_cursor = 0;
+    }
+
+    /// A queue row plays, or a removed one still does (see [`Self::vacated_slot`]).
+    fn is_playing_something(&self) -> bool {
+        self.current_index.is_some() || self.vacated_slot.is_some()
+    }
+
+    /// Length of the play order: `shuffle_order` while shuffling, else `items`.
+    fn order_len(&self) -> usize {
+        if self.shuffle && !self.shuffle_order.is_empty() {
+            self.shuffle_order.len()
+        } else {
+            self.items.len()
+        }
+    }
+
+    /// The item index at `pos` of the play order.
+    fn item_at_order(&self, pos: usize) -> Option<usize> {
+        if self.shuffle && !self.shuffle_order.is_empty() {
+            self.shuffle_order.get(pos).copied()
+        } else {
+            (pos < self.items.len()).then_some(pos)
+        }
+    }
+
+    /// The item that plays after the vacated slot, wrapping with the repeat-queue mode.
+    fn next_from_vacated_slot(&self) -> Option<usize> {
+        let slot = self.vacated_slot?;
+        let len = self.order_len();
+        if slot < len {
+            self.item_at_order(slot)
+        } else if self.loop_mode == LoopMode::Queue && len > 0 {
+            self.item_at_order(0)
+        } else {
+            None
+        }
+    }
+
+    /// The item that plays before the vacated slot, wrapping with the repeat-queue mode.
+    fn previous_from_vacated_slot(&self) -> Option<usize> {
+        let slot = self.vacated_slot?;
+        let len = self.order_len();
+        if slot > 0 {
+            self.item_at_order((slot - 1).min(len.saturating_sub(1)))
+        } else if self.loop_mode == LoopMode::Queue && len > 0 {
+            self.item_at_order(len - 1)
+        } else {
+            None
+        }
     }
 
     fn insert_into_shuffle_order(&mut self, inserted_idx: usize, play_next: bool) {
@@ -854,15 +1108,20 @@ impl PlaybackQueue {
                 *entry += 1;
             }
         }
-        if play_next && self.current_index.is_some() {
-            let pos = (self.shuffle_cursor + 1).min(self.shuffle_order.len());
-            self.shuffle_order.insert(pos, inserted_idx);
-        } else if self.current_index.is_some() {
-            let lo = (self.shuffle_cursor + 1).min(self.shuffle_order.len());
-            let span = self.shuffle_order.len() - lo + 1;
+        let has_cursor = self.is_playing_something();
+        // First position after what plays now (or after the vacated slot).
+        let first_after = self
+            .vacated_slot
+            .unwrap_or(self.shuffle_cursor + 1)
+            .min(self.shuffle_order.len());
+        if play_next && has_cursor {
+            self.shuffle_order.insert(first_after, inserted_idx);
+        } else if has_cursor {
+            let span = self.shuffle_order.len() - first_after + 1;
             let mut rng = SplitMix64::new(fresh_shuffle_seed());
             let offset = (rng.next_u64() % span as u64) as usize;
-            self.shuffle_order.insert(lo + offset, inserted_idx);
+            self.shuffle_order
+                .insert(first_after + offset, inserted_idx);
         } else {
             self.shuffle_order.push(inserted_idx);
         }
@@ -886,6 +1145,9 @@ impl PlaybackQueue {
         }
         if let Some(rm_pos) = self.shuffle_order.iter().position(|&x| x == removed_idx) {
             self.shuffle_order.remove(rm_pos);
+            if let Some(slot) = self.vacated_slot.filter(|&slot| rm_pos < slot) {
+                self.vacated_slot = Some(slot - 1);
+            }
         }
         for entry in &mut self.shuffle_order {
             if *entry > removed_idx {
@@ -920,6 +1182,10 @@ impl PlaybackQueue {
 
     fn rebuild_shuffle_order(&mut self) {
         let count = self.items.len();
+        if let Some(slot) = self.vacated_slot {
+            // A fresh shuffle has no history: the queue resumes from the start of the new order.
+            self.vacated_slot = Some(if self.shuffle { 0 } else { slot.min(count) });
+        }
         if !self.shuffle || count == 0 {
             self.shuffle_order.clear();
             self.shuffle_cursor = 0;
@@ -998,6 +1264,15 @@ fn partition_and_move<T>(
     vec.extend(moving);
     vec.extend(split_tail);
     Some(old_to_new)
+}
+
+/// Where a slot between two entries lands after a block move: right behind the entry that sat
+/// before it.
+fn slot_after_move(old_to_new: &[usize], slot: usize) -> usize {
+    old_to_new[..slot.min(old_to_new.len())]
+        .iter()
+        .max()
+        .map_or(0, |&last| last + 1)
 }
 
 fn dedupe_key(item: &QueueItem) -> String {

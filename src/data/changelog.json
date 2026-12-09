@@ -154,6 +154,10 @@
       {
         "en": "Removing a song from a playlist now removes only the copy you picked, so a song that is in the playlist twice stays once.",
         "pl": "Usunięcie utworu z playlisty usuwa teraz tylko wybraną kopię, więc utwór, który jest na liście dwa razy, zostaje raz."
+      },
+      {
+        "en": "Removing the song that is playing from the queue no longer jumps to its neighbour: the song keeps playing, and the next one starts when it ends.",
+        "pl": "Usunięcie z kolejki odtwarzanego utworu nie przeskakuje już do sąsiedniego: utwór gra dalej, a następny zaczyna się, gdy ten się skończy."
       }
     ]
   },

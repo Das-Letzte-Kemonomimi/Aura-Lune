@@ -274,6 +274,9 @@ pub fn restore_startup_state(
         engine.restore_queue(q.items, start_idx);
         engine.set_loop_mode(q.loop_mode);
         engine.set_shuffle(q.shuffle);
+        if should_restore_session && start_idx.is_none() {
+            engine.restore_vacated_slot(q.vacated_slot);
+        }
     }
 
     restore_playback_session_inner(
