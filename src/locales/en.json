@@ -674,7 +674,10 @@
     "playFromHere": "Play from here",
     "addToQueue": "Add to queue",
     "exportM3u8": "Export to M3U8",
-    "importM3u8": "Import M3U / M3U8"
+    "importM3u8": "Import M3U / M3U8",
+    "playingFrom": "Playing from playlist: {0}",
+    "removeCurrent": "Remove from playlist",
+    "removeCurrentTitle": "Remove this track from the playlist \"{0}\""
   },
   "covers": {
     "title": "Match Album Cover",

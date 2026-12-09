@@ -16,6 +16,7 @@ import {
 import { type Translations } from '../../i18n';
 import { type TrackRecord } from '../../types/player';
 import { fmt } from '../../utils/fmt';
+import type { PlaylistRef } from '../../utils/playlistOrigins';
 import { Badge, Button, Card, DetailHero, EmptyState, IconButton, MenuItem, PageHeader, Popover, TextField, ToolGroup, ViewPage, trackTableRow } from '../../components/ui';
 import { PlaylistTracksSkeleton } from '../../components';
 import { TrackAction, TrackFormatBadge } from '../library/sections/trackRowParts';
@@ -33,7 +34,8 @@ export interface PlaylistsViewProps {
   playlistTracks: TrackRecord[];
   onSetPlaylistTracks: (tracks: TrackRecord[]) => void;
   isLoadingTracks?: boolean;
-  onPlayLibraryTrack: (track: TrackRecord, playlist?: TrackRecord[]) => void;
+  /** `source` is the playlist being played, so Now Playing can say where the song comes from. */
+  onPlayLibraryTrack: (track: TrackRecord, playlist?: TrackRecord[], source?: PlaylistRef) => void;
   refreshQueue: () => Promise<void>;
   showMessage: (msg: string, isError?: boolean) => void;
   onExportPlaylistM3u8: (playlist: Playlist) => void;
@@ -132,7 +134,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                 <Button
                   variant="primary"
                   disabled={noTracks}
-                  onClick={() => onPlayLibraryTrack(playlistTracks[0], playlistTracks)}
+                  onClick={() => onPlayLibraryTrack(playlistTracks[0], playlistTracks, selectedPlaylist)}
                 >
                   <Play fill="currentColor" /> {loc.player.play}
                 </Button>
@@ -211,7 +213,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                     {playlistTracks.map((item, idx) => (
                       <tr
                         key={`${item.id}-${idx}`}
-                        onClick={() => onPlayLibraryTrack(item, playlistTracks)}
+                        onClick={() => onPlayLibraryTrack(item, playlistTracks, selectedPlaylist)}
                         className={trackTableRow(false)}
                       >
                         <td className="px-3 py-2 text-center font-mono text-fg-muted">{idx + 1}</td>
@@ -226,7 +228,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                         <td className="px-3 py-2 text-right font-mono tabular-nums text-fg-muted">{formatTime(item.duration_ms)}</td>
                         <td className="px-2 py-2" onClick={(e) => e.stopPropagation()}>
                           <div className="flex justify-center gap-1">
-                            <TrackAction tone="pink" label={loc.player.play} onClick={() => onPlayLibraryTrack(item, playlistTracks)}>
+                            <TrackAction tone="pink" label={loc.player.play} onClick={() => onPlayLibraryTrack(item, playlistTracks, selectedPlaylist)}>
                               <Play />
                             </TrackAction>
                             <TrackAction tone="cyan" label={loc.playlists.addToQueue} onClick={(e) => onAddTrackToQueue(item, e)}>

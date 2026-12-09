@@ -18,6 +18,8 @@ function makeProps(overrides: Partial<PlayerTrackToolsProps> = {}): PlayerTrackT
     setShowLyrics: vi.fn(),
     showDesktopLyrics: false,
     onToggleDesktopLyrics: vi.fn(),
+    nowPlayingPlaylist: null,
+    handleRemoveNowPlayingFromPlaylist: vi.fn(),
     ...overrides,
   };
 }
@@ -65,5 +67,20 @@ describe('PlayerTrackTools', () => {
 
     rerender(<PlayerTrackTools {...props} showDesktopLyrics />);
     expect(screen.getByRole('button', { name: loc.nav.desktopLrc }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('offers to remove the playing song from the playlist it came from', () => {
+    const props = makeProps({ nowPlayingPlaylist: { playlistId: 3, playlistName: 'Road trip', trackId: 9 } });
+    render(<PlayerTrackTools {...props} />);
+
+    const button = screen.getByRole('button', { name: loc.playlists.removeCurrent });
+    expect(button.getAttribute('title')).toBe('Remove this track from the playlist "Road trip"');
+    fireEvent.click(button);
+    expect(props.handleRemoveNowPlayingFromPlaylist).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the remove-from-playlist button when no playlist is playing', () => {
+    render(<PlayerTrackTools {...makeProps()} />);
+    expect(screen.queryByRole('button', { name: loc.playlists.removeCurrent })).toBeNull();
   });
 });

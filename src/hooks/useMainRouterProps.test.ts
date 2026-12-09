@@ -4,6 +4,7 @@ import { renderHook, cleanup } from '@testing-library/react';
 import { useMainRouterProps } from './useMainRouterProps';
 import { getTranslations } from '../i18n';
 import { DEFAULT_PLAYBACK_STATUS } from '../types/player';
+import { buildPlaylistOrigins } from '../utils/playlistOrigins';
 
 describe('useMainRouterProps', () => {
   afterEach(() => {
@@ -381,6 +382,33 @@ describe('useMainRouterProps', () => {
     expect(player.onCycleAmbience).toBe(onCycleAmbience);
     expect(player.sleepTimerRemainingSec).toBe(90);
     expect(player.sleepTimerTargetMode).toBe('time');
+  });
+
+  it('tells Now Playing which playlist the playing song came from and removes it from there', () => {
+    const loc = getTranslations('en');
+    const handleRemoveTrackFromPlaylist = vi.fn();
+    const queueOrigins = buildPlaylistOrigins({ id: 3, name: 'Road trip' }, [{ id: 'q-a', track_id: 10 }]);
+    const base = { language: 'en', loc, queueOrigins, handleRemoveTrackFromPlaylist } as any;
+
+    const playing = renderHook(() =>
+      useMainRouterProps({ ...base, status: { ...DEFAULT_PLAYBACK_STATUS, current_track: { id: 'q-a' } } }),
+    );
+    expect(playing.result.current.playerProps.nowPlayingPlaylist).toEqual({
+      playlistId: 3,
+      playlistName: 'Road trip',
+      trackId: 10,
+    });
+
+    playing.result.current.playerProps.handleRemoveNowPlayingFromPlaylist();
+    expect(handleRemoveTrackFromPlaylist).toHaveBeenCalledWith(3, 10);
+
+    const elsewhere = renderHook(() =>
+      useMainRouterProps({ ...base, status: { ...DEFAULT_PLAYBACK_STATUS, current_track: { id: 'other' } } }),
+    );
+    expect(elsewhere.result.current.playerProps.nowPlayingPlaylist).toBeNull();
+    handleRemoveTrackFromPlaylist.mockClear();
+    elsewhere.result.current.playerProps.handleRemoveNowPlayingFromPlaylist();
+    expect(handleRemoveTrackFromPlaylist).not.toHaveBeenCalled();
   });
 
   it('switches to library albums detail when handleOpenAlbumInLibrary is called', () => {

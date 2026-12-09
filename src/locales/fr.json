@@ -674,7 +674,10 @@
     "playFromHere": "Lire à partir d'ici",
     "addToQueue": "Ajouter à la file",
     "exportM3u8": "Exporter en M3U8",
-    "importM3u8": "Importer M3U / M3U8"
+    "importM3u8": "Importer M3U / M3U8",
+    "playingFrom": "Lecture de la playlist : {0}",
+    "removeCurrent": "Retirer de la playlist",
+    "removeCurrentTitle": "Retirer ce titre de la playlist « {0} »"
   },
   "covers": {
     "title": "Associer une pochette",

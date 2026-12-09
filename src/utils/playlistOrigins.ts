@@ -1,0 +1,76 @@
+/**
+ * Which playlist each queue item was queued from. Playing a playlist builds an ordinary queue, so the
+ * queue itself does not know its source; the frontend remembers the ids of the items it created.
+ * An item is "from a playlist" while its id is in the map: replacing the queue with anything else
+ * makes the match stop on its own, with no clean-up hooks.
+ */
+export interface PlaylistOrigin {
+  playlistId: number;
+  playlistName: string;
+  /** Library track the queue item was made from. */
+  trackId: number;
+}
+
+/** Queue item id → the playlist it came from. */
+export type PlaylistOrigins = ReadonlyMap<string, PlaylistOrigin>;
+
+export const NO_PLAYLIST_ORIGINS: PlaylistOrigins = new Map();
+
+/** The playlist a play action started from. */
+export interface PlaylistRef {
+  id: number;
+  name: string;
+}
+
+/** Origins of freshly built queue items; items without a library track have none. */
+export function buildPlaylistOrigins(
+  playlist: PlaylistRef,
+  items: readonly { id: string; track_id: number | null }[],
+): Map<string, PlaylistOrigin> {
+  const origins = new Map<string, PlaylistOrigin>();
+  for (const item of items) {
+    if (item.track_id === null) continue;
+    origins.set(item.id, { playlistId: playlist.id, playlistName: playlist.name, trackId: item.track_id });
+  }
+  return origins;
+}
+
+/** `added` replaces everything (the queue was replaced) or joins what is already remembered (it was appended to). */
+export function mergePlaylistOrigins(
+  current: PlaylistOrigins,
+  added: PlaylistOrigins,
+  replace: boolean,
+): PlaylistOrigins {
+  if (replace) return added.size === 0 && current.size === 0 ? current : added;
+  if (added.size === 0) return current;
+  return new Map([...current, ...added]);
+}
+
+/** The playlist the queue item came from, or `null` for any other item (or no item). */
+export function playlistOriginOf(
+  origins: PlaylistOrigins | undefined,
+  queueItemId: string | null | undefined,
+): PlaylistOrigin | null {
+  if (!origins || !queueItemId) return null;
+  return origins.get(queueItemId) ?? null;
+}
+
+/** Forgets every queue item made from `trackId` of `playlistId`. Returns `origins` itself when none matched. */
+export function withoutPlaylistTrack(origins: PlaylistOrigins, playlistId: number, trackId: number): PlaylistOrigins {
+  return filterOrigins(origins, (o) => o.playlistId === playlistId && o.trackId === trackId);
+}
+
+/** Forgets every queue item made from `playlistId`. Returns `origins` itself when none matched. */
+export function withoutPlaylist(origins: PlaylistOrigins, playlistId: number): PlaylistOrigins {
+  return filterOrigins(origins, (o) => o.playlistId === playlistId);
+}
+
+function filterOrigins(origins: PlaylistOrigins, drop: (origin: PlaylistOrigin) => boolean): PlaylistOrigins {
+  let next: Map<string, PlaylistOrigin> | null = null;
+  for (const [id, origin] of origins) {
+    if (!drop(origin)) continue;
+    next ??= new Map(origins);
+    next.delete(id);
+  }
+  return next ?? origins;
+}

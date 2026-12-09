@@ -182,6 +182,120 @@ describe('useLibraryPlaybackActions', () => {
     expect(refreshQueue).toHaveBeenCalled();
   });
 
+  describe('playlist origins', () => {
+    const second: TrackRecord = { ...mockTrack1, id: 2, title: 'Track Two', path: '/music/track2.flac' };
+    const roadTrip = { id: 3, name: 'Road trip' };
+
+    function renderPlay(albumPlaybackMode: 'replace' | 'append' | 'single', onPlaylistQueued: (...args: unknown[]) => void) {
+      return renderHook(() =>
+        useLibraryPlaybackActions({
+          tracks: [mockTrack1, second],
+          setTracks: vi.fn(),
+          albums: [mockAlbum1],
+          queue: mockQueue,
+          refreshQueue: vi.fn().mockResolvedValue(undefined),
+          albumPlaybackMode,
+          onPlaylistQueued,
+          activeTrackId: null,
+          setActiveTrackId: vi.fn(),
+          setFilePath: vi.fn(),
+          status: mockStatus,
+          setStatus: vi.fn(),
+          trackDirectCover: null,
+          desktopNotificationsEnabled: false,
+          replaygainMode: 'Off',
+          listenbrainzEnabled: false,
+          listenbrainzToken: '',
+          setScrobbledTrackId: vi.fn(),
+          lastfmEnabled: false,
+          lastfmSessionKey: '',
+          lastfmCustomKey: '',
+          lastfmCustomSecret: '',
+          setLastfmScrobbledTrackId: vi.fn(),
+          setCurrentBookmark: vi.fn(),
+          handleSeek: vi.fn().mockResolvedValue(undefined),
+          handleScanPaths: vi.fn().mockResolvedValue(undefined),
+          filteredTracks: [mockTrack1, second],
+          statsModalTrack: null,
+          setStatsModalTrack: vi.fn(),
+          showMessage: vi.fn(),
+          loc,
+        }),
+      );
+    }
+
+    const queuedItems = () => {
+      const call = invokeMock.mock.calls.find(([cmd]) => cmd === 'set_queue' || cmd === 'extend_and_play_queue');
+      if (!call) throw new Error('the queue was not set');
+      return (call[1] as { items: { id: string; track_id: number }[] }).items;
+    };
+
+    it('records the queue items made from a playlist when it replaces the queue', async () => {
+      const onPlaylistQueued = vi.fn();
+      const { result } = renderPlay('replace', onPlaylistQueued);
+
+      await act(async () => {
+        await result.current.handlePlayLibraryTrack(second, [mockTrack1, second], roadTrip);
+      });
+
+      const items = queuedItems();
+      expect(items).toHaveLength(2);
+      const [origins, replace] = onPlaylistQueued.mock.calls[0] as [Map<string, unknown>, boolean];
+      expect(replace).toBe(true);
+      expect([...origins.keys()]).toEqual(items.map((item) => item.id));
+      expect(origins.get(items[1].id)).toEqual({ playlistId: 3, playlistName: 'Road trip', trackId: 2 });
+    });
+
+    it('forgets the playlist when a plain library play replaces the queue', async () => {
+      const onPlaylistQueued = vi.fn();
+      const { result } = renderPlay('replace', onPlaylistQueued);
+
+      await act(async () => {
+        await result.current.handlePlayLibraryTrack(mockTrack1);
+      });
+
+      expect(onPlaylistQueued).toHaveBeenCalledTimes(1);
+      const [origins, replace] = onPlaylistQueued.mock.calls[0] as [Map<string, unknown>, boolean];
+      expect(origins.size).toBe(0);
+      expect(replace).toBe(true);
+    });
+
+    it('adds to what is remembered when a playlist is appended to the queue', async () => {
+      const onPlaylistQueued = vi.fn();
+      const { result } = renderPlay('append', onPlaylistQueued);
+
+      await act(async () => {
+        await result.current.handlePlayLibraryTrack(mockTrack1, [mockTrack1, second], roadTrip);
+      });
+
+      const [origins, replace] = onPlaylistQueued.mock.calls[0] as [Map<string, unknown>, boolean];
+      expect(replace).toBe(false);
+      expect(origins.size).toBe(2);
+    });
+
+    it('leaves what is remembered alone when a plain track is appended', async () => {
+      const onPlaylistQueued = vi.fn();
+      const { result } = renderPlay('append', onPlaylistQueued);
+
+      await act(async () => {
+        await result.current.handlePlayLibraryTrack(mockTrack1);
+      });
+
+      expect(onPlaylistQueued).not.toHaveBeenCalled();
+    });
+
+    it('records nothing when the queue is not touched', async () => {
+      const onPlaylistQueued = vi.fn();
+      const { result } = renderPlay('single', onPlaylistQueued);
+
+      await act(async () => {
+        await result.current.handlePlayLibraryTrack(mockTrack1, [mockTrack1, second], roadTrip);
+      });
+
+      expect(onPlaylistQueued).not.toHaveBeenCalled();
+    });
+  });
+
   it('handles bookmark saving and jumping', async () => {
     const setCurrentBookmark = vi.fn();
     const handleSeek = vi.fn().mockResolvedValue(undefined);
