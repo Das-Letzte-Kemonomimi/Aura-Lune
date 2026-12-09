@@ -37,10 +37,16 @@ export function normalizeLocalFilePathInput(raw: string): string {
     trimmed = trimmed.slice(1, -1).trim();
   }
   if (trimmed.startsWith('file://')) {
+    const withoutScheme = trimmed.replace(/^file:\/\//, '');
     try {
       return decodeURIComponent(new URL(trimmed).pathname);
     } catch {
-      return decodeURIComponent(trimmed.replace(/^file:\/\//, ''));
+      // A broken % escape fails both ways: keep the text as typed rather than throw.
+      try {
+        return decodeURIComponent(withoutScheme);
+      } catch {
+        return withoutScheme;
+      }
     }
   }
   return trimmed;

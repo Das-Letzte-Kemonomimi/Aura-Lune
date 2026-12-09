@@ -46,7 +46,7 @@ export const AutoEqPreview: React.FC<AutoEqPreviewProps> = ({
 
   if (!profile) {
     return (
-      <div className="flex items-center justify-center overflow-y-auto bg-black/20 px-6 py-5">
+      <div className="flex items-center justify-center overflow-y-auto bg-ink/20 px-6 py-5">
         <EmptyState icon={<Headphones size={28} />} title={loc.autoEq.noModels} />
       </div>
     );
@@ -60,7 +60,7 @@ export const AutoEqPreview: React.FC<AutoEqPreviewProps> = ({
     : fmt(loc.autoEq.measuredBy, profile.source);
 
   return (
-    <div className="flex min-h-0 flex-col justify-between overflow-y-auto bg-black/20 px-6 py-5">
+    <div className="flex min-h-0 flex-col justify-between overflow-y-auto bg-ink/20 px-6 py-5">
       <div>
         <Badge tone="pink" size="xs">
           {formLabel(loc, profile.form)} • {profile.source}
@@ -82,8 +82,8 @@ export const AutoEqPreview: React.FC<AutoEqPreviewProps> = ({
                   <span className={cn('mb-1 text-2xs font-bold', isPositive ? 'text-accent-pink' : 'text-accent-cyan')}>
                     {gain > 0 ? `+${gain.toFixed(1)}` : gain.toFixed(1)}
                   </span>
-                  <div className="relative h-14 w-3 overflow-hidden rounded-sm bg-white/5">
-                    <div className="absolute top-1/2 right-0 left-0 h-px bg-white/25" />
+                  <div className="relative h-14 w-3 overflow-hidden rounded-sm bg-fg/5">
+                    <div className="absolute top-1/2 right-0 left-0 h-px bg-fg/25" />
                     <div
                       className={cn('absolute right-0 left-0 rounded-xs', isPositive ? 'bottom-1/2 bg-accent-pink' : 'top-1/2 bg-accent-cyan')}
                       style={{ height: `${heightPercent / 2}%` }}

@@ -288,12 +288,12 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
   }, [loc.common.errorPrefix, loc.notifications.iconStyleChanged, loc.settings.iconStyleClassic, loc.settings.iconStyleLineout, showMessage]);
 
   const applyWallpaperFromPath = useCallback(async (filePath: string) => {
-    const normalizedPath = normalizeLocalFilePathInput(filePath);
-    if (!normalizedPath) {
-      showMessage(loc.notifications.themeSelectImage, true);
-      return;
-    }
     try {
+      const normalizedPath = normalizeLocalFilePathInput(filePath);
+      if (!normalizedPath) {
+        showMessage(loc.notifications.themeSelectImage, true);
+        return;
+      }
       setCustomBgPath(normalizedPath);
       const dataUri = await invoke<string>('upload_background_image', { filePath: normalizedPath });
       bgImageRef.current = dataUri;

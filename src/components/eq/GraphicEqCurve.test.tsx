@@ -25,6 +25,27 @@ describe('GraphicEqCurve', () => {
     expect(boostedPath).not.toBe(flatPath);
   });
 
+  it('gives each curve its own gradient, so two curves on one page never share an id', () => {
+    const { container } = render(
+      <>
+        <GraphicEqCurve bands={FLAT} enabled label="first" />
+        <GraphicEqCurve bands={FLAT} enabled label="second" />
+      </>,
+    );
+
+    const gradients = [...container.querySelectorAll('linearGradient')];
+    const ids = gradients.map((g) => g.id);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+    const fills = [...container.querySelectorAll('path[fill^="url("]')].map((p) => p.getAttribute('fill'));
+    expect(fills).toEqual(ids.map((id) => `url(#${id})`));
+  });
+
+  it('colours the gradient from the accent, not from whatever the chart inherits', () => {
+    const { container } = render(<GraphicEqCurve bands={FLAT} enabled label="curve" />);
+    expect(container.querySelector('linearGradient')?.getAttribute('class')).toContain('text-accent-pink');
+  });
+
   it('marks the chart as disabled when the equalizer is off', () => {
     render(<GraphicEqCurve bands={FLAT} enabled={false} label="curve" />);
     expect(screen.getByTestId('graphic-eq-curve').getAttribute('data-enabled')).toBe('false');

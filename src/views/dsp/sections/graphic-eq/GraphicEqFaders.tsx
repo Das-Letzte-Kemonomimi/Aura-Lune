@@ -22,7 +22,7 @@ export const GraphicEqFaders: React.FC<GraphicEqFadersProps> = React.memo(({ ban
         <div
           key={band.freq}
           title={`${band.freq} (${band.label})`}
-          className="flex min-w-0 flex-col items-center gap-2 rounded-lg border border-line bg-black/20 px-0.5 py-2"
+          className="flex min-w-0 flex-col items-center gap-2 rounded-lg border border-line bg-ink/20 px-0.5 py-2"
         >
           <Badge mono size="xs" className="px-1" tone={gain > 0 ? 'pink' : gain < 0 ? 'cyan' : 'neutral'}>
             {formatGain(gain)}
