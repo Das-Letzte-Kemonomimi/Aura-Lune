@@ -1,171 +1,110 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
-import { cleanup, renderHook } from '@testing-library/react';
-import { useHotkeysManager } from './useHotkeysManager';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { useHotkeysManager, type UseHotkeysManagerProps } from './useHotkeysManager';
+import { useShortcutBindings } from './useShortcutBindings';
+import { HIDDEN_NAV_TABS_KEY } from './useNavTabs';
 import { DEFAULT_PLAYBACK_STATUS } from '../types/player';
 import { getTranslations, loadLocale } from '../i18n';
 import { gainToPosition, positionToGain } from '../utils/volumeCurve';
 
+/** A full set of hotkey props made of spies; pass what a test needs to control. */
+function makeProps(overrides: Partial<UseHotkeysManagerProps> = {}) {
+  return {
+    statusRef: { current: { ...DEFAULT_PLAYBACK_STATUS } },
+    handlePlayPause: vi.fn(),
+    handleNext: vi.fn(),
+    handlePrevious: vi.fn(),
+    handleSeek: vi.fn(),
+    handleVolumeChange: vi.fn(),
+    handleToggleMute: vi.fn(),
+    volumeCurve: 'cubic' as const,
+    handleToggleShuffle: vi.fn(),
+    handleCycleLoopMode: vi.fn(),
+    handlePitchChange: vi.fn(),
+    handleTempoChange: vi.fn(),
+    handleResetDsp: vi.fn(),
+    toggleMiniPlayer: vi.fn(),
+    setIsBigScreen: vi.fn(),
+    setIsSettingsOpen: vi.fn(),
+    setIsQueueOpen: vi.fn(),
+    setIsQuickLoadOpen: vi.fn(),
+    setShowPlaylistModal: vi.fn(),
+    setIsScanFolderOpen: vi.fn(),
+    setIsShortcutsModalOpen: vi.fn(),
+    setIsCommandPaletteOpen: vi.fn(),
+    setShowLyrics: vi.fn(),
+    setLoopPointA: vi.fn(),
+    setLoopPointB: vi.fn(),
+    setActiveTab: vi.fn(),
+    handleIncreaseScale: vi.fn(),
+    handleDecreaseScale: vi.fn(),
+    handleResetScale: vi.fn(),
+    formatTime: (ms: number) => `${ms}ms`,
+    formatVolumeValue: (vol: number) => `${Math.round(vol * 100)}%`,
+    showMessage: vi.fn(),
+    t: getTranslations('en'),
+    ...overrides,
+  } satisfies UseHotkeysManagerProps;
+}
+
+function press(code: string, key: string, mods: KeyboardEventInit = {}) {
+  window.dispatchEvent(new KeyboardEvent('keydown', { code, key, ...mods }));
+}
+
+function renderHotkeys(overrides: Partial<UseHotkeysManagerProps> = {}) {
+  const props = makeProps(overrides);
+  const view = renderHook(() => useHotkeysManager(props));
+  return { props, ...view };
+}
+
 describe('useHotkeysManager', () => {
+  beforeEach(() => localStorage.clear());
   // Unmount every hook, so its window listener does not answer the next test's keys.
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+  });
 
   it('triggers play/pause on Space keydown when not in input field', () => {
-    const handlePlayPause = vi.fn();
-    const statusRef = { current: { ...DEFAULT_PLAYBACK_STATUS } };
-    const t = getTranslations('en');
-
-    renderHook(() =>
-      useHotkeysManager({
-        statusRef,
-        handlePlayPause,
-        handleNext: vi.fn(),
-        handlePrevious: vi.fn(),
-        handleSeek: vi.fn(),
-        handleVolumeChange: vi.fn(),
-        handleToggleMute: vi.fn(),
-        volumeCurve: 'cubic' as const,
-        handleToggleShuffle: vi.fn(),
-        handleCycleLoopMode: vi.fn(),
-        handlePitchChange: vi.fn(),
-        handleTempoChange: vi.fn(),
-        handleResetDsp: vi.fn(),
-        toggleMiniPlayer: vi.fn(),
-        setIsBigScreen: vi.fn(),
-        setIsSettingsOpen: vi.fn(),
-        setIsQueueOpen: vi.fn(),
-        setIsQuickLoadOpen: vi.fn(),
-        setShowPlaylistModal: vi.fn(),
-        setIsScanFolderOpen: vi.fn(),
-        setIsShortcutsModalOpen: vi.fn(),
-        setIsCommandPaletteOpen: vi.fn(),
-        setShowLyrics: vi.fn(),
-        setLoopPointA: vi.fn(),
-        setLoopPointB: vi.fn(),
-        setActiveTab: vi.fn(),
-        handleIncreaseScale: vi.fn(),
-        handleDecreaseScale: vi.fn(),
-        handleResetScale: vi.fn(),
-        formatTime: (ms) => `${ms}ms`,
-        formatVolumeValue: (vol) => `${Math.round(vol * 100)}%`,
-        showMessage: vi.fn(),
-        t,
-      })
-    );
-
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space' }));
-    expect(handlePlayPause).toHaveBeenCalledTimes(1);
+    const { props } = renderHotkeys();
+    press('Space', ' ');
+    expect(props.handlePlayPause).toHaveBeenCalledTimes(1);
   });
 
   it('triggers next/previous on ArrowRight/ArrowLeft with ctrlKey', () => {
-    const handleNext = vi.fn();
-    const handlePrevious = vi.fn();
-    const statusRef = { current: { ...DEFAULT_PLAYBACK_STATUS } };
-    const t = getTranslations('en');
+    const { props } = renderHotkeys();
 
-    renderHook(() =>
-      useHotkeysManager({
-        statusRef,
-        handlePlayPause: vi.fn(),
-        handleNext,
-        handlePrevious,
-        handleSeek: vi.fn(),
-        handleVolumeChange: vi.fn(),
-        handleToggleMute: vi.fn(),
-        volumeCurve: 'cubic' as const,
-        handleToggleShuffle: vi.fn(),
-        handleCycleLoopMode: vi.fn(),
-        handlePitchChange: vi.fn(),
-        handleTempoChange: vi.fn(),
-        handleResetDsp: vi.fn(),
-        toggleMiniPlayer: vi.fn(),
-        setIsBigScreen: vi.fn(),
-        setIsSettingsOpen: vi.fn(),
-        setIsQueueOpen: vi.fn(),
-        setIsQuickLoadOpen: vi.fn(),
-        setShowPlaylistModal: vi.fn(),
-        setIsScanFolderOpen: vi.fn(),
-        setIsShortcutsModalOpen: vi.fn(),
-        setIsCommandPaletteOpen: vi.fn(),
-        setShowLyrics: vi.fn(),
-        setLoopPointA: vi.fn(),
-        setLoopPointB: vi.fn(),
-        setActiveTab: vi.fn(),
-        handleIncreaseScale: vi.fn(),
-        handleDecreaseScale: vi.fn(),
-        handleResetScale: vi.fn(),
-        formatTime: (ms) => `${ms}ms`,
-        formatVolumeValue: (vol) => `${Math.round(vol * 100)}%`,
-        showMessage: vi.fn(),
-        t,
-      })
-    );
+    press('ArrowRight', 'ArrowRight', { ctrlKey: true });
+    expect(props.handleNext).toHaveBeenCalledTimes(1);
 
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', ctrlKey: true }));
-    expect(handleNext).toHaveBeenCalledTimes(1);
-
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', code: 'ArrowLeft', ctrlKey: true }));
-    expect(handlePrevious).toHaveBeenCalledTimes(1);
+    press('ArrowLeft', 'ArrowLeft', { ctrlKey: true });
+    expect(props.handlePrevious).toHaveBeenCalledTimes(1);
+    expect(props.handleSeek).not.toHaveBeenCalled();
   });
 
   it('uses the latest translations, formatter and handlers after a re-render', async () => {
     // Regression: a listener registered with an empty dependency list froze the values from the first render.
-    const statusRef = { current: { ...DEFAULT_PLAYBACK_STATUS, volume: 1.0 } };
     const firstNotify = vi.fn();
     const latestNotify = vi.fn();
     const latestVolumeChange = vi.fn();
     const pl = await loadLocale('pl');
+    const statusRef = { current: { ...DEFAULT_PLAYBACK_STATUS, volume: 1.0 } };
 
-    const baseProps = {
-      statusRef,
-      handlePlayPause: vi.fn(),
-      handleNext: vi.fn(),
-      handlePrevious: vi.fn(),
-      handleSeek: vi.fn(),
-      handleToggleMute: vi.fn(),
-      volumeCurve: 'cubic' as const,
-      handleToggleShuffle: vi.fn(),
-      handleCycleLoopMode: vi.fn(),
-      handlePitchChange: vi.fn(),
-      handleTempoChange: vi.fn(),
-      handleResetDsp: vi.fn(),
-      toggleMiniPlayer: vi.fn(),
-      setIsBigScreen: vi.fn(),
-      setIsSettingsOpen: vi.fn(),
-      setIsQueueOpen: vi.fn(),
-      setIsQuickLoadOpen: vi.fn(),
-      setShowPlaylistModal: vi.fn(),
-      setIsScanFolderOpen: vi.fn(),
-      setIsShortcutsModalOpen: vi.fn(),
-      setIsCommandPaletteOpen: vi.fn(),
-      setShowLyrics: vi.fn(),
-      setLoopPointA: vi.fn(),
-      setLoopPointB: vi.fn(),
-      setActiveTab: vi.fn(),
-      handleIncreaseScale: vi.fn(),
-      handleDecreaseScale: vi.fn(),
-      handleResetScale: vi.fn(),
-      formatTime: (ms: number) => `${ms}ms`,
-    };
-
-    const { rerender } = renderHook((props) => useHotkeysManager(props), {
-      initialProps: {
-        ...baseProps,
-        handleVolumeChange: vi.fn(),
-        formatVolumeValue: (vol: number) => `${Math.round(vol * 100)}%`,
-        showMessage: firstNotify,
-        t: getTranslations('en'),
-      },
+    const { rerender } = renderHook((props: UseHotkeysManagerProps) => useHotkeysManager(props), {
+      initialProps: makeProps({ statusRef, showMessage: firstNotify }),
     });
 
-    rerender({
-      ...baseProps,
-      handleVolumeChange: latestVolumeChange,
-      formatVolumeValue: (vol: number) => `${(20 * Math.log10(vol)).toFixed(1)} dB`,
-      showMessage: latestNotify,
-      t: pl,
-    });
+    rerender(
+      makeProps({
+        statusRef,
+        handleVolumeChange: latestVolumeChange,
+        formatVolumeValue: (vol: number) => `${(20 * Math.log10(vol)).toFixed(1)} dB`,
+        showMessage: latestNotify,
+        t: pl,
+      }),
+    );
 
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown' }));
+    press('ArrowDown', 'ArrowDown');
 
     expect(firstNotify).not.toHaveBeenCalled();
     // One step down from full is 98% of the slider on the cubic curve.
@@ -174,43 +113,7 @@ describe('useHotkeysManager', () => {
   });
 
   function renderWithVolume(volume: number, volumeCurve: 'cubic' | 'db-linear' = 'cubic') {
-    const props = {
-      statusRef: { current: { ...DEFAULT_PLAYBACK_STATUS, volume } },
-      handlePlayPause: vi.fn(),
-      handleNext: vi.fn(),
-      handlePrevious: vi.fn(),
-      handleSeek: vi.fn(),
-      handleVolumeChange: vi.fn(),
-      handleToggleMute: vi.fn(),
-      volumeCurve,
-      handleToggleShuffle: vi.fn(),
-      handleCycleLoopMode: vi.fn(),
-      handlePitchChange: vi.fn(),
-      handleTempoChange: vi.fn(),
-      handleResetDsp: vi.fn(),
-      toggleMiniPlayer: vi.fn(),
-      setIsBigScreen: vi.fn(),
-      setIsSettingsOpen: vi.fn(),
-      setIsQueueOpen: vi.fn(),
-      setIsQuickLoadOpen: vi.fn(),
-      setShowPlaylistModal: vi.fn(),
-      setIsScanFolderOpen: vi.fn(),
-      setIsShortcutsModalOpen: vi.fn(),
-      setIsCommandPaletteOpen: vi.fn(),
-      setShowLyrics: vi.fn(),
-      setLoopPointA: vi.fn(),
-      setLoopPointB: vi.fn(),
-      setActiveTab: vi.fn(),
-      handleIncreaseScale: vi.fn(),
-      handleDecreaseScale: vi.fn(),
-      handleResetScale: vi.fn(),
-      formatTime: (ms: number) => `${ms}ms`,
-      formatVolumeValue: (vol: number) => `${Math.round(vol * 100)}%`,
-      showMessage: vi.fn(),
-      t: getTranslations('en'),
-    };
-    renderHook(() => useHotkeysManager(props));
-    return props;
+    return renderHotkeys({ statusRef: { current: { ...DEFAULT_PLAYBACK_STATUS, volume } }, volumeCurve }).props;
   }
 
   it.each([
@@ -219,19 +122,19 @@ describe('useHotkeysManager', () => {
     [{ ctrlKey: true }, 0.55],
   ])('ArrowUp with %o steps the slider position to %f', (mods, expected) => {
     const props = renderWithVolume(positionToGain(0.5, 'cubic'));
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', code: 'ArrowUp', ...mods }));
-    expect(gainToPosition(props.handleVolumeChange.mock.lastCall![0], 'cubic')).toBeCloseTo(expected, 9);
+    press('ArrowUp', 'ArrowUp', mods);
+    expect(gainToPosition(vi.mocked(props.handleVolumeChange).mock.lastCall![0], 'cubic')).toBeCloseTo(expected, 9);
   });
 
   it('ArrowDown follows the dB-linear curve and stops at mute', () => {
     const props = renderWithVolume(positionToGain(0.01, 'db-linear'), 'db-linear');
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown' }));
+    press('ArrowDown', 'ArrowDown');
     expect(props.handleVolumeChange).toHaveBeenCalledWith(0);
   });
 
   it('M toggles mute through handleToggleMute instead of jumping to full volume', () => {
     const props = renderWithVolume(0);
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', code: 'KeyM' }));
+    press('KeyM', 'm');
     expect(props.handleToggleMute).toHaveBeenCalledTimes(1);
     expect(props.handleVolumeChange).not.toHaveBeenCalled();
     expect(props.showMessage).toHaveBeenCalledWith(props.t.notifications.unmutedMsg);
@@ -239,9 +142,9 @@ describe('useHotkeysManager', () => {
 
   it('does not hijack modifier chords or <select> elements for bare hotkeys', () => {
     const props = renderWithVolume(0.5);
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 't', code: 'KeyT', ctrlKey: true }));
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true }));
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', code: 'Digit1', ctrlKey: true }));
+    press('KeyT', 't', { ctrlKey: true });
+    press('KeyS', 's', { ctrlKey: true });
+    press('Digit1', '1', { ctrlKey: true });
     expect(props.setShowLyrics).not.toHaveBeenCalled();
     expect(props.handleToggleShuffle).not.toHaveBeenCalled();
     expect(props.setActiveTab).not.toHaveBeenCalled();
@@ -249,8 +152,216 @@ describe('useHotkeysManager', () => {
     const select = document.createElement('select');
     document.body.appendChild(select);
     select.focus();
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space' }));
+    press('Space', ' ');
     expect(props.handlePlayPause).not.toHaveBeenCalled();
     select.remove();
+  });
+
+  describe('seeking', () => {
+    it('seeks 5 s and reports the new position in the user’s language', async () => {
+      const pl = await loadLocale('pl');
+      const { props } = renderHotkeys({
+        statusRef: { current: { ...DEFAULT_PLAYBACK_STATUS, position_ms: 10_000, duration_ms: 60_000 } },
+        t: pl,
+      });
+
+      press('ArrowRight', 'ArrowRight');
+      expect(props.handleSeek).toHaveBeenLastCalledWith(15_000);
+      expect(props.showMessage).toHaveBeenLastCalledWith(pl.notifications.seekForwardMsg.replace('{0}', '15000ms'));
+
+      press('ArrowLeft', 'ArrowLeft');
+      expect(props.handleSeek).toHaveBeenLastCalledWith(5_000);
+      expect(props.showMessage).toHaveBeenLastCalledWith(pl.notifications.seekBackMsg.replace('{0}', '5000ms'));
+    });
+
+    it('stays inside the track', () => {
+      const { props } = renderHotkeys({
+        statusRef: { current: { ...DEFAULT_PLAYBACK_STATUS, position_ms: 2_000, duration_ms: 3_000 } },
+      });
+      press('ArrowRight', 'ArrowRight');
+      expect(props.handleSeek).toHaveBeenLastCalledWith(3_000);
+      press('ArrowLeft', 'ArrowLeft');
+      expect(props.handleSeek).toHaveBeenLastCalledWith(0);
+    });
+  });
+
+  describe('default keys', () => {
+    it.each([
+      ['F2', 'miniPlayer', ['F2', 'F2', {}]],
+      ['Shift+M', 'miniPlayer', ['KeyM', 'M', { shiftKey: true }]],
+      ['S', 'handleToggleShuffle', ['KeyS', 's', {}]],
+      ['Shift+S', 'handleToggleShuffle', ['KeyS', 'S', { shiftKey: true }]],
+      ['L', 'handleCycleLoopMode', ['KeyL', 'l', {}]],
+      ['N', 'handleNext', ['KeyN', 'n', {}]],
+      ['P', 'handlePrevious', ['KeyP', 'p', {}]],
+      ['0', 'handleResetDsp', ['Digit0', '0', {}]],
+      ['Ctrl+=', 'handleIncreaseScale', ['Equal', '=', { ctrlKey: true }]],
+      ['Ctrl+-', 'handleDecreaseScale', ['Minus', '-', { ctrlKey: true }]],
+      ['Ctrl+0', 'handleResetScale', ['Digit0', '0', { ctrlKey: true }]],
+      ['C', 'clearLoop', ['KeyC', 'c', {}]],
+    ] as const)('%s', (_name, target, [code, key, mods]) => {
+      const { props } = renderHotkeys();
+      press(code, key, mods);
+      if (target === 'miniPlayer') expect(props.toggleMiniPlayer).toHaveBeenCalledTimes(1);
+      else if (target === 'clearLoop') {
+        expect(props.setLoopPointA).toHaveBeenCalledWith(null);
+        expect(props.setLoopPointB).toHaveBeenCalledWith(null);
+      } else expect(props[target]).toHaveBeenCalledTimes(1);
+    });
+
+    it('steps pitch and tempo', () => {
+      const { props } = renderHotkeys({
+        statusRef: { current: { ...DEFAULT_PLAYBACK_STATUS, pitch_semitones: 2, tempo_ratio: 1.0 } },
+      });
+      press('BracketLeft', '[');
+      expect(props.handlePitchChange).toHaveBeenLastCalledWith(1);
+      press('BracketRight', ']');
+      expect(props.handlePitchChange).toHaveBeenLastCalledWith(3);
+      press('Minus', '-');
+      expect(props.handleTempoChange).toHaveBeenLastCalledWith(0.95);
+      press('Equal', '+', { shiftKey: true });
+      expect(props.handleTempoChange).toHaveBeenLastCalledWith(1.05);
+    });
+
+    it('? opens the shortcuts window even when the layout puts it on another key', () => {
+      const { props } = renderHotkeys();
+      press('Digit7', '?', { shiftKey: true });
+      expect(props.setIsShortcutsModalOpen).toHaveBeenCalledTimes(1);
+    });
+
+    it('Ctrl+, opens Settings', () => {
+      const { props } = renderHotkeys();
+      press('Comma', ',', { ctrlKey: true });
+      expect(props.setIsSettingsOpen).toHaveBeenCalledWith(true);
+    });
+
+    it('Escape still closes the windows', () => {
+      const { props } = renderHotkeys();
+      press('Escape', 'Escape');
+      expect(props.setIsBigScreen).toHaveBeenCalledWith(false);
+      expect(props.setIsSettingsOpen).toHaveBeenCalledWith(false);
+      expect(props.setIsShortcutsModalOpen).toHaveBeenCalledWith(false);
+    });
+
+    it('ignores bare keys while typing in a text field', () => {
+      const { props } = renderHotkeys();
+      const field = document.createElement('input');
+      document.body.appendChild(field);
+      field.focus();
+      press('KeyS', 's');
+      expect(props.handleToggleShuffle).not.toHaveBeenCalled();
+      field.remove();
+    });
+  });
+
+  describe('switching views', () => {
+    it.each([
+      ['Digit1', '1', 'player'],
+      ['Digit2', '2', 'library'],
+      ['Digit3', '3', 'playlists'],
+      ['Digit4', '4', 'dsp'],
+      ['Digit5', '5', 'search'],
+      ['Digit6', '6', 'stem-projects'],
+      ['Digit7', '7', 'radio'],
+      ['Digit8', '8', 'stats'],
+    ])('%s opens %s', (code, key, tab) => {
+      const { props } = renderHotkeys();
+      press(code, key);
+      expect(props.setActiveTab).toHaveBeenCalledWith(tab);
+    });
+
+    it('skips a view the user hid from the navigation', () => {
+      localStorage.setItem(HIDDEN_NAV_TABS_KEY, 'radio,stats');
+      const { props } = renderHotkeys();
+      press('Digit7', '7');
+      press('Digit8', '8');
+      expect(props.setActiveTab).not.toHaveBeenCalled();
+      press('Digit5', '5');
+      expect(props.setActiveTab).toHaveBeenCalledWith('search');
+    });
+
+    it('F opens the Library search and focuses the field', () => {
+      vi.useFakeTimers();
+      try {
+        const input = document.createElement('input');
+        document.body.appendChild(input);
+        const { props } = renderHotkeys({ librarySearchInputRef: { current: input } });
+        press('KeyF', 'f');
+        expect(props.setActiveTab).toHaveBeenCalledWith('library');
+        act(() => {
+          vi.advanceTimersByTime(60);
+        });
+        expect(document.activeElement).toBe(input);
+        input.remove();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe('custom keys', () => {
+    it('uses a key the user chose and frees the old one', () => {
+      localStorage.setItem('auralune_shortcuts', '{"nextTrack":"Alt+KeyN"}');
+      const { props } = renderHotkeys();
+
+      press('KeyN', 'n');
+      expect(props.handleNext).not.toHaveBeenCalled();
+      press('KeyN', 'n', { altKey: true });
+      expect(props.handleNext).toHaveBeenCalledTimes(1);
+    });
+
+    it('follows a change made while the app is running', () => {
+      const props = makeProps();
+      const view = renderHook(() => ({ hotkeys: useHotkeysManager(props), shortcuts: useShortcutBindings() }));
+
+      press('KeyS', 's');
+      expect(props.handleToggleShuffle).toHaveBeenCalledTimes(1);
+
+      act(() => view.result.current.shortcuts.setBinding('shuffle', { code: 'KeyU', mod: false, shift: false, alt: false }));
+      press('KeyS', 's');
+      expect(props.handleToggleShuffle).toHaveBeenCalledTimes(1);
+      press('KeyU', 'u');
+      expect(props.handleToggleShuffle).toHaveBeenCalledTimes(2);
+    });
+
+    it('lets a rebound key work on a view switch', () => {
+      localStorage.setItem('auralune_shortcuts', '{"goRadio":"Mod+Digit9"}');
+      const { props } = renderHotkeys();
+      press('Digit9', '9', { ctrlKey: true });
+      expect(props.setActiveTab).toHaveBeenCalledWith('radio');
+    });
+  });
+
+  describe('a focused slider', () => {
+    it('hands a shortcut key back to the shortcuts', () => {
+      const { props } = renderHotkeys();
+      const slider = document.createElement('input');
+      slider.type = 'range';
+      document.body.appendChild(slider);
+      slider.focus();
+
+      const event = new KeyboardEvent('keydown', { code: 'KeyS', key: 's', cancelable: true });
+      window.dispatchEvent(event);
+
+      expect(props.handleToggleShuffle).toHaveBeenCalledTimes(1);
+      expect(event.defaultPrevented).toBe(true);
+      expect(document.activeElement).not.toBe(slider);
+      slider.remove();
+    });
+
+    it('keeps a key that has no shortcut for the slider', () => {
+      renderHotkeys();
+      const slider = document.createElement('input');
+      slider.type = 'range';
+      document.body.appendChild(slider);
+      slider.focus();
+
+      const event = new KeyboardEvent('keydown', { code: 'Home', key: 'Home', cancelable: true });
+      window.dispatchEvent(event);
+
+      expect(event.defaultPrevented).toBe(false);
+      expect(document.activeElement).toBe(slider);
+      slider.remove();
+    });
   });
 });

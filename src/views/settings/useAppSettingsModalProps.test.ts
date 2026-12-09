@@ -138,7 +138,6 @@ describe('useAppSettingsModalProps', () => {
     const mockAbout: any = {
       appIconStyle: 'default',
       setIsHealthCheckModalOpen: vi.fn(),
-      setSettingsTab: vi.fn(),
       setIsOnboardingOpen: vi.fn(),
     };
 

@@ -60,6 +60,28 @@ describe('VolumeSlider', () => {
     fireEvent.pointerUp(slider);
     expect(onGainChange).toHaveBeenCalledWith(1, true);
   });
+
+  it('hands keys that have a shortcut back to the shortcuts and keeps the others', () => {
+    const { slider } = renderSlider(0.5);
+    slider.focus();
+    fireEvent.keyDown(slider, { code: 'Home', key: 'Home' });
+    expect(document.activeElement).toBe(slider);
+
+    fireEvent.keyDown(slider, { code: 'ArrowUp', key: 'ArrowUp' });
+    expect(document.activeElement).not.toBe(slider);
+
+    slider.focus();
+    fireEvent.keyDown(slider, { code: 'KeyM', key: 'm' });
+    expect(document.activeElement).not.toBe(slider);
+  });
+
+  it('keeps an arrow key for the slider once the user moved that shortcut away', () => {
+    localStorage.setItem('auralune_shortcuts', '{"volumeUp":"Alt+KeyU"}');
+    const { slider } = renderSlider(0.5);
+    slider.focus();
+    fireEvent.keyDown(slider, { code: 'ArrowUp', key: 'ArrowUp' });
+    expect(document.activeElement).toBe(slider);
+  });
 });
 
 describe('VolumeIcon', () => {
