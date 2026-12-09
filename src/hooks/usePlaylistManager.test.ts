@@ -5,6 +5,7 @@ import { getTranslations } from '../i18n';
 import { invokeMock } from '../test/ipcMock';
 import type { Playlist } from '../types/playlist';
 import type { TrackRecord } from '../types/player';
+import { buildPlaylistOrigins, playlistOriginOf } from '../utils/playlistOrigins';
 
 describe('usePlaylistManager', () => {
   const loc = getTranslations('en');
@@ -148,5 +149,61 @@ describe('usePlaylistManager', () => {
     });
     expect(result.current.playlistTracks).toEqual([track2]);
     expect(result.current.isPlaylistTracksLoading).toBe(false);
+  });
+
+  describe('queue origins', () => {
+    const origins = buildPlaylistOrigins({ id: 1, name: 'First' }, [
+      { id: 'q-a', track_id: 10 },
+      { id: 'q-b', track_id: 11 },
+    ]);
+
+    it('remembers which playlist queue items came from, and replaces them with the next queue', () => {
+      const { result } = renderHook(() => usePlaylistManager(defaultProps));
+      expect(result.current.queueOrigins.size).toBe(0);
+
+      act(() => result.current.recordQueueOrigins(origins, true));
+      expect(playlistOriginOf(result.current.queueOrigins, 'q-a')?.playlistName).toBe('First');
+
+      act(() => result.current.recordQueueOrigins(new Map(), true));
+      expect(result.current.queueOrigins.size).toBe(0);
+    });
+
+    it('forgets the song once it is removed from the playlist', async () => {
+      const { result } = renderHook(() => usePlaylistManager(defaultProps));
+      act(() => result.current.recordQueueOrigins(origins, true));
+
+      await act(async () => {
+        await result.current.handleRemoveTrackFromPlaylist(1, 10);
+      });
+
+      expect(invokeMock).toHaveBeenCalledWith('remove_track_from_playlist', { playlistId: 1, trackId: 10 });
+      expect(playlistOriginOf(result.current.queueOrigins, 'q-a')).toBeNull();
+      expect(playlistOriginOf(result.current.queueOrigins, 'q-b')).not.toBeNull();
+    });
+
+    it('keeps the origin when removing the song fails', async () => {
+      invokeMock.mockImplementation((cmd: string) =>
+        cmd === 'remove_track_from_playlist' ? Promise.reject(new Error('db locked')) : Promise.resolve([]),
+      );
+      const { result } = renderHook(() => usePlaylistManager(defaultProps));
+      act(() => result.current.recordQueueOrigins(origins, true));
+
+      await act(async () => {
+        await result.current.handleRemoveTrackFromPlaylist(1, 10);
+      });
+
+      expect(playlistOriginOf(result.current.queueOrigins, 'q-a')).not.toBeNull();
+    });
+
+    it('forgets the whole playlist when it is deleted', async () => {
+      const { result } = renderHook(() => usePlaylistManager(defaultProps));
+      act(() => result.current.recordQueueOrigins(origins, true));
+
+      await act(async () => {
+        await result.current.handleDeletePlaylist(1, 'First');
+      });
+
+      expect(result.current.queueOrigins.size).toBe(0);
+    });
   });
 });

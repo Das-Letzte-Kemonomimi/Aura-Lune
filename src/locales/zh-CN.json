@@ -674,7 +674,10 @@
     "playFromHere": "从此曲播放",
     "addToQueue": "添加到队列",
     "exportM3u8": "导出为 M3U8",
-    "importM3u8": "导入 M3U / M3U8"
+    "importM3u8": "导入 M3U / M3U8",
+    "playingFrom": "正在播放列表：{0}",
+    "removeCurrent": "从播放列表移除",
+    "removeCurrentTitle": "从播放列表「{0}」中移除此曲目"
   },
   "covers": {
     "title": "匹配专辑封面",

@@ -674,7 +674,10 @@
     "playFromHere": "Играть отсюда",
     "addToQueue": "В очередь",
     "exportM3u8": "Экспорт в M3U8",
-    "importM3u8": "Импорт M3U / M3U8"
+    "importM3u8": "Импорт M3U / M3U8",
+    "playingFrom": "Играет из плейлиста: {0}",
+    "removeCurrent": "Убрать из плейлиста",
+    "removeCurrentTitle": "Убрать этот трек из плейлиста «{0}»"
   },
   "covers": {
     "title": "Поиск обложки альбома",

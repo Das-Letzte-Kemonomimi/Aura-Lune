@@ -674,7 +674,10 @@
     "playFromHere": "Graj od tego miejsca",
     "addToQueue": "Dodaj na koniec kolejki",
     "exportM3u8": "Eksportuj do M3U8",
-    "importM3u8": "Importuj M3U / M3U8"
+    "importM3u8": "Importuj M3U / M3U8",
+    "playingFrom": "Gra z playlisty: {0}",
+    "removeCurrent": "Usuń z playlisty",
+    "removeCurrentTitle": "Usuń ten utwór z playlisty „{0}”"
   },
   "covers": {
     "title": "Dopasuj okładkę",

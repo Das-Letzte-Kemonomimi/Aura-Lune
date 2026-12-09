@@ -10,6 +10,7 @@ import type { Translations } from '../i18n';
 import { formatTime, formatTimeMs } from '../utils/timeFormat';
 import { vinylSimulator } from '../utils/vinylSimulator';
 import { fmt } from '../utils/fmt';
+import { buildPlaylistOrigins, type PlaylistOrigins, type PlaylistRef } from '../utils/playlistOrigins';
 
 export interface UseLibraryPlaybackActionsOptions {
   tracks: TrackRecord[];
@@ -18,6 +19,8 @@ export interface UseLibraryPlaybackActionsOptions {
   queue: PlaybackQueue;
   refreshQueue: () => Promise<void>;
   albumPlaybackMode: AlbumPlaybackBehavior;
+  /** Remembers which playlist the queue items made by a play action came from. */
+  onPlaylistQueued?: (origins: PlaylistOrigins, replace: boolean) => void;
   activeTrackId: number | null;
   setActiveTrackId: React.Dispatch<React.SetStateAction<number | null>>;
   setFilePath: React.Dispatch<React.SetStateAction<string>>;
@@ -54,6 +57,7 @@ export function useLibraryPlaybackActions({
   queue,
   refreshQueue,
   albumPlaybackMode,
+  onPlaylistQueued,
   activeTrackId,
   setActiveTrackId,
   setFilePath,
@@ -226,7 +230,7 @@ export function useLibraryPlaybackActions({
   });
 
   // Play a library track, with bookmarks, the queue context and the global loop
-  const handlePlayLibraryTrack = useStableCallback(async (track: TrackRecord, contextTracks?: TrackRecord[]) => {
+  const handlePlayLibraryTrack = useStableCallback(async (track: TrackRecord, contextTracks?: TrackRecord[], playlist?: PlaylistRef) => {
     if (isPlayingLibraryTrackRef.current) return;
     isPlayingLibraryTrackRef.current = true;
     const safetyTimeout = setTimeout(() => {
@@ -274,20 +278,25 @@ export function useLibraryPlaybackActions({
       if (albumPlaybackMode === 'replace') {
         const trackIdx = effectiveTracks.findIndex((t) => t.id === track.id);
         const startIndex = trackIdx >= 0 ? trackIdx : 0;
+        const items = buildQueueItems();
         await invoke('set_queue', {
-          items: buildQueueItems(),
+          items,
           startIndex,
           startPositionMs: resumePosMs,
         });
+        // The queue was replaced: what it came from is the playlist, or nothing.
+        onPlaylistQueued?.(playlist ? buildPlaylistOrigins(playlist, items) : new Map(), true);
         await refreshQueue();
       } else if (albumPlaybackMode === 'append') {
         const trackIdx = effectiveTracks.findIndex((t) => t.id === track.id);
         const offset = trackIdx >= 0 ? trackIdx : 0;
+        const items = buildQueueItems();
         await invoke('extend_and_play_queue', {
-          items: buildQueueItems(),
+          items,
           offset,
           startPositionMs: resumePosMs,
         });
+        if (playlist) onPlaylistQueued?.(buildPlaylistOrigins(playlist, items), false);
         await refreshQueue();
       } else {
         // 'single' mode: load the track directly without changing the queue

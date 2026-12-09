@@ -674,7 +674,10 @@
     "playFromHere": "Reproducir desde aquí",
     "addToQueue": "Añadir a la cola",
     "exportM3u8": "Exportar a M3U8",
-    "importM3u8": "Importar M3U / M3U8"
+    "importM3u8": "Importar M3U / M3U8",
+    "playingFrom": "Reproduciendo de la lista: {0}",
+    "removeCurrent": "Quitar de la lista",
+    "removeCurrentTitle": "Quitar esta pista de la lista «{0}»"
   },
   "covers": {
     "title": "Buscar carátula del álbum",

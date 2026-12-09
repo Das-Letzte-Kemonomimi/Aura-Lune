@@ -506,6 +506,7 @@ export default function App() {
     queue,
     refreshQueue,
     albumPlaybackMode,
+    onPlaylistQueued: playlistManager.recordQueueOrigins,
     activeTrackId,
     setActiveTrackId,
     setFilePath,

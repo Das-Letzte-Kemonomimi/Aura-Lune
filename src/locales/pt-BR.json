@@ -674,7 +674,10 @@
     "playFromHere": "Tocar daqui",
     "addToQueue": "Adicionar à fila",
     "exportM3u8": "Exportar para M3U8",
-    "importM3u8": "Importar M3U / M3U8"
+    "importM3u8": "Importar M3U / M3U8",
+    "playingFrom": "Tocando da playlist: {0}",
+    "removeCurrent": "Remover da playlist",
+    "removeCurrentTitle": "Remover esta faixa da playlist “{0}”"
   },
   "covers": {
     "title": "Buscar capa do álbum",

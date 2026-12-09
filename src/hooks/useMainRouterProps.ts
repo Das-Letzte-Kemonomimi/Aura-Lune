@@ -2,6 +2,7 @@ import type { useAudioSettings } from './useAudioSettings';
 import { useShallowMemo } from './useShallowMemo';
 import { useStableCallback } from './useStableCallback';
 import { openAlbumInLibrary } from './useNowPlayingNavigation';
+import { playlistOriginOf } from '../utils/playlistOrigins';
 import type { AppTab } from '../types/navigation';
 import type { AlbumRecord, TrackRecord } from '../types/library';
 import type { useLibraryManager } from './useLibraryManager';
@@ -120,6 +121,13 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
   const handleOpenAddRadioStation = useStableCallback(() => {
     p.setIsAddStationModalOpen(true);
   });
+  // The playlist the playing queue item was queued from, if any (Now Playing shows it and offers to remove the song).
+  const nowPlayingPlaylist = playlistOriginOf(p.queueOrigins, p.status?.current_track?.id);
+  const handleRemoveNowPlayingFromPlaylist = useStableCallback(() => {
+    const origin = playlistOriginOf(p.queueOrigins, p.status?.current_track?.id);
+    if (!origin) return;
+    void p.handleRemoveTrackFromPlaylist(origin.playlistId, origin.trackId);
+  });
   const handleStatsPlayTrack = useStableCallback((track: TrackRecord) => {
     if (p.handlePlayLibraryTrack) {
       p.handlePlayLibraryTrack(track);
@@ -153,6 +161,8 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     currentCover: p.currentCover,
     isCoverLoading: p.isCoverLoading,
     cleanLiveTitle: p.cleanLiveTitle,
+    nowPlayingPlaylist,
+    handleRemoveNowPlayingFromPlaylist,
     effectiveDisplayTitle: p.effectiveDisplayTitle,
     effectiveDisplayArtist: p.effectiveDisplayArtist,
     filePath: p.filePath,

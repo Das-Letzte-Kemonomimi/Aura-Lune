@@ -674,7 +674,10 @@
     "playFromHere": "ここから再生",
     "addToQueue": "キューに追加",
     "exportM3u8": "M3U8 にエクスポート",
-    "importM3u8": "M3U / M3U8 をインポート"
+    "importM3u8": "M3U / M3U8 をインポート",
+    "playingFrom": "プレイリスト再生中: {0}",
+    "removeCurrent": "プレイリストから削除",
+    "removeCurrentTitle": "このトラックをプレイリスト「{0}」から削除"
   },
   "covers": {
     "title": "アルバムカバーを検索",

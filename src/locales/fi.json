@@ -674,7 +674,10 @@
     "playFromHere": "Toista tästä alkaen",
     "addToQueue": "Lisää jonoon",
     "exportM3u8": "Vie M3U8-muodossa",
-    "importM3u8": "Tuo M3U / M3U8"
+    "importM3u8": "Tuo M3U / M3U8",
+    "playingFrom": "Soitetaan soittolistalta: {0}",
+    "removeCurrent": "Poista soittolistalta",
+    "removeCurrentTitle": "Poista tämä kappale soittolistalta ”{0}”"
   },
   "covers": {
     "title": "Sovita kansikuva",

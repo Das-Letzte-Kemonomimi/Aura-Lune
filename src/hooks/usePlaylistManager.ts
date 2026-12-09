@@ -5,6 +5,13 @@ import type { TrackRecord } from '../types/player';
 import type { RadioStation } from '../utils/radioStation.ts';
 import type { Language, Translations, getTranslations } from '../i18n';
 import { fmt } from '../utils/fmt';
+import {
+  NO_PLAYLIST_ORIGINS,
+  mergePlaylistOrigins,
+  withoutPlaylist,
+  withoutPlaylistTrack,
+  type PlaylistOrigins,
+} from '../utils/playlistOrigins';
 import { usePersistedState } from './usePersistedState';
 
 export interface UsePlaylistManagerProps {
@@ -37,6 +44,12 @@ export function usePlaylistManager({
   const [showPlaylistModal, setShowPlaylistModal] = useState(false);
   const [trackToAddToPlaylist, setTrackToAddToPlaylist] = useState<TrackRecord | null>(null);
 
+  // Which playlist the queue items were queued from (not saved: it resets with the app).
+  const [queueOrigins, setQueueOrigins] = useState<PlaylistOrigins>(NO_PLAYLIST_ORIGINS);
+  const recordQueueOrigins = useCallback(
+    (added: PlaylistOrigins, replace: boolean) => setQueueOrigins((prev) => mergePlaylistOrigins(prev, added, replace)),
+    [],
+  );
   const [customRadioStations, setCustomRadioStations] = usePersistedState<RadioStation[]>(
     'auralune_custom_radio_stations',
     [],
@@ -128,6 +141,7 @@ export function usePlaylistManager({
   const handleDeletePlaylist = useCallback(async (playlistId: number, name: string) => {
     try {
       await invoke('delete_playlist', { playlistId });
+      setQueueOrigins((prev) => withoutPlaylist(prev, playlistId));
       if (selectedPlaylist?.id === playlistId) {
         playlistTracksRequestRef.current += 1;
         selectedPlaylistIdRef.current = null;
@@ -187,6 +201,7 @@ export function usePlaylistManager({
     e?.stopPropagation();
     try {
       await invoke('remove_track_from_playlist', { playlistId, trackId });
+      setQueueOrigins((prev) => withoutPlaylistTrack(prev, playlistId, trackId));
       const reqId = ++playlistTracksRequestRef.current;
       const tr = await invoke<TrackRecord[]>('get_playlist_tracks', { playlistId });
       if (playlistTracksRequestRef.current === reqId && selectedPlaylistIdRef.current === playlistId) {
@@ -257,6 +272,8 @@ export function usePlaylistManager({
     setShowPlaylistModal,
     trackToAddToPlaylist,
     setTrackToAddToPlaylist,
+    queueOrigins,
+    recordQueueOrigins,
     customRadioStations,
     setCustomRadioStations,
     currentRadioStation,

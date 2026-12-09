@@ -674,7 +674,10 @@
     "playFromHere": "Ab hier abspielen",
     "addToQueue": "An Warteschlange anhängen",
     "exportM3u8": "Als M3U8 exportieren",
-    "importM3u8": "M3U / M3U8 importieren"
+    "importM3u8": "M3U / M3U8 importieren",
+    "playingFrom": "Aus Wiedergabeliste: {0}",
+    "removeCurrent": "Aus Wiedergabeliste entfernen",
+    "removeCurrentTitle": "Diesen Titel aus der Wiedergabeliste „{0}“ entfernen"
   },
   "covers": {
     "title": "Cover abgleichen",

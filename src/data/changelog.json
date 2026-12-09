@@ -38,6 +38,10 @@
       {
         "en": "Now Playing has a visible Clear queue button, so you no longer have to open the menu to empty the queue.",
         "pl": "Odtwarzanie ma teraz widoczny przycisk Wyczyść kolejkę, więc nie trzeba już otwierać menu, żeby opróżnić kolejkę."
+      },
+      {
+        "en": "When you play a playlist, Now Playing now says which playlist the song comes from, and a new Remove from playlist button takes the current song out of that playlist. The song keeps playing.",
+        "pl": "Gdy odtwarzasz playlistę, w Teraz odtwarzane widać teraz, z której playlisty pochodzi utwór, a nowy przycisk Usuń z playlisty usuwa bieżący utwór z tej playlisty. Utwór gra dalej."
       }
     ],
     "changed": [

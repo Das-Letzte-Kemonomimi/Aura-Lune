@@ -1,12 +1,18 @@
 import React from 'react';
-import { Disc } from '../../../components/ui/icons';
+import { Disc, ListMusic } from '../../../components/ui/icons';
 import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { Badge, Spinner, StatusDot } from '../../../components/ui';
+import { fmt } from '../../../utils/fmt';
 
 export type PlayerTrackHeaderProps = Pick<
   PlayerViewProps,
-  'currentAlbum' | 'cleanLiveTitle' | 'effectiveDisplayTitle' | 'effectiveDisplayArtist' | 'handleOpenAlbumInLibrary'
+  | 'currentAlbum'
+  | 'cleanLiveTitle'
+  | 'nowPlayingPlaylist'
+  | 'effectiveDisplayTitle'
+  | 'effectiveDisplayArtist'
+  | 'handleOpenAlbumInLibrary'
 > & {
   status: PlaybackStatus;
   loc?: PlayerViewProps['loc'];
@@ -20,6 +26,7 @@ export const PlayerTrackHeader: React.FC<PlayerTrackHeaderProps> = React.memo(({
   effectiveDisplayTitle,
   handleOpenAlbumInLibrary,
   loc,
+  nowPlayingPlaylist,
   status,
 }) => {
   const albumTitle = currentAlbum?.title || status.current_track?.album || '';
@@ -62,6 +69,12 @@ export const PlayerTrackHeader: React.FC<PlayerTrackHeaderProps> = React.memo(({
         <Badge tone="pink" size="sm" className="mt-1.5 gap-1.5">
           <StatusDot tone="red" pulse className="size-1.5" />
           LIVE: {cleanLiveTitle}
+        </Badge>
+      )}
+      {nowPlayingPlaylist && loc && (
+        <Badge tone="purple" size="sm" className="mt-1.5 max-w-full gap-1.5" title={nowPlayingPlaylist.playlistName}>
+          <ListMusic size={13} className="shrink-0" />
+          <span className="truncate">{fmt(loc.playlists.playingFrom, nowPlayingPlaylist.playlistName)}</span>
         </Badge>
       )}
     </div>

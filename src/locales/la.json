@@ -674,7 +674,10 @@
     "playFromHere": "Canta hinc",
     "addToQueue": "Adde ad ordinem",
     "exportM3u8": "In M3U8 exportare",
-    "importM3u8": "M3U / M3U8 importare"
+    "importM3u8": "M3U / M3U8 importare",
+    "playingFrom": "Ex tabula cantuum: {0}",
+    "removeCurrent": "Tolle e tabula cantuum",
+    "removeCurrentTitle": "Hunc cantum tolle e tabula cantuum «{0}»"
   },
   "covers": {
     "title": "Adapta tegumentum",

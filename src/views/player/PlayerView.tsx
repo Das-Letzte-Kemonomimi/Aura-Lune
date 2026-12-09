@@ -7,6 +7,7 @@ import type { AlbumRecord, DspEngineType, TrackRecord, PlaybackStatus } from '..
 import type { SpectralBandTriple } from '../../types/analysis';
 import { type QueueItem, type PlaybackQueue, type QueueCleanupAction } from '../../types/queue';
 import type { TrackBookmarkDto } from '../../types/player';
+import type { PlaylistOrigin } from '../../utils/playlistOrigins';
 import type { DspCombinationInfo } from '../dsp/DspStudioView';
 import { type Language, getTranslations } from '../../i18n';
 import type { AmbienceMode } from '../../components/player';
@@ -37,6 +38,10 @@ export interface PlayerViewProps {
   currentCover?: string | null;
   isCoverLoading?: boolean;
   cleanLiveTitle?: string | null;
+  /** The playlist the playing song was queued from, or null when it did not come from one. */
+  nowPlayingPlaylist: PlaylistOrigin | null;
+  /** Removes the playing song from that playlist; it keeps playing and stays in the queue. */
+  handleRemoveNowPlayingFromPlaylist: () => void;
   effectiveDisplayTitle: string;
   effectiveDisplayArtist: string;
   filePath: string | null;
