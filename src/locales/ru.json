@@ -157,7 +157,7 @@
     "tapeTypeChrome": "Хромовая лента (Type II — чистая карбоновая лента)",
     "tapeTypeMetal": "Металлическая лента (Type IV — золотые катушки NAB)",
     "vinylSpeed33": "Номинальная скорость 33⅓ RPM (Стандарт 12″ LP)",
-    "vinylSpeed45": "Номинальная скорость 45 RPM (Сингл 7″, быстрее)",
+    "vinylSpeed45": "Номинальная скорость 45 RPM (быстрее вращение)",
     "vinylLoFiTooltip": "Открыть Lo-Fi студию винила и кассеты",
     "currentChord": "Текущий аккорд:",
     "recomputeChordsTooltip": "Пересчитать аккорды",

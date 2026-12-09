@@ -4,15 +4,20 @@ import { useInertialSpin } from '../../../hooks/useInertialSpin';
 import { tauFromFrameLerp } from '../../../utils/smoothing';
 import { cn } from '../../../utils/cn';
 import { VinylRecord } from './VinylRecord';
-import { VinylSleeve } from './VinylSleeve';
 import { VinylTonearm } from './VinylTonearm';
-import { SLEEVE, formatForRpm, platterDegPerSec, recordGeometry, stageBox, tonearmAngle, type VinylRpm } from './vinylModel';
+import { DISH_RIM, RECORD, STAGE_H, STAGE_W, platterDegPerSec, stageBox, tonearmAngle, type VinylRpm } from './vinylModel';
 
 // Direct-drive inertia: ~0.2 s to spin up, ~0.41 s to brake (the former per-frame lerp of 0.08 / 0.04).
 const PLATTER_TAU_UP = tauFromFrameLerp(0.08);
 const PLATTER_TAU_DOWN = tauFromFrameLerp(0.04);
 
-const SLEEVE_CENTER_LEFT = stageBox(SLEEVE.x + SLEEVE.size / 2, 0, 0, 0).left;
+const RECORD_CENTER_LEFT = stageBox(RECORD.center.x, 0, 0, 0).left;
+/** Ambient glow behind the record: a blurred copy of the cover, a little smaller than the record. */
+const GLOW_SIZE = RECORD.diameter * 0.84;
+const GLOW_BOX = stageBox(RECORD.center.x - GLOW_SIZE / 2, RECORD.center.y - GLOW_SIZE / 2, GLOW_SIZE, GLOW_SIZE);
+/** The platter dish the record rests on. */
+const DISH_SIZE = RECORD.diameter + DISH_RIM * 2;
+const DISH_BOX = stageBox(RECORD.center.x - DISH_SIZE / 2, RECORD.center.y - DISH_SIZE / 2, DISH_SIZE, DISH_SIZE);
 
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -25,7 +30,7 @@ export interface VinylStageProps {
   isPlaying: boolean;
   /** Effective playback speed (DSP tempo × rate), 1 = nominal. */
   speed?: number;
-  /** 33⅓ plays a 12″ LP, 45 a 7″ single. */
+  /** Platter speed and stylus position: the record keeps its size at 33⅓ and 45, the arm rides a little closer to the label at 45. */
   rpm?: VinylRpm;
   /** Track progress 0..1: moves the tonearm from the lead-in to the run-out groove. */
   progress?: number;
@@ -37,8 +42,8 @@ export interface VinylStageProps {
 }
 
 /**
- * The vinyl artwork shared by Now Playing and Big Screen: the cover as a record sleeve, the record sliding
- * out of it and turning while playing, and a tonearm that tracks the song. The stage keeps an 8:5 ratio and
+ * The vinyl artwork shared by Now Playing and Big Screen: a record on its platter dish with the cover on its
+ * label, turning while playing, and a tonearm at the top right that tracks the song. The stage is square and
  * scales with its width.
  */
 const VinylStageBase: React.FC<VinylStageProps> = ({
@@ -53,8 +58,7 @@ const VinylStageBase: React.FC<VinylStageProps> = ({
   className,
 }) => {
   const [reduceMotion] = useState(prefersReducedMotion);
-  const geometry = recordGeometry(formatForRpm(rpm));
-  const armAngle = tonearmAngle({ playing: isPlaying, progress, format: geometry.format });
+  const armAngle = tonearmAngle({ playing: isPlaying, rpm, progress });
 
   const platterRef = useRef<HTMLDivElement | null>(null);
   useInertialSpin({
@@ -69,7 +73,7 @@ const VinylStageBase: React.FC<VinylStageProps> = ({
   });
 
   return (
-    <div className={cn('group relative aspect-8/5 w-full select-none', className)}>
+    <div className={cn('group relative w-full select-none', className)} style={{ aspectRatio: `${STAGE_W} / ${STAGE_H}` }}>
       {/* Ambient glow taken from the cover. Static blur; only its opacity changes. */}
       <div
         aria-hidden="true"
@@ -78,13 +82,20 @@ const VinylStageBase: React.FC<VinylStageProps> = ({
           isPlaying ? 'opacity-45' : 'opacity-20',
           !coverUrl && 'bg-accent-gradient',
         )}
-        style={stageBox(SLEEVE.x + 8, SLEEVE.y + 8, SLEEVE.size + 52, SLEEVE.size - 16)}
+        style={GLOW_BOX}
       >
         {coverUrl && <img src={coverUrl} alt="" draggable={false} decoding="async" className="size-full object-cover" />}
       </div>
 
-      <VinylRecord geometry={geometry} coverUrl={coverUrl} isPlaying={isPlaying} platterRef={platterRef} />
-      <VinylSleeve coverUrl={coverUrl} isCoverLoading={isCoverLoading} />
+      {/* Platter dish under the record */}
+      <div
+        aria-hidden="true"
+        data-testid="vinyl-dish"
+        className="pointer-events-none absolute rounded-full border-4 border-line bg-ink shadow-panel"
+        style={DISH_BOX}
+      />
+
+      <VinylRecord geometry={RECORD} coverUrl={coverUrl} isCoverLoading={isCoverLoading} isPlaying={isPlaying} platterRef={platterRef} />
       <VinylTonearm angle={armAngle} isPlaying={isPlaying} />
 
       {onTogglePlayPause && (
@@ -96,10 +107,10 @@ const VinylStageBase: React.FC<VinylStageProps> = ({
           // No lift, glow or filter from the base button styles: a filter here would re-composite the turning record.
           className="group/play absolute inset-0 z-30 rounded-xl hover:translate-none hover:shadow-none hover:filter-none active:scale-100"
         >
-          {/* Play/pause hint over the centre of the sleeve. */}
+          {/* Play/pause hint over the centre of the record. */}
           <span
             className="absolute top-1/2 flex size-11 -translate-1/2 items-center justify-center rounded-full bg-black/55 text-fg opacity-0 shadow-panel transition-opacity duration-200 group-hover/play:opacity-100 group-focus-visible/play:opacity-100"
-            style={{ left: SLEEVE_CENTER_LEFT }}
+            style={{ left: RECORD_CENTER_LEFT }}
           >
             {isPlaying ? <Pause className="size-5" fill="currentColor" /> : <Play className="size-5" fill="currentColor" />}
           </span>

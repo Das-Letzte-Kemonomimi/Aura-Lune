@@ -157,7 +157,7 @@
     "tapeTypeChrome": "Taśma chromowa (Type II / Chrome Dioxide — czysta taśma węglowa)",
     "tapeTypeMetal": "Taśma metalowa (Type IV / Pure Metal Particle — luksusowe złote szpule NAB)",
     "vinylSpeed33": "Prędkość nominalna 33⅓ RPM (Standardowy 12″ LP)",
-    "vinylSpeed45": "Prędkość nominalna 45 RPM (Singiel 7″, szybszy obrót fizyczny)",
+    "vinylSpeed45": "Prędkość nominalna 45 RPM (szybszy obrót)",
     "vinylLoFiTooltip": "Otwórz studio analogowego szumu winylu i taśmy (Lo-Fi Analog FX Popup)",
     "currentChord": "Aktualny akord:",
     "recomputeChordsTooltip": "Przelicz akordy ponownie",

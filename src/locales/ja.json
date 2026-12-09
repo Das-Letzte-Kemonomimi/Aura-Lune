@@ -157,7 +157,7 @@
     "tapeTypeChrome": "クロームテープ (Type II — クリアなカーボンテープ)",
     "tapeTypeMetal": "メタルテープ (Type IV — ゴールド NAB リール)",
     "vinylSpeed33": "公称速度 33⅓ RPM (標準 12″ LP)",
-    "vinylSpeed45": "公称速度 45 RPM (7″ シングル、高速回転)",
+    "vinylSpeed45": "公称速度 45 RPM (高速回転)",
     "vinylLoFiTooltip": "レコード & テープ Lo-Fi スタジオを開く（アナログ FX）",
     "currentChord": "現在のコード:",
     "recomputeChordsTooltip": "コードを再計算",

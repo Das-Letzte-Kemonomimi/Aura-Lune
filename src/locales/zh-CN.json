@@ -157,7 +157,7 @@
     "tapeTypeChrome": "铬粉磁带 (Type II — 清澈碳带)",
     "tapeTypeMetal": "金属磁带 (Type IV — 奢华金色 NAB 盘)",
     "vinylSpeed33": "标称转速 33⅓ RPM (标准 12″ LP)",
-    "vinylSpeed45": "标称转速 45 RPM (7″ 单曲盘，更快转速)",
+    "vinylSpeed45": "标称转速 45 RPM (更快转速)",
     "vinylLoFiTooltip": "打开黑胶与磁带 Lo-Fi 工作室（模拟音效）",
     "currentChord": "当前和弦:",
     "recomputeChordsTooltip": "重新计算和弦",

@@ -157,7 +157,7 @@
     "tapeTypeChrome": "Krominauha (Tyyppi II — puhdas nauha)",
     "tapeTypeMetal": "Metallinauha (Tyyppi IV — laadukkaat kultaiset NAB-kelat)",
     "vinylSpeed33": "Nimellisnopeus 33⅓ RPM (Vakio 12″ LP)",
-    "vinylSpeed45": "Nimellisnopeus 45 RPM (7″ single)",
+    "vinylSpeed45": "Nimellisnopeus 45 RPM (nopeampi pyöriminen)",
     "vinylLoFiTooltip": "Avaa Vinyl & Tape Lo-Fi Studio (Analog FX)",
     "currentChord": "Nykyinen sointu:",
     "recomputeChordsTooltip": "Laske soinnut uudelleen",

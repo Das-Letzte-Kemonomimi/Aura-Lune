@@ -1,11 +1,13 @@
 import React from 'react';
 import { Disc } from '../../ui/icons';
 import { cn } from '../../../utils/cn';
+import { CoverLoadingOverlay } from '../CoverLoadingOverlay';
 import { stageBox, type RecordGeometry } from './vinylModel';
 
 interface VinylRecordProps {
   geometry: RecordGeometry;
   coverUrl?: string | null;
+  isCoverLoading?: boolean;
   isPlaying: boolean;
   /** Receives the rotation (`style.transform`) from the stage's inertial spin loop. */
   platterRef: React.RefObject<HTMLDivElement | null>;
@@ -31,23 +33,15 @@ const SPIN_HINT_BACKGROUND =
   'conic-gradient(from 0deg, transparent 0deg 292deg, rgba(255,255,255,0.05) 312deg, transparent 332deg)';
 
 /** The black record: static grooves and sheen, with only the label and one faint arc turning. */
-export const VinylRecord: React.FC<VinylRecordProps> = ({ geometry, coverUrl, isPlaying, platterRef }) => {
-  const { centerIn, centerOut, diameter, labelRatio, holeRatio, format } = geometry;
+export const VinylRecord: React.FC<VinylRecordProps> = ({ geometry, coverUrl, isCoverLoading, isPlaying, platterRef }) => {
+  const { center, diameter, labelRatio, holeRatio } = geometry;
   const radius = diameter / 2;
-  // Laid out at its "out" position; while paused it slides back into the sleeve.
-  const slideInPct = ((centerIn.x - centerOut.x) / diameter) * 100;
 
   return (
     <div
-      data-format={format}
-      className={cn(
-        'pointer-events-none absolute rounded-full motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-out',
-        isPlaying ? 'delay-0' : 'delay-300',
-      )}
-      style={{
-        ...stageBox(centerOut.x - radius, centerOut.y - radius, diameter, diameter),
-        transform: isPlaying ? 'translateX(0)' : `translateX(${slideInPct.toFixed(2)}%)`,
-      }}
+      data-testid="vinyl-record"
+      className="pointer-events-none absolute rounded-full"
+      style={stageBox(center.x - radius, center.y - radius, diameter, diameter)}
     >
       {/* Playing glow around the rim (theme accent). */}
       <div
@@ -89,19 +83,19 @@ export const VinylRecord: React.FC<VinylRecordProps> = ({ geometry, coverUrl, is
             <Disc className="size-2/5 text-on-accent/80" />
           )}
           {/* Printed edge of the label. */}
-          <div className="absolute inset-0 rounded-full ring-2 ring-black/35 ring-inset" />
+          <div className="absolute inset-0 rounded-full ring-1 ring-black/40 ring-inset" />
         </div>
       </div>
 
       <div className="absolute inset-0 rounded-full mix-blend-screen" style={{ background: SHEEN_BACKGROUND }} />
 
-      {/* Spindle hole (a 7″ single has the large one, with a centre adapter). */}
+      {/* Spindle hole */}
       <div
-        className="absolute top-1/2 left-1/2 flex aspect-square -translate-1/2 items-center justify-center rounded-full bg-black ring-1 ring-white/30"
+        className="absolute top-1/2 left-1/2 aspect-square -translate-1/2 rounded-full bg-black ring-1 ring-white/30"
         style={{ width: `${holeRatio * 100}%` }}
-      >
-        {format === 'single' && <div className="size-1/3 rounded-full bg-zinc-300 ring-1 ring-black/40" />}
-      </div>
+      />
+
+      <CoverLoadingOverlay isLoading={isCoverLoading} size="md" roundedClassName="rounded-full" />
     </div>
   );
 };

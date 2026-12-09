@@ -1,28 +1,21 @@
 /**
- * Geometry of the "sleeve + record" vinyl stage, without React.
+ * Geometry of the vinyl stage (a record and its tonearm), without React.
  *
- * Everything is laid out in stage units: the stage is `STAGE_W` × `STAGE_H` (8:5), so a value converts to a
- * CSS percentage of the stage with `x / STAGE_W` or `y / STAGE_H`. The tonearm SVG uses the same units as
- * its viewBox, so the angles below land the stylus on the right groove at any rendered size.
+ * Everything is laid out in stage units: the stage is a `STAGE_W` × `STAGE_H` square, so a value converts to
+ * a CSS percentage of the stage with `x / STAGE_W` or `y / STAGE_H`. The record sits on its platter dish in
+ * the lower left and the tonearm pivots at the top right. The tonearm SVG uses the same units as its
+ * viewBox, so the angles below land the stylus on the right groove at any rendered size.
  */
 
+/** 33⅓ and 45 RPM share one 12″ record; they differ in speed and in where the stylus rides. */
 export type VinylRpm = 33 | 45;
-/** 33⅓ RPM plays a 12″ LP, 45 RPM a 7″ single. */
-export type VinylFormat = 'lp' | 'single';
 
-export const STAGE_W = 160;
+export const STAGE_W = 100;
 export const STAGE_H = 100;
 
-/** The square album sleeve, at the left of the stage. */
-export const SLEEVE = { x: 4, y: 8, size: 84 } as const;
-export const SLEEVE_RIGHT = SLEEVE.x + SLEEVE.size;
-const SLEEVE_CENTER_Y = SLEEVE.y + SLEEVE.size / 2;
-/** While playing, the whole label clears the sleeve edge by this much. */
-export const LABEL_CLEARANCE = 2.5;
-
 /** Tonearm pivot (top right) and the distance from the pivot to the stylus tip. */
-export const PIVOT = { x: 150, y: 16 } as const;
-export const ARM_LENGTH = 52;
+export const PIVOT = { x: 94, y: 15 } as const;
+export const ARM_LENGTH = 60;
 /** Arm rest: where the stylus sits when the arm is parked (pointing straight down). */
 export const ARM_REST = { x: PIVOT.x, y: PIVOT.y + ARM_LENGTH } as const;
 
@@ -32,58 +25,37 @@ export interface Point {
 }
 
 export interface RecordGeometry {
-  format: VinylFormat;
   diameter: number;
-  /** Centre while paused: the record rests in the sleeve and only its edge peeks out. */
-  centerIn: Point;
-  /** Centre while playing: the record has slid out of the sleeve. */
-  centerOut: Point;
+  center: Point;
   /** Label diameter as a fraction of the record diameter. */
   labelRatio: number;
-  /** Spindle hole diameter as a fraction of the record diameter (a 7″ single has the large hole). */
+  /** Spindle hole diameter as a fraction of the record diameter. */
   holeRatio: number;
-  /** Radius where the stylus lands (lead-in groove), as a fraction of the record radius. */
-  leadInRatio: number;
-  /** Radius of the run-out groove at the end of the side, as a fraction of the record radius. */
-  runOutRatio: number;
 }
 
-interface FormatSpec {
-  /** Diameter relative to the sleeve side. */
-  sizeRatio: number;
-  /** Share of the diameter peeking out of the sleeve while paused. */
-  peekIn: number;
-  labelRatio: number;
-  holeRatio: number;
-  leadInRatio: number;
-  runOutRatio: number;
-}
-
-const FORMATS: Record<VinylFormat, FormatSpec> = {
-  lp: { sizeRatio: 0.94, peekIn: 0.08, labelRatio: 0.36, holeRatio: 0.03, leadInRatio: 0.95, runOutRatio: 0.45 },
-  single: { sizeRatio: 0.58, peekIn: 0.08, labelRatio: 0.48, holeRatio: 0.16, leadInRatio: 0.93, runOutRatio: 0.56 },
+export const RECORD: RecordGeometry = {
+  diameter: 84,
+  center: { x: 46, y: 54 },
+  labelRatio: 0.44,
+  holeRatio: 0.03,
 };
 
-export function formatForRpm(rpm: VinylRpm): VinylFormat {
-  return rpm === 45 ? 'single' : 'lp';
+/** Width of the platter dish rim around the record. */
+export const DISH_RIM = 3;
+
+/** Where the stylus rides, as fractions of the record radius. */
+export interface Grooves {
+  /** Lead-in groove, where the stylus lands. */
+  leadInRatio: number;
+  /** Run-out groove at the end of the side (just outside the label). */
+  runOutRatio: number;
 }
 
-export function recordGeometry(format: VinylFormat): RecordGeometry {
-  const spec = FORMATS[format];
-  const diameter = SLEEVE.size * spec.sizeRatio;
-  const labelRadius = (diameter * spec.labelRatio) / 2;
-  return {
-    format,
-    diameter,
-    centerIn: { x: SLEEVE_RIGHT + spec.peekIn * diameter - diameter / 2, y: SLEEVE_CENTER_Y },
-    // Out far enough that the whole label (the cover) shows beside the sleeve.
-    centerOut: { x: SLEEVE_RIGHT + labelRadius + LABEL_CLEARANCE, y: SLEEVE_CENTER_Y },
-    labelRatio: spec.labelRatio,
-    holeRatio: spec.holeRatio,
-    leadInRatio: spec.leadInRatio,
-    runOutRatio: spec.runOutRatio,
-  };
-}
+/** At 45 RPM the arm sits a little closer to the label than at 33⅓. */
+export const GROOVES: Record<VinylRpm, Grooves> = {
+  33: { leadInRatio: 0.95, runOutRatio: 0.5 },
+  45: { leadInRatio: 0.88, runOutRatio: 0.47 },
+};
 
 /**
  * Clockwise arm rotation (degrees, 0 = parked, pointing straight down) that puts the stylus at `radius`
@@ -115,18 +87,18 @@ export function stylusPoint(angleDeg: number, pivot: Point = PIVOT, length = ARM
 
 export interface TonearmInput {
   playing: boolean;
+  rpm: VinylRpm;
   /** Track progress, 0..1 (clamped). */
   progress: number;
-  format: VinylFormat;
 }
 
 /** Tonearm angle: parked when paused, otherwise tracking from the lead-in groove to the run-out groove. */
-export function tonearmAngle({ playing, progress, format }: TonearmInput): number {
+export function tonearmAngle({ playing, rpm, progress }: TonearmInput): number {
   if (!playing) return 0;
-  const geo = recordGeometry(format);
   const p = Number.isFinite(progress) ? Math.min(1, Math.max(0, progress)) : 0;
-  const ratio = geo.leadInRatio + (geo.runOutRatio - geo.leadInRatio) * p;
-  return armAngleForRadius((ratio * geo.diameter) / 2, geo.centerOut);
+  const { leadInRatio, runOutRatio } = GROOVES[rpm];
+  const ratio = leadInRatio + (runOutRatio - leadInRatio) * p;
+  return armAngleForRadius((ratio * RECORD.diameter) / 2, RECORD.center);
 }
 
 /** Nominal platter speed in degrees per second: 33⅓ RPM = 200°/s, 45 RPM = 270°/s. */
