@@ -42,7 +42,11 @@ export type DockToolsProps = Pick<
   | 'onToggleMiniPlayer'
 > & { compact?: boolean };
 
-/** Right rail: DSP engine, lyrics, queue, volume and window controls. */
+/**
+ * Right rail: DSP engine, lyrics, queue, volume and window controls. In the three-zone
+ * layouts it is a size container and, as it narrows, drops the engine name, then the
+ * pitch/tempo badges, then the volume slider, then the DSP button.
+ */
 export const DockTools: React.FC<DockToolsProps> = ({
   compact,
   activeTab,
@@ -65,10 +69,18 @@ export const DockTools: React.FC<DockToolsProps> = ({
   const closeDspMenu = () => setIsDspQuickMenuOpen(false);
   const dspBypassed = status.engine === 'Bypass';
   const queueTitle = `${loc.nav.queue} (${queue.items.length})`;
+  const pitchText = status.pitch_semitones !== 0 ? `${status.pitch_semitones > 0 ? '+' : ''}${status.pitch_semitones} st` : null;
+  const tempoText = status.tempo_ratio !== 1.0 ? `${status.tempo_ratio.toFixed(2)}x` : null;
+  const engineDetail =
+    status.engine === 'Bypass'
+      ? `Direct Bypass (${loc.bottomDock.cleanAudio})`
+      : status.engine === 'RubberBand'
+        ? 'Rubber Band (Hi-Fi R3)'
+        : status.engine;
 
   return (
-    <div className="flex min-w-0 items-center justify-end gap-2.5 max-lg:gap-2">
-      <div className="flex items-center gap-1.5 max-lg:hidden">
+    <div className={cn('flex min-w-0 items-center justify-end gap-2.5 max-lg:gap-2', !compact && 'lg:@container')}>
+      <div className="flex items-center gap-1.5 max-lg:hidden @max-[18rem]:hidden">
         <Popover
           open={isDspQuickMenuOpen}
           onClose={closeDspMenu}
@@ -88,17 +100,13 @@ export const DockTools: React.FC<DockToolsProps> = ({
                 variant="ghost"
                 onClick={onCycleDspEngine}
                 className="gap-1.5 rounded-r-none border-0 py-0 pr-3 font-bold text-inherit hover:text-inherit"
-                title={fmt(
-                  loc.bottomDock.dspEngineCycleTooltip,
-                  status.engine === 'Bypass'
-                    ? `Direct Bypass (${loc.bottomDock.cleanAudio})`
-                    : status.engine === 'RubberBand'
-                      ? 'Rubber Band (Hi-Fi R3)'
-                      : status.engine
-                )}
+                // Also carries pitch and tempo, for when their badges do not fit.
+                title={fmt(loc.bottomDock.dspEngineCycleTooltip, [engineDetail, pitchText, tempoText].filter(Boolean).join(', '))}
               >
                 <Zap fill={dspBypassed ? 'none' : 'currentColor'} />
-                {status.engine === 'RubberBand' ? 'Rubber Band' : status.engine}
+                <span className={cn('@max-xl:sr-only', compact && 'max-2xl:sr-only')}>
+                  {status.engine === 'RubberBand' ? 'Rubber Band' : status.engine}
+                </span>
               </Button>
               <Button
                 variant="ghost"
@@ -135,24 +143,24 @@ export const DockTools: React.FC<DockToolsProps> = ({
           ))}
         </Popover>
 
-        {!compact && status.pitch_semitones !== 0 && (
+        {!compact && pitchText && (
           <Badge
             tone={dspBypassed ? 'neutral' : 'pink'}
             size="sm"
             title={dspBypassed ? `${loc.bottomDock.pitchTooltip}: ${loc.bottomDock.bypassedTooltip}` : loc.bottomDock.pitchTooltip}
-            className={cn(dspBypassed && 'opacity-60')}
+            className={cn('@max-[28rem]:hidden', dspBypassed && 'opacity-60')}
           >
-            {status.pitch_semitones > 0 ? `+${status.pitch_semitones}` : status.pitch_semitones} st
+            {pitchText}
           </Badge>
         )}
-        {!compact && status.tempo_ratio !== 1.0 && (
+        {!compact && tempoText && (
           <Badge
             tone={dspBypassed ? 'neutral' : 'cyan'}
             size="sm"
             title={dspBypassed ? `${loc.bottomDock.tempoTooltip}: ${loc.bottomDock.bypassedTooltip}` : loc.bottomDock.tempoTooltip}
-            className={cn(dspBypassed && 'opacity-60')}
+            className={cn('@max-[28rem]:hidden', dspBypassed && 'opacity-60')}
           >
-            {status.tempo_ratio.toFixed(2)}x
+            {tempoText}
           </Badge>
         )}
       </div>

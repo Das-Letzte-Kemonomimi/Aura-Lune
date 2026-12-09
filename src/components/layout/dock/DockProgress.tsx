@@ -107,7 +107,7 @@ export const DockProgress: React.FC<DockProgressProps> = ({
             onSeekCommit?.(Number(e.currentTarget.value));
           }
         }}
-        className="h-1.5 flex-1 range-fill"
+        className="h-1.5 min-w-0 flex-1 range-fill"
         style={cssVars({ '--fill': `${seekProgressPercent}%` })}
       />
       <span className="min-w-11 rounded-md bg-black/30 px-1.5 py-px text-center font-mono text-xs tabular-nums text-fg-muted">{formatTime(status.duration_ms || 0)}</span>
