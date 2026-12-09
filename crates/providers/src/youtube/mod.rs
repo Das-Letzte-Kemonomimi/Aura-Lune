@@ -153,10 +153,13 @@ impl YouTubeMusicProvider {
     }
 
     fn effective_cache_dir(&self) -> PathBuf {
-        self.config
+        let dir = self
+            .config
             .stream_cache_dir
             .clone()
-            .unwrap_or_else(|| std::env::temp_dir().join("auralune-ytdlp-streams"))
+            .unwrap_or_else(|| std::env::temp_dir().join("auralune-ytdlp-streams"));
+        cache::sweep_stale_part_files_once(&dir);
+        dir
     }
 
     /// Whether the primary player client failed often enough to be skipped (see

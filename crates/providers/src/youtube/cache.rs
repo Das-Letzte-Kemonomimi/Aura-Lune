@@ -65,13 +65,67 @@ pub fn sanitize_cache_id(raw: &str) -> String {
     }
 }
 
+/// Marker of a download in progress. A file with it anywhere in its name is never a cache hit.
+const PART_MARKER: &str = ".part";
+
+/// Files that are older than this and still partial belong to a download that died.
+pub const STALE_PART_FILE_AGE: Duration = Duration::from_secs(10 * 60);
+
+/// Name of the temporary file a download writes before it is renamed to `{key}.{ext}`.
+pub fn part_file_name(key: &str, pid: u32, seq: u64) -> String {
+    format!("{key}.{pid}.{seq}{PART_MARKER}")
+}
+
 pub fn is_audio_cache_filename(name: &str) -> bool {
-    !name.ends_with(".part")
+    !name.contains(PART_MARKER)
         && !name.ends_with(".ytdl")
         && !name.ends_with(".tmp")
         && !name.ends_with(".meta.json")
         && !name.ends_with(".wave.json")
         && !(name.starts_with("browse_") && name.ends_with(".json"))
+}
+
+/// Removes partial downloads (`.part`, `.ytdl`) older than `max_age` and returns how many it removed.
+pub fn remove_stale_part_files(cache_dir: &Path, max_age: Duration) -> usize {
+    let Ok(entries) = std::fs::read_dir(cache_dir) else {
+        return 0;
+    };
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if !name.contains(PART_MARKER) && !name.ends_with(".ytdl") {
+            continue;
+        }
+        let is_stale = entry
+            .metadata()
+            .ok()
+            .filter(|m| m.is_file())
+            .and_then(|m| m.modified().ok())
+            .and_then(|mtime| SystemTime::now().duration_since(mtime).ok())
+            .is_some_and(|age| age >= max_age);
+        if is_stale && std::fs::remove_file(&path).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
+/// Sweeps stale partial downloads the first time `cache_dir` is used in this process.
+pub fn sweep_stale_part_files_once(cache_dir: &Path) {
+    use std::collections::HashSet;
+    use std::sync::{Mutex, OnceLock};
+    static SWEPT: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+    let swept = SWEPT.get_or_init(Mutex::default);
+    let first_use = swept
+        .lock()
+        .map(|mut dirs| dirs.insert(cache_dir.to_path_buf()))
+        .unwrap_or(false);
+    if first_use {
+        remove_stale_part_files(cache_dir, STALE_PART_FILE_AGE);
+    }
 }
 
 pub fn sidecar_meta_path(cache_dir: &Path, safe_id: &str) -> PathBuf {
@@ -265,11 +319,13 @@ pub fn cached_dir_stats(cache_dir: &Path) -> (usize, u64) {
         let Ok(meta) = entry.metadata() else {
             continue;
         };
+        let name = path.file_name().and_then(|n| n.to_str());
+        if name.is_some_and(|n| n.contains(PART_MARKER)) {
+            continue;
+        }
         total_bytes = total_bytes.saturating_add(meta.len());
-        if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-            if is_audio_cache_filename(name) && meta.len() >= MIN_VALID_AUDIO_BYTES {
-                audio_tracks += 1;
-            }
+        if name.is_some_and(is_audio_cache_filename) && meta.len() >= MIN_VALID_AUDIO_BYTES {
+            audio_tracks += 1;
         }
     }
     (audio_tracks, total_bytes)
