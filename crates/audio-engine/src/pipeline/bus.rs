@@ -227,6 +227,12 @@ impl AudioEngine {
 
     /// End of track: "stop after current", repeat, or move to the next one.
     fn handle_eos(&self, events: &mut Vec<PlayerEvent>) {
+        // A manual Next/Previous is already moving the queue (its fade-out can span the end of the
+        // track); advancing here as well would skip a song.
+        if self.manual_switches.load(Ordering::SeqCst) > 0 {
+            info!("End of track during a manual track switch; the switch owns the queue");
+            return;
+        }
         // The "Stop After Current Track" flag (foobar2000 classic) is one-shot.
         if self.stop_after_current.swap(false, Ordering::SeqCst) {
             info!("'Stop After Current Track' is active; stopping the audio pipeline instead of moving to the next track");
@@ -261,6 +267,18 @@ impl AudioEngine {
             self.mark_stopped();
             return;
         };
+        // A remote track would resolve over the network here, on the ticker thread: hand it to the
+        // host instead (see `finish_replay`).
+        if self.defer_remote_eos.load(Ordering::Relaxed) && uri.starts_with("auralune-provider://")
+        {
+            info!(
+                "{}: deferring the remote repeat to the background loader",
+                reason
+            );
+            self.mark_stopped();
+            events.push(PlayerEvent::ReplayPending(uri));
+            return;
+        }
         info!(
             "{}: reloading and replaying the track from the start: {}",
             reason, uri
@@ -500,3 +518,7 @@ fn tag_text(tags: &gst::TagListRef) -> Option<String> {
     };
     (!text.is_empty()).then_some(text)
 }
+
+#[cfg(test)]
+#[path = "bus_test.rs"]
+mod tests;

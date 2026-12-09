@@ -51,6 +51,9 @@ pub enum PlayerEvent {
     },
     Eos,
     AdvancePending(QueueItem),
+    /// Repeat of a remote track: the host resolves it off the ticker thread, see
+    /// [`AudioEngine::finish_replay`].
+    ReplayPending(String),
     TrackLooped,
     Error(String),
     Warning(String),
@@ -235,6 +238,17 @@ impl ResolvedSourceUri {
 pub type StreamUriResolver =
     Box<dyn Fn(&str) -> Result<ResolvedSourceUri, AudioEngineError> + Send + Sync>;
 
+/// Marks a manual track switch in progress; see [`AudioEngine::begin_manual_switch`].
+pub(crate) struct ManualSwitchGuard {
+    counter: Arc<AtomicU32>,
+}
+
+impl Drop for ManualSwitchGuard {
+    fn drop(&mut self) {
+        self.counter.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// Thread-safe audio pipeline controller.
 #[derive(Clone)]
 pub struct AudioEngine {
@@ -258,6 +272,9 @@ pub struct AudioEngine {
     dsp_resync_gen: Arc<AtomicU64>,
     /// When true, `advance_after_eos` delegates uncached/remote `auralune-provider://` loads via `PlayerEvent::AdvancePending`.
     defer_remote_eos: Arc<AtomicBool>,
+    /// Number of manual Next/Previous switches in progress; the end-of-track handler stands aside
+    /// while it is not zero, so one track change never moves the queue twice.
+    manual_switches: Arc<AtomicU32>,
     volume_element: gst::Element,
     atomic_volume: Arc<AtomicU64>,
     /// Persistent fader worker handle (exits cleanly when the last engine clone drops).

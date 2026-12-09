@@ -445,6 +445,7 @@ impl AudioEngine {
             loading_gen: Arc::new(AtomicU64::new(0)),
             dsp_resync_gen: Arc::new(AtomicU64::new(0)),
             defer_remote_eos: Arc::new(AtomicBool::new(false)),
+            manual_switches: Arc::new(AtomicU32::new(0)),
             volume_element,
             atomic_volume,
             volume_fader,

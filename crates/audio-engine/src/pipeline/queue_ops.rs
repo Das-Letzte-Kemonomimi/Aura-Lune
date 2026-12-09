@@ -311,6 +311,11 @@ impl AudioEngine {
         &self,
         initial_item: QueueItem,
     ) -> Result<Option<QueueItem>, AudioEngineError> {
+        // The user may have picked another song before this transition got to run.
+        if !self.is_current_queue_item(&initial_item.id) {
+            return Ok(None);
+        }
+        let load_gen_before = self.load_generation.load(Ordering::SeqCst);
         let mut candidate = Some(initial_item);
         for attempt in 0..3 {
             let Some(item) = candidate.take() else {
@@ -344,6 +349,15 @@ impl AudioEngine {
                             item.uri
                         ))
                     );
+                    // Each attempt is exactly one load. Another load, or another current song,
+                    // means the user picked something while this one was resolving: it wins.
+                    let own_loads = load_gen_before + attempt as u64 + 1;
+                    if self.load_generation.load(Ordering::SeqCst) != own_loads
+                        || !self.is_current_queue_item(&item.id)
+                    {
+                        info!("Queue: deferred EOS transition superseded by a newer selection");
+                        return Ok(None);
+                    }
                     if attempt == 2 {
                         let _ = self.stop();
                         return Err(err);
@@ -354,6 +368,32 @@ impl AudioEngine {
         }
         let _ = self.stop();
         Ok(None)
+    }
+
+    /// Loads and plays `uri` again from the start for a deferred repeat (`PlayerEvent::ReplayPending`).
+    /// Returns `Ok(false)` when a newer load superseded it while it resolved.
+    pub fn finish_replay(&self, uri: &str) -> Result<bool, AudioEngineError> {
+        if !self.load_uri_checked(uri)? {
+            return Ok(false);
+        }
+        self.play()?;
+        Ok(true)
+    }
+
+    fn is_current_queue_item(&self, id: &str) -> bool {
+        self.queue
+            .lock_safe()
+            .current_item()
+            .is_some_and(|item| item.id == id)
+    }
+
+    /// Marks a manual Next/Previous as running until the guard drops: the end-of-track handler
+    /// leaves the queue alone meanwhile.
+    pub(crate) fn begin_manual_switch(&self) -> ManualSwitchGuard {
+        self.manual_switches.fetch_add(1, Ordering::SeqCst);
+        ManualSwitchGuard {
+            counter: self.manual_switches.clone(),
+        }
     }
 
     /// Sets the callback [`Self::play_next`] runs first, so the host can extend an ended queue
@@ -374,6 +414,7 @@ impl AudioEngine {
         if let Some(hook) = self.before_next_hook.get() {
             hook(self);
         }
+        let _manual_switch = self.begin_manual_switch();
         let ctx = self.switch_context();
         if ctx.crossfade_ms > 0 {
             let fade_out_ms = (ctx.crossfade_ms / 8).clamp(30, 150);
@@ -408,6 +449,7 @@ impl AudioEngine {
             }
         }
 
+        let _manual_switch = self.begin_manual_switch();
         let ctx = self.switch_context();
         if ctx.crossfade_ms > 0 {
             let fade_out_ms = (ctx.crossfade_ms / 8).clamp(30, 150);
