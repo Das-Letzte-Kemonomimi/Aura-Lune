@@ -1,11 +1,10 @@
 [
   {
-    "version": "2.4.2-dev",
-    "codename": "Development Channel",
+    "version": "2.5.0",
+    "codename": "Search & Stream",
     "date": "2026-12-09",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isDev": true,
-    "isLatest": false,
+    "isLatest": true,
     "added": [
       {
         "en": "A new Search tab lets you browse and play YouTube Music for free without an account, as well as music from your own Navidrome or Jellyfin server. Sign in to YouTube Music through your browser (the login is kept in your system keyring) to see your own playlists and favorites.",
@@ -190,7 +189,7 @@
     "codename": "Autoplay & Folders",
     "date": "2026-12-05",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isLatest": true,
+    "isLatest": false,
     "added": [
       {
         "en": "Autoplay: when your album, playlist or selection ends, the music keeps going with similar songs from your library. It is on by default; you can switch it off in Settings → Playback.",
