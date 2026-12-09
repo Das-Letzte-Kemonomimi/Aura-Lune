@@ -275,7 +275,12 @@ pub async fn tools_install(
     state: State<'_, AppState>,
 ) -> Result<ExternalToolsStatus, CommandError> {
     let data_dir = app.path().app_data_dir()?;
-    install::install_tool(&app, &data_dir, tool).await?;
+    install::install_tool(
+        &data_dir,
+        tool,
+        Some(install::progress_emitter(app.clone(), tool)),
+    )
+    .await?;
     set_update_available(tool, false);
     status_after_change(&state, &data_dir).await
 }

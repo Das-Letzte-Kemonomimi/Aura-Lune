@@ -185,7 +185,11 @@ struct ProgressPayload {
     total: Option<u64>,
 }
 
-fn progress_emitter(app: AppHandle, tool: ToolId) -> Box<dyn Fn(u64, Option<u64>) + Send + Sync> {
+/// Progress callback for `install_tool`: `(downloaded, total)` in bytes.
+pub type ProgressCallback = Box<dyn Fn(u64, Option<u64>) + Send + Sync>;
+
+/// Emits `auralune://tool-install-progress`, throttled to about 10 Hz.
+pub fn progress_emitter(app: AppHandle, tool: ToolId) -> ProgressCallback {
     let last_emit_ms = AtomicU64::new(0);
     Box::new(move |downloaded, total| {
         let now = crate::commands::tools::now_ms();
@@ -252,9 +256,9 @@ async fn self_check(path: &Path, label: &str) -> Result<Option<String>, CommandE
 
 /// Downloads, verifies and installs the latest release of `tool` into `data_dir/bin`.
 pub async fn install_tool(
-    app: &AppHandle,
     data_dir: &Path,
     tool: ToolId,
+    progress: Option<ProgressCallback>,
 ) -> Result<(), CommandError> {
     let spec = install_spec(tool, std::env::consts::ARCH)?;
     let label = tool.label();
@@ -280,7 +284,7 @@ pub async fn install_tool(
             &download_path,
             Some(&expected_sha256),
             Arc::new(AtomicBool::new(false)),
-            Some(progress_emitter(app.clone(), tool)),
+            progress,
         )
         .await
         .map_err(|e| CommandError::from(e).context(format!("Failed to download {label}")))?;
