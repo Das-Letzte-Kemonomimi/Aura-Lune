@@ -94,7 +94,8 @@ pub fn resolve_provider_uri_blocking(
     // A missing tool keeps its own variant so the UI can offer the External tools fix.
     let stream = resolved.map_err(|e| match e {
         providers::ProviderError::ToolMissing(message) => AudioEngineError::ToolMissing(message),
-        other => AudioEngineError::Pipeline(other.to_string()),
+        // Transport errors quote the signed request URL.
+        other => AudioEngineError::Pipeline(domain::redact::redact_urls(&other.to_string())),
     })?;
     if let Some(meta) = cache_meta::build_cached_track_meta(state, logical_uri, Some(&stream)) {
         cache_meta::store_provider_track_meta(state, meta);

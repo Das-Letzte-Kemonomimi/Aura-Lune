@@ -124,10 +124,11 @@ impl JellyfinClient {
                 "Jellyfin sign-in returned HTTP {status}"
             )));
         }
-        let body: Value = resp
-            .json()
-            .await
-            .map_err(|e| ProviderError::Network(format!("Invalid Jellyfin auth response: {e}")))?;
+        let body: Value = resp.json().await.map_err(|e| {
+            ProviderError::Network(domain::redact::redact_urls(&format!(
+                "Invalid Jellyfin auth response: {e}"
+            )))
+        })?;
         let access_token = body
             .get("AccessToken")
             .and_then(Value::as_str)
@@ -185,9 +186,11 @@ impl JellyfinClient {
                 "Jellyfin API returned HTTP {status}"
             )));
         }
-        resp.json::<Value>()
-            .await
-            .map_err(|e| ProviderError::Network(format!("Invalid Jellyfin JSON response: {e}")))
+        resp.json::<Value>().await.map_err(|e| {
+            ProviderError::Network(domain::redact::redact_urls(&format!(
+                "Invalid Jellyfin JSON response: {e}"
+            )))
+        })
     }
 
     pub async fn get_bytes(

@@ -58,9 +58,12 @@ impl ProviderHttp {
         if let Some(limiter) = &self.rate_limiter {
             limiter.wait().await;
         }
-        send_with_retry(request)
-            .await
-            .map_err(|e| ProviderError::Network(format!("HTTP request failed: {e}")))
+        send_with_retry(request).await.map_err(|e| {
+            // The request URL in the error carries the signed query (Subsonic `t` / `s`).
+            ProviderError::Network(domain::redact::redact_urls(&format!(
+                "HTTP request failed: {e}"
+            )))
+        })
     }
 }
 
@@ -104,11 +107,11 @@ pub async fn read_bounded_image_response(
             .unwrap_or(0)
             .min(metadata::MAX_COVER_BYTES) as usize,
     );
-    while let Some(chunk) = resp
-        .chunk()
-        .await
-        .map_err(|e| ProviderError::Network(format!("Failed reading {label} cover bytes: {e}")))?
-    {
+    while let Some(chunk) = resp.chunk().await.map_err(|e| {
+        ProviderError::Network(domain::redact::redact_urls(&format!(
+            "Failed reading {label} cover bytes: {e}"
+        )))
+    })? {
         if (bytes.len() as u64).saturating_add(chunk.len() as u64) > metadata::MAX_COVER_BYTES {
             return Err(ProviderError::Validation(format!(
                 "{label} cover exceeds maximum allowed size"
