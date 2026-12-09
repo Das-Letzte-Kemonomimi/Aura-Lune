@@ -365,6 +365,7 @@ pub fn run() {
             search_clear_stream_cache,
             search_get_cache_stats,
             search_update_cache_settings,
+            search_set_youtube_quality,
             search_get_queue_provider_meta,
             search_query,
             search_get_collection,

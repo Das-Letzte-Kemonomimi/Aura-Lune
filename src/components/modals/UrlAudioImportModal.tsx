@@ -60,7 +60,7 @@ export const UrlAudioImportModal: React.FC<UrlAudioImportModalProps> = (props) =
   } = props;
   const titleId = useId();
   const [url, setUrl] = useState<string>('');
-  const [format, setFormat] = useState<string>('flac');
+  const [format, setFormat] = useState<string>('original');
   const [bitrate, setBitrate] = useState<string>('0');
   const [downloadPlaylist, setDownloadPlaylist] = useState<boolean>(false);
   const [maxItems, setMaxItems] = useState<number>(0); // 0 = all

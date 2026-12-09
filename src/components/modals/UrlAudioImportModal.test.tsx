@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getTranslations } from '../../i18n';
 import { OPEN_SETTINGS_EVENT } from '../../state/settingsNavigation';
@@ -42,5 +42,24 @@ describe('UrlAudioImportModal', () => {
 
     await screen.findByDisplayValue('/home/user/Music');
     expect(screen.queryByText(loc.tools.urlImportNeedsYtdlp)).toBeNull();
+  });
+
+  it('imports in the original format by default, without re-encoding', async () => {
+    mockBackend(toolsStatus('managed', 'managed'));
+    render(<UrlAudioImportModal isOpen currentLang="en" onClose={vi.fn()} />);
+    await screen.findByDisplayValue('/home/user/Music');
+
+    expect(screen.getByText(loc.urlImport.originalNotice)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(loc.urlImport.urlLabel), {
+      target: { value: 'https://music.youtube.com/watch?v=abc' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: loc.urlImport.btnDownloadTrack }));
+
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith(
+        'import_audio_from_url',
+        expect.objectContaining({ format: 'original', bitrate: '0' }),
+      ),
+    );
   });
 });

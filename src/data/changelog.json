@@ -22,6 +22,14 @@
       {
         "en": "New Settings → External tools page: install yt-dlp and Deno with one click, see which copies are in use, and let Aura-Lune keep them up to date once a day. When YouTube Music, importing from a URL or browser sign-in needs a missing tool, a Set up button takes you straight there. YouTube Music also pre-loads the next two songs in your queue.",
         "pl": "Nowa strona Ustawienia → Narzędzia zewnętrzne: zainstaluj yt-dlp i Deno jednym kliknięciem, sprawdź, które kopie są używane, i pozwól Aura-Lune aktualizować je raz dziennie. Gdy YouTube Music, import z adresu URL lub logowanie przez przeglądarkę potrzebuje brakującego narzędzia, przycisk Skonfiguruj prowadzi prosto tam. YouTube Music wczytuje też z wyprzedzeniem dwa kolejne utwory z kolejki."
+      },
+      {
+        "en": "YouTube Music has a Stream quality choice in the provider settings: Best available (up to 256 kbps with YouTube Premium), High (up to 160 kbps) or Data saver (about 64 kbps). Aura-Lune now always picks the Opus version when YouTube offers one and skips the volume-squashed versions YouTube sometimes serves, and the quality badge shows a Premium mark when you get the 256 kbps stream.",
+        "pl": "YouTube Music ma wybór jakości strumienia w ustawieniach dostawcy: Najlepsza dostępna (do 256 kb/s z YouTube Premium), Wysoka (do 160 kb/s) lub Oszczędzanie danych (ok. 64 kb/s). Aura-Lune zawsze wybiera wersję Opus, jeśli YouTube ją oferuje, i pomija wersje ze spłaszczoną głośnością, które YouTube czasem wysyła, a znaczek jakości pokazuje oznaczenie Premium, gdy dostajesz strumień 256 kb/s."
+      },
+      {
+        "en": "ReplayGain now works for YouTube Music: after a song is downloaded, Aura-Lune measures its loudness once in the background, so from the next play on it sits at the same level as your tagged library tracks instead of jumping louder or quieter.",
+        "pl": "ReplayGain działa teraz także dla YouTube Music: po pobraniu utworu Aura-Lune raz mierzy w tle jego głośność, więc od następnego odtworzenia gra on na tym samym poziomie co utwory z tagami w Twojej bibliotece, zamiast nagle być głośniejszy lub cichszy."
       }
     ],
     "changed": [
@@ -56,6 +64,10 @@
       {
         "en": "YouTube Music tracks start much faster: Aura-Lune now asks YouTube for the song in a way that skips the hidden ad wait, which cut the start time from around 8 seconds to under 2 in our tests. A track that cannot load no longer retries for a long time when the problem is your sign-in or a missing tool, and pre-loading the next songs now runs quietly in the background, one at a time, so it does not cause stutters while you listen.",
         "pl": "Utwory z YouTube Music startują znacznie szybciej: Aura-Lune pobiera teraz utwór z YouTube w sposób, który omija ukryte oczekiwanie na reklamę, co w naszych testach skróciło start z około 8 sekund do niecałych 2. Utwór, którego nie da się wczytać, nie jest już długo ponawiany, gdy problemem jest logowanie albo brakujące narzędzie, a wczytywanie kolejnych utworów działa teraz po cichu w tle, po jednym naraz, więc nie powoduje zacięć podczas słuchania."
+      },
+      {
+        "en": "Import from URL has a new Original format, now the default: it saves the audio exactly as the site sends it, with no re-encoding, so you keep the best quality the source has in a much smaller file than FLAC. The other formats are still there when you want a conversion.",
+        "pl": "Import z URL ma nowy format Oryginał, teraz domyślny: zapisuje dźwięk dokładnie tak, jak wysyła go serwis, bez ponownego kodowania, więc zachowujesz najlepszą jakość źródła w znacznie mniejszym pliku niż FLAC. Pozostałe formaty nadal są dostępne, gdy chcesz konwersji."
       }
     ],
     "fixed": [

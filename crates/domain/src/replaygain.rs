@@ -67,6 +67,8 @@ pub const TAGGED_PREAMP_MAX_DB: f64 = 12.0;
 /// Range of the preamp for files without ReplayGain tags.
 pub const UNTAGGED_PREAMP_MIN_DB: f64 = -15.0;
 pub const UNTAGGED_PREAMP_MAX_DB: f64 = 15.0;
+/// Range of `rgvolume`'s `fallback-gain` and `headroom` properties (±60 dB / 0–60 dB).
+const RGVOLUME_GAIN_LIMIT_DB: f64 = 60.0;
 
 /// Property values for GStreamer's `rgvolume` element.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -94,6 +96,34 @@ impl ReplayGainConfig {
             pre_amp_db: tagged,
             fallback_gain_db: untagged - tagged,
             headroom_db: untagged.max(0.0),
+        }
+    }
+
+    /// `rgvolume` settings that give an untagged stream whose loudness the app measured itself (a
+    /// cached provider download) the gain a file tagged with `track_gain_db` / `track_peak` gets:
+    /// `track gain + tagged preamp`, with boosts lowered so the peak stays under `headroom`. `rgvolume` reads
+    /// such a stream as untagged (`fallback-gain + pre-amp`, positive totals capped at
+    /// `headroom`), so the total goes into `fallback-gain` and `headroom` is raised to fit it.
+    pub fn rgvolume_params_for_known_gain(
+        &self,
+        track_gain_db: f64,
+        track_peak: Option<f64>,
+    ) -> RgVolumeParams {
+        let base = self.rgvolume_params();
+        if !track_gain_db.is_finite() {
+            return base;
+        }
+        let mut total = track_gain_db + base.pre_amp_db;
+        // Like `rgvolume` for tagged files, the peak only limits boosts: it never cuts below 0 dB.
+        if let Some(peak) = track_peak.filter(|p| p.is_finite() && *p > 0.0) {
+            total = total.min((base.headroom_db - 20.0 * peak.log10()).max(0.0));
+        }
+        let total = total.clamp(-RGVOLUME_GAIN_LIMIT_DB, RGVOLUME_GAIN_LIMIT_DB);
+        RgVolumeParams {
+            pre_amp_db: base.pre_amp_db,
+            fallback_gain_db: (total - base.pre_amp_db)
+                .clamp(-RGVOLUME_GAIN_LIMIT_DB, RGVOLUME_GAIN_LIMIT_DB),
+            headroom_db: base.headroom_db.max(total).min(RGVOLUME_GAIN_LIMIT_DB),
         }
     }
 }

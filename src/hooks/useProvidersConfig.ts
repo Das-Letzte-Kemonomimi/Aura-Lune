@@ -5,18 +5,24 @@ import {
   configureJellyfinProvider,
   configureNavidromeProvider,
   getSearchCacheStats,
+  getYouTubeStreamQuality,
   importYouTubeBrowserCookies,
   listSearchProviders,
   openYouTubeAuthBrowser,
   setActiveSearchProvider,
   setSearchProviderEnabled,
+  setYouTubeStreamQuality,
   signInYouTubeProvider,
   signOutSearchProvider,
   updateSearchCacheSettings,
 } from '../api/search';
 import { TOOLS_UPDATED_EVENT, getToolsStatus } from '../api/tools';
 import { useTauriEvent } from './useTauriEvent';
-import type { ProviderCacheStats, ProviderStatus } from '../types/integrations';
+import type {
+  ProviderCacheStats,
+  ProviderStatus,
+  YouTubeStreamQuality,
+} from '../types/integrations';
 import type { ExternalToolsStatus } from '../types/tools';
 
 export const PROVIDERS_CHANGED_EVENT = 'auralune:providers-changed';
@@ -53,6 +59,7 @@ export function useProvidersConfig({
   const [isSubmittingAuth, setIsSubmittingAuth] = useState(false);
   const [cacheStats, setCacheStats] = useState<ProviderCacheStats | null>(null);
   const [toolsStatus, setToolsStatus] = useState<ExternalToolsStatus | null>(null);
+  const [youtubeQuality, setYoutubeQuality] = useState<YouTubeStreamQuality>('best');
   const [authError, setAuthError] = useState<string | null>(null);
   const [instanceToken] = useState(() => nextInstanceToken++);
 
@@ -89,6 +96,14 @@ export function useProvidersConfig({
     }
   }, []);
 
+  const refreshYouTubeQuality = useCallback(async () => {
+    try {
+      setYoutubeQuality(await getYouTubeStreamQuality());
+    } catch {
+      // Non-fatal: the selector shows the default until settings can be read.
+    }
+  }, []);
+
   const refreshProviders = useCallback(async () => {
     setIsLoadingProviders(true);
     try {
@@ -96,6 +111,7 @@ export function useProvidersConfig({
         listSearchProviders(),
         refreshCacheStats(),
         refreshToolsStatus(),
+        refreshYouTubeQuality(),
       ]);
       setProviders(list);
       const enabledList = list.filter((p) => p.is_enabled);
@@ -107,7 +123,7 @@ export function useProvidersConfig({
     } finally {
       setIsLoadingProviders(false);
     }
-  }, [onActiveProviderChanged, refreshCacheStats, refreshToolsStatus, showMessage]);
+  }, [onActiveProviderChanged, refreshCacheStats, refreshToolsStatus, refreshYouTubeQuality, showMessage]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -280,6 +296,23 @@ export function useProvidersConfig({
     enabled && isTauriRuntime,
   );
 
+  const updateYouTubeQuality = useCallback(
+    async (quality: YouTubeStreamQuality): Promise<boolean> => {
+      const previous = youtubeQuality;
+      setYoutubeQuality(quality);
+      try {
+        await setYouTubeStreamQuality(quality);
+        notifyProvidersChanged(instanceToken);
+        return true;
+      } catch (e: unknown) {
+        setYoutubeQuality(previous);
+        showMessage?.(errorMessage(e), true);
+        return false;
+      }
+    },
+    [instanceToken, showMessage, youtubeQuality],
+  );
+
   const updateCacheSettings = useCallback(
     async (cacheEnabled: boolean, maxCacheMb: number): Promise<ProviderCacheStats | null> => {
       setIsSubmittingAuth(true);
@@ -392,6 +425,8 @@ export function useProvidersConfig({
       switchToGuestMode,
       updateCacheSettings,
       clearStreamCache,
+      youtubeQuality,
+      updateYouTubeQuality,
     }),
     [
       activeProvider,
@@ -415,6 +450,8 @@ export function useProvidersConfig({
       toggleProviderEnabled,
       updateCacheSettings,
       toolsStatus,
+      updateYouTubeQuality,
+      youtubeQuality,
     ],
   );
 }

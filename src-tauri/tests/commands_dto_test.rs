@@ -159,3 +159,15 @@ fn test_stem_progress_payload_serialization() {
     assert!(serialized.contains("Extracting vocals"));
     assert!(serialized.contains("10"));
 }
+
+#[test]
+fn url_import_keeps_the_original_audio_unless_a_format_is_chosen() {
+    use auralune_desktop::commands::url_import::url_import_audio_format;
+
+    assert_eq!(url_import_audio_format(None), "best");
+    assert_eq!(url_import_audio_format(Some("original")), "best");
+    assert_eq!(url_import_audio_format(Some("unknown")), "best");
+    assert_eq!(url_import_audio_format(Some("FLAC")), "flac");
+    assert_eq!(url_import_audio_format(Some(" mp3 ")), "mp3");
+    assert_eq!(url_import_audio_format(Some("ogg")), "vorbis");
+}

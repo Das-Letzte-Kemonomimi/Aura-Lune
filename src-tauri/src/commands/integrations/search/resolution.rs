@@ -1,6 +1,6 @@
 //! Stream URI resolution, invalidation, and pre-warming for `auralune-provider://` tracks.
 
-use super::{cache_meta, current_registry};
+use super::{cache_meta, current_registry, loudness};
 use crate::AppState;
 use audio_engine::{AudioEngineError, ResolvedSourceUri};
 use providers::{parse_logical_uri, ResolvedStream};
@@ -104,6 +104,12 @@ pub fn resolve_provider_uri_blocking(
         logical_uri.to_string(),
         Some(stream.clone()),
     );
+    let track_gain = if provider_id == "youtube" {
+        loudness::schedule_analysis(&stream);
+        loudness::known_track_gain(&stream)
+    } else {
+        None
+    };
 
     let mut user_agent: Option<String> = None;
     let mut headers = Vec::new();
@@ -118,6 +124,8 @@ pub fn resolve_provider_uri_blocking(
         uri: stream.url,
         user_agent,
         headers,
+        replaygain_track_gain_db: track_gain.map(|(gain_db, _)| gain_db),
+        replaygain_track_peak: track_gain.and_then(|(_, peak)| peak),
     })
 }
 
@@ -167,6 +175,9 @@ pub async fn prewarm_provider_uri(state: &AppState, logical_uri: &str) {
             "Provider stream pre-warmed"
         );
         if let Ok(stream) = result {
+            if provider_id == "youtube" {
+                loudness::schedule_analysis(&stream);
+            }
             if let Some(meta) =
                 cache_meta::build_cached_track_meta(state, logical_uri, Some(&stream))
             {

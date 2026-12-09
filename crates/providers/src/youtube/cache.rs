@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime};
 pub const DEFAULT_MAX_CACHED_AUDIO_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 pub const MIN_VALID_AUDIO_BYTES: u64 = 4096;
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct CachedProviderSidecar {
     #[serde(default)]
     pub title: Option<String>,
@@ -26,6 +26,18 @@ pub struct CachedProviderSidecar {
     pub bitrate_kbps: Option<u32>,
     #[serde(default)]
     pub sample_rate_hz: Option<u32>,
+    /// yt-dlp format of the cached file (`251`, `774`, …).
+    #[serde(default)]
+    pub format_id: Option<String>,
+    /// Quality tier the file was downloaded at; absent on files from before tiers existed.
+    #[serde(default)]
+    pub quality: Option<super::quality::StreamQuality>,
+    /// ReplayGain 2.0 track gain measured on the cached file (dB).
+    #[serde(default)]
+    pub track_gain_db: Option<f64>,
+    /// Track peak measured on the cached file (1.0 = 0 dBFS).
+    #[serde(default)]
+    pub track_peak: Option<f64>,
 }
 
 pub type CachedYouTubeSidecar = CachedProviderSidecar;

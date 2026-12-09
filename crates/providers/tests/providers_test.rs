@@ -117,7 +117,6 @@ async fn youtube_invalidate_stream_clears_cache_and_switches_to_fallback_client(
     use providers::provider::MusicProvider;
     use providers::youtube::YtDlpRunner;
     use providers::{ProviderError, YouTubeMusicProvider};
-    use std::path::Path;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
 
@@ -129,12 +128,9 @@ async fn youtube_invalidate_stream_clears_cache_and_switches_to_fallback_client(
     impl YtDlpRunner for MockRunner {
         async fn resolve_audio_stream(
             &self,
-            _video_id: &str,
-            _watch_url: &str,
-            _cache_dir: &Path,
-            _cookies_path: Option<&Path>,
-            use_fallback_client: bool,
+            request: &providers::youtube::YtDlpRequest<'_>,
         ) -> Result<ResolvedStream, ProviderError> {
+            let use_fallback_client = request.use_fallback_client;
             self.saw_fallback
                 .store(use_fallback_client, Ordering::SeqCst);
             Ok(ResolvedStream {
@@ -227,6 +223,18 @@ fn format_provider_quality_label_builds_compact_pills() {
     assert_eq!(
         format_provider_quality_label("youtube", Some("OPUS"), Some(160), Some(48000)),
         "YT - OPUS 160kbps 48kHz"
+    );
+    assert_eq!(
+        format_provider_quality_label("youtube", Some("OPUS"), Some(256), Some(48000)),
+        "YT - OPUS 256kbps 48kHz · Premium"
+    );
+    assert_eq!(
+        format_provider_quality_label("youtube", Some("AAC"), Some(129), Some(44100)),
+        "YT - AAC 129kbps 44.1kHz"
+    );
+    assert_eq!(
+        format_provider_quality_label("navidrome", Some("FLAC"), Some(900), Some(44100)),
+        "ND - FLAC 900kbps 44.1kHz"
     );
     assert_eq!(
         format_provider_quality_label("navidrome", Some("FLAC"), None, Some(44100)),
@@ -462,7 +470,6 @@ fn classify_ytdlp_error_distinguishes_auth_and_extraction_errors() {
 async fn youtube_resolve_stream_serves_disk_cache_without_invoking_runner() {
     use providers::youtube::{YouTubeConfig, YouTubeMusicProvider, YtDlpRunner};
     use providers::{MusicProvider, ProviderError};
-    use std::path::Path;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
 
@@ -471,11 +478,7 @@ async fn youtube_resolve_stream_serves_disk_cache_without_invoking_runner() {
     impl YtDlpRunner for CountingRunner {
         async fn resolve_audio_stream(
             &self,
-            _video_id: &str,
-            _watch_url: &str,
-            _cache_dir: &Path,
-            _cookies_path: Option<&Path>,
-            _use_fallback_client: bool,
+            _request: &providers::youtube::YtDlpRequest<'_>,
         ) -> Result<ResolvedStream, ProviderError> {
             self.0.fetch_add(1, Ordering::SeqCst);
             Err(ProviderError::Internal("should not be called".into()))
@@ -523,12 +526,9 @@ struct ScriptedRunner {
 impl providers::youtube::YtDlpRunner for ScriptedRunner {
     async fn resolve_audio_stream(
         &self,
-        _video_id: &str,
-        _watch_url: &str,
-        _cache_dir: &std::path::Path,
-        _cookies_path: Option<&std::path::Path>,
-        use_fallback_client: bool,
+        request: &providers::youtube::YtDlpRequest<'_>,
     ) -> Result<ResolvedStream, providers::ProviderError> {
+        let use_fallback_client = request.use_fallback_client;
         self.calls.lock().unwrap().push(use_fallback_client);
         if !use_fallback_client {
             return Err((self.primary_error)());
@@ -653,4 +653,72 @@ async fn youtube_skips_the_primary_client_after_repeated_failures() {
         .await
         .unwrap();
     assert_eq!(*runner.calls.lock().unwrap(), vec![false, true]);
+}
+
+#[test]
+fn stream_quality_parses_settings_and_builds_format_sort() {
+    use providers::youtube::StreamQuality;
+
+    assert_eq!(
+        StreamQuality::from_setting("balanced"),
+        StreamQuality::Balanced
+    );
+    assert_eq!(
+        StreamQuality::from_setting("data_saver"),
+        StreamQuality::DataSaver
+    );
+    assert_eq!(StreamQuality::from_setting("best"), StreamQuality::Best);
+    assert_eq!(StreamQuality::from_setting("garbage"), StreamQuality::Best);
+    for quality in [
+        StreamQuality::Best,
+        StreamQuality::Balanced,
+        StreamQuality::DataSaver,
+    ] {
+        assert_eq!(StreamQuality::from_setting(quality.as_str()), quality);
+    }
+
+    assert_eq!(StreamQuality::Best.format_sort(), "acodec:opus,abr");
+    assert_eq!(StreamQuality::Balanced.format_sort(), "acodec:opus,abr:160");
+    assert_eq!(StreamQuality::DataSaver.format_sort(), "acodec:opus,abr:70");
+    assert!(providers::youtube::YTDLP_AUDIO_FORMAT.contains("[format_id!*=drc]"));
+
+    assert!(StreamQuality::Best.satisfies(StreamQuality::DataSaver));
+    assert!(StreamQuality::Balanced.satisfies(StreamQuality::Balanced));
+    assert!(!StreamQuality::DataSaver.satisfies(StreamQuality::Balanced));
+    assert!(!StreamQuality::Balanced.satisfies(StreamQuality::Best));
+}
+
+#[test]
+fn cached_stream_is_reused_only_at_the_requested_quality_or_better() {
+    use providers::youtube::{
+        resolve_cached_local_stream, write_sidecar_meta, CachedYouTubeSidecar, StreamQuality,
+    };
+
+    let dir =
+        std::env::temp_dir().join(format!("auralune_quality_tier_test_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("tiered1.webm"), vec![0x55_u8; 4096]).unwrap();
+
+    // No sidecar tier (a file from before tiers): counts as Best.
+    assert!(resolve_cached_local_stream(&dir, "tiered1", StreamQuality::Best).is_some());
+
+    write_sidecar_meta(
+        &dir,
+        "tiered1",
+        &CachedYouTubeSidecar {
+            quality: Some(StreamQuality::Balanced),
+            track_gain_db: Some(-6.5),
+            track_peak: Some(0.98),
+            ..Default::default()
+        },
+    );
+    let balanced = resolve_cached_local_stream(&dir, "tiered1", StreamQuality::Balanced)
+        .expect("same tier is reused");
+    assert_eq!(balanced.replaygain_track_gain_db, Some(-6.5));
+    assert_eq!(balanced.replaygain_track_peak, Some(0.98));
+    assert!(resolve_cached_local_stream(&dir, "tiered1", StreamQuality::DataSaver).is_some());
+    assert!(resolve_cached_local_stream(&dir, "tiered1", StreamQuality::Best).is_none());
+
+    let _ = std::fs::remove_dir_all(&dir);
 }

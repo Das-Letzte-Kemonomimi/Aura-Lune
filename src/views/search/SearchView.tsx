@@ -91,6 +91,8 @@ export const SearchView: React.FC<SearchViewProps> = ({
     switchToGuestMode,
     updateCacheSettings,
     clearStreamCache,
+    youtubeQuality,
+    updateYouTubeQuality,
   } = searchManager ?? localSearch;
 
   const openProviders = () => {
@@ -256,6 +258,8 @@ export const SearchView: React.FC<SearchViewProps> = ({
           cacheStats={cacheStats}
           toolsStatus={toolsStatus}
           onUpdateCacheSettings={updateCacheSettings}
+          youtubeQuality={youtubeQuality}
+          onChangeYouTubeQuality={updateYouTubeQuality}
           onClearStreamCache={handleClearStreamCache}
         />
       )}

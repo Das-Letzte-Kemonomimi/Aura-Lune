@@ -1,6 +1,7 @@
 //! Shared `yt-dlp` subprocess runner, PATH runtime detection, and audio metadata parsing.
 
 use super::cache::{self, CachedYouTubeSidecar};
+use super::quality::{StreamQuality, YTDLP_AUDIO_FORMAT};
 use crate::model::{LimitationSeverity, ProviderLimitation, ResolvedStream};
 use crate::ProviderError;
 use async_trait::async_trait;
@@ -19,21 +20,27 @@ const SLOW_RESOLVE_WARN: Duration = Duration::from_secs(5);
 pub const PRIMARY_PLAYER_CLIENT: &str = "visionos";
 const CACHE_TOUCH_MIN_AGE: Duration = Duration::from_secs(5 * 60);
 const YTDLP_PRINT_FORMAT: &str =
-    "%(acodec)s\t%(abr)s\t%(asr)s\t%(ext)s\t%(title)s\t%(artist,uploader,channel)s\t%(album)s\t%(duration)s\t%(thumbnail)s";
+    "%(acodec)s\t%(abr)s\t%(asr)s\t%(ext)s\t%(title)s\t%(artist,uploader,channel)s\t%(album)s\t%(duration)s\t%(thumbnail)s\t%(format_id)s";
+
+/// One yt-dlp download of a YouTube track's audio into the stream cache.
+#[derive(Debug, Clone, Copy)]
+pub struct YtDlpRequest<'a> {
+    pub video_id: &'a str,
+    pub watch_url: &'a str,
+    pub cache_dir: &'a Path,
+    pub cookies_path: Option<&'a Path>,
+    /// `false` for the first run ([`PRIMARY_PLAYER_CLIENT`]), `true` for the retry with yt-dlp's
+    /// own default clients.
+    pub use_fallback_client: bool,
+    pub quality: StreamQuality,
+}
 
 /// Host hook so `src-tauri` can spawn `yt-dlp` via `setup::ytdlp_tokio_command` (AppImage-safe).
-///
-/// `use_fallback_client` is `false` for the first run ([`PRIMARY_PLAYER_CLIENT`]) and `true` for
-/// the retry with yt-dlp's own default clients.
 #[async_trait]
 pub trait YtDlpRunner: Send + Sync {
     async fn resolve_audio_stream(
         &self,
-        video_id: &str,
-        watch_url: &str,
-        cache_dir: &Path,
-        cookies_path: Option<&Path>,
-        use_fallback_client: bool,
+        request: &YtDlpRequest<'_>,
     ) -> Result<ResolvedStream, ProviderError>;
 }
 
@@ -43,21 +50,9 @@ pub struct DefaultYtDlpRunner;
 impl YtDlpRunner for DefaultYtDlpRunner {
     async fn resolve_audio_stream(
         &self,
-        video_id: &str,
-        watch_url: &str,
-        cache_dir: &Path,
-        cookies_path: Option<&Path>,
-        use_fallback_client: bool,
+        request: &YtDlpRequest<'_>,
     ) -> Result<ResolvedStream, ProviderError> {
-        run_ytdlp_command(
-            tokio::process::Command::new("yt-dlp"),
-            video_id,
-            watch_url,
-            cache_dir,
-            cookies_path,
-            use_fallback_client,
-        )
-        .await
+        run_ytdlp_command(tokio::process::Command::new("yt-dlp"), request).await
     }
 }
 
@@ -109,6 +104,7 @@ fn parse_ytdlp_print_meta(line: &str) -> Option<CachedYouTubeSidecar> {
         .map(|d| (d * 1000.0).round() as u64);
     let cover_url = clean_print_field(cols.get(8).copied())
         .filter(|u| u.starts_with("https://") || u.starts_with("http://"));
+    let format_id = clean_print_field(cols.get(9).copied());
     Some(CachedYouTubeSidecar {
         title,
         artist,
@@ -118,6 +114,8 @@ fn parse_ytdlp_print_meta(line: &str) -> Option<CachedYouTubeSidecar> {
         codec: normalize_codec_label(acodec.as_deref(), ext.as_deref()),
         bitrate_kbps: abr,
         sample_rate_hz: asr,
+        format_id,
+        ..Default::default()
     })
 }
 
@@ -159,15 +157,27 @@ fn path_to_resolved_stream(
         headers: Vec::new(),
         expires_at_epoch_ms: None,
         duration_ms: sidecar.and_then(|s| s.duration_ms),
+        replaygain_track_gain_db: sidecar.and_then(|s| s.track_gain_db),
+        replaygain_track_peak: sidecar.and_then(|s| s.track_peak),
     })
 }
 
-/// Returns a locally cached audio stream when present on disk, refreshing its LRU mtime when stale.
-pub fn resolve_cached_local_stream(cache_dir: &Path, video_id: &str) -> Option<ResolvedStream> {
+/// Returns a locally cached audio stream when present on disk and downloaded at `min_quality` or
+/// better, refreshing its LRU mtime when stale. Files from before quality tiers count as
+/// [`StreamQuality::Best`]: they were fetched without a bitrate limit.
+pub fn resolve_cached_local_stream(
+    cache_dir: &Path,
+    video_id: &str,
+    min_quality: StreamQuality,
+) -> Option<ResolvedStream> {
     let safe_id = cache::sanitize_cache_id(video_id);
     let existing = cache::find_cached_audio_file(cache_dir, &safe_id)?;
-    cache::touch_cache_file_if_stale(&existing, CACHE_TOUCH_MIN_AGE);
     let sidecar = cache::read_sidecar_meta(cache_dir, &safe_id);
+    let cached_quality = sidecar.as_ref().and_then(|s| s.quality).unwrap_or_default();
+    if !cached_quality.satisfies(min_quality) {
+        return None;
+    }
+    cache::touch_cache_file_if_stale(&existing, CACHE_TOUCH_MIN_AGE);
     path_to_resolved_stream(&existing, sidecar.as_ref()).ok()
 }
 
@@ -231,15 +241,19 @@ pub fn should_retry_with_default_client(err: &ProviderError) -> bool {
 /// plays a local `file://` audio stream with full timeline seeking.
 pub async fn run_ytdlp_command(
     mut cmd: tokio::process::Command,
-    video_id: &str,
-    watch_url: &str,
-    cache_dir: &Path,
-    cookies_path: Option<&Path>,
-    use_fallback_client: bool,
+    request: &YtDlpRequest<'_>,
 ) -> Result<ResolvedStream, ProviderError> {
+    let YtDlpRequest {
+        video_id,
+        watch_url,
+        cache_dir,
+        cookies_path,
+        use_fallback_client,
+        quality,
+    } = *request;
     let safe_id = cache::sanitize_cache_id(video_id);
     if !use_fallback_client {
-        if let Some(cached) = resolve_cached_local_stream(cache_dir, video_id) {
+        if let Some(cached) = resolve_cached_local_stream(cache_dir, video_id, quality) {
             return Ok(cached);
         }
     } else {
@@ -259,7 +273,9 @@ pub async fn run_ytdlp_command(
         .arg("--concurrent-fragments")
         .arg("4")
         .arg("-f")
-        .arg("bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio")
+        .arg(YTDLP_AUDIO_FORMAT)
+        .arg("-S")
+        .arg(quality.format_sort())
         .arg("--print")
         .arg(YTDLP_PRINT_FORMAT)
         .arg("--print")
@@ -369,11 +385,19 @@ pub async fn run_ytdlp_command(
             if fresh.sample_rate_hz.is_some() {
                 existing.sample_rate_hz = fresh.sample_rate_hz;
             }
+            existing.format_id = fresh.format_id;
             Some(existing)
         }
         (None, Some(fresh)) => Some(fresh),
         (existing, None) => existing,
     };
+    // A new download is a new file: record its tier and drop the old file's loudness analysis.
+    let merged_sidecar = merged_sidecar.map(|mut sc| {
+        sc.quality = Some(quality);
+        sc.track_gain_db = None;
+        sc.track_peak = None;
+        sc
+    });
     if let Some(ref sc) = merged_sidecar {
         cache::write_sidecar_meta(cache_dir, &safe_id, sc);
     }
@@ -383,22 +407,11 @@ pub async fn run_ytdlp_command(
 
 pub async fn run_ytdlp_download(
     runner: Option<&dyn YtDlpRunner>,
-    video_id: &str,
-    watch_url: &str,
-    cache_dir: &Path,
-    cookies_path: Option<&Path>,
-    fallback: bool,
+    request: &YtDlpRequest<'_>,
 ) -> Result<ResolvedStream, ProviderError> {
     match runner {
-        Some(r) => {
-            r.resolve_audio_stream(video_id, watch_url, cache_dir, cookies_path, fallback)
-                .await
-        }
-        None => {
-            DefaultYtDlpRunner
-                .resolve_audio_stream(video_id, watch_url, cache_dir, cookies_path, fallback)
-                .await
-        }
+        Some(r) => r.resolve_audio_stream(request).await,
+        None => DefaultYtDlpRunner.resolve_audio_stream(request).await,
     }
 }
 
