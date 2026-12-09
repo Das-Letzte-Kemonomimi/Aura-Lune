@@ -276,3 +276,21 @@ fn provider_cache_stats_and_sidecars_include_covers_and_self_hosted_providers() 
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn provider_waveform_waits_only_for_the_playing_track_start() {
+    use auralune_desktop::commands::waveform::provider_waveform_wait_ms;
+
+    let uri = "auralune-provider://youtube/track/abc";
+    assert_eq!(provider_waveform_wait_ms(Some(uri), 0, uri), Some(3_000));
+    assert_eq!(
+        provider_waveform_wait_ms(Some(uri), 1_200, uri),
+        Some(1_800)
+    );
+    assert_eq!(provider_waveform_wait_ms(Some(uri), 3_000, uri), None);
+    assert_eq!(
+        provider_waveform_wait_ms(Some("auralune-provider://youtube/track/other"), 0, uri),
+        None
+    );
+    assert_eq!(provider_waveform_wait_ms(None, 0, uri), None);
+}

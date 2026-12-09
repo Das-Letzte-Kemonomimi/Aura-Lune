@@ -5,6 +5,36 @@ use crate::AppState;
 use audio_engine::{AudioEngineError, ResolvedSourceUri};
 use providers::{parse_logical_uri, ResolvedStream};
 
+/// How many upcoming queue items a pre-warm may still target. A pre-warm whose track has moved
+/// further away (or out of the queue) while it waited for its turn is dropped.
+const PREWARM_QUEUE_WINDOW: usize = 3;
+
+/// One pre-warm at a time: each runs yt-dlp (and Deno), and parallel runs while music plays are
+/// what made playback stutter. Foreground resolves never wait for this gate.
+static PREWARM_GATE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+
+tokio::task_local! {
+    /// Set while a pre-warm resolves, so the yt-dlp runner can start its process at background
+    /// priority (see [`crate::setup::lower_child_priority`]).
+    static BACKGROUND_RESOLVE: bool;
+}
+
+/// Whether the current task is a background pre-warm rather than a play the listener waits for.
+pub fn is_background_resolve() -> bool {
+    BACKGROUND_RESOLVE
+        .try_with(|background| *background)
+        .unwrap_or(false)
+}
+
+/// Whether `logical_uri` is still among the next [`PREWARM_QUEUE_WINDOW`] queue items.
+fn still_upcoming(state: &AppState, logical_uri: &str) -> bool {
+    state.engine.with_queue(|q| {
+        q.peek_upcoming(PREWARM_QUEUE_WINDOW)
+            .iter()
+            .any(|item| item.uri == logical_uri)
+    })
+}
+
 /// Resolves an `auralune-provider://` logical URI synchronously for `AudioEngine::load_uri`.
 pub fn resolve_provider_uri_blocking(
     state: &AppState,
@@ -105,15 +135,30 @@ pub fn invalidate_provider_stream(state: &AppState, logical_uri: &str) {
     }
 }
 
-/// Pre-warms `StreamUrlCache` and local metadata/audio cache asynchronously for a queued `auralune-provider://` URI.
+/// Pre-warms `StreamUrlCache` and local metadata/audio cache for a queued `auralune-provider://`
+/// URI. Pre-warms run one at a time at background priority, and one whose track is no longer
+/// coming up by the time its turn comes is skipped.
 pub async fn prewarm_provider_uri(state: &AppState, logical_uri: &str) {
     let Some((provider_id, kind, external_id)) = parse_logical_uri(logical_uri) else {
         return;
     };
+    let Ok(_turn) = PREWARM_GATE.acquire().await else {
+        return;
+    };
+    if !still_upcoming(state, logical_uri) {
+        tracing::debug!(
+            provider = provider_id.as_str(),
+            external_id = external_id.as_str(),
+            "Skipped pre-warm: track is no longer coming up"
+        );
+        return;
+    }
     let registry = current_registry(state);
     if let Ok(provider) = registry.get(&provider_id) {
         let started = std::time::Instant::now();
-        let result = provider.resolve_stream(kind, &external_id).await;
+        let result = BACKGROUND_RESOLVE
+            .scope(true, provider.resolve_stream(kind, &external_id))
+            .await;
         tracing::info!(
             provider = provider_id.as_str(),
             external_id = external_id.as_str(),

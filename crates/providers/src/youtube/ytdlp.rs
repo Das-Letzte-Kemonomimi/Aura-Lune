@@ -8,11 +8,23 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const YTDLP_RESOLVE_TIMEOUT: Duration = Duration::from_secs(45);
+/// Error text for a timed-out run; [`should_retry_with_default_client`] never retries it.
+const YTDLP_TIMEOUT_MESSAGE: &str = "yt-dlp audio download timed out.";
+/// A successful run slower than this is logged as a warning: it usually means YouTube made the
+/// client wait ("Sleeping N seconds as required by the site") or the client regressed.
+const SLOW_RESOLVE_WARN: Duration = Duration::from_secs(5);
+/// YouTube player client tried first. It returns the same Opus stream as yt-dlp's defaults without
+/// the pre-roll ad wait the default clients get (1.4–1.9 s against 7–8 s, measured 2026-12).
+/// Never combine it with `default` in one run: `visionos,default` was refused with HTTP 403.
+pub const PRIMARY_PLAYER_CLIENT: &str = "visionos";
 const CACHE_TOUCH_MIN_AGE: Duration = Duration::from_secs(5 * 60);
 const YTDLP_PRINT_FORMAT: &str =
     "%(acodec)s\t%(abr)s\t%(asr)s\t%(ext)s\t%(title)s\t%(artist,uploader,channel)s\t%(album)s\t%(duration)s\t%(thumbnail)s";
 
 /// Host hook so `src-tauri` can spawn `yt-dlp` via `setup::ytdlp_tokio_command` (AppImage-safe).
+///
+/// `use_fallback_client` is `false` for the first run ([`PRIMARY_PLAYER_CLIENT`]) and `true` for
+/// the retry with yt-dlp's own default clients.
 #[async_trait]
 pub trait YtDlpRunner: Send + Sync {
     async fn resolve_audio_stream(
@@ -190,6 +202,30 @@ pub fn classify_ytdlp_error(stderr: &str) -> ProviderError {
     ProviderError::Network(format!("yt-dlp download failed: {msg}"))
 }
 
+/// `--extractor-args` value for a run, or `None` to keep yt-dlp's default player clients.
+pub fn player_client_extractor_args(use_fallback_client: bool) -> Option<String> {
+    if use_fallback_client {
+        return None;
+    }
+    Some(format!("youtube:player_client={PRIMARY_PLAYER_CLIENT}"))
+}
+
+/// Whether a failed run with [`PRIMARY_PLAYER_CLIENT`] is worth one more run with yt-dlp's default
+/// clients. Only failures that another client can fix qualify (unavailable formats, extraction
+/// errors, HTTP refusals, no file written). Sign-in checks, missing tools and timeouts fail the same
+/// way with every client, so retrying them would only double the wait.
+pub fn should_retry_with_default_client(err: &ProviderError) -> bool {
+    match err {
+        ProviderError::NotFound(_) => true,
+        ProviderError::Network(message) => message != YTDLP_TIMEOUT_MESSAGE,
+        ProviderError::Auth(_)
+        | ProviderError::ToolMissing(_)
+        | ProviderError::Validation(_)
+        | ProviderError::Unsupported(_)
+        | ProviderError::Internal(_) => false,
+    }
+}
+
 /// Shared `yt-dlp` download invocation using `yt-dlp` directly as the transport base so
 /// YouTube anti-bot checks, PoTokens, retries, and cookies work reliably and GStreamer
 /// plays a local `file://` audio stream with full timeline seeking.
@@ -231,9 +267,8 @@ pub async fn run_ytdlp_command(
         .arg("-o")
         .arg(&output_template);
 
-    if use_fallback_client {
-        cmd.arg("--extractor-args")
-            .arg("youtube:player_client=android_vr,mweb,web");
+    if let Some(extractor_args) = player_client_extractor_args(use_fallback_client) {
+        cmd.arg("--extractor-args").arg(extractor_args);
     }
 
     if let Some(cookies) = cookies_path.filter(|p| p.exists()) {
@@ -252,7 +287,7 @@ pub async fn run_ytdlp_command(
                 elapsed_ms = started.elapsed().as_millis() as u64,
                 "yt-dlp download timed out"
             );
-            ProviderError::Network("yt-dlp audio download timed out.".to_string())
+            ProviderError::Network(YTDLP_TIMEOUT_MESSAGE.to_string())
         })?
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
@@ -275,12 +310,21 @@ pub async fn run_ytdlp_command(
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(classify_ytdlp_error(&stderr));
     }
-    tracing::info!(
-        video_id,
-        fallback = use_fallback_client,
-        elapsed_ms,
-        "yt-dlp download finished"
-    );
+    if started.elapsed() >= SLOW_RESOLVE_WARN {
+        tracing::warn!(
+            video_id,
+            fallback = use_fallback_client,
+            elapsed_ms,
+            "yt-dlp download was slow (YouTube may have made the client wait)"
+        );
+    } else {
+        tracing::info!(
+            video_id,
+            fallback = use_fallback_client,
+            elapsed_ms,
+            "yt-dlp download finished"
+        );
+    }
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     let lines: Vec<&str> = stdout
