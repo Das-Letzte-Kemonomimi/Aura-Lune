@@ -627,6 +627,7 @@
     "albumFilterMissingCoverHint": "Álbumes sin carátula",
     "alphaJumpLabel": "Ir a la letra",
     "alphaJumpOther": "Números y símbolos",
+    "goToPlaying": "Ir a la canción en reproducción",
     "pageRange": "{0}–{1} de {2}",
     "pageNav": "Paginación",
     "pageFirst": "Primera página",

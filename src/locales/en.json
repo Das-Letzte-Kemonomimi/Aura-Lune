@@ -627,6 +627,7 @@
     "albumFilterMissingCoverHint": "Albums without cover art",
     "alphaJumpLabel": "Jump to letter",
     "alphaJumpOther": "Numbers and symbols",
+    "goToPlaying": "Go to playing track",
     "pageRange": "{0}–{1} of {2}",
     "pageNav": "Pagination",
     "pageFirst": "First page",

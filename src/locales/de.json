@@ -627,6 +627,7 @@
     "albumFilterMissingCoverHint": "Alben ohne Cover",
     "alphaJumpLabel": "Zum Buchstaben springen",
     "alphaJumpOther": "Zahlen und Symbole",
+    "goToPlaying": "Zum laufenden Titel springen",
     "pageRange": "{0}–{1} von {2}",
     "pageNav": "Seitennavigation",
     "pageFirst": "Erste Seite",

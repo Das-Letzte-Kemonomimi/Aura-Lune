@@ -627,6 +627,7 @@
     "albumFilterMissingCoverHint": "缺少封面的专辑",
     "alphaJumpLabel": "跳转到字母",
     "alphaJumpOther": "数字与符号",
+    "goToPlaying": "跳转到正在播放的曲目",
     "pageRange": "{0}–{1} / {2}",
     "pageNav": "分页",
     "pageFirst": "第一页",
