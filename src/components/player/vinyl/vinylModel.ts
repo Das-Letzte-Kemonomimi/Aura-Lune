@@ -137,7 +137,8 @@ export function platterDegPerSec(rpm: VinylRpm): number {
 /** RPM readout: the effective speed (DSP tempo × rate) while playing, the nominal speed when paused. */
 export function rpmReadout(rpm: VinylRpm, speed: number, playing: boolean): string {
   if (!playing) return rpm === 33 ? '33⅓ RPM' : '45 RPM';
-  return `${(rpm * speed).toFixed(1)} RPM`;
+  const nominal = rpm === 33 ? 100 / 3 : 45;
+  return `${(nominal * speed).toFixed(1)} RPM`;
 }
 
 /** A stage rectangle as CSS percentages for `left/top/width/height`. */

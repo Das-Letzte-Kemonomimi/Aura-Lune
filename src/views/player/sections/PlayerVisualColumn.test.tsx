@@ -91,6 +91,23 @@ describe('PlayerVisualColumn', () => {
     }
   });
 
+  it('shows the cover on the vinyl sleeve and moves the tonearm with the track position', () => {
+    const playingAt = (position_ms: number) =>
+      makeProps({
+        nowPlayingVisualMode: 'turntable',
+        currentCover: '/covers/elma.jpg',
+        status: { ...makeProps().status, position_ms },
+      });
+    const armAngle = () => parseFloat(screen.getByTestId('vinyl-tonearm').style.transform.replace('rotate(', ''));
+
+    const { rerender } = render(<PlayerVisualColumn {...playingAt(0)} />);
+    expect(screen.getByTestId('vinyl-sleeve-cover').getAttribute('src')).toContain('/covers/elma.jpg');
+    const atStart = armAngle();
+
+    rerender(<PlayerVisualColumn {...playingAt(200_000)} />);
+    expect(armAngle()).toBeGreaterThan(atStart);
+  });
+
   it('displays a loading indicator on top of the cover while a remote cover is loading', () => {
     const { rerender } = render(
       <PlayerVisualColumn
