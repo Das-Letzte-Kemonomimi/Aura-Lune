@@ -300,7 +300,12 @@ pub async fn resolve_queue_item(path: &str, state: &AppState) -> QueueItem {
     }
 
     if let Some(tr) = track_opt {
-        return state.db.queue_item_for_track(&tr).await;
+        // A fresh id per call: the same file can be queued again.
+        let item = state.db.queue_item_for_track(&tr).await;
+        return QueueItem {
+            id: crate::commands::queue::new_queue_item_id(&format!("track-{}", tr.id)),
+            ..item
+        };
     }
 
     let fallback_stem = Path::new(path)

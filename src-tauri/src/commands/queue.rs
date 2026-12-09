@@ -21,6 +21,15 @@ pub fn new_queue_item_id(prefix: &str) -> String {
     format!("{prefix}-{ms}-{n}")
 }
 
+/// A queue item for a library track with its own id: the same track can sit in the queue more
+/// than once, and removal, highlighting and playlist origins all go by the item id.
+pub fn library_queue_item(track: &storage::TrackRecord, album_title: Option<String>) -> QueueItem {
+    QueueItem {
+        id: new_queue_item_id(&format!("track-{}", track.id)),
+        ..track.to_queue_item(album_title)
+    }
+}
+
 /// Schedules a full queue save (items + cursor) — used when queue contents change.
 pub fn persist_queue_state(state: &AppState) {
     state.queue_saver.request_save();
@@ -288,7 +297,7 @@ pub async fn add_uris_to_queue(
     let mut items = Vec::with_capacity(resolved_files.len());
     for uri in &resolved_files {
         let item = if let Some((track, album_title)) = matched.get(uri) {
-            track.to_queue_item(album_title.clone())
+            library_queue_item(track, album_title.clone())
         } else {
             let title = std::path::Path::new(uri)
                 .file_stem()
