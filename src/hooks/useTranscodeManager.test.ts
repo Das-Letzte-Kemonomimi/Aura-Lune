@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { TRANSCODE_AUTO_ENQUEUE_STORAGE_KEY, useTranscodeManager } from './useTranscodeManager';
+import {
+  TRANSCODE_AUTO_ENQUEUE_STORAGE_KEY,
+  TRANSCODE_LAST_DIR_STORAGE_KEY,
+  useTranscodeManager,
+  type UseTranscodeManagerProps,
+} from './useTranscodeManager';
 import { getTranslations } from '../i18n';
 import { DEFAULT_PLAYBACK_STATUS, type TrackRecord } from '../types/player';
 import { invokeMock } from '../test/ipcMock';
@@ -98,7 +103,7 @@ describe('useTranscodeManager', () => {
   it('skips auto-enqueue after export when the persisted preference is false', async () => {
     localStorage.setItem(TRANSCODE_AUTO_ENQUEUE_STORAGE_KEY, 'false');
     const props = createProps();
-    const rendered = makeTrack('tests/fixtures/converted_sample.opus');
+    const rendered = makeTrack('/music/rendered.opus');
 
     invokeMock.mockImplementation(async (cmd: string) => {
       if (cmd === 'get_library_tracks') return [rendered];
@@ -108,6 +113,7 @@ describe('useTranscodeManager', () => {
 
     const { result } = renderHook(() => useTranscodeManager(props));
     expect(result.current.transcodeAutoEnqueue).toBe(false);
+    act(() => result.current.setTranscodeOutput('/music/rendered.opus'));
 
     await act(async () => {
       await result.current.handleTranscode();
@@ -119,7 +125,7 @@ describe('useTranscodeManager', () => {
 
   it('auto-enqueues rendered track when enabled and respects disabling mid-export', async () => {
     const props = createProps();
-    const rendered = makeTrack('tests/fixtures/converted_sample.opus');
+    const rendered = makeTrack('/music/rendered.opus');
 
     let resolveTranscode!: () => void;
     invokeMock.mockImplementation((cmd: string) => {
@@ -134,6 +140,7 @@ describe('useTranscodeManager', () => {
     });
 
     const { result } = renderHook(() => useTranscodeManager(props));
+    act(() => result.current.setTranscodeOutput('/music/rendered.opus'));
 
     let transcodePromise!: Promise<void>;
     act(() => {
@@ -207,5 +214,96 @@ describe('useTranscodeManager', () => {
     expect(result.current.transcodeRangeA).toBe('0:10.000');
     expect(result.current.transcodeRangeB).toBe('0:25.000');
     expect(result.current.transcodeOutput).toBe('/path/to/audio_loop_10000-25000.opus');
+  });
+
+  describe('export dialog defaults', () => {
+    const playing = { ...makeTrack('/music/Album/song.flac') };
+
+    it('starts without a made-up output path', () => {
+      const { result } = renderHook(() => useTranscodeManager(createProps()));
+      expect(result.current.transcodeOutput).toBe('');
+    });
+
+    it('defaults the output to the folder of the playing track when the dialog opens', () => {
+      const props: UseTranscodeManagerProps = { ...createProps(), filePath: '', currentPlayingTrack: playing, isExportOpen: false };
+      const { result, rerender } = renderHook((p) => useTranscodeManager(p), { initialProps: props });
+
+      rerender({ ...props, isExportOpen: true });
+
+      expect(result.current.transcodeOutput).toBe('/music/Album/song.opus');
+    });
+
+    it('does not overwrite what the user typed when the track, loop or format changes while it is open', () => {
+      const props: UseTranscodeManagerProps = { ...createProps(), filePath: '', currentPlayingTrack: playing, isExportOpen: false };
+      const { result, rerender } = renderHook((p) => useTranscodeManager(p), { initialProps: props });
+      rerender({ ...props, isExportOpen: true });
+
+      act(() => result.current.setTranscodeOutput('/exports/my-own-name.opus'));
+      act(() => result.current.setTranscodeRangeA('0:05.000'));
+      rerender({ ...props, isExportOpen: true, loopPointA: 5000, loopPointB: 9000 });
+      rerender({ ...props, isExportOpen: true, loopPointA: 5000, loopPointB: 9000, filePath: '/other/file.wav' });
+      act(() => result.current.setTranscodeFormat('Flac'));
+
+      expect(result.current.transcodeOutput).toBe('/exports/my-own-name.opus');
+      expect(result.current.transcodeRangeA).toBe('0:05.000');
+    });
+
+    it('takes the active A-B loop into the dialog when it opens', () => {
+      const props: UseTranscodeManagerProps = {
+        ...createProps(),
+        filePath: '',
+        currentPlayingTrack: playing,
+        loopPointA: 5000,
+        loopPointB: 9000,
+        isExportOpen: false,
+      };
+      const { result, rerender } = renderHook((p) => useTranscodeManager(p), { initialProps: props });
+
+      rerender({ ...props, isExportOpen: true });
+
+      expect(result.current.transcodeApplyRange).toBe(true);
+      expect(result.current.transcodeOutput).toBe('/music/Album/song_loop_5000-9000.opus');
+    });
+
+    it('offers the defaults again the next time the dialog opens', () => {
+      const props: UseTranscodeManagerProps = { ...createProps(), filePath: '', currentPlayingTrack: playing, isExportOpen: false };
+      const { result, rerender } = renderHook((p) => useTranscodeManager(p), { initialProps: props });
+      rerender({ ...props, isExportOpen: true });
+      act(() => result.current.setTranscodeOutput('/exports/typed.opus'));
+      rerender({ ...props, isExportOpen: false });
+
+      rerender({ ...props, currentPlayingTrack: makeTrack('/music/other.mp3'), isExportOpen: true });
+
+      expect(result.current.transcodeOutput).toBe('/music/other.opus');
+    });
+
+    it('keeps the range and output the loop editor prepared when it opens the dialog', () => {
+      const props: UseTranscodeManagerProps = { ...createProps(), isExportOpen: false };
+      const { result, rerender } = renderHook((p) => useTranscodeManager(p), { initialProps: props });
+
+      act(() => result.current.handleExportLoopFromModal(10_000, 25_000));
+      rerender({ ...props, isExportOpen: true });
+
+      expect(result.current.transcodeOutput).toBe('/path/to/audio_loop_10000-25000.opus');
+      expect(result.current.transcodeRangeB).toBe('0:25.000');
+    });
+
+    it('uses the folder of the last destination when there is no source', async () => {
+      invokeMock.mockImplementation(async (cmd: string) =>
+        cmd === 'pick_save_destination' ? '/exports/mixes/set.opus' : undefined,
+      );
+      const props: UseTranscodeManagerProps = { ...createProps(), filePath: '', isExportOpen: false };
+      const { result, rerender } = renderHook((p) => useTranscodeManager(p), { initialProps: props });
+
+      await act(async () => {
+        await result.current.handlePickTranscodeDestination();
+      });
+      expect(localStorage.getItem(TRANSCODE_LAST_DIR_STORAGE_KEY)).toBe('/exports/mixes');
+
+      act(() => result.current.setTranscodeOutput(''));
+      rerender({ ...props, isExportOpen: true });
+
+      expect(result.current.transcodeOutput).toBe('/exports/mixes/converted.opus');
+    });
   });
 });

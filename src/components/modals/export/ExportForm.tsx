@@ -262,7 +262,7 @@ export const ExportForm: React.FC<ExportFormProps> = (props) => {
         </Card>
       )}
 
-      <Button variant="primary" size="lg" onClick={onTranscode} disabled={isTranscoding} className="w-full py-3.5">
+      <Button variant="primary" size="lg" onClick={onTranscode} disabled={isTranscoding || !transcodeOutput.trim()} className="w-full py-3.5">
         {isTranscoding && <Spinner size="md" tone="current" />}
         {isTranscoding ? fmt(loc.settings.transcodeRenderingProgress, String(percent)) : loc.settings.exportOpus}
       </Button>
