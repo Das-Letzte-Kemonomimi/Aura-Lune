@@ -50,6 +50,7 @@ tauri-build = { version = "2", features = [] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = { version = "3.0.0", features = ["v2_40"] }
+libc.workspace = true
 dbus-secret-service = { version = "4.1", features = ["crypto-rust"] }
 
 [lints]

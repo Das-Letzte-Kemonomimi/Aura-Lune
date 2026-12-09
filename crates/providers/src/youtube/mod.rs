@@ -11,8 +11,9 @@ pub use cache::{
     CachedYouTubeSidecar, DEFAULT_MAX_CACHED_AUDIO_BYTES,
 };
 pub use ytdlp::{
-    classify_ytdlp_error, detect_ytdlp_tool_limitation, resolve_cached_local_stream,
-    run_ytdlp_command, DefaultYtDlpRunner, YtDlpRunner, TOOLS_SETTINGS_HINT,
+    classify_ytdlp_error, detect_ytdlp_tool_limitation, player_client_extractor_args,
+    resolve_cached_local_stream, run_ytdlp_command, should_retry_with_default_client,
+    DefaultYtDlpRunner, YtDlpRunner, PRIMARY_PLAYER_CLIENT, TOOLS_SETTINGS_HINT,
 };
 
 use crate::browse_cache::{compute_scope_hash, BrowseDiskCache};
@@ -34,12 +35,18 @@ use metadata::net_guard::ensure_public_https_url;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, RwLock, Weak};
 use std::time::Duration;
 use ytdlp::run_ytdlp_download;
 
 const STREAM_TTL_MS: u64 = 4 * 60 * 60 * 1000;
 const CATEGORY_COVER_CONCURRENCY: usize = 6;
+/// After this many primary-client failures in a row (each fixed by the default clients), the
+/// provider skips the primary client until the cache is cleared or the app restarts. A signed-in
+/// session or a YouTube change can break one client for every track; paying a failed run first on
+/// each play would be slower than the default clients alone.
+const PRIMARY_CLIENT_MAX_FAILURES: u32 = 3;
 
 #[derive(Clone)]
 pub struct YouTubeConfig {
@@ -79,6 +86,7 @@ pub struct YouTubeMusicProvider {
     stream_cache: StreamUrlCache,
     browse_cache: BrowseDiskCache,
     fallback_clients: RwLock<HashSet<String>>,
+    primary_client_failures: AtomicU32,
     category_covers: Arc<RwLock<HashMap<String, String>>>,
     known_cover_urls: RwLock<HashMap<String, String>>,
     in_flight_downloads: Arc<tokio::sync::Mutex<HashMap<String, Weak<tokio::sync::Mutex<()>>>>>,
@@ -113,6 +121,7 @@ impl YouTubeMusicProvider {
             stream_cache: StreamUrlCache::new(),
             browse_cache,
             fallback_clients: RwLock::new(HashSet::new()),
+            primary_client_failures: AtomicU32::new(0),
             category_covers: Arc::new(RwLock::new(HashMap::new())),
             known_cover_urls: RwLock::new(HashMap::new()),
             in_flight_downloads: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
@@ -143,6 +152,12 @@ impl YouTubeMusicProvider {
             .stream_cache_dir
             .clone()
             .unwrap_or_else(|| std::env::temp_dir().join("auralune-ytdlp-streams"))
+    }
+
+    /// Whether the primary player client failed often enough to be skipped (see
+    /// [`PRIMARY_CLIENT_MAX_FAILURES`]).
+    fn primary_client_disabled(&self) -> bool {
+        self.primary_client_failures.load(Ordering::Relaxed) >= PRIMARY_CLIENT_MAX_FAILURES
     }
 
     async fn per_video_lock(&self, video_id: &str) -> Arc<tokio::sync::Mutex<()>> {
@@ -331,11 +346,12 @@ impl MusicProvider for YouTubeMusicProvider {
             self.stream_cache.invalidate(&video_id);
         }
 
-        let use_fallback_client = self
-            .fallback_clients
-            .read()
-            .map(|guard| guard.contains(&video_id))
-            .unwrap_or(false);
+        let use_fallback_client = self.primary_client_disabled()
+            || self
+                .fallback_clients
+                .read()
+                .map(|guard| guard.contains(&video_id))
+                .unwrap_or(false);
 
         let cache_dir = self.effective_cache_dir();
         if self.config.cache_enabled && !use_fallback_client {
@@ -373,12 +389,22 @@ impl MusicProvider for YouTubeMusicProvider {
         )
         .await
         {
-            Ok(stream) => stream,
-            Err(_) if !use_fallback_client => {
+            Ok(stream) => {
+                if !use_fallback_client {
+                    self.primary_client_failures.store(0, Ordering::Relaxed);
+                }
+                stream
+            }
+            Err(err) if !use_fallback_client && should_retry_with_default_client(&err) => {
+                tracing::info!(
+                    video_id = video_id.as_str(),
+                    error = %err,
+                    "Primary YouTube client failed; retrying with yt-dlp default clients"
+                );
                 if let Ok(mut guard) = self.fallback_clients.write() {
                     guard.insert(video_id.clone());
                 }
-                run_ytdlp_download(
+                let stream = run_ytdlp_download(
                     self.config.ytdlp_runner.as_deref(),
                     &video_id,
                     &watch_url,
@@ -386,7 +412,16 @@ impl MusicProvider for YouTubeMusicProvider {
                     cookies_path,
                     true,
                 )
-                .await?
+                .await?;
+                // Count only failures the default clients fixed: those point at the primary client.
+                let failures = self.primary_client_failures.fetch_add(1, Ordering::Relaxed) + 1;
+                if failures == PRIMARY_CLIENT_MAX_FAILURES {
+                    tracing::warn!(
+                        failures,
+                        "Primary YouTube client keeps failing; using yt-dlp default clients for this session"
+                    );
+                }
+                stream
             }
             Err(err) => return Err(err),
         };
@@ -720,6 +755,7 @@ impl MusicProvider for YouTubeMusicProvider {
         if let Ok(mut guard) = self.fallback_clients.write() {
             guard.clear();
         }
+        self.primary_client_failures.store(0, Ordering::Relaxed);
         let cache_dir = self.effective_cache_dir();
         Ok(
             tokio::task::spawn_blocking(move || clear_cached_audio_dir(&cache_dir))

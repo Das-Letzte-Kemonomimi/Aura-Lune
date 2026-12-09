@@ -511,3 +511,146 @@ async fn youtube_resolve_stream_serves_disk_cache_without_invoking_runner() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Runner that fails every primary-client run with `primary_error` and records each run's
+/// `use_fallback_client` flag.
+struct ScriptedRunner {
+    calls: std::sync::Mutex<Vec<bool>>,
+    primary_error: fn() -> providers::ProviderError,
+}
+
+#[async_trait::async_trait]
+impl providers::youtube::YtDlpRunner for ScriptedRunner {
+    async fn resolve_audio_stream(
+        &self,
+        _video_id: &str,
+        _watch_url: &str,
+        _cache_dir: &std::path::Path,
+        _cookies_path: Option<&std::path::Path>,
+        use_fallback_client: bool,
+    ) -> Result<ResolvedStream, providers::ProviderError> {
+        self.calls.lock().unwrap().push(use_fallback_client);
+        if !use_fallback_client {
+            return Err((self.primary_error)());
+        }
+        Ok(ResolvedStream {
+            url: "https://example.com/default-clients".to_string(),
+            ..Default::default()
+        })
+    }
+}
+
+fn scripted_provider(
+    name: &str,
+    primary_error: fn() -> providers::ProviderError,
+) -> (
+    providers::YouTubeMusicProvider,
+    std::sync::Arc<ScriptedRunner>,
+) {
+    let runner = std::sync::Arc::new(ScriptedRunner {
+        calls: std::sync::Mutex::new(Vec::new()),
+        primary_error,
+    });
+    let provider = providers::YouTubeMusicProvider::new(YouTubeConfig {
+        stream_cache_dir: Some(std::env::temp_dir().join(format!("auralune-test-retry-{name}"))),
+        ytdlp_runner: Some(runner.clone()),
+        ..Default::default()
+    });
+    (provider, runner)
+}
+
+#[test]
+fn primary_player_client_is_visionos_and_fallback_keeps_ytdlp_defaults() {
+    use providers::youtube::player_client_extractor_args;
+
+    assert_eq!(
+        player_client_extractor_args(false).as_deref(),
+        Some("youtube:player_client=visionos")
+    );
+    assert_eq!(player_client_extractor_args(true), None);
+}
+
+#[test]
+fn only_client_specific_failures_are_retried_with_default_clients() {
+    use providers::youtube::{classify_ytdlp_error, should_retry_with_default_client};
+    use providers::ProviderError;
+
+    let format = classify_ytdlp_error("ERROR: [youtube] abc: Requested format is not available");
+    assert!(should_retry_with_default_client(&format));
+    let forbidden = classify_ytdlp_error("ERROR: unable to download video data: HTTP Error 403");
+    assert!(should_retry_with_default_client(&forbidden));
+    assert!(should_retry_with_default_client(&ProviderError::NotFound(
+        "no file".into()
+    )));
+
+    let bot_check = classify_ytdlp_error("ERROR: Sign in to confirm you're not a bot");
+    assert!(!should_retry_with_default_client(&bot_check));
+    assert!(!should_retry_with_default_client(
+        &ProviderError::ToolMissing("yt-dlp is not installed".into())
+    ));
+    assert!(!should_retry_with_default_client(&ProviderError::Network(
+        "yt-dlp audio download timed out.".into()
+    )));
+    assert!(!should_retry_with_default_client(&ProviderError::Internal(
+        "Failed to start yt-dlp".into()
+    )));
+}
+
+#[tokio::test]
+async fn youtube_retries_a_failed_primary_client_with_default_clients() {
+    use providers::MusicProvider;
+
+    let (provider, runner) = scripted_provider("format", || {
+        providers::ProviderError::Network("yt-dlp download failed: format".into())
+    });
+    let stream = provider
+        .resolve_stream(CatalogItemKind::Track, "retry-format")
+        .await
+        .expect("default clients should succeed");
+    assert_eq!(stream.url, "https://example.com/default-clients");
+    assert_eq!(*runner.calls.lock().unwrap(), vec![false, true]);
+}
+
+#[tokio::test]
+async fn youtube_does_not_retry_sign_in_failures() {
+    use providers::{MusicProvider, ProviderError};
+
+    let (provider, runner) =
+        scripted_provider("auth", || ProviderError::Auth("Sign in to confirm".into()));
+    let err = provider
+        .resolve_stream(CatalogItemKind::Track, "retry-auth")
+        .await
+        .expect_err("a sign-in failure is final");
+    assert!(matches!(err, ProviderError::Auth(_)));
+    assert_eq!(*runner.calls.lock().unwrap(), vec![false]);
+}
+
+#[tokio::test]
+async fn youtube_skips_the_primary_client_after_repeated_failures() {
+    use providers::MusicProvider;
+
+    let (provider, runner) = scripted_provider("repeat", || {
+        providers::ProviderError::NotFound("no file".into())
+    });
+    for id in ["repeat-a", "repeat-b", "repeat-c"] {
+        provider
+            .resolve_stream(CatalogItemKind::Track, id)
+            .await
+            .unwrap();
+    }
+    runner.calls.lock().unwrap().clear();
+
+    provider
+        .resolve_stream(CatalogItemKind::Track, "repeat-d")
+        .await
+        .unwrap();
+    assert_eq!(*runner.calls.lock().unwrap(), vec![true]);
+
+    provider.clear_stream_cache().await.unwrap();
+    runner.calls.lock().unwrap().clear();
+    provider
+        .resolve_stream(CatalogItemKind::Track, "repeat-e")
+        .await
+        .unwrap();
+    assert_eq!(*runner.calls.lock().unwrap(), vec![false, true]);
+}

@@ -360,6 +360,37 @@ pub fn host_tokio_command(program: impl AsRef<OsStr>) -> tokio::process::Command
     cmd
 }
 
+/// Niceness for background child processes: well below playback and the UI, still above batch jobs.
+#[cfg(target_os = "linux")]
+const BACKGROUND_NICE: libc::c_int = 10;
+/// `ioprio_set` target kind for one process (`IOPRIO_WHO_PROCESS` in `linux/ioprio.h`).
+#[cfg(target_os = "linux")]
+const IOPRIO_WHO_PROCESS: libc::c_int = 1;
+/// Idle I/O scheduling class (`IOPRIO_CLASS_IDLE << IOPRIO_CLASS_SHIFT`): disk access only when
+/// nothing else needs the disk.
+#[cfg(target_os = "linux")]
+const IOPRIO_IDLE: libc::c_int = 3 << 13;
+
+/// Starts `cmd`'s child at background priority (nice 10, idle I/O class), for work nobody is
+/// waiting on, such as pre-loading upcoming tracks. The child's own children (Deno, ffmpeg) inherit
+/// it. If the kernel refuses (for example, the app already runs at a higher niceness), the child
+/// keeps the app's priority.
+pub fn lower_child_priority(cmd: &mut tokio::process::Command) {
+    #[cfg(target_os = "linux")]
+    // SAFETY: the hook runs in the forked child before `exec`. It only makes the async-signal-safe
+    // `setpriority` and raw `ioprio_set` calls, allocates nothing, takes no locks and ignores
+    // their results.
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::setpriority(libc::PRIO_PROCESS, 0, BACKGROUND_NICE);
+            libc::syscall(libc::SYS_ioprio_set, IOPRIO_WHO_PROCESS, 0, IOPRIO_IDLE);
+            Ok(())
+        });
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = cmd;
+}
+
 /// Builds a host-sanitized `tokio::process::Command` for the managed (or system) `yt-dlp`, with the
 /// chosen JS runtime already passed. A missing binary falls back to the bare name, so spawning
 /// fails with `NotFound` and callers report the tool as missing.

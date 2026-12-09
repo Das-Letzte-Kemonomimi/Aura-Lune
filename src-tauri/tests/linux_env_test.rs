@@ -208,3 +208,30 @@ fn ytdlp_launch_args_always_name_the_runtime_explicitly() {
         Some(OsStr::new("deno:/data/bin/deno").to_os_string())
     );
 }
+
+/// Niceness of the process whose `/proc/<pid>/stat` line this is (field 19).
+fn stat_nice(stat: &str) -> i32 {
+    let after_comm = &stat[stat.rfind(')').expect("comm field") + 2..];
+    after_comm
+        .split_whitespace()
+        .nth(16)
+        .expect("nice field")
+        .parse()
+        .expect("numeric nice")
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn lower_child_priority_starts_the_child_at_background_niceness() {
+    let own_nice = stat_nice(&std::fs::read_to_string("/proc/self/stat").unwrap());
+
+    let mut cmd = tokio::process::Command::new("cat");
+    cmd.arg("/proc/self/stat");
+    auralune_desktop::setup::lower_child_priority(&mut cmd);
+    let output = cmd.output().await.expect("cat runs");
+    assert!(output.status.success());
+    let child_nice = stat_nice(&String::from_utf8_lossy(&output.stdout));
+
+    // Lowering priority always works; raising it back (an app already above 10) never does.
+    assert_eq!(child_nice, own_nice.max(10));
+}

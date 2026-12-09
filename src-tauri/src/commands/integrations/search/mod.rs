@@ -72,7 +72,10 @@ impl YtDlpRunner for HostYtDlpRunner {
         cookies_path: Option<&Path>,
         use_fallback_client: bool,
     ) -> Result<ResolvedStream, ProviderError> {
-        let cmd = crate::setup::ytdlp_tokio_command();
+        let mut cmd = crate::setup::ytdlp_tokio_command();
+        if resolution::is_background_resolve() {
+            crate::setup::lower_child_priority(&mut cmd);
+        }
         run_ytdlp_command(
             cmd,
             video_id,
@@ -687,15 +690,9 @@ pub async fn search_play_items(
     let start = start_index
         .unwrap_or(0)
         .min(queue_items.len().saturating_sub(1));
-    let upcoming_prewarm_uris: Vec<String> = queue_items
-        .iter()
-        .skip(start.saturating_add(1))
-        .take(2)
-        .map(|it| it.uri.clone())
-        .filter(|uri| uri.starts_with("auralune-provider://"))
-        .collect();
+    // Upcoming items are pre-warmed by the playback ticker once this track has played a moment
+    // (`maybe_prewarm_next_provider_track`), not here, where it would compete with its start.
     let state_clone = state.inner().clone();
-    let state_prewarm = state_clone.clone();
     let active = tokio::task::spawn_blocking(move || -> Result<Option<QueueItem>, CommandError> {
         clear_radio_state(&state_clone);
         let active = state_clone.engine.set_queue(queue_items, Some(start))?;
@@ -706,14 +703,6 @@ pub async fn search_play_items(
         Ok(active)
     })
     .await??;
-
-    if !upcoming_prewarm_uris.is_empty() {
-        state.rt.spawn(async move {
-            for next_uri in upcoming_prewarm_uris {
-                prewarm_provider_uri(&state_prewarm, &next_uri).await;
-            }
-        });
-    }
 
     Ok(active)
 }
