@@ -188,6 +188,7 @@ fn ytdlp_launch_args_always_name_the_runtime_explicitly() {
     let node = YtDlpLaunch {
         executable: Some(PathBuf::from("/usr/bin/yt-dlp")),
         js_runtime: Some((JsRuntimeKind::Node, PathBuf::from("/usr/bin/node"))),
+        ..Default::default()
     };
     // Node only works when yt-dlp's default (deno) list is cleared first.
     assert_eq!(
@@ -202,11 +203,29 @@ fn ytdlp_launch_args_always_name_the_runtime_explicitly() {
     let deno = YtDlpLaunch {
         executable: None,
         js_runtime: Some((JsRuntimeKind::Deno, PathBuf::from("/data/bin/deno"))),
+        ..Default::default()
     };
     assert_eq!(
         ytdlp_launch_args(&deno).last().map(|s| s.to_os_string()),
         Some(OsStr::new("deno:/data/bin/deno").to_os_string())
     );
+}
+
+#[test]
+fn ytdlp_launch_args_skip_the_runtime_options_on_a_yt_dlp_that_predates_them() {
+    let launch = |version: Option<&str>| YtDlpLaunch {
+        executable: Some(PathBuf::from("/usr/bin/yt-dlp")),
+        js_runtime: Some((JsRuntimeKind::Deno, PathBuf::from("/usr/bin/deno"))),
+        version: version.map(str::to_string),
+    };
+
+    // `--js-runtimes` arrived in 2025.11.12; older builds reject it as an unknown option.
+    assert!(ytdlp_launch_args(&launch(Some("2024.04.09"))).is_empty());
+    assert!(ytdlp_launch_args(&launch(Some("2025.11.11"))).is_empty());
+    assert_eq!(ytdlp_launch_args(&launch(Some("2025.11.12"))).len(), 3);
+    assert_eq!(ytdlp_launch_args(&launch(Some("2026.12.06"))).len(), 3);
+    // Not probed yet (or unreadable): keep the explicit runtime, as managed copies are current.
+    assert_eq!(ytdlp_launch_args(&launch(None)).len(), 3);
 }
 
 /// Niceness of the process whose `/proc/<pid>/stat` line this is (field 19).

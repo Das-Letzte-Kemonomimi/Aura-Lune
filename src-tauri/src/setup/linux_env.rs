@@ -29,6 +29,8 @@ impl JsRuntimeKind {
 pub struct YtDlpLaunch {
     pub executable: Option<PathBuf>,
     pub js_runtime: Option<(JsRuntimeKind, PathBuf)>,
+    /// Version of `executable` from `--version`; `None` when not probed (yet) or unreadable.
+    pub version: Option<String>,
 }
 
 /// Records Tauri's resolved app data directory once during app startup.
@@ -92,15 +94,20 @@ pub fn quick_ytdlp_launch(data_dir: Option<&Path>, path_var: Option<&OsStr>) -> 
     YtDlpLaunch {
         executable,
         js_runtime,
+        version: None,
     }
 }
 
 /// Global yt-dlp options for a launch: the JS runtime is always named explicitly, because yt-dlp
 /// enables only Deno by default and ignores node unless the defaults are cleared first.
+/// A yt-dlp that predates the options (see `YTDLP_MIN_VERSION`) gets none, since it would reject them.
 pub fn ytdlp_launch_args(launch: &YtDlpLaunch) -> Vec<OsString> {
     let Some((kind, path)) = launch.js_runtime.as_ref() else {
         return Vec::new();
     };
+    if !crate::commands::tools::versions::ytdlp_supports_js_runtimes(launch.version.as_deref()) {
+        return Vec::new();
+    }
     let mut runtime = OsString::from(format!("{}:", kind.as_str()));
     runtime.push(path.as_os_str());
     vec![

@@ -7,6 +7,19 @@ use std::path::PathBuf;
 /// Oldest Deno that yt-dlp's YouTube challenge solver (EJS) supports.
 pub const DENO_MIN_VERSION: (u32, u32, u32) = (2, 3, 0);
 
+/// First yt-dlp release with `--js-runtimes` / `--no-js-runtimes` (external JS runtime support).
+/// Older builds reject those options, and cannot solve current YouTube challenges either.
+pub const YTDLP_MIN_VERSION: (u32, u32, u32) = (2025, 11, 12);
+
+/// Whether a yt-dlp version understands the JS runtime options. An unknown or unreadable version
+/// counts as supported: managed copies are current, and a wrong guess only shows yt-dlp's own error.
+pub fn ytdlp_supports_js_runtimes(version: Option<&str>) -> bool {
+    match version.and_then(parse_version_triplet) {
+        Some(parsed) => parsed >= YTDLP_MIN_VERSION,
+        None => true,
+    }
+}
+
 /// Standalone yt-dlp release asset for a CPU architecture (`std::env::consts::ARCH`).
 pub fn ytdlp_asset_name(arch: &str) -> Option<&'static str> {
     match arch {

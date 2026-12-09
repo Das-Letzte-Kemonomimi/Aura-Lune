@@ -4,7 +4,7 @@ import { Badge, Button, Callout, Card, ProgressBar } from '../../../components/u
 import type { Translations } from '../../../i18n';
 import type { ToolStatus } from '../../../types/tools';
 import { fmt } from '../../../utils/fmt';
-import { DENO_MIN_VERSION_LABEL, toolPrimaryAction, toolSourceLabel, toolSourceTone } from './toolsModel';
+import { toolMinVersionLabel, toolPrimaryAction, toolSourceLabel, toolSourceTone } from './toolsModel';
 
 export interface ToolCardProps {
   loc: Translations;
@@ -40,8 +40,7 @@ export const ToolCard: React.FC<ToolCardProps> = ({
   const t = loc.tools;
   const action = toolPrimaryAction(tool);
   const disabled = busy || locked;
-  // Only Deno has a minimum version; for yt-dlp this flag means the version was unreadable.
-  const tooOld = tool.id === 'deno' && tool.available && !tool.meets_min_version;
+  const tooOld = tool.available && !tool.meets_min_version;
 
   return (
     <Card padding="md" className="flex flex-col gap-3 rounded-2xl" data-testid={`tool-card-${tool.id}`}>
@@ -105,7 +104,7 @@ export const ToolCard: React.FC<ToolCardProps> = ({
 
       {tooOld && (
         <Callout tone="amber" icon={<AlertCircle size={15} />}>
-          {fmt(t.tooOld, DENO_MIN_VERSION_LABEL)}
+          {fmt(t.tooOld, toolMinVersionLabel(tool.id))}
         </Callout>
       )}
 
