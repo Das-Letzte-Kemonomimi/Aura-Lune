@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { clampIndex, tapZone } from './recapStoryModel';
 
@@ -52,7 +52,9 @@ export function useStoryNavigation({ count, resetKey }: StoryNavigationOptions) 
   const prev = useCallback(() => goTo(index - 1), [goTo, index]);
   const togglePause = useCallback(() => setUserPaused((on) => !on), []);
 
-  useEffect(() => {
+  // A layout effect, so the listener is replaced before the new slides can be seen: with a passive
+  // effect, a key pressed in between reaches the old listener, which still has the old slide count.
+  useLayoutEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === ' ' && !isActivatableTarget(e.target)) {
