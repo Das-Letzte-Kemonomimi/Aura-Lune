@@ -9,7 +9,7 @@ import {
   NO_PLAYLIST_ORIGINS,
   mergePlaylistOrigins,
   withoutPlaylist,
-  withoutPlaylistTrack,
+  withoutPlaylistEntry,
   type PlaylistOrigins,
 } from '../utils/playlistOrigins';
 import { usePersistedState } from './usePersistedState';
@@ -197,11 +197,11 @@ export function usePlaylistManager({
     }
   }, [showMessage, t.notifications.addedToPlaylistMsg, t.common.errorPrefix, refreshPlaylists]);
 
-  const handleRemoveTrackFromPlaylist = useCallback(async (playlistId: number, trackId: number, e?: React.MouseEvent) => {
+  const handleRemoveTrackFromPlaylist = useCallback(async (playlistId: number, entryIndex: number, trackId: number, e?: React.MouseEvent) => {
     e?.stopPropagation();
     try {
-      await invoke('remove_track_from_playlist', { playlistId, trackId });
-      setQueueOrigins((prev) => withoutPlaylistTrack(prev, playlistId, trackId));
+      await invoke('remove_track_from_playlist', { playlistId, entryIndex, trackId });
+      setQueueOrigins((prev) => withoutPlaylistEntry(prev, playlistId, entryIndex));
       const reqId = ++playlistTracksRequestRef.current;
       const tr = await invoke<TrackRecord[]>('get_playlist_tracks', { playlistId });
       if (playlistTracksRequestRef.current === reqId && selectedPlaylistIdRef.current === playlistId) {

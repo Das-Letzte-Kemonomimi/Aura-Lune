@@ -43,7 +43,7 @@ export interface PlaylistsViewProps {
   formatTime: (ms: number) => string;
   onAddTrackToQueue: (track: TrackRecord, e: React.MouseEvent) => void;
   onOpenContainingFolder: (path: string, e: React.MouseEvent) => void;
-  onRemoveTrackFromPlaylist: (playlistId: number, trackId: number, e: React.MouseEvent) => void;
+  onRemoveTrackFromPlaylist: (playlistId: number, entryIndex: number, trackId: number, e: React.MouseEvent) => void;
   onOpenPlaylist: (playlist: Playlist) => void;
 }
 
@@ -244,7 +244,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                             <TrackAction
                               tone="neutral"
                               label={loc.playlists.delete}
-                              onClick={(e) => onRemoveTrackFromPlaylist(selectedPlaylist.id, item.id, e)}
+                              onClick={(e) => onRemoveTrackFromPlaylist(selectedPlaylist.id, idx, item.id, e)}
                             >
                               <Trash2 />
                             </TrackAction>
