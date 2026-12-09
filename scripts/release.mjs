@@ -193,6 +193,26 @@ function runShell(root, cmd, args) {
   }
 }
 
+/** Refuses to release while `main` holds commits that the checked-out `branch` lacks. */
+export function assertMainMerged(root, branch) {
+  const res = spawnSync('git', ['merge-base', '--is-ancestor', 'main', 'HEAD'], { cwd: root });
+  if (res.status === 0) return;
+  throw new Error(
+    `"main" has commits not present on "${branch}". Run "git merge main" on ${branch} first `
+    + '(after merging a release PR on GitHub: "git fetch origin && git merge origin/main").',
+  );
+}
+
+/** Merges `branch` into `main` with a release merge commit, then brings `branch` up to it. */
+export function mergeReleaseIntoMain(root, { branch, message }) {
+  runGit(root, ['checkout', 'main']);
+  runGit(root, ['merge', '--no-ff', branch, '-m', message]);
+  runGit(root, ['checkout', branch]);
+  // The merge commit would otherwise exist only on main and fail the next release's
+  // assertMainMerged. `branch` is one of its parents, so this is always a fast-forward.
+  runGit(root, ['merge', '--ff-only', 'main']);
+}
+
 function latestGitTagVersion(root) {
   const raw = runGit(root, ['tag', '--list', 'v[0-9]*.[0-9]*.[0-9]*', '--sort=-v:refname'], { allowFail: true }) ?? '';
   const first = raw.split(/\r?\n/).find(Boolean);
@@ -263,10 +283,7 @@ function cmdPrepare(root, flags, positional) {
     if (!hasMain) {
       throw new Error('Local branch "main" does not exist. Create/track "main" first or pass --pr / --no-merge.');
     }
-    const mergedCleanly = spawnSync('git', ['merge-base', '--is-ancestor', 'main', 'HEAD'], { cwd: root });
-    if (mergedCleanly.status !== 0) {
-      throw new Error('"main" has commits not present on "dev". Merge origin/main into dev first.');
-    }
+    assertMainMerged(root, branch);
   }
 
   runShell(root, 'npm', ['run', 'skills:check']);
@@ -399,9 +416,7 @@ function cmdPrepare(root, flags, positional) {
     runGit(root, ['commit', '-m', `chore(release): prepare v${targetVersion} (${codename})`]);
 
     if (!flags['no-merge']) {
-      runGit(root, ['checkout', 'main']);
-      runGit(root, ['merge', '--no-ff', branch, '-m', `Release v${targetVersion} — ${codename}`]);
-      runGit(root, ['checkout', branch]);
+      mergeReleaseIntoMain(root, { branch, message: `Release v${targetVersion} — ${codename}` });
       runShell(root, 'bash', ['packaging/bump-version.sh', nextDev]);
       runGit(root, ['add', '-A']);
       runGit(root, ['commit', '-m', `chore: start ${nextDev}`]);

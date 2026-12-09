@@ -303,7 +303,7 @@ Quality gates by language:
 
 **Releasing** is prepared locally with one command; the stable release publishes automatically when pushing `main`:
 
-1. On `dev`, run `npm run release:prepare -- [patch|minor|major|X.Y.Z] --codename "..."` (promotes `src/data/changelog.json`, updates README badges, bumps all version files via `packaging/bump-version.sh`, runs `./tests/run_all_tests.sh --fix`, commits on `dev`, merges `dev` → `main` with `--no-ff`, and bumps `dev` to `X.Y.(Z+1)-dev`).
+1. On `dev`, run `npm run release:prepare -- [patch|minor|major|X.Y.Z] --codename "..."` (promotes `src/data/changelog.json`, updates README badges, bumps all version files via `packaging/bump-version.sh`, runs `./tests/run_all_tests.sh --fix`, commits on `dev`, merges `dev` → `main` with `--no-ff`, fast-forwards `dev` to that merge, and bumps `dev` to `X.Y.(Z+1)-dev`).
 2. Push both branches: `git push origin main dev`.
    - `origin/main` automatically runs CI, builds `AppImage` + `.deb`, generates `SHA256SUMS`, and publishes GitHub Release `vX.Y.Z`.
    - `origin/dev` runs CI only; run `npm run build:dev:remote` if the rolling `dev-build` should be refreshed.

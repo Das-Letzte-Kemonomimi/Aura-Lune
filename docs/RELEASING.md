@@ -17,7 +17,7 @@ How an Auralune release is prepared locally and the stable release published aut
    ▼  npm run release:prepare -- [patch|minor|major|X.Y.Z] --codename "..."
    │    • promotes changelog.json, rewrites README badges, bumps versions
    │    • runs ./tests/run_all_tests.sh --fix & check-release-content.sh --strict-versions
-   │    • commits on dev, merges dev ──▶ main (--no-ff), bumps dev to X.Y.(Z+1)-dev
+   │    • commits on dev, merges dev ──▶ main (--no-ff), fast-forwards dev, bumps it to X.Y.(Z+1)-dev
    ▼
   git push origin main dev
    ├──▶ origin/main ──▶ ci.yml ──▶ builds AppImage + .deb + tar.gz + SHA256SUMS ──▶ publishes vX.Y.Z
