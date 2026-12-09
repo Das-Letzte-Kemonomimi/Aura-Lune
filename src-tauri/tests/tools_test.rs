@@ -152,3 +152,44 @@ fn tool_ids_serialize_as_snake_case() {
     assert_eq!(serde_json::to_value(ToolId::YtDlp).unwrap(), "yt_dlp");
     assert_eq!(serde_json::to_value(ToolId::Deno).unwrap(), "deno");
 }
+
+/// Live install against GitHub (about 80 MB). Run with
+/// `AURALUNE_LIVE_TOOLS_DIR=<scratch> cargo test -p auralune-desktop --test tools_test -- --ignored --nocapture`.
+#[tokio::test]
+#[ignore = "downloads yt-dlp and Deno from GitHub"]
+async fn live_install_puts_managed_tools_in_use() {
+    use auralune_desktop::commands::tools::auto_update::check_managed_updates;
+    use auralune_desktop::commands::tools::install::install_tool;
+    use auralune_desktop::commands::tools::{refresh_tools_sync, ToolSource};
+
+    let root = PathBuf::from(
+        std::env::var("AURALUNE_LIVE_TOOLS_DIR").expect("set AURALUNE_LIVE_TOOLS_DIR"),
+    );
+    // The download crate only writes below `$XDG_DATA_HOME/<app id>`.
+    std::env::set_var("XDG_DATA_HOME", &root);
+    let data_dir = root.join("com.auralune.player");
+    std::fs::create_dir_all(&data_dir).unwrap();
+
+    for tool in ToolId::ALL {
+        let started = std::time::Instant::now();
+        install_tool(&data_dir, tool, None)
+            .await
+            .unwrap_or_else(|e| panic!("installing {} failed: {e:?}", tool.label()));
+        eprintln!("{} installed in {:?}", tool.label(), started.elapsed());
+    }
+
+    let status = refresh_tools_sync(&data_dir);
+    eprintln!("{status:#?}");
+    assert_eq!(status.yt_dlp.source, ToolSource::Managed);
+    assert_eq!(status.deno.source, ToolSource::Managed);
+    assert!(status.deno.meets_min_version);
+    let runtime = status.js_runtime.expect("a JS runtime is chosen");
+    assert_eq!(runtime.name, "deno");
+    assert!(runtime.path.starts_with(&*data_dir.to_string_lossy()));
+
+    let pending = check_managed_updates(&data_dir).await.unwrap();
+    assert!(
+        pending.is_empty(),
+        "fresh installs report updates: {pending:?}"
+    );
+}

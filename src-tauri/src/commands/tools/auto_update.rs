@@ -2,7 +2,7 @@
 //! each managed tool with the one recorded at install time and install newer releases.
 //! System installs are never touched, and nothing runs when the user turned auto-update off.
 
-use super::install::{fetch_latest_sha256, install_tool, read_manifest};
+use super::install::{fetch_latest_sha256, install_tool, progress_emitter, read_manifest};
 use super::{now_ms, set_update_available, ToolId};
 use crate::commands::error::CommandError;
 use crate::AppState;
@@ -108,7 +108,7 @@ async fn run_scheduled_check(state: &AppState, app: &AppHandle, data_dir: &Path)
     record_check(state).await;
     let mut installed_any = false;
     for tool in outdated {
-        match install_tool(app, data_dir, tool).await {
+        match install_tool(data_dir, tool, Some(progress_emitter(app.clone(), tool))).await {
             Ok(()) => {
                 set_update_available(tool, false);
                 installed_any = true;
