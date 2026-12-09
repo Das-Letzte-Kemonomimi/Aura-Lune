@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, BarChart2, Disc3, ListX, Mic2, Tv } from '../../../components/ui/icons';
+import { Activity, BarChart2, Disc3, ListPlus, ListX, Mic2, Tv } from '../../../components/ui/icons';
 import type { PlayerViewProps } from '../PlayerView';
 import { Button, Chip, ToolGroup, type Tone } from '../../../components/ui';
 import { textTones } from '../../../components/ui/tones';
@@ -18,6 +18,8 @@ export type PlayerTrackToolsProps = Pick<
   | 'onToggleDesktopLyrics'
   | 'nowPlayingPlaylist'
   | 'handleRemoveNowPlayingFromPlaylist'
+  | 'canAddNowPlayingToPlaylist'
+  | 'handleAddNowPlayingToPlaylist'
 >;
 
 interface ToolButtonProps {
@@ -62,6 +64,8 @@ function LyricsToggle({ icon, tone, pressed, title, onClick, children }: ToolBut
 
 // Memo: the section only depends on stable handlers and the lyrics flags, so it skips status frames.
 export const PlayerTrackTools: React.FC<PlayerTrackToolsProps> = React.memo(({
+  canAddNowPlayingToPlaylist,
+  handleAddNowPlayingToPlaylist,
   handleRemoveNowPlayingFromPlaylist,
   loc,
   nowPlayingPlaylist,
@@ -112,16 +116,28 @@ export const PlayerTrackTools: React.FC<PlayerTrackToolsProps> = React.memo(({
       </LyricsToggle>
     </ToolGroup>
 
-    {nowPlayingPlaylist && (
+    {(canAddNowPlayingToPlaylist || nowPlayingPlaylist) && (
       <ToolGroup label={loc.playlists.title} className="flex items-center gap-0.5">
-        <ToolButton
-          icon={<ListX />}
-          tone="red"
-          title={fmt(loc.playlists.removeCurrentTitle, nowPlayingPlaylist.playlistName)}
-          onClick={handleRemoveNowPlayingFromPlaylist}
-        >
-          {loc.playlists.removeCurrent}
-        </ToolButton>
+        {canAddNowPlayingToPlaylist && (
+          <ToolButton
+            icon={<ListPlus />}
+            tone="cyan"
+            title={loc.library.addToPlaylist}
+            onClick={handleAddNowPlayingToPlaylist}
+          >
+            {loc.library.addToPlaylist}
+          </ToolButton>
+        )}
+        {nowPlayingPlaylist && (
+          <ToolButton
+            icon={<ListX />}
+            tone="red"
+            title={fmt(loc.playlists.removeCurrentTitle, nowPlayingPlaylist.playlistName)}
+            onClick={handleRemoveNowPlayingFromPlaylist}
+          >
+            {loc.playlists.removeCurrent}
+          </ToolButton>
+        )}
       </ToolGroup>
     )}
   </div>

@@ -384,6 +384,38 @@ describe('useMainRouterProps', () => {
     expect(player.sleepTimerTargetMode).toBe('time');
   });
 
+  it('lets Now Playing add the playing library song to a playlist', () => {
+    const loc = getTranslations('en');
+    const setTrackToAddToPlaylist = vi.fn();
+    const setShowPlaylistModal = vi.fn();
+    const track = { id: 7, path: '/music/a.flac' };
+    const base = { language: 'en', loc, setTrackToAddToPlaylist, setShowPlaylistModal } as any;
+
+    const inLibrary = renderHook(() =>
+      useMainRouterProps({
+        ...base,
+        currentPlayingTrack: track,
+        status: { ...DEFAULT_PLAYBACK_STATUS, current_track: { id: 'q-a', track_id: 7 } },
+      }),
+    );
+    expect(inLibrary.result.current.playerProps.canAddNowPlayingToPlaylist).toBe(true);
+    inLibrary.result.current.playerProps.handleAddNowPlayingToPlaylist();
+    expect(setTrackToAddToPlaylist).toHaveBeenCalledWith(track);
+    expect(setShowPlaylistModal).toHaveBeenCalledWith(true);
+
+    const stream = renderHook(() =>
+      useMainRouterProps({
+        ...base,
+        currentPlayingTrack: track,
+        status: { ...DEFAULT_PLAYBACK_STATUS, current_track: { id: 'radio-1', track_id: null } },
+      }),
+    );
+    expect(stream.result.current.playerProps.canAddNowPlayingToPlaylist).toBe(false);
+    setTrackToAddToPlaylist.mockClear();
+    stream.result.current.playerProps.handleAddNowPlayingToPlaylist();
+    expect(setTrackToAddToPlaylist).not.toHaveBeenCalled();
+  });
+
   it('tells Now Playing which playlist the playing song came from and removes it from there', () => {
     const loc = getTranslations('en');
     const handleRemoveTrackFromPlaylist = vi.fn();

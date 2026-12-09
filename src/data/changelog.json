@@ -58,6 +58,10 @@
       {
         "en": "AutoEQ profiles can now be fitted to your equalizer, so they sound closer to how they were designed, with a preview of the target next to the result.",
         "pl": "Profile AutoEQ można teraz dopasować do korektora, dzięki czemu brzmią bliżej zamierzonego efektu, z podglądem celu obok wyniku."
+      },
+      {
+        "en": "Now Playing has an Add to playlist button for the song that is playing.",
+        "pl": "Ekran Teraz odtwarzane ma przycisk Dodaj do playlisty dla aktualnie granego utworu."
       }
     ],
     "changed": [

@@ -20,11 +20,27 @@ function makeProps(overrides: Partial<PlayerTrackToolsProps> = {}): PlayerTrackT
     onToggleDesktopLyrics: vi.fn(),
     nowPlayingPlaylist: null,
     handleRemoveNowPlayingFromPlaylist: vi.fn(),
+    canAddNowPlayingToPlaylist: false,
+    handleAddNowPlayingToPlaylist: vi.fn(),
     ...overrides,
   };
 }
 
 describe('PlayerTrackTools', () => {
+  it('offers "Add to playlist" for a library song and opens the playlist picker', () => {
+    const props = makeProps({ canAddNowPlayingToPlaylist: true });
+    render(<PlayerTrackTools {...props} />);
+
+    fireEvent.click(screen.getByRole('button', { name: loc.library.addToPlaylist }));
+
+    expect(props.handleAddNowPlayingToPlaylist).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides "Add to playlist" for a song that is not in the library', () => {
+    render(<PlayerTrackTools {...makeProps({ canAddNowPlayingToPlaylist: false })} />);
+    expect(screen.queryByRole('button', { name: loc.library.addToPlaylist })).toBeNull();
+  });
+
   it('opens the Key & BPM, Analysis and Harmonic DJ dialogs', () => {
     const props = makeProps();
     render(<PlayerTrackTools {...props} />);
