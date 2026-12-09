@@ -238,9 +238,6 @@ jobs:
       - name: Clean stale bundle outputs before build
         run: rm -rf target/release/bundle
 
-      - name: Fetch standalone yt-dlp binary
-        run: bash packaging/fetch-ytdlp.sh --strict
-
       - name: Build Tauri AppImage bundle
         env:
           AURALUNE_BUILD_CHANNEL: dev
@@ -259,7 +256,7 @@ jobs:
           fi
           echo "Found generated AppImage: $EXPECTED_APPIMAGE"
 
-          bash packaging/appimage/verify-appimage.sh --require-gstreamer --require-ytdlp "$EXPECTED_APPIMAGE"
+          bash packaging/appimage/verify-appimage.sh --require-gstreamer "$EXPECTED_APPIMAGE"
 
           mkdir -p staged-dev-release
           cp "$EXPECTED_APPIMAGE" "staged-dev-release/$(basename "$EXPECTED_APPIMAGE")"
@@ -409,9 +406,6 @@ jobs:
       - name: Clean stale bundle outputs before build
         run: rm -rf target/release/bundle
 
-      - name: Fetch standalone yt-dlp binary
-        run: bash packaging/fetch-ytdlp.sh --strict
-
       - name: Build Tauri stable bundles (AppImage + deb)
         env:
           AURALUNE_BUILD_CHANNEL: stable
@@ -427,7 +421,7 @@ jobs:
             exit 1
           fi
 
-          bash packaging/appimage/verify-appimage.sh --require-gstreamer --require-ytdlp "$EXPECTED_APPIMAGE"
+          bash packaging/appimage/verify-appimage.sh --require-gstreamer "$EXPECTED_APPIMAGE"
 
           mkdir -p staged-release
           cp "$EXPECTED_APPIMAGE" staged-release/

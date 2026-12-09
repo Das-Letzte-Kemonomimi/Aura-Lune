@@ -234,7 +234,7 @@ Downloads: **[latest release](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune
 - **SQLite Library & Organization**: Fast incremental scanning (`sqlx` WAL), **foobar2000-style 3-column Facets** (Genre → Artist → Album), Smart Playlists, Duplicate Finder, M3U/M3U8 playlists, CUE sheets, and file-manager Drag & Drop.
 - **Metadata & File Tools**: **foobar2000-style Tag Editor**, **MusicBrainz** lookup, **Chromaprint / AcoustID** acoustic fingerprinting, **Cover Art Archive** picker, and pattern-based **File Renamer**.
 - **Synchronized LRC Lyrics**: Integrated viewer with live **LRCLIB** fetching, built-in timestamp editor, **Japanese Romaji** engine (*Original* / *Romaji* / *Dual*), and **Always-on-Top Desktop Lyrics Overlay**.
-- **Radio, Soundscapes & Transcoder**: Web Radio (Anime/J-Pop/Lo-Fi + custom streams), **Soundscape Ambient Mixer**, background **Transcoder** (Opus, FLAC, WAV with optional baked DSP effects & A-B crop), URL importer (`yt-dlp`), and **Download Hub**.
+- **Radio, Soundscapes & Transcoder**: Web Radio (Anime/J-Pop/Lo-Fi + custom streams), **Soundscape Ambient Mixer**, background **Transcoder** (Opus, FLAC, WAV with optional baked DSP effects & A-B crop), URL importer (`yt-dlp`, one-click install in Settings → External tools), and **Download Hub**.
 
 </details>
 
@@ -269,6 +269,8 @@ All packages and a `SHA256SUMS` file are on **[GitHub Releases](https://github.c
 ```bash
 sha256sum -c SHA256SUMS --ignore-missing
 ```
+
+> **YouTube Music and Import from URL** need `yt-dlp` (and `deno` for YouTube). They are not bundled with any package: install them with one click in **Settings → External tools**, which also keeps them up to date. Copies from your package manager work too.
 
 ### 1. One-line installer (any distribution)
 Installs or updates Auralune under `~/.local`, without root:

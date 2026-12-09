@@ -1,7 +1,0 @@
-{
-  "bundle": {
-    "resources": {
-      "resources/bin/yt-dlp": "bin/yt-dlp"
-    }
-  }
-}

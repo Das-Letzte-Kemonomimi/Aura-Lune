@@ -207,6 +207,9 @@
   - Pływający wskaźnik HUD (`Floating Background Export Badge`) w prawym dolnym rogu aplikacji z paskiem postępu, procentami, stoperem i przyciskiem szczegółów – brak zamrażania UI.
 - [x] **Wbudowany Importer URL (`UrlAudioImportModal`)**:
   - Pobieranie audio ze strumieni i serwisów wideo w oparciu o bezpieczny silnik `yt-dlp`.
+- [x] **Narzędzia zewnętrzne (`Ustawienia → Narzędzia zewnętrzne`)**:
+  - `yt-dlp` i `deno` instalowane jednym kliknięciem z GitHuba (weryfikacja SHA-256), z codzienną automatyczną aktualizacją; nie są dołączane do AppImage ani `.deb`.
+  - Brak narzędzia w YouTube Music, imporcie z URL lub logowaniu przez przeglądarkę prowadzi przyciskiem „Skonfiguruj” prosto do tej karty.
 - [x] **Centrum Pobierania (`DownloadHubModal`)**:
   - Kolejka zadań pobierania legalnych plików audio z sumami kontrolnymi i wznowieniem.
 
