@@ -162,6 +162,10 @@
       {
         "en": "If a song cannot be played (for example its file was deleted), you now get an error message and the previous song keeps playing, instead of going silent.",
         "pl": "Gdy utworu nie da się odtworzyć (np. plik został usunięty), pojawia się komunikat o błędzie, a poprzedni utwór gra dalej, zamiast zapadać w ciszę."
+      },
+      {
+        "en": "Error messages for broken Navidrome or Jellyfin streams no longer show your server login details.",
+        "pl": "Komunikaty o błędach przy uszkodzonych strumieniach Navidrome i Jellyfin nie pokazują już danych logowania do serwera."
       }
     ]
   },

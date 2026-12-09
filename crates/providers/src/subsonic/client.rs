@@ -104,9 +104,11 @@ impl SubsonicClient {
                 "Navidrome returned HTTP {status}"
             )));
         }
-        resp.json::<Value>()
-            .await
-            .map_err(|e| ProviderError::Network(format!("Invalid Navidrome JSON: {e}")))
+        resp.json::<Value>().await.map_err(|e| {
+            ProviderError::Network(domain::redact::redact_urls(&format!(
+                "Invalid Navidrome JSON: {e}"
+            )))
+        })
     }
 
     pub async fn get_bytes(

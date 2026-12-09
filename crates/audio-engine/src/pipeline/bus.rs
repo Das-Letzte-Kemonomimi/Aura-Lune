@@ -1,6 +1,7 @@
 //! GStreamer bus handling (EOS, errors, tags, spectrum), called by the playback ticker.
 
 use super::*;
+use domain::redact::redact_urls;
 
 impl AudioEngine {
     /// Polls the GStreamer bus for pending messages without blocking the thread,
@@ -168,20 +169,25 @@ impl AudioEngine {
                 self.inner.lock_safe().cached_duration = None;
             }
             MessageView::Error(err) => {
-                let error_msg = format!(
+                // The details of a failed HTTP source quote the request URL, credentials included.
+                let error_msg = redact_urls(&format!(
                     "GStreamer error from {}: {} ({:?})",
                     msg.src()
                         .map(|s| s.path_string().to_string())
                         .unwrap_or_default(),
                     err.error(),
                     err.debug()
-                );
+                ));
                 error!("{}", error_msg);
                 self.mark_errored();
                 events.push(PlayerEvent::Error(error_msg));
             }
             MessageView::Warning(warn) => {
-                let warn_msg = format!("GStreamer Warning: {} ({:?})", warn.error(), warn.debug());
+                let warn_msg = redact_urls(&format!(
+                    "GStreamer Warning: {} ({:?})",
+                    warn.error(),
+                    warn.debug()
+                ));
                 warn!("{}", warn_msg);
                 events.push(PlayerEvent::Warning(warn_msg));
             }
@@ -260,15 +266,15 @@ impl AudioEngine {
             reason, uri
         );
         if let Err(e) = self.load_uri(&uri) {
-            error!("Failed to load the URI for repeat: {}", e);
+            let message = redact_urls(&format!("Failed to repeat track: {e}"));
+            error!("{message}");
             self.mark_stopped();
-            events.push(PlayerEvent::Error(format!("Failed to repeat track: {e}")));
+            events.push(PlayerEvent::Error(message));
         } else if let Err(e) = self.play() {
-            error!("Failed to play the track for repeat: {}", e);
+            let message = redact_urls(&format!("Failed to play repeated track: {e}"));
+            error!("{message}");
             self.mark_stopped();
-            events.push(PlayerEvent::Error(format!(
-                "Failed to play repeated track: {e}"
-            )));
+            events.push(PlayerEvent::Error(message));
         } else {
             events.push(PlayerEvent::TrackLooped);
         }
@@ -315,13 +321,16 @@ impl AudioEngine {
                 }
                 Err(e) => {
                     error!(
-                        "Failed to load the next track after EOS ({}): {}",
-                        item.uri, e
+                        "{}",
+                        redact_urls(&format!(
+                            "Failed to load the next track after EOS ({}): {e}",
+                            item.uri
+                        ))
                     );
-                    events.push(PlayerEvent::Error(format!(
+                    events.push(PlayerEvent::Error(redact_urls(&format!(
                         "Failed to load {}: {e}",
                         item.title
-                    )));
+                    ))));
                 }
             }
         }

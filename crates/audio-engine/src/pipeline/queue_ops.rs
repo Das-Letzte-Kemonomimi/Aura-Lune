@@ -337,10 +337,12 @@ impl AudioEngine {
                 }
                 Err(err) => {
                     error!(
-                        "Failed deferred EOS load attempt {} for {}: {}",
-                        attempt + 1,
-                        item.uri,
-                        err
+                        "{}",
+                        domain::redact::redact_urls(&format!(
+                            "Failed deferred EOS load attempt {} for {}: {err}",
+                            attempt + 1,
+                            item.uri
+                        ))
                     );
                     if attempt == 2 {
                         let _ = self.stop();

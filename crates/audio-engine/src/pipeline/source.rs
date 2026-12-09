@@ -58,7 +58,10 @@ impl AudioEngine {
         let _source_guard = self.source_lock.lock_safe();
 
         if self.load_generation.load(Ordering::SeqCst) != req_gen {
-            info!("Skipping superseded source load for URI: {}", stored_uri);
+            info!(
+                "Skipping superseded source load for URI: {}",
+                domain::redact::redact_urls(&stored_uri)
+            );
             return Ok(false);
         }
 
@@ -152,7 +155,7 @@ impl AudioEngine {
             inner.state = PlaybackState::Stopped;
         }
 
-        info!("Loaded URI: {}", stored_uri);
+        info!("Loaded URI: {}", domain::redact::redact_urls(&stored_uri));
         Ok(true)
     }
 
