@@ -26,6 +26,19 @@ pub(super) fn is_live_stream(current_track: Option<&QueueItem>, current_uri: Opt
     }
 }
 
+/// Tells Discord and MPRIS that the current track started over (Repeat).
+fn notify_track_looped(state: &AppState) {
+    if let Some(discord) = &state.discord_rpc {
+        discord.track_looped();
+    }
+    if let Some(mpris) = &state.mpris {
+        let m = mpris.clone();
+        state.rt.spawn(async move {
+            m.emit_seeked(0).await;
+        });
+    }
+}
+
 /// One playback ticker tick: the **only** place that drains the engine bus
 /// (`poll_events`: EOS → next track, loop, tags, spectrum), detects position jumps back
 /// and writes the Waybar status. Called only by `setup::playback_ticker`; commands
@@ -42,15 +55,28 @@ pub fn tick_status(state: &AppState, errors: &mut Vec<String>) -> PlaybackStatus
             }
             PlayerEvent::TrackLooped => {
                 info!("get_status: received PlayerEvent::TrackLooped (track looped / Repeat)");
-                if let Some(discord) = &state.discord_rpc {
-                    discord.track_looped();
-                }
-                if let Some(mpris) = &state.mpris {
-                    let m = mpris.clone();
-                    state.rt.spawn(async move {
-                        m.emit_seeked(0).await;
+                notify_track_looped(state);
+            }
+            PlayerEvent::ReplayPending(uri) => {
+                // A remote repeat resolves over the network: never on the ticker thread.
+                let st = state.clone();
+                state
+                    .rt
+                    .spawn_blocking(move || match st.engine.finish_replay(&uri) {
+                        Ok(true) => notify_track_looped(&st),
+                        Ok(false) => {}
+                        Err(e) => {
+                            let message = format!("Failed to repeat the remote track: {e}");
+                            error!("{message}");
+                            let code = crate::commands::error::CommandError::from(e).code;
+                            if let Some(app) = st.provider_events.get() {
+                                let _ = app.emit(
+                                    PLAYBACK_ERROR_EVENT,
+                                    serde_json::json!({ "message": message, "code": code }),
+                                );
+                            }
+                        }
                     });
-                }
             }
             PlayerEvent::Tag(tag) => {
                 pending_tags.push(tag);

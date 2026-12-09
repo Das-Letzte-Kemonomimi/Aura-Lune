@@ -178,6 +178,10 @@
       {
         "en": "YouTube Music playback no longer fails with an old yt-dlp from your system. Settings shows that it is too old and offers to install a current copy.",
         "pl": "Odtwarzanie z YouTube Music nie psuje się już przy starym yt-dlp z systemu. Ustawienia pokazują, że jest za stary, i proponują instalację aktualnej wersji."
+      },
+      {
+        "en": "Picking a song while a streamed track is still loading no longer jumps to a different song, and repeating a streamed track no longer freezes playback controls.",
+        "pl": "Wybranie utworu, gdy ładuje się utwór ze strumienia, nie przeskakuje już do innego, a powtarzanie utworu ze strumienia nie zawiesza już sterowania."
       }
     ]
   },
