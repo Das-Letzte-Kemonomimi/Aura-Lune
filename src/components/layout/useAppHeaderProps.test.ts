@@ -9,15 +9,8 @@ describe('useAppHeaderProps', () => {
     const loc = getTranslations('en');
     const mockThemeManager: any = {
       appIconStyle: 'classic',
-      uiScale: 1.0,
-      handleIncreaseScale: vi.fn(),
-      handleDecreaseScale: vi.fn(),
     };
     const mockModalManager: any = {
-      setIsKeyBpmModalOpen: vi.fn(),
-      setIsAnalysisModalOpen: vi.fn(),
-      setIsSoundscapeOpen: vi.fn(),
-      setIsHarmonicSuggesterOpen: vi.fn(),
       setIsCommandPaletteOpen: vi.fn(),
       isSettingsOpen: false,
       setIsSettingsOpen: vi.fn(),
@@ -37,17 +30,6 @@ describe('useAppHeaderProps', () => {
         playlists: [],
         language: 'en',
         loc,
-        sleepTimerRemainingSec: null,
-        sleepTimerTargetMode: null,
-        setIsSleepTimerOpen: vi.fn(),
-        showLyrics: false,
-        setShowLyrics: vi.fn(),
-        showDesktopLyrics: false,
-        toggleDesktopLyrics: vi.fn(),
-        ambienceMode: 'off',
-        cycleAmbienceMode: vi.fn(),
-        setIsBigScreen: vi.fn(),
-        toggleMiniPlayer: vi.fn(),
       })
     );
 
@@ -58,5 +40,8 @@ describe('useAppHeaderProps', () => {
 
     result.current.onOpenSettings();
     expect(mockModalManager.setIsSettingsOpen).toHaveBeenCalledWith(true);
+
+    result.current.onOpenCommandPalette();
+    expect(mockModalManager.setIsCommandPaletteOpen).toHaveBeenCalledWith(true);
   });
 });

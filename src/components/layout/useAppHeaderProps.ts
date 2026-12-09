@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import { useShallowMemo } from '../../hooks/useShallowMemo';
 import type { AppHeaderProps } from './AppHeader';
 import type { useModalManager } from '../../hooks/useModalManager';
@@ -7,8 +7,6 @@ import type { Translations, Language } from '../../i18n';
 import type { TrackRecord } from '../../types/library';
 import type { MainTabType } from './AppNavbar';
 import type { Playlist } from '../../types/playlist';
-import type { AmbienceMode } from '../player';
-import { soundscapeEngine } from '../../utils/soundscapeAudio';
 
 export interface UseAppHeaderPropsOptions {
   appVersion: string;
@@ -23,17 +21,6 @@ export interface UseAppHeaderPropsOptions {
   playlists: Playlist[];
   language: Language;
   loc: Translations;
-  sleepTimerRemainingSec: number | null;
-  sleepTimerTargetMode: 'time' | 'end_of_track' | null;
-  setIsSleepTimerOpen: (open: boolean) => void;
-  showLyrics: boolean;
-  setShowLyrics: React.Dispatch<React.SetStateAction<boolean>>;
-  showDesktopLyrics: boolean;
-  toggleDesktopLyrics: () => void;
-  ambienceMode: AmbienceMode;
-  cycleAmbienceMode: () => void;
-  setIsBigScreen: (big: boolean) => void;
-  toggleMiniPlayer: () => void;
 }
 
 export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderProps {
@@ -50,28 +37,9 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     playlists,
     language,
     loc,
-    sleepTimerRemainingSec,
-    sleepTimerTargetMode,
-    setIsSleepTimerOpen,
-    showLyrics,
-    setShowLyrics,
-    showDesktopLyrics,
-    toggleDesktopLyrics,
-    ambienceMode,
-    cycleAmbienceMode,
-    setIsBigScreen,
-    toggleMiniPlayer,
   } = options;
 
-  const {
-    isSettingsOpen,
-    setIsSettingsOpen,
-    setIsKeyBpmModalOpen,
-    setIsAnalysisModalOpen,
-    setIsSoundscapeOpen,
-    setIsHarmonicSuggesterOpen,
-    setIsCommandPaletteOpen,
-  } = modalManager;
+  const { isSettingsOpen, setIsSettingsOpen, setIsCommandPaletteOpen } = modalManager;
 
   const props = useMemo<AppHeaderProps>(() => ({
     appVersion,
@@ -85,26 +53,7 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     playlistCount: playlists.length,
     language,
     loc,
-    onOpenKeyBpm: () => setIsKeyBpmModalOpen(true),
-    onOpenAnalysis: () => setIsAnalysisModalOpen(true),
-    onOpenSleepTimer: () => setIsSleepTimerOpen(true),
-    sleepTimerRemainingSec,
-    sleepTimerTargetMode,
-    showLyrics,
-    onToggleLyrics: () => setShowLyrics((prev) => !prev),
-    showDesktopLyrics,
-    onToggleDesktopLyrics: toggleDesktopLyrics,
-    ambienceMode,
-    onCycleAmbience: cycleAmbienceMode,
-    isSoundscapeActive: soundscapeEngine.isSoundscapeActive(),
-    onOpenSoundscape: () => setIsSoundscapeOpen(true),
-    onOpenHarmonicSuggester: () => setIsHarmonicSuggesterOpen(true),
     onOpenCommandPalette: () => setIsCommandPaletteOpen(true),
-    onOpenBigScreen: () => setIsBigScreen(true),
-    uiScale: themeManager.uiScale,
-    onIncreaseScale: themeManager.handleIncreaseScale,
-    onDecreaseScale: themeManager.handleDecreaseScale,
-    onToggleMiniPlayer: toggleMiniPlayer,
     isSettingsOpen,
     onOpenSettings: () => setIsSettingsOpen(true),
   }), [
@@ -113,9 +62,6 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     updateTitle,
     onOpenUpdates,
     themeManager.appIconStyle,
-    themeManager.uiScale,
-    themeManager.handleIncreaseScale,
-    themeManager.handleDecreaseScale,
     activeTab,
     setActiveTab,
     tracks.length,
@@ -124,22 +70,7 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     loc,
     isSettingsOpen,
     setIsSettingsOpen,
-    setIsKeyBpmModalOpen,
-    setIsAnalysisModalOpen,
-    setIsSoundscapeOpen,
-    setIsHarmonicSuggesterOpen,
     setIsCommandPaletteOpen,
-    sleepTimerRemainingSec,
-    sleepTimerTargetMode,
-    setIsSleepTimerOpen,
-    showLyrics,
-    setShowLyrics,
-    showDesktopLyrics,
-    toggleDesktopLyrics,
-    ambienceMode,
-    cycleAmbienceMode,
-    setIsBigScreen,
-    toggleMiniPlayer,
   ]);
 
   return useShallowMemo(props);

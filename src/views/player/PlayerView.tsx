@@ -9,6 +9,7 @@ import { type QueueItem, type PlaybackQueue, type QueueColumnConfig, type QueueC
 import type { TrackBookmarkDto } from '../../types/player';
 import type { DspCombinationInfo } from '../dsp/DspStudioView';
 import { type Language, getTranslations } from '../../i18n';
+import type { AmbienceMode } from '../../components/player';
 import { PlayerQueuePanel } from './sections/PlayerQueuePanel';
 import { buildQueueTrackLookup } from './queueTrackMeta';
 import { PlayerDspMiniBar } from './sections/PlayerDspMiniBar';
@@ -19,6 +20,8 @@ import { PlayerVisualColumn } from './sections/PlayerVisualColumn';
 import { currentPositionMs } from '../../state/livePlayback';
 import { PlayerToolbar } from './sections/PlayerToolbar';
 import { PlayerTrackHeader } from './sections/PlayerTrackHeader';
+import { PlayerTrackTools } from './sections/PlayerTrackTools';
+import { PlayerAtmosphereBar } from './sections/PlayerAtmosphereBar';
 import { Card } from '../../components/ui';
 
 export interface PlayerViewProps {
@@ -47,7 +50,6 @@ export interface PlayerViewProps {
   handleToggleInfinityQueue: () => void;
   setIsAudioPathModalOpen: (v: boolean) => void;
   setIsLoFiModalOpen: (v: boolean) => void;
-  setIsShortcutsModalOpen: (v: boolean) => void;
   setIsLoopEditorOpen: (v: boolean) => void;
   setIsBookmarksModalOpen: (v: boolean) => void;
   setIsSaveQueueModalOpen: (v: boolean) => void;
@@ -58,6 +60,19 @@ export interface PlayerViewProps {
   revealLyrics?: boolean;
   onLyricsRevealed?: () => void;
   setShowLyrics: (v: boolean | ((p: boolean) => boolean)) => void;
+  showDesktopLyrics: boolean;
+  onToggleDesktopLyrics: () => void;
+  setIsKeyBpmModalOpen: (v: boolean) => void;
+  setIsAnalysisModalOpen: (v: boolean) => void;
+  setIsHarmonicSuggesterOpen: (v: boolean) => void;
+  ambienceMode: AmbienceMode;
+  onCycleAmbience: () => void;
+  isSoundscapeOpen: boolean;
+  setIsSoundscapeOpen: (v: boolean) => void;
+  setIsSleepTimerOpen: (v: boolean) => void;
+  /** Ticks once a second while a timer runs. Only `PlayerAtmosphereBar` may receive it. */
+  sleepTimerRemainingSec: number | null;
+  sleepTimerTargetMode: 'time' | 'end_of_track' | null;
   nowPlayingVisualMode: "cover" | "turntable" | "tape" | "vumeter";
   handleSelectNowPlayingVisualMode: (m: "cover" | "turntable" | "tape" | "vumeter") => void;
   vinylRpm: 33 | 45;
@@ -129,7 +144,10 @@ export interface PlayerViewProps {
   showMessage: (msg: string, isError?: boolean) => void;
 }
 
-export const PlayerView: React.FC<PlayerViewProps> = React.memo((props) => {
+export const PlayerView: React.FC<PlayerViewProps> = React.memo((allProps) => {
+  // The countdown changes every second. The other sections get `props` without it, so
+  // their memoization (and the heavy visual column) is not defeated by the ticking value.
+  const { sleepTimerRemainingSec, sleepTimerTargetMode, ...props } = allProps;
   const {
     layoutMaxWidth,
     language,
@@ -170,12 +188,22 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((props) => {
 
                 {/* Main player deck: container-aware 2-column layout */}
                 <div className="grid grid-cols-1 items-start gap-4 @3xl:grid-cols-[--spacing(64)_minmax(0,1fr)] @5xl:grid-cols-[--spacing(69)_minmax(0,1fr)] @5xl:gap-5">
-                  {/* Left column: cover / vinyl / tape / VU meter */}
-                  <PlayerVisualColumn {...props} status={status} />
+                  {/* Left column: cover / vinyl / tape / VU meter, with the atmosphere tiles under it */}
+                  <div className="flex w-full min-w-0 flex-col items-center gap-2.5">
+                    <PlayerVisualColumn {...props} status={status} />
+                    <PlayerAtmosphereBar
+                      {...props}
+                      sleepTimerRemainingSec={sleepTimerRemainingSec}
+                      sleepTimerTargetMode={sleepTimerTargetMode}
+                    />
+                  </div>
 
                   {/* Right column: title, artist, spectrogram, seeker and buttons */}
                   <div className="flex min-w-0 flex-col gap-2.5">
                     <PlayerTrackHeader {...props} status={status} />
+
+                    {/* Track analysis tools and the desktop lyrics overlay */}
+                    <PlayerTrackTools {...props} />
 
                     {/* Live animated canvas spectrum visualizer */}
                     <SpectrumVisualizer
