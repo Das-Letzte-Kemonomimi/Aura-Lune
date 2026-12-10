@@ -1,5 +1,5 @@
 import React from 'react';
-import { Badge, RangeSlider } from '../../../../components/ui';
+import { Badge, VerticalFader } from '../../../../components/ui';
 import { cn } from '../../../../utils/cn';
 import { EQUALIZER_BANDS } from '../../../../types/equalizer';
 import { GRAPHIC_EQ_MAX_DB, GRAPHIC_EQ_MIN_DB } from '../../../../utils/graphicEqResponse';
@@ -27,17 +27,18 @@ export const GraphicEqFaders: React.FC<GraphicEqFadersProps> = React.memo(({ ban
           <Badge mono size="xs" className="px-1" tone={gain > 0 ? 'pink' : gain < 0 ? 'cyan' : 'neutral'}>
             {formatGain(gain)}
           </Badge>
-          <div className="flex h-36 items-center justify-center">
-            <RangeSlider
-              orientation="vertical"
-              aria-label={`${band.freq} (${band.label})`}
-              min={GRAPHIC_EQ_MIN_DB}
-              max={GRAPHIC_EQ_MAX_DB}
-              step={0.5}
-              value={gain}
-              onChange={(v) => onBandChange(idx, v)}
-            />
-          </div>
+          <VerticalFader
+            label={`${band.freq} (${band.label})`}
+            min={GRAPHIC_EQ_MIN_DB}
+            max={GRAPHIC_EQ_MAX_DB}
+            step={0.5}
+            origin={0}
+            resetValue={0}
+            value={gain}
+            valueText={(v) => `${formatGain(v)} dB`}
+            onChange={(v) => onBandChange(idx, v)}
+            className="h-40"
+          />
           <span className="text-xs font-bold text-fg">{band.short}</span>
         </div>
       );

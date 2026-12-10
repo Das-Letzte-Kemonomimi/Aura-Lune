@@ -55,14 +55,10 @@ describe('NudgeButtons', () => {
 });
 
 describe('RangeSlider', () => {
-  it('takes one colour for the fill and runs bottom-up when vertical', () => {
-    render(
-      <RangeSlider aria-label="Fader" orientation="vertical" fillColor="#06b6d4" value={25} min={0} max={100} onChange={() => {}} />,
-    );
+  it('takes one colour for the fill', () => {
+    render(<RangeSlider aria-label="Fader" fillColor="#06b6d4" value={25} min={0} max={100} onChange={() => {}} />);
     const slider = screen.getByRole('slider', { name: 'Fader' });
-    expect(slider.getAttribute('aria-orientation')).toBe('vertical');
     expect(slider.style.getPropertyValue('--fill')).toBe('25%');
     expect(slider.style.getPropertyValue('--range-color')).toBe('#06b6d4');
-    expect(slider.style.getPropertyValue('--fill-direction')).toBe('to top');
   });
 });

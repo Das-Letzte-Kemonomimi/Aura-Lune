@@ -499,15 +499,16 @@ export function useDspManager({
   // Equalizer Handlers
   const handleEqBandChange = useCallback(
     async (bandIndex: number, gainDb: number) => {
+      // Move the fader first: waiting for the backend would make it snap back while dragging.
+      setStatus((prev) => {
+        const newBands = [...(prev.equalizer_bands || [0, 0, 0, 0, 0, 0, 0, 0, 0, 0])];
+        newBands[bandIndex] = gainDb;
+        // A band edit never flips the EQ switch: only the user's toggle enables it.
+        return { ...prev, equalizer_bands: newBands };
+      });
+      setSelectedEqPreset(CUSTOM_EQ_PRESET_ID);
       try {
         await invoke('set_equalizer_band', { band: bandIndex, gainDb });
-        setStatus((prev) => {
-          const newBands = [...(prev.equalizer_bands || [0, 0, 0, 0, 0, 0, 0, 0, 0, 0])];
-          newBands[bandIndex] = gainDb;
-          // A band edit never flips the EQ switch: only the user's toggle enables it.
-          return { ...prev, equalizer_bands: newBands };
-        });
-        setSelectedEqPreset(CUSTOM_EQ_PRESET_ID);
       } catch (e: unknown) {
         console.error('Failed to change the EQ band:', errorMessage(e));
       }

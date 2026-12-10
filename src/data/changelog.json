@@ -20,6 +20,14 @@
       {
         "en": "Playing a song from Search now follows your Playback Queue Behavior setting: with Single track it no longer adds the whole list to your queue.",
         "pl": "Odtworzenie utworu z Szukaj respektuje teraz ustawienie zachowania kolejki: w trybie pojedynczego utworu cała lista nie trafia już do kolejki."
+      },
+      {
+        "en": "The 10-band equalizer can be read again when it is switched on: its card, like other highlighted cards, no longer turns see-through.",
+        "pl": "10-pasmowy korektor znów jest czytelny po włączeniu: jego karta, tak jak inne wyróżnione karty, nie robi się już przezroczysta."
+      },
+      {
+        "en": "Equalizer and stem mixer sliders work properly: drag, scroll or use the arrow keys, and double-click to reset. They no longer jump back while you move them.",
+        "pl": "Suwaki korektora i miksera stemów działają poprawnie: można je przeciągać, przewijać kółkiem myszy lub sterować strzałkami, a dwuklik je zeruje. Nie odskakują już podczas przesuwania."
       }
     ]
   },

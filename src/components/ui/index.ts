@@ -73,6 +73,7 @@ export {
   type SliderRowProps,
 } from './SliderRow';
 export { Toaster, type ToasterProps } from './Toaster';
+export { VerticalFader, type VerticalFaderProps } from './VerticalFader';
 export { ToolGroup, type ToolGroupProps } from './ToolGroup';
 export { ToggleCard, type ToggleCardProps } from './ToggleCard';
 export type { Tone, ToneOrNeutral } from './tones';
