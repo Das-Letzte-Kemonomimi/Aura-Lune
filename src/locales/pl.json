@@ -1398,6 +1398,7 @@
     "errorPrefix": "Błąd pobierania tekstu:",
     "retry": "Spróbuj ponownie",
     "localLrcBadge": "Lokalny .lrc",
+    "embeddedBadge": "Z tagów pliku",
     "autoSyncBadge": "Auto Sync",
     "lrcLibBadge": "LRCLIB Synced",
     "lrcLibPlainBadge": "LRCLIB (Tekst)",

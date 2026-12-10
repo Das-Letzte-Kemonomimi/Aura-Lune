@@ -1398,6 +1398,7 @@
     "errorPrefix": "Erreur paroles :",
     "retry": "Réessayer",
     "localLrcBadge": ".lrc local",
+    "embeddedBadge": "Tags du fichier",
     "autoSyncBadge": "Synchro auto",
     "lrcLibBadge": "LRCLIB synchronisé",
     "lrcLibPlainBadge": "LRCLIB (Brut)",

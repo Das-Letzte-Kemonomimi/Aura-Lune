@@ -101,7 +101,7 @@
 ## 5. 🎤 Teksty Piosenek, Karaoke & Języki (Lyrics Engine)
 - [x] **Synchronizowane teksty LRC (`LyricsView`)**:
   - Płynne przewijanie do aktywnego wersu (autoscroll).
-  - Pobieranie tekstów w czasie rzeczywistym z bazy **LRCLIB**.
+  - Kolejność źródeł: plik `.lrc` obok utworu, potem tekst zapisany w tagach pliku (ID3v2 `USLT`, Vorbis `LYRICS`/`UNSYNCEDLYRICS`, MP4 `©lyr`; `lofty`), na końcu baza **LRCLIB**.
   - Ręczna korekta przesunięcia czasowego (offset w ms).
   - Wbudowany synchronizator znaczników czasu (przypisywanie czasu do wersów i zapis `save_lyrics_lrc`).
 - [x] **Japoński Silnik Romaji (`utils/romaji.ts`)**:

@@ -1398,6 +1398,7 @@
     "errorPrefix": "Ошибка загрузки текста:",
     "retry": "Повторить",
     "localLrcBadge": "Локальный .lrc",
+    "embeddedBadge": "Из тегов файла",
     "autoSyncBadge": "Автосинхр.",
     "lrcLibBadge": "LRCLIB синхр.",
     "lrcLibPlainBadge": "LRCLIB (Текст)",

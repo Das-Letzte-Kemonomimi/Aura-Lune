@@ -36,8 +36,21 @@ pub async fn get_lyrics(
     _state: State<'_, AppState>,
 ) -> Result<Option<LyricsDto>, CommandError> {
     info!("Tauri command: get_lyrics('{}' - '{}')", artist, title);
+    // Only an existing audio file is opened for lyrics; a stream goes straight online.
+    let local_track = match track_path {
+        Some(raw) => {
+            tokio::task::spawn_blocking(move || {
+                let path = audio_engine::uri::local_path(&raw);
+                super::super::paths::ensure_readable(&path, super::super::paths::AUDIO_EXTENSIONS)
+                    .ok()?;
+                Some(path.to_string_lossy().into_owned())
+            })
+            .await?
+        }
+        None => None,
+    };
     let lyrics = metadata::fetch_lyrics_online_or_local(
-        track_path.as_deref(),
+        local_track.as_deref(),
         &title,
         &artist,
         album.as_deref(),

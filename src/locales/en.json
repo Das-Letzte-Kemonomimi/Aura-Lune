@@ -1398,6 +1398,7 @@
     "errorPrefix": "Error fetching lyrics:",
     "retry": "Retry",
     "localLrcBadge": "Local .lrc",
+    "embeddedBadge": "From file tags",
     "autoSyncBadge": "Auto Sync",
     "lrcLibBadge": "LRCLIB Synced",
     "lrcLibPlainBadge": "LRCLIB (Plain)",

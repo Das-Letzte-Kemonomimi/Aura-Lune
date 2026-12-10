@@ -1398,6 +1398,7 @@
     "errorPrefix": "Fehler beim Laden des Texts:",
     "retry": "Erneut versuchen",
     "localLrcBadge": "Lokales .lrc",
+    "embeddedBadge": "Aus Datei-Tags",
     "autoSyncBadge": "Auto-Sync",
     "lrcLibBadge": "LRCLIB Synced",
     "lrcLibPlainBadge": "LRCLIB (Text)",

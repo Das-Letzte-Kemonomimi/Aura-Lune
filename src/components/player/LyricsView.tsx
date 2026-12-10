@@ -297,6 +297,8 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
               {lyrics.is_synced ? <Radio size={12} /> : <FileText size={12} />}
               {lyrics.source === 'local_lrc'
                 ? loc.lyricsView.localLrcBadge
+                : lyrics.source === 'embedded'
+                ? loc.lyricsView.embeddedBadge
                 : lyrics.source === 'auto_distributed'
                 ? loc.lyricsView.autoSyncBadge
                 : lyrics.is_synced

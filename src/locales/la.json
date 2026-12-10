@@ -1398,6 +1398,7 @@
     "errorPrefix": "Error in carmine afferendo:",
     "retry": "Iterum conare",
     "localLrcBadge": "Domesticum .lrc",
+    "embeddedBadge": "Ex notis fasciculi",
     "autoSyncBadge": "Auto-Sync",
     "lrcLibBadge": "LRCLIB Synced",
     "lrcLibPlainBadge": "LRCLIB (Textus)",

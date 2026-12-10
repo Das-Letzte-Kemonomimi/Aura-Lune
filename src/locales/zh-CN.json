@@ -1398,6 +1398,7 @@
     "errorPrefix": "获取歌词出错:",
     "retry": "重试",
     "localLrcBadge": "本地 .lrc",
+    "embeddedBadge": "文件标签",
     "autoSyncBadge": "自动同步",
     "lrcLibBadge": "LRCLIB 同步",
     "lrcLibPlainBadge": "LRCLIB (纯文本)",

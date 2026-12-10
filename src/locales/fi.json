@@ -1398,6 +1398,7 @@
     "errorPrefix": "Virhe ladattaessa tekstiä:",
     "retry": "Yritä uudelleen",
     "localLrcBadge": "Paikallinen .lrc",
+    "embeddedBadge": "Tiedoston tageista",
     "autoSyncBadge": "Auto-Sync",
     "lrcLibBadge": "LRCLIB Synced",
     "lrcLibPlainBadge": "LRCLIB (Teksti)",
