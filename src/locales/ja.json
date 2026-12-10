@@ -1120,7 +1120,16 @@
       },
       "cardSetup": "サウンドカードの設定",
       "cardSetupHint": "各サウンドカードの動作モードを選びます。",
-      "profile": "プロファイル"
+      "profile": "プロファイル",
+      "soundProfiles": {
+        "title": "デバイスごとのサウンド",
+        "hint": "デバイスごとにイコライザー、AutoEQ、クロスフィード、ReplayGain を持てます。ほかのデバイスは同じ設定を共有します。",
+        "remember": "{0} のサウンドを記憶",
+        "rememberHint": "再生中に行った変更は保存され、このデバイスを使うと元に戻ります。",
+        "saved": "専用のサウンドあり",
+        "forget": "削除",
+        "forgetDevice": "{0} のサウンドを削除"
+      }
     }
   },
   "shortcuts": {
@@ -1621,7 +1630,9 @@
     "queueAddTracksError": "トラック追加エラー: {0}",
     "queueSavePlaylistError": "プレイリスト保存エラー: {0}",
     "seekBackMsg": "シーク: -5秒 ({0})",
-    "seekForwardMsg": "シーク: +5秒 ({0})"
+    "seekForwardMsg": "シーク: +5秒 ({0})",
+    "soundProfileLoaded": "{0} のサウンド設定を読み込みました",
+    "soundProfileShared": "通常のサウンド設定に戻りました"
   },
   "bigScreenModes": {
     "cover": "アルバムアート",

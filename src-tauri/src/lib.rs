@@ -39,6 +39,7 @@ pub use commands::playlists::*;
 pub use commands::queue::*;
 pub use commands::recap::*;
 pub use commands::renamer::*;
+pub use commands::sound_profiles::*;
 pub use commands::stems::*;
 pub use commands::system::*;
 pub use commands::system_icons::*;
@@ -94,6 +95,8 @@ pub struct AppState {
     pub queue_saver: QueueSaver,
     /// The only writer of `playback_session_state`.
     pub session_saver: crate::setup::session::SessionSaver,
+    /// Loads and saves the sound of each output device.
+    pub sound_profiles: Arc<setup::sound_profiles::SoundProfiles>,
     /// Background album cover synchronization worker state & progress.
     pub cover_sync: Arc<setup::background_covers::CoverSyncState>,
     /// Startup / on-demand tag-refresh gate.
@@ -243,6 +246,10 @@ pub fn run() {
             list_devices,
             list_audio_outputs,
             set_audio_output,
+            start_sound_profiles,
+            get_sound_profiles,
+            remember_sound_profile,
+            forget_sound_profile,
             set_bluetooth_codec,
             enable_pro_audio,
             disable_pro_audio,

@@ -1120,7 +1120,16 @@
       },
       "cardSetup": "Äänikorttien asetukset",
       "cardSetupHint": "Valitse, missä tilassa kukin äänikortti toimii.",
-      "profile": "Profiili"
+      "profile": "Profiili",
+      "soundProfiles": {
+        "title": "Laitekohtainen ääni",
+        "hint": "Laitteella voi olla omat taajuuskorjaimet, AutoEQ, crossfeed ja ReplayGain. Muut laitteet jakavat yhden äänen.",
+        "remember": "Muista ääni laitteelle {0}",
+        "rememberHint": "Toiston aikana tekemäsi muutokset tallennetaan ja palaavat laitteen mukana.",
+        "saved": "Oma ääni tallessa",
+        "forget": "Unohda",
+        "forgetDevice": "Unohda laitteen {0} ääni"
+      }
     }
   },
   "shortcuts": {
@@ -1621,7 +1630,9 @@
     "queueAddTracksError": "Kappaleiden lisääminen epäonnistui: {0}",
     "queueSavePlaylistError": "Soittolistan tallennus epäonnistui: {0}",
     "seekBackMsg": "Siirto: -5 s ({0})",
-    "seekForwardMsg": "Siirto: +5 s ({0})"
+    "seekForwardMsg": "Siirto: +5 s ({0})",
+    "soundProfileLoaded": "Laitteen {0} ääniasetukset ladattu",
+    "soundProfileShared": "Tavalliset ääniasetukset palautettu"
   },
   "bigScreenModes": {
     "cover": "Kansikuva",

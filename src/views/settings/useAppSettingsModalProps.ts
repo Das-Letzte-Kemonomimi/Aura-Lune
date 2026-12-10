@@ -1,4 +1,5 @@
 import type { useAudioSettings } from '../../hooks/useAudioSettings';
+import type { useSoundProfiles } from '../../hooks/useSoundProfiles';
 import type { useLibraryManager } from '../../hooks/useLibraryManager';
 import type { useThemeManager } from '../../hooks/useThemeManager';
 import type { useModalManager } from '../../hooks/useModalManager';
@@ -35,6 +36,7 @@ export interface UseAppSettingsModalPropsParams {
   playbackController?: ReturnType<typeof usePlaybackController>;
   masteringEffects?: ReturnType<typeof useAudioMasteringEffects>;
   preferences?: ReturnType<typeof useAppPreferences>;
+  soundProfiles?: ReturnType<typeof useSoundProfiles>;
   updateManager: UpdateManager;
   language: Language;
   loc: Translations;
@@ -115,8 +117,10 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     ...(params.dspManager || {}),
     ...(params.modalManager || {}),
     ...(params.preferences || {}),
+    ...(params.soundProfiles || {}),
     ...(params.audioDevices || {}),
   } as ReturnType<typeof useAudioSettings> &
+    ReturnType<typeof useSoundProfiles> &
     ReturnType<typeof useSessionManager> &
     ReturnType<typeof useDspManager> &
     ReturnType<typeof useModalManager> &
@@ -239,6 +243,10 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     outputs: audioDevices.outputs,
     onRefreshOutputs: audioDevices.refreshOutputs,
     onSelectOutput: audioDevices.handleSelectOutput,
+    soundProfiles: audioDevices.soundProfiles,
+    onRefreshSoundProfiles: audioDevices.refreshSoundProfiles,
+    onRememberSoundProfile: audioDevices.rememberSoundProfile,
+    onForgetSoundProfile: audioDevices.forgetSoundProfile,
     cards: audioDevices.cards,
     onDisableProAudio: audioDevices.handleDisableProAudio,
     onEnableProAudio: audioDevices.handleEnableProAudio,

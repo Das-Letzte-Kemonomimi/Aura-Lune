@@ -1120,7 +1120,16 @@
       },
       "cardSetup": "Soundkarten einrichten",
       "cardSetupHint": "Wählen Sie, in welchem Modus jede Soundkarte läuft.",
-      "profile": "Profil"
+      "profile": "Profil",
+      "soundProfiles": {
+        "title": "Klang pro Gerät",
+        "hint": "Ein Gerät kann eigene Equalizer, AutoEQ, Crossfeed und ReplayGain haben. Alle anderen teilen sich einen Klang.",
+        "remember": "Klang für {0} merken",
+        "rememberHint": "Änderungen während der Wiedergabe werden gespeichert und kehren mit dem Gerät zurück.",
+        "saved": "Hat einen eigenen Klang",
+        "forget": "Vergessen",
+        "forgetDevice": "Klang von {0} vergessen"
+      }
     }
   },
   "shortcuts": {
@@ -1621,7 +1630,9 @@
     "queueAddTracksError": "Titel konnten nicht hinzugefügt werden: {0}",
     "queueSavePlaylistError": "Playlist konnte nicht gespeichert werden: {0}",
     "seekBackMsg": "Spulen: -5 s ({0})",
-    "seekForwardMsg": "Spulen: +5 s ({0})"
+    "seekForwardMsg": "Spulen: +5 s ({0})",
+    "soundProfileLoaded": "Klangeinstellungen für {0} geladen",
+    "soundProfileShared": "Zurück zu deinen üblichen Klangeinstellungen"
   },
   "bigScreenModes": {
     "cover": "Album-Cover",

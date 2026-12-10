@@ -43,6 +43,10 @@ function renderView(patch: Partial<OutputSettingsViewProps> = {}) {
     onRefreshDevices: vi.fn(),
     onRefreshOutputs: vi.fn(),
     onSelectOutput: vi.fn(),
+    soundProfiles: { current: { device: 'usb', label: 'USB DAC' }, saved: [] },
+    onRefreshSoundProfiles: vi.fn(),
+    onRememberSoundProfile: vi.fn(),
+    onForgetSoundProfile: vi.fn(),
     outputs,
     cards: [card],
     onDisableProAudio: vi.fn(),
@@ -98,5 +102,29 @@ describe('OutputSettingsView', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /USB DAC card/ }));
     expect(screen.getByRole('combobox', { name: `${text.profile}: USB DAC card` }).textContent).toContain('Analog Stereo Output');
+  });
+
+  it('opts the current device into its own sound', () => {
+    const props = renderView();
+    fireEvent.click(screen.getByRole('switch', { name: fmt(text.soundProfiles.remember, 'USB DAC') }));
+    expect(props.onRememberSoundProfile).toHaveBeenCalledOnce();
+  });
+
+  it('forgets the current device by switching it off, and others with their button', () => {
+    const props = renderView({
+      soundProfiles: {
+        current: { device: 'usb', label: 'USB DAC' },
+        saved: [
+          { device: 'usb', label: 'USB DAC' },
+          { device: 'bt', label: 'Headset' },
+        ],
+      },
+    });
+
+    fireEvent.click(screen.getByRole('switch', { name: fmt(text.soundProfiles.remember, 'USB DAC') }));
+    expect(props.onForgetSoundProfile).toHaveBeenLastCalledWith('usb');
+
+    fireEvent.click(screen.getByRole('button', { name: fmt(text.soundProfiles.forgetDevice, 'Headset') }));
+    expect(props.onForgetSoundProfile).toHaveBeenLastCalledWith('bt');
   });
 });

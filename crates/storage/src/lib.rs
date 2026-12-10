@@ -8,6 +8,7 @@
 //! - [`library_reconcile`]: album regrouping and canonical artist credits.
 //! - [`bookmarks`]: playback bookmarks and multi-point markers (cue points).
 //! - [`settings`]: app settings, visual themes and DSP presets.
+//! - [`sound_profiles`]: the sound remembered for each output device.
 //! - [`playlists`]: the user's playlists and the playback queue state.
 //! - [`stats`]: favourites, ratings, play counters and smart queries (smart playlists).
 //! - [`play_events`]: one row per play, written by the playback ticker.
@@ -30,7 +31,9 @@ pub mod recap;
 pub mod schema;
 mod schema_v11;
 mod schema_v12;
+mod schema_v13;
 pub mod settings;
+pub mod sound_profiles;
 pub mod stats;
 pub mod stems;
 
@@ -38,6 +41,7 @@ pub use library_merge::{MergeOutcome, RefreshTrackRow};
 pub use library_reconcile::ArtistIndexEntry;
 pub use models::*;
 pub use recap::*;
+pub use sound_profiles::DeviceSoundProfile;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 use std::path::Path;

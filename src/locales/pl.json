@@ -1120,7 +1120,16 @@
       },
       "cardSetup": "Konfiguracja kart dźwiękowych",
       "cardSetupHint": "Wybierz tryb pracy każdej karty dźwiękowej.",
-      "profile": "Profil"
+      "profile": "Profil",
+      "soundProfiles": {
+        "title": "Dźwięk dla urządzenia",
+        "hint": "Urządzenie może mieć własne korektory, AutoEQ, crossfeed i ReplayGain. Pozostałe dzielą jedno brzmienie.",
+        "remember": "Zapamiętaj brzmienie dla: {0}",
+        "rememberHint": "Zmiany wprowadzone podczas odtwarzania są zapisywane i wracają razem z urządzeniem.",
+        "saved": "Ma własne brzmienie",
+        "forget": "Zapomnij",
+        "forgetDevice": "Zapomnij brzmienie urządzenia {0}"
+      }
     }
   },
   "shortcuts": {
@@ -1621,7 +1630,9 @@
     "queueAddTracksError": "Błąd dodawania utworów: {0}",
     "queueSavePlaylistError": "Błąd zapisu playlisty: {0}",
     "seekBackMsg": "Przewijanie: -5 s ({0})",
-    "seekForwardMsg": "Przewijanie: +5 s ({0})"
+    "seekForwardMsg": "Przewijanie: +5 s ({0})",
+    "soundProfileLoaded": "Wczytano ustawienia dźwięku: {0}",
+    "soundProfileShared": "Przywrócono zwykłe ustawienia dźwięku"
   },
   "bigScreenModes": {
     "cover": "Okładka",

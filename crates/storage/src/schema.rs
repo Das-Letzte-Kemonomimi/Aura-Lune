@@ -298,6 +298,9 @@ impl Database {
         if user_version < 12 {
             self.migrate_v12().await?;
         }
+        if user_version < 13 {
+            self.migrate_v13().await?;
+        }
 
         // Seed the default anime themes (make sure every theme exists) and bring stored
         // built-in themes up to the current default colours.

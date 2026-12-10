@@ -10,6 +10,10 @@
       {
         "en": "Settings → Output now lets you pick which device Aura-Lune plays on, such as headphones, a USB DAC or your monitor, without changing the rest of your system. Your choice is remembered.",
         "pl": "W Ustawieniach → Wyjście można teraz wybrać urządzenie, na którym gra Aura-Lune, np. słuchawki, przetwornik USB lub monitor, bez zmiany reszty systemu. Wybór jest zapamiętywany."
+      },
+      {
+        "en": "Each output device can now have its own sound. Switch it on in Settings → Output and your equalizer, AutoEQ headphone profile, crossfeed and ReplayGain come back whenever you plug that device in, while your speakers keep theirs.",
+        "pl": "Każde urządzenie wyjściowe może mieć teraz własne brzmienie. Włącz to w Ustawieniach → Wyjście, a korektor, profil słuchawkowy AutoEQ, crossfeed i ReplayGain wrócą po każdym podłączeniu tego urządzenia, podczas gdy głośniki zachowają swoje."
       }
     ],
     "changed": [

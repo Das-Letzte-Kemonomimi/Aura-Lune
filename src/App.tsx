@@ -13,6 +13,7 @@ import { useLibraryManager } from './hooks/useLibraryManager';
 import { usePlaybackController } from './hooks/usePlaybackController';
 import { useSearchIntegrations } from './hooks/useSearchIntegrations';
 import { useDspManager } from './hooks/useDspManager';
+import { useSoundProfiles } from './hooks/useSoundProfiles';
 import { useBitPerfectReset } from './hooks/useBitPerfectReset';
 import { useModalManager } from './hooks/useModalManager';
 import { usePlaybackQueue } from './hooks/usePlaybackQueue';
@@ -188,6 +189,15 @@ export default function App() {
     handleTempoChange,
     handleResetDsp,
   } = dspManager;
+
+  // The sound remembered for each output device
+  const soundProfiles = useSoundProfiles({
+    audio: audioSettings,
+    adoptEqualizer: dspManager.adoptEqualizer,
+    settingsRestored: audioSettings.settingsRestoredRef,
+    showMessage,
+    loc,
+  });
 
   // Now Playing visual mode: cover, hi-fi vinyl, reel-to-reel/cassette or analog VU meter
   const [nowPlayingVisualMode, handleSelectNowPlayingVisualMode] = usePersistedState<NowPlayingVisualMode>(
@@ -762,6 +772,7 @@ export default function App() {
     playbackController,
     masteringEffects,
     preferences,
+    soundProfiles,
     audioDevices: {
       volumeUnit,
       handleSetVolumeUnit,
