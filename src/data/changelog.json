@@ -74,6 +74,10 @@
       {
         "en": "YouTube Music results now have sharper artwork, name the artist or playlist owner, and list several artists cleanly. A playlist's name no longer shows up as the album of its songs.",
         "pl": "Wyniki z YouTube Music mają teraz ostrzejsze okładki, pokazują wykonawcę lub autora playlisty i poprawnie wymieniają kilku wykonawców. Nazwa playlisty nie pojawia się już jako album jej utworów."
+      },
+      {
+        "en": "Long YouTube Music playlists now load up to 1,000 songs instead of stopping at the first 100.",
+        "pl": "Długie playlisty z YouTube Music wczytują teraz do 1000 utworów, zamiast kończyć się na pierwszych 100."
       }
     ]
   },
