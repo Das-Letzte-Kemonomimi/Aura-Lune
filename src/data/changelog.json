@@ -90,6 +90,10 @@
       {
         "en": "Songs now flow into each other with no gap, so live albums and continuous mixes sound as they were recorded. This works for music files on your computer when Crossfade is turned off in Settings → Playback.",
         "pl": "Utwory przechodzą teraz jeden w drugi bez żadnej przerwy, więc albumy koncertowe i miksy brzmią tak, jak je nagrano. Działa dla plików muzycznych na komputerze, gdy w Ustawieniach → Odtwarzanie przenikanie (crossfade) jest wyłączone."
+      },
+      {
+        "en": "Jumping to another spot right as a song starts now works, instead of freezing playback or being ignored.",
+        "pl": "Przeskoczenie w inne miejsce zaraz po starcie utworu działa teraz poprawnie, zamiast zawieszać odtwarzanie lub być pomijane."
       }
     ]
   },
