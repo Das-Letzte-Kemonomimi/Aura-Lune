@@ -26,6 +26,11 @@ fn mixing_stems_breaks_bit_perfect() {
 }
 
 #[test]
+fn crossfading_two_tracks_breaks_bit_perfect() {
+    assert_only(ProcessingStage::Crossfade, |p| p.crossfade_active = true);
+}
+
+#[test]
 fn a_dsp_engine_breaks_bit_perfect_even_at_neutral_settings() {
     assert_only(ProcessingStage::DspEngine, |p| p.dsp_engine_active = true);
 }

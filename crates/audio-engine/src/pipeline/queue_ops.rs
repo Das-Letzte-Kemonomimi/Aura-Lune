@@ -1,5 +1,6 @@
 //! Playback queue: edits and track transitions (next/previous/index).
 
+use super::crossfade::Crossfade;
 use super::*;
 use domain::queue::{QueueCleanupAction, QueueCursor, QueueMutationAck};
 use std::collections::HashSet;
@@ -447,18 +448,13 @@ impl AudioEngine {
     }
 
     /// Moves to the next track in the queue according to the loop and shuffle modes,
-    /// with an equal-power transition when crossfade is enabled.
+    /// crossfading into it when crossfade is enabled.
     pub fn play_next(&self) -> Result<Option<QueueItem>, AudioEngineError> {
         if let Some(hook) = self.before_next_hook.get() {
             hook(self);
         }
         let _manual_switch = self.begin_manual_switch();
         let ctx = self.switch_context();
-        if ctx.crossfade_ms > 0 {
-            let fade_out_ms = (ctx.crossfade_ms / 8).clamp(30, 150);
-            self.fade_out_before_switch(&ctx, Duration::from_millis(fade_out_ms));
-        }
-
         let (cursor, next_item) = {
             let mut q = self.queue.lock_safe();
             let cursor = q.cursor();
@@ -467,10 +463,11 @@ impl AudioEngine {
 
         match next_item {
             Some(item) => {
-                self.start_switched_track(&ctx, &cursor, &item.uri)?;
+                self.switch_track(&ctx, &cursor, &item.uri)?;
                 Ok(Some(item))
             }
             None => {
+                self.fade_out_before_skip(&ctx);
                 self.stop()?;
                 Ok(None)
             }
@@ -489,11 +486,6 @@ impl AudioEngine {
 
         let _manual_switch = self.begin_manual_switch();
         let ctx = self.switch_context();
-        if ctx.crossfade_ms > 0 {
-            let fade_out_ms = (ctx.crossfade_ms / 8).clamp(30, 150);
-            self.fade_out_before_switch(&ctx, Duration::from_millis(fade_out_ms));
-        }
-
         let (cursor, prev_item) = {
             let mut q = self.queue.lock_safe();
             let cursor = q.cursor();
@@ -502,7 +494,7 @@ impl AudioEngine {
 
         match prev_item {
             Some(item) => {
-                self.start_switched_track(&ctx, &cursor, &item.uri)?;
+                self.switch_track(&ctx, &cursor, &item.uri)?;
                 Ok(Some(item))
             }
             None => Ok(None),
@@ -602,14 +594,26 @@ impl AudioEngine {
         Err(err)
     }
 
-    /// Loads a new track and starts it: with a crossfade ramp-in (half the duration) if enabled,
-    /// otherwise with a micro fade-in.
-    fn start_switched_track(
+    /// The short fade-out of a skip that cannot overlap the two tracks, when crossfade is on.
+    fn fade_out_before_skip(&self, ctx: &SwitchContext) {
+        if ctx.crossfade_ms > 0 {
+            let fade_out_ms = (ctx.crossfade_ms / 8).clamp(30, 150);
+            self.fade_out_before_switch(ctx, Duration::from_millis(fade_out_ms));
+        }
+    }
+
+    /// Moves to `uri` on Next/Previous: crossfaded if possible. Otherwise the new track is loaded
+    /// after a quick fade-out and ramps in over half the crossfade time (or a micro fade-in).
+    fn switch_track(
         &self,
         ctx: &SwitchContext,
         cursor: &QueueCursor,
         uri: &str,
     ) -> Result<(), AudioEngineError> {
+        if self.crossfade_into(uri) == Crossfade::Started {
+            return Ok(());
+        }
+        self.fade_out_before_skip(ctx);
         if !self.load_for_switch(ctx, Some(cursor), uri)? {
             return Ok(());
         }

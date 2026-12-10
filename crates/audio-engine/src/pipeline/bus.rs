@@ -21,7 +21,7 @@ impl AudioEngine {
             }
         }
 
-        self.sync_next_track();
+        self.sync_next_track(&mut events);
 
         if let Some(spectrum) = self.release_heard_spectrum(spectrum_msgs) {
             events.push(PlayerEvent::Spectrum(spectrum));
@@ -228,8 +228,8 @@ impl AudioEngine {
                 }
             }
             MessageView::Tag(tag_msg) => {
-                // Tags of the prepared track belong to a song that is not playing yet.
-                if msg.src().is_some_and(|src| self.is_from_next_track(src)) {
+                // Tags of the prepared or fading track belong to a song that is not current.
+                if msg.src().is_some_and(|src| self.is_from_other_track(src)) {
                     return;
                 }
                 if let Some(text) = tag_text(&tag_msg.tags()) {
@@ -316,7 +316,8 @@ impl AudioEngine {
         }
     }
 
-    /// Automatically moves to the next track in the queue (with crossfade, if enabled).
+    /// Automatically moves to the next track in the queue, fading it in if a crossfade is set.
+    /// This is the path for tracks that could not be joined to the previous one.
     fn advance_after_eos(&self, events: &mut Vec<PlayerEvent>) {
         const MAX_ATTEMPTS: usize = 3;
         self.mark_stopped();
@@ -411,6 +412,8 @@ impl AudioEngine {
         if inner.state != PlaybackState::Playing
             || inner.crossfade_duration_ms == 0
             || inner.deferred_seek_muted
+            // The two tracks fade into each other instead.
+            || inner.deck.as_ref().is_some_and(deck::Deck::is_crossfading)
         {
             return (None, None);
         }

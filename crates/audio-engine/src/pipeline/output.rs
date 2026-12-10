@@ -86,14 +86,23 @@ impl AudioEngine {
 
     /// Reconnects the sink by restarting the pipeline in the same play state, at the same position
     /// or at `seek_to`. Callers must hold `self.source_lock`.
+    /// Whether what is loaded can seek. A track is asked directly: a mixer answers "no" whatever
+    /// feeds it.
+    fn can_seek(&self, pipeline: &gst::Pipeline) -> bool {
+        if let Some(deck) = &self.inner.lock_safe().deck {
+            return deck.current.is_seekable();
+        }
+        let mut seeking = gst::query::Seeking::new(gst::Format::Time);
+        pipeline.query(&mut seeking) && seeking.result().0
+    }
+
     pub(super) fn restart_output_unlocked(
         &self,
         pipeline: &gst::Pipeline,
         seek_to: Option<Duration>,
     ) -> Result<(), AudioEngineError> {
         // Live radio cannot seek: it rejoins at "now".
-        let mut seeking = gst::query::Seeking::new(gst::Format::Time);
-        let seekable = seek_to.is_some() || (pipeline.query(&mut seeking) && seeking.result().0);
+        let seekable = seek_to.is_some() || self.can_seek(pipeline);
 
         self.bump_fade_generation();
         let (state, position, sink, volume, dsp, unused_reverb) = {

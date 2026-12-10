@@ -18,7 +18,7 @@ use crate::commands::playback::{sync_mpris_from_queue_item, tick_status, Playbac
 use crate::setup::autoplay::AutoplayFiller;
 use crate::setup::silence_trim::SilenceTrimmer;
 use crate::AppState;
-use domain::listening::{EndReason, ListeningTracker, PlaybackSample};
+use domain::listening::{outro_ms, EndReason, ListeningTracker, PlaybackSample};
 use domain::PlaybackState;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -147,7 +147,7 @@ fn run(app: AppHandle) {
         }
         last_playback_state = Some(status.state);
 
-        record_listening(&app, &state, &status, now_ms);
+        record_listening(&app, &state, &status, now_ms, trimmer.audible_end_ms());
 
         crate::commands::integrations::note_playing_uri(
             status.current_track.as_ref().map(|t| t.uri.as_str()),
@@ -283,13 +283,26 @@ pub fn playback_sample(
         pitch_semitones: status.pitch_semitones,
         eq_enabled: status.equalizer_enabled || status.parametric_eq_enabled,
         stems_active: status.is_stems_active,
+        outro_ms: 0,
     }
 }
 
 /// Feeds one tick to the listening tracker and persists the resulting snapshots in the
 /// background. Does nothing (and drops any open event) while the user has history recording off.
-fn record_listening(app: &AppHandle, state: &AppState, status: &PlaybackStatusDto, now_ms: u64) {
+fn record_listening(
+    app: &AppHandle,
+    state: &AppState,
+    status: &PlaybackStatusDto,
+    now_ms: u64,
+    audible_end_ms: Option<u64>,
+) {
     let (wall_secs, utc_offset_min) = wall_clock();
+    let mut sample = playback_sample(status, now_ms, wall_secs, utc_offset_min);
+    sample.outro_ms = outro_ms(
+        sample.duration_ms,
+        state.engine.crossfade_duration_ms(),
+        audible_end_ms,
+    );
     let updates = {
         let mut tracker = LISTENING
             .lock()
@@ -298,7 +311,7 @@ fn record_listening(app: &AppHandle, state: &AppState, status: &PlaybackStatusDt
             let _ = tracker.flush_all(EndReason::Interrupted, wall_secs);
             return;
         }
-        tracker.on_sample(&playback_sample(status, now_ms, wall_secs, utc_offset_min))
+        tracker.on_sample(&sample)
     };
     for update in updates {
         let db = state.db.clone();

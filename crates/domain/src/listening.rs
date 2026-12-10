@@ -14,7 +14,9 @@
 //! - a playing → not playing transition is a pause;
 //! - the same item restarting under [`LOOP_RESTART_MAX_POS_MS`] after its end is a loop: the
 //!   event is `completed` and a new one opens;
-//! - an event is *counted* once the listened time reaches `min(15 s, 50 % of duration)`.
+//! - an event is *counted* once the listened time reaches `min(15 s, 50 % of duration)`;
+//! - a track the player leaves early by itself (crossfade, trailing silence) is `completed` from
+//!   that point on.
 
 use crate::queue::LoopMode;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -78,6 +80,8 @@ pub struct PlaybackSample {
     pub pitch_semitones: f64,
     pub eq_enabled: bool,
     pub stems_active: bool,
+    /// How long before the end the player moves on by itself; see [`outro_ms`].
+    pub outro_ms: u64,
 }
 
 /// An upsert snapshot of one play event.
@@ -124,6 +128,14 @@ pub fn completed_position_ms(duration_ms: u64) -> u64 {
     tail.max(share)
 }
 
+/// How much of a track's end the player leaves out by itself: the trailing silence it cuts
+/// (`audible_end_ms` is where the sound stops, when trimming is on) plus the crossfade into the
+/// next track.
+pub fn outro_ms(duration_ms: u64, crossfade_ms: u64, audible_end_ms: Option<u64>) -> u64 {
+    let silence = audible_end_ms.map_or(0, |end| duration_ms.saturating_sub(end));
+    silence + crossfade_ms.min(duration_ms / 2)
+}
+
 /// Classifies how an event ended when it was left on a track change or stop.
 pub fn classify_end(end_position_ms: u64, listened_ms: u64, duration_ms: u64) -> EndReason {
     if duration_ms > 0 && end_position_ms >= completed_position_ms(duration_ms) {
@@ -165,6 +177,7 @@ struct ActiveEvent {
     pitch_semitones: f64,
     eq_enabled: bool,
     stems_active: bool,
+    outro_ms: u64,
 }
 
 impl ActiveEvent {
@@ -190,6 +203,7 @@ impl ActiveEvent {
             pitch_semitones: sample.pitch_semitones,
             eq_enabled: sample.eq_enabled,
             stems_active: sample.stems_active,
+            outro_ms: sample.outro_ms,
         };
         event.copy_context(sample);
         event
@@ -207,10 +221,19 @@ impl ActiveEvent {
         self.pitch_semitones = sample.pitch_semitones;
         self.eq_enabled = sample.eq_enabled;
         self.stems_active = sample.stems_active;
+        self.outro_ms = sample.outro_ms;
     }
 
     fn near_end(&self) -> bool {
-        self.duration_ms > 0 && self.last_position_ms >= completed_position_ms(self.duration_ms)
+        let mut from = completed_position_ms(self.duration_ms);
+        if self.outro_ms > 0 {
+            // The last sample before the change can be one tick old.
+            let moves_on = self
+                .duration_ms
+                .saturating_sub(self.outro_ms + MAX_TICK_GAP_MS);
+            from = from.min(moves_on);
+        }
+        self.duration_ms > 0 && self.last_position_ms >= from
     }
 
     fn snapshot(
@@ -345,6 +368,9 @@ impl ListeningTracker {
     fn finish_active(&mut self, wall_secs: i64, reason: Option<EndReason>) -> Option<PlayUpdate> {
         let mut active = self.active.take()?;
         let reason = reason.unwrap_or_else(|| {
+            if active.near_end() {
+                return EndReason::Completed;
+            }
             classify_end(
                 active.last_position_ms,
                 active.listened_ms,

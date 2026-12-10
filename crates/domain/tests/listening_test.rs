@@ -1,5 +1,5 @@
 use domain::listening::{
-    classify_end, completed_position_ms, play_threshold_ms, EndReason, ListeningTracker,
+    classify_end, completed_position_ms, outro_ms, play_threshold_ms, EndReason, ListeningTracker,
     PlayUpdate, PlaybackSample, FLUSH_EVERY_MS, MAX_TICK_GAP_MS,
 };
 use domain::queue::LoopMode;
@@ -29,6 +29,7 @@ fn sample(
         pitch_semitones: 0.0,
         eq_enabled: false,
         stems_active: false,
+        outro_ms: 0,
     }
 }
 
@@ -88,6 +89,57 @@ fn classify_end_table() {
             "{pos}/{listened}/{dur}"
         );
     }
+}
+
+/// Plays a track up to `left_at`, moves to another one and returns how the first play ended.
+fn end_reason_after_leaving(duration_ms: u64, outro: u64, left_at: u64) -> EndReason {
+    let mut t = ListeningTracker::new();
+    for position in (0..=left_at).step_by(TICK_MS as usize) {
+        t.on_sample(&PlaybackSample {
+            duration_ms,
+            outro_ms: outro,
+            ..sample("a", 1, position, position, true)
+        });
+    }
+    t.on_sample(&sample("b", 2, left_at + TICK_MS, 0, true))
+        .iter()
+        .find_map(|update| update.end_reason)
+        .expect("the first play ended")
+}
+
+#[test]
+fn the_outro_is_the_trailing_silence_plus_the_crossfade() {
+    assert_eq!(outro_ms(200_000, 0, None), 0);
+    assert_eq!(outro_ms(200_000, 8_000, None), 8_000);
+    assert_eq!(outro_ms(200_000, 8_000, Some(180_000)), 28_000);
+    // A crossfade never takes more than half a track.
+    assert_eq!(outro_ms(10_000, 8_000, None), 5_000);
+}
+
+#[test]
+fn a_track_the_player_leaves_early_by_itself_is_completed() {
+    // 8 s crossfade on a 60 s track: the next one takes over at 52 s.
+    let crossfade = outro_ms(60_000, 8_000, None);
+    assert_eq!(
+        end_reason_after_leaving(60_000, crossfade, 51_800),
+        EndReason::Completed
+    );
+    // 20 s of trailing silence cut from a 100 s track.
+    let silence = outro_ms(100_000, 0, Some(80_000));
+    assert_eq!(
+        end_reason_after_leaving(100_000, silence, 80_000),
+        EndReason::Completed
+    );
+    // Playing to the end, the same place is not the end.
+    assert_eq!(
+        end_reason_after_leaving(60_000, 0, 51_800),
+        EndReason::Stopped
+    );
+    // Leaving well before the crossfade is not completion either.
+    assert_eq!(
+        end_reason_after_leaving(60_000, crossfade, 40_000),
+        EndReason::Stopped
+    );
 }
 
 #[test]

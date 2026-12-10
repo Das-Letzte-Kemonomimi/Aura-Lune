@@ -1964,6 +1964,7 @@
     "activeStages": "正在改变声音",
     "stages": {
       "stem_mixer": "分轨混音器",
+      "crossfade": "交叉淡变",
       "dsp_engine": "DSP 引擎",
       "pitch_tempo": "速度 / 音高 / 播放速率",
       "reverb": "混响",

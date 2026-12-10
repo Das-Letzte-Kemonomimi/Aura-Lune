@@ -3,14 +3,16 @@
 //! `AudioEngine` is defined here (shared state, event types, helpers);
 //! its methods are grouped by theme in submodules (separate `impl AudioEngine` blocks):
 //! `graph`, `source`, `transport`, `fades`, `dsp`, `bus`, `queue_ops`, `equalizer`, `effects`,
-//! `output`.
+//! `output`, `gapless`, `crossfade`.
 //!
 //! Lock order: `inner` may be held while taking `queue`, never the reverse.
 
 mod bus;
+mod crossfade;
 mod deck;
 mod dsp;
 mod effects;
+mod envelope;
 mod equalizer;
 mod fades;
 mod gapless;
@@ -20,6 +22,8 @@ mod probes;
 mod queue_ops;
 mod snapshot;
 mod source;
+mod track_gain;
+mod track_source;
 mod transport;
 
 pub use snapshot::EngineStatusSnapshot;
@@ -69,7 +73,7 @@ pub enum PlayerEvent {
 /// Internal state of the audio pipeline.
 struct PipelineInner {
     pipeline: gst::Pipeline,
-    /// The decoders of the playing track and the one prepared after it (not used for stems).
+    /// The decoders of the playing track and its neighbour at a track change (not used for stems).
     deck: Option<deck::Deck>,
     current_uri: Option<String>,
     queue_in: gst::Element,
@@ -88,8 +92,6 @@ struct PipelineInner {
     bs2b: Option<gst::Element>,
     /// Desired bs2b passthrough, read by `probes::install_crossfeed_passthrough_guard`.
     crossfeed_bypass: Arc<AtomicBool>,
-    rgvolume: gst::Element,
-    rgvolume_child: Option<gst_base::BaseTransform>,
     rglimiter: gst::Element,
     spectrum: gst::Element,
     volume: gst::Element,
@@ -111,9 +113,8 @@ struct PipelineInner {
     parametric_eq_state: ParametricEqState,
     dynamics_state: DynamicsState,
     replaygain_config: ReplayGainConfig,
-    /// Track gain and peak of the loaded source when known out of band (see
-    /// [`ResolvedSourceUri::replaygain_track_gain_db`]); `None` for ordinary files.
-    source_track_gain: Option<(f64, Option<f64>)>,
+    /// Whether ReplayGain uses Album Gain right now.
+    replaygain_album_mode: bool,
     crossfeed_config: CrossfeedConfig,
     silence_trimming_config: SilenceTrimmingConfig,
     reverb_enabled: bool,
@@ -142,6 +143,8 @@ struct PipelineInner {
 
 struct StemMixerHandles {
     audiomixer: gst::Element,
+    /// ReplayGain for the mixed stems.
+    gain: track_gain::TrackGain,
     stem_volumes: std::collections::HashMap<String, gst::Element>,
     stem_elements: Vec<gst::Element>,
 }
@@ -185,22 +188,6 @@ impl PipelineInner {
             self.replaygain_config.mode,
             self.replaygain_config.prevent_clipping,
         )
-    }
-
-    /// Sets `rgvolume`'s gain properties for an active ReplayGain mode: the user's preamps, plus
-    /// the loaded source's own gain when it is known but not tagged in the stream.
-    fn apply_rgvolume_gain(&self) {
-        let params = match self.source_track_gain {
-            Some((gain_db, peak)) => self
-                .replaygain_config
-                .rgvolume_params_for_known_gain(gain_db, peak),
-            None => self.replaygain_config.rgvolume_params(),
-        };
-        self.rgvolume.set_property("pre-amp", params.pre_amp_db);
-        self.rgvolume
-            .set_property("fallback-gain", params.fallback_gain_db);
-        // Raised headroom lets untagged boosts through; rglimiter guards the peaks.
-        self.rgvolume.set_property("headroom", params.headroom_db);
     }
 
     /// The only writer of `rglimiter.enabled`: every limiter or ReplayGain change goes through here,

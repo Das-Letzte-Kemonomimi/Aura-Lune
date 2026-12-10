@@ -1964,6 +1964,7 @@
     "activeStages": "Verändert den Klang",
     "stages": {
       "stem_mixer": "Stem-Mixer",
+      "crossfade": "Crossfade",
       "dsp_engine": "DSP-Engine",
       "pitch_tempo": "Tempo / Tonhöhe / Rate",
       "reverb": "Hall",

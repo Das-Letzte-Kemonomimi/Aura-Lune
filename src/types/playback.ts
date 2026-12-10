@@ -25,6 +25,8 @@ export interface DspPresetRecord {
 /** A stage that changes sample values; mirrors `domain::bit_perfect::ProcessingStage`. */
 export type ProcessingStage =
   | 'stem_mixer'
+  | 'replay_gain'
+  | 'crossfade'
   | 'dsp_engine'
   | 'pitch_tempo'
   | 'reverb'
@@ -36,7 +38,6 @@ export type ProcessingStage =
   | 'saturator'
   | 'stereo_widener'
   | 'crossfeed'
-  | 'replay_gain'
   | 'limiter'
   | 'volume';
 

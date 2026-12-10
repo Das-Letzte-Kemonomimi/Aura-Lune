@@ -21,7 +21,7 @@
 - [x] **Pełne zapamiętywanie sesji odtwarzania (Session Persistence)**: Opcjonalne przywracanie ostatniego utworu, dokładnej pozycji czasowej, poziomu głośności (liniowego oraz dB), parametrów DSP oraz trybu widoku po ponownym uruchomieniu z dedykowanym przyciskiem w Ustawieniach.
 - [x] **Audiophile Audio Path & Bit-Perfect Stream Inspector (`AudioPathInspectorModal`)**:
   - Interaktywny inspektor toru audio w stylu Powerampa po kliknięciu plakietki jakości PipeWire: wizualizacja pełnego łańcucha sygnałowego (`Source -> GStreamer Decoder -> DSP Modulator -> Audio Effects -> PipeWire Sink & DAC`), wskaźnik `BIT-PERFECT DIRECT` vs `PROCESSED`, parametry formatu, częstotliwości próbkowania, głębi bitowej, latencji oraz 1-klikowy reset do czystego bit-perfect passthrough.
-  - Uczciwy wskaźnik: reguła `domain::bit_perfect` obejmuje każdy etap zmieniający próbki (silnik DSP, tempo/pitch/rate, pogłos, oba EQ, preamp, bass boost, kompresor, saturator, poszerzanie stereo, crossfeed, ReplayGain, limiter, głośność poniżej 100%, miks stemów); inspektor i plakietka w odtwarzaczu wymieniają aktywne etapy, a reset wyłącza je wszystkie poza głośnością.
+  - Honest indicator: the `domain::bit_perfect` rule covers every stage that changes samples (DSP engine, tempo/pitch/rate, reverb, both EQs, preamp, bass boost, compressor, saturator, stereo widener, crossfeed, ReplayGain, limiter, volume below 100%, stem mix, and a crossfade while two tracks overlap); the inspector and the player badge list the active stages, and the reset turns them all off except volume.
 - [x] **Linux Audio & System Health Check (`AudioHealthCheckModal`)**:
   - Kompleksowa diagnostyka całego stosu audio Linuksa w wersji 1.0 (serwer PipeWire i wersja rdzenia, wersja GStreamera, dostępność kodeków FLAC/MP3/Vorbis/Opus/AAC/WAV, status procesorów RubberBand & SoundTouch, stan bazy SQLite, integracja MPRIS/Waybar/FIFO) z funkcją 1-klikowego kopiowania raportu do schowka.
 
@@ -46,9 +46,11 @@
 ---
 
 ## 3. 🎧 DJ Crossfade, Camelot Wheel & Miksowanie Harmoniczne
-- [x] **Płynne przejścia Equal-Power Crossfade (0.0s – 8.0s)**:
-  - Sinusoidalna mikro-modulacja głośności (50 Hz / 20 ms) bez trzasków i zacięć.
-  - Asynchroniczny preroll buforów GStreamera (do 150 ms) – brak martwej ciszy pre-EOS.
+- [x] **Equal-Power Crossfade (0.0s – 8.0s; 0 = gapless)**:
+  - Local tracks really overlap: both are decoded at once and added on a GStreamer `audiomixer`, the old one fading out on a cosine curve while the new one fades in on a sine curve. The overlap never takes more than half of the new track.
+  - Next, Previous and DJ Mix Now crossfade at once. The queue, position, MPRIS and statistics move to the new track as the overlap starts, and seeking during it continues in the new track.
+  - Each track keeps its own ReplayGain while they overlap, because the gain is applied in the track's decoder branch before the mix.
+  - Remote streams, web radio, stems and pairs of tracks with different sample rates or channel counts are not mixed (nothing is resampled behind your back): they fade out, then in. Repeating one track loops it back to back (`crossfade_test.rs`).
 - [x] **Harmonic Queue Assistant (`HarmonicSuggesterModal`)**:
   - Detekcja i wyświetlanie klucza w notacji **Camelot Wheel** (1A–12B, Major/Minor).
   - Automatyczna estymacja i detekcja tempa **BPM** w tle dla utworów bez tagów.

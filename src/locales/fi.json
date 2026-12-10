@@ -1964,6 +1964,7 @@
     "activeStages": "Ääntä muuttavat",
     "stages": {
       "stem_mixer": "Stem-mikseri",
+      "crossfade": "Ristiinhäivytys",
       "dsp_engine": "DSP-moottori",
       "pitch_tempo": "Tempo / sävelkorkeus / nopeus",
       "reverb": "Kaiku",

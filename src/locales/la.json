@@ -1964,6 +1964,7 @@
     "activeStages": "Sonum mutant",
     "stages": {
       "stem_mixer": "Mixtor stirpium",
+      "crossfade": "Crossfade",
       "dsp_engine": "Machina DSP",
       "pitch_tempo": "Tempus / tonus / celeritas",
       "reverb": "Resonantia",
