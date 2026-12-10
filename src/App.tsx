@@ -1179,6 +1179,7 @@ export default function App() {
             appearanceProps={settingsModalProps.appearanceProps}
             playbackProps={settingsModalProps.playbackProps}
             audioProps={settingsModalProps.audioProps}
+            engineProps={settingsModalProps.engineProps}
             libraryProps={settingsModalProps.libraryProps}
             integrationsProps={settingsModalProps.integrationsProps}
             providersProps={settingsModalProps.providersProps}

@@ -3,7 +3,8 @@ import { SettingsModal, type SettingsTab } from './SettingsModal';
 import { GeneralSettingsView, type GeneralSettingsViewProps } from './GeneralSettingsView';
 import { AppearanceSettingsView, type AppearanceSettingsViewProps } from './AppearanceSettingsView';
 import { PlaybackSettingsView, type PlaybackSettingsViewProps } from './PlaybackSettingsView';
-import { AudioEngineSettingsView, type AudioEngineSettingsViewProps } from './AudioEngineSettingsView';
+import { OutputSettingsView, type OutputSettingsViewProps } from './OutputSettingsView';
+import { EngineSettingsView, type EngineSettingsViewProps } from './EngineSettingsView';
 import { LibrarySettingsView, type LibrarySettingsViewProps } from './LibrarySettingsView';
 import { IntegrationsSettingsView, type IntegrationsSettingsViewProps } from './IntegrationsSettingsView';
 import { ProvidersSettingsView, type ProvidersSettingsViewProps } from './ProvidersSettingsView';
@@ -23,7 +24,8 @@ export interface AppSettingsModalProps {
   generalProps: GeneralSettingsViewProps;
   appearanceProps: AppearanceSettingsViewProps;
   playbackProps: PlaybackSettingsViewProps;
-  audioProps: AudioEngineSettingsViewProps;
+  audioProps: OutputSettingsViewProps;
+  engineProps: EngineSettingsViewProps;
   libraryProps: LibrarySettingsViewProps;
   integrationsProps: IntegrationsSettingsViewProps;
   providersProps: ProvidersSettingsViewProps;
@@ -44,6 +46,7 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
   appearanceProps,
   playbackProps,
   audioProps,
+  engineProps,
   libraryProps,
   integrationsProps,
   providersProps,
@@ -66,7 +69,8 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
       {activeTab === 'appearance' && <AppearanceSettingsView {...appearanceProps} />}
       {activeTab === 'shortcuts' && <ShortcutsSettingsView loc={loc} />}
       {activeTab === 'playback' && <PlaybackSettingsView {...playbackProps} />}
-      {activeTab === 'audio' && <AudioEngineSettingsView {...audioProps} />}
+      {activeTab === 'audio' && <OutputSettingsView {...audioProps} />}
+      {activeTab === 'engine' && <EngineSettingsView {...engineProps} />}
       {activeTab === 'library' && <LibrarySettingsView {...libraryProps} />}
       {activeTab === 'integrations' && <IntegrationsSettingsView {...integrationsProps} />}
       {activeTab === 'providers' && <ProvidersSettingsView {...providersProps} />}

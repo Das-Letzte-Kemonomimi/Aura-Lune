@@ -397,7 +397,7 @@ impl AudioEngine {
 
     fn teardown_source_unlocked(&self) -> Result<(gst::Pipeline, gst::Pad), AudioEngineError> {
         self.bump_fade_generation();
-        let (pipeline, queue_in, dsp, old_decoder, old_stems) = {
+        let (pipeline, queue_in, dsp, sink, old_decoder, old_stems) = {
             let mut inner = self.inner.lock_safe();
             inner.cached_duration = None;
             inner.current_uri = None;
@@ -413,6 +413,7 @@ impl AudioEngine {
                 inner.pipeline.clone(),
                 inner.queue_in.clone(),
                 inner.dsp.clone(),
+                inner.sink.clone(),
                 inner.uri_decoder.take(),
                 inner.stem_mixer_elements.take(),
             )
@@ -420,6 +421,7 @@ impl AudioEngine {
 
         let _ = pipeline.set_state(gst::State::Null);
         dsp.reset();
+        self.apply_output_target(&sink);
 
         let queue_sink_pad = queue_in
             .static_pad("sink")

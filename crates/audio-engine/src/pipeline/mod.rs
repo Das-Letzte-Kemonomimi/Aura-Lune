@@ -2,7 +2,8 @@
 //!
 //! `AudioEngine` is defined here (shared state, event types, helpers);
 //! its methods are grouped by theme in submodules (separate `impl AudioEngine` blocks):
-//! `graph`, `source`, `transport`, `fades`, `dsp`, `bus`, `queue_ops`, `equalizer`, `effects`.
+//! `graph`, `source`, `transport`, `fades`, `dsp`, `bus`, `queue_ops`, `equalizer`, `effects`,
+//! `output`.
 //!
 //! Lock order: `inner` may be held while taking `queue`, never the reverse.
 
@@ -12,6 +13,7 @@ mod effects;
 mod equalizer;
 mod fades;
 mod graph;
+mod output;
 mod probes;
 mod queue_ops;
 mod snapshot;
@@ -283,6 +285,8 @@ pub struct AudioEngine {
     silence_trimming_enabled: Arc<AtomicBool>,
     /// Latched by the clip probes (`probes::install_clip_probes`) when a sample exceeds 0 dBFS.
     clip_latched: Arc<AtomicBool>,
+    /// Output device picked by the user (`None` = system default), see `output.rs`.
+    preferred_output: Arc<Mutex<Option<String>>>,
     /// Serialises source teardown/load transitions without holding `inner` across GStreamer waits.
     source_lock: Arc<Mutex<()>>,
     /// Serialises control-plane reverb graph relink operations outside `inner`.

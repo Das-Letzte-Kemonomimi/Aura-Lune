@@ -11,6 +11,8 @@ export type { Icon, IconProps } from '@tabler/icons-react';
 export {
   IconActivity as Activity,
   IconAdjustments as Sliders,
+  IconBluetooth as Bluetooth,
+  IconUsb as Usb,
   IconAdjustmentsHorizontal as SlidersHorizontal,
   IconAlertCircle as AlertCircle,
   IconAlertTriangle as AlertTriangle,

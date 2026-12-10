@@ -1,4 +1,5 @@
 import type { Language, Translations } from '../../../i18n';
+import type { AudioOutputs } from '../../../types/audioDevices';
 import type { AudioCard, DspEngineType, AlbumPlaybackBehavior } from '../../../types/player';
 import type { VolumeCurve } from '../../../utils/volumeCurve';
 
@@ -62,6 +63,11 @@ export interface AudioSettingsProps {
   silenceTrimmingEnabled: boolean;
   silenceTrimmingThreshold: number;
   onSetSilenceTrimming: (enabled: boolean, threshold: number) => void;
+  /** Output devices; `null` until first read. */
+  outputs: AudioOutputs | null;
+  onRefreshOutputs: () => void;
+  /** `null` follows the system default. */
+  onSelectOutput: (device: string | null) => void;
   cards: AudioCard[];
   onDisableProAudio: (cardName: string) => void;
   onEnableProAudio: (cardName: string) => void;

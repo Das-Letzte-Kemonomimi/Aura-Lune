@@ -1,18 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import {
-  Settings,
-  Palette,
-  Play,
-  Radio,
-  Music,
-  Plug,
-  Globe,
-  Save,
-  Download,
-  Info,
-  Wrench,
-  Keyboard,
-} from '../../components/ui/icons';
+import { Settings, Palette, Play, Music, Plug, Globe, Save, Download, Info, Wrench, Keyboard, Speaker, Cpu } from '../../components/ui/icons';
 import { type Translations } from '../../i18n';
 
 export type { SettingsTab } from '../../types/navigation';
@@ -31,7 +18,8 @@ const TAB_ICONS: Record<SettingsTab, React.ReactNode> = {
   appearance: <Palette size={15} />,
   shortcuts: <Keyboard size={15} />,
   playback: <Play size={15} />,
-  audio: <Radio size={15} />,
+  audio: <Speaker size={15} />,
+  engine: <Cpu size={15} />,
   library: <Music size={15} />,
   integrations: <Plug size={15} />,
   providers: <Globe size={15} />,

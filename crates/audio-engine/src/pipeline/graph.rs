@@ -33,8 +33,11 @@ fn build_audio_sink() -> Result<gst::Element, AudioEngineError> {
         .property("provide-clock", true)
         .build()
     {
+        // Without `restore-target`, WirePlumber reuses the last chosen device even when the
+        // app asks for the system default.
         let stream_props = gst::Structure::builder("application-properties")
             .field("media.role", "music")
+            .field("state.restore-target", "false")
             .build();
         pulse.set_property("stream-properties", &stream_props);
         info!(
@@ -50,6 +53,7 @@ fn build_audio_sink() -> Result<gst::Element, AudioEngineError> {
         .field("node.name", "Auralune")
         .field("node.description", "Auralune Music Player")
         .field("application.name", "Auralune")
+        .field("state.restore-target", "false")
         .build();
 
     if let Ok(pw_sink) = gst::ElementFactory::make("pipewiresink")
@@ -451,6 +455,7 @@ impl AudioEngine {
             volume_fader,
             silence_trimming_enabled,
             clip_latched,
+            preferred_output: Arc::new(Mutex::new(None)),
             source_lock: Arc::new(Mutex::new(())),
             reverb_switch_lock: Arc::new(Mutex::new(())),
             reverb_target: Arc::new(AtomicBool::new(false)),

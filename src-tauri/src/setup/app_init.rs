@@ -1,5 +1,6 @@
 //! Initialisation of app state, the SQLite database, integration clients, the session and initial playback.
 
+use crate::commands::devices::AUDIO_OUTPUT_SETTING;
 use crate::commands::library::TagRefreshState;
 use crate::commands::library_refresh::LibraryJobState;
 use crate::commands::playback::{
@@ -150,6 +151,13 @@ fn apply_startup_audio_settings(
         .and_then(|block_str| block_str.parse::<usize>().ok())
     {
         let _ = engine.set_dsp_block_size(size);
+    }
+
+    // An unplugged device stays the choice; the engine plays through the default meanwhile.
+    if let Some(device) = settings.get(AUDIO_OUTPUT_SETTING).filter(|d| !d.is_empty()) {
+        if let Err(e) = engine.set_output_device(Some(device.clone())) {
+            tracing::warn!("Failed to restore the output device: {e}");
+        }
     }
 
     // Volume is remembered independently of session restore (written when the app quits).

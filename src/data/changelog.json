@@ -6,7 +6,12 @@
     "author": "Das Letzte Kemonomimi & Kamuri",
     "isDev": true,
     "isLatest": false,
-    "added": [],
+    "added": [
+      {
+        "en": "Settings → Output now lets you pick which device Aura-Lune plays on, such as headphones, a USB DAC or your monitor, without changing the rest of your system. Your choice is remembered.",
+        "pl": "W Ustawieniach → Wyjście można teraz wybrać urządzenie, na którym gra Aura-Lune, np. słuchawki, przetwornik USB lub monitor, bez zmiany reszty systemu. Wybór jest zapamiętywany."
+      }
+    ],
     "changed": [
       {
         "en": "The volume pop-up position is now chosen in Settings → Appearance.",
@@ -15,6 +20,10 @@
       {
         "en": "Choosing which views appear in the navigation bar is now a compact dropdown with checkboxes in Settings → Appearance.",
         "pl": "Widoki na pasku nawigacji wybiera się teraz z rozwijanej listy z polami wyboru w Ustawieniach → Wygląd."
+      },
+      {
+        "en": "Output and Engine now have separate tabs in Settings. The Output tab shows at a glance what you are listening on, and sound card options are tucked under each card.",
+        "pl": "Wyjście i Silnik mają teraz osobne karty w ustawieniach. Karta Wyjście od razu pokazuje, na czym słuchasz, a opcje kart dźwiękowych są schowane przy każdej z nich."
       }
     ],
     "fixed": [
@@ -41,6 +50,10 @@
       {
         "en": "Settings → Providers and External tools now open complete, instead of your streaming services and tools popping in a moment later.",
         "pl": "Ustawienia → Dostawcy i Narzędzia zewnętrzne otwierają się od razu w całości, zamiast po chwili doczytywać usługi i narzędzia."
+      },
+      {
+        "en": "Switching a sound card's profile now works: choosing a mode no longer fails because its name was cut short.",
+        "pl": "Przełączanie profilu karty dźwiękowej działa: wybór trybu nie kończy się już błędem przez obciętą nazwę."
       }
     ]
   },

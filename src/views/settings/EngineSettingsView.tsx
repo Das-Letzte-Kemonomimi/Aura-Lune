@@ -1,8 +1,7 @@
 import React from 'react';
-import { Radio, Activity, RefreshCw } from '../../components/ui/icons';
-import { Button, Select, SettingRow, SettingsGroup } from '../../components/ui';
+import { Cpu } from '../../components/ui/icons';
+import { Select, SettingRow, SettingsGroup } from '../../components/ui';
 import { type DspEngineType } from '../../types/player';
-import { SoundCardList } from './audio/SoundCardList';
 import { CrossfeedOption } from './audio/CrossfeedOption';
 import { DspBlockSizeOption } from './audio/DspBlockSizeOption';
 import { OutputBufferOption } from './audio/OutputBufferOption';
@@ -10,11 +9,9 @@ import type { AudioSettingsProps } from './audio/audioSettingsProps';
 import { SettingsPage } from './SettingsPage';
 import { ToggleRow } from './ToggleRow';
 
-export type AudioEngineSettingsViewProps = Pick<
+export type EngineSettingsViewProps = Pick<
   AudioSettingsProps,
   | 'loc'
-  | 'onOpenHealthCheck'
-  | 'onRefreshDevices'
   | 'dspAutoStartup'
   | 'onToggleDspAutoStartup'
   | 'dspDefaultEngine'
@@ -28,44 +25,14 @@ export type AudioEngineSettingsViewProps = Pick<
   | 'crossfeedFcut'
   | 'crossfeedFeed'
   | 'onSetCrossfeed'
-  | 'cards'
-  | 'onDisableProAudio'
-  | 'onEnableProAudio'
-  | 'onSetCardProfile'
-  | 'onSetBluetoothCodec'
 >;
 
-/** Output & Engine: sound cards, output buffer, DSP engine start-up and block size, crossfeed. */
-export const AudioEngineSettingsView: React.FC<AudioEngineSettingsViewProps> = (props) => {
-  const {
-    loc,
-    onOpenHealthCheck,
-    onRefreshDevices,
-    dspAutoStartup,
-    onToggleDspAutoStartup,
-    dspDefaultEngine,
-    onSetDefaultDspEngine,
-  } = props;
+/** Engine: output buffer, DSP block size and start-up engine, crossfeed. */
+export const EngineSettingsView: React.FC<EngineSettingsViewProps> = (props) => {
+  const { loc, dspAutoStartup, onToggleDspAutoStartup, dspDefaultEngine, onSetDefaultDspEngine } = props;
 
   return (
-    <SettingsPage
-      title={loc.settings.nav.audio}
-      icon={<Radio />}
-      tone="green"
-      actions={
-        <>
-          <Button onClick={onOpenHealthCheck}>
-            <Activity /> {loc.settings.runHealthCheck}
-          </Button>
-          <Button variant="tinted" tone="green" onClick={onRefreshDevices}>
-            <RefreshCw /> {loc.library.refresh}
-          </Button>
-        </>
-      }
-    >
-      {/* Sound card list */}
-      <SoundCardList {...props} />
-
+    <SettingsPage title={loc.settings.nav.engine} icon={<Cpu />} tone="green">
       <SettingsGroup label={loc.settings.group.engine}>
         {/* Audio output buffer (PipeWire / ALSA) */}
         <OutputBufferOption {...props} />

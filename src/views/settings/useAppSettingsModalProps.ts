@@ -13,7 +13,8 @@ import React from 'react';
 import type { Language, Translations } from '../../i18n';
 import type { GeneralSettingsViewProps } from './GeneralSettingsView';
 import type { PlaybackSettingsViewProps } from './PlaybackSettingsView';
-import type { AudioEngineSettingsViewProps } from './AudioEngineSettingsView';
+import type { OutputSettingsViewProps } from './OutputSettingsView';
+import type { EngineSettingsViewProps } from './EngineSettingsView';
 import type { LibrarySettingsViewProps } from './LibrarySettingsView';
 import type { IntegrationsSettingsViewProps } from './IntegrationsSettingsView';
 import type { ProvidersSettingsViewProps } from './ProvidersSettingsView';
@@ -231,10 +232,22 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     isReplaygainScanning: audioDevices.isReplaygainScanning,
   };
 
-  const audioProps: AudioEngineSettingsViewProps = {
+  const audioProps: OutputSettingsViewProps = {
     loc,
     onOpenHealthCheck: () => audioDevices.setIsHealthCheckModalOpen(true),
     onRefreshDevices: audioDevices.refreshDevices,
+    outputs: audioDevices.outputs,
+    onRefreshOutputs: audioDevices.refreshOutputs,
+    onSelectOutput: audioDevices.handleSelectOutput,
+    cards: audioDevices.cards,
+    onDisableProAudio: audioDevices.handleDisableProAudio,
+    onEnableProAudio: audioDevices.handleEnableProAudio,
+    onSetCardProfile: audioDevices.handleSetCardProfile,
+    onSetBluetoothCodec: audioDevices.handleSetBluetoothCodec,
+  };
+
+  const engineProps: EngineSettingsViewProps = {
+    loc,
     dspAutoStartup: audioDevices.dspAutoStartup,
     onToggleDspAutoStartup: audioDevices.handleToggleDspAutoStartup,
     dspDefaultEngine: audioDevices.dspDefaultEngine,
@@ -248,11 +261,6 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     crossfeedFcut: audioDevices.crossfeedFcut,
     crossfeedFeed: audioDevices.crossfeedFeed,
     onSetCrossfeed: audioDevices.handleSetCrossfeed,
-    cards: audioDevices.cards,
-    onDisableProAudio: audioDevices.handleDisableProAudio,
-    onEnableProAudio: audioDevices.handleEnableProAudio,
-    onSetCardProfile: audioDevices.handleSetCardProfile,
-    onSetBluetoothCodec: audioDevices.handleSetBluetoothCodec,
   };
 
   const library = (params.libraryManager || {}) as ReturnType<typeof useLibraryManager>;
@@ -361,6 +369,7 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     appearanceProps,
     playbackProps,
     audioProps,
+    engineProps,
     libraryProps,
     integrationsProps,
     providersProps,
