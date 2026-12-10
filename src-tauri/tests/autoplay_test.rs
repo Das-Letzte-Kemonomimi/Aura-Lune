@@ -48,6 +48,7 @@ fn status(position_ms: u64, id: &str) -> PlaybackStatusDto {
         is_stems_active: false,
         active_stem_project_id: None,
         is_loading: false,
+        processing_stages: Vec::new(),
     }
 }
 

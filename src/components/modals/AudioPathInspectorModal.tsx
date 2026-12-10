@@ -15,6 +15,7 @@ import {
 } from '../ui/icons';
 import { type Language, getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
+import { isBitPerfect as isPathBitPerfect, processingStageNames } from '../../utils/bitPerfect';
 import { Badge, Button, ModalBody, ModalFooter, ModalHeader, ModalShell } from '../ui';
 
 export interface AudioPathTrackInfo {
@@ -49,13 +50,14 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
 
   const loc = getTranslations(currentLang);
 
-  // Checks whether the signal flows 100% bit-perfect without modifying the samples
+  // The engine lists every stage that changes samples; the badge only reports it.
+  const isBitPerfect = isPathBitPerfect(status);
+  const stageNames = processingStageNames(loc, status.processing_stages);
+  // The reset leaves the volume alone, so offer it only when something else is active.
+  const canReset = status.processing_stages?.some((stage) => stage !== 'volume') ?? false;
   const isBypass = status.engine === 'Bypass';
   const isDefaultTempo = Math.abs((status.tempo_ratio ?? 1.0) - 1.0) < 0.001;
   const isDefaultPitch = Math.abs(status.pitch_semitones ?? 0.0) < 0.01;
-  const isEqDisabled = !status.equalizer_enabled;
-
-  const isBitPerfect = isBypass && isDefaultTempo && isDefaultPitch && isEqDisabled;
 
   const sampleRate = currentTrack?.sample_rate || 44100;
   const bitDepth = currentTrack?.bit_depth || 16;
@@ -71,7 +73,7 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
             {loc.audioPath.title}
             <Badge tone={isBitPerfect ? 'green' : 'purple'} className="flex items-center gap-1">
               {isBitPerfect ? <ShieldCheck size={12} /> : <Sparkles size={12} />}
-              {isBitPerfect ? 'BIT-PERFECT DIRECT' : 'PROCESSED (DSP / EQ)'}
+              {isBitPerfect ? loc.audioPath.badgeBitPerfect : loc.audioPath.badgeProcessed}
             </Badge>
           </span>
         }
@@ -182,8 +184,8 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
               </div>
               <div>
                 <span className="block text-fg-muted">{loc.audioPath.dspLatency}</span>
-                <strong className={cn(isBitPerfect ? 'text-accent-green' : 'text-fg')}>
-                  {isBitPerfect ? '0.0 ms (Direct)' : '~12 ms (Vocoder)'}
+                <strong className={cn(isBypass ? 'text-accent-green' : 'text-fg')}>
+                  {isBypass ? '0.0 ms (Direct)' : '~12 ms (Vocoder)'}
                 </strong>
               </div>
             </div>
@@ -235,15 +237,26 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
             ) : (
               <AlertCircle size={18} className="shrink-0 text-accent-purple" />
             )}
-            <span>
-              {isBitPerfect ? loc.audioPath.bitPerfectSummary : loc.audioPath.processedSummary}
-            </span>
+            <div className="flex flex-col gap-2">
+              <span>
+                {isBitPerfect ? loc.audioPath.bitPerfectSummary : loc.audioPath.processedSummary}
+              </span>
+              {stageNames.length > 0 && (
+                <ul aria-label={loc.audioPath.activeStages} className="flex flex-wrap gap-1.5">
+                  {stageNames.map((name) => (
+                    <li key={name}>
+                      <Badge tone="purple">{name}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
       </ModalBody>
 
       {/* Footer with the Bit-Perfect reset button */}
       <ModalFooter className="justify-between">
-        {onResetBitPerfect && !isBitPerfect ? (
+        {onResetBitPerfect && canReset ? (
           <Button variant="tinted" tone="green" onClick={onResetBitPerfect}>
             <RotateCcw />
             {loc.audioPath.resetBtn}

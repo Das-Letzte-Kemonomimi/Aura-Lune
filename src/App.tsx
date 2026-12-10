@@ -13,6 +13,7 @@ import { useLibraryManager } from './hooks/useLibraryManager';
 import { usePlaybackController } from './hooks/usePlaybackController';
 import { useSearchIntegrations } from './hooks/useSearchIntegrations';
 import { useDspManager } from './hooks/useDspManager';
+import { useBitPerfectReset } from './hooks/useBitPerfectReset';
 import { useModalManager } from './hooks/useModalManager';
 import { usePlaybackQueue } from './hooks/usePlaybackQueue';
 import { useCurrentTrackInfo } from './hooks/useCurrentTrackInfo';
@@ -901,7 +902,18 @@ export default function App() {
       })
     : null;
 
+  const handleResetBitPerfect = useBitPerfectReset({
+    status,
+    setStatus,
+    showMessage,
+    loc,
+    dsp: dspManager,
+    effects: masteringEffects,
+    audio: audioSettings,
+  });
+
   const appModalsProps = useAppModalsProps({
+    handleResetBitPerfect,
     modals: modalManager,
     exportFormProps,
     library: libraryManager,

@@ -267,20 +267,6 @@ export function useDspManager({
     await handleEngineChange(nextEngine);
   }, [status.engine, handleEngineChange]);
 
-  const handleResetBitPerfect = useCallback(async () => {
-    try {
-      await handleResetDsp();
-      await handleEngineChange('Bypass');
-      if (status.equalizer_enabled) {
-        await invoke('set_equalizer_enabled', { enabled: false });
-        setStatus((prev) => ({ ...prev, equalizer_enabled: false }));
-      }
-      showMessage(loc.notifications.resetBitPerfect);
-    } catch (err: unknown) {
-      console.error('Failed to reset bit-perfect:', errorMessage(err));
-    }
-  }, [handleResetDsp, handleEngineChange, status.equalizer_enabled, setStatus, showMessage, loc]);
-
   const handleRestoreOriginalTrack = useCallback(async () => {
     try {
       await invoke('restore_original_track');
@@ -736,7 +722,6 @@ export function useDspManager({
     handleResetDsp,
     handleEngineChange,
     handleCycleDspEngine,
-    handleResetBitPerfect,
     handleRestoreOriginalTrack,
     handleToggleDspAutoStartup,
     handleSetDefaultDspEngine,

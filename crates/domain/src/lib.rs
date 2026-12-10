@@ -3,6 +3,7 @@ pub mod analysis;
 pub mod artist_credit;
 pub mod autoeq;
 pub mod autoplay;
+pub mod bit_perfect;
 pub mod bookmark;
 pub mod crossfeed;
 pub mod cue;
