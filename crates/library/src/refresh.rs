@@ -6,6 +6,7 @@
 //! library folder is missing (unmounted) are never touched.
 
 use crate::folders::is_folder_available;
+use crate::mounts::AbsentDrives;
 use crate::scan_options::ScanOptions;
 use crate::{LibraryError, LibraryScanner};
 use domain::album_grouping::{album_dir_key, album_title_key};
@@ -132,11 +133,14 @@ pub async fn refresh_library(
     let rows = db.list_refresh_rows().await?;
     let aliases = db.list_track_aliases().await?;
     summary.tracks_checked = rows.len();
+    let absent = AbsentDrives::find(db, &roots).await?;
 
     let check = {
         let (reporter, roots) = (reporter.clone(), roots.clone());
-        tokio::task::spawn_blocking(move || check_files(&rows, &aliases, &roots, mode, &reporter))
-            .await?
+        tokio::task::spawn_blocking(move || {
+            check_files(&rows, &aliases, &roots, &absent, mode, &reporter)
+        })
+        .await?
     };
     let destructive = !check.promotions.is_empty()
         || !check.dead_aliases.is_empty()
@@ -209,6 +213,7 @@ fn check_files(
     rows: &[RefreshTrackRow],
     aliases: &[(String, i64)],
     roots: &[PathBuf],
+    absent: &AbsentDrives,
     mode: RefreshMode,
     reporter: &Reporter,
 ) -> FileCheck {
@@ -216,7 +221,7 @@ fn check_files(
     let walk_albums = mode == RefreshMode::Full;
     let anchors: RefCell<HashMap<PathBuf, bool>> = RefCell::new(HashMap::new());
     let classify = |path: &Path| {
-        classify_missing(path, roots, |p| {
+        let kind = classify_missing(path, roots, |p| {
             if p == path {
                 return p.exists();
             }
@@ -224,7 +229,12 @@ fn check_files(
                 .borrow_mut()
                 .entry(p.to_path_buf())
                 .or_insert_with(|| is_folder_available(p))
-        })
+        });
+        // The library folder is there, but the drive mounted inside it may not be.
+        if kind == MissingKind::Missing && absent.holds(path) {
+            return MissingKind::Unavailable;
+        }
+        kind
     };
 
     let mut statuses = HashMap::with_capacity(rows.len());

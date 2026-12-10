@@ -22,6 +22,9 @@ pub const SETTING_LIBRARY_SCAN_ROOTS: &str = "library.scanRoots";
 /// Pre-refresh database copies kept in `<app data>/backups/`.
 const BACKUPS_KEPT: usize = 3;
 const BACKUP_PREFIX: &str = "library-pre-refresh-";
+/// Copies taken by folder watching rotate on their own, so deleting a few files cannot push
+/// out the copy from before a full scan.
+const WATCH_BACKUP_PREFIX: &str = "library-pre-watch-";
 /// Progress events are capped at 10 Hz; a phase change is always sent.
 const PROGRESS_MIN_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -90,11 +93,13 @@ pub async fn refresh_library(
     state: State<'_, AppState>,
 ) -> Result<RefreshSummary, CommandError> {
     let job = state.library_job.clone();
-    let Ok(_guard) = job.lock.try_lock() else {
+    if job.current().running {
         return Err(CommandError::validation(
             "A library refresh is already running",
         ));
-    };
+    }
+    // A silent job (folder watching, regrouping after an import) ends soon: wait for it.
+    let _guard = job.lock.lock().await;
     run_refresh(RefreshMode::Full, &app, &state).await
 }
 
@@ -143,19 +148,56 @@ pub(super) async fn run_refresh(
     Ok(summary)
 }
 
+/// The check behind folder watching: a quick refresh without progress reports, so the UI hears
+/// of it only when something changed. Waits for a running library job.
+pub(crate) async fn check_watched_folders(
+    app: &AppHandle,
+    state: &AppState,
+) -> Result<(), CommandError> {
+    let _guard = state.library_job.lock.lock().await;
+    let roots = load_scan_roots(&state.db).await;
+    let backup = new_backup_path(app, WATCH_BACKUP_PREFIX).await?;
+    let result = library::refresh_library(
+        &state.scanner,
+        &state.db,
+        &roots,
+        RefreshMode::Quick,
+        Some(backup.clone()),
+        |_| {},
+    )
+    .await;
+    prune_backups_in_parent(&backup, WATCH_BACKUP_PREFIX).await?;
+    let summary = result?;
+    if summary.has_changes() {
+        state.cover_sync.notify.notify_one();
+        // The UI reloads on any count above zero, removals included.
+        let changed = summary.tags_reread + summary.relinked + summary.missing_removed;
+        let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, changed);
+    }
+    Ok(())
+}
+
 /// A new file name in `<app data>/backups/` for a copy taken before a destructive step.
 pub(super) async fn prepare_backup(app: &AppHandle) -> Result<PathBuf, CommandError> {
+    new_backup_path(app, BACKUP_PREFIX).await
+}
+
+async fn new_backup_path(app: &AppHandle, prefix: &'static str) -> Result<PathBuf, CommandError> {
     let backups_dir = app
         .path()
         .app_data_dir()
         .map_err(|e| CommandError::internal(format!("App data directory unavailable: {e}")))?
         .join("backups");
-    tokio::task::spawn_blocking(move || next_backup_path(&backups_dir)).await?
+    tokio::task::spawn_blocking(move || next_backup_path(&backups_dir, prefix)).await?
 }
 
 pub(super) async fn prune_old_backups(backup: &Path) -> Result<(), CommandError> {
+    prune_backups_in_parent(backup, BACKUP_PREFIX).await
+}
+
+async fn prune_backups_in_parent(backup: &Path, prefix: &'static str) -> Result<(), CommandError> {
     if let Some(dir) = backup.parent().map(Path::to_path_buf) {
-        tokio::task::spawn_blocking(move || prune_backups(&dir, BACKUPS_KEPT)).await?;
+        tokio::task::spawn_blocking(move || prune_backups(&dir, prefix, BACKUPS_KEPT)).await?;
     }
     Ok(())
 }
@@ -198,7 +240,7 @@ pub async fn reconcile_library(state: &AppState) {
     debug!("Library regrouping took {:?}", started.elapsed());
 }
 
-pub(super) async fn load_scan_roots(db: &Database) -> Vec<PathBuf> {
+pub(crate) async fn load_scan_roots(db: &Database) -> Vec<PathBuf> {
     db.get_app_setting(SETTING_LIBRARY_SCAN_ROOTS)
         .await
         .ok()
@@ -268,29 +310,29 @@ pub fn merge_scan_roots(mut roots: Vec<PathBuf>, root: PathBuf) -> Vec<PathBuf> 
 }
 
 /// A fresh, not yet existing backup file name in `dir` (created if needed).
-fn next_backup_path(dir: &Path) -> Result<PathBuf, CommandError> {
+fn next_backup_path(dir: &Path, prefix: &str) -> Result<PathBuf, CommandError> {
     std::fs::create_dir_all(dir)?;
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let mut candidate = dir.join(format!("{BACKUP_PREFIX}{stamp}.db"));
+    let mut candidate = dir.join(format!("{prefix}{stamp}.db"));
     let mut n = 1;
     while candidate.exists() {
-        candidate = dir.join(format!("{BACKUP_PREFIX}{stamp}-{n}.db"));
+        candidate = dir.join(format!("{prefix}{stamp}-{n}.db"));
         n += 1;
     }
     Ok(candidate)
 }
 
-/// Keeps the `keep` newest pre-refresh backups in `dir` and deletes the older ones.
-pub fn prune_backups(dir: &Path, keep: usize) {
+/// Keeps the `keep` newest backups named `prefix…` in `dir` and deletes the older ones.
+pub fn prune_backups(dir: &Path, prefix: &str, keep: usize) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
     let mut backups: Vec<(SystemTime, PathBuf)> = entries
         .flatten()
-        .filter(|e| e.file_name().to_string_lossy().starts_with(BACKUP_PREFIX))
+        .filter(|e| e.file_name().to_string_lossy().starts_with(prefix))
         .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
         .collect();
     backups.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));

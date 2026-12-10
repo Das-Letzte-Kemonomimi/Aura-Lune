@@ -10,8 +10,9 @@ export interface UseLibraryFoldersOptions {
 
 /**
  * The music folders of the library: list, add through the native folder dialog, remove and
- * check for changes. Also runs the optional check once when the app starts. Errors are kept
- * for the settings window to show, because toasts sit behind it.
+ * check for changes. Also runs the optional check once when the app starts; watching for
+ * changes afterwards is the backend's job, switched here. Errors are kept for the settings
+ * window to show, because toasts sit behind it.
  */
 export function useLibraryFolders({ startLibraryCheck, loadLibrary }: UseLibraryFoldersOptions) {
   const [libraryFolders, setLibraryFolders] = useState<LibraryFolder[]>([]);
@@ -20,6 +21,7 @@ export function useLibraryFolders({ startLibraryCheck, loadLibrary }: UseLibrary
   /** The stored folder that already contains the one just picked. */
   const [libraryFolderCoveredBy, setCoveredBy] = useState<string | null>(null);
   const [checkLibraryOnStartup, setCheckOnStartup] = useState(true);
+  const [watchLibraryFolders, setWatchFolders] = useState(true);
   const startupRef = useRef(false);
 
   const fetchFolders = useCallback(async () => {
@@ -85,10 +87,16 @@ export function useLibraryFolders({ startLibraryCheck, loadLibrary }: UseLibrary
     setSetting('library_check_on_startup', String(enabled)).catch((e: unknown) => setError(errorMessage(e)));
   }, []);
 
+  const handleToggleWatchLibraryFolders = useCallback((enabled: boolean) => {
+    setWatchFolders(enabled);
+    setSetting('library_watch_folders', String(enabled)).catch((e: unknown) => setError(errorMessage(e)));
+  }, []);
+
   useEffect(() => {
     if (startupRef.current) return;
     startupRef.current = true;
     const checkOnStartup = async () => {
+      setWatchFolders((await getSetting('library_watch_folders')) !== 'false');
       const enabled = (await getSetting('library_check_on_startup')) !== 'false';
       setCheckOnStartup(enabled);
       const folders = await fetchFolders();
@@ -105,10 +113,12 @@ export function useLibraryFolders({ startLibraryCheck, loadLibrary }: UseLibrary
     libraryFoldersError,
     libraryFolderCoveredBy,
     checkLibraryOnStartup,
+    watchLibraryFolders,
     reloadLibraryFolders,
     handleAddLibraryFolder,
     handleRemoveLibraryFolder,
     handleCheckLibraryFolders,
     handleToggleCheckLibraryOnStartup,
+    handleToggleWatchLibraryFolders,
   };
 }

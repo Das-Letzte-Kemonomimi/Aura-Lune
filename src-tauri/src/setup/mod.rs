@@ -4,6 +4,7 @@ pub mod app_init;
 pub mod autoplay;
 pub mod background_covers;
 pub mod fatal;
+pub mod library_watcher;
 pub mod linux_env;
 pub mod playback_ticker;
 pub mod session;
@@ -15,6 +16,7 @@ pub mod update_checker;
 
 pub use app_init::init_app;
 pub use background_covers::spawn_background_cover_worker;
+pub use library_watcher::spawn_library_watcher;
 pub use linux_env::{
     app_data_dir, configure_linux_webview, current_ytdlp_launch, find_executable_path_in_path,
     host_command, host_path_without_appdir, host_tokio_command, init_linux_environment,

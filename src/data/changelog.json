@@ -18,6 +18,10 @@
       {
         "en": "Lyrics saved inside your music files now show up in the lyrics view, even without a separate .lrc file or an internet connection.",
         "pl": "Teksty zapisane w plikach z muzyką pojawiają się teraz w widoku tekstu, nawet bez osobnego pliku .lrc i bez internetu."
+      },
+      {
+        "en": "Your library now keeps up on its own: music you add, move or delete in your music folders shows up while Aura-Lune is open. You can turn this off in Settings → Library.",
+        "pl": "Biblioteka aktualizuje się teraz sama: muzyka dodana, przeniesiona lub usunięta w Twoich folderach pojawia się, gdy Aura-Lune jest otwarta. Możesz to wyłączyć w Ustawienia → Biblioteka."
       }
     ],
     "changed": [
@@ -102,6 +106,10 @@
       {
         "en": "Jumping to another spot right as a song starts now works, instead of freezing playback or being ignored.",
         "pl": "Przeskoczenie w inne miejsce zaraz po starcie utworu działa teraz poprawnie, zamiast zawieszać odtwarzanie lub być pomijane."
+      },
+      {
+        "en": "Unplugging a drive that is mounted inside one of your music folders no longer removes its songs from the library.",
+        "pl": "Odłączenie dysku podpiętego wewnątrz folderu z muzyką nie usuwa już jego utworów z biblioteki."
       }
     ]
   },

@@ -31,8 +31,10 @@ fn prune_backups_keeps_the_newest_pre_refresh_copies_only() {
             .unwrap();
     }
     std::fs::write(dir.join("unrelated.db"), b"x").unwrap();
+    // Folder watching keeps its own copies.
+    std::fs::write(dir.join("library-pre-watch-1.db"), b"x").unwrap();
 
-    prune_backups(&dir, 3);
+    prune_backups(&dir, "library-pre-refresh-", 3);
 
     let mut left: Vec<String> = std::fs::read_dir(&dir)
         .unwrap()
@@ -45,6 +47,7 @@ fn prune_backups_keeps_the_newest_pre_refresh_copies_only() {
             "library-pre-refresh-2.db",
             "library-pre-refresh-3.db",
             "library-pre-refresh-4.db",
+            "library-pre-watch-1.db",
             "unrelated.db",
         ]
     );

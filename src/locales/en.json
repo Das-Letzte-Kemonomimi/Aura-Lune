@@ -885,6 +885,8 @@
       "fullScan": "Full scan",
       "fullScanDesc": "Reads every file again and merges duplicates. Takes longer.",
       "alreadyIncluded": "Already included in {0}",
+      "watch": "Watch folders for changes",
+      "watchDesc": "New, moved and deleted files appear in the library while Aura-Lune is open.",
       "startup": "Check folders at startup",
       "startupDesc": "Look for new, changed and removed files when Aura-Lune opens."
     },

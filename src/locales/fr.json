@@ -885,6 +885,8 @@
       "fullScan": "Analyse complète",
       "fullScanDesc": "Relit tous les fichiers et fusionne les doublons. Plus long.",
       "alreadyIncluded": "Déjà inclus dans {0}",
+      "watch": "Surveiller les dossiers",
+      "watchDesc": "Les fichiers ajoutés, déplacés ou supprimés apparaissent dans la bibliothèque tant qu’Aura-Lune est ouvert.",
       "startup": "Vérifier les dossiers au démarrage",
       "startupDesc": "Cherche les fichiers ajoutés, modifiés ou supprimés à l’ouverture d’Aura-Lune."
     },

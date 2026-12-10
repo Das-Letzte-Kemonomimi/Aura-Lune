@@ -885,6 +885,8 @@
       "fullScan": "Täysi läpikäynti",
       "fullScanDesc": "Lukee kaikki tiedostot uudelleen ja yhdistää kaksoiskappaleet. Kestää pidempään.",
       "alreadyIncluded": "Sisältyy jo kansioon {0}",
+      "watch": "Tarkkaile kansioiden muutoksia",
+      "watchDesc": "Uudet, siirretyt ja poistetut tiedostot näkyvät kirjastossa, kun Aura-Lune on auki.",
       "startup": "Tarkista kansiot käynnistettäessä",
       "startupDesc": "Etsii uudet, muuttuneet ja poistetut tiedostot, kun Aura-Lune avataan."
     },
