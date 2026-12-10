@@ -191,7 +191,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
           isLoading={isLoadingCollection}
           currentPlayingUri={currentPlayingUri}
           onBack={backFromCollection}
-          onPlayTracks={(tracks, idx) => void playItems(tracks, idx)}
+          onPlayTracks={(tracks, idx, wholeList) => void playItems(tracks, idx, wholeList)}
           onQueueTracks={(tracks, mode) => void queueItems(tracks, mode)}
         />
       ) : searchResults || isSearching ? (

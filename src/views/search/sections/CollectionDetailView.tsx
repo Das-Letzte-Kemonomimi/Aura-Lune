@@ -15,7 +15,8 @@ interface CollectionDetailViewProps {
   isLoading: boolean;
   currentPlayingUri?: string | null;
   onBack: () => void;
-  onPlayTracks: (tracks: CatalogItem[], startIndex?: number) => void;
+  /** `wholeList` marks Play all and Shuffle, as opposed to playing one track of the list. */
+  onPlayTracks: (tracks: CatalogItem[], startIndex?: number, wholeList?: boolean) => void;
   onQueueTracks: (tracks: CatalogItem[], mode: QueueInsertMode) => void;
 }
 
@@ -62,7 +63,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
       const j = Math.floor(Math.random() * (i + 1));
       [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
-    onPlayTracks(shuffled, 0);
+    onPlayTracks(shuffled, 0, true);
   };
 
   return (
@@ -79,7 +80,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
         actions={
           playable.length > 0 && (
             <>
-              <Button variant="primary" onClick={() => onPlayTracks(playable, 0)}>
+              <Button variant="primary" onClick={() => onPlayTracks(playable, 0, true)}>
                 <Play fill="currentColor" />
                 {copy.playAll}
               </Button>

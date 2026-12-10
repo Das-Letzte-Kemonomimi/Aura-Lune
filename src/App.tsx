@@ -412,6 +412,7 @@ export default function App() {
 
   const searchManager = useSearchIntegrations({
     enabled: hasOpenedSearch,
+    albumPlaybackMode,
     refreshQueue,
     refreshStatus,
     showMessage,

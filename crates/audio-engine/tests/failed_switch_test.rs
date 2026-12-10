@@ -46,6 +46,23 @@ fn playing_engine(items: Vec<QueueItem>) -> AudioEngine {
     engine
 }
 
+#[test]
+fn play_single_plays_a_song_without_adding_it_to_the_queue() {
+    let engine = playing_engine(vec![item("a", fixture("test_sine_440hz.wav"))]);
+
+    engine
+        .play_single(item("single", fixture("test_sine_440hz.opus")))
+        .expect("the single track plays");
+
+    assert_eq!(engine.state(), PlaybackState::Playing);
+    assert_eq!(
+        engine.current_queue_item().map(|i| i.id),
+        Some("single".to_string())
+    );
+    let queued: Vec<String> = engine.queue().items.into_iter().map(|i| i.id).collect();
+    assert_eq!(queued, ["a"]);
+}
+
 fn assert_old_song_still_audible(engine: &AudioEngine, expected_id: &str) {
     assert_eq!(engine.state(), PlaybackState::Playing);
     assert_eq!(
@@ -92,6 +109,15 @@ fn append_and_play_a_missing_file_keeps_the_old_song_audible() {
     assert!(engine
         .append_and_play(vec![item("gone", missing())], 0, None)
         .is_err());
+
+    assert_old_song_still_audible(&engine, "a");
+}
+
+#[test]
+fn play_single_of_a_missing_file_keeps_the_old_song_audible() {
+    let engine = playing_engine(vec![item("a", fixture("test_sine_440hz.wav"))]);
+
+    assert!(engine.play_single(item("gone", missing())).is_err());
 
     assert_old_song_still_audible(&engine, "a");
 }

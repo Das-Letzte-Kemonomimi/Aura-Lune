@@ -100,6 +100,26 @@ impl AudioEngine {
         Ok(active_item)
     }
 
+    /// Plays `item` on its own, without adding it to the queue ("single track" playback).
+    /// A queued copy of the same song becomes the current row instead.
+    pub fn play_single(&self, item: QueueItem) -> Result<Option<QueueItem>, AudioEngineError> {
+        let ctx = self.switch_context();
+        let (cursor, active_item) = {
+            let mut q = self.queue.lock_safe();
+            let cursor = q.cursor();
+            q.set_active_item(item);
+            (cursor, q.current_item().cloned())
+        };
+
+        if let Some(item) = &active_item {
+            self.fade_out_before_switch(&ctx, ANTI_POP_FADE);
+            if self.load_for_switch(&ctx, Some(&cursor), &item.uri)? {
+                self.play_with_fade(true)?;
+            }
+        }
+        Ok(active_item)
+    }
+
     /// Restores the queue items and index without loading or playing anything in GStreamer (safe app start).
     pub fn restore_queue(&self, items: Vec<QueueItem>, current_index: Option<usize>) {
         let mut q = self.queue.lock_safe();
