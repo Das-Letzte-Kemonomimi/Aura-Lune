@@ -82,6 +82,9 @@ pub async fn execute_rename_tracks(
     state: State<'_, AppState>,
 ) -> Result<usize, CommandError> {
     let allow_overwrite = allow_overwrite.unwrap_or(false);
+    // A library refresh running between the rename and the database update would see the old
+    // file as deleted and the new one as another track.
+    let _library = state.library_job.lock.lock().await;
     let mut renamed_count = 0;
     for (track_id, target_path) in items {
         let Ok(Some(track)) = state.db.get_track_by_id(track_id).await else {
