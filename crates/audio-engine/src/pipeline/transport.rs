@@ -386,6 +386,21 @@ impl AudioEngine {
                 );
                 return Ok(());
             }
+            // Still starting: the decoder is not connected yet, so a seek now would fail, and a
+            // mixer left half-way through it never plays again. It is applied when the pipeline
+            // reports it is ready (`AsyncDone`), and stays muted until then.
+            if is_starting(&inner.pipeline) {
+                // Otherwise a fade-in under way would unmute before the seek has landed.
+                self.bump_fade_generation();
+                inner.volume.set_property("volume", 0.0f64);
+                inner.base_media_pos = position;
+                inner.base_sink_pts = position;
+                inner.pending_seek = Some(position);
+                inner.deferred_seek_muted = true;
+                inner.deferred_seek_started_at = Some(Instant::now());
+                debug!("Seek to {position:?} waits for the pipeline to start");
+                return Ok(());
+            }
             (inner.pipeline.clone(), inner.source_gen)
         };
         if self.needs_restart_to_seek() {
@@ -537,6 +552,12 @@ impl AudioEngine {
         let inner = self.inner.lock_safe();
         inner.state
     }
+}
+
+/// Whether the pipeline is on its way up and has not prerolled yet.
+fn is_starting(pipeline: &gst::Pipeline) -> bool {
+    let (_, current, pending) = pipeline.state(gst::ClockTime::ZERO);
+    current == gst::State::Ready && pending != gst::State::VoidPending
 }
 
 /// A decoder that fails marks the whole pipeline as failed, even if it was only the prepared track
