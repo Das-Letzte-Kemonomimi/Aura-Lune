@@ -2952,7 +2952,8 @@
     "analysisError": "O modelo de som parou de funcionar: {0}",
     "pause": "Pausar",
     "resume": "Retomar",
-    "retry": "Tentar de novo"
+    "retry": "Tentar de novo",
+    "radioNeedsModel": "Rádio iniciada: {0} músicas escolhidas pelas tags. Baixe o modelo de som para escolher pelo som."
   },
   "describe": {
     "open": "Descrever uma playlist",
@@ -2964,8 +2965,8 @@
     "find": "Buscar músicas",
     "found": "Músicas encontradas: {0}",
     "filters": "Filtros: {0}",
-    "noModel": "Para buscar por clima é preciso o modelo de texto. Baixe-o em Modelos de IA.",
-    "noAnalysis": "Nenhuma música compatível foi analisada ainda. Baixe o modelo de som em Modelos de IA e deixe a análise terminar.",
+    "noModel": "Para buscar por clima é preciso o modelo de texto. Baixe-o em Configurações → Ferramentas externas.",
+    "noAnalysis": "Nenhuma música compatível foi analisada ainda. Baixe o modelo de som em Configurações → Ferramentas externas e deixe a análise terminar.",
     "nothing": "Nenhuma música combina com essa descrição.",
     "play": "Tocar",
     "save": "Salvar como playlist",

@@ -2952,7 +2952,8 @@
     "analysisError": "Das Klangmodell funktioniert nicht mehr: {0}",
     "pause": "Anhalten",
     "resume": "Fortsetzen",
-    "retry": "Erneut versuchen"
+    "retry": "Erneut versuchen",
+    "radioNeedsModel": "Radio gestartet: {0} Titel nach Tags. Lade das Klangmodell herunter, um nach Klang zu suchen."
   },
   "describe": {
     "open": "Playlist beschreiben",
@@ -2964,8 +2965,8 @@
     "find": "Titel suchen",
     "found": "Gefundene Titel: {0}",
     "filters": "Filter: {0}",
-    "noModel": "Für Stimmungen wird das Textmodell benötigt. Lade es unter KI-Modelle herunter.",
-    "noAnalysis": "Noch kein passender Titel wurde analysiert. Lade das Klangmodell unter KI-Modelle herunter und lass die Analyse laufen.",
+    "noModel": "Für Stimmungen wird das Textmodell benötigt. Lade es unter Einstellungen → Externe Tools herunter.",
+    "noAnalysis": "Noch kein passender Titel wurde analysiert. Lade das Klangmodell unter Einstellungen → Externe Tools herunter und lass die Analyse laufen.",
     "nothing": "Kein Titel passt zu dieser Beschreibung.",
     "play": "Abspielen",
     "save": "Als Playlist speichern",

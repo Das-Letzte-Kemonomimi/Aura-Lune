@@ -148,6 +148,9 @@
   - Opis po angielsku, np. „rainy night, soft vocals” lub „20 favourite jazz songs over 100 bpm”; wynik można odtworzyć lub zapisać jako playlistę.
   - Rozpoznane frazy (ulubione, nigdy nieodtwarzane, ostatnio dodane, gatunki z biblioteki, tempo, jakość, liczba utworów) stają się regułami inteligentnych playlist (`crates/domain/src/describe.rs`).
   - Reszta opisu jest porównywana z brzmieniem utworów lokalnym modelem tekstowym CLAP (osobne pobranie, ok. 122 MB); bez niego działają same filtry.
+- [x] **Modele AI w Ustawieniach → Narzędzia zewnętrzne**:
+  - Wszystkie modele AI z „Analizy muzyki” można pobrać i usunąć także w ustawieniach; oba miejsca pokazują ten sam stan i postęp (`AiModelList`, `useAiModels`).
+  - Radio z utworu i „Opisz playlistę” bez potrzebnego modelu prowadzą prosto do jego pozycji w ustawieniach.
 - [x] **Formaty playlist**:
   - Pełny import i eksport playlist w standardzie M3U / M3U8 (`export_playlist_m3u8`, `import_playlist_m3u8`).
 - [x] **Wyszukiwarka Duplikatów (`DuplicateFinderModal`) & Szybki Filtr Duplikatów w Bibliotece**:

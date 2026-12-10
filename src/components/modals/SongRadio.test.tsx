@@ -6,6 +6,7 @@ import type { Translations } from '../../i18n';
 import type { SoundAnalysisStatus } from '../../types/discovery';
 import { invokeMock } from '../../test/ipcMock';
 import { requestSongRadio } from '../../state/songActions';
+import { modelFocusStore } from '../../state/settingsData';
 import { fmt } from '../../utils/fmt';
 import { SongActionsHost } from './SongActionsHost';
 import { SoundAnalysisCard } from './SoundAnalysisCard';
@@ -38,6 +39,20 @@ describe('song radio', () => {
     act(() => requestSongRadio(7));
 
     await waitFor(() => expect(showMessage).toHaveBeenCalledWith(fmt(loc.discovery.radioByTags, 3)));
+  });
+
+  it('offers the sound model when it is not installed', async () => {
+    invokeMock.mockResolvedValue({ track_count: 3, by_sound: false, model_missing: true });
+    const showMessage = renderHost();
+
+    act(() => requestSongRadio(7));
+    await waitFor(() => expect(showMessage).toHaveBeenCalled());
+    const [message, isError, action] = showMessage.mock.calls[0];
+    action.onClick();
+
+    expect(message).toBe(fmt(loc.discovery.radioNeedsModel, 3));
+    expect(isError).toBe(false);
+    expect(modelFocusStore.get()).toBe('clap_sound');
   });
 
   it('reports a radio that could not start', async () => {

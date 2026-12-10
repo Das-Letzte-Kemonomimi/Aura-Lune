@@ -2952,7 +2952,8 @@
     "analysisError": "Le modèle sonore ne fonctionne plus : {0}",
     "pause": "Pause",
     "resume": "Reprendre",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "radioNeedsModel": "Radio lancée : {0} titres choisis d’après les tags. Téléchargez le modèle sonore pour les choisir d’après le son."
   },
   "describe": {
     "open": "Décrire une playlist",
@@ -2964,8 +2965,8 @@
     "find": "Chercher des titres",
     "found": "Titres trouvés : {0}",
     "filters": "Filtres : {0}",
-    "noModel": "La recherche par ambiance nécessite le modèle de texte. Téléchargez-le dans Modèles IA.",
-    "noAnalysis": "Aucun titre correspondant n’a encore été analysé. Téléchargez le modèle sonore dans Modèles IA et laissez l’analyse se faire.",
+    "noModel": "La recherche par ambiance nécessite le modèle de texte. Téléchargez-le dans Paramètres → Outils externes.",
+    "noAnalysis": "Aucun titre correspondant n’a encore été analysé. Téléchargez le modèle sonore dans Paramètres → Outils externes et laissez l’analyse se faire.",
     "nothing": "Aucun titre ne correspond à cette description.",
     "play": "Lire",
     "save": "Enregistrer comme playlist",

@@ -1,6 +1,7 @@
 import React, { useId } from 'react';
 import type { Translations } from '../../i18n';
 import { useDescribePlaylist } from '../../hooks/useDescribePlaylist';
+import { SOUND_MODEL_ID, TEXT_MODEL_ID, openModelSettings } from '../../state/modelSettings';
 import type { DescribedPlaylist } from '../../types/discovery';
 import { fmt } from '../../utils/fmt';
 import {
@@ -24,10 +25,10 @@ export interface DescribePlaylistModalProps {
   onClose: () => void;
 }
 
-/** What the sound words could not do, if anything. */
-function soundNote(result: DescribedPlaylist, loc: Translations): string | null {
-  if (result.sound === 'no_model') return loc.describe.noModel;
-  if (result.sound === 'no_analysis') return loc.describe.noAnalysis;
+/** What the sound words could not do, if anything, and the model that would fix it. */
+function soundNote(result: DescribedPlaylist, loc: Translations): { text: string; modelId: string } | null {
+  if (result.sound === 'no_model') return { text: loc.describe.noModel, modelId: TEXT_MODEL_ID };
+  if (result.sound === 'no_analysis') return { text: loc.describe.noAnalysis, modelId: SOUND_MODEL_ID };
   return null;
 }
 
@@ -45,6 +46,12 @@ export const DescribePlaylistModal: React.FC<DescribePlaylistModalProps> = ({ lo
 
   const handlePlay = async () => {
     if (await play()) onClose();
+  };
+
+  const handleOpenModel = (modelId: string) => {
+    // This dialog sits above Settings, so it makes way first.
+    onClose();
+    openModelSettings(modelId);
   };
 
   const handleSave = async () => {
@@ -90,7 +97,16 @@ export const DescribePlaylistModal: React.FC<DescribePlaylistModalProps> = ({ lo
             {fmt(loc.describe.error, error)}
           </Callout>
         )}
-        {note && <Callout tone="amber">{note}</Callout>}
+        {note && (
+          <Callout tone="amber">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>{note.text}</span>
+              <Button size="sm" onClick={() => handleOpenModel(note.modelId)}>
+                {loc.tools.openSettings}
+              </Button>
+            </div>
+          </Callout>
+        )}
         {result && count === 0 && <EmptyState title={loc.describe.nothing} />}
 
         {result && count > 0 && (

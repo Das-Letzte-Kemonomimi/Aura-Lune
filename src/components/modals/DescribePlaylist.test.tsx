@@ -6,6 +6,7 @@ import type { Translations } from '../../i18n';
 import type { DescribedPlaylist } from '../../types/discovery';
 import { invokeMock } from '../../test/ipcMock';
 import { PLAYLISTS_CHANGED_EVENT, requestDescribePlaylist } from '../../state/describePlaylist';
+import { modelFocusStore } from '../../state/settingsData';
 import { fmt } from '../../utils/fmt';
 import { DescribePlaylistHost } from './DescribePlaylistHost';
 
@@ -77,10 +78,14 @@ describe('describe a playlist', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('explains that a mood needs the model', async () => {
+  it('explains that a mood needs the model and goes to it', async () => {
     await ask('rainy night', { tracks: [], filters: [], sound: 'no_model' });
 
     expect(screen.getByText(loc.describe.noModel)).toBeTruthy();
     expect(screen.getByText(loc.describe.nothing)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: loc.tools.openSettings }));
+    expect(modelFocusStore.get()).toBe('clap_text');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
