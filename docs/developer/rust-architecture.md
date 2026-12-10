@@ -50,6 +50,8 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
     - `graph.rs` — `AudioEngine::new()`: element creation and linking (`freeverb` starts unlinked/locked in `Null` when disabled; `queue_sink` right after `auralune_dsp`, so the steady effects and the analyser run in the sink-paced thread; `volume` last before the sink).
     - `probes.rs` — saturator and stereo widener pad probes (streaming-thread code; config in `AtomicCell`, channel count cached from Caps).
     - `source.rs` — `load_uri`, stems and stem projects (`teardown_source_unlocked`, `add_stem_mixer`, `add_stem_branch`), holding `source_lock` instead of `inner` across GStreamer `Null` transitions.
+    - `deck.rs` — the track source: one `uridecodebin ! identity` bin per track feeding a `concat`, so the playing track and the next one can be alive at once.
+    - `gapless.rs` — decides what follows the current track, prepares it ahead of time, drops it when the queue or modes change, and completes the handover when the sink reaches it. See `docs/architecture.md` §3.
     - `transport.rs` — play/pause/stop/seek (`seek_with_fade`), position math (`seek` releases `inner` across `seek_simple`).
     - `fades.rs` — `atomic_volume`, `set_volume_smooth` S-curve, equal-power fades, crossfade, `fade_generation` cancellation.
     - `queue_ops.rs` — queue mutations and track switches (`switch_context`, `fade_out_before_switch`, `start_switched_track`).

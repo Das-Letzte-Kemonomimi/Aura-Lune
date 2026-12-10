@@ -926,7 +926,7 @@
     "autoplayDesc": "Cuando termine un álbum, una lista o una selección, sigue sonando música parecida de tu biblioteca.",
     "crossfadeTitle": "Crossfade de potencia constante",
     "crossfadeDesc": "Transición suave entre pistas consecutivas (0.0s – 8.0s).",
-    "crossfadeDisabled": "Desactivado (0.0s - corte instantáneo)",
+    "crossfadeDisabled": "Desactivado (0.0s - sin pausas)",
     "crossfadeTime": "Duración del fundido: {0}s ({1} ms)",
     "downloadHubBtn": "Centro de descargas legales",
     "albumPlaybackTitle": "Comportamiento de la cola (Autoplay y cola)",

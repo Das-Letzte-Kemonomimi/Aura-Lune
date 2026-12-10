@@ -926,7 +926,7 @@
     "autoplayDesc": "Kun albumi, soittolista tai valinta päättyy, jatka samankaltaisilla kappaleilla kirjastosta.",
     "crossfadeTitle": "Equal-Power Crossfade",
     "crossfadeDesc": "Pehmeä siirtymä kappaleiden välillä (0,0s – 8,0s).",
-    "crossfadeDisabled": "Pois päältä (0.0s - välitön leikkaus)",
+    "crossfadeDisabled": "Pois päältä (0.0s - tauoton toisto)",
     "crossfadeTime": "Häivytysaika: {0}s ({1} ms)",
     "downloadHubBtn": "Legal Download Hub",
     "albumPlaybackTitle": "Jonon toistokäyttäytyminen (Autoplay & Jono)",

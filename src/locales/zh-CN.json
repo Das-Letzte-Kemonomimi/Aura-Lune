@@ -926,7 +926,7 @@
     "autoplayDesc": "专辑、播放列表或所选歌曲播放完毕后，继续播放音乐库中的相似歌曲。",
     "crossfadeTitle": "等功率交叉淡入淡出",
     "crossfadeDesc": "相邻曲目间的平滑过渡 (0.0秒 – 8.0秒)。",
-    "crossfadeDisabled": "已禁用 (0.0秒 - 直接切换)",
+    "crossfadeDisabled": "已禁用 (0.0秒 - 无缝播放)",
     "crossfadeTime": "淡变时长: {0}秒 ({1} ms)",
     "downloadHubBtn": "合法下载中心",
     "albumPlaybackTitle": "播放队列行为 (自动播放与队列)",

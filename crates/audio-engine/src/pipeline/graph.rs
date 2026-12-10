@@ -69,17 +69,28 @@ fn build_audio_sink() -> Result<gst::Element, AudioEngineError> {
     make_element("autoaudiosink", "sink")
 }
 
+fn init_gstreamer() -> Result<(), AudioEngineError> {
+    static GST_INIT_ONCE: std::sync::Once = std::sync::Once::new();
+    GST_INIT_ONCE.call_once(|| {
+        let _ = gst::init();
+        let _ = gst::ElementFactory::make("equalizer-10bands").build();
+        let _ = gst::ElementFactory::make("equalizer-nbands").build();
+    });
+    gst::init()?;
+    let _ = crate::dsp_node::register_dsp_element();
+    Ok(())
+}
+
 impl AudioEngine {
-    /// Initialises GStreamer and builds the base player pipeline.
+    /// Initialises GStreamer and builds the player pipeline on the system audio output.
     pub fn new() -> Result<Self, AudioEngineError> {
-        static GST_INIT_ONCE: std::sync::Once = std::sync::Once::new();
-        GST_INIT_ONCE.call_once(|| {
-            let _ = gst::init();
-            let _ = gst::ElementFactory::make("equalizer-10bands").build();
-            let _ = gst::ElementFactory::make("equalizer-nbands").build();
-        });
-        gst::init()?;
-        let _ = crate::dsp_node::register_dsp_element();
+        init_gstreamer()?;
+        Self::with_sink(build_audio_sink()?)
+    }
+
+    /// Builds the player pipeline around a given output element, so tests can capture the audio.
+    pub fn with_sink(sink: gst::Element) -> Result<Self, AudioEngineError> {
+        init_gstreamer()?;
 
         let pipeline = gst::Pipeline::with_name("auralune-audio-pipeline");
 
@@ -189,7 +200,6 @@ impl AudioEngine {
             .map_err(|_| AudioEngineError::MissingElement("queue"))?;
 
         let audioresample_sink = make_element("audioresample", "audioresample_sink")?;
-        let sink = build_audio_sink()?;
 
         let freeverb = match gst::ElementFactory::make("freeverb")
             .name("freeverb")
@@ -358,12 +368,14 @@ impl AudioEngine {
             )
         })?;
 
+        probes::install_replaygain_track_reset(&rgvolume);
+
         let volume_element = volume.clone();
         let atomic_volume = Arc::new(AtomicU64::new(1.0f64.to_bits()));
 
         let inner = Arc::new(Mutex::new(PipelineInner {
             pipeline,
-            uri_decoder: None,
+            deck: None,
             current_uri: None,
             queue_in,
             _audioconvert_in: audioconvert_in,

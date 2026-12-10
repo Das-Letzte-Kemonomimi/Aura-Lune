@@ -267,6 +267,9 @@ impl AudioEngine {
 
     /// Returns the total duration of the loaded file (from the demuxer/decoder).
     pub(super) fn query_raw_duration(inner: &PipelineInner) -> Option<Duration> {
+        if let Some(deck) = &inner.deck {
+            return deck.current.duration();
+        }
         let mut q = gst::query::Duration::new(gst::Format::Time);
         if inner.pipeline.query(&mut q) {
             match q.result() {
@@ -347,6 +350,7 @@ impl AudioEngine {
         };
         pipeline.set_state(gst::State::Null)?;
         Self::park_reverb(unused_reverb);
+        self.rebuild_deck_unlocked()?;
         self.clear_spectrum_sync();
         debug!("Pipeline state changed to Stopped (Null)");
         Ok(())
@@ -384,6 +388,9 @@ impl AudioEngine {
             }
             (inner.pipeline.clone(), inner.source_gen)
         };
+        if self.current_source_ended() {
+            return self.restart_at(position);
+        }
 
         let position_ns = gst::ClockTime::from_nseconds(position.as_nanos() as u64);
         let seek_res = pipeline.seek_simple(

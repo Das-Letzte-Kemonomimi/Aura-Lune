@@ -12,7 +12,7 @@
 //! Why not the GStreamer `cutter` element: it only handles S8/S16 (it would break the
 //! F32 / bit-perfect path), and dropping buffers on a synchronised output does not shorten playback.
 
-use crate::commands::playback::{seek_internal, PlaybackStatusDto};
+use crate::commands::playback::{seek_internal, skip_to_track_end_internal, PlaybackStatusDto};
 use crate::commands::waveform::{
     cached_waveform, file_mtime_secs, store_waveform, WaveformCacheState, WaveformJob,
     DEFAULT_WAVEFORM_BUCKETS,
@@ -103,7 +103,7 @@ impl SilenceTrimmer {
                 );
                 self.finished = true;
                 let target = duration_ms.saturating_sub(FINISH_SEEK_BEFORE_END_MS);
-                if let Err(e) = seek_internal(state, target, Some(false)) {
+                if let Err(e) = skip_to_track_end_internal(state, target) {
                     warn!("Failed to skip the trailing silence: {}", e);
                 }
             }

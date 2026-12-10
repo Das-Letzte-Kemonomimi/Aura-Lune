@@ -926,7 +926,7 @@
     "autoplayDesc": "Gdy skończy się album, playlista lub zaznaczenie, odtwarzaj dalej podobne utwory z biblioteki.",
     "crossfadeTitle": "Płynny Crossfade (Equal-power)",
     "crossfadeDesc": "Płynne przejście między utworami z zachowaniem mocy akustycznej (0.0s – 8.0s).",
-    "crossfadeDisabled": "Wyłączony (0.0s - natychmiastowe cięcie)",
+    "crossfadeDisabled": "Wyłączony (0.0s - odtwarzanie bez przerw)",
     "crossfadeTime": "Czas przenikania: {0}s ({1} ms)",
     "downloadHubBtn": "Legal Download Hub",
     "albumPlaybackTitle": "Zachowanie kolejki przy odtwarzaniu (Autoplay & Kolejka)",

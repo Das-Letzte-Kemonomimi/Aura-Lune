@@ -256,8 +256,22 @@ impl AuraluneDspImpl {
         match event.view() {
             // A new stream also follows a plain stop and replay. The processors were drained at
             // the previous EOS and reject any more audio until they are reset.
-            EventView::StreamStart(..) => {
-                shared.state.lock_safe().reset();
+            // A stream that follows another without an end of stream is a gapless transition:
+            // the processors keep running, so none of the audio they still hold is lost.
+            EventView::StreamStart(start) => {
+                let joins = shared
+                    .srcpad
+                    .sticky_event::<gst::event::StreamStart>(0)
+                    .is_some_and(|previous| previous.group_id() != start.group_id())
+                    && shared.srcpad.sticky_event::<gst::event::Eos>(0).is_none();
+                {
+                    let mut state = shared.state.lock_safe();
+                    if joins {
+                        state.joining = true;
+                    } else {
+                        state.reset();
+                    }
+                }
                 shared.srcpad.push_event(event)
             }
             EventView::FlushStop(..) => {
@@ -276,7 +290,7 @@ impl AuraluneDspImpl {
                 shared.srcpad.push_event(event)
             }
             EventView::Segment(seg) => {
-                {
+                let rebased = {
                     let mut state = shared.state.lock_safe();
                     let position = match seg.segment().position() {
                         gst::GenericFormattedValue::Time(Some(t)) => t.nseconds(),
@@ -284,8 +298,18 @@ impl AuraluneDspImpl {
                     };
                     state.current_pts = Some(position);
                     state.current_offset = 0;
+                    seg.segment()
+                        .downcast_ref::<gst::ClockTime>()
+                        .and_then(|segment| state.begin_segment(segment))
+                };
+                match rebased {
+                    Some(segment) => shared.srcpad.push_event(
+                        gst::event::Segment::builder(&segment)
+                            .seqnum(event.seqnum())
+                            .build(),
+                    ),
+                    None => shared.srcpad.push_event(event),
                 }
-                shared.srcpad.push_event(event)
             }
             EventView::Eos(..) => {
                 // Drain what is left in the processor (EOS is not a hot path, so a Vec is fine).

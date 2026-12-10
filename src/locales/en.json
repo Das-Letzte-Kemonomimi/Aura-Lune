@@ -926,7 +926,7 @@
     "autoplayDesc": "When an album, playlist or selection ends, keep playing similar songs from your library.",
     "crossfadeTitle": "Equal-Power Crossfade",
     "crossfadeDesc": "Smooth transition between consecutive tracks (0.0s – 8.0s).",
-    "crossfadeDisabled": "Disabled (0.0s - instant cut)",
+    "crossfadeDisabled": "Off (0.0s - gapless playback)",
     "crossfadeTime": "Fade duration: {0}s ({1} ms)",
     "downloadHubBtn": "Legal Download Hub",
     "albumPlaybackTitle": "Playback Queue Behavior (Autoplay & Queue)",

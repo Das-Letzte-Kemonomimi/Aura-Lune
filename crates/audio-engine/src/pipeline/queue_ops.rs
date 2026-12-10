@@ -54,6 +54,7 @@ impl AudioEngine {
         start_index: Option<usize>,
         start_position: Option<Duration>,
     ) -> Result<Option<QueueItem>, AudioEngineError> {
+        let _manual_switch = self.begin_manual_switch();
         let ctx = self.switch_context();
         let active_item = {
             let mut q = self.queue.lock_safe();
@@ -81,6 +82,7 @@ impl AudioEngine {
         offset: usize,
         start_position: Option<Duration>,
     ) -> Result<Option<QueueItem>, AudioEngineError> {
+        let _manual_switch = self.begin_manual_switch();
         let ctx = self.switch_context();
         let (cursor, active_item) = {
             let mut q = self.queue.lock_safe();
@@ -103,6 +105,7 @@ impl AudioEngine {
     /// Plays `item` on its own, without adding it to the queue ("single track" playback).
     /// A queued copy of the same song becomes the current row instead.
     pub fn play_single(&self, item: QueueItem) -> Result<Option<QueueItem>, AudioEngineError> {
+        let _manual_switch = self.begin_manual_switch();
         let ctx = self.switch_context();
         let (cursor, active_item) = {
             let mut q = self.queue.lock_safe();
@@ -275,6 +278,7 @@ impl AudioEngine {
         index: usize,
         start_position: Option<Duration>,
     ) -> Result<Option<QueueItem>, AudioEngineError> {
+        let _manual_switch = self.begin_manual_switch();
         // Lock order: `inner` may be held while taking `queue`, but never the reverse.
         // Take a snapshot of the engine state first (lock released), then modify the queue.
         let (user_vol, is_playing, volume, current_uri) = {
@@ -421,8 +425,8 @@ impl AudioEngine {
             .is_some_and(|item| item.id == id)
     }
 
-    /// Marks a manual Next/Previous as running until the guard drops: the end-of-track handler
-    /// leaves the queue alone meanwhile.
+    /// Marks a track change the user asked for as running until the guard drops: the end-of-track
+    /// handler and the gapless handover leave the queue alone meanwhile.
     pub(crate) fn begin_manual_switch(&self) -> ManualSwitchGuard {
         self.manual_switches.fetch_add(1, Ordering::SeqCst);
         ManualSwitchGuard {
