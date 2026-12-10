@@ -2953,5 +2953,23 @@
     "pause": "Intermitte",
     "resume": "Resume",
     "retry": "Iterum conare"
+  },
+  "describe": {
+    "open": "Indicem describe",
+    "title": "Indicem describe",
+    "subtitle": "Dic quid audire velis. Omnia in computatro tuo manent.",
+    "label": "Descriptio (Anglice)",
+    "placeholder": "rainy night, soft vocals",
+    "hint": "Animi affectus vel instrumenta, et verba ut favourites, never played, recently added, genus ex bibliotheca, 100 bpm vel 20 songs.",
+    "find": "Carmina quaere",
+    "found": "Carmina inventa: {0}",
+    "filters": "Cribra: {0}",
+    "noModel": "Ad affectus inveniendos exemplar textus requiritur. Id inter exemplaria AI depone.",
+    "noAnalysis": "Nullum carmen conveniens adhuc perpensum est. Exemplar soni inter exemplaria AI depone et perscrutationem exspecta.",
+    "nothing": "Nullum carmen huic descriptioni convenit.",
+    "play": "Cane",
+    "save": "Ut indicem serva",
+    "saved": "Index „{0}” servatus est",
+    "error": "Index fieri non potuit: {0}"
   }
 }

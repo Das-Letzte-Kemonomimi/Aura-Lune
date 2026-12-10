@@ -2953,5 +2953,23 @@
     "pause": "Pausar",
     "resume": "Reanudar",
     "retry": "Reintentar"
+  },
+  "describe": {
+    "open": "Describir una lista",
+    "title": "Describir una lista",
+    "subtitle": "Di qué quieres escuchar. Todo se queda en tu ordenador.",
+    "label": "Descripción (en inglés)",
+    "placeholder": "rainy night, soft vocals",
+    "hint": "Un ambiente o instrumentos, y palabras como favourites, never played, recently added, un género de tu biblioteca, 100 bpm o 20 songs.",
+    "find": "Buscar canciones",
+    "found": "Canciones encontradas: {0}",
+    "filters": "Filtros: {0}",
+    "noModel": "Para buscar por ambiente hace falta el modelo de texto. Descárgalo en Modelos de IA.",
+    "noAnalysis": "Todavía no se ha analizado ninguna canción que encaje. Descarga el modelo de sonido en Modelos de IA y deja que termine el análisis.",
+    "nothing": "Ninguna canción encaja con esta descripción.",
+    "play": "Reproducir",
+    "save": "Guardar como lista",
+    "saved": "Lista «{0}» guardada",
+    "error": "No se pudo crear la lista: {0}"
   }
 }

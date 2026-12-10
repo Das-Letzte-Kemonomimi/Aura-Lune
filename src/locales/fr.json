@@ -2953,5 +2953,23 @@
     "pause": "Pause",
     "resume": "Reprendre",
     "retry": "Réessayer"
+  },
+  "describe": {
+    "open": "Décrire une playlist",
+    "title": "Décrire une playlist",
+    "subtitle": "Dites ce que vous voulez écouter. Tout reste sur votre ordinateur.",
+    "label": "Description (en anglais)",
+    "placeholder": "rainy night, soft vocals",
+    "hint": "Une ambiance ou des instruments, et des mots comme favourites, never played, recently added, un genre de votre bibliothèque, 100 bpm ou 20 songs.",
+    "find": "Chercher des titres",
+    "found": "Titres trouvés : {0}",
+    "filters": "Filtres : {0}",
+    "noModel": "La recherche par ambiance nécessite le modèle de texte. Téléchargez-le dans Modèles IA.",
+    "noAnalysis": "Aucun titre correspondant n’a encore été analysé. Téléchargez le modèle sonore dans Modèles IA et laissez l’analyse se faire.",
+    "nothing": "Aucun titre ne correspond à cette description.",
+    "play": "Lire",
+    "save": "Enregistrer comme playlist",
+    "saved": "Playlist « {0} » enregistrée",
+    "error": "Impossible de créer la playlist : {0}"
   }
 }

@@ -2953,5 +2953,23 @@
     "pause": "Pause",
     "resume": "Resume",
     "retry": "Try again"
+  },
+  "describe": {
+    "open": "Describe a playlist",
+    "title": "Describe a playlist",
+    "subtitle": "Say what you want to hear. Everything stays on your computer.",
+    "label": "Description (in English)",
+    "placeholder": "rainy night, soft vocals",
+    "hint": "A mood or instruments, plus words like favourites, never played, recently added, a genre from your library, 100 bpm or 20 songs.",
+    "find": "Find songs",
+    "found": "Songs found: {0}",
+    "filters": "Filters: {0}",
+    "noModel": "Matching moods needs the text model. Download it under AI Models.",
+    "noAnalysis": "No matching song has been analysed yet. Download the sound model under AI Models and let the analysis run.",
+    "nothing": "No songs fit this description.",
+    "play": "Play",
+    "save": "Save as playlist",
+    "saved": "Saved playlist “{0}”",
+    "error": "Could not build the playlist: {0}"
   }
 }

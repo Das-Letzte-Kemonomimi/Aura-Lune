@@ -50,6 +50,10 @@
       {
         "en": "Start a radio from any song: it plays that song and others that sound like it. Download the sound model under AI Models and your library is analysed quietly in the background, on your computer. Autoplay uses it too.",
         "pl": "Radio z dowolnego utworu: odtwarza go, a potem utwory o podobnym brzmieniu. Pobierz model brzmienia w sekcji modeli AI, a biblioteka zostanie po cichu przeanalizowana w tle, na Twoim komputerze. Korzysta z tego również autoodtwarzanie."
+      },
+      {
+        "en": "Describe a playlist in your own words, such as \"rainy night, soft vocals\" or \"20 favourite jazz songs\", then play it or save it. Everything happens on your computer; moods need the optional text model, and descriptions are in English.",
+        "pl": "Opisz playlistę własnymi słowami, na przykład „rainy night, soft vocals” albo „20 favourite jazz songs”, a potem ją odtwórz lub zapisz. Wszystko dzieje się na Twoim komputerze; nastroje wymagają opcjonalnego modelu tekstowego, a opisy trzeba pisać po angielsku."
       }
     ],
     "changed": [

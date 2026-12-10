@@ -2953,5 +2953,23 @@
     "pause": "Wstrzymaj",
     "resume": "Wznów",
     "retry": "Spróbuj ponownie"
+  },
+  "describe": {
+    "open": "Opisz playlistę",
+    "title": "Opisz playlistę",
+    "subtitle": "Napisz, czego chcesz posłuchać. Wszystko zostaje na Twoim komputerze.",
+    "label": "Opis (po angielsku)",
+    "placeholder": "rainy night, soft vocals",
+    "hint": "Nastrój lub instrumenty, a do tego słowa: favourites, never played, recently added, gatunek z biblioteki, 100 bpm albo 20 songs.",
+    "find": "Znajdź utwory",
+    "found": "Znalezione utwory: {0}",
+    "filters": "Filtry: {0}",
+    "noModel": "Dopasowanie nastroju wymaga modelu tekstowego. Pobierz go w sekcji modeli AI.",
+    "noAnalysis": "Żaden pasujący utwór nie został jeszcze przeanalizowany. Pobierz model brzmienia w sekcji modeli AI i poczekaj na analizę.",
+    "nothing": "Żaden utwór nie pasuje do tego opisu.",
+    "play": "Odtwórz",
+    "save": "Zapisz jako playlistę",
+    "saved": "Zapisano playlistę „{0}”",
+    "error": "Nie udało się utworzyć playlisty: {0}"
   }
 }

@@ -2953,5 +2953,23 @@
     "pause": "Keskeytä",
     "resume": "Jatka",
     "retry": "Yritä uudelleen"
+  },
+  "describe": {
+    "open": "Kuvaile soittolista",
+    "title": "Kuvaile soittolista",
+    "subtitle": "Kerro, mitä haluat kuulla. Kaikki pysyy omalla tietokoneellasi.",
+    "label": "Kuvaus (englanniksi)",
+    "placeholder": "rainy night, soft vocals",
+    "hint": "Tunnelma tai soittimet sekä sanoja kuten favourites, never played, recently added, kirjastosi genre, 100 bpm tai 20 songs.",
+    "find": "Etsi kappaleet",
+    "found": "Löytyneet kappaleet: {0}",
+    "filters": "Suodattimet: {0}",
+    "noModel": "Tunnelmien haku vaatii tekstimallin. Lataa se tekoälymalleista.",
+    "noAnalysis": "Yhtään sopivaa kappaletta ei ole vielä analysoitu. Lataa äänimalli tekoälymalleista ja anna analyysin valmistua.",
+    "nothing": "Yksikään kappale ei vastaa kuvausta.",
+    "play": "Toista",
+    "save": "Tallenna soittolistaksi",
+    "saved": "Soittolista ”{0}” tallennettu",
+    "error": "Soittolistan luominen epäonnistui: {0}"
   }
 }

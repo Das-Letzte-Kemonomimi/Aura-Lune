@@ -144,6 +144,10 @@
   - Lokalny model CLAP (Apache-2.0, ok. 75 MB) pobierany na żądanie w menedżerze modeli AI, weryfikowany sumą SHA-256; działa w Rust (`tract`), bez Pythona i bez wysyłania czegokolwiek.
   - Analiza biblioteki w tle (jeden wątek o najniższym priorytecie), z postępem i pauzą; embeddingi w tabeli `track_embeddings` (migracja v17).
   - Autoodtwarzanie też bierze pod uwagę brzmienie; bez modelu działa dotychczasowe dopasowanie po tagach.
+- [x] **Opisz playlistę (`DescribePlaylistModal`)**:
+  - Opis po angielsku, np. „rainy night, soft vocals” lub „20 favourite jazz songs over 100 bpm”; wynik można odtworzyć lub zapisać jako playlistę.
+  - Rozpoznane frazy (ulubione, nigdy nieodtwarzane, ostatnio dodane, gatunki z biblioteki, tempo, jakość, liczba utworów) stają się regułami inteligentnych playlist (`crates/domain/src/describe.rs`).
+  - Reszta opisu jest porównywana z brzmieniem utworów lokalnym modelem tekstowym CLAP (osobne pobranie, ok. 122 MB); bez niego działają same filtry.
 - [x] **Formaty playlist**:
   - Pełny import i eksport playlist w standardzie M3U / M3U8 (`export_playlist_m3u8`, `import_playlist_m3u8`).
 - [x] **Wyszukiwarka Duplikatów (`DuplicateFinderModal`) & Szybki Filtr Duplikatów w Bibliotece**:

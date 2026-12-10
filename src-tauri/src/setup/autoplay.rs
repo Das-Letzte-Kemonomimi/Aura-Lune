@@ -236,7 +236,8 @@ pub async fn song_radio(
     }))
 }
 
-async fn queue_items(
+/// The library tracks with these ids, in order, as new queue items.
+pub(crate) async fn queue_items(
     db: &Database,
     ids: &[i64],
     prefix: &str,

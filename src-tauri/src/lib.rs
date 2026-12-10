@@ -349,6 +349,8 @@ pub fn run() {
             get_sound_analysis_status,
             set_sound_analysis_enabled,
             start_song_radio,
+            describe_playlist,
+            create_playlist_from_tracks,
             get_lyrics,
             set_mini_player_mode,
             toggle_favorite,

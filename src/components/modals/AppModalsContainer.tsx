@@ -12,6 +12,7 @@ import { type VolumeOsdPosition } from '../player';
 import { DesktopLyricsOverlay } from '../player';
 import { CommandPaletteModal } from './CommandPaletteModal';
 import { SongActionsHost } from './SongActionsHost';
+import { DescribePlaylistHost } from './DescribePlaylistHost';
 import { formatTimeMs } from '../../utils/timeFormat';
 import type { TrackStatsData } from './TrackStatsModal';
 import type { ExportFormProps } from './export/ExportForm';
@@ -695,6 +696,7 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
 
       {/* Song credits, opened from any track menu (`state/songActions`) */}
       <SongActionsHost tracks={tracks} loc={loc} onPlay={handlePlayLibraryTrack} showMessage={showMessage} />
+      <DescribePlaylistHost loc={loc} showMessage={showMessage} />
 
       {/* Detailed track statistics modal */}
       {statsModalTrack && (

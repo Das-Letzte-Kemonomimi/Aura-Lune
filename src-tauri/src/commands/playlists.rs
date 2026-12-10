@@ -63,6 +63,31 @@ pub async fn save_queue_as_playlist(
     Ok(pl_id)
 }
 
+/// Creates a playlist holding the given library tracks, in order.
+#[tauri::command]
+pub async fn create_playlist_from_tracks(
+    name: String,
+    track_ids: Vec<i64>,
+    state: State<'_, AppState>,
+) -> Result<i64, CommandError> {
+    let name = name.trim();
+    if name.is_empty() || track_ids.is_empty() {
+        return Err(CommandError::validation(
+            "A playlist needs a name and at least one track",
+        ));
+    }
+    let playlist_id = state.db.create_playlist(name).await?;
+    if let Err(e) = state
+        .db
+        .add_tracks_to_playlist(playlist_id, &track_ids)
+        .await
+    {
+        let _ = state.db.delete_playlist(playlist_id).await;
+        return Err(CommandError::from(e).context("Failed to add the tracks to the playlist"));
+    }
+    Ok(playlist_id)
+}
+
 #[tauri::command]
 pub async fn create_playlist(
     name: String,
