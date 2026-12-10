@@ -11,6 +11,7 @@ pub use status::*;
 use super::error::CommandError;
 use crate::commands::queue::persist_queue_state;
 use crate::AppState;
+use domain::bit_perfect::ProcessingStage;
 use domain::queue::{LoopMode, QueueItem};
 use domain::replaygain::ReplayGainConfig;
 use domain::PlaybackState;
@@ -148,6 +149,9 @@ pub struct PlaybackStatusDto {
     pub active_stem_project_id: Option<i64>,
     #[serde(default)]
     pub is_loading: bool,
+    /// Stages that currently change samples, in signal-chain order. Empty means bit-perfect.
+    #[serde(default)]
+    pub processing_stages: Vec<ProcessingStage>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
