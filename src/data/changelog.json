@@ -28,6 +28,10 @@
       {
         "en": "Search now has its own button on the right of the top bar, apart from the other views. If you hide it in Settings → Appearance, it disappears completely.",
         "pl": "Szukaj ma teraz własny przycisk po prawej stronie górnego paska, osobno od pozostałych widoków. Po ukryciu w Ustawieniach → Wygląd znika całkowicie."
+      },
+      {
+        "en": "Search results are now grouped into Songs, Playlists, Albums and Artists, with larger playlist cards and clearer headings. Long song lists start folded so you can see the rest at a glance.",
+        "pl": "Wyniki wyszukiwania są teraz pogrupowane na Utwory, Playlisty, Albumy i Wykonawców, z większymi kartami playlist i czytelniejszymi nagłówkami. Długie listy utworów są na początku zwinięte, więc od razu widać resztę."
       }
     ],
     "fixed": [
@@ -58,6 +62,10 @@
       {
         "en": "Switching a sound card's profile now works: choosing a mode no longer fails because its name was cut short.",
         "pl": "Przełączanie profilu karty dźwiękowej działa: wybór trybu nie kończy się już błędem przez obciętą nazwę."
+      },
+      {
+        "en": "Clicking a cover now opens the album or playlist; before, only the text under it worked.",
+        "pl": "Kliknięcie okładki otwiera teraz album lub playlistę; wcześniej działał tylko tekst pod nią."
       }
     ]
   },
