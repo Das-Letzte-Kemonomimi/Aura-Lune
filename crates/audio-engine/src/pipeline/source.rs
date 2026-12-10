@@ -73,80 +73,15 @@ impl AudioEngine {
                 .map(|gain_db| (gain_db, resolved_source.replaygain_track_peak)),
         );
 
-        let uri_decoder = gst::ElementFactory::make("uridecodebin")
-            .property("uri", &resolved_source.uri)
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("uridecodebin"))?;
-
-        let source_ua = resolved_source.user_agent.clone();
-        let source_headers = resolved_source.headers.clone();
-        if is_provider_uri || source_ua.is_some() || !source_headers.is_empty() {
-            uri_decoder.connect("source-setup", false, move |values| {
-                if let Some(src_val) = values.get(1) {
-                    if let Ok(src_elem) = src_val.get::<gst::Element>() {
-                        if is_provider_uri && src_elem.find_property("iradio-mode").is_some() {
-                            src_elem.set_property("iradio-mode", false);
-                        }
-                        if src_elem.find_property("location-trusted").is_some() {
-                            src_elem.set_property("location-trusted", true);
-                        }
-                        if let Some(ref ua) = source_ua {
-                            if src_elem.find_property("user-agent").is_some() {
-                                src_elem.set_property("user-agent", ua.as_str());
-                            }
-                        }
-                        if !source_headers.is_empty()
-                            && src_elem.find_property("extra-headers").is_some()
-                        {
-                            let mut st = gst::Structure::new_empty("extra-headers");
-                            for (key, value) in &source_headers {
-                                st.set(key.as_str(), value.as_str());
-                            }
-                            src_elem.set_property("extra-headers", &st);
-                        }
-                    }
-                }
-                None
-            });
-        }
-
-        pipeline.add(&uri_decoder)?;
-
-        let queue_pad_clone = queue_sink_pad.clone();
-        uri_decoder.connect_pad_added(move |_bin, src_pad| {
-            let caps = src_pad
-                .current_caps()
-                .unwrap_or_else(|| src_pad.query_caps(None));
-            if let Some(structure) = caps.structure(0) {
-                if structure.name().starts_with("audio/") {
-                    if queue_pad_clone.is_linked() {
-                        if let Some(peer) = queue_pad_clone.peer() {
-                            let _ = peer.unlink(&queue_pad_clone);
-                        }
-                    }
-                    if let Err(err) = src_pad.link(&queue_pad_clone) {
-                        error!(
-                            "Failed to link the decodebin audio stream to queue_in: {:?}",
-                            err
-                        );
-                    } else {
-                        debug!("Linked the decoded audio stream to queue_in");
-                    }
-                }
-            }
-        });
-
-        // Safely sync the new element's state with the pipeline
-        if let Err(err) = uri_decoder.sync_state_with_parent() {
-            debug!(
-                "sync_state_with_parent info (normal in State::Null): {:?}",
-                err
-            );
-        }
+        let spec = deck::SourceSpec {
+            resolved: resolved_source,
+            provider: is_provider_uri,
+        };
+        let deck = deck::Deck::new(&pipeline, &queue_sink_pad, spec)?;
 
         {
             let mut inner = self.inner.lock_safe();
-            inner.uri_decoder = Some(uri_decoder);
+            inner.deck = Some(deck);
             inner.current_uri = Some(stored_uri.clone());
             if !stored_uri.starts_with("stem") {
                 inner.original_track_uri = Some(stored_uri.clone());
@@ -387,7 +322,7 @@ impl AudioEngine {
     /// Stops the pipeline and removes the current source (decoder or stem mixer) without holding
     /// `inner` across GStreamer's `State::Null` transition. Callers must hold `self.source_lock`.
     /// Records the next source's out-of-band track gain and, with ReplayGain on, applies it.
-    fn set_source_track_gain(&self, gain: Option<(f64, Option<f64>)>) {
+    pub(super) fn set_source_track_gain(&self, gain: Option<(f64, Option<f64>)>) {
         let mut inner = self.inner.lock_safe();
         inner.source_track_gain = gain;
         if inner.replaygain_config.mode != domain::replaygain::ReplayGainMode::Off {
@@ -397,7 +332,7 @@ impl AudioEngine {
 
     fn teardown_source_unlocked(&self) -> Result<(gst::Pipeline, gst::Pad), AudioEngineError> {
         self.bump_fade_generation();
-        let (pipeline, queue_in, dsp, sink, old_decoder, old_stems) = {
+        let (pipeline, queue_in, dsp, sink, old_deck, old_stems) = {
             let mut inner = self.inner.lock_safe();
             inner.cached_duration = None;
             inner.current_uri = None;
@@ -414,7 +349,7 @@ impl AudioEngine {
                 inner.queue_in.clone(),
                 inner.dsp.clone(),
                 inner.sink.clone(),
-                inner.uri_decoder.take(),
+                inner.deck.take(),
                 inner.stem_mixer_elements.take(),
             )
         };
@@ -430,9 +365,8 @@ impl AudioEngine {
             let _ = peer.unlink(&queue_sink_pad);
         }
 
-        if let Some(old_decoder) = old_decoder {
-            let _ = old_decoder.set_state(gst::State::Null);
-            let _ = pipeline.remove(&old_decoder);
+        if let Some(old_deck) = old_deck {
+            old_deck.remove(&pipeline);
         }
         if let Some(old_stems) = old_stems {
             let _ = old_stems.audiomixer.set_state(gst::State::Null);

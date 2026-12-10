@@ -8,10 +8,12 @@
 //! Lock order: `inner` may be held while taking `queue`, never the reverse.
 
 mod bus;
+mod deck;
 mod dsp;
 mod effects;
 mod equalizer;
 mod fades;
+mod gapless;
 mod graph;
 mod output;
 mod probes;
@@ -67,7 +69,8 @@ pub enum PlayerEvent {
 /// Internal state of the audio pipeline.
 struct PipelineInner {
     pipeline: gst::Pipeline,
-    uri_decoder: Option<gst::Element>,
+    /// The decoders of the playing track and the one prepared after it (not used for stems).
+    deck: Option<deck::Deck>,
     current_uri: Option<String>,
     queue_in: gst::Element,
     _audioconvert_in: gst::Element,

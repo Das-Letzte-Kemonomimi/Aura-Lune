@@ -926,7 +926,7 @@
     "autoplayDesc": "Quando um álbum, uma playlist ou uma seleção terminar, continuar tocando músicas parecidas da sua biblioteca.",
     "crossfadeTitle": "Crossfade de potência constante",
     "crossfadeDesc": "Transição suave entre faixas consecutivas (0.0s – 8.0s).",
-    "crossfadeDisabled": "Desligado (0.0s - corte instantâneo)",
+    "crossfadeDisabled": "Desligado (0.0s - sem pausas)",
     "crossfadeTime": "Duração do fade: {0}s ({1} ms)",
     "downloadHubBtn": "Central de downloads legais",
     "albumPlaybackTitle": "Comportamento da fila (Autoplay e fila)",

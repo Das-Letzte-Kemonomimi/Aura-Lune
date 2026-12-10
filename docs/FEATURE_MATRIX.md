@@ -12,11 +12,11 @@
 
 ## 1. 🔊 Silnik Audio, Wyjście & Sterowniki (PipeWire & GStreamer)
 - [x] **Architektura Hard Real-Time**: Całkowita izolacja wątku audio od webview, SQLite, operacji I/O i sieci (komunikacja przez atomiki i kanały zdarzeń).
-- [x] **GStreamer Pipeline**: `uridecodebin -> queue_in -> audioconvert -> audioresample -> capsfilter(F32LE) -> auralune_dsp -> queue_sink -> freeverb -> equalizer-10bands -> peq_preamp -> equalizer-nbands -> audiodynamic -> compressor_makeup -> saturator -> stereo_widener -> bs2b -> rgvolume -> rglimiter -> spectrum -> audioconvert -> audioresample -> volume (user) -> sink` (pulsesink, then pipewiresink, then autoaudiosink). Full map: `docs/architecture.md` §3.
+- [x] **GStreamer Pipeline**: `uridecodebin (jeden na utwór) -> concat -> queue_in -> audioconvert -> audioresample -> capsfilter(F32LE) -> auralune_dsp -> queue_sink -> freeverb -> equalizer-10bands -> peq_preamp -> equalizer-nbands -> audiodynamic -> compressor_makeup -> saturator -> stereo_widener -> bs2b -> rgvolume -> rglimiter -> spectrum -> audioconvert -> audioresample -> volume (user) -> sink` (pulsesink, then pipewiresink, then autoaudiosink). Full map: `docs/architecture.md` §3.
 - [x] **Wyjście PipeWire z autodetekcją**: Wykrywanie obecności serwera PipeWire, bezpieczny fallback do PulseAudio/ALSA.
 - [x] **Pro Audio & Bluetooth Codec Switcher**: Zmiana profilu karty na `Pro Audio`, wybór kodeka Bluetooth wysokiej rozdzielczości (LDAC, aptX HD, AAC, SBC-XQ).
 - [x] **Konfigurowalny bufor audio**: Zmiana rozmiaru bufora `audio_buffer_duration_ms` (10 ms – 1000 ms) w Ustawieniach.
-- [x] **Gapless Playback**: Bezprzerwowe odtwarzanie kolejnych utworów przy wsparciu dekodera.
+- [x] **Gapless Playback**: Przy crossfade ustawionym na 0 kolejny lokalny utwór jest dekodowany w tle przed końcem bieżącego (element `concat`), więc przejście nie zatrzymuje wyjścia audio. ReplayGain, pozycja, statystyki i MPRIS przełączają się dokładnie na granicy utworów; zmiany kolejki, powtarzanie i „zatrzymaj po bieżącym” są respektowane także po przygotowaniu następnego utworu. Strumienie zdalne, radio i stemy przełączają się z krótką przerwą (`gapless_test.rs`).
 - [x] **Smart Silence Trimming**: Automatyczne wykrywanie i przycinanie ciszy na początku i końcu utworu (`get_silence_trimming_config` / `set_silence_trimming_config`).
 - [x] **Pełne zapamiętywanie sesji odtwarzania (Session Persistence)**: Opcjonalne przywracanie ostatniego utworu, dokładnej pozycji czasowej, poziomu głośności (liniowego oraz dB), parametrów DSP oraz trybu widoku po ponownym uruchomieniu z dedykowanym przyciskiem w Ustawieniach.
 - [x] **Audiophile Audio Path & Bit-Perfect Stream Inspector (`AudioPathInspectorModal`)**:

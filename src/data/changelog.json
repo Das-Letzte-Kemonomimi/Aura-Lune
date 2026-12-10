@@ -82,6 +82,10 @@
       {
         "en": "The Bit-Perfect badge is now honest: it stays green only when nothing changes your music. The audio path window names everything that does, such as the limiter, ReplayGain or a lowered volume, and one button switches those effects off.",
         "pl": "Plakietka Bit-Perfect mówi teraz prawdę: świeci na zielono tylko wtedy, gdy nic nie zmienia Twojej muzyki. Okno toru audio wymienia wszystko, co to robi, np. limiter, ReplayGain czy ściszoną głośność, a jeden przycisk wyłącza te efekty."
+      },
+      {
+        "en": "Songs now flow into each other with no gap, so live albums and continuous mixes sound as they were recorded. This works for music files on your computer when Crossfade is turned off in Settings → Playback.",
+        "pl": "Utwory przechodzą teraz jeden w drugi bez żadnej przerwy, więc albumy koncertowe i miksy brzmią tak, jak je nagrano. Działa dla plików muzycznych na komputerze, gdy w Ustawieniach → Odtwarzanie przenikanie (crossfade) jest wyłączone."
       }
     ]
   },

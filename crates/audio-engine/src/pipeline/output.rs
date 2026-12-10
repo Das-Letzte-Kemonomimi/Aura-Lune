@@ -63,7 +63,7 @@ impl AudioEngine {
         }
         // The sinks only read their target while connecting: setting `device` on a playing
         // `pulsesink` leaves the stream where it is.
-        self.restart_output_unlocked(&pipeline)
+        self.restart_output_unlocked(&pipeline, None)
     }
 
     /// Points an idle sink at the preferred device, or at the system default when there is no
@@ -84,19 +84,23 @@ impl AudioEngine {
         (inner.pipeline.clone(), inner.sink.clone())
     }
 
-    /// Reconnects the sink by restarting the pipeline at the same position and play state.
-    /// Callers must hold `self.source_lock`.
-    fn restart_output_unlocked(&self, pipeline: &gst::Pipeline) -> Result<(), AudioEngineError> {
+    /// Reconnects the sink by restarting the pipeline in the same play state, at the same position
+    /// or at `seek_to`. Callers must hold `self.source_lock`.
+    pub(super) fn restart_output_unlocked(
+        &self,
+        pipeline: &gst::Pipeline,
+        seek_to: Option<Duration>,
+    ) -> Result<(), AudioEngineError> {
         // Live radio cannot seek: it rejoins at "now".
         let mut seeking = gst::query::Seeking::new(gst::Format::Time);
-        let seekable = pipeline.query(&mut seeking) && seeking.result().0;
+        let seekable = seek_to.is_some() || (pipeline.query(&mut seeking) && seeking.result().0);
 
         self.bump_fade_generation();
         let (state, position, sink, volume, dsp, unused_reverb) = {
             let mut inner = self.inner.lock_safe();
-            let position = inner
-                .pending_seek
-                .take()
+            let pending = inner.pending_seek.take();
+            let position = seek_to
+                .or(pending)
                 .or_else(|| Self::calculate_media_position(&mut inner));
             inner.deferred_seek_muted = false;
             inner.deferred_seek_started_at = None;
@@ -113,6 +117,7 @@ impl AudioEngine {
         volume.set_property("volume", 0.0f64);
         pipeline.set_state(gst::State::Null)?;
         Self::park_reverb(unused_reverb);
+        self.rebuild_deck_unlocked()?;
         dsp.reset();
         self.clear_spectrum_sync();
         self.apply_output_target(&sink);

@@ -21,6 +21,8 @@ impl AudioEngine {
             }
         }
 
+        self.sync_next_track();
+
         if let Some(spectrum) = self.release_heard_spectrum(spectrum_msgs) {
             events.push(PlayerEvent::Spectrum(spectrum));
         }
@@ -168,7 +170,19 @@ impl AudioEngine {
             MessageView::DurationChanged(..) => {
                 self.inner.lock_safe().cached_duration = None;
             }
+            MessageView::StreamStart(start) => {
+                if let Some(group) = start.group_id() {
+                    self.complete_handover(group, events);
+                }
+            }
             MessageView::Error(err) => {
+                if msg.src().is_some_and(|src| self.reject_failed_next(src)) {
+                    warn!(
+                        "A track that is not playing failed to decode: {}",
+                        redact_urls(&err.error().to_string())
+                    );
+                    return;
+                }
                 // The details of a failed HTTP source quote the request URL, credentials included.
                 let error_msg = redact_urls(&format!(
                     "GStreamer error from {}: {} ({:?})",
@@ -214,6 +228,10 @@ impl AudioEngine {
                 }
             }
             MessageView::Tag(tag_msg) => {
+                // Tags of the prepared track belong to a song that is not playing yet.
+                if msg.src().is_some_and(|src| self.is_from_next_track(src)) {
+                    return;
+                }
                 if let Some(text) = tag_text(&tag_msg.tags()) {
                     events.push(PlayerEvent::Tag(text));
                 }
@@ -226,7 +244,7 @@ impl AudioEngine {
     }
 
     /// End of track: "stop after current", repeat, or move to the next one.
-    fn handle_eos(&self, events: &mut Vec<PlayerEvent>) {
+    pub(super) fn handle_eos(&self, events: &mut Vec<PlayerEvent>) {
         // A manual Next/Previous is already moving the queue (its fade-out can span the end of the
         // track); advancing here as well would skip a song.
         if self.manual_switches.load(Ordering::SeqCst) > 0 {

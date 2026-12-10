@@ -926,7 +926,7 @@
     "autoplayDesc": "アルバム、プレイリスト、選択した曲が終わったら、ライブラリの似た曲を続けて再生します。",
     "crossfadeTitle": "等パワークロスフェード",
     "crossfadeDesc": "連続するトラック間を滑らかに繋ぎます (0.0秒 – 8.0秒)。",
-    "crossfadeDisabled": "無効 (0.0秒 - 即時切替)",
+    "crossfadeDisabled": "無効 (0.0秒 - ギャップレス再生)",
     "crossfadeTime": "フェード時間: {0}秒 ({1} ms)",
     "downloadHubBtn": "ダウンロードハブ",
     "albumPlaybackTitle": "再生キューの動作 (自動再生 & キュー)",

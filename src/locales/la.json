@@ -926,7 +926,7 @@
     "autoplayDesc": "Cum album, index vel selectio finitur, similia carmina e bibliotheca canere perge.",
     "crossfadeTitle": "Equal-Power Crossfade",
     "crossfadeDesc": "Mollis transitus inter cantus (0.0s – 8.0s).",
-    "crossfadeDisabled": "Inactivum (0.0s - sectio immediata)",
+    "crossfadeDisabled": "Inactivum (0.0s - cantus sine intermissione)",
     "crossfadeTime": "Tempus transitus: {0}s ({1} ms)",
     "downloadHubBtn": "Legal Download Hub",
     "albumPlaybackTitle": "Ratio ordinis canendi (Autoplay & Ordo)",

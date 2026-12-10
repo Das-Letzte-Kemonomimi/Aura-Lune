@@ -926,7 +926,7 @@
     "autoplayDesc": "Wenn ein Album, eine Wiedergabeliste oder eine Auswahl endet, ähnliche Titel aus der Bibliothek weiterspielen.",
     "crossfadeTitle": "Equal-Power Crossfade",
     "crossfadeDesc": "Sanfter Übergang zwischen Titeln (0,0s – 8,0s).",
-    "crossfadeDisabled": "Deaktiviert (0.0s - sofortiger Schnitt)",
+    "crossfadeDisabled": "Deaktiviert (0.0s - Wiedergabe ohne Pausen)",
     "crossfadeTime": "Überblendzeit: {0}s ({1} ms)",
     "downloadHubBtn": "Legal Download Hub",
     "albumPlaybackTitle": "Warteschlangen-Verhalten (Autoplay & Queue)",

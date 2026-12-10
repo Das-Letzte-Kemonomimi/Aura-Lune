@@ -55,7 +55,8 @@ Zgodnie ze specyfikacją projektu, docelowa struktura modułowa obejmuje:
 The playback pipeline is a single GStreamer graph, built in `crates/audio-engine/src/pipeline/graph.rs`. The order below is the real link order:
 
 ```
-uridecodebin            (auto demux & decode: FLAC, MP3, OGG/Opus, WAV, AAC…)
+uridecodebin            (auto demux & decode: FLAC, MP3, OGG/Opus, WAV, AAC…; one bin per track)
+  -> concat             (forwards the playing track, then the one decoded ahead of it)
   -> queue_in
   -> audioconvert -> audioresample
   -> capsfilter         (F32LE, interleaved)
@@ -79,6 +80,15 @@ uridecodebin            (auto demux & decode: FLAC, MP3, OGG/Opus, WAV, AAC…)
 ```
 
 The user volume is the last stage before the sink, so it never changes what the EQ, dynamics, ReplayGain or the spectrum see. The UI maps the slider position to this linear gain through a perceptual curve (`src/utils/volumeCurve.ts`); IPC, MPRIS and the saved `playback_volume` setting always carry linear gain.
+
+### Gapless transitions
+
+With crossfade off, the playback ticker plugs a second decoder bin into `concat` when a local track has under 10 s left (`pipeline/gapless.rs`). Its data waits at `concat` until the current stream ends, so everything from `queue_in` to the sink keeps running and never goes to `Null`.
+
+- The queue, position and duration move over when the sink reports the new stream (`StreamStart` bus message), not when decoding of the old one ends.
+- Until then the choice can change: a queue edit, shuffle, repeat mode or "stop after current" unplugs the prepared bin. Once the current decoder has finished, a seek restarts the pipeline at the target, because `concat` cannot go back.
+- `concat` swallows the end-of-stream between tracks, so two elements need help: `rgvolume` is sent one of its own to forget the previous track's ReplayGain tags, and `auralune_dsp` keeps its processors running and moves the new segment to where its output really ended (input and output time differ when tempo is not 1).
+- Remote streams, web radio and stems end the old way: the next source is loaded after end of stream.
 
 ### Timing: what is heard vs. what is processed
 

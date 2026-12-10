@@ -488,7 +488,21 @@ pub fn seek_internal(
     state
         .engine
         .seek_with_fade(Duration::from_millis(position_ms), should_fade)?;
+    announce_seek(state, position_ms);
+    Ok(())
+}
 
+/// Jumps to just before the end of the track (trailing silence), keeping the next one gapless.
+pub fn skip_to_track_end_internal(state: &AppState, position_ms: u64) -> Result<(), CommandError> {
+    state
+        .engine
+        .skip_to_track_end(Duration::from_millis(position_ms))?;
+    announce_seek(state, position_ms);
+    Ok(())
+}
+
+/// Tells the desktop integrations and the saved session about a new position.
+fn announce_seek(state: &AppState, position_ms: u64) {
     if let Some(mpris) = &state.mpris {
         mpris.enqueue_seeked(position_ms);
     }
@@ -498,8 +512,6 @@ pub fn seek_internal(
     }
 
     state.session_saver.request_save();
-
-    Ok(())
 }
 
 #[tauri::command]

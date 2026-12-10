@@ -926,7 +926,7 @@
     "autoplayDesc": "Quand un album, une playlist ou une sélection se termine, enchaîner avec des titres similaires de votre bibliothèque.",
     "crossfadeTitle": "Fondu enchaîné à puissance égale",
     "crossfadeDesc": "Transition fluide entre pistes consécutives (0,0s – 8,0s).",
-    "crossfadeDisabled": "Désactivé (0,0s - coupure franche)",
+    "crossfadeDisabled": "Désactivé (0,0s - lecture sans blanc)",
     "crossfadeTime": "Durée du fondu : {0}s ({1} ms)",
     "downloadHubBtn": "Centre de téléchargement",
     "albumPlaybackTitle": "Comportement de la file (Autoplay & File)",
