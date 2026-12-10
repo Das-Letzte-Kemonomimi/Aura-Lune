@@ -14,6 +14,10 @@
       {
         "en": "Each output device can now have its own sound. Switch it on in Settings → Output and your equalizer, AutoEQ headphone profile, crossfeed and ReplayGain come back whenever you plug that device in, while your speakers keep theirs.",
         "pl": "Każde urządzenie wyjściowe może mieć teraz własne brzmienie. Włącz to w Ustawieniach → Wyjście, a korektor, profil słuchawkowy AutoEQ, crossfeed i ReplayGain wrócą po każdym podłączeniu tego urządzenia, podczas gdy głośniki zachowają swoje."
+      },
+      {
+        "en": "Lyrics saved inside your music files now show up in the lyrics view, even without a separate .lrc file or an internet connection.",
+        "pl": "Teksty zapisane w plikach z muzyką pojawiają się teraz w widoku tekstu, nawet bez osobnego pliku .lrc i bez internetu."
       }
     ],
     "changed": [

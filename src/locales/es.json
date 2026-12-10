@@ -1398,6 +1398,7 @@
     "errorPrefix": "Error al buscar la letra:",
     "retry": "Reintentar",
     "localLrcBadge": ".lrc local",
+    "embeddedBadge": "Etiquetas del archivo",
     "autoSyncBadge": "Autosincronía",
     "lrcLibBadge": "LRCLIB sincronizada",
     "lrcLibPlainBadge": "LRCLIB (texto)",

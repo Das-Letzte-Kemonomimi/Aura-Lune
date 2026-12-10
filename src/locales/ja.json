@@ -1398,6 +1398,7 @@
     "errorPrefix": "歌詞の取得エラー:",
     "retry": "再試行",
     "localLrcBadge": "ローカル .lrc",
+    "embeddedBadge": "ファイルのタグ",
     "autoSyncBadge": "自動同期",
     "lrcLibBadge": "LRCLIB 同期",
     "lrcLibPlainBadge": "LRCLIB (テキスト)",

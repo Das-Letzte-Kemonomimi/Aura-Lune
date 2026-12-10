@@ -1,4 +1,6 @@
 use super::*;
+use lofty::config::WriteOptions;
+use lofty::tag::{Tag, TagExt, TagType};
 
 fn sample_dto(marker: &str) -> LyricsDto {
     LyricsDto {
@@ -49,4 +51,112 @@ fn test_lyrics_lru_cache_negative_ttl_expires_after_one_hour() {
 
     // At/after 1 h TTL -> cache miss so caller retries LRCLIB.
     assert_eq!(cache.get(&key, base + Duration::from_secs(3600)), None);
+}
+
+/// A copy of an audio fixture in its own temp folder, removed on drop.
+struct TrackFixture {
+    dir: std::path::PathBuf,
+    path: std::path::PathBuf,
+}
+
+impl TrackFixture {
+    fn new(test: &str, fixture: &str) -> Self {
+        let dir =
+            std::env::temp_dir().join(format!("auralune-lyrics-{}-{test}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(fixture);
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures")
+            .join(fixture);
+        fs::copy(source, &path).unwrap();
+        Self { dir, path }
+    }
+
+    fn tag(&self, tag_type: TagType, key: ItemKey, lyrics: &str) {
+        let mut tag = Tag::new(tag_type);
+        assert!(tag.insert_text(key, lyrics.to_string()));
+        tag.save_to_path(&self.path, WriteOptions::default())
+            .unwrap();
+    }
+
+    fn path(&self) -> &str {
+        self.path.to_str().unwrap()
+    }
+}
+
+impl Drop for TrackFixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
+#[test]
+fn lrc_text_in_an_id3_unsynchronized_frame_is_synced() {
+    let track = TrackFixture::new("id3", "test_sine_440hz.wav");
+    track.tag(
+        TagType::Id3v2,
+        ItemKey::UnsyncLyrics,
+        "[ar:Someone]\r\n[00:01.00] First\r\n[00:02.50] Second",
+    );
+
+    let lyrics = find_embedded_lyrics(track.path()).unwrap();
+
+    assert!(lyrics.is_synced);
+    assert_eq!(lyrics.source, "embedded");
+    assert_eq!(lyrics.plain_lyrics, None);
+    assert_eq!(
+        lyrics.lines,
+        vec![
+            LyricLineDto {
+                time_ms: 1000,
+                text: "First".to_string()
+            },
+            LyricLineDto {
+                time_ms: 2500,
+                text: "Second".to_string()
+            },
+        ]
+    );
+}
+
+#[test]
+fn untimed_vorbis_lyrics_stay_plain_with_normalised_line_ends() {
+    let track = TrackFixture::new("vorbis", "test_sine_440hz.opus");
+    track.tag(
+        TagType::VorbisComments,
+        ItemKey::Lyrics,
+        "\r\n[Chorus]\rFirst\r\nSecond\r\n",
+    );
+
+    let lyrics = find_embedded_lyrics(track.path()).unwrap();
+
+    assert!(!lyrics.is_synced);
+    assert!(lyrics.lines.is_empty());
+    assert_eq!(
+        lyrics.plain_lyrics.as_deref(),
+        Some("[Chorus]\nFirst\nSecond")
+    );
+}
+
+#[test]
+fn a_track_without_lyrics_has_none() {
+    let track = TrackFixture::new("none", "test_sine_440hz.wav");
+    assert_eq!(find_local_lyrics(track.path()), None);
+    assert_eq!(find_local_lyrics("/no/such/track.flac"), None);
+}
+
+#[tokio::test]
+async fn the_lrc_file_wins_over_the_tags_and_both_win_over_the_network() {
+    let track = TrackFixture::new("order", "test_sine_440hz.opus");
+    track.tag(TagType::VorbisComments, ItemKey::Lyrics, "From the tags");
+    let uri = format!("file://{}", track.path());
+    let fetch =
+        || fetch_lyrics_online_or_local(Some(&uri), "No such title", "No such artist", None, None);
+
+    assert_eq!(fetch().await.unwrap().source, "embedded");
+
+    fs::write(track.path.with_extension("lrc"), "[00:03.00] From the file").unwrap();
+    let lyrics = fetch().await.unwrap();
+    assert_eq!(lyrics.source, "local_lrc");
+    assert_eq!(lyrics.lines[0].text, "From the file");
 }
