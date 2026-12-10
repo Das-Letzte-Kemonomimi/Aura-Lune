@@ -9,6 +9,7 @@ pub mod playback_ticker;
 pub mod session;
 pub mod shutdown;
 pub mod silence_trim;
+pub mod sound_profiles;
 pub mod tray;
 pub mod update_checker;
 
@@ -23,5 +24,6 @@ pub use linux_env::{
     YtDlpLaunch,
 };
 pub use playback_ticker::spawn_playback_ticker;
+pub use sound_profiles::spawn_sound_profile_watcher;
 pub use tray::setup_tray_and_window_events;
 pub use update_checker::spawn_update_checker;

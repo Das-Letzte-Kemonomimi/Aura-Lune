@@ -1120,7 +1120,16 @@
       },
       "cardSetup": "Sound card setup",
       "cardSetupHint": "Choose which mode each sound card runs in.",
-      "profile": "Profile"
+      "profile": "Profile",
+      "soundProfiles": {
+        "title": "Sound per device",
+        "hint": "Give a device its own equalizers, AutoEQ, crossfeed and ReplayGain. All other devices share one sound.",
+        "remember": "Remember the sound for {0}",
+        "rememberHint": "Changes you make while it plays are saved and come back with the device.",
+        "saved": "Has its own sound",
+        "forget": "Forget",
+        "forgetDevice": "Forget the sound of {0}"
+      }
     }
   },
   "shortcuts": {
@@ -1621,7 +1630,9 @@
     "queueAddTracksError": "Failed to add tracks: {0}",
     "queueSavePlaylistError": "Failed to save playlist: {0}",
     "seekBackMsg": "Seek: -5s ({0})",
-    "seekForwardMsg": "Seek: +5s ({0})"
+    "seekForwardMsg": "Seek: +5s ({0})",
+    "soundProfileLoaded": "Sound settings for {0} loaded",
+    "soundProfileShared": "Back to your usual sound settings"
   },
   "bigScreenModes": {
     "cover": "Album Art",

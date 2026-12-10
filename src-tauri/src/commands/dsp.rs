@@ -427,11 +427,11 @@ pub fn apply_auto_eq_profile(
         "Applying AutoEQ profile '{}' with preamp {} dB",
         profile_name, preamp_db
     );
+    let bands = bands.map(domain::EqualizerState::clamp_gain);
     // One engine call, so the output never has the new bands with the previous preamp.
-    state
-        .engine
-        .apply_auto_eq_profile(&bands.map(domain::EqualizerState::clamp_gain), preamp_db)
-        .map_err(CommandError::from)
+    state.engine.apply_auto_eq_profile(&bands, preamp_db)?;
+    state.sound_profiles.note_auto_eq(&profile_name, bands);
+    Ok(())
 }
 
 #[tauri::command]

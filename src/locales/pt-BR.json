@@ -1120,7 +1120,16 @@
       },
       "cardSetup": "Configuração das placas de som",
       "cardSetupHint": "Escolha o modo de funcionamento de cada placa de som.",
-      "profile": "Perfil"
+      "profile": "Perfil",
+      "soundProfiles": {
+        "title": "Som por dispositivo",
+        "hint": "Um dispositivo pode ter seus próprios equalizadores, AutoEQ, crossfeed e ReplayGain. Os demais dividem um som.",
+        "remember": "Lembrar o som de {0}",
+        "rememberHint": "As mudanças feitas durante a reprodução são salvas e voltam com o dispositivo.",
+        "saved": "Tem som próprio",
+        "forget": "Esquecer",
+        "forgetDevice": "Esquecer o som de {0}"
+      }
     }
   },
   "shortcuts": {
@@ -1621,7 +1630,9 @@
     "queueAddTracksError": "Não foi possível adicionar as faixas: {0}",
     "queueSavePlaylistError": "Não foi possível salvar a playlist: {0}",
     "seekBackMsg": "Retroceder: -5 s ({0})",
-    "seekForwardMsg": "Avançar: +5 s ({0})"
+    "seekForwardMsg": "Avançar: +5 s ({0})",
+    "soundProfileLoaded": "Ajustes de som de {0} carregados",
+    "soundProfileShared": "De volta aos seus ajustes de som habituais"
   },
   "bigScreenModes": {
     "cover": "Capa",

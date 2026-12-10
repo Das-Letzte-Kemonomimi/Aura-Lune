@@ -23,6 +23,17 @@ function saveDspStartupSettings(engine: string, pitch: number, tempo: number, ra
   );
 }
 
+/** The gallery card of an applied AutoEQ profile. No locale key matches its id, so the name shows as given. */
+function autoEqPreset(profileName: string, bands: number[], preampDb: number): EqualizerPreset {
+  return {
+    id: `autoeq:${profileName}`,
+    name: `🎧 ${profileName} (AutoEQ)`,
+    category: 'autoeq',
+    bands,
+    preampDb,
+  };
+}
+
 export function useDspManager({
   status,
   setStatus,
@@ -79,7 +90,8 @@ export function useDspManager({
   useEffect(() => {
     loadPresets();
     invoke<EqualizerPreset[]>('get_equalizer_presets')
-      .then((presets) => setEqPresets(presets))
+      // AutoEQ cards may already be there (a restored sound profile): keep them.
+      .then((presets) => setEqPresets((prev) => [...(presets ?? []), ...prev.filter((p) => p.category === 'autoeq')]))
       .catch((err: unknown) => console.warn('Failed to fetch EQ presets:', errorMessage(err)));
 
     getSetting('dsp_restore_on_startup')
@@ -572,21 +584,12 @@ export function useDspManager({
           bands,
           preampDb: preampDb || 0,
         });
-        // No locale key matches this id, so the menu shows the name as given.
-        const autoEqId = `autoeq:${profileName}`;
-        const autoEqLabel = `🎧 ${profileName} (AutoEQ)`;
-        const entry: EqualizerPreset = {
-          id: autoEqId,
-          name: autoEqLabel,
-          category: 'autoeq',
-          bands,
-          preampDb: preampDb || 0,
-        };
+        const entry = autoEqPreset(profileName, bands, preampDb || 0);
         // Applying a profile again refreshes its card: the bands and cut of the newest apply win.
         setEqPresets((prev) =>
-          prev.some((p) => p.id === autoEqId) ? prev.map((p) => (p.id === autoEqId ? entry : p)) : [...prev, entry],
+          prev.some((p) => p.id === entry.id) ? prev.map((p) => (p.id === entry.id ? entry : p)) : [...prev, entry],
         );
-        setSelectedEqPreset(autoEqId);
+        setSelectedEqPreset(entry.id);
         setStatus((prev) => ({ ...prev, equalizer_bands: bands, equalizer_enabled: true }));
         showMessage(
           preampDb !== 0
@@ -600,6 +603,22 @@ export function useDspManager({
       }
     },
     [loc.common.errorPrefix, loc.notifications.autoEqApplied, loc.notifications.autoEqAppliedWithPreamp, setStatus, showMessage],
+  );
+
+  /** Labels a graphic EQ the backend loaded itself (a device's sound profile). */
+  const adoptEqualizer = useCallback(
+    (bands: number[], preampDb: number, autoEqName: string | null) => {
+      if (autoEqName) {
+        const entry = autoEqPreset(autoEqName, bands, preampDb);
+        setEqPresets((prev) => [...prev.filter((p) => p.id !== entry.id), entry]);
+        setSelectedEqPreset(entry.id);
+        return;
+      }
+      const match = eqPresets.find((p) => p.bands.every((gain, i) => gain === bands[i]));
+      const flat = bands.every((gain) => gain === 0);
+      setSelectedEqPreset(match?.id ?? (flat ? FLAT_EQ_PRESET_ID : CUSTOM_EQ_PRESET_ID));
+    },
+    [eqPresets],
   );
 
   // Preamp Handlers
@@ -736,6 +755,7 @@ export function useDspManager({
     handleApplyEqPreset,
     handleApplyAutoEqProfile,
     handleResetEq,
+    adoptEqualizer,
     preampDb,
     preampAuto,
     autoPreampValue,

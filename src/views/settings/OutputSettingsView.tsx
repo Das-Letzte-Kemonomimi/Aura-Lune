@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Activity, RefreshCw, Speaker } from '../../components/ui/icons';
 import { Button } from '../../components/ui';
+import { DeviceSoundProfiles } from './audio/DeviceSoundProfiles';
 import { OutputDeviceList } from './audio/OutputDeviceList';
 import { PlayingThroughCard } from './audio/PlayingThroughCard';
 import { SoundCardSetup } from './audio/SoundCardSetup';
@@ -18,6 +19,10 @@ export type OutputSettingsViewProps = Pick<
   | 'outputs'
   | 'onRefreshOutputs'
   | 'onSelectOutput'
+  | 'soundProfiles'
+  | 'onRefreshSoundProfiles'
+  | 'onRememberSoundProfile'
+  | 'onForgetSoundProfile'
   | 'cards'
   | 'onDisableProAudio'
   | 'onEnableProAudio'
@@ -25,7 +30,7 @@ export type OutputSettingsViewProps = Pick<
   | 'onSetBluetoothCodec'
 >;
 
-/** Output: the device in use, the device picker, and each sound card's setup. */
+/** Output: the device in use, the device picker, per-device sound and each sound card's setup. */
 export const OutputSettingsView: React.FC<OutputSettingsViewProps> = (props) => {
   const { loc, onOpenHealthCheck, onRefreshDevices, onRefreshOutputs } = props;
 
@@ -53,6 +58,7 @@ export const OutputSettingsView: React.FC<OutputSettingsViewProps> = (props) => 
     >
       <PlayingThroughCard {...props} />
       <OutputDeviceList {...props} />
+      <DeviceSoundProfiles {...props} />
       <SoundCardSetup {...props} />
     </SettingsPage>
   );

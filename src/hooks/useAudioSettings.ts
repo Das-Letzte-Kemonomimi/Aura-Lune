@@ -381,6 +381,9 @@ export function useAudioSettings({
     });
   }, [loc.common.errorPrefix, loc.notifications.eqAutostartOff, loc.notifications.eqAutostartOn, showMessage]);
 
+  /** Resolves once the settings the engine does not keep itself have been sent to it. */
+  const settingsRestoredRef = useRef<Promise<unknown>>(Promise.resolve());
+
   const initialAudioConfigRef = useRef({
     replaygainMode,
     replaygainPreAmp,
@@ -398,7 +401,7 @@ export function useAudioSettings({
   useEffect(() => {
     const initial = initialAudioConfigRef.current;
     // 1. ReplayGain
-    invoke('set_replaygain_config', {
+    const replaygainRestored = invoke('set_replaygain_config', {
       config: {
         mode: initial.replaygainMode,
         pre_amp_db: initial.replaygainPreAmp,
@@ -408,7 +411,7 @@ export function useAudioSettings({
     }).catch((e: unknown) => console.warn('Failed to initialise ReplayGain:', errorMessage(e)));
 
     // 2. Crossfeed
-    invoke('set_crossfeed_config', {
+    const crossfeedRestored = invoke('set_crossfeed_config', {
       config: {
         enabled: initial.crossfeedEnabled,
         preset: initial.crossfeedPreset,
@@ -416,6 +419,7 @@ export function useAudioSettings({
         feed_tenth_db: initial.crossfeedFeed,
       },
     }).catch((e: unknown) => console.warn('Failed to initialise Crossfeed:', errorMessage(e)));
+    settingsRestoredRef.current = Promise.all([replaygainRestored, crossfeedRestored]);
 
     // 3. Silence Trimming
     invoke('set_silence_trimming_config', {
@@ -454,6 +458,8 @@ export function useAudioSettings({
   }, []);
 
   return {
+    settingsRestoredRef,
+
     // Devices
     cards,
     setCards,

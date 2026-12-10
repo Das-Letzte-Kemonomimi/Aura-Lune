@@ -21,6 +21,7 @@ mod output;
 mod probes;
 mod queue_ops;
 mod snapshot;
+mod sound_profile;
 mod source;
 mod track_gain;
 mod track_source;

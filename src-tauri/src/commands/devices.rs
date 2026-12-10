@@ -44,6 +44,7 @@ pub async fn list_audio_outputs(
 #[tauri::command]
 pub async fn set_audio_output(
     device: Option<String>,
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     let engine = state.engine.clone();
@@ -64,6 +65,10 @@ pub async fn set_audio_output(
         .db
         .set_app_setting(AUDIO_OUTPUT_SETTING, device.as_deref().unwrap_or_default())
         .await?;
+    // The new device's sound loads at once, not at the watcher's next look.
+    if let Err(e) = crate::setup::sound_profiles::follow_current_output(&state, &app).await {
+        tracing::warn!("Failed to load the sound of the new output device: {e}");
+    }
     Ok(())
 }
 

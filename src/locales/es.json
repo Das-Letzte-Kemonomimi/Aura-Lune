@@ -1120,7 +1120,16 @@
       },
       "cardSetup": "Configuración de tarjetas de sonido",
       "cardSetupHint": "Elige el modo en que funciona cada tarjeta de sonido.",
-      "profile": "Perfil"
+      "profile": "Perfil",
+      "soundProfiles": {
+        "title": "Sonido por dispositivo",
+        "hint": "Un dispositivo puede tener sus propios ecualizadores, AutoEQ, crossfeed y ReplayGain. Los demás comparten un sonido.",
+        "remember": "Recordar el sonido de {0}",
+        "rememberHint": "Los cambios que hagas mientras suena se guardan y vuelven con el dispositivo.",
+        "saved": "Tiene su propio sonido",
+        "forget": "Olvidar",
+        "forgetDevice": "Olvidar el sonido de {0}"
+      }
     }
   },
   "shortcuts": {
@@ -1621,7 +1630,9 @@
     "queueAddTracksError": "No se pudieron añadir las pistas: {0}",
     "queueSavePlaylistError": "No se pudo guardar la lista: {0}",
     "seekBackMsg": "Retroceso: -5 s ({0})",
-    "seekForwardMsg": "Avance: +5 s ({0})"
+    "seekForwardMsg": "Avance: +5 s ({0})",
+    "soundProfileLoaded": "Ajustes de sonido de {0} cargados",
+    "soundProfileShared": "De vuelta a tus ajustes de sonido habituales"
   },
   "bigScreenModes": {
     "cover": "Carátula",

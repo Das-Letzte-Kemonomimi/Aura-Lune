@@ -1120,7 +1120,16 @@
       },
       "cardSetup": "Chartae soni",
       "cardSetupHint": "Elige quo modo quaeque charta soni operetur.",
-      "profile": "Forma"
+      "profile": "Forma",
+      "soundProfiles": {
+        "title": "Sonus cuiusque instrumenti",
+        "hint": "Instrumentum suos aequatores, AutoEQ, crossfeed et ReplayGain habere potest. Cetera unum sonum communicant.",
+        "remember": "Sonum pro {0} memento",
+        "rememberHint": "Mutationes inter canendum factae servantur et cum instrumento redeunt.",
+        "saved": "Suum sonum habet",
+        "forget": "Obliviscere",
+        "forgetDevice": "Sonum instrumenti {0} obliviscere"
+      }
     }
   },
   "shortcuts": {
@@ -1621,7 +1630,9 @@
     "queueAddTracksError": "Cantus addi non potuerunt: {0}",
     "queueSavePlaylistError": "Index servari non potuit: {0}",
     "seekBackMsg": "Saltus: -5 s ({0})",
-    "seekForwardMsg": "Saltus: +5 s ({0})"
+    "seekForwardMsg": "Saltus: +5 s ({0})",
+    "soundProfileLoaded": "Optiones soni pro {0} restitutae",
+    "soundProfileShared": "Ad solitas soni optiones reditum est"
   },
   "bigScreenModes": {
     "cover": "Tegumentum",

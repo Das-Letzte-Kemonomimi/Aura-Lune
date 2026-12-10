@@ -1,5 +1,6 @@
 import type { Language, Translations } from '../../../i18n';
 import type { AudioOutputs } from '../../../types/audioDevices';
+import type { SoundProfilesOverview } from '../../../types/soundProfiles';
 import type { AudioCard, DspEngineType, AlbumPlaybackBehavior } from '../../../types/player';
 import type { VolumeCurve } from '../../../utils/volumeCurve';
 
@@ -68,6 +69,11 @@ export interface AudioSettingsProps {
   onRefreshOutputs: () => void;
   /** `null` follows the system default. */
   onSelectOutput: (device: string | null) => void;
+  /** Per-device sound profiles; `null` until first read. */
+  soundProfiles: SoundProfilesOverview | null;
+  onRefreshSoundProfiles: () => void;
+  onRememberSoundProfile: () => void;
+  onForgetSoundProfile: (device: string) => void;
   cards: AudioCard[];
   onDisableProAudio: (cardName: string) => void;
   onEnableProAudio: (cardName: string) => void;

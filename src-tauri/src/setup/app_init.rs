@@ -592,9 +592,15 @@ fn build_app_state(
     let queue_saver = QueueSaver::spawn(&rt, engine.clone(), db.clone());
     let session_saver = SessionSaver::spawn(&rt, engine.clone(), db.clone(), radio.clone());
 
+    let sound_profiles = Arc::new(crate::setup::sound_profiles::SoundProfiles::new(
+        engine.clone(),
+        db.clone(),
+    ));
+
     AppState {
         engine,
         db,
+        sound_profiles,
         queue_saver,
         session_saver,
         scanner: Arc::new(LibraryScanner::new(cache_dir)),
@@ -716,6 +722,7 @@ fn spawn_startup_tasks(
     crate::setup::spawn_playback_ticker(app_handle.clone());
     crate::setup::spawn_update_checker(app_handle.clone());
     crate::setup::spawn_background_cover_worker(app_handle.clone());
+    crate::setup::spawn_sound_profile_watcher(app_handle.clone());
 
     let state_for_tags = app_state.clone();
     let app_handle_for_tags = app_handle.clone();

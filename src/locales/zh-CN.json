@@ -1120,7 +1120,16 @@
       },
       "cardSetup": "声卡设置",
       "cardSetupHint": "选择每块声卡的工作模式。",
-      "profile": "配置文件"
+      "profile": "配置文件",
+      "soundProfiles": {
+        "title": "按设备保存音效",
+        "hint": "每个设备可以有自己的均衡器、AutoEQ、串音和 ReplayGain。其他设备共用一套音效。",
+        "remember": "记住 {0} 的音效",
+        "rememberHint": "播放时所做的更改会被保存，下次使用该设备时恢复。",
+        "saved": "有专属音效",
+        "forget": "忘记",
+        "forgetDevice": "忘记 {0} 的音效"
+      }
     }
   },
   "shortcuts": {
@@ -1621,7 +1630,9 @@
     "queueAddTracksError": "添加曲目失败: {0}",
     "queueSavePlaylistError": "保存播放列表失败: {0}",
     "seekBackMsg": "快退：-5 秒（{0}）",
-    "seekForwardMsg": "快进：+5 秒（{0}）"
+    "seekForwardMsg": "快进：+5 秒（{0}）",
+    "soundProfileLoaded": "已载入 {0} 的音效设置",
+    "soundProfileShared": "已恢复常用音效设置"
   },
   "bigScreenModes": {
     "cover": "专辑封面",
