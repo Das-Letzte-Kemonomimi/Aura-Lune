@@ -10,6 +10,7 @@
 //! - [`settings`]: app settings, visual themes and DSP presets.
 //! - [`sound_profiles`]: the sound remembered for each output device.
 //! - [`playlists`]: the user's playlists and the playback queue state.
+//! - [`smart_playlists`]: saved rule-based playlists.
 //! - [`stats`]: favourites, ratings, play counters and smart queries (smart playlists).
 //! - [`play_events`]: one row per play, written by the playback ticker.
 //! - [`recap`]: Recap and Stats queries over `play_events` (ranges, tops, rhythm, habits, sound).
@@ -32,7 +33,9 @@ pub mod schema;
 mod schema_v11;
 mod schema_v12;
 mod schema_v13;
+mod schema_v14;
 pub mod settings;
+pub mod smart_playlists;
 pub mod sound_profiles;
 pub mod stats;
 pub mod stems;

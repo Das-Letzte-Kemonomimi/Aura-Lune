@@ -536,5 +536,30 @@ describe('useLibraryManager hook', () => {
 
     expect(result.current.albums).toEqual(refreshedAlbums);
   });
-});
 
+  it('shows a saved smart playlist in the order its rules give, and clears the table sort', async () => {
+    const track = (id: number) => ({ id, title: `Song ${id}`, artist: 'A', path: `/m/${id}.flac`, format: 'FLAC', duration_ms: 1000 }) as TrackRecord;
+    const rules = { match_mode: 'all', rules: [], sort: null, limit: null };
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'list_smart_playlists') return [{ id: 4, name: 'Mix', rules }];
+      if (cmd === 'match_smart_playlist') return [3, 1];
+      return null;
+    });
+    const { result } = renderHook(() => useLibraryManager(defaultProps));
+    await act(async () => {
+      result.current.setTracks([track(1), track(2), track(3)]);
+      result.current.handleSort('title');
+    });
+
+    await act(async () => {
+      result.current.selectSmartPlaylist(4);
+    });
+    expect(result.current.sortField).toBe('default');
+    expect(result.current.sortedTracks.map((t) => t.id)).toEqual([3, 1]);
+
+    await act(async () => {
+      result.current.setSmartPlaylistFilter('all');
+    });
+    expect(result.current.sortedTracks).toHaveLength(3);
+  });
+});

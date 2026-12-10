@@ -89,6 +89,7 @@ export {
   IconLayoutGrid as LayoutGrid,
   IconLink as Link,
   IconList as List,
+  IconFilterBolt as ListFilter,
   IconLoader2 as Loader2,
   IconLock as Lock,
   IconLockOpen as Unlock,

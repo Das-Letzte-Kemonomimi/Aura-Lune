@@ -26,6 +26,7 @@ const LibraryTracksView = React.lazy(() => import('./sections/LibraryTracksView'
 const LibraryAlbumGrid = React.lazy(() => import('./sections/LibraryAlbumGrid').then((m) => ({ default: m.LibraryAlbumGrid })));
 const LibraryAlbumDetail = React.lazy(() => import('./sections/LibraryAlbumDetail').then((m) => ({ default: m.LibraryAlbumDetail })));
 const LibraryArtistsView = React.lazy(() => import('./sections/LibraryArtistsView').then((m) => ({ default: m.LibraryArtistsView })));
+const SmartPlaylistEditor = React.lazy(() => import('./sections/SmartPlaylistEditor').then((m) => ({ default: m.SmartPlaylistEditor })));
 
 /** The library setter and state types come straight from the `useLibraryManager` hook. */
 type LibraryManager = ReturnType<typeof useLibraryManager>;
@@ -75,6 +76,8 @@ export interface LibraryViewProps {
   setFacetSelectedFormat: (v: string | null) => void;
   smartPlaylistFilter: LibraryManager['smartPlaylistFilter'];
   setSmartPlaylistFilter: LibraryManager['setSmartPlaylistFilter'];
+  smartPlaylists: LibraryManager['smartPlaylists'];
+  selectSmartPlaylist: LibraryManager['selectSmartPlaylist'];
   hideDuplicates: boolean;
   setHideDuplicates: (v: boolean) => void;
   sortField: LibraryManager['sortField'];
@@ -327,6 +330,12 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
           />
         )}
       </Suspense>
+
+      {props.smartPlaylists.draft && (
+        <Suspense fallback={null}>
+          <SmartPlaylistEditor loc={loc} api={props.smartPlaylists} draft={props.smartPlaylists.draft} />
+        </Suspense>
+      )}
 
       {/* MusicBrainz release matching modal */}
       {selectedAlbumForMb && <LibraryMusicBrainzMatchPanel {...props} />}
