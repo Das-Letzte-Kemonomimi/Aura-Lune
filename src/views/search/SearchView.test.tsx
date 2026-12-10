@@ -192,6 +192,7 @@ describe('SearchView', () => {
       expect(invokeMock).toHaveBeenCalledWith('search_play_items', {
         items: expect.arrayContaining([expect.objectContaining({ id: 'vid-kira' })]),
         startIndex: 0,
+        mode: 'replace',
       });
     });
   });

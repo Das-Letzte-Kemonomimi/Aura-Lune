@@ -16,6 +16,10 @@
       {
         "en": "Key & tempo, chords and the piano roll now work on YouTube songs. Tools that need a file on your computer, such as stems and export, tell you to download the song first instead of showing an error.",
         "pl": "Tonacja i tempo, akordy oraz piano roll działają teraz na utworach z YouTube. Narzędzia wymagające pliku na komputerze, takie jak stemy i eksport, podpowiadają, żeby najpierw pobrać utwór, zamiast pokazywać błąd."
+      },
+      {
+        "en": "Playing a song from Search now follows your Playback Queue Behavior setting: with Single track it no longer adds the whole list to your queue.",
+        "pl": "Odtworzenie utworu z Szukaj respektuje teraz ustawienie zachowania kolejki: w trybie pojedynczego utworu cała lista nie trafia już do kolejki."
       }
     ]
   },

@@ -114,9 +114,44 @@ describe('useSearchIntegrations', () => {
     expect(invokeMock).toHaveBeenCalledWith('search_play_items', {
       items: result.current.searchResults!.items,
       startIndex: 0,
+      mode: 'replace',
     });
     expect(refreshQueue).toHaveBeenCalled();
   });
+
+  it.each([
+    { setting: 'append', kind: 'track', wholeList: false, mode: 'append' },
+    { setting: 'single', kind: 'track', wholeList: false, mode: 'single' },
+    // Play all, Shuffle and album cards ask for a list, which "single track" cannot give.
+    { setting: 'single', kind: 'track', wholeList: true, mode: 'replace' },
+    { setting: 'single', kind: 'album', wholeList: false, mode: 'replace' },
+    { setting: 'append', kind: 'album', wholeList: false, mode: 'append' },
+  ] as const)(
+    'plays a $kind (whole list: $wholeList) with the "$setting" queue setting as $mode',
+    async ({ setting, kind, wholeList, mode }) => {
+      const items = [
+        {
+          id: 'x1',
+          provider_id: 'youtube',
+          kind,
+          title: 'Odo',
+          subtitle: 'Ado',
+          album: null,
+          duration_ms: 210000,
+          cover_url: null,
+          explicit: false,
+          browse_params: null,
+        },
+      ];
+      const { result } = renderHook(() => useSearchIntegrations({ enabled: false, albumPlaybackMode: setting }));
+
+      await act(async () => {
+        await result.current.playItems(items, 0, wholeList);
+      });
+
+      expect(invokeMock).toHaveBeenCalledWith('search_play_items', { items, startIndex: 0, mode });
+    },
+  );
 
   it('configures Navidrome and activates it', async () => {
     const navSignedIn: ProviderStatus = {
