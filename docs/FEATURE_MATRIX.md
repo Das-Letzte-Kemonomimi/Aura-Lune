@@ -246,6 +246,11 @@
 - [x] **Scrobbling Społecznościowy**:
   - **Last.fm**: Autoryzacja sesji, raportowanie Now Playing i scrobbling po 50% czasu utworu.
   - **ListenBrainz**: Zgodność z protokołem ListenBrainz przez dedykowany token użytkownika.
+- [x] **Dwukierunkowa synchronizacja z własnym serwerem (Navidrome / Jellyfin)**:
+  - Odtworzenia utworów z serwera są na nim zapisywane (ten sam próg co lokalna historia; wyłączenie historii słuchania wyłącza też wysyłanie).
+  - Z menu utworu: ulubione, ocena w gwiazdkach (tylko Navidrome, Jellyfin nie ma gwiazdek), dodanie do playlisty, nowa playlista, usunięcie z otwartej playlisty.
+  - Zmiana nazwy i usuwanie playlist na serwerze (z potwierdzeniem).
+  - Zapisy wysyłane są dokładnie raz (bez ponawiania); testy działają wyłącznie na lokalnym serwerze-atrapie.
 - [x] **Kopia Zapasowa Profilu (Portability Backup)**:
   - Eksport i import całego profilu (ustawienia, presety DSP, baza danych, motywy) do spakowanego archiwum.
 

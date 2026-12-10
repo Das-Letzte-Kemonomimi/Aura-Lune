@@ -30,6 +30,10 @@
       {
         "en": "Composers: the library now reads who composed each track. You can show it as a column, sort and filter by it, search with composer:name, and edit it in the tag editor.",
         "pl": "Kompozytorzy: biblioteka odczytuje teraz, kto skomponował utwór. Możesz pokazać to w kolumnie, sortować i filtrować, szukać przez composer:nazwisko oraz edytować w edytorze tagów."
+      },
+      {
+        "en": "Your own server now keeps up with you: songs you play from Navidrome or Jellyfin are counted there, and you can mark favorites, give stars (Navidrome) and create, edit or delete its playlists from Aura-Lune.",
+        "pl": "Twój serwer jest teraz na bieżąco: odtworzenia z Navidrome i Jellyfin są tam zliczane, a z Aura-Lune możesz oznaczać ulubione, dawać gwiazdki (Navidrome) oraz tworzyć, zmieniać i usuwać tamtejsze playlisty."
       }
     ],
     "changed": [

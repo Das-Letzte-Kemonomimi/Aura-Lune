@@ -2857,5 +2857,18 @@
       "date_added": "Date d’ajout",
       "random": "Aléatoire"
     }
+  },
+  "serverSync": {
+    "menuLabel": "Options du serveur",
+    "favorite": "Ajouter aux favoris",
+    "unfavorite": "Retirer des favoris",
+    "addToPlaylist": "Ajouter à la playlist",
+    "newPlaylist": "Nouvelle playlist",
+    "create": "Créer",
+    "added": "Ajouté à {0}",
+    "removeFromPlaylist": "Retirer de cette playlist",
+    "rename": "Renommer",
+    "deletePlaylist": "Supprimer la playlist",
+    "deleteConfirm": "Supprimer « {0} » de votre serveur ? C’est irréversible."
   }
 }

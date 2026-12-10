@@ -2857,5 +2857,18 @@
       "date_added": "Date added",
       "random": "Random"
     }
+  },
+  "serverSync": {
+    "menuLabel": "Server options",
+    "favorite": "Add to favorites",
+    "unfavorite": "Remove from favorites",
+    "addToPlaylist": "Add to playlist",
+    "newPlaylist": "New playlist",
+    "create": "Create",
+    "added": "Added to {0}",
+    "removeFromPlaylist": "Remove from this playlist",
+    "rename": "Rename",
+    "deletePlaylist": "Delete playlist",
+    "deleteConfirm": "Delete “{0}” from your server? This cannot be undone."
   }
 }

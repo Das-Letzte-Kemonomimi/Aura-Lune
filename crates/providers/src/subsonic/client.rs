@@ -98,6 +98,22 @@ impl SubsonicClient {
     ) -> Result<Value, ProviderError> {
         let url = self.signed_url(cfg, endpoint, extra_params)?;
         let resp = self.http.send(self.http.client().get(url)).await?;
+        Self::read_json(resp).await
+    }
+
+    /// Like [`Self::get_json`] without retries, for endpoints that change something.
+    pub async fn get_json_once(
+        &self,
+        cfg: &NavidromeConfig,
+        endpoint: &str,
+        extra_params: &[(&str, &str)],
+    ) -> Result<Value, ProviderError> {
+        let url = self.signed_url(cfg, endpoint, extra_params)?;
+        let resp = self.http.send_once(self.http.client().get(url)).await?;
+        Self::read_json(resp).await
+    }
+
+    async fn read_json(resp: reqwest::Response) -> Result<Value, ProviderError> {
         let status = resp.status();
         if !status.is_success() {
             return Err(ProviderError::Network(format!(

@@ -2,6 +2,7 @@
 
 pub mod client;
 pub mod parser;
+mod sync;
 
 pub use client::{JellyfinClient, JellyfinConfig};
 
@@ -102,6 +103,10 @@ impl MusicProvider for JellyfinProvider {
         } else {
             ProviderAuthStatus::SignedOut
         }
+    }
+
+    fn server_sync(&self) -> Option<&dyn crate::sync::ServerSync> {
+        Some(self)
     }
 
     fn limitation(&self) -> Option<ProviderLimitation> {
@@ -515,16 +520,27 @@ impl MusicProvider for JellyfinProvider {
         let items_path = format!("Users/{uid}/Items");
         match kind {
             CatalogItemKind::Album | CatalogItemKind::Playlist => {
-                let track_params = [
-                    ("ParentId", external_id),
-                    ("Recursive", "true"),
-                    ("IncludeItemTypes", "Audio"),
-                    ("SortBy", "ParentIndexNumber,IndexNumber,SortName"),
-                ];
+                // A playlist has its own order, which removing an entry by position relies on.
+                let (tracks_path, track_params) = if kind == CatalogItemKind::Playlist {
+                    (
+                        format!("Playlists/{eid}/Items"),
+                        vec![("userId", self.config.user_id.trim())],
+                    )
+                } else {
+                    (
+                        items_path.clone(),
+                        vec![
+                            ("ParentId", external_id),
+                            ("Recursive", "true"),
+                            ("IncludeItemTypes", "Audio"),
+                            ("SortBy", "ParentIndexNumber,IndexNumber,SortName"),
+                        ],
+                    )
+                };
                 let (meta_res, tracks_body) = tokio::join!(
                     self.client.get_json(&self.config, &meta_path, &[]),
                     self.client
-                        .get_json(&self.config, &items_path, &track_params),
+                        .get_json(&self.config, &tracks_path, &track_params),
                 );
                 Ok(parser::parse_collection_detail(
                     meta_res.ok().as_ref(),

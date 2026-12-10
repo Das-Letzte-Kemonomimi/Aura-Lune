@@ -43,6 +43,20 @@ export interface ProviderStatus {
 
 export type CatalogItemKind = 'track' | 'album' | 'artist' | 'playlist';
 
+/** What a self-hosted server knows about one track for the signed-in user. */
+export interface ServerTrackState {
+  favorite: boolean;
+  /** Stars from 0 (unrated) to 5; `null` when the server has no star ratings. */
+  rating: number | null;
+}
+
+/** A server playlist the signed-in user can edit. */
+export interface ServerPlaylist {
+  id: string;
+  name: string;
+  track_count: number;
+}
+
 export interface CatalogItem {
   id: string;
   provider_id: string;

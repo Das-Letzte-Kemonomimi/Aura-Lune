@@ -16,6 +16,7 @@
 
 use crate::commands::playback::{sync_mpris_from_queue_item, tick_status, PlaybackStatusDto};
 use crate::setup::autoplay::AutoplayFiller;
+use crate::setup::server_plays::{ServerPlay, ServerPlayWatch};
 use crate::setup::silence_trim::SilenceTrimmer;
 use crate::AppState;
 use domain::listening::{outro_ms, EndReason, ListeningTracker, PlaybackSample};
@@ -250,6 +251,10 @@ impl TrackChangeWatcher {
 static LISTENING: std::sync::Mutex<ListeningTracker> =
     std::sync::Mutex::new(ListeningTracker::new());
 
+/// Plays of tracks from a self-hosted server, which are reported there instead.
+static SERVER_PLAYS: std::sync::Mutex<ServerPlayWatch> =
+    std::sync::Mutex::new(ServerPlayWatch::new());
+
 /// Current wall-clock Unix seconds and the local UTC offset in minutes.
 fn wall_clock() -> (i64, i32) {
     let now = chrono::Local::now();
@@ -303,6 +308,16 @@ fn record_listening(
         state.engine.crossfade_duration_ms(),
         audible_end_ms,
     );
+    if state.listening_history_enabled.load(Ordering::Relaxed) {
+        let uri = status.current_track.as_ref().map(|t| t.uri.as_str());
+        let play = SERVER_PLAYS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .on_sample(sample.clone(), uri);
+        if let Some(play) = play {
+            send_server_play(state, play);
+        }
+    }
     let updates = {
         let mut tracker = LISTENING
             .lock()
@@ -333,6 +348,27 @@ fn record_listening(
             }
         });
     }
+}
+
+/// Sends one play to the server it came from, in the background. A failure only costs that
+/// server its play count, so it is logged and not retried.
+fn send_server_play(state: &AppState, play: ServerPlay) {
+    let provider = crate::commands::integrations::search::provider_by_id(state, &play.provider_id);
+    state.rt.spawn(async move {
+        let Some(provider) = provider else {
+            return;
+        };
+        let Some(server) = provider.server_sync() else {
+            return;
+        };
+        if let Err(e) = server.report_play(&play.track_id, play.started_at).await {
+            warn!(
+                "Failed to send a play to {}: {}",
+                provider.display_name(),
+                e
+            );
+        }
+    });
 }
 
 /// Ends the open play event as `interrupted` and writes it synchronously. Called from

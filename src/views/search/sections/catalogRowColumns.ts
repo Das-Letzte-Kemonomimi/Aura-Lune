@@ -6,8 +6,8 @@ import { cn } from '../../../utils/cn';
  */
 export function catalogRowColumns(withAlbum: boolean) {
   return cn(
-    'grid grid-cols-[--spacing(8)_minmax(0,1fr)_--spacing(20)_--spacing(15)] items-center gap-3 px-2',
+    'grid grid-cols-[--spacing(8)_minmax(0,1fr)_--spacing(20)_--spacing(22)] items-center gap-3 px-2',
     // The album column needs a wide list (a container query, not the window width).
-    withAlbum && '@2xl:grid-cols-[--spacing(8)_minmax(0,3fr)_minmax(0,2fr)_--spacing(20)_--spacing(15)]',
+    withAlbum && '@2xl:grid-cols-[--spacing(8)_minmax(0,3fr)_minmax(0,2fr)_--spacing(20)_--spacing(22)]',
   );
 }
