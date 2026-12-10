@@ -1,6 +1,7 @@
 pub mod analysis;
 pub mod autoeq;
 pub mod bookmarks;
+pub mod credits;
 pub mod devices;
 pub mod dialogs;
 pub mod downloads;

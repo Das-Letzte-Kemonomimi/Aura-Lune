@@ -156,6 +156,9 @@
   - Generowanie fingerprintu audio Chromaprint (`fpcalc`) bezpośrednio z fali dźwiękowej.
   - Automatyczna identyfikacja nieotagowanych utworów przez API **AcoustID** i powiązanie z nagraniami i wydaniami MusicBrainz.
   - Wybór wariantów wydań (Studio, Live, Compilation) z procentem pewności dopasowania w oknie `TagEditorModal`.
+- [x] **Twórcy i powiązania utworu (`SongCreditsModal`)**:
+  - Autorzy, kompozytorzy, producenci, muzycy i realizatorzy z relacji **MusicBrainz**, a także sample, remiksy i inne wersje tej samej kompozycji.
+  - Powiązane utwory i osoby wskazują pozycje z własnej biblioteki, które można odtworzyć z okna. Zapytania tylko na żądanie, z limitem 1/s; odpowiedź zapisywana w bazie.
 - [x] **Wyszukiwarka i Pielęgnacja Okładek (`CoverArtPickerModal`)**:
   - Przeszukiwanie bazy **Cover Art Archive** po MBID lub nazwie.
   - Wybór kandydatów okładek, podgląd w wysokiej rozdzielczości, zapis do cache lub folderu albumu.

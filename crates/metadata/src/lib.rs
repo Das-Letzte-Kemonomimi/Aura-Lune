@@ -19,6 +19,7 @@ pub mod listenbrainz;
 pub mod lyrics;
 mod lyrics_words;
 pub mod musicbrainz;
+mod musicbrainz_credits;
 pub mod net_guard;
 pub mod text;
 
@@ -33,4 +34,5 @@ pub use lastfm::*;
 pub use listenbrainz::*;
 pub use lyrics::*;
 pub use musicbrainz::*;
+pub use musicbrainz_credits::parse_recording;
 pub use text::*;

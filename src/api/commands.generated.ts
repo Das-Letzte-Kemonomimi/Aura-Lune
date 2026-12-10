@@ -87,6 +87,7 @@ export const COMMAND_NAMES = [
   'get_queue_shuffle_order',
   'get_recap',
   'get_sample_track',
+  'get_song_credits',
   'get_sound_profiles',
   'get_status',
   'get_stem_mixer_state',

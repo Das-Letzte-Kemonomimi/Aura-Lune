@@ -24,6 +24,7 @@ pub mod updater;
 pub use commands::analysis::*;
 pub use commands::autoeq::*;
 pub use commands::bookmarks::*;
+pub use commands::credits::*;
 pub use commands::devices::*;
 pub use commands::dialogs::*;
 pub use commands::downloads::*;
@@ -341,6 +342,7 @@ pub fn run() {
             save_smart_playlist,
             delete_smart_playlist,
             match_smart_playlist,
+            get_song_credits,
             get_lyrics,
             set_mini_player_mode,
             toggle_favorite,
