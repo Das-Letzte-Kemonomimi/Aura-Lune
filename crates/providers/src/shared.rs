@@ -58,13 +58,27 @@ impl ProviderHttp {
         if let Some(limiter) = &self.rate_limiter {
             limiter.wait().await;
         }
-        send_with_retry(request).await.map_err(|e| {
-            // The request URL in the error carries the signed query (Subsonic `t` / `s`).
-            ProviderError::Network(domain::redact::redact_urls(&format!(
-                "HTTP request failed: {e}"
-            )))
-        })
+        send_with_retry(request).await.map_err(request_failed)
     }
+
+    /// Sends exactly once. For requests that change something: repeating one that timed out
+    /// could add a song twice or remove a second one.
+    pub async fn send_once(
+        &self,
+        request: reqwest::RequestBuilder,
+    ) -> Result<reqwest::Response, ProviderError> {
+        if let Some(limiter) = &self.rate_limiter {
+            limiter.wait().await;
+        }
+        request.send().await.map_err(request_failed)
+    }
+}
+
+fn request_failed(e: reqwest::Error) -> ProviderError {
+    // The request URL in the error carries the signed query (Subsonic `t` / `s`).
+    ProviderError::Network(domain::redact::redact_urls(&format!(
+        "HTTP request failed: {e}"
+    )))
 }
 
 /// Whether `path` is a file that resolves, symlinks included, to a place inside `dir`.

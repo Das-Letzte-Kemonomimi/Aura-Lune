@@ -2857,5 +2857,18 @@
       "date_added": "Dies additionis",
       "random": "Fortuito"
     }
+  },
+  "serverSync": {
+    "menuLabel": "Optiones servi",
+    "favorite": "Adde dilectis",
+    "unfavorite": "Remove ex dilectis",
+    "addToPlaylist": "Adde indici",
+    "newPlaylist": "Index novus",
+    "create": "Crea",
+    "added": "Additum ad {0}",
+    "removeFromPlaylist": "Remove ex hoc indice",
+    "rename": "Renomina",
+    "deletePlaylist": "Dele indicem",
+    "deleteConfirm": "Delere “{0}” ex servo tuo? Hoc revocari non potest."
   }
 }

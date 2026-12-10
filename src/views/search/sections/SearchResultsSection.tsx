@@ -98,6 +98,7 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
             {visibleTracks.map((track, idx) => (
               <CatalogTrackRow
                 key={`${track.id}-${idx}`}
+                loc={loc}
                 copy={copy}
                 track={track}
                 index={idx}

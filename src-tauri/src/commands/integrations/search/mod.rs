@@ -6,6 +6,7 @@ pub mod cache_meta;
 pub mod loudness;
 pub mod resolution;
 pub mod secrets;
+pub mod server_sync;
 
 pub(crate) use auth::persist_verified_youtube_session;
 pub use auth::{
@@ -20,6 +21,7 @@ pub use resolution::{
     invalidate_provider_stream, note_playing_uri, prewarm_provider_uri,
     resolve_provider_uri_blocking,
 };
+pub use server_sync::*;
 
 use super::super::error::CommandError;
 use super::super::playback::{clear_radio_state, sync_mpris_from_queue_item};
@@ -257,6 +259,13 @@ pub async fn reload_registry_from_db(
         *guard = next;
     }
     Ok(())
+}
+
+pub(crate) fn provider_by_id(
+    state: &AppState,
+    provider_id: &str,
+) -> Option<Arc<dyn providers::MusicProvider>> {
+    current_registry(state).get(provider_id).ok()
 }
 
 pub(super) fn current_registry(state: &AppState) -> Arc<ProviderRegistry> {

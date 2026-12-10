@@ -1,14 +1,18 @@
 import React from 'react';
 import { ListPlus, Play, Plus, Volume2 } from '../../../components/ui/icons';
 import { Badge, CardOpenButton, trackListRow } from '../../../components/ui';
+import { canSyncProvider } from '../../../hooks/useServerSync';
+import type { Translations } from '../../../i18n';
 import type { CatalogItem, QueueInsertMode } from '../../../types/integrations';
 import { cn } from '../../../utils/cn';
 import { formatDuration } from '../../../utils/timeFormat';
 import { TrackAction, TrackCover } from '../../library/sections/trackRowParts';
 import type { SearchCopy } from '../searchCopy';
 import { catalogRowColumns } from './catalogRowColumns';
+import { ServerTrackMenu, type OpenServerPlaylist } from './ServerTrackMenu';
 
 interface CatalogTrackRowProps {
+  loc: Translations;
   copy: SearchCopy;
   track: CatalogItem;
   /** Zero-based position in the list, shown from 1. */
@@ -18,18 +22,22 @@ interface CatalogTrackRowProps {
   showCover?: boolean;
   /** The album joins the artist under the title, gets a column of its own, or is left out. */
   album?: 'subline' | 'column' | 'hidden';
+  /** Set when the list is a playlist on the user's server, so a track can be taken out of it. */
+  playlist?: OpenServerPlaylist;
   onPlay: (index: number) => void;
   onQueue: (track: CatalogItem, mode: QueueInsertMode) => void;
 }
 
 /** A streaming track in a list: clicking anywhere on the row plays it. */
 export const CatalogTrackRow: React.FC<CatalogTrackRowProps> = ({
+  loc,
   copy,
   track,
   index,
   isCurrent,
   showCover = true,
   album = 'subline',
+  playlist,
   onPlay,
   onQueue,
 }) => {
@@ -88,6 +96,7 @@ export const CatalogTrackRow: React.FC<CatalogTrackRowProps> = ({
         <TrackAction label={copy.addToQueue} tone="neutral" onClick={() => onQueue(track, 'append')}>
           <ListPlus />
         </TrackAction>
+        {canSyncProvider(track.provider_id) && <ServerTrackMenu loc={loc} track={track} index={index} playlist={playlist} />}
       </span>
 
       <CardOpenButton label={`${copy.playNow}: ${track.title}`} title={track.title} onClick={() => onPlay(index)} />

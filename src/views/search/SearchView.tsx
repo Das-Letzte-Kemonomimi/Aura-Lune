@@ -193,6 +193,18 @@ export const SearchView: React.FC<SearchViewProps> = ({
           onBack={backFromCollection}
           onPlayTracks={(tracks, idx, wholeList) => void playItems(tracks, idx, wholeList)}
           onQueueTracks={(tracks, mode) => void queueItems(tracks, mode)}
+          onPlaylistChanged={() => {
+            if (!selectedCollection) return;
+            const { id, provider_id, kind, title } = selectedCollection;
+            void openCollection({ id, provider_id, kind, title, subtitle: null, album: null, duration_ms: null, cover_url: null, explicit: false, browse_params: null });
+            // The home shelves list playlists by name, so they need the new state too.
+            void retryBrowse();
+          }}
+          onPlaylistDeleted={() => {
+            backFromCollection();
+            void retryBrowse();
+          }}
+          showMessage={showMessage}
         />
       ) : searchResults || isSearching ? (
         <SearchResultsSection

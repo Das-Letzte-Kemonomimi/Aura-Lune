@@ -3,11 +3,13 @@ import { ArrowLeft, Clock, Disc, ListPlus, Music, Play, Shuffle, User } from '..
 import { Badge, Button, Card, DetailHero, EmptyState, Skeleton } from '../../../components/ui';
 import type { CatalogItem, CollectionDetail, QueueInsertMode } from '../../../types/integrations';
 import type { Translations } from '../../../i18n';
+import { canSyncProvider } from '../../../hooks/useServerSync';
 import { formatListenTime } from '../../../utils/timeFormat';
 import { fmt } from '../../../utils/fmt';
 import { catalogKindLabel, resolveSearchCopy } from '../searchCopy';
 import { CollectionTrackList } from './CollectionTrackList';
 import { CATALOG_KIND_STYLE } from './catalogKindStyle';
+import { ServerPlaylistActions } from './ServerPlaylistActions';
 
 interface CollectionDetailViewProps {
   loc: Translations;
@@ -18,6 +20,10 @@ interface CollectionDetailViewProps {
   /** `wholeList` marks Play all and Shuffle, as opposed to playing one track of the list. */
   onPlayTracks: (tracks: CatalogItem[], startIndex?: number, wholeList?: boolean) => void;
   onQueueTracks: (tracks: CatalogItem[], mode: QueueInsertMode) => void;
+  /** A server playlist was renamed or lost a track: load it again. */
+  onPlaylistChanged?: () => void;
+  onPlaylistDeleted?: () => void;
+  showMessage?: (msg: string, isError?: boolean) => void;
 }
 
 export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.memo(({
@@ -28,6 +34,9 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
   onBack,
   onPlayTracks,
   onQueueTracks,
+  onPlaylistChanged,
+  onPlaylistDeleted,
+  showMessage,
 }) => {
   const copy = resolveSearchCopy(loc);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -70,6 +79,8 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
 
   const playable = collection.tracks.filter((t) => t.kind === 'track');
   const isArtist = collection.kind === 'artist';
+  const isServerPlaylist = collection.kind === 'playlist' && canSyncProvider(collection.provider_id);
+  const changed = () => onPlaylistChanged?.();
   // A total that skips unknown lengths would be wrong, so it shows only when every track has one.
   const totalMs = playable.every((t) => t.duration_ms)
     ? playable.reduce((sum, t) => sum + (t.duration_ms ?? 0), 0)
@@ -124,22 +135,33 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
           </>
         }
         actions={
-          playable.length > 0 && (
-            <>
-              <Button variant="primary" size="lg" onClick={() => onPlayTracks(playable, 0, true)}>
-                <Play fill="currentColor" />
-                {copy.playAll}
-              </Button>
-              <Button variant="tinted" tone="pink" onClick={handleShufflePlay}>
-                <Shuffle />
-                {copy.shuffleAll}
-              </Button>
-              <Button variant="tinted" tone="cyan" onClick={() => onQueueTracks(playable, 'append')}>
-                <ListPlus />
-                {copy.addToQueue}
-              </Button>
-            </>
-          )
+          <>
+            {playable.length > 0 && (
+              <>
+                <Button variant="primary" size="lg" onClick={() => onPlayTracks(playable, 0, true)}>
+                  <Play fill="currentColor" />
+                  {copy.playAll}
+                </Button>
+                <Button variant="tinted" tone="pink" onClick={handleShufflePlay}>
+                  <Shuffle />
+                  {copy.shuffleAll}
+                </Button>
+                <Button variant="tinted" tone="cyan" onClick={() => onQueueTracks(playable, 'append')}>
+                  <ListPlus />
+                  {copy.addToQueue}
+                </Button>
+              </>
+            )}
+            {isServerPlaylist && (
+              <ServerPlaylistActions
+                loc={loc}
+                playlist={collection}
+                onRenamed={changed}
+                onDeleted={() => onPlaylistDeleted?.()}
+                showMessage={showMessage}
+              />
+            )}
+          </>
         }
       />
 
@@ -153,6 +175,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
           collection={collection}
           tracks={playable}
           currentPlayingUri={currentPlayingUri}
+          playlist={isServerPlaylist ? { id: collection.id, onChanged: changed } : undefined}
           onPlay={(index) => onPlayTracks(playable, index)}
           onQueue={(track, mode) => onQueueTracks([track], mode)}
         />

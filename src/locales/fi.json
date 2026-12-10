@@ -2857,5 +2857,18 @@
       "date_added": "Lisäyspäivä",
       "random": "Satunnainen"
     }
+  },
+  "serverSync": {
+    "menuLabel": "Palvelimen toiminnot",
+    "favorite": "Lisää suosikkeihin",
+    "unfavorite": "Poista suosikeista",
+    "addToPlaylist": "Lisää soittolistalle",
+    "newPlaylist": "Uusi soittolista",
+    "create": "Luo",
+    "added": "Lisätty listalle {0}",
+    "removeFromPlaylist": "Poista tältä soittolistalta",
+    "rename": "Nimeä uudelleen",
+    "deletePlaylist": "Poista soittolista",
+    "deleteConfirm": "Poistetaanko ”{0}” palvelimeltasi? Tätä ei voi perua."
   }
 }

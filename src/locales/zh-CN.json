@@ -2857,5 +2857,18 @@
       "date_added": "添加日期",
       "random": "随机"
     }
+  },
+  "serverSync": {
+    "menuLabel": "服务器操作",
+    "favorite": "添加到收藏",
+    "unfavorite": "从收藏中移除",
+    "addToPlaylist": "添加到播放列表",
+    "newPlaylist": "新建播放列表",
+    "create": "创建",
+    "added": "已添加到 {0}",
+    "removeFromPlaylist": "从此播放列表中移除",
+    "rename": "重命名",
+    "deletePlaylist": "删除播放列表",
+    "deleteConfirm": "要从服务器删除“{0}”吗？此操作无法撤销。"
   }
 }

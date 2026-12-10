@@ -2857,5 +2857,18 @@
       "date_added": "追加日",
       "random": "ランダム"
     }
+  },
+  "serverSync": {
+    "menuLabel": "サーバーの操作",
+    "favorite": "お気に入りに追加",
+    "unfavorite": "お気に入りから削除",
+    "addToPlaylist": "プレイリストに追加",
+    "newPlaylist": "新しいプレイリスト",
+    "create": "作成",
+    "added": "{0} に追加しました",
+    "removeFromPlaylist": "このプレイリストから削除",
+    "rename": "名前を変更",
+    "deletePlaylist": "プレイリストを削除",
+    "deleteConfirm": "サーバーから「{0}」を削除しますか？元に戻せません。"
   }
 }

@@ -2857,5 +2857,18 @@
       "date_added": "Hinzugefügt am",
       "random": "Zufällig"
     }
+  },
+  "serverSync": {
+    "menuLabel": "Serveroptionen",
+    "favorite": "Zu Favoriten hinzufügen",
+    "unfavorite": "Aus Favoriten entfernen",
+    "addToPlaylist": "Zur Playlist hinzufügen",
+    "newPlaylist": "Neue Playlist",
+    "create": "Erstellen",
+    "added": "Zu {0} hinzugefügt",
+    "removeFromPlaylist": "Aus dieser Playlist entfernen",
+    "rename": "Umbenennen",
+    "deletePlaylist": "Playlist löschen",
+    "deleteConfirm": "„{0}“ von deinem Server löschen? Das lässt sich nicht rückgängig machen."
   }
 }

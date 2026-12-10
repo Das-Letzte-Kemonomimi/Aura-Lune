@@ -8,6 +8,7 @@ import { buildProviderTrackUri } from '../../../utils/providerUri';
 import { resolveSearchCopy } from '../searchCopy';
 import { CatalogSectionHeader } from './CatalogSectionHeader';
 import { CatalogTrackRow } from './CatalogTrackRow';
+import type { OpenServerPlaylist } from './ServerTrackMenu';
 import { CATALOG_KIND_STYLE } from './catalogKindStyle';
 import { catalogRowColumns } from './catalogRowColumns';
 
@@ -16,6 +17,7 @@ interface CollectionTrackListProps {
   collection: CollectionDetail;
   tracks: CatalogItem[];
   currentPlayingUri?: string | null;
+  playlist?: OpenServerPlaylist;
   onPlay: (index: number) => void;
   onQueue: (track: CatalogItem, mode: QueueInsertMode) => void;
 }
@@ -26,6 +28,7 @@ export const CollectionTrackList: React.FC<CollectionTrackListProps> = ({
   collection,
   tracks,
   currentPlayingUri,
+  playlist,
   onPlay,
   onQueue,
 }) => {
@@ -50,7 +53,9 @@ export const CollectionTrackList: React.FC<CollectionTrackListProps> = ({
           {tracks.map((track, idx) => (
             <CatalogTrackRow
               key={`${track.id}-${idx}`}
+              loc={loc}
               copy={copy}
+              playlist={playlist}
               track={track}
               index={idx}
               isCurrent={currentPlayingUri === buildProviderTrackUri(track.provider_id, track.id)}

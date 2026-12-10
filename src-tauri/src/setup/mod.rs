@@ -7,6 +7,7 @@ pub mod fatal;
 pub mod library_watcher;
 pub mod linux_env;
 pub mod playback_ticker;
+pub mod server_plays;
 pub mod session;
 pub mod shutdown;
 pub mod silence_trim;

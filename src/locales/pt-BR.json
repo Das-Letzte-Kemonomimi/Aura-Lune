@@ -2857,5 +2857,18 @@
       "date_added": "Data de adição",
       "random": "Aleatório"
     }
+  },
+  "serverSync": {
+    "menuLabel": "Opções do servidor",
+    "favorite": "Adicionar aos favoritos",
+    "unfavorite": "Remover dos favoritos",
+    "addToPlaylist": "Adicionar à playlist",
+    "newPlaylist": "Nova playlist",
+    "create": "Criar",
+    "added": "Adicionado a {0}",
+    "removeFromPlaylist": "Remover desta playlist",
+    "rename": "Renomear",
+    "deletePlaylist": "Excluir playlist",
+    "deleteConfirm": "Excluir “{0}” do seu servidor? Não dá para desfazer."
   }
 }
