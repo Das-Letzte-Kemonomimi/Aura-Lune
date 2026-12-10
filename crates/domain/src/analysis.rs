@@ -92,6 +92,10 @@ pub enum AiTaskType {
     StemSeparation,
     ChordDetection,
     NoteTranscription,
+    /// Turns audio into an embedding ("Sounds like this").
+    SoundSimilarity,
+    /// Turns a description into an embedding in the same space ("Describe a playlist").
+    SoundDescription,
 }
 
 impl AiTaskType {
@@ -100,6 +104,8 @@ impl AiTaskType {
             AiTaskType::StemSeparation => "stem_separation",
             AiTaskType::ChordDetection => "chord_detection",
             AiTaskType::NoteTranscription => "note_transcription",
+            AiTaskType::SoundSimilarity => "sound_similarity",
+            AiTaskType::SoundDescription => "sound_description",
         }
     }
 
@@ -108,6 +114,8 @@ impl AiTaskType {
             "stem_separation" => Some(AiTaskType::StemSeparation),
             "chord_detection" => Some(AiTaskType::ChordDetection),
             "note_transcription" => Some(AiTaskType::NoteTranscription),
+            "sound_similarity" => Some(AiTaskType::SoundSimilarity),
+            "sound_description" => Some(AiTaskType::SoundDescription),
             _ => None,
         }
     }
@@ -126,6 +134,19 @@ pub struct AiModelInfo {
     pub download_url: Option<String>,
     pub is_installed: bool,
     pub description: String,
+    /// Other files the model cannot run without, downloaded together with it.
+    #[serde(default)]
+    pub companions: Vec<AiModelFile>,
+}
+
+/// A small file that belongs to a model, such as a tokenizer vocabulary.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AiModelFile {
+    pub file_path: String,
+    pub file_size: u64,
+    pub download_url: String,
+    /// Git blob id of the file: hosts publish no SHA-256 for small text files.
+    pub git_blob_sha1: String,
 }
 
 /// Music analysis engine capabilities reported to the frontend.

@@ -2562,7 +2562,9 @@
       "htdemucs_v4": "Separatio quattuor stirpium studii qualitate: vox, tympana, bassus et instrumenta comitantia.",
       "htdemucs_6s": "Exemplar sex stirpium auctum: vox, tympana, bassus, cithara, clavicordium et cetera.",
       "uvr_mdx_karaoke": "Vocem principalem a vocibus subsidiariis et harmoniis seiungit.",
-      "spotify_basic_pitch": "Transcriptio polyphonica instrumentorum et melodiarum in notas et tabulas MIDI."
+      "spotify_basic_pitch": "Transcriptio polyphonica instrumentorum et melodiarum in notas et tabulas MIDI.",
+      "clap_sound": "Discit quomodo carmina tua sonent, ad radiophoniam et cantum automaticum.",
+      "clap_text": "Carmina invenit quae descriptioni Anglice scriptae conveniant."
     },
     "packs": {
       "pack_core_4stem": "Divisio studii classica in quattuor stirpes principales: vox, tympana, bassus et cetera.",
@@ -2934,5 +2936,22 @@
     "kindRemixOf": "Remixtio carminis",
     "kindRemixedBy": "Remixtiones",
     "kindOtherVersion": "Aliae versiones"
+  },
+  "discovery": {
+    "startRadio": "Radiophoniam ab hoc carmine incipe",
+    "radioBySound": "Radiophonia coepta: {0} carmina similiter sonantia",
+    "radioByTags": "Radiophonia coepta: {0} carmina per notas electa (sonus huius carminis nondum perpensus est)",
+    "radioError": "Radiophonia incipi non potuit: {0}",
+    "analysisTitle": "Soni perscrutatio",
+    "analysisProgress": "{0} ex {1} carminibus perpensa",
+    "analysisFailed": "{0} fasciculi legi non potuerunt",
+    "analysisRunning": "Bibliotheca tua clam perpenditur. Cantus non turbatur.",
+    "analysisDone": "Tota bibliotheca perpensa est.",
+    "analysisWaiting": "Continuationem exspectat.",
+    "analysisPaused": "Intermissa.",
+    "analysisError": "Exemplar soni operari desiit: {0}",
+    "pause": "Intermitte",
+    "resume": "Resume",
+    "retry": "Iterum conare"
   }
 }

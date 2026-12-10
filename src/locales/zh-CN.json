@@ -2562,7 +2562,9 @@
       "htdemucs_v4": "工作室级 4 轨分离: 人声、鼓组、贝斯与伴奏乐器。",
       "htdemucs_6s": "扩展 6 轨模型: 人声、鼓组、贝斯、吉他、钢琴与其他。",
       "uvr_mdx_karaoke": "专门从和声与伴唱中分离主唱人声。",
-      "spotify_basic_pitch": "将乐器与旋律进行复音转录，直接生成音符与 MIDI 文件。"
+      "spotify_basic_pitch": "将乐器与旋律进行复音转录，直接生成音符与 MIDI 文件。",
+      "clap_sound": "学习歌曲的听感，用于歌曲电台和自动播放。",
+      "clap_text": "查找符合英文描述的歌曲。"
     },
     "packs": {
       "pack_core_4stem": "经典工作室 4 轨分离: 人声、鼓组、贝斯与其他。",
@@ -2934,5 +2936,22 @@
     "kindRemixOf": "改编自",
     "kindRemixedBy": "混音版本",
     "kindOtherVersion": "其他版本"
+  },
+  "discovery": {
+    "startRadio": "以这首歌开启电台",
+    "radioBySound": "电台已开启：{0} 首听感相近的歌曲",
+    "radioByTags": "电台已开启：按标签挑选了 {0} 首歌曲（这首歌的声音尚未分析）",
+    "radioError": "无法开启电台：{0}",
+    "analysisTitle": "声音分析",
+    "analysisProgress": "已分析 {0} / {1} 首歌曲",
+    "analysisFailed": "有 {0} 个文件无法读取",
+    "analysisRunning": "正在后台分析你的曲库，不影响播放。",
+    "analysisDone": "整个曲库已分析完毕。",
+    "analysisWaiting": "等待继续。",
+    "analysisPaused": "已暂停。",
+    "analysisError": "声音模型停止工作：{0}",
+    "pause": "暂停",
+    "resume": "继续",
+    "retry": "重试"
   }
 }

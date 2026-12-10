@@ -2562,7 +2562,9 @@
       "htdemucs_v4": "Separación de 4 stems con calidad de estudio: voz, batería, bajo y acompañamiento.",
       "htdemucs_6s": "Modelo ampliado de 6 stems: voz, batería, bajo, guitarra, piano y otros.",
       "uvr_mdx_karaoke": "Aísla la voz principal de los coros y las armonías.",
-      "spotify_basic_pitch": "Transcripción polifónica de instrumentos y melodías a notas y archivos MIDI."
+      "spotify_basic_pitch": "Transcripción polifónica de instrumentos y melodías a notas y archivos MIDI.",
+      "clap_sound": "Aprende cómo suenan tus canciones, para la radio y la reproducción automática.",
+      "clap_text": "Encuentra canciones que encajan con una descripción en inglés."
     },
     "packs": {
       "pack_core_4stem": "División clásica en 4 stems principales: voz, batería, bajo y otros.",
@@ -2934,5 +2936,22 @@
     "kindRemixOf": "Remezcla de",
     "kindRemixedBy": "Remezclas",
     "kindOtherVersion": "Otras versiones"
+  },
+  "discovery": {
+    "startRadio": "Iniciar radio con esta canción",
+    "radioBySound": "Radio iniciada: {0} canciones que suenan parecido",
+    "radioByTags": "Radio iniciada: {0} canciones elegidas por etiquetas (el sonido de esta canción aún no se ha analizado)",
+    "radioError": "No se pudo iniciar la radio: {0}",
+    "analysisTitle": "Análisis de sonido",
+    "analysisProgress": "{0} de {1} canciones analizadas",
+    "analysisFailed": "No se pudieron leer {0} archivos",
+    "analysisRunning": "Analizando tu biblioteca en segundo plano. La reproducción no se ve afectada.",
+    "analysisDone": "Toda tu biblioteca está analizada.",
+    "analysisWaiting": "Esperando para continuar.",
+    "analysisPaused": "En pausa.",
+    "analysisError": "El modelo de sonido dejó de funcionar: {0}",
+    "pause": "Pausar",
+    "resume": "Reanudar",
+    "retry": "Reintentar"
   }
 }

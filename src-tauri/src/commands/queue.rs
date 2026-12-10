@@ -539,7 +539,7 @@ pub fn play_previous_internal(state: &AppState) -> Result<Option<QueueItem>, Com
 
 /// Shared handling after a track switch: clears the stream tag (except for radio),
 /// syncs MPRIS and saves the queue + session.
-fn after_track_switch(state: &AppState, item: Option<&QueueItem>) {
+pub(crate) fn after_track_switch(state: &AppState, item: Option<&QueueItem>) {
     if let Some(item) = item {
         if !item.id.starts_with("radio-") {
             crate::commands::playback::clear_radio_state(state);

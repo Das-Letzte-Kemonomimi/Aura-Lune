@@ -2562,7 +2562,9 @@
       "htdemucs_v4": "スタジオ品質の4ステム分離: ボーカル・ドラム・ベース・伴奏楽器。",
       "htdemucs_6s": "拡張6ステムモデル: ボーカル・ドラム・ベース・ギター・ピアノ・その他。",
       "uvr_mdx_karaoke": "コーラスやハモリからメインボーカルを専用分離します。",
-      "spotify_basic_pitch": "楽器やメロディをポリフォニックに採譜しノートや MIDI へ変換します。"
+      "spotify_basic_pitch": "楽器やメロディをポリフォニックに採譜しノートや MIDI へ変換します。",
+      "clap_sound": "曲の響きを学習し、ソングラジオと自動再生に使います。",
+      "clap_text": "英語の説明文に合う曲を探します。"
     },
     "packs": {
       "pack_core_4stem": "ボーカル・ドラム・ベース・その他の定番スタジオ4ステム分離。",
@@ -2934,5 +2936,22 @@
     "kindRemixOf": "リミックス元",
     "kindRemixedBy": "リミックス版",
     "kindOtherVersion": "別バージョン"
+  },
+  "discovery": {
+    "startRadio": "この曲からラジオを開始",
+    "radioBySound": "ラジオを開始しました：似た雰囲気の{0}曲",
+    "radioByTags": "ラジオを開始しました：タグで選んだ{0}曲（この曲の音はまだ解析されていません）",
+    "radioError": "ラジオを開始できませんでした: {0}",
+    "analysisTitle": "サウンド解析",
+    "analysisProgress": "{1}曲中{0}曲を解析済み",
+    "analysisFailed": "読み込めないファイル: {0}件",
+    "analysisRunning": "バックグラウンドでライブラリを解析中です。再生には影響しません。",
+    "analysisDone": "ライブラリ全体の解析が完了しています。",
+    "analysisWaiting": "再開を待っています。",
+    "analysisPaused": "一時停止中。",
+    "analysisError": "サウンドモデルが動作しなくなりました: {0}",
+    "pause": "一時停止",
+    "resume": "再開",
+    "retry": "再試行"
   }
 }

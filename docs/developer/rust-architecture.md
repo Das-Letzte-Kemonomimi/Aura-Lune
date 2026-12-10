@@ -78,6 +78,12 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
   - `uri.rs`: Single source of truth for path → GStreamer URI conversion (`media_uri`, `media_uri_checked`, `local_path`) with percent-encoding of spaces/non-ASCII and no double encoding. Never build `file://` URIs with `format!`.
 - **Tests**: Comprehensive integration suites under `crates/audio-engine/tests/` (`playback_test.rs`, `flac_slow_test.rs`, `metadata_editor_test.rs`, `device_and_model_manager_test.rs`, etc.).
 
+## `crates/sound-embed`
+- **Purpose**: CLAP embeddings in a shared audio/text space, run with `tract` (pure Rust ONNX). Knows nothing about the library.
+- **Parts**: `MelFrontend` (48 kHz, 10 s log-mel spectrogram, matching Hugging Face's `ClapFeatureExtractor`), `Tokenizer` (RoBERTa byte-level BPE), `AudioEncoder` / `TextEncoder` (unit-length vectors).
+- **Users**: the host's background analyser (`src-tauri/src/setup/sound_analysis.rs`). The model files are listed in `audio-engine/src/sound_models.rs`; comparing vectors is `domain::similarity`.
+- **Tests**: `crates/sound-embed/tests/` runs the encoders on tiny ONNX files generated in the test, so no weights are needed.
+
 ## `crates/storage` (Modular Architecture)
 - **Purpose**: SQLite persistence layer built with `sqlx`, partitioned into domain submodules:
   - [`src/models.rs`](../../crates/storage/src/models.rs): Database records (`TrackRecord`, `AlbumRecord`, `ArtistRecord`, `DspPresetRecord`, `DuplicateGroup`, `PlayEventUpsert`, `PlayEventOutcome`, `CURRENT_TAG_VERSION`) and `StorageError`.

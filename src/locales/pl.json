@@ -2562,7 +2562,9 @@
       "htdemucs_v4": "Studyjnej jakości rozbicie utworu na 4 stem-y: wokal, perkusja, bas i instrumenty towarzyszące.",
       "htdemucs_6s": "Rozszerzony model 6-ścieżkowy: Wokal, Perkusja, Bas, Gitara, Fortepian oraz Podkład.",
       "uvr_mdx_karaoke": "Dedykowana izolacja wokalu prowadzącego (Lead) od chórków i harmonii (Backing).",
-      "spotify_basic_pitch": "Wielogłosowa polifoniczna transkrypcja instrumentów i melodii wprost do nut i plików MIDI."
+      "spotify_basic_pitch": "Wielogłosowa polifoniczna transkrypcja instrumentów i melodii wprost do nut i plików MIDI.",
+      "clap_sound": "Poznaje brzmienie Twoich utworów na potrzeby radia i autoodtwarzania.",
+      "clap_text": "Wyszukuje utwory pasujące do opisu po angielsku."
     },
     "packs": {
       "pack_core_4stem": "Klasyczny studyjny podział na 4 główne stemy: Wokal, Perkusja, Bas oraz Podkład.",
@@ -2934,5 +2936,22 @@
     "kindRemixOf": "Remiks utworu",
     "kindRemixedBy": "Remiksy",
     "kindOtherVersion": "Inne wersje"
+  },
+  "discovery": {
+    "startRadio": "Włącz radio z tym utworem",
+    "radioBySound": "Radio włączone: {0} utworów o podobnym brzmieniu",
+    "radioByTags": "Radio włączone: {0} utworów dobranych po tagach (brzmienie tego utworu nie zostało jeszcze przeanalizowane)",
+    "radioError": "Nie udało się włączyć radia: {0}",
+    "analysisTitle": "Analiza brzmienia",
+    "analysisProgress": "Przeanalizowano {0} z {1} utworów",
+    "analysisFailed": "Nie udało się odczytać plików: {0}",
+    "analysisRunning": "Biblioteka jest analizowana w tle. Nie wpływa to na odtwarzanie.",
+    "analysisDone": "Cała biblioteka jest przeanalizowana.",
+    "analysisWaiting": "Czeka na wznowienie pracy.",
+    "analysisPaused": "Wstrzymana.",
+    "analysisError": "Model brzmienia przestał działać: {0}",
+    "pause": "Wstrzymaj",
+    "resume": "Wznów",
+    "retry": "Spróbuj ponownie"
   }
 }

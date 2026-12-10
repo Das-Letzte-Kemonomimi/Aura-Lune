@@ -4,6 +4,7 @@ pub mod bookmarks;
 pub mod credits;
 pub mod devices;
 pub mod dialogs;
+pub mod discovery;
 pub mod downloads;
 pub mod dsp;
 pub mod error;

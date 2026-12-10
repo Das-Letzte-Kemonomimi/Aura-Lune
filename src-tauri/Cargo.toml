@@ -25,6 +25,7 @@ desktop-integration = { path = "../crates/desktop-integration" }
 metadata = { path = "../crates/metadata" }
 downloads = { path = "../crates/downloads" }
 providers = { path = "../crates/providers" }
+sound-embed = { path = "../crates/sound-embed" }
 async-trait = { workspace = true }
 tokio.workspace = true
 serde.workspace = true

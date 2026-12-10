@@ -16,6 +16,7 @@ pub use crate::setup::session::{
     is_demo_session_state, is_radio_session_state, restore_radio_session_item, SavedRadioStation,
     SavedSessionState, SessionSaver, DEFAULT_SAMPLE_ITEM_ID,
 };
+use crate::setup::sound_analysis::{SoundAnalysis, SOUND_ANALYSIS_SETTING};
 use crate::setup::tray::setup_tray_and_window_events;
 use crate::AppState;
 use audio_engine::AudioEngine;
@@ -639,6 +640,12 @@ fn build_app_state(
                 .map(|v| v != "false")
                 .unwrap_or(true),
         )),
+        sound_analysis: Arc::new(SoundAnalysis::new(
+            settings
+                .get(SOUND_ANALYSIS_SETTING)
+                .map(|v| v != "false")
+                .unwrap_or(true),
+        )),
         app_icon_style: Arc::new(std::sync::RwLock::new(
             normalize_icon_style(icon_style).to_string(),
         )),
@@ -903,6 +910,9 @@ pub fn init_app(
     }
 
     crate::setup::autoplay::install_next_hook(&app_state);
+    app_state
+        .sound_analysis
+        .start(app_state.db.clone(), rt.handle().clone());
     let _ = app_state.provider_events.set(app.handle().clone());
     app.manage(app_state.clone());
     app.manage(domain::window::MiniPlayerMemory::default());

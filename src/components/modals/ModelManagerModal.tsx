@@ -19,6 +19,7 @@ import {
   SectionHeader,
   Spinner,
 } from '../ui';
+import { SoundAnalysisCard } from './SoundAnalysisCard';
 
 export interface ModelManagerModalProps {
   isOpen: boolean;
@@ -154,6 +155,8 @@ export function ModelManagerModal({
         </Card>
       )}
 
+      {models.some((m) => m.id === 'clap_sound' && m.is_installed) && <SoundAnalysisCard loc={t} />}
+
       {/* Models */}
       <div className="flex flex-col gap-3">
         <h3 className="label-caps mt-1">{t.aiModels.availableModels}</h3>
@@ -166,7 +169,8 @@ export function ModelManagerModal({
           models.map((model) => {
             const isDown = downloading[model.id] !== undefined;
             const progress = downloading[model.id] || 0;
-            const sizeMb = (model.file_size / (1024 * 1024)).toFixed(0);
+            const bytes = (model.companions ?? []).reduce((sum, file) => sum + file.file_size, model.file_size);
+            const sizeMb = (bytes / (1024 * 1024)).toFixed(0);
             return (
               <Card key={model.id} padding="sm" className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex max-w-130 flex-col gap-1">

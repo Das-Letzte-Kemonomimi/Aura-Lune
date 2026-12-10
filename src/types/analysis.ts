@@ -87,6 +87,8 @@ export interface AiModelInfo {
   download_url?: string;
   is_installed: boolean;
   description: string;
+  /** Further files downloaded with the model, such as a tokenizer vocabulary. */
+  companions?: { file_size: number }[];
 }
 
 export interface AnalysisCapabilities {

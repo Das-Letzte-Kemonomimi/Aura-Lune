@@ -2562,7 +2562,9 @@
       "htdemucs_v4": "Studio-quality 4-stem separation: vocals, drums, bass and accompanying instruments.",
       "htdemucs_6s": "Extended 6-stem model: Vocals, Drums, Bass, Guitar, Piano and Other.",
       "uvr_mdx_karaoke": "Dedicated isolation of the lead vocal from backing vocals and harmonies.",
-      "spotify_basic_pitch": "Polyphonic transcription of instruments and melodies straight to notes and MIDI files."
+      "spotify_basic_pitch": "Polyphonic transcription of instruments and melodies straight to notes and MIDI files.",
+      "clap_sound": "Learns how your songs sound, for song radio and Autoplay.",
+      "clap_text": "Finds songs that match a description written in English."
     },
     "packs": {
       "pack_core_4stem": "Classic studio split into 4 main stems: Vocals, Drums, Bass and Other.",
@@ -2934,5 +2936,22 @@
     "kindRemixOf": "Remix of",
     "kindRemixedBy": "Remixes",
     "kindOtherVersion": "Other versions"
+  },
+  "discovery": {
+    "startRadio": "Start radio from this song",
+    "radioBySound": "Radio started: {0} songs that sound alike",
+    "radioByTags": "Radio started: {0} songs, matched by tags (this song has not been analysed by sound)",
+    "radioError": "Could not start the radio: {0}",
+    "analysisTitle": "Sound analysis",
+    "analysisProgress": "{0} of {1} songs analysed",
+    "analysisFailed": "{0} files could not be read",
+    "analysisRunning": "Listening to your library in the background. Playback is not affected.",
+    "analysisDone": "Your whole library is analysed.",
+    "analysisWaiting": "Waiting to continue.",
+    "analysisPaused": "Paused.",
+    "analysisError": "The sound model stopped working: {0}",
+    "pause": "Pause",
+    "resume": "Resume",
+    "retry": "Try again"
   }
 }

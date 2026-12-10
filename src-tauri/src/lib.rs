@@ -27,6 +27,7 @@ pub use commands::bookmarks::*;
 pub use commands::credits::*;
 pub use commands::devices::*;
 pub use commands::dialogs::*;
+pub use commands::discovery::*;
 pub use commands::downloads::*;
 pub use commands::dsp::*;
 pub use commands::fonts::*;
@@ -84,6 +85,8 @@ pub struct AppState {
     pub listening_history_enabled: Arc<std::sync::atomic::AtomicBool>,
     /// Cache of the `autoplay_enabled` setting (read every tick and on every "Next").
     pub autoplay_enabled: Arc<std::sync::atomic::AtomicBool>,
+    /// Analyses the library's sound in the background (see `setup::sound_analysis`).
+    pub sound_analysis: Arc<setup::sound_analysis::SoundAnalysis>,
     /// Cache of the `app_icon_style` setting (`"lineout"` or `"classic"`).
     pub app_icon_style: Arc<std::sync::RwLock<String>>,
     /// Whether the main window has already been revealed to the Wayland compositor.
@@ -343,6 +346,9 @@ pub fn run() {
             delete_smart_playlist,
             match_smart_playlist,
             get_song_credits,
+            get_sound_analysis_status,
+            set_sound_analysis_enabled,
+            start_song_radio,
             get_lyrics,
             set_mini_player_mode,
             toggle_favorite,

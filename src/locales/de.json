@@ -2562,7 +2562,9 @@
       "htdemucs_v4": "Trennung in 4 Stems in Studioqualität: Gesang, Schlagzeug, Bass und begleitende Instrumente.",
       "htdemucs_6s": "Erweitertes 6-Stem-Modell: Gesang, Schlagzeug, Bass, Gitarre, Klavier und Sonstiges.",
       "uvr_mdx_karaoke": "Gezielte Isolierung des Leadgesangs von Backing-Vocals und Harmonien.",
-      "spotify_basic_pitch": "Polyphone Transkription von Instrumenten und Melodien direkt in Noten und MIDI-Dateien."
+      "spotify_basic_pitch": "Polyphone Transkription von Instrumenten und Melodien direkt in Noten und MIDI-Dateien.",
+      "clap_sound": "Lernt, wie deine Titel klingen, für Titelradio und Autoplay.",
+      "clap_text": "Findet Titel, die zu einer Beschreibung auf Englisch passen."
     },
     "packs": {
       "pack_core_4stem": "Klassische Studio-Aufteilung in 4 Haupt-Stems: Gesang, Schlagzeug, Bass und Sonstiges.",
@@ -2934,5 +2936,22 @@
     "kindRemixOf": "Remix des Titels",
     "kindRemixedBy": "Remixe",
     "kindOtherVersion": "Andere Versionen"
+  },
+  "discovery": {
+    "startRadio": "Radio mit diesem Titel starten",
+    "radioBySound": "Radio gestartet: {0} ähnlich klingende Titel",
+    "radioByTags": "Radio gestartet: {0} Titel nach Tags ausgewählt (der Klang dieses Titels ist noch nicht analysiert)",
+    "radioError": "Radio konnte nicht gestartet werden: {0}",
+    "analysisTitle": "Klanganalyse",
+    "analysisProgress": "{0} von {1} Titeln analysiert",
+    "analysisFailed": "{0} Dateien konnten nicht gelesen werden",
+    "analysisRunning": "Deine Bibliothek wird im Hintergrund analysiert. Die Wiedergabe wird nicht beeinträchtigt.",
+    "analysisDone": "Deine gesamte Bibliothek ist analysiert.",
+    "analysisWaiting": "Wartet auf Fortsetzung.",
+    "analysisPaused": "Pausiert.",
+    "analysisError": "Das Klangmodell funktioniert nicht mehr: {0}",
+    "pause": "Anhalten",
+    "resume": "Fortsetzen",
+    "retry": "Erneut versuchen"
   }
 }
