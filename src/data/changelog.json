@@ -24,6 +24,10 @@
       {
         "en": "Output and Engine now have separate tabs in Settings. The Output tab shows at a glance what you are listening on, and sound card options are tucked under each card.",
         "pl": "Wyjście i Silnik mają teraz osobne karty w ustawieniach. Karta Wyjście od razu pokazuje, na czym słuchasz, a opcje kart dźwiękowych są schowane przy każdej z nich."
+      },
+      {
+        "en": "Search now has its own button on the right of the top bar, apart from the other views. If you hide it in Settings → Appearance, it disappears completely.",
+        "pl": "Szukaj ma teraz własny przycisk po prawej stronie górnego paska, osobno od pozostałych widoków. Po ukryciu w Ustawieniach → Wygląd znika całkowicie."
       }
     ],
     "fixed": [

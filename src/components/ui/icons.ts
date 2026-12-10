@@ -50,6 +50,7 @@ export {
   IconCloudRain as CloudRain,
   IconCloudUpload as UploadCloud,
   IconCoffee as Coffee,
+  IconCommand as Command,
   IconCopy as Copy,
   IconCpu as Cpu,
   IconCrosshair as Crosshair,
