@@ -126,6 +126,12 @@ impl From<audio_engine::AudioEngineError> for CommandError {
     }
 }
 
+impl From<sound_embed::EmbedError> for CommandError {
+    fn from(error: sound_embed::EmbedError) -> Self {
+        Self::new(ErrorCode::Engine, error.to_string())
+    }
+}
+
 impl From<audio_engine::AnalysisError> for CommandError {
     fn from(e: audio_engine::AnalysisError) -> Self {
         use audio_engine::AnalysisError as E;

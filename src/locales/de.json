@@ -2953,5 +2953,23 @@
     "pause": "Anhalten",
     "resume": "Fortsetzen",
     "retry": "Erneut versuchen"
+  },
+  "describe": {
+    "open": "Playlist beschreiben",
+    "title": "Playlist beschreiben",
+    "subtitle": "Sag, was du hören willst. Alles bleibt auf deinem Computer.",
+    "label": "Beschreibung (auf Englisch)",
+    "placeholder": "rainy night, soft vocals",
+    "hint": "Eine Stimmung oder Instrumente, dazu Wörter wie favourites, never played, recently added, ein Genre aus deiner Bibliothek, 100 bpm oder 20 songs.",
+    "find": "Titel suchen",
+    "found": "Gefundene Titel: {0}",
+    "filters": "Filter: {0}",
+    "noModel": "Für Stimmungen wird das Textmodell benötigt. Lade es unter KI-Modelle herunter.",
+    "noAnalysis": "Noch kein passender Titel wurde analysiert. Lade das Klangmodell unter KI-Modelle herunter und lass die Analyse laufen.",
+    "nothing": "Kein Titel passt zu dieser Beschreibung.",
+    "play": "Abspielen",
+    "save": "Als Playlist speichern",
+    "saved": "Playlist „{0}“ gespeichert",
+    "error": "Playlist konnte nicht erstellt werden: {0}"
   }
 }

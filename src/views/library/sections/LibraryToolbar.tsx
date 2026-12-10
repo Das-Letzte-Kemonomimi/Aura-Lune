@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, Clock, Copy, Disc, Edit3, FileCode, Flame, Heart, LayoutGrid, List, ListFilter, Mic2, Moon, Music, Play, Plus, Search, Sparkles, Star, X, Zap } from '../../../components/ui/icons';
+import { requestDescribePlaylist } from '../../../state/describePlaylist';
 import { errorMessage, invoke } from '../../../api/ipc';
 import { savedSmartFilter } from '../../../hooks/useSmartPlaylists';
 import type { SmartPlaylistFilter } from '../../../hooks/useLibraryManager';
@@ -312,6 +313,10 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
           <Button variant="tinted" tone="cyan" size="sm" onClick={smartPlaylists.openNew}>
             <Plus />
             {loc.smartPlaylists.new}
+          </Button>
+          <Button variant="tinted" tone="purple" size="sm" onClick={requestDescribePlaylist}>
+            <Sparkles />
+            {loc.describe.open}
           </Button>
           <div className="ml-auto flex items-center gap-2">
             <LibraryColumnPicker loc={loc} table={table} hiddenByFit={hiddenByFit} />

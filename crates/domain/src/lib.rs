@@ -9,6 +9,7 @@ pub mod credits;
 pub mod crossfade;
 pub mod crossfeed;
 pub mod cue;
+pub mod describe;
 pub mod device;
 pub mod dynamics;
 pub mod equalizer;

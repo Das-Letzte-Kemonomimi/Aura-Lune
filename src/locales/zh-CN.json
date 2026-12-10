@@ -2953,5 +2953,23 @@
     "pause": "暂停",
     "resume": "继续",
     "retry": "重试"
+  },
+  "describe": {
+    "open": "用描述生成歌单",
+    "title": "用描述生成歌单",
+    "subtitle": "说说你想听什么。一切都在你的电脑上完成。",
+    "label": "描述（用英文）",
+    "placeholder": "rainy night, soft vocals",
+    "hint": "可以写氛围或乐器，也可以加上 favourites、never played、recently added、曲库中的流派、100 bpm 或 20 songs。",
+    "find": "查找歌曲",
+    "found": "找到歌曲：{0}",
+    "filters": "筛选条件：{0}",
+    "noModel": "按氛围匹配需要文本模型，请在“AI 模型”中下载。",
+    "noAnalysis": "还没有符合条件的歌曲完成分析。请在“AI 模型”中下载声音模型并等待分析完成。",
+    "nothing": "没有符合该描述的歌曲。",
+    "play": "播放",
+    "save": "保存为歌单",
+    "saved": "已保存歌单“{0}”",
+    "error": "无法生成歌单：{0}"
   }
 }

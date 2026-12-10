@@ -1,14 +1,29 @@
-//! Discovery: progress of the sound analysis, and radio started from a song.
+//! Discovery: progress of the sound analysis, radio started from a song, and playlists made
+//! from a description.
 
 use super::error::CommandError;
 use super::queue::{after_track_switch, persist_queue_state};
-use crate::setup::autoplay::song_radio;
+use crate::setup::autoplay::{queue_items, song_radio};
 use crate::setup::sound_analysis::SOUND_ANALYSIS_SETTING;
 use crate::AppState;
-use audio_engine::sound_models::{installed_model, SOUND_MODEL_ID};
+use audio_engine::sound_models::{installed_model, SOUND_MODEL_ID, TEXT_MODEL_ID};
+use domain::describe::{pick_tracks, read_description, SoundMatch};
+use domain::queue::QueueItem;
+use domain::smart_playlist::SmartTrack;
 use serde::{Deserialize, Serialize};
-use std::time::{SystemTime, UNIX_EPOCH};
+use sound_embed::TextEncoder;
+use std::path::Path;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::State;
+
+/// Longest description accepted, in characters.
+const MAX_DESCRIPTION: usize = 300;
+
+fn since_epoch() -> Duration {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SoundAnalysisStatusDto {
@@ -71,9 +86,7 @@ pub async fn start_song_radio(
     track_id: i64,
     state: State<'_, AppState>,
 ) -> Result<SongRadioDto, CommandError> {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
+    let now = since_epoch();
     let radio = song_radio(
         &state.db,
         track_id,
@@ -96,4 +109,68 @@ pub async fn start_song_radio(
         Ok(started)
     })
     .await?
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DescribedPlaylistDto {
+    pub tracks: Vec<QueueItem>,
+    /// The parts of the description that became filters, as typed.
+    pub filters: Vec<String>,
+    /// Whether the rest of it could be matched by sound.
+    pub sound: SoundMatch,
+}
+
+/// The embedding of a description, or `None` without the text model.
+fn embed_description(text: &str) -> Result<Option<Vec<f32>>, CommandError> {
+    let Some(model) = installed_model(TEXT_MODEL_ID) else {
+        return Ok(None);
+    };
+    let [vocab, merges] = model.companions.as_slice() else {
+        return Err(CommandError::internal("The text model has no tokenizer"));
+    };
+    // Loaded for each request: it is large and described playlists are occasional.
+    let encoder = TextEncoder::load(
+        Path::new(&model.file_path),
+        Path::new(&vocab.file_path),
+        Path::new(&merges.file_path),
+    )?;
+    Ok(Some(encoder.embed(text)?))
+}
+
+/// Finds library tracks that fit a description such as "rainy night, soft vocals". Everything
+/// happens on this computer.
+#[tauri::command]
+pub async fn describe_playlist(
+    description: String,
+    state: State<'_, AppState>,
+) -> Result<DescribedPlaylistDto, CommandError> {
+    let description = description.trim().to_string();
+    if description.is_empty() || description.chars().count() > MAX_DESCRIPTION {
+        return Err(CommandError::validation(format!(
+            "Describe the playlist in 1 to {MAX_DESCRIPTION} characters"
+        )));
+    }
+    let records = state.db.list_tracks().await?;
+    let request = read_description(
+        &description,
+        records.iter().filter_map(|r| r.genre.as_deref()),
+    );
+    let target = if request.sound.is_empty() {
+        None
+    } else {
+        let text = request.sound.clone();
+        tokio::task::spawn_blocking(move || embed_description(&text)).await??
+    };
+    let embeddings = match target {
+        Some(_) => state.db.list_embeddings(SOUND_MODEL_ID).await?,
+        None => Vec::new(),
+    };
+    let tracks: Vec<SmartTrack<'_>> = records.iter().map(SmartTrack::from).collect();
+    let now = i64::try_from(since_epoch().as_secs()).unwrap_or(i64::MAX);
+    let found = pick_tracks(&request, &tracks, target.as_deref(), &embeddings, now);
+    Ok(DescribedPlaylistDto {
+        tracks: queue_items(&state.db, &found.track_ids, "describe").await?,
+        filters: request.understood,
+        sound: found.sound,
+    })
 }
