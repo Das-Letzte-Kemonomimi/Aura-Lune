@@ -1,5 +1,5 @@
-import { act, renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { cleanup, act, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { invokeMock } from '../test/ipcMock';
 import { notifyProvidersChanged, useProvidersConfig } from './useProvidersConfig';
 import { toolsStatus } from '../test/toolsFixtures';
@@ -31,6 +31,9 @@ const YT_DISABLED: ProviderStatus = {
   is_active: false,
   is_enabled: false,
 };
+
+// Mounted hooks share the provider store, so each test unmounts its own.
+afterEach(cleanup);
 
 describe('useProvidersConfig', () => {
   beforeEach(() => {
@@ -149,5 +152,37 @@ describe('useProvidersConfig', () => {
     });
     expect(result.current.youtubeQuality).toBe('best');
     expect(messages).toEqual(['database is locked']);
+  });
+});
+
+describe('useProvidersConfig cached data', () => {
+  it('lists the providers without waiting for the slow tools check', async () => {
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') return [YT_GUEST];
+      if (cmd === 'tools_get_status') return new Promise(() => {});
+      return null;
+    });
+
+    const { result } = renderHook(() => useProvidersConfig());
+    await waitFor(() => expect(result.current.providers).toHaveLength(1));
+    expect(result.current.toolsStatus).toBeNull();
+  });
+
+  it('has the data on the first render after a remount', async () => {
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') return [YT_GUEST];
+      if (cmd === 'tools_get_status') return toolsStatus('system', 'system');
+      return null;
+    });
+
+    const first = renderHook(() => useProvidersConfig());
+    await waitFor(() => expect(first.result.current.toolsStatus).not.toBeNull());
+    first.unmount();
+
+    invokeMock.mockImplementation(() => new Promise(() => {}));
+    const second = renderHook(() => useProvidersConfig());
+    expect(second.result.current.hasLoadedProviders).toBe(true);
+    expect(second.result.current.activeProvider?.id).toBe('youtube');
+    expect(second.result.current.toolsStatus?.yt_dlp.source).toBe('system');
   });
 });

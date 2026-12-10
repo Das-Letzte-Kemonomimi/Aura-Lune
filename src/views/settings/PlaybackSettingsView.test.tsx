@@ -25,8 +25,6 @@ function renderView(overrides: Partial<PlaybackSettingsViewProps> = {}) {
     onSetVolumeUnit: vi.fn(),
     volumeCurve: 'cubic',
     onSetVolumeCurve: vi.fn(),
-    volumeOsdPosition: 'bottom-right',
-    onSetVolumeOsdPosition: vi.fn(),
     replaygainMode: 'Off',
     replaygainPreAmp: 0,
     replaygainFallbackGain: -6,

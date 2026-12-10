@@ -18,6 +18,8 @@ import {
 } from '../api/search';
 import { TOOLS_UPDATED_EVENT, getToolsStatus } from '../api/tools';
 import { useTauriEvent } from './useTauriEvent';
+import { cacheStatsStore, providersStore, toolsStatusStore, youtubeQualityStore } from '../state/settingsData';
+import { useSnapshot } from '../state/snapshotStore';
 import type {
   ProviderCacheStats,
   ProviderStatus,
@@ -27,6 +29,13 @@ import type { ExternalToolsStatus } from '../types/tools';
 
 export const PROVIDERS_CHANGED_EVENT = 'auralune:providers-changed';
 let nextInstanceToken = 1;
+const NO_PROVIDERS: ProviderStatus[] = [];
+
+/** The provider in use: the active one among those switched on, else the first. */
+function pickActiveProvider(list: ProviderStatus[]): ProviderStatus | null {
+  const enabledList = list.filter((p) => p.is_enabled);
+  return enabledList.find((p) => p.is_active) ?? enabledList[0] ?? null;
+}
 
 export function notifyProvidersChanged(sourceToken: number): void {
   if (typeof window !== 'undefined') {
@@ -53,13 +62,17 @@ export function useProvidersConfig({
   onActiveProviderChanged,
   onProviderCacheReset,
 }: UseProvidersConfigOptions = {}) {
-  const [providers, setProviders] = useState<ProviderStatus[]>([]);
+  // Shared with every other instance and kept while Settings is closed.
+  const storedProviders = useSnapshot(providersStore);
+  const providers = storedProviders ?? NO_PROVIDERS;
+  const cacheStats = useSnapshot(cacheStatsStore);
+  const toolsStatus = useSnapshot(toolsStatusStore);
+  const youtubeQuality = useSnapshot(youtubeQualityStore) ?? 'best';
   const [isLoadingProviders, setIsLoadingProviders] = useState(enabled);
-  const [activeProviderId, setActiveProviderId] = useState<string>('youtube');
+  const [activeProviderId, setActiveProviderId] = useState<string>(
+    () => pickActiveProvider(providersStore.get() ?? NO_PROVIDERS)?.id ?? 'youtube',
+  );
   const [isSubmittingAuth, setIsSubmittingAuth] = useState(false);
-  const [cacheStats, setCacheStats] = useState<ProviderCacheStats | null>(null);
-  const [toolsStatus, setToolsStatus] = useState<ExternalToolsStatus | null>(null);
-  const [youtubeQuality, setYoutubeQuality] = useState<YouTubeStreamQuality>('best');
   const [authError, setAuthError] = useState<string | null>(null);
   const [instanceToken] = useState(() => nextInstanceToken++);
 
@@ -81,7 +94,7 @@ export function useProvidersConfig({
   const refreshCacheStats = useCallback(async () => {
     try {
       const stats = await getSearchCacheStats();
-      if (stats) setCacheStats(stats);
+      if (stats) cacheStatsStore.set(stats);
     } catch {
       // Non-fatal: Settings UI falls back to 2048 MB defaults if stats are unavailable.
     }
@@ -90,7 +103,7 @@ export function useProvidersConfig({
   const refreshToolsStatus = useCallback(async () => {
     try {
       const status = await getToolsStatus();
-      if (status) setToolsStatus(status);
+      if (status) toolsStatusStore.set(status);
     } catch {
       // Non-fatal: older mocks or non-Tauri environments may not return tool status.
     }
@@ -98,7 +111,7 @@ export function useProvidersConfig({
 
   const refreshYouTubeQuality = useCallback(async () => {
     try {
-      setYoutubeQuality(await getYouTubeStreamQuality());
+      youtubeQualityStore.set(await getYouTubeStreamQuality());
     } catch {
       // Non-fatal: the selector shows the default until settings can be read.
     }
@@ -106,16 +119,14 @@ export function useProvidersConfig({
 
   const refreshProviders = useCallback(async () => {
     setIsLoadingProviders(true);
+    // These fill in on their own: the tool version probes are slow and must not hold the list back.
+    void refreshCacheStats();
+    void refreshToolsStatus();
+    void refreshYouTubeQuality();
     try {
-      const [list] = await Promise.all([
-        listSearchProviders(),
-        refreshCacheStats(),
-        refreshToolsStatus(),
-        refreshYouTubeQuality(),
-      ]);
-      setProviders(list);
-      const enabledList = list.filter((p) => p.is_enabled);
-      const active = enabledList.find((p) => p.is_active) ?? enabledList[0] ?? null;
+      const list = await listSearchProviders();
+      providersStore.set(list);
+      const active = pickActiveProvider(list);
       setActiveProviderId(active ? active.id : '');
       onActiveProviderChanged?.(active, false);
     } catch (e: unknown) {
@@ -143,7 +154,8 @@ export function useProvidersConfig({
   const applyActivatedProvider = useCallback(
     (updated: ProviderStatus, forceReload = false) => {
       onProviderCacheReset?.(updated.id);
-      setProviders((prev) =>
+      providersStore.set((prev) =>
+        prev &&
         prev.map((p) => ({
           ...p,
           is_active: p.id === updated.id,
@@ -179,9 +191,8 @@ export function useProvidersConfig({
       setAuthError(null);
       try {
         const list = await setSearchProviderEnabled(providerId, nextEnabled);
-        setProviders(list);
-        const enabledList = list.filter((p) => p.is_enabled);
-        const nextActive = enabledList.find((p) => p.is_active) ?? enabledList[0] ?? null;
+        providersStore.set(list);
+        const nextActive = pickActiveProvider(list);
         setActiveProviderId(nextActive ? nextActive.id : '');
         onActiveProviderChanged?.(nextActive, false);
         notifyProvidersChanged(instanceToken);
@@ -299,13 +310,13 @@ export function useProvidersConfig({
   const updateYouTubeQuality = useCallback(
     async (quality: YouTubeStreamQuality): Promise<boolean> => {
       const previous = youtubeQuality;
-      setYoutubeQuality(quality);
+      youtubeQualityStore.set(quality);
       try {
         await setYouTubeStreamQuality(quality);
         notifyProvidersChanged(instanceToken);
         return true;
       } catch (e: unknown) {
-        setYoutubeQuality(previous);
+        youtubeQualityStore.set(previous);
         showMessage?.(errorMessage(e), true);
         return false;
       }
@@ -319,7 +330,7 @@ export function useProvidersConfig({
       setAuthError(null);
       try {
         const stats = await updateSearchCacheSettings(cacheEnabled, maxCacheMb);
-        setCacheStats(stats);
+        cacheStatsStore.set(stats);
         notifyProvidersChanged(instanceToken);
         return stats;
       } catch (e: unknown) {
@@ -356,9 +367,7 @@ export function useProvidersConfig({
       try {
         const updated = await signOutSearchProvider(providerId);
         onProviderCacheReset?.(providerId);
-        setProviders((prev) =>
-          prev.map((p) => (p.id === providerId ? updated : p)),
-        );
+        providersStore.set((prev) => prev && prev.map((p) => (p.id === providerId ? updated : p)));
         if (activeProviderId === providerId) {
           onActiveProviderChanged?.(updated, true);
         }
@@ -395,7 +404,7 @@ export function useProvidersConfig({
   useTauriEvent<ExternalToolsStatus>(
     TOOLS_UPDATED_EVENT,
     (status) => {
-      setToolsStatus(status);
+      toolsStatusStore.set(status);
       void refreshProviders();
     },
     enabled && isTauriRuntime,
@@ -404,6 +413,7 @@ export function useProvidersConfig({
   return useMemo(
     () => ({
       providers,
+      hasLoadedProviders: storedProviders !== null,
       enabledProviders,
       activeProvider,
       activeProviderId,
@@ -443,6 +453,7 @@ export function useProvidersConfig({
       openYouTubeBrowserAuth,
       providers,
       refreshProviders,
+      storedProviders,
       selectProvider,
       signInYouTube,
       signOutProvider,

@@ -17,11 +17,11 @@ import { type Translations } from '../../i18n';
 import { type Theme } from '../../types/theme';
 import { cn } from '../../utils/cn';
 import { isVideoBackgroundRef } from '../../utils/mediaUrl';
-import { ToggleSwitch } from '../../components';
-import { navTabs } from '../../components/layout/navTabs';
-import { PINNED_NAV_TAB, useNavTabs } from '../../hooks/useNavTabs';
+import { type VolumeOsdPosition } from '../../components';
 import { useFontSize, useSystemFonts, useUiFont } from '../../hooks/useTypography';
 import { FONT_SIZE_DEFAULT, FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize } from '../../utils/typography';
+import { NavTabsPicker } from './appearance/NavTabsPicker';
+import { VolumeOsdRow } from './appearance/VolumeOsdRow';
 import { PlayerBarSettingsGroup } from './PlayerBarSettingsGroup';
 import { SettingsPage } from './SettingsPage';
 import { ToggleRow } from './ToggleRow';
@@ -52,6 +52,8 @@ export interface AppearanceSettingsViewProps {
   onThemeBlurChange: (val: number) => void;
   appIconStyle: 'lineout' | 'classic';
   onSelectIconStyle: (style: 'lineout' | 'classic') => void;
+  volumeOsdPosition: VolumeOsdPosition;
+  onSetVolumeOsdPosition: (position: VolumeOsdPosition) => void;
 }
 
 export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
@@ -78,6 +80,8 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   onThemeBlurChange,
   appIconStyle,
   onSelectIconStyle,
+  volumeOsdPosition,
+  onSetVolumeOsdPosition,
 }) => {
   const [ambienceOpacity, setAmbienceOpacity] = useAmbienceOpacity();
   const [surfaceOpacity, setSurfaceOpacity] = useSurfaceOpacity();
@@ -92,7 +96,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
     ...fontFamilies.map((family) => ({ value: family, label: family })),
   ];
   const [isDraggingWallpaper, setIsDraggingWallpaper] = useState<boolean>(false);
-  const { hiddenTabs, setTabVisible } = useNavTabs();
   const id = useId();
 
   const handleInternalDrop = (e: React.DragEvent) => {
@@ -292,27 +295,10 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
         </SettingRow>
 
         {/* Entries of the main navigation bar */}
-        <SettingRow compact title={loc.settings.navTabsTitle} description={loc.settings.navTabsDesc}>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(56),1fr))] gap-2">
-            {navTabs(loc).filter((tab) => tab.id !== PINNED_NAV_TAB).map((tab) => (
-              <div
-                key={tab.id}
-                className="flex items-center gap-2 rounded-xl border border-line bg-ink/20 px-3 py-2 text-ui font-semibold text-fg [&>svg]:shrink-0"
-              >
-                {tab.icon}
-                <label htmlFor={`${id}-nav-${tab.id}`} className="min-w-0 flex-1 truncate">
-                  {tab.label}
-                </label>
-                <ToggleSwitch
-                  id={`${id}-nav-${tab.id}`}
-                  label={tab.label}
-                  checked={!hiddenTabs.has(tab.id)}
-                  onChange={(visible) => setTabVisible(tab.id, visible)}
-                />
-              </div>
-            ))}
-          </div>
-        </SettingRow>
+        <NavTabsPicker loc={loc} />
+
+        {/* Floating volume HUD */}
+        <VolumeOsdRow loc={loc} value={volumeOsdPosition} onChange={onSetVolumeOsdPosition} />
 
         {/* Button hover glow */}
         <ToggleRow

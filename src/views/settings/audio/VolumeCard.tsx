@@ -1,9 +1,8 @@
 import React from 'react';
-import { type VolumeOsdPosition } from '../../../components';
-import { SegmentedControl, Select, SettingRow, SettingsGroup } from '../../../components/ui';
+import { SegmentedControl, SettingRow, SettingsGroup } from '../../../components/ui';
 import type { AudioSettingsProps } from './audioSettingsProps';
 
-export type VolumeAndOsdCardProps = Pick<
+export type VolumeCardProps = Pick<
   AudioSettingsProps,
   | 'loc'
   | 'instantVolume'
@@ -12,20 +11,16 @@ export type VolumeAndOsdCardProps = Pick<
   | 'onSetVolumeUnit'
   | 'volumeCurve'
   | 'onSetVolumeCurve'
-  | 'volumeOsdPosition'
-  | 'onSetVolumeOsdPosition'
 >;
 
-/** Volume slider response, display unit, curve and on-screen display position. */
-export const VolumeAndOsdCard: React.FC<VolumeAndOsdCardProps> = ({
+/** Volume slider response, display unit and curve. */
+export const VolumeCard: React.FC<VolumeCardProps> = ({
   instantVolume,
   loc,
-  onSetVolumeOsdPosition,
   onSetVolumeCurve,
   onSetVolumeUnit,
   onToggleInstantVolume,
   volumeCurve,
-  volumeOsdPosition,
   volumeUnit,
 }) => (
   <SettingsGroup label={loc.settings.volumeSectionTitle}>
@@ -87,31 +82,6 @@ export const VolumeAndOsdCard: React.FC<VolumeAndOsdCardProps> = ({
           ]}
           value={volumeCurve}
           onChange={onSetVolumeCurve}
-        />
-      }
-    />
-
-    {/* Volume OSD position */}
-    <SettingRow
-      compact
-      title={loc.settings.volumeOsdPosTitle}
-      description={loc.settings.volumeOsdPosDesc}
-      control={
-        <Select<VolumeOsdPosition>
-          aria-label={loc.settings.volumeOsdPosTitle}
-          value={volumeOsdPosition}
-          options={[
-            { value: 'bottom-right', label: loc.settings.volumeOsdBottomRight },
-            { value: 'bottom-center', label: loc.settings.volumeOsdBottomCenter },
-            { value: 'center', label: loc.settings.volumeOsdCenter },
-            { value: 'top-right', label: loc.settings.volumeOsdTopRight },
-            { value: 'top-left', label: loc.settings.volumeOsdTopLeft },
-            { value: 'bottom-left', label: loc.settings.volumeOsdBottomLeft },
-            { value: 'off', label: loc.settings.volumeOsdOff },
-          ]}
-          onChange={onSetVolumeOsdPosition}
-          align="end"
-          className="w-auto"
         />
       }
     />

@@ -54,6 +54,8 @@ describe('AppSettingsModal', () => {
       onThemeBlurChange: vi.fn(),
       appIconStyle: 'classic' as const,
       onSelectIconStyle: vi.fn(),
+      volumeOsdPosition: 'bottom-center' as const,
+      onSetVolumeOsdPosition: vi.fn(),
     },
     playbackProps: {} as any,
     audioProps: {} as any,

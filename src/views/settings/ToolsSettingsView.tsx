@@ -1,6 +1,6 @@
 import React from 'react';
 import { AlertCircle, AlertTriangle, BrandDeno, RefreshCw, Terminal, Wrench } from '../../components/ui/icons';
-import { Button, Callout, SettingRow, SettingsGroup } from '../../components/ui';
+import { Button, Callout, SettingRow, SettingsGroup, Skeleton } from '../../components/ui';
 import type { Language, Translations } from '../../i18n';
 import type { ToolId } from '../../types/tools';
 import { TOOL_LABELS, installPercent, useExternalTools } from '../../hooks/useExternalTools';
@@ -51,6 +51,16 @@ export const ToolsSettingsView: React.FC<ToolsSettingsViewProps> = ({ language, 
         <Callout role="alert" tone="danger" icon={<AlertTriangle size={18} />} className="whitespace-pre-line">
           {error}
         </Callout>
+      )}
+
+      {/* Same heights as the two tool cards and the two groups below them. */}
+      {!status && !error && (
+        <div className="flex flex-col gap-2.5">
+          <Skeleton className="h-30 rounded-2xl" />
+          <Skeleton className="h-30 rounded-2xl" />
+          <Skeleton className="h-20" />
+          <Skeleton className="h-20" />
+        </div>
       )}
 
       {status && (

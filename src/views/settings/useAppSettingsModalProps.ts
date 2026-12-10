@@ -196,6 +196,8 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     onThemeBlurChange: themes.handleThemeBlurChange,
     appIconStyle: themes.appIconStyle,
     onSelectIconStyle: themes.handleSelectIconStyle,
+    volumeOsdPosition: audioDevices.volumeOsdPosition,
+    onSetVolumeOsdPosition: audioDevices.setVolumeOsdPosition,
   };
 
   const playbackProps: PlaybackSettingsViewProps = {
@@ -217,10 +219,6 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     onSetVolumeUnit: audioDevices.handleSetVolumeUnit,
     volumeCurve: audioDevices.volumeCurve,
     onSetVolumeCurve: audioDevices.handleSetVolumeCurve,
-    volumeOsdPosition: audioDevices.volumeOsdPosition,
-    onSetVolumeOsdPosition: (pos) => {
-      audioDevices.setVolumeOsdPosition(pos);
-    },
     replaygainMode: audioDevices.replaygainMode,
     replaygainPreAmp: audioDevices.replaygainPreAmp,
     replaygainFallbackGain: audioDevices.replaygainFallbackGain,

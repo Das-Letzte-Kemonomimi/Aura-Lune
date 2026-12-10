@@ -5,6 +5,7 @@ import { HIDDEN_NAV_TABS_KEY } from '../../hooks/useNavTabs';
 import { PAGE_WIDTH_KEY } from '../../hooks/useThemeManager';
 import { FONT_SIZE_KEY, UI_FONT_KEY } from '../../utils/typography';
 import { invokeMock } from '../../test/ipcMock';
+import { fmt } from '../../utils/fmt';
 import { AppearanceSettingsView, type AppearanceSettingsViewProps } from './AppearanceSettingsView';
 
 const loc = getTranslations('en');
@@ -36,15 +37,34 @@ const props: AppearanceSettingsViewProps = {
   onThemeBlurChange: vi.fn(),
   appIconStyle: 'classic',
   onSelectIconStyle: vi.fn(),
+  volumeOsdPosition: 'bottom-center',
+  onSetVolumeOsdPosition: vi.fn(),
 };
 
 describe('AppearanceSettingsView navigation entries', () => {
-  it('stores a switched-off view including search', () => {
+  it('switches views off from the dropdown and counts what is left', () => {
     render(<AppearanceSettingsView {...props} />);
+    const trigger = screen.getByRole('button', { name: fmt(loc.settings.navTabsSummary, 7, 7) });
+    fireEvent.click(trigger);
 
-    fireEvent.click(screen.getByRole('switch', { name: loc.nav.radio }));
-    fireEvent.click(screen.getByRole('switch', { name: loc.nav.search }));
+    const menu = within(screen.getByRole('dialog', { name: loc.settings.navTabsTitle }));
+    fireEvent.click(menu.getByRole('checkbox', { name: loc.nav.radio }));
+    fireEvent.click(menu.getByRole('checkbox', { name: loc.nav.search }));
+
     expect(localStorage.getItem(HIDDEN_NAV_TABS_KEY)).toBe('radio,search');
+    expect(trigger.textContent).toBe(fmt(loc.settings.navTabsSummary, 5, 7));
+  });
+});
+
+describe('AppearanceSettingsView volume HUD', () => {
+  it('picks the position from a dropdown', () => {
+    const onSetVolumeOsdPosition = vi.fn();
+    render(<AppearanceSettingsView {...props} onSetVolumeOsdPosition={onSetVolumeOsdPosition} />);
+
+    fireEvent.click(screen.getByRole('combobox', { name: loc.settings.volumeOsdPosTitle }));
+    fireEvent.click(screen.getByRole('option', { name: loc.settings.volumeOsdTopRight }));
+
+    expect(onSetVolumeOsdPosition).toHaveBeenCalledWith('top-right');
   });
 });
 
