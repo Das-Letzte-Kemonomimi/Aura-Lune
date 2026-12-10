@@ -2826,6 +2826,7 @@
     "incomplete": "Täytä kaikki säännöt nähdäksesi osumat",
     "delete": "Poista",
     "savedMsg": "Älykäs soittolista ”{0}” tallennettu",
+    "deleteConfirm": "Poistetaanko älykäs soittolista ”{0}”? Musiikkitiedostoihin ei kosketa. Tätä ei voi perua.",
     "deletedMsg": "Älykäs soittolista ”{0}” poistettu",
     "fields": {
       "format": "Tiedostomuoto",

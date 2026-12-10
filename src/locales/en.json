@@ -2826,6 +2826,7 @@
     "incomplete": "Fill in every rule to see the matches",
     "delete": "Delete",
     "savedMsg": "Smart playlist \"{0}\" saved",
+    "deleteConfirm": "Delete the smart playlist “{0}”? Your music files are not touched. This cannot be undone.",
     "deletedMsg": "Smart playlist \"{0}\" deleted",
     "fields": {
       "format": "File format",

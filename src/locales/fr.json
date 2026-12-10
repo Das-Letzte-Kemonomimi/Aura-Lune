@@ -2826,6 +2826,7 @@
     "incomplete": "Complétez chaque règle pour voir les résultats",
     "delete": "Supprimer",
     "savedMsg": "Liste intelligente « {0} » enregistrée",
+    "deleteConfirm": "Supprimer la liste intelligente « {0} » ? Vos fichiers audio sont conservés. C’est irréversible.",
     "deletedMsg": "Liste intelligente « {0} » supprimée",
     "fields": {
       "format": "Format de fichier",

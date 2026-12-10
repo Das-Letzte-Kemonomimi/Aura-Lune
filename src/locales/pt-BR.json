@@ -2826,6 +2826,7 @@
     "incomplete": "Preencha todas as regras para ver os resultados",
     "delete": "Excluir",
     "savedMsg": "Playlist inteligente \"{0}\" salva",
+    "deleteConfirm": "Excluir a playlist inteligente “{0}”? Seus arquivos de música não são alterados. Não dá para desfazer.",
     "deletedMsg": "Playlist inteligente \"{0}\" excluída",
     "fields": {
       "format": "Formato do arquivo",

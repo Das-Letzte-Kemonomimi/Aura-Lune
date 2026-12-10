@@ -2826,6 +2826,7 @@
     "incomplete": "Completa todas las reglas para ver coincidencias",
     "delete": "Eliminar",
     "savedMsg": "Lista inteligente «{0}» guardada",
+    "deleteConfirm": "¿Eliminar la lista inteligente «{0}»? Tus archivos de música no se tocan. No se puede deshacer.",
     "deletedMsg": "Lista inteligente «{0}» eliminada",
     "fields": {
       "format": "Formato de archivo",

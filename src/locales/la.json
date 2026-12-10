@@ -2826,6 +2826,7 @@
     "incomplete": "Omnes regulas comple ut congruentia videas",
     "delete": "Delere",
     "savedMsg": "Index callidus \"{0}\" servatus",
+    "deleteConfirm": "Delere indicem callidum “{0}”? Fasciculi musici manebunt. Hoc revocari non potest.",
     "deletedMsg": "Index callidus \"{0}\" deletus",
     "fields": {
       "format": "Forma fasciculi",
