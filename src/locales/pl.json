@@ -2826,6 +2826,7 @@
     "incomplete": "Uzupełnij wszystkie reguły, aby zobaczyć wyniki",
     "delete": "Usuń",
     "savedMsg": "Zapisano inteligentną playlistę „{0}”",
+    "deleteConfirm": "Usunąć inteligentną playlistę „{0}”? Pliki z muzyką pozostaną. Tego nie można cofnąć.",
     "deletedMsg": "Usunięto inteligentną playlistę „{0}”",
     "fields": {
       "format": "Format pliku",

@@ -2826,6 +2826,7 @@
     "incomplete": "Fülle alle Regeln aus, um Treffer zu sehen",
     "delete": "Löschen",
     "savedMsg": "Intelligente Playlist „{0}“ gespeichert",
+    "deleteConfirm": "Intelligente Playlist „{0}“ löschen? Deine Musikdateien bleiben erhalten. Das lässt sich nicht rückgängig machen.",
     "deletedMsg": "Intelligente Playlist „{0}“ gelöscht",
     "fields": {
       "format": "Dateiformat",

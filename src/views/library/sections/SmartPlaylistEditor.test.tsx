@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SmartPlaylistsApi } from '../../../hooks/useSmartPlaylists';
 import { getTranslations } from '../../../i18n';
+import { fmt } from '../../../utils/fmt';
 import { SmartPlaylistEditor } from './SmartPlaylistEditor';
 import { newSmartDraft, type SmartDraft } from './smartPlaylistModel';
 
@@ -58,9 +59,13 @@ describe('SmartPlaylistEditor', () => {
     expect(screen.getByText(t.noRules)).toBeTruthy();
   });
 
-  it('offers deleting only for a saved playlist', () => {
+  it('deletes a saved playlist only after confirming', () => {
     const { remove } = renderEditor({ ...newSmartDraft(), id: 4, name: 'Old' });
     fireEvent.click(screen.getByRole('button', { name: t.delete }));
+    expect(remove).not.toHaveBeenCalled();
+
+    const confirm = screen.getByText(fmt(t.deleteConfirm, 'Old')).closest<HTMLElement>('[role="dialog"]')!;
+    fireEvent.click(within(confirm).getByRole('button', { name: t.delete }));
     expect(remove).toHaveBeenCalledWith(4, 'Old');
   });
 });

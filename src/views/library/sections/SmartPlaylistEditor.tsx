@@ -5,6 +5,7 @@ import type { SmartField, SmartSortField } from '../../../types/smartPlaylist';
 import { fmt } from '../../../utils/fmt';
 import {
   Button,
+  ConfirmDialog,
   FieldLabel,
   IconButton,
   ModalBody,
@@ -119,6 +120,7 @@ export const SmartPlaylistEditor: React.FC<SmartPlaylistEditorProps> = ({ loc, a
   const t = loc.smartPlaylists;
   const id = useId();
   const [isSaving, setIsSaving] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [preview, setPreview] = useState<{ key: string; count: number } | null>(null);
   const { countMatches, setDraft } = api;
 
@@ -156,122 +158,139 @@ export const SmartPlaylistEditor: React.FC<SmartPlaylistEditorProps> = ({ loc, a
     }
   };
 
+  const handleDelete = () => {
+    setConfirmingDelete(false);
+    if (draft.id !== null) void api.remove(draft.id, draft.name);
+  };
+
   return (
-    <ModalShell onClose={api.close} size="lg" labelledBy={`${id}-title`}>
-      <ModalHeader
-        titleId={`${id}-title`}
-        title={draft.id === null ? t.new : t.edit}
-        subtitle={t.subtitle}
-        icon={<ListFilter size={20} />}
-        onClose={api.close}
-        closeLabel={loc.common.close}
-      />
+    <>
+      <ModalShell onClose={api.close} size="lg" labelledBy={`${id}-title`}>
+        <ModalHeader
+          titleId={`${id}-title`}
+          title={draft.id === null ? t.new : t.edit}
+          subtitle={t.subtitle}
+          icon={<ListFilter size={20} />}
+          onClose={api.close}
+          closeLabel={loc.common.close}
+        />
 
-      <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
-        <ModalBody className="flex flex-col gap-4">
-          <div>
-            <FieldLabel htmlFor={`${id}-name`}>{t.name}</FieldLabel>
-            <TextField
-              id={`${id}-name`}
-              autoFocus
-              placeholder={t.namePlaceholder}
-              value={draft.name}
-              onChange={(e) => update({ name: e.target.value })}
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="label-caps">{t.matchLabel}</span>
-            <SegmentedControl
-              size="sm"
-              tone="cyan"
-              label={t.matchLabel}
-              value={draft.matchMode}
-              onChange={(matchMode) => update({ matchMode })}
-              items={[
-                { value: 'all', label: t.matchAll },
-                { value: 'any', label: t.matchAny },
-              ]}
-            />
-          </div>
-
-          {draft.rules.length === 0 ? (
-            <p className="text-ui text-fg-muted">{t.noRules}</p>
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {draft.rules.map((rule) => (
-                <RuleRow
-                  key={rule.uid}
-                  loc={loc}
-                  rule={rule}
-                  onChange={(next) => update({ rules: draft.rules.map((r) => (r.uid === next.uid ? next : r)) })}
-                  onRemove={() => update({ rules: draft.rules.filter((r) => r.uid !== rule.uid) })}
-                />
-              ))}
-            </ul>
-          )}
-          <Button size="sm" className="self-start" onClick={() => update({ rules: [...draft.rules, newRuleDraft('genre')] })}>
-            <Plus /> {t.addRule}
-          </Button>
-
-          <div className="flex flex-wrap items-start gap-3 border-t border-line pt-4">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
+          <ModalBody className="flex flex-col gap-4">
             <div>
-              <FieldLabel htmlFor={`${id}-sort`}>{t.sortLabel}</FieldLabel>
-              <Select<SmartSortField | 'none'>
-                id={`${id}-sort`}
-                size="sm"
-                className="w-48"
-                value={draft.sortField}
-                options={[
-                  { value: 'none', label: t.sortNone },
-                  ...SMART_SORT_FIELDS.map((field) => ({ value: field, label: t.sorts[field] })),
-                ]}
-                onChange={(sortField) => update({ sortField })}
-              />
-            </div>
-            {draft.sortField !== 'none' && draft.sortField !== 'random' && (
-              <Select
-                size="sm"
-                aria-label={t.directionLabel}
-                className="w-40 self-end"
-                value={draft.descending ? 'desc' : 'asc'}
-                options={[
-                  { value: 'asc', label: t.ascending },
-                  { value: 'desc', label: t.descending },
-                ]}
-                onChange={(direction) => update({ descending: direction === 'desc' })}
-              />
-            )}
-            <div>
-              <FieldLabel htmlFor={`${id}-limit`}>{t.limitLabel}</FieldLabel>
+              <FieldLabel htmlFor={`${id}-name`}>{t.name}</FieldLabel>
               <TextField
-                id={`${id}-limit`}
-                size="sm"
-                inputMode="numeric"
-                placeholder={t.limitPlaceholder}
-                className="w-32"
-                value={draft.limit}
-                onChange={(e) => update({ limit: e.target.value })}
+                id={`${id}-name`}
+                autoFocus
+                placeholder={t.namePlaceholder}
+                value={draft.name}
+                onChange={(e) => update({ name: e.target.value })}
               />
             </div>
-          </div>
-        </ModalBody>
 
-        <ModalFooter>
-          <span role="status" className="mr-auto text-ui text-fg-muted">
-            {!rulesKey ? t.incomplete : preview?.key === rulesKey ? fmt(t.matchCount, String(preview.count)) : ''}
-          </span>
-          {draft.id !== null && (
-            <Button variant="tinted" tone="red" onClick={() => void api.remove(draft.id!, draft.name)}>
-              <Trash2 /> {t.delete}
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="label-caps">{t.matchLabel}</span>
+              <SegmentedControl
+                size="sm"
+                tone="cyan"
+                label={t.matchLabel}
+                value={draft.matchMode}
+                onChange={(matchMode) => update({ matchMode })}
+                items={[
+                  { value: 'all', label: t.matchAll },
+                  { value: 'any', label: t.matchAny },
+                ]}
+              />
+            </div>
+
+            {draft.rules.length === 0 ? (
+              <p className="text-ui text-fg-muted">{t.noRules}</p>
+            ) : (
+              <ul className="flex flex-col gap-2">
+                {draft.rules.map((rule) => (
+                  <RuleRow
+                    key={rule.uid}
+                    loc={loc}
+                    rule={rule}
+                    onChange={(next) => update({ rules: draft.rules.map((r) => (r.uid === next.uid ? next : r)) })}
+                    onRemove={() => update({ rules: draft.rules.filter((r) => r.uid !== rule.uid) })}
+                  />
+                ))}
+              </ul>
+            )}
+            <Button size="sm" className="self-start" onClick={() => update({ rules: [...draft.rules, newRuleDraft('genre')] })}>
+              <Plus /> {t.addRule}
             </Button>
-          )}
-          <Button onClick={api.close}>{loc.common.cancel}</Button>
-          <Button type="submit" variant="primary" disabled={!canSave}>
-            <Check /> {loc.common.save}
-          </Button>
-        </ModalFooter>
-      </form>
-    </ModalShell>
+
+            <div className="flex flex-wrap items-start gap-3 border-t border-line pt-4">
+              <div>
+                <FieldLabel htmlFor={`${id}-sort`}>{t.sortLabel}</FieldLabel>
+                <Select<SmartSortField | 'none'>
+                  id={`${id}-sort`}
+                  size="sm"
+                  className="w-48"
+                  value={draft.sortField}
+                  options={[
+                    { value: 'none', label: t.sortNone },
+                    ...SMART_SORT_FIELDS.map((field) => ({ value: field, label: t.sorts[field] })),
+                  ]}
+                  onChange={(sortField) => update({ sortField })}
+                />
+              </div>
+              {draft.sortField !== 'none' && draft.sortField !== 'random' && (
+                <Select
+                  size="sm"
+                  aria-label={t.directionLabel}
+                  className="w-40 self-end"
+                  value={draft.descending ? 'desc' : 'asc'}
+                  options={[
+                    { value: 'asc', label: t.ascending },
+                    { value: 'desc', label: t.descending },
+                  ]}
+                  onChange={(direction) => update({ descending: direction === 'desc' })}
+                />
+              )}
+              <div>
+                <FieldLabel htmlFor={`${id}-limit`}>{t.limitLabel}</FieldLabel>
+                <TextField
+                  id={`${id}-limit`}
+                  size="sm"
+                  inputMode="numeric"
+                  placeholder={t.limitPlaceholder}
+                  className="w-32"
+                  value={draft.limit}
+                  onChange={(e) => update({ limit: e.target.value })}
+                />
+              </div>
+            </div>
+          </ModalBody>
+
+          <ModalFooter>
+            <span role="status" className="mr-auto text-ui text-fg-muted">
+              {!rulesKey ? t.incomplete : preview?.key === rulesKey ? fmt(t.matchCount, String(preview.count)) : ''}
+            </span>
+            {draft.id !== null && (
+              <Button variant="tinted" tone="red" onClick={() => setConfirmingDelete(true)}>
+                <Trash2 /> {t.delete}
+              </Button>
+            )}
+            <Button onClick={api.close}>{loc.common.cancel}</Button>
+            <Button type="submit" variant="primary" disabled={!canSave}>
+              <Check /> {loc.common.save}
+            </Button>
+          </ModalFooter>
+        </form>
+      </ModalShell>
+      <ConfirmDialog
+        open={confirmingDelete}
+        onClose={() => setConfirmingDelete(false)}
+        onConfirm={handleDelete}
+        title={t.delete}
+        message={fmt(t.deleteConfirm, draft.name)}
+        confirmLabel={t.delete}
+        cancelLabel={loc.common.cancel}
+        icon={<Trash2 />}
+      />
+    </>
   );
 };
