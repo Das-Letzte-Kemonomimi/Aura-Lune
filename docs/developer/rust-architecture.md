@@ -120,7 +120,7 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
 
 ## `crates/downloads`
 - **Purpose**: Managed asynchronous HTTP asset downloads (AI separation models) with progress reporting, path traversal protection, and SHA-256 verification.
-- **Paths**: destinations are checked by `domain::paths::check_write_target` (absolute, no `..`, no system dirs, no hidden `$HOME` entries except the app data/cache dirs). A `TempFileGuard` removes `.auralune_tmp_<pid>_<seq>_*` on every failed download. File I/O is `tokio::fs`; cancellation is polled every 500 ms even when the server sends nothing, and a download with no data for 120 s fails. Job IDs and temp names use a process-wide sequence (never time alone).
+- **Paths**: destinations are checked by `domain::paths::check_write_target` (absolute, no `..`, no system dirs, no hidden `$HOME` entries except the app data/cache dirs). The user's own home below `/var/home` (Fedora Atomic) is not a system dir. Callers pass `$HOME` both as set and symlink-resolved, so the rules hold when `/home` is a link. A `TempFileGuard` removes `.auralune_tmp_<pid>_<seq>_*` on every failed download. File I/O is `tokio::fs`; cancellation is polled every 500 ms even when the server sends nothing, and a download with no data for 120 s fails. Job IDs and temp names use a process-wide sequence (never time alone).
 - **Tests**: Located in `crates/downloads/tests/download_manager_test.rs`.
 
 ## `crates/desktop-integration`
