@@ -29,6 +29,7 @@ fn test_metadata_editor_roundtrip_and_edge_cases() {
         album_artist: Some("Stanisław Moniuszko".to_string()),
         year: Some(2026),
         genre: Some("Classical".to_string()),
+        composer: Some("Stanisław Moniuszko".to_string()),
         track_no: Some(7),
         track_total: Some(12),
         disc_no: Some(1),
@@ -45,6 +46,7 @@ fn test_metadata_editor_roundtrip_and_edge_cases() {
     assert_eq!(read_back.album.as_deref(), Some("Pieśni i Tańce"));
     assert_eq!(read_back.year, Some(2026));
     assert_eq!(read_back.genre.as_deref(), Some("Classical"));
+    assert_eq!(read_back.composer.as_deref(), Some("Stanisław Moniuszko"));
     assert_eq!(read_back.track_no, Some(7));
     assert_eq!(
         read_back.comment.as_deref(),
@@ -113,6 +115,17 @@ fn test_metadata_editor_keeps_and_splits_multiple_genres() {
     meta.genre = None;
     write_track_metadata(path, &meta).expect("clear genre");
     assert!(genre_fields().is_empty());
+
+    // Composers follow the same rules: one field per name, cleared when emptied.
+    meta.composer = Some("梶浦由記; Hiroyuki Sawano".to_string());
+    write_track_metadata(path, &meta).expect("write two composers");
+    assert_eq!(
+        read_track_metadata(path).unwrap().composer.as_deref(),
+        Some("梶浦由記; Hiroyuki Sawano")
+    );
+    meta.composer = None;
+    write_track_metadata(path, &meta).expect("clear composer");
+    assert_eq!(read_track_metadata(path).unwrap().composer, None);
 
     let _ = fs::remove_dir_all(&temp_dir);
 }

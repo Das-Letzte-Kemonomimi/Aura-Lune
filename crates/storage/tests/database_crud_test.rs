@@ -56,6 +56,7 @@ async fn test_track_metadata_update() {
         Some("Your Name."),
         Some(2016),
         Some("J-Rock"),
+        Some(" Yojiro Noda ; Radwimps "),
     )
     .await
     .unwrap();
@@ -67,6 +68,7 @@ async fn test_track_metadata_update() {
     assert_eq!(updated.disc_no, Some(1));
     assert_eq!(updated.genre.as_deref(), Some("J-Rock"));
     assert_eq!(updated.year, Some(2016));
+    assert_eq!(updated.composer.as_deref(), Some("Yojiro Noda; Radwimps"));
 }
 
 #[tokio::test]
@@ -109,6 +111,7 @@ async fn test_duplicate_tracks_detection_and_path_update() {
         is_compilation: None,
         audio_md5: None,
         year: None,
+        composer: None,
     };
     let mut track2 = track1.clone();
     track2.path = "/music/sparkle_copy.mp3".to_string();

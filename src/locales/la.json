@@ -683,7 +683,9 @@
     "channelsCount": "{0} can.",
     "sortColumnTooltip": "Preme ut ordines: {0}",
     "resizeColumn": "Latitudinem columnae muta: {0}",
-    "discHeader": "Discus {0}"
+    "discHeader": "Discus {0}",
+    "sortComposer": "Compositor",
+    "colComposer": "Compositor"
   },
   "playlists": {
     "title": "Indices Cantuum Tui",
@@ -1754,7 +1756,9 @@
     "acoustIdError": "Error agnitionis AcoustID (cura ut fpcalc / chromaprint institutum sit).",
     "emptyTitleArtistError": "Titulus et artifex vacui esse non possunt.",
     "selectReleaseCandidate": "Elige exemplum editionis ({0} congruentiae inventae):",
-    "genrePlaceholder": "Anime, J-Pop, OST..."
+    "genrePlaceholder": "Anime, J-Pop, OST...",
+    "composer": "Compositor",
+    "composerPlaceholder": "Plura nomina signo ; separa"
   },
   "keyBpm": {
     "title": "Clavis & Modus Musicae (BPM)",
@@ -2247,7 +2251,9 @@
     "allArtists": "(Omnes)",
     "albumHeader": "ALBUM",
     "searchAlbum": "Quaere album...",
-    "unknownArtist": "Artifex ignotus"
+    "unknownArtist": "Artifex ignotus",
+    "composerHeader": "COMPOSITOR",
+    "searchComposer": "Quaere compositorem..."
   },
   "fileRenamer": {
     "title": "Reordinator fasciculorum (foobar2000 File Ops)",

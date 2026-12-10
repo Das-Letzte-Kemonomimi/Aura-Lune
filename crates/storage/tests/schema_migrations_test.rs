@@ -1,7 +1,7 @@
 mod common;
 
 use common::{make_dummy_track, setup_test_db};
-use storage::Database;
+use storage::{Database, CURRENT_TAG_VERSION};
 
 fn temp_db_path(name: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!(
@@ -43,7 +43,7 @@ async fn test_fresh_database_reaches_latest_schema_version() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 14);
+    assert_eq!(version, 15);
 }
 
 /// A version 1 database (bookmarks without CASCADE, `album_artist` holding the album title)
@@ -92,7 +92,7 @@ async fn test_upgrade_from_v1_fixes_bookmarks_fk_and_album_artist() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 14);
+    assert_eq!(version, 15);
 
     assert_eq!(
         db.get_bookmark(track_id).await.unwrap(),
@@ -261,7 +261,7 @@ async fn test_upgrade_from_pre_v1_database_adds_columns_and_indexes() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 14);
+    assert_eq!(version, 15);
 
     let indexes: Vec<String> =
         sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'index';")
@@ -387,7 +387,7 @@ async fn test_upgrade_from_broken_v4_repairs_added_at_and_prunes_empty_albums() 
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 14);
+    assert_eq!(version, 15);
 
     let added_at: i64 = sqlx::query_scalar("SELECT added_at FROM tracks WHERE path = ?1;")
         .bind("/music/keep.flac")
@@ -437,7 +437,7 @@ async fn test_upgrade_from_v6_migrates_track_waveforms_to_v7() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 14);
+    assert_eq!(version, 15);
 
     // Legacy row has empty analyzer_version so versioned FFT lookup treats it as a miss.
     assert!(db
@@ -496,7 +496,7 @@ async fn test_upgrade_from_v7_to_v8_updates_indexes_and_queue_cursor() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 14);
+    assert_eq!(version, 15);
 
     let indexes: Vec<String> =
         sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'index';")
@@ -677,7 +677,7 @@ async fn test_upgrade_from_v9_backfills_play_events_from_listening_history() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 14);
+    assert_eq!(version, 15);
 
     type Row = (String, i64, i64, Option<i64>, i64, i64, String, bool);
     let rows: Vec<Row> = sqlx::query_as(
@@ -755,7 +755,7 @@ async fn test_upgrade_from_v10_adds_refresh_tables_and_columns() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 14);
+    assert_eq!(version, 15);
 
     let (tag, compilation, md5): (Option<String>, i64, Option<String>) = sqlx::query_as(
         "SELECT album_artist_tag, is_compilation, audio_md5 FROM tracks WHERE id = ?1;",
@@ -885,7 +885,7 @@ async fn test_upgrade_from_v11_adds_tracks_year_column() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 14);
+    assert_eq!(version, 15);
 
     let track = db.get_track_by_id(track_id).await.unwrap().unwrap();
     assert_eq!(track.year, None);
@@ -917,7 +917,7 @@ async fn test_upgrade_from_v12_adds_device_sound_profiles() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 14);
+    assert_eq!(version, 15);
     assert!(db.list_device_sound_profiles().await.unwrap().is_empty());
     assert_eq!(
         db.get_app_setting("audio_output_device")
@@ -952,9 +952,50 @@ async fn test_upgrade_from_v13_adds_smart_playlists() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 14);
+    assert_eq!(version, 15);
     assert!(db.list_smart_playlists().await.unwrap().is_empty());
     assert_eq!(db.list_playlists().await.unwrap()[0].name, "Road trip");
+
+    drop(db);
+    remove_db(&path);
+}
+
+/// v14 → v15 adds `tracks.composer`; existing rows keep their data and are marked for a tag
+/// re-read.
+#[tokio::test]
+async fn test_upgrade_from_v14_adds_tracks_composer_column() {
+    let path = temp_db_path("v14_to_v15_upgrade");
+    {
+        let db = Database::open(&path).await.unwrap();
+        sqlx::query(
+            "ALTER TABLE tracks DROP COLUMN composer;
+             INSERT INTO tracks (path, title, artist, duration_ms, format, sample_rate, channels, file_size, modified_time, tag_version)
+             VALUES ('/music/old.flac', 'Old', 'Artist', 1000, 'FLAC', 44100, 2, 10, 20, 3);
+             PRAGMA user_version = 14;",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+    }
+
+    let db = Database::open(&path).await.unwrap();
+    let version: i32 = sqlx::query_scalar("PRAGMA user_version;")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(version, 15);
+    let tracks = db.list_tracks().await.unwrap();
+    assert_eq!(
+        (tracks[0].title.as_str(), &tracks[0].composer),
+        ("Old", &None)
+    );
+    assert_eq!(
+        db.list_tracks_needing_tag_refresh(CURRENT_TAG_VERSION)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
 
     drop(db);
     remove_db(&path);

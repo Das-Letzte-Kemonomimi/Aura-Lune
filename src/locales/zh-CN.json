@@ -683,7 +683,9 @@
     "channelsCount": "{0} 声道",
     "sortColumnTooltip": "点击按 {0} 排序",
     "resizeColumn": "调整列宽: {0}",
-    "discHeader": "碟片 {0}"
+    "discHeader": "碟片 {0}",
+    "sortComposer": "作曲家",
+    "colComposer": "作曲家"
   },
   "playlists": {
     "title": "您的播放列表",
@@ -1754,7 +1756,9 @@
     "acoustIdError": "AcoustID 识别出错（请检查是否安装了 fpcalc / chromaprint）。",
     "emptyTitleArtistError": "标题和艺人不能为空。",
     "selectReleaseCandidate": "选择发行版本（找到 {0} 个匹配）:",
-    "genrePlaceholder": "Anime, J-Pop, OST..."
+    "genrePlaceholder": "Anime, J-Pop, OST...",
+    "composer": "作曲家",
+    "composerPlaceholder": "多个名字请用 ; 分隔"
   },
   "keyBpm": {
     "title": "调性与速度 (BPM)",
@@ -2247,7 +2251,9 @@
     "allArtists": "(全部)",
     "albumHeader": "专辑",
     "searchAlbum": "搜索专辑...",
-    "unknownArtist": "未知艺人"
+    "unknownArtist": "未知艺人",
+    "composerHeader": "作曲家",
+    "searchComposer": "搜索作曲家..."
   },
   "fileRenamer": {
     "title": "批量文件重命名 (foobar2000 File Ops)",

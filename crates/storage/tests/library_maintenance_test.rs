@@ -346,6 +346,7 @@ async fn test_tag_edit_album_artist_survives_regrouping() {
             Some("Mix"),
             None,
             None,
+            None,
         )
         .await
         .unwrap();

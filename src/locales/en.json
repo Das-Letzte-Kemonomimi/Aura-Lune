@@ -683,7 +683,9 @@
     "channelsCount": "{0} ch",
     "sortColumnTooltip": "Click to sort by {0}",
     "resizeColumn": "Resize column: {0}",
-    "discHeader": "Disc {0}"
+    "discHeader": "Disc {0}",
+    "sortComposer": "Composer",
+    "colComposer": "Composer"
   },
   "playlists": {
     "title": "Your Playlists",
@@ -1754,7 +1756,9 @@
     "acoustIdError": "AcoustID identification error (check if fpcalc / chromaprint is installed).",
     "emptyTitleArtistError": "Title and artist cannot be empty.",
     "selectReleaseCandidate": "Select release candidate ({0} matches found):",
-    "genrePlaceholder": "Anime, J-Pop, OST..."
+    "genrePlaceholder": "Anime, J-Pop, OST...",
+    "composer": "Composer",
+    "composerPlaceholder": "Separate several names with ;"
   },
   "keyBpm": {
     "title": "Musical Key & Tempo (BPM)",
@@ -2247,7 +2251,9 @@
     "allArtists": "(All)",
     "albumHeader": "ALBUM",
     "searchAlbum": "Search album...",
-    "unknownArtist": "Unknown Artist"
+    "unknownArtist": "Unknown Artist",
+    "composerHeader": "COMPOSER",
+    "searchComposer": "Search composer..."
   },
   "fileRenamer": {
     "title": "Batch File Renamer (foobar2000 File Ops)",

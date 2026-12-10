@@ -683,7 +683,9 @@
     "channelsCount": "{0} кан.",
     "sortColumnTooltip": "Нажмите для сортировки: {0}",
     "resizeColumn": "Изменить ширину: {0}",
-    "discHeader": "Диск {0}"
+    "discHeader": "Диск {0}",
+    "sortComposer": "Композитор",
+    "colComposer": "Композитор"
   },
   "playlists": {
     "title": "Ваши плейлисты",
@@ -1754,7 +1756,9 @@
     "acoustIdError": "Ошибка AcoustID (проверьте, установлен ли fpcalc / chromaprint).",
     "emptyTitleArtistError": "Название и исполнитель не могут быть пустыми.",
     "selectReleaseCandidate": "Выберите вариант релиза (найдено {0}):",
-    "genrePlaceholder": "Anime, J-Pop, OST..."
+    "genrePlaceholder": "Anime, J-Pop, OST...",
+    "composer": "Композитор",
+    "composerPlaceholder": "Несколько имён разделяйте знаком ;"
   },
   "keyBpm": {
     "title": "Тональность и темп (BPM)",
@@ -2247,7 +2251,9 @@
     "allArtists": "(Все)",
     "albumHeader": "АЛЬБОМ",
     "searchAlbum": "Поиск альбома...",
-    "unknownArtist": "Неизвестный исполнитель"
+    "unknownArtist": "Неизвестный исполнитель",
+    "composerHeader": "КОМПОЗИТОР",
+    "searchComposer": "Поиск композитора..."
   },
   "fileRenamer": {
     "title": "Пакетное переименование (foobar2000 File Ops)",

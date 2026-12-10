@@ -144,10 +144,13 @@ pub(crate) fn read_track_file_cached(
     let track_no = tag.as_ref().and_then(|t| t.track()).map(|t| t as i64);
     let disc_no = tag.as_ref().and_then(|t| t.disk()).map(|d| d as i64);
     let year = extract_track_year(tag);
-    // A file may carry several GENRE fields: keep them all.
+    // A file may carry several GENRE or COMPOSER fields: keep them all.
     let genre = tag
         .as_ref()
         .and_then(|t| join_genres(t.get_strings(ItemKey::Genre)));
+    let composer = tag
+        .as_ref()
+        .and_then(|t| join_genres(t.get_strings(ItemKey::Composer)));
 
     // Cover detection: 1. embedded, 2. folder / ancestor root (skipped when album already has art).
     let cover_path = if already_has_cover {
@@ -239,6 +242,7 @@ pub(crate) fn read_track_file_cached(
         is_compilation: Some(is_compilation),
         audio_md5,
         year,
+        composer,
     };
 
     Ok(ScannedTrack {
