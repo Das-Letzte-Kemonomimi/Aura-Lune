@@ -1964,6 +1964,7 @@
     "activeStages": "音を変更している機能",
     "stages": {
       "stem_mixer": "ステムミキサー",
+      "crossfade": "クロスフェード",
       "dsp_engine": "DSPエンジン",
       "pitch_tempo": "テンポ／ピッチ／速度",
       "reverb": "リバーブ",

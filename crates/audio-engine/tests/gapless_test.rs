@@ -3,245 +3,24 @@
 //! The engine plays into a clocked `fakesink`. Every buffer is placed at the time the sink would
 //! have played it, so a pause between two tracks shows up as silence, just like on speakers.
 
-use audio_engine::{write_replaygain_tags_to_file, write_wav_file, AudioEngine, PlayerEvent};
-use domain::dynamics::DynamicsState;
-use domain::queue::{LoopMode, QueueItem};
-use domain::replaygain::{ReplayGainConfig, ReplayGainMode};
-use domain::PlaybackState;
-use dsp_api::{DspEngine, DspParams};
-use gstreamer as gst;
-use gstreamer::prelude::*;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+mod common;
 
-const RATE: u32 = 44_100;
-/// Longer than what the pipeline buffers ahead of the output, so the first track is still playing
-/// when the second one gets prepared.
-const TRACK_SECS: u32 = 3;
-/// A tone crosses zero for only a sample or so; anything longer is a hole in the audio.
-const MAX_SILENT_SAMPLES: usize = RATE as usize / 1000;
+use audio_engine::PlayerEvent;
+use common::*;
+use domain::dynamics::DynamicsState;
+use domain::queue::LoopMode;
+use domain::replaygain::{ReplayGainConfig, ReplayGainMode};
+use dsp_api::{DspEngine, DspParams};
+use std::time::Duration;
+
 /// The two tracks differ in loudness, which tells them apart in the capture.
 const FIRST_AMPLITUDE: f32 = 0.4;
 const SECOND_AMPLITUDE: f32 = 0.2;
 
-struct Chunk {
-    /// Clock time at which the output plays the first sample.
-    play_at_ns: u64,
-    left: Vec<f32>,
-}
-
-type Capture = Arc<Mutex<Vec<Chunk>>>;
-
-fn capturing_engine() -> (AudioEngine, Capture) {
-    gst::init().expect("gst init");
-    let bin = gst::parse::bin_from_description(
-        &format!(
-            "audioconvert ! audioresample ! audio/x-raw,format=F32LE,rate={RATE},channels=2 \
-             ! fakesink name=capture sync=true signal-handoffs=true"
-        ),
-        true,
-    )
-    .expect("capture sink");
-    let capture: Capture = Arc::default();
-    let chunks = capture.clone();
-    bin.by_name("capture")
-        .expect("fakesink")
-        .connect("handoff", false, move |args| {
-            let sink = args[0].get::<gst::Element>().expect("sink");
-            let buffer = args[1].get::<gst::Buffer>().expect("buffer");
-            let pad = args[2].get::<gst::Pad>().expect("pad");
-            let segment = pad.sticky_event::<gst::event::Segment>(0)?;
-            let segment = segment.segment().downcast_ref::<gst::ClockTime>()?;
-            let running = segment.to_running_time(buffer.pts()?)?;
-            let play_at_ns = (sink.base_time()? + running).nseconds();
-            let map = buffer.map_readable().expect("readable buffer");
-            let left = map
-                .as_chunks::<8>()
-                .0
-                .iter()
-                .map(|frame| f32::from_le_bytes([frame[0], frame[1], frame[2], frame[3]]))
-                .collect();
-            chunks.lock().unwrap().push(Chunk { play_at_ns, left });
-            None
-        });
-    let engine = AudioEngine::with_sink(bin.upcast()).expect("engine");
-    engine.set_crossfade_duration_ms(0);
-    (engine, capture)
-}
-
-/// What came out of the speakers, with silence wherever nothing was delivered.
-fn timeline(capture: &Capture) -> Vec<f32> {
-    let chunks = capture.lock().unwrap();
-    let start = chunks.first().expect("some audio").play_at_ns;
-    let mut out = Vec::new();
-    for chunk in chunks.iter() {
-        let offset_ns = u128::from(chunk.play_at_ns.saturating_sub(start));
-        let offset = ((offset_ns * u128::from(RATE) + 500_000_000) / 1_000_000_000) as usize;
-        let end = offset + chunk.left.len();
-        if out.len() < end {
-            out.resize(end, 0.0);
-        }
-        out[offset..end].copy_from_slice(&chunk.left);
-    }
-    out
-}
-
-fn longest_silence(samples: &[f32]) -> usize {
-    let mut longest = 0;
-    let mut run = 0;
-    for sample in samples {
-        run = if sample.abs() < 0.005 { run + 1 } else { 0 };
-        longest = longest.max(run);
-    }
-    longest
-}
-
-fn peak(samples: &[f32]) -> f32 {
-    samples.iter().fold(0.0, |max, s| max.max(s.abs()))
-}
-
-struct Tones {
-    dir: PathBuf,
-}
-
-impl Tones {
-    fn new(test: &str) -> Self {
-        let dir =
-            std::env::temp_dir().join(format!("auralune-gapless-{test}-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("temp dir");
-        Self { dir }
-    }
-
-    fn item(&self, id: &str, hz: f32, amplitude: f32) -> QueueItem {
-        let path = self.dir.join(format!("{id}.wav"));
-        write_tone(&path, hz, amplitude);
-        QueueItem {
-            id: id.to_string(),
-            track_id: None,
-            uri: path.to_str().expect("utf-8 path").to_string(),
-            title: id.to_string(),
-            artist: "Test".to_string(),
-            album: None,
-            duration_ms: u64::from(TRACK_SECS) * 1000,
-        }
-    }
-}
-
-impl Tones {
-    /// The same tone as FLAC, which carries ReplayGain tags that the decoder reads.
-    fn flac_item(&self, id: &str, hz: f32, amplitude: f32, gain_db: Option<f64>) -> QueueItem {
-        let mut item = self.item(id, hz, amplitude);
-        let flac = self.dir.join(format!("{id}.flac"));
-        let encoder = gst::parse::launch(&format!(
-            "filesrc location=\"{}\" ! wavparse ! audioconvert ! flacenc ! filesink location=\"{}\"",
-            item.uri,
-            flac.display()
-        ))
-        .expect("flac encoder");
-        encoder.set_state(gst::State::Playing).expect("encode");
-        let done = encoder.bus().expect("bus").timed_pop_filtered(
-            gst::ClockTime::from_seconds(10),
-            &[gst::MessageType::Eos, gst::MessageType::Error],
-        );
-        encoder.set_state(gst::State::Null).expect("stop encoder");
-        assert!(matches!(
-            done.expect("encoder finished").view(),
-            gst::MessageView::Eos(..)
-        ));
-        item.uri = flac.to_str().expect("utf-8 path").to_string();
-        if let Some(gain_db) = gain_db {
-            write_replaygain_tags_to_file(&item.uri, gain_db, f64::from(amplitude))
-                .expect("write ReplayGain tags");
-        }
-        item
-    }
-}
-
-impl Drop for Tones {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
-fn write_tone(path: &Path, hz: f32, amplitude: f32) {
-    let samples: Vec<f32> = (0..RATE * TRACK_SECS)
-        .flat_map(|i| {
-            let value = amplitude * (std::f32::consts::TAU * hz * i as f32 / RATE as f32).sin();
-            [value, value]
-        })
-        .collect();
-    write_wav_file(path, &samples, RATE, 2).expect("write tone");
-}
-
-/// Drives the engine like the playback ticker does, until it stops or `done` says so.
-fn run_until(engine: &AudioEngine, mut done: impl FnMut(&AudioEngine) -> bool) -> Vec<PlayerEvent> {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    let mut events = Vec::new();
-    while Instant::now() < deadline {
-        events.extend(engine.poll_events());
-        if done(engine) {
-            return events;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    panic!("playback did not reach the expected point in time");
-}
-
-fn reached(millis: u64) -> impl FnMut(&AudioEngine) -> bool {
-    move |engine| {
-        engine
-            .position()
-            .is_some_and(|p| p >= Duration::from_millis(millis))
-    }
-}
-
-fn looped(events: &[PlayerEvent]) -> bool {
-    events.iter().any(|e| matches!(e, PlayerEvent::TrackLooped))
-}
-
-fn assert_no_gap(audio: &[f32]) {
-    // Skip the edges: starting and stopping the output is not what these tests are about.
-    let edge = RATE as usize / 2;
-    let silence = longest_silence(&audio[edge..audio.len() - edge]);
-    assert!(
-        silence <= MAX_SILENT_SAMPLES,
-        "{:.1} ms of silence between the tracks",
-        silence as f32 * 1000.0 / RATE as f32
-    );
-}
-
-fn assert_length(audio: &[f32], seconds: f32) {
-    let got = audio.len() as f32 / RATE as f32;
-    assert!(
-        (got - seconds).abs() < 0.15,
-        "expected {seconds} s of audio, got {got:.2} s"
-    );
-}
-
-/// Loudness of the last second of the capture, away from the very end.
-fn closing_peak(audio: &[f32]) -> f32 {
-    let second = RATE as usize;
-    peak(&audio[audio.len() - second..audio.len() - second / 10])
-}
-
-fn play_queue(engine: &AudioEngine, items: Vec<QueueItem>) {
-    engine.restore_queue(items, Some(0));
-    engine.play_index(0).expect("play");
-}
-
-fn stopped(engine: &AudioEngine) -> bool {
-    engine.state() == PlaybackState::Stopped
-}
-
-fn current_id(engine: &AudioEngine) -> Option<String> {
-    engine.current_queue_item().map(|item| item.id)
-}
-
 #[test]
 fn two_tracks_play_back_to_back_without_a_gap() {
     let tones = Tones::new("back-to-back");
-    let (engine, capture) = capturing_engine();
+    let (engine, capture) = capturing_engine(0);
     play_queue(
         &engine,
         vec![
@@ -277,7 +56,7 @@ fn two_tracks_play_back_to_back_without_a_gap() {
 #[test]
 fn a_queue_edit_after_the_next_track_was_prepared_is_honoured() {
     let tones = Tones::new("queue-edit");
-    let (engine, capture) = capturing_engine();
+    let (engine, capture) = capturing_engine(0);
     let first = tones.item("first", 440.0, FIRST_AMPLITUDE);
     let replaced = tones.item("replaced", 660.0, SECOND_AMPLITUDE);
     let added = tones.item("added", 880.0, 0.1);
@@ -296,7 +75,7 @@ fn a_queue_edit_after_the_next_track_was_prepared_is_honoured() {
 #[test]
 fn stop_after_current_set_late_still_stops_after_the_current_track() {
     let tones = Tones::new("stop-after");
-    let (engine, capture) = capturing_engine();
+    let (engine, capture) = capturing_engine(0);
     play_queue(
         &engine,
         vec![
@@ -317,7 +96,7 @@ fn stop_after_current_set_late_still_stops_after_the_current_track() {
 #[test]
 fn repeating_one_track_loops_without_a_gap() {
     let tones = Tones::new("repeat");
-    let (engine, capture) = capturing_engine();
+    let (engine, capture) = capturing_engine(0);
     engine.set_loop_mode(LoopMode::Track);
     play_queue(&engine, vec![tones.item("only", 440.0, FIRST_AMPLITUDE)]);
 
@@ -340,7 +119,7 @@ fn repeating_one_track_loops_without_a_gap() {
 #[test]
 fn seeking_after_the_next_track_was_prepared_keeps_the_transition_gapless() {
     let tones = Tones::new("seek");
-    let (engine, capture) = capturing_engine();
+    let (engine, capture) = capturing_engine(0);
     play_queue(
         &engine,
         vec![
@@ -363,7 +142,7 @@ fn seeking_after_the_next_track_was_prepared_keeps_the_transition_gapless() {
 #[test]
 fn seeking_back_in_the_last_second_stays_on_the_same_track() {
     let tones = Tones::new("late-seek");
-    let (engine, capture) = capturing_engine();
+    let (engine, capture) = capturing_engine(0);
     play_queue(
         &engine,
         vec![
@@ -388,7 +167,7 @@ fn seeking_back_in_the_last_second_stays_on_the_same_track() {
 #[test]
 fn skipping_to_the_next_track_by_hand_still_works_once_it_is_prepared() {
     let tones = Tones::new("manual-next");
-    let (engine, capture) = capturing_engine();
+    let (engine, capture) = capturing_engine(0);
     play_queue(
         &engine,
         vec![
@@ -410,7 +189,7 @@ fn skipping_to_the_next_track_by_hand_still_works_once_it_is_prepared() {
 #[test]
 fn cutting_trailing_silence_goes_straight_into_the_next_track() {
     let tones = Tones::new("trim");
-    let (engine, capture) = capturing_engine();
+    let (engine, capture) = capturing_engine(0);
     play_queue(
         &engine,
         vec![
@@ -435,7 +214,7 @@ fn cutting_trailing_silence_goes_straight_into_the_next_track() {
 #[test]
 fn replaygain_switches_exactly_at_the_track_boundary() {
     let tones = Tones::new("replaygain");
-    let (engine, capture) = capturing_engine();
+    let (engine, capture) = capturing_engine(0);
     let mut dynamics = DynamicsState::default();
     dynamics.limiter.enabled = false;
     engine.set_dynamics_state(&dynamics).expect("limiter off");
@@ -476,7 +255,7 @@ fn replaygain_switches_exactly_at_the_track_boundary() {
 fn time_stretched_playback_is_gapless_too() {
     for engine_kind in [DspEngine::SoundTouch, DspEngine::RubberBand] {
         let tones = Tones::new(&format!("tempo-{engine_kind:?}"));
-        let (engine, capture) = capturing_engine();
+        let (engine, capture) = capturing_engine(0);
         engine
             .set_dsp_params(DspParams::new(engine_kind, 0.0, 1.25, 1.0).expect("params"))
             .expect("tempo");
@@ -500,7 +279,7 @@ fn time_stretched_playback_is_gapless_too() {
 #[test]
 fn a_broken_next_file_does_not_cut_off_the_current_track() {
     let tones = Tones::new("broken-next");
-    let (engine, capture) = capturing_engine();
+    let (engine, capture) = capturing_engine(0);
     let broken = tones.item("broken", 660.0, SECOND_AMPLITUDE);
     std::fs::write(&broken.uri, b"this is not audio").expect("corrupt the file");
     play_queue(
@@ -519,7 +298,7 @@ fn a_broken_next_file_does_not_cut_off_the_current_track() {
 #[test]
 fn playing_again_after_stop_runs_the_whole_queue() {
     let tones = Tones::new("stop-play");
-    let (engine, capture) = capturing_engine();
+    let (engine, capture) = capturing_engine(0);
     play_queue(
         &engine,
         vec![
@@ -543,7 +322,7 @@ fn playing_again_after_stop_runs_the_whole_queue() {
 #[test]
 fn pausing_near_the_end_still_moves_on_to_the_next_track() {
     let tones = Tones::new("pause");
-    let (engine, capture) = capturing_engine();
+    let (engine, capture) = capturing_engine(0);
     play_queue(
         &engine,
         vec![
@@ -567,7 +346,7 @@ fn pausing_near_the_end_still_moves_on_to_the_next_track() {
 #[test]
 fn repeating_one_track_with_a_crossfade_set_still_loops() {
     let tones = Tones::new("repeat-fade");
-    let (engine, _capture) = capturing_engine();
+    let (engine, _capture) = capturing_engine(0);
     engine.set_crossfade_duration_ms(500);
     engine.set_loop_mode(LoopMode::Track);
     play_queue(&engine, vec![tones.item("only", 440.0, FIRST_AMPLITUDE)]);

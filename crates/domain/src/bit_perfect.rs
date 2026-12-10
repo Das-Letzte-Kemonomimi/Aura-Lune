@@ -16,6 +16,8 @@ const NEUTRAL_TOLERANCE: f64 = 1e-4;
 #[serde(rename_all = "snake_case")]
 pub enum ProcessingStage {
     StemMixer,
+    ReplayGain,
+    Crossfade,
     DspEngine,
     PitchTempo,
     Reverb,
@@ -27,7 +29,6 @@ pub enum ProcessingStage {
     Saturator,
     StereoWidener,
     Crossfeed,
-    ReplayGain,
     Limiter,
     Volume,
 }
@@ -37,6 +38,8 @@ pub enum ProcessingStage {
 pub struct SignalPath {
     /// Separated stems are being mixed together instead of the original file.
     pub stems_active: bool,
+    /// Two tracks are being mixed into each other.
+    pub crossfade_active: bool,
     /// A time-stretching engine (Rubber Band, SoundTouch) processes the audio, even at neutral
     /// settings.
     pub dsp_engine_active: bool,
@@ -67,6 +70,7 @@ impl Default for SignalPath {
     fn default() -> Self {
         Self {
             stems_active: false,
+            crossfade_active: false,
             dsp_engine_active: false,
             tempo_ratio: 1.0,
             pitch_semitones: 0.0,
@@ -103,6 +107,11 @@ pub fn active_stages(path: &SignalPath) -> Vec<ProcessingStage> {
     use ProcessingStage as Stage;
     [
         (path.stems_active, Stage::StemMixer),
+        (
+            path.replaygain_mode != ReplayGainMode::Off,
+            Stage::ReplayGain,
+        ),
+        (path.crossfade_active, Stage::Crossfade),
         (path.dsp_engine_active, Stage::DspEngine),
         (pitch_tempo, Stage::PitchTempo),
         (path.reverb_active, Stage::Reverb),
@@ -114,10 +123,6 @@ pub fn active_stages(path: &SignalPath) -> Vec<ProcessingStage> {
         (saturator, Stage::Saturator),
         (widener, Stage::StereoWidener),
         (path.crossfeed_active, Stage::Crossfeed),
-        (
-            path.replaygain_mode != ReplayGainMode::Off,
-            Stage::ReplayGain,
-        ),
         (path.limiter_active, Stage::Limiter),
         (differs(path.volume, 1.0), Stage::Volume),
     ]

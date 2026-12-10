@@ -41,6 +41,7 @@ impl PipelineInner {
     fn signal_path(&self, volume: f64) -> SignalPath {
         SignalPath {
             stems_active: self.stem_mixer_elements.is_some(),
+            crossfade_active: self.deck.as_ref().is_some_and(|d| d.outgoing.is_some()),
             dsp_engine_active: self.dsp_params.engine != DspEngine::Bypass,
             tempo_ratio: self.dsp_params.tempo_ratio,
             pitch_semitones: self.dsp_params.pitch_semitones,
@@ -85,8 +86,7 @@ impl AudioEngine {
         let replaygain_status = if replaygain_config.mode == ReplayGainMode::Off {
             (0.0, 0.0, inner.effective_limiter_enabled())
         } else {
-            let target: f64 = inner.rgvolume.property("target-gain");
-            let result: f64 = inner.rgvolume.property("result-gain");
+            let (target, result) = inner.replaygain_gains();
             (target, result, inner.effective_limiter_enabled())
         };
         let is_stems_active = inner.stem_mixer_elements.is_some();

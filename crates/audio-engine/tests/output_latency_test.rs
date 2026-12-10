@@ -36,7 +36,6 @@ fn test_output_queue_sits_between_dsp_and_effects() {
         "equalizer_10bands",
         "peq_equalizer",
         "compressor_dynamics",
-        "rgvolume",
         "rglimiter",
         "spectrum_analyzer",
         "volume",

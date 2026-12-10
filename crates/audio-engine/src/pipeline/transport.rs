@@ -388,15 +388,20 @@ impl AudioEngine {
             }
             (inner.pipeline.clone(), inner.source_gen)
         };
-        if self.current_source_ended() {
+        if self.needs_restart_to_seek() {
             return self.restart_at(position);
         }
+        // Held over the seek, so the ticker cannot add a track to the mixer in between.
+        let source_guard = self.source_lock.lock_safe();
+        self.reset_mixer_for_seek_unlocked();
+        clear_state_failure(&pipeline);
 
         let position_ns = gst::ClockTime::from_nseconds(position.as_nanos() as u64);
         let seek_res = pipeline.seek_simple(
             gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT,
             position_ns,
         );
+        drop(source_guard);
 
         let mut inner = self.inner.lock_safe();
         if inner.source_gen != source_gen {
@@ -531,5 +536,18 @@ impl AudioEngine {
     pub fn state(&self) -> PlaybackState {
         let inner = self.inner.lock_safe();
         inner.state
+    }
+}
+
+/// A decoder that fails marks the whole pipeline as failed, even if it was only the prepared track
+/// and has been dropped since. A failed pipeline never resumes after a flushing seek; asking for the
+/// state it is already in clears the mark.
+fn clear_state_failure(pipeline: &gst::Pipeline) {
+    let (result, current, _) = pipeline.state(gst::ClockTime::ZERO);
+    if result.is_ok() {
+        return;
+    }
+    if let Err(err) = pipeline.set_state(current) {
+        warn!("Could not reset the pipeline after a failed track: {err}");
     }
 }

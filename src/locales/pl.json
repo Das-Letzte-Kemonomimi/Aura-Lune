@@ -1964,6 +1964,7 @@
     "activeStages": "Zmieniają dźwięk",
     "stages": {
       "stem_mixer": "Mikser stemów",
+      "crossfade": "Crossfade",
       "dsp_engine": "Silnik DSP",
       "pitch_tempo": "Tempo / wysokość / prędkość",
       "reverb": "Pogłos",

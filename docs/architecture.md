@@ -56,7 +56,11 @@ The playback pipeline is a single GStreamer graph, built in `crates/audio-engine
 
 ```
 uridecodebin            (auto demux & decode: FLAC, MP3, OGG/Opus, WAV, AAC…; one bin per track)
-  -> concat             (forwards the playing track, then the one decoded ahead of it)
+  -> audioconvert -> capsfilter (F32LE, interleaved)
+  -> rgvolume           (ReplayGain, one per track: track/album gain, pre-amp, fallback gain)
+  -> identity           (end of the per-track bin; the crossfade envelope probe sits here)
+  -> concat             (gapless: forwards the playing track, then the one decoded ahead of it)
+     or audiomixer      (crossfade on: adds the two tracks while they overlap)
   -> queue_in
   -> audioconvert -> audioresample
   -> capsfilter         (F32LE, interleaved)
@@ -71,7 +75,6 @@ uridecodebin            (auto demux & decode: FLAC, MP3, OGG/Opus, WAV, AAC…; 
   -> saturator          (identity element + F32 pad probe)
   -> stereo_widener     (identity element + F32 pad probe, Mid/Side)
   -> bs2b               (crossfeed)
-  -> rgvolume           (ReplayGain: track/album gain, pre-amp, fallback gain)
   -> rglimiter          (soft clip protector, enabled with "prevent clipping")
   -> spectrum           (analyser for the visualisers, 512 bands)
   -> audioconvert -> audioresample
@@ -87,8 +90,18 @@ With crossfade off, the playback ticker plugs a second decoder bin into `concat`
 
 - The queue, position and duration move over when the sink reports the new stream (`StreamStart` bus message), not when decoding of the old one ends.
 - Until then the choice can change: a queue edit, shuffle, repeat mode or "stop after current" unplugs the prepared bin. Once the current decoder has finished, a seek restarts the pipeline at the target, because `concat` cannot go back.
-- `concat` swallows the end-of-stream between tracks, so two elements need help: `rgvolume` is sent one of its own to forget the previous track's ReplayGain tags, and `auralune_dsp` keeps its processors running and moves the new segment to where its output really ended (input and output time differ when tempo is not 1).
+- `concat` swallows the end-of-stream between tracks, so `auralune_dsp` keeps its processors running and moves the new segment to where its output really ended (input and output time differ when tempo is not 1).
 - Remote streams, web radio and stems end the old way: the next source is loaded after end of stream.
+
+### Crossfade
+
+With crossfade set above 0, a local track is joined through `audiomixer` (`pipeline/crossfade.rs`). The next decoder bin is prerolled behind a blocking pad probe, then given a pad offset so that it starts one crossfade before the current track ends. An equal-power envelope probe on each bin (`pipeline/envelope.rs`) fades one out (cosine) and the other in (sine).
+
+- ReplayGain lives inside each bin, so two overlapping tracks keep their own gain.
+- The queue, position and duration move over when the mixer reaches the start of the overlap; the old bin is unplugged after it.
+- Mixing happens about 1.3 s ahead of what is heard, so a manual Next/Previous does not schedule into the running mix: it rebuilds the deck with both tracks, the old one moved to the heard position.
+- A seek during an overlap restarts on the new track alone.
+- Tracks with different sample rates or channel counts are not mixed, because that would resample one of them: they fade out, then in. So do streams, radio and stems.
 
 ### Timing: what is heard vs. what is processed
 

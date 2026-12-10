@@ -83,26 +83,10 @@ impl AudioEngine {
     pub fn set_replaygain(&self, config: ReplayGainConfig) -> Result<(), AudioEngineError> {
         let mut inner = self.inner.lock_safe();
         inner.replaygain_config = config;
-        match config.mode {
-            ReplayGainMode::Off => {
-                if let Some(ref child) = inner.rgvolume_child {
-                    child.set_passthrough(true);
-                }
-                inner.rgvolume.set_property("pre-amp", 0.0f64);
-                inner.rgvolume.set_property("fallback-gain", 0.0f64);
-                inner.rgvolume.set_property("headroom", 0.0f64);
-            }
-            ReplayGainMode::Track | ReplayGainMode::Album | ReplayGainMode::Auto => {
-                if let Some(ref child) = inner.rgvolume_child {
-                    child.set_passthrough(false);
-                }
-                // Auto starts with Track Gain (safe for shuffle and mixed queues);
-                // `apply_auto_replaygain` switches to Album Gain when a whole album plays.
-                let album_mode = config.mode == ReplayGainMode::Album;
-                inner.rgvolume.set_property("album-mode", album_mode);
-                inner.apply_rgvolume_gain();
-            }
-        }
+        // Auto starts with Track Gain (safe for shuffle and mixed queues);
+        // `apply_auto_replaygain` switches to Album Gain when a whole album plays.
+        inner.replaygain_album_mode = config.mode == ReplayGainMode::Album;
+        inner.apply_replaygain();
         // RG Off drops only the ReplayGain clipping guard, never a user-enabled limiter.
         inner.apply_limiter_state();
         debug!(
@@ -114,10 +98,11 @@ impl AudioEngine {
 
     /// Adjusts the ReplayGain mode dynamically in Auto mode (Track vs Album Gain).
     pub fn apply_auto_replaygain(&self, is_same_album: bool, is_shuffle: bool) {
-        let inner = self.inner.lock_safe();
+        let mut inner = self.inner.lock_safe();
         if inner.replaygain_config.mode == ReplayGainMode::Auto {
             let use_album_gain = is_same_album && !is_shuffle;
-            inner.rgvolume.set_property("album-mode", use_album_gain);
+            inner.replaygain_album_mode = use_album_gain;
+            inner.apply_replaygain();
             debug!(
                 "ReplayGain Auto: album mode set to {} (same_album={}, shuffle={})",
                 use_album_gain, is_same_album, is_shuffle
@@ -125,12 +110,9 @@ impl AudioEngine {
         }
     }
 
-    /// Whether rgvolume currently uses Album Gain (true) or Track Gain (false).
+    /// Whether ReplayGain currently uses Album Gain (true) or Track Gain (false).
     pub fn replaygain_album_mode(&self) -> bool {
-        self.inner
-            .lock_safe()
-            .rgvolume
-            .property::<bool>("album-mode")
+        self.inner.lock_safe().replaygain_album_mode
     }
 
     /// Returns the current ReplayGain configuration.
@@ -144,8 +126,7 @@ impl AudioEngine {
         if inner.replaygain_config.mode == ReplayGainMode::Off {
             return (0.0, 0.0, inner.effective_limiter_enabled());
         }
-        let target: f64 = inner.rgvolume.property("target-gain");
-        let result: f64 = inner.rgvolume.property("result-gain");
+        let (target, result) = inner.replaygain_gains();
         (target, result, inner.effective_limiter_enabled())
     }
 

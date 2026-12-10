@@ -66,18 +66,17 @@ impl AudioEngine {
         }
 
         let (pipeline, queue_sink_pad) = self.teardown_source_unlocked()?;
-        // Before the new decoder exists, so its first samples already play at this gain.
-        self.set_source_track_gain(
-            resolved_source
-                .replaygain_track_gain_db
-                .map(|gain_db| (gain_db, resolved_source.replaygain_track_peak)),
-        );
-
         let spec = deck::SourceSpec {
             resolved: resolved_source,
             provider: is_provider_uri,
         };
-        let deck = deck::Deck::new(&pipeline, &queue_sink_pad, spec)?;
+        let (crossfade_ms, settings) = {
+            let inner = self.inner.lock_safe();
+            (inner.crossfade_duration_ms, inner.gain_settings())
+        };
+        // A mixer only where a crossfade can happen; otherwise tracks are joined sample-exactly.
+        let mixed = crossfade_ms > 0 && spec.is_local_file();
+        let deck = deck::Deck::new(&pipeline, &queue_sink_pad, spec, mixed, settings)?;
 
         {
             let mut inner = self.inner.lock_safe();
@@ -108,8 +107,7 @@ impl AudioEngine {
     ) -> Result<(), AudioEngineError> {
         let _source_guard = self.source_lock.lock_safe();
         let (pipeline, queue_sink_pad) = self.teardown_source_unlocked()?;
-        self.set_source_track_gain(None);
-        let audiomixer = Self::add_stem_mixer(&pipeline, &queue_sink_pad)?;
+        let (audiomixer, gain_el) = self.add_stem_mixer(&pipeline, &queue_sink_pad)?;
 
         let stem_list = [
             ("vocals", &stems.vocals_path),
@@ -139,6 +137,7 @@ impl AudioEngine {
             inner.active_stem_project_id = None;
             inner.stem_mixer_elements = Some(StemMixerHandles {
                 audiomixer,
+                gain: gain_el,
                 stem_volumes,
                 stem_elements,
             });
@@ -190,7 +189,7 @@ impl AudioEngine {
     ) -> Result<(), AudioEngineError> {
         let _source_guard = self.source_lock.lock_safe();
         let (pipeline, queue_sink_pad) = self.teardown_source_unlocked()?;
-        let audiomixer = Self::add_stem_mixer(&pipeline, &queue_sink_pad)?;
+        let (audiomixer, gain_el) = self.add_stem_mixer(&pipeline, &queue_sink_pad)?;
 
         let has_solo = channels.iter().any(|c| c.solo);
         let mut stem_volumes = std::collections::HashMap::new();
@@ -214,6 +213,7 @@ impl AudioEngine {
             inner.active_stem_project_id = Some(project_id);
             inner.stem_mixer_elements = Some(StemMixerHandles {
                 audiomixer,
+                gain: gain_el,
                 stem_volumes,
                 stem_elements,
             });
@@ -321,16 +321,9 @@ impl AudioEngine {
 
     /// Stops the pipeline and removes the current source (decoder or stem mixer) without holding
     /// `inner` across GStreamer's `State::Null` transition. Callers must hold `self.source_lock`.
-    /// Records the next source's out-of-band track gain and, with ReplayGain on, applies it.
-    pub(super) fn set_source_track_gain(&self, gain: Option<(f64, Option<f64>)>) {
-        let mut inner = self.inner.lock_safe();
-        inner.source_track_gain = gain;
-        if inner.replaygain_config.mode != domain::replaygain::ReplayGainMode::Off {
-            inner.apply_rgvolume_gain();
-        }
-    }
-
-    fn teardown_source_unlocked(&self) -> Result<(gst::Pipeline, gst::Pad), AudioEngineError> {
+    pub(super) fn teardown_source_unlocked(
+        &self,
+    ) -> Result<(gst::Pipeline, gst::Pad), AudioEngineError> {
         self.bump_fade_generation();
         let (pipeline, queue_in, dsp, sink, old_deck, old_stems) = {
             let mut inner = self.inner.lock_safe();
@@ -375,24 +368,33 @@ impl AudioEngine {
                 let _ = pipeline.remove(el);
             }
             let _ = pipeline.remove(&old_stems.audiomixer);
+            let _ = old_stems.gain.element().set_state(gst::State::Null);
+            let _ = pipeline.remove(old_stems.gain.element());
         }
         Ok((pipeline, queue_sink_pad))
     }
 
-    /// Adds an `audiomixer` linked to the `queue_in` input (the stem / project source).
+    /// Adds `audiomixer ! rgvolume` linked to the `queue_in` input (the stem / project source).
     fn add_stem_mixer(
+        &self,
         pipeline: &gst::Pipeline,
         queue_sink_pad: &gst::Pad,
-    ) -> Result<gst::Element, AudioEngineError> {
+    ) -> Result<(gst::Element, track_gain::TrackGain), AudioEngineError> {
         let audiomixer = gst::ElementFactory::make("audiomixer")
             .build()
             .map_err(|_| AudioEngineError::MissingElement("audiomixer"))?;
-        pipeline.add(&audiomixer)?;
+        let settings = self.inner.lock_safe().gain_settings();
+        let gain = track_gain::TrackGain::new(None, settings)?;
+        pipeline.add_many([&audiomixer, gain.element()])?;
         audiomixer
+            .link(gain.element())
+            .map_err(|_| AudioEngineError::ElementLink("Failed to link the stem mixer".into()))?;
+        gain.element()
             .static_pad("src")
-            .ok_or(AudioEngineError::MissingElement("audiomixer.src"))?
+            .ok_or(AudioEngineError::MissingElement("rgvolume.src"))?
             .link(queue_sink_pad)?;
-        Ok(audiomixer)
+        let _ = gain.element().sync_state_with_parent();
+        Ok((audiomixer, gain))
     }
 
     /// Builds the branch of one stem: `uridecodebin → audioconvert → audioresample → volume → mixer`.

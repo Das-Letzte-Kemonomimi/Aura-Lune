@@ -36,6 +36,10 @@
       {
         "en": "Playlist, album and artist pages in Search have a new, easier-to-read layout with large artwork, the total length and a track list in clear columns.",
         "pl": "Strony playlist, albumów i wykonawców w Szukaj mają nowy, czytelniejszy układ z dużą okładką, łącznym czasem trwania i listą utworów w równych kolumnach."
+      },
+      {
+        "en": "Crossfade now really blends your songs: the next one fades in while the current one is still fading out, whether it starts by itself or you press Next, Previous or DJ Mix Now.",
+        "pl": "Crossfade teraz naprawdę łączy utwory: następny narasta, gdy bieżący jeszcze cichnie, zarówno gdy zaczyna się sam, jak i po naciśnięciu Następny, Poprzedni lub DJ Mix Now."
       }
     ],
     "fixed": [

@@ -228,26 +228,6 @@ impl AudioEngine {
             pipeline.add(fv)?;
         }
 
-        let rgvolume = gst::ElementFactory::make("rgvolume")
-            .name("rgvolume")
-            .property("album-mode", false)
-            .property("pre-amp", 0.0f64)
-            .property("fallback-gain", 0.0f64)
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("rgvolume"))?;
-
-        let rgvolume_child = rgvolume
-            .clone()
-            .dynamic_cast::<gst::Bin>()
-            .ok()
-            .and_then(|bin| bin.by_name("rgvolume-volume"))
-            .and_then(|elem| elem.dynamic_cast::<gst_base::BaseTransform>().ok());
-
-        // ReplayGain is off by default, so set passthrough to let the audio stream through unmodified.
-        if let Some(ref child) = rgvolume_child {
-            child.set_passthrough(true);
-        }
-
         let rglimiter = gst::ElementFactory::make("rglimiter")
             .name("rglimiter")
             .property("enabled", false)
@@ -285,7 +265,6 @@ impl AudioEngine {
             &compressor_makeup,
             &saturator,
             &stereo_widener,
-            &rgvolume,
             &rglimiter,
             &spectrum,
             &volume,
@@ -314,7 +293,7 @@ impl AudioEngine {
         // raised from 80 ms in v1.0.4 against stuttering) absorbs the bursty Rubber Band /
         // SoundTouch output and decoder jitter. Everything after it runs in the queue's
         // streaming thread, which the sink paces, so changes to the steady effects below
-        // (EQ, PEQ, dynamics, widener, crossfeed, ReplayGain, limiter, reverb) and the
+        // (EQ, PEQ, dynamics, widener, crossfeed, limiter, reverb) and the
         // spectrum analyser lead the listener only by the sink ring buffer, not by queue +
         // ring buffer. Pitch / tempo / rate stay before the queue: they are what it protects.
         link_pair(
@@ -342,19 +321,19 @@ impl AudioEngine {
             AudioEngineError::ElementLink("Failed to link the EQ and dynamics chain".into())
         })?;
 
-        // stereo_widener -> (bs2b) -> rgvolume
+        // stereo_widener -> (bs2b) -> rglimiter. ReplayGain is applied earlier, per track
+        // (`track_gain.rs`).
         if let Some(ref bs) = bs2b {
             link_pair(&stereo_widener, bs, "stereo_widener to bs2b")?;
-            link_pair(bs, &rgvolume, "bs2b to rgvolume")?;
+            link_pair(bs, &rglimiter, "bs2b to rglimiter")?;
         } else {
-            link_pair(&stereo_widener, &rgvolume, "stereo_widener to rgvolume")?;
+            link_pair(&stereo_widener, &rglimiter, "stereo_widener to rglimiter")?;
         }
 
-        // rgvolume -> rglimiter -> spectrum -> audioconvert_sink -> audioresample_sink -> volume -> sink
+        // rglimiter -> spectrum -> audioconvert_sink -> audioresample_sink -> volume -> sink
         // Placing volume right before the sink means a volume slider change takes effect
         // without waiting for the queue buffer.
         gst::Element::link_many([
-            &rgvolume,
             &rglimiter,
             &spectrum,
             &audioconvert_sink,
@@ -367,8 +346,6 @@ impl AudioEngine {
                 "Failed to link the audio output chain to spectrum, volume and sink".into(),
             )
         })?;
-
-        probes::install_replaygain_track_reset(&rgvolume);
 
         let volume_element = volume.clone();
         let atomic_volume = Arc::new(AtomicU64::new(1.0f64.to_bits()));
@@ -391,8 +368,6 @@ impl AudioEngine {
             saturator_config,
             bs2b,
             crossfeed_bypass,
-            rgvolume: rgvolume.clone(),
-            rgvolume_child,
             rglimiter,
             spectrum,
             volume,
@@ -412,7 +387,7 @@ impl AudioEngine {
             parametric_eq_state: ParametricEqState::default(),
             dynamics_state: DynamicsState::default(),
             replaygain_config: ReplayGainConfig::default(),
-            source_track_gain: None,
+            replaygain_album_mode: false,
             crossfeed_config: CrossfeedConfig::default(),
             silence_trimming_config: SilenceTrimmingConfig::default(),
             reverb_enabled: false,
