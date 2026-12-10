@@ -3,7 +3,7 @@ import { Play } from '../../components/ui/icons';
 import { Chip, SettingRow, SettingsGroup, SliderRow } from '../../components/ui';
 import { fmt } from '../../utils/fmt';
 import { ReplayGainOption } from './audio/ReplayGainOption';
-import { VolumeAndOsdCard } from './audio/VolumeAndOsdCard';
+import { VolumeCard } from './audio/VolumeCard';
 import type { AudioSettingsProps } from './audio/audioSettingsProps';
 import { SettingsPage } from './SettingsPage';
 import { ToggleRow } from './ToggleRow';
@@ -26,8 +26,6 @@ export type PlaybackSettingsViewProps = Pick<
   | 'onSetVolumeUnit'
   | 'volumeCurve'
   | 'onSetVolumeCurve'
-  | 'volumeOsdPosition'
-  | 'onSetVolumeOsdPosition'
   | 'replaygainMode'
   | 'replaygainPreAmp'
   | 'replaygainFallbackGain'
@@ -144,7 +142,7 @@ export const PlaybackSettingsView: React.FC<PlaybackSettingsViewProps> = (props)
       <ReplayGainOption {...props} />
 
       {/* Volume response, unit, curve and OSD */}
-      <VolumeAndOsdCard {...props} />
+      <VolumeCard {...props} />
     </SettingsPage>
   );
 };

@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, act, waitFor } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
+import { cleanup, renderHook, act, waitFor } from '@testing-library/react';
 import { invokeMock } from '../test/ipcMock';
 import { useSearchIntegrations } from './useSearchIntegrations';
 import type { ProviderStatus } from '../types/integrations';
@@ -45,6 +45,9 @@ const NAVIDROME_OUT: ProviderStatus = {
   auth_status: { kind: 'signed_out' },
   limitation: { severity: 'info', summary: 'Connect your server' },
 };
+
+// Mounted hooks share the provider store, so each test unmounts its own.
+afterEach(cleanup);
 
 describe('useSearchIntegrations', () => {
   beforeEach(() => {

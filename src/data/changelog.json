@@ -7,7 +7,16 @@
     "isDev": true,
     "isLatest": false,
     "added": [],
-    "changed": [],
+    "changed": [
+      {
+        "en": "The volume pop-up position is now chosen in Settings → Appearance.",
+        "pl": "Położenie wskaźnika głośności wybiera się teraz w Ustawieniach → Wygląd."
+      },
+      {
+        "en": "Choosing which views appear in the navigation bar is now a compact dropdown with checkboxes in Settings → Appearance.",
+        "pl": "Widoki na pasku nawigacji wybiera się teraz z rozwijanej listy z polami wyboru w Ustawieniach → Wygląd."
+      }
+    ],
     "fixed": [
       {
         "en": "Long quality labels on YouTube songs now wrap inside the Quality column of the queue instead of spilling over the song length.",
@@ -28,6 +37,10 @@
       {
         "en": "Equalizer and stem mixer sliders work properly: drag, scroll or use the arrow keys, and double-click to reset. They no longer jump back while you move them.",
         "pl": "Suwaki korektora i miksera stemów działają poprawnie: można je przeciągać, przewijać kółkiem myszy lub sterować strzałkami, a dwuklik je zeruje. Nie odskakują już podczas przesuwania."
+      },
+      {
+        "en": "Settings → Providers and External tools now open complete, instead of your streaming services and tools popping in a moment later.",
+        "pl": "Ustawienia → Dostawcy i Narzędzia zewnętrzne otwierają się od razu w całości, zamiast po chwili doczytywać usługi i narzędzia."
       }
     ]
   },

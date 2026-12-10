@@ -18,6 +18,8 @@ export const ProvidersSettingsView: React.FC<ProvidersSettingsViewProps> = ({ lo
   const copy = resolveSearchCopy(loc);
   const {
     providers,
+    hasLoadedProviders,
+    isLoadingProviders,
     activeProvider,
     cacheStats,
     toolsStatus,
@@ -49,6 +51,7 @@ export const ProvidersSettingsView: React.FC<ProvidersSettingsViewProps> = ({ lo
       <ProvidersPanel
         loc={loc}
         providers={providers}
+        isLoading={isLoadingProviders && !hasLoadedProviders}
         activeProvider={activeProvider}
         cacheStats={cacheStats}
         toolsStatus={toolsStatus}
