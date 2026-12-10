@@ -1,5 +1,21 @@
 [
   {
+    "version": "2.5.1-dev",
+    "codename": "Development Channel",
+    "date": "2026-12-10",
+    "author": "Das Letzte Kemonomimi & Kamuri",
+    "isDev": true,
+    "isLatest": false,
+    "added": [],
+    "changed": [],
+    "fixed": [
+      {
+        "en": "Long quality labels on YouTube songs now wrap inside the Quality column of the queue instead of spilling over the song length.",
+        "pl": "Długie oznaczenia jakości przy utworach z YouTube zawijają się teraz w kolumnie Jakość w kolejce, zamiast nachodzić na czas trwania utworu."
+      }
+    ]
+  },
+  {
     "version": "2.5.0",
     "codename": "Search & Stream",
     "date": "2026-12-09",

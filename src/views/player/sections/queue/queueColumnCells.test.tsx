@@ -131,6 +131,18 @@ describe('renderQueueCell', () => {
     expect(screen.queryByText(/kHz/)).toBeNull();
   });
 
+  it('says the sample rate of a provider track once, on the quality line', () => {
+    cell('quality', { ...streamRow, format: 'YT - OPUS 256kbps 48kHz · Premium', sampleRate: 48000 });
+    expect(screen.getByText('YT - OPUS 256kbps · Premium')).toBeTruthy();
+    expect(screen.getByText('48 kHz')).toBeTruthy();
+  });
+
+  it('keeps the whole provider label and drops the quality line in a compact row', () => {
+    cell('quality', { ...streamRow, format: 'YT - OPUS 145kbps 48kHz', sampleRate: 48000, compact: true });
+    expect(screen.getByText('YT - OPUS 145kbps 48kHz')).toBeTruthy();
+    expect(screen.queryByText('48 kHz')).toBeNull();
+  });
+
   it('renders library-only columns for a library track and a dash for other items', () => {
     cell('genre', libraryRow);
     expect(screen.getByText('Jazz')).toBeTruthy();
