@@ -2870,5 +2870,31 @@
     "rename": "Renomear",
     "deletePlaylist": "Excluir playlist",
     "deleteConfirm": "Excluir “{0}” do seu servidor? Não dá para desfazer."
+  },
+  "practice": {
+    "title": "Modo treino",
+    "subtitle": "Repete o loop A–B e muda o andamento passo a passo",
+    "needLoop": "Primeiro marque os pontos A e B do loop.",
+    "editLoop": "Editar loop",
+    "startTempo": "Andamento inicial",
+    "targetTempo": "Andamento final",
+    "step": "Passo por repetição",
+    "repeatsToTarget": "A repetição {0} chega à meta de {1}%.",
+    "countIn": "Contagem inicial",
+    "countInOff": "Desligada",
+    "countInOneBar": "1 compasso",
+    "countInTwoBars": "2 compassos",
+    "countInEveryPass": "Contar antes de cada repetição",
+    "metronome": "Metrônomo",
+    "metronomeDesc": "Marca as batidas da música",
+    "analyzing": "Procurando a batida…",
+    "countingIn": "Contando…",
+    "progress": "Repetição {0} · {1}%",
+    "songTempo": "{0} BPM",
+    "noTempo": "Nenhum andamento encontrado nesta música, então não haverá cliques.",
+    "processingNote": "Mudar o andamento processa o áudio, então a reprodução não é bit-perfect durante o treino. Ao parar, seus ajustes de som anteriores voltam.",
+    "start": "Começar treino",
+    "stop": "Parar treino",
+    "rhythm": "Ritmo"
   }
 }

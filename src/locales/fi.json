@@ -2870,5 +2870,31 @@
     "rename": "Nimeä uudelleen",
     "deletePlaylist": "Poista soittolista",
     "deleteConfirm": "Poistetaanko ”{0}” palvelimeltasi? Tätä ei voi perua."
+  },
+  "practice": {
+    "title": "Harjoittelutila",
+    "subtitle": "Toistaa A–B-silmukkaa ja muuttaa tempoa askel kerrallaan",
+    "needLoop": "Aseta ensin silmukan pisteet A ja B.",
+    "editLoop": "Muokkaa silmukkaa",
+    "startTempo": "Aloitustempo",
+    "targetTempo": "Tavoitetempo",
+    "step": "Askel per toisto",
+    "repeatsToTarget": "Toisto {0} saavuttaa tavoitteen {1}%.",
+    "countIn": "Laskenta alkuun",
+    "countInOff": "Pois",
+    "countInOneBar": "1 tahti",
+    "countInTwoBars": "2 tahtia",
+    "countInEveryPass": "Laske sisään ennen joka toistoa",
+    "metronome": "Metronomi",
+    "metronomeDesc": "Naksuttaa kappaleen iskujen tahtiin",
+    "analyzing": "Etsitään tahtia…",
+    "countingIn": "Lasketaan sisään…",
+    "progress": "Toisto {0} · {1}%",
+    "songTempo": "{0} BPM",
+    "noTempo": "Kappaleen tempoa ei löytynyt, joten naksutuksia ei kuulu.",
+    "processingNote": "Tempon muuttaminen käsittelee ääntä, joten toisto ei ole bittitarkkaa harjoittelun aikana. Aiemmat ääniasetukset palaavat, kun lopetat.",
+    "start": "Aloita harjoittelu",
+    "stop": "Lopeta harjoittelu",
+    "rhythm": "Rytmi"
   }
 }

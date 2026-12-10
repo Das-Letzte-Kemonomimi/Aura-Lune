@@ -46,6 +46,8 @@ function makeProps(overrides: Partial<PlayerProgressSectionProps> = {}): PlayerP
     },
     formatTimeMs: (ms) => `${ms}ms`,
     setIsLoopEditorOpen: vi.fn(),
+    setIsPracticeModeOpen: vi.fn(),
+    practiceSession: { phase: 'idle', pass: 0, tempoPercent: 100, bpm: null },
     setLoopPointA: vi.fn(),
     setLoopPointB: vi.fn(),
     handleToggleSeekFade: vi.fn(),

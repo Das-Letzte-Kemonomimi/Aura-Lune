@@ -213,6 +213,8 @@ export function usePlaybackController({
   // Identity of the track the A-B points belong to; they are cleared when it changes.
   const loopTrackKeyRef = useRef<string | null>(null);
   const handleSeekRef = useRef<((val: number) => Promise<void>) | null>(null);
+  // Practice mode's hook into the loop: called at point B; `true` means it does the jump itself.
+  const loopRestartRef = useRef<((loopStartMs: number) => boolean) | null>(null);
   const lastStatusEventAtRef = useRef(0);
   const firstStatusLoggedRef = useRef(false);
 
@@ -270,7 +272,7 @@ export function usePlaybackController({
     if (loopA !== null && loopB !== null && loopB > loopA && res.state === 'Playing') {
       if (res.position_ms >= loopB && !loopSeekPendingRef.current) {
         loopSeekPendingRef.current = true;
-        handleSeekRef.current?.(loopA);
+        if (!loopRestartRef.current?.(loopA)) handleSeekRef.current?.(loopA);
       } else if (res.position_ms < loopB) {
         loopSeekPendingRef.current = false;
       }
@@ -847,6 +849,7 @@ export function usePlaybackController({
     setLoopPointA,
     loopPointB,
     setLoopPointB,
+    loopRestartRef,
     currentBookmark,
     setCurrentBookmark,
     currentTrackBookmarks,

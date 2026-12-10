@@ -175,6 +175,10 @@
   - Miniaturowe wykresy dynamiki fali przy każdym utworze w kolejce z przełącznikiem widoczności w konfiguratorze kolumn.
 - [x] **Precyzyjny Edytor Pętli A-B (`LoopEditorModal`)**:
   - Pętla dowolnego fragmentu utworu z dokładnością do 1 milisekundy, przyciskami nudgowania i podglądem fali.
+- [x] **Tryb ćwiczeń (`PracticeModeModal`)**:
+  - Powtarza pętlę A-B i zmienia tempo o wybrany krok po każdym przebiegu, od tempa początkowego do docelowego (25–200%).
+  - Odliczanie (1 lub 2 takty, opcjonalnie przed każdym powtórzeniem) i metronom idący za siatką bitów utworu z analizy akordów; bez wykrytego BPM tempo nadal rośnie, ale bez kliknięć.
+  - Zmiana tempa używa silnika DSP (z Bypass przełącza na Rubber Band), więc odtwarzanie nie jest wtedy bit-perfect; po zakończeniu wracają poprzednie ustawienia. Metronom to osobny strumień Web Audio i nie zmienia próbek silnika.
 - [x] **Wielopunktowe Zakładki (`TrackBookmarksModal`)**:
   - Zapisywanie wielu punktów czasowych (Cue Points) z nazwami w ramach jednego utworu i 1-klikowym skokiem.
 - [x] **Wyłącznik Czasowy (`SleepTimerModal`)**:

@@ -2870,5 +2870,31 @@
     "rename": "Rename",
     "deletePlaylist": "Delete playlist",
     "deleteConfirm": "Delete “{0}” from your server? This cannot be undone."
+  },
+  "practice": {
+    "title": "Practice mode",
+    "subtitle": "Repeat the A–B loop and change the tempo one step at a time",
+    "needLoop": "Set loop points A and B first.",
+    "editLoop": "Edit loop",
+    "startTempo": "Start tempo",
+    "targetTempo": "Target tempo",
+    "step": "Step per repeat",
+    "repeatsToTarget": "Repeat {0} reaches the target of {1}%.",
+    "countIn": "Count-in",
+    "countInOff": "Off",
+    "countInOneBar": "1 bar",
+    "countInTwoBars": "2 bars",
+    "countInEveryPass": "Count in before every repeat",
+    "metronome": "Metronome",
+    "metronomeDesc": "Clicks on the beats of the song",
+    "analyzing": "Finding the beat…",
+    "countingIn": "Counting in…",
+    "progress": "Repeat {0} · {1}%",
+    "songTempo": "{0} BPM",
+    "noTempo": "No tempo found for this song, so there are no clicks.",
+    "processingNote": "Changing the tempo processes the audio, so playback is not bit-perfect while you practise. Your previous sound settings return when you stop.",
+    "start": "Start practice",
+    "stop": "Stop practice",
+    "rhythm": "Rhythm"
   }
 }

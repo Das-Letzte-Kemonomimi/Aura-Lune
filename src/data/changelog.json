@@ -34,6 +34,10 @@
       {
         "en": "Your own server now keeps up with you: songs you play from Navidrome or Jellyfin are counted there, and you can mark favorites, give stars (Navidrome) and create, edit or delete its playlists from Aura-Lune.",
         "pl": "Twój serwer jest teraz na bieżąco: odtworzenia z Navidrome i Jellyfin są tam zliczane, a z Aura-Lune możesz oznaczać ulubione, dawać gwiazdki (Navidrome) oraz tworzyć, zmieniać i usuwać tamtejsze playlisty."
+      },
+      {
+        "en": "Practice mode: loop the part you are learning and let the tempo climb a step on every repeat, with a count-in and a metronome that follow the song's beat. Open it with the metronome button next to the A and B buttons.",
+        "pl": "Tryb ćwiczeń: zapętl fragment, którego się uczysz, a tempo będzie rosnąć o krok przy każdym powtórzeniu, z odliczaniem i metronomem w rytm utworu. Otworzysz go przyciskiem metronomu obok przycisków A i B."
       }
     ],
     "changed": [
