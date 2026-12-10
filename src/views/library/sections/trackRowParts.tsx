@@ -141,17 +141,28 @@ export interface TrackQualityCellProps {
   gain?: { label: string; title: string } | null;
   /** Sample rate and bit depth line. */
   detail: string;
+  /** Smaller type for a long format label (streaming providers). */
+  longLabel?: boolean;
 }
 
 /** Quality cell of a track table: format pill, optional ReplayGain pill and a sample rate / bit depth line. */
-export function TrackQualityCell({ format, hiRes, formatSuffix, gain, detail }: TrackQualityCellProps) {
+export function TrackQualityCell({ format, hiRes, formatSuffix, gain, detail, longLabel }: TrackQualityCellProps) {
   return (
     <div className="min-w-0">
       <div className="flex flex-wrap items-center gap-1.5">
-        {/* Streaming labels ("YT - OPUS 256kbps · Premium") are wider than the column, so they wrap. */}
-        <Badge tone={hiRes ? 'cyan' : 'neutral'} mono className="max-w-full text-left leading-tight wrap-break-word whitespace-normal">
-          {format}
-          {formatSuffix}
+        {/* Streaming labels ("YT - OPUS 256kbps · Premium") are wider than the column, so they wrap;
+            two lines at most, because the table's rows have a fixed height. */}
+        <Badge
+          tone={hiRes ? 'cyan' : 'neutral'}
+          size={longLabel ? 'xs' : 'sm'}
+          mono
+          title={`${format}${formatSuffix ?? ''}`}
+          className="max-w-full text-left leading-tight wrap-break-word whitespace-normal"
+        >
+          <span className="line-clamp-2">
+            {format}
+            {formatSuffix}
+          </span>
         </Badge>
         {gain && (
           <Badge tone="purple" mono title={gain.title}>
