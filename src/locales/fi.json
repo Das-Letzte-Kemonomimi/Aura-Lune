@@ -2562,7 +2562,9 @@
       "htdemucs_v4": "Studiolaatuinen erottelu neljään raitaan: laulu, rummut, basso ja säestävät soittimet.",
       "htdemucs_6s": "Laajennettu 6-raitamalli: laulu, rummut, basso, kitara, piano ja muu.",
       "uvr_mdx_karaoke": "Päälaulun erottelu taustalaulusta ja harmonioista.",
-      "spotify_basic_pitch": "Soittimien ja melodioiden polyfoninen transkriptio suoraan nuoteiksi ja MIDI-tiedostoiksi."
+      "spotify_basic_pitch": "Soittimien ja melodioiden polyfoninen transkriptio suoraan nuoteiksi ja MIDI-tiedostoiksi.",
+      "clap_sound": "Oppii, miltä kappaleesi kuulostavat, kappaleradiota ja automaattitoistoa varten.",
+      "clap_text": "Etsii englanninkielistä kuvausta vastaavia kappaleita."
     },
     "packs": {
       "pack_core_4stem": "Klassinen studiojako neljään pääraitaan: laulu, rummut, basso ja muu.",
@@ -2934,5 +2936,22 @@
     "kindRemixOf": "Remiksattu kappaleesta",
     "kindRemixedBy": "Remiksit",
     "kindOtherVersion": "Muut versiot"
+  },
+  "discovery": {
+    "startRadio": "Aloita radio tästä kappaleesta",
+    "radioBySound": "Radio aloitettu: {0} samalta kuulostavaa kappaletta",
+    "radioByTags": "Radio aloitettu: {0} kappaletta tunnisteiden perusteella (tämän kappaleen ääntä ei ole vielä analysoitu)",
+    "radioError": "Radion aloittaminen epäonnistui: {0}",
+    "analysisTitle": "Äänianalyysi",
+    "analysisProgress": "{0}/{1} kappaletta analysoitu",
+    "analysisFailed": "{0} tiedostoa ei voitu lukea",
+    "analysisRunning": "Kirjastoa analysoidaan taustalla. Toisto ei häiriinny.",
+    "analysisDone": "Koko kirjasto on analysoitu.",
+    "analysisWaiting": "Odottaa jatkamista.",
+    "analysisPaused": "Keskeytetty.",
+    "analysisError": "Äänimalli lakkasi toimimasta: {0}",
+    "pause": "Keskeytä",
+    "resume": "Jatka",
+    "retry": "Yritä uudelleen"
   }
 }

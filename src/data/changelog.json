@@ -46,6 +46,10 @@
       {
         "en": "Song credits: choose \"Song credits\" on a track to see who wrote, produced and played on it, and which songs it samples, remixes or covers. Connected songs you already own can be played straight from there. The data comes from MusicBrainz and is only looked up when you ask.",
         "pl": "Twórcy utworu: wybierz „Twórcy utworu” przy piosence, aby zobaczyć, kto ją napisał, wyprodukował i zagrał oraz które utwory sampluje, remiksuje lub coveruje. Powiązane piosenki, które już masz, odtworzysz od razu z tego okna. Dane pochodzą z MusicBrainz i są pobierane tylko na twoje życzenie."
+      },
+      {
+        "en": "Start a radio from any song: it plays that song and others that sound like it. Download the sound model under AI Models and your library is analysed quietly in the background, on your computer. Autoplay uses it too.",
+        "pl": "Radio z dowolnego utworu: odtwarza go, a potem utwory o podobnym brzmieniu. Pobierz model brzmienia w sekcji modeli AI, a biblioteka zostanie po cichu przeanalizowana w tle, na Twoim komputerze. Korzysta z tego również autoodtwarzanie."
       }
     ],
     "changed": [

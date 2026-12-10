@@ -31,7 +31,7 @@ const credits: SongCredits = {
 };
 
 async function open(onPlay = vi.fn()) {
-  render(<SongActionsHost tracks={tracks} loc={loc} onPlay={onPlay} />);
+  render(<SongActionsHost tracks={tracks} loc={loc} onPlay={onPlay} showMessage={vi.fn()} />);
   act(() => requestSongCredits(1));
   await screen.findByRole('dialog');
   return onPlay;

@@ -13,6 +13,7 @@ members = [
     "crates/metadata",
     "crates/downloads",
     "crates/providers",
+    "crates/sound-embed",
     "src-tauri",
 ]
 
@@ -48,6 +49,10 @@ hex = "0.4"
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rustfft = "6"
+tract-onnx = "0.23"
+# Used by sound-embed tests; keep at the version tract-onnx depends on.
+prost = "0.14"
 async-trait = "0.1"
 md-5 = "0.11.0"
 sha1 = "0.10"

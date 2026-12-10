@@ -252,6 +252,7 @@ async fn test_ai_models_registry() {
         download_url: Some("https://example.com/htdemucs.onnx".to_string()),
         description: "4-Stem separation model".to_string(),
         is_installed: true,
+        companions: Vec::new(),
     };
     db.register_ai_model(&model_info).await.unwrap();
     let models = db.list_ai_models().await.unwrap();

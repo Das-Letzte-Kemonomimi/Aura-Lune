@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, BarChart3, Crosshair, FilePlus, FolderOpen, FolderPlus, ListPlus, Search, Sliders, SortAscending, SortDescending, Tag as TagIcon, Users } from '../../../components/ui/icons';
+import { Activity, BarChart3, Crosshair, FilePlus, FolderOpen, FolderPlus, ListPlus, Search, Sliders, SortAscending, SortDescending, Tag as TagIcon, Users, Radio } from '../../../components/ui/icons';
 import type { LibraryViewProps } from '../LibraryView';
 import { usePersistedState } from '../../../hooks/usePersistedState';
 import { fmt } from '../../../utils/fmt';
@@ -10,7 +10,7 @@ import { useElementWidth } from '../../../hooks/useElementWidth';
 import { cssVars } from '../../../utils/cssVars';
 import type { TrackRecord } from '../../../types/library';
 import type { TrackMenuEntry } from './trackRowParts';
-import { requestSongCredits } from '../../../state/songActions';
+import { requestSongCredits, requestSongRadio } from '../../../state/songActions';
 import { libraryColumnLabels, librarySortLabels } from './libraryLabels';
 import { ALIGN_CLASS, createLibraryCellEnv, type LibraryCellEnv, type LibraryRowActions } from './libraryColumnCells';
 import { LibraryTrackRow } from './LibraryTrackRow';
@@ -217,6 +217,7 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
       { label: loc.library.tagEditorTooltip, icon: <TagIcon size={15} className="text-accent-cyan" />, onSelect: () => setTagEditorTrack(track) },
       { label: loc.settings.scanReplayGainTrack, icon: <Activity size={15} className="text-accent-purple" />, onSelect: () => handleScanTrackReplayGain(track) },
       { label: loc.library.createStemProjectTooltip, icon: <Sliders size={15} className="text-accent-pink" />, onSelect: () => { setCreateStemProjectTrack(track); setIsCreateStemProjectOpen(true); } },
+      { label: loc.discovery.startRadio, icon: <Radio size={15} className="text-accent-cyan" />, onSelect: () => requestSongRadio(track.id) },
       { label: loc.credits.menuItem, icon: <Users size={15} className="text-accent-purple" />, onSelect: () => requestSongCredits(track.id) },
       { label: loc.player.trackStats, icon: <BarChart3 size={15} className="text-accent-amber" />, onSelect: () => setStatsModalTrack(track) },
       { label: loc.library.openContainingFolder, icon: <FolderOpen size={15} className="text-accent-cyan" />, onSelect: (e) => handleOpenContainingFolder(track.path, e) },

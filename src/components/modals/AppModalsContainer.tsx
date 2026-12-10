@@ -694,7 +694,7 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
       )}
 
       {/* Song credits, opened from any track menu (`state/songActions`) */}
-      <SongActionsHost tracks={tracks} loc={loc} onPlay={handlePlayLibraryTrack} />
+      <SongActionsHost tracks={tracks} loc={loc} onPlay={handlePlayLibraryTrack} showMessage={showMessage} />
 
       {/* Detailed track statistics modal */}
       {statsModalTrack && (

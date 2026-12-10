@@ -2,6 +2,7 @@
 
 use domain::analysis::{AiModelInfo, AiTaskType, AnalysisCapabilities};
 use hex;
+use sha1::Sha1;
 use sha2::{Digest, Sha256};
 use std::collections::VecDeque;
 use std::fs::{self, File};
@@ -76,6 +77,29 @@ pub fn calculate_file_sha256(path: &Path) -> io::Result<String> {
     Ok(hex::encode(hasher.finalize()))
 }
 
+/// Computes a file's git blob id: SHA-1 over `blob <size>\0` and the contents.
+pub fn git_blob_sha1(path: &Path) -> io::Result<String> {
+    let contents = fs::read(path)?;
+    let mut hasher = Sha1::new();
+    hasher.update(format!("blob {}\0", contents.len()));
+    hasher.update(&contents);
+    Ok(hex::encode(hasher.finalize()))
+}
+
+/// Moves a downloaded file into place if its git blob id matches; otherwise deletes it and
+/// returns an error.
+pub fn install_checked_file(downloaded: &Path, destination: &Path, sha1: &str) -> io::Result<()> {
+    let actual = git_blob_sha1(downloaded)?;
+    if !actual.eq_ignore_ascii_case(sha1) {
+        fs::remove_file(downloaded)?;
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("checksum mismatch (expected {sha1}, got {actual})"),
+        ));
+    }
+    fs::rename(downloaded, destination)
+}
+
 /// Entries kept by [`cached_file_sha256`].
 const FILE_HASH_CACHE_CAP: usize = 64;
 
@@ -131,7 +155,7 @@ pub fn verify_file_sha256(path: &Path, expected_hex: &str) -> bool {
 pub fn get_default_model_catalog() -> Vec<AiModelInfo> {
     let models_dir = get_models_dir();
 
-    vec![
+    let mut catalog = vec![
         AiModelInfo {
             id: "htdemucs_v4".to_string(),
             name: "HTDemucs v4 (4-Stem Studio)".to_string(),
@@ -146,6 +170,7 @@ pub fn get_default_model_catalog() -> Vec<AiModelInfo> {
             is_installed: false,
             description: "Studio-quality 4-stem separation: vocals, drums, bass and accompanying instruments."
                 .to_string(),
+            companions: Vec::new(),
         },
         AiModelInfo {
             id: "htdemucs_6s".to_string(),
@@ -161,6 +186,7 @@ pub fn get_default_model_catalog() -> Vec<AiModelInfo> {
             is_installed: false,
             description: "Extended 6-stem model: Vocals, Drums, Bass, Guitar, Piano and Other."
                 .to_string(),
+            companions: Vec::new(),
         },
         AiModelInfo {
             id: "uvr_mdx_karaoke".to_string(),
@@ -176,6 +202,7 @@ pub fn get_default_model_catalog() -> Vec<AiModelInfo> {
             is_installed: false,
             description: "Dedicated isolation of the lead vocal from backing vocals and harmonies."
                 .to_string(),
+            companions: Vec::new(),
         },
         AiModelInfo {
             id: "spotify_basic_pitch".to_string(),
@@ -191,18 +218,26 @@ pub fn get_default_model_catalog() -> Vec<AiModelInfo> {
             is_installed: false,
             description: "Polyphonic transcription of instruments and melodies straight to notes and MIDI files."
                 .to_string(),
+            companions: Vec::new(),
         },
-    ]
+    ];
+    catalog.extend(crate::sound_models::sound_models(&models_dir));
+    catalog
 }
 
 /// Returns the registered models with their installation state checked live.
 pub fn list_available_models() -> Vec<AiModelInfo> {
     let mut catalog = get_default_model_catalog();
     for model in catalog.iter_mut() {
-        let p = Path::new(&model.file_path);
-        model.is_installed = p.exists() && p.metadata().map(|m| m.len() > 0).unwrap_or(false);
+        model.is_installed = is_installed(model);
     }
     catalog
+}
+
+/// Whether every file of the model is on disk.
+pub fn is_installed(model: &AiModelInfo) -> bool {
+    let present = |path: &str| fs::metadata(path).is_ok_and(|m| m.len() > 0);
+    present(&model.file_path) && model.companions.iter().all(|c| present(&c.file_path))
 }
 
 /// Returns the official catalogue of model packs for Moises-style stem projects.
@@ -418,15 +453,20 @@ pub fn get_analysis_capabilities() -> AnalysisCapabilities {
     }
 }
 
-/// Safely deletes a model file from disk.
+/// Safely deletes a model's files from disk. `true` when something was removed.
 pub fn remove_model_file(model_id: &str) -> io::Result<bool> {
     let catalog = get_default_model_catalog();
-    if let Some(target) = catalog.iter().find(|m| m.id == model_id) {
-        let path = Path::new(&target.file_path);
+    let Some(target) = catalog.iter().find(|m| m.id == model_id) else {
+        return Ok(false);
+    };
+    let paths =
+        std::iter::once(&target.file_path).chain(target.companions.iter().map(|c| &c.file_path));
+    let mut removed = false;
+    for path in paths.map(Path::new) {
         if path.exists() {
             fs::remove_file(path)?;
-            return Ok(true);
+            removed = true;
         }
     }
-    Ok(false)
+    Ok(removed)
 }

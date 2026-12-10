@@ -2562,7 +2562,9 @@
       "htdemucs_v4": "Séparation studio en 4 stems : chant, batterie, basse et accompagnement.",
       "htdemucs_6s": "Modèle étendu 6 stems : Chant, Batterie, Basse, Guitare, Piano et Autre.",
       "uvr_mdx_karaoke": "Isolation dédiée du chant principal par rapport aux chœurs et harmonies.",
-      "spotify_basic_pitch": "Transcription polyphonique d'instruments et mélodies en notes et fichiers MIDI."
+      "spotify_basic_pitch": "Transcription polyphonique d'instruments et mélodies en notes et fichiers MIDI.",
+      "clap_sound": "Apprend comment sonnent vos titres, pour la radio et la lecture automatique.",
+      "clap_text": "Trouve les titres qui correspondent à une description en anglais."
     },
     "packs": {
       "pack_core_4stem": "Séparation studio classique en 4 stems principaux : Chant, Batterie, Basse et Autre.",
@@ -2934,5 +2936,22 @@
     "kindRemixOf": "Remix de",
     "kindRemixedBy": "Remix",
     "kindOtherVersion": "Autres versions"
+  },
+  "discovery": {
+    "startRadio": "Lancer une radio à partir de ce titre",
+    "radioBySound": "Radio lancée : {0} titres au son proche",
+    "radioByTags": "Radio lancée : {0} titres choisis d’après les étiquettes (le son de ce titre n’a pas encore été analysé)",
+    "radioError": "Impossible de lancer la radio : {0}",
+    "analysisTitle": "Analyse sonore",
+    "analysisProgress": "{0} titres analysés sur {1}",
+    "analysisFailed": "{0} fichiers illisibles",
+    "analysisRunning": "Votre bibliothèque est analysée en arrière-plan. La lecture n’est pas affectée.",
+    "analysisDone": "Toute votre bibliothèque est analysée.",
+    "analysisWaiting": "En attente de reprise.",
+    "analysisPaused": "En pause.",
+    "analysisError": "Le modèle sonore ne fonctionne plus : {0}",
+    "pause": "Pause",
+    "resume": "Reprendre",
+    "retry": "Réessayer"
   }
 }

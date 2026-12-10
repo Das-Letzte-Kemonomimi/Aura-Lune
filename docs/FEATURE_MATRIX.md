@@ -139,6 +139,11 @@
   - Własne playlisty z regułami (wszystkie / dowolna): liczba odtworzeń, ostatnie odtworzenie, ocena, ulubione, BPM, tonacja (także „pasuje do” wg koła Camelot), gatunek, format, głębia bitowa, data dodania.
   - Sortowanie (także losowe, stałe przez dzień) i limit liczby utworów; edytor z podglądem liczby pasujących utworów.
   - Reguły w czystej logice domenowej (`crates/domain/src/smart_playlist.rs`), zapisane w tabeli `smart_playlists` (migracja v14).
+- [x] **„Brzmi jak to” i radio z utworu**:
+  - „Włącz radio z tym utworem” w menu utworu (biblioteka, album, kolejka): utwór i 24 podobne.
+  - Lokalny model CLAP (Apache-2.0, ok. 75 MB) pobierany na żądanie w menedżerze modeli AI, weryfikowany sumą SHA-256; działa w Rust (`tract`), bez Pythona i bez wysyłania czegokolwiek.
+  - Analiza biblioteki w tle (jeden wątek o najniższym priorytecie), z postępem i pauzą; embeddingi w tabeli `track_embeddings` (migracja v17).
+  - Autoodtwarzanie też bierze pod uwagę brzmienie; bez modelu działa dotychczasowe dopasowanie po tagach.
 - [x] **Formaty playlist**:
   - Pełny import i eksport playlist w standardzie M3U / M3U8 (`export_playlist_m3u8`, `import_playlist_m3u8`).
 - [x] **Wyszukiwarka Duplikatów (`DuplicateFinderModal`) & Szybki Filtr Duplikatów w Bibliotece**:

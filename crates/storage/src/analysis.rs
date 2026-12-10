@@ -292,6 +292,7 @@ impl Database {
                 download_url: r.get(7),
                 description: r.get(8),
                 is_installed: true,
+                companions: Vec::new(),
             }
         }))
     }
@@ -320,6 +321,7 @@ impl Database {
                     download_url: r.get(7),
                     description: r.get(8),
                     is_installed: true,
+                    companions: Vec::new(),
                 }
             })
             .collect())

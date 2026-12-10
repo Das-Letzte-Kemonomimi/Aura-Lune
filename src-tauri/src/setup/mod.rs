@@ -11,6 +11,7 @@ pub mod server_plays;
 pub mod session;
 pub mod shutdown;
 pub mod silence_trim;
+pub mod sound_analysis;
 pub mod sound_profiles;
 pub mod tray;
 pub mod update_checker;

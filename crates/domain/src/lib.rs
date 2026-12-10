@@ -26,6 +26,7 @@ pub mod redact;
 pub mod renamer;
 pub mod replaygain;
 pub mod silence;
+pub mod similarity;
 pub mod smart_playlist;
 pub mod sound_profile;
 pub mod stem_project;
@@ -35,8 +36,8 @@ pub mod version;
 pub mod window;
 
 pub use analysis::{
-    AiModelInfo, AiTaskType, AnalysisCapabilities, BeatPoint, ChordSegment, DetectedNote,
-    StemMixerState, StemSeparationData, TrackChordsData, TrackTranscriptionData,
+    AiModelFile, AiModelInfo, AiTaskType, AnalysisCapabilities, BeatPoint, ChordSegment,
+    DetectedNote, StemMixerState, StemSeparationData, TrackChordsData, TrackTranscriptionData,
 };
 pub use autoplay::{rank_candidates, AutoplayCandidate, AutoplaySeed, CamelotKey};
 pub use bookmark::TrackBookmark;
