@@ -13,6 +13,7 @@
 
 use super::envelope::watch_mixer_position;
 use super::track_gain::GainSettings;
+use super::track_source::discard;
 use super::*;
 
 pub(super) use super::track_source::{SourceSpec, TrackSource};
@@ -165,8 +166,7 @@ impl Deck {
             outgoing.source.unplug(pipeline, &self.join);
         }
         self.current.unplug(pipeline, &self.join);
-        let _ = self.join.set_state(gst::State::Null);
-        let _ = pipeline.remove(&self.join);
+        discard(pipeline, &self.join);
         spec
     }
 }
