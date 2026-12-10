@@ -2952,7 +2952,8 @@
     "analysisError": "Exemplar soni operari desiit: {0}",
     "pause": "Intermitte",
     "resume": "Resume",
-    "retry": "Iterum conare"
+    "retry": "Iterum conare",
+    "radioNeedsModel": "Radiophonum coeptum: {0} carmina ex notis electa. Exemplar soni depone ut ex sono eligantur."
   },
   "describe": {
     "open": "Indicem describe",
@@ -2964,8 +2965,8 @@
     "find": "Carmina quaere",
     "found": "Carmina inventa: {0}",
     "filters": "Cribra: {0}",
-    "noModel": "Ad affectus inveniendos exemplar textus requiritur. Id inter exemplaria AI depone.",
-    "noAnalysis": "Nullum carmen conveniens adhuc perpensum est. Exemplar soni inter exemplaria AI depone et perscrutationem exspecta.",
+    "noModel": "Ad affectus inveniendos exemplar textus requiritur. Id depone in: Optiones → Instrumenta externa.",
+    "noAnalysis": "Nullum carmen conveniens adhuc perpensum est. Exemplar soni depone in: Optiones → Instrumenta externa, et perscrutationem exspecta.",
     "nothing": "Nullum carmen huic descriptioni convenit.",
     "play": "Cane",
     "save": "Ut indicem serva",

@@ -2952,7 +2952,8 @@
     "analysisError": "Äänimalli lakkasi toimimasta: {0}",
     "pause": "Keskeytä",
     "resume": "Jatka",
-    "retry": "Yritä uudelleen"
+    "retry": "Yritä uudelleen",
+    "radioNeedsModel": "Radio käynnistetty: {0} kappaletta tunnisteiden perusteella. Lataa äänimalli, niin haku perustuu sointiin."
   },
   "describe": {
     "open": "Kuvaile soittolista",
@@ -2964,8 +2965,8 @@
     "find": "Etsi kappaleet",
     "found": "Löytyneet kappaleet: {0}",
     "filters": "Suodattimet: {0}",
-    "noModel": "Tunnelmien haku vaatii tekstimallin. Lataa se tekoälymalleista.",
-    "noAnalysis": "Yhtään sopivaa kappaletta ei ole vielä analysoitu. Lataa äänimalli tekoälymalleista ja anna analyysin valmistua.",
+    "noModel": "Tunnelmien haku vaatii tekstimallin. Lataa se: Asetukset → Ulkoiset työkalut.",
+    "noAnalysis": "Yhtään sopivaa kappaletta ei ole vielä analysoitu. Lataa äänimalli: Asetukset → Ulkoiset työkalut, ja anna analyysin valmistua.",
     "nothing": "Yksikään kappale ei vastaa kuvausta.",
     "play": "Toista",
     "save": "Tallenna soittolistaksi",

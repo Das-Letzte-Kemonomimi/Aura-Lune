@@ -13,6 +13,7 @@ import { DesktopLyricsOverlay } from '../player';
 import { CommandPaletteModal } from './CommandPaletteModal';
 import { SongActionsHost } from './SongActionsHost';
 import { DescribePlaylistHost } from './DescribePlaylistHost';
+import type { ToastAction } from '../../hooks/useToasts';
 import { formatTimeMs } from '../../utils/timeFormat';
 import type { TrackStatsData } from './TrackStatsModal';
 import type { ExportFormProps } from './export/ExportForm';
@@ -235,7 +236,7 @@ export interface AppModalsContainerProps {
   setIsAddStationModalOpen: (open: boolean) => void;
   handleSaveCustomStation: (station: { name: string; url: string; genre: string; coverUrl?: string }) => void;
 
-  showMessage: (msg: string, isError?: boolean) => void;
+  showMessage: (msg: string, isError?: boolean, action?: ToastAction) => void;
 }
 
 export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(({

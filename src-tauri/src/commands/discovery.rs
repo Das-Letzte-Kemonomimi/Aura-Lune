@@ -43,6 +43,8 @@ pub struct SongRadioDto {
     pub track_count: usize,
     /// Whether the songs were matched by sound, not only by their tags.
     pub by_sound: bool,
+    /// Matched by tags because the sound model is not installed.
+    pub model_missing: bool,
 }
 
 #[tauri::command]
@@ -95,12 +97,13 @@ pub async fn start_song_radio(
     )
     .await?
     .ok_or_else(|| CommandError::not_found("The track is not in the library"))?;
-    let started = SongRadioDto {
-        track_count: radio.items.len(),
-        by_sound: radio.by_sound,
-    };
     let state = state.inner().clone();
     tokio::task::spawn_blocking(move || -> Result<SongRadioDto, CommandError> {
+        let started = SongRadioDto {
+            track_count: radio.items.len(),
+            by_sound: radio.by_sound,
+            model_missing: !radio.by_sound && installed_model(SOUND_MODEL_ID).is_none(),
+        };
         let active = state
             .engine
             .set_queue_with_position(radio.items, Some(0), None)?;

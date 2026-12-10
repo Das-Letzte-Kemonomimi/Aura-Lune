@@ -2952,7 +2952,8 @@
     "analysisError": "Model brzmienia przestał działać: {0}",
     "pause": "Wstrzymaj",
     "resume": "Wznów",
-    "retry": "Spróbuj ponownie"
+    "retry": "Spróbuj ponownie",
+    "radioNeedsModel": "Radio włączone: {0} utworów dobranych po tagach. Pobierz model brzmienia, aby dobierać po dźwięku."
   },
   "describe": {
     "open": "Opisz playlistę",
@@ -2964,8 +2965,8 @@
     "find": "Znajdź utwory",
     "found": "Znalezione utwory: {0}",
     "filters": "Filtry: {0}",
-    "noModel": "Dopasowanie nastroju wymaga modelu tekstowego. Pobierz go w sekcji modeli AI.",
-    "noAnalysis": "Żaden pasujący utwór nie został jeszcze przeanalizowany. Pobierz model brzmienia w sekcji modeli AI i poczekaj na analizę.",
+    "noModel": "Dopasowanie nastroju wymaga modelu tekstowego. Pobierz go w: Ustawienia → Narzędzia zewnętrzne.",
+    "noAnalysis": "Żaden pasujący utwór nie został jeszcze przeanalizowany. Pobierz model brzmienia w: Ustawienia → Narzędzia zewnętrzne i poczekaj na analizę.",
     "nothing": "Żaden utwór nie pasuje do tego opisu.",
     "play": "Odtwórz",
     "save": "Zapisz jako playlistę",

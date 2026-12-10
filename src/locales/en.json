@@ -2952,7 +2952,8 @@
     "analysisError": "The sound model stopped working: {0}",
     "pause": "Pause",
     "resume": "Resume",
-    "retry": "Try again"
+    "retry": "Try again",
+    "radioNeedsModel": "Radio started: {0} songs, matched by tags. Download the sound model to match by sound."
   },
   "describe": {
     "open": "Describe a playlist",
@@ -2964,8 +2965,8 @@
     "find": "Find songs",
     "found": "Songs found: {0}",
     "filters": "Filters: {0}",
-    "noModel": "Matching moods needs the text model. Download it under AI Models.",
-    "noAnalysis": "No matching song has been analysed yet. Download the sound model under AI Models and let the analysis run.",
+    "noModel": "Matching moods needs the text model. Download it in Settings → External tools.",
+    "noAnalysis": "No matching song has been analysed yet. Download the sound model in Settings → External tools and let the analysis run.",
     "nothing": "No songs fit this description.",
     "play": "Play",
     "save": "Save as playlist",

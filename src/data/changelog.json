@@ -54,6 +54,10 @@
       {
         "en": "Describe a playlist in your own words, such as \"rainy night, soft vocals\" or \"20 favourite jazz songs\", then play it or save it. Everything happens on your computer; moods need the optional text model, and descriptions are in English.",
         "pl": "Opisz playlistę własnymi słowami, na przykład „rainy night, soft vocals” albo „20 favourite jazz songs”, a potem ją odtwórz lub zapisz. Wszystko dzieje się na Twoim komputerze; nastroje wymagają opcjonalnego modelu tekstowego, a opisy trzeba pisać po angielsku."
+      },
+      {
+        "en": "All AI models can now be downloaded and removed under Settings → External tools, as well as in Music Analysis. If song radio or Describe a playlist needs a model you don't have, one click takes you to it.",
+        "pl": "Wszystkie modele AI można teraz pobierać i usuwać w Ustawieniach → Narzędzia zewnętrzne, a nie tylko w Analizie muzyki. Gdy radio z utworu lub „Opisz playlistę” potrzebuje brakującego modelu, jedno kliknięcie zaprowadzi Cię do niego."
       }
     ],
     "changed": [

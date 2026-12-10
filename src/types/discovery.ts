@@ -5,6 +5,8 @@ export interface SongRadio {
   track_count: number;
   /** Whether the songs were matched by sound, not only by their tags. */
   by_sound: boolean;
+  /** Matched by tags because the sound model is not installed. */
+  model_missing: boolean;
 }
 
 export interface SoundAnalysisStatus {

@@ -2952,7 +2952,8 @@
     "analysisError": "El modelo de sonido dejó de funcionar: {0}",
     "pause": "Pausar",
     "resume": "Reanudar",
-    "retry": "Reintentar"
+    "retry": "Reintentar",
+    "radioNeedsModel": "Radio iniciada: {0} canciones elegidas por etiquetas. Descarga el modelo de sonido para elegirlas por cómo suenan."
   },
   "describe": {
     "open": "Describir una lista",
@@ -2964,8 +2965,8 @@
     "find": "Buscar canciones",
     "found": "Canciones encontradas: {0}",
     "filters": "Filtros: {0}",
-    "noModel": "Para buscar por ambiente hace falta el modelo de texto. Descárgalo en Modelos de IA.",
-    "noAnalysis": "Todavía no se ha analizado ninguna canción que encaje. Descarga el modelo de sonido en Modelos de IA y deja que termine el análisis.",
+    "noModel": "Para buscar por ambiente hace falta el modelo de texto. Descárgalo en Ajustes → Herramientas externas.",
+    "noAnalysis": "Todavía no se ha analizado ninguna canción que encaje. Descarga el modelo de sonido en Ajustes → Herramientas externas y deja que termine el análisis.",
     "nothing": "Ninguna canción encaja con esta descripción.",
     "play": "Reproducir",
     "save": "Guardar como lista",
