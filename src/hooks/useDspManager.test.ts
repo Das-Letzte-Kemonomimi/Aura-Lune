@@ -127,6 +127,16 @@ describe('useDspManager', () => {
       expect(mockInvoke).not.toHaveBeenCalledWith('set_equalizer_params', expect.objectContaining({ enabled: true }));
     });
 
+    it('moves a band before the backend has answered', async () => {
+      const { result } = setupHook();
+      mockInvoke.mockImplementationOnce(() => new Promise(() => {}));
+      act(() => {
+        void result.current.handleEqBandChange(3, 2.5);
+      });
+      expect(mockStatus.equalizer_bands?.[3]).toBe(2.5);
+      expect(result.current.selectedEqPreset).toBe('custom');
+    });
+
     it('marks the selection as custom after a band is dragged, and flat after a reset', async () => {
       const { result } = await setupWithPresets();
       await act(async () => {

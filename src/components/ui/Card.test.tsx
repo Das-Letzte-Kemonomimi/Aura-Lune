@@ -28,6 +28,20 @@ describe('Card', () => {
     expect(className()).not.toContain('accent-purple');
   });
 
+  it('layers the highlight over the background colour of every variant', () => {
+    const backgrounds = { panel: 'bg-surface', card: 'bg-card', inset: 'bg-black/30' } as const;
+    for (const [variant, background] of Object.entries(backgrounds)) {
+      render(
+        <Card variant={variant as keyof typeof backgrounds} highlight="pink">
+          {variant}
+        </Card>,
+      );
+      const classes = screen.getByText(variant).className.split(' ');
+      expect(classes).toContain(background);
+      expect(classes).toContain('from-accent-pink/5');
+    }
+  });
+
   it("lets the caller's className win", () => {
     render(<Card className="p-2">body</Card>);
     const className = screen.getByText('body').className;
