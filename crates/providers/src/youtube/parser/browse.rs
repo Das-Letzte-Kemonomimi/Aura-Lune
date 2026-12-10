@@ -200,7 +200,14 @@ pub fn parse_collection_detail(
     kind: CatalogItemKind,
     external_id: &str,
 ) -> CollectionDetail {
-    let header = find_header_renderer(body);
+    let header = find_renderer(
+        body,
+        &[
+            "musicResponsiveHeaderRenderer",
+            "musicDetailHeaderRenderer",
+            "musicImmersiveHeaderRenderer",
+        ],
+    );
     let title = header
         .as_ref()
         .and_then(|h| h.get("title"))
@@ -268,26 +275,51 @@ fn collection_subtitle(header: &Value) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(" • "))
 }
 
-fn find_header_renderer(node: &Value) -> Option<&Value> {
+/// A further batch of a long playlist.
+pub struct PlaylistPage {
+    pub tracks: Vec<CatalogItem>,
+    pub next_token: Option<String>,
+}
+
+/// Token for the rest of a long playlist, read from its first page. YouTube Music sends 100 tracks
+/// at a time and ends each batch with an entry that points at the next one.
+pub fn parse_playlist_continuation_token(body: &Value) -> Option<String> {
+    find_renderer(body, &["musicPlaylistShelfRenderer"])
+        .and_then(|shelf| shelf.get("contents"))
+        .and_then(continuation_token)
+}
+
+/// Parses the response to a continuation token.
+pub fn parse_playlist_page(body: &Value, fallback_cover: Option<&str>) -> PlaylistPage {
+    let entries = body
+        .pointer("/onResponseReceivedActions/0/appendContinuationItemsAction/continuationItems");
+    let mut tracks = Vec::new();
+    if let Some(entries) = entries {
+        collect_responsive_tracks(entries, &mut tracks, None, fallback_cover);
+    }
+    PlaylistPage {
+        tracks,
+        next_token: entries.and_then(continuation_token),
+    }
+}
+
+fn continuation_token(entries: &Value) -> Option<String> {
+    entries
+        .as_array()?
+        .last()?
+        .pointer("/continuationItemRenderer/continuationEndpoint/continuationCommand/token")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+}
+
+/// First object stored under any of `keys`, at any depth.
+fn find_renderer<'a>(node: &'a Value, keys: &[&str]) -> Option<&'a Value> {
     match node {
-        Value::Object(map) => {
-            for key in [
-                "musicResponsiveHeaderRenderer",
-                "musicDetailHeaderRenderer",
-                "musicImmersiveHeaderRenderer",
-            ] {
-                if let Some(h) = map.get(key) {
-                    return Some(h);
-                }
-            }
-            for child in map.values() {
-                if let Some(found) = find_header_renderer(child) {
-                    return Some(found);
-                }
-            }
-            None
-        }
-        Value::Array(arr) => arr.iter().find_map(find_header_renderer),
+        Value::Object(map) => keys
+            .iter()
+            .find_map(|key| map.get(*key))
+            .or_else(|| map.values().find_map(|child| find_renderer(child, keys))),
+        Value::Array(arr) => arr.iter().find_map(|child| find_renderer(child, keys)),
         _ => None,
     }
 }

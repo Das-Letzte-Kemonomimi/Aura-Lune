@@ -2,6 +2,7 @@
 
 pub mod cache;
 pub mod innertube;
+pub mod paging;
 pub mod parser;
 pub mod quality;
 pub mod ytdlp;
@@ -138,6 +139,39 @@ impl YouTubeMusicProvider {
             known_cover_urls: RwLock::new(HashMap::new()),
             in_flight_downloads: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
         }
+    }
+
+    /// The first page of an album, playlist or artist, with covers still pointing at YouTube, and
+    /// the token for the rest of a long playlist.
+    async fn first_collection_page(
+        &self,
+        kind: CatalogItemKind,
+        external_id: &str,
+        params: Option<&str>,
+    ) -> Result<(CollectionDetail, Option<String>), ProviderError> {
+        let browse_id = match kind {
+            CatalogItemKind::Playlist if !external_id.starts_with("VL") => {
+                format!("VL{external_id}")
+            }
+            CatalogItemKind::Track => {
+                return Err(ProviderError::Validation(
+                    "A track cannot be opened as a collection.".to_string(),
+                ));
+            }
+            _ => external_id.to_string(),
+        };
+        let mut payload = json!({ "browseId": browse_id });
+        if let Some(p) = params.filter(|s| !s.is_empty()) {
+            payload["params"] = serde_json::Value::String(p.to_string());
+        }
+        let body = self
+            .innertube
+            .post_ytm("browse", payload, self.cookie_opt())
+            .await?;
+        Ok((
+            parser::parse_collection_detail(&body, kind, external_id),
+            parser::parse_playlist_continuation_token(&body),
+        ))
     }
 
     fn record_items_covers(&self, items: &[CatalogItem]) {
@@ -330,7 +364,8 @@ impl MusicProvider for YouTubeMusicProvider {
         let video_id = match kind {
             CatalogItemKind::Track => external_id.to_string(),
             CatalogItemKind::Album | CatalogItemKind::Playlist => {
-                let detail = self.get_collection_tracks(kind, external_id, None).await?;
+                // Only the first track is needed, so the first page is enough.
+                let (detail, _) = self.first_collection_page(kind, external_id, None).await?;
                 detail
                     .tracks
                     .into_iter()
@@ -600,26 +635,17 @@ impl MusicProvider for YouTubeMusicProvider {
         external_id: &str,
         params: Option<&str>,
     ) -> Result<CollectionDetail, ProviderError> {
-        let browse_id = match kind {
-            CatalogItemKind::Playlist if !external_id.starts_with("VL") => {
-                format!("VL{external_id}")
-            }
-            CatalogItemKind::Track => {
-                return Err(ProviderError::Validation(
-                    "A track cannot be opened as a collection.".to_string(),
-                ));
-            }
-            _ => external_id.to_string(),
-        };
-        let mut payload = json!({ "browseId": browse_id });
-        if let Some(p) = params.filter(|s| !s.is_empty()) {
-            payload["params"] = serde_json::Value::String(p.to_string());
-        }
-        let body = self
-            .innertube
-            .post_ytm("browse", payload, self.cookie_opt())
+        let (mut detail, next_token) = self
+            .first_collection_page(kind, external_id, params)
             .await?;
-        let mut detail = parser::parse_collection_detail(&body, kind, external_id);
+        paging::append_remaining_pages(&mut detail, next_token, |token| {
+            self.innertube.post_ytm(
+                "browse",
+                json!({ "continuation": token }),
+                self.cookie_opt(),
+            )
+        })
+        .await;
         self.record_items_covers(&detail.tracks);
         detail.cover_url = proxy_cover_url_if_remote("youtube", detail.cover_url.take());
         proxy_catalog_item_covers("youtube", &mut detail.tracks);

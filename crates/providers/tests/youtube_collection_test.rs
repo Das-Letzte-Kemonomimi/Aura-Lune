@@ -1,6 +1,11 @@
 use providers::model::{CatalogItemKind, CollectionDetail};
-use providers::youtube::parser::{parse_collection_detail, parse_search_response};
+use providers::youtube::paging::{append_remaining_pages, MAX_PLAYLIST_PAGES};
+use providers::youtube::parser::{
+    parse_collection_detail, parse_playlist_continuation_token, parse_search_response,
+};
+use providers::ProviderError;
 use serde_json::{json, Value};
+use std::cell::RefCell;
 
 fn text(runs: &[&str]) -> Value {
     let runs: Vec<Value> = runs.iter().map(|t| json!({ "text": t })).collect();
@@ -88,4 +93,89 @@ fn small_artwork_of_a_playlist_result_is_requested_larger() {
     ] {
         assert_eq!(cover(url).as_deref(), Some(url));
     }
+}
+
+fn row(video_id: &str) -> Value {
+    json!({
+        "musicResponsiveListItemRenderer": {
+            "playlistItemData": { "videoId": video_id },
+            "flexColumns": [column(&[video_id])]
+        }
+    })
+}
+
+fn next_page_entry(token: &str) -> Value {
+    json!({
+        "continuationItemRenderer": {
+            "continuationEndpoint": { "continuationCommand": { "token": token } }
+        }
+    })
+}
+
+/// The response to a continuation token: more rows, and the next token unless it is the last page.
+fn later_page(video_id: &str, next: Option<&str>) -> Value {
+    let mut items = vec![row(video_id)];
+    items.extend(next.map(next_page_entry));
+    json!({
+        "onResponseReceivedActions": [{
+            "appendContinuationItemsAction": { "continuationItems": items }
+        }]
+    })
+}
+
+fn track_ids(detail: &CollectionDetail) -> Vec<&str> {
+    detail.tracks.iter().map(|t| t.id.as_str()).collect()
+}
+
+#[tokio::test]
+async fn long_playlist_is_loaded_page_by_page() {
+    let first = json!({
+        "contents": [{
+            "musicPlaylistShelfRenderer": { "contents": [row("vid1"), next_page_entry("t2")] }
+        }]
+    });
+    let mut detail = parse_collection_detail(&first, CatalogItemKind::Playlist, "PL1");
+    let requested = RefCell::new(Vec::new());
+
+    append_remaining_pages(
+        &mut detail,
+        parse_playlist_continuation_token(&first),
+        |token| {
+            requested.borrow_mut().push(token.clone());
+            let page = match token.as_str() {
+                "t2" => later_page("vid2", Some("t3")),
+                _ => later_page("vid3", None),
+            };
+            async move { Ok(page) }
+        },
+    )
+    .await;
+
+    assert_eq!(*requested.borrow(), ["t2", "t3"]);
+    assert_eq!(track_ids(&detail), ["vid1", "vid2", "vid3"]);
+}
+
+#[tokio::test]
+async fn failed_page_keeps_the_tracks_already_loaded() {
+    let mut detail = collection(CatalogItemKind::Playlist, json!({}));
+
+    append_remaining_pages(&mut detail, Some("t2".into()), |_| async {
+        Err(ProviderError::Network("offline".into()))
+    })
+    .await;
+
+    assert_eq!(track_ids(&detail), ["vid1"]);
+}
+
+#[tokio::test]
+async fn endless_playlist_stops_at_the_page_limit() {
+    let mut detail = collection(CatalogItemKind::Playlist, json!({}));
+
+    append_remaining_pages(&mut detail, Some("again".into()), |_| async {
+        Ok(later_page("more", Some("again")))
+    })
+    .await;
+
+    // The first page counts toward the limit.
+    assert_eq!(detail.tracks.len(), MAX_PLAYLIST_PAGES);
 }
