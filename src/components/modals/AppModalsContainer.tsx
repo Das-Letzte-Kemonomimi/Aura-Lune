@@ -11,6 +11,7 @@ import { type QueueItem, type PlaybackQueue } from '../../types/queue';
 import { type VolumeOsdPosition } from '../player';
 import { DesktopLyricsOverlay } from '../player';
 import { CommandPaletteModal } from './CommandPaletteModal';
+import { SongActionsHost } from './SongActionsHost';
 import { formatTimeMs } from '../../utils/timeFormat';
 import type { TrackStatsData } from './TrackStatsModal';
 import type { ExportFormProps } from './export/ExportForm';
@@ -691,6 +692,9 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
           currentLang={language}
         />
       )}
+
+      {/* Song credits, opened from any track menu (`state/songActions`) */}
+      <SongActionsHost tracks={tracks} loc={loc} onPlay={handlePlayLibraryTrack} />
 
       {/* Detailed track statistics modal */}
       {statsModalTrack && (

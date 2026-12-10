@@ -23,10 +23,14 @@ pub struct ReleaseCandidateDto {
     pub score: u32,
 }
 
+/// The public MusicBrainz web service.
+const API_BASE_URL: &str = "https://musicbrainz.org/ws/2";
+
 /// MusicBrainz API client.
 pub struct MusicBrainzClient {
     http: reqwest::Client,
     limiter: Arc<http::RateLimiter>,
+    base_url: String,
 }
 
 impl Default for MusicBrainzClient {
@@ -37,11 +41,33 @@ impl Default for MusicBrainzClient {
 
 impl MusicBrainzClient {
     pub fn new() -> Self {
+        Self::with_base_url(API_BASE_URL)
+    }
+
+    /// A client for another server with the same API (tests use a local one).
+    pub fn with_base_url(base_url: impl Into<String>) -> Self {
         Self {
             http: http::build_client(Duration::from_secs(10)),
             // MusicBrainz: at most 1 request per second.
             limiter: Arc::new(http::RateLimiter::new(Duration::from_millis(1050))),
+            base_url: base_url.into().trim_end_matches('/').to_string(),
         }
+    }
+
+    /// One rate-limited GET of `path` (starting with `/`) as JSON.
+    pub(crate) async fn get_json(&self, path: &str) -> Result<serde_json::Value, MetadataError> {
+        self.wait_rate_limit().await;
+        let url = format!("{}{path}", self.base_url);
+        debug!("MusicBrainz API request: {url}");
+        let resp =
+            http::send_with_retry(self.http.get(&url).header("Accept", "application/json")).await?;
+        if !resp.status().is_success() {
+            return Err(MetadataError::Query(format!(
+                "MusicBrainz server returned HTTP status: {}",
+                resp.status()
+            )));
+        }
+        Ok(resp.json().await?)
     }
 
     /// Enforces the limit of 1 request per second (MusicBrainz rate limit).
@@ -90,18 +116,13 @@ impl MusicBrainzClient {
         if sample_tracks.is_empty() || ensure_safe_token(mbid).is_err() {
             return None;
         }
-        self.wait_rate_limit().await;
-        let url = format!(
-            "https://musicbrainz.org/ws/2/release/{}?inc=recordings&fmt=json",
-            urlencoding::encode(mbid)
-        );
-        let resp = http::send_with_retry(self.http.get(&url).header("Accept", "application/json"))
+        let body = self
+            .get_json(&format!(
+                "/release/{}?inc=recordings&fmt=json",
+                urlencoding::encode(mbid)
+            ))
             .await
             .ok()?;
-        if !resp.status().is_success() {
-            return None;
-        }
-        let body: serde_json::Value = resp.json().await.ok()?;
         let wanted: HashSet<String> = sample_tracks
             .iter()
             .map(|t| cover_query::normalize(&clean_album_title(t)))
@@ -251,26 +272,12 @@ impl MusicBrainzClient {
         &self,
         query: &str,
     ) -> Result<Vec<ReleaseCandidateDto>, MetadataError> {
-        self.wait_rate_limit().await;
-
-        let url = format!(
-            "https://musicbrainz.org/ws/2/release/?query={}&fmt=json&limit=10",
-            urlencoding::encode(query)
-        );
-
-        debug!("MusicBrainz API search: {}", url);
-
-        let resp =
-            http::send_with_retry(self.http.get(&url).header("Accept", "application/json")).await?;
-
-        if !resp.status().is_success() {
-            return Err(MetadataError::Query(format!(
-                "MusicBrainz server returned HTTP status: {}",
-                resp.status()
-            )));
-        }
-
-        let body: serde_json::Value = resp.json().await?;
+        let body = self
+            .get_json(&format!(
+                "/release/?query={}&fmt=json&limit=10",
+                urlencoding::encode(query)
+            ))
+            .await?;
         Ok(Self::parse_release_candidates(&body))
     }
 

@@ -42,6 +42,10 @@
       {
         "en": "Karaoke in Big Screen: one button shows the lyrics in large type and mutes the singer when the song has separated vocals. With word-timed .lrc files the words light up one by one as they are sung.",
         "pl": "Karaoke w trybie Big Screen: jeden przycisk pokazuje tekst dużą czcionką i wycisza wokal, jeśli utwór ma rozdzielone ścieżki. Przy plikach .lrc z czasem dla słów kolejne wyrazy podświetlają się w rytm śpiewu."
+      },
+      {
+        "en": "Song credits: choose \"Song credits\" on a track to see who wrote, produced and played on it, and which songs it samples, remixes or covers. Connected songs you already own can be played straight from there. The data comes from MusicBrainz and is only looked up when you ask.",
+        "pl": "Twórcy utworu: wybierz „Twórcy utworu” przy piosence, aby zobaczyć, kto ją napisał, wyprodukował i zagrał oraz które utwory sampluje, remiksuje lub coveruje. Powiązane piosenki, które już masz, odtworzysz od razu z tego okna. Dane pochodzą z MusicBrainz i są pobierane tylko na twoje życzenie."
       }
     ],
     "changed": [

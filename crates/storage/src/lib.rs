@@ -6,6 +6,7 @@
 //! - [`library`]: artists, albums, tracks and duplicate detection.
 //! - [`library_merge`]: merging duplicate tracks, path aliases and the pre-refresh backup.
 //! - [`library_reconcile`]: album regrouping and canonical artist credits.
+//! - [`credits`]: cached song credits from MusicBrainz.
 //! - [`bookmarks`]: playback bookmarks and multi-point markers (cue points).
 //! - [`settings`]: app settings, visual themes and DSP presets.
 //! - [`sound_profiles`]: the sound remembered for each output device.
@@ -22,6 +23,7 @@ pub mod analysis;
 pub mod autoplay;
 pub mod bookmarks;
 pub mod cover_lookup;
+pub mod credits;
 pub mod library;
 pub mod library_merge;
 pub mod library_reconcile;
@@ -35,6 +37,7 @@ mod schema_v12;
 mod schema_v13;
 mod schema_v14;
 mod schema_v15;
+mod schema_v16;
 pub mod settings;
 pub mod smart_playlists;
 pub mod sound_profiles;

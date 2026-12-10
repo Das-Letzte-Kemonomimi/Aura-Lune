@@ -308,6 +308,10 @@ impl Database {
             self.migrate_v15().await?;
         }
 
+        if user_version < 16 {
+            self.migrate_v16().await?;
+        }
+
         // Seed the default anime themes (make sure every theme exists) and bring stored
         // built-in themes up to the current default colours.
         for theme in domain::default_themes() {

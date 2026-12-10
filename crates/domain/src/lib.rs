@@ -5,6 +5,7 @@ pub mod autoeq;
 pub mod autoplay;
 pub mod bit_perfect;
 pub mod bookmark;
+pub mod credits;
 pub mod crossfade;
 pub mod crossfeed;
 pub mod cue;
