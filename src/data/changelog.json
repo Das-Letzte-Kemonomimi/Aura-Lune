@@ -58,6 +58,10 @@
       {
         "en": "All AI models can now be downloaded and removed under Settings → External tools, as well as in Music Analysis. If song radio or Describe a playlist needs a model you don't have, one click takes you to it.",
         "pl": "Wszystkie modele AI można teraz pobierać i usuwać w Ustawieniach → Narzędzia zewnętrzne, a nie tylko w Analizie muzyki. Gdy radio z utworu lub „Opisz playlistę” potrzebuje brakującego modelu, jedno kliknięcie zaprowadzi Cię do niego."
+      },
+      {
+        "en": "You can now build Aura-Lune as a Flatpak, which suits systems like Bazzite where apps come that way. It plays from your Music and Downloads folders and removable drives, and Flatpak takes care of updating it. It is not on Flathub yet.",
+        "pl": "Aura-Lune można teraz zbudować jako Flatpak, co przydaje się w systemach takich jak Bazzite, gdzie tak instaluje się programy. Odtwarza muzykę z katalogów Muzyka i Pobrane oraz z dysków wymiennych, a o aktualizacje dba Flatpak. Na Flathubie jeszcze go nie ma."
       }
     ],
     "changed": [

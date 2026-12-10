@@ -49,7 +49,13 @@ fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
         .unwrap_or_else(|_| "lineout".to_string());
 
     if let Some(tray_icon) = load_tray_icon(app, &icon_style) {
-        tauri::tray::TrayIconBuilder::with_id(TRAY_ID)
+        let mut builder = tauri::tray::TrayIconBuilder::with_id(TRAY_ID);
+        // The panel reads the icon from a file. The sandbox's runtime directory is private,
+        // but the app's cache directory has the same path on the host.
+        if super::is_flatpak() {
+            builder = builder.temp_dir_path(app.path().app_cache_dir()?.join("tray"));
+        }
+        builder
             .icon(tray_icon)
             .tooltip("Auralune — Kitsune Music Player")
             .menu(&tray_menu)

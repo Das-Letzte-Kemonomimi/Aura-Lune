@@ -69,7 +69,8 @@ pub fn check_write_target(
         }
     }
     let under_system = SYSTEM_PREFIXES.iter().any(|p| path.starts_with(p))
-        && !ALLOWED_UNDER_SYSTEM.iter().any(|p| path.starts_with(p));
+        && !ALLOWED_UNDER_SYSTEM.iter().any(|p| path.starts_with(p))
+        && !is_document_portal_file(path);
     if under_system {
         return Err(invalid(
             path,
@@ -92,6 +93,20 @@ pub fn check_write_target(
         }
     }
     Ok(())
+}
+
+/// Whether `path` is inside the XDG document portal (`/run/user/<uid>/doc/…`), where a file the
+/// user picked in a dialog appears to a Flatpak app that cannot reach its real location.
+fn is_document_portal_file(path: &Path) -> bool {
+    let Ok(below_user) = path.strip_prefix("/run/user") else {
+        return false;
+    };
+    let mut parts = below_user.components().map(|c| c.as_os_str().to_str());
+    let is_uid = parts
+        .next()
+        .flatten()
+        .is_some_and(|uid| uid.bytes().all(|b| b.is_ascii_digit()));
+    is_uid && parts.next() == Some(Some("doc")) && parts.next().is_some()
 }
 
 /// Whether the file extension (case-insensitive) is one of `allowed`.

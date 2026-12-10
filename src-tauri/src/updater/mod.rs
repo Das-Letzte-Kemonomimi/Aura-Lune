@@ -63,6 +63,8 @@ pub enum InstallKind {
     System,
     /// Dev server / debug build.
     DevServer,
+    /// Flatpak: updated by Flatpak, so the app neither checks for updates nor installs them.
+    Flatpak,
 }
 
 /// Data about the running build, returned by `get_build_info`.
@@ -107,6 +109,11 @@ pub fn classify_install(
     } else {
         InstallKind::AppImageOther
     }
+}
+
+/// Whether the app looks for new releases at all: not when Flatpak delivers them.
+pub fn checks_for_updates(kind: InstallKind) -> bool {
+    kind != InstallKind::Flatpak
 }
 
 /// Whether the app can install an update itself: an AppImage from `install.sh`, and a developer
@@ -165,17 +172,22 @@ pub fn current_build_info() -> BuildInfo {
         std::env::var("AURALUNE_CHANNEL").ok().as_deref(),
         appimage.as_deref(),
     );
+    let install_kind = if crate::setup::is_flatpak() {
+        InstallKind::Flatpak
+    } else {
+        classify_install(
+            appimage.as_deref(),
+            home.as_deref(),
+            writable,
+            cfg!(debug_assertions),
+        )
+    };
     BuildInfo {
         version: BUILD_VERSION.to_string(),
         commit: BUILD_COMMIT.to_string(),
         commit_short: short_commit(BUILD_COMMIT),
         channel: effective_channel(identity.is_dev, BUILD_CHANNEL).to_string(),
-        install_kind: classify_install(
-            appimage.as_deref(),
-            home.as_deref(),
-            writable,
-            cfg!(debug_assertions),
-        ),
+        install_kind,
     }
 }
 

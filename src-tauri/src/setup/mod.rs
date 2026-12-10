@@ -7,6 +7,7 @@ pub mod fatal;
 pub mod library_watcher;
 pub mod linux_env;
 pub mod playback_ticker;
+pub mod sandbox;
 pub mod server_plays;
 pub mod session;
 pub mod shutdown;
@@ -28,6 +29,7 @@ pub use linux_env::{
     YtDlpLaunch,
 };
 pub use playback_ticker::spawn_playback_ticker;
+pub use sandbox::{is_flatpak, FLATPAK_APP_ID};
 pub use sound_profiles::spawn_sound_profile_watcher;
 pub use tray::setup_tray_and_window_events;
 pub use update_checker::spawn_update_checker;

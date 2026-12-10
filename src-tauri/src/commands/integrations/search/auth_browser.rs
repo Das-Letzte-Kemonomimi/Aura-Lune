@@ -330,6 +330,11 @@ pub async fn search_import_youtube_browser_cookies(
     state: State<'_, AppState>,
 ) -> Result<ProviderStatus, CommandError> {
     info!("Tauri command: search_import_youtube_browser_cookies");
+    if crate::setup::is_flatpak() {
+        return Err(CommandError::validation(
+            "The Flatpak version cannot read your browser's cookies. Paste your cookies manually below.",
+        ));
+    }
     let browser_target = tokio::task::spawn_blocking(detect_default_browser_target)
         .await
         .map_err(|e| CommandError::internal(format!("Browser detection task failed: {e}")))??;

@@ -276,6 +276,10 @@
   - Zapisy wysyłane są dokładnie raz (bez ponawiania); testy działają wyłącznie na lokalnym serwerze-atrapie.
 - [x] **Kopia Zapasowa Profilu (Portability Backup)**:
   - Eksport i import całego profilu (ustawienia, presety DSP, baza danych, motywy) do spakowanego archiwum.
+- [x] **Flatpak** (`packaging/flatpak/`, budowany lokalnie; jeszcze nie na Flathubie):
+  - Środowisko GNOME 51, budowanie offline ze źródłami Cargo i npm generowanymi z plików lock.
+  - Dostęp do `~/Music`, `~/Downloads` i dysków wymiennych; MPRIS, ikona w zasobniku i gniazda sterowania działają jak w innych paczkach.
+  - Aktualizator w aplikacji jest wyłączony (aktualizuje Flatpak); import ciasteczek z przeglądarki nie jest dostępny.
 
 ---
 

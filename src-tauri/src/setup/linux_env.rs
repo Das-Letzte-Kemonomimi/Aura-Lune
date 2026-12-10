@@ -416,8 +416,19 @@ pub fn ytdlp_tokio_command() -> tokio::process::Command {
 pub fn init_linux_environment() {
     #[cfg(target_os = "linux")]
     {
-        glib::set_prgname(Some("auralune"));
+        // The desktop matches the window to its desktop entry by this name.
+        glib::set_prgname(Some(if super::is_flatpak() {
+            super::FLATPAK_APP_ID
+        } else {
+            "auralune"
+        }));
         glib::set_application_name("Auralune");
+
+        // The Flatpak runtime already points GStreamer and WebKit at the right places. Overriding
+        // them would hide the app's own plugins in `/app` and the runtime's codec extension.
+        if super::is_flatpak() {
+            return;
+        }
 
         let appdir = std::env::var_os("APPDIR").filter(|s| !s.is_empty());
         if appdir.is_some() {

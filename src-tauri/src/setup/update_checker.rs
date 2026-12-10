@@ -20,9 +20,10 @@ pub fn spawn_update_checker(app: AppHandle) {
         warn!("Update check: no AppState, the loop did not start");
         return;
     };
-    // A debug build (dev server) does not query GitHub on its own.
-    if updater::current_build_info().install_kind == InstallKind::DevServer {
-        debug!("Background update check skipped (developer build)");
+    // A debug build (dev server) does not query GitHub on its own, and Flatpak updates itself.
+    let kind = updater::current_build_info().install_kind;
+    if kind == InstallKind::DevServer || !updater::checks_for_updates(kind) {
+        debug!("Background update check skipped ({kind:?})");
         return;
     }
     let rt = state.rt.clone();
