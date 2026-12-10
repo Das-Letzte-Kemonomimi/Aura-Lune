@@ -6,10 +6,15 @@ use std::path::Path;
 use storage::Database;
 use tracing::info;
 
-/// Whether the folder is there and holds anything. An empty directory counts as unavailable:
-/// it is what an unmounted drive leaves behind. Blocking.
+/// Whether the folder is there and holds anything but hidden files. An empty directory counts
+/// as unavailable: it is what an unmounted drive leaves behind, at most with a dot file that
+/// marks the mount point. Blocking.
 pub fn is_folder_available(dir: &Path) -> bool {
-    std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_some())
+    std::fs::read_dir(dir).is_ok_and(|entries| {
+        entries
+            .flatten()
+            .any(|entry| !entry.file_name().as_encoded_bytes().starts_with(b"."))
+    })
 }
 
 /// Forgets every track inside `root`; the audio files are not touched. A track with a merged

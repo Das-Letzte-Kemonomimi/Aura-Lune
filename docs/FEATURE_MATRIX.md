@@ -119,6 +119,11 @@
   - Błyskawiczny odczyt i transakcyjny zapis tabel: `tracks`, `albums`, `artists`, `playlists`, `queue`, `bookmarks`, `presets`.
 - [x] **Szybkie skanowanie przyrostowe**:
   - Wykrywanie zmian po ścieżce, rozmiarze i mtime; obliczanie hashy tylko przy modyfikacji.
+- [x] **Obserwowanie folderów na żywo (inotify)**:
+  - Nowe, zmienione, przeniesione i usunięte pliki trafiają do biblioteki, gdy aplikacja działa; seria zmian jest sprawdzana raz (po 3 s ciszy, najpóźniej po 60 s).
+  - Przeniesiony plik zachowuje oceny, liczbę odtworzeń i miejsca na playlistach.
+  - Odłączony dysk niczego nie kasuje: pusty punkt montowania (także wewnątrz folderu z muzyką) zachowuje utwory; po ponownym podłączeniu folder jest sprawdzany.
+  - Wyłącznik w Ustawienia → Biblioteka.
 - [x] **Panel Filtrów Fasetowych (`FacetsFilterPane`) w stylu foobar2000**:
   - 3 kolumny: Gatunek (Genre) → Wykonawca (Artist) → Album z dynamicznym zawężaniem liczników.
 - [x] **Zaawansowane widoki biblioteki**:

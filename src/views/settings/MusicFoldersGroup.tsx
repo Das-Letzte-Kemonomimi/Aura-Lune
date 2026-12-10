@@ -20,6 +20,8 @@ export interface MusicFoldersGroupProps {
   onFullScan: () => void;
   checkLibraryOnStartup: boolean;
   onToggleCheckLibraryOnStartup: (enabled: boolean) => void;
+  watchLibraryFolders: boolean;
+  onToggleWatchLibraryFolders: (enabled: boolean) => void;
   libraryRefresh: LibraryRefreshProgress;
   libraryRefreshSummary: LibraryRefreshSummary | null;
   dismissLibraryRefreshSummary: () => void;
@@ -39,6 +41,8 @@ export const MusicFoldersGroup: React.FC<MusicFoldersGroupProps> = ({
   onFullScan,
   checkLibraryOnStartup,
   onToggleCheckLibraryOnStartup,
+  watchLibraryFolders,
+  onToggleWatchLibraryFolders,
   libraryRefresh,
   libraryRefreshSummary,
   dismissLibraryRefreshSummary,
@@ -133,6 +137,12 @@ export const MusicFoldersGroup: React.FC<MusicFoldersGroupProps> = ({
               {text.fullScan}
             </Button>
           }
+        />
+        <ToggleRow
+          title={text.watch}
+          description={text.watchDesc}
+          checked={watchLibraryFolders}
+          onChange={onToggleWatchLibraryFolders}
         />
         <ToggleRow
           title={text.startup}

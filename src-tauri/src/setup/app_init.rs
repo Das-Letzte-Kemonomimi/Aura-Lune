@@ -723,6 +723,7 @@ fn spawn_startup_tasks(
     crate::setup::spawn_update_checker(app_handle.clone());
     crate::setup::spawn_background_cover_worker(app_handle.clone());
     crate::setup::spawn_sound_profile_watcher(app_handle.clone());
+    crate::setup::spawn_library_watcher(app_handle.clone());
 
     let state_for_tags = app_state.clone();
     let app_handle_for_tags = app_handle.clone();

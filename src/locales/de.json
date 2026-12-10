@@ -885,6 +885,8 @@
       "fullScan": "Vollständiger Scan",
       "fullScanDesc": "Liest alle Dateien erneut und führt Duplikate zusammen. Dauert länger.",
       "alreadyIncluded": "Bereits in {0} enthalten",
+      "watch": "Ordner auf Änderungen überwachen",
+      "watchDesc": "Neue, verschobene und gelöschte Dateien erscheinen in der Bibliothek, solange Aura-Lune geöffnet ist.",
       "startup": "Ordner beim Start prüfen",
       "startupDesc": "Sucht beim Öffnen von Aura-Lune nach neuen, geänderten und entfernten Dateien."
     },

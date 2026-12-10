@@ -285,6 +285,8 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     onFullScan: library.startLibraryRefresh,
     checkLibraryOnStartup: library.checkLibraryOnStartup ?? true,
     onToggleCheckLibraryOnStartup: library.handleToggleCheckLibraryOnStartup,
+    watchLibraryFolders: library.watchLibraryFolders ?? true,
+    onToggleWatchLibraryFolders: library.handleToggleWatchLibraryFolders,
     libraryRefresh: library.libraryRefresh ?? { running: false, phase: '', processed: 0, total: 0 },
     libraryRefreshSummary: library.libraryRefreshSummary ?? null,
     dismissLibraryRefreshSummary: library.dismissLibraryRefreshSummary,

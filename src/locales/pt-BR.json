@@ -885,6 +885,8 @@
       "fullScan": "Varredura completa",
       "fullScanDesc": "Lê todos os arquivos de novo e une duplicatas. Demora mais.",
       "alreadyIncluded": "Já está incluída em {0}",
+      "watch": "Monitorar mudanças nas pastas",
+      "watchDesc": "Arquivos novos, movidos e apagados aparecem na biblioteca enquanto o Aura-Lune está aberto.",
       "startup": "Verificar pastas ao iniciar",
       "startupDesc": "Procura arquivos novos, alterados e removidos quando o Aura-Lune abre."
     },

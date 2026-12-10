@@ -885,6 +885,8 @@
       "fullScan": "Perscrutatio plena",
       "fullScanDesc": "Omnes fasciculos iterum legit et duplicata coniungit. Diutius durat.",
       "alreadyIncluded": "Iam continetur in {0}",
+      "watch": "Mutationes fasciculorum observa",
+      "watchDesc": "Fasciculi novi, moti et deleti in bibliotheca apparent, dum Aura-Lune aperta est.",
       "startup": "Capsas in initio inspicere",
       "startupDesc": "Fasciculos novos, mutatos et remotos quaerit cum Aura-Lune aperitur."
     },

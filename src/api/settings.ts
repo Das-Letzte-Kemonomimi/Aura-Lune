@@ -29,6 +29,7 @@ export const SETTING_KEYS = [
   'listenbrainz_enabled',
   'listenbrainz_token',
   'library_check_on_startup',
+  'library_watch_folders',
   'navidrome_server_url',
   'navidrome_username',
   'parametric_eq_state',

@@ -22,6 +22,8 @@ function renderGroup(overrides: Partial<MusicFoldersGroupProps> = {}) {
     onFullScan: vi.fn(),
     checkLibraryOnStartup: true,
     onToggleCheckLibraryOnStartup: vi.fn(),
+    watchLibraryFolders: true,
+    onToggleWatchLibraryFolders: vi.fn(),
     libraryRefresh: { running: false, phase: '', processed: 0, total: 0 },
     libraryRefreshSummary: null,
     dismissLibraryRefreshSummary: vi.fn(),
@@ -57,6 +59,12 @@ describe('MusicFoldersGroup', () => {
     expect(props.onAddLibraryFolder).toHaveBeenCalledTimes(1);
     expect(props.onCheckLibraryFolders).toHaveBeenCalledTimes(1);
     expect(props.onFullScan).toHaveBeenCalledTimes(1);
+  });
+
+  it('switches folder watching off', () => {
+    const props = renderGroup();
+    fireEvent.click(screen.getByRole('switch', { name: loc.settings.libraryFolders.watch }));
+    expect(props.onToggleWatchLibraryFolders).toHaveBeenCalledWith(false);
   });
 
   it('shows progress and locks the actions while a scan runs', () => {

@@ -76,6 +76,8 @@ describe('AppSettingsModal', () => {
       onFullScan: vi.fn(),
       checkLibraryOnStartup: true,
       onToggleCheckLibraryOnStartup: vi.fn(),
+      watchLibraryFolders: true,
+      onToggleWatchLibraryFolders: vi.fn(),
       libraryRefresh: { running: false, phase: '' as const, processed: 0, total: 0 },
       libraryRefreshSummary: null,
       dismissLibraryRefreshSummary: vi.fn(),
