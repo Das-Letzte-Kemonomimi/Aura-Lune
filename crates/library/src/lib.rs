@@ -1,6 +1,7 @@
 //! Local music library management, the scanner and the full library refresh.
 
 pub mod cover_finder;
+mod file_check;
 pub mod flac_md5;
 pub mod folders;
 mod mounts;

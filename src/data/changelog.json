@@ -154,6 +154,14 @@
       {
         "en": "On Bazzite, Fedora Silverblue and similar systems, you can now save playlists, exports and renamed songs in your home folder instead of being told it is a system folder.",
         "pl": "W Bazzite, Fedora Silverblue i podobnych systemach można teraz zapisywać playlisty, eksporty i przemianowane utwory w swoim folderze domowym, bez komunikatu, że to folder systemowy."
+      },
+      {
+        "en": "Refreshing your library no longer removes songs just because their folder can't be read, or because a drive or network share drops out while the refresh is running. Their play counts, ratings and playlists stay put.",
+        "pl": "Odświeżanie biblioteki nie usuwa już utworów tylko dlatego, że nie można odczytać ich folderu albo dysk lub udział sieciowy rozłączył się w trakcie odświeżania. Liczniki odtworzeń, oceny i playlisty zostają na miejscu."
+      },
+      {
+        "en": "Renaming files while the library is refreshing can no longer make the renamed songs lose their play history.",
+        "pl": "Zmiana nazw plików w trakcie odświeżania biblioteki nie może już spowodować, że utwory o nowych nazwach stracą historię odtwarzania."
       }
     ]
   },

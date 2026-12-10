@@ -3,20 +3,18 @@
 //! opens new and changed files.
 //!
 //! Every destructive step runs after an optional `VACUUM INTO` backup, and rows whose drive or
-//! library folder is missing (unmounted) are never touched.
+//! library folder is missing (unmounted) or cannot be read are never touched.
 
-use crate::folders::is_folder_available;
+use crate::file_check::{check_again, FileChecker};
 use crate::mounts::AbsentDrives;
 use crate::scan_options::ScanOptions;
 use crate::{LibraryError, LibraryScanner};
 use domain::album_grouping::{album_dir_key, album_title_key};
 use domain::artist_credit::{artist_match_key, primary_artist_name};
 use domain::library_dedupe::{
-    classify_missing, is_identical, is_relink_match, pick_keeper, DedupeFacts, KeeperFacts,
-    MissingKind,
+    is_identical, is_relink_match, pick_keeper, DedupeFacts, KeeperFacts, MissingKind,
 };
 use serde::Serialize;
-use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -86,7 +84,7 @@ pub struct RefreshSummary {
     pub duplicates_merged: usize,
     /// Same title and artist but not provably the same recording; left for the Duplicate Finder.
     pub possible_duplicates: usize,
-    /// Rows kept because their drive or library folder is not there.
+    /// Rows kept because their drive or library folder is not there, or cannot be read.
     pub unavailable_kept: usize,
     pub albums_regrouped: usize,
     pub artists_merged: usize,
@@ -138,7 +136,7 @@ pub async fn refresh_library(
     let check = {
         let (reporter, roots) = (reporter.clone(), roots.clone());
         tokio::task::spawn_blocking(move || {
-            check_files(&rows, &aliases, &roots, &absent, mode, &reporter)
+            check_files(&rows, &aliases, &roots, absent, mode, &reporter)
         })
         .await?
     };
@@ -152,7 +150,14 @@ pub async fn refresh_library(
     for (track_id, alias) in &check.promotions {
         db.promote_alias(*track_id, alias).await?;
     }
-    db.delete_alias_paths(&check.dead_aliases).await?;
+    let kinds = check_again(db, &roots, check.dead_aliases.clone()).await?;
+    let dead_aliases: Vec<String> = check
+        .dead_aliases
+        .into_iter()
+        .zip(kinds)
+        .filter_map(|(path, kind)| (kind == MissingKind::Missing).then_some(path))
+        .collect();
+    db.delete_alias_paths(&dead_aliases).await?;
     let mut statuses = check.statuses;
     for (track_id, _) in &check.promotions {
         statuses.insert(*track_id, MissingKind::Present);
@@ -163,7 +168,7 @@ pub async fn refresh_library(
         .count();
 
     read_tags(scanner, db, &check.walk_dirs, mode, &reporter, &mut summary).await?;
-    relink_missing(db, &statuses, &reporter, &mut summary).await?;
+    relink_missing(db, &roots, &statuses, &reporter, &mut summary).await?;
     if mode == RefreshMode::Full {
         merge_duplicates(db, &statuses, &reporter, &mut summary).await?;
     }
@@ -208,34 +213,18 @@ struct FileCheck {
     walk_dirs: Vec<PathBuf>,
 }
 
-/// Stats every stored path (blocking). Anchor folders are checked once each.
+/// Stats every stored path (blocking).
 fn check_files(
     rows: &[RefreshTrackRow],
     aliases: &[(String, i64)],
     roots: &[PathBuf],
-    absent: &AbsentDrives,
+    absent: AbsentDrives,
     mode: RefreshMode,
     reporter: &Reporter,
 ) -> FileCheck {
     // A quick check must not import the neighbours of single files added outside the folders.
     let walk_albums = mode == RefreshMode::Full;
-    let anchors: RefCell<HashMap<PathBuf, bool>> = RefCell::new(HashMap::new());
-    let classify = |path: &Path| {
-        let kind = classify_missing(path, roots, |p| {
-            if p == path {
-                return p.exists();
-            }
-            *anchors
-                .borrow_mut()
-                .entry(p.to_path_buf())
-                .or_insert_with(|| is_folder_available(p))
-        });
-        // The library folder is there, but the drive mounted inside it may not be.
-        if kind == MissingKind::Missing && absent.holds(path) {
-            return MissingKind::Unavailable;
-        }
-        kind
-    };
+    let checker = FileChecker::new(roots, absent);
 
     let mut statuses = HashMap::with_capacity(rows.len());
     let mut dirs: BTreeSet<PathBuf> = roots.iter().filter(|r| r.is_dir()).cloned().collect();
@@ -243,7 +232,7 @@ fn check_files(
         if i % CHECK_PROGRESS_EVERY == 0 {
             report(reporter, RefreshPhase::CheckingFiles, i, rows.len());
         }
-        let kind = classify(Path::new(&row.path));
+        let kind = checker.classify(Path::new(&row.path));
         if kind == MissingKind::Present && walk_albums {
             dirs.insert(PathBuf::from(album_dir_key(&row.path)));
         }
@@ -254,7 +243,7 @@ fn check_files(
     let mut promoted: HashMap<i64, ()> = HashMap::new();
     let mut dead_aliases = Vec::new();
     for (alias, track_id) in aliases {
-        match classify(Path::new(alias)) {
+        match checker.classify(Path::new(alias)) {
             MissingKind::Present => {
                 let own_file_gone = statuses
                     .get(track_id)
@@ -381,14 +370,27 @@ fn present_buckets<'a>(
 /// Moves the plays of vanished files to their moved copies; deletes the rest.
 async fn relink_missing(
     db: &Database,
+    roots: &[PathBuf],
     statuses: &HashMap<i64, MissingKind>,
     reporter: &Reporter,
     summary: &mut RefreshSummary,
 ) -> Result<(), LibraryError> {
     let rows = db.list_refresh_rows().await?;
-    let missing: Vec<&RefreshTrackRow> = rows
+    let suspects: Vec<&RefreshTrackRow> = rows
         .iter()
         .filter(|r| statuses.get(&r.id) == Some(&MissingKind::Missing))
+        .collect();
+    // At the path the row has now: it may have been renamed since the file check.
+    let paths = suspects.iter().map(|r| r.path.clone()).collect();
+    let kinds = check_again(db, roots, paths).await?;
+    summary.unavailable_kept += kinds
+        .iter()
+        .filter(|k| **k == MissingKind::Unavailable)
+        .count();
+    let missing: Vec<&RefreshTrackRow> = suspects
+        .into_iter()
+        .zip(kinds)
+        .filter_map(|(row, kind)| (kind == MissingKind::Missing).then_some(row))
         .collect();
     let buckets = present_buckets(&rows, statuses);
     let mut to_delete = Vec::new();
