@@ -83,6 +83,11 @@ impl AudioEngine {
             )
         };
 
+        // A device unplugged (or plugged back in) since the last stream is picked up here.
+        if pipeline.current_state() == gst::State::Null {
+            self.apply_output_target(&self.output_elements().1);
+        }
+
         let mut is_deferred = false;
         if let Some(pos) = pending_seek {
             if Self::preroll_and_seek_unlocked(&pipeline, pos, Duration::from_millis(1500))? {
@@ -327,7 +332,7 @@ impl AudioEngine {
     pub fn stop(&self) -> Result<(), AudioEngineError> {
         self.bump_fade_generation();
         let _source_guard = self.source_lock.lock_safe();
-        let (pipeline, unlinked_fv) = {
+        let (pipeline, unused_reverb) = {
             let mut inner = self.inner.lock_safe();
             inner.state = PlaybackState::Stopped;
             inner.cached_duration = None;
@@ -338,22 +343,10 @@ impl AudioEngine {
             inner.deferred_seek_started_at = None;
             inner.source_gen = inner.source_gen.wrapping_add(1);
             self.source_gen.store(inner.source_gen, Ordering::SeqCst);
-            let unlinked_fv = if !self.reverb_target.load(Ordering::Acquire) {
-                inner
-                    .freeverb
-                    .as_ref()
-                    .filter(|fv| !Self::is_fv_linked(inner.reverb_upstream(), fv))
-                    .cloned()
-            } else {
-                None
-            };
-            (inner.pipeline.clone(), unlinked_fv)
+            (inner.pipeline.clone(), self.unused_reverb(&inner))
         };
         pipeline.set_state(gst::State::Null)?;
-        if let Some(fv) = unlinked_fv {
-            fv.set_locked_state(true);
-            let _ = fv.set_state(gst::State::Null);
-        }
+        Self::park_reverb(unused_reverb);
         self.clear_spectrum_sync();
         debug!("Pipeline state changed to Stopped (Null)");
         Ok(())

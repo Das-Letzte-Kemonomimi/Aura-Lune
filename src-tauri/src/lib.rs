@@ -241,6 +241,8 @@ pub fn run() {
             scan_track_replaygain,
             scan_library_replaygain,
             list_devices,
+            list_audio_outputs,
+            set_audio_output,
             set_bluetooth_codec,
             enable_pro_audio,
             disable_pro_audio,

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import { getSetting, setSetting } from '../api/settings';
-import type { AudioCard } from '../types/audioDevices';
+import type { AudioCard, AudioOutputs } from '../types/audioDevices';
 import type { TrackRecord } from '../types/library';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
@@ -23,7 +23,17 @@ export function useAudioSettings({
   // 1. Audio Devices / Cards
   const [cards, setCards] = useState<AudioCard[]>([]);
 
-  const refreshDevices = useCallback(async () => {
+  const [outputs, setOutputs] = useState<AudioOutputs | null>(null);
+
+  const refreshOutputs = useCallback(async () => {
+    try {
+      setOutputs((await invoke<AudioOutputs | null>('list_audio_outputs')) ?? null);
+    } catch (e: unknown) {
+      console.warn('Error fetching audio outputs:', errorMessage(e));
+    }
+  }, []);
+
+  const refreshCards = useCallback(async () => {
     try {
       const res = await invoke<AudioCard[]>('list_devices');
       setCards(res);
@@ -31,6 +41,21 @@ export function useAudioSettings({
       console.warn('Error fetching audio devices:', errorMessage(e));
     }
   }, []);
+
+  const refreshDevices = useCallback(async () => {
+    await Promise.all([refreshCards(), refreshOutputs()]);
+  }, [refreshCards, refreshOutputs]);
+
+  const handleSelectOutput = useCallback(async (device: string | null) => {
+    // Show the choice at once; the refresh below reports where the sound really went.
+    setOutputs((prev) => prev && { ...prev, selected: device });
+    try {
+      await invoke('set_audio_output', { device });
+    } catch (e: unknown) {
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+    }
+    await refreshOutputs();
+  }, [loc.common.errorPrefix, refreshOutputs, showMessage]);
 
   const handleEnableProAudio = useCallback(async (cardName: string) => {
     try {
@@ -433,6 +458,9 @@ export function useAudioSettings({
     cards,
     setCards,
     refreshDevices,
+    outputs,
+    refreshOutputs,
+    handleSelectOutput,
     handleEnableProAudio,
     handleDisableProAudio,
     handleSetCardProfile,
