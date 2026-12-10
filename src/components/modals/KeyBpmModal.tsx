@@ -4,6 +4,7 @@ import { errorMessage, invoke } from '../../api/ipc';
 import type { Language, Translations } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
+import { isStreamUri } from '../../utils/radioStation';
 import { totalPitchShiftSemitones, transposeKeyIndex } from '../../utils/keyTranspose';
 import { CHROMATIC_NOTES } from '../../utils/harmonicMixing';
 import { readCachedKeyBpm, writeCachedKeyBpm } from '../../utils/keyBpmCache';
@@ -315,7 +316,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
             )}
           </div>
 
-          <Button size="sm" onClick={() => handleAutoDetect(currentTrackPath, currentTrackId, true)} disabled={isDetecting || !currentTrackPath}>
+          <Button size="sm" onClick={() => handleAutoDetect(currentTrackPath, currentTrackId, true)} disabled={isDetecting || !currentTrackPath || isStreamUri(currentTrackPath)}>
             <Wand2 className="text-accent-cyan" />
             {loc.keyBpm.autoDetect}
           </Button>

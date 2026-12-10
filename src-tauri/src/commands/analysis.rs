@@ -1,6 +1,8 @@
 //! Music analysis: BPM, key, chords and MIDI transcription (waveforms: [`super::waveform`]).
 
 use super::error::CommandError;
+use super::integrations::search::cache_meta::resolve_provider_audio_path;
+use super::waveform::allowed_waveform_extensions;
 use crate::AppState;
 use audio_engine::{
     analyze_track_chords_and_grid, analyze_track_transcription, export_chords_to_chordpro,
@@ -11,8 +13,27 @@ use audio_engine::{
 use domain::analysis::{
     AnalysisCapabilities, ChordSegment, TrackChordsData, TrackTranscriptionData,
 };
+use std::path::PathBuf;
 use storage::{CachedTrackChords, CachedTrackTranscription, NewTrackChords};
 use tauri::State;
+
+/// The local audio file behind a track the UI wants analysed: a file on disk, or the cached
+/// download of a streaming provider track. Live radio never ends, so there is nothing to analyse.
+async fn resolve_analysis_source(state: &AppState, path: &str) -> Result<PathBuf, CommandError> {
+    if path.starts_with("http://") || path.starts_with("https://") {
+        return Err(CommandError::validation("Live radio cannot be analysed."));
+    }
+    let is_provider_uri = path.starts_with("auralune-provider://");
+    let local = if is_provider_uri {
+        resolve_provider_audio_path(state, path).await?
+    } else {
+        audio_engine::uri::local_path(path)
+    };
+    tokio::task::spawn_blocking(move || {
+        super::paths::ensure_readable(&local, allowed_waveform_extensions(is_provider_uri))
+    })
+    .await?
+}
 
 #[tauri::command]
 pub async fn detect_track_key_bpm(
@@ -48,12 +69,8 @@ pub async fn detect_track_key_bpm(
     }
 
     // 2. If not in the database, run the analysis in the background (tokio spawn_blocking)
-    let path_clone = path.clone();
+    let resolved = resolve_analysis_source(&state, &path).await?;
     let analysis_res = tokio::task::spawn_blocking(move || -> Result<TrackKeyBpm, CommandError> {
-        let resolved = super::paths::ensure_readable(
-            &audio_engine::uri::local_path(&path_clone),
-            super::paths::AUDIO_EXTENSIONS,
-        )?;
         audio_engine::analyze_track_key_bpm(&resolved.to_string_lossy())
             .map_err(|e| CommandError::from(e).context("Analysis error"))
     })
@@ -166,13 +183,9 @@ pub async fn detect_track_chords(
         }
     }
 
-    let path_clone = path.clone();
+    let resolved = resolve_analysis_source(&state, &path).await?;
     let id_val = track_id.unwrap_or(0);
     let analysis_res = tokio::task::spawn_blocking(move || -> Result<_, CommandError> {
-        let resolved = super::paths::ensure_readable(
-            &audio_engine::uri::local_path(&path_clone),
-            super::paths::AUDIO_EXTENSIONS,
-        )?;
         analyze_track_chords_and_grid(&resolved.to_string_lossy(), id_val)
             .map_err(|e| CommandError::from(e).context("Chord analysis error"))
     })
@@ -295,13 +308,9 @@ pub async fn detect_track_transcription(
         }
     }
 
-    let path_clone = path.clone();
+    let resolved = resolve_analysis_source(&state, &path).await?;
     let id_val = track_id.unwrap_or(0);
     let analysis_res = tokio::task::spawn_blocking(move || -> Result<_, CommandError> {
-        let resolved = super::paths::ensure_readable(
-            &audio_engine::uri::local_path(&path_clone),
-            super::paths::AUDIO_EXTENSIONS,
-        )?;
         analyze_track_transcription(&resolved.to_string_lossy(), id_val)
             .map_err(|e| CommandError::from(e).context("Note transcription error"))
     })

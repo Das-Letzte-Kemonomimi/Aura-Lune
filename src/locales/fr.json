@@ -1152,6 +1152,7 @@
     "customBadge": "Perso"
   },
   "common": {
+    "needsLocalFile": "Il faut pour cela un titre enregistré sur votre ordinateur. Téléchargez-le d'abord dans votre bibliothèque.",
     "loading": "Chargement...",
     "loadingView": "Chargement : {0}…",
     "confirm": "Confirmer",

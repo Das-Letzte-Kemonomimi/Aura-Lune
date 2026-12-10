@@ -1152,6 +1152,7 @@
     "customBadge": "Personalizado"
   },
   "common": {
+    "needsLocalFile": "Para isso, a música precisa estar salva no seu computador. Baixe-a para a sua biblioteca primeiro.",
     "loading": "Carregando...",
     "loadingView": "Carregando {0}…",
     "confirm": "Confirmar",

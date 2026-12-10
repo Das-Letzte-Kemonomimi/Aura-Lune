@@ -29,6 +29,7 @@ import {
   type RomajiMode,
 } from './lyricsModel';
 import { cn } from '../../utils/cn';
+import { isRemoteUri } from '../../utils/providerUri';
 import { useStableCallback } from '../../hooks/useStableCallback';
 import { LyricLineRow } from './LyricLineRow';
 import { useLivePositionMs } from '../../state/livePlayback';
@@ -388,7 +389,8 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
             <Wand2 /> {loc.lyricsView.autoDistribute}
           </Button>
 
-          {trackPath && (
+          {/* The .lrc file goes next to the audio file, so a stream has nowhere to put it. */}
+          {trackPath && !isRemoteUri(trackPath) && (
             <Button variant="tinted" tone="green" size="sm" onClick={handleSaveLrc}>
               <Save /> {loc.lyricsView.saveLrc}
             </Button>

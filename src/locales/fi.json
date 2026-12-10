@@ -1152,6 +1152,7 @@
     "customBadge": "Oma"
   },
   "common": {
+    "needsLocalFile": "Tähän tarvitaan tietokoneelle tallennettu kappale. Lataa se ensin kirjastoosi.",
     "loading": "Ladataan...",
     "loadingView": "Ladataan: {0}…",
     "confirm": "Vahvista",

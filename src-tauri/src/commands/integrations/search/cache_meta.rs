@@ -675,9 +675,10 @@ async fn download_remote_stream_to_cache(
     Some(target)
 }
 
-/// Resolves a local cached audio file path for `auralune-provider://...` so GStreamer waveform
-/// analysis (`get_track_waveform`) computes real smooth & spectral FFT waveforms cleanly.
-pub async fn resolve_provider_audio_path_for_waveform(
+/// Resolves a local cached audio file path for `auralune-provider://...`, downloading it into the
+/// stream cache first if needed. Used wherever GStreamer has to decode the whole track: the
+/// waveform and the key/BPM, chord and note analysis.
+pub async fn resolve_provider_audio_path(
     state: &AppState,
     logical_uri: &str,
 ) -> Result<PathBuf, CommandError> {
@@ -722,7 +723,8 @@ pub async fn resolve_provider_audio_path_for_waveform(
         }
     }
     Err(CommandError::not_found(
-        "Audio file is not cached locally yet for waveform analysis.",
+        "This track could not be saved to the stream cache, so it cannot be analysed. \
+         Check that the stream cache is turned on in Settings → Providers.",
     ))
 }
 
