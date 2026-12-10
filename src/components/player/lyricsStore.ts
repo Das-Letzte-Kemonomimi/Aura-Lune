@@ -1,9 +1,17 @@
 import { useSyncExternalStore } from 'react';
 import { errorMessage } from '../../api/ipc';
 
+export interface LyricWordDto {
+  time_ms: number;
+  end_ms?: number | null;
+  text: string;
+}
+
 export interface LyricLineDto {
   time_ms: number;
   text: string;
+  /** Only for word-timed lyrics; the texts join up to `text`. */
+  words?: LyricWordDto[];
 }
 
 export interface LyricsDto {

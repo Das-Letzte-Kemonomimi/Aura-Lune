@@ -2896,5 +2896,14 @@
     "start": "Üben starten",
     "stop": "Üben beenden",
     "rhythm": "Rhythmus"
+  },
+  "karaoke": {
+    "button": "Karaoke",
+    "buttonTitle": "Text Wort für Wort anzeigen und Gesang stummschalten",
+    "muting": "Gesang wird stummgeschaltet…",
+    "vocalsMuted": "Gesang stumm",
+    "noStems": "Dieser Titel hat keine getrennte Gesangsspur, daher bleibt der Gesang hörbar. Erstelle ein Stem-Projekt, um ihn stummzuschalten.",
+    "muteFailed": "Der Gesang konnte nicht stummgeschaltet werden.",
+    "noTiming": "Dieser Text hat keine Zeitmarken und kann dem Lied nicht folgen."
   }
 }

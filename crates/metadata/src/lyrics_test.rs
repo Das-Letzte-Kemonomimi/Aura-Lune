@@ -109,11 +109,13 @@ fn lrc_text_in_an_id3_unsynchronized_frame_is_synced() {
         vec![
             LyricLineDto {
                 time_ms: 1000,
-                text: "First".to_string()
+                text: "First".to_string(),
+                words: Vec::new(),
             },
             LyricLineDto {
                 time_ms: 2500,
-                text: "Second".to_string()
+                text: "Second".to_string(),
+                words: Vec::new(),
             },
         ]
     );

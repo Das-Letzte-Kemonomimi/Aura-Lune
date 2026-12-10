@@ -1171,6 +1171,7 @@ export default function App() {
       {/* Immersive Kiosk / full-screen Now Playing mode (F11) */}
       {isBigScreen && (
         <BigScreenView
+          trackId={status.current_track?.track_id ?? null}
           title={effectiveDisplayTitle}
           artist={effectiveDisplayArtist}
           album={currentAlbum?.title || status.current_track?.album || null}

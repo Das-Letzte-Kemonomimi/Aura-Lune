@@ -4,8 +4,10 @@
 //! 2. lyrics stored in the audio file's own tags,
 //! 3. the open LRCLIB API.
 //!
-//! LRC text ([mm:ss.xx] timestamps) from any source becomes synced lines.
+//! LRC text ([mm:ss.xx] timestamps) from any source becomes synced lines. Word tags
+//! (`<mm:ss.xx>`, "enhanced" LRC) additionally time each word, for karaoke.
 
+use crate::lyrics_words::split_words;
 use lofty::config::ParseOptions;
 use lofty::file::TaggedFileExt;
 use lofty::probe::Probe;
@@ -131,6 +133,18 @@ fn lyrics_cache() -> &'static Mutex<LyricsLruCache> {
 pub struct LyricLineDto {
     pub time_ms: u64,
     pub text: String,
+    /// Timed words of the line; empty when the source only times whole lines.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<LyricWordDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct LyricWordDto {
+    pub time_ms: u64,
+    /// When the word ends, if the source says; otherwise it lasts until the next one.
+    pub end_ms: Option<u64>,
+    /// Includes the space that separates it from the next word.
+    pub text: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -176,11 +190,24 @@ pub fn parse_lrc_content(content: &str) -> Vec<LyricLineDto> {
             }
         }
 
-        let text = rest.to_string();
+        // A repeated line writes its word times for the first time it is sung.
+        let Some(first) = timestamps.iter().copied().min() else {
+            continue;
+        };
+        let (text, words) = split_words(rest, first);
         for ts in timestamps {
+            let shift = |ms: u64| ms.saturating_add(ts - first);
             lines.push(LyricLineDto {
                 time_ms: ts,
                 text: text.clone(),
+                words: words
+                    .iter()
+                    .map(|word| LyricWordDto {
+                        time_ms: shift(word.time_ms),
+                        end_ms: word.end_ms.map(shift),
+                        text: word.text.clone(),
+                    })
+                    .collect(),
             });
         }
     }
@@ -189,7 +216,7 @@ pub fn parse_lrc_content(content: &str) -> Vec<LyricLineDto> {
     lines
 }
 
-fn parse_timestamp_tag(tag: &str) -> Option<u64> {
+pub(crate) fn parse_timestamp_tag(tag: &str) -> Option<u64> {
     // Format mm:ss.xx or mm:ss.xxx or mm:ss:xx
     let parts: Vec<&str> = tag.split(':').collect();
     if parts.len() < 2 {

@@ -2896,5 +2896,14 @@
     "start": "开始练习",
     "stop": "结束练习",
     "rhythm": "节奏"
+  },
+  "karaoke": {
+    "button": "卡拉 OK",
+    "buttonTitle": "逐字显示歌词并静音人声",
+    "muting": "正在静音人声…",
+    "vocalsMuted": "人声已静音",
+    "noStems": "此曲目没有分离出的人声，因此仍能听到歌声。创建 Stem 项目即可将其静音。",
+    "muteFailed": "无法静音人声。",
+    "noTiming": "这份歌词没有时间信息，无法跟随歌曲。"
   }
 }

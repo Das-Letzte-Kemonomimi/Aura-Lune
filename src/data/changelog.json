@@ -38,6 +38,10 @@
       {
         "en": "Practice mode: loop the part you are learning and let the tempo climb a step on every repeat, with a count-in and a metronome that follow the song's beat. Open it with the metronome button next to the A and B buttons.",
         "pl": "Tryb ćwiczeń: zapętl fragment, którego się uczysz, a tempo będzie rosnąć o krok przy każdym powtórzeniu, z odliczaniem i metronomem w rytm utworu. Otworzysz go przyciskiem metronomu obok przycisków A i B."
+      },
+      {
+        "en": "Karaoke in Big Screen: one button shows the lyrics in large type and mutes the singer when the song has separated vocals. With word-timed .lrc files the words light up one by one as they are sung.",
+        "pl": "Karaoke w trybie Big Screen: jeden przycisk pokazuje tekst dużą czcionką i wycisza wokal, jeśli utwór ma rozdzielone ścieżki. Przy plikach .lrc z czasem dla słów kolejne wyrazy podświetlają się w rytm śpiewu."
       }
     ],
     "changed": [

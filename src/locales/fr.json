@@ -2896,5 +2896,14 @@
     "start": "Commencer",
     "stop": "Arrêter",
     "rhythm": "Rythme"
+  },
+  "karaoke": {
+    "button": "Karaoké",
+    "buttonTitle": "Afficher les paroles mot à mot et couper la voix",
+    "muting": "Coupure de la voix…",
+    "vocalsMuted": "Voix coupée",
+    "noStems": "Ce titre n’a pas de voix séparée, le chant reste donc audible. Créez un projet Stem pour le couper.",
+    "muteFailed": "Impossible de couper la voix.",
+    "noTiming": "Ces paroles ne sont pas minutées et ne peuvent pas suivre la chanson."
   }
 }
