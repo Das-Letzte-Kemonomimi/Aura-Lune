@@ -94,6 +94,7 @@ export {
   IconLock as Lock,
   IconLockOpen as Unlock,
   IconMedal as Medal,
+  IconMetronome as Metronome,
   IconMicrophone as Mic,
   IconMicrophone2 as Mic2,
   IconMinus as Minus,

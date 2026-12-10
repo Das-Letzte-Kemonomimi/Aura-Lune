@@ -495,6 +495,26 @@ describe('usePlaybackController', () => {
       expect(seeks[0][1]).toMatchObject({ positionMs: 5_000 });
     });
 
+    it('reports each loop restart once and leaves the jump to a listener that takes it over', async () => {
+      const { result } = setupHook();
+      await act(async () => {});
+      act(() => {
+        result.current.setLoopPointA(5_000);
+        result.current.setLoopPointB(8_000);
+      });
+      const onRestart = vi.fn(() => true);
+      result.current.loopRestartRef.current = onRestart;
+
+      await act(async () => {
+        emitStatus(playing(8_000));
+        emitStatus(playing(8_100));
+      });
+
+      expect(onRestart).toHaveBeenCalledTimes(1);
+      expect(onRestart).toHaveBeenCalledWith(5_000);
+      expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === 'seek')).toHaveLength(0);
+    });
+
     it('snaps a seek before A or past B to A while an A-B loop is active', async () => {
       const { result } = setupHook();
       await act(async () => {});

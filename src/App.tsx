@@ -11,6 +11,7 @@ import { useSessionManager } from './hooks/useSessionManager';
 import { useAudioSettings } from './hooks/useAudioSettings';
 import { useLibraryManager } from './hooks/useLibraryManager';
 import { usePlaybackController } from './hooks/usePlaybackController';
+import { usePracticeMode } from './hooks/usePracticeMode';
 import { useSearchIntegrations } from './hooks/useSearchIntegrations';
 import { useDspManager } from './hooks/useDspManager';
 import { useSoundProfiles } from './hooks/useSoundProfiles';
@@ -515,6 +516,21 @@ export default function App() {
     loc,
   });
 
+  // Practice mode: tempo ramp, count-in and metronome over the A-B loop
+  const practice = usePracticeMode({
+    status,
+    setStatus,
+    loopPointA,
+    loopPointB,
+    loopRestartRef: playbackController.loopRestartRef,
+    handleSeekCommit,
+    trackId: currentPlayingTrack?.id ?? activeTrackId,
+    trackUri: status.current_track?.uri ?? filePath ?? null,
+    trackBpm: activeTrackKeyBpm.bpm,
+    showMessage,
+    loc,
+  });
+
   // Library playback actions, file operations, bookmarks and sound profiles (useLibraryPlaybackActions)
   const libraryActions = useLibraryPlaybackActions({
     tracks,
@@ -873,6 +889,7 @@ export default function App() {
     showMessage,
     uiScale,
     activeTrackKeyBpm,
+    practiceSession: practice.session,
     eqAutoStartup,
     handleToggleEqAutoStartup,
     handleApplySignatureProfile,
@@ -950,6 +967,7 @@ export default function App() {
     loopPointB,
     setLoopPointA,
     setLoopPointB,
+    practice,
     crossfadeDuration,
     setTrackDirectCover,
     showDesktopLyrics,

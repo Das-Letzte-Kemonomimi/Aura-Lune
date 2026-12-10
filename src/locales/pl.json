@@ -2870,5 +2870,31 @@
     "rename": "Zmień nazwę",
     "deletePlaylist": "Usuń playlistę",
     "deleteConfirm": "Usunąć „{0}” z Twojego serwera? Tego nie można cofnąć."
+  },
+  "practice": {
+    "title": "Tryb ćwiczeń",
+    "subtitle": "Powtarza pętlę A–B i zmienia tempo krok po kroku",
+    "needLoop": "Najpierw ustaw punkty pętli A i B.",
+    "editLoop": "Edytuj pętlę",
+    "startTempo": "Tempo początkowe",
+    "targetTempo": "Tempo docelowe",
+    "step": "Krok na powtórzenie",
+    "repeatsToTarget": "Powtórzenie {0} osiąga docelowe {1}%.",
+    "countIn": "Odliczanie",
+    "countInOff": "Wyłączone",
+    "countInOneBar": "1 takt",
+    "countInTwoBars": "2 takty",
+    "countInEveryPass": "Odliczaj przed każdym powtórzeniem",
+    "metronome": "Metronom",
+    "metronomeDesc": "Klika w rytm utworu",
+    "analyzing": "Szukanie rytmu…",
+    "countingIn": "Odliczanie…",
+    "progress": "Powtórzenie {0} · {1}%",
+    "songTempo": "{0} BPM",
+    "noTempo": "Nie wykryto tempa tego utworu, więc nie będzie kliknięć.",
+    "processingNote": "Zmiana tempa przetwarza dźwięk, więc podczas ćwiczeń odtwarzanie nie jest bit-perfect. Po zatrzymaniu wracają poprzednie ustawienia dźwięku.",
+    "start": "Zacznij ćwiczyć",
+    "stop": "Zakończ ćwiczenia",
+    "rhythm": "Rytm"
   }
 }

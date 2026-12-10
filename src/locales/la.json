@@ -2870,5 +2870,31 @@
     "rename": "Renomina",
     "deletePlaylist": "Dele indicem",
     "deleteConfirm": "Delere “{0}” ex servo tuo? Hoc revocari non potest."
+  },
+  "practice": {
+    "title": "Modus exercitationis",
+    "subtitle": "Ansam A–B iterat et tempus gradatim mutat",
+    "needLoop": "Primum puncta ansae A et B statue.",
+    "editLoop": "Ansam muta",
+    "startTempo": "Tempus initiale",
+    "targetTempo": "Tempus propositum",
+    "step": "Gradus per iterationem",
+    "repeatsToTarget": "Iteratio {0} propositum {1}% attingit.",
+    "countIn": "Praenumeratio",
+    "countInOff": "Exstincta",
+    "countInOneBar": "1 mensura",
+    "countInTwoBars": "2 mensurae",
+    "countInEveryPass": "Ante quamque iterationem praenumera",
+    "metronome": "Metronomus",
+    "metronomeDesc": "Ictus carminis pulsat",
+    "analyzing": "Ictus quaeritur…",
+    "countingIn": "Praenumeratur…",
+    "progress": "Iteratio {0} · {1}%",
+    "songTempo": "{0} BPM",
+    "noTempo": "Tempus huius carminis non repertum est, itaque pulsus desunt.",
+    "processingNote": "Mutatio temporis sonum tractat, itaque sonus inter exercitationem non est bit-perfectus. Priora soni optata redeunt cum desinis.",
+    "start": "Exercitationem incipe",
+    "stop": "Exercitationem fini",
+    "rhythm": "Rhythmus"
   }
 }

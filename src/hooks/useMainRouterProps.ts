@@ -188,6 +188,8 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     setIsAudioPathModalOpen: p.setIsAudioPathModalOpen,
     setIsLoFiModalOpen: p.setIsLoFiModalOpen,
     setIsLoopEditorOpen: p.setIsLoopEditorOpen,
+    setIsPracticeModeOpen: p.setIsPracticeModeOpen,
+    practiceSession: p.practiceSession,
     setIsBookmarksModalOpen: p.setIsBookmarksModalOpen,
     setIsSaveQueueModalOpen: p.setIsSaveQueueModalOpen,
     setStatsModalTrack: p.setStatsModalTrack,

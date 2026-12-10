@@ -30,6 +30,7 @@ const ParametricEqModal = React.lazy(() => import('./ParametricEqModal').then((m
 const DynamicsStudioModal = React.lazy(() => import('./DynamicsStudioModal').then((m) => ({ default: m.DynamicsStudioModal })));
 const TrackStatsModal = React.lazy(() => import('./TrackStatsModal').then((m) => ({ default: m.TrackStatsModal })));
 const LoopEditorModal = React.lazy(() => import('./LoopEditorModal').then((m) => ({ default: m.LoopEditorModal })));
+const PracticeModeModal = React.lazy(() => import('./PracticeModeModal').then((m) => ({ default: m.PracticeModeModal })));
 const OnboardingModal = React.lazy(() => import('./OnboardingModal').then((m) => ({ default: m.OnboardingModal })));
 const KeyBpmModal = React.lazy(() => import('./KeyBpmModal').then((m) => ({ default: m.KeyBpmModal })));
 const MusicAnalysisModal = React.lazy(() => import('./MusicAnalysisModal').then((m) => ({ default: m.MusicAnalysisModal })));
@@ -47,6 +48,7 @@ const SaveQueueModal = React.lazy(() => import('./SaveQueueModal').then((m) => (
 const AddRadioStationModal = React.lazy(() => import('./AddRadioStationModal').then((m) => ({ default: m.AddRadioStationModal })));
 import { type AmbienceMode } from '../player';
 import { fmt } from '../../utils/fmt';
+import type { PracticeMode } from '../../hooks/usePracticeMode';
 import { effectivePitchSemitones, playbackSpeed } from '../../utils/playbackSpeed';
 
 export interface AppModalsContainerProps {
@@ -147,6 +149,10 @@ export interface AppModalsContainerProps {
   setIsLoopEditorOpen: (open: boolean) => void;
   handleExportLoopFromModal: (a: number | null, b: number | null) => void;
   handleSaveLoopAsBookmarks: (a: number | null, b: number | null) => void;
+
+  isPracticeModeOpen: boolean;
+  setIsPracticeModeOpen: (open: boolean) => void;
+  practice: PracticeMode;
 
   isOnboardingOpen: boolean;
   setIsOnboardingOpen: (open: boolean) => void;
@@ -325,6 +331,10 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
   setIsLoopEditorOpen,
   handleExportLoopFromModal,
   handleSaveLoopAsBookmarks,
+
+  isPracticeModeOpen,
+  setIsPracticeModeOpen,
+  practice,
 
   isOnboardingOpen,
   setIsOnboardingOpen,
@@ -715,6 +725,20 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
           onSeek={handleSeek}
           onExportLoop={handleExportLoopFromModal}
           onSaveAsTrackBookmarks={handleSaveLoopAsBookmarks}
+          loc={loc}
+        />
+      )}
+
+      {isPracticeModeOpen && (
+        <PracticeModeModal
+          onClose={() => setIsPracticeModeOpen(false)}
+          practice={practice}
+          loopPointA={loopPointA}
+          loopPointB={loopPointB}
+          onEditLoop={() => {
+            setIsPracticeModeOpen(false);
+            setIsLoopEditorOpen(true);
+          }}
           loc={loc}
         />
       )}

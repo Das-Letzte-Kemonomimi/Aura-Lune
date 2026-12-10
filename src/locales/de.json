@@ -2870,5 +2870,31 @@
     "rename": "Umbenennen",
     "deletePlaylist": "Playlist löschen",
     "deleteConfirm": "„{0}“ von deinem Server löschen? Das lässt sich nicht rückgängig machen."
+  },
+  "practice": {
+    "title": "Übungsmodus",
+    "subtitle": "Wiederholt die A–B-Schleife und ändert das Tempo schrittweise",
+    "needLoop": "Setze zuerst die Schleifenpunkte A und B.",
+    "editLoop": "Schleife bearbeiten",
+    "startTempo": "Starttempo",
+    "targetTempo": "Zieltempo",
+    "step": "Schritt je Wiederholung",
+    "repeatsToTarget": "Wiederholung {0} erreicht das Ziel von {1}%.",
+    "countIn": "Einzählen",
+    "countInOff": "Aus",
+    "countInOneBar": "1 Takt",
+    "countInTwoBars": "2 Takte",
+    "countInEveryPass": "Vor jeder Wiederholung einzählen",
+    "metronome": "Metronom",
+    "metronomeDesc": "Klickt auf die Schläge des Songs",
+    "analyzing": "Takt wird gesucht…",
+    "countingIn": "Einzählen…",
+    "progress": "Wiederholung {0} · {1}%",
+    "songTempo": "{0} BPM",
+    "noTempo": "Für diesen Song wurde kein Tempo gefunden, daher gibt es keine Klicks.",
+    "processingNote": "Eine Tempoänderung bearbeitet das Audio, daher ist die Wiedergabe beim Üben nicht bit-perfekt. Beim Beenden kehren deine vorherigen Klangeinstellungen zurück.",
+    "start": "Üben starten",
+    "stop": "Üben beenden",
+    "rhythm": "Rhythmus"
   }
 }

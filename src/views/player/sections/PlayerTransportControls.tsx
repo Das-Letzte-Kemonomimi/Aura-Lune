@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bookmark, ChevronDown, Pause, Play, Repeat, Repeat1, Shuffle, Sliders, SkipBack, SkipForward, X } from '../../../components/ui/icons';
+import { Bookmark, ChevronDown, Metronome, Pause, Play, Repeat, Repeat1, Shuffle, Sliders, SkipBack, SkipForward, X } from '../../../components/ui/icons';
 import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { currentPositionMs, useLiveVolume } from '../../../state/livePlayback';
@@ -8,7 +8,7 @@ import { cn } from '../../../utils/cn';
 import { Button, Chip, IconButton, ToolGroup } from '../../../components/ui';
 import { VolumeIcon, VolumeSlider } from '../../../components';
 
-export type PlayerTransportControlsProps = Pick<PlayerViewProps, 'currentBookmark' | 'handleSaveBookmark' | 'loc' | 'activeTrackId' | 'handleJumpToBookmark' | 'formatTime' | 'handleDeleteBookmark' | 'showMessage' | 'setIsBookmarksModalOpen' | 'currentTrackBookmarks' | 'setLoopPointA' | 'formatTimeMs' | 'loopPointA' | 'setLoopPointB' | 'loopPointB' | 'setIsLoopEditorOpen' | 'handleToggleShuffle' | 'queue' | 'handlePrevious' | 'handlePlayPause' | 'handleNext' | 'handleCycleLoopMode' | 'handleToggleMute' | 'handleVolumeChange' | 'formatVolumeValue' | 'handleToggleVolumeUnit' | 'volumeUnit'> & {
+export type PlayerTransportControlsProps = Pick<PlayerViewProps, 'currentBookmark' | 'handleSaveBookmark' | 'loc' | 'activeTrackId' | 'handleJumpToBookmark' | 'formatTime' | 'handleDeleteBookmark' | 'showMessage' | 'setIsBookmarksModalOpen' | 'currentTrackBookmarks' | 'setLoopPointA' | 'formatTimeMs' | 'loopPointA' | 'setLoopPointB' | 'loopPointB' | 'setIsLoopEditorOpen' | 'setIsPracticeModeOpen' | 'practiceSession' | 'handleToggleShuffle' | 'queue' | 'handlePrevious' | 'handlePlayPause' | 'handleNext' | 'handleCycleLoopMode' | 'handleToggleMute' | 'handleVolumeChange' | 'formatVolumeValue' | 'handleToggleVolumeUnit' | 'volumeUnit'> & {
   status: PlaybackStatus;
 };
 
@@ -91,9 +91,11 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
   loc,
   loopPointA,
   loopPointB,
+  practiceSession,
   queue,
   setIsBookmarksModalOpen,
   setIsLoopEditorOpen,
+  setIsPracticeModeOpen,
   setLoopPointA,
   setLoopPointB,
   showMessage,
@@ -279,6 +281,16 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
           )}
         </div>
 
+        <Chip
+          tone="cyan"
+          pressed={practiceSession.phase !== 'idle'}
+          onClick={() => setIsPracticeModeOpen(true)}
+          aria-label={loc.practice.title}
+          title={loc.practice.title}
+          className="h-7 min-w-8 px-2"
+        >
+          <Metronome />
+        </Chip>
         </ToolGroup>
       </div>
 

@@ -38,6 +38,8 @@ function makeProps(overrides: Partial<PlayerTransportControlsProps> = {}): Playe
     },
     setIsBookmarksModalOpen: vi.fn(),
     setIsLoopEditorOpen: vi.fn(),
+    setIsPracticeModeOpen: vi.fn(),
+    practiceSession: { phase: 'idle', pass: 0, tempoPercent: 100, bpm: null },
     setLoopPointA: vi.fn(),
     setLoopPointB: vi.fn(),
     showMessage: vi.fn(),

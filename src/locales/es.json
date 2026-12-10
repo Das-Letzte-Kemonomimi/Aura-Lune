@@ -2870,5 +2870,31 @@
     "rename": "Renombrar",
     "deletePlaylist": "Eliminar lista",
     "deleteConfirm": "¿Eliminar «{0}» de tu servidor? No se puede deshacer."
+  },
+  "practice": {
+    "title": "Modo práctica",
+    "subtitle": "Repite el bucle A–B y cambia el tempo paso a paso",
+    "needLoop": "Primero marca los puntos A y B del bucle.",
+    "editLoop": "Editar bucle",
+    "startTempo": "Tempo inicial",
+    "targetTempo": "Tempo objetivo",
+    "step": "Paso por repetición",
+    "repeatsToTarget": "La repetición {0} alcanza el objetivo del {1}%.",
+    "countIn": "Cuenta de entrada",
+    "countInOff": "No",
+    "countInOneBar": "1 compás",
+    "countInTwoBars": "2 compases",
+    "countInEveryPass": "Contar antes de cada repetición",
+    "metronome": "Metrónomo",
+    "metronomeDesc": "Marca los pulsos de la canción",
+    "analyzing": "Buscando el pulso…",
+    "countingIn": "Contando…",
+    "progress": "Repetición {0} · {1}%",
+    "songTempo": "{0} BPM",
+    "noTempo": "No se encontró el tempo de esta canción, así que no habrá clics.",
+    "processingNote": "Cambiar el tempo procesa el audio, así que la reproducción no es bit-perfect mientras practicas. Al parar vuelven tus ajustes de sonido anteriores.",
+    "start": "Empezar práctica",
+    "stop": "Terminar práctica",
+    "rhythm": "Ritmo"
   }
 }

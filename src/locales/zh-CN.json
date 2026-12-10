@@ -2870,5 +2870,31 @@
     "rename": "重命名",
     "deletePlaylist": "删除播放列表",
     "deleteConfirm": "要从服务器删除“{0}”吗？此操作无法撤销。"
+  },
+  "practice": {
+    "title": "练习模式",
+    "subtitle": "重复 A–B 循环，并逐步改变速度",
+    "needLoop": "请先设置循环的 A 点和 B 点。",
+    "editLoop": "编辑循环",
+    "startTempo": "起始速度",
+    "targetTempo": "目标速度",
+    "step": "每遍变化",
+    "repeatsToTarget": "第 {0} 遍达到目标速度 {1}%。",
+    "countIn": "预备拍",
+    "countInOff": "关闭",
+    "countInOneBar": "1 小节",
+    "countInTwoBars": "2 小节",
+    "countInEveryPass": "每遍之前都打预备拍",
+    "metronome": "节拍器",
+    "metronomeDesc": "跟随歌曲节拍发出滴答声",
+    "analyzing": "正在识别节拍…",
+    "countingIn": "预备拍中…",
+    "progress": "第 {0} 遍 · {1}%",
+    "songTempo": "{0} BPM",
+    "noTempo": "未识别到这首歌的速度，因此没有节拍声。",
+    "processingNote": "改变速度会处理音频，因此练习期间不是 bit-perfect 播放。停止后会恢复之前的声音设置。",
+    "start": "开始练习",
+    "stop": "结束练习",
+    "rhythm": "节奏"
   }
 }

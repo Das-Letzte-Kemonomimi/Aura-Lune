@@ -2870,5 +2870,31 @@
     "rename": "Renommer",
     "deletePlaylist": "Supprimer la playlist",
     "deleteConfirm": "Supprimer « {0} » de votre serveur ? C’est irréversible."
+  },
+  "practice": {
+    "title": "Mode entraînement",
+    "subtitle": "Répète la boucle A–B et change le tempo par paliers",
+    "needLoop": "Placez d’abord les points A et B de la boucle.",
+    "editLoop": "Modifier la boucle",
+    "startTempo": "Tempo de départ",
+    "targetTempo": "Tempo visé",
+    "step": "Palier par répétition",
+    "repeatsToTarget": "La répétition {0} atteint l’objectif de {1}%.",
+    "countIn": "Décompte",
+    "countInOff": "Aucun",
+    "countInOneBar": "1 mesure",
+    "countInTwoBars": "2 mesures",
+    "countInEveryPass": "Décompter avant chaque répétition",
+    "metronome": "Métronome",
+    "metronomeDesc": "Marque les temps du morceau",
+    "analyzing": "Recherche du tempo…",
+    "countingIn": "Décompte…",
+    "progress": "Répétition {0} · {1}%",
+    "songTempo": "{0} BPM",
+    "noTempo": "Aucun tempo trouvé pour ce morceau, il n’y aura donc pas de clics.",
+    "processingNote": "Changer le tempo traite le son : la lecture n’est pas bit-perfect pendant l’entraînement. Vos réglages précédents reviennent à l’arrêt.",
+    "start": "Commencer",
+    "stop": "Arrêter",
+    "rhythm": "Rythme"
   }
 }

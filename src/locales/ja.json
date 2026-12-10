@@ -2870,5 +2870,31 @@
     "rename": "名前を変更",
     "deletePlaylist": "プレイリストを削除",
     "deleteConfirm": "サーバーから「{0}」を削除しますか？元に戻せません。"
+  },
+  "practice": {
+    "title": "練習モード",
+    "subtitle": "A–B ループを繰り返しながら、テンポを少しずつ変えます",
+    "needLoop": "先にループの A 点と B 点を設定してください。",
+    "editLoop": "ループを編集",
+    "startTempo": "開始テンポ",
+    "targetTempo": "目標テンポ",
+    "step": "1 回ごとの変化量",
+    "repeatsToTarget": "{0} 回目で目標の {1}% になります。",
+    "countIn": "カウントイン",
+    "countInOff": "なし",
+    "countInOneBar": "1 小節",
+    "countInTwoBars": "2 小節",
+    "countInEveryPass": "繰り返しのたびにカウントする",
+    "metronome": "メトロノーム",
+    "metronomeDesc": "曲の拍に合わせてクリックを鳴らします",
+    "analyzing": "拍を解析中…",
+    "countingIn": "カウント中…",
+    "progress": "{0} 回目 · {1}%",
+    "songTempo": "{0} BPM",
+    "noTempo": "この曲のテンポが見つからないため、クリックは鳴りません。",
+    "processingNote": "テンポを変えると音声が処理されるため、練習中はビットパーフェクトになりません。終了すると元の音の設定に戻ります。",
+    "start": "練習を開始",
+    "stop": "練習を終了",
+    "rhythm": "リズム"
   }
 }
