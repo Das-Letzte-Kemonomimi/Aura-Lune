@@ -3,7 +3,7 @@
 use audio_engine::{write_wav_file, AudioEngine, PlayerEvent};
 use domain::PlaybackState;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const UNPLUGGED: &str = "alsa_output.auralune_test_not_connected";
 
@@ -40,6 +40,19 @@ fn settle(engine: &AudioEngine) {
     }
 }
 
+/// Waits until playback has left the start, failing on any playback error. Opening an audio
+/// stream takes a variable time, often more than one `settle` on a busy CI runner.
+fn wait_for_progress(engine: &AudioEngine) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        settle(engine);
+        if engine.position().is_some_and(|p| p > Duration::ZERO) {
+            return true;
+        }
+    }
+    false
+}
+
 #[test]
 fn test_output_choice_is_remembered_while_idle() {
     let engine = AudioEngine::new().expect("AudioEngine init");
@@ -71,10 +84,9 @@ fn test_unplugged_device_plays_through_the_default_and_keeps_the_choice() {
         .expect("store a device while idle");
     engine.load_uri(track.uri()).expect("load");
     engine.play().expect("play");
-    settle(&engine);
 
+    assert!(wait_for_progress(&engine), "playback never left the start");
     assert_eq!(engine.state(), PlaybackState::Playing);
-    assert!(engine.position().expect("position") > Duration::ZERO);
     assert_eq!(engine.preferred_output_device().as_deref(), Some(UNPLUGGED));
 }
 
