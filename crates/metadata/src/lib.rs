@@ -17,6 +17,7 @@ pub mod http;
 pub mod lastfm;
 pub mod listenbrainz;
 pub mod lyrics;
+mod lyrics_words;
 pub mod musicbrainz;
 pub mod net_guard;
 pub mod text;

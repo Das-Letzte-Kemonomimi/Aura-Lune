@@ -104,6 +104,10 @@
   - Kolejność źródeł: plik `.lrc` obok utworu, potem tekst zapisany w tagach pliku (ID3v2 `USLT`, Vorbis `LYRICS`/`UNSYNCEDLYRICS`, MP4 `©lyr`; `lofty`), na końcu baza **LRCLIB**.
   - Ręczna korekta przesunięcia czasowego (offset w ms).
   - Wbudowany synchronizator znaczników czasu (przypisywanie czasu do wersów i zapis `save_lyrics_lrc`).
+- [x] **Karaoke w trybie Big Screen (`BigScreenKaraoke`)**:
+  - Teksty LRC z czasem dla każdego słowa (znaczniki `<mm:ss.xx>`) wypełniają się słowo po słowie; teksty z czasem dla wersów podświetlają cały wers, a zwykłe teksty są pokazywane bez podążania za utworem.
+  - Jeden przycisk włącza karaoke i wycisza wokal, korzystając z rozdzielonych stemów lub gotowego projektu Stem; wyłączenie przywraca poprzednie brzmienie. Bez stemów aplikacja mówi o tym wprost i proponuje utworzenie projektu.
+  - Zapis pliku `.lrc` zachowuje czasy słów.
 - [x] **Japoński Silnik Romaji (`utils/romaji.ts`)**:
   - Automatyczna transkrypcja japońskich znaków (Hiragana, Katakana, Kanji) na alfabet łaciński (Romaji).
   - 3 tryby wyświetlania: *Tylko oryginał*, *Tylko Romaji*, *Dual (oba naraz)*.

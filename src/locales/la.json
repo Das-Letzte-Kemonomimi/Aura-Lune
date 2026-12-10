@@ -2896,5 +2896,14 @@
     "start": "Exercitationem incipe",
     "stop": "Exercitationem fini",
     "rhythm": "Rhythmus"
+  },
+  "karaoke": {
+    "button": "Karaoke",
+    "buttonTitle": "Verba singillatim ostende et vocem tace",
+    "muting": "Vox tacetur…",
+    "vocalsMuted": "Vox tacita",
+    "noStems": "Hoc carmen vocem separatam non habet, itaque cantor auditur. Crea inceptum Stem ut vocem taceas.",
+    "muteFailed": "Vox taceri non potuit.",
+    "noTiming": "Haec verba tempora non habent, itaque carmen sequi non possunt."
   }
 }

@@ -1,25 +1,28 @@
 import React from 'react';
 import type { Translations } from '../../../i18n';
-import { Minimize2, Radio, Zap, Mic2, Music, Layers } from '../../../components/ui/icons';
+import { Minimize2, Radio, Zap, Mic2, Music, Layers, Sparkles } from '../../../components/ui/icons';
 import type { BigScreenViewProps } from '../BigScreenView';
-import type { Dispatch, SetStateAction } from 'react';
 import { cn } from '../../../utils/cn';
 import { Badge, Button, Chip } from '../../../components/ui';
 
 export type BigScreenHudProps = Pick<BigScreenViewProps, 'format' | 'pitchSemitones' | 'tempoRatio' | 'currentChord' | 'onCreateStemProject' | 'onClose'> & {
   showHud: boolean;
   t: Translations;
-  setShowLyrics: Dispatch<SetStateAction<boolean>>;
   showLyrics: boolean;
+  onToggleLyrics: () => void;
+  karaoke: boolean;
+  onToggleKaraoke: () => void;
 };
 
 export const BigScreenHud: React.FC<BigScreenHudProps> = ({
   currentChord,
   format,
+  karaoke,
   onClose,
   onCreateStemProject,
+  onToggleKaraoke,
+  onToggleLyrics,
   pitchSemitones,
-  setShowLyrics,
   showHud,
   showLyrics,
   t,
@@ -55,7 +58,11 @@ export const BigScreenHud: React.FC<BigScreenHudProps> = ({
           </Button>
         )}
 
-        <Chip size="lg" tone="purple" pressed={showLyrics} onClick={() => setShowLyrics(!showLyrics)}>
+        <Chip size="lg" tone="pink" pressed={karaoke} onClick={onToggleKaraoke} title={t.karaoke.buttonTitle}>
+          <Sparkles />
+          {t.karaoke.button}
+        </Chip>
+        <Chip size="lg" tone="purple" pressed={showLyrics} onClick={onToggleLyrics}>
           <Mic2 />
           {t.nav.lyrics}
         </Chip>
