@@ -129,6 +129,7 @@ function qualityCell(row: QueueCellRow): React.ReactNode {
           : null
       }
       detail={detail}
+      longLabel={isProvider}
     />
   );
 }
