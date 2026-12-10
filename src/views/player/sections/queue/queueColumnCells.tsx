@@ -20,6 +20,8 @@ import { formatReplayGain, formatSampleRate, isHiRes } from '../../../library/se
 
 /** Hi-res hint for items without a library track, read from the format label. */
 const HI_RES_LABEL = /FLAC|WAV|ALAC|96kHz|192kHz|88\.2kHz/i;
+/** The sample rate inside a provider quality label, e.g. " 44.1kHz". */
+const LABEL_SAMPLE_RATE = / \d+(?:\.\d+)?kHz/;
 
 export interface QueueRowActions {
   playNext: (originalIdx: number, e: React.MouseEvent) => void;
@@ -105,9 +107,17 @@ function qualityCell(row: QueueCellRow): React.ReactNode {
   const { track } = row;
   const hiRes = track ? isHiRes(track) : HI_RES_LABEL.test(row.format);
   const gain = formatReplayGain(track?.replaygain_track_gain);
+  const isProvider = isProviderUri(row.uri);
+  // A wrapped provider label takes two lines, which leaves no room for a third in a compact row.
+  const detail =
+    isProvider && row.compact
+      ? ''
+      : `${formatSampleRate(row.sampleRate ?? 0)}${row.bitDepth ? ` / ${row.bitDepth}-bit` : ''}`;
+  // A provider label carries the sample rate too ("YT - OPUS 145kbps 48kHz"): say it once.
+  const format = isProvider && detail ? row.format.replace(LABEL_SAMPLE_RATE, '') : row.format;
   return (
     <TrackQualityCell
-      format={row.format}
+      format={format}
       hiRes={hiRes}
       formatSuffix={track && hiRes ? ' Hi-Res' : undefined}
       gain={
@@ -118,7 +128,7 @@ function qualityCell(row: QueueCellRow): React.ReactNode {
             }
           : null
       }
-      detail={`${formatSampleRate(row.sampleRate ?? 0)}${row.bitDepth ? ` / ${row.bitDepth}-bit` : ''}`}
+      detail={detail}
     />
   );
 }

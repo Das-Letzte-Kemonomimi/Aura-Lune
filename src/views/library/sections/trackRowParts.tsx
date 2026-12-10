@@ -147,8 +147,9 @@ export interface TrackQualityCellProps {
 export function TrackQualityCell({ format, hiRes, formatSuffix, gain, detail }: TrackQualityCellProps) {
   return (
     <div className="min-w-0">
-      <div className="flex items-center gap-1.5">
-        <Badge tone={hiRes ? 'cyan' : 'neutral'} mono>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {/* Streaming labels ("YT - OPUS 256kbps · Premium") are wider than the column, so they wrap. */}
+        <Badge tone={hiRes ? 'cyan' : 'neutral'} mono className="max-w-full text-left leading-tight wrap-break-word whitespace-normal">
           {format}
           {formatSuffix}
         </Badge>
