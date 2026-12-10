@@ -1152,6 +1152,7 @@
     "customBadge": "Eigene"
   },
   "common": {
+    "needsLocalFile": "Dafür muss der Titel auf Ihrem Computer gespeichert sein. Laden Sie ihn zuerst in Ihre Bibliothek herunter.",
     "loading": "Wird geladen...",
     "loadingView": "{0} wird geladen…",
     "confirm": "Bestätigen",

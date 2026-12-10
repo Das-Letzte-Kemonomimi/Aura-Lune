@@ -1152,6 +1152,7 @@
     "customBadge": "自定义"
   },
   "common": {
+    "needsLocalFile": "此功能需要保存在电脑上的歌曲。请先将其下载到音乐库。",
     "loading": "加载中...",
     "loadingView": "正在加载 {0}…",
     "confirm": "确认",

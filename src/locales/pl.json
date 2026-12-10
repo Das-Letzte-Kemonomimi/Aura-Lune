@@ -1152,6 +1152,7 @@
     "customBadge": "Własny"
   },
   "common": {
+    "needsLocalFile": "Do tego potrzebny jest utwór zapisany na komputerze. Najpierw pobierz go do biblioteki.",
     "loading": "Ładowanie...",
     "loadingView": "Ładowanie: {0}…",
     "confirm": "Potwierdź",

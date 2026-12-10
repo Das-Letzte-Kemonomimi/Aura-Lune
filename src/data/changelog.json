@@ -12,6 +12,10 @@
       {
         "en": "Long quality labels on YouTube songs now wrap inside the Quality column of the queue instead of spilling over the song length.",
         "pl": "Długie oznaczenia jakości przy utworach z YouTube zawijają się teraz w kolumnie Jakość w kolejce, zamiast nachodzić na czas trwania utworu."
+      },
+      {
+        "en": "Key & tempo, chords and the piano roll now work on YouTube songs. Tools that need a file on your computer, such as stems and export, tell you to download the song first instead of showing an error.",
+        "pl": "Tonacja i tempo, akordy oraz piano roll działają teraz na utworach z YouTube. Narzędzia wymagające pliku na komputerze, takie jak stemy i eksport, podpowiadają, żeby najpierw pobrać utwór, zamiast pokazywać błąd."
       }
     ]
   },

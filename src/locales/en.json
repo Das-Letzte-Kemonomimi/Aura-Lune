@@ -1152,6 +1152,7 @@
     "customBadge": "Custom"
   },
   "common": {
+    "needsLocalFile": "This needs a song saved on your computer. Download it to your library first.",
     "loading": "Loading...",
     "loadingView": "Loading {0}…",
     "confirm": "Confirm",

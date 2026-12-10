@@ -6,6 +6,7 @@ import { getTranslations, type Language } from '../../i18n';
 import { useTauriEvent } from '../../hooks/useTauriEvent';
 import { cn } from '../../utils/cn';
 import { fmt } from '../../utils/fmt';
+import { isRemoteUri } from '../../utils/providerUri';
 import {
   Badge,
   Button,
@@ -48,6 +49,8 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
 }) => {
   const t = getTranslations(currentLang);
   const displayTrackTitle = trackTitle || t.stems.modalTrackDefault;
+  // Stems are stored against a library track, which a stream does not have.
+  const needsLocalFile = isRemoteUri(trackPath);
   const titleId = useId();
   const [stems, setStems] = useState<StemSeparationData | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
@@ -269,6 +272,12 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
             <p className="text-ui leading-normal text-fg-secondary">{t.stems.separationDesc}</p>
           </div>
 
+          {needsLocalFile && (
+            <Callout tone="amber" className="max-w-120">
+              {t.common.needsLocalFile}
+            </Callout>
+          )}
+
           {loading ? (
             <div className="flex w-full max-w-90 flex-col gap-2">
               <ProgressBar value={progressVal * 100} label={t.stems.separateStemsTitle} />
@@ -277,7 +286,7 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
               </p>
             </div>
           ) : (
-            <Button variant="primary" size="lg" onClick={handleStartSeparation}>
+            <Button variant="primary" size="lg" onClick={handleStartSeparation} disabled={needsLocalFile}>
               <Sparkles />
               {t.stems.startSeparation}
             </Button>

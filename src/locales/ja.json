@@ -1152,6 +1152,7 @@
     "customBadge": "カスタム"
   },
   "common": {
+    "needsLocalFile": "この操作にはパソコンに保存された曲が必要です。先にライブラリへダウンロードしてください。",
     "loading": "読み込み中...",
     "loadingView": "{0} を読み込み中…",
     "confirm": "確認",

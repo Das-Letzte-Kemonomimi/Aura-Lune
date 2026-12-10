@@ -151,7 +151,8 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
         camelot: string;
       }>('detect_track_key_bpm', {
         path: effectiveCurrentTrack.uri,
-        trackId: effectiveCurrentTrack.id,
+        // A stream has no library entry (id 0).
+        trackId: effectiveCurrentTrack.id || null,
         forceRecompute: true,
       });
       if (res) {
