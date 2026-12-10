@@ -33,8 +33,9 @@ Import primitives from `src/components/ui` (`components/ui`). Each primitive acc
 | Page heading | `PageHeader` | `title`, `description`, `icon`, `tone`, `actions` (the `h2` of a view or settings tab). |
 | Main tab wrapper | `ViewPage` | The column every main tab renders in (`gap-5`, bottom room, fade-in). Settings and Now Playing keep their own layout. |
 | Detail page header | `DetailHero` | Album, artist, playlist, collection and category pages: `onBack` + `backLabel`, `title`, `coverUrl` + `fallbackIcon`, `coverShape` (`round` for artists), `coverOverlay`, `backdrop`, `eyebrow`, `subtitle`, `meta`, `actions` (play, shuffle, queue, then an overflow menu). |
-| Track row | `trackCardRow`, `trackTableRow`, `trackRowHeight` | Surface, hover and current-track highlight of every track row. Row actions are `IconButton size="sm"` (`TrackAction` in library tables). |
-| Album tile | `components/library/AlbumCard`, `albumGridClass` | Artwork, title, subtitle, optional play button; the whole card opens it. The library grid uses `AlbumTiles` for its stats and menu. |
+| Track row | `trackCardRow`, `trackTableRow`, `trackListRow`, `trackRowHeight` | Surface, hover and current-track highlight of every track row (`trackListRow`: borderless, used by streaming results). Row actions are `IconButton size="sm"` (`TrackAction` in library tables). |
+| Album tile | `components/library/AlbumCard`, `albumGridClass`, `playlistGridClass` | Artwork, title, subtitle, optional play button; the whole card opens it. `variant`: `album` · `playlist` (stacked covers) · `artist` (round). The library grid uses `AlbumTiles` for its stats and menu. |
+| Whole-card click | `CardOpenButton` | Invisible button covering a `relative` card or row (`label` names it). Other controls go above it with `relative z-2`. Never stretch a button with `after:inset-0`: its hover motion shrinks the click area back to the text. `data-stationary` on a row turns off button lift and glow inside it. |
 | Switchable feature | `ToggleCard` | `title`, `icon`, `tone`, `checked`, `onChange`, `badges`; dependent controls passed as `children`. |
 | Settings tab | `views/settings/SettingsPage` | `title`, `description`, `icon`, `tone`, `actions`, `SettingsGroup` children; at most one `primary` button per page. |
 

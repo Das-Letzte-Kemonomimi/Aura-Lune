@@ -17,7 +17,7 @@ import { type Translations } from '../../i18n';
 import { type TrackRecord } from '../../types/player';
 import { fmt } from '../../utils/fmt';
 import type { PlaylistRef } from '../../utils/playlistOrigins';
-import { Badge, Button, Card, DetailHero, EmptyState, IconButton, MenuItem, PageHeader, Popover, TextField, ToolGroup, ViewPage, trackTableRow } from '../../components/ui';
+import { Badge, Button, Card, CardOpenButton, DetailHero, EmptyState, IconButton, MenuItem, PageHeader, Popover, TextField, ToolGroup, ViewPage, trackTableRow } from '../../components/ui';
 import { PlaylistTracksSkeleton } from '../../components';
 import { TrackAction, TrackFormatBadge } from '../library/sections/trackRowParts';
 
@@ -265,8 +265,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
           ) : (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(60),1fr))] gap-4">
               {playlists.map((pl) => (
-                // The title button is stretched over the whole card (`after:inset-0`), so the card opens
-                // on click and from the keyboard while the export/delete buttons stay separate buttons.
+                // The card opens on click and from the keyboard; export and delete sit above that button.
                 <Card key={pl.id} interactive padding="md" className="relative flex flex-col justify-between gap-3.5">
                   <div className="flex items-start gap-3">
                     <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-accent-pink/30 bg-linear-135 from-accent-pink/25 to-accent-purple/20">
@@ -274,15 +273,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
-                        <h4 className="min-w-0 truncate text-base font-bold text-fg">
-                          <button
-                            type="button"
-                            onClick={() => onOpenPlaylist(pl)}
-                            className="max-w-full truncate text-left after:absolute after:inset-0 after:rounded-xl"
-                          >
-                            {pl.name}
-                          </button>
-                        </h4>
+                        <h4 className="min-w-0 truncate text-base font-bold text-fg">{pl.name}</h4>
                         <Badge tone="purple" className="shrink-0">
                           {pl.track_count}
                         </Badge>
@@ -295,7 +286,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                     <span className="flex items-center gap-1 text-ui text-accent-cyan">
                       {loc.playlists.playAll} <ArrowRight size={14} />
                     </span>
-                    <div className="relative flex gap-1.5">
+                    <div className="relative z-2 flex gap-1.5">
                       <IconButton size="sm" label={loc.playlists.exportM3u8} onClick={() => onExportPlaylistM3u8(pl)}>
                         <Download />
                       </IconButton>
@@ -309,6 +300,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                       </IconButton>
                     </div>
                   </div>
+                  <CardOpenButton label={pl.name} onClick={() => onOpenPlaylist(pl)} />
                 </Card>
               ))}
             </div>

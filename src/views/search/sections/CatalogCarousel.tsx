@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Disc, ListMusic, User } from '../../../components/ui/icons';
-import { Card, SectionHeader } from '../../../components/ui';
+import { ChevronLeft, ChevronRight, Disc, User } from '../../../components/ui/icons';
+import { Card } from '../../../components/ui';
 import type { CatalogItem } from '../../../types/integrations';
 import type { Translations } from '../../../i18n';
 import { cn } from '../../../utils/cn';
 import { AlbumCard } from '../../../components/library/AlbumCard';
 import { resolveSearchCopy } from '../searchCopy';
+import { CatalogSectionHeader } from './CatalogSectionHeader';
+import { CATALOG_KIND_STYLE } from './catalogKindStyle';
 
 interface CatalogCarouselProps {
   loc: Translations;
@@ -200,11 +202,8 @@ export const CatalogCarousel: React.FC<CatalogCarouselProps> = React.memo(({
 
   return (
     <Card variant="panel" padding="md" className="flex flex-col gap-3.5">
-      <SectionHeader
-        icon={<ListMusic size={16} />}
-        tone="pink"
-        title={title}
-      />
+      {/* A row usually holds one kind, so its first item picks the heading's icon. */}
+      <CatalogSectionHeader {...CATALOG_KIND_STYLE[items[0].kind]} title={title} />
 
       <div className="group/slider relative">
         {scrollBounds.left && (
@@ -244,6 +243,7 @@ export const CatalogCarousel: React.FC<CatalogCarouselProps> = React.memo(({
             return (
               <AlbumCard
                 key={`${item.kind}-${item.id}`}
+                variant={item.kind === 'track' ? 'album' : item.kind}
                 title={item.title}
                 subtitle={<span className="truncate">{item.subtitle || item.album || ''}</span>}
                 coverUrl={item.cover_url}
@@ -251,7 +251,11 @@ export const CatalogCarousel: React.FC<CatalogCarouselProps> = React.memo(({
                 onOpen={() => (isTrack ? onPlayItem(item) : onOpenCollection(item))}
                 onPlay={item.kind !== 'artist' ? () => onPlayItem(item) : undefined}
                 playLabel={`${copy.playNow}: ${item.title}`}
-                className={cn('w-40 shrink-0 contain-[layout_style]', isDragging && 'pointer-events-none')}
+                className={cn(
+                  'shrink-0 contain-[layout_style]',
+                  item.kind === 'playlist' ? 'w-44' : 'w-40',
+                  isDragging && 'pointer-events-none',
+                )}
               />
             );
           })}

@@ -1,12 +1,13 @@
 import React, { useMemo } from 'react';
 import { Disc, Globe, HardDrive, Sparkles } from '../../../components/ui/icons';
-import { Button, Card, EmptyState, SectionHeader, Skeleton } from '../../../components/ui';
+import { Button, Card, EmptyState, Skeleton } from '../../../components/ui';
 import type { BrowseCategory, BrowseSection, CatalogItem, ProviderStatus } from '../../../types/integrations';
 import type { Translations } from '../../../i18n';
 import { cn } from '../../../utils/cn';
 import { cssVars } from '../../../utils/cssVars';
 import { resolveSearchCopy } from '../searchCopy';
 import { CatalogCarousel } from './CatalogCarousel';
+import { CatalogSectionHeader } from './CatalogSectionHeader';
 
 interface BrowseCategoriesGridProps {
   loc: Translations;
@@ -129,11 +130,7 @@ export const BrowseCategoriesGrid: React.FC<BrowseCategoriesGridProps> = React.m
           </div>
         )}
         <Card variant="panel" padding="md" className="flex flex-col gap-3.5">
-          <SectionHeader
-            icon={<Sparkles size={16} />}
-            tone="purple"
-            title={copy.browseAllTitle}
-          />
+          <CatalogSectionHeader icon={<Sparkles size={18} />} tone="purple" title={copy.browseAllTitle} />
           <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(38),1fr))] gap-3.5">
             {Array.from({ length: 12 }).map((_, idx) => (
               <Card key={idx} padding="none" className="flex flex-col gap-2.5 rounded-2xl border-t-4 p-2.5">
@@ -199,11 +196,7 @@ export const BrowseCategoriesGrid: React.FC<BrowseCategoriesGridProps> = React.m
         const headerTone = TILE_ACCENT_STYLES[groupIdx % TILE_ACCENT_STYLES.length].tone;
         return (
           <Card key={group.title} variant="panel" padding="md" className="flex flex-col gap-3.5">
-            <SectionHeader
-              icon={<Sparkles size={16} />}
-              tone={headerTone}
-              title={group.title}
-            />
+            <CatalogSectionHeader icon={<Sparkles size={18} />} tone={headerTone} title={group.title} />
 
             <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(38),1fr))] gap-3.5">
               {group.items.map((cat) => {
