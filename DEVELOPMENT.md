@@ -508,6 +508,12 @@ chmod +x target/release/bundle/appimage/Auralune_*.AppImage
 ./target/release/bundle/appimage/Auralune_*.AppImage
 ```
 
+### Flatpak
+```bash
+packaging/flatpak/build.sh --install
+```
+Builds offline in the Flatpak sandbox, from source lists generated out of `Cargo.lock` and `package-lock.json`. Required runtimes, permissions and sandbox differences: [`packaging/flatpak/README.md`](packaging/flatpak/README.md).
+
 ### Universal Linux Installer (`install.sh`)
 
 Aura-Lune provides an intelligent, rootless installer script that supports dual parallel channels (**Stable** and **Dev**) so that development builds never conflict with stable installations:

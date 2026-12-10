@@ -43,6 +43,19 @@ fn test_hidden_home_entries_and_system_dirs_are_rejected() {
 }
 
 #[test]
+fn test_files_picked_through_the_document_portal_are_writable() {
+    assert!(ok("/run/user/1000/doc/6e1c2a/playlist.m3u8"));
+    for p in [
+        "/run/user/1000/doc",
+        "/run/user/1000/bus",
+        "/run/user/1000/docs/x",
+        "/run/user/kitsune/doc/6e1c2a/x",
+    ] {
+        assert!(!ok(p), "{p} is not a portal file");
+    }
+}
+
+#[test]
 fn test_relative_and_parent_paths_are_rejected() {
     assert!(!ok("Music/a.flac"));
     assert!(!ok("/home/kitsune/Music/../.bashrc"));

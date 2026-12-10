@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.auralune.player</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Auralune</name>
+  <summary>Music player with real-time DSP and stem separation</summary>
+  <developer id="com.auralune">
+    <name>Das Letzte Kemonomimi</name>
+  </developer>
+  <description>
+    <p>
+      Auralune is a music player for Linux, inspired by Poweramp and foobar2000, with an anime
+      look.
+    </p>
+    <ul>
+      <li>Gapless playback, crossfade, parametric equalizer and headphone profiles</li>
+      <li>Tempo and pitch control, A-B loops and a practice mode</li>
+      <li>Separates songs into vocals and instruments, with karaoke lyrics</li>
+      <li>Smart playlists, listening statistics and Navidrome and Jellyfin support</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">com.auralune.player.desktop</launchable>
+  <url type="homepage">https://github.com/Das-Letzte-Kemonomimi/Aura-Lune</url>
+  <url type="bugtracker">https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/issues</url>
+  <content_rating type="oars-1.1"/>
+  <provides>
+    <binary>auralune</binary>
+  </provides>
+  <releases>
+@RELEASES@
+  </releases>
+</component>

@@ -9,8 +9,9 @@ use auralune_desktop::updater::install::{
     looks_like_appimage, restart_target, staging_path, validate_asset_url,
 };
 use auralune_desktop::updater::{
-    background_check_due, is_skipped, retry_paused, should_check, startup_check_due, InstallKind,
-    UpdateAsset, CHECK_INTERVAL_SECS, RETRY_AFTER_FAILURE_SECS, STARTUP_MIN_GAP_SECS,
+    background_check_due, can_self_install, checks_for_updates, is_skipped, retry_paused,
+    should_check, startup_check_due, InstallKind, UpdateAsset, CHECK_INTERVAL_SECS,
+    RETRY_AFTER_FAILURE_SECS, STARTUP_MIN_GAP_SECS,
 };
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -306,6 +307,14 @@ fn skipped_version_matches_only_the_same_id() {
     assert!(!is_skipped(Some("1.2.0"), Some("1.2.1")));
     assert!(!is_skipped(None, Some("1.2.0")));
     assert!(!is_skipped(Some(""), Some("")));
+}
+
+#[test]
+fn flatpak_installs_leave_updates_to_flatpak() {
+    assert!(!checks_for_updates(InstallKind::Flatpak));
+    assert!(!can_self_install(InstallKind::Flatpak, "stable"));
+    assert!(!can_self_install(InstallKind::Flatpak, "dev"));
+    assert!(checks_for_updates(InstallKind::System));
 }
 
 #[test]

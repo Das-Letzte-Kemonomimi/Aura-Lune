@@ -49,6 +49,8 @@ function kindLabel(loc: Translations, kind: InstallKind): string {
       return loc.updates.kindSystem;
     case 'dev_server':
       return loc.updates.kindDevServer;
+    case 'flatpak':
+      return loc.updates.kindFlatpak;
   }
 }
 
@@ -60,6 +62,8 @@ function notice(loc: Translations, kind: InstallKind): string | null {
       return loc.updates.noticeOther;
     case 'dev_server':
       return loc.updates.noticeDevServer;
+    case 'flatpak':
+      return loc.updates.noticeFlatpak;
     case 'app_image_managed':
       return null;
   }
@@ -88,6 +92,8 @@ export const UpdatesSettingsView: React.FC<UpdatesSettingsViewProps> = ({
   const t = loc.updates;
   const available = !!info?.available;
   const installKind = buildInfo?.install_kind ?? info?.install_kind ?? 'system';
+  // Flatpak delivers updates itself, so there is nothing to check or switch on here.
+  const managedByFlatpak = installKind === 'flatpak';
   const percent =
     progress?.total && progress.total > 0
       ? Math.min(100, Math.floor((progress.downloaded / progress.total) * 100))
@@ -120,10 +126,12 @@ export const UpdatesSettingsView: React.FC<UpdatesSettingsViewProps> = ({
       icon={<RefreshCw />}
       tone="cyan"
       actions={
-        <Button onClick={onCheckNow} disabled={checking || installing}>
-          <RefreshCw className={cn(checking && 'motion-safe:animate-spin')} />
-          {checking ? t.checking : t.checkNow}
-        </Button>
+        !managedByFlatpak && (
+          <Button onClick={onCheckNow} disabled={checking || installing}>
+            <RefreshCw className={cn(checking && 'motion-safe:animate-spin')} />
+            {checking ? t.checking : t.checkNow}
+          </Button>
+        )
       }
     >
       <SettingsGroup label={loc.settings.group.buildInfo}>
@@ -135,13 +143,17 @@ export const UpdatesSettingsView: React.FC<UpdatesSettingsViewProps> = ({
             </div>
           ))}
         </dl>
-        <SettingRow
-          compact
-          title={t.autoCheck}
-          description={`${t.autoCheckDesc} (${t.lastChecked}: ${lastChecked})`}
-          control={<ToggleSwitch label={t.autoCheck} checked={autoCheckEnabled} onChange={onToggleAutoCheck} />}
-        />
+        {!managedByFlatpak && (
+          <SettingRow
+            compact
+            title={t.autoCheck}
+            description={`${t.autoCheckDesc} (${t.lastChecked}: ${lastChecked})`}
+            control={<ToggleSwitch label={t.autoCheck} checked={autoCheckEnabled} onChange={onToggleAutoCheck} />}
+          />
+        )}
       </SettingsGroup>
+
+      {managedByFlatpak && <Callout tone="cyan">{t.noticeFlatpak}</Callout>}
 
       {info && !available && !installed && (
         <Callout tone="green" icon={<CheckCircle size={18} />} className="font-semibold text-accent-green">

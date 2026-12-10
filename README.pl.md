@@ -336,6 +336,15 @@ Aktualizacja: rozpakuj nowe archiwum do `/opt`, uruchom ponownie linię `ln -sfn
 - **Wyjście PipeWire**: włącz `USE="gstreamer"` dla `media-video/pipewire`, aby korzystać z bezpośredniego wyjścia PipeWire. W przeciwnym razie Auralune użyje PulseAudio / ALSA.
 - **Budowanie ze źródeł**: zobacz [listę zależności dla Gentoo](#build-gentoo) poniżej.
 
+<a id="flatpak"></a>
+### 7. Flatpak (budowany samodzielnie)
+Auralune nie jest jeszcze na Flathubie, ale Flatpaka można zbudować z kopii repozytorium:
+```bash
+packaging/flatpak/build.sh --install
+flatpak run com.auralune.player
+```
+Ma własną bibliotekę i ustawienia, aktualizacjami zajmuje się Flatpak, a dostęp obejmuje `~/Music`, `~/Downloads` i dyski wymienne. Wymagane środowiska, inne katalogi z muzyką i różnice względem pozostałych paczek (po angielsku): [packaging/flatpak/README.md](packaging/flatpak/README.md).
+
 ---
 
 <a id="build"></a>

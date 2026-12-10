@@ -336,6 +336,15 @@ To update, unpack the new tarball into `/opt`, re-run the `ln -sfn` line with th
 - **PipeWire output**: enable `USE="gstreamer"` on `media-video/pipewire` for the direct PipeWire sink. Otherwise Auralune falls back to PulseAudio / ALSA.
 - **Building from source**: see the [Gentoo dependency list](#build-gentoo) below.
 
+<a id="flatpak"></a>
+### 7. Flatpak (build it yourself)
+Auralune is not on Flathub yet, but you can build the Flatpak from a checkout:
+```bash
+packaging/flatpak/build.sh --install
+flatpak run com.auralune.player
+```
+It keeps its own library and settings, Flatpak handles its updates, and it can read `~/Music`, `~/Downloads` and removable drives. Required runtimes, other music folders and differences from the other packages: [packaging/flatpak/README.md](packaging/flatpak/README.md).
+
 ---
 
 <a id="build"></a>

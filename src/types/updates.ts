@@ -1,6 +1,6 @@
 /** Update command contracts (`commands/updates.rs`, `updater/mod.rs`). */
 
-export type InstallKind = 'app_image_managed' | 'app_image_other' | 'system' | 'dev_server';
+export type InstallKind = 'app_image_managed' | 'app_image_other' | 'system' | 'dev_server' | 'flatpak';
 
 export type UpdateChannel = 'stable' | 'dev';
 
