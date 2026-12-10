@@ -142,6 +142,7 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
 
   // A–Z rail: only while the list is ordered alphabetically by title or artist.
   const reordersBySmartFilter =
+    smartPlaylistFilter.startsWith('saved:') ||
     smartPlaylistFilter === 'history' ||
     smartPlaylistFilter === 'top_played' ||
     smartPlaylistFilter === 'top_rated' ||

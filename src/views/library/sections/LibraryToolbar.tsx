@@ -1,6 +1,7 @@
 import React from 'react';
-import { AlertTriangle, Clock, Copy, Disc, FileCode, Flame, Heart, LayoutGrid, List, Mic2, Moon, Music, Play, Plus, Search, Sparkles, Star, X, Zap } from '../../../components/ui/icons';
+import { AlertTriangle, Clock, Copy, Disc, Edit3, FileCode, Flame, Heart, LayoutGrid, List, ListFilter, Mic2, Moon, Music, Play, Plus, Search, Sparkles, Star, X, Zap } from '../../../components/ui/icons';
 import { errorMessage, invoke } from '../../../api/ipc';
+import { savedSmartFilter } from '../../../hooks/useSmartPlaylists';
 import type { SmartPlaylistFilter } from '../../../hooks/useLibraryManager';
 import type { LibraryTableConfigApi } from '../../../hooks/useLibraryTableConfig';
 import type { ArtistLibraryItem, LibraryViewProps } from '../LibraryView';
@@ -34,6 +35,8 @@ export type LibraryToolbarProps = Pick<
   | 'setLibraryFormatFilter'
   | 'smartPlaylistFilter'
   | 'setSmartPlaylistFilter'
+  | 'smartPlaylists'
+  | 'selectSmartPlaylist'
   | 'setIsCueModalOpen'
   | 'hideDuplicates'
   | 'setHideDuplicates'
@@ -107,6 +110,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
   loc,
   onBackFromArtistDetail,
   refreshQueue,
+  selectSmartPlaylist,
   setAlbumCoverFilter,
   setAlbumGridSize,
   setAlbumSortField,
@@ -124,6 +128,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
   setSortOrder,
   showMessage,
   smartPlaylistFilter,
+  smartPlaylists,
   sortField,
   sortOrder,
   sortedAlbums,
@@ -293,6 +298,21 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
               </Chip>
             );
           })}
+          {smartPlaylists.playlists.map(({ id, name }) => (
+            <Chip key={id} tone="cyan" pressed={smartPlaylistFilter === savedSmartFilter(id)} onClick={() => selectSmartPlaylist(id)}>
+              <ListFilter />
+              {name}
+            </Chip>
+          ))}
+          {smartPlaylists.active && (
+            <IconButton size="sm" label={loc.smartPlaylists.edit} onClick={smartPlaylists.openActive}>
+              <Edit3 />
+            </IconButton>
+          )}
+          <Button variant="tinted" tone="cyan" size="sm" onClick={smartPlaylists.openNew}>
+            <Plus />
+            {loc.smartPlaylists.new}
+          </Button>
           <div className="ml-auto flex items-center gap-2">
             <LibraryColumnPicker loc={loc} table={table} hiddenByFit={hiddenByFit} />
             <Button variant="tinted" tone="purple" size="sm" onClick={() => setIsCueModalOpen(true)} title={loc.library.cueSheetOpenTooltip}>

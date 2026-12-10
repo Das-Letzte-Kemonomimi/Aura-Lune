@@ -25,6 +25,7 @@ pub mod redact;
 pub mod renamer;
 pub mod replaygain;
 pub mod silence;
+pub mod smart_playlist;
 pub mod sound_profile;
 pub mod stem_project;
 pub mod theme;
@@ -63,6 +64,7 @@ pub use renamer::{
 };
 pub use replaygain::{ReplayGainConfig, ReplayGainMode};
 pub use silence::{SilenceBounds, SilenceScanner, SilenceTrimmingConfig, TrimAction};
+pub use smart_playlist::{SmartPlaylist, SmartRule, SmartRules, SmartTrack};
 pub use sound_profile::{plan_switch, ProfileSwitch, SoundProfile};
 pub use stem_project::{
     default_stem_color, default_stem_label, effective_channel_gain, linear_gain_to_slider,

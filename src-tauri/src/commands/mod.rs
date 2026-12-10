@@ -18,6 +18,7 @@ pub mod playlists;
 pub mod queue;
 pub mod recap;
 pub mod renamer;
+pub mod smart_playlists;
 pub mod sound_profiles;
 pub mod stems;
 pub mod system;

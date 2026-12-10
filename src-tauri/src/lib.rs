@@ -39,6 +39,7 @@ pub use commands::playlists::*;
 pub use commands::queue::*;
 pub use commands::recap::*;
 pub use commands::renamer::*;
+pub use commands::smart_playlists::*;
 pub use commands::sound_profiles::*;
 pub use commands::stems::*;
 pub use commands::system::*;
@@ -336,6 +337,10 @@ pub fn run() {
             remove_track_from_playlist,
             insert_track_into_playlist,
             get_playlist_tracks,
+            list_smart_playlists,
+            save_smart_playlist,
+            delete_smart_playlist,
+            match_smart_playlist,
             get_lyrics,
             set_mini_player_mode,
             toggle_favorite,

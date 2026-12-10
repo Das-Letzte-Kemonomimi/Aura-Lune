@@ -22,6 +22,10 @@
       {
         "en": "Your library now keeps up on its own: music you add, move or delete in your music folders shows up while Aura-Lune is open. You can turn this off in Settings → Library.",
         "pl": "Biblioteka aktualizuje się teraz sama: muzyka dodana, przeniesiona lub usunięta w Twoich folderach pojawia się, gdy Aura-Lune jest otwarta. Możesz to wyłączyć w Ustawienia → Biblioteka."
+      },
+      {
+        "en": "Make your own smart playlists in the Library: pick rules such as rating, genre, tempo, file format or how long since you last played a song, choose the order and how many songs to keep, and the list updates itself as your music changes.",
+        "pl": "Twórz w Bibliotece własne inteligentne playlisty: wybierz reguły, np. ocenę, gatunek, tempo, format pliku albo jak dawno słuchałeś utworu, ustal kolejność i liczbę utworów, a lista będzie aktualizować się sama wraz z Twoją muzyką."
       }
     ],
     "changed": [

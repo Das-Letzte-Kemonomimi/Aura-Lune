@@ -310,6 +310,8 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     setFacetSelectedFormat: p.setFacetSelectedFormat,
     smartPlaylistFilter: p.smartPlaylistFilter,
     setSmartPlaylistFilter: p.setSmartPlaylistFilter,
+    smartPlaylists: p.smartPlaylists,
+    selectSmartPlaylist: p.selectSmartPlaylist,
     hideDuplicates: p.hideDuplicates,
     setHideDuplicates: p.setHideDuplicates,
     sortField: p.sortField,

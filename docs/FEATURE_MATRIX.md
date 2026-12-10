@@ -131,7 +131,10 @@
   - Siatka kafelkowa albumów (z regulacją rozmiaru kafelków, szybkim filtrem brakujących okładek).
   - Widok wykonawców / artystów.
 - [x] **Inteligentne Playlisty (Smart Playlists)**:
-  - Ulubione, Ostatnio odtwarzane, Najczęściej odtwarzane, Pliki Hi-Res (24-bit / 96kHz+).
+  - Gotowe filtry: Ulubione, Ostatnio odtwarzane, Najczęściej odtwarzane, Pliki Hi-Res (24-bit / 96kHz+) i inne.
+  - Własne playlisty z regułami (wszystkie / dowolna): liczba odtworzeń, ostatnie odtworzenie, ocena, ulubione, BPM, tonacja (także „pasuje do” wg koła Camelot), gatunek, format, głębia bitowa, data dodania.
+  - Sortowanie (także losowe, stałe przez dzień) i limit liczby utworów; edytor z podglądem liczby pasujących utworów.
+  - Reguły w czystej logice domenowej (`crates/domain/src/smart_playlist.rs`), zapisane w tabeli `smart_playlists` (migracja v14).
 - [x] **Formaty playlist**:
   - Pełny import i eksport playlist w standardzie M3U / M3U8 (`export_playlist_m3u8`, `import_playlist_m3u8`).
 - [x] **Wyszukiwarka Duplikatów (`DuplicateFinderModal`) & Szybki Filtr Duplikatów w Bibliotece**:

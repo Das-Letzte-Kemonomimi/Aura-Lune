@@ -30,12 +30,16 @@ import { parseBoolean, parseOneOf, usePersistedState } from './usePersistedState
 import { useTauriEvent } from './useTauriEvent';
 import { useLibraryRefresh } from './useLibraryRefresh';
 import { useLibraryFolders } from './useLibraryFolders';
+import { savedSmartFilter, useSmartPlaylists, type SavedSmartFilter } from './useSmartPlaylists';
 
 export type { LibrarySortField };
 export type AlbumSortField = 'title' | 'artist' | 'year' | 'tracks' | 'duration';
 export type AlbumViewMode = 'grid' | 'list';
 export type AlbumGridSize = 'compact' | 'medium' | 'large';
-export type SmartPlaylistFilter = 'all' | 'favorites' | 'history' | 'top_played' | 'hires' | 'forgotten' | 'high_bpm' | 'top_rated';
+/** A built-in smart collection, or a smart playlist the user saved. */
+export type SmartPlaylistFilter =
+  | 'all' | 'favorites' | 'history' | 'top_played' | 'hires' | 'forgotten' | 'high_bpm' | 'top_rated'
+  | SavedSmartFilter;
 
 const parseAlbumViewMode = (raw: string): AlbumViewMode | undefined =>
   raw === 'grid' || raw === 'list' ? raw : undefined;
@@ -139,6 +143,25 @@ export function useLibraryManager({
       setSortOrder(defaultSortOrder(field));
     }
   }, [setSortField, setSortOrder, sortField]);
+
+  // A saved smart playlist opens in its own order, so any table sort is cleared.
+  const selectSmartPlaylist = useCallback((id: number | null) => {
+    if (id === null) {
+      setSmartPlaylistFilter('all');
+      return;
+    }
+    setSmartPlaylistFilter(savedSmartFilter(id));
+    setSortField('default');
+    setSortOrder('asc');
+  }, [setSmartPlaylistFilter, setSortField, setSortOrder]);
+  const smartPlaylists = useSmartPlaylists({
+    tracks,
+    filter: smartPlaylistFilter,
+    onSelect: selectSmartPlaylist,
+    showMessage,
+    loc,
+  });
+  const smartRank = smartPlaylists.rank;
 
   // 4. Scanning state
   const [isScanFolderOpen, setIsScanFolderOpen] = useState(false);
@@ -317,7 +340,9 @@ export function useLibraryManager({
         }
       }
 
-      if (smartPlaylistFilter === 'favorites') {
+      if (smartRank) {
+        if (!smartRank.has(t.id)) continue;
+      } else if (smartPlaylistFilter === 'favorites') {
         if (!t.is_favorite) continue;
       } else if (smartPlaylistFilter === 'history') {
         if (!t.last_played_at) continue;
@@ -408,13 +433,16 @@ export function useLibraryManager({
     libraryFormatFilter,
     searchIndex,
     smartPlaylistFilter,
+    smartRank,
     tracks,
   ]);
 
   const sortedTracks = useMemo(() => {
     if (sortField === 'default') {
       let baseList = filteredTracks;
-      if (smartPlaylistFilter === 'history') {
+      if (smartRank) {
+        baseList = [...filteredTracks].sort((a, b) => (smartRank.get(a.id) ?? 0) - (smartRank.get(b.id) ?? 0));
+      } else if (smartPlaylistFilter === 'history') {
         baseList = [...filteredTracks].sort((a, b) => (b.last_played_at || 0) - (a.last_played_at || 0));
       } else if (smartPlaylistFilter === 'top_played') {
         baseList = [...filteredTracks].sort((a, b) => (b.play_count || 0) - (a.play_count || 0));
@@ -430,7 +458,7 @@ export function useLibraryManager({
       return sortOrder === 'asc' ? baseList : [...baseList].reverse();
     }
     return [...filteredTracks].sort(trackComparator(sortField, sortOrder, (id) => albumTextById.get(id)));
-  }, [albumTextById, filteredTracks, forgottenNowSeconds, smartPlaylistFilter, sortField, sortOrder]);
+  }, [albumTextById, filteredTracks, forgottenNowSeconds, smartPlaylistFilter, smartRank, sortField, sortOrder]);
 
   const filteredAlbums = useMemo(() => {
     const q = normalizeStr(deferredSearch.trim());
@@ -730,6 +758,8 @@ export function useLibraryManager({
     setFacetSelectedFormat,
     smartPlaylistFilter,
     setSmartPlaylistFilter,
+    smartPlaylists,
+    selectSmartPlaylist,
     hideDuplicates,
     setHideDuplicates,
     sortField,
