@@ -125,9 +125,9 @@
   - Odłączony dysk niczego nie kasuje: pusty punkt montowania (także wewnątrz folderu z muzyką) zachowuje utwory; po ponownym podłączeniu folder jest sprawdzany.
   - Wyłącznik w Ustawienia → Biblioteka.
 - [x] **Panel Filtrów Fasetowych (`FacetsFilterPane`) w stylu foobar2000**:
-  - 3 kolumny: Gatunek (Genre) → Wykonawca (Artist) → Album z dynamicznym zawężaniem liczników.
+  - Kolumny: Format → Wykonawca (Artist) → Kompozytor (Composer) → Album z dynamicznym zawężaniem liczników. Kolumna kompozytora pojawia się, gdy utwory mają taki tag.
 - [x] **Zaawansowane widoki biblioteki**:
-  - Tabela utworów (z sortowaniem po tytule, wykonawcy, albumie, dacie, czasie trwania, ratingu, BPM).
+  - Tabela utworów (z sortowaniem po tytule, wykonawcy, albumie, kompozytorze, dacie, czasie trwania, ratingu, BPM); opcjonalna kolumna kompozytora i wyszukiwanie `composer:nazwisko`.
   - Siatka kafelkowa albumów (z regulacją rozmiaru kafelków, szybkim filtrem brakujących okładek).
   - Widok wykonawców / artystów.
 - [x] **Inteligentne Playlisty (Smart Playlists)**:
@@ -146,7 +146,7 @@
 
 ## 7. 🏷️ Tagi, CUE & Operacje na Plikach (foobar2000 Tools)
 - [x] **Zaawansowany Edytor Tagów (`TagEditorModal`)**:
-  - Edycja tagów w stylu foobar2000 Properties: Tytuł, Wykonawca, Album, Album Artist, Rok, Gatunek, Ścieżka/Dysk, Komentarz.
+  - Edycja tagów w stylu foobar2000 Properties: Tytuł, Wykonawca, Album, Album Artist, Kompozytor (kilka nazwisk po średniku), Rok, Gatunek, Ścieżka/Dysk, Komentarz.
   - Pobieranie i uzupełnianie metadanych bezpośrednio z bazy **MusicBrainz**.
 - [x] **Akustyczny Fingerprinting i Autotagowanie (Chromaprint / AcoustID)**:
   - Generowanie fingerprintu audio Chromaprint (`fpcalc`) bezpośrednio z fali dźwiękowej.

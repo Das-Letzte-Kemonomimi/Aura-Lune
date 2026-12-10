@@ -186,6 +186,8 @@ export function renderLibraryCell(id: LibraryColumnId, row: LibraryCellRow, env:
       return text(track.album_artist || album?.album_artist);
     case 'genre':
       return text(track.genre);
+    case 'composer':
+      return text(track.composer);
     case 'year':
       return mono(track.year ?? album?.year);
     case 'trackNo':

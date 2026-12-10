@@ -304,6 +304,8 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     setIsFacetsFilterEnabled: p.setIsFacetsFilterEnabled,
     facetSelectedArtist: p.facetSelectedArtist,
     setFacetSelectedArtist: p.setFacetSelectedArtist,
+    facetSelectedComposer: p.facetSelectedComposer,
+    setFacetSelectedComposer: p.setFacetSelectedComposer,
     facetSelectedAlbumId: p.facetSelectedAlbumId,
     setFacetSelectedAlbumId: p.setFacetSelectedAlbumId,
     facetSelectedFormat: p.facetSelectedFormat,

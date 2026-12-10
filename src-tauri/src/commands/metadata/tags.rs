@@ -64,6 +64,7 @@ pub async fn update_track_metadata(
             meta.album.as_deref(),
             meta.year.map(|y| y as i64),
             meta.genre.as_deref(),
+            meta.composer.as_deref(),
         )
         .await?;
     crate::commands::library_refresh::reconcile_library(&state).await;

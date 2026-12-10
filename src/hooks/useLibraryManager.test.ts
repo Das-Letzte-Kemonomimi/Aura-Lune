@@ -214,6 +214,23 @@ describe('useLibraryManager hook', () => {
     expect(result.current.filteredTracks[0].title).toBe('Quiet Echoes');
   });
 
+  it('finds tracks by composer through search and the composer facet', () => {
+    const { result } = renderHook(() => useLibraryManager(defaultProps));
+    const track = (id: number, composer: string | null) =>
+      ({ id, title: `Track ${id}`, artist: 'Orchestra', album_id: null, path: `/music/${id}.flac`, format: 'flac', duration_ms: 1000, composer }) as TrackRecord;
+    act(() => result.current.setTracks([track(1, 'Joe Hisaishi; Hiroyuki Sawano'), track(2, 'Yoko Kanno'), track(3, null)]));
+
+    act(() => result.current.setLibrarySearch('composer:kanno'));
+    expect(result.current.filteredTracks.map((t) => t.id)).toEqual([2]);
+
+    act(() => {
+      result.current.setLibrarySearch('');
+      result.current.setIsFacetsFilterEnabled(true);
+      result.current.setFacetSelectedComposer('Hiroyuki Sawano');
+    });
+    expect(result.current.filteredTracks.map((t) => t.id)).toEqual([1]);
+  });
+
   it('cycles track sort order and field', () => {
     const { result } = renderHook(() => useLibraryManager(defaultProps));
 

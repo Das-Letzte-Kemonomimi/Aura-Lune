@@ -15,6 +15,8 @@ pub struct TrackMetadataFullDto {
     pub album_artist: Option<String>,
     pub year: Option<u32>,
     pub genre: Option<String>,
+    #[serde(default)]
+    pub composer: Option<String>,
     pub track_no: Option<u32>,
     pub track_total: Option<u32>,
     pub disc_no: Option<u32>,
@@ -46,6 +48,7 @@ pub fn read_track_metadata(path: &str) -> Result<TrackMetadataFullDto, TagError>
     let artist = tag.artist().map(|s| s.to_string()).unwrap_or_default();
     let album = tag.album().map(|s| s.to_string());
     let genre = join_genres(tag.get_strings(ItemKey::Genre));
+    let composer = join_genres(tag.get_strings(ItemKey::Composer));
     let year = tag
         .get_string(ItemKey::Year)
         .and_then(|s| s.parse::<u32>().ok());
@@ -64,6 +67,7 @@ pub fn read_track_metadata(path: &str) -> Result<TrackMetadataFullDto, TagError>
         album_artist,
         year,
         genre,
+        composer,
         track_no,
         track_total,
         disc_no,
@@ -72,20 +76,17 @@ pub fn read_track_metadata(path: &str) -> Result<TrackMetadataFullDto, TagError>
     })
 }
 
-/// Writes one genre field per name. An unchanged genre leaves the file's fields exactly as they
-/// are, so editing another tag never rewrites them.
-fn write_genres(tag: &mut Tag, edited: Option<&str>) {
-    let genres = split_genres(edited.unwrap_or_default());
-    let current = join_genres(tag.get_strings(ItemKey::Genre)).unwrap_or_default();
-    if genres == split_genres(&current) {
+/// Writes one field per `;`-separated name (genres, composers). An unchanged value leaves the
+/// file's fields exactly as they are, so editing another tag never rewrites them.
+fn write_values(tag: &mut Tag, key: ItemKey, edited: Option<&str>) {
+    let values = split_genres(edited.unwrap_or_default());
+    let current = join_genres(tag.get_strings(key)).unwrap_or_default();
+    if values == split_genres(&current) {
         return;
     }
-    tag.remove_key(ItemKey::Genre);
-    for genre in genres {
-        tag.push(TagItem::new(
-            ItemKey::Genre,
-            ItemValue::Text(genre.to_string()),
-        ));
+    tag.remove_key(key);
+    for value in values {
+        tag.push(TagItem::new(key, ItemValue::Text(value.to_string())));
     }
 }
 
@@ -134,7 +135,8 @@ pub fn write_track_metadata(path: &str, meta: &TrackMetadataFullDto) -> Result<(
         tag.remove_key(ItemKey::Year);
     }
 
-    write_genres(tag, meta.genre.as_deref());
+    write_values(tag, ItemKey::Genre, meta.genre.as_deref());
+    write_values(tag, ItemKey::Composer, meta.composer.as_deref());
 
     if let Some(tn) = meta.track_no {
         tag.set_track(tn);

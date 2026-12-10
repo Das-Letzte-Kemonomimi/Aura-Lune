@@ -26,6 +26,10 @@
       {
         "en": "Make your own smart playlists in the Library: pick rules such as rating, genre, tempo, file format or how long since you last played a song, choose the order and how many songs to keep, and the list updates itself as your music changes.",
         "pl": "Twórz w Bibliotece własne inteligentne playlisty: wybierz reguły, np. ocenę, gatunek, tempo, format pliku albo jak dawno słuchałeś utworu, ustal kolejność i liczbę utworów, a lista będzie aktualizować się sama wraz z Twoją muzyką."
+      },
+      {
+        "en": "Composers: the library now reads who composed each track. You can show it as a column, sort and filter by it, search with composer:name, and edit it in the tag editor.",
+        "pl": "Kompozytorzy: biblioteka odczytuje teraz, kto skomponował utwór. Możesz pokazać to w kolumnie, sortować i filtrować, szukać przez composer:nazwisko oraz edytować w edytorze tagów."
       }
     ],
     "changed": [

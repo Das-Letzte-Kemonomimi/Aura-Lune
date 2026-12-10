@@ -70,6 +70,8 @@ export interface LibraryViewProps {
   setIsFacetsFilterEnabled: (v: boolean | ((p: boolean) => boolean)) => void;
   facetSelectedArtist: string | null;
   setFacetSelectedArtist: (v: string | null) => void;
+  facetSelectedComposer: string | null;
+  setFacetSelectedComposer: (v: string | null) => void;
   facetSelectedAlbumId: number | null;
   setFacetSelectedAlbumId: (v: number | null) => void;
   facetSelectedFormat: string | null;
@@ -180,6 +182,8 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
     isFacetsFilterEnabled,
     facetSelectedArtist,
     setFacetSelectedArtist,
+    facetSelectedComposer,
+    setFacetSelectedComposer,
     facetSelectedAlbumId,
     setFacetSelectedAlbumId,
     facetSelectedFormat,
@@ -252,7 +256,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
           />
         </div>
 
-        {/* 3-column faceted filter panel (foobar2000 Facets) */}
+        {/* Faceted filter panel (foobar2000 Facets) */}
         {isFacetsFilterEnabled && (
           <FacetsFilterPane
             loc={loc}
@@ -260,13 +264,16 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
             albums={albums}
             selectedFormat={facetSelectedFormat}
             selectedArtist={facetSelectedArtist}
+            selectedComposer={facetSelectedComposer}
             selectedAlbumId={facetSelectedAlbumId}
             onSelectFormat={setFacetSelectedFormat}
             onSelectArtist={setFacetSelectedArtist}
+            onSelectComposer={setFacetSelectedComposer}
             onSelectAlbumId={setFacetSelectedAlbumId}
             onResetAll={() => {
               setFacetSelectedFormat(null);
               setFacetSelectedArtist(null);
+              setFacetSelectedComposer(null);
               setFacetSelectedAlbumId(null);
             }}
           />

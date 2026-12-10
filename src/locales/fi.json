@@ -683,7 +683,9 @@
     "channelsCount": "{0} kan.",
     "sortColumnTooltip": "Lajittele napsauttamalla: {0}",
     "resizeColumn": "Muuta sarakkeen leveyttä: {0}",
-    "discHeader": "Levy {0}"
+    "discHeader": "Levy {0}",
+    "sortComposer": "Säveltäjä",
+    "colComposer": "Säveltäjä"
   },
   "playlists": {
     "title": "Omat Soittolistat",
@@ -1754,7 +1756,9 @@
     "acoustIdError": "AcoustID-tunnistusvirhe (varmista, että fpcalc / chromaprint on asennettu).",
     "emptyTitleArtistError": "Kappale ja esittäjä eivät voi olla tyhjiä.",
     "selectReleaseCandidate": "Valitse julkaisuvaihtoehto ({0} osumaa löytyi):",
-    "genrePlaceholder": "Anime, J-Pop, OST..."
+    "genrePlaceholder": "Anime, J-Pop, OST...",
+    "composer": "Säveltäjä",
+    "composerPlaceholder": "Erota useat nimet merkillä ;"
   },
   "keyBpm": {
     "title": "Sävellaji & Tempo (BPM)",
@@ -2247,7 +2251,9 @@
     "allArtists": "(Kaikki)",
     "albumHeader": "ALBUMI",
     "searchAlbum": "Hae albumia...",
-    "unknownArtist": "Tuntematon artisti"
+    "unknownArtist": "Tuntematon artisti",
+    "composerHeader": "SÄVELTÄJÄ",
+    "searchComposer": "Hae säveltäjää..."
   },
   "fileRenamer": {
     "title": "Eräuudelleennimeäjä (foobar2000 File Ops)",

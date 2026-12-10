@@ -683,7 +683,9 @@
     "channelsCount": "{0} can.",
     "sortColumnTooltip": "Clique para ordenar por {0}",
     "resizeColumn": "Redimensionar coluna: {0}",
-    "discHeader": "Disco {0}"
+    "discHeader": "Disco {0}",
+    "sortComposer": "Compositor",
+    "colComposer": "Compositor"
   },
   "playlists": {
     "title": "Suas playlists",
@@ -1754,7 +1756,9 @@
     "acoustIdError": "Erro de identificação AcoustID (verifique se o fpcalc / chromaprint está instalado).",
     "emptyTitleArtistError": "Título e artista não podem ficar vazios.",
     "selectReleaseCandidate": "Escolha um lançamento ({0} resultados):",
-    "genrePlaceholder": "Anime, J-Pop, OST..."
+    "genrePlaceholder": "Anime, J-Pop, OST...",
+    "composer": "Compositor",
+    "composerPlaceholder": "Separe vários nomes com ;"
   },
   "keyBpm": {
     "title": "Tom e andamento (BPM)",
@@ -2247,7 +2251,9 @@
     "allArtists": "(Todos)",
     "albumHeader": "ÁLBUM",
     "searchAlbum": "Buscar álbum...",
-    "unknownArtist": "Artista desconhecido"
+    "unknownArtist": "Artista desconhecido",
+    "composerHeader": "COMPOSITOR",
+    "searchComposer": "Buscar compositor..."
   },
   "fileRenamer": {
     "title": "Renomear arquivos em lote (foobar2000)",

@@ -758,3 +758,46 @@ async fn test_scan_and_refresh_preserve_per_track_release_years() {
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&cache);
 }
+
+#[tokio::test]
+async fn test_scan_and_tag_refresh_read_every_composer_field() {
+    use lofty::config::WriteOptions;
+    use lofty::file::{AudioFile, TaggedFileExt};
+    use lofty::probe::Probe;
+    use lofty::tag::{ItemKey, ItemValue, TagItem};
+
+    let dir = temp_dir("composer_scan");
+    let cache = temp_dir("composer_scan_cache");
+    let file_path = dir.join("score.opus");
+    tagged_copy(&file_path, "Artist", "Album", None);
+    let mut tagged = Probe::open(&file_path).unwrap().read().unwrap();
+    let tag = tagged.primary_tag_mut().unwrap();
+    for name in ["梶浦由記", " Hiroyuki Sawano "] {
+        tag.push(TagItem::new(
+            ItemKey::Composer,
+            ItemValue::Text(name.to_string()),
+        ));
+    }
+    tagged
+        .save_to_path(&file_path, WriteOptions::default())
+        .unwrap();
+
+    let db = Database::new_in_memory().await.unwrap();
+    let scanner = LibraryScanner::new(&cache);
+    scanner.scan_directory(&dir, &db).await.unwrap();
+    let canonical = file_path.canonicalize().unwrap().display().to_string();
+    let track = db.get_track_by_path(&canonical).await.unwrap().unwrap();
+    assert_eq!(track.composer.as_deref(), Some("梶浦由記; Hiroyuki Sawano"));
+
+    // A library indexed before composers were read gets them without a manual rescan.
+    sqlx::query("UPDATE tracks SET composer = NULL, tag_version = 3;")
+        .execute(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(scanner.refresh_outdated_tags(&db).await.unwrap(), 1);
+    let track = db.get_track_by_path(&canonical).await.unwrap().unwrap();
+    assert_eq!(track.composer.as_deref(), Some("梶浦由記; Hiroyuki Sawano"));
+
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&cache);
+}

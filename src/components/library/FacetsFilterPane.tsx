@@ -3,6 +3,7 @@ import { Layers, Search, X } from '../ui/icons';
 import type { Translations } from '../../i18n';
 import { fmt } from '../../utils/fmt';
 import { cn } from '../../utils/cn';
+import { splitTagValues } from '../../utils/tagValues';
 import { Badge, Button, Card, TextField } from '../ui';
 
 export interface FacetTrack {
@@ -10,6 +11,7 @@ export interface FacetTrack {
   title: string;
   artist: string;
   album_artist?: string | null;
+  composer?: string | null;
   album_id?: number | null;
   format: string;
   duration_ms: number;
@@ -27,9 +29,11 @@ interface FacetsFilterPaneProps {
   albums: FacetAlbum[];
   selectedFormat: string | null;
   selectedArtist: string | null;
+  selectedComposer: string | null;
   selectedAlbumId: number | null;
   onSelectFormat: (format: string | null) => void;
   onSelectArtist: (artist: string | null) => void;
+  onSelectComposer: (composer: string | null) => void;
   onSelectAlbumId: (albumId: number | null) => void;
   onResetAll: () => void;
   loc: Translations;
@@ -112,15 +116,18 @@ export const FacetsFilterPane: React.FC<FacetsFilterPaneProps> = ({
   albums,
   selectedFormat,
   selectedArtist,
+  selectedComposer,
   selectedAlbumId,
   onSelectFormat,
   onSelectArtist,
+  onSelectComposer,
   onSelectAlbumId,
   onResetAll,
   loc,
 }) => {
   const [formatSearch, setFormatSearch] = useState('');
   const [artistSearch, setArtistSearch] = useState('');
+  const [composerSearch, setComposerSearch] = useState('');
   const [albumSearch, setAlbumSearch] = useState('');
 
   // 1. Count and filter the formats
@@ -170,6 +177,34 @@ export const FacetsFilterPane: React.FC<FacetsFilterPaneProps> = ({
     return tracksInFormat.filter((t) => t.artist.trim() === selectedArtist);
   }, [tracksInFormat, selectedArtist]);
 
+  // A track with several composers counts once under each of them.
+  const composerCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const t of tracksInArtist) {
+      for (const name of splitTagValues(t.composer)) {
+        map.set(name, (map.get(name) || 0) + 1);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([composer, count]) => ({ composer, count }))
+      .sort((a, b) => a.composer.localeCompare(b.composer));
+  }, [tracksInArtist]);
+
+  const filteredComposers = useMemo(() => {
+    if (!composerSearch.trim()) return composerCounts;
+    const q = composerSearch.toLowerCase();
+    return composerCounts.filter((c) => c.composer.toLowerCase().includes(q));
+  }, [composerCounts, composerSearch]);
+
+  // A library without composer tags keeps the three columns.
+  const hasComposers = useMemo(() => selectedComposer !== null || tracks.some((t) => splitTagValues(t.composer).length > 0), [tracks, selectedComposer]);
+
+  // 4. Tracks narrowed further to the composer (for the album column)
+  const tracksInComposer = useMemo(() => {
+    if (!selectedComposer) return tracksInArtist;
+    return tracksInArtist.filter((t) => splitTagValues(t.composer).includes(selectedComposer));
+  }, [tracksInArtist, selectedComposer]);
+
   const albumMap = useMemo(() => {
     const m = new Map<number, FacetAlbum>();
     for (const a of albums) {
@@ -180,7 +215,7 @@ export const FacetsFilterPane: React.FC<FacetsFilterPaneProps> = ({
 
   const albumCounts = useMemo(() => {
     const map = new Map<number, number>();
-    for (const t of tracksInArtist) {
+    for (const t of tracksInComposer) {
       if (t.album_id) {
         map.set(t.album_id, (map.get(t.album_id) || 0) + 1);
       }
@@ -196,7 +231,7 @@ export const FacetsFilterPane: React.FC<FacetsFilterPaneProps> = ({
         };
       })
       .sort((a, b) => a.title.localeCompare(b.title));
-  }, [tracksInArtist, albumMap]);
+  }, [tracksInComposer, albumMap]);
 
   const filteredAlbums = useMemo(() => {
     if (!albumSearch.trim()) return albumCounts;
@@ -204,7 +239,7 @@ export const FacetsFilterPane: React.FC<FacetsFilterPaneProps> = ({
     return albumCounts.filter((a) => a.title.toLowerCase().includes(q));
   }, [albumCounts, albumSearch]);
 
-  const hasActiveFilter = selectedFormat !== null || selectedArtist !== null || selectedAlbumId !== null;
+  const hasActiveFilter = selectedFormat !== null || selectedArtist !== null || selectedComposer !== null || selectedAlbumId !== null;
 
   return (
     <Card variant="inset" padding="none" className="flex flex-col gap-2 p-3">
@@ -214,7 +249,7 @@ export const FacetsFilterPane: React.FC<FacetsFilterPaneProps> = ({
           <span className="text-ui font-bold text-fg">{loc.facetsFilter.title}</span>
           {hasActiveFilter && (
             <Badge tone="cyan" mono>
-              {fmt(loc.facetsFilter.activeFilter, String(tracksInArtist.length))}
+              {fmt(loc.facetsFilter.activeFilter, String(tracksInComposer.length))}
             </Badge>
           )}
         </div>
@@ -226,7 +261,12 @@ export const FacetsFilterPane: React.FC<FacetsFilterPaneProps> = ({
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-2.5 md:h-52.5 md:grid-cols-[minmax(--spacing(34),--spacing(44))_1fr_1fr]">
+      <div
+        className={cn(
+          'grid grid-cols-1 gap-2.5 md:h-52.5',
+          hasComposers ? 'md:grid-cols-[minmax(--spacing(34),--spacing(44))_1fr_1fr_1fr]' : 'md:grid-cols-[minmax(--spacing(34),--spacing(44))_1fr_1fr]',
+        )}
+      >
         <FacetColumn
           heading={loc.facetsFilter.formatHeader}
           total={formatCounts.length}
@@ -251,6 +291,20 @@ export const FacetsFilterPane: React.FC<FacetsFilterPaneProps> = ({
           selected={selectedArtist}
           onSelect={onSelectArtist}
         />
+        {hasComposers && (
+          <FacetColumn
+            heading={loc.facetsFilter.composerHeader}
+            total={composerCounts.length}
+            searchPlaceholder={loc.facetsFilter.searchComposer}
+            search={composerSearch}
+            onSearch={setComposerSearch}
+            allLabel={loc.facetsFilter.all}
+            allCount={tracksInArtist.length}
+            entries={filteredComposers.map((c) => ({ key: c.composer, label: c.composer, count: c.count }))}
+            selected={selectedComposer}
+            onSelect={onSelectComposer}
+          />
+        )}
         <FacetColumn
           heading={loc.facetsFilter.albumHeader}
           total={albumCounts.length}
@@ -258,7 +312,7 @@ export const FacetsFilterPane: React.FC<FacetsFilterPaneProps> = ({
           search={albumSearch}
           onSearch={setAlbumSearch}
           allLabel={loc.facetsFilter.all}
-          allCount={tracksInArtist.length}
+          allCount={tracksInComposer.length}
           entries={filteredAlbums.map((a) => ({ key: a.albumId, label: a.year ? `${a.title} (${a.year})` : a.title, count: a.count }))}
           selected={selectedAlbumId}
           onSelect={onSelectAlbumId}

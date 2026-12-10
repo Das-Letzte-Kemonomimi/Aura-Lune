@@ -683,7 +683,9 @@
     "channelsCount": "{0} ch",
     "sortColumnTooltip": "クリックして {0} で並び替え",
     "resizeColumn": "列幅を変更: {0}",
-    "discHeader": "ディスク {0}"
+    "discHeader": "ディスク {0}",
+    "sortComposer": "作曲者",
+    "colComposer": "作曲者"
   },
   "playlists": {
     "title": "プレイリスト",
@@ -1754,7 +1756,9 @@
     "acoustIdError": "AcoustID 識別エラー（fpcalc / chromaprint が導入されているか確認してください）。",
     "emptyTitleArtistError": "タイトルとアーティストは空にできません。",
     "selectReleaseCandidate": "リリース候補を選択（{0} 件一致）:",
-    "genrePlaceholder": "Anime, J-Pop, OST..."
+    "genrePlaceholder": "Anime, J-Pop, OST...",
+    "composer": "作曲者",
+    "composerPlaceholder": "複数の場合は ; で区切ります"
   },
   "keyBpm": {
     "title": "キー & テンポ (BPM)",
@@ -2247,7 +2251,9 @@
     "allArtists": "(すべて)",
     "albumHeader": "アルバム",
     "searchAlbum": "アルバムを検索...",
-    "unknownArtist": "不明なアーティスト"
+    "unknownArtist": "不明なアーティスト",
+    "composerHeader": "作曲者",
+    "searchComposer": "作曲者を検索..."
   },
   "fileRenamer": {
     "title": "一括ファイルリネーム (foobar2000 File Ops)",

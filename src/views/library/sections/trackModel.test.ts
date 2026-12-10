@@ -72,6 +72,7 @@ describe('trackComparator', () => {
 
   it.each<[TrackSortField, Partial<TrackRecord>, Partial<TrackRecord>, Partial<TrackRecord>]>([
     ['genre', { genre: 'Ambient' }, { genre: 'Jazz' }, { genre: '  ' }],
+    ['composer', { composer: 'Bach' }, { composer: 'Zimmer' }, { composer: null }],
     ['bpm', { bpm: 90 }, { bpm: 128 }, { bpm: 0 }],
     ['key', { initial_key: '1A' }, { initial_key: '8B' }, { initial_key: 'nonsense' }],
     ['rating', { rating: 2 }, { rating: 5 }, { rating: 0 }],

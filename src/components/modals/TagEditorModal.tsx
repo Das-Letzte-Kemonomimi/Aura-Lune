@@ -27,6 +27,7 @@ export interface TrackMetadataFullDto {
   album_artist: string | null;
   year: number | null;
   genre: string | null;
+  composer: string | null;
   track_no: number | null;
   track_total: number | null;
   disc_no: number | null;
@@ -137,6 +138,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
   const [albumArtist, setAlbumArtist] = useState('');
   const [year, setYear] = useState<string>('');
   const [genre, setGenre] = useState('');
+  const [composer, setComposer] = useState('');
   const [trackNo, setTrackNo] = useState<string>('');
   const [trackTotal, setTrackTotal] = useState<string>('');
   const [discNo, setDiscNo] = useState<string>('');
@@ -205,6 +207,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
         setAlbumArtist(meta.album_artist || '');
         setYear(meta.year != null ? meta.year.toString() : '');
         setGenre(meta.genre || '');
+        setComposer(meta.composer || '');
         setTrackNo(meta.track_no != null ? meta.track_no.toString() : '');
         setTrackTotal(meta.track_total != null ? meta.track_total.toString() : '');
         setDiscNo(meta.disc_no != null ? meta.disc_no.toString() : '');
@@ -242,6 +245,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
         album_artist: albumArtist.trim() ? albumArtist.trim() : null,
         year: year.trim() && !isNaN(parseInt(year, 10)) ? parseInt(year, 10) : null,
         genre: genre.trim() ? genre.trim() : null,
+        composer: composer.trim() ? composer.trim() : null,
         track_no: trackNo.trim() && !isNaN(parseInt(trackNo, 10)) ? parseInt(trackNo, 10) : null,
         track_total: trackTotal.trim() && !isNaN(parseInt(trackTotal, 10)) ? parseInt(trackTotal, 10) : null,
         disc_no: discNo.trim() && !isNaN(parseInt(discNo, 10)) ? parseInt(discNo, 10) : null,
@@ -385,6 +389,14 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
             </TagField>
             <TagField id={`${formId}-album`} label={loc.tagEditor.albumTitle} className="col-span-2">
               <TextField id={`${formId}-album`} value={album} onChange={(e) => setAlbum(e.target.value)} />
+            </TagField>
+            <TagField id={`${formId}-composer`} label={loc.tagEditor.composer} className="col-span-2">
+              <TextField
+                id={`${formId}-composer`}
+                value={composer}
+                onChange={(e) => setComposer(e.target.value)}
+                placeholder={loc.tagEditor.composerPlaceholder}
+              />
             </TagField>
             <TagField id={`${formId}-year`} label={loc.tagEditor.year}>
               <TextField

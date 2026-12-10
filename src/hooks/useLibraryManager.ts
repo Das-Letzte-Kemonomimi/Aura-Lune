@@ -31,6 +31,7 @@ import { useTauriEvent } from './useTauriEvent';
 import { useLibraryRefresh } from './useLibraryRefresh';
 import { useLibraryFolders } from './useLibraryFolders';
 import { savedSmartFilter, useSmartPlaylists, type SavedSmartFilter } from './useSmartPlaylists';
+import { splitTagValues } from '../utils/tagValues';
 
 export type { LibrarySortField };
 export type AlbumSortField = 'title' | 'artist' | 'year' | 'tracks' | 'duration';
@@ -65,6 +66,7 @@ interface TrackSearchEntry {
   artist: string;
   albumArtist: string;
   albumTitle: string;
+  composer: string;
   path: string;
   formatLower: string;
   combined: string;
@@ -114,6 +116,7 @@ export function useLibraryManager({
   const [libraryFormatFilter, setLibraryFormatFilter] = useState<'all' | 'flac' | 'mp3' | 'opus' | 'wav' | 'lossless'>('all');
   const [isFacetsFilterEnabled, setIsFacetsFilterEnabled] = useState<boolean>(false);
   const [facetSelectedArtist, setFacetSelectedArtist] = useState<string | null>(null);
+  const [facetSelectedComposer, setFacetSelectedComposer] = useState<string | null>(null);
   const [facetSelectedAlbumId, setFacetSelectedAlbumId] = useState<number | null>(null);
   const [facetSelectedFormat, setFacetSelectedFormat] = useState<string | null>(null);
   const [smartPlaylistFilter, setSmartPlaylistFilterState] = useState<SmartPlaylistFilter>('all');
@@ -291,6 +294,7 @@ export function useLibraryManager({
       const artist = normalizeStr(t.artist);
       const albumArtist = normalizeStr(t.album_artist || albumMeta?.albumArtist);
       const albumTitle = albumMeta?.titleNorm ?? '';
+      const composer = normalizeStr(t.composer);
       const path = normalizeStr(t.path);
       const formatLower = (t.format || '').toLowerCase();
       return {
@@ -298,9 +302,10 @@ export function useLibraryManager({
         artist,
         albumArtist,
         albumTitle,
+        composer,
         path,
         formatLower,
-        combined: `${title}\0${artist}\0${albumArtist}\0${albumTitle}\0${path}\0${formatLower}`,
+        combined: `${title}\0${artist}\0${albumArtist}\0${albumTitle}\0${composer}\0${path}\0${formatLower}`,
       };
     });
   }, [tracks, albumTextById]);
@@ -380,6 +385,12 @@ export function useLibraryManager({
               matchedAll = false;
               break;
             }
+          } else if (token.startsWith('composer:')) {
+            const val = normalizeStr(token.slice(9));
+            if (!indexed.composer.includes(val)) {
+              matchedAll = false;
+              break;
+            }
           } else if (token.startsWith('format:')) {
             const val = normalizeStr(token.slice(7));
             if (!indexed.formatLower.includes(val)) {
@@ -412,6 +423,9 @@ export function useLibraryManager({
         if (facetSelectedArtist && t.artist.trim() !== facetSelectedArtist) {
           continue;
         }
+        if (facetSelectedComposer && !splitTagValues(t.composer).includes(facetSelectedComposer)) {
+          continue;
+        }
         if (facetSelectedAlbumId !== null && t.album_id !== facetSelectedAlbumId) {
           continue;
         }
@@ -426,6 +440,7 @@ export function useLibraryManager({
     deferredSearch,
     facetSelectedAlbumId,
     facetSelectedArtist,
+    facetSelectedComposer,
     facetSelectedFormat,
     forgottenNowSeconds,
     hideDuplicates,
@@ -752,6 +767,8 @@ export function useLibraryManager({
     setIsFacetsFilterEnabled,
     facetSelectedArtist,
     setFacetSelectedArtist,
+    facetSelectedComposer,
+    setFacetSelectedComposer,
     facetSelectedAlbumId,
     setFacetSelectedAlbumId,
     facetSelectedFormat,
