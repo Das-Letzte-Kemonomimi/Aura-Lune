@@ -150,6 +150,10 @@
       {
         "en": "Unplugging a drive that is mounted inside one of your music folders no longer removes its songs from the library.",
         "pl": "Odłączenie dysku podpiętego wewnątrz folderu z muzyką nie usuwa już jego utworów z biblioteki."
+      },
+      {
+        "en": "On Bazzite, Fedora Silverblue and similar systems, you can now save playlists, exports and renamed songs in your home folder instead of being told it is a system folder.",
+        "pl": "W Bazzite, Fedora Silverblue i podobnych systemach można teraz zapisywać playlisty, eksporty i przemianowane utwory w swoim folderze domowym, bez komunikatu, że to folder systemowy."
       }
     ]
   },
