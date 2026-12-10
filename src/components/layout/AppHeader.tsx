@@ -1,7 +1,7 @@
 import React from 'react';
 import { useHoverIntent } from '../../hooks/useHoverIntent';
 import { preloadAppSettingsModal } from '../../views/settings/loadAppSettingsModal';
-import { Search, Settings } from '../ui/icons';
+import { Command, Settings } from '../ui/icons';
 import { type Language, type Translations } from '../../i18n';
 import { AppNavbar, type MainTabType } from './AppNavbar';
 import { cn } from '../../utils/cn';
@@ -98,7 +98,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           aria-label={loc.nav.commandPaletteTitle}
           className="h-8 rounded-xl px-2.5 text-fg-secondary hover:bg-white/8 hover:text-fg"
         >
-          <Search className="text-accent-purple" />
+          <Command className="text-accent-purple" />
           <kbd className="rounded-sm border border-line bg-white/5 px-1 font-mono text-2xs max-nav:hidden">Ctrl K</kbd>
         </Button>
         <IconButton
