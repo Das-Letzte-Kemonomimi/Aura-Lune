@@ -687,17 +687,18 @@ fn test_loop_mode_queue_single_track_eos_replays() {
     let target = dur.saturating_sub(Duration::from_millis(300));
     engine.seek(target).expect("seek near end");
 
-    // Wait for EOS
-    let mut got_eos = false;
+    // Wait for the repeat. It is joined gaplessly when the next pass is ready in time, and
+    // restarts after an end of stream when it is not: both report `TrackLooped`.
+    let mut looped = false;
     for _ in 0..40 {
         sleep(Duration::from_millis(50));
         let events = engine.poll_events();
-        if events.contains(&audio_engine::PlayerEvent::Eos) {
-            got_eos = true;
+        if events.contains(&audio_engine::PlayerEvent::TrackLooped) {
+            looped = true;
             break;
         }
     }
-    assert!(got_eos, "Expected an Eos event");
+    assert!(looped, "Expected the track to repeat");
 
     assert_eq!(
         engine.state(),

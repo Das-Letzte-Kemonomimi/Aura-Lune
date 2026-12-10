@@ -186,8 +186,7 @@ impl TrackSource {
             );
             join.release_request_pad(input);
         }
-        let _ = self.bin.set_state(gst::State::Null);
-        let _ = pipeline.remove(&self.bin);
+        discard(pipeline, self.bin.upcast_ref());
     }
 
     pub(super) fn spec(&self) -> &SourceSpec {
@@ -287,6 +286,17 @@ impl TrackSource {
             gst::ClockTime::NONE,
         ))
     }
+}
+
+/// Shuts `element` down and takes it out of a pipeline that may be playing.
+///
+/// The state is locked first: a pipeline still on its way to `Playing` would otherwise start the
+/// element again before it is removed, and dropping the last reference to a removed element that
+/// is still running deadlocks the dropping thread.
+pub(super) fn discard(pipeline: &gst::Pipeline, element: &gst::Element) {
+    element.set_locked_state(true);
+    let _ = element.set_state(gst::State::Null);
+    let _ = pipeline.remove(element);
 }
 
 fn build_decoder(spec: &SourceSpec) -> Result<gst::Element, AudioEngineError> {
