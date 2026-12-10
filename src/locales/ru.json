@@ -2688,6 +2688,8 @@
     "songsSection": "Треки",
     "showAll": "Показать все ({0})",
     "showLess": "Свернуть",
+    "emptyCollectionTitle": "Здесь пока нечего слушать",
+    "emptyCollectionDesc": "В этом списке нет треков, которые можно воспроизвести.",
     "providersTitle": "Провайдеры",
     "providersSubtitle": "Выберите источник музыки или войдите для доступа к вашей медиатеке.",
     "streamingServicesLabel": "Стриминговые сервисы",

@@ -2688,6 +2688,8 @@
     "songsSection": "Kappaleet",
     "showAll": "Näytä kaikki ({0})",
     "showLess": "Näytä vähemmän",
+    "emptyCollectionTitle": "Täällä ei ole vielä soitettavaa",
+    "emptyCollectionDesc": "Tässä luettelossa ei ole soitettavia kappaleita.",
     "providersTitle": "Palveluntarjoajat",
     "providersSubtitle": "Valitse musiikkilähde tai kirjaudu sisään avataksesi oman kirjastosi.",
     "streamingServicesLabel": "Suoratoistopalvelut",

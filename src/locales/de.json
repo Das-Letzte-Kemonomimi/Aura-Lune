@@ -2688,6 +2688,8 @@
     "songsSection": "Titel",
     "showAll": "Alle anzeigen ({0})",
     "showLess": "Weniger anzeigen",
+    "emptyCollectionTitle": "Hier gibt es noch nichts abzuspielen",
+    "emptyCollectionDesc": "Diese Liste enthält keine abspielbaren Titel.",
     "providersTitle": "Anbieter",
     "providersSubtitle": "Wähle eine Musikquelle oder melde dich an, um deine Mediathek freizuschalten.",
     "streamingServicesLabel": "Streaming-Dienste",

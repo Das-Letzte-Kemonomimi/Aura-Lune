@@ -2688,6 +2688,8 @@
     "songsSection": "Cantus",
     "showAll": "Omnia ostende ({0})",
     "showLess": "Pauciora ostende",
+    "emptyCollectionTitle": "Nihil hic adhuc canendum est",
+    "emptyCollectionDesc": "Hic index cantus canendos non habet.",
     "providersTitle": "Provisores",
     "providersSubtitle": "Elige fontem musicae vel inscribe te pro bibliotheca personali.",
     "streamingServicesLabel": "Servitia fluxus",

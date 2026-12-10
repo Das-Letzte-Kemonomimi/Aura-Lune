@@ -6,6 +6,7 @@ import { cn } from '../../../utils/cn';
 import { formatDuration } from '../../../utils/timeFormat';
 import { TrackAction, TrackCover } from '../../library/sections/trackRowParts';
 import type { SearchCopy } from '../searchCopy';
+import { catalogRowColumns } from './catalogRowColumns';
 
 interface CatalogTrackRowProps {
   copy: SearchCopy;
@@ -13,6 +14,10 @@ interface CatalogTrackRowProps {
   /** Zero-based position in the list, shown from 1. */
   index: number;
   isCurrent: boolean;
+  /** Artwork before the title; off where every track shares it (an album page). */
+  showCover?: boolean;
+  /** The album joins the artist under the title, gets a column of its own, or is left out. */
+  album?: 'subline' | 'column' | 'hidden';
   onPlay: (index: number) => void;
   onQueue: (track: CatalogItem, mode: QueueInsertMode) => void;
 }
@@ -23,10 +28,12 @@ export const CatalogTrackRow: React.FC<CatalogTrackRowProps> = ({
   track,
   index,
   isCurrent,
+  showCover = true,
+  album = 'subline',
   onPlay,
   onQueue,
 }) => {
-  const subline = [track.subtitle, track.album].filter(Boolean).join(' · ');
+  const subline = [track.subtitle, album === 'subline' ? track.album : null].filter(Boolean).join(' · ');
 
   return (
     <li
@@ -34,7 +41,10 @@ export const CatalogTrackRow: React.FC<CatalogTrackRowProps> = ({
       data-stationary
       className={trackListRow(
         isCurrent,
-        'group/row relative grid grid-cols-[--spacing(8)_minmax(0,1fr)_auto_auto] items-center gap-3 px-2 py-1.5',
+        cn(
+          'group/row relative min-h-13 py-1.5 [contain-intrinsic-size:auto_3.25rem] [content-visibility:auto]',
+          catalogRowColumns(album === 'column'),
+        ),
       )}
     >
       <span aria-hidden="true" className="relative flex justify-center font-mono text-xs text-fg-muted tabular-nums">
@@ -53,7 +63,7 @@ export const CatalogTrackRow: React.FC<CatalogTrackRowProps> = ({
       </span>
 
       <div className="flex min-w-0 items-center gap-3">
-        <TrackCover src={track.cover_url} />
+        {showCover && <TrackCover src={track.cover_url} />}
         <div className="min-w-0">
           <div className={cn('truncate text-sm font-semibold', isCurrent ? 'text-accent-pink' : 'text-fg')}>
             {track.title}
@@ -62,16 +72,16 @@ export const CatalogTrackRow: React.FC<CatalogTrackRowProps> = ({
         </div>
       </div>
 
+      {album === 'column' && <span className="hidden truncate text-ui text-fg-secondary @2xl:block">{track.album}</span>}
+
       <span className="flex items-center justify-end gap-2">
         {track.explicit && <Badge size="xs">E</Badge>}
         {track.duration_ms ? (
-          <span className="hidden font-mono text-xs text-fg-muted tabular-nums sm:inline">
-            {formatDuration(track.duration_ms)}
-          </span>
+          <span className="font-mono text-xs text-fg-muted tabular-nums">{formatDuration(track.duration_ms)}</span>
         ) : null}
       </span>
 
-      <span className="relative z-2 flex items-center gap-0.5 opacity-60 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
+      <span className="relative z-2 flex items-center justify-end gap-0.5 opacity-60 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
         <TrackAction label={copy.playNext} tone="neutral" onClick={() => onQueue(track, 'play_next')}>
           <Plus />
         </TrackAction>

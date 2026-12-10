@@ -32,6 +32,10 @@
       {
         "en": "Search results are now grouped into Songs, Playlists, Albums and Artists, with larger playlist cards and clearer headings. Long song lists start folded so you can see the rest at a glance.",
         "pl": "Wyniki wyszukiwania są teraz pogrupowane na Utwory, Playlisty, Albumy i Wykonawców, z większymi kartami playlist i czytelniejszymi nagłówkami. Długie listy utworów są na początku zwinięte, więc od razu widać resztę."
+      },
+      {
+        "en": "Playlist, album and artist pages in Search have a new, easier-to-read layout with large artwork, the total length and a track list in clear columns.",
+        "pl": "Strony playlist, albumów i wykonawców w Szukaj mają nowy, czytelniejszy układ z dużą okładką, łącznym czasem trwania i listą utworów w równych kolumnach."
       }
     ],
     "fixed": [
@@ -66,6 +70,10 @@
       {
         "en": "Clicking a cover now opens the album or playlist; before, only the text under it worked.",
         "pl": "Kliknięcie okładki otwiera teraz album lub playlistę; wcześniej działał tylko tekst pod nią."
+      },
+      {
+        "en": "YouTube Music results now have sharper artwork, name the artist or playlist owner, and list several artists cleanly. A playlist's name no longer shows up as the album of its songs.",
+        "pl": "Wyniki z YouTube Music mają teraz ostrzejsze okładki, pokazują wykonawcę lub autora playlisty i poprawnie wymieniają kilku wykonawców. Nazwa playlisty nie pojawia się już jako album jej utworów."
       }
     ]
   },

@@ -2688,6 +2688,8 @@
     "songsSection": "歌曲",
     "showAll": "显示全部（{0}）",
     "showLess": "收起",
+    "emptyCollectionTitle": "这里还没有可播放的内容",
+    "emptyCollectionDesc": "此列表中没有可播放的曲目。",
     "providersTitle": "提供商",
     "providersSubtitle": "选择音乐来源，或登录以解锁个人曲库。",
     "streamingServicesLabel": "流媒体服务",
