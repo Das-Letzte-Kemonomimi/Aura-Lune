@@ -2688,6 +2688,8 @@
     "songsSection": "Utwory",
     "showAll": "Pokaż wszystkie ({0})",
     "showLess": "Pokaż mniej",
+    "emptyCollectionTitle": "Nie ma tu jeszcze czego odtworzyć",
+    "emptyCollectionDesc": "Ta lista nie zawiera utworów, które można odtworzyć.",
     "providersTitle": "Dostawcy",
     "providersSubtitle": "Wybierz źródło muzyki lub zaloguj się, aby uzyskać dostęp do biblioteki.",
     "streamingServicesLabel": "Serwisy streamingowe",

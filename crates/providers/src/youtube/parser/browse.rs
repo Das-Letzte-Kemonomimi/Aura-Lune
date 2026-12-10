@@ -1,6 +1,6 @@
 use super::helpers::{
     largest_thumbnail, parse_responsive_item, parse_two_row_item, runs_text, text_or_simple,
-    PROVIDER_ID,
+    upscale_art_url, PROVIDER_ID,
 };
 use crate::model::{BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail};
 use serde_json::Value;
@@ -206,10 +206,7 @@ pub fn parse_collection_detail(
         .and_then(|h| h.get("title"))
         .and_then(runs_text)
         .unwrap_or_else(|| external_id.to_string());
-    let subtitle = header
-        .as_ref()
-        .and_then(|h| h.get("subtitle").or_else(|| h.get("straplineTextOne")))
-        .and_then(runs_text);
+    let subtitle = header.and_then(collection_subtitle);
     let cover_url = header.as_ref().and_then(|h| {
         h.get("thumbnail")
             .and_then(|t| t.get("musicThumbnailRenderer"))
@@ -220,10 +217,13 @@ pub fn parse_collection_detail(
                     .and_then(|c| c.get("thumbnail"))
             })
             .and_then(largest_thumbnail)
+            .map(upscale_art_url)
     });
 
     let mut tracks = Vec::new();
-    collect_responsive_tracks(body, &mut tracks, &title, cover_url.as_deref());
+    // Rows of an album page do not repeat its name. A playlist or artist name is not an album.
+    let album_name = (kind == CatalogItemKind::Album).then_some(title.as_str());
+    collect_responsive_tracks(body, &mut tracks, album_name, cover_url.as_deref());
 
     CollectionDetail {
         id: external_id.to_string(),
@@ -234,6 +234,38 @@ pub fn parse_collection_detail(
         cover_url,
         tracks,
     }
+}
+
+/// Second line of a collection page: who made it, then details such as the year. Albums name their
+/// artist in `straplineTextOne`, playlists name their owner next to the avatar.
+fn collection_subtitle(header: &Value) -> Option<String> {
+    let author = header
+        .get("straplineTextOne")
+        .and_then(runs_text)
+        .or_else(|| {
+            header
+                .pointer("/facepile/avatarStackViewModel/text/content")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map(str::to_string)
+        });
+    let details = header
+        .get("subtitle")
+        .and_then(runs_text)
+        .unwrap_or_default();
+    let parts: Vec<&str> = author
+        .as_deref()
+        .into_iter()
+        .chain(
+            details
+                .split('•')
+                .map(str::trim)
+                // The page already says what kind of collection it is.
+                .filter(|part| !matches!(*part, "" | "Album" | "EP" | "Single" | "Playlist")),
+        )
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(" • "))
 }
 
 fn find_header_renderer(node: &Value) -> Option<&Value> {
@@ -263,7 +295,7 @@ fn find_header_renderer(node: &Value) -> Option<&Value> {
 fn collect_responsive_tracks(
     node: &Value,
     out: &mut Vec<CatalogItem>,
-    collection_title: &str,
+    album_name: Option<&str>,
     fallback_cover: Option<&str>,
 ) {
     match node {
@@ -272,7 +304,7 @@ fn collect_responsive_tracks(
                 if let Some(mut item) = parse_responsive_item(r) {
                     if item.kind == CatalogItemKind::Track {
                         if item.album.is_none() {
-                            item.album = Some(collection_title.to_string());
+                            item.album = album_name.map(str::to_string);
                         }
                         if item.cover_url.is_none() {
                             item.cover_url = fallback_cover.map(str::to_string);
@@ -283,12 +315,12 @@ fn collect_responsive_tracks(
                 return;
             }
             for child in map.values() {
-                collect_responsive_tracks(child, out, collection_title, fallback_cover);
+                collect_responsive_tracks(child, out, album_name, fallback_cover);
             }
         }
         Value::Array(arr) => {
             for child in arr {
-                collect_responsive_tracks(child, out, collection_title, fallback_cover);
+                collect_responsive_tracks(child, out, album_name, fallback_cover);
             }
         }
         _ => {}

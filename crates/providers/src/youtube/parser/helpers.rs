@@ -4,6 +4,9 @@ use serde_json::Value;
 
 pub(super) const PROVIDER_ID: &str = "youtube";
 
+/// Edge length requested for artwork that is shown large: cards and collection headers.
+const LARGE_ART_PX: u32 = 544;
+
 pub(super) fn runs_text(val: &Value) -> Option<String> {
     let runs = val.get("runs")?.as_array()?;
     let mut buf = String::new();
@@ -38,6 +41,30 @@ pub(super) fn largest_thumbnail(val: &Value) -> Option<String> {
                 u.to_string()
             }
         })
+}
+
+/// Asks Google's image host for a larger rendition of square artwork. Lists come with 120 px
+/// thumbnails, which look soft on a card. Any other URL is returned unchanged.
+pub(super) fn upscale_art_url(url: String) -> String {
+    larger_art_url(&url).unwrap_or(url)
+}
+
+/// The size sits at the end of the URL as `=w120-h120`, possibly followed by more flags.
+fn larger_art_url(url: &str) -> Option<String> {
+    let host = url.strip_prefix("https://")?.split('/').next()?;
+    if !(host.ends_with(".googleusercontent.com") || host.ends_with(".ggpht.com")) {
+        return None;
+    }
+    let (base, size) = url.rsplit_once("=w")?;
+    let (width, rest) = size.split_once("-h")?;
+    let digits = rest
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(rest.len());
+    let (height, flags) = rest.split_at(digits);
+    let width: u32 = width.parse().ok()?;
+    let height: u32 = height.parse().ok()?;
+    (width == height && width < LARGE_ART_PX)
+        .then(|| format!("{base}=w{LARGE_ART_PX}-h{LARGE_ART_PX}{flags}"))
 }
 
 pub(super) fn responsive_thumb(item: &Value) -> Option<String> {
@@ -141,7 +168,8 @@ pub(super) fn parse_responsive_item(item: &Value) -> Option<CatalogItem> {
     let mut duration_ms: Option<u64> = None;
 
     for (run, text) in &sub_runs {
-        if text == "•" || text == "·" {
+        // Separator runs, including the ones between several artists.
+        if matches!(text.as_str(), "•" | "·" | "&" | ",") {
             continue;
         }
         if let Some(ms) = parse_duration_text_ms(text) {
@@ -228,7 +256,7 @@ pub(super) fn parse_responsive_item(item: &Value) -> Option<CatalogItem> {
             subtitle,
             album,
             duration_ms,
-            cover_url,
+            cover_url: cover_url.map(upscale_art_url),
             explicit,
             browse_params: None,
         });
@@ -284,7 +312,7 @@ pub(super) fn parse_two_row_item(item: &Value) -> Option<CatalogItem> {
         subtitle,
         album: None,
         duration_ms: None,
-        cover_url,
+        cover_url: cover_url.map(upscale_art_url),
         explicit: false,
         browse_params: browse_ep
             .get("params")

@@ -2688,6 +2688,8 @@
     "songsSection": "曲",
     "showAll": "すべて表示（{0}）",
     "showLess": "一部のみ表示",
+    "emptyCollectionTitle": "再生できる曲はまだありません",
+    "emptyCollectionDesc": "このリストには再生できる曲がありません。",
     "providersTitle": "プロバイダー",
     "providersSubtitle": "音楽ソースを選択するか、サインインして個人ライブラリを利用します。",
     "streamingServicesLabel": "ストリーミングサービス",

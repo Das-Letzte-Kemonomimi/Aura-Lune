@@ -2688,6 +2688,8 @@
     "songsSection": "Songs",
     "showAll": "Show all ({0})",
     "showLess": "Show less",
+    "emptyCollectionTitle": "Nothing to play here yet",
+    "emptyCollectionDesc": "This list has no playable tracks.",
     "providersTitle": "Providers",
     "providersSubtitle": "Choose a music source or sign in to unlock your personal library.",
     "streamingServicesLabel": "Streaming services",

@@ -2688,6 +2688,8 @@
     "songsSection": "Titres",
     "showAll": "Tout afficher ({0})",
     "showLess": "Afficher moins",
+    "emptyCollectionTitle": "Rien à écouter pour l’instant",
+    "emptyCollectionDesc": "Cette liste ne contient aucun titre lisible.",
     "providersTitle": "Fournisseurs",
     "providersSubtitle": "Choisissez une source musicale ou connectez-vous pour accéder à votre bibliothèque.",
     "streamingServicesLabel": "Services de streaming",

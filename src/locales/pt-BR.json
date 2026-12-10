@@ -2688,6 +2688,8 @@
     "songsSection": "Músicas",
     "showAll": "Mostrar todas ({0})",
     "showLess": "Mostrar menos",
+    "emptyCollectionTitle": "Ainda não há nada para tocar",
+    "emptyCollectionDesc": "Esta lista não tem faixas que possam ser tocadas.",
     "providersTitle": "Provedores",
     "providersSubtitle": "Escolha uma fonte de música ou entre para acessar sua biblioteca pessoal.",
     "streamingServicesLabel": "Serviços de streaming",
