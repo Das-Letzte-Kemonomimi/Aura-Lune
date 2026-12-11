@@ -93,8 +93,9 @@ runs:
             echo "::error::apt-get failed or timed out 3 times (Ubuntu mirror unavailable?)."
             exit 1
           fi
-          echo "::warning::apt attempt $attempt failed or timed out; retrying in 10 s."
-          sleep 10
+          RETRY_DELAY=$((attempt * 30))
+          echo "::warning::apt attempt $attempt failed or timed out; retrying in $RETRY_DELAY s."
+          sleep "$RETRY_DELAY"
         done
 
         # Drop .debs that are no longer downloadable so the cache stays small,
