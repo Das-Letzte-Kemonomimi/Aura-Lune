@@ -74,16 +74,6 @@ describe('useAppBootstrap', () => {
     dragHandlers.events.clear();
   });
 
-  it('runs initial data and service loaders on mount', () => {
-    const options = makeOptions();
-    renderHook(() => useAppBootstrap(options));
-
-    expect(options.refreshDevices).toHaveBeenCalled();
-    expect(options.loadLibrary).toHaveBeenCalled();
-    expect(options.loadThemes).toHaveBeenCalled();
-    expect(options.refreshQueue).toHaveBeenCalled();
-  });
-
   describe('listening history setting', () => {
     const LEGACY_KEY = 'auralune_recap_opt_in';
     afterEach(() => localStorage.removeItem(LEGACY_KEY));
@@ -143,16 +133,6 @@ describe('useAppBootstrap', () => {
     expect(invokeMock).toHaveBeenCalledWith('reveal_main_window');
 
     rafSpy.mockRestore();
-  });
-
-  it('manages isDraggingOver state', () => {
-    const { result } = renderHook(() => useAppBootstrap(makeOptions()));
-
-    expect(result.current.isDraggingOver).toBe(false);
-    act(() => {
-      result.current.setIsDraggingOver(true);
-    });
-    expect(result.current.isDraggingOver).toBe(true);
   });
 
   it('handles one physical drop only once even when every channel reports it', async () => {

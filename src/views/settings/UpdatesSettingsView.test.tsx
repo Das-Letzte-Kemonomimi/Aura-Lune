@@ -86,6 +86,13 @@ describe('UpdatesSettingsView', () => {
     expect(screen.queryByText(loc.updates.noticeSystem)).toBeNull();
   });
 
+  it('leaves updates to Flatpak: a notice, and nothing to check or switch on', () => {
+    render(<UpdatesSettingsView {...props({ buildInfo: { ...build, install_kind: 'flatpak' }, info: null })} />);
+    expect(screen.getByText(loc.updates.noticeFlatpak)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: loc.updates.checkNow })).toBeNull();
+    expect(screen.queryByRole('switch', { name: loc.updates.autoCheck })).toBeNull();
+  });
+
   it('shows a notice instead of the install button for system installs', () => {
     render(
       <UpdatesSettingsView

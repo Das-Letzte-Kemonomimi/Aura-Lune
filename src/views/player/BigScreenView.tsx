@@ -15,6 +15,8 @@ import { BigScreenControls } from './bigscreen/BigScreenControls';
 import { BigScreenTapeDeck } from './bigscreen/BigScreenTapeDeck';
 import { BigScreenVinyl } from './bigscreen/BigScreenVinyl';
 import { BigScreenHud } from './bigscreen/BigScreenHud';
+import { BigScreenKaraoke } from './bigscreen/BigScreenKaraoke';
+import { useKaraokeVocals } from '../../hooks/useKaraokeVocals';
 import { cn } from '../../utils/cn';
 import { coverUrlWithSize } from '../../utils/mediaUrl';
 import { Button, SegmentedControl } from '../../components/ui';
@@ -33,6 +35,8 @@ export interface BigScreenViewProps {
   isCoverLoading?: boolean;
   isTrackLoading?: boolean;
   trackPath?: string | null;
+  /** Library id of the playing track; karaoke needs it to find separated vocals. */
+  trackId?: number | null;
   isPlaying: boolean;
   positionMs: number;
   durationMs?: number | null;
@@ -73,6 +77,7 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
     isCoverLoading = false,
     isTrackLoading = false,
     trackPath,
+    trackId = null,
     isPlaying,
     positionMs: positionMsProp,
     durationMs,
@@ -81,11 +86,11 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
     waveformBands: waveformBandsProp,
     isWaveformLoading = false,
     currentLang = 'en',
-    onPlayPause,
     onSeek,
     onClose,
     onFetchCover,
     onUploadCover,
+    onCreateStemProject,
   } = props;
   // Live position/spectrum (livePlayback): this component renders, not the whole app.
   const positionMs = useLivePositionMs(positionMsProp);
@@ -95,6 +100,10 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
   const t = getTranslations(currentLang);
   const [showHud, setShowHud] = useState(true);
   const [showLyrics, setShowLyrics] = useState(true);
+  const [karaoke, setKaraoke] = useState(false);
+  const vocals = useKaraokeVocals(karaoke, trackId);
+  // Lyrics or karaoke take the right-hand column, which makes the artwork smaller.
+  const hasSidePanel = showLyrics || karaoke;
   const [bottomVisualMode, setBottomVisualMode] = useState<'spectrum' | 'vumeter'>('spectrum');
   const [visualMode, handleSetVisualMode] = usePersistedState<BigScreenVisualMode>(
     'auralune_bigscreen_visual_mode',
@@ -104,12 +113,10 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
   const hideTimerRef = useRef<number | null>(null);
   const isPlayingRef = useRef(isPlaying);
   const onCloseRef = useRef(onClose);
-  const onPlayPauseRef = useRef(onPlayPause);
 
   useLayoutEffect(() => {
     isPlayingRef.current = isPlaying;
     onCloseRef.current = onClose;
-    onPlayPauseRef.current = onPlayPause;
   });
 
   const resetHideTimer = useCallback(() => {
@@ -132,14 +139,12 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
     const handleMouseMove = () => resetHideTimer();
     window.addEventListener('mousemove', handleMouseMove);
 
+    // Only closing is handled here: the app's shortcuts (play/pause and the rest) stay active, and
+    // they leave text fields alone.
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === 'F11') {
-        e.preventDefault();
-        onCloseRef.current();
-      } else if (e.code === 'Space') {
-        e.preventDefault();
-        onPlayPauseRef.current();
-      }
+      if (e.key !== 'Escape' && e.key !== 'F11') return;
+      e.preventDefault();
+      onCloseRef.current();
     };
     window.addEventListener('keydown', handleKeyDown);
 
@@ -163,13 +168,24 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
       style={{ background: 'radial-gradient(circle at center, #140e26 0%, #06070e 100%)' }}
     >
       {/* Top HUD bar */}
-      <BigScreenHud {...props} showHud={showHud} t={t} setShowLyrics={setShowLyrics} showLyrics={showLyrics} />
+      <BigScreenHud
+        {...props}
+        showHud={showHud}
+        t={t}
+        showLyrics={showLyrics && !karaoke}
+        onToggleLyrics={() => {
+          setShowLyrics(karaoke || !showLyrics);
+          setKaraoke(false);
+        }}
+        karaoke={karaoke}
+        onToggleKaraoke={() => setKaraoke(!karaoke)}
+      />
 
       {/* Centre: cover and lyrics in a panoramic layout */}
       <div
         className={cn(
           'my-[clamp(0.375rem,1.5vh,1.25rem)] grid min-h-0 flex-1 items-center gap-[clamp(1rem,2.5vw,3.125rem)]',
-          showLyrics ? 'grid-cols-1 lg:grid-cols-[minmax(0,--spacing(96))_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]',
+          hasSidePanel ? 'grid-cols-1 lg:grid-cols-[minmax(0,--spacing(96))_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]',
         )}
       >
         {/* Left column: large spinning vinyl record / cover */}
@@ -192,7 +208,7 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
             <div
               className={cn(
                 'relative flex transform-gpu items-center justify-center overflow-hidden rounded-4xl border-2 border-line-accent transition-shadow duration-300 will-change-transform',
-                showLyrics ? 'size-[min(21.25rem,36vh)]' : 'size-[min(27.5rem,44vh)]',
+                hasSidePanel ? 'size-[min(21.25rem,36vh)]' : 'size-[min(27.5rem,44vh)]',
                 isPlaying ? 'shadow-halo-2xl shadow-accent-purple/45' : 'shadow-panel',
               )}
               style={{
@@ -225,12 +241,12 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
 
           {/* MODE 2: spinning vinyl with grooves, a label and a tonearm */}
           {visualMode === 'vinyl' && (
-            <BigScreenVinyl {...props} coverUrl={largeCoverUrl} isCoverLoading={isCoverLoading} showLyrics={showLyrics} progress={progress} />
+            <BigScreenVinyl {...props} coverUrl={largeCoverUrl} isCoverLoading={isCoverLoading} showLyrics={hasSidePanel} progress={progress} />
           )}
 
           {/* MODE 3: 90s retro cassette (spinning reels and tape) */}
           {visualMode === 'cassette' && (
-            <BigScreenTapeDeck {...props} showLyrics={showLyrics} t={t} progress={progress} />
+            <BigScreenTapeDeck {...props} showLyrics={hasSidePanel} t={t} progress={progress} />
           )}
 
           <div className="flex flex-wrap gap-2">
@@ -250,7 +266,7 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
             <h1
               className={cn(
                 'mb-2 font-extrabold tracking-tight text-shadow-bigscreen',
-                showLyrics ? 'text-3xl' : 'text-4xl',
+                hasSidePanel ? 'text-3xl' : 'text-4xl',
               )}
             >
               {title || 'Auralune Player'}
@@ -258,7 +274,7 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
             <p
               className={cn(
                 'mb-1 font-semibold text-accent-pink',
-                showLyrics ? 'text-lg' : 'text-xl',
+                hasSidePanel ? 'text-lg' : 'text-xl',
               )}
             >
               {artist || t.player.unknownArtist}
@@ -271,23 +287,37 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
           </div>
         </div>
 
-        {/* Right column: synced lyrics */}
-        {showLyrics && (
+        {/* Right column: synced lyrics or karaoke */}
+        {hasSidePanel && (
           // The lyrics are absolutely positioned inside this cell so their content
           // height never stretches the grid row (the cell sizes from the cover column).
           <div className="relative h-full min-h-[min(14rem,32vh)] min-w-0 self-stretch">
             <div className="absolute inset-0 min-w-0 overflow-hidden">
-            <LyricsView
-              trackTitle={title}
-              trackArtist={artist}
-              trackAlbum={album}
-              trackPath={trackPath}
-              durationSec={durationMs ? durationMs / 1000 : null}
-              currentPositionMs={positionMs}
-              currentLang={currentLang}
-              onSeek={onSeek}
-              onClose={() => setShowLyrics(false)}
-            />
+              {karaoke ? (
+                <BigScreenKaraoke
+                  trackTitle={title}
+                  trackArtist={artist}
+                  trackAlbum={album}
+                  trackPath={trackPath}
+                  durationSec={durationMs ? durationMs / 1000 : null}
+                  positionMs={positionMs}
+                  vocals={vocals}
+                  onCreateStemProject={onCreateStemProject}
+                  t={t}
+                />
+              ) : (
+                <LyricsView
+                  trackTitle={title}
+                  trackArtist={artist}
+                  trackAlbum={album}
+                  trackPath={trackPath}
+                  durationSec={durationMs ? durationMs / 1000 : null}
+                  currentPositionMs={positionMs}
+                  currentLang={currentLang}
+                  onSeek={onSeek}
+                  onClose={() => setShowLyrics(false)}
+                />
+              )}
             </div>
           </div>
         )}

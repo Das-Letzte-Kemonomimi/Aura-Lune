@@ -34,7 +34,7 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
 - **Key Items**:
   - `DspEngine`: Common interface for pitch, tempo, and rate manipulation. `as_str()` / `from_name()` (case-insensitive, unknown → `Bypass`) are the only string mapping — never match engine names by hand.
   - `DspCapabilities`: Formant preservation capabilities and pitch/tempo bounds.
-  - Math helpers: `semitones_to_pitch_ratio()`, `pitch_ratio_to_semitones()`, `cents_to_semitones()`.
+  - Math helper: `semitones_to_pitch_ratio()`.
 - **Tests**: Located in `crates/dsp-api/tests/dsp_api_test.rs`.
 
 ## `crates/dsp-rubberband` & `crates/dsp-soundtouch`
@@ -50,9 +50,17 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
     - `graph.rs` — `AudioEngine::new()`: element creation and linking (`freeverb` starts unlinked/locked in `Null` when disabled; `queue_sink` right after `auralune_dsp`, so the steady effects and the analyser run in the sink-paced thread; `volume` last before the sink).
     - `probes.rs` — saturator and stereo widener pad probes (streaming-thread code; config in `AtomicCell`, channel count cached from Caps).
     - `source.rs` — `load_uri`, stems and stem projects (`teardown_source_unlocked`, `add_stem_mixer`, `add_stem_branch`), holding `source_lock` instead of `inner` across GStreamer `Null` transitions.
+    - `track_source.rs` — one decoder bin per track, with its own `rgvolume`, stream marks and fade.
+    - `deck.rs` — joins the track sources through a `concat` or an `audiomixer`, so the playing track and the next one can be alive at once.
+    - `crossfade.rs` — overlapping crossfade on the mixer: schedules the next track, starts a manual switch with both tracks, hands the queue over. See `docs/architecture.md` §3.
+    - `envelope.rs` — streaming-thread probes: the equal-power fade of a track and the mixer's position.
+    - `track_gain.rs` — per-track ReplayGain.
+    - `end_fade.rs` — the plain fade-out at the end of a track that cannot overlap with the next one.
+    - `gapless.rs` — decides what follows the current track, prepares it ahead of time, drops it when the queue or modes change, and completes the handover when the sink reaches it. See `docs/architecture.md` §3.
     - `transport.rs` — play/pause/stop/seek (`seek_with_fade`), position math (`seek` releases `inner` across `seek_simple`).
     - `fades.rs` — `atomic_volume`, `set_volume_smooth` S-curve, equal-power fades, crossfade, `fade_generation` cancellation.
     - `queue_ops.rs` — queue mutations and track switches (`switch_context`, `fade_out_before_switch`, `start_switched_track`).
+    - `output.rs` — output device choice (this app only, never the system default). Sinks read their target only while connecting, so a change restarts the pipeline at the same position under `source_lock`; the choice is re-applied before each new stream and falls back to the default while the device is unplugged.
     - `bus.rs` — `poll_events` (EOS → stop-after-current / `replay_current` / `advance_after_eos`, errors, tags, spectrum released through `SpectrumSync`, pre-EOS fade). Called only by the desktop playback ticker.
     - `dsp.rs` (entering DSP from Bypass rebases the timeline instead of seeking; other engine switches still seek to realign PTS; `set_reverb_params` links/unlinks `freeverb` dynamically via an `IDLE` pad probe outside streaming/inner locks), `equalizer.rs`, `effects.rs` — DSP params, graphic/parametric EQ, dynamics, ReplayGain, crossfeed, silence config, widener, limiter.
   - `dsp_node.rs`: Custom `auralune_dsp` element switching Bypass / RubberBand / SoundTouch. **Real-time model:** bypass is lock-free (atomic engine flag, bit-perfect passthrough); processing holds the state lock only for one buffer; only the active engine (`RubberBand` or `SoundTouch`, neither in `Bypass`) is prepared for new formats/block sizes and swapped in outside the lock; output blocks are collected on the stack (no per-buffer heap allocation); format comes from the Caps event only.
@@ -69,12 +77,18 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
   - `sync.rs`: `LockExt::lock_safe()` — recovers poisoned mutexes; use it instead of `lock().unwrap()` in engine code.
   - `error.rs`: `AudioEngineError` (incl. `Validation`, `Pipeline`, `NotFound`, `External`), `AnalysisError`, `TagError`.
   - `uri.rs`: Single source of truth for path → GStreamer URI conversion (`media_uri`, `media_uri_checked`, `local_path`) with percent-encoding of spaces/non-ASCII and no double encoding. Never build `file://` URIs with `format!`.
-- **Tests**: Comprehensive integration suites under `crates/audio-engine/tests/` (`playback_test.rs`, `flac_slow_test.rs`, `metadata_editor_test.rs`, `device_and_model_manager_test.rs`, etc.).
+- **Tests**: Comprehensive integration suites under `crates/audio-engine/tests/it/` (`playback_test.rs`, `flac_slow_test.rs`, `metadata_editor_test.rs`, `device_and_model_manager_test.rs`, etc.).
+
+## `crates/sound-embed`
+- **Purpose**: CLAP embeddings in a shared audio/text space, run with `tract` (pure Rust ONNX). Knows nothing about the library.
+- **Parts**: `MelFrontend` (48 kHz, 10 s log-mel spectrogram, matching Hugging Face's `ClapFeatureExtractor`), `Tokenizer` (RoBERTa byte-level BPE), `AudioEncoder` / `TextEncoder` (unit-length vectors).
+- **Users**: the host's background analyser (`src-tauri/src/setup/sound_analysis.rs`). The model files are listed in `audio-engine/src/sound_models.rs`; comparing vectors is `domain::similarity`.
+- **Tests**: `crates/sound-embed/tests/` runs the encoders on tiny ONNX files generated in the test, so no weights are needed.
 
 ## `crates/storage` (Modular Architecture)
 - **Purpose**: SQLite persistence layer built with `sqlx`, partitioned into domain submodules:
   - [`src/models.rs`](../../crates/storage/src/models.rs): Database records (`TrackRecord`, `AlbumRecord`, `ArtistRecord`, `DspPresetRecord`, `DuplicateGroup`, `PlayEventUpsert`, `PlayEventOutcome`, `CURRENT_TAG_VERSION`) and `StorageError`.
-  - [`src/schema.rs`](../../crates/storage/src/schema.rs): Table DDL, indices, performance PRAGMAs (`cache_size = -16000`, `temp_store = MEMORY`, `mmap_size = 64MB`, `journal_size_limit = 64MB` — set per connection in `Database::with_performance_pragmas`, never on the pool, plus `PRAGMA optimize`), versioned migrations (each step one transaction; `PRAGMA user_version`, currently **v10**: v1–v3 stats/bookmarks/silence; v4–v5 `tracks.added_at` & orphan album pruning; v6 cover-lookup retry table; v7 spectral waveform profiles; v8 index cleanup, `idx_playlist_tracks_pos`, `queue_state.cursor_json`; v9 `albums.remote_cover_url`; v10 `play_events`, `tracks.genre` / `tracks.tag_version`, and a backfill of `listening_history` into `play_events` with `end_reason = 'legacy'`), default anime themes.
+  - [`src/schema.rs`](../../crates/storage/src/schema.rs): Table DDL, indices, performance PRAGMAs (`cache_size = -16000`, `temp_store = MEMORY`, `mmap_size = 64MB`, `journal_size_limit = 64MB` — set per connection in `Database::with_performance_pragmas`, never on the pool, plus `PRAGMA optimize`), versioned migrations (each step one transaction; `PRAGMA user_version`, currently **v13**: v1–v3 stats/bookmarks/silence; v4–v5 `tracks.added_at` & orphan album pruning; v6 cover-lookup retry table; v7 spectral waveform profiles; v8 index cleanup, `idx_playlist_tracks_pos`, `queue_state.cursor_json`; v9 `albums.remote_cover_url`; v10 `play_events`, `tracks.genre` / `tracks.tag_version`, and a backfill of `listening_history` into `play_events` with `end_reason = 'legacy'`; v11 library refresh support (path aliases, artist credits, audio MD5); v12 `tracks.year`; v13 `device_sound_profiles`), default anime themes.
   - [`src/library.rs`](../../crates/storage/src/library.rs): Track, album, and artist CRUD, batched scanner writes (`save_scanned_tracks`), chunked path/URI lookups and stale deletion, metadata updates, duplicate detection.
   - [`src/bookmarks.rs`](../../crates/storage/src/bookmarks.rs): Track bookmarks and multi-cue timestamp markers.
   - [`src/settings.rs`](../../crates/storage/src/settings.rs): Key-value app settings, DSP presets, custom theme storage, single-transaction profile backup import.
@@ -91,10 +105,12 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
 - **Purpose**: High-speed local music indexing using `walkdir` and `lofty`. Incremental scanning skips unchanged files using mtime and file size checks.
 - **Album grouping**: albums are keyed by the `ALBUMARTIST` tag (falling back to the track artist), so compilations stay a single album.
 - **Threading & caches**: the directory walk (`walk_audio_files`, canonicalizing only the root and symlinked entries) and bounded parallel tag/cover reading (`JoinSet` + `Semaphore(min(cores, 8))` with per-scan directory and album cover caches) run in `spawn_blocking`, streaming parsed tracks over `mpsc` to a single writer that commits batches of 256 tracks per transaction. Files whose metadata cannot be read still count as present for stale cleanup.
-- **Refresh modes**: `refresh_library(…, RefreshMode, …)`. `Quick` ("check for changes") walks only the library folders, opens new and changed files, relinks moved ones and backs up only before a destructive step; `Full` re-reads everything and merges duplicates. In both, a drive or folder that is missing or empty keeps its rows. `folders::remove_folder` forgets a folder's tracks.
+- **Refresh modes**: `refresh_library(…, RefreshMode, …)`. `Quick` ("check for changes") walks only the library folders, opens new and changed files, relinks moved ones and backs up only before a destructive step; `Full` re-reads everything and merges duplicates. In both, a drive or folder that is missing or empty (hidden files aside) keeps its rows. `folders::remove_folder` forgets a folder's tracks.
+- **Drives mounted inside a library folder** (`mounts.rs`): every scan remembers the mount points it sees below the library folders (setting `library.mountPoints`, plus `/etc/fstab` entries). While one is unmounted and empty, the tracks below it are kept; both the refresh and the stale cleanup honour this.
+- **Folder watching** (`watch.rs`): `LibraryWatch` keeps a recursive `notify` (inotify) watch on the reachable library folders and re-arms when one is added, removed, unplugged or plugged back in. Only events that can change the library signal a channel; `changes_settled` debounces them. The host answers with a quick refresh.
 - **Stale cleanup**: after a complete walk of an existing root, unvisited entries under that root are removed in chunked transactions via `Database::delete_tracks_by_ids` (and `Database::delete_stale_tracks` uses a B-tree prefix range query) — skipped on walk errors and for an empty root, so unmounted drives never wipe the library.
-- **Genre**: the scanner reads the primary genre tag into `tracks.genre` and stamps `tracks.tag_version = CURRENT_TAG_VERSION`; files whose stored `tag_version` is lower are re-read even when their mtime is unchanged, so genre backfills on the next scan after an upgrade. Bump `CURRENT_TAG_VERSION` whenever the scanner starts reading another tag.
-- **Tests**: `crates/library/tests/scanner_test.rs`.
+- **Genre, year, composer**: the scanner reads these tags into `tracks.genre` / `year` / `composer` (several genre or composer fields joined with `; `) and stamps `tracks.tag_version = CURRENT_TAG_VERSION`; files whose stored `tag_version` is lower are re-read even when their mtime is unchanged, so a new tag backfills after an upgrade. Bump `CURRENT_TAG_VERSION` whenever the scanner starts reading another tag, and read it in `tag_refresh.rs` too.
+- **Tests**: `crates/library/tests/{scanner,refresh,folders}_test.rs`, `src/{mounts,watch}_test.rs`.
 
 ## `crates/metadata`
 - **Purpose**: External online metadata enrichment and social scrobbling.
@@ -105,7 +121,7 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
 
 ## `crates/downloads`
 - **Purpose**: Managed asynchronous HTTP asset downloads (AI separation models) with progress reporting, path traversal protection, and SHA-256 verification.
-- **Paths**: destinations are checked by `domain::paths::check_write_target` (absolute, no `..`, no system dirs, no hidden `$HOME` entries except the app data/cache dirs). A `TempFileGuard` removes `.auralune_tmp_<pid>_<seq>_*` on every failed download. File I/O is `tokio::fs`; cancellation is polled every 500 ms even when the server sends nothing, and a download with no data for 120 s fails. Job IDs and temp names use a process-wide sequence (never time alone).
+- **Paths**: destinations are checked by `domain::paths::check_write_target` (absolute, no `..`, no system dirs, no hidden `$HOME` entries except the app data/cache dirs). The user's own home below `/var/home` (Fedora Atomic) is not a system dir. Callers pass `$HOME` both as set and symlink-resolved, so the rules hold when `/home` is a link. A `TempFileGuard` removes `.auralune_tmp_<pid>_<seq>_*` on every failed download. File I/O is `tokio::fs`; cancellation is polled every 500 ms even when the server sends nothing, and a download with no data for 120 s fails. Job IDs and temp names use a process-wide sequence (never time alone).
 - **Tests**: Located in `crates/downloads/tests/download_manager_test.rs`.
 
 ## `crates/desktop-integration`

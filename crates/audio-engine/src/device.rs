@@ -1,7 +1,8 @@
 //! Sound card management, Pro Audio mode and Bluetooth codecs (PipeWire / WirePlumber).
 
 use crate::error::AudioEngineError;
-use domain::device::{AudioCard, AudioCardProfile, BluetoothCodec};
+use domain::device::{AudioCard, AudioCardProfile, AudioSink, AudioSinkKind, BluetoothCodec};
+use std::collections::HashMap;
 use std::process::Command;
 use tracing::info;
 
@@ -11,24 +12,48 @@ pub struct DeviceManager;
 impl DeviceManager {
     /// Lists every detected sound card and its profiles.
     pub fn list_cards() -> Result<Vec<AudioCard>, AudioEngineError> {
-        // The parser expects English labels ("Card #", "Name:", "Profiles:"), so
+        Ok(Self::parse_cards(&Self::pactl_text(&["list", "cards"])?))
+    }
+
+    /// Lists the output devices playback can be sent to.
+    pub fn list_sinks() -> Result<Vec<AudioSink>, AudioEngineError> {
+        Ok(Self::parse_sinks(&Self::pactl_text(&["list", "sinks"])?))
+    }
+
+    /// Name of the system's default output device, if the sound server reports one.
+    pub fn default_sink() -> Option<String> {
+        let text = Self::pactl_text(&["get-default-sink"]).ok()?;
+        Some(text.trim().to_string()).filter(|name| !name.is_empty())
+    }
+
+    /// Whether an output device with this name is connected right now.
+    pub fn sink_exists(name: &str) -> bool {
+        Self::list_sinks().is_ok_and(|sinks| sinks.iter().any(|s| s.name == name))
+    }
+
+    fn pactl_text(args: &[&str]) -> Result<String, AudioEngineError> {
+        // The parsers expect English labels ("Card #", "Name:", "Profiles:"), so
         // force untranslated output regardless of the system language.
         let output = Command::new("pactl")
             .env("LC_ALL", "C")
-            .arg("list")
-            .arg("cards")
+            .args(args)
             .output()
             .map_err(AudioEngineError::Io)?;
 
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(AudioEngineError::External(format!(
-                "Failed to query sound cards with pactl: {stderr}"
+                "pactl {} failed: {stderr}",
+                args.join(" ")
             )));
         }
 
-        let text = String::from_utf8_lossy(&output.stdout);
-        Ok(Self::parse_cards(&text))
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    }
+
+    /// Parses the output of `pactl list sinks`.
+    pub fn parse_sinks(text: &str) -> Vec<AudioSink> {
+        text.split("Sink #").filter_map(parse_sink).collect()
     }
 
     /// Switches a sound card's profile (e.g. to pro-audio or a Bluetooth codec).
@@ -79,18 +104,7 @@ impl DeviceManager {
             .ok_or_else(|| AudioEngineError::NotFound(format!("card {card_name}")))?;
 
         let fallback_profile = card
-            .profiles
-            .iter()
-            .find(|p| {
-                p.available
-                    && !p.is_pro_audio
-                    && (p.name.contains("analog-stereo") || p.name.contains("stereo"))
-            })
-            .or_else(|| {
-                card.profiles
-                    .iter()
-                    .find(|p| p.available && !p.is_pro_audio && p.name != "off")
-            })
+            .standard_output_profile()
             .map(|p| p.name.clone())
             .unwrap_or_else(|| "output:analog-stereo+input:analog-stereo".to_string());
 
@@ -143,17 +157,20 @@ impl DeviceManager {
                     if trimmed.is_empty() || trimmed.starts_with("Part of profile") {
                         continue;
                     }
-                    if let Some(colon_idx) = trimmed.find(':') {
-                        let prof_name = trimmed[..colon_idx].trim().to_string();
-                        let rest = trimmed[colon_idx + 1..].trim();
+                    // `<name>: <description> (sinks: …)`. Names contain colons
+                    // (`output:analog-stereo`), so split at the first colon *and space*.
+                    if let Some((prof_name, rest)) = trimmed.split_once(": ") {
+                        let prof_name = prof_name.to_string();
+                        let (description, meta) =
+                            rest.rsplit_once(" (sinks:").unwrap_or((rest, ""));
 
                         let is_pro_audio = prof_name == "pro-audio";
                         let bluetooth_codec = BluetoothCodec::from_profile_name(&prof_name);
-                        let available = !rest.contains("available: no");
+                        let available = !meta.contains("available: no");
 
                         profiles.push(AudioCardProfile {
                             name: prof_name,
-                            description: rest.to_string(),
+                            description: description.to_string(),
                             available,
                             is_pro_audio,
                             bluetooth_codec,
@@ -180,5 +197,70 @@ impl DeviceManager {
         }
 
         cards
+    }
+}
+
+/// Parses one `Sink #…` block; `None` when it has no device name.
+fn parse_sink(block: &str) -> Option<AudioSink> {
+    let mut name = None;
+    let mut description = None;
+    let mut sample_spec = "";
+    let mut active_port = "";
+    let mut properties = HashMap::new();
+
+    for line in block.lines().map(str::trim) {
+        if let Some(value) = line.strip_prefix("Name: ") {
+            name = Some(value.to_string());
+        } else if let Some(value) = line.strip_prefix("Description: ") {
+            description = Some(value.to_string());
+        } else if let Some(value) = line.strip_prefix("Sample Specification: ") {
+            sample_spec = value;
+        } else if let Some(value) = line.strip_prefix("Active Port: ") {
+            active_port = value;
+        } else if let Some((key, value)) = line.split_once(" = ") {
+            properties.insert(key, value.trim_matches('"'));
+        }
+    }
+
+    let name = name?;
+    let label = properties
+        .get("node.nick")
+        .map(|nick| nick.to_string())
+        .or(description)
+        .unwrap_or_else(|| name.clone());
+    let kind = sink_kind(&name, active_port, &properties);
+
+    // `s32le 2ch 48000Hz`
+    let mut spec = sample_spec.split_whitespace();
+    let sample_format = spec.next().map(str::to_string);
+    let sample_rate_hz = spec.find_map(|part| part.strip_suffix("Hz")?.parse().ok());
+
+    Some(AudioSink {
+        label,
+        detail: properties
+            .get("device.profile.description")
+            .map(|d| d.to_string()),
+        kind,
+        sample_rate_hz,
+        sample_format,
+        name,
+    })
+}
+
+fn sink_kind(name: &str, active_port: &str, properties: &HashMap<&str, &str>) -> AudioSinkKind {
+    let property = |key: &str| properties.get(key).copied().unwrap_or_default();
+
+    if property("node.virtual") == "true" {
+        AudioSinkKind::Virtual
+    } else if property("device.api").starts_with("bluez") || name.starts_with("bluez_") {
+        AudioSinkKind::Bluetooth
+    } else if active_port.starts_with("hdmi") || name.contains("hdmi") {
+        AudioSinkKind::Hdmi
+    } else if property("device.bus") == "usb" {
+        AudioSinkKind::Usb
+    } else if property("device.api") == "alsa" {
+        AudioSinkKind::Analog
+    } else {
+        AudioSinkKind::Other
     }
 }

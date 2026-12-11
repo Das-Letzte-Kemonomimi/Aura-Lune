@@ -5,7 +5,97 @@ const HOME: &str = "/home/kitsune";
 
 fn ok(p: &str) -> bool {
     let app_data = Path::new("/home/kitsune/.local/share/com.auralune.player");
-    check_write_target(Path::new(p), Some(Path::new(HOME)), &[app_data]).is_ok()
+    check_write_target(Path::new(p), &[Path::new(HOME)], &[app_data]).is_ok()
+}
+
+/// A write check on a Fedora Atomic system, with the home known by the given spellings.
+fn ok_with_homes(p: &str, homes: &[&str]) -> bool {
+    let homes: Vec<&Path> = homes.iter().map(Path::new).collect();
+    let app_data = Path::new("/var/home/kitsune/.local/share/com.auralune.player");
+    check_write_target(Path::new(p), &homes, &[app_data]).is_ok()
+}
+
+/// `$HOME` already resolved, and `$HOME` going through the `/home` symlink.
+const ATOMIC_HOMES: [&[&str]; 2] = [
+    &["/var/home/kitsune"],
+    &["/home/kitsune", "/var/home/kitsune"],
+];
+
+#[test]
+fn test_own_home_under_var_home_is_writable() {
+    for homes in ATOMIC_HOMES {
+        for p in [
+            "/var/home/kitsune/Music/export.flac",
+            "/var/home/kitsune/playlist.m3u8",
+            "/var/home/kitsune/Music/.hidden-album/a.flac",
+            "/var/home/kitsune/.local/share/com.auralune.player/models/htdemucs.onnx",
+        ] {
+            assert!(ok_with_homes(p, homes), "{p} must be writable ({homes:?})");
+        }
+    }
+}
+
+#[test]
+fn test_rest_of_var_and_other_homes_stay_closed() {
+    for homes in ATOMIC_HOMES {
+        for p in [
+            "/var/home",
+            "/var/home/x",
+            "/var/home/tanuki/Music/a.flac",
+            "/var/home/kitsune-backup/a.flac",
+            "/var/spool/cron/kitsune",
+            "/var/lib/a.flac",
+            "/var/roothome/a.flac",
+            "/var/mnt/disk/a.flac",
+        ] {
+            assert!(
+                !ok_with_homes(p, homes),
+                "{p} must be forbidden ({homes:?})"
+            );
+        }
+    }
+}
+
+#[test]
+fn test_hidden_and_protected_files_stay_closed_under_var_home() {
+    for homes in ATOMIC_HOMES {
+        for p in [
+            "/var/home/kitsune/.bashrc",
+            "/var/home/kitsune/.ssh/authorized_keys",
+            "/var/home/kitsune/.config/autostart/evil.desktop",
+            "/var/home/kitsune/Music/auralune_library.db",
+            "/var/home/kitsune/.local/share/com.auralune.player/auralune_library.db",
+            "/var/home/kitsune/.local/share/com.auralune.player/providers/youtube/cookies.txt",
+        ] {
+            assert!(
+                !ok_with_homes(p, homes),
+                "{p} must be forbidden ({homes:?})"
+            );
+        }
+    }
+    assert!(
+        !ok_with_homes("/home/kitsune/.bashrc", ATOMIC_HOMES[1]),
+        "the unresolved spelling is covered too"
+    );
+}
+
+#[test]
+fn test_only_a_users_own_directory_below_var_home_unlocks_var() {
+    for (home, target) in [
+        ("/", "/var/lib/a.flac"),
+        ("/var", "/var/lib/a.flac"),
+        ("/var/home", "/var/home/tanuki/a.flac"),
+        ("/var/home/", "/var/home/tanuki/a.flac"),
+        ("/var/home/..", "/var/home/../a.flac"),
+        ("/var/lib/service", "/var/lib/service/a.flac"),
+        ("/var/roothome", "/var/roothome/a.flac"),
+        ("/root", "/root/a.flac"),
+    ] {
+        assert!(
+            !ok_with_homes(target, &[home]),
+            "HOME={home} must not allow {target}"
+        );
+    }
 }
 
 #[test]
@@ -39,6 +129,19 @@ fn test_hidden_home_entries_and_system_dirs_are_rejected() {
         "/root/x",
     ] {
         assert!(!ok(p), "{p} must be forbidden");
+    }
+}
+
+#[test]
+fn test_files_picked_through_the_document_portal_are_writable() {
+    assert!(ok("/run/user/1000/doc/6e1c2a/playlist.m3u8"));
+    for p in [
+        "/run/user/1000/doc",
+        "/run/user/1000/bus",
+        "/run/user/1000/docs/x",
+        "/run/user/kitsune/doc/6e1c2a/x",
+    ] {
+        assert!(!ok(p), "{p} is not a portal file");
     }
 }
 

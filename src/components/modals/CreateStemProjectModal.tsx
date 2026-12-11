@@ -141,6 +141,8 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
       />
 
       <ModalBody className="flex flex-col gap-5">
+        {/* No library track: nothing is playing, or what plays is a stream. */}
+        {!effectiveTrackId && <Callout tone="amber">{t.common.needsLocalFile}</Callout>}
         {error && <Callout tone="danger" className="text-sm text-accent-red">{error}</Callout>}
 
         {/* Project name */}
@@ -241,7 +243,7 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
         <Button onClick={onClose} disabled={isSubmitting}>
           {t.common.cancel}
         </Button>
-        <Button variant="primary" onClick={handleCreate} disabled={isSubmitting || !projectTitle.trim()}>
+        <Button variant="primary" onClick={handleCreate} disabled={isSubmitting || !projectTitle.trim() || !effectiveTrackId}>
           {isSubmitting ? (
             <>
               <Spinner size="sm" tone="current" />

@@ -404,5 +404,6 @@ fn build_status_dto(
         is_stems_active: snap.is_stems_active,
         active_stem_project_id: snap.active_stem_project_id,
         is_loading: snap.is_loading,
+        processing_stages: snap.processing_stages,
     }
 }

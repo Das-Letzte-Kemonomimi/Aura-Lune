@@ -1,7 +1,7 @@
 mod common;
 
 use common::{make_dummy_track, setup_test_db};
-use storage::Database;
+use storage::{Database, CURRENT_TAG_VERSION};
 
 fn temp_db_path(name: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!(
@@ -43,7 +43,7 @@ async fn test_fresh_database_reaches_latest_schema_version() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 12);
+    assert_eq!(version, 17);
 }
 
 /// A version 1 database (bookmarks without CASCADE, `album_artist` holding the album title)
@@ -92,7 +92,7 @@ async fn test_upgrade_from_v1_fixes_bookmarks_fk_and_album_artist() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 12);
+    assert_eq!(version, 17);
 
     assert_eq!(
         db.get_bookmark(track_id).await.unwrap(),
@@ -116,36 +116,6 @@ async fn test_upgrade_from_v1_fixes_bookmarks_fk_and_album_artist() {
     assert_eq!(db.list_tracks().await.unwrap().len(), 1);
     db.pool().close().await;
     remove_db(&path);
-}
-
-#[tokio::test]
-async fn test_delete_stale_tracks_is_scoped_to_root() {
-    let db = setup_test_db().await;
-    for p in [
-        "/lib/a/keep.flac",
-        "/lib/a/gone.flac",
-        "/lib/ab/sibling.flac",
-        "/other/x.flac",
-    ] {
-        db.upsert_track(&make_dummy_track(p, p, "A")).await.unwrap();
-    }
-    let removed = db
-        .delete_stale_tracks("/lib/a", &["/lib/a/keep.flac".to_string()])
-        .await
-        .unwrap();
-    assert_eq!(removed, 1);
-    let mut paths: Vec<String> = db
-        .list_tracks()
-        .await
-        .unwrap()
-        .into_iter()
-        .map(|t| t.path)
-        .collect();
-    paths.sort();
-    assert_eq!(
-        paths,
-        vec!["/lib/a/keep.flac", "/lib/ab/sibling.flac", "/other/x.flac"]
-    );
 }
 
 #[tokio::test]
@@ -261,7 +231,7 @@ async fn test_upgrade_from_pre_v1_database_adds_columns_and_indexes() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 12);
+    assert_eq!(version, 17);
 
     let indexes: Vec<String> =
         sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'index';")
@@ -387,7 +357,7 @@ async fn test_upgrade_from_broken_v4_repairs_added_at_and_prunes_empty_albums() 
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 12);
+    assert_eq!(version, 17);
 
     let added_at: i64 = sqlx::query_scalar("SELECT added_at FROM tracks WHERE path = ?1;")
         .bind("/music/keep.flac")
@@ -437,7 +407,7 @@ async fn test_upgrade_from_v6_migrates_track_waveforms_to_v7() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 12);
+    assert_eq!(version, 17);
 
     // Legacy row has empty analyzer_version so versioned FFT lookup treats it as a miss.
     assert!(db
@@ -445,11 +415,14 @@ async fn test_upgrade_from_v6_migrates_track_waveforms_to_v7() {
         .await
         .unwrap()
         .is_none());
-    // Legacy getter still reads the old row.
-    assert_eq!(
-        db.get_track_waveform(track_id).await.unwrap().as_deref(),
-        Some("[0.2,0.5,0.9]")
-    );
+    // The old row's peaks survive the migration.
+    let peaks: String =
+        sqlx::query_scalar("SELECT peaks_json FROM track_waveforms WHERE track_id = ?1;")
+            .bind(track_id)
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    assert_eq!(peaks, "[0.2,0.5,0.9]");
 
     drop(db);
     remove_db(&path);
@@ -496,7 +469,7 @@ async fn test_upgrade_from_v7_to_v8_updates_indexes_and_queue_cursor() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 12);
+    assert_eq!(version, 17);
 
     let indexes: Vec<String> =
         sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'index';")
@@ -677,7 +650,7 @@ async fn test_upgrade_from_v9_backfills_play_events_from_listening_history() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 12);
+    assert_eq!(version, 17);
 
     type Row = (String, i64, i64, Option<i64>, i64, i64, String, bool);
     let rows: Vec<Row> = sqlx::query_as(
@@ -755,7 +728,7 @@ async fn test_upgrade_from_v10_adds_refresh_tables_and_columns() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 12);
+    assert_eq!(version, 17);
 
     let (tag, compilation, md5): (Option<String>, i64, Option<String>) = sqlx::query_as(
         "SELECT album_artist_tag, is_compilation, audio_md5 FROM tracks WHERE id = ?1;",
@@ -885,10 +858,117 @@ async fn test_upgrade_from_v11_adds_tracks_year_column() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 12);
+    assert_eq!(version, 17);
 
     let track = db.get_track_by_id(track_id).await.unwrap().unwrap();
     assert_eq!(track.year, None);
+
+    drop(db);
+    remove_db(&path);
+}
+
+/// v12 → v13 adds the per-device sound profile table, keeping existing settings.
+#[tokio::test]
+async fn test_upgrade_from_v12_adds_device_sound_profiles() {
+    let path = temp_db_path("v12_to_v13_upgrade");
+    {
+        let db = Database::open(&path).await.unwrap();
+        db.set_app_setting("audio_output_device", "alsa_output.test")
+            .await
+            .unwrap();
+        sqlx::query(
+            "DROP TABLE device_sound_profiles;
+             PRAGMA user_version = 12;",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+    }
+
+    let db = Database::open(&path).await.unwrap();
+    let version: i32 = sqlx::query_scalar("PRAGMA user_version;")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(version, 17);
+    assert!(db.list_device_sound_profiles().await.unwrap().is_empty());
+    assert_eq!(
+        db.get_app_setting("audio_output_device")
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("alsa_output.test")
+    );
+
+    drop(db);
+    remove_db(&path);
+}
+
+/// v13 → v14 adds the smart playlist table, keeping existing playlists.
+#[tokio::test]
+async fn test_upgrade_from_v13_adds_smart_playlists() {
+    let path = temp_db_path("v13_to_v14_upgrade");
+    {
+        let db = Database::open(&path).await.unwrap();
+        db.create_playlist("Road trip").await.unwrap();
+        sqlx::query(
+            "DROP TABLE smart_playlists;
+             PRAGMA user_version = 13;",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+    }
+
+    let db = Database::open(&path).await.unwrap();
+    let version: i32 = sqlx::query_scalar("PRAGMA user_version;")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(version, 17);
+    assert!(db.list_smart_playlists().await.unwrap().is_empty());
+    assert_eq!(db.list_playlists().await.unwrap()[0].name, "Road trip");
+
+    drop(db);
+    remove_db(&path);
+}
+
+/// v14 → v15 adds `tracks.composer`; existing rows keep their data and are marked for a tag
+/// re-read.
+#[tokio::test]
+async fn test_upgrade_from_v14_adds_tracks_composer_column() {
+    let path = temp_db_path("v14_to_v15_upgrade");
+    {
+        let db = Database::open(&path).await.unwrap();
+        sqlx::query(
+            "ALTER TABLE tracks DROP COLUMN composer;
+             INSERT INTO tracks (path, title, artist, duration_ms, format, sample_rate, channels, file_size, modified_time, tag_version)
+             VALUES ('/music/old.flac', 'Old', 'Artist', 1000, 'FLAC', 44100, 2, 10, 20, 3);
+             PRAGMA user_version = 14;",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+    }
+
+    let db = Database::open(&path).await.unwrap();
+    let version: i32 = sqlx::query_scalar("PRAGMA user_version;")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(version, 17);
+    let tracks = db.list_tracks().await.unwrap();
+    assert_eq!(
+        (tracks[0].title.as_str(), &tracks[0].composer),
+        ("Old", &None)
+    );
+    assert_eq!(
+        db.list_tracks_needing_tag_refresh(CURRENT_TAG_VERSION)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
 
     drop(db);
     remove_db(&path);

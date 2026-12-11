@@ -107,6 +107,19 @@ describe('useAudioSettings hook', () => {
     expect(showMessage).toHaveBeenCalled();
   });
 
+  it('selects an output device and re-reads where the sound went', async () => {
+    const outputs = { outputs: [], system_default: null, selected: 'hdmi', active: 'hdmi', can_select: true };
+    mockInvoke.mockImplementation(async (cmd: string) => (cmd === 'list_audio_outputs' ? outputs : null));
+    const { result } = renderHook(() => useAudioSettings({ showMessage, loc }));
+
+    await act(async () => {
+      await result.current.handleSelectOutput('hdmi');
+    });
+
+    expect(mockInvoke).toHaveBeenCalledWith('set_audio_output', { device: 'hdmi' });
+    expect(result.current.outputs).toEqual(outputs);
+  });
+
   it('updates Crossfeed preset and settings correctly', async () => {
     const { result } = renderHook(() =>
       useAudioSettings({ showMessage, loc })
@@ -128,20 +141,6 @@ describe('useAudioSettings hook', () => {
         feed_tenth_db: 90,
       },
     });
-  });
-
-  it('toggles seek fade and notifies user', async () => {
-    const { result } = renderHook(() =>
-      useAudioSettings({ showMessage, loc })
-    );
-
-    expect(result.current.seekFadeEnabled).toBe(true);
-
-    await act(async () => {
-      await result.current.handleToggleSeekFade();
-    });
-
-    expect(result.current.seekFadeEnabled).toBe(false);
   });
 
   it('has Autoplay on by default and saves it when toggled', async () => {

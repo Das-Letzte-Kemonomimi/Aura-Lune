@@ -117,7 +117,7 @@ describe('CatalogCarousel', () => {
     fireEvent.pointerUp(window);
 
     expect(scroller.scrollLeft).toBe(220);
-    fireEvent.click(screen.getByText('Playlist 1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Playlist 1' }));
     expect(onOpenCollection).not.toHaveBeenCalled();
   });
 });

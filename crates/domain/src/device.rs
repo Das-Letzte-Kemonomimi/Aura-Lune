@@ -77,6 +77,33 @@ impl BluetoothCodec {
     }
 }
 
+/// What an output device is, for its icon and short description.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AudioSinkKind {
+    Usb,
+    Hdmi,
+    Bluetooth,
+    Analog,
+    Virtual,
+    Other,
+}
+
+/// An output device (a PulseAudio / PipeWire "sink") playback can be sent to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AudioSink {
+    /// Stable system identifier, e.g. `alsa_output.usb-….analog-stereo`.
+    pub name: String,
+    /// Short human name, e.g. the monitor or headset model.
+    pub label: String,
+    /// The mode the device runs in, e.g. "Digital Stereo (HDMI)".
+    pub detail: Option<String>,
+    pub kind: AudioSinkKind,
+    pub sample_rate_hz: Option<u32>,
+    /// PulseAudio sample format, e.g. `s16le` or `float32le`.
+    pub sample_format: Option<String>,
+}
+
 /// Sound card profile.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AudioCardProfile {
@@ -102,6 +129,19 @@ impl AudioCard {
     /// Checks whether the card supports the Pro Audio profile.
     pub fn supports_pro_audio(&self) -> bool {
         self.profiles.iter().any(|p| p.is_pro_audio)
+    }
+
+    /// The profile to return to when leaving Pro Audio: a stereo output if there is one,
+    /// otherwise any other profile that can play sound.
+    pub fn standard_output_profile(&self) -> Option<&AudioCardProfile> {
+        let playable = || {
+            self.profiles.iter().filter(|p| {
+                p.available && !p.is_pro_audio && p.name != "off" && !p.name.starts_with("input:")
+            })
+        };
+        playable()
+            .find(|p| p.name.contains("stereo"))
+            .or_else(|| playable().next())
     }
 
     /// Returns the list of Bluetooth codecs available for this card.

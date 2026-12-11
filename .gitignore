@@ -41,3 +41,6 @@ packaging/archlinux/*.pkg.tar.*
 .gemini
 .kiro
 CLAUDE.local.md
+
+# Flatpak: offline sources generated from the lockfiles (scripts/flatpak-sources.mjs)
+packaging/flatpak/generated/

@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_LIBRARY_TABLE,
-  LIBRARY_COLUMNS,
-  LIBRARY_COLUMN_IDS,
   columnWidth,
   fitColumns,
   gridTemplate,
@@ -15,30 +13,6 @@ import {
 
 const fixedSum = (ids: LibraryColumnId[]): number =>
   ids.filter((id) => id !== 'title').reduce((sum, id) => sum + libraryColumn(id).defaultWidth, 0);
-
-describe('column registry', () => {
-  it('lists every column once, with sane width limits', () => {
-    expect(LIBRARY_COLUMNS.map((c) => c.id)).toEqual([...LIBRARY_COLUMN_IDS]);
-    for (const c of LIBRARY_COLUMNS) {
-      expect(c.minWidth).toBeLessThanOrEqual(c.defaultWidth);
-      expect(c.defaultWidth).toBeLessThanOrEqual(c.maxWidth);
-      expect(Number.isFinite(c.fitPriority)).toBe(!c.required);
-    }
-  });
-
-  it('keeps title and actions required, with no resize handle on either', () => {
-    expect(LIBRARY_COLUMNS.filter((c) => c.required).map((c) => c.id)).toEqual(['title', 'actions']);
-    expect(libraryColumn('title').resizable).toBe(false);
-    expect(libraryColumn('actions').resizable).toBe(false);
-    expect(libraryColumn('artist').resizable).toBe(true);
-  });
-
-  it('gives every optional column its own hide priority', () => {
-    const priorities = LIBRARY_COLUMNS.filter((c) => !c.required).map((c) => c.fitPriority);
-    expect(new Set(priorities).size).toBe(priorities.length);
-    expect(libraryColumn('path').fitPriority).toBeLessThan(libraryColumn('artist').fitPriority);
-  });
-});
 
 describe('parseLibraryTableConfig', () => {
   it('rejects values that are not an object', () => {

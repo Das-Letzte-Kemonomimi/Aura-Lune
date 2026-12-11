@@ -118,6 +118,27 @@ impl AudioEngine {
             .is_some_and(|parent| parent == *fv)
     }
 
+    /// `freeverb` when it is neither wanted nor linked. It must be parked whenever the
+    /// pipeline stops, or restarting the pipeline would start the orphaned element too.
+    pub(super) fn unused_reverb(&self, inner: &PipelineInner) -> Option<gst::Element> {
+        if self.reverb_target.load(Ordering::Acquire) {
+            return None;
+        }
+        inner
+            .freeverb
+            .as_ref()
+            .filter(|fv| !Self::is_fv_linked(inner.reverb_upstream(), fv))
+            .cloned()
+    }
+
+    /// Locks an unlinked `freeverb` in `Null`.
+    pub(super) fn park_reverb(freeverb: Option<gst::Element>) {
+        if let Some(fv) = freeverb {
+            fv.set_locked_state(true);
+            let _ = fv.set_state(gst::State::Null);
+        }
+    }
+
     fn relink_reverb(
         &self,
         pipeline: gst::Pipeline,

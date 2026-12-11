@@ -1,4 +1,5 @@
 import type { useAudioSettings } from '../../hooks/useAudioSettings';
+import type { useSoundProfiles } from '../../hooks/useSoundProfiles';
 import type { useLibraryManager } from '../../hooks/useLibraryManager';
 import type { useThemeManager } from '../../hooks/useThemeManager';
 import type { useModalManager } from '../../hooks/useModalManager';
@@ -13,7 +14,8 @@ import React from 'react';
 import type { Language, Translations } from '../../i18n';
 import type { GeneralSettingsViewProps } from './GeneralSettingsView';
 import type { PlaybackSettingsViewProps } from './PlaybackSettingsView';
-import type { AudioEngineSettingsViewProps } from './AudioEngineSettingsView';
+import type { OutputSettingsViewProps } from './OutputSettingsView';
+import type { EngineSettingsViewProps } from './EngineSettingsView';
 import type { LibrarySettingsViewProps } from './LibrarySettingsView';
 import type { IntegrationsSettingsViewProps } from './IntegrationsSettingsView';
 import type { ProvidersSettingsViewProps } from './ProvidersSettingsView';
@@ -34,6 +36,7 @@ export interface UseAppSettingsModalPropsParams {
   playbackController?: ReturnType<typeof usePlaybackController>;
   masteringEffects?: ReturnType<typeof useAudioMasteringEffects>;
   preferences?: ReturnType<typeof useAppPreferences>;
+  soundProfiles?: ReturnType<typeof useSoundProfiles>;
   updateManager: UpdateManager;
   language: Language;
   loc: Translations;
@@ -94,7 +97,7 @@ export interface UseAppSettingsModalPropsParams {
     handleToggleDiscordRpc: (enabled: boolean) => Promise<void>;
     handleSaveDiscordClientId: (newId: string) => Promise<void>;
     crossfadeDuration: number;
-    handleCrossfadeDurationChange: (ms: number) => Promise<void>;
+    handleCrossfadeDurationChange: (ms: number) => Promise<unknown>;
   }>;
 }
 
@@ -114,8 +117,10 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     ...(params.dspManager || {}),
     ...(params.modalManager || {}),
     ...(params.preferences || {}),
+    ...(params.soundProfiles || {}),
     ...(params.audioDevices || {}),
   } as ReturnType<typeof useAudioSettings> &
+    ReturnType<typeof useSoundProfiles> &
     ReturnType<typeof useSessionManager> &
     ReturnType<typeof useDspManager> &
     ReturnType<typeof useModalManager> &
@@ -196,6 +201,8 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     onThemeBlurChange: themes.handleThemeBlurChange,
     appIconStyle: themes.appIconStyle,
     onSelectIconStyle: themes.handleSelectIconStyle,
+    volumeOsdPosition: audioDevices.volumeOsdPosition,
+    onSetVolumeOsdPosition: audioDevices.setVolumeOsdPosition,
   };
 
   const playbackProps: PlaybackSettingsViewProps = {
@@ -217,10 +224,6 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     onSetVolumeUnit: audioDevices.handleSetVolumeUnit,
     volumeCurve: audioDevices.volumeCurve,
     onSetVolumeCurve: audioDevices.handleSetVolumeCurve,
-    volumeOsdPosition: audioDevices.volumeOsdPosition,
-    onSetVolumeOsdPosition: (pos) => {
-      audioDevices.setVolumeOsdPosition(pos);
-    },
     replaygainMode: audioDevices.replaygainMode,
     replaygainPreAmp: audioDevices.replaygainPreAmp,
     replaygainFallbackGain: audioDevices.replaygainFallbackGain,
@@ -233,10 +236,26 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     isReplaygainScanning: audioDevices.isReplaygainScanning,
   };
 
-  const audioProps: AudioEngineSettingsViewProps = {
+  const audioProps: OutputSettingsViewProps = {
     loc,
     onOpenHealthCheck: () => audioDevices.setIsHealthCheckModalOpen(true),
     onRefreshDevices: audioDevices.refreshDevices,
+    outputs: audioDevices.outputs,
+    onRefreshOutputs: audioDevices.refreshOutputs,
+    onSelectOutput: audioDevices.handleSelectOutput,
+    soundProfiles: audioDevices.soundProfiles,
+    onRefreshSoundProfiles: audioDevices.refreshSoundProfiles,
+    onRememberSoundProfile: audioDevices.rememberSoundProfile,
+    onForgetSoundProfile: audioDevices.forgetSoundProfile,
+    cards: audioDevices.cards,
+    onDisableProAudio: audioDevices.handleDisableProAudio,
+    onEnableProAudio: audioDevices.handleEnableProAudio,
+    onSetCardProfile: audioDevices.handleSetCardProfile,
+    onSetBluetoothCodec: audioDevices.handleSetBluetoothCodec,
+  };
+
+  const engineProps: EngineSettingsViewProps = {
+    loc,
     dspAutoStartup: audioDevices.dspAutoStartup,
     onToggleDspAutoStartup: audioDevices.handleToggleDspAutoStartup,
     dspDefaultEngine: audioDevices.dspDefaultEngine,
@@ -250,11 +269,6 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     crossfeedFcut: audioDevices.crossfeedFcut,
     crossfeedFeed: audioDevices.crossfeedFeed,
     onSetCrossfeed: audioDevices.handleSetCrossfeed,
-    cards: audioDevices.cards,
-    onDisableProAudio: audioDevices.handleDisableProAudio,
-    onEnableProAudio: audioDevices.handleEnableProAudio,
-    onSetCardProfile: audioDevices.handleSetCardProfile,
-    onSetBluetoothCodec: audioDevices.handleSetBluetoothCodec,
   };
 
   const library = (params.libraryManager || {}) as ReturnType<typeof useLibraryManager>;
@@ -271,6 +285,8 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     onFullScan: library.startLibraryRefresh,
     checkLibraryOnStartup: library.checkLibraryOnStartup ?? true,
     onToggleCheckLibraryOnStartup: library.handleToggleCheckLibraryOnStartup,
+    watchLibraryFolders: library.watchLibraryFolders ?? true,
+    onToggleWatchLibraryFolders: library.handleToggleWatchLibraryFolders,
     libraryRefresh: library.libraryRefresh ?? { running: false, phase: '', processed: 0, total: 0 },
     libraryRefreshSummary: library.libraryRefreshSummary ?? null,
     dismissLibraryRefreshSummary: library.dismissLibraryRefreshSummary,
@@ -363,6 +379,7 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     appearanceProps,
     playbackProps,
     audioProps,
+    engineProps,
     libraryProps,
     integrationsProps,
     providersProps,

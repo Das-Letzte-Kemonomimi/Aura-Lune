@@ -11,8 +11,11 @@ import { useSessionManager } from './hooks/useSessionManager';
 import { useAudioSettings } from './hooks/useAudioSettings';
 import { useLibraryManager } from './hooks/useLibraryManager';
 import { usePlaybackController } from './hooks/usePlaybackController';
+import { usePracticeMode } from './hooks/usePracticeMode';
 import { useSearchIntegrations } from './hooks/useSearchIntegrations';
 import { useDspManager } from './hooks/useDspManager';
+import { useSoundProfiles } from './hooks/useSoundProfiles';
+import { useBitPerfectReset } from './hooks/useBitPerfectReset';
 import { useModalManager } from './hooks/useModalManager';
 import { usePlaybackQueue } from './hooks/usePlaybackQueue';
 import { useCurrentTrackInfo } from './hooks/useCurrentTrackInfo';
@@ -187,6 +190,15 @@ export default function App() {
     handleTempoChange,
     handleResetDsp,
   } = dspManager;
+
+  // The sound remembered for each output device
+  const soundProfiles = useSoundProfiles({
+    audio: audioSettings,
+    adoptEqualizer: dspManager.adoptEqualizer,
+    settingsRestored: audioSettings.settingsRestoredRef,
+    showMessage,
+    loc,
+  });
 
   // Now Playing visual mode: cover, hi-fi vinyl, reel-to-reel/cassette or analog VU meter
   const [nowPlayingVisualMode, handleSelectNowPlayingVisualMode] = usePersistedState<NowPlayingVisualMode>(
@@ -412,6 +424,7 @@ export default function App() {
 
   const searchManager = useSearchIntegrations({
     enabled: hasOpenedSearch,
+    albumPlaybackMode,
     refreshQueue,
     refreshStatus,
     showMessage,
@@ -500,6 +513,22 @@ export default function App() {
     trackDirectCover,
     setTrackDirectCover,
     currentRadioStation,
+    loc,
+  });
+
+  // Practice mode: tempo ramp, count-in and metronome over the A-B loop
+  const practice = usePracticeMode({
+    status,
+    setStatus,
+    loopPointA,
+    loopPointB,
+    loopRestartRef: playbackController.loopRestartRef,
+    ownDspRef: dspManager.ownDspRef,
+    handleSeekCommit,
+    trackId: currentPlayingTrack?.id ?? activeTrackId,
+    trackUri: status.current_track?.uri ?? filePath ?? null,
+    trackBpm: activeTrackKeyBpm.bpm,
+    showMessage,
     loc,
   });
 
@@ -760,6 +789,7 @@ export default function App() {
     playbackController,
     masteringEffects,
     preferences,
+    soundProfiles,
     audioDevices: {
       volumeUnit,
       handleSetVolumeUnit,
@@ -860,6 +890,7 @@ export default function App() {
     showMessage,
     uiScale,
     activeTrackKeyBpm,
+    practiceSession: practice.session,
     eqAutoStartup,
     handleToggleEqAutoStartup,
     handleApplySignatureProfile,
@@ -900,7 +931,18 @@ export default function App() {
       })
     : null;
 
+  const handleResetBitPerfect = useBitPerfectReset({
+    status,
+    setStatus,
+    showMessage,
+    loc,
+    dsp: dspManager,
+    effects: masteringEffects,
+    audio: audioSettings,
+  });
+
   const appModalsProps = useAppModalsProps({
+    handleResetBitPerfect,
     modals: modalManager,
     exportFormProps,
     library: libraryManager,
@@ -926,6 +968,7 @@ export default function App() {
     loopPointB,
     setLoopPointA,
     setLoopPointB,
+    practice,
     crossfadeDuration,
     setTrackDirectCover,
     showDesktopLyrics,
@@ -1129,6 +1172,7 @@ export default function App() {
       {/* Immersive Kiosk / full-screen Now Playing mode (F11) */}
       {isBigScreen && (
         <BigScreenView
+          trackId={status.current_track?.track_id ?? null}
           title={effectiveDisplayTitle}
           artist={effectiveDisplayArtist}
           album={currentAlbum?.title || status.current_track?.album || null}
@@ -1178,6 +1222,7 @@ export default function App() {
             appearanceProps={settingsModalProps.appearanceProps}
             playbackProps={settingsModalProps.playbackProps}
             audioProps={settingsModalProps.audioProps}
+            engineProps={settingsModalProps.engineProps}
             libraryProps={settingsModalProps.libraryProps}
             integrationsProps={settingsModalProps.integrationsProps}
             providersProps={settingsModalProps.providersProps}

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import { getSetting, setSetting } from '../api/settings';
-import type { AudioCard } from '../types/audioDevices';
+import type { AudioCard, AudioOutputs } from '../types/audioDevices';
 import type { TrackRecord } from '../types/library';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
@@ -23,7 +23,17 @@ export function useAudioSettings({
   // 1. Audio Devices / Cards
   const [cards, setCards] = useState<AudioCard[]>([]);
 
-  const refreshDevices = useCallback(async () => {
+  const [outputs, setOutputs] = useState<AudioOutputs | null>(null);
+
+  const refreshOutputs = useCallback(async () => {
+    try {
+      setOutputs((await invoke<AudioOutputs | null>('list_audio_outputs')) ?? null);
+    } catch (e: unknown) {
+      console.warn('Error fetching audio outputs:', errorMessage(e));
+    }
+  }, []);
+
+  const refreshCards = useCallback(async () => {
     try {
       const res = await invoke<AudioCard[]>('list_devices');
       setCards(res);
@@ -31,6 +41,21 @@ export function useAudioSettings({
       console.warn('Error fetching audio devices:', errorMessage(e));
     }
   }, []);
+
+  const refreshDevices = useCallback(async () => {
+    await Promise.all([refreshCards(), refreshOutputs()]);
+  }, [refreshCards, refreshOutputs]);
+
+  const handleSelectOutput = useCallback(async (device: string | null) => {
+    // Show the choice at once; the refresh below reports where the sound really went.
+    setOutputs((prev) => prev && { ...prev, selected: device });
+    try {
+      await invoke('set_audio_output', { device });
+    } catch (e: unknown) {
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+    }
+    await refreshOutputs();
+  }, [loc.common.errorPrefix, refreshOutputs, showMessage]);
 
   const handleEnableProAudio = useCallback(async (cardName: string) => {
     try {
@@ -130,9 +155,11 @@ export function useAudioSettings({
       setReplaygainPreAmp(preAmp);
       setReplaygainFallbackGain(fallbackGain);
       setReplaygainPreventClipping(preventClipping);
+      return true;
     } catch (e: unknown) {
       console.error('Failed to update ReplayGain:', errorMessage(e));
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+      return false;
     }
   }, [loc.common.errorPrefix, replaygainFallbackGain, replaygainPreventClipping, setReplaygainFallbackGain, setReplaygainMode, setReplaygainPreAmp, setReplaygainPreventClipping, showMessage]);
 
@@ -263,9 +290,11 @@ export function useAudioSettings({
           ? fmt(loc.notifications.crossfeedOn, `${preset} (${targetFcut}Hz / ${(targetFeed / 10).toFixed(1)}dB)`)
           : loc.notifications.crossfeedOff
       );
+      return true;
     } catch (e: unknown) {
       console.error('Failed to update Crossfeed:', errorMessage(e));
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+      return false;
     }
   }, [crossfeedFcut, crossfeedFeed, loc.common.errorPrefix, loc.notifications.crossfeedOff, loc.notifications.crossfeedOn, setCrossfeedEnabled, setCrossfeedFcut, setCrossfeedFeed, setCrossfeedPreset, showMessage]);
 
@@ -356,6 +385,9 @@ export function useAudioSettings({
     });
   }, [loc.common.errorPrefix, loc.notifications.eqAutostartOff, loc.notifications.eqAutostartOn, showMessage]);
 
+  /** Resolves once the settings the engine does not keep itself have been sent to it. */
+  const settingsRestoredRef = useRef<Promise<unknown>>(Promise.resolve());
+
   const initialAudioConfigRef = useRef({
     replaygainMode,
     replaygainPreAmp,
@@ -373,7 +405,7 @@ export function useAudioSettings({
   useEffect(() => {
     const initial = initialAudioConfigRef.current;
     // 1. ReplayGain
-    invoke('set_replaygain_config', {
+    const replaygainRestored = invoke('set_replaygain_config', {
       config: {
         mode: initial.replaygainMode,
         pre_amp_db: initial.replaygainPreAmp,
@@ -383,7 +415,7 @@ export function useAudioSettings({
     }).catch((e: unknown) => console.warn('Failed to initialise ReplayGain:', errorMessage(e)));
 
     // 2. Crossfeed
-    invoke('set_crossfeed_config', {
+    const crossfeedRestored = invoke('set_crossfeed_config', {
       config: {
         enabled: initial.crossfeedEnabled,
         preset: initial.crossfeedPreset,
@@ -391,6 +423,7 @@ export function useAudioSettings({
         feed_tenth_db: initial.crossfeedFeed,
       },
     }).catch((e: unknown) => console.warn('Failed to initialise Crossfeed:', errorMessage(e)));
+    settingsRestoredRef.current = Promise.all([replaygainRestored, crossfeedRestored]);
 
     // 3. Silence Trimming
     invoke('set_silence_trimming_config', {
@@ -429,10 +462,15 @@ export function useAudioSettings({
   }, []);
 
   return {
+    settingsRestoredRef,
+
     // Devices
     cards,
     setCards,
     refreshDevices,
+    outputs,
+    refreshOutputs,
+    handleSelectOutput,
     handleEnableProAudio,
     handleDisableProAudio,
     handleSetCardProfile,

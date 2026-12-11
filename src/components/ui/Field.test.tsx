@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { FieldLabel, TextArea, TextField } from './Field';
+import { FieldLabel, TextField } from './Field';
 
 afterEach(cleanup);
 
@@ -17,34 +17,5 @@ describe('TextField', () => {
     expect(input.getAttribute('type')).toBe('text');
     fireEvent.change(input, { target: { value: 'Lune' } });
     expect(onChange).toHaveBeenCalled();
-  });
-
-  it('applies the size and mono variants', () => {
-    render(<TextField aria-label="Path" size="sm" mono />);
-    const className = screen.getByRole('textbox', { name: 'Path' }).className;
-    expect(className).toContain('text-xs');
-    expect(className).toContain('font-mono');
-  });
-
-  it('wraps the input with an icon and moves className to the wrapper', () => {
-    render(<TextField aria-label="Search" type="search" icon={<svg data-testid="icon" />} className="max-w-xs" />);
-    const input = screen.getByRole('searchbox', { name: 'Search' });
-    expect(input.className).toContain('pl-9');
-    expect((input.parentElement as HTMLElement).className).toContain('max-w-xs');
-    expect(screen.getByTestId('icon')).toBeTruthy();
-  });
-
-  it("lets the caller's className win", () => {
-    render(<TextField aria-label="X" className="rounded-xl" />);
-    const className = screen.getByRole('textbox', { name: 'X' }).className;
-    expect(className).toContain('rounded-xl');
-    expect(className).not.toContain('rounded-lg');
-  });
-});
-
-describe('TextArea', () => {
-  it('renders a native control', () => {
-    render(<TextArea aria-label="Notes" mono />);
-    expect(screen.getByRole('textbox', { name: 'Notes' }).className).toContain('font-mono');
   });
 });

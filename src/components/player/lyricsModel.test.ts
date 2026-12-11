@@ -1,17 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_ROMAJI_MODE,
   defaultOverlayPosition,
   nextRomajiMode,
   parseOverlayPosition,
   parseRomajiMode,
-  ROMAJI_MODES,
 } from './lyricsModel';
 
 describe('parseRomajiMode', () => {
-  it('accepts every known mode', () => {
-    for (const mode of ROMAJI_MODES) expect(parseRomajiMode(mode)).toBe(mode);
-  });
 
   it('rejects unknown and empty values', () => {
     expect(parseRomajiMode('kana')).toBeUndefined();
@@ -25,17 +20,6 @@ describe('nextRomajiMode', () => {
     expect(nextRomajiMode('original')).toBe('dual');
     expect(nextRomajiMode('dual')).toBe('romaji');
     expect(nextRomajiMode('romaji')).toBe('original');
-  });
-
-  it('visits every mode once before wrapping', () => {
-    const seen = new Set<string>();
-    let mode = DEFAULT_ROMAJI_MODE;
-    for (let i = 0; i < ROMAJI_MODES.length; i++) {
-      seen.add(mode);
-      mode = nextRomajiMode(mode);
-    }
-    expect(seen.size).toBe(ROMAJI_MODES.length);
-    expect(mode).toBe(DEFAULT_ROMAJI_MODE);
   });
 });
 

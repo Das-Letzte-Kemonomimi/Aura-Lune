@@ -12,6 +12,7 @@ import {
   ListPlus,
   Play,
   Trash2,
+  Users, Radio,
 } from '../../../../components/ui/icons';
 import type { Translations } from '../../../../i18n';
 import type { QueueItem } from '../../../../types/queue';
@@ -19,6 +20,7 @@ import type { QueueTrackMeta } from '../../queueTrackMeta';
 import { isProviderUri } from '../../../../utils/providerUri';
 import { isStreamUri } from '../../../../utils/radioStation';
 import { MenuDivider, MenuItem, Popover } from '../../../../components/ui';
+import { requestSongCredits, requestSongRadio } from '../../../../state/songActions';
 
 /** Width of the menu (`w-56`) plus a margin. */
 const MENU_WIDTH_PX = 240;
@@ -188,6 +190,24 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
             }}
           >
             {loc.player.trackStats}
+          </MenuItem>
+          <MenuItem
+            icon={<Radio size={14} className="text-accent-cyan" />}
+            onClick={() => {
+              onClose();
+              if (meta.track) requestSongRadio(meta.track.id);
+            }}
+          >
+            {loc.discovery.startRadio}
+          </MenuItem>
+          <MenuItem
+            icon={<Users size={14} className="text-accent-purple" />}
+            onClick={() => {
+              onClose();
+              if (meta.track) requestSongCredits(meta.track.id);
+            }}
+          >
+            {loc.credits.menuItem}
           </MenuItem>
         </>
       )}

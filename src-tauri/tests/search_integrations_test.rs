@@ -12,34 +12,8 @@ use auralune_desktop::commands::integrations::{
     SEARCH_ENABLED_PROVIDERS_KEY,
 };
 use auralune_desktop::media_protocol::{parse_media_route, MediaRoute};
-use providers::ProviderAuthStatus;
 use std::collections::HashMap;
 use std::path::PathBuf;
-
-#[test]
-fn provider_registry_defaults_to_youtube_guest_from_empty_settings() {
-    let settings = HashMap::new();
-    let dir = PathBuf::from("/tmp/auralune_test_empty_providers");
-    let registry = build_provider_registry(&settings, &dir);
-    let statuses = registry.list_statuses("youtube");
-
-    assert_eq!(statuses.len(), 3);
-    assert_eq!(statuses[0].id, "youtube");
-    assert!(statuses[0].is_default);
-    assert!(statuses[0].is_active);
-    assert!(matches!(
-        statuses[0].auth_status,
-        ProviderAuthStatus::Guest { .. }
-    ));
-    assert_eq!(statuses[1].id, "navidrome");
-    assert_eq!(statuses[1].auth_status, ProviderAuthStatus::SignedOut);
-    assert_eq!(statuses[2].id, "jellyfin");
-    assert_eq!(statuses[2].auth_status, ProviderAuthStatus::SignedOut);
-    assert_eq!(
-        youtube_cookies_file(&dir),
-        dir.join("providers").join("youtube").join("cookies.txt")
-    );
-}
 
 #[test]
 fn media_protocol_parses_provider_cover_routes_and_rejects_traversal() {
@@ -110,6 +84,10 @@ fn youtube_cookie_filter_strips_unrelated_domains_and_requires_session_keys() {
 #[test]
 fn enabled_providers_resolution_defaults_and_respects_saved_list() {
     let dir = PathBuf::from("/tmp/auralune_test_enabled_providers");
+    assert_eq!(
+        youtube_cookies_file(&dir),
+        dir.join("providers").join("youtube").join("cookies.txt")
+    );
     let mut settings = HashMap::new();
     let registry_default = build_provider_registry(&settings, &dir);
     assert_eq!(

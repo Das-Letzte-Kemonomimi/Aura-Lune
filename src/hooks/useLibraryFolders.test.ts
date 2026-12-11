@@ -46,6 +46,17 @@ describe('useLibraryFolders', () => {
     expect(startLibraryCheck).not.toHaveBeenCalled();
   });
 
+  it('watches the folders unless that was switched off, and saves the switch', async () => {
+    mockBackend({ folders: [music] });
+    const { result } = setup();
+    await waitFor(() => expect(result.current.libraryFolders).toEqual([music]));
+    expect(result.current.watchLibraryFolders).toBe(true);
+
+    act(() => result.current.handleToggleWatchLibraryFolders(false));
+    expect(result.current.watchLibraryFolders).toBe(false);
+    expect(invokeMock).toHaveBeenCalledWith('set_app_setting', { key: 'library_watch_folders', value: 'false' });
+  });
+
   it('adds the picked folder and checks it', async () => {
     mockBackend({ picked: '/home/me/Music' });
     const { result, startLibraryCheck } = setup();

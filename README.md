@@ -9,7 +9,7 @@
   <p><strong>A native, deeply customizable Linux music player marrying the ergonomics of Poweramp, the flexibility of foobar2000, swappable real-time DSP engines, AI stem separation, and an anime glassmorphism aesthetic.</strong></p>
 
   <p>
-    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v2.5.0"><img src="https://img.shields.io/badge/version-2.5.0_“Search_%26_Stream”-f43f5e.svg?style=for-the-badge" alt="Version" /></a>
+    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v2.6.0"><img src="https://img.shields.io/badge/version-2.6.0_“Radio_%26_Karaoke”-f43f5e.svg?style=for-the-badge" alt="Version" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-a855f7.svg?style=for-the-badge" alt="License" /></a>
     <a href="#"><img src="https://img.shields.io/badge/platform-Linux_%7C_Wayland_%7C_X11-06b6d4.svg?style=for-the-badge" alt="Platform" /></a>
     <a href="#"><img src="https://img.shields.io/badge/backend-Rust_%7C_Tauri_2-fb923c.svg?style=for-the-badge" alt="Rust Tauri 2" /></a>
@@ -335,6 +335,15 @@ To update, unpack the new tarball into `/opt`, re-run the `ln -sfn` line with th
 - **AppImage or one-line installer** instead: install FUSE 2 first with `sudo emerge --ask sys-fs/fuse:0`.
 - **PipeWire output**: enable `USE="gstreamer"` on `media-video/pipewire` for the direct PipeWire sink. Otherwise Auralune falls back to PulseAudio / ALSA.
 - **Building from source**: see the [Gentoo dependency list](#build-gentoo) below.
+
+<a id="flatpak"></a>
+### 7. Flatpak (build it yourself)
+Auralune is not on Flathub yet, but you can build the Flatpak from a checkout:
+```bash
+packaging/flatpak/build.sh --install
+flatpak run com.auralune.player
+```
+It keeps its own library and settings, Flatpak handles its updates, and it can read `~/Music`, `~/Downloads` and removable drives. Required runtimes, other music folders and differences from the other packages: [packaging/flatpak/README.md](packaging/flatpak/README.md).
 
 ---
 

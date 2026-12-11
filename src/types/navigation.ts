@@ -22,6 +22,7 @@ export type SettingsTab =
   | 'shortcuts'
   | 'playback'
   | 'audio'
+  | 'engine'
   | 'library'
   | 'integrations'
   | 'providers'
@@ -42,6 +43,7 @@ export const SETTINGS_TABS: readonly { id: SettingsTab; group: SettingsNavGroupI
   { id: 'shortcuts', group: 'personal' },
   { id: 'playback', group: 'audio' },
   { id: 'audio', group: 'audio' },
+  { id: 'engine', group: 'audio' },
   { id: 'library', group: 'libraryServices' },
   { id: 'integrations', group: 'libraryServices' },
   { id: 'providers', group: 'libraryServices' },

@@ -41,8 +41,6 @@ fn shape_levels(raw: &[f32]) -> Vec<f32> {
         .collect()
 }
 
-/// Decode sample rate for the amplitude-only waveform helper.
-const WAVEFORM_SAMPLE_RATE: u32 = 11_025;
 /// Number of samples in one amplitude statistics block (peak + sum of squares).
 const BLOCK_SAMPLES: usize = 256;
 /// Longest decode time; a longer decode yields a waveform of the beginning of the track.
@@ -331,33 +329,6 @@ impl SpectralWaveformAccumulator {
             analyzer_version: WAVEFORM_ANALYZER_VERSION.to_string(),
         }
     }
-}
-
-/// Extracts normalised peak/RMS amplitude values for the whole track
-/// in a given number of buckets (e.g. 160) for rendering the waveform.
-pub fn extract_track_waveform_peaks(
-    uri_or_path: &str,
-    count: usize,
-) -> Result<Vec<f32>, AnalysisError> {
-    if count == 0 {
-        return Ok(Vec::new());
-    }
-    let session = DecodeSession::open(uri_or_path, WAVEFORM_SAMPLE_RATE, 1)?;
-    let mut acc = WaveformAccumulator::new();
-    let end = session.run(MAX_DECODE, |chunk| {
-        acc.push(chunk);
-        true
-    });
-    if acc.is_empty() {
-        return Err(match end {
-            DecodeEnd::Failed(e) => format!("Failed to decode the track: {e}").into(),
-            _ => "No audio samples to build the waveform from".into(),
-        });
-    }
-    if end == DecodeEnd::TimedOut {
-        tracing::warn!("Waveform {uri_or_path}: decode timed out, partial waveform");
-    }
-    Ok(acc.finish(count))
 }
 
 /// Extracts both normalised amplitude peaks and 3-band FFT spectral energy (`[low, mid, high]`)

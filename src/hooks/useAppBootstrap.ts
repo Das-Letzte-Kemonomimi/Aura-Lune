@@ -9,6 +9,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isSupportedLanguage, loadLocale, type Language } from '../i18n';
 import { useTauriEvent } from './useTauriEvent';
 import type { AlbumPlaybackBehavior } from '../types/playback';
+import { primeSettingsData } from '../state/primeSettingsData';
 
 /** The browser-side "Recap" toggle of earlier versions; only an explicit `false` is an opt-out. */
 const LEGACY_RECAP_OPT_IN_KEY = 'auralune_recap_opt_in';
@@ -371,6 +372,8 @@ export function useAppBootstrap({
       runStage('library', loadLibrary),
     ]).then(() => {
       beginBootExit();
+      // Not a boot stage: the window never waits for it.
+      if (!disposed) void primeSettingsData();
     });
 
     invoke<string>('get_app_version')

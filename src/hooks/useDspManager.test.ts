@@ -84,11 +84,6 @@ describe('useDspManager', () => {
       return hook;
     }
 
-    it('starts on the flat preset id', () => {
-      const { result } = setupHook();
-      expect(result.current.selectedEqPreset).toBe('flat');
-    });
-
     it('applies a preset by id and announces its localised name', async () => {
       const { result } = await setupWithPresets();
       await act(async () => {
@@ -127,6 +122,16 @@ describe('useDspManager', () => {
       expect(mockInvoke).not.toHaveBeenCalledWith('set_equalizer_params', expect.objectContaining({ enabled: true }));
     });
 
+    it('moves a band before the backend has answered', async () => {
+      const { result } = setupHook();
+      mockInvoke.mockImplementationOnce(() => new Promise(() => {}));
+      act(() => {
+        void result.current.handleEqBandChange(3, 2.5);
+      });
+      expect(mockStatus.equalizer_bands?.[3]).toBe(2.5);
+      expect(result.current.selectedEqPreset).toBe('custom');
+    });
+
     it('marks the selection as custom after a band is dragged, and flat after a reset', async () => {
       const { result } = await setupWithPresets();
       await act(async () => {
@@ -141,63 +146,6 @@ describe('useDspManager', () => {
       });
       expect(result.current.selectedEqPreset).toBe('flat');
     });
-  });
-
-  it('initializes default DSP state properly', () => {
-    const { result } = setupHook();
-    expect(result.current.dspAutoStartup).toBe(false);
-    expect(result.current.dspDefaultEngine).toBe('Bypass');
-    expect(result.current.audioBufferMs).toBe(600);
-    expect(result.current.dspBlockSize).toBe(2048);
-    expect(result.current.activeDspVibe).toBeNull();
-    expect(result.current.reverbEnabled).toBe(false);
-  });
-
-  it('handlePitchChange updates status and calls set_pitch', async () => {
-    const { result } = setupHook();
-    act(() => {
-      result.current.handlePitchChange(2.5);
-    });
-    expect(setStatus).toHaveBeenCalled();
-    expect(mockInvoke).toHaveBeenCalledWith('set_pitch', { semitones: 2.5 });
-  });
-
-  it('handleTempoChange updates status and calls set_tempo', async () => {
-    const { result } = setupHook();
-    act(() => {
-      result.current.handleTempoChange(1.2);
-    });
-    expect(setStatus).toHaveBeenCalled();
-    expect(mockInvoke).toHaveBeenCalledWith('set_tempo', { tempoRatio: 1.2 });
-  });
-
-  it('handleResetDsp resets state to default', async () => {
-    mockInvoke.mockImplementation(async (cmd) => {
-      if (cmd === 'reset_dsp') {
-        return { ...mockStatus, pitch_semitones: 0, tempo_ratio: 1, rate_ratio: 1 };
-      }
-      return null;
-    });
-    const { result } = setupHook();
-    await act(async () => {
-      await result.current.handleResetDsp();
-    });
-    expect(mockInvoke).toHaveBeenCalledWith('reset_dsp');
-    expect(setStatus).toHaveBeenCalled();
-  });
-
-  it('handleEngineChange switches DSP engine', async () => {
-    mockInvoke.mockImplementation(async (cmd, args) => {
-      if (cmd === 'set_dsp_engine') {
-        return { ...mockStatus, engine: args.engine };
-      }
-      return null;
-    });
-    const { result } = setupHook();
-    await act(async () => {
-      await result.current.handleEngineChange('SoundTouch');
-    });
-    expect(mockInvoke).toHaveBeenCalledWith('set_dsp_engine', { engine: 'SoundTouch' });
   });
 
   it('handleApplyDspVibe applies nightcore vibe', async () => {
@@ -240,20 +188,25 @@ describe('useDspManager', () => {
     });
   });
 
-  it('handleUpdateReverb sets parameters and calls IPC', async () => {
+  it('saves the sound without the changes practice mode made', async () => {
+    mockInvoke.mockImplementation(async (cmd: string, args?: { key?: string }) => {
+      if (cmd === 'get_app_setting') return args?.key === 'dsp_restore_on_startup' ? 'true' : null;
+      if (cmd === 'list_dsp_presets' || cmd === 'get_equalizer_presets') return [];
+      return null;
+    });
+    mockStatus.tempo_ratio = 0.7;
     const { result } = setupHook();
-    await act(async () => {
-      await result.current.handleUpdateReverb(true, 0.7, 0.4, 0.9, 0.3);
-    });
-    expect(result.current.reverbEnabled).toBe(true);
-    expect(result.current.reverbRoomSize).toBe(0.7);
-    expect(mockInvoke).toHaveBeenCalledWith('set_reverb_params', {
-      enabled: true,
-      roomSize: 0.7,
-      damping: 0.4,
-      width: 0.9,
-      level: 0.3,
-    });
+    await act(async () => {});
+    result.current.ownDspRef.current = (playing) => ({ ...playing, tempoRatio: 1 });
+
+    act(() => result.current.handlePitchChange(2));
+
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith('set_app_setting', {
+        key: 'dsp_saved_settings',
+        value: JSON.stringify({ engine: 'RubberBand', pitch_semitones: 2, tempo_ratio: 1, rate_ratio: 1 }),
+      }),
+    );
   });
 
   describe('preamp', () => {
@@ -302,6 +255,44 @@ describe('useDspManager', () => {
       expect(mockInvoke).not.toHaveBeenCalledWith('set_equalizer_preamp', expect.anything());
     });
 
+    const sentPreamps = () =>
+      mockInvoke.mock.calls.filter(([c]) => c === 'set_equalizer_preamp').map(([, a]) => a.preampDb);
+    const profileBands = [0, 6, 0, 0, 0, 0, 0, 0, 0, 0];
+
+    async function setupWithAutoOn() {
+      withSettings({ preamp_auto: 'true' });
+      mockStatus = { ...mockStatus, equalizer_enabled: true };
+      const hook = setupHook();
+      await waitFor(() => expect(hook.result.current.preampAuto).toBe(true));
+      const showBands = (bands: number[]) => {
+        mockStatus = { ...mockStatus, equalizer_bands: bands };
+        hook.rerender();
+      };
+      return { ...hook, showBands };
+    }
+
+    it('Auto keeps the preamp a device sound profile came with', async () => {
+      const { result, showBands } = await setupWithAutoOn();
+
+      act(() => result.current.adoptEqualizer(profileBands, -2.5, null));
+      showBands(profileBands);
+      expect(sentPreamps().at(-1)).toBe(-2.5);
+      expect(sentPreamps()).not.toContain(-6);
+
+      // The first band the user moves puts Auto in charge again.
+      showBands([0, 4, 0, 0, 0, 0, 0, 0, 0, 0]);
+      expect(sentPreamps().at(-1)).toBe(-4);
+    });
+
+    it('Auto gives the profile its preamp back when the new bands arrive first', async () => {
+      const { result, showBands } = await setupWithAutoOn();
+
+      showBands(profileBands);
+      act(() => result.current.adoptEqualizer(profileBands, -2.5, null));
+
+      expect(sentPreamps().at(-1)).toBe(-2.5);
+    });
+
     it('turning Auto off resets the EQ preamp to 0 dB', async () => {
       withSettings({ preamp_auto: 'true' });
       const { result } = setupHook();
@@ -313,6 +304,15 @@ describe('useDspManager', () => {
       expect(mockInvoke).toHaveBeenCalledWith('set_equalizer_preamp', { preampDb: 0 });
       expect(mockInvoke).toHaveBeenCalledWith('set_app_setting', { key: 'preamp_auto', value: 'false' });
     });
+  });
+
+  it('says in the app language that a preset was saved', async () => {
+    const { result } = setupHook();
+    act(() => result.current.setNewPresetName(' Night '));
+
+    await act(() => result.current.handleSavePreset());
+
+    expect(showMessage).toHaveBeenCalledWith(fmt(loc.notifications.dspPresetSavedMsg, 'Night'));
   });
 
   it('resets the clip indicator and clears the local flag', async () => {

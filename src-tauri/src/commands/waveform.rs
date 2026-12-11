@@ -172,7 +172,7 @@ pub async fn get_track_waveform(
 ) -> Result<TrackWaveformData, CommandError> {
     let is_provider_uri = path.starts_with("auralune-provider://");
     let target_local_path = if is_provider_uri {
-        crate::commands::integrations::search::cache_meta::resolve_provider_audio_path_for_waveform(
+        crate::commands::integrations::search::cache_meta::resolve_provider_audio_path(
             &state, &path,
         )
         .await?

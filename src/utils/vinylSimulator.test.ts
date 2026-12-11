@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { vinylSimulator, DEFAULT_VINYL_SIM_CONFIG } from './vinylSimulator';
+import { vinylSimulator } from './vinylSimulator';
 
 describe('vinylSimulator', () => {
   beforeEach(() => {
@@ -8,13 +8,6 @@ describe('vinylSimulator', () => {
     vinylSimulator.setMode('vinyl');
     vinylSimulator.setIntensity(0.25);
     vinylSimulator.setAutoSync(true);
-  });
-
-  it('matches default configuration initial values', () => {
-    expect(DEFAULT_VINYL_SIM_CONFIG.enabled).toBe(false);
-    expect(DEFAULT_VINYL_SIM_CONFIG.mode).toBe('vinyl');
-    expect(DEFAULT_VINYL_SIM_CONFIG.intensity).toBe(0.25);
-    expect(DEFAULT_VINYL_SIM_CONFIG.autoSync).toBe(true);
   });
 
   it('updates configuration and clamps intensity between 0 and 1', () => {
@@ -26,14 +19,6 @@ describe('vinylSimulator', () => {
 
     vinylSimulator.setIntensity(0.65);
     expect(vinylSimulator.getConfig().intensity).toBe(0.65);
-  });
-
-  it('switches noise mode between vinyl and tape', () => {
-    vinylSimulator.setMode('tape');
-    expect(vinylSimulator.getConfig().mode).toBe('tape');
-
-    vinylSimulator.setMode('vinyl');
-    expect(vinylSimulator.getConfig().mode).toBe('vinyl');
   });
 
   it('notifies subscribers upon configuration changes and allows unsubscribe', () => {

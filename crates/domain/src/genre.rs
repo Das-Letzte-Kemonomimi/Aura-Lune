@@ -46,6 +46,7 @@ pub fn split_genres(raw: &str) -> Vec<&str> {
 }
 
 /// Joins the values of one or several genre fields into one string, `None` when nothing is left.
+/// Composer fields follow the same rules.
 pub fn join_genres<'a>(values: impl IntoIterator<Item = &'a str>) -> Option<String> {
     let all: Vec<&str> = values.into_iter().collect();
     let joined = split_genres(&all.join(";")).join(GENRE_JOINER);

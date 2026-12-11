@@ -21,6 +21,7 @@ import { TranscodeRangeOption } from './TranscodeRangeOption';
 import { TranscodeDspOption } from './TranscodeDspOption';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
+import { isRemoteUri } from '../../../utils/providerUri';
 
 export interface ExportFormProps {
   language: Language;
@@ -131,6 +132,7 @@ export const ExportForm: React.FC<ExportFormProps> = (props) => {
   const parsedA = parseTimeToMs(transcodeRangeA) ?? 0;
   const parsedB = parseTimeToMs(transcodeRangeB);
   const isOrderInvalid = parsedB !== null && parsedB <= parsedA;
+  const isRemoteSource = isRemoteUri(filePath);
   const percent = transcodeProgress && transcodeProgress.percent > 0 ? Math.round(transcodeProgress.percent) : 0;
   const formatLabels = { Opus: 'Ogg Opus', Flac: loc.settings.losslessFlac, Wav: loc.settings.wavPcm } as const;
 
@@ -162,6 +164,11 @@ export const ExportForm: React.FC<ExportFormProps> = (props) => {
               {loc.settings.chooseFile}
             </Button>
           </div>
+          {isRemoteSource && (
+            <Callout tone="amber" className="mt-2">
+              {loc.common.needsLocalFile}
+            </Callout>
+          )}
         </div>
 
         <div>
@@ -262,7 +269,7 @@ export const ExportForm: React.FC<ExportFormProps> = (props) => {
         </Card>
       )}
 
-      <Button variant="primary" size="lg" onClick={onTranscode} disabled={isTranscoding || !transcodeOutput.trim()} className="w-full py-3.5">
+      <Button variant="primary" size="lg" onClick={onTranscode} disabled={isTranscoding || !transcodeOutput.trim() || isRemoteSource} className="w-full py-3.5">
         {isTranscoding && <Spinner size="md" tone="current" />}
         {isTranscoding ? fmt(loc.settings.transcodeRenderingProgress, String(percent)) : loc.settings.exportOpus}
       </Button>

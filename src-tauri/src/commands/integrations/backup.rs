@@ -1,11 +1,12 @@
-//! Full profile backup export and import (DSP presets, themes, playlists).
+//! Full profile backup export and import (DSP presets, themes, playlists, smart playlists).
 
 use super::super::error::CommandError;
 use crate::commands::playlists::PlaylistExportDto;
 use crate::AppState;
+use domain::smart_playlist::SmartRules;
 use domain::Theme;
 use serde::{Deserialize, Serialize};
-use storage::DspPresetRecord;
+use storage::{Database, DspPresetRecord};
 use tauri::{Manager, State};
 use tracing::{info, warn};
 
@@ -16,6 +17,44 @@ pub struct ProfileBackupDto {
     pub dsp_presets: Vec<DspPresetRecord>,
     pub themes: Vec<Theme>,
     pub playlists: Vec<PlaylistExportDto>,
+    /// Missing from backups made by older versions.
+    #[serde(default)]
+    pub smart_playlists: Vec<SmartPlaylistExportDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SmartPlaylistExportDto {
+    pub name: String,
+    pub rules: SmartRules,
+}
+
+pub async fn export_smart_playlists(
+    db: &Database,
+) -> Result<Vec<SmartPlaylistExportDto>, CommandError> {
+    let playlists = db.list_smart_playlists().await?;
+    Ok(playlists
+        .into_iter()
+        .map(|p| SmartPlaylistExportDto {
+            name: p.name,
+            rules: p.rules,
+        })
+        .collect())
+}
+
+/// Adds the smart playlists of a backup and returns how many were added. One whose name is
+/// already taken is left as it is.
+pub async fn restore_smart_playlists(db: &Database, playlists: &[SmartPlaylistExportDto]) -> usize {
+    let mut restored = 0;
+    for playlist in playlists {
+        match db
+            .save_smart_playlist(None, &playlist.name, &playlist.rules)
+            .await
+        {
+            Ok(_) => restored += 1,
+            Err(e) => warn!("Skipped smart playlist '{}': {e}", playlist.name),
+        }
+    }
+    restored
 }
 
 #[tauri::command]
@@ -54,6 +93,7 @@ pub async fn export_profile_backup(
         dsp_presets: presets,
         themes,
         playlists: playlist_exports,
+        smart_playlists: export_smart_playlists(&state.db).await?,
     };
 
     let json = serde_json::to_string_pretty(&backup)
@@ -167,9 +207,10 @@ pub async fn import_profile_backup(
         .db
         .import_profile_entries(&preset_refs, &normalized_themes, &playlists_with_ids)
         .await?;
+    let restored_smart = restore_smart_playlists(&state.db, &backup.smart_playlists).await;
 
     Ok(format!(
-        "Restored the profile (backup version: {}): {} DSP presets, {} themes, {} playlists.",
-        backup.version, restored_presets, restored_themes, restored_playlists
+        "Restored the profile (backup version: {}): {} DSP presets, {} themes, {} playlists, {} smart playlists.",
+        backup.version, restored_presets, restored_themes, restored_playlists, restored_smart
     ))
 }

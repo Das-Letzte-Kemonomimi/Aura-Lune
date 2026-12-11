@@ -1,5 +1,6 @@
 //! Initialisation of app state, the SQLite database, integration clients, the session and initial playback.
 
+use crate::commands::devices::AUDIO_OUTPUT_SETTING;
 use crate::commands::library::TagRefreshState;
 use crate::commands::library_refresh::LibraryJobState;
 use crate::commands::playback::{
@@ -15,6 +16,7 @@ pub use crate::setup::session::{
     is_demo_session_state, is_radio_session_state, restore_radio_session_item, SavedRadioStation,
     SavedSessionState, SessionSaver, DEFAULT_SAMPLE_ITEM_ID,
 };
+use crate::setup::sound_analysis::{SoundAnalysis, SOUND_ANALYSIS_SETTING};
 use crate::setup::tray::setup_tray_and_window_events;
 use crate::AppState;
 use audio_engine::AudioEngine;
@@ -44,6 +46,18 @@ pub const AUTOPLAY_SETTING: &str = "autoplay_enabled";
 /// Backend setting that enables/disables restoring the previous playback session on startup.
 pub const RESTORE_SESSION_SETTING: &str = "restore_session_on_startup";
 
+/// Notes how large the screen is, which is as large as a wallpaper ever needs to be.
+fn record_screen_size(app: &tauri::App) {
+    let Ok(monitors) = app.available_monitors() else {
+        return;
+    };
+    let (width, height) = monitors.iter().fold((0, 0), |(width, height), monitor| {
+        let size = monitor.size();
+        (size.width.max(width), size.height.max(height))
+    });
+    crate::media_cache::init_screen_size(width, height);
+}
+
 fn init_storage_and_paths(
     app: &tauri::App,
     rt: &tokio::runtime::Runtime,
@@ -62,6 +76,7 @@ fn init_storage_and_paths(
     let cache_dir = data_dir.join("cache");
     crate::media_protocol::init_app_data_dir(data_dir.clone());
     crate::media_cache::init_thumbnail_cache_dir(cache_dir.join("thumbs"));
+    record_screen_size(app);
 
     let db = match rt.block_on(Database::open(&db_path)) {
         Ok(db) => db,
@@ -152,6 +167,13 @@ fn apply_startup_audio_settings(
         let _ = engine.set_dsp_block_size(size);
     }
 
+    // An unplugged device stays the choice; the engine plays through the default meanwhile.
+    if let Some(device) = settings.get(AUDIO_OUTPUT_SETTING).filter(|d| !d.is_empty()) {
+        if let Err(e) = engine.set_output_device(Some(device.clone())) {
+            tracing::warn!("Failed to restore the output device: {e}");
+        }
+    }
+
     // Volume is remembered independently of session restore (written when the app quits).
     let saved_volume = settings
         .get(VOLUME_SETTING_KEY)
@@ -211,7 +233,7 @@ fn push_paused_mpris(
         let resolved_art = if initial_art.is_some() {
             initial_art
         } else {
-            tokio::task::spawn_blocking(move || {
+            crate::media_cache::run_thumbnail_job(move || {
                 if let Some(cover_p) = db_cover_path {
                     if let Some(thumb) = crate::media_cache::thumbnail_file(
                         Path::new(&cover_p),
@@ -584,9 +606,15 @@ fn build_app_state(
     let queue_saver = QueueSaver::spawn(&rt, engine.clone(), db.clone());
     let session_saver = SessionSaver::spawn(&rt, engine.clone(), db.clone(), radio.clone());
 
+    let sound_profiles = Arc::new(crate::setup::sound_profiles::SoundProfiles::new(
+        engine.clone(),
+        db.clone(),
+    ));
+
     AppState {
         engine,
         db,
+        sound_profiles,
         queue_saver,
         session_saver,
         scanner: Arc::new(LibraryScanner::new(cache_dir)),
@@ -622,6 +650,12 @@ fn build_app_state(
         autoplay_enabled: Arc::new(std::sync::atomic::AtomicBool::new(
             settings
                 .get(AUTOPLAY_SETTING)
+                .map(|v| v != "false")
+                .unwrap_or(true),
+        )),
+        sound_analysis: Arc::new(SoundAnalysis::new(
+            settings
+                .get(SOUND_ANALYSIS_SETTING)
                 .map(|v| v != "false")
                 .unwrap_or(true),
         )),
@@ -708,6 +742,8 @@ fn spawn_startup_tasks(
     crate::setup::spawn_playback_ticker(app_handle.clone());
     crate::setup::spawn_update_checker(app_handle.clone());
     crate::setup::spawn_background_cover_worker(app_handle.clone());
+    crate::setup::spawn_sound_profile_watcher(app_handle.clone());
+    crate::setup::spawn_library_watcher(app_handle.clone());
 
     let state_for_tags = app_state.clone();
     let app_handle_for_tags = app_handle.clone();
@@ -887,6 +923,9 @@ pub fn init_app(
     }
 
     crate::setup::autoplay::install_next_hook(&app_state);
+    app_state
+        .sound_analysis
+        .start(app_state.db.clone(), rt.handle().clone());
     let _ = app_state.provider_events.set(app.handle().clone());
     app.manage(app_state.clone());
     app.manage(domain::window::MiniPlayerMemory::default());

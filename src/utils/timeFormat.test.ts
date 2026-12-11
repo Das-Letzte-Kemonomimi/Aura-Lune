@@ -11,15 +11,16 @@ import {
 } from './timeFormat';
 
 describe('timeFormat utility', () => {
-  describe('formatTime', () => {
-    it('handles zero, negative, null, undefined, and NaN gracefully', () => {
-      expect(formatTime(0)).toBe('0:00');
-      expect(formatTime(-1000)).toBe('0:00');
-      expect(formatTime(null)).toBe('0:00');
-      expect(formatTime(undefined)).toBe('0:00');
-      expect(formatTime(NaN)).toBe('0:00');
-    });
+  it('shows each formatter placeholder for zero, negative or missing input', () => {
+    for (const input of [0, -1000, null, undefined, NaN]) {
+      expect(formatTime(input)).toBe('0:00');
+      expect(formatTimeMs(input)).toBe('0:00.000');
+      expect(formatDuration(input)).toBe('--:--');
+      expect(formatAlbumDuration(input)).toBe('');
+    }
+  });
 
+  describe('formatTime', () => {
     it('formats normal seconds and minutes with zero-padding', () => {
       expect(formatTime(5000)).toBe('0:05');
       expect(formatTime(59000)).toBe('0:59');
@@ -31,14 +32,6 @@ describe('timeFormat utility', () => {
   });
 
   describe('formatTimeMs', () => {
-    it('handles invalid inputs returning 0:00.000', () => {
-      expect(formatTimeMs(0)).toBe('0:00.000');
-      expect(formatTimeMs(-50)).toBe('0:00.000');
-      expect(formatTimeMs(null)).toBe('0:00.000');
-      expect(formatTimeMs(undefined)).toBe('0:00.000');
-      expect(formatTimeMs(NaN)).toBe('0:00.000');
-    });
-
     it('formats millisecond precision with proper 3-digit padding', () => {
       expect(formatTimeMs(5)).toBe('0:00.005');
       expect(formatTimeMs(50)).toBe('0:00.050');
@@ -48,14 +41,6 @@ describe('timeFormat utility', () => {
   });
 
   describe('formatDuration', () => {
-    it('returns placeholder --:-- for invalid or non-positive durations', () => {
-      expect(formatDuration(0)).toBe('--:--');
-      expect(formatDuration(-10)).toBe('--:--');
-      expect(formatDuration(null)).toBe('--:--');
-      expect(formatDuration(undefined)).toBe('--:--');
-      expect(formatDuration(NaN)).toBe('--:--');
-    });
-
     it('formats tracks under an hour as M:SS', () => {
       expect(formatDuration(5000)).toBe('0:05');
       expect(formatDuration(185000)).toBe('3:05');
@@ -165,14 +150,6 @@ describe('formatListenTime', () => {
 });
 
 describe('formatAlbumDuration', () => {
-  it('returns empty string for zero, negative, or missing durations', () => {
-    expect(formatAlbumDuration(0)).toBe('');
-    expect(formatAlbumDuration(-1000)).toBe('');
-    expect(formatAlbumDuration(null)).toBe('');
-    expect(formatAlbumDuration(undefined)).toBe('');
-    expect(formatAlbumDuration(NaN)).toBe('');
-  });
-
   it('formats minutes and seconds under an hour and hours/minutes from an hour up', () => {
     expect(formatAlbumDuration(45_000)).toBe('0m 45s');
     expect(formatAlbumDuration(3 * 60_000 + 5_000)).toBe('3m 5s');

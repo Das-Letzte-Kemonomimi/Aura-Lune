@@ -20,6 +20,9 @@ const CLOSE_BPM: f64 = 10.0;
 const COMPATIBLE_KEY: f64 = 10.0;
 const FAVORITE: f64 = 5.0;
 const RECENTLY_SKIPPED: f64 = -20.0;
+/// What the closest-sounding candidate gets over the least alike one: the heaviest single
+/// signal, but not enough to outweigh everything the tags say.
+const SOUNDS_ALIKE: f64 = 60.0;
 /// Upper bound of the random part of a score, so equal matches do not always play in one order.
 const JITTER: f64 = 8.0;
 
@@ -37,6 +40,8 @@ pub struct AutoplayCandidate {
     /// 0 to 5.
     pub rating: u8,
     pub recently_skipped: bool,
+    /// How alike it sounds to the seed (cosine similarity), when both have been analysed.
+    pub similarity: Option<f32>,
 }
 
 /// What the recently played tracks of the queue have in common.
@@ -165,6 +170,14 @@ pub fn rank_candidates(
         .map(|genre| genre.key)
         .collect();
 
+    // Similarities of one model sit in a narrow band, so they are compared with each other.
+    let (least, most) = candidates
+        .iter()
+        .filter_map(|track| track.similarity)
+        .fold((f32::MAX, f32::MIN), |(low, high), s| {
+            (low.min(s), high.max(s))
+        });
+
     let mut scored: Vec<(f64, &AutoplayCandidate)> = candidates
         .iter()
         .map(|track| {
@@ -197,6 +210,9 @@ pub fn rank_candidates(
                 if seed_key.is_compatible(key) {
                     score += COMPATIBLE_KEY;
                 }
+            }
+            if let Some(similarity) = track.similarity.filter(|_| most > least) {
+                score += SOUNDS_ALIKE * f64::from((similarity - least) / (most - least));
             }
             if track.favorite {
                 score += FAVORITE;

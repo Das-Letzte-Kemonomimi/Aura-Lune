@@ -75,6 +75,11 @@ pub fn update_system_icons(app: &tauri::AppHandle, style: &str) -> Result<(), Co
     }
     crate::setup::tray::update_tray_icon(app, clean_style);
 
+    // The Flatpak ships its own icon and desktop entry, and cannot write the host's.
+    if crate::setup::is_flatpak() {
+        return Ok(());
+    }
+
     let identity = install_identity(
         std::env::var("AURALUNE_CHANNEL").ok().as_deref(),
         std::env::var("APPIMAGE").ok().as_deref(),

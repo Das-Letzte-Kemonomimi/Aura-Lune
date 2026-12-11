@@ -1,6 +1,7 @@
 //! Single-lock playback status snapshot for the UI ticker and commands.
 
 use super::*;
+use domain::bit_perfect::{active_stages, ProcessingStage, SignalPath};
 
 /// Complete engine state captured under a single `inner` + `queue` pass.
 #[derive(Debug, Clone)]
@@ -31,6 +32,41 @@ pub struct EngineStatusSnapshot {
     pub is_stems_active: bool,
     pub active_stem_project_id: Option<i64>,
     pub is_loading: bool,
+    /// Stages that currently change samples, in signal-chain order. Empty means bit-perfect.
+    pub processing_stages: Vec<ProcessingStage>,
+}
+
+impl PipelineInner {
+    /// What the pipeline does to the audio right now, for the bit-perfect rule.
+    fn signal_path(&self, volume: f64) -> SignalPath {
+        SignalPath {
+            stems_active: self.stem_mixer_elements.is_some(),
+            crossfade_active: self.deck.as_ref().is_some_and(|d| d.outgoing.is_some()),
+            resampled: self
+                .deck
+                .as_ref()
+                .and_then(|d| d.current.format())
+                .is_some_and(|(rate, _)| rate > crate::dsp_node::MAX_SAMPLE_RATE),
+            dsp_engine_active: self.dsp_params.engine != DspEngine::Bypass,
+            tempo_ratio: self.dsp_params.tempo_ratio,
+            pitch_semitones: self.dsp_params.pitch_semitones,
+            rate_ratio: self.dsp_params.rate_ratio,
+            reverb_active: self.reverb_enabled && self.freeverb.is_some(),
+            graphic_eq_enabled: self.equalizer_state.enabled,
+            // Read back from the element, so it is exactly the gain that runs.
+            preamp_db: 20.0 * self.peq_preamp.property::<f64>("volume").log10(),
+            parametric_eq_enabled: self.parametric_eq_state.enabled,
+            parametric_eq_bands: self.parametric_eq_state.bands.len(),
+            bass_boost_db: self.bass_boost_db,
+            compressor_enabled: self.dynamics_state.compressor.enabled,
+            saturator: self.dynamics_state.saturator,
+            stereo_widener: self.stereo_widener_config.load(),
+            crossfeed_active: self.crossfeed_config.enabled && self.bs2b.is_some(),
+            replaygain_mode: self.replaygain_config.mode,
+            limiter_active: self.effective_limiter_enabled(),
+            volume,
+        }
+    }
 }
 
 impl AudioEngine {
@@ -55,12 +91,13 @@ impl AudioEngine {
         let replaygain_status = if replaygain_config.mode == ReplayGainMode::Off {
             (0.0, 0.0, inner.effective_limiter_enabled())
         } else {
-            let target: f64 = inner.rgvolume.property("target-gain");
-            let result: f64 = inner.rgvolume.property("result-gain");
+            let (target, result) = inner.replaygain_gains();
             (target, result, inner.effective_limiter_enabled())
         };
         let is_stems_active = inner.stem_mixer_elements.is_some();
         let active_stem_project_id = inner.active_stem_project_id;
+        let volume = self.volume();
+        let processing_stages = active_stages(&inner.signal_path(volume));
 
         let (loop_mode, shuffle, current_index, shuffle_cursor, queue_items_revision, current_item) = {
             let q = self.queue.lock_safe();
@@ -79,7 +116,7 @@ impl AudioEngine {
             state,
             position,
             duration,
-            volume: self.volume(),
+            volume,
             dsp_params,
             capabilities,
             loop_mode,
@@ -102,6 +139,7 @@ impl AudioEngine {
             is_stems_active,
             active_stem_project_id,
             is_loading: self.loading_gen.load(Ordering::SeqCst) != 0,
+            processing_stages,
         }
     }
 }

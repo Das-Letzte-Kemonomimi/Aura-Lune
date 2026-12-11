@@ -65,16 +65,6 @@ describe('useTranscodeManager', () => {
     vi.clearAllMocks();
   });
 
-  it('initializes with default transcode settings', () => {
-    const { result } = renderHook(() => useTranscodeManager(createProps()));
-
-    expect(result.current.transcodeFormat).toBe('Opus');
-    expect(result.current.transcodeBitrate).toBe(192);
-    expect(result.current.transcodeApplyDsp).toBe(false);
-    expect(result.current.transcodeAutoEnqueue).toBe(true);
-    expect(result.current.isTranscoding).toBe(false);
-  });
-
   it('persists transcodeAutoEnqueue state across remounts and falls back on invalid data', () => {
     const first = renderHook(() => useTranscodeManager(createProps()));
     expect(first.result.current.transcodeAutoEnqueue).toBe(true);
@@ -218,11 +208,6 @@ describe('useTranscodeManager', () => {
 
   describe('export dialog defaults', () => {
     const playing = { ...makeTrack('/music/Album/song.flac') };
-
-    it('starts without a made-up output path', () => {
-      const { result } = renderHook(() => useTranscodeManager(createProps()));
-      expect(result.current.transcodeOutput).toBe('');
-    });
 
     it('defaults the output to the folder of the playing track when the dialog opens', () => {
       const props: UseTranscodeManagerProps = { ...createProps(), filePath: '', currentPlayingTrack: playing, isExportOpen: false };

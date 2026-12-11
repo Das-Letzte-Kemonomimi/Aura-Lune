@@ -1,6 +1,6 @@
 use super::helpers::{
     detect_kind_from_browse_id, largest_thumbnail, normalize_playlist_id, parse_responsive_item,
-    runs_text, text_or_simple, PROVIDER_ID,
+    runs_text, text_or_simple, upscale_art_url, PROVIDER_ID,
 };
 use crate::model::{CatalogItem, CatalogItemKind};
 use crate::shared::parse_duration_text_ms;
@@ -63,7 +63,7 @@ fn parse_card_shelf(r: &Value) -> Option<CatalogItem> {
         subtitle,
         album: None,
         duration_ms: None,
-        cover_url,
+        cover_url: cover_url.map(upscale_art_url),
         explicit: false,
         browse_params: browse_ep
             .get("params")

@@ -21,11 +21,14 @@ import type {
   QueueInsertMode,
   SearchResults,
 } from '../types/integrations';
+import type { AlbumPlaybackBehavior } from '../types/playback';
 
 export type SearchFilterKind = CatalogItemKind | 'all';
 
 export interface UseSearchIntegrationsOptions {
   enabled?: boolean;
+  /** The "Playback Queue Behavior" setting. */
+  albumPlaybackMode?: AlbumPlaybackBehavior;
   refreshQueue?: () => Promise<void>;
   refreshStatus?: () => Promise<void>;
   showMessage?: (msg: string, isError?: boolean) => void;
@@ -33,6 +36,7 @@ export interface UseSearchIntegrationsOptions {
 
 export function useSearchIntegrations({
   enabled = true,
+  albumPlaybackMode = 'replace',
   refreshQueue,
   refreshStatus,
   showMessage,
@@ -393,11 +397,15 @@ export function useSearchIntegrations({
   }, []);
 
   const playItems = useCallback(
-    async (items: CatalogItem[], startIndex = 0) => {
+    async (items: CatalogItem[], startIndex = 0, wholeList = false) => {
       if (items.length === 0) return;
       setIsStartingPlayback(true);
+      // "Single track" is about picking one song. Play all, Shuffle and album or playlist cards
+      // ask for a list, so they queue it: playing only its first song would be useless.
+      const isList = wholeList || items[startIndex]?.kind !== 'track';
+      const mode = albumPlaybackMode === 'single' && isList ? 'replace' : albumPlaybackMode;
       try {
-        await playSearchItems(items, startIndex);
+        await playSearchItems(items, startIndex, mode);
         await Promise.all([refreshQueue?.(), refreshStatus?.()]);
       } catch (e: unknown) {
         showMessage?.(errorMessage(e), true);
@@ -405,7 +413,7 @@ export function useSearchIntegrations({
         setIsStartingPlayback(false);
       }
     },
-    [refreshQueue, refreshStatus, showMessage],
+    [albumPlaybackMode, refreshQueue, refreshStatus, showMessage],
   );
 
   const queueItems = useCallback(

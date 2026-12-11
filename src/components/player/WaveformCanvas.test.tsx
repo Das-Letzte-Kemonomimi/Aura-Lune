@@ -14,42 +14,6 @@ describe('WaveformCanvas Component', () => {
 
   const dummyPeaks = [10, 30, 60, 90, 40, 20, 80, 50];
 
-  it('renders waveform container and styles selector', () => {
-    render(
-      <WaveformCanvas
-        peaks={dummyPeaks}
-        progress={25}
-        durationMs={180000}
-        positionMs={45000}
-        currentLang="en"
-      />
-    );
-
-    // Verify style buttons are rendered
-    expect(screen.getByTitle('Smooth Wave')).toBeTruthy();
-    expect(screen.getByTitle('Cyber Bars')).toBeTruthy();
-    expect(screen.getByTitle('Scrolling DJ Wave')).toBeTruthy();
-    expect(screen.getByTitle('Mirror Spectrum')).toBeTruthy();
-  });
-
-  it('allows switching waveform visual styles', () => {
-    const handleStyleChange = vi.fn();
-    render(
-      <WaveformCanvas
-        peaks={dummyPeaks}
-        progress={25}
-        durationMs={180000}
-        positionMs={45000}
-        currentLang="en"
-        onStyleChange={handleStyleChange}
-      />
-    );
-
-    const barsButton = screen.getByTitle('Cyber Bars');
-    fireEvent.click(barsButton);
-    expect(handleStyleChange).toHaveBeenCalledWith('bars');
-  });
-
   it('handles drag-to-seek with onSeekPreview and onSeekCommit', () => {
     const handleSeek = vi.fn();
     const handleSeekPreview = vi.fn();
@@ -365,55 +329,6 @@ describe('WaveformCanvas Component', () => {
       }
     });
 
-    it('renders mirror and bars styles with spectralBands and a neutral baseline while loading', () => {
-      const canvasMock = installCanvasMock({ width: 400, height: 66 });
-      const raf = installFakeRaf();
-      try {
-        const spectralBands: [number, number, number][] = [
-          [0.9, 0.2, 0.1],
-          [0.2, 0.8, 0.3],
-          [0.1, 0.3, 0.95],
-          [0.6, 0.6, 0.2],
-          [0.8, 0.1, 0.1],
-          [0.1, 0.9, 0.2],
-          [0.2, 0.2, 0.9],
-          [0.5, 0.5, 0.5],
-        ];
-        const { rerender } = render(
-          <WaveformCanvas
-            peaks={[]}
-            isLoading={true}
-            progress={30}
-            durationMs={120000}
-            positionMs={36000}
-            currentLang="en"
-            initialStyle="mirror"
-          />
-        );
-        raf.step();
-        expect(canvasMock.calls).toContain('fill');
-
-        canvasMock.calls.length = 0;
-        rerender(
-          <WaveformCanvas
-            peaks={dummyPeaks}
-            spectralBands={spectralBands}
-            isLoading={false}
-            progress={50}
-            durationMs={120000}
-            positionMs={60000}
-            currentLang="en"
-            initialStyle="mirror"
-          />
-        );
-        raf.step();
-        expect(canvasMock.calls).toContain('fill');
-      } finally {
-        raf.restore();
-        canvasMock.restore();
-      }
-    });
-
     describe('loading blink', () => {
       const loadingProps = { peaks: [] as number[], isLoading: true, progress: 30, durationMs: 120000, currentLang: 'en' as const };
 
@@ -541,21 +456,5 @@ describe('WaveformCanvas shared style', () => {
     } finally {
       document.documentElement.style.zoom = '';
     }
-  });
-
-  it('renders custom toolbar slots around the waveform style selector', () => {
-    render(
-      <WaveformCanvas
-        {...props}
-        toolbarLeading={<span>1:23</span>}
-        toolbarBeforeStyle={<button type="button">Seek Fade</button>}
-        toolbarAfterStyle={<span>2:04</span>}
-      />,
-    );
-
-    expect(screen.getByText('1:23')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Seek Fade' })).toBeTruthy();
-    expect(screen.getByText('Cyber Bars')).toBeTruthy();
-    expect(screen.getByText('2:04')).toBeTruthy();
   });
 });

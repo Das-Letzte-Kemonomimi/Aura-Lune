@@ -1,0 +1,61 @@
+import React from 'react';
+import type { Translations } from '../../i18n';
+import { useSoundAnalysis } from '../../hooks/useSoundAnalysis';
+import type { SoundAnalysisStatus } from '../../types/discovery';
+import { fmt } from '../../utils/fmt';
+import { Button, Callout, Card, ProgressBar, SectionHeader } from '../ui';
+import { Activity } from '../ui/icons';
+
+function stateText(status: SoundAnalysisStatus, loc: Translations): string {
+  if (!status.enabled) return loc.discovery.analysisPaused;
+  if (status.running) return loc.discovery.analysisRunning;
+  if (status.analysed + status.failed >= status.total) return loc.discovery.analysisDone;
+  return loc.discovery.analysisWaiting;
+}
+
+/** How much of the library the sound model has heard, with a pause switch. */
+export const SoundAnalysisCard: React.FC<{ loc: Translations }> = ({ loc }) => {
+  const { status, error, setEnabled } = useSoundAnalysis();
+  if (!status) return error ? <Callout tone="danger">{error}</Callout> : null;
+
+  const progress = status.total > 0 ? (status.analysed / status.total) * 100 : 0;
+
+  return (
+    <Card padding="sm" className="flex flex-col gap-2.5">
+      <SectionHeader
+        icon={<Activity size={18} />}
+        tone="purple"
+        title={loc.discovery.analysisTitle}
+        description={stateText(status, loc)}
+      />
+      <ProgressBar value={progress} label={loc.discovery.analysisTitle} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs text-fg-muted">
+          {fmt(loc.discovery.analysisProgress, status.analysed, status.total)}
+          {status.failed > 0 && ` · ${fmt(loc.discovery.analysisFailed, status.failed)}`}
+        </span>
+        <div className="flex gap-2">
+          {status.error && status.enabled && (
+            // Turning it on again makes the backend retry the model.
+            <Button size="sm" onClick={() => void setEnabled(true)}>
+              {loc.discovery.retry}
+            </Button>
+          )}
+          <Button size="sm" onClick={() => void setEnabled(!status.enabled)}>
+            {status.enabled ? loc.discovery.pause : loc.discovery.resume}
+          </Button>
+        </div>
+      </div>
+      {status.error && (
+        <Callout tone="danger" role="alert">
+          {fmt(loc.discovery.analysisError, status.error)}
+        </Callout>
+      )}
+      {error && (
+        <Callout tone="danger" role="alert">
+          {error}
+        </Callout>
+      )}
+    </Card>
+  );
+};

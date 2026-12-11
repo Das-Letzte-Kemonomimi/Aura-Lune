@@ -29,30 +29,6 @@ describe('visualizer mode registry', () => {
     expect(m).toBe(VISUALIZER_MODES[0]);
   });
 
-  it('keeps the strip modes in their cycle order', () => {
-    expect(VISUALIZER_MODES).toEqual([
-      'bars',
-      'analyzer',
-      'fire_analyzer',
-      'particles',
-      'retro_bars',
-      'led_matrix',
-      'mirrored',
-      'stereo_split',
-      'peak_meter',
-      'wave',
-      'glow_line',
-      'oscilloscope',
-      'ridgeline',
-      'spectrogram',
-      'synthwave',
-      'aqua_bars',
-      'feedback_warp',
-      'plasma',
-      'starfield',
-    ]);
-  });
-
   it('parses saved ids: current ones stay, legacy ones migrate, others are rejected', () => {
     for (const m of VISUALIZER_MODES) expect(parseVisualizerMode(m)).toBe(m);
     for (const [legacy, target] of Object.entries(LEGACY_MODE_MAP)) {

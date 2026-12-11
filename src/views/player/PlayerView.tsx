@@ -8,6 +8,7 @@ import type { SpectralBandTriple } from '../../types/analysis';
 import { type QueueItem, type PlaybackQueue, type QueueCleanupAction } from '../../types/queue';
 import type { TrackBookmarkDto } from '../../types/player';
 import type { PlaylistOrigin } from '../../utils/playlistOrigins';
+import type { PracticeSession } from '../../hooks/usePracticeMode';
 import type { DspCombinationInfo } from '../dsp/DspStudioView';
 import { type Language, getTranslations } from '../../i18n';
 import type { AmbienceMode } from '../../components/player';
@@ -60,6 +61,8 @@ export interface PlayerViewProps {
   setIsAudioPathModalOpen: (v: boolean) => void;
   setIsLoFiModalOpen: (v: boolean) => void;
   setIsLoopEditorOpen: (v: boolean) => void;
+  setIsPracticeModeOpen: (v: boolean) => void;
+  practiceSession: PracticeSession;
   setIsBookmarksModalOpen: (v: boolean) => void;
   setIsSaveQueueModalOpen: (v: boolean) => void;
   setStatsModalTrack: (t: TrackRecord | null) => void;

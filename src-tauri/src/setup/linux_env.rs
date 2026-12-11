@@ -412,12 +412,38 @@ pub fn ytdlp_tokio_command() -> tokio::process::Command {
     cmd
 }
 
-/// Initialises the Linux environment variables (GStreamer, WebKit2GTK, glib).
+/// Allocations of at least this many bytes get their own mapping, returned to the system on free.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+const MMAP_THRESHOLD_BYTES: libc::c_int = 1024 * 1024;
+
+/// Left alone, glibc raises that threshold once large blocks are freed, so decoded images end up in
+/// per-thread arenas that rarely shrink. Setting it explicitly keeps it where it is.
+fn return_large_allocations_to_the_system() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: `mallopt` only changes an allocator tunable and takes no pointers.
+    unsafe {
+        libc::mallopt(libc::M_MMAP_THRESHOLD, MMAP_THRESHOLD_BYTES);
+    }
+}
+
+/// Initialises the process: allocator, and the GStreamer, WebKit2GTK and glib environment.
 pub fn init_linux_environment() {
+    return_large_allocations_to_the_system();
     #[cfg(target_os = "linux")]
     {
-        glib::set_prgname(Some("auralune"));
+        // The desktop matches the window to its desktop entry by this name.
+        glib::set_prgname(Some(if super::is_flatpak() {
+            super::FLATPAK_APP_ID
+        } else {
+            "auralune"
+        }));
         glib::set_application_name("Auralune");
+
+        // The Flatpak runtime already points GStreamer and WebKit at the right places. Overriding
+        // them would hide the app's own plugins in `/app` and the runtime's codec extension.
+        if super::is_flatpak() {
+            return;
+        }
 
         let appdir = std::env::var_os("APPDIR").filter(|s| !s.is_empty());
         if appdir.is_some() {

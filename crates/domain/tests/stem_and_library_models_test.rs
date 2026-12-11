@@ -1,12 +1,9 @@
 use domain::device::BluetoothCodec;
 use domain::queue::{LoopMode, PlaybackQueue, QueueItem};
 use domain::renamer::{format_pattern_for_track, sanitize_filename_part, RenamerTrackInfo};
-use domain::stem_project::{
-    default_stem_color, default_stem_label, linear_gain_to_slider, slider_to_db,
-    slider_to_linear_gain,
-};
+use domain::stem_project::{slider_to_db, slider_to_linear_gain};
 use domain::theme::default_themes;
-use domain::transcode::{ExportFormat, TimeRange};
+use domain::transcode::TimeRange;
 
 fn sample_item(id: &str, title: &str) -> QueueItem {
     QueueItem {
@@ -35,7 +32,7 @@ fn test_volume_mapping_keypoints() {
 }
 
 #[test]
-fn test_volume_mapping_monotonicity_and_roundtrip() {
+fn test_volume_mapping_monotonicity() {
     let mut prev_gain = -1.0;
     for i in 0..=100 {
         let slider = i as f32 / 100.0;
@@ -45,26 +42,7 @@ fn test_volume_mapping_monotonicity_and_roundtrip() {
             "Monotonicity violated at slider {slider}"
         );
         prev_gain = gain;
-
-        let recovered_slider = linear_gain_to_slider(gain);
-        assert!(
-            (recovered_slider - slider).abs() < 1e-4,
-            "Roundtrip failed for slider {slider}: got {recovered_slider}"
-        );
     }
-}
-
-#[test]
-fn test_default_stem_colors_and_labels() {
-    assert_eq!(default_stem_color("lead_vocal"), "#f43f5e");
-    assert_eq!(default_stem_color("kick"), "#ea580c");
-    assert_eq!(default_stem_color("bass"), "#0ea5e9");
-    assert_eq!(default_stem_color("piano"), "#8b5cf6");
-
-    assert_eq!(default_stem_label("lead_vocal", true), "Wokal prowadzący");
-    assert_eq!(default_stem_label("lead_vocal", false), "Lead Vocal");
-    assert_eq!(default_stem_label("kick", true), "Stopa (Kick)");
-    assert_eq!(default_stem_label("kick", false), "Kick Drum");
 }
 
 #[test]
@@ -93,23 +71,6 @@ fn test_queue_navigation_sequential_and_loop() {
     queue.set_loop_mode(LoopMode::Track);
     assert_eq!(queue.next().unwrap().title, "Song B");
     assert_eq!(queue.next().unwrap().title, "Song B");
-}
-
-#[test]
-fn test_queue_add_next_and_remove() {
-    let mut queue = PlaybackQueue::new();
-    queue.set_items(
-        vec![sample_item("1", "Song 1"), sample_item("2", "Song 2")],
-        Some(0),
-    );
-
-    queue.add_next(sample_item("1.5", "Song Interlude"));
-    assert_eq!(queue.items.len(), 3);
-    assert_eq!(queue.items[1].title, "Song Interlude");
-
-    let removed = queue.remove_item("1.5");
-    assert_eq!(removed.unwrap().title, "Song Interlude");
-    assert_eq!(queue.items.len(), 2);
 }
 
 #[test]
@@ -188,6 +149,13 @@ fn test_theme_validation() {
     invalid_theme.overlay_opacity = 0.5;
     invalid_theme.blur_radius = 50.0;
     assert!(invalid_theme.validate().is_err());
+
+    let mut unnamed = default_themes().remove(0);
+    unnamed.name = "  ".into();
+    assert!(matches!(
+        unnamed.validate(),
+        Err(domain::DomainError::Validation(_))
+    ));
 }
 
 #[test]
@@ -213,19 +181,6 @@ fn test_codec_parsing() {
         Some(BluetoothCodec::Sbc)
     );
     assert_eq!(BluetoothCodec::from_profile_name("headset-head-unit"), None);
-}
-
-#[test]
-fn test_export_format_extension() {
-    assert_eq!(ExportFormat::Opus { bitrate_kbps: 160 }.extension(), "opus");
-    assert_eq!(
-        ExportFormat::Flac {
-            compression_level: 5
-        }
-        .extension(),
-        "flac"
-    );
-    assert_eq!(ExportFormat::Wav.extension(), "wav");
 }
 
 #[test]

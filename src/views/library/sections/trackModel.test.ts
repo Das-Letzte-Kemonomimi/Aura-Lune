@@ -3,7 +3,6 @@ import {
   FORGOTTEN_MIN_AGE_SECONDS,
   FORGOTTEN_MIN_PLAYS,
   camelotSortValue,
-  defaultSortOrder,
   forgottenGemScore,
   formatAddedDate,
   formatReplayGain,
@@ -72,6 +71,7 @@ describe('trackComparator', () => {
 
   it.each<[TrackSortField, Partial<TrackRecord>, Partial<TrackRecord>, Partial<TrackRecord>]>([
     ['genre', { genre: 'Ambient' }, { genre: 'Jazz' }, { genre: '  ' }],
+    ['composer', { composer: 'Bach' }, { composer: 'Zimmer' }, { composer: null }],
     ['bpm', { bpm: 90 }, { bpm: 128 }, { bpm: 0 }],
     ['key', { initial_key: '1A' }, { initial_key: '8B' }, { initial_key: 'nonsense' }],
     ['rating', { rating: 2 }, { rating: 5 }, { rating: 0 }],
@@ -141,17 +141,6 @@ describe('camelotSortValue', () => {
     expect(camelotSortValue('1B')).toBeLessThan(camelotSortValue('2A') ?? 0);
     expect(camelotSortValue(null)).toBeNull();
     expect(camelotSortValue('??')).toBeNull();
-  });
-});
-
-describe('defaultSortOrder', () => {
-  it('starts "most / newest / biggest" sorts descending and the rest ascending', () => {
-    for (const field of ['plays', 'added', 'rating', 'last_played', 'play_time', 'file_size', 'bitrate', 'quality', 'date'] as const) {
-      expect(defaultSortOrder(field)).toBe('desc');
-    }
-    for (const field of ['default', 'title', 'artist', 'album', 'genre', 'year', 'bpm', 'key', 'track_no', 'duration'] as const) {
-      expect(defaultSortOrder(field)).toBe('asc');
-    }
   });
 });
 

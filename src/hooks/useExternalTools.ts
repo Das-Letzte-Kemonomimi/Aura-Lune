@@ -12,6 +12,8 @@ import {
 import type { ExternalToolsStatus, ToolId, ToolInstallProgress } from '../types/tools';
 import { notifyProvidersChanged } from './useProvidersConfig';
 import { useTauriEvent } from './useTauriEvent';
+import { toolsStatusStore } from '../state/settingsData';
+import { useSnapshot } from '../state/snapshotStore';
 
 /** Product names; not translated. */
 export const TOOL_LABELS: Record<ToolId, string> = { yt_dlp: 'yt-dlp', deno: 'Deno' };
@@ -31,7 +33,8 @@ export interface UseExternalToolsOptions {
  * daily auto-update toggle and a manual update check.
  */
 export function useExternalTools({ enabled = true, onChanged }: UseExternalToolsOptions = {}) {
-  const [status, setStatus] = useState<ExternalToolsStatus | null>(null);
+  // The last known status shows at once; the refresh on mount only updates it.
+  const status = useSnapshot(toolsStatusStore);
   const [isLoading, setIsLoading] = useState(enabled);
   const [busyTool, setBusyTool] = useState<ToolId | null>(null);
   const [progress, setProgress] = useState<ToolInstallProgress | null>(null);
@@ -41,7 +44,8 @@ export function useExternalTools({ enabled = true, onChanged }: UseExternalTools
   const refresh = useCallback(async () => {
     setIsLoading(true);
     try {
-      setStatus(await getToolsStatus());
+      const next = await getToolsStatus();
+      if (next) toolsStatusStore.set(next);
     } catch (e: unknown) {
       setError(errorMessage(e));
     } finally {
@@ -60,7 +64,7 @@ export function useExternalTools({ enabled = true, onChanged }: UseExternalTools
     enabled,
   );
   // A background auto-update replaced a managed copy.
-  useTauriEvent<ExternalToolsStatus>(TOOLS_UPDATED_EVENT, (next) => setStatus(next), enabled);
+  useTauriEvent<ExternalToolsStatus>(TOOLS_UPDATED_EVENT, (next) => toolsStatusStore.set(next), enabled);
 
   const runChange = useCallback(
     async (tool: ToolId, change: 'installed' | 'removed') => {
@@ -69,7 +73,7 @@ export function useExternalTools({ enabled = true, onChanged }: UseExternalTools
       setError(null);
       try {
         const next = change === 'installed' ? await installTool(tool) : await removeTool(tool);
-        setStatus(next);
+        toolsStatusStore.set(next);
         // Provider limitations (the YouTube banner) depend on the tools in use.
         notifyProvidersChanged(TOOLS_SOURCE_TOKEN);
         onChanged?.(tool, next, change);
@@ -92,7 +96,7 @@ export function useExternalTools({ enabled = true, onChanged }: UseExternalTools
     setIsChecking(true);
     setError(null);
     try {
-      setStatus(await checkToolUpdates());
+      toolsStatusStore.set(await checkToolUpdates());
     } catch (e: unknown) {
       setError(errorMessage(e));
     } finally {
@@ -102,11 +106,11 @@ export function useExternalTools({ enabled = true, onChanged }: UseExternalTools
 
   const setAutoUpdate = useCallback(async (autoUpdate: boolean) => {
     setError(null);
-    setStatus((prev) => (prev ? { ...prev, auto_update: autoUpdate } : prev));
+    toolsStatusStore.set((prev) => prev && { ...prev, auto_update: autoUpdate });
     try {
       await setSetting('tools_auto_update', String(autoUpdate));
     } catch (e: unknown) {
-      setStatus((prev) => (prev ? { ...prev, auto_update: !autoUpdate } : prev));
+      toolsStatusStore.set((prev) => prev && { ...prev, auto_update: !autoUpdate });
       setError(errorMessage(e));
     }
   }, []);

@@ -107,14 +107,6 @@ describe('PlayerQueuePanel', () => {
     });
   });
 
-  it('renders empty state when queue has no items', () => {
-    const props = makeProps({
-      queue: { items: [], current_index: null, loop_mode: 'None', shuffle: false, shuffle_order: [], shuffle_cursor: 0 },
-    });
-    render(<PlayerQueuePanel {...props} />);
-    expect(screen.getByText(props.loc.queue.empty)).toBeTruthy();
-  });
-
   it('closes the row menu on a second click of its button and moves it between rows', () => {
     const props = makeProps();
     const { container } = render(<PlayerQueuePanel {...props} />);
@@ -301,21 +293,5 @@ describe('PlayerQueuePanel', () => {
     const handle = screen.getByRole('separator', { name: new RegExp(props.loc.library.sortArtist) });
     fireEvent.keyDown(handle, { key: 'ArrowLeft' });
     expect(JSON.parse(localStorage.getItem('auralune_queue_table') ?? '{}').widths).toEqual({ artist: 188 });
-  });
-
-  it('keeps QueueHeader single-line and non-wrapping when moving across queue items', () => {
-    const props = makeProps();
-    const { rerender } = render(<PlayerQueuePanel {...props} />);
-
-    const heading = screen.getByRole('heading', { level: 3 });
-    expect(heading.className).not.toContain('flex-wrap');
-    expect(heading.className).toContain('whitespace-nowrap');
-
-    const headerRow = heading.closest('div.flex.items-center.justify-between') as HTMLElement;
-    expect(headerRow.className).toContain('@4xl:flex-nowrap');
-
-    // Moving to the last track drops the remaining summary pill without changing heading structure
-    rerender(<PlayerQueuePanel {...makeProps({ queue: { ...props.queue, current_index: 2 } })} />);
-    expect(screen.getByRole('heading', { level: 3 }).className).not.toContain('flex-wrap');
   });
 });

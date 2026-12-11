@@ -1,10 +1,199 @@
 [
   {
+    "version": "2.6.0",
+    "codename": "Radio & Karaoke",
+    "date": "2026-12-11",
+    "author": "Das Letzte Kemonomimi & Kamuri",
+    "isLatest": true,
+    "added": [
+      {
+        "en": "Settings → Output now lets you pick which device Aura-Lune plays on, such as headphones, a USB DAC or your monitor, without changing the rest of your system. Your choice is remembered.",
+        "pl": "W Ustawieniach → Wyjście można teraz wybrać urządzenie, na którym gra Aura-Lune, np. słuchawki, przetwornik USB lub monitor, bez zmiany reszty systemu. Wybór jest zapamiętywany."
+      },
+      {
+        "en": "Each output device can now have its own sound. Switch it on in Settings → Output and your equalizer, AutoEQ headphone profile, crossfeed and ReplayGain come back whenever you plug that device in, while your speakers keep theirs.",
+        "pl": "Każde urządzenie wyjściowe może mieć teraz własne brzmienie. Włącz to w Ustawieniach → Wyjście, a korektor, profil słuchawkowy AutoEQ, crossfeed i ReplayGain wrócą po każdym podłączeniu tego urządzenia, podczas gdy głośniki zachowają swoje."
+      },
+      {
+        "en": "Lyrics saved inside your music files now show up in the lyrics view, even without a separate .lrc file or an internet connection.",
+        "pl": "Teksty zapisane w plikach z muzyką pojawiają się teraz w widoku tekstu, nawet bez osobnego pliku .lrc i bez internetu."
+      },
+      {
+        "en": "Your library now keeps up on its own: music you add, move or delete in your music folders shows up while Aura-Lune is open. You can turn this off in Settings → Library.",
+        "pl": "Biblioteka aktualizuje się teraz sama: muzyka dodana, przeniesiona lub usunięta w Twoich folderach pojawia się, gdy Aura-Lune jest otwarta. Możesz to wyłączyć w Ustawienia → Biblioteka."
+      },
+      {
+        "en": "Make your own smart playlists in the Library: pick rules such as rating, genre, tempo, file format or how long since you last played a song, choose the order and how many songs to keep, and the list updates itself as your music changes.",
+        "pl": "Twórz w Bibliotece własne inteligentne playlisty: wybierz reguły, np. ocenę, gatunek, tempo, format pliku albo jak dawno słuchałeś utworu, ustal kolejność i liczbę utworów, a lista będzie aktualizować się sama wraz z Twoją muzyką."
+      },
+      {
+        "en": "Composers: the library now reads who composed each track. You can show it as a column, sort and filter by it, search with composer:name, and edit it in the tag editor.",
+        "pl": "Kompozytorzy: biblioteka odczytuje teraz, kto skomponował utwór. Możesz pokazać to w kolumnie, sortować i filtrować, szukać przez composer:nazwisko oraz edytować w edytorze tagów."
+      },
+      {
+        "en": "Your own server now keeps up with you: songs you play from Navidrome or Jellyfin are counted there, and you can mark favorites, give stars (Navidrome) and create, edit or delete its playlists from Aura-Lune.",
+        "pl": "Twój serwer jest teraz na bieżąco: odtworzenia z Navidrome i Jellyfin są tam zliczane, a z Aura-Lune możesz oznaczać ulubione, dawać gwiazdki (Navidrome) oraz tworzyć, zmieniać i usuwać tamtejsze playlisty."
+      },
+      {
+        "en": "Practice mode: loop the part you are learning and let the tempo climb a step on every repeat, with a count-in and a metronome that follow the song's beat. Open it with the metronome button next to the A and B buttons.",
+        "pl": "Tryb ćwiczeń: zapętl fragment, którego się uczysz, a tempo będzie rosnąć o krok przy każdym powtórzeniu, z odliczaniem i metronomem w rytm utworu. Otworzysz go przyciskiem metronomu obok przycisków A i B."
+      },
+      {
+        "en": "Karaoke in Big Screen: one button shows the lyrics in large type and mutes the singer when the song has separated vocals. With word-timed .lrc files the words light up one by one as they are sung.",
+        "pl": "Karaoke w trybie Big Screen: jeden przycisk pokazuje tekst dużą czcionką i wycisza wokal, jeśli utwór ma rozdzielone ścieżki. Przy plikach .lrc z czasem dla słów kolejne wyrazy podświetlają się w rytm śpiewu."
+      },
+      {
+        "en": "Song credits: choose \"Song credits\" on a track to see who wrote, produced and played on it, and which songs it samples, remixes or covers. Connected songs you already own can be played straight from there. The data comes from MusicBrainz and is only looked up when you ask.",
+        "pl": "Twórcy utworu: wybierz „Twórcy utworu” przy piosence, aby zobaczyć, kto ją napisał, wyprodukował i zagrał oraz które utwory sampluje, remiksuje lub coveruje. Powiązane piosenki, które już masz, odtworzysz od razu z tego okna. Dane pochodzą z MusicBrainz i są pobierane tylko na twoje życzenie."
+      },
+      {
+        "en": "Start a radio from any song: it plays that song and others that sound like it. Download the sound model under AI Models and your library is analysed quietly in the background, on your computer. Autoplay uses it too.",
+        "pl": "Radio z dowolnego utworu: odtwarza go, a potem utwory o podobnym brzmieniu. Pobierz model brzmienia w sekcji modeli AI, a biblioteka zostanie po cichu przeanalizowana w tle, na Twoim komputerze. Korzysta z tego również autoodtwarzanie."
+      },
+      {
+        "en": "Describe a playlist in your own words, such as \"rainy night, soft vocals\" or \"20 favourite jazz songs\", then play it or save it. Everything happens on your computer; moods need the optional text model, and descriptions are in English.",
+        "pl": "Opisz playlistę własnymi słowami, na przykład „rainy night, soft vocals” albo „20 favourite jazz songs”, a potem ją odtwórz lub zapisz. Wszystko dzieje się na Twoim komputerze; nastroje wymagają opcjonalnego modelu tekstowego, a opisy trzeba pisać po angielsku."
+      },
+      {
+        "en": "All AI models can now be downloaded and removed under Settings → External tools, as well as in Music Analysis. If song radio or Describe a playlist needs a model you don't have, one click takes you to it.",
+        "pl": "Wszystkie modele AI można teraz pobierać i usuwać w Ustawieniach → Narzędzia zewnętrzne, a nie tylko w Analizie muzyki. Gdy radio z utworu lub „Opisz playlistę” potrzebuje brakującego modelu, jedno kliknięcie zaprowadzi Cię do niego."
+      },
+      {
+        "en": "You can now build Aura-Lune as a Flatpak, which suits systems like Bazzite where apps come that way. It plays from your Music and Downloads folders and removable drives, and Flatpak takes care of updating it. It is not on Flathub yet.",
+        "pl": "Aura-Lune można teraz zbudować jako Flatpak, co przydaje się w systemach takich jak Bazzite, gdzie tak instaluje się programy. Odtwarza muzykę z katalogów Muzyka i Pobrane oraz z dysków wymiennych, a o aktualizacje dba Flatpak. Na Flathubie jeszcze go nie ma."
+      }
+    ],
+    "changed": [
+      {
+        "en": "The volume pop-up position is now chosen in Settings → Appearance.",
+        "pl": "Położenie wskaźnika głośności wybiera się teraz w Ustawieniach → Wygląd."
+      },
+      {
+        "en": "Choosing which views appear in the navigation bar is now a compact dropdown with checkboxes in Settings → Appearance.",
+        "pl": "Widoki na pasku nawigacji wybiera się teraz z rozwijanej listy z polami wyboru w Ustawieniach → Wygląd."
+      },
+      {
+        "en": "Output and Engine now have separate tabs in Settings. The Output tab shows at a glance what you are listening on, and sound card options are tucked under each card.",
+        "pl": "Wyjście i Silnik mają teraz osobne karty w ustawieniach. Karta Wyjście od razu pokazuje, na czym słuchasz, a opcje kart dźwiękowych są schowane przy każdej z nich."
+      },
+      {
+        "en": "Search now has its own button on the right of the top bar, apart from the other views. If you hide it in Settings → Appearance, it disappears completely.",
+        "pl": "Szukaj ma teraz własny przycisk po prawej stronie górnego paska, osobno od pozostałych widoków. Po ukryciu w Ustawieniach → Wygląd znika całkowicie."
+      },
+      {
+        "en": "Search results are now grouped into Songs, Playlists, Albums and Artists, with larger playlist cards and clearer headings. Long song lists start folded so you can see the rest at a glance.",
+        "pl": "Wyniki wyszukiwania są teraz pogrupowane na Utwory, Playlisty, Albumy i Wykonawców, z większymi kartami playlist i czytelniejszymi nagłówkami. Długie listy utworów są na początku zwinięte, więc od razu widać resztę."
+      },
+      {
+        "en": "Playlist, album and artist pages in Search have a new, easier-to-read layout with large artwork, the total length and a track list in clear columns.",
+        "pl": "Strony playlist, albumów i wykonawców w Szukaj mają nowy, czytelniejszy układ z dużą okładką, łącznym czasem trwania i listą utworów w równych kolumnach."
+      },
+      {
+        "en": "Crossfade now really blends your songs: the next one fades in while the current one is still fading out, whether it starts by itself or you press Next, Previous or DJ Mix Now.",
+        "pl": "Crossfade teraz naprawdę łączy utwory: następny narasta, gdy bieżący jeszcze cichnie, zarówno gdy zaczyna się sam, jak i po naciśnięciu Następny, Poprzedni lub DJ Mix Now."
+      }
+    ],
+    "fixed": [
+      {
+        "en": "Long quality labels on YouTube songs now wrap inside the Quality column of the queue instead of spilling over the song length.",
+        "pl": "Długie oznaczenia jakości przy utworach z YouTube zawijają się teraz w kolumnie Jakość w kolejce, zamiast nachodzić na czas trwania utworu."
+      },
+      {
+        "en": "Key & tempo, chords and the piano roll now work on YouTube songs. Tools that need a file on your computer, such as stems and export, tell you to download the song first instead of showing an error.",
+        "pl": "Tonacja i tempo, akordy oraz piano roll działają teraz na utworach z YouTube. Narzędzia wymagające pliku na komputerze, takie jak stemy i eksport, podpowiadają, żeby najpierw pobrać utwór, zamiast pokazywać błąd."
+      },
+      {
+        "en": "Playing a song from Search now follows your Playback Queue Behavior setting: with Single track it no longer adds the whole list to your queue.",
+        "pl": "Odtworzenie utworu z Szukaj respektuje teraz ustawienie zachowania kolejki: w trybie pojedynczego utworu cała lista nie trafia już do kolejki."
+      },
+      {
+        "en": "The 10-band equalizer can be read again when it is switched on: its card, like other highlighted cards, no longer turns see-through.",
+        "pl": "10-pasmowy korektor znów jest czytelny po włączeniu: jego karta, tak jak inne wyróżnione karty, nie robi się już przezroczysta."
+      },
+      {
+        "en": "Equalizer and stem mixer sliders work properly: drag, scroll or use the arrow keys, and double-click to reset. They no longer jump back while you move them.",
+        "pl": "Suwaki korektora i miksera stemów działają poprawnie: można je przeciągać, przewijać kółkiem myszy lub sterować strzałkami, a dwuklik je zeruje. Nie odskakują już podczas przesuwania."
+      },
+      {
+        "en": "Settings → Providers and External tools now open complete, instead of your streaming services and tools popping in a moment later.",
+        "pl": "Ustawienia → Dostawcy i Narzędzia zewnętrzne otwierają się od razu w całości, zamiast po chwili doczytywać usługi i narzędzia."
+      },
+      {
+        "en": "Switching a sound card's profile now works: choosing a mode no longer fails because its name was cut short.",
+        "pl": "Przełączanie profilu karty dźwiękowej działa: wybór trybu nie kończy się już błędem przez obciętą nazwę."
+      },
+      {
+        "en": "Clicking a cover now opens the album or playlist; before, only the text under it worked.",
+        "pl": "Kliknięcie okładki otwiera teraz album lub playlistę; wcześniej działał tylko tekst pod nią."
+      },
+      {
+        "en": "YouTube Music results now have sharper artwork, name the artist or playlist owner, and list several artists cleanly. A playlist's name no longer shows up as the album of its songs.",
+        "pl": "Wyniki z YouTube Music mają teraz ostrzejsze okładki, pokazują wykonawcę lub autora playlisty i poprawnie wymieniają kilku wykonawców. Nazwa playlisty nie pojawia się już jako album jej utworów."
+      },
+      {
+        "en": "Long YouTube Music playlists now load up to 1,000 songs instead of stopping at the first 100.",
+        "pl": "Długie playlisty z YouTube Music wczytują teraz do 1000 utworów, zamiast kończyć się na pierwszych 100."
+      },
+      {
+        "en": "The Bit-Perfect badge is now honest: it stays green only when nothing changes your music. The audio path window names everything that does, such as the limiter, ReplayGain or a lowered volume, and one button switches those effects off.",
+        "pl": "Plakietka Bit-Perfect mówi teraz prawdę: świeci na zielono tylko wtedy, gdy nic nie zmienia Twojej muzyki. Okno toru audio wymienia wszystko, co to robi, np. limiter, ReplayGain czy ściszoną głośność, a jeden przycisk wyłącza te efekty."
+      },
+      {
+        "en": "Songs now flow into each other with no gap, so live albums and continuous mixes sound as they were recorded. This works for music files on your computer when Crossfade is turned off in Settings → Playback.",
+        "pl": "Utwory przechodzą teraz jeden w drugi bez żadnej przerwy, więc albumy koncertowe i miksy brzmią tak, jak je nagrano. Działa dla plików muzycznych na komputerze, gdy w Ustawieniach → Odtwarzanie przenikanie (crossfade) jest wyłączone."
+      },
+      {
+        "en": "Jumping to another spot right as a song starts now works, instead of freezing playback or being ignored.",
+        "pl": "Przeskoczenie w inne miejsce zaraz po starcie utworu działa teraz poprawnie, zamiast zawieszać odtwarzanie lub być pomijane."
+      },
+      {
+        "en": "Unplugging a drive that is mounted inside one of your music folders no longer removes its songs from the library.",
+        "pl": "Odłączenie dysku podpiętego wewnątrz folderu z muzyką nie usuwa już jego utworów z biblioteki."
+      },
+      {
+        "en": "On Bazzite, Fedora Silverblue and similar systems, you can now save playlists, exports and renamed songs in your home folder instead of being told it is a system folder.",
+        "pl": "W Bazzite, Fedora Silverblue i podobnych systemach można teraz zapisywać playlisty, eksporty i przemianowane utwory w swoim folderze domowym, bez komunikatu, że to folder systemowy."
+      },
+      {
+        "en": "Refreshing your library no longer removes songs just because their folder can't be read, or because a drive or network share drops out while the refresh is running. Their play counts, ratings and playlists stay put.",
+        "pl": "Odświeżanie biblioteki nie usuwa już utworów tylko dlatego, że nie można odczytać ich folderu albo dysk lub udział sieciowy rozłączył się w trakcie odświeżania. Liczniki odtworzeń, oceny i playlisty zostają na miejscu."
+      },
+      {
+        "en": "Renaming files while the library is refreshing can no longer make the renamed songs lose their play history.",
+        "pl": "Zmiana nazw plików w trakcie odświeżania biblioteki nie może już spowodować, że utwory o nowych nazwach stracą historię odtwarzania."
+      },
+      {
+        "en": "Turning ReplayGain off now really turns it off: songs with loudness tags are no longer quietly turned down.",
+        "pl": "Wyłączenie ReplayGain teraz naprawdę go wyłącza: utwory ze znacznikami głośności nie są już po cichu ściszane."
+      },
+      {
+        "en": "Repeat now works while you listen to separated stems, such as in karaoke, instead of stopping at the end of the song.",
+        "pl": "Powtarzanie działa teraz także przy odtwarzaniu rozdzielonych ścieżek, np. w karaoke, zamiast zatrzymywać się na końcu utworu."
+      },
+      {
+        "en": "In Big Screen mode, you can type spaces in text fields again instead of pausing the music.",
+        "pl": "W trybie Big Screen znów można wpisywać spacje w polach tekstowych, zamiast wstrzymywać muzykę."
+      },
+      {
+        "en": "The library now updates on screen when a startup check only merged duplicate songs.",
+        "pl": "Biblioteka odświeża się teraz na ekranie, gdy sprawdzenie przy starcie jedynie scaliło duplikaty."
+      },
+      {
+        "en": "The message after saving a sound preset now appears in your language.",
+        "pl": "Komunikat po zapisaniu presetu dźwięku wyświetla się teraz w Twoim języku."
+      },
+      {
+        "en": "Loading new cover art no longer leaves the app using extra memory until you restart it.",
+        "pl": "Wczytywanie nowych okładek nie sprawia już, że aplikacja zajmuje dodatkową pamięć aż do ponownego uruchomienia."
+      }
+    ]
+  },
+  {
     "version": "2.5.0",
     "codename": "Search & Stream",
     "date": "2026-12-09",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isLatest": true,
+    "isLatest": false,
     "added": [
       {
         "en": "A new Search tab lets you browse and play YouTube Music for free without an account, as well as music from your own Navidrome or Jellyfin server. Sign in to YouTube Music through your browser (the login is kept in your system keyring) to see your own playlists and favorites.",

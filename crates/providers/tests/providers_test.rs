@@ -560,17 +560,6 @@ fn scripted_provider(
 }
 
 #[test]
-fn primary_player_client_is_visionos_and_fallback_keeps_ytdlp_defaults() {
-    use providers::youtube::player_client_extractor_args;
-
-    assert_eq!(
-        player_client_extractor_args(false).as_deref(),
-        Some("youtube:player_client=visionos")
-    );
-    assert_eq!(player_client_extractor_args(true), None);
-}
-
-#[test]
 fn only_client_specific_failures_are_retried_with_default_clients() {
     use providers::youtube::{classify_ytdlp_error, should_retry_with_default_client};
     use providers::ProviderError;

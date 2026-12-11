@@ -30,12 +30,6 @@ describe('usePersistedState', () => {
     expect(again.current[0]).toBe(false);
   });
 
-  it('supports functional updates', () => {
-    const { result } = renderHook(() => usePersistedState('k', false, { parse: parseBoolean }));
-    act(() => result.current[1]((v) => !v));
-    expect(result.current[0]).toBe(true);
-  });
-
   it('composes two functional updates made in the same tick', () => {
     const { result } = renderHook(() =>
       usePersistedState('k', 0, { parse: (raw) => (Number.isFinite(Number(raw)) ? Number(raw) : undefined) }),

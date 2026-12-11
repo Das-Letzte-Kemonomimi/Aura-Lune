@@ -22,3 +22,8 @@ export function trackTableRow(current: boolean) {
     current ? CURRENT : 'bg-card hover:bg-surface-hover',
   );
 }
+
+/** Surface of a row in a borderless track list (streaming search results). */
+export function trackListRow(current: boolean, className?: string) {
+  return cn('rounded-lg transition-colors duration-150', current ? CURRENT : 'hover:bg-surface-hover', className);
+}

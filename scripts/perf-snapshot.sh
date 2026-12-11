@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Captures CPU %, Pss, Rss and thread counts for auralune-desktop and its WebKitGTK children.
+# Captures CPU %, memory and thread counts for auralune-desktop and its WebKitGTK children.
+# Memory is the median of samples taken every 2 s: Pss/Rss from smaps_rollup, GTT/VRAM from DRM
+# fdinfo. GTT is system RAM used by the GPU, which Pss does not reliably include.
 # Usage: scripts/perf-snapshot.sh [seconds=30] [label]
 set -euo pipefail
 
@@ -103,46 +105,117 @@ for pid in "${PIDS[@]}"; do
   fi
 done
 
+SAMPLES_FILE="$(mktemp)"
+trap 'rm -f "$SAMPLES_FILE"' EXIT
+
+# Appends one "sample pid pss rss gtt vram" line (KiB) per live process.
+take_sample() {
+  local sample="$1" pid
+  local -a fdinfo=()
+  for pid in "${PIDS[@]}"; do
+    fdinfo+=("/proc/${pid}/fdinfo/"*)
+  done
+
+  # A GPU client shows up once per file descriptor that refers to it, so count each id once.
+  local gpu
+  gpu="$(grep -sH '^drm-' "${fdinfo[@]}" | awk '
+    function kib(value, unit) { return unit == "MiB" ? value * 1024 : unit == "KiB" ? value : value / 1024 }
+    function flush(   key) {
+      key = dev "/" client
+      if (client != "" && !(key in seen)) { seen[key] = 1; gtt[pid] += g; vram[pid] += v }
+      client = dev = ""; g = v = 0
+    }
+    {
+      split($0, part, ":")
+      if (part[1] != file) { flush(); file = part[1]; split(file, path, "/"); pid = path[3] }
+      split(substr($0, length(part[1]) + length(part[2]) + 3), field, " ")
+      if (part[2] == "drm-client-id") client = field[1]
+      else if (part[2] == "drm-pdev") dev = field[1]
+      else if (part[2] == "drm-total-gtt") g = kib(field[1], field[2])
+      else if (part[2] == "drm-total-vram") v = kib(field[1], field[2])
+    }
+    END { flush(); for (p in gtt) printf "%s %d %d\n", p, gtt[p], vram[p] }
+  ' || true)"
+
+  for pid in "${PIDS[@]}"; do
+    [[ -r "/proc/${pid}/smaps_rollup" ]] || continue
+    awk -v sample="$sample" -v pid="$pid" -v gpu="$gpu" '
+      /^Pss:/ { pss = $2 }
+      /^Rss:/ { rss = $2 }
+      END {
+        if (pss == "") exit
+        count = split(gpu, lines, "\n")
+        for (i = 1; i <= count; i++) {
+          split(lines[i], f, " ")
+          if (f[1] == pid) { gtt = f[2]; vram = f[3] }
+        }
+        printf "%s %s %d %d %d %d\n", sample, pid, pss, rss, gtt, vram
+      }
+    ' "/proc/${pid}/smaps_rollup" >> "$SAMPLES_FILE" 2>/dev/null || true
+  done
+}
+
+INTERVAL=2
+[[ "$SECONDS_WINDOW" -ge "$INTERVAL" ]] || INTERVAL="$SECONDS_WINDOW"
+SAMPLE_COUNT=$((SECONDS_WINDOW / INTERVAL))
+
 T0_NS="$(date +%s%N)"
-sleep "$SECONDS_WINDOW"
+for ((i = 1; i <= SAMPLE_COUNT; i++)); do
+  sleep "$INTERVAL"
+  take_sample "$i"
+done
 T1_NS="$(date +%s%N)"
 
 ELAPSED_S="$(awk -v t0="$T0_NS" -v t1="$T1_NS" 'BEGIN { d = (t1 - t0) / 1000000000.0; if (d <= 0) d = 1; printf "%.6f", d }')"
 
-echo "| Label | PID | Process | CPU % | Pss (MB) | Rss (MB) | Threads |"
-echo "| --- | ---: | --- | ---: | ---: | ---: | ---: |"
+# Median (in MB) of one column for one PID, or of the per-sample sum over all PIDs when PID is "all".
+median_mb() {
+  local pid="$1" column="$2"
+  awk -v pid="$pid" -v col="$column" '
+    pid == "all" || $2 == pid { sum[$1] += $col }
+    END { for (s in sum) print sum[s] }
+  ' "$SAMPLES_FILE" | sort -n | awk '
+    { v[NR] = $1 }
+    END {
+      if (NR == 0) { print "N/A"; exit }
+      mid = NR % 2 ? v[(NR + 1) / 2] : (v[NR / 2] + v[NR / 2 + 1]) / 2
+      printf "%.1f", mid / 1024.0
+    }
+  '
+}
 
+echo "| Label | PID | Process | CPU % | Pss (MB) | Rss (MB) | GTT (MB) | VRAM (MB) | Threads |"
+echo "| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |"
+
+TOTAL_CPU=0
 for pid in "${PIDS[@]}"; do
   [[ -n "${T0_TICKS[$pid]:-}" ]] || continue
   info1="$(read_stat_fields "$pid" || true)"
   if [[ -z "$info1" ]]; then
-    echo "| ${LABEL} | ${pid} | ${PROC_NAMES[$pid]} | exited | - | - | - |"
+    echo "| ${LABEL} | ${pid} | ${PROC_NAMES[$pid]} | exited | - | - | - | - | - |"
     continue
   fi
   t1="${info1#* }"
   t0="${T0_TICKS[$pid]}"
   cpu_pct="$(awk -v d="$((t1 - t0))" -v hz="$CLK_TCK" -v s="$ELAPSED_S" 'BEGIN { printf "%.1f", (100.0 * d) / (hz * s) }')"
-
-  pss_mb="N/A"
-  rss_mb="N/A"
-  if [[ -r "/proc/${pid}/smaps_rollup" ]]; then
-    read -r pss_kb rss_kb < <(awk '
-      /^Pss:/ { pss = $2 }
-      /^Rss:/ { rss = $2 }
-      END { printf "%s %s\n", (pss != "" ? pss : -1), (rss != "" ? rss : -1) }
-    ' "/proc/${pid}/smaps_rollup")
-    if [[ "$pss_kb" -ge 0 ]]; then
-      pss_mb="$(awk -v kb="$pss_kb" 'BEGIN { printf "%.1f", kb / 1024.0 }')"
-    fi
-    if [[ "$rss_kb" -ge 0 ]]; then
-      rss_mb="$(awk -v kb="$rss_kb" 'BEGIN { printf "%.1f", kb / 1024.0 }')"
-    fi
-  fi
+  TOTAL_CPU="$(awk -v a="$TOTAL_CPU" -v b="$cpu_pct" 'BEGIN { printf "%.1f", a + b }')"
 
   threads="N/A"
   if [[ -r "/proc/${pid}/status" ]]; then
     threads="$(awk '/^Threads:/ { print $2; exit }' "/proc/${pid}/status")"
   fi
 
-  echo "| ${LABEL} | ${pid} | ${PROC_NAMES[$pid]} | ${cpu_pct} | ${pss_mb} | ${rss_mb} | ${threads} |"
+  echo "| ${LABEL} | ${pid} | ${PROC_NAMES[$pid]} | ${cpu_pct} | $(median_mb "$pid" 3) | $(median_mb "$pid" 4) | $(median_mb "$pid" 5) | $(median_mb "$pid" 6) | ${threads} |"
 done
+
+echo "| ${LABEL} | - | Total | ${TOTAL_CPU} | $(median_mb all 3) | $(median_mb all 4) | $(median_mb all 5) | $(median_mb all 6) | - |"
+
+# Pss + GTT is the system RAM the app really holds; the spread shows how much of a difference is noise.
+awk '{ sum[$1] += $3 + $5 } END { for (s in sum) print sum[s] }' "$SAMPLES_FILE" | sort -n | awk -v label="$LABEL" '
+  { v[NR] = $1 }
+  END {
+    if (NR == 0) exit
+    mid = NR % 2 ? v[(NR + 1) / 2] : (v[NR / 2] + v[NR / 2 + 1]) / 2
+    printf "\n%s: Pss + GTT median %.1f MB (min %.1f, max %.1f, %d samples)\n", label, mid / 1024, v[1] / 1024, v[NR] / 1024, NR
+  }
+'

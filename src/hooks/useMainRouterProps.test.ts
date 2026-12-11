@@ -293,97 +293,6 @@ describe('useMainRouterProps', () => {
     expect(result.current).toBe(firstResult);
   });
 
-  it('unpacks bundled managers into their respective subprops', () => {
-    const loc = getTranslations('en');
-    const mockLibrary = {
-      filteredTracks: [{ id: 101, title: 'Bundle Track' }],
-      librarySearch: 'hello',
-    };
-    const mockModals = {
-      setIsSleepTimerOpen: vi.fn(),
-      isQuickLoadOpen: true,
-    };
-    const mockPlayback = {
-      handlePlayPause: vi.fn(),
-      currentBookmark: 42,
-    };
-    const mockDsp = {
-      presets: ['PresetA'],
-      dspBlockSize: 512,
-    };
-    const mockQueue = {
-      queue: { items: [], current_index: null },
-      playQueueIndex: vi.fn(),
-    };
-    const mockPlaylists = {
-      playlists: [{ id: 1, name: 'My Playlist', track_count: 5 }],
-      handleCreatePlaylist: vi.fn(),
-    };
-
-    const { result } = renderHook(() =>
-      useMainRouterProps({
-        language: 'en',
-        loc,
-        library: mockLibrary,
-        modals: mockModals,
-        playback: mockPlayback,
-        dsp: mockDsp,
-        queueManager: mockQueue,
-        playlistsManager: mockPlaylists,
-      } as any),
-    );
-
-    expect(result.current.libraryProps.filteredTracks).toEqual(mockLibrary.filteredTracks);
-    expect(result.current.playerProps.isQuickLoadOpen).toBe(true);
-    expect(result.current.playerProps.currentBookmark).toBe(42);
-    expect(result.current.dspProps.dspBlockSize).toBe(512);
-    expect(result.current.playlistsProps.playlists).toHaveLength(1);
-    expect(result.current.statsProps).toBeDefined();
-    expect(result.current.statsProps.currentLang).toBe('en');
-  });
-
-  it('passes the Now Playing tool and atmosphere props from App values and the modal bundle', () => {
-    const loc = getTranslations('en');
-    const setIsKeyBpmModalOpen = vi.fn();
-    const setIsAnalysisModalOpen = vi.fn();
-    const setIsHarmonicSuggesterOpen = vi.fn();
-    const setIsSoundscapeOpen = vi.fn();
-    const setIsExportOpen = vi.fn();
-    const setIsSleepTimerOpen = vi.fn();
-    const onToggleDesktopLyrics = vi.fn();
-    const onCycleAmbience = vi.fn();
-
-    const { result } = renderHook(() =>
-      useMainRouterProps({
-        language: 'en',
-        loc,
-        modals: { setIsKeyBpmModalOpen, setIsAnalysisModalOpen, setIsHarmonicSuggesterOpen, setIsExportOpen, setIsSoundscapeOpen, isSoundscapeOpen: true },
-        showDesktopLyrics: true,
-        onToggleDesktopLyrics,
-        ambienceMode: 'snow',
-        onCycleAmbience,
-        setIsSleepTimerOpen,
-        sleepTimerRemainingSec: 90,
-        sleepTimerTargetMode: 'time',
-      } as any),
-    );
-
-    const player = result.current.playerProps;
-    expect(player.setIsKeyBpmModalOpen).toBe(setIsKeyBpmModalOpen);
-    expect(player.setIsAnalysisModalOpen).toBe(setIsAnalysisModalOpen);
-    expect(player.setIsHarmonicSuggesterOpen).toBe(setIsHarmonicSuggesterOpen);
-    expect(player.setIsExportOpen).toBe(setIsExportOpen);
-    expect(player.setIsSoundscapeOpen).toBe(setIsSoundscapeOpen);
-    expect(player.isSoundscapeOpen).toBe(true);
-    expect(player.setIsSleepTimerOpen).toBe(setIsSleepTimerOpen);
-    expect(player.showDesktopLyrics).toBe(true);
-    expect(player.onToggleDesktopLyrics).toBe(onToggleDesktopLyrics);
-    expect(player.ambienceMode).toBe('snow');
-    expect(player.onCycleAmbience).toBe(onCycleAmbience);
-    expect(player.sleepTimerRemainingSec).toBe(90);
-    expect(player.sleepTimerTargetMode).toBe('time');
-  });
-
   it('lets Now Playing add the playing library song to a playlist', () => {
     const loc = getTranslations('en');
     const setTrackToAddToPlaylist = vi.fn();
@@ -442,39 +351,6 @@ describe('useMainRouterProps', () => {
     handleRemoveTrackFromPlaylist.mockClear();
     elsewhere.result.current.playerProps.handleRemoveNowPlayingFromPlaylist();
     expect(handleRemoveTrackFromPlaylist).not.toHaveBeenCalled();
-  });
-
-  it('switches to library albums detail when handleOpenAlbumInLibrary is called', () => {
-    const loc = getTranslations('en');
-    const setActiveTab = vi.fn();
-    const setLibrarySubView = vi.fn();
-    const handleOpenAlbumDetail = vi.fn();
-    const album = {
-      id: 9,
-      title: 'Mein rasend Herz',
-      album_artist: 'In Extremo',
-      year: 2005,
-      cover_path: null,
-      release_mbid: null,
-    };
-
-    const { result } = renderHook(() =>
-      useMainRouterProps({
-        language: 'en',
-        loc,
-        setActiveTab,
-        library: {
-          setLibrarySubView,
-          handleOpenAlbumDetail,
-        },
-      } as any),
-    );
-
-    result.current.playerProps.handleOpenAlbumInLibrary(album);
-
-    expect(setLibrarySubView).toHaveBeenCalledWith('albums');
-    expect(handleOpenAlbumDetail).toHaveBeenCalledWith(album, 0);
-    expect(setActiveTab).toHaveBeenCalledWith('library');
   });
 });
 

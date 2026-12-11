@@ -30,12 +30,17 @@ import { parseBoolean, parseOneOf, usePersistedState } from './usePersistedState
 import { useTauriEvent } from './useTauriEvent';
 import { useLibraryRefresh } from './useLibraryRefresh';
 import { useLibraryFolders } from './useLibraryFolders';
+import { savedSmartFilter, useSmartPlaylists, type SavedSmartFilter } from './useSmartPlaylists';
+import { splitTagValues } from '../utils/tagValues';
 
 export type { LibrarySortField };
 export type AlbumSortField = 'title' | 'artist' | 'year' | 'tracks' | 'duration';
 export type AlbumViewMode = 'grid' | 'list';
 export type AlbumGridSize = 'compact' | 'medium' | 'large';
-export type SmartPlaylistFilter = 'all' | 'favorites' | 'history' | 'top_played' | 'hires' | 'forgotten' | 'high_bpm' | 'top_rated';
+/** A built-in smart collection, or a smart playlist the user saved. */
+export type SmartPlaylistFilter =
+  | 'all' | 'favorites' | 'history' | 'top_played' | 'hires' | 'forgotten' | 'high_bpm' | 'top_rated'
+  | SavedSmartFilter;
 
 const parseAlbumViewMode = (raw: string): AlbumViewMode | undefined =>
   raw === 'grid' || raw === 'list' ? raw : undefined;
@@ -61,6 +66,7 @@ interface TrackSearchEntry {
   artist: string;
   albumArtist: string;
   albumTitle: string;
+  composer: string;
   path: string;
   formatLower: string;
   combined: string;
@@ -110,6 +116,7 @@ export function useLibraryManager({
   const [libraryFormatFilter, setLibraryFormatFilter] = useState<'all' | 'flac' | 'mp3' | 'opus' | 'wav' | 'lossless'>('all');
   const [isFacetsFilterEnabled, setIsFacetsFilterEnabled] = useState<boolean>(false);
   const [facetSelectedArtist, setFacetSelectedArtist] = useState<string | null>(null);
+  const [facetSelectedComposer, setFacetSelectedComposer] = useState<string | null>(null);
   const [facetSelectedAlbumId, setFacetSelectedAlbumId] = useState<number | null>(null);
   const [facetSelectedFormat, setFacetSelectedFormat] = useState<string | null>(null);
   const [smartPlaylistFilter, setSmartPlaylistFilterState] = useState<SmartPlaylistFilter>('all');
@@ -139,6 +146,25 @@ export function useLibraryManager({
       setSortOrder(defaultSortOrder(field));
     }
   }, [setSortField, setSortOrder, sortField]);
+
+  // A saved smart playlist opens in its own order, so any table sort is cleared.
+  const selectSmartPlaylist = useCallback((id: number | null) => {
+    if (id === null) {
+      setSmartPlaylistFilter('all');
+      return;
+    }
+    setSmartPlaylistFilter(savedSmartFilter(id));
+    setSortField('default');
+    setSortOrder('asc');
+  }, [setSmartPlaylistFilter, setSortField, setSortOrder]);
+  const smartPlaylists = useSmartPlaylists({
+    tracks,
+    filter: smartPlaylistFilter,
+    onSelect: selectSmartPlaylist,
+    showMessage,
+    loc,
+  });
+  const smartRank = smartPlaylists.rank;
 
   // 4. Scanning state
   const [isScanFolderOpen, setIsScanFolderOpen] = useState(false);
@@ -268,6 +294,7 @@ export function useLibraryManager({
       const artist = normalizeStr(t.artist);
       const albumArtist = normalizeStr(t.album_artist || albumMeta?.albumArtist);
       const albumTitle = albumMeta?.titleNorm ?? '';
+      const composer = normalizeStr(t.composer);
       const path = normalizeStr(t.path);
       const formatLower = (t.format || '').toLowerCase();
       return {
@@ -275,9 +302,10 @@ export function useLibraryManager({
         artist,
         albumArtist,
         albumTitle,
+        composer,
         path,
         formatLower,
-        combined: `${title}\0${artist}\0${albumArtist}\0${albumTitle}\0${path}\0${formatLower}`,
+        combined: `${title}\0${artist}\0${albumArtist}\0${albumTitle}\0${composer}\0${path}\0${formatLower}`,
       };
     });
   }, [tracks, albumTextById]);
@@ -317,7 +345,9 @@ export function useLibraryManager({
         }
       }
 
-      if (smartPlaylistFilter === 'favorites') {
+      if (smartRank) {
+        if (!smartRank.has(t.id)) continue;
+      } else if (smartPlaylistFilter === 'favorites') {
         if (!t.is_favorite) continue;
       } else if (smartPlaylistFilter === 'history') {
         if (!t.last_played_at) continue;
@@ -355,6 +385,12 @@ export function useLibraryManager({
               matchedAll = false;
               break;
             }
+          } else if (token.startsWith('composer:')) {
+            const val = normalizeStr(token.slice(9));
+            if (!indexed.composer.includes(val)) {
+              matchedAll = false;
+              break;
+            }
           } else if (token.startsWith('format:')) {
             const val = normalizeStr(token.slice(7));
             if (!indexed.formatLower.includes(val)) {
@@ -387,6 +423,9 @@ export function useLibraryManager({
         if (facetSelectedArtist && t.artist.trim() !== facetSelectedArtist) {
           continue;
         }
+        if (facetSelectedComposer && !splitTagValues(t.composer).includes(facetSelectedComposer)) {
+          continue;
+        }
         if (facetSelectedAlbumId !== null && t.album_id !== facetSelectedAlbumId) {
           continue;
         }
@@ -401,6 +440,7 @@ export function useLibraryManager({
     deferredSearch,
     facetSelectedAlbumId,
     facetSelectedArtist,
+    facetSelectedComposer,
     facetSelectedFormat,
     forgottenNowSeconds,
     hideDuplicates,
@@ -408,13 +448,16 @@ export function useLibraryManager({
     libraryFormatFilter,
     searchIndex,
     smartPlaylistFilter,
+    smartRank,
     tracks,
   ]);
 
   const sortedTracks = useMemo(() => {
     if (sortField === 'default') {
       let baseList = filteredTracks;
-      if (smartPlaylistFilter === 'history') {
+      if (smartRank) {
+        baseList = [...filteredTracks].sort((a, b) => (smartRank.get(a.id) ?? 0) - (smartRank.get(b.id) ?? 0));
+      } else if (smartPlaylistFilter === 'history') {
         baseList = [...filteredTracks].sort((a, b) => (b.last_played_at || 0) - (a.last_played_at || 0));
       } else if (smartPlaylistFilter === 'top_played') {
         baseList = [...filteredTracks].sort((a, b) => (b.play_count || 0) - (a.play_count || 0));
@@ -430,7 +473,7 @@ export function useLibraryManager({
       return sortOrder === 'asc' ? baseList : [...baseList].reverse();
     }
     return [...filteredTracks].sort(trackComparator(sortField, sortOrder, (id) => albumTextById.get(id)));
-  }, [albumTextById, filteredTracks, forgottenNowSeconds, smartPlaylistFilter, sortField, sortOrder]);
+  }, [albumTextById, filteredTracks, forgottenNowSeconds, smartPlaylistFilter, smartRank, sortField, sortOrder]);
 
   const filteredAlbums = useMemo(() => {
     const q = normalizeStr(deferredSearch.trim());
@@ -724,12 +767,16 @@ export function useLibraryManager({
     setIsFacetsFilterEnabled,
     facetSelectedArtist,
     setFacetSelectedArtist,
+    facetSelectedComposer,
+    setFacetSelectedComposer,
     facetSelectedAlbumId,
     setFacetSelectedAlbumId,
     facetSelectedFormat,
     setFacetSelectedFormat,
     smartPlaylistFilter,
     setSmartPlaylistFilter,
+    smartPlaylists,
+    selectSmartPlaylist,
     hideDuplicates,
     setHideDuplicates,
     sortField,

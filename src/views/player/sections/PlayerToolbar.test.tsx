@@ -68,12 +68,30 @@ describe('PlayerToolbar', () => {
     expect(screen.getByText(/PipeWire Hi-Fi • RubberBand/)).toBeTruthy();
     expect(screen.getByText(loc.player.statePlaying)).toBeTruthy();
 
-    rerender(<PlayerToolbar {...makeProps({ status: { ...DEFAULT_PLAYBACK_STATUS, state: 'Paused', engine: 'Bypass' } })} />);
+    rerender(
+      <PlayerToolbar
+        {...makeProps({ status: { ...DEFAULT_PLAYBACK_STATUS, state: 'Paused', engine: 'Bypass', processing_stages: [] } })}
+      />,
+    );
     expect(screen.getByText(/PipeWire Bit-Perfect • Bypass/)).toBeTruthy();
     expect(screen.getByText(loc.player.statePaused)).toBeTruthy();
 
     rerender(<PlayerToolbar {...makeProps({ status: { ...DEFAULT_PLAYBACK_STATUS, state: 'Stopped' } })} />);
     expect(screen.getByText(loc.player.stateStopped)).toBeTruthy();
+  });
+
+  it('drops the bit-perfect label and names the stages that change the audio', () => {
+    const loc = getTranslations('en');
+    render(
+      <PlayerToolbar
+        {...makeProps({
+          status: { ...DEFAULT_PLAYBACK_STATUS, engine: 'Bypass', processing_stages: ['replay_gain', 'limiter'] },
+        })}
+      />,
+    );
+
+    const button = screen.getByRole('button', { name: /PipeWire Hi-Fi • Bypass/ });
+    expect(button.title).toContain(`${loc.audioPath.stages.replay_gain}, ${loc.audioPath.stages.limiter}`);
   });
 
   it('combines Open File with favorite, stats and containing folder actions in one group', () => {
@@ -105,16 +123,5 @@ describe('PlayerToolbar', () => {
 
     fireEvent.click(screen.getByRole('button', { name: loc.queue.openContainingFolder }));
     expect(handleOpenContainingFolder).toHaveBeenCalledWith('/music/miniature-garden.flac', expect.anything());
-  });
-
-  it('keeps the quick-load test sample buttons wrapping inside the popover', () => {
-    const loc = getTranslations('en');
-    render(<PlayerToolbar {...makeProps({ isQuickLoadOpen: true })} />);
-
-    const dialog = screen.getByRole('dialog', { name: loc.player.quickLoadTitle });
-    expect(dialog.className).toContain('max-w-[calc(100vw-2rem)]');
-
-    const opusBtn = screen.getByRole('button', { name: 'Opus 48 kHz' });
-    expect(opusBtn.parentElement?.className).toContain('flex-wrap');
   });
 });

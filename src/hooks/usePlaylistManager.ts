@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
+import { PLAYLISTS_CHANGED_EVENT } from '../state/describePlaylist';
 import type { Playlist } from '../types/playlist';
 import type { TrackRecord } from '../types/player';
 import type { RadioStation } from '../utils/radioStation.ts';
@@ -86,6 +87,8 @@ export function usePlaylistManager({
 
   useEffect(() => {
     refreshPlaylists();
+    window.addEventListener(PLAYLISTS_CHANGED_EVENT, refreshPlaylists);
+    return () => window.removeEventListener(PLAYLISTS_CHANGED_EVENT, refreshPlaylists);
   }, [refreshPlaylists]);
 
   const handlePlayRadioStation = useCallback(async (station: RadioStation) => {

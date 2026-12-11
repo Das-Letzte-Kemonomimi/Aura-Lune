@@ -6,7 +6,8 @@ use audio_engine::{
     list_available_model_packs, list_available_models, remove_model_file, StemSeparator,
 };
 use domain::{
-    AiModelInfo, ModelPackInfo, PlaybackState, QueueItem, StemMixerState, StemSeparationData,
+    AiModelFile, AiModelInfo, ModelPackInfo, PlaybackState, QueueItem, StemMixerState,
+    StemSeparationData,
 };
 use downloads::DownloadProvider;
 use serde::{Deserialize, Serialize};
@@ -46,11 +47,33 @@ pub async fn delete_ai_model(model_id: String) -> Result<(), CommandError> {
     .await?
 }
 
-/// Downloads an AI stem separation model with SHA256 integrity verification.
+/// Downloads a model's file next to its final place and moves it there once its checksum matches.
+async fn download_companion(file: &AiModelFile) -> Result<(), CommandError> {
+    let destination = PathBuf::from(&file.file_path);
+    let unchecked = destination.with_extension("unchecked");
+    downloads::HttpDownloadProvider::new()
+        .download(
+            &file.download_url,
+            &unchecked,
+            None,
+            Default::default(),
+            None,
+        )
+        .await?;
+    let sha1 = file.git_blob_sha1.clone();
+    tokio::task::spawn_blocking(move || {
+        audio_engine::install_checked_file(&unchecked, &destination, &sha1)
+    })
+    .await??;
+    Ok(())
+}
+
+/// Downloads an AI model, verifying the checksum of every file.
 #[tauri::command]
 pub async fn download_ai_model(
     model_id: String,
     app_handle: tauri::AppHandle,
+    state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     let catalog = audio_engine::get_default_model_catalog();
     let model = catalog
@@ -65,6 +88,13 @@ pub async fn download_ai_model(
     let dest_path = PathBuf::from(&model.file_path);
     if let Some(parent) = dest_path.parent() {
         let _ = tokio::fs::create_dir_all(parent).await;
+    }
+
+    // The small files first, so the progress bar follows the model itself.
+    for file in &model.companions {
+        download_companion(file)
+            .await
+            .map_err(|e| e.context(format!("Failed to download model {model_id}")))?;
     }
 
     let app_handle_clone = app_handle.clone();
@@ -91,7 +121,8 @@ pub async fn download_ai_model(
                 last_emit.store(elapsed, std::sync::atomic::Ordering::Relaxed);
                 let progress = if let Some(tot) = total {
                     if tot > 0 {
-                        (downloaded as f32 / tot as f32).clamp(0.0, 1.0)
+                        // 1.0 means installed, which only the checksum can tell.
+                        (downloaded as f32 / tot as f32).clamp(0.0, 0.99)
                     } else {
                         0.0
                     }
@@ -114,6 +145,8 @@ pub async fn download_ai_model(
         .map_err(|e| {
             CommandError::from(e).context(format!("Failed to download model {model_id}"))
         })?;
+
+    state.sound_analysis.wake();
 
     let _ = app_handle.emit(
         "auralune://model-download-progress",

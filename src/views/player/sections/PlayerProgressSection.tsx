@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bookmark, Repeat, X, Zap } from '../../../components/ui/icons';
+import { Bookmark, Metronome, Repeat, X, Zap } from '../../../components/ui/icons';
 import { WaveformCanvas } from '../../../components';
 import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
@@ -8,7 +8,7 @@ import { cssVars } from '../../../utils/cssVars';
 import { useLiveStatus } from '../../../state/livePlayback';
 import { Badge, Button, Chip } from '../../../components/ui';
 
-export type PlayerProgressSectionProps = Pick<PlayerViewProps, 'formatTime' | 'dspCombination' | 'loopPointA' | 'loopPointB' | 'setIsLoopEditorOpen' | 'loc' | 'formatTimeMs' | 'setLoopPointA' | 'setLoopPointB' | 'showMessage' | 'handleToggleSeekFade' | 'seekFadeEnabled' | 'trackWaveformPeaks' | 'trackWaveformBands' | 'isWaveformLoading' | 'language' | 'handleSeek' | 'handleSeekPreview' | 'handleSeekCommit' | 'currentBookmark' | 'currentTrackBookmarks'> & {
+export type PlayerProgressSectionProps = Pick<PlayerViewProps, 'formatTime' | 'dspCombination' | 'loopPointA' | 'loopPointB' | 'setIsLoopEditorOpen' | 'setIsPracticeModeOpen' | 'practiceSession' | 'loc' | 'formatTimeMs' | 'setLoopPointA' | 'setLoopPointB' | 'showMessage' | 'handleToggleSeekFade' | 'seekFadeEnabled' | 'trackWaveformPeaks' | 'trackWaveformBands' | 'isWaveformLoading' | 'language' | 'handleSeek' | 'handleSeekPreview' | 'handleSeekCommit' | 'currentBookmark' | 'currentTrackBookmarks'> & {
   status: PlaybackStatus;
 };
 
@@ -27,8 +27,10 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = ({
   loc,
   loopPointA,
   loopPointB,
+  practiceSession,
   seekFadeEnabled,
   setIsLoopEditorOpen,
+  setIsPracticeModeOpen,
   setLoopPointA,
   setLoopPointB,
   showMessage,
@@ -59,6 +61,23 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = ({
           {dspCombination.totalSpeedRatio !== 1.0 && Math.abs(dspCombination.totalPitchSemitones) > 0.005 ? ', ' : ''}
           {Math.abs(dspCombination.totalPitchSemitones) > 0.005 ? `${dspCombination.totalPitchSemitones > 0 ? `+${dspCombination.totalPitchSemitones.toFixed(2)}` : dspCombination.totalPitchSemitones.toFixed(2)}st` : ''}
         </Badge>
+      )}
+      {practiceSession.phase !== 'idle' && (
+        <Button
+          variant="tinted"
+          tone="cyan"
+          size="sm"
+          onClick={() => setIsPracticeModeOpen(true)}
+          title={loc.practice.title}
+          className="gap-1 px-1.5 py-px font-mono text-xxs"
+        >
+          <Metronome size={12} />
+          {practiceSession.phase === 'preparing'
+            ? loc.practice.analyzing
+            : practiceSession.phase === 'countIn'
+              ? loc.practice.countingIn
+              : fmt(loc.practice.progress, String(practiceSession.pass), String(practiceSession.tempoPercent))}
+        </Button>
       )}
       {(loopPointA !== null || loopPointB !== null) && (
         <div className="flex items-center gap-1">

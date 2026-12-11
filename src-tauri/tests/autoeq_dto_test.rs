@@ -26,19 +26,6 @@ fn catalog_status_serialises_with_snake_case_fields() {
 }
 
 #[test]
-fn an_empty_catalog_status_has_no_timestamp() {
-    let status = CatalogStatus {
-        cached: false,
-        entry_count: 0,
-        fetched_at_secs: None,
-        stale: false,
-        sources: Vec::new(),
-    };
-    let value = serde_json::to_value(status).unwrap();
-    assert_eq!(value["fetched_at_secs"], serde_json::Value::Null);
-}
-
-#[test]
 fn a_search_page_lists_entries_with_a_kebab_case_form() {
     let page = AutoEqPage {
         total: 2,

@@ -22,7 +22,8 @@ pub enum StorageError {
 ///
 /// 2: every genre field is kept, not only the first.
 /// 3: per-track release year is stored in `tracks.year`.
-pub const CURRENT_TAG_VERSION: i64 = 3;
+/// 4: composers are stored in `tracks.composer`.
+pub const CURRENT_TAG_VERSION: i64 = 4;
 
 /// A track record in the database.
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, PartialEq)]
@@ -88,6 +89,20 @@ pub struct TrackRecord {
     #[sqlx(default)]
     #[serde(default)]
     pub year: Option<i64>,
+    /// Composers from the tags, several joined with `; `.
+    #[sqlx(default)]
+    #[serde(default)]
+    pub composer: Option<String>,
+}
+
+/// The tags re-read for a row that an older scanner wrote.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RefreshedTags {
+    pub track_id: i64,
+    pub genre: Option<String>,
+    pub year: Option<i64>,
+    pub composer: Option<String>,
+    pub tag_version: i64,
 }
 
 impl TrackRecord {

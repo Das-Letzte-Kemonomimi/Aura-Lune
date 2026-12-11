@@ -65,6 +65,7 @@ export function useModalManager() {
   const [tagEditorTrack, setTagEditorTrack] = useState<TrackRecord | null>(null);
   const [statsModalTrack, setStatsModalTrack] = useState<TrackStatsData | null>(null);
   const [isLoopEditorOpen, setIsLoopEditorOpen] = useState(false);
+  const [isPracticeModeOpen, setIsPracticeModeOpen] = useState(false);
   const [showPlaylistModal, setShowPlaylistModal] = useState(false);
   const [trackToAddToPlaylist, setTrackToAddToPlaylist] = useState<TrackRecord | null>(null);
   const [coverPickerState, setCoverPickerState] = useState<CoverPickerState | null>(null);
@@ -161,6 +162,7 @@ export function useModalManager() {
     setTagEditorTrack(null);
     setStatsModalTrack(null);
     setIsLoopEditorOpen(false);
+    setIsPracticeModeOpen(false);
     setShowPlaylistModal(false);
     setTrackToAddToPlaylist(null);
     setCoverPickerState(null);
@@ -236,6 +238,8 @@ export function useModalManager() {
     setStatsModalTrack,
     isLoopEditorOpen,
     setIsLoopEditorOpen,
+    isPracticeModeOpen,
+    setIsPracticeModeOpen,
     showPlaylistModal,
     setShowPlaylistModal,
     trackToAddToPlaylist,

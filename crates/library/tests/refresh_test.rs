@@ -280,3 +280,101 @@ async fn real_db_refresh_smoke() {
     assert_eq!(felice.len(), 1, "{felice:?}");
     assert_eq!(felice[0].1, "TENMON & Eiichiro Yanagi");
 }
+
+#[tokio::test]
+async fn track_in_an_unreadable_folder_is_kept() {
+    use std::os::unix::fs::PermissionsExt;
+    let lib = temp_dir("unreadable");
+    let cache = temp_dir("unreadable_cache");
+    let locked = lib.join("Locked");
+    tagged_copy(&locked.join("song.opus"), "Song", "Artist", "Album");
+    tagged_copy(&lib.join("Open/other.opus"), "Other", "Artist", "Album");
+    let db = Database::new_in_memory().await.unwrap();
+    let scanner = LibraryScanner::new(&cache);
+    scanner.scan_directory(&lib, &db).await.unwrap();
+    let set_mode = |mode| {
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+
+    set_mode(0o000);
+    // Root ignores permissions, so there is nothing to check then.
+    let enforced = std::fs::read_dir(&locked).is_err();
+    let (summary, _) = refresh(&scanner, &db, std::slice::from_ref(&lib), None).await;
+    set_mode(0o755);
+
+    if enforced {
+        assert_eq!((summary.missing_removed, summary.unavailable_kept), (0, 1));
+        assert_eq!(db.count_tracks().await.unwrap(), 2);
+    }
+    let _ = std::fs::remove_dir_all(&lib);
+    let _ = std::fs::remove_dir_all(&cache);
+}
+
+/// Runs a full refresh and calls `change` once, after the files were checked and before
+/// anything is deleted.
+async fn refresh_with_change(
+    scanner: &LibraryScanner,
+    db: &Database,
+    root: &Path,
+    change: impl FnOnce() + Send + 'static,
+) -> RefreshSummary {
+    let change = Mutex::new(Some(change));
+    let roots = [root.to_path_buf()];
+    refresh_library(scanner, db, &roots, RefreshMode::Full, None, move |p| {
+        if p.phase == RefreshPhase::ReadingTags {
+            if let Some(change) = change.lock().unwrap().take() {
+                change();
+            }
+        }
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn drive_that_goes_away_during_a_refresh_keeps_its_tracks() {
+    let work = temp_dir("pulled");
+    let drive = work.join("drive");
+    let song = drive.join("Album/song.opus");
+    tagged_copy(&song, "Song", "Artist", "Album");
+    tagged_copy(&drive.join("Album/other.opus"), "Other", "Artist", "Album");
+    let db = Database::new_in_memory().await.unwrap();
+    let scanner = LibraryScanner::new(work.join("cache"));
+    scanner.scan_directory(&drive, &db).await.unwrap();
+
+    // The first file is already unreadable when it is checked; then the whole drive is gone.
+    std::fs::remove_file(&song).unwrap();
+    let (from, to) = (drive.clone(), work.join("drive-unplugged"));
+    let summary = refresh_with_change(&scanner, &db, &drive, move || {
+        std::fs::rename(from, to).unwrap();
+    })
+    .await;
+
+    assert_eq!((summary.missing_removed, summary.unavailable_kept), (0, 1));
+    assert_eq!(db.count_tracks().await.unwrap(), 2);
+    let _ = std::fs::remove_dir_all(&work);
+}
+
+#[tokio::test]
+async fn file_that_is_back_before_the_cleanup_is_kept() {
+    let work = temp_dir("returned");
+    let lib = work.join("lib");
+    let song = lib.join("Album/song.opus");
+    tagged_copy(&song, "Song", "Artist", "Album");
+    tagged_copy(&lib.join("Album/other.opus"), "Other", "Artist", "Album");
+    let db = Database::new_in_memory().await.unwrap();
+    let scanner = LibraryScanner::new(work.join("cache"));
+    scanner.scan_directory(&lib, &db).await.unwrap();
+
+    let aside = work.join("aside.opus");
+    std::fs::rename(&song, &aside).unwrap();
+    let back = song.clone();
+    let summary = refresh_with_change(&scanner, &db, &lib, move || {
+        std::fs::rename(aside, back).unwrap();
+    })
+    .await;
+
+    assert_eq!(summary.missing_removed, 0);
+    assert_eq!(db.count_tracks().await.unwrap(), 2);
+    let _ = std::fs::remove_dir_all(&work);
+}

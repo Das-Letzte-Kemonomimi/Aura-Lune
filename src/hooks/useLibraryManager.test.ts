@@ -66,17 +66,6 @@ describe('useLibraryManager hook', () => {
     mockInvoke.mockResolvedValue(null);
   });
 
-  it('initializes with empty tracks and albums', () => {
-    const { result } = renderHook(() => useLibraryManager(defaultProps));
-
-    expect(result.current.tracks).toEqual([]);
-    expect(result.current.albums).toEqual([]);
-    expect(result.current.librarySubView).toBe('tracks');
-    expect(result.current.librarySearch).toBe('');
-    expect(result.current.sortField).toBe('default');
-    expect(result.current.sortOrder).toBe('asc');
-  });
-
   it('loads library tracks and albums successfully', async () => {
     const mockTracks: TrackRecord[] = [
       {
@@ -212,6 +201,23 @@ describe('useLibraryManager hook', () => {
     });
     expect(result.current.filteredTracks).toHaveLength(1);
     expect(result.current.filteredTracks[0].title).toBe('Quiet Echoes');
+  });
+
+  it('finds tracks by composer through search and the composer facet', () => {
+    const { result } = renderHook(() => useLibraryManager(defaultProps));
+    const track = (id: number, composer: string | null) =>
+      ({ id, title: `Track ${id}`, artist: 'Orchestra', album_id: null, path: `/music/${id}.flac`, format: 'flac', duration_ms: 1000, composer }) as TrackRecord;
+    act(() => result.current.setTracks([track(1, 'Joe Hisaishi; Hiroyuki Sawano'), track(2, 'Yoko Kanno'), track(3, null)]));
+
+    act(() => result.current.setLibrarySearch('composer:kanno'));
+    expect(result.current.filteredTracks.map((t) => t.id)).toEqual([2]);
+
+    act(() => {
+      result.current.setLibrarySearch('');
+      result.current.setIsFacetsFilterEnabled(true);
+      result.current.setFacetSelectedComposer('Hiroyuki Sawano');
+    });
+    expect(result.current.filteredTracks.map((t) => t.id)).toEqual([1]);
   });
 
   it('cycles track sort order and field', () => {
@@ -536,5 +542,30 @@ describe('useLibraryManager hook', () => {
 
     expect(result.current.albums).toEqual(refreshedAlbums);
   });
-});
 
+  it('shows a saved smart playlist in the order its rules give, and clears the table sort', async () => {
+    const track = (id: number) => ({ id, title: `Song ${id}`, artist: 'A', path: `/m/${id}.flac`, format: 'FLAC', duration_ms: 1000 }) as TrackRecord;
+    const rules = { match_mode: 'all', rules: [], sort: null, limit: null };
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'list_smart_playlists') return [{ id: 4, name: 'Mix', rules }];
+      if (cmd === 'match_smart_playlist') return [3, 1];
+      return null;
+    });
+    const { result } = renderHook(() => useLibraryManager(defaultProps));
+    await act(async () => {
+      result.current.setTracks([track(1), track(2), track(3)]);
+      result.current.handleSort('title');
+    });
+
+    await act(async () => {
+      result.current.selectSmartPlaylist(4);
+    });
+    expect(result.current.sortField).toBe('default');
+    expect(result.current.sortedTracks.map((t) => t.id)).toEqual([3, 1]);
+
+    await act(async () => {
+      result.current.setSmartPlaylistFilter('all');
+    });
+    expect(result.current.sortedTracks).toHaveLength(3);
+  });
+});

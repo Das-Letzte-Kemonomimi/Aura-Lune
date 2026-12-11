@@ -11,6 +11,9 @@ import { type QueueItem, type PlaybackQueue } from '../../types/queue';
 import { type VolumeOsdPosition } from '../player';
 import { DesktopLyricsOverlay } from '../player';
 import { CommandPaletteModal } from './CommandPaletteModal';
+import { SongActionsHost } from './SongActionsHost';
+import { DescribePlaylistHost } from './DescribePlaylistHost';
+import type { ToastAction } from '../../hooks/useToasts';
 import { formatTimeMs } from '../../utils/timeFormat';
 import type { TrackStatsData } from './TrackStatsModal';
 import type { ExportFormProps } from './export/ExportForm';
@@ -30,6 +33,7 @@ const ParametricEqModal = React.lazy(() => import('./ParametricEqModal').then((m
 const DynamicsStudioModal = React.lazy(() => import('./DynamicsStudioModal').then((m) => ({ default: m.DynamicsStudioModal })));
 const TrackStatsModal = React.lazy(() => import('./TrackStatsModal').then((m) => ({ default: m.TrackStatsModal })));
 const LoopEditorModal = React.lazy(() => import('./LoopEditorModal').then((m) => ({ default: m.LoopEditorModal })));
+const PracticeModeModal = React.lazy(() => import('./PracticeModeModal').then((m) => ({ default: m.PracticeModeModal })));
 const OnboardingModal = React.lazy(() => import('./OnboardingModal').then((m) => ({ default: m.OnboardingModal })));
 const KeyBpmModal = React.lazy(() => import('./KeyBpmModal').then((m) => ({ default: m.KeyBpmModal })));
 const MusicAnalysisModal = React.lazy(() => import('./MusicAnalysisModal').then((m) => ({ default: m.MusicAnalysisModal })));
@@ -47,6 +51,7 @@ const SaveQueueModal = React.lazy(() => import('./SaveQueueModal').then((m) => (
 const AddRadioStationModal = React.lazy(() => import('./AddRadioStationModal').then((m) => ({ default: m.AddRadioStationModal })));
 import { type AmbienceMode } from '../player';
 import { fmt } from '../../utils/fmt';
+import type { PracticeMode } from '../../hooks/usePracticeMode';
 import { effectivePitchSemitones, playbackSpeed } from '../../utils/playbackSpeed';
 
 export interface AppModalsContainerProps {
@@ -148,6 +153,10 @@ export interface AppModalsContainerProps {
   handleExportLoopFromModal: (a: number | null, b: number | null) => void;
   handleSaveLoopAsBookmarks: (a: number | null, b: number | null) => void;
 
+  isPracticeModeOpen: boolean;
+  setIsPracticeModeOpen: (open: boolean) => void;
+  practice: PracticeMode;
+
   isOnboardingOpen: boolean;
   setIsOnboardingOpen: (open: boolean) => void;
   completeOnboarding?: () => void;
@@ -227,7 +236,7 @@ export interface AppModalsContainerProps {
   setIsAddStationModalOpen: (open: boolean) => void;
   handleSaveCustomStation: (station: { name: string; url: string; genre: string; coverUrl?: string }) => void;
 
-  showMessage: (msg: string, isError?: boolean) => void;
+  showMessage: (msg: string, isError?: boolean, action?: ToastAction) => void;
 }
 
 export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(({
@@ -325,6 +334,10 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
   setIsLoopEditorOpen,
   handleExportLoopFromModal,
   handleSaveLoopAsBookmarks,
+
+  isPracticeModeOpen,
+  setIsPracticeModeOpen,
+  practice,
 
   isOnboardingOpen,
   setIsOnboardingOpen,
@@ -682,6 +695,10 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
         />
       )}
 
+      {/* Song credits, opened from any track menu (`state/songActions`) */}
+      <SongActionsHost tracks={tracks} loc={loc} onPlay={handlePlayLibraryTrack} showMessage={showMessage} />
+      <DescribePlaylistHost loc={loc} showMessage={showMessage} />
+
       {/* Detailed track statistics modal */}
       {statsModalTrack && (
         <TrackStatsModal
@@ -715,6 +732,20 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
           onSeek={handleSeek}
           onExportLoop={handleExportLoopFromModal}
           onSaveAsTrackBookmarks={handleSaveLoopAsBookmarks}
+          loc={loc}
+        />
+      )}
+
+      {isPracticeModeOpen && (
+        <PracticeModeModal
+          onClose={() => setIsPracticeModeOpen(false)}
+          practice={practice}
+          loopPointA={loopPointA}
+          loopPointB={loopPointB}
+          onEditLoop={() => {
+            setIsPracticeModeOpen(false);
+            setIsLoopEditorOpen(true);
+          }}
           loc={loc}
         />
       )}

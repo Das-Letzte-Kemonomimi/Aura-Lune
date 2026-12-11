@@ -105,6 +105,7 @@ The backend playback ticker is the clock. The frontend never polls; a watchdog f
 - Vitest with jsdom. `src/test/setup.ts` globally mocks `@tauri-apps/api/core`. Import the shared mock with `import { invokeMock } from '../test/ipcMock'`; it resets to resolve `undefined` before each test. **Do not add per-file `vi.mock('@tauri-apps/api/core')` blocks.**
 - Canvas components use `src/test/canvasMock.ts`. Test files sit next to their source as `*.test.ts(x)`.
 - Test active behaviour only. Never assert that a removed feature or element is absent; delete obsolete tests instead.
+- Don't assert CSS class names or DOM layout (jsdom computes none), default `useState` values, or that a prop is passed through unchanged. Test what the user can do and what they are told: clicks, keys, roles, names and `aria-*` state.
 
 ## Changelog data
 

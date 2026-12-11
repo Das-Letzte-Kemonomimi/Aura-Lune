@@ -54,7 +54,13 @@ const MOVABLE_TABLES: &[&str] = &[
 const ONE_ROW_CACHES: &[&str] = &["track_chords", "track_transcriptions", "stem_tracks"];
 
 /// Tables keyed by `track_id`: `UPDATE OR IGNORE` keeps the keeper's row on conflict.
-const KEYED_TABLES: &[&str] = &["track_waveforms", "track_silence_bounds", "playlist_tracks"];
+const KEYED_TABLES: &[&str] = &[
+    "track_waveforms",
+    "track_silence_bounds",
+    "playlist_tracks",
+    "track_credits",
+    "track_embeddings",
+];
 
 fn placeholders(len: usize) -> String {
     std::iter::repeat_n("?", len).collect::<Vec<_>>().join(", ")

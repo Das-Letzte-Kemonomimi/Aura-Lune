@@ -24,6 +24,7 @@ export * from './MusicAnalysisModal';
 export * from './OnboardingModal';
 export * from './ParametricEqModal';
 export * from './PlaylistSelectModal';
+export * from './PracticeModeModal';
 export * from './SaveQueueModal';
 export * from './SleepTimerModal';
 export * from './SoundscapeModal';

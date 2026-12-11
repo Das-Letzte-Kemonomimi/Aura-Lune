@@ -22,6 +22,26 @@ export interface DspPresetRecord {
   rate_ratio: number;
 }
 
+/** A stage that changes sample values; mirrors `domain::bit_perfect::ProcessingStage`. */
+export type ProcessingStage =
+  | 'stem_mixer'
+  | 'replay_gain'
+  | 'crossfade'
+  | 'resample'
+  | 'dsp_engine'
+  | 'pitch_tempo'
+  | 'reverb'
+  | 'graphic_eq'
+  | 'preamp'
+  | 'parametric_eq'
+  | 'bass_boost'
+  | 'compressor'
+  | 'saturator'
+  | 'stereo_widener'
+  | 'crossfeed'
+  | 'limiter'
+  | 'volume';
+
 export interface PlaybackStatus {
   state: 'Playing' | 'Paused' | 'Stopped';
   position_ms: number;
@@ -60,4 +80,6 @@ export interface PlaybackStatus {
   active_stem_project_id?: number | null;
   /** True while a track (e.g. remote YouTube / cached stream) is resolving or downloading. */
   is_loading?: boolean;
+  /** Stages that currently change samples, in signal-chain order. Empty means bit-perfect. */
+  processing_stages?: ProcessingStage[];
 }

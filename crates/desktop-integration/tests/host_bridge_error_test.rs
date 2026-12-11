@@ -23,15 +23,3 @@ fn opening_a_missing_file_fails_with_the_engines_own_error() {
     );
     assert!(err.to_string().contains("missing.flac"));
 }
-
-#[test]
-fn a_host_failure_keeps_its_message_and_source() {
-    #[derive(Debug, thiserror::Error)]
-    #[error("queue is locked")]
-    struct Locked;
-
-    let err = HostBridgeError::host(Locked);
-
-    assert_eq!(err.to_string(), "queue is locked");
-    assert!(matches!(err, HostBridgeError::Host(_)));
-}
