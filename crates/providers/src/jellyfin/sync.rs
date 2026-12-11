@@ -1,5 +1,6 @@
 //! Jellyfin write-back: played state, favorites and playlists.
 
+use super::parser::is_track;
 use super::JellyfinProvider;
 use crate::model::encode_uri_segment;
 use crate::sync::{
@@ -163,9 +164,11 @@ impl ServerSync for JellyfinProvider {
             .get_json(&self.config, &path, &[("userId", self.user_id())])
             .await?;
         // An entry has its own ID, because a playlist may hold one track several times.
+        // `index` counts the entries the app lists, so what it leaves out is skipped here too.
         let entry_id = body
             .get("Items")
-            .and_then(|items| items.get(index))
+            .and_then(Value::as_array)
+            .and_then(|items| items.iter().filter(|item| is_track(item)).nth(index))
             .filter(|item| item.get("Id").and_then(Value::as_str) == Some(track_id))
             .and_then(|item| item.get("PlaylistItemId"))
             .and_then(Value::as_str)
