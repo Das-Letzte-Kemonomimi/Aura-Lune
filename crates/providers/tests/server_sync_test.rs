@@ -234,7 +234,9 @@ fn jellyfin_reply(method: &str, target: &str) -> String {
         return BUSY.to_string();
     }
     if method == "GET" && target.starts_with("/Playlists/pl-1/Items") {
+        // A playlist may hold things the app does not list, such as a music video.
         return json!({ "Items": [
+            { "Id": "mv-1", "Type": "MusicVideo", "Name": "Clip", "PlaylistItemId": "entry-0" },
             { "Id": "tr-1", "Type": "Audio", "Name": "One", "PlaylistItemId": "entry-1" },
             { "Id": "tr-1", "Type": "Audio", "Name": "One", "PlaylistItemId": "entry-2" }
         ] })

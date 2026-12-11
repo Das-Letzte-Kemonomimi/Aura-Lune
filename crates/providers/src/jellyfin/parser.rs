@@ -123,6 +123,11 @@ pub fn parse_item(val: &Value) -> Option<CatalogItem> {
     })
 }
 
+/// Whether an item is one the app lists as a track.
+pub fn is_track(val: &Value) -> bool {
+    parse_item(val).is_some_and(|item| item.kind == CatalogItemKind::Track)
+}
+
 pub fn parse_items_array(body: &Value) -> Vec<CatalogItem> {
     let arr = body
         .get("Items")
@@ -201,6 +206,7 @@ pub fn parse_collection_detail(
         .and_then(|m| m.subtitle.clone())
         .or_else(|| (kind == CatalogItemKind::Artist).then(|| "Top songs".to_string()));
     let cover_url = parsed_meta.as_ref().and_then(|m| m.cover_url.clone());
+    // Playlist removal counts positions in this list: see `is_track`.
     let tracks: Vec<CatalogItem> = parse_items_array(tracks_body)
         .into_iter()
         .filter(|t| t.kind == CatalogItemKind::Track)
