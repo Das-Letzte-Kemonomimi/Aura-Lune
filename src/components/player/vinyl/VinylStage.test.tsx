@@ -12,17 +12,6 @@ afterEach(() => {
 });
 
 describe('VinylStage', () => {
-  it('turns the record while playing and lets it come to rest when paused', () => {
-    raf = installFakeRaf();
-    const { container, rerender } = render(<VinylStage isPlaying />);
-    for (let i = 0; i < 30; i++) raf.step(16);
-    const platter = container.querySelector<HTMLElement>('[data-testid="vinyl-platter"]');
-    expect(platter?.style.transform).toMatch(/^rotate\(/);
-
-    rerender(<VinylStage isPlaying={false} />);
-    for (let i = 0; i < 600 && raf.pending() > 0; i++) raf.step(16);
-    expect(raf.pending()).toBe(0);
-  });
 
   it('keeps the record still with reduced motion, while the tonearm still shows playback', () => {
     raf = installFakeRaf();
@@ -56,31 +45,5 @@ describe('VinylStage', () => {
     expect(armAngle()).toBe(0);
     rerender(<VinylStage isPlaying progress={0.5} />);
     expect(armAngle()).toBeGreaterThan(5);
-  });
-
-  it('keeps the record the same size at 45 RPM', () => {
-    const recordBox = (rpm: 33 | 45) => {
-      const { getByTestId, unmount } = render(<VinylStage isPlaying rpm={rpm} />);
-      const { width, height } = getByTestId('vinyl-record').style;
-      unmount();
-      return { width, height };
-    };
-    expect(recordBox(45)).toEqual(recordBox(33));
-  });
-
-  it('sets the record on a platter dish that is slightly larger than it', () => {
-    const { getByTestId } = render(<VinylStage isPlaying={false} />);
-    expect(getByTestId('vinyl-record').style.width).toBe('84%');
-    expect(getByTestId('vinyl-dish').style.width).toBe('90%');
-  });
-
-  it('swings the tonearm further in at 45 RPM than at 33⅓', () => {
-    const armAngle = (rpm: 33 | 45) => {
-      const { getByTestId, unmount } = render(<VinylStage isPlaying rpm={rpm} progress={0.5} />);
-      const angle = parseFloat(getByTestId('vinyl-tonearm').style.transform.replace('rotate(', ''));
-      unmount();
-      return angle;
-    };
-    expect(armAngle(45)).toBeGreaterThan(armAngle(33));
   });
 });

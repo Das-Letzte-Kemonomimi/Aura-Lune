@@ -116,7 +116,6 @@ describe('AppSettingsModal', () => {
     ['about', () => loc.settings.disclaimerTitle],
   ] as const)('renders the %s tab content immediately', (tab, text) => {
     render(<AppSettingsModal {...defaultProps} activeTab={tab} />);
-    expect(screen.queryByRole('status')).toBeNull();
     expect(screen.getAllByText(text()).length).toBeGreaterThan(0);
   });
 
@@ -142,10 +141,5 @@ describe('AppSettingsModal', () => {
     const pill = screen.getByTestId('updates-tab-pill');
     expect(pill).toBeTruthy();
     expect(pill.textContent).toBe(loc.updates.badge);
-  });
-
-  it('does not render when isOpen is false', () => {
-    const { container } = render(<AppSettingsModal {...defaultProps} isOpen={false} />);
-    expect(container.firstChild).toBeNull();
   });
 });

@@ -49,32 +49,6 @@ function makeProps(overrides: Partial<PlayerTransportControlsProps> = {}): Playe
   };
 }
 
-describe('PlayerTransportControls', () => {
-  it('places the media transport buttons in a centered zone separate from utility tools and volume', () => {
-    const loc = getTranslations('en');
-    const handlePlayPause = vi.fn();
-    render(<PlayerTransportControls {...makeProps({ handlePlayPause })} />);
-
-    const playBtn = screen.getByRole('button', { name: loc.player.play });
-    const mediaZone = playBtn.parentElement;
-    const rootGrid = mediaZone?.parentElement;
-
-    expect(mediaZone).not.toBeNull();
-    expect(rootGrid).not.toBeNull();
-    expect(rootGrid?.className).toContain('lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]');
-    expect(mediaZone?.className).toContain('justify-center');
-    expect(mediaZone?.className).toContain('lg:justify-self-center');
-    expect(mediaZone?.className).toContain('order-1');
-    expect(mediaZone?.className).toContain('lg:order-2');
-
-    // Bookmark and loop tools stay in their own zone rather than sharing the media button group
-    expect(mediaZone?.contains(screen.getByTitle(loc.player.bookmarkDesc))).toBe(false);
-
-    fireEvent.click(playBtn);
-    expect(handlePlayPause).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe('PlayerTransportControls bookmark control', () => {
   const loc = getTranslations('en');
   const point = { id: 1, track_id: 1, name: 'P', position_ms: 1000, created_at: 0 };

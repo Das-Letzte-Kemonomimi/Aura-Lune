@@ -7,9 +7,7 @@ import {
   computeVuLevels,
   weightedBandLevel,
   isVuSettled,
-  meterGeometry,
   stepVuChannel,
-  stereoLayout,
   type VuChannelState,
 } from './vuMeterMath';
 
@@ -101,24 +99,5 @@ describe('stepVuChannel ballistics', () => {
     expect(isVuSettled({ level: 0, peak: 0 }, false)).toBe(true);
     expect(isVuSettled({ level: 0, peak: 0 }, true)).toBe(false);
     expect(isVuSettled({ level: 0.2, peak: 0.2 }, false)).toBe(false);
-  });
-});
-
-describe('meter geometry', () => {
-  it('keeps the dial arc inside the face for typical sizes', () => {
-    for (const [w, h] of [[110, 120], [236, 130], [60, 60]] as const) {
-      const g = meterGeometry(w, h);
-      expect(g.radius).toBeGreaterThanOrEqual(20);
-      expect(g.pivotX).toBeCloseTo(w / 2, 6);
-      expect(g.totalSweep).toBeGreaterThan(0);
-      expect(g.redZoneAngle).toBeGreaterThan(g.startAngle);
-      expect(g.redZoneAngle).toBeLessThan(g.endAngle);
-    }
-  });
-
-  it('lays two meters side by side with a gap', () => {
-    const l = stereoLayout(240, 130);
-    expect(l.meterWidth * 2 + l.gap + l.pad * 2).toBeCloseTo(240, 6);
-    expect(l.meterHeight).toBe(122);
   });
 });

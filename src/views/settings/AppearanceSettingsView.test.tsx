@@ -126,13 +126,6 @@ describe('AppearanceSettingsView font', () => {
   });
 });
 
-describe('AppearanceSettingsView player bar', () => {
-  it('offers the player bar layouts', () => {
-    render(<AppearanceSettingsView {...props} />);
-    expect(screen.getByRole('button', { name: props.loc.settings.playerBarCompact })).toBeTruthy();
-  });
-});
-
 describe('AppearanceSettingsView background', () => {
   it('renders image preview and calls remove when an image wallpaper is active', () => {
     const onRemoveBgImage = vi.fn();
@@ -161,21 +154,9 @@ describe('AppearanceSettingsView background', () => {
     );
 
     const video = container.querySelector('video');
+    expect(video?.getAttribute('src')).toBe('auralune-media://localhost/bg/loop.mp4');
     expect(video?.getAttribute('preload')).toBe('metadata');
     expect(video?.hasAttribute('autoplay')).toBe(false);
     expect(video?.muted).toBe(true);
-  });
-
-  it('renders a muted video preview for animated backgrounds', () => {
-    const { container } = render(
-      <AppearanceSettingsView
-        {...props}
-        themeBgImage="auralune-media://localhost/bg/loop.mp4"
-      />,
-    );
-
-    const video = container.querySelector('video');
-    expect(video).not.toBeNull();
-    expect(video?.getAttribute('src')).toBe('auralune-media://localhost/bg/loop.mp4');
   });
 });

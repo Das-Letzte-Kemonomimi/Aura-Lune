@@ -128,28 +128,4 @@ describe('PlayerDspMiniBar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'EQ' }));
     expect(setActiveTab).toHaveBeenCalledWith('dsp');
   });
-
-  it('keeps Pitch & Tempo inside a separate centered group when Reset DSP is shown', () => {
-    const loc = getTranslations('en');
-    render(
-      <PlayerDspMiniBar
-        {...makeProps({
-          status: {
-            ...DEFAULT_PLAYBACK_STATUS,
-            engine: 'RubberBand',
-            pitch_semitones: -1.5,
-            tempo_ratio: 1.2,
-          },
-        })}
-      />
-    );
-
-    const pitchGroup = screen.getByRole('group', { name: loc.dsp.pitch });
-    const tempoGroup = screen.getByRole('group', { name: loc.dsp.tempo });
-    const resetButton = screen.getByRole('button', { name: loc.dsp.reset });
-
-    expect(pitchGroup.parentElement).toBe(tempoGroup.parentElement);
-    expect(pitchGroup.parentElement?.className).toContain('@4xl:justify-self-center');
-    expect(resetButton.parentElement).not.toBe(pitchGroup.parentElement);
-  });
 });

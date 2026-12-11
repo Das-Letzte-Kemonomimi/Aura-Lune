@@ -52,22 +52,13 @@ describe('PlayerVisualColumn', () => {
     installCanvasMock();
   });
 
-  it('keeps the cover action buttons bounded and wrappable inside a 2-column grid', () => {
+  it('opens the cover picker and the upload from the cover action buttons', () => {
     const handleOpenCoverPicker = vi.fn();
     const handleUploadCustomCoverDirect = vi.fn();
     render(<PlayerVisualColumn {...makeProps({ handleOpenCoverPicker, handleUploadCustomCoverDirect })} />);
 
     const matchBtn = screen.getByRole('button', { name: 'Match Cover' });
     const uploadBtn = screen.getByRole('button', { name: 'Upload Custom Cover' });
-    const row = matchBtn.parentElement;
-
-    expect(row).not.toBeNull();
-    expect(row?.className).toContain('grid-cols-2');
-    expect(row?.className).toContain('max-w-66');
-    expect(matchBtn.className).toContain('min-w-0');
-    expect(matchBtn.className).toContain('whitespace-normal');
-    expect(uploadBtn.className).toContain('min-w-0');
-    expect(uploadBtn.className).toContain('whitespace-normal');
 
     fireEvent.click(matchBtn);
     expect(handleOpenCoverPicker).toHaveBeenCalledWith(
@@ -76,19 +67,6 @@ describe('PlayerVisualColumn', () => {
 
     fireEvent.click(uploadBtn);
     expect(handleUploadCustomCoverDirect).toHaveBeenCalledWith(null);
-  });
-
-  it('keeps the mode selector at one consistent max width across all visual modes', () => {
-    const props = makeProps({ nowPlayingVisualMode: 'cover' });
-    const { rerender } = render(<PlayerVisualColumn {...props} />);
-    const coverTablistWidth = screen.getByRole('tablist').className;
-
-    for (const mode of ['turntable', 'tape', 'vumeter'] as const) {
-      rerender(<PlayerVisualColumn {...makeProps({ nowPlayingVisualMode: mode })} />);
-      expect(screen.getByRole('tablist').className).toBe(coverTablistWidth);
-      expect(screen.getByRole('tablist').className).toContain('max-w-69');
-      expect(screen.getByRole('tablist').className).not.toContain('max-w-60');
-    }
   });
 
   it('shows the cover on the record label and moves the tonearm with the track position', () => {

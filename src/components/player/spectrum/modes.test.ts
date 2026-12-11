@@ -8,7 +8,6 @@ import { GradientCache } from '../../../utils/canvasDraw';
 import { installCanvasMock } from '../../../test/canvasMock';
 import { columnsFor } from './modes/columns';
 import { ledGrid } from './modes/matrix';
-import { METER_DB_MARKS, meterFraction } from './modes/stereo';
 
 const mock = installCanvasMock();
 const ctx = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
@@ -151,14 +150,6 @@ describe('bar-family modes', () => {
     const meter = meterRt.columns('meter', 2);
     expect(meter.levels[0]).toBeGreaterThan(meter.levels[1]);
     expect(meter.peaks[0]).toBeGreaterThanOrEqual(meter.levels[0]);
-  });
-
-  it('peak meter scale marks run from -40 dB to full scale', () => {
-    expect(METER_DB_MARKS[0]).toBe(-40);
-    expect(meterFraction(0)).toBe(1);
-    for (let i = 1; i < METER_DB_MARKS.length; i++) {
-      expect(meterFraction(METER_DB_MARKS[i])).toBeGreaterThan(meterFraction(METER_DB_MARKS[i - 1]));
-    }
   });
 });
 

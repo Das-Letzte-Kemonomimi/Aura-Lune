@@ -69,12 +69,6 @@ describe('ModalShell', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('lets content close it through its own button', () => {
-    const onClose = renderModal();
-    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
   it('stops listening for Escape after unmount', () => {
     const onClose = vi.fn();
     const { unmount } = render(

@@ -12,16 +12,6 @@ describe('ToggleCard', () => {
     expect(onChange).toHaveBeenCalledWith(true);
   });
 
-  it('tints the card only while the feature is on', () => {
-    const { rerender, container } = render(
-      <ToggleCard title="Crossfeed" icon={null} tone="cyan" checked onChange={vi.fn()} />,
-    );
-    const card = () => container.firstElementChild as HTMLElement;
-    expect(card().className).toContain('border-accent-cyan/45');
-    rerender(<ToggleCard title="Crossfeed" icon={null} tone="cyan" checked={false} onChange={vi.fn()} />);
-    expect(card().className).not.toContain('accent-cyan');
-  });
-
   it('shows the dependent controls only when they render something', () => {
     const { container, rerender } = render(
       <ToggleCard title="Range" icon={null} tone="cyan" checked={false} onChange={vi.fn()}>

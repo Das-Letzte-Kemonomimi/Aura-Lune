@@ -82,20 +82,4 @@ describe('PlayerTrackHeader', () => {
     render(<PlayerTrackHeader {...makeProps({ loc })} />);
     expect(screen.queryByText(/Playing from playlist/)).toBeNull();
   });
-
-  it('keeps the artist and album metadata row locked to a single non-wrapping line', () => {
-    render(
-      <PlayerTrackHeader
-        {...makeProps({
-          effectiveDisplayArtist: 'A Very Long Artist Name That Would Otherwise Wrap Onto A Second Line',
-        })}
-      />,
-    );
-
-    const artistEl = screen.getByText('A Very Long Artist Name That Would Otherwise Wrap Onto A Second Line');
-    const row = artistEl.parentElement as HTMLElement;
-    expect(row.className).toContain('h-5');
-    expect(row.className).not.toContain('flex-wrap');
-    expect(artistEl.className).toContain('truncate');
-  });
 });

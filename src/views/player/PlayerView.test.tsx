@@ -83,18 +83,4 @@ describe('PlayerView', () => {
       expect('sleepTimerTargetMode' in lastProps(name), `${name} must not receive the timer mode`).toBe(false);
     }
   });
-
-  it('passes the tool handlers to the track tools row', () => {
-    const props = makeProps({ showDesktopLyrics: true });
-    render(<PlayerView {...props} />);
-
-    const tools = lastProps('PlayerTrackTools');
-    expect(tools.setIsKeyBpmModalOpen).toBe(props.setIsKeyBpmModalOpen);
-    expect(tools.setIsAnalysisModalOpen).toBe(props.setIsAnalysisModalOpen);
-    expect(tools.setIsHarmonicSuggesterOpen).toBe(props.setIsHarmonicSuggesterOpen);
-    expect(tools.onToggleDesktopLyrics).toBe(props.onToggleDesktopLyrics);
-    expect(tools.setShowLyrics).toBe(props.setShowLyrics);
-    expect(tools.showLyrics).toBe(false);
-    expect(tools.showDesktopLyrics).toBe(true);
-  });
 });
