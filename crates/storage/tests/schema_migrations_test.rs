@@ -119,36 +119,6 @@ async fn test_upgrade_from_v1_fixes_bookmarks_fk_and_album_artist() {
 }
 
 #[tokio::test]
-async fn test_delete_stale_tracks_is_scoped_to_root() {
-    let db = setup_test_db().await;
-    for p in [
-        "/lib/a/keep.flac",
-        "/lib/a/gone.flac",
-        "/lib/ab/sibling.flac",
-        "/other/x.flac",
-    ] {
-        db.upsert_track(&make_dummy_track(p, p, "A")).await.unwrap();
-    }
-    let removed = db
-        .delete_stale_tracks("/lib/a", &["/lib/a/keep.flac".to_string()])
-        .await
-        .unwrap();
-    assert_eq!(removed, 1);
-    let mut paths: Vec<String> = db
-        .list_tracks()
-        .await
-        .unwrap()
-        .into_iter()
-        .map(|t| t.path)
-        .collect();
-    paths.sort();
-    assert_eq!(
-        paths,
-        vec!["/lib/a/keep.flac", "/lib/ab/sibling.flac", "/other/x.flac"]
-    );
-}
-
-#[tokio::test]
 async fn test_silence_bounds_cache_matches_threshold_and_file_version() {
     let db = setup_test_db().await;
     let id = db
@@ -445,11 +415,14 @@ async fn test_upgrade_from_v6_migrates_track_waveforms_to_v7() {
         .await
         .unwrap()
         .is_none());
-    // Legacy getter still reads the old row.
-    assert_eq!(
-        db.get_track_waveform(track_id).await.unwrap().as_deref(),
-        Some("[0.2,0.5,0.9]")
-    );
+    // The old row's peaks survive the migration.
+    let peaks: String =
+        sqlx::query_scalar("SELECT peaks_json FROM track_waveforms WHERE track_id = ?1;")
+            .bind(track_id)
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    assert_eq!(peaks, "[0.2,0.5,0.9]");
 
     drop(db);
     remove_db(&path);

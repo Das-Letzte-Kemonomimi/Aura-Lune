@@ -234,11 +234,6 @@ pub fn startup_check_due(now: u64, last_checked: Option<u64>, has_current_result
     }
 }
 
-/// Whether a release ID (version or commit) matches the one the user skipped.
-pub fn is_skipped(skipped: Option<&str>, latest_version: Option<&str>) -> bool {
-    matches!((skipped, latest_version), (Some(s), Some(l)) if !s.is_empty() && s == l)
-}
-
 /// Asset to download, with its checksum (when already known from the check).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateAsset {

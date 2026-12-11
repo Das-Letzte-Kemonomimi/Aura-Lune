@@ -26,11 +26,11 @@ pub use analysis::{
     detect_notes_from_samples, detect_silence_bounds, export_chords_to_chordpro,
     export_chords_to_json, export_chords_to_text, export_transcription_to_json,
     export_transcription_to_midi, extract_beat_grid, extract_chroma_frame,
-    extract_track_waveform_peaks, extract_track_waveform_spectrum, generate_chord_templates,
-    midi_pitch_to_name, parse_chord_symbol, transpose_chord, viterbi_smooth_chords,
-    write_replaygain_tags_to_file, ChordDef, ReplayGainAnalysisResult, SpectralWaveformAccumulator,
-    TrackKeyBpm, WaveformAccumulator, WaveformAndSilence, CHORD_ANALYZER_VERSION,
-    SOUND_CLIP_SAMPLE_RATE, TRANSCRIPTION_ANALYZER_VERSION, WAVEFORM_ANALYZER_VERSION,
+    extract_track_waveform_spectrum, generate_chord_templates, midi_pitch_to_name,
+    parse_chord_symbol, viterbi_smooth_chords, write_replaygain_tags_to_file, ChordDef,
+    ReplayGainAnalysisResult, SpectralWaveformAccumulator, TrackKeyBpm, WaveformAccumulator,
+    WaveformAndSilence, CHORD_ANALYZER_VERSION, SOUND_CLIP_SAMPLE_RATE,
+    TRANSCRIPTION_ANALYZER_VERSION, WAVEFORM_ANALYZER_VERSION,
 };
 pub use device::DeviceManager;
 pub use error::{AnalysisError, AudioEngineError, TagError};
@@ -40,7 +40,6 @@ pub use model_manager::{
     get_default_model_catalog, get_model_packs_catalog, get_models_dir,
     get_stem_projects_cache_dir, get_stems_cache_dir, git_blob_sha1, install_checked_file,
     is_installed, list_available_model_packs, list_available_models, remove_model_file,
-    verify_file_sha256,
 };
 pub use pipeline::{
     AudioEngine, BeforeNextHook, EngineStatusSnapshot, PlayerEvent, ResolvedSourceUri,

@@ -1,6 +1,6 @@
 use audio_engine::{
     cached_file_sha256, calculate_file_sha256, get_analysis_capabilities, get_models_dir,
-    get_stems_cache_dir, verify_file_sha256, DeviceManager,
+    get_stems_cache_dir, DeviceManager,
 };
 use domain::device::{AudioSinkKind, BluetoothCodec};
 use std::fs;
@@ -50,27 +50,6 @@ fn test_models_and_stems_dir_resolution() {
 
     let stems_dir = get_stems_cache_dir();
     assert!(stems_dir.to_str().unwrap().contains("stems"));
-}
-
-#[test]
-fn test_file_sha256_calculation() {
-    let temp_dir = std::env::temp_dir();
-    let test_file = temp_dir.join("auralune_sha256_test.txt");
-    fs::write(&test_file, b"Auralune Kitsune Player Test").unwrap();
-
-    let hash = calculate_file_sha256(&test_file).unwrap();
-    assert_eq!(hash.len(), 64);
-
-    let verified = verify_file_sha256(&test_file, &hash);
-    assert!(verified);
-
-    let failed = verify_file_sha256(
-        &test_file,
-        "0000000000000000000000000000000000000000000000000000000000000000",
-    );
-    assert!(!failed);
-
-    let _ = fs::remove_file(test_file);
 }
 
 #[test]

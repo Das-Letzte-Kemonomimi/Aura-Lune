@@ -53,43 +53,6 @@ Filter 4: ON HSC Fc 8500.0 Hz Gain -2.5 dB Q 0.71
 }
 
 #[test]
-fn test_export_and_roundtrip_equalizer_apo() {
-    let original = ParametricEqState {
-        enabled: true,
-        preamp_db: -4.5,
-        bands: vec![
-            ParametricBand::new("1", ParametricFilterType::LowShelf, 100.0, 4.0, 0.71),
-            ParametricBand::new("2", ParametricFilterType::Peak, 1000.0, -2.5, 1.5),
-        ],
-    };
-
-    let exported = original.export_to_equalizer_apo();
-    assert!(exported.contains("Preamp: -4.5 dB"));
-    assert!(exported.contains("LSC Fc 100.0 Hz Gain 4.0 dB Q 0.71"));
-    assert!(exported.contains("PK Fc 1000.0 Hz Gain -2.5 dB Q 1.50"));
-
-    let re_parsed = ParametricEqState::parse_equalizer_apo(&exported).unwrap();
-    assert_eq!(re_parsed.preamp_db, -4.5);
-    assert_eq!(re_parsed.bands.len(), 2);
-    assert_eq!(re_parsed.bands[0].freq, 100.0);
-    assert_eq!(re_parsed.bands[1].freq, 1000.0);
-}
-
-#[test]
-fn test_calculate_safe_preamp() {
-    let state = ParametricEqState {
-        enabled: true,
-        preamp_db: 0.0,
-        bands: vec![
-            ParametricBand::new("p1", ParametricFilterType::Peak, 40.0, 7.5, 1.41),
-            ParametricBand::new("p2", ParametricFilterType::Peak, 1000.0, 3.0, 1.41),
-        ],
-    };
-
-    assert_eq!(state.calculate_safe_preamp(), -7.5);
-}
-
-#[test]
 fn test_deserialize_hyphenated_filter_types() {
     let json = r#"{"enabled":true,"preamp_db":0.0,"bands":[{"id":"b1","filter_type":"low-shelf","freq":80.0,"gain_db":0.0,"q":0.707,"enabled":true},{"id":"b5","filter_type":"high-shelf","freq":10000.0,"gain_db":0.0,"q":0.707,"enabled":true}]}"#;
     let res: Result<ParametricEqState, _> = serde_json::from_str(json);

@@ -227,26 +227,6 @@ pub fn semitones_to_pitch_ratio(semitones: f64) -> f64 {
     2.0f64.powf(semitones / 12.0)
 }
 
-/// Converts a linear pitch multiplier to semitones.
-///
-/// Formula: $semitones = 12 \cdot \log_2(ratio)$.
-#[inline]
-pub fn pitch_ratio_to_semitones(ratio: f64) -> f64 {
-    12.0 * ratio.log2()
-}
-
-/// Converts cents to semitones (100 cents = 1 semitone).
-#[inline]
-pub fn cents_to_semitones(cents: f64) -> f64 {
-    cents / 100.0
-}
-
-/// Converts semitones to cents.
-#[inline]
-pub fn semitones_to_cents(semitones: f64) -> f64 {
-    semitones * 100.0
-}
-
 /// Status operacji przetwarzania bloku audio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProcessStatus {

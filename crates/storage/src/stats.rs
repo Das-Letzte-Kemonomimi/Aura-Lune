@@ -26,16 +26,6 @@ impl Database {
         Ok(())
     }
 
-    /// Returns the tracks marked as favourites.
-    pub async fn list_favorite_tracks(&self) -> Result<Vec<TrackRecord>, StorageError> {
-        let res = sqlx::query_as::<_, TrackRecord>(
-            "SELECT * FROM tracks WHERE is_favorite = 1 ORDER BY artist, title;",
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(res)
-    }
-
     /// Returns the recently played tracks (History).
     pub async fn list_recently_played_tracks(
         &self,
@@ -64,16 +54,6 @@ impl Database {
         Ok(res)
     }
 
-    /// Returns Hi-Res Audio tracks (24-bit or a sample rate > 48000 Hz).
-    pub async fn list_hires_tracks(&self) -> Result<Vec<TrackRecord>, StorageError> {
-        let res = sqlx::query_as::<_, TrackRecord>(
-            "SELECT * FROM tracks WHERE (bit_depth IS NOT NULL AND bit_depth >= 24) OR sample_rate > 48000 ORDER BY artist, title;",
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(res)
-    }
-
     /// Sets a track's star rating (0-5).
     pub async fn set_track_rating(&self, track_id: i64, rating: i64) -> Result<(), StorageError> {
         let clamped = rating.clamp(0, 5);
@@ -96,30 +76,6 @@ impl Database {
             .as_secs() as i64;
         let mut conn = self.pool.acquire().await?;
         forgotten_tracks(&mut conn, now, limit).await
-    }
-
-    /// Returns tracks with a high BPM (e.g. >= 130 BPM).
-    pub async fn list_high_bpm_tracks(
-        &self,
-        min_bpm: f64,
-    ) -> Result<Vec<TrackRecord>, StorageError> {
-        let res = sqlx::query_as::<_, TrackRecord>(
-            "SELECT * FROM tracks WHERE bpm IS NOT NULL AND bpm >= ?1 ORDER BY bpm DESC;",
-        )
-        .bind(min_bpm)
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(res)
-    }
-
-    /// Returns the top-rated tracks (rating >= 4).
-    pub async fn list_top_rated_tracks(&self) -> Result<Vec<TrackRecord>, StorageError> {
-        let res = sqlx::query_as::<_, TrackRecord>(
-            "SELECT * FROM tracks WHERE rating IS NOT NULL AND rating >= 4 ORDER BY rating DESC, play_count DESC;",
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(res)
     }
 }
 

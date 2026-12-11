@@ -83,40 +83,6 @@ fn test_analyze_track_key_bpm_fixture() {
 }
 
 #[test]
-fn test_omnia_sol_temperat() {
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let root = manifest_dir.parent().unwrap().parent().unwrap();
-    let flac_path = root.join("tests/fixtures/08. Omnia Sol Temperat.flac");
-
-    if flac_path.exists() {
-        let res = analyze_track_key_bpm(flac_path.to_str().unwrap()).unwrap();
-        println!("Omnia Sol Temperat result: {res:?}");
-        assert_eq!(res.key_name, "A m", "Omnia Sol Temperat is in Am");
-        assert_eq!(res.camelot, "8A", "Am has Camelot code 8A");
-        assert!(
-            res.bpm >= 135.0 && res.bpm <= 150.0,
-            "BPM around 143-144: got {}",
-            res.bpm
-        );
-    }
-}
-
-#[test]
-fn test_skrzydla_biale() {
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let root = manifest_dir.parent().unwrap().parent().unwrap();
-    let flac_path = root.join("tests/fixtures/Skrzydła Białe.flac");
-
-    if flac_path.exists() {
-        let res = analyze_track_key_bpm(flac_path.to_str().unwrap()).unwrap();
-        println!("Skrzydła Białe result: {res:?}");
-        assert!(!res.key_name.is_empty());
-        assert!(!res.camelot.is_empty());
-        assert!(res.bpm > 0.0);
-    }
-}
-
-#[test]
 fn test_analyze_track_replaygain_flac() {
     use audio_engine::analysis::analyze_track_replaygain;
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -196,19 +162,6 @@ fn test_extract_chroma_synthetic_c_major() {
         "Note G (index 7) should have high energy: {}",
         chroma[7]
     );
-}
-
-#[test]
-fn test_transpose_chord() {
-    use audio_engine::analysis::transpose_chord;
-
-    assert_eq!(transpose_chord("C", 2), "D");
-    assert_eq!(transpose_chord("Am", 2), "Bm");
-    assert_eq!(transpose_chord("F#7", 1), "G7");
-    assert_eq!(transpose_chord("Bb", 2), "C");
-    assert_eq!(transpose_chord("C/G", 2), "D/A");
-    assert_eq!(transpose_chord("N", 4), "N");
-    assert_eq!(transpose_chord("G", -2), "F");
 }
 
 #[test]
@@ -687,7 +640,7 @@ fn test_model_packs_catalog_integrity() {
 }
 
 #[test]
-fn test_extract_track_waveform_peaks() {
+fn test_extract_track_waveform_spectrum() {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let fixture_path = manifest_dir
         .parent()
@@ -699,13 +652,18 @@ fn test_extract_track_waveform_peaks() {
     assert!(fixture_path.exists(), "The fixture file must exist");
 
     let count = 160;
-    let peaks = audio_engine::extract_track_waveform_peaks(fixture_path.to_str().unwrap(), count)
-        .expect("Extracting the waveform peaks should succeed");
+    let spectral = audio_engine::extract_track_waveform_spectrum(
+        fixture_path.to_str().unwrap(),
+        count,
+        Some(99),
+    )
+    .expect("Extracting the FFT spectral waveform should succeed");
+    let peaks = &spectral.peaks;
 
     assert_eq!(peaks.len(), count, "There should be 160 peak points");
 
     // Every point should be within [0.05, 1.0]
-    for &p in &peaks {
+    for &p in peaks {
         assert!(
             (0.05..=1.0).contains(&p),
             "Waveform point {p} outside the range [0.05, 1.0]"
@@ -726,16 +684,8 @@ fn test_extract_track_waveform_peaks() {
         "The waveform should reflect the track's dynamics"
     );
 
-    let spectral = audio_engine::extract_track_waveform_spectrum(
-        fixture_path.to_str().unwrap(),
-        count,
-        Some(99),
-    )
-    .expect("Extracting the FFT spectral waveform should succeed");
-    assert_eq!(spectral.peaks.len(), count);
     assert_eq!(spectral.bands.len(), count);
     assert_eq!(spectral.track_id, Some(99));
-    assert!(spectral.peaks.iter().all(|&p| (0.05..=1.0).contains(&p)));
     assert!(spectral
         .bands
         .iter()

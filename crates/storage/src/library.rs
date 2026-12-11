@@ -955,27 +955,6 @@ impl Database {
         .await?)
     }
 
-    /// Removes the tracks under the `root` directory whose paths are no longer in the list of
-    /// active files. Tracks outside `root` (other library folders) are not touched.
-    /// Also prunes any affected albums that are left with zero tracks.
-    /// All deletions run in one transaction.
-    pub async fn delete_stale_tracks(
-        &self,
-        root: &str,
-        active_paths: &[String],
-    ) -> Result<usize, StorageError> {
-        let candidates = self.tracks_under(root).await?;
-
-        let active_set: HashSet<&str> = active_paths.iter().map(|s| s.as_str()).collect();
-        let mut stale: Vec<(i64, Option<i64>)> = Vec::new();
-        for (id, path, album_id) in candidates {
-            if !active_set.contains(path.as_str()) {
-                stale.push((id, album_id));
-            }
-        }
-        self.delete_tracks_by_ids(&stale).await
-    }
-
     /// Updates a track's metadata in the SQLite database.
     #[allow(clippy::too_many_arguments)]
     pub async fn update_track_metadata(

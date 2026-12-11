@@ -1,9 +1,8 @@
 //! Decoding for analysis (`DecodeSession`) and the streaming waveform.
 
 use audio_engine::{
-    decode_snippet_for_analysis, decode_stereo_for_stems, extract_track_waveform_peaks,
-    extract_track_waveform_spectrum, write_wav_file, WaveformAccumulator,
-    WAVEFORM_ANALYZER_VERSION,
+    decode_snippet_for_analysis, decode_stereo_for_stems, extract_track_waveform_spectrum,
+    write_wav_file, WaveformAccumulator, WAVEFORM_ANALYZER_VERSION,
 };
 use std::time::{Duration, Instant};
 
@@ -37,7 +36,7 @@ fn test_corrupt_file_fails_fast_instead_of_hanging() {
         "decoding must not hang: {:?}",
         start.elapsed()
     );
-    assert!(extract_track_waveform_peaks(path.to_str().unwrap(), 32).is_err());
+    assert!(extract_track_waveform_spectrum(path.to_str().unwrap(), 32, None).is_err());
     let _ = std::fs::remove_file(path);
 }
 
@@ -76,7 +75,9 @@ fn test_stereo_decode_keeps_channels_separate() {
 #[test]
 fn test_waveform_of_real_file_shows_quiet_start_and_loud_end() {
     let path = tone_wav("waveform_real", false);
-    let peaks = extract_track_waveform_peaks(path.to_str().unwrap(), 20).unwrap();
+    let peaks = extract_track_waveform_spectrum(path.to_str().unwrap(), 20, None)
+        .unwrap()
+        .peaks;
     assert_eq!(peaks.len(), 20);
     assert!(peaks[..9].iter().all(|&p| p <= 0.06), "{peaks:?}");
     assert!(peaks[11..].iter().all(|&p| p > 0.9), "{peaks:?}");
