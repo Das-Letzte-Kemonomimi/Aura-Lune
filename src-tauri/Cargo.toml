@@ -56,3 +56,6 @@ dbus-secret-service = { version = "4.1", features = ["crypto-rust"] }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+sqlx.workspace = true
