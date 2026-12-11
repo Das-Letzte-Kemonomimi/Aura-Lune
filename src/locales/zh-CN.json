@@ -1573,6 +1573,7 @@
     "crossfeedOn": "交叉馈送已开启 ({0})",
     "crossfeedOff": "交叉馈送已关闭 (Bypass)",
     "resetBitPerfect": "已重置为 Bit-Perfect Direct Bypass",
+    "resetBitPerfectIncomplete": "部分处理无法关闭",
     "restoredOriginalTrack": "已恢复原曲",
     "restoreOriginalTrackError": "恢复曲目出错: {0}",
     "dspVibeBypass": "已停用 DSP 氛围配置 (Bypass)",

@@ -20,7 +20,7 @@ export function useAudioMasteringEffects({
 }: UseAudioMasteringEffectsOptions) {
   const [crossfadeDuration, setCrossfadeDuration] = useState<number>(CROSSFADE_DEFAULT_MS);
   // Slider drags fire many changes; chaining the writes keeps the engine and the database on the last value.
-  const crossfadeWriteChain = useRef<Promise<void>>(Promise.resolve());
+  const crossfadeWriteChain = useRef<Promise<unknown>>(Promise.resolve());
   const [bassBoost, setBassBoost] = useState<number>(0);
   const lastBassBoostRef = useRef<number>(6.0);
   const [stereoWidenerActive, setStereoWidenerActive] = useState<boolean>(false);
@@ -31,19 +31,22 @@ export function useAudioMasteringEffects({
     const clamped = clampCrossfadeMs(ms);
     setCrossfadeDuration(clamped);
     const write = crossfadeWriteChain.current.then(async () => {
+      let applied = true;
       try {
         await invoke('set_crossfade_duration', { durationMs: clamped });
       } catch (e: unknown) {
         console.warn('Failed to apply crossfade_duration:', errorMessage(e));
+        applied = false;
       }
       try {
         await setSetting('crossfade_duration', clamped.toString());
       } catch (e: unknown) {
         console.warn('Failed to save crossfade_duration:', errorMessage(e));
       }
+      return applied;
     });
     crossfadeWriteChain.current = write;
-    await write;
+    return write;
   });
 
   const handleToggleLimiter = useStableCallback(async (enabled: boolean) => {
@@ -56,8 +59,10 @@ export function useAudioMasteringEffects({
           ? loc.notifications.limiterOn
           : loc.notifications.limiterOff
       );
+      return true;
     } catch (e: unknown) {
       console.warn('Failed to toggle the limiter:', errorMessage(e));
+      return false;
     }
   });
 
@@ -79,8 +84,10 @@ export function useAudioMasteringEffects({
           ? fmt(loc.notifications.bassBoostOn, clamped.toFixed(1))
           : loc.notifications.bassBoostOff
       );
+      return true;
     } catch (e: unknown) {
       console.warn('Failed to set Bass Boost:', errorMessage(e));
+      return false;
     }
   });
 
@@ -94,8 +101,10 @@ export function useAudioMasteringEffects({
           ? fmt(loc.notifications.stereoWidenerOn, Math.round(stereoWidenerAmount * 100).toString())
           : loc.notifications.stereoWidenerOff
       );
+      return true;
     } catch (e: unknown) {
       console.warn('Failed to toggle the stereo widener:', errorMessage(e));
+      return false;
     }
   });
 

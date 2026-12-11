@@ -155,9 +155,11 @@ export function useAudioSettings({
       setReplaygainPreAmp(preAmp);
       setReplaygainFallbackGain(fallbackGain);
       setReplaygainPreventClipping(preventClipping);
+      return true;
     } catch (e: unknown) {
       console.error('Failed to update ReplayGain:', errorMessage(e));
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+      return false;
     }
   }, [loc.common.errorPrefix, replaygainFallbackGain, replaygainPreventClipping, setReplaygainFallbackGain, setReplaygainMode, setReplaygainPreAmp, setReplaygainPreventClipping, showMessage]);
 
@@ -288,9 +290,11 @@ export function useAudioSettings({
           ? fmt(loc.notifications.crossfeedOn, `${preset} (${targetFcut}Hz / ${(targetFeed / 10).toFixed(1)}dB)`)
           : loc.notifications.crossfeedOff
       );
+      return true;
     } catch (e: unknown) {
       console.error('Failed to update Crossfeed:', errorMessage(e));
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+      return false;
     }
   }, [crossfeedFcut, crossfeedFeed, loc.common.errorPrefix, loc.notifications.crossfeedOff, loc.notifications.crossfeedOn, setCrossfeedEnabled, setCrossfeedFcut, setCrossfeedFeed, setCrossfeedPreset, showMessage]);
 

@@ -523,6 +523,7 @@ export default function App() {
     loopPointA,
     loopPointB,
     loopRestartRef: playbackController.loopRestartRef,
+    ownDspRef: dspManager.ownDspRef,
     handleSeekCommit,
     trackId: currentPlayingTrack?.id ?? activeTrackId,
     trackUri: status.current_track?.uri ?? filePath ?? null,

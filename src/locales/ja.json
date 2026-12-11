@@ -1573,6 +1573,7 @@
     "crossfeedOn": "クロスフィード有効 ({0})",
     "crossfeedOff": "クロスフィード無効 (Bypass)",
     "resetBitPerfect": "Bit-Perfect Direct Bypass にリセットしました",
+    "resetBitPerfectIncomplete": "一部の処理をオフにできませんでした",
     "restoredOriginalTrack": "元のトラックを復元しました",
     "restoreOriginalTrackError": "トラック復元エラー: {0}",
     "dspVibeBypass": "DSP バイブプロファイルを無効にしました (Bypass)",

@@ -1573,6 +1573,7 @@
     "crossfeedOn": "Crossfeed activatum ({0})",
     "crossfeedOff": "Crossfeed desactivatum (Bypass)",
     "resetBitPerfect": "Redactum ad Bit-Perfect Direct Bypass",
+    "resetBitPerfectIncomplete": "Pars tractationis exstingui non potuit",
     "restoredOriginalTrack": "Cantus originalis restitutus",
     "restoreOriginalTrackError": "Error in cantu restituendo: {0}",
     "dspVibeBypass": "DSP habitus desactivatus (Bypass)",

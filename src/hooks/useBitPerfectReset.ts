@@ -25,7 +25,11 @@ export interface UseBitPerfectResetOptions {
   >;
   effects: Pick<
     ReturnType<typeof useAudioMasteringEffects>,
-    'handleBassBoostChange' | 'handleToggleStereoWidener' | 'handleToggleLimiter'
+    | 'handleBassBoostChange'
+    | 'handleToggleStereoWidener'
+    | 'handleToggleLimiter'
+    | 'handleCrossfadeDurationChange'
+    | 'crossfadeDuration'
   >;
   audio: Pick<
     ReturnType<typeof useAudioSettings>,
@@ -49,25 +53,27 @@ export function useBitPerfectReset({
 }: UseBitPerfectResetOptions) {
   return useStableCallback(async () => {
     const active = new Set<ProcessingStage>(status.processing_stages);
+    // The handlers report their own errors and answer `false` instead of throwing.
+    const results: boolean[] = [];
     try {
-      if (active.has('stem_mixer')) await dsp.handleRestoreOriginalTrack();
+      if (active.has('stem_mixer')) results.push(await dsp.handleRestoreOriginalTrack());
       if (active.has('dsp_engine') || active.has('pitch_tempo')) {
-        await dsp.handleResetDsp();
-        await dsp.handleEngineChange('Bypass');
+        results.push(await dsp.handleResetDsp());
+        results.push(await dsp.handleEngineChange('Bypass'));
       }
-      if (active.has('reverb')) await dsp.handleUpdateReverb(false);
+      if (active.has('reverb')) results.push(await dsp.handleUpdateReverb(false));
       if (active.has('graphic_eq')) {
         await invoke('set_equalizer_enabled', { enabled: false });
         setStatus((prev) => ({ ...prev, equalizer_enabled: false }));
       }
-      if (active.has('preamp')) await dsp.handlePreampChange(0);
+      if (active.has('preamp')) results.push(await dsp.handlePreampChange(0));
       if (active.has('parametric_eq')) {
         const eqState = await invoke<ParametricEqStateDto>('get_parametric_eq_state');
         const disabled = { ...eqState, enabled: false };
         await invoke('set_parametric_eq_state', { eqState: disabled });
         await savePeqState(disabled);
       }
-      if (active.has('bass_boost')) await effects.handleBassBoostChange(0);
+      if (active.has('bass_boost')) results.push(await effects.handleBassBoostChange(0));
       if (active.has('compressor') || active.has('saturator')) {
         const dynamics = await invoke<DynamicsState>('get_dynamics_state');
         await invoke('set_dynamics_state', {
@@ -78,11 +84,17 @@ export function useBitPerfectReset({
           },
         });
       }
-      if (active.has('stereo_widener')) await effects.handleToggleStereoWidener(false);
-      if (active.has('crossfeed')) await audio.handleSetCrossfeed(false, audio.crossfeedPreset);
-      if (active.has('replay_gain')) await audio.handleSetReplayGain('Off', audio.replaygainPreAmp);
+      if (active.has('stereo_widener')) results.push(await effects.handleToggleStereoWidener(false));
+      if (active.has('crossfeed')) results.push(await audio.handleSetCrossfeed(false, audio.crossfeedPreset));
+      if (active.has('replay_gain')) results.push(await audio.handleSetReplayGain('Off', audio.replaygainPreAmp));
       // After ReplayGain: its clipping protection can hold the limiter on.
-      if (active.has('limiter')) await effects.handleToggleLimiter(false);
+      if (active.has('limiter')) results.push(await effects.handleToggleLimiter(false));
+      // The engine only lists crossfade while two tracks overlap, so the setting decides.
+      if (effects.crossfadeDuration > 0) results.push(await effects.handleCrossfadeDurationChange(0));
+      if (results.includes(false)) {
+        showMessage(`${loc.common.errorPrefix} ${loc.notifications.resetBitPerfectIncomplete}`, true);
+        return;
+      }
       showMessage(loc.notifications.resetBitPerfect);
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);

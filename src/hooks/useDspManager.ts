@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import { getSetting, setSetting } from '../api/settings';
+import { dspSettingsOf, type DspSettings } from '../utils/practiceMode';
 import type { PlaybackStatus, DspPresetRecord } from '../types/playback';
 import type { EqualizerPreset } from '../types/equalizer';
 import type { Translations } from '../i18n';
@@ -16,10 +17,10 @@ export interface UseDspManagerOptions {
 }
 
 /** Saves the DSP parameters restored at app start-up (the `dsp_saved_settings` setting). */
-function saveDspStartupSettings(engine: string, pitch: number, tempo: number, rate: number) {
+function saveDspStartupSettings({ engine, pitchSemitones, tempoRatio, rateRatio }: DspSettings) {
   return setSetting(
     'dsp_saved_settings',
-    JSON.stringify({ engine, pitch_semitones: pitch, tempo_ratio: tempo, rate_ratio: rate }),
+    JSON.stringify({ engine, pitch_semitones: pitchSemitones, tempo_ratio: tempoRatio, rate_ratio: rateRatio }),
   );
 }
 
@@ -54,10 +55,16 @@ export function useDspManager({
   const dspAutoStartupRef = useRef<boolean>(false);
   const lastActiveDspEngineRef = useRef<'RubberBand' | 'SoundTouch'>('RubberBand');
   const dspSaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Set by practice mode while it changes the sound for a while, see `usePracticeMode`.
+  const ownDspRef = useRef<((playing: DspSettings) => DspSettings) | null>(null);
+  /** The settings that may be saved: without whatever is only temporary. */
+  const ownDsp = useCallback((playing: DspSettings) => ownDspRef.current?.(playing) ?? playing, []);
 
   // 2b. Always-on preamp (independent of the EQs) and the graphic EQ Auto preamp
   const [preampDb, setPreampDb] = useState<number>(0);
   const [preampAuto, setPreampAuto] = useState<boolean>(false);
+  // The preamp a device's sound profile came with, and the bands it came with.
+  const [profilePreamp, setProfilePreamp] = useState<{ bands: string; db: number } | null>(null);
   const preampSaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // 3. DSP Vibes & Presets
@@ -150,19 +157,20 @@ export function useDspManager({
   }, []);
 
   // Persist DSP settings debounced
-  const persistDspSettings = useCallback((engine: string, pitch: number, tempo: number, rate: number) => {
+  const persistDspSettings = useCallback((engine: DspSettings['engine'], pitch: number, tempo: number, rate: number) => {
     if (!dspAutoStartupRef.current) return;
+    const own = ownDsp({ engine, pitchSemitones: pitch, tempoRatio: tempo, rateRatio: rate });
     if (dspSaveTimeoutRef.current) {
       clearTimeout(dspSaveTimeoutRef.current);
     }
     dspSaveTimeoutRef.current = setTimeout(async () => {
       try {
-        await saveDspStartupSettings(engine, pitch, tempo, rate);
+        await saveDspStartupSettings(own);
       } catch (err: unknown) {
         console.warn('Failed to save the DSP start-up settings:', errorMessage(err));
       }
     }, 250);
-  }, []);
+  }, [ownDsp]);
 
   // Handlers for real-time DSP pitch, tempo, and rate
   const handlePitchChange = useCallback(
@@ -250,8 +258,10 @@ export function useDspManager({
       setStatus(res);
       persistDspSettings(res.engine, res.pitch_semitones, res.tempo_ratio, res.rate_ratio);
       showMessage(loc.notifications.dspResetDefaultsMsg);
+      return true;
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      return false;
     }
   }, [persistDspSettings, setStatus, showMessage, loc]);
 
@@ -265,8 +275,10 @@ export function useDspManager({
         setStatus(res);
         persistDspSettings(engine, res.pitch_semitones, res.tempo_ratio, res.rate_ratio);
         showMessage(fmt(loc.notifications.dspEngineSwitchedMsg, res.capabilities?.name ?? engine));
+        return true;
       } catch (e: unknown) {
         showMessage(`${loc.common.errorPrefix} ${e}`, true);
+        return false;
       }
     },
     [persistDspSettings, setStatus, showMessage, loc]
@@ -283,8 +295,10 @@ export function useDspManager({
     try {
       await invoke('restore_original_track');
       showMessage(loc.notifications.restoredOriginalTrack);
+      return true;
     } catch (err: unknown) {
       showMessage(fmt(loc.notifications.restoreOriginalTrackError, errorMessage(err)), true);
+      return false;
     }
   }, [showMessage, loc]);
 
@@ -296,9 +310,10 @@ export function useDspManager({
     try {
       await setSetting('dsp_restore_on_startup', newVal ? 'true' : 'false');
       if (newVal) {
-        await setSetting('dsp_default_engine', status.engine);
-        await saveDspStartupSettings(status.engine, status.pitch_semitones ?? 0.0, status.tempo_ratio ?? 1.0, status.rate_ratio ?? 1.0);
-        setDspDefaultEngine(status.engine);
+        const own = ownDsp(dspSettingsOf(status));
+        await setSetting('dsp_default_engine', own.engine);
+        await saveDspStartupSettings(own);
+        setDspDefaultEngine(own.engine);
         showMessage(loc.notifications.dspAutostartOn);
       } else {
         showMessage(loc.notifications.dspAutostartOff);
@@ -306,7 +321,7 @@ export function useDspManager({
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${e}`, true);
     }
-  }, [dspAutoStartup, status, showMessage, loc]);
+  }, [dspAutoStartup, status, ownDsp, showMessage, loc]);
 
   const handleSetDefaultDspEngine = useCallback(
     async (eng: 'Bypass' | 'RubberBand' | 'SoundTouch') => {
@@ -357,17 +372,18 @@ export function useDspManager({
 
   const handleSaveDspStartupDefault = useCallback(async () => {
     try {
+      const own = ownDsp(dspSettingsOf(status));
       await setSetting('dsp_restore_on_startup', 'true');
-      await setSetting('dsp_default_engine', status.engine);
-      await saveDspStartupSettings(status.engine, status.pitch_semitones ?? 0.0, status.tempo_ratio ?? 1.0, status.rate_ratio ?? 1.0);
-      setDspDefaultEngine(status.engine);
+      await setSetting('dsp_default_engine', own.engine);
+      await saveDspStartupSettings(own);
+      setDspDefaultEngine(own.engine);
       setDspAutoStartup(true);
       dspAutoStartupRef.current = true;
-      showMessage(`${loc.notifications.dspSavedAsStartup} (${status.engine})`);
+      showMessage(`${loc.notifications.dspSavedAsStartup} (${own.engine})`);
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${e}`, true);
     }
-  }, [status, showMessage, loc]);
+  }, [status, ownDsp, showMessage, loc]);
 
   // DSP Presets
   const handleSavePreset = useCallback(async () => {
@@ -608,6 +624,7 @@ export function useDspManager({
   /** Labels a graphic EQ the backend loaded itself (a device's sound profile). */
   const adoptEqualizer = useCallback(
     (bands: number[], preampDb: number, autoEqName: string | null) => {
+      setProfilePreamp({ bands: bands.join(), db: preampDb });
       if (autoEqName) {
         const entry = autoEqPreset(autoEqName, bands, preampDb);
         setEqPresets((prev) => [...prev.filter((p) => p.id !== entry.id), entry]);
@@ -625,10 +642,12 @@ export function useDspManager({
   const handlePreampChange = useCallback(async (db: number) => {
     const next = clampPreampDb(db);
     setPreampDb(next);
+    let applied = true;
     try {
       await invoke('set_preamp', { preampDb: next });
     } catch (e: unknown) {
       console.warn('Failed to set the preamp:', errorMessage(e));
+      applied = false;
     }
     // Slider drags send many values: save only the last one.
     if (preampSaveTimeoutRef.current) clearTimeout(preampSaveTimeoutRef.current);
@@ -637,6 +656,7 @@ export function useDspManager({
         console.warn('Failed to save preamp_db:', errorMessage(e))
       );
     }, 250);
+    return applied;
   }, []);
 
   // The clip LED latches in the engine; clicking it clears the latch.
@@ -652,6 +672,7 @@ export function useDspManager({
   const handleTogglePreampAuto = useCallback(async () => {
     const next = !preampAuto;
     setPreampAuto(next);
+    setProfilePreamp(null);
     setSetting('preamp_auto', next ? 'true' : 'false').catch((e: unknown) =>
       console.warn('Failed to save preamp_auto:', errorMessage(e))
     );
@@ -663,7 +684,10 @@ export function useDspManager({
     }
   }, [preampAuto]);
 
-  const autoPreampValue = autoPreampDb(status.equalizer_bands ?? []);
+  // A loaded device profile keeps its own preamp until one of its bands is changed. The bands and
+  // the profile arrive separately, in either order.
+  const bands = status.equalizer_bands ?? [];
+  const autoPreampValue = profilePreamp?.bands === bands.join() ? profilePreamp.db : autoPreampDb(bands);
   // Only while Auto is on: otherwise a band change would overwrite an AutoEQ profile's preamp.
   useEffect(() => {
     if (!preampAuto || !status.equalizer_enabled) return;
@@ -694,8 +718,10 @@ export function useDspManager({
           width,
           level,
         });
+        return true;
       } catch (e: unknown) {
         console.warn('Failed to update the reverb parameters:', errorMessage(e));
+        return false;
       }
     },
     [reverbRoomSize, reverbDamping, reverbWidth, reverbLevel]
@@ -764,5 +790,6 @@ export function useDspManager({
     handleResetClipIndicator,
     handleUpdateReverb,
     lastActiveDspEngineRef,
+    ownDspRef,
   };
 }

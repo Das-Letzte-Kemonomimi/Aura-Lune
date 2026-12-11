@@ -1573,6 +1573,7 @@
     "crossfeedOn": "Włączono Crossfeed ({0})",
     "crossfeedOff": "Wyłączono Crossfeed (Bypass)",
     "resetBitPerfect": "Przywrócono czysty strumień Bit-Perfect Direct Bypass",
+    "resetBitPerfectIncomplete": "Nie udało się wyłączyć części przetwarzania",
     "restoredOriginalTrack": "Przywrócono oryginalny utwór",
     "restoreOriginalTrackError": "Błąd przywracania utworu: {0}",
     "dspVibeBypass": "Wyłączono profil DSP (Bypass)",

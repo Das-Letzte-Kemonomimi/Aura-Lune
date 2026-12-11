@@ -1573,6 +1573,7 @@
     "crossfeedOn": "Crossfeed enabled ({0})",
     "crossfeedOff": "Crossfeed disabled (Bypass)",
     "resetBitPerfect": "Reset to Bit-Perfect Direct Bypass",
+    "resetBitPerfectIncomplete": "Some processing could not be switched off",
     "restoredOriginalTrack": "Original track restored",
     "restoreOriginalTrackError": "Error restoring track: {0}",
     "dspVibeBypass": "Deactivated DSP vibe profile (Bypass)",

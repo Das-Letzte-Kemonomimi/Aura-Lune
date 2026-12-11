@@ -15,6 +15,9 @@ const status = {
   rate_ratio: 1,
 } as PlaybackStatus;
 
+/** What the app shows once practice has switched Bypass to its time-stretch engine. */
+const practising = { ...status, engine: 'RubberBand', tempo_ratio: 0.7, pitch_semitones: 0 } as PlaybackStatus;
+
 function render(settings: Partial<PracticeSettings> = {}, overrides: Partial<UsePracticeModeOptions> = {}) {
   localStorage.setItem(
     'auralune_practice_settings',
@@ -27,6 +30,7 @@ function render(settings: Partial<PracticeSettings> = {}, overrides: Partial<Use
     loopPointA: 10_000,
     loopPointB: 20_000,
     loopRestartRef,
+    ownDspRef: { current: null },
     handleSeekCommit: vi.fn(async () => {}),
     trackId: 7,
     trackUri: '/music/song.flac',
@@ -85,8 +89,9 @@ describe('usePracticeMode', () => {
   });
 
   it('puts the previous sound settings back when stopped', async () => {
-    const { result } = render();
+    const { result, rerender, props } = render();
     await act(() => result.current.start());
+    await act(async () => rerender({ ...props, status: practising }));
     await act(async () => result.current.stop());
     expect(calls('set_dsp_params').at(-1)).toEqual({
       engine: 'Bypass',
@@ -95,6 +100,49 @@ describe('usePracticeMode', () => {
       rateRatio: 1,
     });
     expect(result.current.isActive).toBe(false);
+  });
+
+  it('keeps what the user changed during practice when stopped', async () => {
+    const { result, rerender, props } = render();
+    await act(() => result.current.start());
+    await act(async () => rerender({ ...props, status: { ...practising, pitch_semitones: -3 } }));
+    await act(async () => result.current.stop());
+    expect(calls('set_dsp_params').at(-1)).toEqual({
+      engine: 'Bypass',
+      pitchSemitones: -3,
+      tempoRatio: 1,
+      rateRatio: 1,
+    });
+  });
+
+  it('tells what the sound is without its changes, for saving', async () => {
+    const { result, props } = render();
+    await act(() => result.current.start());
+    const playing = { engine: 'RubberBand', pitchSemitones: -3, tempoRatio: 0.7, rateRatio: 1 } as const;
+    expect(props.ownDspRef.current?.(playing)).toEqual({
+      engine: 'Bypass',
+      pitchSemitones: -3,
+      tempoRatio: 1,
+      rateRatio: 1,
+    });
+    await act(async () => result.current.stop());
+    expect(props.ownDspRef.current).toBeNull();
+  });
+
+  it('ends when processing is switched off during the count-in', async () => {
+    vi.useFakeTimers();
+    invokeMock.mockImplementation(async (command: string) =>
+      command === 'get_cached_chords' ? { bpm: 120, beat_grid: [] } : undefined,
+    );
+    const { result, rerender, props } = render({ countInBars: 1 });
+    await act(() => result.current.start());
+    await act(async () => rerender({ ...props, status: { ...practising, state: 'Paused' } }));
+    await act(async () => rerender({ ...props, status: { ...practising, state: 'Paused', engine: 'Bypass' } }));
+    expect(result.current.isActive).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(calls('play')).toHaveLength(0);
+    // The user's Bypass stays, with the sliders back where they were.
+    expect(calls('set_dsp_params').at(-1)).toMatchObject({ engine: 'Bypass', pitchSemitones: 2, tempoRatio: 1 });
   });
 
   it('ends when the loop is cleared', async () => {
