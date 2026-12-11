@@ -41,6 +41,7 @@ fn library_track() -> storage::TrackRecord {
         is_compilation: None,
         audio_md5: None,
         year: None,
+        composer: None,
     }
 }
 

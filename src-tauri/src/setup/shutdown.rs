@@ -20,6 +20,9 @@ pub fn on_exit(app: &AppHandle) {
         state.session_saver.close().await;
         state.queue_saver.close().await;
     });
+    if let Err(e) = state.rt.block_on(state.sound_profiles.close()) {
+        warn!("Failed to save the sound profile on quit: {}", e);
+    }
     crate::setup::session::save_session_sync(&state.db, &state.rt, &state.engine, &state.radio);
     let queue = state.engine.queue();
     if let Err(e) = state.rt.block_on(state.db.save_queue_state(&queue)) {

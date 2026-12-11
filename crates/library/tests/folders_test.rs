@@ -2,6 +2,7 @@
 
 use library::{
     refresh_library, remove_folder, LibraryScanner, RefreshMode, RefreshPhase, RefreshSummary,
+    SETTING_LIBRARY_MOUNT_POINTS,
 };
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -245,4 +246,60 @@ async fn plain_scan_keeps_the_tracks_of_an_empty_mount_point() {
 
     assert_eq!(summary.removed_stale, 0);
     assert_eq!(lib.paths().await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_drive_that_left_a_folder_inside_the_library_keeps_its_tracks() {
+    let lib = Lib::new("nested_mount").await;
+    let root = lib.work.join("Music");
+    let drive = root.join("usb");
+    tagged_copy(&root.join("local.opus"), "Local");
+    tagged_copy(&drive.join("Album/remote.opus"), "Remote");
+    lib.check(std::slice::from_ref(&root)).await;
+    // What an earlier check records while the drive is mounted.
+    lib.db
+        .set_app_setting(
+            SETTING_LIBRARY_MOUNT_POINTS,
+            &format!("[\"{}\"]", drive.display()),
+        )
+        .await
+        .unwrap();
+
+    // Unmounted: the mount point stays behind, empty.
+    std::fs::remove_dir_all(drive.join("Album")).unwrap();
+    let (summary, _) = lib.check(std::slice::from_ref(&root)).await;
+    assert_eq!((summary.unavailable_kept, summary.missing_removed), (1, 0));
+
+    let scanned = lib.scanner.scan_directory(&root, &lib.db).await.unwrap();
+    assert_eq!(scanned.removed_stale, 0);
+    assert_eq!(lib.paths().await.len(), 2);
+}
+
+#[tokio::test]
+async fn a_deleted_album_is_removed_even_if_it_leaves_an_empty_folder() {
+    let lib = Lib::new("emptied").await;
+    let root = lib.work.join("Music");
+    tagged_copy(&root.join("keep.opus"), "Keep");
+    tagged_copy(&root.join("Artist/Only Album/gone.opus"), "Gone");
+    lib.check(std::slice::from_ref(&root)).await;
+
+    std::fs::remove_dir_all(root.join("Artist/Only Album")).unwrap();
+    let (summary, _) = lib.check(std::slice::from_ref(&root)).await;
+
+    assert_eq!(summary.missing_removed, 1);
+    assert_eq!(lib.paths().await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_mount_point_holding_only_a_dot_file_keeps_its_tracks() {
+    let lib = Lib::new("marker").await;
+    let root = lib.work.join("drive");
+    tagged_copy(&root.join("one.opus"), "One");
+    lib.check(std::slice::from_ref(&root)).await;
+
+    std::fs::remove_file(root.join("one.opus")).unwrap();
+    std::fs::write(root.join(".not-mounted"), "").unwrap();
+    let (summary, _) = lib.check(std::slice::from_ref(&root)).await;
+
+    assert_eq!((summary.unavailable_kept, summary.missing_removed), (1, 0));
 }

@@ -83,6 +83,11 @@ impl AudioEngine {
             )
         };
 
+        // A device unplugged (or plugged back in) since the last stream is picked up here.
+        if pipeline.current_state() == gst::State::Null {
+            self.apply_output_target(&self.output_elements().1);
+        }
+
         let mut is_deferred = false;
         if let Some(pos) = pending_seek {
             if Self::preroll_and_seek_unlocked(&pipeline, pos, Duration::from_millis(1500))? {
@@ -262,6 +267,9 @@ impl AudioEngine {
 
     /// Returns the total duration of the loaded file (from the demuxer/decoder).
     pub(super) fn query_raw_duration(inner: &PipelineInner) -> Option<Duration> {
+        if let Some(deck) = &inner.deck {
+            return deck.current.duration();
+        }
         let mut q = gst::query::Duration::new(gst::Format::Time);
         if inner.pipeline.query(&mut q) {
             match q.result() {
@@ -327,7 +335,7 @@ impl AudioEngine {
     pub fn stop(&self) -> Result<(), AudioEngineError> {
         self.bump_fade_generation();
         let _source_guard = self.source_lock.lock_safe();
-        let (pipeline, unlinked_fv) = {
+        let (pipeline, unused_reverb) = {
             let mut inner = self.inner.lock_safe();
             inner.state = PlaybackState::Stopped;
             inner.cached_duration = None;
@@ -338,22 +346,11 @@ impl AudioEngine {
             inner.deferred_seek_started_at = None;
             inner.source_gen = inner.source_gen.wrapping_add(1);
             self.source_gen.store(inner.source_gen, Ordering::SeqCst);
-            let unlinked_fv = if !self.reverb_target.load(Ordering::Acquire) {
-                inner
-                    .freeverb
-                    .as_ref()
-                    .filter(|fv| !Self::is_fv_linked(inner.reverb_upstream(), fv))
-                    .cloned()
-            } else {
-                None
-            };
-            (inner.pipeline.clone(), unlinked_fv)
+            (inner.pipeline.clone(), self.unused_reverb(&inner))
         };
         pipeline.set_state(gst::State::Null)?;
-        if let Some(fv) = unlinked_fv {
-            fv.set_locked_state(true);
-            let _ = fv.set_state(gst::State::Null);
-        }
+        Self::park_reverb(unused_reverb);
+        self.rebuild_deck_unlocked()?;
         self.clear_spectrum_sync();
         debug!("Pipeline state changed to Stopped (Null)");
         Ok(())
@@ -389,14 +386,38 @@ impl AudioEngine {
                 );
                 return Ok(());
             }
+            // Still starting: the decoder is not connected yet, so a seek now would fail, and a
+            // mixer left half-way through it never plays again. It is applied when the pipeline
+            // reports it is ready (`AsyncDone`), and stays muted until then.
+            if is_starting(&inner.pipeline) {
+                // Otherwise a fade-in under way would unmute before the seek has landed.
+                self.bump_fade_generation();
+                inner.volume.set_property("volume", 0.0f64);
+                inner.base_media_pos = position;
+                inner.base_sink_pts = position;
+                inner.pending_seek = Some(position);
+                inner.deferred_seek_muted = true;
+                inner.deferred_seek_started_at = Some(Instant::now());
+                debug!("Seek to {position:?} waits for the pipeline to start");
+                return Ok(());
+            }
             (inner.pipeline.clone(), inner.source_gen)
         };
+        // Held over the check and the seek, so the ticker cannot start an overlap or add a track
+        // to the mixer in between.
+        let source_guard = self.source_lock.lock_safe();
+        if self.needs_restart_to_seek() {
+            return self.restart_at_unlocked(position);
+        }
+        self.reset_mixer_for_seek_unlocked();
+        clear_state_failure(&pipeline);
 
         let position_ns = gst::ClockTime::from_nseconds(position.as_nanos() as u64);
         let seek_res = pipeline.seek_simple(
             gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT,
             position_ns,
         );
+        drop(source_guard);
 
         let mut inner = self.inner.lock_safe();
         if inner.source_gen != source_gen {
@@ -531,5 +552,24 @@ impl AudioEngine {
     pub fn state(&self) -> PlaybackState {
         let inner = self.inner.lock_safe();
         inner.state
+    }
+}
+
+/// Whether the pipeline is on its way up and has not prerolled yet.
+fn is_starting(pipeline: &gst::Pipeline) -> bool {
+    let (_, current, pending) = pipeline.state(gst::ClockTime::ZERO);
+    current == gst::State::Ready && pending != gst::State::VoidPending
+}
+
+/// A decoder that fails marks the whole pipeline as failed, even if it was only the prepared track
+/// and has been dropped since. A failed pipeline never resumes after a flushing seek; asking for the
+/// state it is already in clears the mark.
+fn clear_state_failure(pipeline: &gst::Pipeline) {
+    let (result, current, _) = pipeline.state(gst::ClockTime::ZERO);
+    if result.is_ok() {
+        return;
+    }
+    if let Err(err) = pipeline.set_state(current) {
+        warn!("Could not reset the pipeline after a failed track: {err}");
     }
 }

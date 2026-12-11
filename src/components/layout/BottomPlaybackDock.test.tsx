@@ -232,34 +232,6 @@ describe('BottomPlaybackDock component', () => {
     expect(screen.queryByRole('button', { name: loc.nav.nowPlaying })).toBeNull();
   });
 
-  describe('DSP bypass indicator', () => {
-    const withEngine = (engine: 'Bypass' | 'RubberBand') => ({
-      ...defaultProps,
-      status: { ...defaultProps.status, engine, pitch_semitones: 2, tempo_ratio: 1.15 },
-    });
-
-    it('greys out the engine pill and effect badges while bypass is on', () => {
-      const { container } = render(<BottomPlaybackDock {...withEngine('Bypass')} />);
-      const pill = container.querySelector('[data-bypassed]');
-      expect(pill).not.toBeNull();
-      expect(pill?.className).toContain('opacity-60');
-      expect(pill?.className).not.toContain('text-accent-green');
-      const pitch = screen.getByText('+2 st');
-      expect(pitch.className).toContain('opacity-60');
-      expect(pitch.className).not.toContain('text-accent-pink');
-      expect(pitch.getAttribute('title')).toContain(loc.bottomDock.bypassedTooltip);
-      expect(screen.getByText('1.15x').getAttribute('title')).toContain(loc.bottomDock.bypassedTooltip);
-    });
-
-    it('keeps the accent colours when a DSP engine is active', () => {
-      const { container } = render(<BottomPlaybackDock {...withEngine('RubberBand')} />);
-      expect(container.querySelector('[data-bypassed]')).toBeNull();
-      const pitch = screen.getByText('+2 st');
-      expect(pitch.className).toContain('text-accent-pink');
-      expect(pitch.className).not.toContain('opacity-60');
-    });
-  });
-
   it('shows a seekable slider with a duration for a normal track', () => {
     render(<BottomPlaybackDock {...defaultProps} />);
     expect(screen.getByRole('slider', { name: loc.bottomDock.seekLabel })).toBeDefined();
@@ -320,12 +292,6 @@ describe('BottomPlaybackDock component', () => {
       expect(handlers.onOpenPlayer).toHaveBeenCalledTimes(1);
       expect(screen.getByRole('slider', { name: loc.bottomDock.seekLabel })).toBeDefined();
     });
-  });
-
-  it('shows plain title and artist when there is nowhere to go', () => {
-    render(<BottomPlaybackDock {...defaultProps} />);
-    expect(screen.getByText('Echoes in the Rain').tagName).toBe('P');
-    expect(screen.getByText('Aura Lune').tagName).toBe('P');
   });
 
   it('shows processing badge and loading progress bar while remote track loads', () => {

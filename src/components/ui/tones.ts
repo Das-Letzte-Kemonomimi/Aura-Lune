@@ -64,14 +64,18 @@ export const badgeTones: Record<ToneOrNeutral, string> = {
   neutral: 'bg-white/8 text-fg-secondary',
 };
 
-/** Card whose feature is switched on: a soft outline and wash, quieter than an info box. */
+/**
+ * Card whose feature is switched on: a soft outline and wash, quieter than an info box. The wash is
+ * a flat gradient (a background image), so it layers over the card's own background colour; a
+ * `bg-accent-*` colour would replace it in `cn()` and leave the card see-through.
+ */
 export const highlightTones: Record<Tone, string> = {
-  pink: 'border-accent-pink/45 bg-accent-pink/5',
-  purple: 'border-accent-purple/45 bg-accent-purple/5',
-  cyan: 'border-accent-cyan/45 bg-accent-cyan/5',
-  green: 'border-accent-green/45 bg-accent-green/5',
-  amber: 'border-accent-amber/45 bg-accent-amber/5',
-  red: 'border-accent-red/45 bg-accent-red/5',
+  pink: 'border-accent-pink/45 bg-linear-to-b from-accent-pink/5 to-accent-pink/5',
+  purple: 'border-accent-purple/45 bg-linear-to-b from-accent-purple/5 to-accent-purple/5',
+  cyan: 'border-accent-cyan/45 bg-linear-to-b from-accent-cyan/5 to-accent-cyan/5',
+  green: 'border-accent-green/45 bg-linear-to-b from-accent-green/5 to-accent-green/5',
+  amber: 'border-accent-amber/45 bg-linear-to-b from-accent-amber/5 to-accent-amber/5',
+  red: 'border-accent-red/45 bg-linear-to-b from-accent-red/5 to-accent-red/5',
 };
 
 /** Icon tile next to a heading: the badge tint at the info-box strength. */

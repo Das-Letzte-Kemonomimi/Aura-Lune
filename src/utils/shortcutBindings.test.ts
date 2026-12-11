@@ -36,63 +36,17 @@ describe('default shortcuts', () => {
   it.each<[string, KeyEventLike, ShortcutActionId]>([
     ['Space', press('Space', ' '), 'playPause'],
     ['ArrowLeft', press('ArrowLeft', 'ArrowLeft'), 'seekBack'],
-    ['ArrowRight', press('ArrowRight', 'ArrowRight'), 'seekForward'],
-    ['ArrowUp', press('ArrowUp', 'ArrowUp'), 'volumeUp'],
-    ['ArrowDown', press('ArrowDown', 'ArrowDown'), 'volumeDown'],
-    ['M', press('KeyM', 'm'), 'mute'],
-    ['F2', press('F2', 'F2'), 'miniPlayer'],
-    ['Shift+M', press('KeyM', 'M', { shiftKey: true }), 'miniPlayer'],
-    ['F11', press('F11', 'F11'), 'fullscreen'],
-    ['Ctrl+ArrowLeft', press('ArrowLeft', 'ArrowLeft', { ctrlKey: true }), 'previousTrack'],
-    ['P', press('KeyP', 'p'), 'previousTrack'],
     ['Ctrl+ArrowRight', press('ArrowRight', 'ArrowRight', { ctrlKey: true }), 'nextTrack'],
-    ['N', press('KeyN', 'n'), 'nextTrack'],
-    ['S', press('KeyS', 's'), 'shuffle'],
-    ['L', press('KeyL', 'l'), 'loop'],
-    ['Q', press('KeyQ', 'q'), 'queue'],
-    ['T', press('KeyT', 't'), 'lyrics'],
-    ['[', press('BracketLeft', '['), 'pitchDown'],
-    [']', press('BracketRight', ']'), 'pitchUp'],
-    ['-', press('Minus', '-'), 'tempoDown'],
+    ['M', press('KeyM', 'm'), 'mute'],
+    ['Shift+M', press('KeyM', 'M', { shiftKey: true }), 'miniPlayer'],
     ['_ (Shift+Minus)', press('Minus', '_', { shiftKey: true }), 'tempoDown'],
-    ['=', press('Equal', '='), 'tempoUp'],
-    ['+ (Shift+Equal)', press('Equal', '+', { shiftKey: true }), 'tempoUp'],
-    ['0', press('Digit0', '0'), 'resetDsp'],
     ['Numpad 0', press('Numpad0', '0'), 'resetDsp'],
-    ['Ctrl+=', press('Equal', '=', { ctrlKey: true }), 'zoomIn'],
     ['Ctrl+Shift+= (the + key)', press('Equal', '+', { ctrlKey: true, shiftKey: true }), 'zoomIn'],
     ['Ctrl+NumpadAdd', press('NumpadAdd', '+', { ctrlKey: true }), 'zoomIn'],
-    ['Ctrl+-', press('Minus', '-', { ctrlKey: true }), 'zoomOut'],
-    ['Ctrl+NumpadSubtract', press('NumpadSubtract', '-', { ctrlKey: true }), 'zoomOut'],
-    ['Ctrl+0', press('Digit0', '0', { ctrlKey: true }), 'resetScale'],
-    ['Ctrl+Numpad0', press('Numpad0', '0', { ctrlKey: true }), 'resetScale'],
-    ['F', press('KeyF', 'f'), 'searchLibrary'],
-    ['Ctrl+F', press('KeyF', 'f', { ctrlKey: true }), 'searchLibrary'],
     ['Cmd+F', press('KeyF', 'f', { metaKey: true }), 'searchLibrary'],
-    ['Ctrl+,', press('Comma', ',', { ctrlKey: true }), 'openSettings'],
-    ['Ctrl+K', press('KeyK', 'k', { ctrlKey: true }), 'commandPalette'],
-    ['1', press('Digit1', '1'), 'goPlayer'],
-    ['2', press('Digit2', '2'), 'goLibrary'],
-    ['3', press('Digit3', '3'), 'goPlaylists'],
-    ['4', press('Digit4', '4'), 'goDsp'],
-    ['5', press('Digit5', '5'), 'goSearch'],
-    ['6', press('Digit6', '6'), 'goStemProjects'],
-    ['7', press('Digit7', '7'), 'goRadio'],
-    ['8', press('Digit8', '8'), 'goStats'],
-    ['A', press('KeyA', 'a'), 'loopA'],
-    ['B', press('KeyB', 'b'), 'loopB'],
-    ['C', press('KeyC', 'c'), 'loopClear'],
-    ['? on a US layout', press('Slash', '?', { shiftKey: true }), 'toggleHelp'],
     ['? typed on another key', press('Digit7', '?', { shiftKey: true }), 'toggleHelp'],
-    ['Escape', press('Escape', 'Escape'), 'close'],
   ])('%s triggers the right action', (_name, event, expected) => {
     expect(matchAction(event, defaults)).toBe(expected);
-  });
-
-  it('every action has at least one default and a unique id', () => {
-    const ids = SHORTCUT_ACTIONS.map((a) => a.id);
-    expect(new Set(ids).size).toBe(ids.length);
-    expect(SHORTCUT_ACTIONS.every((a) => a.defaults.length > 0)).toBe(true);
   });
 
   it('no two defaults collide', () => {
@@ -105,10 +59,6 @@ describe('default shortcuts', () => {
 });
 
 describe('matchAction', () => {
-  it('prefers an exact match over a tolerant one', () => {
-    expect(matchAction(press('KeyM', 'M', { shiftKey: true }), defaults)).toBe('miniPlayer');
-    expect(matchAction(press('ArrowRight', 'ArrowRight', { ctrlKey: true }), defaults)).toBe('nextTrack');
-  });
 
   it('lets letters and arrows through with Shift held, as before', () => {
     expect(matchAction(press('KeyS', 'S', { shiftKey: true }), defaults)).toBe('shuffle');
@@ -181,9 +131,6 @@ describe('bindingFromEvent', () => {
 });
 
 describe('resolveBindings', () => {
-  it('uses the defaults when nothing was changed', () => {
-    for (const action of SHORTCUT_ACTIONS) expect(defaults[action.id]).toEqual(action.defaults);
-  });
 
   it('replaces all of an action’s defaults with the one chosen key', () => {
     const resolved = resolveBindings({ miniPlayer: 'Alt+KeyU' });

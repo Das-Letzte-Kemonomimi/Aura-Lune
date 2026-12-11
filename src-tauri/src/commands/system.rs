@@ -147,7 +147,13 @@ pub async fn show_desktop_notification(
         let mut cmd = crate::setup::host_command("notify-send");
         cmd.arg("-a").arg("Auralune");
         cmd.arg("-u").arg("normal");
-        cmd.arg("-h").arg("string:desktop-entry:auralune");
+        let desktop_entry = if crate::setup::is_flatpak() {
+            crate::setup::FLATPAK_APP_ID
+        } else {
+            "auralune"
+        };
+        cmd.arg("-h")
+            .arg(format!("string:desktop-entry:{desktop_entry}"));
         if let Some(ic) = icon {
             cmd.arg("-i").arg(ic);
         }

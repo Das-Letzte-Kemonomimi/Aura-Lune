@@ -1,6 +1,6 @@
 //! Turns GStreamer spectrum analyser (`spectrum`) data into visualisation bands.
 //!
-//! Pure functions (no GStreamer), tested in `tests/spectrum_test.rs`.
+//! Pure functions (no GStreamer), tested in `tests/it/spectrum_test.rs`.
 
 use std::time::Duration;
 

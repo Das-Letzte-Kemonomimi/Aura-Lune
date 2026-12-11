@@ -6,9 +6,12 @@
 //! - [`library`]: artists, albums, tracks and duplicate detection.
 //! - [`library_merge`]: merging duplicate tracks, path aliases and the pre-refresh backup.
 //! - [`library_reconcile`]: album regrouping and canonical artist credits.
+//! - [`credits`]: cached song credits from MusicBrainz.
 //! - [`bookmarks`]: playback bookmarks and multi-point markers (cue points).
 //! - [`settings`]: app settings, visual themes and DSP presets.
+//! - [`sound_profiles`]: the sound remembered for each output device.
 //! - [`playlists`]: the user's playlists and the playback queue state.
+//! - [`smart_playlists`]: saved rule-based playlists.
 //! - [`stats`]: favourites, ratings, play counters and smart queries (smart playlists).
 //! - [`play_events`]: one row per play, written by the playback ticker.
 //! - [`recap`]: Recap and Stats queries over `play_events` (ranges, tops, rhythm, habits, sound).
@@ -20,6 +23,8 @@ pub mod analysis;
 pub mod autoplay;
 pub mod bookmarks;
 pub mod cover_lookup;
+pub mod credits;
+pub mod embeddings;
 pub mod library;
 pub mod library_merge;
 pub mod library_reconcile;
@@ -30,14 +35,23 @@ pub mod recap;
 pub mod schema;
 mod schema_v11;
 mod schema_v12;
+mod schema_v13;
+mod schema_v14;
+mod schema_v15;
+mod schema_v16;
+mod schema_v17;
 pub mod settings;
+pub mod smart_playlists;
+pub mod sound_profiles;
 pub mod stats;
 pub mod stems;
 
+pub use embeddings::{EmbeddingCounts, PendingEmbedding};
 pub use library_merge::{MergeOutcome, RefreshTrackRow};
 pub use library_reconcile::ArtistIndexEntry;
 pub use models::*;
 pub use recap::*;
+pub use sound_profiles::DeviceSoundProfile;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 use std::path::Path;

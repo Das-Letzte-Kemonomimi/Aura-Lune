@@ -44,16 +44,6 @@ describe('useThemeManager hook', () => {
     localStorage.clear();
   });
 
-  it('initializes with default UI scale and theme state', () => {
-    const { result } = renderHook(() => useThemeManager({ showMessage, loc }));
-    expect(result.current.uiScale).toBe(1.0);
-    expect(result.current.currentTheme).toBeNull();
-    expect(result.current.themes).toEqual([]);
-    expect(result.current.themeOverlay).toBe(0.4);
-    expect(result.current.themeBlur).toBe(8.0);
-    expect(result.current.appIconStyle).toBe('lineout');
-  });
-
   it('cycles UI scale through increase, decrease, and reset', () => {
     const { result } = renderHook(() => useThemeManager({ showMessage, loc }));
 

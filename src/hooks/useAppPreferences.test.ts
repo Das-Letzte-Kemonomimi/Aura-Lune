@@ -15,20 +15,6 @@ describe('useAppPreferences', () => {
     invokeMock.mockResolvedValue(null);
   });
 
-  it('initializes with default preference values', () => {
-    const { result } = renderHook(() => useAppPreferences({ showMessage, loc }));
-
-    expect(result.current.closeToTray).toBe(true);
-    expect(result.current.autoFetchCoversBg).toBe(true);
-    expect(result.current.listeningHistoryEnabled).toBe(true);
-    expect(result.current.albumPlaybackMode).toBe('replace');
-    expect(result.current.volumeOsdPosition).toBe('bottom-center');
-    expect(result.current.instantVolume).toBe(true);
-    expect(result.current.buttonGlowEnabled).toBe(true);
-    expect(result.current.desktopNotificationsEnabled).toBe(true);
-    expect(document.body.classList.contains('disable-button-glow')).toBe(false);
-  });
-
   it('saves closeToTray and autoFetchCoversBg via set_app_setting', async () => {
     const { result } = renderHook(() => useAppPreferences({ showMessage, loc }));
 

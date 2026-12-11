@@ -41,16 +41,6 @@ describe('GraphicEqCurve', () => {
     expect(fills).toEqual(ids.map((id) => `url(#${id})`));
   });
 
-  it('colours the gradient from the accent, not from whatever the chart inherits', () => {
-    const { container } = render(<GraphicEqCurve bands={FLAT} enabled label="curve" />);
-    expect(container.querySelector('linearGradient')?.getAttribute('class')).toContain('text-accent-pink');
-  });
-
-  it('marks the chart as disabled when the equalizer is off', () => {
-    render(<GraphicEqCurve bands={FLAT} enabled={false} label="curve" />);
-    expect(screen.getByTestId('graphic-eq-curve').getAttribute('data-enabled')).toBe('false');
-  });
-
   it('draws a dashed reference line only when a target curve is given', () => {
     const target = [
       { freq: 20, db: 0 },

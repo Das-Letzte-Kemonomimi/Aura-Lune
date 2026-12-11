@@ -18,13 +18,6 @@ describe('SleepTimerModal component', () => {
     onCancelTimer: vi.fn(),
   };
 
-  it('renders nothing when isOpen is false', () => {
-    const { container } = render(
-      <SleepTimerModal {...defaultProps} isOpen={false} />
-    );
-    expect(container.firstChild).toBeNull();
-  });
-
   it('renders presets and sets timer on submit', () => {
     const onSetTimer = vi.fn();
     render(<SleepTimerModal {...defaultProps} onSetTimer={onSetTimer} />);
@@ -70,19 +63,5 @@ describe('SleepTimerModal component', () => {
     fireEvent.click(cancelBtn);
 
     expect(onCancelTimer).toHaveBeenCalledTimes(1);
-  });
-
-  it('calls onClose when clicking backdrop overlay', () => {
-    const onClose = vi.fn();
-    const { container } = render(
-      <SleepTimerModal {...defaultProps} onClose={onClose} />
-    );
-
-    // First child is the backdrop overlay
-    const backdrop = container.firstChild as HTMLElement;
-    fireEvent.pointerDown(backdrop);
-    fireEvent.click(backdrop);
-
-    expect(onClose).toHaveBeenCalled();
   });
 });

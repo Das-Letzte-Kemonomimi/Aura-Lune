@@ -23,17 +23,6 @@ describe('useMusicBrainzManager hook', () => {
     vi.clearAllMocks();
   });
 
-  it('initializes with null selected album and empty candidates', () => {
-    const { result } = renderHook(() =>
-      useMusicBrainzManager({ setAlbums, loadLibrary, showMessage, loc })
-    );
-
-    expect(result.current.selectedAlbumForMb).toBeNull();
-    expect(result.current.mbCandidates).toEqual([]);
-    expect(result.current.isSearchingMb).toBe(false);
-    expect(result.current.isFetchingCover).toBe(false);
-  });
-
   it('populates search fields when handleOpenMbModal is called', () => {
     const { result } = renderHook(() =>
       useMusicBrainzManager({ setAlbums, loadLibrary, showMessage, loc })

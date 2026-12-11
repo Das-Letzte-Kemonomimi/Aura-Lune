@@ -6,7 +6,7 @@
 //! stream time and hands out the newest one the sink position has reached.
 //!
 //! Pure and generic over the frame payload (the engine stores `gst::Message`s and parses
-//! only the released one); tested in `tests/spectrum_sync_test.rs`.
+//! only the released one); tested in `tests/it/spectrum_sync_test.rs`.
 //! Runs on the playback ticker thread, never on a streaming thread.
 
 use std::collections::VecDeque;

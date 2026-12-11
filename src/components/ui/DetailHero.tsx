@@ -11,6 +11,8 @@ export interface DetailHeroProps {
   /** Artwork URL; the fallback icon shows without one. */
   coverUrl?: string | null;
   fallbackIcon: React.ReactNode;
+  /** `lg` gives the artwork and title more room, for pages built around the artwork. */
+  size?: 'md' | 'lg';
   /** Round artwork is for people (artists). */
   coverShape?: 'square' | 'round';
   /** Control drawn over the artwork, e.g. a cover picker button. */
@@ -33,6 +35,7 @@ export function DetailHero({
   title,
   coverUrl,
   fallbackIcon,
+  size = 'md',
   coverShape = 'square',
   coverOverlay,
   backdrop = false,
@@ -41,12 +44,13 @@ export function DetailHero({
   meta,
   actions,
 }: DetailHeroProps) {
+  const large = size === 'lg';
   return (
     <Card variant="panel" padding="md" className="@container relative overflow-hidden">
       {backdrop && coverUrl && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -inset-8 bg-cover bg-center opacity-15 blur-3xl"
+          className={cn('pointer-events-none absolute -inset-8 bg-cover bg-center blur-3xl', large ? 'opacity-25' : 'opacity-15')}
           style={{ backgroundImage: `url("${coverUrl}")` }}
         />
       )}
@@ -59,7 +63,7 @@ export function DetailHero({
       </div>
 
       <div className="relative flex flex-col items-start gap-5 @lg:flex-row @lg:items-center">
-        <div className="relative size-28 shrink-0 @lg:size-36">
+        <div className={cn('relative shrink-0', large ? 'size-36 @lg:size-48' : 'size-28 @lg:size-36')}>
           <div
             className={cn(
               'flex size-full items-center justify-center overflow-hidden border border-accent-pink/35 bg-linear-135 from-accent-pink/25 to-accent-purple/25 text-accent-pink shadow-halo-lg shadow-accent-pink/20 [&>svg]:size-11',
@@ -73,7 +77,12 @@ export function DetailHero({
 
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           {eyebrow && <div className="flex flex-wrap items-center gap-2">{eyebrow}</div>}
-          <h2 className="line-clamp-2 text-2xl leading-tight font-extrabold break-words text-fg text-shadow-soft @lg:text-3xl">
+          <h2
+            className={cn(
+              'line-clamp-2 text-2xl leading-tight font-extrabold break-words text-fg text-shadow-soft @lg:text-3xl',
+              large && '@2xl:text-4xl',
+            )}
+          >
             {title}
           </h2>
           {subtitle && <p className="text-sm font-semibold text-accent-pink @lg:text-base">{subtitle}</p>}

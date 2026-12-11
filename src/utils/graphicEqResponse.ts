@@ -10,7 +10,7 @@
  * The coefficient formulas below are ported from `gstiirequalizer.c`
  * (`setup_peak_filter`, `setup_low_shelf_filter`, `setup_high_shelf_filter`), and the golden
  * values in `graphicEqResponse.test.ts` are checked against the real element by
- * `crates/audio-engine/tests/graphic_eq_response_test.rs`.
+ * `crates/audio-engine/tests/it/graphic_eq_response_test.rs`.
  */
 
 export const GRAPHIC_EQ_BAND_COUNT = 10;

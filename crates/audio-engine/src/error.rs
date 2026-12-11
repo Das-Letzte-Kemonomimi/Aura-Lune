@@ -63,9 +63,13 @@ pub enum AnalysisError {
     #[error("File does not exist: {0}")]
     FileNotFound(String),
 
-    /// Building or running the GStreamer decode pipeline, no samples, timeout.
+    /// Building or running the GStreamer decode pipeline, no samples.
     #[error("{0}")]
     Pipeline(String),
+
+    /// Decoding took too long (a slow or busy disk): worth trying again later.
+    #[error("{0}")]
+    Timeout(String),
 
     /// Reading or writing tags (lofty).
     #[error("{0}")]

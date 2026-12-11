@@ -162,9 +162,11 @@ impl AcoustidClient {
             ("format", "json"),
         ];
 
-        self.limiter.wait().await;
-        let resp =
-            crate::http::send_with_retry(self.http.post(ACOUSTID_API_URL).form(&params)).await?;
+        let resp = crate::http::send_with_retry_paced(
+            self.http.post(ACOUSTID_API_URL).form(&params),
+            &self.limiter,
+        )
+        .await?;
 
         if !resp.status().is_success() {
             return Err(MetadataError::AcoustId(format!(

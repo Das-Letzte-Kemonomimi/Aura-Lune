@@ -1,6 +1,3 @@
-use domain::equalizer::{
-    EqualizerState, EQ_PREAMP_MAX_DB, EQ_PREAMP_MIN_DB, MAX_BAND_GAIN_DB, MIN_BAND_GAIN_DB,
-};
 use domain::replaygain::{ReplayGainConfig, MAX_KNOWN_GAIN_DB};
 
 #[test]
@@ -28,12 +25,4 @@ fn a_gain_inside_the_range_is_not_changed() {
         (params.fallback_gain_db - (-7.5)).abs() < 1e-9,
         "{params:?}"
     );
-}
-
-#[test]
-fn the_band_and_preamp_limits_are_the_engines() {
-    assert_eq!((MIN_BAND_GAIN_DB, MAX_BAND_GAIN_DB), (-24.0, 12.0));
-    assert_eq!((EQ_PREAMP_MIN_DB, EQ_PREAMP_MAX_DB), (-24.0, 12.0));
-    assert_eq!(EqualizerState::clamp_gain(20.0), MAX_BAND_GAIN_DB);
-    assert_eq!(EqualizerState::clamp_gain(-30.0), MIN_BAND_GAIN_DB);
 }

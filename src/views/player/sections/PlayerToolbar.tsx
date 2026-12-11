@@ -1,6 +1,7 @@
 import React from 'react';
 import { BarChart3, FileAudio, FolderOpen, Heart, Radio, X } from '../../../components/ui/icons';
 import { errorMessage, invoke } from '../../../api/ipc';
+import { isBitPerfect, processingStageNames } from '../../../utils/bitPerfect';
 import type { PlaybackStatus, SampleTrackDto, TrackRecord } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { Badge, Button, Chip, IconButton, Popover, TextField, ToolGroup } from '../../../components/ui';
@@ -55,7 +56,11 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
   setStatsModalTrack,
   status,
 }) => {
-  const bitPerfect = status.engine === 'Bypass' && !status.equalizer_enabled;
+  const bitPerfect = isBitPerfect(status);
+  const stageNames = processingStageNames(loc, status.processing_stages);
+  const audioPathTitle = stageNames.length
+    ? `${loc.player.audioPathInspectorTooltip}\n${loc.audioPath.activeStages}: ${stageNames.join(', ')}`
+    : loc.player.audioPathInspectorTooltip;
   const stateLabel =
     status.state === 'Playing'
       ? loc.player.statePlaying
@@ -95,7 +100,7 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
           size="sm"
           onClick={() => setIsAudioPathModalOpen(true)}
           className="rounded-full px-3"
-          title={loc.player.audioPathInspectorTooltip}
+          title={audioPathTitle}
         >
           <Radio /> PipeWire {bitPerfect ? loc.player.bitPerfect : 'Hi-Fi'} • {status.engine}
         </Button>

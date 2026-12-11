@@ -44,6 +44,7 @@ export const TRACK_SORT_FIELDS = [
   'album',
   'album_artist',
   'genre',
+  'composer',
   'year',
   'track_no',
   'duration',
@@ -163,6 +164,8 @@ export function trackComparator(
         return compareOptional(albumArtistOf(a), albumArtistOf(b), sign, byText);
       case 'genre':
         return compareOptional(textOrNull(a.genre), textOrNull(b.genre), sign, byText);
+      case 'composer':
+        return compareOptional(textOrNull(a.composer), textOrNull(b.composer), sign, byText);
       case 'year':
         return compareOptional(positiveOrNull(a.year) ?? positiveOrNull(album(a)?.year), positiveOrNull(b.year) ?? positiveOrNull(album(b)?.year), sign, byNumber);
       case 'track_no':

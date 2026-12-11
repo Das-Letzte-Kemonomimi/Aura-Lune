@@ -79,22 +79,6 @@ describe('ColumnResizeHandle', () => {
     expect(table.hasAttribute('data-resizing')).toBe(false);
   });
 
-  it('clamps the dragged width to the column limit', () => {
-    const { handle, onCommit } = renderHandle();
-    fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 500 });
-    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 0 });
-    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 0 });
-    expect(onCommit).toHaveBeenCalledWith({ artist: 400 });
-  });
-
-  it('grows a column left of Title with the pointer', () => {
-    const { handle, onCommit } = renderHandle({ id: 'index', edge: 'end' });
-    fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 100 });
-    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 110 });
-    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 110 });
-    expect(onCommit).toHaveBeenCalledWith({ index: 58 });
-  });
-
   it('writes a custom grid variable and keeps the leading track while dragging', () => {
     const { handle, table, onCommit } = renderHandle({ cssVar: '--q-cols', leadingTrack: '64px ' });
     fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 500 });

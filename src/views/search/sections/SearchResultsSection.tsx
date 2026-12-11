@@ -1,13 +1,15 @@
-import React from 'react';
-import { Disc, ListMusic, ListPlus, Music2, Play, Plus, Search, User } from '../../../components/ui/icons';
-import { Badge, Card, EmptyState, IconButton, SectionHeader, Skeleton, trackCardRow, trackRowHeight } from '../../../components/ui';
+import React, { useState } from 'react';
+import { Disc, Search, User } from '../../../components/ui/icons';
+import { Button, Card, EmptyState, Skeleton } from '../../../components/ui';
 import type { CatalogItem, QueueInsertMode, SearchResults } from '../../../types/integrations';
 import type { Translations } from '../../../i18n';
-import { formatDuration } from '../../../utils/timeFormat';
-import { cn } from '../../../utils/cn';
-import { AlbumCard, albumGridClass } from '../../../components/library/AlbumCard';
+import { fmt } from '../../../utils/fmt';
+import { AlbumCard, albumGridClass, playlistGridClass } from '../../../components/library/AlbumCard';
 import { buildProviderTrackUri } from '../../../utils/providerUri';
-import { catalogKindLabel, resolveSearchCopy } from '../searchCopy';
+import { resolveSearchCopy } from '../searchCopy';
+import { CatalogSectionHeader } from './CatalogSectionHeader';
+import { CatalogTrackRow } from './CatalogTrackRow';
+import { CATALOG_KIND_STYLE } from './catalogKindStyle';
 
 interface SearchResultsSectionProps {
   loc: Translations;
@@ -20,6 +22,16 @@ interface SearchResultsSectionProps {
   onOpenCollection: (item: CatalogItem) => void;
 }
 
+/** Songs shown before "Show all", so the sections below them stay in sight. */
+const SONGS_PREVIEW = 6;
+
+/** The sections below the songs, in display order. */
+const COLLECTION_SECTIONS = [
+  { kind: 'playlist', titleKey: 'filterPlaylists', gridClass: playlistGridClass },
+  { kind: 'album', titleKey: 'filterAlbums', gridClass: albumGridClass },
+  { kind: 'artist', titleKey: 'filterArtists', gridClass: albumGridClass },
+] as const;
+
 export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.memo(({
   loc,
   results,
@@ -31,6 +43,8 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
   onOpenCollection,
 }) => {
   const copy = resolveSearchCopy(loc);
+  // Remembers which results were expanded, so a new search starts collapsed again.
+  const [expandedResults, setExpandedResults] = useState<SearchResults | null>(null);
 
   if (isLoading) {
     return (
@@ -55,116 +69,73 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
   }
 
   const tracks = results.items.filter((i) => i.kind === 'track');
-  const collections = results.items.filter((i) => i.kind !== 'track');
+  const canCollapse = tracks.length > SONGS_PREVIEW && tracks.length < results.items.length;
+  const showAllSongs = expandedResults === results;
+  const visibleTracks = canCollapse && !showAllSongs ? tracks.slice(0, SONGS_PREVIEW) : tracks;
 
   return (
     <div className="flex flex-col gap-5">
       {tracks.length > 0 && (
-        <Card variant="panel" padding="md" className="flex flex-col gap-3.5">
-          <SectionHeader
-            icon={<Music2 size={16} />}
-            tone="pink"
-            title={`${copy.songsSection} (${tracks.length})`}
-          />
-          <div className="flex flex-col gap-2">
-            {tracks.map((track, idx) => {
-              const logicalUri = buildProviderTrackUri(track.provider_id, track.id);
-              const isActive = currentPlayingUri === logicalUri;
-              return (
-                <div
-                  key={`${track.id}-${idx}`}
-                  className={trackCardRow(isActive, cn('flex items-center gap-3 px-3', trackRowHeight.normal))}
+        <Card variant="panel" padding="md" className="flex flex-col gap-3">
+          <CatalogSectionHeader
+            {...CATALOG_KIND_STYLE.track}
+            title={copy.songsSection}
+            count={tracks.length}
+            actions={
+              canCollapse && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-expanded={showAllSongs}
+                  onClick={() => setExpandedResults(showAllSongs ? null : results)}
                 >
-                  <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-black/35">
-                    {track.cover_url ? (
-                      <img
-                        src={track.cover_url}
-                        alt={track.title}
-                        className="size-full object-cover"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <Disc size={18} className="text-fg-muted" />
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => onPlayTrack(tracks, idx)}
-                    className="flex min-w-0 flex-1 flex-col text-left"
-                  >
-                    <span className="truncate text-ui font-semibold text-fg">{track.title}</span>
-                    <span className="truncate text-xs text-fg-muted">
-                      {[track.subtitle, track.album].filter(Boolean).join(' · ')}
-                    </span>
-                  </button>
-
-                  {track.explicit && <Badge tone="neutral" size="sm">E</Badge>}
-                  {track.duration_ms ? (
-                    <span className="hidden font-mono text-xs text-fg-muted tabular-nums sm:inline">
-                      {formatDuration(track.duration_ms)}
-                    </span>
-                  ) : null}
-
-                  <div className="flex shrink-0 items-center gap-1">
-                    <IconButton
-                      size="sm"
-                      label={copy.playNext}
-                      onClick={() => onQueueItems([track], 'play_next')}
-                    >
-                      <Plus />
-                    </IconButton>
-                    <IconButton
-                      size="sm"
-                      label={copy.addToQueue}
-                      onClick={() => onQueueItems([track], 'append')}
-                    >
-                      <ListPlus />
-                    </IconButton>
-                    <IconButton
-                      size="sm"
-                      label={copy.playNow}
-                      onClick={() => onPlayTrack(tracks, idx)}
-                      className="text-accent-pink hover:bg-accent-pink/15"
-                    >
-                      <Play fill="currentColor" />
-                    </IconButton>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </Card>
-      )}
-
-      {collections.length > 0 && (
-        <Card variant="panel" padding="md" className="flex flex-col gap-3.5">
-          <SectionHeader
-            icon={<ListMusic size={16} />}
-            tone="cyan"
-            title={`${copy.collectionsSection} (${collections.length})`}
+                  {showAllSongs ? copy.showLess : fmt(copy.showAll, tracks.length)}
+                </Button>
+              )
+            }
           />
-          <div className={albumGridClass}>
-            {collections.map((item, idx) => (
-              <AlbumCard
-                key={`${item.kind}-${item.id}-${idx}`}
-                title={item.title}
-                subtitle={
-                  <>
-                    <Badge tone="neutral" size="sm">{catalogKindLabel(copy, item.kind)}</Badge>
-                    {item.subtitle && <span className="truncate">{item.subtitle}</span>}
-                  </>
-                }
-                coverUrl={item.cover_url}
-                fallbackIcon={item.kind === 'artist' ? <User /> : <Disc />}
-                onOpen={() => onOpenCollection(item)}
-                onPlay={item.kind !== 'artist' ? () => onPlaySingle(item) : undefined}
-                playLabel={`${copy.playNow}: ${item.title}`}
+          <ol className="flex flex-col gap-0.5">
+            {visibleTracks.map((track, idx) => (
+              <CatalogTrackRow
+                key={`${track.id}-${idx}`}
+                loc={loc}
+                copy={copy}
+                track={track}
+                index={idx}
+                isCurrent={currentPlayingUri === buildProviderTrackUri(track.provider_id, track.id)}
+                // The whole list, not just the visible rows, so the queue is the same either way.
+                onPlay={(index) => onPlayTrack(tracks, index)}
+                onQueue={(item, mode) => onQueueItems([item], mode)}
               />
             ))}
-          </div>
+          </ol>
         </Card>
       )}
+
+      {COLLECTION_SECTIONS.map(({ kind, titleKey, gridClass }) => {
+        const items = results.items.filter((i) => i.kind === kind);
+        if (items.length === 0) return null;
+        return (
+          <Card key={kind} variant="panel" padding="md" className="flex flex-col gap-4">
+            <CatalogSectionHeader {...CATALOG_KIND_STYLE[kind]} title={copy[titleKey]} count={items.length} />
+            <div className={gridClass}>
+              {items.map((item, idx) => (
+                <AlbumCard
+                  key={`${item.id}-${idx}`}
+                  variant={kind}
+                  title={item.title}
+                  subtitle={item.subtitle && <span className="truncate">{item.subtitle}</span>}
+                  coverUrl={item.cover_url}
+                  fallbackIcon={kind === 'artist' ? <User /> : <Disc />}
+                  onOpen={() => onOpenCollection(item)}
+                  onPlay={kind !== 'artist' ? () => onPlaySingle(item) : undefined}
+                  playLabel={`${copy.playNow}: ${item.title}`}
+                />
+              ))}
+            </div>
+          </Card>
+        );
+      })}
     </div>
   );
 });

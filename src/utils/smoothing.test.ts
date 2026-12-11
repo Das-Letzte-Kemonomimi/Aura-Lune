@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { fallPerSec, smoothTo, tauFromFrameLerp } from './smoothing';
+import { smoothTo, tauFromFrameLerp } from './smoothing';
 
 /** Simulates `seconds` seconds at the given time step. */
 function simulate(start: number, target: number, tau: number, dt: number, seconds: number): number {
@@ -36,9 +36,5 @@ describe('tauFromFrameLerp / fallPerSec', () => {
     expect(tauFromFrameLerp(0.04)).toBeCloseTo(0.408, 2);
     // equivalence: one 60 Hz frame with this tau gives exactly the old factor
     expect(smoothTo(0, 1, 1 / 60, tauFromFrameLerp(0.45))).toBeCloseTo(0.45, 6);
-  });
-
-  it('converts a per-frame fall into per-second', () => {
-    expect(fallPerSec(0.016)).toBeCloseTo(0.96, 6);
   });
 });

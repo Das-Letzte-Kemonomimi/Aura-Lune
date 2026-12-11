@@ -303,7 +303,7 @@ Quality gates by language:
 
 **Releasing** is prepared locally with one command; the stable release publishes automatically when pushing `main`:
 
-1. On `dev`, run `npm run release:prepare -- [patch|minor|major|X.Y.Z] --codename "..."` (promotes `src/data/changelog.json`, updates README badges, bumps all version files via `packaging/bump-version.sh`, runs `./tests/run_all_tests.sh --fix`, commits on `dev`, merges `dev` → `main` with `--no-ff`, and bumps `dev` to `X.Y.(Z+1)-dev`).
+1. On `dev`, run `npm run release:prepare -- [patch|minor|major|X.Y.Z] --codename "..."` (promotes `src/data/changelog.json`, updates README badges, bumps all version files via `packaging/bump-version.sh`, runs `./tests/run_all_tests.sh --fix`, commits on `dev`, merges `dev` → `main` with `--no-ff`, fast-forwards `dev` to that merge, and bumps `dev` to `X.Y.(Z+1)-dev`).
 2. Push both branches: `git push origin main dev`.
    - `origin/main` automatically runs CI, builds `AppImage` + `.deb`, generates `SHA256SUMS`, and publishes GitHub Release `vX.Y.Z`.
    - `origin/dev` runs CI only; run `npm run build:dev:remote` if the rolling `dev-build` should be refreshed.
@@ -497,9 +497,9 @@ After running `npm run tauri build`, the distribution artifacts are placed in th
 ```
 target/release/bundle/
 ├── appimage/
-│   └── Auralune_2.5.0_amd64.AppImage
+│   └── Auralune_2.6.0_amd64.AppImage
 └── deb/
-    └── auralune_2.5.0_amd64.deb
+    └── auralune_2.6.0_amd64.deb
 ```
 
 To test the generated AppImage:
@@ -507,6 +507,12 @@ To test the generated AppImage:
 chmod +x target/release/bundle/appimage/Auralune_*.AppImage
 ./target/release/bundle/appimage/Auralune_*.AppImage
 ```
+
+### Flatpak
+```bash
+packaging/flatpak/build.sh --install
+```
+Builds offline in the Flatpak sandbox, from source lists generated out of `Cargo.lock` and `package-lock.json`. Required runtimes, permissions and sandbox differences: [`packaging/flatpak/README.md`](packaging/flatpak/README.md).
 
 ### Universal Linux Installer (`install.sh`)
 

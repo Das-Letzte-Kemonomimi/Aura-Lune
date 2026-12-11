@@ -1,8 +1,8 @@
 //! Music library operations: artists, albums, tracks, duplicates and path updates.
 
 use crate::{
-    AlbumRecord, ArtistRecord, Database, DuplicateGroup, ScannedTrack, StorageError, TrackRecord,
-    TrackScanEntry,
+    AlbumRecord, ArtistRecord, Database, DuplicateGroup, RefreshedTags, ScannedTrack, StorageError,
+    TrackRecord, TrackScanEntry,
 };
 use sqlx::{FromRow, Row};
 use std::collections::{HashMap, HashSet};
@@ -73,9 +73,9 @@ impl Database {
                 path, title, artist, album_artist, album_id, disc_no, track_no,
                 duration_ms, format, sample_rate, channels, bit_depth, file_size, modified_time,
                 bpm, initial_key, replaygain_track_gain, replaygain_track_peak, added_at,
-                genre, tag_version, album_artist_tag, is_compilation, audio_md5, year
+                genre, tag_version, album_artist_tag, is_compilation, audio_md5, year, composer
             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-                CAST(strftime('%s', 'now') AS INTEGER), ?19, ?20, ?21, ?22, ?23, ?24)
+                CAST(strftime('%s', 'now') AS INTEGER), ?19, ?20, ?21, ?22, ?23, ?24, ?25)
             ON CONFLICT(path) DO UPDATE SET
                 title = excluded.title,
                 artist = excluded.artist,
@@ -106,7 +106,8 @@ impl Database {
                     THEN tracks.audio_md5
                     ELSE excluded.audio_md5
                 END,
-                year = CASE WHEN excluded.tag_version > 0 THEN excluded.year ELSE COALESCE(excluded.year, tracks.year) END
+                year = CASE WHEN excluded.tag_version > 0 THEN excluded.year ELSE COALESCE(excluded.year, tracks.year) END,
+                composer = CASE WHEN excluded.tag_version > 0 THEN excluded.composer ELSE COALESCE(excluded.composer, tracks.composer) END
             RETURNING id;
             "#,
         )
@@ -134,6 +135,7 @@ impl Database {
         .bind(track.is_compilation.unwrap_or(false))
         .bind(&track.audio_md5)
         .bind(track.year)
+        .bind(&track.composer)
         .fetch_one(conn)
         .await?;
 
@@ -357,20 +359,6 @@ impl Database {
         std::iter::repeat_n("?", len).collect::<Vec<_>>().join(", ")
     }
 
-    /// Returns `true` if any indexed track was scanned with an older `tag_version`.
-    pub async fn has_tracks_needing_tag_refresh(
-        &self,
-        min_tag_version: i64,
-    ) -> Result<bool, StorageError> {
-        let needed: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM tracks WHERE tag_version < ?1 LIMIT 1);",
-        )
-        .bind(min_tag_version)
-        .fetch_one(&self.pool)
-        .await?;
-        Ok(needed)
-    }
-
     /// Lists `(id, path)` for tracks whose `tag_version` is older than `min_tag_version`.
     pub async fn list_tracks_needing_tag_refresh(
         &self,
@@ -387,36 +375,38 @@ impl Database {
             .collect())
     }
 
-    /// Updates `genre`, `year`, and bumps `tag_version` for a batch of existing track IDs.
+    /// Stores re-read tags and bumps `tag_version` for a batch of existing tracks.
     /// Also fills `albums.year` when an album currently has no release year.
     pub async fn update_track_tags_batch(
         &self,
-        updates: &[(i64, Option<String>, Option<i64>, i64)],
+        updates: &[RefreshedTags],
     ) -> Result<usize, StorageError> {
         if updates.is_empty() {
             return Ok(0);
         }
         let mut tx = self.pool.begin().await?;
         let mut updated = 0usize;
-        for (track_id, genre, year, tag_version) in updates {
+        for tags in updates {
             let res = sqlx::query(
                 r#"
                 UPDATE tracks
                 SET genre = ?1,
                     year = ?2,
-                    tag_version = MAX(tag_version, ?3)
-                WHERE id = ?4;
+                    composer = ?3,
+                    tag_version = MAX(tag_version, ?4)
+                WHERE id = ?5;
                 "#,
             )
-            .bind(genre)
-            .bind(*year)
-            .bind(*tag_version)
-            .bind(*track_id)
+            .bind(&tags.genre)
+            .bind(tags.year)
+            .bind(&tags.composer)
+            .bind(tags.tag_version)
+            .bind(tags.track_id)
             .execute(&mut *tx)
             .await?;
             updated += res.rows_affected() as usize;
 
-            if let Some(y) = *year {
+            if let Some(y) = tags.year {
                 sqlx::query(
                     r#"
                     UPDATE albums
@@ -426,7 +416,7 @@ impl Database {
                     "#,
                 )
                 .bind(y)
-                .bind(*track_id)
+                .bind(tags.track_id)
                 .execute(&mut *tx)
                 .await?;
             }
@@ -951,27 +941,6 @@ impl Database {
         .await?)
     }
 
-    /// Removes the tracks under the `root` directory whose paths are no longer in the list of
-    /// active files. Tracks outside `root` (other library folders) are not touched.
-    /// Also prunes any affected albums that are left with zero tracks.
-    /// All deletions run in one transaction.
-    pub async fn delete_stale_tracks(
-        &self,
-        root: &str,
-        active_paths: &[String],
-    ) -> Result<usize, StorageError> {
-        let candidates = self.tracks_under(root).await?;
-
-        let active_set: HashSet<&str> = active_paths.iter().map(|s| s.as_str()).collect();
-        let mut stale: Vec<(i64, Option<i64>)> = Vec::new();
-        for (id, path, album_id) in candidates {
-            if !active_set.contains(path.as_str()) {
-                stale.push((id, album_id));
-            }
-        }
-        self.delete_tracks_by_ids(&stale).await
-    }
-
     /// Updates a track's metadata in the SQLite database.
     #[allow(clippy::too_many_arguments)]
     pub async fn update_track_metadata(
@@ -985,6 +954,7 @@ impl Database {
         album_title: Option<&str>,
         year: Option<i64>,
         genre: Option<&str>,
+        composer: Option<&str>,
     ) -> Result<(), StorageError> {
         let mut tx = self.pool.begin().await?;
         let old_album_id: Option<i64> =
@@ -1003,6 +973,7 @@ impl Database {
         }
 
         let normalized_genre = genre.and_then(|g| domain::genre::join_genres([g]));
+        let normalized_composer = composer.and_then(|c| domain::genre::join_genres([c]));
 
         sqlx::query(
             r#"
@@ -1016,8 +987,9 @@ impl Database {
                 disc_no = ?6,
                 genre = ?7,
                 year = ?8,
-                tag_version = MAX(tag_version, ?9)
-            WHERE id = ?10;
+                tag_version = MAX(tag_version, ?9),
+                composer = ?10
+            WHERE id = ?11;
             "#,
         )
         .bind(title)
@@ -1029,6 +1001,7 @@ impl Database {
         .bind(normalized_genre)
         .bind(year)
         .bind(crate::CURRENT_TAG_VERSION)
+        .bind(normalized_composer)
         .bind(track_id)
         .execute(&mut *tx)
         .await?;

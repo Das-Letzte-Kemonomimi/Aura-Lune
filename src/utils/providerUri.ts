@@ -1,4 +1,5 @@
 import type { CatalogItemKind } from '../types/integrations';
+import { isStreamUri } from './radioStation';
 
 export const PROVIDER_URI_PREFIX = 'auralune-provider://';
 
@@ -10,6 +11,11 @@ export interface ParsedProviderUri {
 
 export function isProviderUri(uri: string | null | undefined): boolean {
   return Boolean(uri && uri.startsWith(PROVIDER_URI_PREFIX));
+}
+
+/** A provider track or a radio address: audio with no file of the user's own behind it. */
+export function isRemoteUri(uri: string | null | undefined): boolean {
+  return isProviderUri(uri) || isStreamUri(uri);
 }
 
 /**

@@ -346,6 +346,7 @@ async fn test_tag_edit_album_artist_survives_regrouping() {
             Some("Mix"),
             None,
             None,
+            None,
         )
         .await
         .unwrap();
@@ -411,5 +412,47 @@ async fn real_db_reconcile_smoke() {
     assert!(
         index.iter().all(|a| !a.name.contains("cv")),
         "no `X (cv: Y)` artist names"
+    );
+}
+
+#[tokio::test]
+async fn test_merge_tracks_keeps_cached_credits_and_sound_analysis() {
+    let db = setup_test_db().await;
+    let keeper = save(
+        &db,
+        &make_dummy_track("/m/new/song.flac", "Song", "A"),
+        "Al",
+        "A",
+    )
+    .await;
+    let dup = save(
+        &db,
+        &make_dummy_track("/m/old/song.flac", "Song", "A"),
+        "Al",
+        "A",
+    )
+    .await;
+    let credits = domain::credits::SongCredits {
+        recording_id: Some("rec".into()),
+        is_cover: true,
+        people: Vec::new(),
+        connections: Vec::new(),
+    };
+    db.save_track_credits(dup, "Song", "A", &credits, 1_000)
+        .await
+        .unwrap();
+    let pending = db.pending_embeddings("model", 0, 10).await.unwrap();
+    let analysed = pending.iter().find(|p| p.id == dup).unwrap();
+    db.save_embedding(analysed, "model", Some(&[0.5, 0.5]))
+        .await
+        .unwrap();
+
+    db.merge_tracks(keeper, &[dup], &[]).await.unwrap();
+
+    let moved = db.track_credits(keeper, "Song", "A").await.unwrap();
+    assert_eq!(moved.map(|(c, _)| c.recording_id), Some(Some("rec".into())));
+    assert_eq!(
+        db.list_embeddings("model").await.unwrap(),
+        [(keeper, vec![0.5, 0.5])]
     );
 }

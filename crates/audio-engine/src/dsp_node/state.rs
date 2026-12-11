@@ -96,6 +96,11 @@ pub(super) struct DspNodeState {
     pub(super) current_pts: Option<u64>,
     pub(super) current_offset: u64,
     pub(super) block_size: usize,
+    /// The new input stream follows the previous one without a break (a gapless transition).
+    pub(super) joining: bool,
+    /// The segment sent downstream and the timestamp where the processed output ends in it.
+    segment: Option<gst::FormattedSegment<gst::ClockTime>>,
+    output_end_ns: Option<u64>,
 }
 
 impl DspNodeState {
@@ -112,6 +117,9 @@ impl DspNodeState {
             current_pts: None,
             current_offset: 0,
             block_size: 2048,
+            joining: false,
+            segment: None,
+            output_end_ns: None,
         }
     }
 
@@ -232,6 +240,32 @@ impl DspNodeState {
         self.fifo.clear();
         self.current_pts = None;
         self.current_offset = 0;
+        self.joining = false;
+        self.output_end_ns = None;
+    }
+
+    /// Takes the segment of the input. After a gapless join with an engine running, returns a
+    /// replacement that starts where the processed output really ended: `concat` counts input
+    /// time, which differs from output time whenever the tempo or rate is not 1.
+    pub(super) fn begin_segment(
+        &mut self,
+        segment: &gst::FormattedSegment<gst::ClockTime>,
+    ) -> Option<gst::FormattedSegment<gst::ClockTime>> {
+        let nanos = |time: Option<gst::ClockTime>| time.map_or(0, |t| t.nseconds());
+        let joining = std::mem::take(&mut self.joining);
+        let rebased = match (&self.segment, self.output_end_ns) {
+            (Some(previous), Some(end)) if joining && self.params.engine != DspEngine::Bypass => {
+                let ended_at = nanos(previous.base()) + end.saturating_sub(nanos(previous.start()));
+                let mut next = segment.clone();
+                next.set_base(gst::ClockTime::from_nseconds(ended_at));
+                next.set_stop(gst::ClockTime::NONE);
+                Some(next)
+            }
+            _ => None,
+        };
+        self.segment = Some(rebased.clone().unwrap_or_else(|| segment.clone()));
+        self.output_end_ns = None;
+        rebased
     }
 
     /// Pops up to `max_frames` frames from the FIFO as one `gst::Buffer` with correct PTS/offsets.
@@ -303,6 +337,7 @@ impl DspNodeState {
             self.current_pts = Some(base_pts);
         }
         self.current_offset = next_offset;
+        self.output_end_ns = Some(next_pts_ns);
         Some(out)
     }
 }

@@ -7,7 +7,6 @@ import {
   resamplePeaks,
   sanitizeBands,
   sanitizePeaks,
-  spectralColor,
 } from './waveformGeometry';
 
 describe('sanitizePeaks', () => {
@@ -101,12 +100,5 @@ describe('spectral band helpers', () => {
     expect(resampled).toHaveLength(2);
     expect(resampled[0][0]).toBeGreaterThan(resampled[0][2]);
     expect(resampled[1][2]).toBeGreaterThan(resampled[1][0]);
-  });
-
-  it('maps bass, mid, and treble bands to distinct Aura-Lune spectral colors', () => {
-    expect(spectralColor([1, 0, 0])).toBe('rgb(244, 63, 94)');
-    expect(spectralColor([0, 1, 0])).toBe('rgb(168, 85, 247)');
-    expect(spectralColor([0, 0, 1])).toBe('rgb(6, 182, 212)');
-    expect(spectralColor([0, 0, 1], 0.5)).toBe('rgba(6, 182, 212, 0.5)');
   });
 });

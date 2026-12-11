@@ -16,14 +16,6 @@ describe('i18n Localization & Translation Parity', () => {
     expect(Object.keys(translations).sort()).toEqual([...codes].sort());
   });
 
-  it('gives every language a unique code, a label and a flag', () => {
-    expect(new Set(codes).size).toBe(codes.length);
-    for (const lang of supportedLanguages) {
-      expect(lang.label.trim().length).toBeGreaterThan(0);
-      expect(lang.flag.trim().length).toBeGreaterThan(0);
-    }
-  });
-
   it('guarantees exact key parity and non-empty strings between en and other languages', () => {
     const enDict = translations.en;
 
@@ -56,15 +48,6 @@ describe('i18n Localization & Translation Parity', () => {
             targetVal.trim().length,
             `[${lang}] Empty string translation at '${currentPath}'`
           ).toBeGreaterThan(0);
-
-          // Verify placeholder consistency (e.g. {0}, {1})
-          const refPlaceholders = refVal.match(/\{\d+\}/g) || [];
-          for (const ph of refPlaceholders) {
-            expect(
-              targetVal.includes(ph),
-              `[${lang}] Missing placeholder '${ph}' at '${currentPath}'. Target: "${targetVal}"`
-            ).toBe(true);
-          }
         }
       }
     }

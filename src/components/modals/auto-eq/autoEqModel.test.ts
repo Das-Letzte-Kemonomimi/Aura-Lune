@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { AutoEqForm, AutoEqProfile } from '../../../utils/autoEqDatabase';
-import { ALL, NO_FILTERS, brandOf, filterAutoEqProfiles, sourceOptions, topBrands } from './autoEqModel';
+import { NO_FILTERS, brandOf, filterAutoEqProfiles, sourceOptions, topBrands } from './autoEqModel';
 
 function profile(name: string, source: string, form: AutoEqForm = 'over-ear'): AutoEqProfile {
   return {
@@ -94,9 +94,5 @@ describe('topBrands / sourceOptions', () => {
 
   it('lists sources by profile count', () => {
     expect(sourceOptions(LIST)).toEqual(['crinacle', 'oratory1990', 'Rtings']);
-  });
-
-  it('uses a stable "all" sentinel', () => {
-    expect(ALL).toBe('all');
   });
 });

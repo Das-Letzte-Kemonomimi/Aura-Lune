@@ -18,6 +18,12 @@ pub const ANALYSIS_SAMPLE_RATE: u32 = 22_050;
 /// Sample rate of the signal returned by [`decode_stereo_for_stems`].
 pub const STEMS_SAMPLE_RATE: u32 = 44_100;
 
+/// Sample rate of the signal returned by [`decode_sound_clip`], as the sound model expects.
+pub const SOUND_CLIP_SAMPLE_RATE: u32 = 48_000;
+
+/// How long a seek waits for the decoder to open the file.
+const SEEK_WAIT_SECS: u64 = 5;
+
 /// How long to wait for a single buffer before checking the bus and the timeout.
 const PULL_TIMEOUT: Duration = Duration::from_millis(100);
 
@@ -116,6 +122,22 @@ impl DecodeSession {
         Ok(session)
     }
 
+    /// Moves decoding to `position_ms`. `false` when the file cannot be sought, in which case
+    /// decoding carries on from the start.
+    pub(super) fn seek(&self, position_ms: u64) -> bool {
+        let (opened, _, _) = self
+            .pipeline
+            .state(gst::ClockTime::from_seconds(SEEK_WAIT_SECS));
+        opened.is_ok()
+            && self
+                .pipeline
+                .seek_simple(
+                    gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE,
+                    gst::ClockTime::from_mseconds(position_ms),
+                )
+                .is_ok()
+    }
+
     /// Passes successive buffers (interleaved `f32` samples) to `on_chunk` while it returns
     /// `true` and the decoder has not finished the file, reported an error or exceeded `max_wait`.
     pub(super) fn run(
@@ -189,7 +211,7 @@ pub(super) fn finish<T>(
     }
     Err(match end {
         DecodeEnd::Failed(e) => format!("Failed to decode ({what}): {e}").into(),
-        DecodeEnd::TimedOut => format!("Timed out decoding ({what})").into(),
+        DecodeEnd::TimedOut => AnalysisError::Timeout(format!("Timed out decoding ({what})")),
         _ => format!("No audio samples ({what})").into(),
     })
 }
@@ -228,6 +250,35 @@ pub fn decode_complete_for_analysis(
     }
     let any = !collected.is_empty();
     finish(any, end, collected, "mono")
+}
+
+/// Decodes `duration_ms` of a track from `start_ms` (mono, [`SOUND_CLIP_SAMPLE_RATE`] Hz).
+/// The clip is shorter when the track ends first, and starts at the beginning when the file
+/// cannot be sought.
+pub fn decode_sound_clip(
+    uri_or_path: &str,
+    start_ms: u64,
+    duration_ms: u64,
+) -> Result<Vec<f32>, AnalysisError> {
+    let session = DecodeSession::open(uri_or_path, SOUND_CLIP_SAMPLE_RATE, 1)?;
+    if start_ms > 0 && !session.seek(start_ms) {
+        tracing::debug!("Could not seek in the file; taking the clip from its beginning");
+    }
+    let target = (duration_ms * u64::from(SOUND_CLIP_SAMPLE_RATE) / 1000) as usize;
+    let mut collected: Vec<f32> = Vec::with_capacity(target);
+    let end = session.run(analysis_timeout(duration_ms as f64 / 1000.0), |chunk| {
+        let room = target.saturating_sub(collected.len());
+        collected.extend_from_slice(&chunk[..chunk.len().min(room)]);
+        collected.len() < target
+    });
+    // A truncated clip would be stored as the song's sound, so a timeout is an error.
+    if end == DecodeEnd::TimedOut && !collected.is_empty() {
+        return Err(AnalysisError::Timeout(
+            "Timed out decoding the track for sound analysis".to_string(),
+        ));
+    }
+    let any = !collected.is_empty();
+    finish(any, end, collected, "sound clip")
 }
 
 fn analysis_timeout(max_duration_sec: f64) -> Duration {

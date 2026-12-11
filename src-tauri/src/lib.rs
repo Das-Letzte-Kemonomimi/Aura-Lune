@@ -24,8 +24,10 @@ pub mod updater;
 pub use commands::analysis::*;
 pub use commands::autoeq::*;
 pub use commands::bookmarks::*;
+pub use commands::credits::*;
 pub use commands::devices::*;
 pub use commands::dialogs::*;
+pub use commands::discovery::*;
 pub use commands::downloads::*;
 pub use commands::dsp::*;
 pub use commands::fonts::*;
@@ -39,6 +41,8 @@ pub use commands::playlists::*;
 pub use commands::queue::*;
 pub use commands::recap::*;
 pub use commands::renamer::*;
+pub use commands::smart_playlists::*;
+pub use commands::sound_profiles::*;
 pub use commands::stems::*;
 pub use commands::system::*;
 pub use commands::system_icons::*;
@@ -81,6 +85,8 @@ pub struct AppState {
     pub listening_history_enabled: Arc<std::sync::atomic::AtomicBool>,
     /// Cache of the `autoplay_enabled` setting (read every tick and on every "Next").
     pub autoplay_enabled: Arc<std::sync::atomic::AtomicBool>,
+    /// Analyses the library's sound in the background (see `setup::sound_analysis`).
+    pub sound_analysis: Arc<setup::sound_analysis::SoundAnalysis>,
     /// Cache of the `app_icon_style` setting (`"lineout"` or `"classic"`).
     pub app_icon_style: Arc<std::sync::RwLock<String>>,
     /// Whether the main window has already been revealed to the Wayland compositor.
@@ -94,6 +100,8 @@ pub struct AppState {
     pub queue_saver: QueueSaver,
     /// The only writer of `playback_session_state`.
     pub session_saver: crate::setup::session::SessionSaver,
+    /// Loads and saves the sound of each output device.
+    pub sound_profiles: Arc<setup::sound_profiles::SoundProfiles>,
     /// Background album cover synchronization worker state & progress.
     pub cover_sync: Arc<setup::background_covers::CoverSyncState>,
     /// Startup / on-demand tag-refresh gate.
@@ -202,6 +210,7 @@ pub fn run() {
             pause,
             stop,
             seek,
+            set_section_loop,
             set_pitch,
             set_tempo,
             set_rate,
@@ -241,6 +250,12 @@ pub fn run() {
             scan_track_replaygain,
             scan_library_replaygain,
             list_devices,
+            list_audio_outputs,
+            set_audio_output,
+            start_sound_profiles,
+            get_sound_profiles,
+            remember_sound_profile,
+            forget_sound_profile,
             set_bluetooth_codec,
             enable_pro_audio,
             disable_pro_audio,
@@ -327,6 +342,16 @@ pub fn run() {
             remove_track_from_playlist,
             insert_track_into_playlist,
             get_playlist_tracks,
+            list_smart_playlists,
+            save_smart_playlist,
+            delete_smart_playlist,
+            match_smart_playlist,
+            get_song_credits,
+            get_sound_analysis_status,
+            set_sound_analysis_enabled,
+            start_song_radio,
+            describe_playlist,
+            create_playlist_from_tracks,
             get_lyrics,
             set_mini_player_mode,
             toggle_favorite,
@@ -379,6 +404,15 @@ pub fn run() {
             search_get_queue_provider_meta,
             search_query,
             search_get_collection,
+            server_track_state,
+            server_set_favorite,
+            server_set_rating,
+            server_playlists,
+            server_create_playlist,
+            server_add_to_playlist,
+            server_remove_from_playlist,
+            server_rename_playlist,
+            server_delete_playlist,
             search_play_items,
             search_queue_items,
             search_configure_navidrome,
@@ -438,6 +472,7 @@ pub fn run() {
             load_stem_project,
             restore_original_track,
             apply_stem_project_mix,
+            get_stem_project_live_mix,
             export_stem_project_zip,
             get_build_info,
             get_cached_update_info,

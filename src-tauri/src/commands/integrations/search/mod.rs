@@ -6,6 +6,7 @@ pub mod cache_meta;
 pub mod loudness;
 pub mod resolution;
 pub mod secrets;
+pub mod server_sync;
 
 pub(crate) use auth::persist_verified_youtube_session;
 pub use auth::{
@@ -20,6 +21,7 @@ pub use resolution::{
     invalidate_provider_stream, note_playing_uri, prewarm_provider_uri,
     resolve_provider_uri_blocking,
 };
+pub use server_sync::*;
 
 use super::super::error::CommandError;
 use super::super::playback::{clear_radio_state, sync_mpris_from_queue_item};
@@ -64,6 +66,19 @@ pub const PROVIDER_SECRET_KEYS: [&str; 3] =
 pub enum QueueInsertMode {
     PlayNext,
     Append,
+}
+
+/// What starting playback from Search does to the queue (the "Playback Queue Behavior" setting).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchPlayMode {
+    /// The items become the queue.
+    #[default]
+    Replace,
+    /// The items are added to the end of the queue.
+    Append,
+    /// Only the chosen item plays; the queue is left alone.
+    Single,
 }
 
 struct HostYtDlpRunner;
@@ -244,6 +259,13 @@ pub async fn reload_registry_from_db(
         *guard = next;
     }
     Ok(())
+}
+
+pub(crate) fn provider_by_id(
+    state: &AppState,
+    provider_id: &str,
+) -> Option<Arc<dyn providers::MusicProvider>> {
+    current_registry(state).get(provider_id).ok()
 }
 
 pub(super) fn current_registry(state: &AppState) -> Arc<ProviderRegistry> {
@@ -692,6 +714,7 @@ async fn expand_catalog_items_for_queue(
 pub async fn search_play_items(
     items: Vec<CatalogItem>,
     start_index: Option<usize>,
+    mode: Option<SearchPlayMode>,
     state: State<'_, AppState>,
 ) -> Result<Option<QueueItem>, CommandError> {
     if items.is_empty() {
@@ -710,7 +733,15 @@ pub async fn search_play_items(
     let state_clone = state.inner().clone();
     let active = tokio::task::spawn_blocking(move || -> Result<Option<QueueItem>, CommandError> {
         clear_radio_state(&state_clone);
-        let active = state_clone.engine.set_queue(queue_items, Some(start))?;
+        let engine = &state_clone.engine;
+        let active = match mode.unwrap_or_default() {
+            SearchPlayMode::Replace => engine.set_queue(queue_items, Some(start))?,
+            SearchPlayMode::Append => engine.append_and_play(queue_items, start, None)?,
+            SearchPlayMode::Single => match queue_items.into_iter().nth(start) {
+                Some(item) => engine.play_single(item)?,
+                None => None,
+            },
+        };
         if let Some(ref item) = active {
             sync_mpris_from_queue_item(item, &state_clone);
         }

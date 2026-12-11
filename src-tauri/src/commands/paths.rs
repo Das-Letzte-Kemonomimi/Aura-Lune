@@ -83,12 +83,29 @@ fn resolve_for_write(path: &Path) -> Result<PathBuf, CommandError> {
     }
 }
 
+/// `dir` as given, plus where it really is. Write targets are compared after symlink
+/// resolution, so a home reached through a link (`/home` -> `/var/home`) needs both names.
+fn with_resolved(dir: &Path) -> impl Iterator<Item = PathBuf> {
+    std::iter::once(dir.to_path_buf()).chain(resolve_for_write(dir).ok())
+}
+
 /// Checks a write target chosen by the UI (exports, rendering, downloads).
 pub fn ensure_writable(path: &Path) -> Result<PathBuf, CommandError> {
+    ensure_writable_in(path, home_dir().as_deref(), &app_dirs())
+}
+
+/// [`ensure_writable`] for a given home and app directories, so tests need no environment changes.
+pub fn ensure_writable_in(
+    path: &Path,
+    home: Option<&Path>,
+    app_dirs: &[PathBuf],
+) -> Result<PathBuf, CommandError> {
     let resolved = resolve_for_write(path)?;
-    let roots = app_dirs();
+    let homes: Vec<PathBuf> = home.into_iter().flat_map(with_resolved).collect();
+    let homes: Vec<&Path> = homes.iter().map(PathBuf::as_path).collect();
+    let roots: Vec<PathBuf> = app_dirs.iter().flat_map(|d| with_resolved(d)).collect();
     let roots: Vec<&Path> = roots.iter().map(PathBuf::as_path).collect();
-    domain::paths::check_write_target(&resolved, home_dir().as_deref(), &roots)?;
+    domain::paths::check_write_target(&resolved, &homes, &roots)?;
     Ok(resolved)
 }
 

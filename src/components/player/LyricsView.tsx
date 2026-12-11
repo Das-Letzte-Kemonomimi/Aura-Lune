@@ -29,8 +29,10 @@ import {
   type RomajiMode,
 } from './lyricsModel';
 import { cn } from '../../utils/cn';
+import { isRemoteUri } from '../../utils/providerUri';
 import { useStableCallback } from '../../hooks/useStableCallback';
 import { LyricLineRow } from './LyricLineRow';
+import { formatLrcTime, shiftLine, toLrcLine } from './karaokeModel';
 import { useLivePositionMs } from '../../state/livePlayback';
 import { Badge, Button, Callout, Chip, IconButton, Spinner } from '../ui';
 import {
@@ -177,7 +179,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   const handleSetLineTime = (index: number, timeMs: number) => {
     if (!lyrics) return;
     const newLines = [...lyrics.lines];
-    newLines[index] = { ...newLines[index], time_ms: Math.max(0, timeMs - offsetMs) };
+    newLines[index] = shiftLine(newLines[index], Math.max(0, timeMs - offsetMs) - newLines[index].time_ms);
     setTrackLyrics(trackKey, (prev) =>
       prev
         ? {
@@ -223,13 +225,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   };
 
   // Format as standard LRC
-  const formatTimeLrc = (ms: number): string => {
-    const totalSec = Math.floor(ms / 1000);
-    const minutes = Math.floor(totalSec / 60);
-    const seconds = totalSec % 60;
-    const centis = Math.floor((ms % 1000) / 10);
-    return `[${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(centis).padStart(2, '0')}]`;
-  };
+  const formatTimeLrc = (ms: number): string => `[${formatLrcTime(ms)}]`;
 
   // Save to a local .lrc file
   const handleSaveLrc = async () => {
@@ -240,9 +236,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
 
     try {
       const lrcHeader = `[ti:${trackTitle}]\n[ar:${trackArtist}]\n[al:${trackAlbum || ''}]\n[by:Auralune - Das Letzte Kemonomimi]\n\n`;
-      const lrcBody = lyrics.lines
-        .map((l) => `${formatTimeLrc(Math.max(0, l.time_ms + offsetMs))} ${l.text}`)
-        .join('\n');
+      const lrcBody = lyrics.lines.map((l) => toLrcLine(shiftLine(l, offsetMs))).join('\n');
       const fullLrc = lrcHeader + lrcBody;
 
       const savedPath = await invoke<string>('save_lyrics_lrc', {
@@ -254,7 +248,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
         prev
           ? {
               ...prev,
-              lines: prev.lines.map((l) => ({ ...l, time_ms: Math.max(0, l.time_ms + offsetMs) })),
+              lines: prev.lines.map((l) => shiftLine(l, offsetMs)),
               source: 'local_lrc',
             }
           : prev,
@@ -296,6 +290,8 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
               {lyrics.is_synced ? <Radio size={12} /> : <FileText size={12} />}
               {lyrics.source === 'local_lrc'
                 ? loc.lyricsView.localLrcBadge
+                : lyrics.source === 'embedded'
+                ? loc.lyricsView.embeddedBadge
                 : lyrics.source === 'auto_distributed'
                 ? loc.lyricsView.autoSyncBadge
                 : lyrics.is_synced
@@ -388,7 +384,8 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
             <Wand2 /> {loc.lyricsView.autoDistribute}
           </Button>
 
-          {trackPath && (
+          {/* The .lrc file goes next to the audio file, so a stream has nowhere to put it. */}
+          {trackPath && !isRemoteUri(trackPath) && (
             <Button variant="tinted" tone="green" size="sm" onClick={handleSaveLrc}>
               <Save /> {loc.lyricsView.saveLrc}
             </Button>

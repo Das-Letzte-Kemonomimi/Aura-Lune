@@ -1,4 +1,4 @@
-# FEATURE_MATRIX.md — Rejestr i macierz aktualnych funkcji Auralune (v2.5.0)
+# FEATURE_MATRIX.md — Rejestr i macierz aktualnych funkcji Auralune (v2.6.0)
 
 > **OBOWIĄZKOWA INSTRUKCJA DLA KAŻDEGO AGENTA I PROGRAMISTY:**
 > 1. **ZAWSZE przed proponowaniem nowych funkcji, planowaniem roadmapy lub refaktoryzacją PRZECZYTAJ TEN PLIK**, aby nigdy nie sugerować i nie dublować funkcji, które są już wdrożone w kodzie.
@@ -12,15 +12,17 @@
 
 ## 1. 🔊 Silnik Audio, Wyjście & Sterowniki (PipeWire & GStreamer)
 - [x] **Architektura Hard Real-Time**: Całkowita izolacja wątku audio od webview, SQLite, operacji I/O i sieci (komunikacja przez atomiki i kanały zdarzeń).
-- [x] **GStreamer Pipeline**: `uridecodebin -> queue_in -> audioconvert -> audioresample -> capsfilter(F32LE) -> auralune_dsp -> queue_sink -> freeverb -> equalizer-10bands -> peq_preamp -> equalizer-nbands -> audiodynamic -> compressor_makeup -> saturator -> stereo_widener -> bs2b -> rgvolume -> rglimiter -> spectrum -> audioconvert -> audioresample -> volume (user) -> sink` (pulsesink, then pipewiresink, then autoaudiosink). Full map: `docs/architecture.md` §3.
+- [x] **GStreamer Pipeline**: `uridecodebin (jeden na utwór) -> concat -> queue_in -> audioconvert -> audioresample -> capsfilter(F32LE) -> auralune_dsp -> queue_sink -> freeverb -> equalizer-10bands -> peq_preamp -> equalizer-nbands -> audiodynamic -> compressor_makeup -> saturator -> stereo_widener -> bs2b -> rgvolume -> rglimiter -> spectrum -> audioconvert -> audioresample -> volume (user) -> sink` (pulsesink, then pipewiresink, then autoaudiosink). Full map: `docs/architecture.md` §3.
 - [x] **Wyjście PipeWire z autodetekcją**: Wykrywanie obecności serwera PipeWire, bezpieczny fallback do PulseAudio/ALSA.
 - [x] **Pro Audio & Bluetooth Codec Switcher**: Zmiana profilu karty na `Pro Audio`, wybór kodeka Bluetooth wysokiej rozdzielczości (LDAC, aptX HD, AAC, SBC-XQ).
+- [x] **Per-device sound profiles** (Settings → Output, opt-in per device): the graphic EQ with its preamp, the parametric EQ, the AutoEQ profile, crossfeed and ReplayGain are saved for that output and loaded whenever the sound moves there, whether it was picked in the app or switched by the system. Devices without a profile share one sound, so headphone settings never follow onto speakers. Changes made while a profiled device plays are saved into it; "Forget" removes a profile without changing what is playing (`domain::sound_profile`, `sound_profiles_test.rs`).
 - [x] **Konfigurowalny bufor audio**: Zmiana rozmiaru bufora `audio_buffer_duration_ms` (10 ms – 1000 ms) w Ustawieniach.
-- [x] **Gapless Playback**: Bezprzerwowe odtwarzanie kolejnych utworów przy wsparciu dekodera.
+- [x] **Gapless Playback**: Przy crossfade ustawionym na 0 kolejny lokalny utwór jest dekodowany w tle przed końcem bieżącego (element `concat`), więc przejście nie zatrzymuje wyjścia audio. ReplayGain, pozycja, statystyki i MPRIS przełączają się dokładnie na granicy utworów; zmiany kolejki, powtarzanie i „zatrzymaj po bieżącym” są respektowane także po przygotowaniu następnego utworu. Strumienie zdalne, radio i stemy przełączają się z krótką przerwą (`gapless_test.rs`).
 - [x] **Smart Silence Trimming**: Automatyczne wykrywanie i przycinanie ciszy na początku i końcu utworu (`get_silence_trimming_config` / `set_silence_trimming_config`).
 - [x] **Pełne zapamiętywanie sesji odtwarzania (Session Persistence)**: Opcjonalne przywracanie ostatniego utworu, dokładnej pozycji czasowej, poziomu głośności (liniowego oraz dB), parametrów DSP oraz trybu widoku po ponownym uruchomieniu z dedykowanym przyciskiem w Ustawieniach.
 - [x] **Audiophile Audio Path & Bit-Perfect Stream Inspector (`AudioPathInspectorModal`)**:
   - Interaktywny inspektor toru audio w stylu Powerampa po kliknięciu plakietki jakości PipeWire: wizualizacja pełnego łańcucha sygnałowego (`Source -> GStreamer Decoder -> DSP Modulator -> Audio Effects -> PipeWire Sink & DAC`), wskaźnik `BIT-PERFECT DIRECT` vs `PROCESSED`, parametry formatu, częstotliwości próbkowania, głębi bitowej, latencji oraz 1-klikowy reset do czystego bit-perfect passthrough.
+  - Honest indicator: the `domain::bit_perfect` rule covers every stage that changes samples (DSP engine, tempo/pitch/rate, reverb, both EQs, preamp, bass boost, compressor, saturator, stereo widener, crossfeed, ReplayGain, limiter, volume below 100%, stem mix, and a crossfade while two tracks overlap); the inspector and the player badge list the active stages, and the reset turns them all off except volume.
 - [x] **Linux Audio & System Health Check (`AudioHealthCheckModal`)**:
   - Kompleksowa diagnostyka całego stosu audio Linuksa w wersji 1.0 (serwer PipeWire i wersja rdzenia, wersja GStreamera, dostępność kodeków FLAC/MP3/Vorbis/Opus/AAC/WAV, status procesorów RubberBand & SoundTouch, stan bazy SQLite, integracja MPRIS/Waybar/FIFO) z funkcją 1-klikowego kopiowania raportu do schowka.
 
@@ -45,9 +47,11 @@
 ---
 
 ## 3. 🎧 DJ Crossfade, Camelot Wheel & Miksowanie Harmoniczne
-- [x] **Płynne przejścia Equal-Power Crossfade (0.0s – 8.0s)**:
-  - Sinusoidalna mikro-modulacja głośności (50 Hz / 20 ms) bez trzasków i zacięć.
-  - Asynchroniczny preroll buforów GStreamera (do 150 ms) – brak martwej ciszy pre-EOS.
+- [x] **Equal-Power Crossfade (0.0s – 8.0s; 0 = gapless)**:
+  - Local tracks really overlap: both are decoded at once and added on a GStreamer `audiomixer`, the old one fading out on a cosine curve while the new one fades in on a sine curve. The overlap never takes more than half of the new track.
+  - Next, Previous and DJ Mix Now crossfade at once. The queue, position, MPRIS and statistics move to the new track as the overlap starts, and seeking during it continues in the new track.
+  - Each track keeps its own ReplayGain while they overlap, because the gain is applied in the track's decoder branch before the mix.
+  - Remote streams, web radio, stems and pairs of tracks with different sample rates or channel counts are not mixed (nothing is resampled behind your back): they fade out, then in. Repeating one track loops it back to back (`crossfade_test.rs`).
 - [x] **Harmonic Queue Assistant (`HarmonicSuggesterModal`)**:
   - Detekcja i wyświetlanie klucza w notacji **Camelot Wheel** (1A–12B, Major/Minor).
   - Automatyczna estymacja i detekcja tempa **BPM** w tle dla utworów bez tagów.
@@ -89,7 +93,7 @@
   - Wdrożona obsługa backendowa (`get_crossfeed_config` / `set_crossfeed_config`) redukująca zmęczenie odsłuchem na słuchawkach.
 - [x] **Zgodność z ReplayGain 2.0**:
   - Tryby: Track Gain, Album Gain, Off (natywny passthrough bez overheadu).
-  - Two independent preamps, as in foobar2000: "files with RG tags" (-12..+12 dB, added to the tag gain) and "files without RG tags" (-15..+15 dB, the total gain of an untagged file). `rgvolume` adds `pre-amp` to untagged tracks too and caps their positive total at `headroom`, so `ReplayGainConfig::rgvolume_params` maps them as `pre-amp = tagged`, `fallback-gain = untagged - tagged`, `headroom = max(0, untagged)`. An untagged file therefore gets exactly the untagged preamp, boosts included; `rglimiter` still guards the peaks when "prevent clipping" is on. Verified in `crates/audio-engine/tests/replaygain_semantics_test.rs`.
+  - Two independent preamps, as in foobar2000: "files with RG tags" (-12..+12 dB, added to the tag gain) and "files without RG tags" (-15..+15 dB, the total gain of an untagged file). `rgvolume` adds `pre-amp` to untagged tracks too and caps their positive total at `headroom`, so `ReplayGainConfig::rgvolume_params` maps them as `pre-amp = tagged`, `fallback-gain = untagged - tagged`, `headroom = max(0, untagged)`. An untagged file therefore gets exactly the untagged preamp, boosts included; `rglimiter` still guards the peaks when "prevent clipping" is on. Verified in `crates/audio-engine/tests/it/replaygain_semantics_test.rs`.
   - Wbudowany skaner ReplayGain (`scan_track_replaygain`, `scan_library_replaygain`).
 
 ---
@@ -97,9 +101,13 @@
 ## 5. 🎤 Teksty Piosenek, Karaoke & Języki (Lyrics Engine)
 - [x] **Synchronizowane teksty LRC (`LyricsView`)**:
   - Płynne przewijanie do aktywnego wersu (autoscroll).
-  - Pobieranie tekstów w czasie rzeczywistym z bazy **LRCLIB**.
+  - Kolejność źródeł: plik `.lrc` obok utworu, potem tekst zapisany w tagach pliku (ID3v2 `USLT`, Vorbis `LYRICS`/`UNSYNCEDLYRICS`, MP4 `©lyr`; `lofty`), na końcu baza **LRCLIB**.
   - Ręczna korekta przesunięcia czasowego (offset w ms).
   - Wbudowany synchronizator znaczników czasu (przypisywanie czasu do wersów i zapis `save_lyrics_lrc`).
+- [x] **Karaoke w trybie Big Screen (`BigScreenKaraoke`)**:
+  - Teksty LRC z czasem dla każdego słowa (znaczniki `<mm:ss.xx>`) wypełniają się słowo po słowie; teksty z czasem dla wersów podświetlają cały wers, a zwykłe teksty są pokazywane bez podążania za utworem.
+  - Jeden przycisk włącza karaoke i wycisza wokal, korzystając z rozdzielonych stemów lub gotowego projektu Stem; wyłączenie przywraca poprzednie brzmienie. Bez stemów aplikacja mówi o tym wprost i proponuje utworzenie projektu.
+  - Zapis pliku `.lrc` zachowuje czasy słów.
 - [x] **Japoński Silnik Romaji (`utils/romaji.ts`)**:
   - Automatyczna transkrypcja japońskich znaków (Hiragana, Katakana, Kanji) na alfabet łaciński (Romaji).
   - 3 tryby wyświetlania: *Tylko oryginał*, *Tylko Romaji*, *Dual (oba naraz)*.
@@ -115,14 +123,34 @@
   - Błyskawiczny odczyt i transakcyjny zapis tabel: `tracks`, `albums`, `artists`, `playlists`, `queue`, `bookmarks`, `presets`.
 - [x] **Szybkie skanowanie przyrostowe**:
   - Wykrywanie zmian po ścieżce, rozmiarze i mtime; obliczanie hashy tylko przy modyfikacji.
+- [x] **Obserwowanie folderów na żywo (inotify)**:
+  - Nowe, zmienione, przeniesione i usunięte pliki trafiają do biblioteki, gdy aplikacja działa; seria zmian jest sprawdzana raz (po 3 s ciszy, najpóźniej po 60 s).
+  - Przeniesiony plik zachowuje oceny, liczbę odtworzeń i miejsca na playlistach.
+  - Odłączony dysk niczego nie kasuje: pusty punkt montowania (także wewnątrz folderu z muzyką) zachowuje utwory; po ponownym podłączeniu folder jest sprawdzany.
+  - Wyłącznik w Ustawienia → Biblioteka.
 - [x] **Panel Filtrów Fasetowych (`FacetsFilterPane`) w stylu foobar2000**:
-  - 3 kolumny: Gatunek (Genre) → Wykonawca (Artist) → Album z dynamicznym zawężaniem liczników.
+  - Kolumny: Format → Wykonawca (Artist) → Kompozytor (Composer) → Album z dynamicznym zawężaniem liczników. Kolumna kompozytora pojawia się, gdy utwory mają taki tag.
 - [x] **Zaawansowane widoki biblioteki**:
-  - Tabela utworów (z sortowaniem po tytule, wykonawcy, albumie, dacie, czasie trwania, ratingu, BPM).
+  - Tabela utworów (z sortowaniem po tytule, wykonawcy, albumie, kompozytorze, dacie, czasie trwania, ratingu, BPM); opcjonalna kolumna kompozytora i wyszukiwanie `composer:nazwisko`.
   - Siatka kafelkowa albumów (z regulacją rozmiaru kafelków, szybkim filtrem brakujących okładek).
   - Widok wykonawców / artystów.
 - [x] **Inteligentne Playlisty (Smart Playlists)**:
-  - Ulubione, Ostatnio odtwarzane, Najczęściej odtwarzane, Pliki Hi-Res (24-bit / 96kHz+).
+  - Gotowe filtry: Ulubione, Ostatnio odtwarzane, Najczęściej odtwarzane, Pliki Hi-Res (24-bit / 96kHz+) i inne.
+  - Własne playlisty z regułami (wszystkie / dowolna): liczba odtworzeń, ostatnie odtworzenie, ocena, ulubione, BPM, tonacja (także „pasuje do” wg koła Camelot), gatunek, format, głębia bitowa, data dodania.
+  - Sortowanie (także losowe, stałe przez dzień) i limit liczby utworów; edytor z podglądem liczby pasujących utworów.
+  - Reguły w czystej logice domenowej (`crates/domain/src/smart_playlist.rs`), zapisane w tabeli `smart_playlists` (migracja v14).
+- [x] **„Brzmi jak to” i radio z utworu**:
+  - „Włącz radio z tym utworem” w menu utworu (biblioteka, album, kolejka): utwór i 24 podobne.
+  - Lokalny model CLAP (Apache-2.0, ok. 75 MB) pobierany na żądanie w menedżerze modeli AI, weryfikowany sumą SHA-256; działa w Rust (`tract`), bez Pythona i bez wysyłania czegokolwiek.
+  - Analiza biblioteki w tle (jeden wątek o najniższym priorytecie), z postępem i pauzą; embeddingi w tabeli `track_embeddings` (migracja v17).
+  - Autoodtwarzanie też bierze pod uwagę brzmienie; bez modelu działa dotychczasowe dopasowanie po tagach.
+- [x] **Opisz playlistę (`DescribePlaylistModal`)**:
+  - Opis po angielsku, np. „rainy night, soft vocals” lub „20 favourite jazz songs over 100 bpm”; wynik można odtworzyć lub zapisać jako playlistę.
+  - Rozpoznane frazy (ulubione, nigdy nieodtwarzane, ostatnio dodane, gatunki z biblioteki, tempo, jakość, liczba utworów) stają się regułami inteligentnych playlist (`crates/domain/src/describe.rs`).
+  - Reszta opisu jest porównywana z brzmieniem utworów lokalnym modelem tekstowym CLAP (osobne pobranie, ok. 122 MB); bez niego działają same filtry.
+- [x] **Modele AI w Ustawieniach → Narzędzia zewnętrzne**:
+  - Wszystkie modele AI z „Analizy muzyki” można pobrać i usunąć także w ustawieniach; oba miejsca pokazują ten sam stan i postęp (`AiModelList`, `useAiModels`).
+  - Radio z utworu i „Opisz playlistę” bez potrzebnego modelu prowadzą prosto do jego pozycji w ustawieniach.
 - [x] **Formaty playlist**:
   - Pełny import i eksport playlist w standardzie M3U / M3U8 (`export_playlist_m3u8`, `import_playlist_m3u8`).
 - [x] **Wyszukiwarka Duplikatów (`DuplicateFinderModal`) & Szybki Filtr Duplikatów w Bibliotece**:
@@ -134,12 +162,15 @@
 
 ## 7. 🏷️ Tagi, CUE & Operacje na Plikach (foobar2000 Tools)
 - [x] **Zaawansowany Edytor Tagów (`TagEditorModal`)**:
-  - Edycja tagów w stylu foobar2000 Properties: Tytuł, Wykonawca, Album, Album Artist, Rok, Gatunek, Ścieżka/Dysk, Komentarz.
+  - Edycja tagów w stylu foobar2000 Properties: Tytuł, Wykonawca, Album, Album Artist, Kompozytor (kilka nazwisk po średniku), Rok, Gatunek, Ścieżka/Dysk, Komentarz.
   - Pobieranie i uzupełnianie metadanych bezpośrednio z bazy **MusicBrainz**.
 - [x] **Akustyczny Fingerprinting i Autotagowanie (Chromaprint / AcoustID)**:
   - Generowanie fingerprintu audio Chromaprint (`fpcalc`) bezpośrednio z fali dźwiękowej.
   - Automatyczna identyfikacja nieotagowanych utworów przez API **AcoustID** i powiązanie z nagraniami i wydaniami MusicBrainz.
   - Wybór wariantów wydań (Studio, Live, Compilation) z procentem pewności dopasowania w oknie `TagEditorModal`.
+- [x] **Twórcy i powiązania utworu (`SongCreditsModal`)**:
+  - Autorzy, kompozytorzy, producenci, muzycy i realizatorzy z relacji **MusicBrainz**, a także sample, remiksy i inne wersje tej samej kompozycji.
+  - Powiązane utwory i osoby wskazują pozycje z własnej biblioteki, które można odtworzyć z okna. Zapytania tylko na żądanie, z limitem 1/s; odpowiedź zapisywana w bazie.
 - [x] **Wyszukiwarka i Pielęgnacja Okładek (`CoverArtPickerModal`)**:
   - Przeszukiwanie bazy **Cover Art Archive** po MBID lub nazwie.
   - Wybór kandydatów okładek, podgląd w wysokiej rozdzielczości, zapis do cache lub folderu albumu.
@@ -163,6 +194,10 @@
   - Miniaturowe wykresy dynamiki fali przy każdym utworze w kolejce z przełącznikiem widoczności w konfiguratorze kolumn.
 - [x] **Precyzyjny Edytor Pętli A-B (`LoopEditorModal`)**:
   - Pętla dowolnego fragmentu utworu z dokładnością do 1 milisekundy, przyciskami nudgowania i podglądem fali.
+- [x] **Tryb ćwiczeń (`PracticeModeModal`)**:
+  - Powtarza pętlę A-B i zmienia tempo o wybrany krok po każdym przebiegu, od tempa początkowego do docelowego (25–200%).
+  - Odliczanie (1 lub 2 takty, opcjonalnie przed każdym powtórzeniem) i metronom idący za siatką bitów utworu z analizy akordów; bez wykrytego BPM tempo nadal rośnie, ale bez kliknięć.
+  - Zmiana tempa używa silnika DSP (z Bypass przełącza na Rubber Band), więc odtwarzanie nie jest wtedy bit-perfect; po zakończeniu wracają poprzednie ustawienia. Metronom to osobny strumień Web Audio i nie zmienia próbek silnika.
 - [x] **Wielopunktowe Zakładki (`TrackBookmarksModal`)**:
   - Zapisywanie wielu punktów czasowych (Cue Points) z nazwami w ramach jednego utworu i 1-klikowym skokiem.
 - [x] **Wyłącznik Czasowy (`SleepTimerModal`)**:
@@ -234,8 +269,17 @@
 - [x] **Scrobbling Społecznościowy**:
   - **Last.fm**: Autoryzacja sesji, raportowanie Now Playing i scrobbling po 50% czasu utworu.
   - **ListenBrainz**: Zgodność z protokołem ListenBrainz przez dedykowany token użytkownika.
+- [x] **Dwukierunkowa synchronizacja z własnym serwerem (Navidrome / Jellyfin)**:
+  - Odtworzenia utworów z serwera są na nim zapisywane (ten sam próg co lokalna historia; wyłączenie historii słuchania wyłącza też wysyłanie).
+  - Z menu utworu: ulubione, ocena w gwiazdkach (tylko Navidrome, Jellyfin nie ma gwiazdek), dodanie do playlisty, nowa playlista, usunięcie z otwartej playlisty.
+  - Zmiana nazwy i usuwanie playlist na serwerze (z potwierdzeniem).
+  - Zapisy wysyłane są dokładnie raz (bez ponawiania); testy działają wyłącznie na lokalnym serwerze-atrapie.
 - [x] **Kopia Zapasowa Profilu (Portability Backup)**:
   - Eksport i import całego profilu (ustawienia, presety DSP, baza danych, motywy) do spakowanego archiwum.
+- [x] **Flatpak** (`packaging/flatpak/`, budowany lokalnie; jeszcze nie na Flathubie):
+  - Środowisko GNOME 51, budowanie offline ze źródłami Cargo i npm generowanymi z plików lock.
+  - Dostęp do `~/Music`, `~/Downloads` i dysków wymiennych; MPRIS, ikona w zasobniku i gniazda sterowania działają jak w innych paczkach.
+  - Aktualizator w aplikacji jest wyłączony (aktualizuje Flatpak); import ciasteczek z przeglądarki nie jest dostępny.
 
 ---
 

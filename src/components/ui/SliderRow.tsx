@@ -77,13 +77,12 @@ export interface RangeSliderProps
   max: number;
   /** One colour for the fill and the thumb instead of the accent gradient (mixer channels). */
   fillColor?: string;
-  /** `vertical` runs bottom-to-top; give it a height with `className`. */
-  orientation?: 'horizontal' | 'vertical';
 }
 
 /**
- * Bare range input with the gradient fill up to the thumb. Use it where the label and readout
- * are laid out by hand (EQ bands, the speed cards); otherwise use `SliderRow`.
+ * Bare horizontal range input with the gradient fill up to the thumb. Use it where the label and
+ * readout are laid out by hand (the speed cards); otherwise use `SliderRow`. For a vertical
+ * slider use `VerticalFader`.
  */
 export function RangeSlider({
   value,
@@ -91,13 +90,11 @@ export function RangeSlider({
   min,
   max,
   fillColor,
-  orientation = 'horizontal',
   className,
   style,
   ...props
 }: RangeSliderProps) {
   const pct = max > min ? ((clamp(value, min, max) - min) / (max - min)) * 100 : 0;
-  const vertical = orientation === 'vertical';
   return (
     <input
       type="range"
@@ -105,13 +102,11 @@ export function RangeSlider({
       max={max}
       value={value}
       onChange={(e) => onChange(Number(e.target.value))}
-      aria-orientation={vertical ? 'vertical' : undefined}
-      className={cn('range-fill', vertical ? 'h-full w-1.5 [direction:rtl] [writing-mode:vertical-lr]' : 'w-full', className)}
+      className={cn('range-fill w-full', className)}
       style={{
         ...cssVars({
           '--fill': `${pct}%`,
           ...(fillColor && { '--range-color': fillColor }),
-          ...(vertical && { '--fill-direction': 'to top' }),
         }),
         ...style,
       }}

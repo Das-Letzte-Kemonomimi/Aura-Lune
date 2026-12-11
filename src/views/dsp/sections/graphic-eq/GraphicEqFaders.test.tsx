@@ -12,9 +12,8 @@ describe('GraphicEqFaders', () => {
     expect(screen.getByRole('slider', { name: '31 Hz (Sub-bass)' })).toBeTruthy();
     expect(screen.getByRole('slider', { name: '16 kHz (Air)' })).toBeTruthy();
     for (const slider of sliders) {
-      expect(slider.getAttribute('min')).toBe('-24');
-      expect(slider.getAttribute('max')).toBe('12');
-      expect(slider.getAttribute('step')).toBe('0.5');
+      expect(slider.getAttribute('aria-valuemin')).toBe('-24');
+      expect(slider.getAttribute('aria-valuemax')).toBe('12');
       expect(slider.getAttribute('aria-orientation')).toBe('vertical');
     }
   });
@@ -22,8 +21,8 @@ describe('GraphicEqFaders', () => {
   it('reports the band index and new gain on change', () => {
     const onBandChange = vi.fn();
     render(<GraphicEqFaders bands={Array(10).fill(0)} onBandChange={onBandChange} />);
-    fireEvent.change(screen.getByRole('slider', { name: '1 kHz (Upper Mids)' }), { target: { value: '-4.5' } });
-    expect(onBandChange).toHaveBeenCalledWith(5, -4.5);
+    fireEvent.keyDown(screen.getByRole('slider', { name: '1 kHz (Upper Mids)' }), { key: 'ArrowDown' });
+    expect(onBandChange).toHaveBeenCalledWith(5, -0.5);
   });
 
   it('shows signed gain readouts and treats missing bands as 0', () => {

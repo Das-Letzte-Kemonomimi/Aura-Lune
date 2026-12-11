@@ -1,6 +1,6 @@
 use super::helpers::{
     largest_thumbnail, parse_responsive_item, parse_two_row_item, runs_text, text_or_simple,
-    PROVIDER_ID,
+    upscale_art_url, PROVIDER_ID,
 };
 use crate::model::{BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail};
 use serde_json::Value;
@@ -200,16 +200,20 @@ pub fn parse_collection_detail(
     kind: CatalogItemKind,
     external_id: &str,
 ) -> CollectionDetail {
-    let header = find_header_renderer(body);
+    let header = find_renderer(
+        body,
+        &[
+            "musicResponsiveHeaderRenderer",
+            "musicDetailHeaderRenderer",
+            "musicImmersiveHeaderRenderer",
+        ],
+    );
     let title = header
         .as_ref()
         .and_then(|h| h.get("title"))
         .and_then(runs_text)
         .unwrap_or_else(|| external_id.to_string());
-    let subtitle = header
-        .as_ref()
-        .and_then(|h| h.get("subtitle").or_else(|| h.get("straplineTextOne")))
-        .and_then(runs_text);
+    let subtitle = header.and_then(collection_subtitle);
     let cover_url = header.as_ref().and_then(|h| {
         h.get("thumbnail")
             .and_then(|t| t.get("musicThumbnailRenderer"))
@@ -220,10 +224,13 @@ pub fn parse_collection_detail(
                     .and_then(|c| c.get("thumbnail"))
             })
             .and_then(largest_thumbnail)
+            .map(upscale_art_url)
     });
 
     let mut tracks = Vec::new();
-    collect_responsive_tracks(body, &mut tracks, &title, cover_url.as_deref());
+    // Rows of an album page do not repeat its name. A playlist or artist name is not an album.
+    let album_name = (kind == CatalogItemKind::Album).then_some(title.as_str());
+    collect_responsive_tracks(body, &mut tracks, album_name, cover_url.as_deref());
 
     CollectionDetail {
         id: external_id.to_string(),
@@ -236,26 +243,83 @@ pub fn parse_collection_detail(
     }
 }
 
-fn find_header_renderer(node: &Value) -> Option<&Value> {
+/// Second line of a collection page: who made it, then details such as the year. Albums name their
+/// artist in `straplineTextOne`, playlists name their owner next to the avatar.
+fn collection_subtitle(header: &Value) -> Option<String> {
+    let author = header
+        .get("straplineTextOne")
+        .and_then(runs_text)
+        .or_else(|| {
+            header
+                .pointer("/facepile/avatarStackViewModel/text/content")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map(str::to_string)
+        });
+    let details = header
+        .get("subtitle")
+        .and_then(runs_text)
+        .unwrap_or_default();
+    let parts: Vec<&str> = author
+        .as_deref()
+        .into_iter()
+        .chain(
+            details
+                .split('•')
+                .map(str::trim)
+                // The page already says what kind of collection it is.
+                .filter(|part| !matches!(*part, "" | "Album" | "EP" | "Single" | "Playlist")),
+        )
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(" • "))
+}
+
+/// A further batch of a long playlist.
+pub struct PlaylistPage {
+    pub tracks: Vec<CatalogItem>,
+    pub next_token: Option<String>,
+}
+
+/// Token for the rest of a long playlist, read from its first page. YouTube Music sends 100 tracks
+/// at a time and ends each batch with an entry that points at the next one.
+pub fn parse_playlist_continuation_token(body: &Value) -> Option<String> {
+    find_renderer(body, &["musicPlaylistShelfRenderer"])
+        .and_then(|shelf| shelf.get("contents"))
+        .and_then(continuation_token)
+}
+
+/// Parses the response to a continuation token.
+pub fn parse_playlist_page(body: &Value, fallback_cover: Option<&str>) -> PlaylistPage {
+    let entries = body
+        .pointer("/onResponseReceivedActions/0/appendContinuationItemsAction/continuationItems");
+    let mut tracks = Vec::new();
+    if let Some(entries) = entries {
+        collect_responsive_tracks(entries, &mut tracks, None, fallback_cover);
+    }
+    PlaylistPage {
+        tracks,
+        next_token: entries.and_then(continuation_token),
+    }
+}
+
+fn continuation_token(entries: &Value) -> Option<String> {
+    entries
+        .as_array()?
+        .last()?
+        .pointer("/continuationItemRenderer/continuationEndpoint/continuationCommand/token")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+}
+
+/// First object stored under any of `keys`, at any depth.
+fn find_renderer<'a>(node: &'a Value, keys: &[&str]) -> Option<&'a Value> {
     match node {
-        Value::Object(map) => {
-            for key in [
-                "musicResponsiveHeaderRenderer",
-                "musicDetailHeaderRenderer",
-                "musicImmersiveHeaderRenderer",
-            ] {
-                if let Some(h) = map.get(key) {
-                    return Some(h);
-                }
-            }
-            for child in map.values() {
-                if let Some(found) = find_header_renderer(child) {
-                    return Some(found);
-                }
-            }
-            None
-        }
-        Value::Array(arr) => arr.iter().find_map(find_header_renderer),
+        Value::Object(map) => keys
+            .iter()
+            .find_map(|key| map.get(*key))
+            .or_else(|| map.values().find_map(|child| find_renderer(child, keys))),
+        Value::Array(arr) => arr.iter().find_map(|child| find_renderer(child, keys)),
         _ => None,
     }
 }
@@ -263,7 +327,7 @@ fn find_header_renderer(node: &Value) -> Option<&Value> {
 fn collect_responsive_tracks(
     node: &Value,
     out: &mut Vec<CatalogItem>,
-    collection_title: &str,
+    album_name: Option<&str>,
     fallback_cover: Option<&str>,
 ) {
     match node {
@@ -272,7 +336,7 @@ fn collect_responsive_tracks(
                 if let Some(mut item) = parse_responsive_item(r) {
                     if item.kind == CatalogItemKind::Track {
                         if item.album.is_none() {
-                            item.album = Some(collection_title.to_string());
+                            item.album = album_name.map(str::to_string);
                         }
                         if item.cover_url.is_none() {
                             item.cover_url = fallback_cover.map(str::to_string);
@@ -283,12 +347,12 @@ fn collect_responsive_tracks(
                 return;
             }
             for child in map.values() {
-                collect_responsive_tracks(child, out, collection_title, fallback_cover);
+                collect_responsive_tracks(child, out, album_name, fallback_cover);
             }
         }
         Value::Array(arr) => {
             for child in arr {
-                collect_responsive_tracks(child, out, collection_title, fallback_cover);
+                collect_responsive_tracks(child, out, album_name, fallback_cover);
             }
         }
         _ => {}

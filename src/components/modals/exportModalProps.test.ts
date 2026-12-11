@@ -57,17 +57,6 @@ function makeSource(overrides: Partial<ExportModalSource> = {}): ExportModalSour
 }
 
 describe('buildExportFormProps', () => {
-  it('maps the transcode manager state and setters onto the form props', () => {
-    const source = makeSource();
-    const form = buildExportFormProps(source);
-
-    expect(form.transcodeOutput).toBe('/out/song.opus');
-    expect(form.filePath).toBe('/music/song.flac');
-    expect(form.onFilePathChange).toBe(source.setFilePath);
-    expect(form.onTranscodeFormatChange).toBe(source.transcode.setTranscodeFormat);
-    expect(form.onTranscode).toBe(source.transcode.handleTranscode);
-    expect(form.onAddToPlaylist).toBe(source.onAddToPlaylist);
-  });
 
   it('closes the dialog when a render is sent to the background', () => {
     const onClose = vi.fn();

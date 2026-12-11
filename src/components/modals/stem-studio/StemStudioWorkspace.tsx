@@ -8,7 +8,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { cn } from '../../../utils/cn';
 import { cssVars } from '../../../utils/cssVars';
 import { fmt } from '../../../utils/fmt';
-import { Button, Card, Chip, RangeSlider, SectionHeader, SliderRow, type Tone } from '../../ui';
+import { Button, Card, Chip, RangeSlider, SectionHeader, SliderRow, VerticalFader, type Tone } from '../../ui';
 
 /** One-click stem mixes, in the order of the preset grid. */
 const QUICK_MODES = [
@@ -142,17 +142,17 @@ export const StemStudioWorkspace: React.FC<StemStudioWorkspaceProps> = ({
 
             {/* Volume fader (0 to 100 %, 75 % = 0 dB) */}
             <div className="relative flex flex-1 flex-col items-center justify-center">
-              <RangeSlider
-                orientation="vertical"
-                aria-label={fmt(t.stems.faderLabel, ch.name)}
+              <VerticalFader
+                label={fmt(t.stems.faderLabel, ch.name)}
                 min={0}
                 max={1}
                 step={0.01}
                 value={ch.volume}
+                valueText={(v) => `${Math.round(v * 100)}%`}
                 onChange={(v) => handleVolumeChange(ch.id, v)}
-                onDoubleClick={() => handleVolumeChange(ch.id, 0.75)}
+                resetValue={0.75}
                 className="h-45"
-                fillColor={ch.color_hex}
+                color={ch.color_hex}
                 title={t.stems.volumeResetTooltip}
               />
             </div>

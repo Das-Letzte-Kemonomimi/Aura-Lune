@@ -1,0 +1,229 @@
+# Flatpak build of Auralune. Build it with packaging/flatpak/build.sh, which first generates
+# the offline Cargo and npm sources (see packaging/flatpak/README.md).
+id: com.auralune.player
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.node22
+command: auralune
+
+finish-args:
+  # Window
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Audio: PulseAudio for playback and the output device list, PipeWire for its native sink
+  - --socket=pulseaudio
+  - --filesystem=xdg-run/pipewire-0
+  # Online metadata, lyrics, radio, search providers, model and tool downloads
+  - --share=network
+  # Music: the Music and Downloads folders, and removable or extra drives. Other folders can be
+  # added with `flatpak override` (see README.md).
+  - --filesystem=xdg-music
+  - --filesystem=xdg-download
+  - --filesystem=/run/media
+  - --filesystem=/media
+  - --filesystem=/mnt
+  # Control socket, FIFO and Waybar status file, at the same path as outside Flatpak
+  - --filesystem=xdg-run/auralune:create
+  # Discord Rich Presence (native and Flatpak Discord)
+  - --filesystem=xdg-run/discord-ipc-0
+  - --filesystem=xdg-run/app/com.discordapp.Discord:create
+  # Media keys and desktop widgets (MPRIS)
+  - --own-name=org.mpris.MediaPlayer2.auralune
+  # Tray icon, notifications, "show in file manager", saved server passwords
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.FileManager1
+  - --talk-name=org.freedesktop.secrets
+
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /lib/cmake
+  - /share/aclocal
+  - /share/gtk-doc
+  - /share/man
+  - '*.a'
+  - '*.la'
+
+modules:
+  # Time-stretching engines (crates/dsp-rubberband and crates/dsp-soundtouch)
+  - name: rubberband
+    buildsystem: meson
+    config-opts:
+      - -Dauto_features=disabled
+      - -Dfft=builtin
+      - -Dresampler=builtin
+    sources:
+      - type: archive
+        url: https://breakfastquay.com/files/releases/rubberband-4.0.0.tar.bz2
+        sha256: af050313ee63bc18b35b2e064e5dce05b276aaf6d1aa2b8a82ced1fe2f8028e9
+
+  - name: soundtouch
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_SHARED_LIBS=ON
+      - -DSOUNDSTRETCH=OFF
+    sources:
+      - type: git
+        url: https://codeberg.org/soundtouch/soundtouch.git
+        tag: 2.4.1
+        commit: 0047e0b1ecfceb041348579119bf79b73a322a3a
+
+  # Headphone crossfeed: the runtime's GStreamer ships without the bs2b plugin
+  - name: libbs2b
+    config-opts:
+      - --disable-static
+    sources:
+      - type: archive
+        url: https://downloads.sourceforge.net/project/bs2b/libbs2b/3.1.0/libbs2b-3.1.0.tar.gz
+        sha256: 6aaafd81aae3898ee40148dd1349aab348db9bfae9767d0e66e0b07ddd4b2528
+
+  # Only the one plugin is built; keep the version at or below the runtime's GStreamer
+  - name: gst-plugin-bs2b
+    buildsystem: simple
+    build-commands:
+      - meson setup _build --buildtype=release -Dauto_features=disabled -Dbs2b=enabled
+      - meson compile -C _build gstbs2b
+      - install -Dm755 -t ${FLATPAK_DEST}/lib/gstreamer-1.0 _build/ext/bs2b/libgstbs2b.so
+    sources:
+      - type: archive
+        url: https://gstreamer.freedesktop.org/src/gst-plugins-bad/gst-plugins-bad-1.28.6.tar.xz
+        sha256: 6636f2c2289ceda52c4aba971338c81e2b5780d3381bd3673c1c116ec87587c3
+
+  # fpcalc, for "Identify track" (AcoustID)
+  - name: chromaprint
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_SHARED_LIBS=ON
+      - -DBUILD_TOOLS=ON
+      - -DBUILD_TESTS=OFF
+    sources:
+      - type: archive
+        url: https://github.com/acoustid/chromaprint/releases/download/v1.6.2/chromaprint-1.6.2.tar.gz
+        sha256: d54ada62c16b2db396d3251ec54fc7a58909c163131a1cfcf7fa6407dbc14360
+
+  # File and folder dialogs; inside the sandbox they go through the desktop portal
+  - name: zenity
+    buildsystem: meson
+    cleanup:
+      - /share/help
+    sources:
+      - type: archive
+        url: https://download.gnome.org/sources/zenity/4.2/zenity-4.2.2.tar.xz
+        sha256: 019186a996096ef4fc356e21577b5673f5baa3a29ac8e3d608b753371c18018d
+
+  # Tray icon: the app loads libayatana-appindicator3 at runtime. The five modules below
+  # follow Flathub's shared-modules/libayatana-appindicator.
+  - name: intltool
+    cleanup:
+      - '*'
+    sources:
+      - type: archive
+        url: https://launchpad.net/intltool/trunk/0.51.0/+download/intltool-0.51.0.tar.gz
+        sha256: 67c74d94196b153b774ab9f89b2fa6c6ba79352407037c8c14d5aeb334e959cd
+      # Newer Perl needs the braces in intltool's regular expressions escaped
+      - type: shell
+        commands:
+          - sed -i 's/\\\${?/\\$\\{?/g' intltool-update.in
+
+  - name: libdbusmenu
+    build-options:
+      cflags: -Wno-error
+      env:
+        HAVE_VALGRIND_TRUE: '#'
+        HAVE_VALGRIND_FALSE: ''
+    config-opts:
+      - --with-gtk=3
+      - --disable-dumper
+      - --disable-static
+      - --disable-tests
+      - --disable-gtk-doc
+      - --enable-introspection=no
+      - --disable-vala
+    cleanup:
+      - /libexec
+      - /share/doc
+    sources:
+      - type: archive
+        url: https://launchpad.net/libdbusmenu/16.04/16.04.0/+download/libdbusmenu-16.04.0.tar.gz
+        sha256: b9cc4a2acd74509435892823607d966d424bd9ad5d0b00938f27240a1bfa878a
+
+  - name: ayatana-ido
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+    sources:
+      - type: git
+        url: https://github.com/AyatanaIndicators/ayatana-ido.git
+        tag: 0.10.4
+        commit: f968079b09e2310fefc3fc307359025f1c74b3eb
+
+  - name: libayatana-indicator
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+    cleanup:
+      - /libexec
+    sources:
+      - type: git
+        url: https://github.com/AyatanaIndicators/libayatana-indicator.git
+        tag: 0.9.5
+        commit: 0db7877be8c61953b50540183d5932ab159181f1
+
+  - name: libayatana-appindicator
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+      - -DENABLE_BINDINGS_MONO=NO
+      - -DENABLE_BINDINGS_VALA=NO
+      - -DENABLE_GTKDOC=NO
+    sources:
+      - type: git
+        url: https://github.com/AyatanaIndicators/libayatana-appindicator.git
+        tag: 0.6.1
+        commit: 836356daa20c833cbc051c77c6b4f97c94de5e61
+
+  - name: auralune
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin
+      env:
+        CARGO_HOME: /run/build/auralune/cargo
+        npm_config_cache: /run/build/auralune/flatpak-node/npm-cache
+    build-commands:
+      - npm ci --offline --ignore-scripts --no-audit --no-fund
+      - npm run build
+      - AURALUNE_BUILD_COMMIT="$(cat packaging/flatpak/generated/build-commit)" cargo build --release --offline --locked -p auralune-desktop
+      - install -Dm755 target/release/auralune-desktop ${FLATPAK_DEST}/bin/auralune
+      - install -Dm644 -t ${FLATPAK_DEST}/share/applications packaging/flatpak/com.auralune.player.desktop
+      - install -Dm644 -t ${FLATPAK_DEST}/share/metainfo packaging/flatpak/generated/com.auralune.player.metainfo.xml
+      - install -Dm644 src-tauri/icons/32x32.png ${FLATPAK_DEST}/share/icons/hicolor/32x32/apps/com.auralune.player.png
+      - install -Dm644 src-tauri/icons/64x64.png ${FLATPAK_DEST}/share/icons/hicolor/64x64/apps/com.auralune.player.png
+      - install -Dm644 src-tauri/icons/128x128.png ${FLATPAK_DEST}/share/icons/hicolor/128x128/apps/com.auralune.player.png
+      - install -Dm644 src-tauri/icons/128x128@2x.png ${FLATPAK_DEST}/share/icons/hicolor/256x256/apps/com.auralune.player.png
+      - install -Dm644 src-tauri/icons/icon.png ${FLATPAK_DEST}/share/icons/hicolor/512x512/apps/com.auralune.player.png
+      - install -Dm644 -t ${FLATPAK_DEST}/share/licenses/com.auralune.player LICENSE
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - target
+          - target-fedora
+          - src-tauri/target
+          - node_modules
+          - dist
+          - .agents
+          - .claude
+          - .plans
+          - .idea
+          - .kiro
+      - generated/cargo-sources.json
+      - generated/node-sources.json

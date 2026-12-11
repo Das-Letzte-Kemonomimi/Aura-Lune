@@ -16,6 +16,9 @@ const SYSTEM_PREFIXES: &[&str] = &[
     "/root", "/var", "/opt", "/srv", "/run",
 ];
 const ALLOWED_UNDER_SYSTEM: &[&str] = &["/run/media"];
+/// Where Fedora Atomic systems (Silverblue, Bazzite, …) keep home directories, with `/home`
+/// as a symlink to it. A user's own directory below it is writable despite the `/var` prefix.
+const ATOMIC_HOME_BASE: &str = "/var/home";
 
 /// App files the UI may never overwrite, even inside the app's data directory
 /// (the library database and its WAL/SHM files, and provider credential files).
@@ -26,14 +29,18 @@ const PROTECTED_APP_SUBDIRS: &[&str] = &["providers"];
 
 /// Checks whether `path` is an allowed write target.
 ///
+/// `homes` holds every spelling of the user's home directory: `$HOME` as set and its
+/// symlink-free form. They differ where, for example, `/home` links to `/var/home`.
+///
 /// - the path must be absolute and must not contain `..`,
 /// - it must not overwrite protected app files (the library database, provider secrets),
-/// - it must not lie in a system directory ([`SYSTEM_PREFIXES`]),
-/// - inside the `home` directory it must not touch a hidden entry (`~/.anything/...`),
+/// - it must not lie in a system directory ([`SYSTEM_PREFIXES`]); the user's own home below
+///   [`ATOMIC_HOME_BASE`] does not count as one,
+/// - inside the home directory it must not touch a hidden entry (`~/.anything/...`),
 ///   unless it lies in one of the `allowed_roots` (outside reserved internal subdirs).
 pub fn check_write_target(
     path: &Path,
-    home: Option<&Path>,
+    homes: &[&Path],
     allowed_roots: &[&Path],
 ) -> Result<(), DomainError> {
     if !path.is_absolute() {
@@ -69,29 +76,57 @@ pub fn check_write_target(
         }
     }
     let under_system = SYSTEM_PREFIXES.iter().any(|p| path.starts_with(p))
-        && !ALLOWED_UNDER_SYSTEM.iter().any(|p| path.starts_with(p));
+        && !ALLOWED_UNDER_SYSTEM.iter().any(|p| path.starts_with(p))
+        && !is_document_portal_file(path)
+        && !homes.iter().any(|home| is_in_atomic_home(path, home));
     if under_system {
         return Err(invalid(
             path,
             "writing to system directories is not allowed",
         ));
     }
-    if let Some(home) = home {
-        if let Ok(rel) = path.strip_prefix(home) {
-            let hidden = rel
-                .components()
-                .next()
-                .and_then(|c| c.as_os_str().to_str())
-                .is_some_and(|first| first.starts_with('.'));
-            if hidden {
-                return Err(invalid(
-                    path,
-                    "writing to hidden files and configuration directories is not allowed",
-                ));
-            }
-        }
+    if homes.iter().any(|home| is_hidden_entry_of(path, home)) {
+        return Err(invalid(
+            path,
+            "writing to hidden files and configuration directories is not allowed",
+        ));
     }
     Ok(())
+}
+
+/// Whether `path` is inside `home`, and `home` is a user's directory below [`ATOMIC_HOME_BASE`].
+/// The base itself never qualifies, so other users' homes stay closed.
+fn is_in_atomic_home(path: &Path, home: &Path) -> bool {
+    let Ok(user_dir) = home.strip_prefix(ATOMIC_HOME_BASE) else {
+        return false;
+    };
+    let mut parts = user_dir.components().peekable();
+    parts.peek().is_some()
+        && parts.all(|c| matches!(c, Component::Normal(_)))
+        && path.starts_with(home)
+}
+
+/// Whether `path` is, or lies inside, a dot entry directly in `home`.
+fn is_hidden_entry_of(path: &Path, home: &Path) -> bool {
+    path.strip_prefix(home)
+        .ok()
+        .and_then(|rel| rel.components().next())
+        .and_then(|c| c.as_os_str().to_str())
+        .is_some_and(|first| first.starts_with('.'))
+}
+
+/// Whether `path` is inside the XDG document portal (`/run/user/<uid>/doc/…`), where a file the
+/// user picked in a dialog appears to a Flatpak app that cannot reach its real location.
+fn is_document_portal_file(path: &Path) -> bool {
+    let Ok(below_user) = path.strip_prefix("/run/user") else {
+        return false;
+    };
+    let mut parts = below_user.components().map(|c| c.as_os_str().to_str());
+    let is_uid = parts
+        .next()
+        .flatten()
+        .is_some_and(|uid| uid.bytes().all(|b| b.is_ascii_digit()));
+    is_uid && parts.next() == Some(Some("doc")) && parts.next().is_some()
 }
 
 /// Whether the file extension (case-insensitive) is one of `allowed`.

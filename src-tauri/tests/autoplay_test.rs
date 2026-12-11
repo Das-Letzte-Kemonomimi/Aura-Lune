@@ -48,6 +48,7 @@ fn status(position_ms: u64, id: &str) -> PlaybackStatusDto {
         is_stems_active: false,
         active_stem_project_id: None,
         is_loading: false,
+        processing_stages: Vec::new(),
     }
 }
 
@@ -128,6 +129,7 @@ async fn add(db: &Database, name: &str, artist: &str) -> i64 {
         is_compilation: None,
         audio_md5: None,
         year: None,
+        composer: None,
     })
     .await
     .unwrap()

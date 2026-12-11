@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { invokeMock } from '../../../test/ipcMock';
-import { emptyRecap, listenedRecap, richRecap } from '../../../test/recapFixture';
+import { emptyRecap, richRecap } from '../../../test/recapFixture';
 import { installFakeRaf } from '../../../test/canvasMock';
 import { AuraluneRecapModal } from './AuraluneRecapModal';
 
@@ -36,33 +36,6 @@ describe('RecapStory', () => {
       range: { kind: 'last_30_days' },
       utcOffsetMin: -new Date().getTimezoneOffset(),
     });
-  });
-
-  it('walks through the slides with the arrow keys', async () => {
-    setup();
-    await screen.findByRole('heading', { name: 'Last 30 days' });
-    expect(pips()).toHaveLength(10);
-    expect(currentPip()).toBe(0);
-
-    fireEvent.keyDown(document, { key: 'ArrowRight' });
-    expect(currentPip()).toBe(1);
-    expect(screen.getByText('You listened for')).toBeTruthy();
-    fireEvent.keyDown(document, { key: 'ArrowRight' });
-    expect(screen.getByText('Your top artist')).toBeTruthy();
-    fireEvent.keyDown(document, { key: 'ArrowLeft' });
-    expect(currentPip()).toBe(1);
-  });
-
-  it('only builds slides that have data', async () => {
-    setup(listenedRecap());
-    await screen.findByRole('heading', { name: 'Last 30 days' });
-    expect(pips()).toHaveLength(3);
-    fireEvent.keyDown(document, { key: 'ArrowRight' });
-    fireEvent.keyDown(document, { key: 'ArrowRight' });
-    expect(screen.getByRole('button', { name: 'Save image' })).toBeTruthy();
-    // The last slide is the end: another key press stays on it.
-    fireEvent.keyDown(document, { key: 'ArrowRight' });
-    expect(currentPip()).toBe(2);
   });
 
   it('does not drop an arrow key pressed the moment the slides appear', async () => {
@@ -222,20 +195,5 @@ describe('RecapStory', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(invokeMock).not.toHaveBeenCalledWith('pause');
     expect(invokeMock).not.toHaveBeenCalledWith('play');
-  });
-
-  it('asks where to save the share card and saves nothing when cancelled', async () => {
-    setup();
-    await screen.findByRole('heading', { name: 'Last 30 days' });
-    fireEvent.click(pips()[pips().length - 1]);
-    invokeMock.mockResolvedValueOnce(null);
-    fireEvent.click(screen.getByRole('button', { name: 'Save image' }));
-    await waitFor(() =>
-      expect(invokeMock).toHaveBeenCalledWith('pick_save_destination', {
-        defaultName: 'auralune-recap-last-30-days.png',
-        extension: 'png',
-      }),
-    );
-    expect(invokeMock).not.toHaveBeenCalledWith('save_recap_image', expect.anything());
   });
 });

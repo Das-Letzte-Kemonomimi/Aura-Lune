@@ -87,6 +87,8 @@ export interface AiModelInfo {
   download_url?: string;
   is_installed: boolean;
   description: string;
+  /** Further files downloaded with the model, such as a tokenizer vocabulary. */
+  companions?: { file_size: number }[];
 }
 
 export interface AnalysisCapabilities {
@@ -181,6 +183,12 @@ export function sliderToDb(slider: number): number {
   const gain = sliderToLinearGain(slider);
   if (gain <= 0.00001) return -100.0;
   return 20.0 * Math.log10(gain);
+}
+
+/** The playing Stem Project's mix as heard; mirrors `StemProjectLiveMix` in the host. */
+export interface StemProjectLiveMix {
+  channels: StemChannel[];
+  master_volume: number;
 }
 
 export interface StemProjectProgressPayload {

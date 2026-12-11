@@ -117,20 +117,14 @@ export const PreampControl: React.FC<PreampControlProps> = ({
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Home') {
-      e.preventDefault();
-      onPreampChange(PREAMP_MIN_DB);
-      return;
-    }
-    if (e.key === 'End') {
-      e.preventDefault();
-      onPreampChange(PREAMP_MAX_DB);
-      return;
-    }
     const sign = STEP_UP_KEYS.includes(e.key) ? 1 : STEP_DOWN_KEYS.includes(e.key) ? -1 : 0;
-    if (!sign) return;
+    if (!sign && e.key !== 'Home' && e.key !== 'End') return;
+    // Keeps the global seek and volume shortcuts from also reacting to the key.
     e.preventDefault();
-    onPreampChange(stepPreampDb(preampDb, sign * preampStepSize(e)));
+    e.stopPropagation();
+    if (e.key === 'Home') onPreampChange(PREAMP_MIN_DB);
+    else if (e.key === 'End') onPreampChange(PREAMP_MAX_DB);
+    else onPreampChange(stepPreampDb(preampDb, sign * preampStepSize(e)));
   };
 
   const commitDraft = () => {

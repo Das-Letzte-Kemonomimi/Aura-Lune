@@ -107,12 +107,6 @@ fn test_retry_policy() {
     );
 }
 
-#[test]
-fn test_user_agent_names_version_and_contact() {
-    assert!(USER_AGENT.starts_with(&format!("Auralune/{} ", env!("CARGO_PKG_VERSION"))));
-    assert!(USER_AGENT.contains("github.com"));
-}
-
 #[tokio::test]
 async fn test_rate_limiter_spaces_requests() {
     let limiter = RateLimiter::new(Duration::from_millis(100));

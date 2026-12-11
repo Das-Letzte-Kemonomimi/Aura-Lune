@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { NudgeButtons, RangeSlider, SliderRow } from './SliderRow';
+import { NudgeButtons, SliderRow } from './SliderRow';
 
 afterEach(cleanup);
 
@@ -51,18 +51,5 @@ describe('NudgeButtons', () => {
     render(<NudgeButtons value={12} steps={[-1, 1]} min={-12} max={12} onChange={onChange} />);
     expect((screen.getByRole('button', { name: '+1' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: '−1' }) as HTMLButtonElement).disabled).toBe(false);
-  });
-});
-
-describe('RangeSlider', () => {
-  it('takes one colour for the fill and runs bottom-up when vertical', () => {
-    render(
-      <RangeSlider aria-label="Fader" orientation="vertical" fillColor="#06b6d4" value={25} min={0} max={100} onChange={() => {}} />,
-    );
-    const slider = screen.getByRole('slider', { name: 'Fader' });
-    expect(slider.getAttribute('aria-orientation')).toBe('vertical');
-    expect(slider.style.getPropertyValue('--fill')).toBe('25%');
-    expect(slider.style.getPropertyValue('--range-color')).toBe('#06b6d4');
-    expect(slider.style.getPropertyValue('--fill-direction')).toBe('to top');
   });
 });

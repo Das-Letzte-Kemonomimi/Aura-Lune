@@ -12,13 +12,13 @@
 //! Why not the GStreamer `cutter` element: it only handles S8/S16 (it would break the
 //! F32 / bit-perfect path), and dropping buffers on a synchronised output does not shorten playback.
 
-use crate::commands::playback::{seek_internal, PlaybackStatusDto};
+use crate::commands::playback::{seek_internal, skip_to_track_end_internal, PlaybackStatusDto};
 use crate::commands::waveform::{
     cached_waveform, file_mtime_secs, store_waveform, WaveformCacheState, WaveformJob,
     DEFAULT_WAVEFORM_BUCKETS,
 };
 use crate::AppState;
-use domain::silence::{trim_action, SilenceBounds, TrimAction};
+use domain::silence::{trim_action, Overlap, SilenceBounds, TrimAction};
 use domain::PlaybackState;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -39,6 +39,8 @@ pub struct SilenceTrimmer {
     /// Cancels decoding of the previous track after a track or threshold change.
     cancel: Option<Arc<AtomicBool>>,
     leading_done: bool,
+    /// The track started as a crossfade.
+    overlapped: bool,
     finished: bool,
 }
 
@@ -76,6 +78,15 @@ impl SilenceTrimmer {
             self.start_detection(state, item, status.duration_ms, config.threshold_db);
         }
         self.collect_detection();
+        // Noted on every tick: the crossfade may be over before the bounds are known.
+        let overlap = if state.engine.is_overlapping() {
+            self.overlapped = true;
+            Overlap::Active
+        } else if self.overlapped {
+            Overlap::Over
+        } else {
+            Overlap::None
+        };
 
         let Some(bounds) = self.bounds else {
             return;
@@ -85,7 +96,13 @@ impl SilenceTrimmer {
         }
         let duration_ms = status.duration_ms.unwrap_or(item.duration_ms);
 
-        match trim_action(status.position_ms, duration_ms, &bounds, self.leading_done) {
+        match trim_action(
+            status.position_ms,
+            duration_ms,
+            &bounds,
+            self.leading_done,
+            overlap,
+        ) {
             Some(TrimAction::SeekTo(target)) => {
                 info!(
                     "Skipping leading silence: {} ms → {} ms",
@@ -103,7 +120,7 @@ impl SilenceTrimmer {
                 );
                 self.finished = true;
                 let target = duration_ms.saturating_sub(FINISH_SEEK_BEFORE_END_MS);
-                if let Err(e) = seek_internal(state, target, Some(false)) {
+                if let Err(e) = skip_to_track_end_internal(state, target) {
                     warn!("Failed to skip the trailing silence: {}", e);
                 }
             }

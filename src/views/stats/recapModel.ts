@@ -13,7 +13,7 @@ import {
   type Icon,
 } from '../../components/ui/icons';
 import type { Tone } from '../../components/ui';
-import type { Recap, TopItem } from '../../types/recap';
+import type { Recap } from '../../types/recap';
 
 /** Percent change from `previous` to `current`, rounded; `null` when there is nothing to compare with. */
 export function deltaPercent(current: number, previous: number | null | undefined): number | null {
@@ -164,72 +164,4 @@ export function derivePersonas(recap: Recap): Persona[] {
   }
   // Array.prototype.sort is stable, so equal scores keep the rule order above.
   return candidates.sort((a, b) => b.score - a.score).slice(0, MAX_PERSONAS);
-}
-
-export type HeadlineTopic = 'time' | 'tracks' | 'artists' | 'rhythm' | 'habits' | 'sound' | 'library';
-
-export type HeadlineKey =
-  | 'time_change'
-  | 'time_total'
-  | 'on_repeat'
-  | 'top_track'
-  | 'loyal_artist'
-  | 'top_artist'
-  | 'peak_hour'
-  | 'streak'
-  | 'sessions'
-  | 'avg_bpm'
-  | 'new_tracks';
-
-/** A single fact for one slide; the UI turns `key` into a sentence and fills in `value` / `name`. */
-export interface Headline {
-  topic: HeadlineTopic;
-  key: HeadlineKey;
-  /** A percent, count, share (`0..1`), hour, BPM or milliseconds, depending on `key`. */
-  value: number;
-  /** The track or artist the fact is about. */
-  name?: string;
-}
-
-const NOTABLE_CHANGE_PERCENT = 10;
-const ON_REPEAT_MIN_PLAYS = 5;
-const LOYAL_ARTIST_SHARE = 0.25;
-const MIN_STREAK_DAYS = 3;
-
-function topName(items: TopItem[]): TopItem | undefined {
-  return items[0];
-}
-
-/** The most notable fact for a topic, or `null` when the recap has nothing to say about it. */
-export function pickHeadline(recap: Recap, topic: HeadlineTopic): Headline | null {
-  switch (topic) {
-    case 'time': {
-      if (recap.totals.listened_ms <= 0) return null;
-      const change = deltaPercent(recap.totals.listened_ms, recap.totals.prev?.listened_ms);
-      if (change !== null && Math.abs(change) >= NOTABLE_CHANGE_PERCENT) return { topic, key: 'time_change', value: change };
-      return { topic, key: 'time_total', value: recap.totals.listened_ms };
-    }
-    case 'tracks': {
-      const repeat = recap.habits.on_repeat;
-      if (repeat && repeat.plays >= ON_REPEAT_MIN_PLAYS) return { topic, key: 'on_repeat', value: repeat.plays, name: repeat.title };
-      const top = topName(recap.tops.tracks);
-      return top ? { topic, key: 'top_track', value: top.plays, name: top.name } : null;
-    }
-    case 'artists': {
-      const top = topName(recap.tops.artists);
-      if (!top) return null;
-      if (top.share >= LOYAL_ARTIST_SHARE) return { topic, key: 'loyal_artist', value: top.share, name: top.name };
-      return { topic, key: 'top_artist', value: top.plays, name: top.name };
-    }
-    case 'rhythm':
-      return recap.rhythm.peak_hour === null ? null : { topic, key: 'peak_hour', value: recap.rhythm.peak_hour };
-    case 'habits': {
-      if (recap.habits.longest_streak_days >= MIN_STREAK_DAYS) return { topic, key: 'streak', value: recap.habits.longest_streak_days };
-      return recap.habits.sessions > 0 ? { topic, key: 'sessions', value: recap.habits.sessions } : null;
-    }
-    case 'sound':
-      return recap.sound.avg_bpm === null ? null : { topic, key: 'avg_bpm', value: Math.round(recap.sound.avg_bpm) };
-    case 'library':
-      return recap.totals.new_tracks > 0 ? { topic, key: 'new_tracks', value: recap.totals.new_tracks } : null;
-  }
 }

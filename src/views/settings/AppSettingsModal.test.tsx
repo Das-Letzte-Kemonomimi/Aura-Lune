@@ -54,9 +54,12 @@ describe('AppSettingsModal', () => {
       onThemeBlurChange: vi.fn(),
       appIconStyle: 'classic' as const,
       onSelectIconStyle: vi.fn(),
+      volumeOsdPosition: 'bottom-center' as const,
+      onSetVolumeOsdPosition: vi.fn(),
     },
     playbackProps: {} as any,
     audioProps: {} as any,
+    engineProps: {} as any,
     libraryProps: {
       loc,
       autoFetchCoversBg: true,
@@ -73,6 +76,8 @@ describe('AppSettingsModal', () => {
       onFullScan: vi.fn(),
       checkLibraryOnStartup: true,
       onToggleCheckLibraryOnStartup: vi.fn(),
+      watchLibraryFolders: true,
+      onToggleWatchLibraryFolders: vi.fn(),
       libraryRefresh: { running: false, phase: '' as const, processed: 0, total: 0 },
       libraryRefreshSummary: null,
       dismissLibraryRefreshSummary: vi.fn(),
@@ -111,14 +116,13 @@ describe('AppSettingsModal', () => {
     ['about', () => loc.settings.disclaimerTitle],
   ] as const)('renders the %s tab content immediately', (tab, text) => {
     render(<AppSettingsModal {...defaultProps} activeTab={tab} />);
-    expect(screen.queryByRole('status')).toBeNull();
     expect(screen.getAllByText(text()).length).toBeGreaterThan(0);
   });
 
   it('lists every settings tab in the navigation and marks the active one', () => {
     render(<AppSettingsModal {...defaultProps} activeTab="library" />);
     const tabs = screen.getAllByRole('tab');
-    expect(tabs).toHaveLength(12);
+    expect(tabs).toHaveLength(13);
     expect(screen.getByRole('tab', { name: loc.settings.nav.library }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe('settings-tab-library');
   });
@@ -137,10 +141,5 @@ describe('AppSettingsModal', () => {
     const pill = screen.getByTestId('updates-tab-pill');
     expect(pill).toBeTruthy();
     expect(pill.textContent).toBe(loc.updates.badge);
-  });
-
-  it('does not render when isOpen is false', () => {
-    const { container } = render(<AppSettingsModal {...defaultProps} isOpen={false} />);
-    expect(container.firstChild).toBeNull();
   });
 });

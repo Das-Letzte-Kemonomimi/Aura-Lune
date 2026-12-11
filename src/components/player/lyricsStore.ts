@@ -1,16 +1,24 @@
 import { useSyncExternalStore } from 'react';
 import { errorMessage } from '../../api/ipc';
 
+export interface LyricWordDto {
+  time_ms: number;
+  end_ms?: number | null;
+  text: string;
+}
+
 export interface LyricLineDto {
   time_ms: number;
   text: string;
+  /** Only for word-timed lyrics; the texts join up to `text`. */
+  words?: LyricWordDto[];
 }
 
 export interface LyricsDto {
   is_synced: boolean;
   lines: LyricLineDto[];
   plain_lyrics: string | null;
-  source: string; // "local_lrc" | "lrclib" | "auto_distributed"
+  source: string; // "local_lrc" | "embedded" | "lrclib" | "auto_distributed"
 }
 
 export interface TrackLyricsEntry {

@@ -45,7 +45,6 @@ export interface WaveformCanvasProps {
   onSeekCommit?: (pct: number) => void;
   title?: string;
   initialStyle?: WaveformStyle;
-  onStyleChange?: (style: WaveformStyle) => void;
   showStyleSelector?: boolean;
   toolbarLeading?: React.ReactNode;
   toolbarBeforeStyle?: React.ReactNode;
@@ -107,7 +106,6 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
   onSeekCommit,
   title,
   initialStyle,
-  onStyleChange,
   showStyleSelector = true,
   toolbarLeading,
   toolbarBeforeStyle,
@@ -137,11 +135,6 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
     initialStyle ?? 'mirror',
     { parse: parseOneOf(['bars', 'smooth', 'scrolling', 'mirror'] as const) },
   );
-
-  const handleStyleSelect = (newStyle: WaveformStyle) => {
-    setActiveStyle(newStyle);
-    if (onStyleChange) onStyleChange(newStyle);
-  };
 
   // Interpolate / smooth the peak data and spectral bands
   const normalizedPeaks = useMemo(() => sanitizePeaks(peaks), [peaks]);
@@ -763,7 +756,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
                       pressed={isSelected}
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleStyleSelect(st);
+                        setActiveStyle(st);
                       }}
                       aria-label={styleLabels[st].name}
                       title={styleLabels[st].name}

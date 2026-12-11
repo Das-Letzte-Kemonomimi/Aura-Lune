@@ -7,6 +7,7 @@ pub mod model;
 pub mod provider;
 pub mod shared;
 pub mod subsonic;
+pub mod sync;
 pub mod youtube;
 
 pub use error::ProviderError;
@@ -22,6 +23,7 @@ pub use model::{
 pub use provider::MusicProvider;
 pub use shared::{parse_duration_text_ms, validate_self_hosted_url, ProviderHttp, StreamUrlCache};
 pub use subsonic::{NavidromeConfig, NavidromeProvider};
+pub use sync::{ServerPlaylist, ServerSync, ServerTrackState};
 pub use youtube::{YouTubeConfig, YouTubeMusicProvider};
 
 use std::collections::HashMap;

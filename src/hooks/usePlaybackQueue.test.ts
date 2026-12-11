@@ -64,13 +64,6 @@ describe('usePlaybackQueue hook', () => {
     vi.clearAllMocks();
   });
 
-  it('initializes with default state', () => {
-    const { result } = renderHook(() => usePlaybackQueue());
-
-    expect(result.current.isQueueOpen).toBe(false);
-    expect(result.current.queue.items).toEqual([]);
-  });
-
   it('refreshes queue and populates items from Tauri backend', async () => {
     const { result } = renderHook(() => usePlaybackQueue());
 

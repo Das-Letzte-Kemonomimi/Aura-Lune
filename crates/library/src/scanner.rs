@@ -1,4 +1,5 @@
 use crate::cover_finder::{find_folder_cover_cached, ScanContext};
+use crate::mounts::AbsentDrives;
 use crate::scan_options::{ProgressThrottle, ScanOptions};
 use crate::tag_reader::read_track_file_cached;
 use crate::walk::{walk_audio_files, ScannedFile, WalkResult};
@@ -133,6 +134,7 @@ impl LibraryScanner {
         // Walking the directory, canonicalize and stat are blocking, so they run off the Tokio threads.
         let walk_root = root.to_path_buf();
         let walk = tokio::task::spawn_blocking(move || walk_audio_files(&walk_root)).await?;
+        let absent = AbsentDrives::find(db, std::slice::from_ref(&walk.root_canon)).await?;
         summary.total_files_found += walk.unreadable_paths.len();
         summary.errors += walk.unreadable_paths.len() + walk.walk_errors;
 
@@ -215,7 +217,8 @@ impl LibraryScanner {
         // Remove files that disappeared from disk from the database. Only after a complete walk
         // of an existing directory: an unreachable drive or permission errors must not wipe the library.
         if options.remove_stale && walk_errors == 0 && root_is_dir {
-            summary.removed_stale = Self::remove_stale(db, state, &root_str, &seen_aliases).await?;
+            summary.removed_stale =
+                Self::remove_stale(db, state, &root_str, &seen_aliases, &absent).await?;
         }
 
         info!(
@@ -353,12 +356,14 @@ impl LibraryScanner {
     }
 
     /// Deletes rows under `root_str` whose files were not seen. A row whose merged copy is still
-    /// there gets that copy as its path instead, so its plays survive.
+    /// there gets that copy as its path instead, so its plays survive. Rows on an absent drive
+    /// stay.
     async fn remove_stale(
         db: &Database,
         state: &ScanState,
         root_str: &str,
         seen_aliases: &HashMap<i64, String>,
+        absent: &AbsentDrives,
     ) -> Result<usize, LibraryError> {
         let prefix = format!("{}/", root_str.trim_end_matches('/'));
         let mut stale: Vec<(i64, Option<i64>)> = Vec::new();
@@ -371,7 +376,9 @@ impl LibraryScanner {
                 info!("Track {} now plays from its merged copy {alias}", entry.id);
                 continue;
             }
-            stale.push((entry.id, entry.album_id));
+            if !absent.holds(Path::new(path)) {
+                stale.push((entry.id, entry.album_id));
+            }
         }
         let removed = db.delete_tracks_by_ids(&stale).await?;
         if removed > 0 {

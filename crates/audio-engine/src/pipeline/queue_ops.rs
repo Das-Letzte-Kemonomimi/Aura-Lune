@@ -1,5 +1,6 @@
 //! Playback queue: edits and track transitions (next/previous/index).
 
+use super::crossfade::Crossfade;
 use super::*;
 use domain::queue::{QueueCleanupAction, QueueCursor, QueueMutationAck};
 use std::collections::HashSet;
@@ -54,6 +55,7 @@ impl AudioEngine {
         start_index: Option<usize>,
         start_position: Option<Duration>,
     ) -> Result<Option<QueueItem>, AudioEngineError> {
+        let _manual_switch = self.begin_manual_switch();
         let ctx = self.switch_context();
         let active_item = {
             let mut q = self.queue.lock_safe();
@@ -81,6 +83,7 @@ impl AudioEngine {
         offset: usize,
         start_position: Option<Duration>,
     ) -> Result<Option<QueueItem>, AudioEngineError> {
+        let _manual_switch = self.begin_manual_switch();
         let ctx = self.switch_context();
         let (cursor, active_item) = {
             let mut q = self.queue.lock_safe();
@@ -94,6 +97,27 @@ impl AudioEngine {
                 if let Some(pos) = clamp_start(item, start_position) {
                     self.seek(pos)?;
                 }
+                self.play_with_fade(true)?;
+            }
+        }
+        Ok(active_item)
+    }
+
+    /// Plays `item` on its own, without adding it to the queue ("single track" playback).
+    /// A queued copy of the same song becomes the current row instead.
+    pub fn play_single(&self, item: QueueItem) -> Result<Option<QueueItem>, AudioEngineError> {
+        let _manual_switch = self.begin_manual_switch();
+        let ctx = self.switch_context();
+        let (cursor, active_item) = {
+            let mut q = self.queue.lock_safe();
+            let cursor = q.cursor();
+            q.set_active_item(item);
+            (cursor, q.current_item().cloned())
+        };
+
+        if let Some(item) = &active_item {
+            self.fade_out_before_switch(&ctx, ANTI_POP_FADE);
+            if self.load_for_switch(&ctx, Some(&cursor), &item.uri)? {
                 self.play_with_fade(true)?;
             }
         }
@@ -255,6 +279,7 @@ impl AudioEngine {
         index: usize,
         start_position: Option<Duration>,
     ) -> Result<Option<QueueItem>, AudioEngineError> {
+        let _manual_switch = self.begin_manual_switch();
         // Lock order: `inner` may be held while taking `queue`, but never the reverse.
         // Take a snapshot of the engine state first (lock released), then modify the queue.
         let (user_vol, is_playing, volume, current_uri) = {
@@ -401,8 +426,8 @@ impl AudioEngine {
             .is_some_and(|item| item.id == id)
     }
 
-    /// Marks a manual Next/Previous as running until the guard drops: the end-of-track handler
-    /// leaves the queue alone meanwhile.
+    /// Marks a track change the user asked for as running until the guard drops: the end-of-track
+    /// handler and the gapless handover leave the queue alone meanwhile.
     pub(crate) fn begin_manual_switch(&self) -> ManualSwitchGuard {
         self.manual_switches.fetch_add(1, Ordering::SeqCst);
         ManualSwitchGuard {
@@ -423,18 +448,13 @@ impl AudioEngine {
     }
 
     /// Moves to the next track in the queue according to the loop and shuffle modes,
-    /// with an equal-power transition when crossfade is enabled.
+    /// crossfading into it when crossfade is enabled.
     pub fn play_next(&self) -> Result<Option<QueueItem>, AudioEngineError> {
         if let Some(hook) = self.before_next_hook.get() {
             hook(self);
         }
         let _manual_switch = self.begin_manual_switch();
         let ctx = self.switch_context();
-        if ctx.crossfade_ms > 0 {
-            let fade_out_ms = (ctx.crossfade_ms / 8).clamp(30, 150);
-            self.fade_out_before_switch(&ctx, Duration::from_millis(fade_out_ms));
-        }
-
         let (cursor, next_item) = {
             let mut q = self.queue.lock_safe();
             let cursor = q.cursor();
@@ -443,10 +463,11 @@ impl AudioEngine {
 
         match next_item {
             Some(item) => {
-                self.start_switched_track(&ctx, &cursor, &item.uri)?;
+                self.switch_track(&ctx, &cursor, &item.uri)?;
                 Ok(Some(item))
             }
             None => {
+                self.fade_out_before_skip(&ctx);
                 self.stop()?;
                 Ok(None)
             }
@@ -465,11 +486,6 @@ impl AudioEngine {
 
         let _manual_switch = self.begin_manual_switch();
         let ctx = self.switch_context();
-        if ctx.crossfade_ms > 0 {
-            let fade_out_ms = (ctx.crossfade_ms / 8).clamp(30, 150);
-            self.fade_out_before_switch(&ctx, Duration::from_millis(fade_out_ms));
-        }
-
         let (cursor, prev_item) = {
             let mut q = self.queue.lock_safe();
             let cursor = q.cursor();
@@ -478,7 +494,7 @@ impl AudioEngine {
 
         match prev_item {
             Some(item) => {
-                self.start_switched_track(&ctx, &cursor, &item.uri)?;
+                self.switch_track(&ctx, &cursor, &item.uri)?;
                 Ok(Some(item))
             }
             None => Ok(None),
@@ -578,14 +594,26 @@ impl AudioEngine {
         Err(err)
     }
 
-    /// Loads a new track and starts it: with a crossfade ramp-in (half the duration) if enabled,
-    /// otherwise with a micro fade-in.
-    fn start_switched_track(
+    /// The short fade-out of a skip that cannot overlap the two tracks, when crossfade is on.
+    fn fade_out_before_skip(&self, ctx: &SwitchContext) {
+        if ctx.crossfade_ms > 0 {
+            let fade_out_ms = (ctx.crossfade_ms / 8).clamp(30, 150);
+            self.fade_out_before_switch(ctx, Duration::from_millis(fade_out_ms));
+        }
+    }
+
+    /// Moves to `uri` on Next/Previous: crossfaded if possible. Otherwise the new track is loaded
+    /// after a quick fade-out and ramps in over half the crossfade time (or a micro fade-in).
+    fn switch_track(
         &self,
         ctx: &SwitchContext,
         cursor: &QueueCursor,
         uri: &str,
     ) -> Result<(), AudioEngineError> {
+        if self.crossfade_into(uri) == Crossfade::Started {
+            return Ok(());
+        }
+        self.fade_out_before_skip(ctx);
         if !self.load_for_switch(ctx, Some(cursor), uri)? {
             return Ok(());
         }

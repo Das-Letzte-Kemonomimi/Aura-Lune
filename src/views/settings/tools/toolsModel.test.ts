@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { toolStatus, toolsStatus } from '../../../test/toolsFixtures';
-import { jsRuntimeLabel, toolPrimaryAction, toolSourceTone, youtubeNeedsTools } from './toolsModel';
+import { jsRuntimeLabel, toolPrimaryAction, youtubeNeedsTools } from './toolsModel';
 
 describe('toolPrimaryAction', () => {
   it('asks to install when the tool is missing', () => {
@@ -26,12 +26,6 @@ describe('toolPrimaryAction', () => {
 });
 
 describe('tool labels', () => {
-  it('colours each source distinctly', () => {
-    expect(new Set(['managed', 'system', 'missing'].map((s) => toolSourceTone(s as 'managed')))).toHaveProperty(
-      'size',
-      3,
-    );
-  });
 
   it('names the JS runtimes yt-dlp can use', () => {
     expect(jsRuntimeLabel('deno')).toBe('Deno');

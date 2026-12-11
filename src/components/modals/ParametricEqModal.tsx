@@ -7,6 +7,8 @@ import { PeqImportExportDialog } from './parametric-eq/PeqImportExportDialog';
 import { errorMessage, invoke } from '../../api/ipc';
 import { ModalShell } from '../ui';
 import { createPeqSaver } from '../../utils/peqPersistence';
+import { SOUND_PROFILE_EVENT } from '../../hooks/useSoundProfiles';
+import { useTauriEvent } from '../../hooks/useTauriEvent';
 import { type Language, getTranslations } from '../../i18n';
 import {
   generateFrequencyResponseCurve,
@@ -105,6 +107,10 @@ export const ParametricEqModal: React.FC<ParametricEqModalProps> = (props) => {
     }
   };
 
+  // Another output device's sound may have been loaded while the dialog is open.
+  const [reloadCount, setReloadCount] = useState(0);
+  useTauriEvent(SOUND_PROFILE_EVENT, () => setReloadCount((n) => n + 1), isOpen);
+
   // Fetch the current PEQ state and presets from the backend
   useEffect(() => {
     if (!isOpen) return;
@@ -158,7 +164,7 @@ export const ParametricEqModal: React.FC<ParametricEqModalProps> = (props) => {
         setPresets(normPresets);
       })
       .catch((e: unknown) => console.error('Failed to fetch the PEQ presets:', errorMessage(e)));
-  }, [isOpen]);
+  }, [isOpen, reloadCount]);
 
   // Enable / bypass toggle
   const handleToggleEnabled = () => {

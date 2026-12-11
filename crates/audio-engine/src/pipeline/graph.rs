@@ -33,8 +33,11 @@ fn build_audio_sink() -> Result<gst::Element, AudioEngineError> {
         .property("provide-clock", true)
         .build()
     {
+        // Without `restore-target`, WirePlumber reuses the last chosen device even when the
+        // app asks for the system default.
         let stream_props = gst::Structure::builder("application-properties")
             .field("media.role", "music")
+            .field("state.restore-target", "false")
             .build();
         pulse.set_property("stream-properties", &stream_props);
         info!(
@@ -50,6 +53,7 @@ fn build_audio_sink() -> Result<gst::Element, AudioEngineError> {
         .field("node.name", "Auralune")
         .field("node.description", "Auralune Music Player")
         .field("application.name", "Auralune")
+        .field("state.restore-target", "false")
         .build();
 
     if let Ok(pw_sink) = gst::ElementFactory::make("pipewiresink")
@@ -65,17 +69,28 @@ fn build_audio_sink() -> Result<gst::Element, AudioEngineError> {
     make_element("autoaudiosink", "sink")
 }
 
+fn init_gstreamer() -> Result<(), AudioEngineError> {
+    static GST_INIT_ONCE: std::sync::Once = std::sync::Once::new();
+    GST_INIT_ONCE.call_once(|| {
+        let _ = gst::init();
+        let _ = gst::ElementFactory::make("equalizer-10bands").build();
+        let _ = gst::ElementFactory::make("equalizer-nbands").build();
+    });
+    gst::init()?;
+    let _ = crate::dsp_node::register_dsp_element();
+    Ok(())
+}
+
 impl AudioEngine {
-    /// Initialises GStreamer and builds the base player pipeline.
+    /// Initialises GStreamer and builds the player pipeline on the system audio output.
     pub fn new() -> Result<Self, AudioEngineError> {
-        static GST_INIT_ONCE: std::sync::Once = std::sync::Once::new();
-        GST_INIT_ONCE.call_once(|| {
-            let _ = gst::init();
-            let _ = gst::ElementFactory::make("equalizer-10bands").build();
-            let _ = gst::ElementFactory::make("equalizer-nbands").build();
-        });
-        gst::init()?;
-        let _ = crate::dsp_node::register_dsp_element();
+        init_gstreamer()?;
+        Self::with_sink(build_audio_sink()?)
+    }
+
+    /// Builds the player pipeline around a given output element, so tests can capture the audio.
+    pub fn with_sink(sink: gst::Element) -> Result<Self, AudioEngineError> {
+        init_gstreamer()?;
 
         let pipeline = gst::Pipeline::with_name("auralune-audio-pipeline");
 
@@ -185,7 +200,6 @@ impl AudioEngine {
             .map_err(|_| AudioEngineError::MissingElement("queue"))?;
 
         let audioresample_sink = make_element("audioresample", "audioresample_sink")?;
-        let sink = build_audio_sink()?;
 
         let freeverb = match gst::ElementFactory::make("freeverb")
             .name("freeverb")
@@ -212,26 +226,6 @@ impl AudioEngine {
         ])?;
         if let Some(ref fv) = freeverb {
             pipeline.add(fv)?;
-        }
-
-        let rgvolume = gst::ElementFactory::make("rgvolume")
-            .name("rgvolume")
-            .property("album-mode", false)
-            .property("pre-amp", 0.0f64)
-            .property("fallback-gain", 0.0f64)
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("rgvolume"))?;
-
-        let rgvolume_child = rgvolume
-            .clone()
-            .dynamic_cast::<gst::Bin>()
-            .ok()
-            .and_then(|bin| bin.by_name("rgvolume-volume"))
-            .and_then(|elem| elem.dynamic_cast::<gst_base::BaseTransform>().ok());
-
-        // ReplayGain is off by default, so set passthrough to let the audio stream through unmodified.
-        if let Some(ref child) = rgvolume_child {
-            child.set_passthrough(true);
         }
 
         let rglimiter = gst::ElementFactory::make("rglimiter")
@@ -271,7 +265,6 @@ impl AudioEngine {
             &compressor_makeup,
             &saturator,
             &stereo_widener,
-            &rgvolume,
             &rglimiter,
             &spectrum,
             &volume,
@@ -300,7 +293,7 @@ impl AudioEngine {
         // raised from 80 ms in v1.0.4 against stuttering) absorbs the bursty Rubber Band /
         // SoundTouch output and decoder jitter. Everything after it runs in the queue's
         // streaming thread, which the sink paces, so changes to the steady effects below
-        // (EQ, PEQ, dynamics, widener, crossfeed, ReplayGain, limiter, reverb) and the
+        // (EQ, PEQ, dynamics, widener, crossfeed, limiter, reverb) and the
         // spectrum analyser lead the listener only by the sink ring buffer, not by queue +
         // ring buffer. Pitch / tempo / rate stay before the queue: they are what it protects.
         link_pair(
@@ -328,19 +321,19 @@ impl AudioEngine {
             AudioEngineError::ElementLink("Failed to link the EQ and dynamics chain".into())
         })?;
 
-        // stereo_widener -> (bs2b) -> rgvolume
+        // stereo_widener -> (bs2b) -> rglimiter. ReplayGain is applied earlier, per track
+        // (`track_gain.rs`).
         if let Some(ref bs) = bs2b {
             link_pair(&stereo_widener, bs, "stereo_widener to bs2b")?;
-            link_pair(bs, &rgvolume, "bs2b to rgvolume")?;
+            link_pair(bs, &rglimiter, "bs2b to rglimiter")?;
         } else {
-            link_pair(&stereo_widener, &rgvolume, "stereo_widener to rgvolume")?;
+            link_pair(&stereo_widener, &rglimiter, "stereo_widener to rglimiter")?;
         }
 
-        // rgvolume -> rglimiter -> spectrum -> audioconvert_sink -> audioresample_sink -> volume -> sink
+        // rglimiter -> spectrum -> audioconvert_sink -> audioresample_sink -> volume -> sink
         // Placing volume right before the sink means a volume slider change takes effect
         // without waiting for the queue buffer.
         gst::Element::link_many([
-            &rgvolume,
             &rglimiter,
             &spectrum,
             &audioconvert_sink,
@@ -359,7 +352,7 @@ impl AudioEngine {
 
         let inner = Arc::new(Mutex::new(PipelineInner {
             pipeline,
-            uri_decoder: None,
+            deck: None,
             current_uri: None,
             queue_in,
             _audioconvert_in: audioconvert_in,
@@ -375,8 +368,6 @@ impl AudioEngine {
             saturator_config,
             bs2b,
             crossfeed_bypass,
-            rgvolume: rgvolume.clone(),
-            rgvolume_child,
             rglimiter,
             spectrum,
             volume,
@@ -396,7 +387,7 @@ impl AudioEngine {
             parametric_eq_state: ParametricEqState::default(),
             dynamics_state: DynamicsState::default(),
             replaygain_config: ReplayGainConfig::default(),
-            source_track_gain: None,
+            replaygain_album_mode: false,
             crossfeed_config: CrossfeedConfig::default(),
             silence_trimming_config: SilenceTrimmingConfig::default(),
             reverb_enabled: false,
@@ -409,6 +400,9 @@ impl AudioEngine {
             pending_seek: None,
             deferred_seek_muted: false,
             deferred_seek_started_at: None,
+            end_fading: false,
+            looped_section_uri: None,
+            deferred_handover: None,
             seek_seq: 0,
             source_gen: 0,
             _stereo_widener: stereo_widener,
@@ -451,6 +445,7 @@ impl AudioEngine {
             volume_fader,
             silence_trimming_enabled,
             clip_latched,
+            preferred_output: Arc::new(Mutex::new(None)),
             source_lock: Arc::new(Mutex::new(())),
             reverb_switch_lock: Arc::new(Mutex::new(())),
             reverb_target: Arc::new(AtomicBool::new(false)),

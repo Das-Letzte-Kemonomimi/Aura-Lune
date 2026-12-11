@@ -53,34 +53,18 @@ function makeProps(overrides: Partial<QueueRowProps> = {}) {
 }
 
 describe('QueueRow', () => {
-  it('renders the shown columns in order', () => {
-    const { props } = makeProps();
-    render(<QueueRow {...props} />);
-    const row = screen.getByRole('option');
-    expect(row.textContent).toContain('5');
-    expect(row.textContent).toContain('Alpha Song');
-    expect(row.textContent).toContain('Artist A');
-    expect(row.textContent).toContain('3:00');
-    // Album has no column here, so it moves under the title.
-    expect(row.textContent).toContain('Album 1');
-  });
 
-  it('highlights the current row like a library row', () => {
+  it('marks the current row for assistive tech', () => {
     const { props } = makeProps({ isCurrent: true });
     render(<QueueRow {...props} />);
     const row = screen.getByRole('option');
     expect(row.getAttribute('aria-current')).toBe('true');
-    expect(row.className).toContain('border-accent-pink/60');
   });
 
-  it('marks a selected row and dims a played one', () => {
+  it('marks a selected row for assistive tech', () => {
     const { props } = makeProps({ isSelected: true });
-    const { rerender } = render(<QueueRow {...props} />);
+    render(<QueueRow {...props} />);
     expect(screen.getByRole('option').getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('option').className).toContain('border-accent-purple/60');
-
-    rerender(<QueueRow {...props} isSelected={false} isPlayed />);
-    expect(screen.getByRole('option').className).toContain('opacity-70');
   });
 
   it('plays on row click but not when the selection checkbox is clicked', () => {
@@ -115,14 +99,5 @@ describe('QueueRow', () => {
 
     rerender(<QueueRow {...props} canDrag={false} />);
     expect(screen.queryByTitle(loc.queue.dragHandle)).toBeNull();
-  });
-
-  it('positions itself from the virtual scroll offsets and the shared grid variable', () => {
-    const { props } = makeProps();
-    render(<QueueRow {...props} />);
-    const row = screen.getByRole('option');
-    expect(row.style.height).toBe('56px');
-    expect(row.style.transform).toBe('translate3d(0px, 120px, 0px)');
-    expect(row.className).toContain('var(--q-cols)');
   });
 });

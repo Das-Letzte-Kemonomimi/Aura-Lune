@@ -29,6 +29,11 @@ pub trait MusicProvider: Send + Sync {
     /// Current authentication / guest / error state (never includes raw secrets).
     fn auth_status(&self) -> ProviderAuthStatus;
 
+    /// Write access to the user's own server; `None` for read-only services.
+    fn server_sync(&self) -> Option<&dyn crate::sync::ServerSync> {
+        None
+    }
+
     /// Optional service constraint note (e.g., missing tool or server setup).
     fn limitation(&self) -> Option<ProviderLimitation> {
         None

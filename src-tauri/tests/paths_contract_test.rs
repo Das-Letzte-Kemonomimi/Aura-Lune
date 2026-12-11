@@ -1,5 +1,5 @@
 use auralune_desktop::commands::integrations::search::secrets::write_private_file_0600;
-use auralune_desktop::commands::paths::ensure_writable;
+use auralune_desktop::commands::paths::{ensure_writable, ensure_writable_in};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -46,6 +46,41 @@ fn ensure_writable_rejects_dangling_and_redirected_symlinks() {
         ensure_writable(&dangling_dir.join("out.flac")).is_err(),
         "path traversing a dangling symlink directory must be rejected"
     );
+}
+
+/// Fedora Atomic links `/home` to `/var/home`: `$HOME` names the link, targets resolve past it.
+#[cfg(unix)]
+#[test]
+fn ensure_writable_applies_home_rules_when_home_is_a_symlink() {
+    use std::os::unix::fs::symlink;
+
+    let temp = TempDir::new("paths_linked_home");
+    let base = temp.0.canonicalize().unwrap();
+    let real_home = base.join("var_home");
+    fs::create_dir_all(real_home.join("Music")).unwrap();
+    let home = base.join("home");
+    symlink(&real_home, &home).unwrap();
+    let app_dirs = [home.join(".local/share/com.auralune.player")];
+    let check = |p: PathBuf| ensure_writable_in(&p, Some(&home), &app_dirs);
+
+    for spelling in [&home, &real_home] {
+        assert_eq!(
+            check(spelling.join("Music/out.flac")).unwrap(),
+            real_home.join("Music/out.flac")
+        );
+        assert!(check(spelling.join(".local/share/com.auralune.player/export.json")).is_ok());
+        for hidden in [".bashrc", ".ssh/authorized_keys"] {
+            assert!(
+                check(spelling.join(hidden)).is_err(),
+                "{hidden} must be rejected through {}",
+                spelling.display()
+            );
+        }
+        assert!(check(
+            spelling.join(".local/share/com.auralune.player/providers/youtube/cookies.txt")
+        )
+        .is_err());
+    }
 }
 
 #[test]

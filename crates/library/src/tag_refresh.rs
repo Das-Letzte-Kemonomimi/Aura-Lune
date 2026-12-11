@@ -9,12 +9,12 @@ use lofty::file::TaggedFileExt;
 use lofty::probe::Probe;
 use lofty::tag::ItemKey;
 use std::path::Path;
-use storage::{Database, CURRENT_TAG_VERSION};
+use storage::{Database, RefreshedTags, CURRENT_TAG_VERSION};
 use tokio::sync::mpsc;
 use tracing::info;
 
 impl LibraryScanner {
-    /// Re-reads lightweight tag metadata (`genre` and `year`) for existing library rows whose
+    /// Re-reads lightweight tag metadata (genre, year, composer) for existing library rows whose
     /// `tag_version` predates [`CURRENT_TAG_VERSION`], without requiring a manual folder rescan.
     pub async fn refresh_outdated_tags(&self, db: &Database) -> Result<usize, LibraryError> {
         let pending = db
@@ -25,12 +25,11 @@ impl LibraryScanner {
         }
 
         info!(
-            "Refreshing outdated tag metadata (genre, year) for {} existing library tracks",
+            "Refreshing outdated tag metadata (genre, year, composer) for {} existing library tracks",
             pending.len()
         );
 
-        let (tx, rx) =
-            mpsc::channel::<(i64, Option<String>, Option<i64>, i64)>(SCAN_DB_BATCH_SIZE * 2);
+        let (tx, rx) = mpsc::channel::<RefreshedTags>(SCAN_DB_BATCH_SIZE * 2);
 
         let producer = run_blocking_worker_pool(
             pending,
@@ -47,9 +46,13 @@ impl LibraryScanner {
                 let tag = tagged_file
                     .primary_tag()
                     .or_else(|| tagged_file.first_tag());
-                let genre = tag.and_then(|t| join_genres(t.get_strings(ItemKey::Genre)));
-                let year = extract_track_year(tag);
-                Some((track_id, genre, year, CURRENT_TAG_VERSION))
+                Some(RefreshedTags {
+                    track_id,
+                    genre: tag.and_then(|t| join_genres(t.get_strings(ItemKey::Genre))),
+                    year: extract_track_year(tag),
+                    composer: tag.and_then(|t| join_genres(t.get_strings(ItemKey::Composer))),
+                    tag_version: CURRENT_TAG_VERSION,
+                })
             },
             tx,
         );
@@ -57,8 +60,7 @@ impl LibraryScanner {
         let writer = async {
             // Owned here so that a failed write drops it, which unblocks the tag readers.
             let mut rx = rx;
-            let mut batch: Vec<(i64, Option<String>, Option<i64>, i64)> =
-                Vec::with_capacity(SCAN_DB_BATCH_SIZE);
+            let mut batch: Vec<RefreshedTags> = Vec::with_capacity(SCAN_DB_BATCH_SIZE);
             let mut total_updated = 0usize;
             while let Some(update) = rx.recv().await {
                 batch.push(update);

@@ -22,6 +22,7 @@ describe('openAlbumInLibrary', () => {
   it('returns to the top on "Back" when opened from another tab', () => {
     const options = makeOptions();
     openAlbumInLibrary(options, album);
+    expect(options.setLibrarySubView).toHaveBeenCalledWith('albums');
     expect(options.handleOpenAlbumDetail).toHaveBeenCalledWith(album, 0);
     expect(options.setActiveTab).toHaveBeenCalledWith('library');
   });

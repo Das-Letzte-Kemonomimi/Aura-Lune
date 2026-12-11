@@ -65,4 +65,4 @@ The original seven ids (`flat`, `anime-ost`, `bass-boost`, `electronic`, `rock`,
 
 The DSP view draws the response the engine really applies, not an idealised one. `src/utils/graphicEqResponse.ts` ports the coefficient formulas of `gstiirequalizer.c` (peak, low shelf, high shelf), and the same curve code draws the preset thumbnails and the AutoEQ preview. The curve assumes a nominal 48 kHz sample rate.
 
-To keep the model honest, `crates/audio-engine/tests/graphic_eq_response_test.rs` measures the real `equalizer-10bands` element (sine sweeps through a GStreamer pipeline) and `src/utils/graphicEqResponse.test.ts` checks the TypeScript model against the same golden table. If either side drifts, one test fails. See ADR 0014 for how AutoEQ profiles are matched to these filters.
+To keep the model honest, `crates/audio-engine/tests/it/graphic_eq_response_test.rs` measures the real `equalizer-10bands` element (sine sweeps through a GStreamer pipeline) and `src/utils/graphicEqResponse.test.ts` checks the TypeScript model against the same golden table. If either side drifts, one test fails. See ADR 0014 for how AutoEQ profiles are matched to these filters.

@@ -3,6 +3,7 @@
 use crate::shared::{read_bounded_image_response, validate_self_hosted_url, ProviderHttp};
 use crate::ProviderError;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE};
+use reqwest::{Method, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -170,27 +171,39 @@ impl JellyfinClient {
             )
             .header("X-Emby-Token", config.access_token.trim());
         let resp = self.http.send(req).await?;
-        let status = resp.status();
-        if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
-            return Err(ProviderError::Auth(
-                "Jellyfin session expired or was rejected (401/403). Sign in again.".to_string(),
-            ));
-        }
-        if status == reqwest::StatusCode::NOT_FOUND {
-            return Err(ProviderError::NotFound(
-                "Jellyfin item not found.".to_string(),
-            ));
-        }
-        if !status.is_success() {
-            return Err(ProviderError::Network(format!(
-                "Jellyfin API returned HTTP {status}"
-            )));
-        }
+        check_status(resp.status())?;
         resp.json::<Value>().await.map_err(|e| {
             ProviderError::Network(domain::redact::redact_urls(&format!(
                 "Invalid Jellyfin JSON response: {e}"
             )))
         })
+    }
+
+    /// Sends a request that changes something on the server, exactly once. The response body
+    /// is not needed (most of these answer `204 No Content`).
+    pub async fn send_write(
+        &self,
+        config: &JellyfinConfig,
+        method: Method,
+        path: &str,
+        params: &[(&str, &str)],
+        body: Option<&Value>,
+    ) -> Result<(), ProviderError> {
+        let url = self.build_url(config, path, params)?;
+        let mut req = self
+            .http
+            .client()
+            .request(method, url)
+            .header(
+                AUTHORIZATION,
+                build_media_browser_header(Some(&config.access_token)),
+            )
+            .header("X-Emby-Token", config.access_token.trim());
+        if let Some(body) = body {
+            req = req.json(body);
+        }
+        let resp = self.http.send_once(req).await?;
+        check_status(resp.status())
     }
 
     pub async fn get_bytes(
@@ -212,4 +225,23 @@ impl JellyfinClient {
         let resp = self.http.send(req).await?;
         read_bounded_image_response(resp, "Jellyfin").await
     }
+}
+
+fn check_status(status: StatusCode) -> Result<(), ProviderError> {
+    if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
+        return Err(ProviderError::Auth(
+            "Jellyfin session expired or was rejected (401/403). Sign in again.".to_string(),
+        ));
+    }
+    if status == StatusCode::NOT_FOUND {
+        return Err(ProviderError::NotFound(
+            "Jellyfin item not found.".to_string(),
+        ));
+    }
+    if !status.is_success() {
+        return Err(ProviderError::Network(format!(
+            "Jellyfin API returned HTTP {status}"
+        )));
+    }
+    Ok(())
 }

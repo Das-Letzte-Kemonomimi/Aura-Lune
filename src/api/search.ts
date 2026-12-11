@@ -1,5 +1,6 @@
 import { invoke } from './ipc';
 import { getSetting } from './settings';
+import type { AlbumPlaybackBehavior } from '../types/playback';
 import type {
   BrowseCategory,
   BrowseSection,
@@ -87,10 +88,12 @@ export function getSearchCollection(
 export function playSearchItems(
   items: CatalogItem[],
   startIndex?: number,
+  mode: AlbumPlaybackBehavior = 'replace',
 ): Promise<QueueItem | null> {
   return invoke<QueueItem | null>('search_play_items', {
     items,
     startIndex: startIndex ?? 0,
+    mode,
   });
 }
 

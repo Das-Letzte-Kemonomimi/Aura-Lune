@@ -2,6 +2,7 @@
 
 pub mod client;
 pub mod parser;
+mod sync;
 
 pub use client::{compute_auth_token, NavidromeConfig, SubsonicClient};
 
@@ -106,6 +107,10 @@ impl MusicProvider for NavidromeProvider {
         } else {
             ProviderAuthStatus::SignedOut
         }
+    }
+
+    fn server_sync(&self) -> Option<&dyn crate::sync::ServerSync> {
+        Some(self)
     }
 
     fn limitation(&self) -> Option<ProviderLimitation> {

@@ -81,6 +81,11 @@ pub(crate) async fn cached_info(db: &Database, build: &BuildInfo) -> Option<Upda
 /// Checks for an update. Without `force`, a result from the last 6 h comes from the cache (no network).
 pub async fn perform_check(db: &Database, force: bool) -> Result<UpdateInfo, CommandError> {
     let build = updater::current_build_info();
+    if !updater::checks_for_updates(build.install_kind) {
+        return Err(CommandError::validation(
+            "Flatpak updates this app: use your software centre or `flatpak update`",
+        ));
+    }
     let now = unix_now();
     let last_checked = db
         .get_app_setting(SETTING_LAST_CHECKED)

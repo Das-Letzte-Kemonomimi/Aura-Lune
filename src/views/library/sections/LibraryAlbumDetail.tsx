@@ -12,6 +12,7 @@ import {
   Sliders,
   Sparkles,
   Tag as TagIcon,
+  Users, Radio,
 } from '../../../components/ui/icons';
 import { errorMessage, invoke } from '../../../api/ipc';
 import type { LibraryViewProps } from '../LibraryView';
@@ -20,6 +21,7 @@ import { cn } from '../../../utils/cn';
 import { Badge, Button, Card, DetailHero, IconButton, MenuItem, Popover, trackTableRow } from '../../../components/ui';
 import { TrackAction, TrackFormatBadge, TrackRowMenu, type TrackMenuEntry } from './trackRowParts';
 import { isHiRes } from './trackModel';
+import { requestSongCredits, requestSongRadio } from '../../../state/songActions';
 import { buildAlbumStats, formatAlbumYears, resolveAlbumYears } from './albumModel';
 
 export type LibraryAlbumDetailProps = Pick<LibraryViewProps, 'handleBackFromAlbumDetail' | 'loc' | 'tracks' | 'handleOpenCoverPicker' | 'formatTime' | 'handlePlayAlbum' | 'handleShuffleAll' | 'refreshQueue' | 'showMessage' | 'handleOpenContainingFolder' | 'activeTrackId' | 'currentPlayingTrack' | 'handlePlayLibraryTrack' | 'status' | 'handleToggleFavorite' | 'handleAddTrackToQueue' | 'setTagEditorTrack' | 'setCreateStemProjectTrack' | 'setIsCreateStemProjectOpen'> & {
@@ -86,6 +88,8 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
         setIsCreateStemProjectOpen(true);
       },
     },
+    { label: loc.discovery.startRadio, icon: <Radio size={15} className="text-accent-cyan" />, onSelect: () => requestSongRadio(track.id) },
+    { label: loc.credits.menuItem, icon: <Users size={15} className="text-accent-purple" />, onSelect: () => requestSongCredits(track.id) },
     { label: loc.library.openContainingFolder, icon: <FolderOpen size={15} className="text-accent-cyan" />, onSelect: (e) => handleOpenContainingFolder(track.path, e) },
   ];
 

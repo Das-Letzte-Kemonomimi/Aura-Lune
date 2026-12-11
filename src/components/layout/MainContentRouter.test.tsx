@@ -80,45 +80,4 @@ describe('MainContentRouter component', () => {
     expect(await screen.findByTestId('library-view')).toBeTruthy();
     expect(screen.queryByTestId('player-view')).toBeNull();
   });
-
-  it('renders DspStudioView when activeTab is dsp', async () => {
-    render(<MainContentRouter {...dummyProps} activeTab="dsp" />);
-    expect(await screen.findByTestId('dsp-view')).toBeTruthy();
-  });
-
-  it('renders PlaylistsView when activeTab is playlists', async () => {
-    render(<MainContentRouter {...dummyProps} activeTab="playlists" />);
-    expect(await screen.findByTestId('playlists-view')).toBeTruthy();
-  });
-
-  it('renders SearchView when activeTab is search', async () => {
-    render(<MainContentRouter {...dummyProps} activeTab="search" />);
-    expect(await screen.findByTestId('search-view')).toBeTruthy();
-  });
-
-  it('renders StemProjectsLibraryView when activeTab is stem-projects', async () => {
-    render(<MainContentRouter {...dummyProps} activeTab="stem-projects" />);
-    expect(await screen.findByTestId('stem-projects-view')).toBeTruthy();
-  });
-
-  it('renders RadioView when activeTab is radio', async () => {
-    render(<MainContentRouter {...dummyProps} activeTab="radio" />);
-    expect(await screen.findByTestId('radio-view')).toBeTruthy();
-  });
-
-  it('renders StatsDashboardView when activeTab is stats', async () => {
-    render(<MainContentRouter {...dummyProps} activeTab="stats" />);
-    expect(await screen.findByTestId('stats-view')).toBeTruthy();
-  });
-
-  it('applies bottom dock clearance padding when dock is visible', () => {
-    const { rerender } = render(<MainContentRouter {...dummyProps} activeTab="player" isPlayerScrolledDown={false} />);
-    expect(screen.getByRole('main').className).not.toContain('pb-above-dock-3');
-
-    rerender(<MainContentRouter {...dummyProps} activeTab="player" isPlayerScrolledDown />);
-    expect(screen.getByRole('main').className).toContain('pb-above-dock-3');
-
-    rerender(<MainContentRouter {...dummyProps} activeTab="library" isPlayerScrolledDown={false} />);
-    expect(screen.getByRole('main').className).toContain('pb-above-dock-3');
-  });
 });

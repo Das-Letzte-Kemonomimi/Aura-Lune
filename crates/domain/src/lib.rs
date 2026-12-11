@@ -3,9 +3,13 @@ pub mod analysis;
 pub mod artist_credit;
 pub mod autoeq;
 pub mod autoplay;
+pub mod bit_perfect;
 pub mod bookmark;
+pub mod credits;
+pub mod crossfade;
 pub mod crossfeed;
 pub mod cue;
+pub mod describe;
 pub mod device;
 pub mod dynamics;
 pub mod equalizer;
@@ -23,6 +27,9 @@ pub mod redact;
 pub mod renamer;
 pub mod replaygain;
 pub mod silence;
+pub mod similarity;
+pub mod smart_playlist;
+pub mod sound_profile;
 pub mod stem_project;
 pub mod theme;
 pub mod transcode;
@@ -30,8 +37,8 @@ pub mod version;
 pub mod window;
 
 pub use analysis::{
-    AiModelInfo, AiTaskType, AnalysisCapabilities, BeatPoint, ChordSegment, DetectedNote,
-    StemMixerState, StemSeparationData, TrackChordsData, TrackTranscriptionData,
+    AiModelFile, AiModelInfo, AiTaskType, AnalysisCapabilities, BeatPoint, ChordSegment,
+    DetectedNote, StemMixerState, StemSeparationData, TrackChordsData, TrackTranscriptionData,
 };
 pub use autoplay::{rank_candidates, AutoplayCandidate, AutoplaySeed, CamelotKey};
 pub use bookmark::TrackBookmark;
@@ -60,10 +67,12 @@ pub use renamer::{
 };
 pub use replaygain::{ReplayGainConfig, ReplayGainMode};
 pub use silence::{SilenceBounds, SilenceScanner, SilenceTrimmingConfig, TrimAction};
+pub use smart_playlist::{SmartPlaylist, SmartRule, SmartRules, SmartTrack};
+pub use sound_profile::{plan_switch, ProfileSwitch, SoundProfile};
 pub use stem_project::{
-    default_stem_color, default_stem_label, effective_channel_gain, linear_gain_to_slider,
-    slider_to_db, slider_to_linear_gain, ChannelMixSetting, ModelPackInfo, StemChannel,
-    StemProject, StemProjectMix, StemProjectStatus, StemQualityTier,
+    default_stem_color, default_stem_label, effective_channel_gain, slider_to_db,
+    slider_to_linear_gain, ChannelMixSetting, ModelPackInfo, StemChannel, StemProject,
+    StemProjectMix, StemProjectStatus, StemQualityTier,
 };
 pub use theme::{default_themes, upgrade_builtin_theme, Theme, ThemeTokens};
 pub use transcode::{DspExportSettings, ExportFormat, TimeRange};

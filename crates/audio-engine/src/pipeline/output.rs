@@ -1,0 +1,167 @@
+//! Output device selection: which device Aura-Lune plays into.
+//!
+//! The choice moves only this app's stream; the system default is never changed.
+
+use super::*;
+use crate::device::DeviceManager;
+
+/// How long a restarted output may take to preroll before the seek is deferred.
+const OUTPUT_PREROLL_TIMEOUT: Duration = Duration::from_millis(1500);
+
+/// The sink property that names the target device: `pulsesink` and `pipewiresink` differ, and
+/// `autoaudiosink` has none.
+fn target_property(sink: &gst::Element) -> Option<&'static str> {
+    ["device", "target-object"]
+        .into_iter()
+        .find(|name| sink.find_property(name).is_some())
+}
+
+impl AudioEngine {
+    /// The output device the user picked; `None` follows the system default.
+    pub fn preferred_output_device(&self) -> Option<String> {
+        self.preferred_output.lock_safe().clone()
+    }
+
+    /// The device the audio stream is connected to right now; `None` while nothing is playing,
+    /// or when the output element cannot tell.
+    pub fn active_output_device(&self) -> Option<String> {
+        let (pipeline, sink) = self.output_elements();
+        if pipeline.current_state() < gst::State::Paused {
+            return None;
+        }
+        sink.find_property("current-device")?;
+        sink.property::<Option<String>>("current-device")
+            .filter(|name| !name.is_empty())
+    }
+
+    /// Whether the output element in use can be pointed at a particular device.
+    pub fn supports_output_selection(&self) -> bool {
+        target_property(&self.output_elements().1).is_some()
+    }
+
+    /// Picks the output device (`None` = system default) and moves current playback there.
+    pub fn set_output_device(&self, device: Option<String>) -> Result<(), AudioEngineError> {
+        let _source_guard = self.source_lock.lock_safe();
+        let (pipeline, sink) = self.output_elements();
+        if target_property(&sink).is_none() {
+            return match device {
+                Some(_) => Err(AudioEngineError::Validation(
+                    "This audio output cannot be pointed at a device".to_string(),
+                )),
+                None => Ok(()),
+            };
+        }
+        info!(
+            "Output device: {}",
+            device.as_deref().unwrap_or("system default")
+        );
+        *self.preferred_output.lock_safe() = device;
+
+        if pipeline.current_state() == gst::State::Null {
+            self.apply_output_target(&sink);
+            return Ok(());
+        }
+        // The sinks only read their target while connecting: setting `device` on a playing
+        // `pulsesink` leaves the stream where it is.
+        self.restart_output_unlocked(&pipeline, None)
+    }
+
+    /// Points an idle sink at the preferred device, or at the system default when there is no
+    /// preference or the device is unplugged (the preference is kept for next time).
+    /// Only call while the sink is in `Null`.
+    pub(super) fn apply_output_target(&self, sink: &gst::Element) {
+        let Some(property) = target_property(sink) else {
+            return;
+        };
+        let target = self
+            .preferred_output_device()
+            .filter(|name| DeviceManager::sink_exists(name));
+        sink.set_property(property, target);
+    }
+
+    pub(super) fn output_elements(&self) -> (gst::Pipeline, gst::Element) {
+        let inner = self.inner.lock_safe();
+        (inner.pipeline.clone(), inner.sink.clone())
+    }
+
+    /// Reconnects the sink by restarting the pipeline in the same play state, at the same position
+    /// or at `seek_to`. Callers must hold `self.source_lock`.
+    /// Whether what is loaded can seek. A track is asked directly: a mixer answers "no" whatever
+    /// feeds it.
+    fn can_seek(&self, pipeline: &gst::Pipeline) -> bool {
+        if let Some(deck) = &self.inner.lock_safe().deck {
+            return deck.current.is_seekable();
+        }
+        let mut seeking = gst::query::Seeking::new(gst::Format::Time);
+        pipeline.query(&mut seeking) && seeking.result().0
+    }
+
+    pub(super) fn restart_output_unlocked(
+        &self,
+        pipeline: &gst::Pipeline,
+        seek_to: Option<Duration>,
+    ) -> Result<(), AudioEngineError> {
+        // Live radio cannot seek: it rejoins at "now".
+        let seekable = seek_to.is_some() || self.can_seek(pipeline);
+
+        self.bump_fade_generation();
+        let (state, position, sink, volume, dsp, unused_reverb) = {
+            let mut inner = self.inner.lock_safe();
+            let pending = inner.pending_seek.take();
+            let position = seek_to
+                .or(pending)
+                .or_else(|| Self::calculate_media_position(&mut inner));
+            inner.deferred_seek_muted = false;
+            inner.deferred_seek_started_at = None;
+            (
+                inner.state,
+                position,
+                inner.sink.clone(),
+                inner.volume.clone(),
+                inner.dsp.clone(),
+                self.unused_reverb(&inner),
+            )
+        };
+
+        volume.set_property("volume", 0.0f64);
+        pipeline.set_state(gst::State::Null)?;
+        Self::park_reverb(unused_reverb);
+        self.rebuild_deck_unlocked()?;
+        dsp.reset();
+        self.clear_spectrum_sync();
+        self.apply_output_target(&sink);
+
+        if state == PlaybackState::Stopped {
+            volume.set_property("volume", self.volume());
+            return Ok(());
+        }
+
+        let resume_at = position.filter(|p| seekable && !p.is_zero());
+        let deferred = match resume_at {
+            Some(pos) => !Self::preroll_and_seek_unlocked(pipeline, pos, OUTPUT_PREROLL_TIMEOUT)?,
+            None => false,
+        };
+        {
+            let mut inner = self.inner.lock_safe();
+            let base = resume_at.unwrap_or(Duration::ZERO);
+            inner.base_media_pos = base;
+            inner.base_sink_pts = base;
+            if deferred {
+                // Stay muted until `MessageView::AsyncDone` applies the seek.
+                inner.pending_seek = resume_at;
+                inner.deferred_seek_muted = true;
+                inner.deferred_seek_started_at = Some(Instant::now());
+            }
+        }
+
+        pipeline.set_state(if state == PlaybackState::Playing {
+            gst::State::Playing
+        } else {
+            gst::State::Paused
+        })?;
+        if !deferred {
+            volume.set_property("volume", self.volume());
+        }
+        Ok(())
+    }
+}

@@ -5,7 +5,7 @@ use domain::redact::redact_urls;
 
 impl AudioEngine {
     /// Polls the GStreamer bus for pending messages without blocking the thread,
-    /// handles end of track (repeat / next / stop) and the fade-out before EOS.
+    /// handles end of track (repeat / next / stop) and the fade-out before it.
     pub fn poll_events(&self) -> Vec<PlayerEvent> {
         let mut events = Vec::new();
         let pipeline = self.inner.lock_safe().pipeline.clone();
@@ -21,12 +21,13 @@ impl AudioEngine {
             }
         }
 
+        self.sync_next_track(&mut events);
+
         if let Some(spectrum) = self.release_heard_spectrum(spectrum_msgs) {
             events.push(PlayerEvent::Spectrum(spectrum));
         }
 
-        let (pos, dur) = self.pre_eos_probe_pos_dur();
-        self.apply_pre_eos_fade(pos, dur);
+        self.drive_end_fade();
         self.check_deferred_seek_timeout();
         events
     }
@@ -168,7 +169,19 @@ impl AudioEngine {
             MessageView::DurationChanged(..) => {
                 self.inner.lock_safe().cached_duration = None;
             }
+            MessageView::StreamStart(start) => {
+                if let Some(group) = start.group_id() {
+                    self.complete_handover(group, events);
+                }
+            }
             MessageView::Error(err) => {
+                if msg.src().is_some_and(|src| self.reject_failed_next(src)) {
+                    warn!(
+                        "A track that is not playing failed to decode: {}",
+                        redact_urls(&err.error().to_string())
+                    );
+                    return;
+                }
                 // The details of a failed HTTP source quote the request URL, credentials included.
                 let error_msg = redact_urls(&format!(
                     "GStreamer error from {}: {} ({:?})",
@@ -214,6 +227,10 @@ impl AudioEngine {
                 }
             }
             MessageView::Tag(tag_msg) => {
+                // Tags of the prepared or fading track belong to a song that is not current.
+                if msg.src().is_some_and(|src| self.is_from_other_track(src)) {
+                    return;
+                }
                 if let Some(text) = tag_text(&tag_msg.tags()) {
                     events.push(PlayerEvent::Tag(text));
                 }
@@ -226,7 +243,7 @@ impl AudioEngine {
     }
 
     /// End of track: "stop after current", repeat, or move to the next one.
-    fn handle_eos(&self, events: &mut Vec<PlayerEvent>) {
+    pub(super) fn handle_eos(&self, events: &mut Vec<PlayerEvent>) {
         // A manual Next/Previous is already moving the queue (its fade-out can span the end of the
         // track); advancing here as well would skip a song.
         if self.manual_switches.load(Ordering::SeqCst) > 0 {
@@ -260,8 +277,22 @@ impl AudioEngine {
         }
     }
 
-    /// Reloads the current URI and plays it from the start (`PlayerEvent::TrackLooped`).
+    /// Plays the current track again from the start (`PlayerEvent::TrackLooped`).
     fn replay_current(&self, reason: &str, events: &mut Vec<PlayerEvent>) {
+        // The stem mix has no file that could be loaded again, but it is all still there.
+        if self.is_stems_active() {
+            info!("{reason}: starting the stem mix over");
+            match self.seek(Duration::ZERO) {
+                Ok(()) => events.push(PlayerEvent::TrackLooped),
+                Err(e) => {
+                    let message = format!("Failed to repeat the stem mix: {e}");
+                    error!("{message}");
+                    self.mark_stopped();
+                    events.push(PlayerEvent::Error(message));
+                }
+            }
+            return;
+        }
         let Some(uri) = self.inner.lock_safe().current_uri.clone() else {
             warn!("{} is active, but there is no URI to repeat", reason);
             self.mark_stopped();
@@ -298,7 +329,8 @@ impl AudioEngine {
         }
     }
 
-    /// Automatically moves to the next track in the queue (with crossfade, if enabled).
+    /// Automatically moves to the next track in the queue, fading it in if a crossfade is set.
+    /// This is the path for tracks that could not be joined to the previous one.
     fn advance_after_eos(&self, events: &mut Vec<PlayerEvent>) {
         const MAX_ATTEMPTS: usize = 3;
         self.mark_stopped();
@@ -379,68 +411,6 @@ impl AudioEngine {
         };
         let _ = pipeline.set_state(gst::State::Null);
         self.clear_spectrum_sync();
-    }
-
-    fn pre_eos_probe_pos_dur(&self) -> (Option<Duration>, Option<Duration>) {
-        if self.is_fading_in() || self.stop_after_current() {
-            return (None, None);
-        }
-        let user_vol = self.volume();
-        if user_vol <= 0.001 {
-            return (None, None);
-        }
-        let mut inner = self.inner.lock_safe();
-        if inner.state != PlaybackState::Playing
-            || inner.crossfade_duration_ms == 0
-            || inner.deferred_seek_muted
-        {
-            return (None, None);
-        }
-        {
-            let q = self.queue.lock_safe();
-            if q.loop_mode == LoopMode::Track || q.is_at_end() {
-                return (None, None);
-            }
-        }
-        let dur = Self::duration_locked(&mut inner);
-        let pos = Self::calculate_media_position(&mut inner);
-        (pos, dur)
-    }
-
-    /// As a track nears its end, fade it out on an equal-power curve (first half of the crossfade).
-    fn apply_pre_eos_fade(&self, pos: Option<Duration>, dur: Option<Duration>) {
-        let (Some(pos), Some(dur)) = (pos, dur) else {
-            return;
-        };
-        if dur <= pos {
-            return;
-        }
-        let (crossfade_ms, user_vol, volume) = {
-            let inner = self.inner.lock_safe();
-            (
-                inner.crossfade_duration_ms,
-                self.volume(),
-                inner.volume.clone(),
-            )
-        };
-        if crossfade_ms == 0 || user_vol <= 0.001 {
-            return;
-        }
-        let fade_out_ms = crossfade_ms / 2;
-        if fade_out_ms == 0 {
-            return;
-        }
-        let remaining_ms = (dur - pos).as_millis() as u64;
-        if remaining_ms <= fade_out_ms {
-            let t = remaining_ms as f64 / fade_out_ms as f64;
-            let gain = (t * std::f64::consts::FRAC_PI_2).sin();
-            volume.set_property("volume", user_vol * gain);
-        } else if !self.is_fading_in() {
-            let cur_vol: f64 = volume.property("volume");
-            if (cur_vol - user_vol).abs() > 0.01 {
-                volume.set_property("volume", user_vol);
-            }
-        }
     }
 }
 

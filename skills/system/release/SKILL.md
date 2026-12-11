@@ -29,13 +29,13 @@ Always run `--dry-run` first to verify version resolution and repo state cleanly
 npm run release:prepare -- <patch|minor|major|X.Y.Z> --codename "<Codename>" --codename-pl "<Polski Kryptonim>" --dry-run
 ```
 
-Then run without `--dry-run` (which promotes `changelog.json`, updates `README.md` / `README.pl.md` badges, runs `packaging/bump-version.sh`, runs `packaging/check-release-content.sh ... --strict-versions`, executes `./tests/run_all_tests.sh --fix`, commits on `dev`, merges `--no-ff` into `main`, and commits `chore: start X.Y.(Z+1)-dev` on `dev`):
+Then run without `--dry-run` (which promotes `changelog.json`, updates `README.md` / `README.pl.md` badges, runs `packaging/bump-version.sh`, runs `packaging/check-release-content.sh ... --strict-versions`, executes `./tests/run_all_tests.sh --fix`, commits on `dev`, merges `--no-ff` into `main`, fast-forwards `dev` to that merge commit, and commits `chore: start X.Y.(Z+1)-dev` on `dev`):
 
 ```bash
 npm run release:prepare -- <patch|minor|major|X.Y.Z> --codename "<Codename>" --codename-pl "<Polski Kryptonim>"
 ```
 
-Use `--pr` instead if GitHub branch protection forbids direct pushes to `main`. Never pass `--push` without explicit user permission.
+Use `--pr` instead if GitHub branch protection forbids direct pushes to `main` (after the PR is merged, run `git fetch origin && git merge origin/main` on `dev`). Never pass `--push` without explicit user permission.
 
 ## 2. Review & Push (requires explicit user yes)
 

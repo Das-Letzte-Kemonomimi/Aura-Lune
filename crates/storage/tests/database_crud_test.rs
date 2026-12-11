@@ -56,6 +56,7 @@ async fn test_track_metadata_update() {
         Some("Your Name."),
         Some(2016),
         Some("J-Rock"),
+        Some(" Yojiro Noda ; Radwimps "),
     )
     .await
     .unwrap();
@@ -67,6 +68,7 @@ async fn test_track_metadata_update() {
     assert_eq!(updated.disc_no, Some(1));
     assert_eq!(updated.genre.as_deref(), Some("J-Rock"));
     assert_eq!(updated.year, Some(2016));
+    assert_eq!(updated.composer.as_deref(), Some("Yojiro Noda; Radwimps"));
 }
 
 #[tokio::test]
@@ -109,6 +111,7 @@ async fn test_duplicate_tracks_detection_and_path_update() {
         is_compilation: None,
         audio_md5: None,
         year: None,
+        composer: None,
     };
     let mut track2 = track1.clone();
     track2.path = "/music/sparkle_copy.mp3".to_string();
@@ -293,12 +296,19 @@ async fn test_save_scanned_track_atomic_and_prunes_empty_albums() {
     db.delete_track(t1_id).await.unwrap();
     assert!(db.list_albums().await.unwrap().is_empty());
 
-    // Same for stale track cleanup during directory rescans.
+    // Same for the batch delete that rescans use for stale tracks.
     let track2 = make_dummy_track("/music/ef/02.flac", "Track 2", "TENMON");
     db.save_scanned_track(&track2, "ef Soundtrack", "TENMON", Some(2008), None, None)
         .await
         .unwrap();
-    let removed = db.delete_stale_tracks("/music/ef", &[]).await.unwrap();
+    let stale: Vec<(i64, Option<i64>)> = db
+        .tracks_under("/music/ef")
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|(id, _, album_id)| (id, album_id))
+        .collect();
+    let removed = db.delete_tracks_by_ids(&stale).await.unwrap();
     assert_eq!(removed, 1);
     assert!(db.list_albums().await.unwrap().is_empty());
 }

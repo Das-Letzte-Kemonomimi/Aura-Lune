@@ -228,8 +228,11 @@
 
   /*
    * Stationary buttons: a lift and glow suit a free-standing action, not an item packed into a
-   * list. Buttons inside list/table rows, menu items and tabs only change colour.
+   * list. Buttons inside list/table rows, menu items and tabs only change colour, as does anything
+   * marked `data-stationary` (a button covering a whole card, or a row and its actions).
    */
+  button[data-stationary],
+  [data-stationary] button,
   [role='option'] button,
   [role='option'] [role='button'],
   tbody tr button,
@@ -243,6 +246,8 @@
       color 0.15s ease;
   }
 
+  button[data-stationary]:hover:not(:disabled),
+  [data-stationary] button:hover:not(:disabled),
   [role='option'] button:hover:not(:disabled),
   [role='option'] [role='button']:hover:not([aria-disabled='true']),
   tbody tr button:hover:not(:disabled),
@@ -255,6 +260,8 @@
     box-shadow: none;
   }
 
+  button[data-stationary]:active:not(:disabled),
+  [data-stationary] button:active:not(:disabled),
   [role='option'] button:active:not(:disabled),
   [role='option'] [role='button']:active:not([aria-disabled='true']),
   tbody tr button:active:not(:disabled),

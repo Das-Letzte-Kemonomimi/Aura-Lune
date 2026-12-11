@@ -185,13 +185,13 @@ describe('SearchView', () => {
     fireEvent.change(input, { target: { value: 'kira' } });
     fireEvent.submit(input.closest('form')!);
 
-    expect(await screen.findByText('KIRA')).toBeTruthy();
-    fireEvent.click(screen.getByText('KIRA'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Play: KIRA' }));
 
     await waitFor(() => {
       expect(invokeMock).toHaveBeenCalledWith('search_play_items', {
         items: expect.arrayContaining([expect.objectContaining({ id: 'vid-kira' })]),
         startIndex: 0,
+        mode: 'replace',
       });
     });
   });

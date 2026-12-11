@@ -12,6 +12,7 @@ import {
   Button,
   Callout,
   Card,
+  Skeleton,
 } from '../../../components/ui';
 import { ToggleSwitch } from '../../../components';
 import type {
@@ -33,6 +34,8 @@ import { YouTubeQualityRow } from './YouTubeQualityRow';
 export interface ProvidersPanelProps {
   loc: Translations;
   providers: ProviderStatus[];
+  /** The provider list has not arrived yet: placeholders hold its place. */
+  isLoading?: boolean;
   activeProvider: ProviderStatus | null;
   cacheStats?: ProviderCacheStats | null;
   toolsStatus?: ExternalToolsStatus | null;
@@ -65,6 +68,7 @@ function isSelfHostedId(id: string): id is SelfHostedId {
 export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
   loc,
   providers,
+  isLoading = false,
   activeProvider,
   cacheStats,
   youtubeQuality = 'best',
@@ -120,6 +124,15 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
       {/* Streaming services */}
       <div className="flex flex-col gap-2.5">
         <span className="label-caps px-1 text-fg-muted">{copy.streamingServicesLabel}</span>
+
+        {/* Same heights as the three service cards, so nothing below moves when they arrive. */}
+        {isLoading && (
+          <>
+            <Skeleton className="h-52 rounded-2xl" />
+            <Skeleton className="h-19 rounded-2xl" />
+            <Skeleton className="h-19 rounded-2xl" />
+          </>
+        )}
 
         {providers.map((provider) => {
           const isSignedIn = provider.auth_status.kind === 'signed_in';
@@ -222,6 +235,8 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
                   </div>
                 </Callout>
               )}
+
+              {provider.id === 'youtube' && toolsStatus === null && <Skeleton className="h-11" />}
 
               {provider.id === 'youtube' && toolsStatus && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-black/25 px-3 py-2 text-xs">

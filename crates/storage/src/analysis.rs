@@ -1,5 +1,3 @@
-use sqlx::Row;
-
 use crate::{
     CachedTrackChords, CachedTrackTranscription, CachedTrackWaveform, Database, NewTrackChords,
     StorageError,
@@ -140,27 +138,6 @@ impl Database {
         Ok(row)
     }
 
-    /// Stores the extracted waveform peaks of a track.
-    pub async fn save_track_waveform(
-        &self,
-        track_id: i64,
-        sample_count: i64,
-        peaks_json: &str,
-    ) -> Result<(), StorageError> {
-        self.save_track_waveform_profile(track_id, sample_count, peaks_json, "[]", "", 0)
-            .await
-    }
-
-    /// Returns the stored waveform peaks of a track.
-    pub async fn get_track_waveform(&self, track_id: i64) -> Result<Option<String>, StorageError> {
-        let row =
-            sqlx::query("SELECT peaks_json FROM track_waveforms WHERE track_id = ?1 LIMIT 1;")
-                .bind(track_id)
-                .fetch_optional(&self.pool)
-                .await?;
-        Ok(row.map(|r| r.get(0)))
-    }
-
     /// Stores the FFT spectral waveform profile of a track with analyzer version and file mtime.
     pub async fn save_track_waveform_profile(
         &self,
@@ -229,109 +206,6 @@ impl Database {
         .fetch_optional(&self.pool)
         .await?;
         Ok(row)
-    }
-
-    /// Registers an installed AI model in the model manager.
-    pub async fn register_ai_model(
-        &self,
-        model: &domain::analysis::AiModelInfo,
-    ) -> Result<(), StorageError> {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs() as i64;
-        sqlx::query(
-            r#"
-            INSERT INTO ai_models (id, name, task_type, file_path, file_size, sha256, license, download_url, description, installed_at)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
-            ON CONFLICT(id) DO UPDATE SET
-                file_path = excluded.file_path,
-                file_size = excluded.file_size,
-                sha256 = excluded.sha256,
-                installed_at = excluded.installed_at;
-            "#,
-        )
-        .bind(&model.id)
-        .bind(&model.name)
-        .bind(model.task_type.as_str())
-        .bind(&model.file_path)
-        .bind(model.file_size as i64)
-        .bind(&model.sha256)
-        .bind(&model.license)
-        .bind(&model.download_url)
-        .bind(&model.description)
-        .bind(now)
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
-
-    /// Returns a registered model by its identifier.
-    pub async fn get_ai_model(
-        &self,
-        id: &str,
-    ) -> Result<Option<domain::analysis::AiModelInfo>, StorageError> {
-        let row = sqlx::query(
-            "SELECT id, name, task_type, file_path, file_size, sha256, license, download_url, description FROM ai_models WHERE id = ?1;",
-        )
-        .bind(id)
-        .fetch_optional(&self.pool)
-        .await?;
-
-        Ok(row.map(|r| {
-            let task_str: String = r.get(2);
-            domain::analysis::AiModelInfo {
-                id: r.get(0),
-                name: r.get(1),
-                task_type: domain::analysis::AiTaskType::from_str_repr(&task_str)
-                    .unwrap_or(domain::analysis::AiTaskType::StemSeparation),
-                file_path: r.get(3),
-                file_size: r.get::<i64, _>(4) as u64,
-                sha256: r.get(5),
-                license: r.get(6),
-                download_url: r.get(7),
-                description: r.get(8),
-                is_installed: true,
-            }
-        }))
-    }
-
-    /// Lists every registered AI model.
-    pub async fn list_ai_models(&self) -> Result<Vec<domain::analysis::AiModelInfo>, StorageError> {
-        let rows = sqlx::query(
-            "SELECT id, name, task_type, file_path, file_size, sha256, license, download_url, description FROM ai_models ORDER BY name ASC;",
-        )
-        .fetch_all(&self.pool)
-        .await?;
-
-        Ok(rows
-            .into_iter()
-            .map(|r| {
-                let task_str: String = r.get(2);
-                domain::analysis::AiModelInfo {
-                    id: r.get(0),
-                    name: r.get(1),
-                    task_type: domain::analysis::AiTaskType::from_str_repr(&task_str)
-                        .unwrap_or(domain::analysis::AiTaskType::StemSeparation),
-                    file_path: r.get(3),
-                    file_size: r.get::<i64, _>(4) as u64,
-                    sha256: r.get(5),
-                    license: r.get(6),
-                    download_url: r.get(7),
-                    description: r.get(8),
-                    is_installed: true,
-                }
-            })
-            .collect())
-    }
-
-    /// Removes a model from the registry.
-    pub async fn delete_ai_model(&self, id: &str) -> Result<(), StorageError> {
-        sqlx::query("DELETE FROM ai_models WHERE id = ?1;")
-            .bind(id)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
     }
 }
 
