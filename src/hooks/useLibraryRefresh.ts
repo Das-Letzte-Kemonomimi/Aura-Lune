@@ -67,7 +67,8 @@ export function useLibraryRefresh({ loadLibrary, showMessage, loc }: UseLibraryR
       setLibraryRefreshSummary(null);
       const summary = await invoke<LibraryRefreshSummary | undefined>('check_library_folders');
       if (!summary) return;
-      const changed = summary.tags_reread + summary.relinked + summary.missing_removed > 0;
+      const { tags_reread, relinked, missing_removed, duplicates_merged } = summary;
+      const changed = tags_reread + relinked + missing_removed + duplicates_merged > 0;
       if (changed) await loadLibrary();
       if (changed || !onlyIfChanged) setLibraryRefreshSummary({ ...summary, quick: true });
     },

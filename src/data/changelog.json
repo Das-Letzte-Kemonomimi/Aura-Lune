@@ -170,6 +170,18 @@
       {
         "en": "Repeat now works while you listen to separated stems, such as in karaoke, instead of stopping at the end of the song.",
         "pl": "Powtarzanie działa teraz także przy odtwarzaniu rozdzielonych ścieżek, np. w karaoke, zamiast zatrzymywać się na końcu utworu."
+      },
+      {
+        "en": "In Big Screen mode, you can type spaces in text fields again instead of pausing the music.",
+        "pl": "W trybie Big Screen znów można wpisywać spacje w polach tekstowych, zamiast wstrzymywać muzykę."
+      },
+      {
+        "en": "The library now updates on screen when a startup check only merged duplicate songs.",
+        "pl": "Biblioteka odświeża się teraz na ekranie, gdy sprawdzenie przy starcie jedynie scaliło duplikaty."
+      },
+      {
+        "en": "The message after saving a sound preset now appears in your language.",
+        "pl": "Komunikat po zapisaniu presetu dźwięku wyświetla się teraz w Twoim języku."
       }
     ]
   },

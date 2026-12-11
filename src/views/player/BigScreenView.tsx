@@ -86,7 +86,6 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
     waveformBands: waveformBandsProp,
     isWaveformLoading = false,
     currentLang = 'en',
-    onPlayPause,
     onSeek,
     onClose,
     onFetchCover,
@@ -114,12 +113,10 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
   const hideTimerRef = useRef<number | null>(null);
   const isPlayingRef = useRef(isPlaying);
   const onCloseRef = useRef(onClose);
-  const onPlayPauseRef = useRef(onPlayPause);
 
   useLayoutEffect(() => {
     isPlayingRef.current = isPlaying;
     onCloseRef.current = onClose;
-    onPlayPauseRef.current = onPlayPause;
   });
 
   const resetHideTimer = useCallback(() => {
@@ -142,14 +139,12 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
     const handleMouseMove = () => resetHideTimer();
     window.addEventListener('mousemove', handleMouseMove);
 
+    // Only closing is handled here: the app's shortcuts (play/pause and the rest) stay active, and
+    // they leave text fields alone.
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === 'F11') {
-        e.preventDefault();
-        onCloseRef.current();
-      } else if (e.code === 'Space') {
-        e.preventDefault();
-        onPlayPauseRef.current();
-      }
+      if (e.key !== 'Escape' && e.key !== 'F11') return;
+      e.preventDefault();
+      onCloseRef.current();
     };
     window.addEventListener('keydown', handleKeyDown);
 

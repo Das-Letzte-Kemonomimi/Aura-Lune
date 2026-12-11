@@ -93,9 +93,14 @@ pub struct RefreshSummary {
 }
 
 impl RefreshSummary {
+    /// How many tracks were added, re-read, moved, merged or removed.
+    pub fn change_count(&self) -> usize {
+        self.tags_reread + self.missing_removed + self.relinked + self.duplicates_merged
+    }
+
     /// Whether any track was added, re-read, moved, merged or removed.
     pub fn has_changes(&self) -> bool {
-        self.tags_reread + self.missing_removed + self.relinked + self.duplicates_merged > 0
+        self.change_count() > 0
     }
 }
 

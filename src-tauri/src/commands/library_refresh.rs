@@ -171,8 +171,7 @@ pub(crate) async fn check_watched_folders(
     if summary.has_changes() {
         state.cover_sync.notify.notify_one();
         // The UI reloads on any count above zero, removals included.
-        let changed = summary.tags_reread + summary.relinked + summary.missing_removed;
-        let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, changed);
+        let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.change_count());
     }
     Ok(())
 }

@@ -1533,6 +1533,7 @@
     "dspResetDefaultsMsg": "Parametri DSP ad notas primas restituti (1.0x / 0.0 st)",
     "dspEngineSwitchedMsg": "Machina DSP mutata ad: {0}",
     "dspPresetNamePrompt": "Scribe nomen configurationis DSP",
+    "dspPresetSavedMsg": "Praescriptio servata: {0}",
     "dspPresetLoadedMsg": "Configuratio onerata: {0} ({1})",
     "eqEnabledMsg": "Aequator excitatus (EQ SIC)",
     "eqDisabledMsg": "Aequator deactivatus (EQ Bypass)",

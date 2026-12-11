@@ -1533,6 +1533,7 @@
     "dspResetDefaultsMsg": "DSP パラメータを既定値に戻しました (1.0x / 0.0 st)",
     "dspEngineSwitchedMsg": "DSP エンジンを切り替えました: {0}",
     "dspPresetNamePrompt": "DSP プリセット名を入力してください",
+    "dspPresetSavedMsg": "プリセットを保存しました: {0}",
     "dspPresetLoadedMsg": "プリセットを読み込みました: {0} ({1})",
     "eqEnabledMsg": "イコライザー有効 (EQ ON)",
     "eqDisabledMsg": "イコライザー無効 (EQ Bypass)",

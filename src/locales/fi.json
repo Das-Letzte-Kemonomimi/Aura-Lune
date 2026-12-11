@@ -1533,6 +1533,7 @@
     "dspResetDefaultsMsg": "DSP-parametrit nollattu oletusarvoihin (1.0x / 0.0 st)",
     "dspEngineSwitchedMsg": "DSP-moottoriksi vaihdettu: {0}",
     "dspPresetNamePrompt": "Anna nimi DSP-esiasetukselle",
+    "dspPresetSavedMsg": "Esiasetus tallennettu: {0}",
     "dspPresetLoadedMsg": "Esiasetus ladattu: {0} ({1})",
     "eqEnabledMsg": "Taajuuskorjain käytössä (EQ PÄÄLLÄ)",
     "eqDisabledMsg": "Taajuuskorjain ohitettu (EQ Bypass)",

@@ -393,7 +393,7 @@ export function useDspManager({
     }
     try {
       await invoke('save_dsp_preset', { name: newPresetName.trim() });
-      showMessage(`Saved preset '${newPresetName.trim()}' in the SQLite database`);
+      showMessage(fmt(loc.notifications.dspPresetSavedMsg, newPresetName.trim()));
       setNewPresetName('');
       await loadPresets();
     } catch (e: unknown) {

@@ -1533,6 +1533,7 @@
     "dspResetDefaultsMsg": "Zresetowano parametry DSP do wartości fabrycznych (1.0x / 0.0 st)",
     "dspEngineSwitchedMsg": "Przełączono silnik DSP na: {0}",
     "dspPresetNamePrompt": "Podaj nazwę dla presetu DSP",
+    "dspPresetSavedMsg": "Zapisano preset: {0}",
     "dspPresetLoadedMsg": "Załadowano preset: {0} ({1})",
     "eqEnabledMsg": "Włączono korektor graficzny (EQ)",
     "eqDisabledMsg": "Wyłączono korektor graficzny (EQ Bypass)",

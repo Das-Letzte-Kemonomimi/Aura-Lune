@@ -1533,6 +1533,7 @@
     "dspResetDefaultsMsg": "Параметры DSP сброшены (1.0x / 0.0 пт)",
     "dspEngineSwitchedMsg": "Движок DSP переключён на: {0}",
     "dspPresetNamePrompt": "Введите имя пресета DSP",
+    "dspPresetSavedMsg": "Пресет сохранён: {0}",
     "dspPresetLoadedMsg": "Загружен пресет: {0} ({1})",
     "eqEnabledMsg": "Эквалайзер включён (EQ ON)",
     "eqDisabledMsg": "Эквалайзер выключен (EQ Bypass)",
