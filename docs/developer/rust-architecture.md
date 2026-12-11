@@ -34,7 +34,7 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
 - **Key Items**:
   - `DspEngine`: Common interface for pitch, tempo, and rate manipulation. `as_str()` / `from_name()` (case-insensitive, unknown → `Bypass`) are the only string mapping — never match engine names by hand.
   - `DspCapabilities`: Formant preservation capabilities and pitch/tempo bounds.
-  - Math helpers: `semitones_to_pitch_ratio()`, `pitch_ratio_to_semitones()`, `cents_to_semitones()`.
+  - Math helper: `semitones_to_pitch_ratio()`.
 - **Tests**: Located in `crates/dsp-api/tests/dsp_api_test.rs`.
 
 ## `crates/dsp-rubberband` & `crates/dsp-soundtouch`

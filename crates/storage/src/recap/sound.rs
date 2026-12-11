@@ -153,7 +153,7 @@ pub(super) async fn recap_audiophile(
     .fetch_all(&mut *conn)
     .await?;
 
-    // Same rule as `list_hires_tracks`: 24-bit or a sample rate above 48 kHz.
+    // Hi-Res means 24-bit or a sample rate above 48 kHz.
     let (total_ms, hires_ms): (i64, i64) = sqlx::query_as(
         r#"
         SELECT COALESCE(SUM(e.listened_ms), 0),

@@ -410,67 +410,6 @@ fn segments_per_bar(
     segments
 }
 
-/// Transposes a chord symbol by a number of semitones (slash chords such as C/G included).
-pub fn transpose_chord(chord: &str, semitones: i32) -> String {
-    let s = chord.trim();
-    if s.is_empty() || s == "N" {
-        return s.to_string();
-    }
-
-    if let Some((main, bass)) = s.split_once('/') {
-        let trans_main = transpose_single_chord(main, semitones);
-        let trans_bass = transpose_single_note(bass, semitones);
-        return format!("{trans_main}/{trans_bass}");
-    }
-
-    transpose_single_chord(s, semitones)
-}
-
-fn transpose_single_chord(chord: &str, semitones: i32) -> String {
-    let mut chars = chord.chars().peekable();
-    let mut root = String::new();
-
-    if let Some(c) = chars.next() {
-        root.push(c);
-        if let Some(next_c) = chars.peek().copied() {
-            if next_c == '#' || next_c == 'b' {
-                chars.next();
-                root.push(next_c);
-            }
-        }
-    }
-
-    let remainder: String = chars.collect();
-    let trans_root = transpose_single_note(&root, semitones);
-    format!("{trans_root}{remainder}")
-}
-
-fn transpose_single_note(note: &str, semitones: i32) -> String {
-    let clean = note.trim();
-    let idx_opt = match clean.to_uppercase().as_str() {
-        "C" => Some(0),
-        "C#" | "DB" => Some(1),
-        "D" => Some(2),
-        "D#" | "EB" => Some(3),
-        "E" => Some(4),
-        "F" => Some(5),
-        "F#" | "GB" => Some(6),
-        "G" => Some(7),
-        "G#" | "AB" => Some(8),
-        "A" => Some(9),
-        "A#" | "BB" => Some(10),
-        "B" => Some(11),
-        _ => None,
-    };
-
-    if let Some(idx) = idx_opt {
-        let new_idx = (idx + semitones).rem_euclid(12) as usize;
-        CHROMATIC_NOTES[new_idx].to_string()
-    } else {
-        note.to_string()
-    }
-}
-
 /// Exports a chord set to the ChordPro format (.cho / .chordpro).
 pub fn export_chords_to_chordpro(data: &TrackChordsData, title: &str, artist: &str) -> String {
     let mut out = String::new();

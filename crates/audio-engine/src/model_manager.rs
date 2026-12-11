@@ -137,20 +137,6 @@ pub fn cached_file_sha256(path: &Path) -> io::Result<String> {
     Ok(hash)
 }
 
-/// Checks that a file exists and that its SHA-256 matches the expected value.
-pub fn verify_file_sha256(path: &Path, expected_hex: &str) -> bool {
-    if !path.exists() {
-        return false;
-    }
-    if expected_hex.trim().is_empty() {
-        return true;
-    }
-    match calculate_file_sha256(path) {
-        Ok(hash) => hash.eq_ignore_ascii_case(expected_hex.trim()),
-        Err(_) => false,
-    }
-}
-
 /// Returns the default catalogue of AI models officially supported by Auralune.
 pub fn get_default_model_catalog() -> Vec<AiModelInfo> {
     let models_dir = get_models_dir();

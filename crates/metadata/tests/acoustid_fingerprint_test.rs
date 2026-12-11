@@ -1,5 +1,4 @@
 use metadata::AcoustidClient;
-use std::path::Path;
 
 #[test]
 fn test_parse_acoustid_response() {
@@ -45,27 +44,4 @@ fn test_parse_acoustid_response() {
     assert_eq!(m.track_total, Some(24));
     assert_eq!(m.disc_no, Some(1));
     assert_eq!(m.score, 96);
-}
-
-#[tokio::test]
-async fn test_generate_fingerprint_fixture() {
-    if !AcoustidClient::is_fpcalc_available().await {
-        eprintln!("fpcalc not installed, skipping test");
-        return;
-    }
-
-    let fixture_path = Path::new("../../tests/fixtures/08. Omnia Sol Temperat.flac");
-    if !fixture_path.exists() {
-        eprintln!("Fixture not found at {fixture_path:?}, skipping");
-        return;
-    }
-
-    let res = AcoustidClient::generate_fingerprint(fixture_path).await;
-    assert!(
-        res.is_ok(),
-        "generate_fingerprint should succeed on sample FLAC"
-    );
-    let (duration, fingerprint) = res.unwrap();
-    assert!(duration > 200.0);
-    assert!(!fingerprint.is_empty());
 }

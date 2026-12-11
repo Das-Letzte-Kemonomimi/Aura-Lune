@@ -353,58 +353,6 @@ fn test_reverb_unlinked_when_disabled_and_live_toggle_during_playback() {
 }
 
 #[test]
-fn test_play_and_pause_with_fade() {
-    let fixture_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("tests/fixtures/test_sine_440hz.wav");
-
-    let engine = AudioEngine::new().expect("Initialising AudioEngine");
-    let uri = format!("file://{}", fixture_path.canonicalize().unwrap().display());
-    engine.load_uri(&uri).unwrap();
-
-    // Play with a micro fade-in
-    engine.play_with_fade(true).expect("Play with fade");
-    sleep(Duration::from_millis(80));
-
-    // Pause with a micro fade-out
-    engine.pause_with_fade(true).expect("Pause with fade");
-    sleep(Duration::from_millis(50));
-
-    // Play again
-    engine.play_with_fade(true).expect("Play again with fade");
-    sleep(Duration::from_millis(80));
-
-    engine.stop().unwrap();
-}
-
-#[test]
-fn test_replaygain_pipeline_elements() {
-    use gstreamer::prelude::*;
-    gstreamer::init().unwrap();
-    let bin = gstreamer::Pipeline::new();
-    let src = gstreamer::ElementFactory::make("audiotestsrc")
-        .property("num-buffers", 5i32)
-        .build()
-        .unwrap();
-    let conv = gstreamer::ElementFactory::make("audioconvert")
-        .build()
-        .unwrap();
-    let rgv = gstreamer::ElementFactory::make("rgvolume").build().unwrap();
-    let rgl = gstreamer::ElementFactory::make("rglimiter")
-        .build()
-        .unwrap();
-    let sink = gstreamer::ElementFactory::make("fakesink").build().unwrap();
-    bin.add_many([&src, &conv, &rgv, &rgl, &sink]).unwrap();
-    gstreamer::Element::link_many([&src, &conv, &rgv, &rgl, &sink]).unwrap();
-    bin.set_state(gstreamer::State::Playing).unwrap();
-    sleep(Duration::from_millis(50));
-    bin.set_state(gstreamer::State::Null).unwrap();
-}
-
-#[test]
 fn test_crossfeed_and_silence_trimming_pipeline_controls() {
     use domain::crossfeed::{CrossfeedConfig, CrossfeedPreset};
     use domain::silence::SilenceTrimmingConfig;

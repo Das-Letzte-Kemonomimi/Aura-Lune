@@ -296,12 +296,19 @@ async fn test_save_scanned_track_atomic_and_prunes_empty_albums() {
     db.delete_track(t1_id).await.unwrap();
     assert!(db.list_albums().await.unwrap().is_empty());
 
-    // Same for stale track cleanup during directory rescans.
+    // Same for the batch delete that rescans use for stale tracks.
     let track2 = make_dummy_track("/music/ef/02.flac", "Track 2", "TENMON");
     db.save_scanned_track(&track2, "ef Soundtrack", "TENMON", Some(2008), None, None)
         .await
         .unwrap();
-    let removed = db.delete_stale_tracks("/music/ef", &[]).await.unwrap();
+    let stale: Vec<(i64, Option<i64>)> = db
+        .tracks_under("/music/ef")
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|(id, _, album_id)| (id, album_id))
+        .collect();
+    let removed = db.delete_tracks_by_ids(&stale).await.unwrap();
     assert_eq!(removed, 1);
     assert!(db.list_albums().await.unwrap().is_empty());
 }

@@ -2,8 +2,7 @@ use domain::device::BluetoothCodec;
 use domain::queue::{LoopMode, PlaybackQueue, QueueItem};
 use domain::renamer::{format_pattern_for_track, sanitize_filename_part, RenamerTrackInfo};
 use domain::stem_project::{
-    default_stem_color, default_stem_label, linear_gain_to_slider, slider_to_db,
-    slider_to_linear_gain,
+    default_stem_color, default_stem_label, slider_to_db, slider_to_linear_gain,
 };
 use domain::theme::default_themes;
 use domain::transcode::{ExportFormat, TimeRange};
@@ -35,7 +34,7 @@ fn test_volume_mapping_keypoints() {
 }
 
 #[test]
-fn test_volume_mapping_monotonicity_and_roundtrip() {
+fn test_volume_mapping_monotonicity() {
     let mut prev_gain = -1.0;
     for i in 0..=100 {
         let slider = i as f32 / 100.0;
@@ -45,12 +44,6 @@ fn test_volume_mapping_monotonicity_and_roundtrip() {
             "Monotonicity violated at slider {slider}"
         );
         prev_gain = gain;
-
-        let recovered_slider = linear_gain_to_slider(gain);
-        assert!(
-            (recovered_slider - slider).abs() < 1e-4,
-            "Roundtrip failed for slider {slider}: got {recovered_slider}"
-        );
     }
 }
 

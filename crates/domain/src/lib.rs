@@ -70,9 +70,9 @@ pub use silence::{SilenceBounds, SilenceScanner, SilenceTrimmingConfig, TrimActi
 pub use smart_playlist::{SmartPlaylist, SmartRule, SmartRules, SmartTrack};
 pub use sound_profile::{plan_switch, ProfileSwitch, SoundProfile};
 pub use stem_project::{
-    default_stem_color, default_stem_label, effective_channel_gain, linear_gain_to_slider,
-    slider_to_db, slider_to_linear_gain, ChannelMixSetting, ModelPackInfo, StemChannel,
-    StemProject, StemProjectMix, StemProjectStatus, StemQualityTier,
+    default_stem_color, default_stem_label, effective_channel_gain, slider_to_db,
+    slider_to_linear_gain, ChannelMixSetting, ModelPackInfo, StemChannel, StemProject,
+    StemProjectMix, StemProjectStatus, StemQualityTier,
 };
 pub use theme::{default_themes, upgrade_builtin_theme, Theme, ThemeTokens};
 pub use transcode::{DspExportSettings, ExportFormat, TimeRange};

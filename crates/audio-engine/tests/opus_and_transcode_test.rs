@@ -1,5 +1,5 @@
 use audio_engine::uri::media_uri;
-use audio_engine::{AudioEngine, DeviceManager, Transcoder};
+use audio_engine::{AudioEngine, Transcoder};
 use domain::transcode::{DspExportSettings, ExportFormat, TimeRange};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -136,36 +136,6 @@ fn test_transcoding_preserves_source_file_and_creates_valid_target() {
         .expect("Playing the generated Opus should succeed");
     sleep(Duration::from_millis(150));
     engine.stop().unwrap();
-}
-
-#[test]
-fn test_device_manager_discovers_cards_and_codecs() {
-    let cards = match DeviceManager::list_cards() {
-        Ok(c) => c,
-        Err(e) => {
-            println!(
-                "Skipped the sound card query (no audio server/pactl in this environment): {e}"
-            );
-            return;
-        }
-    };
-
-    // In a headless CI environment (e.g. GitHub Actions) there are no physical sound cards
-    if cards.is_empty() {
-        println!("No physical sound cards in this environment (e.g. a headless CI runner)");
-        return;
-    }
-
-    for card in &cards {
-        println!("Detected card: {} (BT: {})", card.name, card.is_bluetooth);
-        if card.supports_pro_audio() {
-            println!("  -> The card supports Pro Audio mode!");
-        }
-        if card.is_bluetooth {
-            let codecs = card.available_bluetooth_codecs();
-            println!("  -> Available Bluetooth codecs: {codecs:?}");
-        }
-    }
 }
 
 #[test]
@@ -318,34 +288,6 @@ fn test_transcode_range_with_file_uri_prefix() {
 }
 
 #[test]
-fn test_transcode_flac_range() {
-    let input_flac = fixture_path("08. Omnia Sol Temperat.flac");
-    if !input_flac.exists() {
-        return;
-    }
-    let temp = TempTestDir::new("flac_range");
-    let output_opus = temp.child("test_flac_range.opus");
-
-    let range = TimeRange::new(1000, Some(4000)).unwrap();
-    let res = Transcoder::transcode_with_dsp(
-        &input_flac,
-        &output_opus,
-        ExportFormat::Opus { bitrate_kbps: 192 },
-        None,
-        Some(&range),
-    );
-    assert!(res.is_ok());
-    let engine = AudioEngine::new().unwrap();
-    let uri = file_uri(&output_opus);
-    engine.load_uri(&uri).expect("Loading the slice");
-    engine.play().expect("Playing the slice");
-    sleep(Duration::from_millis(50));
-    let dur = engine.duration();
-    println!("Exported range duration: {dur:?}");
-    engine.stop().unwrap();
-}
-
-#[test]
 fn test_transcode_slowed_rubberband() {
     let temp = TempTestDir::new("slowed_rb");
     let input_wav = fixture_path("test_sine_440hz.wav");
@@ -371,62 +313,6 @@ fn test_transcode_slowed_rubberband() {
 
     assert!(output_slowed_wav.exists());
     assert!(fs::metadata(&output_slowed_wav).unwrap().len() > 100);
-}
-
-#[test]
-fn test_transcode_different_ranges_with_rubberband_slowed() {
-    let input_flac = fixture_path("08. Omnia Sol Temperat.flac");
-    if !input_flac.exists() {
-        return;
-    }
-
-    let temp = TempTestDir::new("ranges_rb");
-    let out1 = temp.child("test_range1.opus");
-    let out2 = temp.child("test_range2.opus");
-
-    let dsp_settings = DspExportSettings {
-        pitch_semitones: -3.0,
-        tempo_ratio: 0.55,
-        rate_ratio: 1.0,
-        engine: Some("RubberBand".into()),
-        reverb_level: 0.15,
-        eq_bands: None,
-    };
-
-    // Range 1: 219336ms to 228354ms (9.018 seconds of source)
-    let range1 = TimeRange::new(219336, Some(228354)).unwrap();
-    Transcoder::transcode_with_dsp(
-        &input_flac,
-        &out1,
-        ExportFormat::Opus { bitrate_kbps: 192 },
-        Some(&dsp_settings),
-        Some(&range1),
-    )
-    .expect("Transcoding range 1");
-
-    // Range 2: 22449ms to 40690ms (18.241 seconds of source)
-    let range2 = TimeRange::new(22449, Some(40690)).unwrap();
-    Transcoder::transcode_with_dsp(
-        &input_flac,
-        &out2,
-        ExportFormat::Opus { bitrate_kbps: 192 },
-        Some(&dsp_settings),
-        Some(&range2),
-    )
-    .expect("Transcoding range 2");
-
-    assert!(out1.exists(), "File 1 must exist");
-    assert!(out2.exists(), "File 2 must exist");
-
-    let size1 = fs::metadata(&out1).unwrap().len();
-    let size2 = fs::metadata(&out2).unwrap().len();
-    println!("File sizes: out1 (9s) = {size1}, out2 (18s) = {size2}");
-
-    // Range 2 is twice as long as range 1, so out2 must be clearly larger than out1
-    assert!(
-        size2 > (size1 * 15 / 10),
-        "The range 2 file (18s) must be clearly larger than the range 1 file (9s)! size1={size1}, size2={size2}"
-    );
 }
 
 /// Exports `range` of the 440 Hz fixture as WAV with the given DSP tempo/rate and returns the

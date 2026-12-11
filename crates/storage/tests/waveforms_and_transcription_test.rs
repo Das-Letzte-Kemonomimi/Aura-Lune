@@ -3,40 +3,12 @@ mod common;
 use common::{make_dummy_track, setup_test_db};
 
 #[tokio::test]
-async fn test_track_waveform_storage() {
+async fn test_track_waveform_profile_storage() {
     let db = setup_test_db().await;
     let track = make_dummy_track("/music/test_wave.flac", "Waveform Track", "Artist");
     let track_id = db.upsert_track(&track).await.unwrap();
 
-    // 1. Initial check - should be None
-    assert!(db.get_track_waveform(track_id).await.unwrap().is_none());
-
-    // 2. Save waveform peaks
-    let sample_peaks = vec![0.15f32, 0.45, 0.88, 0.95, 0.62, 0.33];
-    let peaks_json = serde_json::to_string(&sample_peaks).unwrap();
-    db.save_track_waveform(track_id, sample_peaks.len() as i64, &peaks_json)
-        .await
-        .unwrap();
-
-    // 3. Retrieve and verify
-    let fetched_json = db.get_track_waveform(track_id).await.unwrap().unwrap();
-    let fetched_peaks: Vec<f32> = serde_json::from_str(&fetched_json).unwrap();
-    assert_eq!(fetched_peaks.len(), 6);
-    assert!((fetched_peaks[2] - 0.88).abs() < 1e-4);
-
-    // 4. Overwrite (upsert)
-    let updated_peaks = vec![0.5f32, 0.9f32];
-    let updated_json = serde_json::to_string(&updated_peaks).unwrap();
-    db.save_track_waveform(track_id, updated_peaks.len() as i64, &updated_json)
-        .await
-        .unwrap();
-
-    let updated_fetched = db.get_track_waveform(track_id).await.unwrap().unwrap();
-    let updated_result: Vec<f32> = serde_json::from_str(&updated_fetched).unwrap();
-    assert_eq!(updated_result.len(), 2);
-    assert_eq!(updated_result[0], 0.5);
-
-    // 5. Versioned spectral waveform profile with bands and file mtime invalidation
+    // Versioned spectral waveform profile with bands and file mtime invalidation
     let bands_json = "[[0.8,0.4,0.1],[0.2,0.7,0.9]]";
     db.save_track_waveform_profile(
         track_id,
@@ -235,34 +207,4 @@ async fn test_transcription_cache_ignores_other_versions_and_keeps_one_row() {
         .unwrap()
         .unwrap();
     assert_eq!(current.file_hash, "h2");
-}
-
-#[tokio::test]
-async fn test_ai_models_registry() {
-    let db = setup_test_db().await;
-
-    let model_info = domain::analysis::AiModelInfo {
-        id: "htdemucs_v4".to_string(),
-        name: "HTDemucs v4".to_string(),
-        task_type: domain::analysis::AiTaskType::StemSeparation,
-        file_path: "/models/htdemucs.onnx".to_string(),
-        file_size: 80_000_000,
-        sha256: "abc123sha256".to_string(),
-        license: "MIT".to_string(),
-        download_url: Some("https://example.com/htdemucs.onnx".to_string()),
-        description: "4-Stem separation model".to_string(),
-        is_installed: true,
-        companions: Vec::new(),
-    };
-    db.register_ai_model(&model_info).await.unwrap();
-    let models = db.list_ai_models().await.unwrap();
-    assert_eq!(models.len(), 1);
-    assert_eq!(models[0].name, "HTDemucs v4");
-
-    let fetched_model = db.get_ai_model("htdemucs_v4").await.unwrap();
-    assert!(fetched_model.is_some());
-    assert_eq!(fetched_model.unwrap().sha256, "abc123sha256");
-
-    db.delete_ai_model("htdemucs_v4").await.unwrap();
-    assert!(db.get_ai_model("htdemucs_v4").await.unwrap().is_none());
 }

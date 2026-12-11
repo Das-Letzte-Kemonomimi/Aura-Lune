@@ -127,19 +127,6 @@ pub fn slider_to_linear_gain(slider: f32) -> f32 {
     }
 }
 
-/// Converts a linear gain factor to a fader value [0.0 .. 1.0].
-pub fn linear_gain_to_slider(gain: f32) -> f32 {
-    let g = gain.max(0.0);
-    if g <= 0.0001 {
-        0.0
-    } else if g <= 1.0 {
-        g.sqrt() * 0.75
-    } else {
-        let boost_norm = ((g - 1.0) / (2.0 - 1.0)).min(1.0);
-        0.75 + boost_norm * 0.25
-    }
-}
-
 /// Returns the value in decibels (dB) for the given fader position [0.0 .. 1.0].
 pub fn slider_to_db(slider: f32) -> f32 {
     let gain = slider_to_linear_gain(slider);
