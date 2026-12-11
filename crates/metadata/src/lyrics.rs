@@ -216,6 +216,9 @@ pub fn parse_lrc_content(content: &str) -> Vec<LyricLineDto> {
     lines
 }
 
+/// No song is longer than a day, so a later time is a damaged tag.
+const MAX_TIMESTAMP_MS: u64 = 24 * 60 * 60 * 1_000;
+
 pub(crate) fn parse_timestamp_tag(tag: &str) -> Option<u64> {
     // Format mm:ss.xx or mm:ss.xxx or mm:ss:xx
     let parts: Vec<&str> = tag.split(':').collect();
@@ -243,7 +246,11 @@ pub(crate) fn parse_timestamp_tag(tag: &str) -> Option<u64> {
         0
     };
 
-    Some(minutes * 60_000 + seconds * 1_000 + millis)
+    minutes
+        .checked_mul(60_000)?
+        .checked_add(seconds.checked_mul(1_000)?)?
+        .checked_add(millis)
+        .filter(|ms| *ms <= MAX_TIMESTAMP_MS)
 }
 
 /// Tries to find a local .lrc file next to the audio track.
