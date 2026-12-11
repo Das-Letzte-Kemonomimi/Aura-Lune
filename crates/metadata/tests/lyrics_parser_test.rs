@@ -101,3 +101,11 @@ fn angle_brackets_that_are_not_times_are_text() {
     assert_eq!(lines[1].text, "a <3");
     assert_eq!(lines[1].words, vec![word(2_000, None, "a <3")]);
 }
+
+#[test]
+fn an_absurd_time_is_not_a_time() {
+    let lines = parse_lrc_content("[999999999999999999:00.00]broken\n[00:01.00]fine");
+
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].time_ms, 1_000);
+}

@@ -56,11 +56,10 @@ impl MusicBrainzClient {
 
     /// One rate-limited GET of `path` (starting with `/`) as JSON.
     pub(crate) async fn get_json(&self, path: &str) -> Result<serde_json::Value, MetadataError> {
-        self.wait_rate_limit().await;
         let url = format!("{}{path}", self.base_url);
         debug!("MusicBrainz API request: {url}");
-        let resp =
-            http::send_with_retry(self.http.get(&url).header("Accept", "application/json")).await?;
+        let request = self.http.get(&url).header("Accept", "application/json");
+        let resp = http::send_with_retry_paced(request, &self.limiter).await?;
         if !resp.status().is_success() {
             return Err(MetadataError::Query(format!(
                 "MusicBrainz server returned HTTP status: {}",
@@ -68,11 +67,6 @@ impl MusicBrainzClient {
             )));
         }
         Ok(resp.json().await?)
-    }
-
-    /// Enforces the limit of 1 request per second (MusicBrainz rate limit).
-    async fn wait_rate_limit(&self) {
-        self.limiter.wait().await;
     }
 
     /// Searches releases by album title and artist.

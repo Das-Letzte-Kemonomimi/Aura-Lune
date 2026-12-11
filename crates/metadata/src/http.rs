@@ -104,8 +104,26 @@ pub fn retry_delay(attempt: u32, retry_after: Option<&str>) -> Duration {
 pub async fn send_with_retry(
     request: reqwest::RequestBuilder,
 ) -> Result<reqwest::Response, reqwest::Error> {
+    send_attempts(request, None).await
+}
+
+/// [`send_with_retry`] for a service with a rate limit: every attempt waits for its turn.
+pub async fn send_with_retry_paced(
+    request: reqwest::RequestBuilder,
+    limiter: &RateLimiter,
+) -> Result<reqwest::Response, reqwest::Error> {
+    send_attempts(request, Some(limiter)).await
+}
+
+async fn send_attempts(
+    request: reqwest::RequestBuilder,
+    limiter: Option<&RateLimiter>,
+) -> Result<reqwest::Response, reqwest::Error> {
     let mut attempt = 1;
     loop {
+        if let Some(limiter) = limiter {
+            limiter.wait().await;
+        }
         let Some(next) = request.try_clone() else {
             return request.send().await;
         };

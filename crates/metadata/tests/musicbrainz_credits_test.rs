@@ -190,3 +190,16 @@ async fn a_server_error_is_an_error_not_a_missing_song() {
         .await;
     assert!(result.is_err());
 }
+
+#[tokio::test]
+async fn a_retry_waits_for_its_turn_too() {
+    let (base, requests) = serve(vec![(503, json!({})), (200, json!({}))]);
+
+    MusicBrainzClient::with_base_url(base)
+        .release_matches_sample_tracks("some-release", &["Song".to_string()])
+        .await;
+
+    let requests = requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert!(requests[1].1.duration_since(requests[0].1) >= Duration::from_millis(1000));
+}
