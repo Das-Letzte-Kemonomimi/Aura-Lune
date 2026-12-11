@@ -46,6 +46,18 @@ pub const AUTOPLAY_SETTING: &str = "autoplay_enabled";
 /// Backend setting that enables/disables restoring the previous playback session on startup.
 pub const RESTORE_SESSION_SETTING: &str = "restore_session_on_startup";
 
+/// Notes how large the screen is, which is as large as a wallpaper ever needs to be.
+fn record_screen_size(app: &tauri::App) {
+    let Ok(monitors) = app.available_monitors() else {
+        return;
+    };
+    let (width, height) = monitors.iter().fold((0, 0), |(width, height), monitor| {
+        let size = monitor.size();
+        (size.width.max(width), size.height.max(height))
+    });
+    crate::media_cache::init_screen_size(width, height);
+}
+
 fn init_storage_and_paths(
     app: &tauri::App,
     rt: &tokio::runtime::Runtime,
@@ -64,6 +76,7 @@ fn init_storage_and_paths(
     let cache_dir = data_dir.join("cache");
     crate::media_protocol::init_app_data_dir(data_dir.clone());
     crate::media_cache::init_thumbnail_cache_dir(cache_dir.join("thumbs"));
+    record_screen_size(app);
 
     let db = match rt.block_on(Database::open(&db_path)) {
         Ok(db) => db,

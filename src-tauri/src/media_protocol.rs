@@ -9,7 +9,9 @@
 //! - `auralune-media://localhost/audio/track/{track_id}` (the Recap soundtrack; Range requests, read-only)
 
 use crate::commands::paths::{media_mime_for_ext, AUDIO_EXTENSIONS, BACKGROUND_EXTENSIONS};
-use crate::media_cache::{fnv64, run_thumbnail_job, thumbnail_file, thumbnail_for_audio};
+use crate::media_cache::{
+    fnv64, run_thumbnail_job, screen_size, thumbnail_file, thumbnail_for_audio, wallpaper_variant,
+};
 use crate::AppState;
 use std::collections::HashMap;
 use std::fs::File;
@@ -781,6 +783,33 @@ pub fn serve_media_file(
         .unwrap_or_else(|_| response_404())
 }
 
+/// Serves a theme wallpaper, resized to the screen when the stored image is much larger.
+/// Videos are fetched with `Range` requests and always come from the original file.
+pub fn serve_background(
+    dir: &Path,
+    file_name: &str,
+    range_header: Option<&str>,
+    head_only: bool,
+    screen: (u32, u32),
+) -> Response<Vec<u8>> {
+    if range_header.is_none() {
+        let variant = wallpaper_variant(&dir.join(file_name), screen);
+        let location = variant
+            .as_deref()
+            .and_then(|path| Some((path.parent()?, path.file_name()?.to_str()?)));
+        if let Some((folder, name)) = location {
+            return serve_media_file(folder, name, &["jpg", "png"], None, head_only);
+        }
+    }
+    serve_media_file(
+        dir,
+        file_name,
+        BACKGROUND_EXTENSIONS,
+        range_header,
+        head_only,
+    )
+}
+
 /// Asynchronous Tauri URI scheme protocol handler registered under `auralune-media`.
 pub fn handle_request<R: Runtime>(
     ctx: UriSchemeContext<'_, R>,
@@ -829,17 +858,26 @@ pub fn handle_request<R: Runtime>(
                 let file_name = file_name.clone();
                 let range_header = range_header.clone();
                 match data_dir {
-                    Some(dir) => tauri::async_runtime::spawn_blocking(move || {
-                        serve_media_file(
-                            &backgrounds_dir(&dir),
-                            &file_name,
-                            BACKGROUND_EXTENSIONS,
-                            range_header.as_deref(),
-                            head_only,
-                        )
-                    })
-                    .await
-                    .unwrap_or_else(|_| response_404()),
+                    Some(dir) => {
+                        let ranged = range_header.is_some();
+                        let serve = move || {
+                            serve_background(
+                                &backgrounds_dir(&dir),
+                                &file_name,
+                                range_header.as_deref(),
+                                head_only,
+                                screen_size(),
+                            )
+                        };
+                        // A request for the whole file may resize it, so it queues with the
+                        // other image work. Video chunks must not wait for that.
+                        let served = if ranged {
+                            tokio::task::spawn_blocking(serve).await
+                        } else {
+                            run_thumbnail_job(serve).await
+                        };
+                        served.unwrap_or_else(|_| response_404())
+                    }
                     None => response_404(),
                 }
             }
