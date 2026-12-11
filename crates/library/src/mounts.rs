@@ -86,7 +86,7 @@ fn survey(
 
 /// The mount points of a mount table: column `column` of `/proc/self/mountinfo` (4) or
 /// `/etc/fstab` (1). Both write blanks and backslashes as octal escapes.
-fn mount_points(table: &str, column: usize) -> Vec<PathBuf> {
+pub(crate) fn mount_points(table: &str, column: usize) -> Vec<PathBuf> {
     table
         .lines()
         .filter(|line| !line.trim_start().starts_with('#'))
