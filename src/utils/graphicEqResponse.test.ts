@@ -7,7 +7,7 @@ import {
   sampleGraphicEqCurve,
 } from './graphicEqResponse';
 
-// Keep in sync with `GOLDEN_A` / `GOLDEN_B` in crates/audio-engine/tests/graphic_eq_response_test.rs,
+// Keep in sync with `GOLDEN_A` / `GOLDEN_B` in crates/audio-engine/tests/it/graphic_eq_response_test.rs,
 // which measures the real equalizer-10bands element.
 const FREQS = [25, 60, 120, 250, 500, 1000, 2000, 4000, 8000, 16000];
 const BANDS_A = [6, 5, 4, 2, 0.5, 0, 0, 0, 0, 0];

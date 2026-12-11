@@ -1,8 +1,6 @@
 //! A seek that arrives while the pipeline is still starting.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use std::time::{Duration, Instant};
 
 /// The window is a few milliseconds wide and was hit about one time in eight, so the start is
