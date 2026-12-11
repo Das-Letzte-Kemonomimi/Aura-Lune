@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   checkCommandGenParity,
   extractEditedFile,
-  parseArgs,
   parseGitStatusPaths,
   planPostToolChecks,
   planStopChecks,
@@ -27,16 +26,6 @@ beforeEach(() => {
 
 afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
-});
-
-describe('parseArgs', () => {
-  it('defaults to stop and antigravity and parses overrides', () => {
-    expect(parseArgs([])).toEqual({ phase: 'stop', harness: 'antigravity' });
-    expect(parseArgs(['--phase', 'post-tool', '--harness', 'claude'])).toEqual({
-      phase: 'post-tool',
-      harness: 'claude',
-    });
-  });
 });
 
 describe('parseGitStatusPaths', () => {

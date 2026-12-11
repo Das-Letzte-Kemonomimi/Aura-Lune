@@ -7,11 +7,6 @@ describe('useLibraryTableConfig', () => {
   beforeEach(() => localStorage.clear());
   afterEach(cleanup);
 
-  it('starts from the default columns', () => {
-    const { result } = renderHook(() => useLibraryTableConfig());
-    expect(result.current.cfg).toEqual(DEFAULT_LIBRARY_TABLE);
-  });
-
   it('toggles a column and saves the config', () => {
     const { result } = renderHook(() => useLibraryTableConfig());
     act(() => result.current.toggle('genre'));

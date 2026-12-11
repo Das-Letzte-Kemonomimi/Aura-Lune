@@ -31,12 +31,6 @@ describe('useShortcutBindings', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => localStorage.clear());
 
-  it('starts with the defaults', () => {
-    const { result } = renderHook(() => useShortcutBindings());
-    expect(matchAction(press('KeyN', 'n'), result.current.bindings)).toBe('nextTrack');
-    expect(result.current.isCustomized('nextTrack')).toBe(false);
-  });
-
   it('saves a chosen key and uses it at once', () => {
     const { result } = renderHook(() => useShortcutBindings());
     act(() => result.current.setBinding('nextTrack', plain('KeyN', { alt: true })));

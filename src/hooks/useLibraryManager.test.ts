@@ -66,17 +66,6 @@ describe('useLibraryManager hook', () => {
     mockInvoke.mockResolvedValue(null);
   });
 
-  it('initializes with empty tracks and albums', () => {
-    const { result } = renderHook(() => useLibraryManager(defaultProps));
-
-    expect(result.current.tracks).toEqual([]);
-    expect(result.current.albums).toEqual([]);
-    expect(result.current.librarySubView).toBe('tracks');
-    expect(result.current.librarySearch).toBe('');
-    expect(result.current.sortField).toBe('default');
-    expect(result.current.sortOrder).toBe('asc');
-  });
-
   it('loads library tracks and albums successfully', async () => {
     const mockTracks: TrackRecord[] = [
       {

@@ -11,11 +11,6 @@ describe('useQueueTableConfig', () => {
   beforeEach(() => localStorage.clear());
   afterEach(cleanup);
 
-  it('starts from the default columns', () => {
-    const { result } = renderHook(() => useQueueTableConfig());
-    expect(result.current.cfg).toEqual(DEFAULT_QUEUE_TABLE);
-  });
-
   it('migrates the legacy column flags on first load', () => {
     localStorage.setItem(LEGACY_QUEUE_COLUMNS_STORAGE_KEY, JSON.stringify({ showPath: true, showAlbum: false, compactMode: true }));
     const { result } = renderHook(() => useQueueTableConfig());

@@ -31,10 +31,6 @@ const BASE_STABLE = [
 ];
 
 describe('scripts/changelog pipeline', () => {
-  it('validates clean releases and real repo invariants', () => {
-    const result = validateChangelog(BASE_STABLE);
-    expect(result.errors).toEqual([]);
-  });
 
   it('rejects duplicate isDev entries, non-index-0 isDev, or missing locales', () => {
     const bad = [

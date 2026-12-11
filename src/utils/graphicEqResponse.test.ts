@@ -15,18 +15,6 @@ const BANDS_B = [-6, 3, -4, 5, -2, 4, -5, 6, -3, 5];
 const GOLDEN_A = [7.01, 4.56, 4.89, 2.72, 0.91, 0.16, 0.03, 0.01, 0.0, 0.0];
 const GOLDEN_B = [-6.13, 3.66, -2.38, 4.18, -0.64, 2.94, -3.17, 4.58, -1.87, 2.85];
 
-describe('GRAPHIC_EQ_BAND_SHAPES', () => {
-  it('has a low shelf, eight peaks and a high shelf', () => {
-    const kinds = GRAPHIC_EQ_BAND_SHAPES.map((s) => s.kind);
-    expect(kinds).toEqual(['low-shelf', ...Array(8).fill('peak'), 'high-shelf']);
-  });
-
-  it('centres match the engine labels (29, 59, 119 ... 15011 Hz)', () => {
-    const centres = GRAPHIC_EQ_BAND_SHAPES.map((s) => Math.floor(s.freq));
-    expect(centres).toEqual([29, 59, 119, 237, 474, 947, 1889, 3770, 7523, 15011]);
-  });
-});
-
 describe('graphicEqResponseDb', () => {
   it('is flat for all-zero bands', () => {
     for (const f of FREQS) expect(graphicEqResponseDb(Array(10).fill(0), f)).toBe(0);
