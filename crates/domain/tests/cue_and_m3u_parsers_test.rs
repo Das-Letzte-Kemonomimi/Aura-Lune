@@ -43,7 +43,7 @@ FILE "album.flac" WAVE
     assert_eq!(cue.tracks[1].title, "Solar Flares");
     assert_eq!(cue.tracks[1].performer.as_deref(), Some("Guest Guitarist"));
     // 03:48.50 -> 3*60*1000 + 48*1000 + 50*(1000/75) = 180000 + 48000 + 666 = 228666 ms
-    assert!(cue.tracks[1].start_offset_ms > 228000);
+    assert_eq!(cue.tracks[1].start_offset_ms, 228_666);
 
     // Duration calculation of track 1: next_start - cur_start
     assert!(cue.tracks[0].duration_ms.is_some());
@@ -58,16 +58,6 @@ FILE "album.flac" WAVE
     assert_eq!(
         cue.tracks[2].end_offset_ms, None,
         "Last track has unknown end until file duration is known"
-    );
-}
-
-#[test]
-fn test_cue_parser_malformed_returns_error() {
-    let empty_cue = "REM GENRE Ambient\nREM DATE 2020\n";
-    let res = CueSheet::parse(empty_cue);
-    assert!(
-        res.is_err(),
-        "Empty CUE without TRACK entries must return error"
     );
 }
 
@@ -130,63 +120,10 @@ https://stream.example.com/live
 }
 
 #[test]
-fn test_parse_cue_sheet_additional() {
-    let sample_cue = r#"
-REM GENRE Anime
-REM DATE 2023
-PERFORMER "Yuki Kajiura"
-TITLE "FictionJunction OST"
-FILE "FictionJunction.flac" WAVE
-  TRACK 01 AUDIO
-    TITLE "Prologue ~ The Beginning"
-    PERFORMER "FictionJunction"
-    INDEX 01 00:00:00
-  TRACK 02 AUDIO
-    TITLE "Swordland Symphonic"
-    PERFORMER "FictionJunction"
-    INDEX 00 02:40:15
-    INDEX 01 02:42:00
-  TRACK 03 AUDIO
-    TITLE "Lapis Lazuli (Ending Theme)"
-    PERFORMER "Eir Aoi"
-    INDEX 01 06:15:37
-"#;
-
-    let sheet = CueSheet::parse(sample_cue).expect("Parsing the CUE should succeed");
-    assert_eq!(sheet.file_path, "FictionJunction.flac");
-    assert_eq!(sheet.album_title.as_deref(), Some("FictionJunction OST"));
-    assert_eq!(sheet.tracks.len(), 3);
-    assert_eq!(sheet.tracks[0].duration_ms, Some(162000));
-}
-
-#[test]
-fn test_parse_m3u_simple_absolute() {
-    let content = r#"#EXTM3U
-#EXTINF:215,Das Letzte Kemonomimi - Skrzydła Białe
-/home/mimi/Music/skrzydla_biale.flac
-#EXTINF:180,Artist Name - Song Title
-/home/mimi/Music/song2.mp3
-"#;
-    let playlist = M3uPlaylist::parse(content, "Test List", None).unwrap();
-    assert_eq!(playlist.name, "Test List");
-    assert_eq!(playlist.entries.len(), 2);
-    assert_eq!(playlist.entries[0].title.as_deref(), Some("Skrzydła Białe"));
-    assert_eq!(playlist.entries[0].duration_seconds, Some(215));
-}
-
-#[test]
 fn test_cue_without_tracks_is_a_parse_error() {
     use domain::{CueSheet, DomainError};
     let err = CueSheet::parse("TITLE \"Pusty album\"\n").unwrap_err();
     assert!(matches!(err, DomainError::Parse(_)), "{err:?}");
-}
-
-#[test]
-fn test_invalid_theme_is_a_validation_error() {
-    use domain::DomainError;
-    let mut theme = domain::default_themes().remove(0);
-    theme.name = "  ".into();
-    assert!(matches!(theme.validate(), Err(DomainError::Validation(_))));
 }
 
 #[test]

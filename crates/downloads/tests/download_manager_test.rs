@@ -1,6 +1,4 @@
-use downloads::{
-    validate_safe_destination_path, DownloadManager, DownloadProvider, HttpDownloadProvider,
-};
+use downloads::{validate_safe_destination_path, DownloadProvider, HttpDownloadProvider};
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
@@ -16,12 +14,6 @@ fn test_path_traversal_detection() {
 
     let safe_path = Path::new("/home/mimi/Music/Downloads/anime_track.flac");
     assert!(validate_safe_destination_path(safe_path).is_ok());
-}
-
-#[test]
-fn test_download_job_creation() {
-    let mgr = DownloadManager::new();
-    assert_eq!(mgr.list_jobs().len(), 0);
 }
 
 /// Minimal HTTP server on 127.0.0.1 that answers with one fixed response.

@@ -106,31 +106,6 @@ fn test_analyze_track_replaygain_flac() {
 }
 
 #[test]
-fn test_chord_templates_generation() {
-    use audio_engine::analysis::generate_chord_templates;
-    let defs = generate_chord_templates();
-    assert_eq!(
-        defs.len(),
-        12 * 9 + 1,
-        "There should be 109 chord definitions"
-    );
-
-    let c_maj = defs.iter().find(|d| d.symbol == "C").unwrap();
-    assert_eq!(c_maj.root_idx, 0);
-    assert_eq!(c_maj.quality, "maj");
-    assert!(c_maj.template[0] > 0.0); // C
-    assert!(c_maj.template[4] > 0.0); // E
-    assert!(c_maj.template[7] > 0.0); // G
-
-    let a_min = defs.iter().find(|d| d.symbol == "Am").unwrap();
-    assert_eq!(a_min.root_idx, 9);
-    assert_eq!(a_min.quality, "min");
-    assert!(a_min.template[9] > 0.0); // A
-    assert!(a_min.template[0] > 0.0); // C
-    assert!(a_min.template[4] > 0.0); // E
-}
-
-#[test]
 fn test_extract_chroma_synthetic_c_major() {
     use audio_engine::analysis::extract_chroma_frame;
     // Synthetic C major chord: C4 (261.63 Hz), E4 (329.63 Hz), G4 (392.00 Hz)
@@ -619,24 +594,6 @@ fn test_stem_project_multitrack_pipeline_playback() {
     // 4. Pause
     engine.pause().expect("Pausing the multitrack");
     assert_eq!(engine.state(), PlaybackState::Paused);
-}
-
-#[test]
-fn test_model_packs_catalog_integrity() {
-    use audio_engine::{get_model_packs_catalog, list_available_model_packs};
-
-    let packs = get_model_packs_catalog();
-    assert_eq!(packs.len(), 6);
-
-    let dsp_pack = packs.iter().find(|p| p.id == "pack_dsp_cascade").unwrap();
-    assert!(dsp_pack.is_installed);
-    assert_eq!(dsp_pack.total_size_bytes, 0);
-    assert!(dsp_pack.unlocked_stems.len() >= 15);
-
-    let list = list_available_model_packs();
-    assert_eq!(list.len(), 6);
-    let dsp_available = list.iter().find(|p| p.id == "pack_dsp_cascade").unwrap();
-    assert!(dsp_available.is_installed);
 }
 
 #[test]

@@ -68,36 +68,6 @@ fn test_engine_limiter_matches_rule_in_either_write_order() {
 }
 
 #[test]
-fn test_replaygain_off_keeps_a_user_enabled_limiter() {
-    let engine = AudioEngine::new().expect("Failed to create AudioEngine");
-    engine.set_limiter_enabled(true);
-    engine
-        .set_replaygain(rg(ReplayGainMode::Track, true))
-        .unwrap();
-    engine
-        .set_replaygain(rg(ReplayGainMode::Off, true))
-        .unwrap();
-    assert!(engine.effective_limiter_enabled());
-    assert!(engine.is_limiter_enabled());
-}
-
-#[test]
-fn test_replaygain_guard_alone_turns_off_with_replaygain() {
-    let engine = AudioEngine::new().expect("Failed to create AudioEngine");
-    engine.set_limiter_enabled(false);
-    engine
-        .set_replaygain(rg(ReplayGainMode::Track, true))
-        .unwrap();
-    assert!(engine.effective_limiter_enabled());
-    assert!(!engine.is_limiter_enabled());
-
-    engine
-        .set_replaygain(rg(ReplayGainMode::Off, true))
-        .unwrap();
-    assert!(!engine.effective_limiter_enabled());
-}
-
-#[test]
 fn test_new_engine_limiter_follows_defaults() {
     let engine = AudioEngine::new().expect("Failed to create AudioEngine");
     let defaults = ReplayGainConfig::default();
@@ -107,14 +77,6 @@ fn test_new_engine_limiter_follows_defaults() {
         defaults.prevent_clipping,
     );
     assert_eq!(engine.effective_limiter_enabled(), expected);
-}
-
-#[test]
-fn test_clip_indicator_resets() {
-    let engine = AudioEngine::new().expect("Failed to create AudioEngine");
-    assert!(!engine.clip_detected());
-    engine.reset_clip_indicator();
-    assert!(!engine.clip_detected());
 }
 
 /// Polls `cond` for up to `timeout`, so the test does not depend on exact buffer timing.

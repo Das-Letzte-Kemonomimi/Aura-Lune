@@ -359,20 +359,6 @@ impl Database {
         std::iter::repeat_n("?", len).collect::<Vec<_>>().join(", ")
     }
 
-    /// Returns `true` if any indexed track was scanned with an older `tag_version`.
-    pub async fn has_tracks_needing_tag_refresh(
-        &self,
-        min_tag_version: i64,
-    ) -> Result<bool, StorageError> {
-        let needed: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM tracks WHERE tag_version < ?1 LIMIT 1);",
-        )
-        .bind(min_tag_version)
-        .fetch_one(&self.pool)
-        .await?;
-        Ok(needed)
-    }
-
     /// Lists `(id, path)` for tracks whose `tag_version` is older than `min_tag_version`.
     pub async fn list_tracks_needing_tag_refresh(
         &self,

@@ -58,4 +58,8 @@ fn test_band_edits_never_enable_the_graphic_eq_or_its_preamp() {
     engine.set_equalizer_enabled(true);
     assert_eq!(engine.get_equalizer_bands(), [4.0; 10]);
     assert_db(engine.effective_preamp_db(), -4.0);
+
+    // Bypassing keeps the bands for the next time.
+    engine.set_equalizer_enabled(false);
+    assert_eq!(engine.get_equalizer_bands(), [4.0; 10]);
 }

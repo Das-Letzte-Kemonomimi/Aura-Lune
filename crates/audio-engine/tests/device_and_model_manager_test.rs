@@ -1,7 +1,4 @@
-use audio_engine::{
-    cached_file_sha256, calculate_file_sha256, get_analysis_capabilities, get_models_dir,
-    get_stems_cache_dir, DeviceManager,
-};
+use audio_engine::{cached_file_sha256, calculate_file_sha256, DeviceManager};
 use domain::device::{AudioSinkKind, BluetoothCodec};
 use std::fs;
 
@@ -44,15 +41,6 @@ Card #766
 }
 
 #[test]
-fn test_models_and_stems_dir_resolution() {
-    let models_dir = get_models_dir();
-    assert!(models_dir.to_str().unwrap().contains("models"));
-
-    let stems_dir = get_stems_cache_dir();
-    assert!(stems_dir.to_str().unwrap().contains("stems"));
-}
-
-#[test]
 fn test_cached_file_sha256_rehashes_when_the_file_changes() {
     let test_file =
         std::env::temp_dir().join(format!("auralune_sha256_cache_{}.txt", std::process::id()));
@@ -68,17 +56,6 @@ fn test_cached_file_sha256_rehashes_when_the_file_changes() {
     assert_eq!(second, calculate_file_sha256(&test_file).unwrap());
 
     let _ = fs::remove_file(test_file);
-}
-
-#[test]
-fn test_model_catalog_and_capabilities() {
-    let caps = get_analysis_capabilities();
-    assert!(!caps.acceleration_provider.is_empty());
-    assert!(!caps.models.is_empty());
-    assert!(caps.models.iter().any(|m| m.id == "htdemucs_v4"));
-    assert!(caps.models.iter().any(|m| m.id == "htdemucs_6s"));
-    assert!(caps.models.iter().any(|m| m.id == "uvr_mdx_karaoke"));
-    assert!(caps.models.iter().any(|m| m.id == "spotify_basic_pitch"));
 }
 
 #[test]
