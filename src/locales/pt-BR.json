@@ -1533,6 +1533,7 @@
     "dspResetDefaultsMsg": "Parâmetros DSP redefinidos (1.0x / 0.0 st)",
     "dspEngineSwitchedMsg": "Motor DSP alterado para: {0}",
     "dspPresetNamePrompt": "Digite um nome para a predefinição DSP",
+    "dspPresetSavedMsg": "Predefinição salva: {0}",
     "dspPresetLoadedMsg": "Predefinição carregada: {0} ({1})",
     "eqEnabledMsg": "Equalizador ligado",
     "eqDisabledMsg": "Equalizador desligado (bypass)",

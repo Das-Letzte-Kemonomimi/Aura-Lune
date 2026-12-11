@@ -1533,6 +1533,7 @@
     "dspResetDefaultsMsg": "已将 DSP 参数重置为默认值 (1.0x / 0.0 st)",
     "dspEngineSwitchedMsg": "已切换 DSP 引擎为: {0}",
     "dspPresetNamePrompt": "请输入 DSP 预设名称",
+    "dspPresetSavedMsg": "已保存预设: {0}",
     "dspPresetLoadedMsg": "已加载预设: {0} ({1})",
     "eqEnabledMsg": "均衡器已开启 (EQ ON)",
     "eqDisabledMsg": "均衡器已关闭 (EQ Bypass)",

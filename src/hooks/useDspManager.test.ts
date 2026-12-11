@@ -384,6 +384,15 @@ describe('useDspManager', () => {
     });
   });
 
+  it('says in the app language that a preset was saved', async () => {
+    const { result } = setupHook();
+    act(() => result.current.setNewPresetName(' Night '));
+
+    await act(() => result.current.handleSavePreset());
+
+    expect(showMessage).toHaveBeenCalledWith(fmt(loc.notifications.dspPresetSavedMsg, 'Night'));
+  });
+
   it('resets the clip indicator and clears the local flag', async () => {
     mockStatus = { ...mockStatus, clip_detected: true };
     const { result } = setupHook();

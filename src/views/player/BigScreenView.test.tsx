@@ -66,10 +66,8 @@ describe('BigScreenView HUD visibility timer', () => {
 
     // Window key handlers invoke the latest callbacks
     act(() => {
-      fireEvent.keyDown(window, { code: 'Space', key: ' ' });
       fireEvent.keyDown(window, { key: 'Escape' });
     });
-    expect(onPlayPause).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
@@ -112,6 +110,18 @@ describe('BigScreenView karaoke', () => {
         }[cmd],
       ),
     );
+
+  it('lets a text field opened over Big Screen have its spaces', () => {
+    render(
+      <>
+        <BigScreenView {...props} />
+        <input aria-label="search" />
+      </>,
+    );
+
+    // `true`: nobody cancelled the key, so the space is typed.
+    expect(fireEvent.keyDown(screen.getByLabelText('search'), { code: 'Space', key: ' ' })).toBe(true);
+  });
 
   it('fills the current line word by word and says when there are no stems', async () => {
     serveLyrics([

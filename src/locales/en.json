@@ -1533,6 +1533,7 @@
     "dspResetDefaultsMsg": "Reset DSP parameters to defaults (1.0x / 0.0 st)",
     "dspEngineSwitchedMsg": "Switched DSP engine to: {0}",
     "dspPresetNamePrompt": "Enter a name for the DSP preset",
+    "dspPresetSavedMsg": "Saved preset: {0}",
     "dspPresetLoadedMsg": "Loaded preset: {0} ({1})",
     "eqEnabledMsg": "Equalizer enabled (EQ ON)",
     "eqDisabledMsg": "Equalizer disabled (EQ Bypass)",

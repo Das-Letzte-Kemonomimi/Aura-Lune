@@ -76,6 +76,16 @@ describe('useLibraryRefresh', () => {
     expect(result.current.libraryRefreshSummary?.quick).toBe(true);
   });
 
+  it('reloads the library when a check only merged duplicates', async () => {
+    const { result, loadLibrary } = setup();
+    const merged = { ...unchanged, duplicates_merged: 1 };
+    invokeMock.mockImplementation(async (cmd: string) => (cmd === 'check_library_folders' ? merged : undefined));
+
+    await act(() => result.current.startLibraryCheck({ onlyIfChanged: true }));
+
+    expect(loadLibrary).toHaveBeenCalledTimes(1);
+  });
+
   it('picks up a refresh that is already running when it mounts', async () => {
     const running: LibraryRefreshProgress = { running: true, phase: 'reading-tags', processed: 4, total: 10 };
     invokeMock.mockResolvedValueOnce(running);
