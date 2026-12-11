@@ -1,11 +1,10 @@
 [
   {
-    "version": "2.5.1-dev",
-    "codename": "Development Channel",
+    "version": "2.6.0",
+    "codename": "Radio & Karaoke",
     "date": "2026-12-11",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isDev": true,
-    "isLatest": false,
+    "isLatest": true,
     "added": [
       {
         "en": "Settings → Output now lets you pick which device Aura-Lune plays on, such as headphones, a USB DAC or your monitor, without changing the rest of your system. Your choice is remembered.",
@@ -194,7 +193,7 @@
     "codename": "Search & Stream",
     "date": "2026-12-09",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isLatest": true,
+    "isLatest": false,
     "added": [
       {
         "en": "A new Search tab lets you browse and play YouTube Music for free without an account, as well as music from your own Navidrome or Jellyfin server. Sign in to YouTube Music through your browser (the login is kept in your system keyring) to see your own playlists and favorites.",
