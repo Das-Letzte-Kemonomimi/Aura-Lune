@@ -42,6 +42,11 @@ impl PipelineInner {
         SignalPath {
             stems_active: self.stem_mixer_elements.is_some(),
             crossfade_active: self.deck.as_ref().is_some_and(|d| d.outgoing.is_some()),
+            resampled: self
+                .deck
+                .as_ref()
+                .and_then(|d| d.current.format())
+                .is_some_and(|(rate, _)| rate > crate::dsp_node::MAX_SAMPLE_RATE),
             dsp_engine_active: self.dsp_params.engine != DspEngine::Bypass,
             tempo_ratio: self.dsp_params.tempo_ratio,
             pitch_semitones: self.dsp_params.pitch_semitones,

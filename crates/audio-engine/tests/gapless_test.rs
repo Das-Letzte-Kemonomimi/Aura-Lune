@@ -5,7 +5,7 @@
 
 mod common;
 
-use audio_engine::PlayerEvent;
+use audio_engine::{AudioEngineError, PlayerEvent};
 use common::*;
 use domain::dynamics::DynamicsState;
 use domain::queue::LoopMode;
@@ -359,5 +359,64 @@ fn repeating_one_track_with_a_crossfade_set_still_loops() {
     events.extend(run_until(&engine, reached(500)));
 
     assert!(looped(&events));
+    engine.stop().expect("stop");
+}
+
+#[test]
+fn a_switch_that_fails_after_the_next_track_took_over_still_moves_on_to_it() {
+    let tones = Tones::new("handover-during-switch");
+    let (engine, capture) = capturing_engine(0);
+    // A stream that takes a while to turn out to be unavailable.
+    engine.set_stream_uri_resolver(Box::new(|_| {
+        std::thread::sleep(Duration::from_millis(1500));
+        Err(AudioEngineError::Validation("unavailable".into()))
+    }));
+    let mut stream = tones.item("stream", 880.0, 0.1);
+    stream.uri = "auralune-provider://gone".to_string();
+    play_queue(
+        &engine,
+        vec![
+            tones.item("first", 440.0, FIRST_AMPLITUDE),
+            tones.item("second", 660.0, SECOND_AMPLITUDE),
+            stream,
+        ],
+    );
+    run_until(&engine, reached(2300));
+
+    // The switch runs off the ticker thread, as in the app, and outlasts the first track.
+    let switching = engine.clone();
+    let switch = std::thread::spawn(move || switching.play_index(2));
+    run_until(&engine, |_| switch.is_finished());
+    assert!(switch.join().expect("switch thread").is_err());
+
+    run_until(&engine, |e| current_id(e).as_deref() == Some("second"));
+    engine.set_stop_after_current(true);
+    run_until(&engine, stopped);
+    // The second track is not played a second time.
+    assert_length(&timeline(&capture), 2.0 * TRACK_SECS as f32);
+}
+
+#[test]
+fn a_file_the_processing_chain_has_to_resample_is_not_called_bit_perfect() {
+    let tones = Tones::new("high-rate");
+    let (engine, _capture) = capturing_engine(0);
+    let resampled = |e: &audio_engine::AudioEngine| {
+        e.status_snapshot()
+            .processing_stages
+            .contains(&domain::bit_perfect::ProcessingStage::Resample)
+    };
+    play_queue(
+        &engine,
+        vec![
+            tones.item_at_rate("dxd", 440.0, FIRST_AMPLITUDE, 352_800),
+            tones.item_at_rate("hires", 660.0, SECOND_AMPLITUDE, 192_000),
+        ],
+    );
+
+    run_until(&engine, reached(500));
+    assert!(resampled(&engine));
+    engine.play_index(1).expect("next");
+    run_until(&engine, reached(500));
+    assert!(!resampled(&engine));
     engine.stop().expect("stop");
 }

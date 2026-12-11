@@ -18,6 +18,7 @@ pub enum ProcessingStage {
     StemMixer,
     ReplayGain,
     Crossfade,
+    Resample,
     DspEngine,
     PitchTempo,
     Reverb,
@@ -40,6 +41,8 @@ pub struct SignalPath {
     pub stems_active: bool,
     /// Two tracks are being mixed into each other.
     pub crossfade_active: bool,
+    /// The file's sample rate is higher than the processing chain takes, so it is converted down.
+    pub resampled: bool,
     /// A time-stretching engine (Rubber Band, SoundTouch) processes the audio, even at neutral
     /// settings.
     pub dsp_engine_active: bool,
@@ -71,6 +74,7 @@ impl Default for SignalPath {
         Self {
             stems_active: false,
             crossfade_active: false,
+            resampled: false,
             dsp_engine_active: false,
             tempo_ratio: 1.0,
             pitch_semitones: 0.0,
@@ -112,6 +116,7 @@ pub fn active_stages(path: &SignalPath) -> Vec<ProcessingStage> {
             Stage::ReplayGain,
         ),
         (path.crossfade_active, Stage::Crossfade),
+        (path.resampled, Stage::Resample),
         (path.dsp_engine_active, Stage::DspEngine),
         (pitch_tempo, Stage::PitchTempo),
         (path.reverb_active, Stage::Reverb),

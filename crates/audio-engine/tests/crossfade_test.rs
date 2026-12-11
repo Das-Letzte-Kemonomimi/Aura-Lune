@@ -493,11 +493,11 @@ fn the_signal_path_reports_the_crossfade_only_while_the_tracks_overlap() {
     play_queue(&engine, two_tracks(&tones));
 
     run_until(&engine, reached(500));
-    assert!(!crossfading(&engine));
+    assert!(!crossfading(&engine) && !engine.is_overlapping());
     run_until(&engine, on_track("second"));
-    assert!(crossfading(&engine));
+    assert!(crossfading(&engine) && engine.is_overlapping());
     run_until(&engine, reached(1500));
-    assert!(!crossfading(&engine));
+    assert!(!crossfading(&engine) && !engine.is_overlapping());
     engine.stop().expect("stop");
 }
 
@@ -519,4 +519,116 @@ fn outside_an_overlap_the_mixer_passes_samples_through_untouched() {
     // Skip the micro fade-in at the start and the plain fade-out at the end.
     let steady = RATE as usize / 2..2 * RATE as usize;
     assert_eq!(mixed[steady.clone()], direct[steady]);
+}
+
+#[test]
+fn seeking_near_the_end_does_not_leave_the_next_track_quiet() {
+    let tones = Tones::new("xfade-seek-near-end");
+    // Long enough that half of it, the plain fade-out, covers the seek target.
+    let (engine, capture) = capturing_engine(8000);
+    play_queue(&engine, two_tracks(&tones));
+    run_until(&engine, reached(300));
+
+    engine.seek(Duration::from_millis(1500)).expect("seek");
+    run_until(&engine, stopped);
+
+    let audio = timeline(&capture);
+    assert_eq!(current_id(&engine).as_deref(), Some("second"));
+    let level = closing_peak(&audio);
+    assert!(
+        (level - LEVEL).abs() < 0.02,
+        "second track played at {level}"
+    );
+}
+
+#[test]
+fn turning_crossfade_off_during_the_plain_fade_out_restores_the_volume() {
+    let tones = Tones::new("xfade-off-mid-fade");
+    let (engine, capture) = capturing_engine(4000);
+    limiter_off(&engine);
+    play_queue(
+        &engine,
+        vec![
+            tones.item("first", FIRST_HZ, LEVEL),
+            // A different sample rate is not mixed, so the first track fades out on its own.
+            tones.item_at_rate("second", SECOND_HZ, LEVEL, 48_000),
+        ],
+    );
+    run_until(&engine, reached(1600));
+
+    engine.set_crossfade_duration_ms(0);
+    run_until(&engine, stopped);
+
+    let audio = timeline(&capture);
+    assert_level(&audio, FIRST_HZ, 2.8, LEVEL);
+}
+
+#[test]
+fn a_track_shorter_than_the_crossfade_plays_half_of_itself_first() {
+    let tones = Tones::new("xfade-short");
+    let (engine, _capture) = capturing_engine(8000);
+    play_queue(
+        &engine,
+        vec![
+            tones.item_lasting("short", FIRST_HZ, LEVEL, 7),
+            tones.item_lasting("long", SECOND_HZ, LEVEL, 16),
+        ],
+    );
+
+    let mut left_at = Duration::ZERO;
+    run_until(&engine, |e| {
+        let moved_on = current_id(e).as_deref() == Some("long");
+        if !moved_on {
+            left_at = e.position().unwrap_or(left_at);
+        }
+        moved_on
+    });
+
+    assert!(
+        left_at > Duration::from_millis(3300),
+        "the next track took over {left_at:?} into a 7 s track"
+    );
+    engine.stop().expect("stop");
+}
+
+#[test]
+fn skipping_to_a_short_track_does_not_fade_it_in_for_its_whole_length() {
+    let tones = Tones::new("xfade-short-next");
+    let (engine, capture) = capturing_engine(8000);
+    play_queue(
+        &engine,
+        vec![
+            tones.item_lasting("long", FIRST_HZ, LEVEL, 7),
+            tones.item("short", SECOND_HZ, LEVEL),
+        ],
+    );
+    run_until(&engine, reached(500));
+
+    engine.play_next().expect("next");
+    capture.lock().unwrap().clear();
+    run_until(&engine, stopped);
+
+    let audio = timeline(&capture);
+    assert_level(&audio, SECOND_HZ, 2.0, LEVEL);
+    assert_level(&audio, FIRST_HZ, 2.0, 0.0);
+}
+
+#[test]
+fn a_loop_section_reaching_into_the_crossfade_stays_on_its_track() {
+    let tones = Tones::new("xfade-section-loop");
+    let (engine, _capture) = capturing_engine(CROSSFADE_MS);
+    play_queue(&engine, two_tracks(&tones));
+    run_until(&engine, reached(500));
+
+    engine.set_section_loop(true);
+    // The loop's end sits halfway into what would be the overlap.
+    run_until(&engine, reached(2500));
+    assert_eq!(current_id(&engine).as_deref(), Some("first"));
+    engine.seek(Duration::from_millis(500)).expect("loop back");
+    run_until(&engine, reached(2500));
+    assert_eq!(current_id(&engine).as_deref(), Some("first"));
+
+    engine.set_section_loop(false);
+    run_until(&engine, stopped);
+    assert_eq!(current_id(&engine).as_deref(), Some("second"));
 }

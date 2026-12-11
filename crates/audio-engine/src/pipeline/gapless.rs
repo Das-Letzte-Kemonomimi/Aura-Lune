@@ -35,6 +35,12 @@ enum Step {
     Retire,
 }
 
+impl PipelineInner {
+    pub(super) fn is_looping_section(&self) -> bool {
+        self.looped_section_uri.is_some() && self.looped_section_uri == self.current_uri
+    }
+}
+
 impl AudioEngine {
     /// What should play when the current track ends, or `None` when playback stops there.
     /// Takes the queue lock: allowed while holding `inner`, never the other way round.
@@ -62,7 +68,7 @@ impl AudioEngine {
     /// The follower to join to the current track, if the current playback allows it at all.
     /// `concat` cannot overlap, so a crossfade set while it plays gets the plain fade instead.
     fn follower(&self, inner: &PipelineInner) -> Option<Following> {
-        if inner.state == PlaybackState::Stopped {
+        if inner.state == PlaybackState::Stopped || inner.is_looping_section() {
             return None;
         }
         let deck = inner.deck.as_ref()?;
@@ -72,6 +78,14 @@ impl AudioEngine {
             return None;
         }
         self.following(inner.current_uri.as_deref())
+    }
+
+    /// Says whether a section of the current track is being looped. The caller does the seeking
+    /// back; until it is switched off, nothing else is mixed in and the track does not fade out.
+    /// It applies to the current track only.
+    pub fn set_section_loop(&self, active: bool) {
+        let mut inner = self.inner.lock_safe();
+        inner.looped_section_uri = active.then(|| inner.current_uri.clone()).flatten();
     }
 
     fn ends_within(inner: &mut PipelineInner, window: Duration) -> bool {
@@ -100,7 +114,39 @@ impl AudioEngine {
     /// longer follows (queue edit, shuffle, repeat, crossfade or "stop after current"), and moves
     /// a crossfade along.
     pub(super) fn sync_next_track(&self, events: &mut Vec<PlayerEvent>) {
+        self.retry_deferred_handover(events);
         self.sync_next_track_within(PREPARE_AHEAD, events);
+    }
+
+    /// Whether a track change the user asked for is under way.
+    fn is_changing_track(&self) -> bool {
+        self.manual_switches.load(Ordering::SeqCst) > 0
+            || self.loading_gen.load(Ordering::SeqCst) != 0
+    }
+
+    /// Catches up with a handover that arrived during a track change. If the change went through,
+    /// the deck is a new one and nothing happens; if it failed, the output is on the next track.
+    fn retry_deferred_handover(&self, events: &mut Vec<PlayerEvent>) {
+        if self.is_changing_track() {
+            return;
+        }
+        let deferred = self.inner.lock_safe().deferred_handover.take();
+        if let Some(group) = deferred {
+            self.complete_handover(group, events);
+        }
+    }
+
+    /// Moves the queue on to the prepared track `id`, unless the user has moved it meanwhile.
+    /// Checked under the queue lock, so a Next pressed just now cannot be added on top.
+    pub(super) fn advance_queue_to(&self, id: &str) -> bool {
+        let mut queue = self.queue.lock_safe();
+        if self.manual_switches.load(Ordering::SeqCst) > 0
+            || queue.peek_next().is_none_or(|item| item.id != id)
+        {
+            return false;
+        }
+        queue.next();
+        true
     }
 
     fn sync_next_track_within(&self, window: Duration, events: &mut Vec<PlayerEvent>) {
@@ -231,10 +277,10 @@ impl AudioEngine {
     /// The output reached the stream `group`. If that is the track prepared on `concat`, it becomes
     /// the current one: queue, position and duration move over at this moment.
     pub(super) fn complete_handover(&self, group: gst::GroupId, events: &mut Vec<PlayerEvent>) {
-        // A track change the user asked for is under way and replaces the deck anyway.
-        if self.manual_switches.load(Ordering::SeqCst) > 0
-            || self.loading_gen.load(Ordering::SeqCst) != 0
-        {
+        // A track change under way replaces the deck, unless it fails. `concat` has switched
+        // either way and says so only once, so remember it.
+        if self.is_changing_track() {
+            self.inner.lock_safe().deferred_handover = Some(group);
             return;
         }
         let source_guard = self.source_lock.lock_safe();
@@ -259,8 +305,11 @@ impl AudioEngine {
             return;
         }
 
-        if matches!(following, Following::Queued { .. }) {
-            self.queue.lock_safe().next();
+        if let Following::Queued { id, .. } = &following {
+            if !self.advance_queue_to(id) {
+                self.inner.lock_safe().deferred_handover = Some(group);
+                return;
+            }
         }
         let (pipeline, join, finished) = {
             let mut inner = self.inner.lock_safe();
@@ -360,23 +409,29 @@ impl AudioEngine {
 
     /// Jumps to the end of the track (to cut trailing silence) and moves on: straight into a
     /// crossfade with the next track where possible, otherwise to just before the end, with the
-    /// next track ready to take over.
-    pub fn skip_to_track_end(&self, near_end: Duration) -> Result<(), AudioEngineError> {
+    /// next track ready to take over. Returns whether it jumped within the current track, as
+    /// opposed to changing tracks or doing nothing.
+    pub fn skip_to_track_end(&self, near_end: Duration) -> Result<bool, AudioEngineError> {
+        // The loop jumps back before the track ends.
+        if self.inner.lock_safe().is_looping_section() {
+            return Ok(false);
+        }
         if self.crossfade_to_follower()? {
-            return Ok(());
+            return Ok(false);
         }
         // The decoder is already done, so the next track is moments away.
         if self.current_source_ended() {
-            return Ok(());
+            return Ok(false);
         }
         self.sync_next_track_within(Duration::MAX, &mut Vec::new());
-        self.seek(near_end)
+        self.seek(near_end)?;
+        Ok(true)
     }
 
     /// Seeks by restarting the pipeline at the target: `concat` cannot go back to a source it has
-    /// left, and a crossfade in progress ends with only the new track.
-    pub(super) fn restart_at(&self, position: Duration) -> Result<(), AudioEngineError> {
-        let _source_guard = self.source_lock.lock_safe();
+    /// left, and a crossfade in progress ends with only the new track. Caller holds
+    /// `source_lock`.
+    pub(super) fn restart_at_unlocked(&self, position: Duration) -> Result<(), AudioEngineError> {
         let pipeline = self.inner.lock_safe().pipeline.clone();
         self.restart_output_unlocked(&pipeline, Some(position))
     }

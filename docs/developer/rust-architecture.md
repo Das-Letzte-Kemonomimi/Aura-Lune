@@ -55,6 +55,7 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
     - `crossfade.rs` — overlapping crossfade on the mixer: schedules the next track, starts a manual switch with both tracks, hands the queue over. See `docs/architecture.md` §3.
     - `envelope.rs` — streaming-thread probes: the equal-power fade of a track and the mixer's position.
     - `track_gain.rs` — per-track ReplayGain.
+    - `end_fade.rs` — the plain fade-out at the end of a track that cannot overlap with the next one.
     - `gapless.rs` — decides what follows the current track, prepares it ahead of time, drops it when the queue or modes change, and completes the handover when the sink reaches it. See `docs/architecture.md` §3.
     - `transport.rs` — play/pause/stop/seek (`seek_with_fade`), position math (`seek` releases `inner` across `seek_simple`).
     - `fades.rs` — `atomic_volume`, `set_volume_smooth` S-curve, equal-power fades, crossfade, `fade_generation` cancellation.

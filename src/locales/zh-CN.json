@@ -1983,6 +1983,7 @@
     "stages": {
       "stem_mixer": "分轨混音器",
       "crossfade": "交叉淡变",
+      "resample": "重采样（高于 192 kHz）",
       "dsp_engine": "DSP 引擎",
       "pitch_tempo": "速度 / 音高 / 播放速率",
       "reverb": "混响",

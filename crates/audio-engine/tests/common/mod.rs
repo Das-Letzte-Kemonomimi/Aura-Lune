@@ -130,8 +130,17 @@ impl Tones {
     }
 
     pub fn item_at_rate(&self, id: &str, hz: f32, amplitude: f32, rate: u32) -> QueueItem {
+        self.write_item(id, hz, amplitude, rate, TRACK_SECS)
+    }
+
+    /// A tone of another length than the usual `TRACK_SECS`.
+    pub fn item_lasting(&self, id: &str, hz: f32, amplitude: f32, secs: u32) -> QueueItem {
+        self.write_item(id, hz, amplitude, RATE, secs)
+    }
+
+    fn write_item(&self, id: &str, hz: f32, amplitude: f32, rate: u32, secs: u32) -> QueueItem {
         let path = self.dir.join(format!("{id}.wav"));
-        write_tone(&path, hz, amplitude, rate);
+        write_tone(&path, hz, amplitude, rate, secs);
         QueueItem {
             id: id.to_string(),
             track_id: None,
@@ -139,7 +148,7 @@ impl Tones {
             title: id.to_string(),
             artist: "Test".to_string(),
             album: None,
-            duration_ms: u64::from(TRACK_SECS) * 1000,
+            duration_ms: u64::from(secs) * 1000,
         }
     }
 
@@ -178,8 +187,8 @@ impl Drop for Tones {
     }
 }
 
-fn write_tone(path: &Path, hz: f32, amplitude: f32, rate: u32) {
-    let samples: Vec<f32> = (0..rate * TRACK_SECS)
+fn write_tone(path: &Path, hz: f32, amplitude: f32, rate: u32, secs: u32) {
+    let samples: Vec<f32> = (0..rate * secs)
         .flat_map(|i| {
             let value = amplitude * (std::f32::consts::TAU * hz * i as f32 / rate as f32).sin();
             [value, value]

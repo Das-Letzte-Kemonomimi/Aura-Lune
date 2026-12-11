@@ -1983,6 +1983,7 @@
     "stages": {
       "stem_mixer": "Mixtor stirpium",
       "crossfade": "Crossfade",
+      "resample": "Exemplorum mutatio (supra 192 kHz)",
       "dsp_engine": "Machina DSP",
       "pitch_tempo": "Tempus / tonus / celeritas",
       "reverb": "Resonantia",

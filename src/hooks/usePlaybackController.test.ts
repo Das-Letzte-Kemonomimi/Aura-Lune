@@ -476,6 +476,20 @@ describe('usePlaybackController', () => {
       expect(result.current.loopPointB).toBeNull();
     });
 
+    it('tells the engine while a complete A-B loop is set', async () => {
+      const { result } = setupHook();
+      await act(async () => {});
+      const lastSent = () =>
+        mockInvoke.mock.calls.filter(([command]) => command === 'set_section_loop').at(-1)?.[1];
+
+      act(() => result.current.setLoopPointA(38_000));
+      expect(lastSent()).toEqual({ active: false });
+      act(() => result.current.setLoopPointB(43_000));
+      expect(lastSent()).toEqual({ active: true });
+      act(() => result.current.setLoopPointB(null));
+      expect(lastSent()).toEqual({ active: false });
+    });
+
     it('jumps back to loop point A as soon as a frame passes loop point B', async () => {
       const { result } = setupHook();
       await act(async () => {});

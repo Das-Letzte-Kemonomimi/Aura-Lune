@@ -210,6 +210,7 @@ pub fn run() {
             pause,
             stop,
             seek,
+            set_section_loop,
             set_pitch,
             set_tempo,
             set_rate,

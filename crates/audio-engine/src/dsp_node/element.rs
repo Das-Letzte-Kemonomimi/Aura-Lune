@@ -13,10 +13,14 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use tracing::{info, warn};
 
+/// Highest sample rate the element (and the time-stretching libraries) takes; anything above is
+/// resampled before it gets here.
+pub const MAX_SAMPLE_RATE: i32 = 192_000;
+
 static PAD_TEMPLATES: LazyLock<Vec<gst::PadTemplate>> = LazyLock::new(|| {
     let caps = gst::Caps::builder("audio/x-raw")
         .field("format", "F32LE")
-        .field("rate", gst::IntRange::new(8000, 192000))
+        .field("rate", gst::IntRange::new(8000, MAX_SAMPLE_RATE))
         .field("channels", gst::IntRange::new(1, 8))
         .field("layout", "interleaved")
         .build();

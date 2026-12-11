@@ -403,11 +403,12 @@ impl AudioEngine {
             }
             (inner.pipeline.clone(), inner.source_gen)
         };
-        if self.needs_restart_to_seek() {
-            return self.restart_at(position);
-        }
-        // Held over the seek, so the ticker cannot add a track to the mixer in between.
+        // Held over the check and the seek, so the ticker cannot start an overlap or add a track
+        // to the mixer in between.
         let source_guard = self.source_lock.lock_safe();
+        if self.needs_restart_to_seek() {
+            return self.restart_at_unlocked(position);
+        }
         self.reset_mixer_for_seek_unlocked();
         clear_state_failure(&pipeline);
 

@@ -1983,6 +1983,7 @@
     "stages": {
       "stem_mixer": "Mezclador de pistas",
       "crossfade": "Crossfade",
+      "resample": "Remuestreo (por encima de 192 kHz)",
       "dsp_engine": "Motor DSP",
       "pitch_tempo": "Tempo / tono / velocidad",
       "reverb": "Reverberación",

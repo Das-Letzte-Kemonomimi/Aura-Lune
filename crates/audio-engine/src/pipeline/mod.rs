@@ -12,6 +12,7 @@ mod crossfade;
 mod deck;
 mod dsp;
 mod effects;
+mod end_fade;
 mod envelope;
 mod equalizer;
 mod fades;
@@ -131,6 +132,12 @@ struct PipelineInner {
     /// True while volume is held at `0.0` waiting for `MessageView::AsyncDone` to finish `pending_seek`.
     deferred_seek_muted: bool,
     deferred_seek_started_at: Option<Instant>,
+    /// The end-of-track fade has lowered the volume, see `end_fade.rs`.
+    end_fading: bool,
+    /// Stream `concat` switched to while a track change was under way, see `complete_handover`.
+    deferred_handover: Option<gst::GroupId>,
+    /// URI of the track a section of which is being looped (A-B), see `set_section_loop`.
+    looped_section_uri: Option<String>,
     seek_seq: u64,
     source_gen: u64,
     _stereo_widener: gst::Element,
