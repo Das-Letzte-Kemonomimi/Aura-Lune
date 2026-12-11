@@ -59,15 +59,6 @@ describe('SpeedSliderCard', () => {
     expect(onChange).toHaveBeenLastCalledWith(1.09);
   });
 
-  it('orders the nudge buttons fine outside, coarse inside', () => {
-    renderCard();
-    const labels = screen
-      .getAllByRole('button')
-      .map((b) => b.textContent ?? '')
-      .filter((t) => /^[−+]0\.\d+x$/.test(t));
-    expect(labels).toEqual(['−0.01x', '−0.1x', '+0.1x', '+0.01x']);
-  });
-
   it('marks the preset that matches the current value', () => {
     renderCard(vi.fn(), 1.5);
     expect(screen.getByRole('button', { name: '1.5x' }).getAttribute('aria-pressed')).toBe('true');

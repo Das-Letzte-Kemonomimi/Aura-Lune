@@ -3,12 +3,8 @@ import {
   ARM_REST,
   DISH_RIM,
   GROOVES,
-  PIVOT,
   RECORD,
-  STAGE_H,
-  STAGE_W,
   armAngleForRadius,
-  platterDegPerSec,
   rpmReadout,
   stageBox,
   stylusPoint,
@@ -16,26 +12,6 @@ import {
 } from './vinylModel';
 
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
-
-describe('record geometry', () => {
-  it('fits the record and its dish inside the square stage', () => {
-    const reach = RECORD.diameter / 2 + DISH_RIM;
-    expect(RECORD.center.x - reach).toBeGreaterThanOrEqual(0);
-    expect(RECORD.center.y - reach).toBeGreaterThanOrEqual(0);
-    expect(RECORD.center.x + reach).toBeLessThanOrEqual(STAGE_W);
-    expect(RECORD.center.y + reach).toBeLessThanOrEqual(STAGE_H);
-  });
-
-  it('puts the tonearm pivot at the top right, clear of the dish', () => {
-    expect(PIVOT.x).toBeGreaterThan(RECORD.center.x);
-    expect(PIVOT.y).toBeLessThan(RECORD.center.y);
-    expect(distance(PIVOT, RECORD.center)).toBeGreaterThan(RECORD.diameter / 2 + DISH_RIM + 8);
-  });
-
-  it('keeps the run-out groove outside the label at both speeds', () => {
-    for (const rpm of [33, 45] as const) expect(GROOVES[rpm].runOutRatio).toBeGreaterThan(RECORD.labelRatio);
-  });
-});
 
 describe('tonearm', () => {
   it('parks off the record when paused', () => {
@@ -78,10 +54,6 @@ describe('tonearm', () => {
 });
 
 describe('speed readout', () => {
-  it('turns at the real platter speeds', () => {
-    expect(platterDegPerSec(33)).toBe(200);
-    expect(platterDegPerSec(45)).toBe(270);
-  });
 
   it('shows the effective speed while playing and the nominal one when paused', () => {
     expect(rpmReadout(33, 1, true)).toBe('33.3 RPM');

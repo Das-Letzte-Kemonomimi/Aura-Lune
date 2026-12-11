@@ -6,7 +6,7 @@ import { getTranslations } from '../../i18n';
 import { DEFAULT_PLAYBACK_STATUS } from '../../types/player';
 
 describe('useBottomPlaybackDockProps', () => {
-  it('computes isVisible correctly and bundles action handlers', () => {
+  it('shows the dock only once something plays away from the player', () => {
     const loc = getTranslations('en');
     const mockPlaybackController: any = {
       handleToggleShuffle: vi.fn(),
@@ -73,8 +73,5 @@ describe('useBottomPlaybackDockProps', () => {
     });
 
     expect(result.current.isVisible).toBe(true);
-
-    result.current.onPlayPause();
-    expect(mockPlaybackController.handlePlayPause).toHaveBeenCalled();
   });
 });

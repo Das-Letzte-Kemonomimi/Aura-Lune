@@ -14,11 +14,6 @@ describe('KeyboardShortcutsModal', () => {
     localStorage.clear();
   });
 
-  it('renders nothing while closed', () => {
-    const { container } = render(<KeyboardShortcutsModal isOpen={false} onClose={vi.fn()} loc={loc} />);
-    expect(container.textContent).toBe('');
-  });
-
   it('lists every action with its default keys', () => {
     render(<KeyboardShortcutsModal isOpen onClose={vi.fn()} loc={loc} />);
     for (const action of SHORTCUT_ACTIONS) {

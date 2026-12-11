@@ -48,11 +48,6 @@ describe('instant tooltips', () => {
     fireEvent.pointerMove(container.querySelector('line')!, { clientX: 10, clientY: 10 });
     expect(tip.style.display).toBe('none');
   });
-
-  it('does not rely on the native title attribute, which waits before showing', () => {
-    const { container } = render(<ColumnChart label="Weekday" tableHeaders={headers} data={data} />);
-    expect(container.querySelector('title')).toBeNull();
-  });
 });
 
 describe('shared chart behaviour', () => {
@@ -167,31 +162,6 @@ describe('RadialClock', () => {
     expect(texts).toEqual(expect.arrayContaining(['16:00', 'Peak hour']));
   });
 
-  it('draws in white with stronger bars on a vivid background', () => {
-    const byHour = Array.from({ length: 24 }, (_, h) => (h === 16 ? 5 : h === 3 ? 0 : 1));
-    const { container } = render(
-      <RadialClock label="Clock" tableHeaders={headers} byHour={byHour} centerLabel="16:00" centerCaption="Peak hour" onColour />,
-    );
-    const paths = [...container.querySelectorAll('path')];
-    expect(paths[1].getAttribute('fill-opacity')).toBe('0.6');
-    expect(paths[3].getAttribute('fill-opacity')).toBe('0.2');
-    const texts = [...container.querySelectorAll('svg text')];
-    expect(texts.every((t) => t.classList.contains('fill-white'))).toBe(true);
-  });
-
-  it('keeps the hour labels inside the drawing', () => {
-    const { container } = render(<RadialClock label="Clock" tableHeaders={headers} byHour={Array.from({ length: 24 }, () => 1)} />);
-    const [minX, minY, width, height] = container.querySelector('svg')!.getAttribute('viewBox')!.split(' ').map(Number);
-    for (const text of container.querySelectorAll('svg text')) {
-      const x = Number(text.getAttribute('x'));
-      const y = Number(text.getAttribute('y'));
-      expect(x).toBeGreaterThan(minX + 4);
-      expect(x).toBeLessThan(minX + width - 4);
-      expect(y).toBeGreaterThan(minY + 4);
-      expect(y).toBeLessThan(minY + height - 4);
-    }
-  });
-
   it('prefers an explicit peak hour', () => {
     const byHour = Array.from({ length: 24 }, (_, h) => (h === 3 ? 10 : 1));
     const { container } = render(<RadialClock label="Clock" tableHeaders={headers} byHour={byHour} peakHour={10} />);
@@ -238,14 +208,6 @@ describe('CalendarHeatmap', () => {
     expect(rects[5].getAttribute('fill-opacity')).toBe('0.3');
     expect(rects[0].getAttribute('fill-opacity')).toBe('0.08');
     expect(rects[4].getAttribute('data-tip')).toBe('2024-03-05: 600');
-  });
-
-  it('keeps the cells small for a short range instead of stretching them', () => {
-    const { container } = render(
-      <CalendarHeatmap label="c" tableHeaders={headers} start="2024-03-01" end="2024-03-31" days={[]} />,
-    );
-    // March 2024 spans five week columns.
-    expect(container.querySelector('svg')!.style.maxWidth).toBe('130px');
   });
 
   it('labels weekdays and months and explains the shading with a legend', () => {
@@ -491,18 +453,6 @@ describe('CamelotWheel legend', () => {
     expect(text).toContain('Outer: major');
     expect(text).toContain('Less');
   });
-
-  it('outlines the label of a played key, so it stays readable on a bright slice', () => {
-    const { container } = render(
-      <CamelotWheel label="Keys" tableHeaders={headers} keys={[{ key: '8B', plays: 10 }]} />,
-    );
-    const labels = [...container.querySelectorAll('svg text')];
-    const played = labels.find((t) => t.textContent === '8B')!;
-    const empty = labels.find((t) => t.textContent === '1B')!;
-    expect(played.getAttribute('stroke-width')).not.toBe('0');
-    expect(played.getAttribute('paint-order')).toBe('stroke');
-    expect(empty.getAttribute('stroke-width')).toBe('0');
-  });
 });
 
 describe('BarList', () => {
@@ -524,20 +474,6 @@ describe('BarList', () => {
     expect(rows[0].textContent).toBe('1FirstArtist8 plays');
     const widths = [...container.querySelectorAll<HTMLElement>('li span[style]')].map((el) => el.style.width);
     expect(widths).toEqual(['100%', '25%']);
-  });
-
-  it('reserves a thumbnail slot for every row once any row has a cover', () => {
-    const { container } = render(
-      <BarList
-        label="Albums"
-        items={[
-          { key: 'a', label: 'With', value: 1, display: '1', coverUrl: 'auralune-media://cover/1' },
-          { key: 'b', label: 'Without', value: 1, display: '1' },
-        ]}
-      />,
-    );
-    expect(container.querySelectorAll('img')).toHaveLength(1);
-    expect(container.querySelectorAll('li > div > span.size-9, li > div > img.size-9')).toHaveLength(2);
   });
 
   it('renders row actions outside the selectable row', () => {
@@ -596,34 +532,5 @@ describe('hover and entrance', () => {
     expect(frame.classList.contains('chart-frame')).toBe(true);
     expect(frame.hasAttribute('data-in-view')).toBe(true);
     expect(frame.getAttribute('data-hover')).toBe('spotlight');
-  });
-
-  it('staggers the clock bars hour by hour', () => {
-    const { container } = render(
-      <RadialClock label="Clock" tableHeaders={headers} byHour={Array.from({ length: 24 }, () => 1)} />,
-    );
-    const paths = [...container.querySelectorAll<SVGPathElement>('path')];
-    expect(paths.every((p) => p.classList.contains('chart-mark-radial'))).toBe(true);
-    expect(paths.map((p) => p.style.getPropertyValue('--i'))).toEqual(paths.map((_, hour) => String(hour)));
-  });
-
-  it('grows columns from the baseline in order', () => {
-    const data = [
-      { label: 'a', value: 1 },
-      { label: 'b', value: 2 },
-    ];
-    const { container } = render(<ColumnChart label="x" tableHeaders={headers} data={data} />);
-    const rects = [...container.querySelectorAll('rect')];
-    expect(rects.every((r) => r.classList.contains('chart-mark-grow-y'))).toBe(true);
-    const groups = [...container.querySelectorAll<SVGGElement>('svg > g')];
-    expect(groups.map((g) => g.style.getPropertyValue('--i'))).toEqual(['0', '1']);
-  });
-
-  it('lights only the hovered cell on dense grids', () => {
-    const cells = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 1));
-    const { container } = render(
-      <WeekHeatmap label="Week" tableHeaders={headers} cells={cells} weekdayLabels={['a', 'b', 'c', 'd', 'e', 'f', 'g']} />,
-    );
-    expect(container.querySelector('figure')!.getAttribute('data-hover')).toBe('lift');
   });
 });

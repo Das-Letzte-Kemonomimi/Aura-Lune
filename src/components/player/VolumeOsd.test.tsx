@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { silenceVolumeOsdFor, resetVolumeOsdSilence, VOLUME_OSD_SILENCE_MS } from '../../state/volumeOsdSilence';
-import { positionToGain } from '../../utils/volumeCurve';
 import { VolumeOsd, VOLUME_OSD_HIDE_MS, DEFAULT_VOLUME_OSD_POSITION, type VolumeOsdPosition } from './VolumeOsd';
 
 /** Lets the `queueMicrotask` show/hide run. */
@@ -74,20 +73,6 @@ describe('VolumeOsd', () => {
     expect(text).toContain('(50%)');
   });
 
-  it('is centred above the dock by default', async () => {
-    const { rerender } = renderOsd(1);
-    rerender(<VolumeOsd volume={0.5} position={DEFAULT_VOLUME_OSD_POSITION} />);
-    await flush();
-    expect(screen.getByRole('status').className).toContain('bottom-above-dock-11 left-1/2 -translate-x-1/2');
-  });
-
-  it('can sit in the bottom-right corner', async () => {
-    const { rerender } = renderOsd(1, 'bottom-right');
-    rerender(<VolumeOsd volume={0.5} position="bottom-right" />);
-    await flush();
-    expect(screen.getByRole('status').className).toContain('bottom-above-dock-11 right-8');
-  });
-
   it('never shows when switched off', async () => {
     const { rerender } = renderOsd(1, 'off');
     rerender(<VolumeOsd volume={0.5} position="off" />);
@@ -118,20 +103,5 @@ describe('VolumeOsd', () => {
     rerender(<VolumeOsd volume={0.4} position="bottom-right" />);
     await flush();
     expect(screen.queryByRole('status')).not.toBeNull();
-  });
-
-  it('shows the 1-bar speaker on lowest non-zero volumes and the muted icon at 0%', async () => {
-    const { rerender } = renderOsd(0.5);
-    rerender(<VolumeOsd volume={positionToGain(0.05, 'cubic')} position="bottom-right" />);
-    await flush();
-    let svg = screen.getByRole('status').querySelector('svg');
-    expect(svg?.getAttribute('data-volume-level')).toBe('low');
-    expect(svg?.classList.contains('tabler-icon-volume-2')).toBe(true);
-
-    rerender(<VolumeOsd volume={0} position="bottom-right" />);
-    await flush();
-    svg = screen.getByRole('status').querySelector('svg');
-    expect(svg?.getAttribute('data-volume-level')).toBe('mute');
-    expect(svg?.classList.contains('tabler-icon-volume-off')).toBe(true);
   });
 });

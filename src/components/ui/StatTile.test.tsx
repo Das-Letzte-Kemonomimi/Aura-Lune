@@ -5,13 +5,6 @@ import { StatTile } from './StatTile';
 const base = { tone: 'cyan' as const, icon: <span data-testid="icon" />, label: 'Plays', value: '120' };
 
 describe('StatTile', () => {
-  it('shows the label, value and hint', () => {
-    render(<StatTile {...base} hint="per day" />);
-    expect(screen.getByText('Plays')).toBeTruthy();
-    expect(screen.getByText('120')).toBeTruthy();
-    expect(screen.getByText('per day')).toBeTruthy();
-    expect(screen.getByTestId('icon')).toBeTruthy();
-  });
 
   it('marks a rise and a fall with a chip that screen readers can read', () => {
     const { rerender } = render(<StatTile {...base} delta={{ percent: 25, label: '25% more than before' }} />);

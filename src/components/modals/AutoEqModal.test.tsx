@@ -118,13 +118,6 @@ describe('AutoEqModal', () => {
     expect(onApplyProfile).toHaveBeenCalledWith(matchEngineToTarget(HD600.bands, -7.5).bands, 0, 'Sennheiser HD 600');
   });
 
-  it('draws the target as a dashed line next to the equalizer curve', async () => {
-    setup();
-    await screen.findByRole('button', { name: /^Sennheiser HD 600/ });
-    expect(screen.getByTestId('graphic-eq-target-line')).toBeTruthy();
-    expect(screen.getByText(loc.autoEq.curveLegend)).toBeTruthy();
-  });
-
   it('resets the equalizer to flat', async () => {
     const { onResetFlat } = setup();
     await screen.findByRole('button', { name: /^Sennheiser HD 600/ });

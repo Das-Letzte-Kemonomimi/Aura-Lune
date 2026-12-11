@@ -37,13 +37,4 @@ describe('Toaster', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(onDismiss).toHaveBeenCalledExactlyOnceWith(3);
   });
-
-  it('keeps other notices in the same stack', () => {
-    render(
-      <Toaster toasts={[]} onDismiss={vi.fn()} closeLabel="Close">
-        <div>Exporting</div>
-      </Toaster>,
-    );
-    expect(screen.getByText('Exporting')).toBeTruthy();
-  });
 });

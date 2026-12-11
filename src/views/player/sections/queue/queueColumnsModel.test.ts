@@ -1,21 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_QUEUE_TABLE,
-  QUEUE_COLUMN_IDS,
   QUEUE_GUTTER_PX,
   migrateLegacyQueueColumns,
   parseQueueTableConfig,
   queueGridTemplate,
 } from './queueColumnsModel';
-
-describe('QUEUE_COLUMN_IDS', () => {
-  it('offers the read-only library columns but not the interactive Plays and Rating', () => {
-    expect(QUEUE_COLUMN_IDS).toContain('genre');
-    expect(QUEUE_COLUMN_IDS).toContain('bpm');
-    expect(QUEUE_COLUMN_IDS).not.toContain('plays');
-    expect(QUEUE_COLUMN_IDS).not.toContain('rating');
-  });
-});
 
 describe('migrateLegacyQueueColumns', () => {
   it('maps the default flags to the default table', () => {

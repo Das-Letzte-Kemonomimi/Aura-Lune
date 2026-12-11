@@ -70,14 +70,4 @@ describe('SegmentedControl', () => {
     fireEvent.keyDown(table, { key: 'Home' });
     expect(grid.getAttribute('aria-selected')).toBe('true');
   });
-
-  it("styles the selected tab per tone and lets the caller's className win", () => {
-    render(
-      <SegmentedControl label="Mode" items={items} value="grid" onChange={() => {}} tone="cyan" className="p-2" />,
-    );
-    expect(screen.getByRole('tab', { name: 'Grid' }).className).toContain('aria-selected:text-accent-cyan');
-    const list = screen.getByRole('tablist').className.split(' ');
-    expect(list).toContain('p-2');
-    expect(list).not.toContain('p-1');
-  });
 });

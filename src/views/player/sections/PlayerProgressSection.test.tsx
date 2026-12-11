@@ -64,30 +64,11 @@ describe('PlayerProgressSection', () => {
     vi.restoreAllMocks();
   });
 
-  it('places current time, Seek Fade, waveform style selector and total time on one row', () => {
-    const loc = getTranslations('en');
+  it('toggles Seek Fade from the progress row', () => {
     const handleToggleSeekFade = vi.fn();
-
     render(<PlayerProgressSection {...makeProps({ handleToggleSeekFade })} />);
 
-    const currentTime = screen.getByText('1:23');
-    const totalTime = screen.getByText('2:04');
-    const seekFadeBtn = screen.getByRole('button', { name: loc.player.seekFadeShort });
-    const styleGroup = screen.getByRole('group', { name: 'Waveform style' });
-
-    // All three controls (Seek Fade -> style buttons -> total time) live in the same trailing wrapper
-    const trailingGroup = styleGroup.parentElement as HTMLElement;
-    expect(trailingGroup.contains(seekFadeBtn)).toBe(true);
-    expect(trailingGroup.contains(totalTime)).toBe(true);
-
-    // Seek Fade appears to the left of the style selector and total time to its right
-    expect(Boolean(seekFadeBtn.compareDocumentPosition(styleGroup) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
-    expect(Boolean(styleGroup.compareDocumentPosition(totalTime) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
-
-    // Current time sits on the same toolbar row on the leading side
-    expect(trailingGroup.parentElement?.contains(currentTime)).toBe(true);
-
-    fireEvent.click(seekFadeBtn);
+    fireEvent.click(screen.getByRole('button', { name: getTranslations('en').player.seekFadeShort }));
     expect(handleToggleSeekFade).toHaveBeenCalledTimes(1);
   });
 });

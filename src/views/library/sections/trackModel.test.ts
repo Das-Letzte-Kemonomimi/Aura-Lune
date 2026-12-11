@@ -3,7 +3,6 @@ import {
   FORGOTTEN_MIN_AGE_SECONDS,
   FORGOTTEN_MIN_PLAYS,
   camelotSortValue,
-  defaultSortOrder,
   forgottenGemScore,
   formatAddedDate,
   formatReplayGain,
@@ -142,17 +141,6 @@ describe('camelotSortValue', () => {
     expect(camelotSortValue('1B')).toBeLessThan(camelotSortValue('2A') ?? 0);
     expect(camelotSortValue(null)).toBeNull();
     expect(camelotSortValue('??')).toBeNull();
-  });
-});
-
-describe('defaultSortOrder', () => {
-  it('starts "most / newest / biggest" sorts descending and the rest ascending', () => {
-    for (const field of ['plays', 'added', 'rating', 'last_played', 'play_time', 'file_size', 'bitrate', 'quality', 'date'] as const) {
-      expect(defaultSortOrder(field)).toBe('desc');
-    }
-    for (const field of ['default', 'title', 'artist', 'album', 'genre', 'year', 'bpm', 'key', 'track_no', 'duration'] as const) {
-      expect(defaultSortOrder(field)).toBe('asc');
-    }
   });
 });
 

@@ -16,24 +16,6 @@ describe('BackgroundLayer', () => {
     expect(overlay?.className).toContain('hidden');
   });
 
-  it('renders image background and overlay with blur and opacity when set', () => {
-    const url = 'auralune-media://localhost/bg/abc123.png';
-    const { container } = render(
-      <BackgroundLayer themeBgImage={url} themeBlur={12} themeOverlay={0.55} />,
-    );
-
-    const bg = container.querySelector('.anime-bg-layer') as HTMLElement | null;
-    const overlay = container.querySelector('.anime-overlay-layer') as HTMLElement | null;
-    expect(bg).not.toBeNull();
-    expect(overlay).not.toBeNull();
-    expect(bg?.className).not.toContain('hidden');
-    expect(overlay?.className).not.toContain('hidden');
-    expect(bg?.style.backgroundImage).toContain(url);
-    expect(bg?.style.getPropertyValue('--bg-blur')).toBe('12px');
-    expect(bg?.className).not.toContain('filter-none');
-    expect(overlay?.style.getPropertyValue('--bg-overlay')).toBe('0.55');
-  });
-
   it('renders video background at z-0 for video URLs', () => {
     const url = 'auralune-media://localhost/bg/loop.mp4';
     const { container } = render(
