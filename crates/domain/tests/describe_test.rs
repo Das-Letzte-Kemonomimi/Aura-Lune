@@ -145,3 +145,46 @@ fn one_artist_does_not_fill_the_whole_playlist() {
 
     assert_eq!(found.track_ids, [1, 2, 3, 7]);
 }
+
+#[test]
+fn the_number_of_songs_may_stand_apart_from_the_word() {
+    let request = read_description("30 favourite jazz songs", GENRES);
+    assert_eq!(request.size, 30);
+    assert_eq!(request.rules, [SmartRule::Favorite { value: true }]);
+    assert_eq!(request.genres, [genre("Jazz")]);
+
+    // A tempo is not a number of songs.
+    let request = read_description("over 120 bpm songs", GENRES);
+    assert_eq!(request.size, DEFAULT_SIZE);
+}
+
+#[test]
+fn what_is_ruled_out_is_left_out() {
+    let request = read_description("no rock or soul, not favourites", GENRES);
+    assert!(request.genres.is_empty());
+    assert_eq!(
+        request.rules,
+        [
+            SmartRule::Genre(TextTest::IsNot("Rock".to_string())),
+            SmartRule::Genre(TextTest::IsNot("Soul".to_string())),
+            SmartRule::Favorite { value: false },
+        ]
+    );
+    assert_eq!(request.understood, ["no rock", "no soul", "not favourites"]);
+    // The sound model must not be drawn towards what was ruled out.
+    assert_eq!(request.sound, "");
+
+    let request = read_description("without rock", GENRES);
+    let found = pick_tracks(&request, &library(), None, &[], NOW);
+    let mut ids = found.track_ids;
+    ids.sort_unstable();
+    assert_eq!(ids, [1, 2, 4]);
+}
+
+#[test]
+fn filters_that_match_nothing_do_not_blame_the_analysis() {
+    let request = read_description("lossless, warm", GENRES);
+    let found = pick_tracks(&request, &library(), Some(&[1.0, 0.0]), &embeddings(), NOW);
+    assert!(found.track_ids.is_empty());
+    assert_eq!(found.sound, SoundMatch::NotNeeded);
+}

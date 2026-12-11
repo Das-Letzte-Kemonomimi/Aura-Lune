@@ -20,6 +20,10 @@ const MAX_PER_ARTIST: usize = 3;
 const BPM_AROUND: f64 = 5.0;
 /// A genre name is at most this many words ("drum and bass").
 const GENRE_WORDS: usize = 3;
+/// How many words "songs" may follow its number by: "30 favourite jazz songs".
+const COUNT_REACH: usize = 4;
+/// Words that rule out what follows: "no rock", "without jazz or soul".
+const NEGATIONS: &[&str] = &["no", "not", "without"];
 
 /// Words that say nothing about how music sounds.
 const FILLER: &[&str] = &[
@@ -107,6 +111,26 @@ fn tempo(words: &[&str]) -> Option<(NumberTest, usize)> {
     })
 }
 
+/// The library genre named at the start of `words`, longest name first, and how many words it took.
+fn named_genre<'a>(
+    words: &[&str],
+    genres: &'a HashMap<String, String>,
+) -> Option<(&'a String, usize)> {
+    (1..=words.len().min(GENRE_WORDS)).rev().find_map(|length| {
+        let key = genre_key(&words[..length].concat());
+        genres.get(&key).map(|name| (name, length))
+    })
+}
+
+/// The rule keeping out what `words` start with (a genre or favourites), and how many words it took.
+fn ruled_out(words: &[&str], genres: &HashMap<String, String>) -> Option<(SmartRule, usize)> {
+    if let Some((name, length)) = named_genre(words, genres) {
+        return Some((SmartRule::Genre(TextTest::IsNot(name.clone())), length));
+    }
+    let (rule, _) = phrase_rule(words.first()?)?;
+    matches!(rule, SmartRule::Favorite { .. }).then_some((SmartRule::Favorite { value: false }, 1))
+}
+
 /// Reads a description. `library_genres` are the genre fields found in the library: only those
 /// can be asked for as a genre.
 pub fn read_description<'a>(
@@ -139,10 +163,36 @@ pub fn read_description<'a>(
             at += used;
             continue;
         }
-        if let [count, "songs" | "tracks", ..] = rest {
-            if let Ok(count) = count.parse::<usize>() {
+        if let Ok(count) = rest[0].parse::<usize>() {
+            let noun = rest[1..]
+                .iter()
+                .take(COUNT_REACH)
+                .position(|word| matches!(*word, "songs" | "tracks"));
+            if let Some(between) = noun {
                 request.size = count.clamp(1, MAX_SIZE);
-                at += 2;
+                // The noun goes too when it is right there; otherwise the words before it are read.
+                at += if between == 0 { 2 } else { 1 };
+                continue;
+            }
+        }
+        if NEGATIONS.contains(&rest[0]) {
+            let mut used = 0;
+            let mut next = 1;
+            while let Some((rule, length)) = ruled_out(&rest[next..], &genres) {
+                used = next + length;
+                if !request.rules.contains(&rule) {
+                    request.rules.push(rule);
+                    let what = rest[next..used].join(" ");
+                    request.understood.push(format!("{} {what}", rest[0]));
+                }
+                // "no rock or soul" rules out both.
+                if !matches!(rest.get(used), Some(&("or" | "nor"))) {
+                    break;
+                }
+                next = used + 1;
+            }
+            if used > 0 {
+                at += used;
                 continue;
             }
         }
@@ -165,11 +215,7 @@ pub fn read_description<'a>(
             at += length;
             continue;
         }
-        let genre = (1..=rest.len().min(GENRE_WORDS)).rev().find_map(|length| {
-            let key = genre_key(&rest[..length].concat());
-            genres.get(&key).map(|name| (name, length))
-        });
-        if let Some((name, length)) = genre {
+        if let Some((name, length)) = named_genre(rest, &genres) {
             let rule = SmartRule::Genre(TextTest::Is(name.clone()));
             if !request.genres.contains(&rule) {
                 request.genres.push(rule);
@@ -227,7 +273,7 @@ impl PlaylistRequest {
 #[serde(rename_all = "snake_case")]
 pub enum SoundMatch {
     Used,
-    /// The description was all filters.
+    /// The description was all filters, or they let no track through.
     NotNeeded,
     /// The text model is not installed.
     NoModel,
@@ -262,7 +308,8 @@ pub fn pick_tracks(
         },
         sound,
     };
-    if request.sound.is_empty() {
+    // With nothing past the filters, neither the model nor more analysis would help.
+    if request.sound.is_empty() || (request.has_filters() && filtered.is_empty()) {
         return by_filters(SoundMatch::NotNeeded);
     }
     let Some(target) = target else {
