@@ -472,6 +472,7 @@ pub fn run() {
             load_stem_project,
             restore_original_track,
             apply_stem_project_mix,
+            get_stem_project_live_mix,
             export_stem_project_zip,
             get_build_info,
             get_cached_update_info,

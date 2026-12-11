@@ -3,7 +3,13 @@
  * already playing, its separated stems, or a finished Stem Project.
  */
 import { invoke } from '../api/ipc';
-import type { StemChannel, StemMixerState, StemProject, StemSeparationData } from '../types/analysis';
+import type {
+  StemChannel,
+  StemMixerState,
+  StemProject,
+  StemProjectLiveMix,
+  StemSeparationData,
+} from '../types/analysis';
 import type { PlaybackStatus } from '../types/playback';
 
 /** Puts the sound back as it was. */
@@ -33,8 +39,8 @@ const muteVocalChannels = (channels: StemChannel[]) =>
 
 const setMixer = (statePayload: StemMixerState) => invoke('set_stem_mixer_state', { statePayload });
 
-const applyProjectMix = (channels: StemChannel[]) =>
-  invoke('apply_stem_project_mix', { channels, masterVolume: 1 });
+const applyProjectMix = (channels: StemChannel[], masterVolume = 1) =>
+  invoke('apply_stem_project_mix', { channels, masterVolume });
 
 /** Goes back to the original file, unless the player has moved on to something else. */
 async function leaveStems(trackId: number): Promise<void> {
@@ -50,12 +56,13 @@ export async function muteVocals(trackId: number): Promise<RestoreVocals | null>
   const activeProjectId = status.is_stems_active ? status.active_stem_project_id : null;
 
   if (activeProjectId != null) {
-    const project = await invoke<StemProject | null>('get_stem_project', { projectId: activeProjectId });
-    if (!project?.channels.some(isVocal)) return null;
-    await applyProjectMix(muteVocalChannels(project.channels));
+    // The mix as it is heard, not as saved: faders may have been moved in Stem Studio.
+    const mix = await invoke<StemProjectLiveMix | null>('get_stem_project_live_mix');
+    if (!mix?.channels.some(isVocal)) return null;
+    await applyProjectMix(muteVocalChannels(mix.channels), mix.master_volume);
     return async () => {
       const now = await invoke<PlaybackStatus>('get_status');
-      if (now.active_stem_project_id === activeProjectId) await applyProjectMix(project.channels);
+      if (now.active_stem_project_id === activeProjectId) await applyProjectMix(mix.channels, mix.master_volume);
     };
   }
 
@@ -71,7 +78,13 @@ export async function muteVocals(trackId: number): Promise<RestoreVocals | null>
   if (stems) {
     // The mix is set first, so the vocals are never heard while the stems load.
     await setMixer(KARAOKE_MIX);
-    await invoke('load_track_stems', { trackId });
+    try {
+      await invoke('load_track_stems', { trackId });
+    } catch (e: unknown) {
+      // Stems loaded later take the current mixer: it must not stay muted.
+      await setMixer(previousMixer);
+      throw e;
+    }
     return async () => {
       await leaveStems(trackId);
       await setMixer(previousMixer);

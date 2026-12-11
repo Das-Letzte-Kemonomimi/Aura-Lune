@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../api/ipc';
+import { useTauriEvent } from './useTauriEvent';
+import type { StemProjectProgressPayload } from '../types/analysis';
 import { muteVocals, type RestoreVocals } from '../utils/karaokeVocals';
 
 export type VocalsState = 'off' | 'muting' | 'muted' | 'unavailable' | 'failed';
@@ -13,6 +15,16 @@ export function useKaraokeVocals(enabled: boolean, trackId: number | null): Voca
     trackId: null,
     state: 'muting',
   });
+  const state: VocalsState = !enabled ? 'off' : result.trackId === trackId ? result.state : 'muting';
+  // A Stem Project that finishes may be the one this song was missing.
+  const [attempt, setAttempt] = useState(0);
+  useTauriEvent<StemProjectProgressPayload>(
+    'auralune://stem-project-progress',
+    ({ status }) => {
+      if (status === 'ready') setAttempt((n) => n + 1);
+    },
+    state === 'unavailable',
+  );
   // One step at a time: leaving the last track has to finish before the next one is muted.
   const queueRef = useRef<Promise<void>>(Promise.resolve());
 
@@ -20,8 +32,8 @@ export function useKaraokeVocals(enabled: boolean, trackId: number | null): Voca
     if (!enabled) return;
     let cancelled = false;
     let restore: RestoreVocals | null = null;
-    const report = (state: VocalsState) => {
-      if (!cancelled) setResult({ trackId, state });
+    const report = (next: VocalsState) => {
+      if (!cancelled) setResult({ trackId, state: next });
     };
     const enqueue = (step: () => Promise<void>) => {
       queueRef.current = queueRef.current.then(step).catch((e: unknown) => {
@@ -43,8 +55,7 @@ export function useKaraokeVocals(enabled: boolean, trackId: number | null): Voca
         await restore?.();
       });
     };
-  }, [enabled, trackId]);
+  }, [enabled, trackId, attempt]);
 
-  if (!enabled) return 'off';
-  return result.trackId === trackId ? result.state : 'muting';
+  return state;
 }
