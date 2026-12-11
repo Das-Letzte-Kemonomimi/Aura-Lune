@@ -127,3 +127,45 @@ async fn a_folder_that_appears_later_is_checked_and_watched() {
     assert!(watch.watcher.is_none());
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[tokio::test]
+async fn a_drive_mounted_inside_later_is_checked_and_watched() {
+    let root = temp_dir("mounted");
+    write(&root.join("one.flac"));
+    let (tx, mut rx) = mpsc::channel(1);
+    let mut watch = LibraryWatch::new(tx);
+    let roots = [root.clone()];
+    watch.update_with(&roots, &[]);
+    assert!(!signalled(&mut rx, SILENCE).await);
+
+    // The folder itself looks the same; only the mount table tells.
+    watch.update_with(&roots, &[root.join("usb")]);
+    assert!(signalled(&mut rx, SILENCE).await);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn a_folder_that_could_not_be_watched_is_tried_again() {
+    let root = temp_dir("retry");
+    write(&root.join("one.flac"));
+    let (tx, mut rx) = mpsc::channel(1);
+    let mut watch = LibraryWatch::new(tx);
+    let roots = [root.clone()];
+    watch.update_with(&roots, &[]);
+    // As after hitting the system's limit on watches.
+    watch.watcher.as_mut().unwrap().unwatch(&root).unwrap();
+    watch.unwatched = roots.to_vec();
+
+    for _ in 0..RETRY_EVERY {
+        watch.update_with(&roots, &[]);
+    }
+    assert!(
+        signalled(&mut rx, SILENCE).await,
+        "what was missed is checked"
+    );
+    assert!(watch.unwatched.is_empty());
+
+    write(&root.join("two.flac"));
+    assert!(signalled(&mut rx, ARRIVES).await);
+    let _ = std::fs::remove_dir_all(&root);
+}
