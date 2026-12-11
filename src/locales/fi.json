@@ -1983,6 +1983,7 @@
     "stages": {
       "stem_mixer": "Stem-mikseri",
       "crossfade": "Ristiinhäivytys",
+      "resample": "Uudelleennäytteistys (yli 192 kHz)",
       "dsp_engine": "DSP-moottori",
       "pitch_tempo": "Tempo / sävelkorkeus / nopeus",
       "reverb": "Kaiku",

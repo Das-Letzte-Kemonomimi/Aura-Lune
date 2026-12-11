@@ -1983,6 +1983,7 @@
     "stages": {
       "stem_mixer": "ステムミキサー",
       "crossfade": "クロスフェード",
+      "resample": "リサンプリング（192 kHz 超）",
       "dsp_engine": "DSPエンジン",
       "pitch_tempo": "テンポ／ピッチ／速度",
       "reverb": "リバーブ",

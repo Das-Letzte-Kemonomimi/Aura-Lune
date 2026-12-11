@@ -2,7 +2,7 @@
   {
     "version": "2.5.1-dev",
     "codename": "Development Channel",
-    "date": "2026-12-10",
+    "date": "2026-12-11",
     "author": "Das Letzte Kemonomimi & Kamuri",
     "isDev": true,
     "isLatest": false,
@@ -162,6 +162,14 @@
       {
         "en": "Renaming files while the library is refreshing can no longer make the renamed songs lose their play history.",
         "pl": "Zmiana nazw plików w trakcie odświeżania biblioteki nie może już spowodować, że utwory o nowych nazwach stracą historię odtwarzania."
+      },
+      {
+        "en": "Turning ReplayGain off now really turns it off: songs with loudness tags are no longer quietly turned down.",
+        "pl": "Wyłączenie ReplayGain teraz naprawdę go wyłącza: utwory ze znacznikami głośności nie są już po cichu ściszane."
+      },
+      {
+        "en": "Repeat now works while you listen to separated stems, such as in karaoke, instead of stopping at the end of the song.",
+        "pl": "Powtarzanie działa teraz także przy odtwarzaniu rozdzielonych ścieżek, np. w karaoke, zamiast zatrzymywać się na końcu utworu."
       }
     ]
   },

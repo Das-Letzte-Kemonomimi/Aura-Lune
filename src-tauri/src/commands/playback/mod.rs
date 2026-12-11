@@ -494,10 +494,13 @@ pub fn seek_internal(
 
 /// Jumps to just before the end of the track (trailing silence), keeping the next one gapless.
 pub fn skip_to_track_end_internal(state: &AppState, position_ms: u64) -> Result<(), CommandError> {
-    state
+    let sought = state
         .engine
         .skip_to_track_end(Duration::from_millis(position_ms))?;
-    announce_seek(state, position_ms);
+    // After a change of track the position belongs to the old one.
+    if sought {
+        announce_seek(state, position_ms);
+    }
     Ok(())
 }
 
@@ -585,6 +588,18 @@ pub async fn seek(
         seek_internal(&state, position_ms, fade)
     })
     .await?
+}
+
+/// Tells the engine that an A-B loop is set on the current track, so it does not move on to the
+/// next one before the loop jumps back.
+#[tauri::command]
+pub async fn set_section_loop(
+    active: bool,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    let state = state.inner().clone();
+    tokio::task::spawn_blocking(move || state.engine.set_section_loop(active)).await?;
+    Ok(())
 }
 
 #[tauri::command]

@@ -143,21 +143,40 @@ pub enum TrimAction {
     FinishTrack,
 }
 
+/// Whether the current track started on top of the previous one (crossfade).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Overlap {
+    /// It started on its own.
+    None,
+    /// The previous track is still fading out underneath.
+    Active,
+    /// The previous track has faded out.
+    Over,
+}
+
 /// Decides whether to skip silence at the current playback moment.
 ///
 /// - Leading silence is skipped only once per track (`leading_done`) and only at the very
 ///   start of playback: a later manual seek into silence is not "corrected".
+/// - During a crossfade it is left alone, because the seek would cut off the previous track.
+///   What is left of it is skipped once that track has faded out.
 /// - Trailing silence is skipped once `end_ms` is reached, if it is long enough.
 pub fn trim_action(
     position_ms: u64,
     duration_ms: u64,
     bounds: &SilenceBounds,
     leading_done: bool,
+    overlap: Overlap,
 ) -> Option<TrimAction> {
+    let may_skip_start = match overlap {
+        Overlap::None => position_ms < MIN_LEADING_SILENCE_MS,
+        Overlap::Active => false,
+        Overlap::Over => true,
+    };
     if !leading_done
+        && may_skip_start
         && bounds.start_ms >= MIN_LEADING_SILENCE_MS
         && position_ms + LEADING_PREROLL_MS < bounds.start_ms
-        && position_ms < MIN_LEADING_SILENCE_MS
     {
         return Some(TrimAction::SeekTo(bounds.start_ms - LEADING_PREROLL_MS));
     }

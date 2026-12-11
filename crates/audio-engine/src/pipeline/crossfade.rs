@@ -59,7 +59,9 @@ fn find_slot(deck: &Deck, duration: Duration) -> Option<Slot> {
         Following::Repeat { .. } => Duration::ZERO,
         Following::Queued { .. } => Duration::from_millis(next.crossfade_ms),
     };
-    let wanted = nanos(overlap(requested, duration, next.source.duration()));
+    // The current track keeps at least half of itself: a short one would otherwise be taken over
+    // almost as it starts, possibly while it is still fading in.
+    let wanted = nanos(overlap(requested, duration / 2, next.source.duration()));
     let end = deck.current.running_time_of(duration)?;
     let earliest = deck.mixer_position_ns() + nanos(SCHEDULE_MARGIN);
     let offset_ns = end.saturating_sub(wanted).max(earliest);
@@ -122,8 +124,10 @@ impl AudioEngine {
             };
             next.following.clone()
         };
-        if matches!(following, Following::Queued { .. }) {
-            self.queue.lock_safe().next();
+        if let Following::Queued { id, .. } = &following {
+            if !self.advance_queue_to(id) {
+                return;
+            }
         }
         let finished = {
             let mut inner = self.inner.lock_safe();
@@ -162,6 +166,16 @@ impl AudioEngine {
         if matches!(following, Following::Repeat { .. }) {
             events.push(PlayerEvent::TrackLooped);
         }
+    }
+
+    /// Whether the previous track is still fading out under the current one. A seek now would
+    /// cut it off.
+    pub fn is_overlapping(&self) -> bool {
+        let inner = self.inner.lock_safe();
+        inner
+            .deck
+            .as_ref()
+            .is_some_and(|deck| deck.outgoing.is_some())
     }
 
     /// Unplugs the track that has faded out. Caller holds `source_lock`.
@@ -276,13 +290,17 @@ impl AudioEngine {
     /// rest of the current track is silence. `Ok(false)` when nothing was changed.
     pub(super) fn crossfade_to_follower(&self) -> Result<bool, AudioEngineError> {
         let current_uri = self.current_uri();
-        let Some(Following::Queued { uri, .. }) = self.following(current_uri.as_deref()) else {
+        let Some(Following::Queued { id, uri }) = self.following(current_uri.as_deref()) else {
             return Ok(false);
         };
         let manual_switch = self.begin_manual_switch();
         match self.crossfade_into(&uri) {
             Crossfade::Started => {
-                self.queue.lock_safe().next();
+                // Not if the user pressed Next just now: their change moves the queue itself.
+                let mut queue = self.queue.lock_safe();
+                if queue.peek_next().is_some_and(|item| item.id == id) {
+                    queue.next();
+                }
             }
             Crossfade::Refused => return Ok(false),
             Crossfade::Abandoned => {
@@ -329,7 +347,10 @@ fn start_overlap(
     from: Duration,
     length: Duration,
 ) -> Result<Option<Deck>, AudioEngineError> {
-    pipeline.set_state(gst::State::Paused)?;
+    if let Err(e) = pipeline.set_state(gst::State::Paused) {
+        deck.remove(pipeline);
+        return Err(e.into());
+    }
     let Some(mut outgoing) = deck.outgoing.take() else {
         deck.remove(pipeline);
         return Ok(None);
@@ -346,6 +367,9 @@ fn start_overlap(
         deck.remove(pipeline);
         return Ok(None);
     }
+    // The new track's length is known only now: it must not be all fade-in.
+    let length = overlap(length, length, deck.current.duration());
+    outgoing.length = length;
     outgoing.source.set_fade_out(from, length);
     deck.current.set_fade_in(length);
     // Both inputs exist before either flows, so the mixer starts them together.

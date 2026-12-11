@@ -244,6 +244,7 @@ export const COMMAND_NAMES = [
   'set_rate',
   'set_replaygain_config',
   'set_reverb_params',
+  'set_section_loop',
   'set_shuffle',
   'set_silence_trimming_config',
   'set_sound_analysis_enabled',

@@ -27,6 +27,7 @@ export type ProcessingStage =
   | 'stem_mixer'
   | 'replay_gain'
   | 'crossfade'
+  | 'resample'
   | 'dsp_engine'
   | 'pitch_tempo'
   | 'reverb'

@@ -59,7 +59,8 @@ impl Deck {
         settings: GainSettings,
     ) -> Result<Self, AudioEngineError> {
         let (join, mixer_position) = add_join(pipeline, queue_in_pad, mixed)?;
-        let mut current = TrackSource::build(pipeline, spec, settings)?;
+        let mut current = TrackSource::build(pipeline, spec, settings)
+            .inspect_err(|_| discard(pipeline, &join))?;
         if let Err(err) = current.connect(&join, 0) {
             current.unplug(pipeline, &join);
             return Err(err);
@@ -86,7 +87,8 @@ impl Deck {
         settings: GainSettings,
     ) -> Result<Self, AudioEngineError> {
         let (join, mixer_position) = add_join(pipeline, queue_in_pad, true)?;
-        let mut current = TrackSource::build(pipeline, incoming, settings)?;
+        let mut current = TrackSource::build(pipeline, incoming, settings)
+            .inspect_err(|_| discard(pipeline, &join))?;
         current.hold();
         current.start();
         let mut deck = Self {
@@ -123,13 +125,10 @@ impl Deck {
             .map_or(0, |position| position.load(Ordering::Acquire))
     }
 
-    /// Whether a crossfade is scheduled or under way, so the old fade-out at the end must not run.
-    pub(super) fn is_crossfading(&self) -> bool {
-        self.outgoing.is_some()
-            || self
-                .next
-                .as_ref()
-                .is_some_and(|next| next.scheduled.is_some())
+    /// Whether the mixer holds a second track to overlap with: one waiting for its start, or the
+    /// one still fading out. The plain fade-out at the end must not run then.
+    pub(super) fn will_overlap(&self) -> bool {
+        self.is_mixer() && (self.next.is_some() || self.outgoing.is_some())
     }
 
     /// Plugs in the decoder of the next track while the current one plays. `concat` takes it right

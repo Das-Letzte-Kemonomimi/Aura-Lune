@@ -18,7 +18,7 @@ use crate::commands::waveform::{
     DEFAULT_WAVEFORM_BUCKETS,
 };
 use crate::AppState;
-use domain::silence::{trim_action, SilenceBounds, TrimAction};
+use domain::silence::{trim_action, Overlap, SilenceBounds, TrimAction};
 use domain::PlaybackState;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -39,6 +39,8 @@ pub struct SilenceTrimmer {
     /// Cancels decoding of the previous track after a track or threshold change.
     cancel: Option<Arc<AtomicBool>>,
     leading_done: bool,
+    /// The track started as a crossfade.
+    overlapped: bool,
     finished: bool,
 }
 
@@ -76,6 +78,15 @@ impl SilenceTrimmer {
             self.start_detection(state, item, status.duration_ms, config.threshold_db);
         }
         self.collect_detection();
+        // Noted on every tick: the crossfade may be over before the bounds are known.
+        let overlap = if state.engine.is_overlapping() {
+            self.overlapped = true;
+            Overlap::Active
+        } else if self.overlapped {
+            Overlap::Over
+        } else {
+            Overlap::None
+        };
 
         let Some(bounds) = self.bounds else {
             return;
@@ -85,7 +96,13 @@ impl SilenceTrimmer {
         }
         let duration_ms = status.duration_ms.unwrap_or(item.duration_ms);
 
-        match trim_action(status.position_ms, duration_ms, &bounds, self.leading_done) {
+        match trim_action(
+            status.position_ms,
+            duration_ms,
+            &bounds,
+            self.leading_done,
+            overlap,
+        ) {
             Some(TrimAction::SeekTo(target)) => {
                 info!(
                     "Skipping leading silence: {} ms → {} ms",

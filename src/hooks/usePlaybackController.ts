@@ -209,6 +209,13 @@ export function usePlaybackController({
   useEffect(() => {
     loopPointsRef.current = { a: loopPointA, b: loopPointB };
   }, [loopPointA, loopPointB]);
+  // The engine has to know, or it moves on to the next track before point B is reached.
+  const hasSectionLoop = loopPointA !== null && loopPointB !== null && loopPointB > loopPointA;
+  useEffect(() => {
+    invoke('set_section_loop', { active: hasSectionLoop }).catch((e: unknown) => {
+      console.error('set_section_loop failed:', errorMessage(e));
+    });
+  }, [hasSectionLoop]);
   const loopSeekPendingRef = useRef(false);
   // Identity of the track the A-B points belong to; they are cleared when it changes.
   const loopTrackKeyRef = useRef<string | null>(null);

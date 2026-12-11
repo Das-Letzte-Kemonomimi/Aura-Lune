@@ -16,7 +16,7 @@
 mod element;
 mod state;
 
-pub use element::AuraluneDsp;
+pub use element::{AuraluneDsp, MAX_SAMPLE_RATE};
 
 use crate::sync::LockExt;
 use dsp_api::{AudioFormat, DspCapabilities, DspEngine, DspError, DspParams};

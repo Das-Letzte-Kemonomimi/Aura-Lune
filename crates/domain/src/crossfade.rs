@@ -2,15 +2,16 @@
 
 use std::time::Duration;
 
-/// How long the next track overlaps the current one: the requested time, limited by what is left of
-/// the current track and by half of the next one, so a short track is never all fade.
+/// How long the next track overlaps the current one: the requested time, limited by what the
+/// current track can spare (all that is left of it on a manual change, half of it at its natural
+/// end) and by half of the next one, so a short track is never all fade.
 pub fn overlap(
     requested: Duration,
-    current_left: Duration,
+    current_spare: Duration,
     next_length: Option<Duration>,
 ) -> Duration {
     let limit = next_length.map_or(Duration::MAX, |length| length / 2);
-    requested.min(current_left).min(limit)
+    requested.min(current_spare).min(limit)
 }
 
 /// Equal-power gains `(outgoing, incoming)` at `progress` through the overlap (0 = its start,
