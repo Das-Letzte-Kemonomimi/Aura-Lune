@@ -140,6 +140,7 @@ impl AudioEngine {
                 gain: gain_el,
                 stem_volumes,
                 stem_elements,
+                project_mix: None,
             });
             inner.stem_mixer_state = initial_state;
             inner.current_uri = Some(format!("stems://{}", stems.track_id));
@@ -216,6 +217,7 @@ impl AudioEngine {
                 gain: gain_el,
                 stem_volumes,
                 stem_elements,
+                project_mix: Some((channels.to_vec(), master_volume)),
             });
             inner.current_uri = Some(format!("stemproject://{project_id}"));
             Self::prepare_stem_start_locked(&mut inner, seek_pos, start_playing);
@@ -240,10 +242,13 @@ impl AudioEngine {
         channels: &[StemChannel],
         master_volume: f32,
     ) -> Result<(), AudioEngineError> {
-        let inner = self.inner.lock_safe();
+        let mut inner = self.inner.lock_safe();
         let has_solo = channels.iter().any(|c| c.solo);
 
-        if let Some(ref handles) = inner.stem_mixer_elements {
+        if let Some(ref mut handles) = inner.stem_mixer_elements {
+            if handles.project_mix.is_some() {
+                handles.project_mix = Some((channels.to_vec(), master_volume));
+            }
             for ch in channels {
                 let gain = domain::effective_channel_gain(ch, has_solo, master_volume);
 
@@ -253,6 +258,13 @@ impl AudioEngine {
             }
         }
         Ok(())
+    }
+
+    /// Channels and master volume of the Stem Project being played, as heard: fader moves that
+    /// were never saved included. `None` while no project plays.
+    pub fn stem_project_mix(&self) -> Option<(Vec<StemChannel>, f32)> {
+        let inner = self.inner.lock_safe();
+        inner.stem_mixer_elements.as_ref()?.project_mix.clone()
     }
 
     /// Restores playback of the original track (leaving the stem mixer / stem project),

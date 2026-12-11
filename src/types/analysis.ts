@@ -185,6 +185,12 @@ export function sliderToDb(slider: number): number {
   return 20.0 * Math.log10(gain);
 }
 
+/** The playing Stem Project's mix as heard; mirrors `StemProjectLiveMix` in the host. */
+export interface StemProjectLiveMix {
+  channels: StemChannel[];
+  master_volume: number;
+}
+
 export interface StemProjectProgressPayload {
   project_id: number;
   progress: number;

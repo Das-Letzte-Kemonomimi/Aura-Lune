@@ -389,6 +389,27 @@ pub async fn apply_stem_project_mix(
         .map_err(CommandError::from)
 }
 
+/// The mix of the Stem Project being played, as it is heard.
+#[derive(Clone, Serialize)]
+pub struct StemProjectLiveMix {
+    pub channels: Vec<StemChannel>,
+    pub master_volume: f32,
+}
+
+/// Returns the playing Stem Project's mix, including fader moves that were not saved.
+#[tauri::command]
+pub async fn get_stem_project_live_mix(
+    state: State<'_, AppState>,
+) -> Result<Option<StemProjectLiveMix>, CommandError> {
+    Ok(state
+        .engine
+        .stem_project_mix()
+        .map(|(channels, master_volume)| StemProjectLiveMix {
+            channels,
+            master_volume,
+        }))
+}
+
 /// Packages project stems and metadata into a ZIP file.
 #[tauri::command]
 pub async fn export_stem_project_zip(

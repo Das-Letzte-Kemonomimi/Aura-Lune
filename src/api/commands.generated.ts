@@ -95,6 +95,7 @@ export const COMMAND_NAMES = [
   'get_status',
   'get_stem_mixer_state',
   'get_stem_project',
+  'get_stem_project_live_mix',
   'get_stem_project_mixes',
   'get_track_bookmarks',
   'get_track_cover',

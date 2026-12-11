@@ -35,6 +35,17 @@ describe('muteVocals', () => {
     expect(argsOf('set_stem_mixer_state')[1].statePayload).toEqual(previousMixer);
   });
 
+  it('puts the mixer back when the stems fail to load', async () => {
+    backend({ get_status: plainStatus, get_stem_mixer_state: previousMixer, get_track_stems: { track_id: 7 } });
+    const answer = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === 'load_track_stems' ? Promise.reject(new Error('stem file missing')) : answer(cmd),
+    );
+    await expect(muteVocals(7)).rejects.toThrow('stem file missing');
+    // Otherwise the next stems loaded would still have their vocals muted.
+    expect(argsOf('set_stem_mixer_state').at(-1).statePayload).toEqual(previousMixer);
+  });
+
   it('does not restart the next song when the player has moved on', async () => {
     backend({ get_status: plainStatus, get_stem_mixer_state: previousMixer, get_track_stems: { track_id: 7 } });
     const restore = await muteVocals(7);
@@ -56,13 +67,18 @@ describe('muteVocals', () => {
     expect(argsOf('apply_stem_project_mix')[0].channels.map((c: { mute: boolean }) => c.mute)).toEqual([true, true, false]);
   });
 
-  it('mutes inside a Stem Project that is already playing and puts its mix back', async () => {
-    const channels = [channel('vocals'), channel('bass')];
+  it('mutes inside a Stem Project that is already playing and puts back the mix as it was heard', async () => {
+    // Faders moved in Stem Studio without saving the project.
+    const channels = [channel('vocals'), { ...channel('bass'), volume: 0.3 }];
     const status = { is_stems_active: true, active_stem_project_id: 3, current_track: { track_id: 7 } };
-    backend({ get_status: status, get_stem_project: { id: 3, track_id: 7, channels } });
+    backend({ get_status: status, get_stem_project_live_mix: { channels, master_volume: 0.6 } });
     const restore = await muteVocals(7);
     await restore!();
-    expect(argsOf('apply_stem_project_mix').map((a) => a.channels[0].mute)).toEqual([true, false]);
+    const [muted, restored] = argsOf('apply_stem_project_mix');
+    expect(muted.channels.map((c: { mute: boolean }) => c.mute)).toEqual([true, false]);
+    expect(muted.channels[1].volume).toBe(0.3);
+    expect(muted.masterVolume).toBe(0.6);
+    expect(restored).toEqual({ channels, masterVolume: 0.6 });
     expect(calls()).not.toContain('restore_original_track');
   });
 });

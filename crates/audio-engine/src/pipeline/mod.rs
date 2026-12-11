@@ -155,6 +155,8 @@ struct StemMixerHandles {
     gain: track_gain::TrackGain,
     stem_volumes: std::collections::HashMap<String, gst::Element>,
     stem_elements: Vec<gst::Element>,
+    /// The channels and master volume of a Stem Project as they are heard now.
+    project_mix: Option<(Vec<StemChannel>, f32)>,
 }
 
 impl PipelineInner {
