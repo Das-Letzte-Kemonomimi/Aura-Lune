@@ -138,7 +138,7 @@ impl From<audio_engine::AnalysisError> for CommandError {
         let code = match &e {
             E::FileNotFound(_) => ErrorCode::NotFound,
             E::Io(_) | E::Tags(_) => ErrorCode::Io,
-            E::Pipeline(_) => ErrorCode::Engine,
+            E::Pipeline(_) | E::Timeout(_) => ErrorCode::Engine,
         };
         Self::new(code, e.to_string())
     }

@@ -211,7 +211,7 @@ pub(super) fn finish<T>(
     }
     Err(match end {
         DecodeEnd::Failed(e) => format!("Failed to decode ({what}): {e}").into(),
-        DecodeEnd::TimedOut => format!("Timed out decoding ({what})").into(),
+        DecodeEnd::TimedOut => AnalysisError::Timeout(format!("Timed out decoding ({what})")),
         _ => format!("No audio samples ({what})").into(),
     })
 }
@@ -273,7 +273,9 @@ pub fn decode_sound_clip(
     });
     // A truncated clip would be stored as the song's sound, so a timeout is an error.
     if end == DecodeEnd::TimedOut && !collected.is_empty() {
-        return Err("Timed out decoding the track for sound analysis".into());
+        return Err(AnalysisError::Timeout(
+            "Timed out decoding the track for sound analysis".to_string(),
+        ));
     }
     let any = !collected.is_empty();
     finish(any, end, collected, "sound clip")

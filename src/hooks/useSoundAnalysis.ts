@@ -8,13 +8,16 @@ export const SOUND_ANALYSIS_POLL_MS = 2000;
 /** Progress of the background sound analysis, and the switch that pauses it. */
 export function useSoundAnalysis() {
   const [status, setStatus] = useState<SoundAnalysisStatus | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Kept apart: the next read clears a failed read, but must not hide why the switch failed.
+  const [readError, setReadError] = useState<string | null>(null);
+  const [switchError, setSwitchError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
       setStatus(await invoke<SoundAnalysisStatus>('get_sound_analysis_status'));
+      setReadError(null);
     } catch (e: unknown) {
-      setError(errorMessage(e));
+      setReadError(errorMessage(e));
     }
   }, []);
 
@@ -26,16 +29,16 @@ export function useSoundAnalysis() {
 
   const setEnabled = useCallback(
     async (enabled: boolean) => {
-      setError(null);
+      setSwitchError(null);
       try {
         await invoke('set_sound_analysis_enabled', { enabled });
         await refresh();
       } catch (e: unknown) {
-        setError(errorMessage(e));
+        setSwitchError(errorMessage(e));
       }
     },
     [refresh],
   );
 
-  return { status, error, setEnabled };
+  return { status, error: switchError ?? readError, setEnabled };
 }

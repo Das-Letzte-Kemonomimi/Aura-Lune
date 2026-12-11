@@ -192,3 +192,74 @@ async fn radio_needs_a_library_track() {
     let db = Database::new_in_memory().await.unwrap();
     assert!(song_radio(&db, 42, 1_000_000, 7).await.unwrap().is_none());
 }
+
+#[tokio::test]
+async fn one_track_the_model_chokes_on_does_not_stop_the_pass() {
+    let db = Database::new_in_memory().await.unwrap();
+    let files = Files::new("chokes");
+    add(&db, &files.file("one.flac"), "A").await;
+    let odd = add(&db, &files.file("two.flac"), "A").await;
+    add(&db, &files.file("three.flac"), "A").await;
+
+    analyse_pending(
+        &db,
+        || true,
+        Duration::ZERO,
+        |track| {
+            if track.id == odd {
+                return Err(ClipError::Run("bad shape".to_string()));
+            }
+            Ok(vec![1.0, 0.0])
+        },
+    )
+    .await
+    .unwrap();
+
+    let counts = db.embedding_counts(SOUND_MODEL_ID).await.unwrap();
+    assert_eq!((counts.analysed, counts.failed), (2, 1));
+}
+
+#[tokio::test]
+async fn a_model_that_keeps_failing_stops_the_pass_without_blaming_the_files() {
+    let db = Database::new_in_memory().await.unwrap();
+    let files = Files::new("keeps-failing");
+    for name in ["one", "two", "three", "four"] {
+        add(&db, &files.file(name), "A").await;
+    }
+
+    let mut asked = 0;
+    let result = analyse_pending(
+        &db,
+        || true,
+        Duration::ZERO,
+        |_| {
+            asked += 1;
+            Err(ClipError::Run("out of memory".to_string()))
+        },
+    )
+    .await;
+
+    assert!(matches!(result, Err(PassError::Model(_))));
+    assert_eq!(asked, 3);
+    let counts = db.embedding_counts(SOUND_MODEL_ID).await.unwrap();
+    assert_eq!((counts.analysed, counts.failed), (0, 0));
+}
+
+#[tokio::test]
+async fn a_file_that_could_not_be_read_in_time_is_tried_again() {
+    let db = Database::new_in_memory().await.unwrap();
+    let files = Files::new("slow");
+    let slow = add(&db, &files.file("slow.flac"), "A").await;
+
+    analyse_pending(
+        &db,
+        || true,
+        Duration::ZERO,
+        |_| Err(ClipError::Later("timed out".to_string())),
+    )
+    .await
+    .unwrap();
+
+    let pending = db.pending_embeddings(SOUND_MODEL_ID, 0, 10).await.unwrap();
+    assert_eq!(pending.iter().map(|p| p.id).collect::<Vec<_>>(), [slow]);
+}
