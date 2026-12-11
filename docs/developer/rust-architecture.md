@@ -77,7 +77,7 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
   - `sync.rs`: `LockExt::lock_safe()` — recovers poisoned mutexes; use it instead of `lock().unwrap()` in engine code.
   - `error.rs`: `AudioEngineError` (incl. `Validation`, `Pipeline`, `NotFound`, `External`), `AnalysisError`, `TagError`.
   - `uri.rs`: Single source of truth for path → GStreamer URI conversion (`media_uri`, `media_uri_checked`, `local_path`) with percent-encoding of spaces/non-ASCII and no double encoding. Never build `file://` URIs with `format!`.
-- **Tests**: Comprehensive integration suites under `crates/audio-engine/tests/` (`playback_test.rs`, `flac_slow_test.rs`, `metadata_editor_test.rs`, `device_and_model_manager_test.rs`, etc.).
+- **Tests**: Comprehensive integration suites under `crates/audio-engine/tests/it/` (`playback_test.rs`, `flac_slow_test.rs`, `metadata_editor_test.rs`, `device_and_model_manager_test.rs`, etc.).
 
 ## `crates/sound-embed`
 - **Purpose**: CLAP embeddings in a shared audio/text space, run with `tract` (pure Rust ONNX). Knows nothing about the library.

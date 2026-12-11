@@ -1,9 +1,7 @@
 //! Repeat while the stem mixer is playing: the mix has no file to load again, it starts over.
 
-mod common;
-
+use crate::common::*;
 use audio_engine::PlayerEvent;
-use common::*;
 use domain::queue::LoopMode;
 use domain::stem_project::{StemChannel, StemQualityTier};
 use std::time::Duration;

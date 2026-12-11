@@ -1,8 +1,6 @@
 //! ReplayGain "Off" must leave the samples alone, whatever tags the file carries.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use domain::replaygain::{ReplayGainConfig, ReplayGainMode};
 
 const AMPLITUDE: f32 = 0.4;

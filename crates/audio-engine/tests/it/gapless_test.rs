@@ -3,10 +3,8 @@
 //! The engine plays into a clocked `fakesink`. Every buffer is placed at the time the sink would
 //! have played it, so a pause between two tracks shows up as silence, just like on speakers.
 
-mod common;
-
+use crate::common::*;
 use audio_engine::{AudioEngineError, PlayerEvent};
-use common::*;
 use domain::dynamics::DynamicsState;
 use domain::queue::LoopMode;
 use domain::replaygain::{ReplayGainConfig, ReplayGainMode};

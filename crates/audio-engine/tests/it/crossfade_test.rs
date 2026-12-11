@@ -1,10 +1,8 @@
 //! Crossfade: consecutive local tracks must overlap, the old one fading out while the new one
 //! fades in, on equal-power curves.
 
-mod common;
-
+use crate::common::*;
 use audio_engine::{AudioEngine, PlayerEvent};
-use common::*;
 use domain::bit_perfect::ProcessingStage;
 use domain::dynamics::DynamicsState;
 use domain::queue::{LoopMode, QueueItem};

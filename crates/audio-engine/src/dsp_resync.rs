@@ -5,7 +5,7 @@
 //! with the old pitch / tempo / rate, so the sound, the spectrum and the waveform follow a
 //! slider only after that latency. A flush seek to the current position drops those buffers.
 //!
-//! Pure decision logic, tested in `tests/dsp_resync_test.rs`.
+//! Pure decision logic, tested in `tests/it/dsp_resync_test.rs`.
 
 use dsp_api::DspParams;
 use std::time::Duration;

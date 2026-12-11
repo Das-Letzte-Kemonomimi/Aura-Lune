@@ -37,7 +37,7 @@ Before editing, identify which context the code runs in:
 
 ## 4. Mandatory Verification Sequence
 
-1. Add or update tests in `crates/audio-engine/tests/*.rs` (or companion `src/*_test.rs` via `#[path = "..."]`, never inline `mod tests`).
+1. Add or update tests in `crates/audio-engine/tests/it/` (declare new files in `it/main.rs`) (or companion `src/*_test.rs` via `#[path = "..."]`, never inline `mod tests`).
 2. Format, lint, and run GStreamer tests **single-threaded**:
    ```bash
    cargo fmt --all --check
