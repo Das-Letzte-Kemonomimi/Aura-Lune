@@ -14,6 +14,8 @@ pub(super) struct GainSettings {
 /// The `rgvolume` of one source.
 pub(super) struct TrackGain {
     rgvolume: gst::Element,
+    /// ReplayGain is switched off.
+    off: Arc<AtomicBool>,
     /// Gain and peak measured outside the stream, see
     /// [`ResolvedSourceUri::replaygain_track_gain_db`]; `None` for ordinary files.
     known: Option<(f64, Option<f64>)>,
@@ -27,7 +29,13 @@ impl TrackGain {
         let rgvolume = gst::ElementFactory::make("rgvolume")
             .build()
             .map_err(|_| AudioEngineError::MissingElement("rgvolume"))?;
-        let gain = Self { rgvolume, known };
+        let off = Arc::new(AtomicBool::new(false));
+        hold_unity_gain_while(&rgvolume, Arc::clone(&off))?;
+        let gain = Self {
+            rgvolume,
+            off,
+            known,
+        };
         gain.apply(settings);
         Ok(gain)
     }
@@ -38,17 +46,8 @@ impl TrackGain {
 
     pub(super) fn apply(&self, settings: GainSettings) {
         let off = settings.config.mode == ReplayGainMode::Off;
-        // With ReplayGain off the samples pass through unmodified.
-        if let Some(volume) = self
-            .rgvolume
-            .clone()
-            .dynamic_cast::<gst::Bin>()
-            .ok()
-            .and_then(|bin| bin.by_name("rgvolume-volume"))
-            .and_then(|elem| elem.dynamic_cast::<gst_base::BaseTransform>().ok())
-        {
-            volume.set_passthrough(off);
-        }
+        // Stored first: every property set below makes `rgvolume` work out its gain again.
+        self.off.store(off, Ordering::Release);
         if off {
             self.rgvolume.set_property("pre-amp", 0.0f64);
             self.rgvolume.set_property("fallback-gain", 0.0f64);
@@ -77,6 +76,26 @@ impl TrackGain {
             self.rgvolume.property("result-gain"),
         )
     }
+}
+
+/// `rgvolume` has no off switch: it applies the file's tags whatever its own properties say, by
+/// setting the gain of the `volume` element inside it. While `off`, that gain goes straight back to
+/// one, where `volume` passes the samples through untouched. The tags stay remembered for when
+/// ReplayGain is switched on again.
+fn hold_unity_gain_while(
+    rgvolume: &gst::Element,
+    off: Arc<AtomicBool>,
+) -> Result<(), AudioEngineError> {
+    let volume = rgvolume
+        .downcast_ref::<gst::Bin>()
+        .and_then(|bin| bin.by_name("rgvolume-volume"))
+        .ok_or(AudioEngineError::MissingElement("rgvolume-volume"))?;
+    volume.connect_notify(Some("volume"), move |volume, _| {
+        if off.load(Ordering::Acquire) && volume.property::<f64>("volume") != 1.0 {
+            volume.set_property("volume", 1.0f64);
+        }
+    });
+    Ok(())
 }
 
 impl PipelineInner {
