@@ -506,7 +506,7 @@ async fn has_audio_thumbnail(path: std::path::PathBuf) -> Result<(String, bool),
         "{:016x}",
         crate::media_cache::fnv64(&path.to_string_lossy())
     );
-    let found = tokio::task::spawn_blocking(move || {
+    let found = crate::media_cache::run_thumbnail_job(move || {
         crate::media_cache::thumbnail_for_audio(&path, crate::media_protocol::DEFAULT_COVER_SIZE)
             .is_some()
     })

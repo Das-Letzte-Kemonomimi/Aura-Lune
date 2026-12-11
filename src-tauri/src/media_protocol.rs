@@ -9,7 +9,7 @@
 //! - `auralune-media://localhost/audio/track/{track_id}` (the Recap soundtrack; Range requests, read-only)
 
 use crate::commands::paths::{media_mime_for_ext, AUDIO_EXTENSIONS, BACKGROUND_EXTENSIONS};
-use crate::media_cache::{fnv64, thumbnail_file, thumbnail_for_audio};
+use crate::media_cache::{fnv64, run_thumbnail_job, thumbnail_file, thumbnail_for_audio};
 use crate::AppState;
 use std::collections::HashMap;
 use std::fs::File;
@@ -508,7 +508,7 @@ pub async fn resolve_cover_thumbnail_path(
                 return None;
             }
             let src = audio_engine::uri::local_path(&cover_str);
-            tauri::async_runtime::spawn_blocking(move || thumbnail_file(&src, target_size))
+            run_thumbnail_job(move || thumbnail_file(&src, target_size))
                 .await
                 .ok()
                 .flatten()
@@ -532,7 +532,7 @@ pub async fn resolve_cover_thumbnail_path(
                 None => None,
             };
             let track_path = audio_engine::uri::local_path(&track.path);
-            tauri::async_runtime::spawn_blocking(move || {
+            run_thumbnail_job(move || {
                 if let Some(cp) = album_cover {
                     let cover_path = audio_engine::uri::local_path(&cp);
                     if let Some(thumb) = thumbnail_file(&cover_path, target_size) {
@@ -548,12 +548,10 @@ pub async fn resolve_cover_thumbnail_path(
         MediaRoute::CurrentCover { size } => {
             let target_size = size_override.unwrap_or(*size);
             let engine_path = engine_local_track_path(&state.engine)?;
-            tauri::async_runtime::spawn_blocking(move || {
-                thumbnail_for_audio(&engine_path, target_size)
-            })
-            .await
-            .ok()
-            .flatten()
+            run_thumbnail_job(move || thumbnail_for_audio(&engine_path, target_size))
+                .await
+                .ok()
+                .flatten()
         }
         MediaRoute::Background { .. } | MediaRoute::TrackAudio { .. } => None,
         MediaRoute::RadioCover { file_name } => {

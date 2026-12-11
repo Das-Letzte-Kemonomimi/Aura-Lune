@@ -412,8 +412,23 @@ pub fn ytdlp_tokio_command() -> tokio::process::Command {
     cmd
 }
 
-/// Initialises the Linux environment variables (GStreamer, WebKit2GTK, glib).
+/// Allocations of at least this many bytes get their own mapping, returned to the system on free.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+const MMAP_THRESHOLD_BYTES: libc::c_int = 1024 * 1024;
+
+/// Left alone, glibc raises that threshold once large blocks are freed, so decoded images end up in
+/// per-thread arenas that rarely shrink. Setting it explicitly keeps it where it is.
+fn return_large_allocations_to_the_system() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: `mallopt` only changes an allocator tunable and takes no pointers.
+    unsafe {
+        libc::mallopt(libc::M_MMAP_THRESHOLD, MMAP_THRESHOLD_BYTES);
+    }
+}
+
+/// Initialises the process: allocator, and the GStreamer, WebKit2GTK and glib environment.
 pub fn init_linux_environment() {
+    return_large_allocations_to_the_system();
     #[cfg(target_os = "linux")]
     {
         // The desktop matches the window to its desktop entry by this name.
