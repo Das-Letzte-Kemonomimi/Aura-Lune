@@ -4,7 +4,9 @@ use auralune_desktop::commands::playback::{
     extract_audio_paths_from_args, is_supported_audio, normalize_art_url, normalize_path_or_url,
 };
 use auralune_desktop::commands::stems::StemProgressPayload;
-use auralune_desktop::media_cache::{init_thumbnail_cache_dir, thumbnail_file};
+use auralune_desktop::media_cache::{
+    init_thumbnail_cache_dir, run_thumbnail_job, thumbnail_file, MAX_PARALLEL_THUMBNAILS,
+};
 use auralune_desktop::AppState;
 use desktop_integration::{DiscordRpcStatus, DEFAULT_DISCORD_CLIENT_ID};
 
@@ -170,4 +172,30 @@ fn url_import_keeps_the_original_audio_unless_a_format_is_chosen() {
     assert_eq!(url_import_audio_format(Some("FLAC")), "flac");
     assert_eq!(url_import_audio_format(Some(" mp3 ")), "mp3");
     assert_eq!(url_import_audio_format(Some("ogg")), "vorbis");
+}
+
+#[tokio::test]
+async fn test_thumbnail_jobs_run_a_few_at_a_time_and_all_finish() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    let running = Arc::new(AtomicUsize::new(0));
+    let peak = Arc::new(AtomicUsize::new(0));
+    let total = MAX_PARALLEL_THUMBNAILS * 4;
+    let jobs: Vec<_> = (0..total)
+        .map(|index| {
+            let (running, peak) = (running.clone(), peak.clone());
+            tokio::spawn(run_thumbnail_job(move || {
+                peak.fetch_max(running.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                running.fetch_sub(1, Ordering::SeqCst);
+                index
+            }))
+        })
+        .collect();
+
+    for (index, job) in jobs.into_iter().enumerate() {
+        assert_eq!(job.await.unwrap().unwrap(), index);
+    }
+    assert!(peak.load(Ordering::SeqCst) <= MAX_PARALLEL_THUMBNAILS);
 }

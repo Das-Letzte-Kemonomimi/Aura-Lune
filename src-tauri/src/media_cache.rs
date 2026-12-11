@@ -3,10 +3,36 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use tokio::sync::Semaphore;
+use tokio::task::JoinError;
+
 /// Maximum size of a local cover file served to the UI.
 const MAX_COVER_FILE_BYTES: u64 = 20 * 1024 * 1024;
 
+/// How many thumbnail jobs may run at once.
+pub const MAX_PARALLEL_THUMBNAILS: usize = 4;
+
+static THUMBNAIL_SLOTS: Semaphore = Semaphore::const_new(MAX_PARALLEL_THUMBNAILS);
+
 static THUMBNAIL_DISK_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Runs thumbnail work on the blocking pool, at most [`MAX_PARALLEL_THUMBNAILS`] at a time.
+///
+/// A cover grid asks for dozens of thumbnails at once, and each miss decodes a full-size image.
+/// Unbounded, that spreads over as many threads, and the allocator keeps memory for each of them.
+/// The wait happens here, before a thread is taken, so queued requests cost none.
+pub async fn run_thumbnail_job<T: Send + 'static>(
+    job: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, JoinError> {
+    // The semaphore is never closed, so acquiring cannot fail.
+    let slot = THUMBNAIL_SLOTS.acquire().await.ok();
+    tokio::task::spawn_blocking(move || {
+        // Held by the thread, so a cancelled request does not free the slot early.
+        let _slot = slot;
+        job()
+    })
+    .await
+}
 
 /// Configures the persistent on-disk directory used to cache resized JPEG thumbnails.
 pub fn init_thumbnail_cache_dir(dir: PathBuf) {

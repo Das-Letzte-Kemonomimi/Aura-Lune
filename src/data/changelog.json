@@ -182,6 +182,10 @@
       {
         "en": "The message after saving a sound preset now appears in your language.",
         "pl": "Komunikat po zapisaniu presetu dźwięku wyświetla się teraz w Twoim języku."
+      },
+      {
+        "en": "Loading new cover art no longer leaves the app using extra memory until you restart it.",
+        "pl": "Wczytywanie nowych okładek nie sprawia już, że aplikacja zajmuje dodatkową pamięć aż do ponownego uruchomienia."
       }
     ]
   },

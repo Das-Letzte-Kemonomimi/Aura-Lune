@@ -220,7 +220,7 @@ fn push_paused_mpris(
         let resolved_art = if initial_art.is_some() {
             initial_art
         } else {
-            tokio::task::spawn_blocking(move || {
+            crate::media_cache::run_thumbnail_job(move || {
                 if let Some(cover_p) = db_cover_path {
                     if let Some(thumb) = crate::media_cache::thumbnail_file(
                         Path::new(&cover_p),
