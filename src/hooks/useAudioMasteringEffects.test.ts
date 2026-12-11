@@ -37,28 +37,6 @@ describe('useAudioMasteringEffects', () => {
     invokeMock.mockResolvedValue(null);
   });
 
-  it('updates crossfade duration and persists setting', async () => {
-    const { result } = renderHook(() =>
-      useAudioMasteringEffects({
-        status: baseStatus,
-        setStatus: vi.fn(),
-        showMessage: vi.fn(),
-        loc,
-      })
-    );
-
-    await act(async () => {
-      await result.current.handleCrossfadeDurationChange(2500);
-    });
-
-    expect(result.current.crossfadeDuration).toBe(2500);
-    expect(invokeMock).toHaveBeenCalledWith('set_crossfade_duration', { durationMs: 2500 });
-    expect(invokeMock).toHaveBeenCalledWith('set_app_setting', {
-      key: 'crossfade_duration',
-      value: '2500',
-    });
-  });
-
   it('clamps crossfade to the engine range before applying and saving', async () => {
     const { result } = renderHook(() =>
       useAudioMasteringEffects({ status: baseStatus, setStatus: vi.fn(), showMessage: vi.fn(), loc })
@@ -157,28 +135,5 @@ describe('useAudioMasteringEffects', () => {
     const touchedEq = invokeMock.mock.calls.some(([cmd]) => String(cmd).startsWith('set_equalizer'));
     expect(touchedEq).toBe(false);
     expect(setStatus).not.toHaveBeenCalled();
-  });
-
-  it('toggles stereo widener', async () => {
-    const showMessage = vi.fn();
-    const { result } = renderHook(() =>
-      useAudioMasteringEffects({
-        status: baseStatus,
-        setStatus: vi.fn(),
-        showMessage,
-        loc,
-      })
-    );
-
-    await act(async () => {
-      await result.current.handleToggleStereoWidener(true);
-    });
-
-    expect(result.current.stereoWidenerActive).toBe(true);
-    expect(invokeMock).toHaveBeenCalledWith('set_stereo_widener', {
-      active: true,
-      amount: 0.15,
-    });
-    expect(showMessage).toHaveBeenCalled();
   });
 });

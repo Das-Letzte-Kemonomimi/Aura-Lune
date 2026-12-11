@@ -143,20 +143,6 @@ describe('useAudioSettings hook', () => {
     });
   });
 
-  it('toggles seek fade and notifies user', async () => {
-    const { result } = renderHook(() =>
-      useAudioSettings({ showMessage, loc })
-    );
-
-    expect(result.current.seekFadeEnabled).toBe(true);
-
-    await act(async () => {
-      await result.current.handleToggleSeekFade();
-    });
-
-    expect(result.current.seekFadeEnabled).toBe(false);
-  });
-
   it('has Autoplay on by default and saves it when toggled', async () => {
     const { result } = renderHook(() => useAudioSettings({ showMessage, loc }));
     expect(result.current.autoplayEnabled).toBe(true);

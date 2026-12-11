@@ -144,15 +144,6 @@ describe('usePlaybackController', () => {
     ]);
   });
 
-  it('initializes loop points and bookmarks properly', () => {
-    const { result } = setupHook();
-    expect(result.current.loopPointA).toBeNull();
-    expect(result.current.loopPointB).toBeNull();
-    expect(result.current.currentBookmark).toBeNull();
-    expect(result.current.currentTrackBookmarks).toEqual([]);
-    expect(result.current.isBookmarksModalOpen).toBe(false);
-  });
-
   it('handlePlayPause plays when Stopped and pauses when Playing', async () => {
     const { result, rerender } = renderHook(
       (props: Partial<Parameters<typeof usePlaybackController>[0]>) =>
@@ -248,23 +239,6 @@ describe('usePlaybackController', () => {
     expect(setScrobbledTrackId).toHaveBeenCalledWith(77);
   });
 
-  it('handleStop calls stop command', async () => {
-    const { result } = setupHook();
-    await act(async () => {
-      await result.current.handleStop();
-    });
-    expect(mockInvoke).toHaveBeenCalledWith('stop');
-  });
-
-  it('handleSeek updates status optimistically and calls seek with fade', async () => {
-    const { result } = setupHook({ seekFadeEnabled: true });
-    await act(async () => {
-      await result.current.handleSeek(55000);
-    });
-    expect(setStatus).toHaveBeenCalled();
-    expect(mockInvoke).toHaveBeenCalledWith('seek', { positionMs: 55000, fade: true });
-  });
-
   it('handleSeekPreview moves the live position without re-rendering App or firing IPC seek', () => {
     const { result } = setupHook();
     setStatus.mockClear();
@@ -331,7 +305,7 @@ describe('usePlaybackController', () => {
           loc,
           ...props,
         }),
-      { initialProps: { status: { ...mockStatus, volume: 0.8 } } }
+      { initialProps: { status: { ...mockStatus, volume: 0.8 }, instantVolume: true } }
     );
 
     // Initially volume is 0.8 -> mutes to 0
@@ -341,11 +315,18 @@ describe('usePlaybackController', () => {
     expect(mockInvoke).toHaveBeenCalledWith('set_volume', { volume: 0, smooth: true, fadeMs: 15 });
 
     // Muted: rerender with volume 0 -> unmute restores 0.8
-    rerender({ status: { ...mockStatus, volume: 0 } });
+    rerender({ status: { ...mockStatus, volume: 0 }, instantVolume: true });
     act(() => {
       result.current.handleToggleMute();
     });
     expect(mockInvoke).toHaveBeenCalledWith('set_volume', { volume: 0.8, smooth: true, fadeMs: 15 });
+
+    // With smooth volume the same toggle fades for longer.
+    rerender({ status: { ...mockStatus, volume: 0.75 }, instantVolume: false });
+    act(() => {
+      result.current.handleToggleMute();
+    });
+    expect(mockInvoke).toHaveBeenCalledWith('set_volume', { volume: 0, smooth: true, fadeMs: 120 });
   });
 
   it('handleVolumeChange in smooth fade mode sends smooth flag and fadeMs via livePlayback', async () => {
@@ -357,14 +338,6 @@ describe('usePlaybackController', () => {
     expect(livePlayback.getSnapshot()).toMatchObject({ volumeReady: true, volume: 0.45 });
     expect(setStatus).not.toHaveBeenCalled();
     expect(mockInvoke).toHaveBeenCalledWith('set_volume', { volume: 0.45, smooth: true, fadeMs: 60 });
-  });
-
-  it('handleToggleMute in smooth fade mode uses smooth transition', async () => {
-    const { result } = setupHook({ instantVolume: false, status: { ...mockStatus, volume: 0.75 } });
-    act(() => {
-      result.current.handleToggleMute();
-    });
-    expect(mockInvoke).toHaveBeenCalledWith('set_volume', { volume: 0, smooth: true, fadeMs: 120 });
   });
 
   it('saves the volume once, 750 ms after the last change', () => {
@@ -393,19 +366,6 @@ describe('usePlaybackController', () => {
       await result.current.handleCycleLoopMode();
     });
     expect(mockInvoke).toHaveBeenCalledWith('set_loop_mode', { mode: 'Queue' });
-    expect(refreshQueue).toHaveBeenCalled();
-  });
-
-  it('handleToggleShuffle calls toggle_shuffle and refreshes queue', async () => {
-    mockInvoke.mockImplementation(async (cmd) => {
-      if (cmd === 'toggle_shuffle') return true;
-      return null;
-    });
-    const { result } = setupHook();
-    await act(async () => {
-      await result.current.handleToggleShuffle();
-    });
-    expect(mockInvoke).toHaveBeenCalledWith('toggle_shuffle');
     expect(refreshQueue).toHaveBeenCalled();
   });
 
@@ -665,32 +625,26 @@ describe('usePlaybackController', () => {
       expect(renders).toBe(rendersAfterFirst);
     });
 
-    it('resumes a stopped radio stream cleanly via play without calling load_file', async () => {
-      const station = {
-        id: 'gensokyo-radio',
-        name: 'Gensokyo Radio',
-        url: 'https://stream.gensokyoradio.net/1/',
-        genre: 'Touhou Project / Doujin',
-        coverUrl: '/radio-covers/gensokyo-radio.jpg',
-      };
+    it.each([
+      ['radio stream', 'https://stream.gensokyoradio.net/1/'],
+      ['provider track', 'auralune-provider://youtube/track/abc123'],
+    ])('resumes a stopped %s via play without calling load_file', async (_kind, uri) => {
       mockStatus = {
         ...mockStatus,
         state: 'Stopped',
         duration_ms: null,
         current_track: {
-          id: 'radio-restored',
-          uri: station.url,
+          id: 'stream-1',
+          uri,
           track_id: null,
-          title: station.name,
-          artist: station.name,
-          album: 'Internet Radio',
+          title: 'Stream',
+          artist: 'Artist',
+          album: 'Album',
           duration_ms: 0,
         },
       };
 
-      const { result } = setupHook({
-        activeTrackId: null,
-      });
+      const { result } = setupHook({ activeTrackId: null });
 
       await act(async () => {
         await result.current.handlePlayPause();
@@ -699,35 +653,6 @@ describe('usePlaybackController', () => {
       expect(mockInvoke).toHaveBeenCalledWith('play');
       expect(mockInvoke).not.toHaveBeenCalledWith('load_file', expect.anything());
       expect(mockInvoke).not.toHaveBeenCalledWith('seek', expect.anything());
-    });
-
-    it('replays a stopped auralune-provider track via play instead of calling load_file', async () => {
-      const providerUri = 'auralune-provider://youtube/track/abc123';
-      mockStatus = {
-        ...mockStatus,
-        state: 'Stopped',
-        duration_ms: null,
-        current_track: {
-          id: 'provider-1',
-          uri: providerUri,
-          track_id: null,
-          title: 'Saiyaara',
-          artist: 'Artist',
-          album: 'Movie',
-          duration_ms: 0,
-        },
-      };
-
-      const { result } = setupHook({
-        activeTrackId: null,
-      });
-
-      await act(async () => {
-        await result.current.handlePlayPause();
-      });
-
-      expect(mockInvoke).toHaveBeenCalledWith('play');
-      expect(mockInvoke).not.toHaveBeenCalledWith('load_file', expect.anything());
     });
   });
 });

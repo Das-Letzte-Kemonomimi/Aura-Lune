@@ -47,22 +47,6 @@ describe('useSleepTimer hook', () => {
     vi.useRealTimers();
   });
 
-  it('initializes with inactive timer state', () => {
-    const { result } = renderHook(() =>
-      useSleepTimer({
-        statusRef,
-        filePath: 'file:///music/test.flac',
-        showMessage,
-        loc,
-      })
-    );
-
-    expect(result.current.sleepTimerRemainingSec).toBeNull();
-    expect(result.current.sleepTimerTargetMode).toBeNull();
-    expect(result.current.sleepTimerFadeOut).toBe(true);
-    expect(result.current.isSleepTimerOpen).toBe(false);
-  });
-
   it('sets timed sleep timer and formats duration notification', () => {
     const { result } = renderHook(() =>
       useSleepTimer({

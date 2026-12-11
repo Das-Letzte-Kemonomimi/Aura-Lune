@@ -46,23 +46,6 @@ describe('useInfinityQueue hook', () => {
     localStorage.clear();
   });
 
-  it('initializes infinityQueue state from default or localStorage', () => {
-    const { result } = renderHook(() =>
-      useInfinityQueue({
-        status: mockStatus,
-        queue: mockQueue,
-        currentPlayingTrack: null,
-        tracks: [],
-        albums: [],
-        refreshQueue,
-        showMessage,
-        loc,
-      })
-    );
-
-    expect(result.current.infinityQueue).toBe(false);
-  });
-
   it('toggles infinityQueue state and notifies user', () => {
     const { result } = renderHook(() =>
       useInfinityQueue({

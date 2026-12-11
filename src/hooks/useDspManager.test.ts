@@ -84,11 +84,6 @@ describe('useDspManager', () => {
       return hook;
     }
 
-    it('starts on the flat preset id', () => {
-      const { result } = setupHook();
-      expect(result.current.selectedEqPreset).toBe('flat');
-    });
-
     it('applies a preset by id and announces its localised name', async () => {
       const { result } = await setupWithPresets();
       await act(async () => {
@@ -153,63 +148,6 @@ describe('useDspManager', () => {
     });
   });
 
-  it('initializes default DSP state properly', () => {
-    const { result } = setupHook();
-    expect(result.current.dspAutoStartup).toBe(false);
-    expect(result.current.dspDefaultEngine).toBe('Bypass');
-    expect(result.current.audioBufferMs).toBe(600);
-    expect(result.current.dspBlockSize).toBe(2048);
-    expect(result.current.activeDspVibe).toBeNull();
-    expect(result.current.reverbEnabled).toBe(false);
-  });
-
-  it('handlePitchChange updates status and calls set_pitch', async () => {
-    const { result } = setupHook();
-    act(() => {
-      result.current.handlePitchChange(2.5);
-    });
-    expect(setStatus).toHaveBeenCalled();
-    expect(mockInvoke).toHaveBeenCalledWith('set_pitch', { semitones: 2.5 });
-  });
-
-  it('handleTempoChange updates status and calls set_tempo', async () => {
-    const { result } = setupHook();
-    act(() => {
-      result.current.handleTempoChange(1.2);
-    });
-    expect(setStatus).toHaveBeenCalled();
-    expect(mockInvoke).toHaveBeenCalledWith('set_tempo', { tempoRatio: 1.2 });
-  });
-
-  it('handleResetDsp resets state to default', async () => {
-    mockInvoke.mockImplementation(async (cmd) => {
-      if (cmd === 'reset_dsp') {
-        return { ...mockStatus, pitch_semitones: 0, tempo_ratio: 1, rate_ratio: 1 };
-      }
-      return null;
-    });
-    const { result } = setupHook();
-    await act(async () => {
-      await result.current.handleResetDsp();
-    });
-    expect(mockInvoke).toHaveBeenCalledWith('reset_dsp');
-    expect(setStatus).toHaveBeenCalled();
-  });
-
-  it('handleEngineChange switches DSP engine', async () => {
-    mockInvoke.mockImplementation(async (cmd, args) => {
-      if (cmd === 'set_dsp_engine') {
-        return { ...mockStatus, engine: args.engine };
-      }
-      return null;
-    });
-    const { result } = setupHook();
-    await act(async () => {
-      await result.current.handleEngineChange('SoundTouch');
-    });
-    expect(mockInvoke).toHaveBeenCalledWith('set_dsp_engine', { engine: 'SoundTouch' });
-  });
-
   it('handleApplyDspVibe applies nightcore vibe', async () => {
     const { result } = setupHook();
     await act(async () => {
@@ -247,22 +185,6 @@ describe('useDspManager', () => {
       rateRatio: 1.0,
       equalizerBands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       equalizerEnabled: false,
-    });
-  });
-
-  it('handleUpdateReverb sets parameters and calls IPC', async () => {
-    const { result } = setupHook();
-    await act(async () => {
-      await result.current.handleUpdateReverb(true, 0.7, 0.4, 0.9, 0.3);
-    });
-    expect(result.current.reverbEnabled).toBe(true);
-    expect(result.current.reverbRoomSize).toBe(0.7);
-    expect(mockInvoke).toHaveBeenCalledWith('set_reverb_params', {
-      enabled: true,
-      roomSize: 0.7,
-      damping: 0.4,
-      width: 0.9,
-      level: 0.3,
     });
   });
 

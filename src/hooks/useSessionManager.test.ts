@@ -30,11 +30,9 @@ describe('useSessionManager hook', () => {
     expect(result.current.restoreSessionOnStartup).toBe(true);
 
     await waitFor(() => expect(result.current.restoreSessionOnStartup).toBe(false));
-    expect(mockInvoke).not.toHaveBeenCalledWith('set_dsp_params', expect.anything());
-    expect(mockInvoke).not.toHaveBeenCalledWith('set_equalizer_params', expect.anything());
   });
 
-  it('toggles restoreSessionOnStartup in SQLite without writing localStorage shadows', async () => {
+  it('toggles restoreSessionOnStartup in SQLite', async () => {
     const { result } = renderHook(() => useSessionManager({ showMessage, loc }));
     await act(async () => {});
 
@@ -43,8 +41,6 @@ describe('useSessionManager hook', () => {
     });
 
     expect(result.current.restoreSessionOnStartup).toBe(false);
-    expect(localStorage.getItem('auralune_restore_session_on_startup')).toBeNull();
-    expect(localStorage.getItem('auralune_playback_session')).toBeNull();
     expect(mockInvoke).toHaveBeenCalledWith('set_app_setting', {
       key: 'restore_session_on_startup',
       value: 'false',

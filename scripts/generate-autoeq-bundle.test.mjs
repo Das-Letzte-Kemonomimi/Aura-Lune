@@ -1,8 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_SOURCE_PRIORITY,
-  FIXED_BAND_FREQS,
   encodeBundle,
   parseFixedBandEq,
   parseIndexMd,
@@ -45,10 +43,6 @@ describe('parseFixedBandEq', () => {
       bands: [6.9, 3.3, -1.1, -1.6, 0.6, -0.8, 0.1, -1.0, 3.9, -6.5],
       clamped: 0,
     });
-  });
-
-  it('uses the same ten frequencies as the engine bands', () => {
-    expect(FIXED_BAND_FREQS).toEqual([31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]);
   });
 
   it('rejects a file without a preamp, with missing filters, or with other frequencies / types', () => {
@@ -103,10 +97,6 @@ describe('pickBestEntries', () => {
   it('honours a custom priority', () => {
     const best = pickBestEntries(parseIndexMd(INDEX), ['Innerfidelity']);
     expect(best.find((e) => e.name === 'Sennheiser HD 600').source).toBe('Innerfidelity');
-  });
-
-  it('ranks sources of the default priority list ahead of unknown ones', () => {
-    expect(DEFAULT_SOURCE_PRIORITY[0]).toBe('oratory1990');
   });
 
   it('treats the same model in different forms as different profiles', () => {

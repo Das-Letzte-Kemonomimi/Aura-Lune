@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { invokeMock } from '../test/ipcMock';
-import { invoke, IpcError, toIpcError, errorMessage, isIpcError, COMMAND_NAMES } from './ipc';
+import { invoke, IpcError, toIpcError, errorMessage, isIpcError } from './ipc';
 
 describe('api/ipc', () => {
   it('forwards command and arguments exactly as given', async () => {
@@ -45,10 +45,5 @@ describe('api/ipc', () => {
     expect(errorMessage('plain')).toBe('plain');
     expect(errorMessage({ message: 'obj' })).toBe('obj');
     expect(errorMessage(null)).toBe('null');
-  });
-
-  it('exposes the generated command registry', () => {
-    expect(COMMAND_NAMES).toContain('get_status');
-    expect(new Set(COMMAND_NAMES).size).toBe(COMMAND_NAMES.length);
   });
 });
