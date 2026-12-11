@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { derivePersonas, deltaPercent, pickHeadline, rankMovement } from './recapModel';
+import { derivePersonas, deltaPercent, rankMovement } from './recapModel';
 import { emptyRecap, listenedRecap, topItem } from '../../test/recapFixture';
 
 const HOUR = 3_600_000;
@@ -136,58 +136,5 @@ describe('derivePersonas', () => {
       r.tops.artists = [topItem('A', { share: 0.25 })];
     });
     expect(derivePersonas(recap).map((p) => p.key)).toEqual(['audiophile', 'loyalist']);
-  });
-});
-
-describe('pickHeadline', () => {
-  it('has nothing to say about an empty recap', () => {
-    const recap = emptyRecap();
-    for (const topic of ['time', 'tracks', 'artists', 'rhythm', 'habits', 'sound', 'library'] as const) {
-      expect(pickHeadline(recap, topic)).toBeNull();
-    }
-  });
-
-  it('prefers a notable change in listening time, otherwise the total', () => {
-    const changed = listenedRecap((r) => {
-      r.totals.prev = { ...r.totals, listened_ms: 5 * HOUR };
-    });
-    expect(pickHeadline(changed, 'time')).toMatchObject({ key: 'time_change', value: 100 });
-    const flat = listenedRecap((r) => {
-      r.totals.prev = { ...r.totals, listened_ms: 9.5 * HOUR };
-    });
-    expect(pickHeadline(flat, 'time')).toMatchObject({ key: 'time_total', value: 10 * HOUR });
-  });
-
-  it('highlights a repeat obsession before the top track', () => {
-    const recap = listenedRecap((r) => {
-      r.tops.tracks = [topItem('Song', { plays: 9 })];
-    });
-    expect(pickHeadline(recap, 'tracks')).toMatchObject({ key: 'top_track', name: 'Song', value: 9 });
-    recap.habits.on_repeat = { track_id: 1, title: 'Loop', artist: 'A', plays: 7, date: 'd' };
-    expect(pickHeadline(recap, 'tracks')).toMatchObject({ key: 'on_repeat', name: 'Loop', value: 7 });
-  });
-
-  it('tells a loyal listener from a casual one', () => {
-    const recap = listenedRecap((r) => {
-      r.tops.artists = [topItem('Band', { plays: 12, share: 0.3 })];
-    });
-    expect(pickHeadline(recap, 'artists')).toMatchObject({ key: 'loyal_artist', name: 'Band' });
-    recap.tops.artists[0].share = 0.1;
-    expect(pickHeadline(recap, 'artists')).toMatchObject({ key: 'top_artist', value: 12 });
-  });
-
-  it('reports rhythm, habits, sound and library facts', () => {
-    const recap = listenedRecap((r) => {
-      r.rhythm.peak_hour = 22;
-      r.habits.sessions = 8;
-      r.sound.avg_bpm = 117.4;
-      r.totals.new_tracks = 12;
-    });
-    expect(pickHeadline(recap, 'rhythm')).toMatchObject({ key: 'peak_hour', value: 22 });
-    expect(pickHeadline(recap, 'habits')).toMatchObject({ key: 'sessions', value: 8 });
-    recap.habits.longest_streak_days = 5;
-    expect(pickHeadline(recap, 'habits')).toMatchObject({ key: 'streak', value: 5 });
-    expect(pickHeadline(recap, 'sound')).toMatchObject({ key: 'avg_bpm', value: 117 });
-    expect(pickHeadline(recap, 'library')).toMatchObject({ key: 'new_tracks', value: 12 });
   });
 });

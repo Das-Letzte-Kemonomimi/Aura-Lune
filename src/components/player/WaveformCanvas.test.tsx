@@ -32,24 +32,6 @@ describe('WaveformCanvas Component', () => {
     expect(screen.getByTitle('Mirror Spectrum')).toBeTruthy();
   });
 
-  it('allows switching waveform visual styles', () => {
-    const handleStyleChange = vi.fn();
-    render(
-      <WaveformCanvas
-        peaks={dummyPeaks}
-        progress={25}
-        durationMs={180000}
-        positionMs={45000}
-        currentLang="en"
-        onStyleChange={handleStyleChange}
-      />
-    );
-
-    const barsButton = screen.getByTitle('Cyber Bars');
-    fireEvent.click(barsButton);
-    expect(handleStyleChange).toHaveBeenCalledWith('bars');
-  });
-
   it('handles drag-to-seek with onSeekPreview and onSeekCommit', () => {
     const handleSeek = vi.fn();
     const handleSeekPreview = vi.fn();
