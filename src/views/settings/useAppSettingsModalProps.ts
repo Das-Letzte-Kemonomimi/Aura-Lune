@@ -97,7 +97,7 @@ export interface UseAppSettingsModalPropsParams {
     handleToggleDiscordRpc: (enabled: boolean) => Promise<void>;
     handleSaveDiscordClientId: (newId: string) => Promise<void>;
     crossfadeDuration: number;
-    handleCrossfadeDurationChange: (ms: number) => Promise<void>;
+    handleCrossfadeDurationChange: (ms: number) => Promise<unknown>;
   }>;
 }
 

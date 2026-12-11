@@ -24,6 +24,8 @@ function setup(stages: ProcessingStage[]) {
       handleBassBoostChange: vi.fn(),
       handleToggleStereoWidener: vi.fn(),
       handleToggleLimiter: vi.fn(),
+      handleCrossfadeDurationChange: vi.fn(),
+      crossfadeDuration: 1500,
     },
     audio: {
       handleSetReplayGain: vi.fn(),
@@ -68,6 +70,26 @@ describe('useBitPerfectReset', () => {
         limiter: { enabled: true, ceiling_db: -0.2 },
       },
     });
+  });
+
+  it('turns crossfade off, so the next change of track is not mixed', async () => {
+    const { options, reset } = setup([]);
+
+    await reset();
+
+    expect(options.effects.handleCrossfadeDurationChange).toHaveBeenCalledWith(0);
+  });
+
+  it('does not claim success when something could not be switched off', async () => {
+    const { options, reset } = setup(['reverb', 'limiter']);
+    vi.mocked(options.dsp.handleUpdateReverb).mockResolvedValue(false);
+
+    await reset();
+
+    // The rest is still switched off.
+    expect(options.effects.handleToggleLimiter).toHaveBeenCalledWith(false);
+    expect(options.showMessage).not.toHaveBeenCalledWith(options.loc.notifications.resetBitPerfect);
+    expect(options.showMessage).toHaveBeenCalledWith(expect.any(String), true);
   });
 
   it('leaves the volume where it is', async () => {

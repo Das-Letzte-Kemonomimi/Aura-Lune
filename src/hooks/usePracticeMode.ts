@@ -5,6 +5,7 @@
  * It sits on top of the existing pieces: `usePlaybackController` runs the loop and reports each
  * restart through `loopRestartRef`, tempo goes through the DSP engine, and the beats come from the
  * chord analysis. The DSP settings it changes are put back when practice ends, and are never saved.
+ * Settings the user changes meanwhile are theirs: they stay.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
@@ -13,11 +14,15 @@ import { usePersistedState } from './usePersistedState';
 import { Metronome } from '../utils/metronomeAudio';
 import {
   DEFAULT_PRACTICE_SETTINGS,
+  dspSettingsOf,
   dueClicks,
   parsePracticeSettings,
   planCountIn,
   syntheticBeats,
   tempoPercentForPass,
+  withoutPractice,
+  type DspSettings,
+  type PracticeDsp,
   type PracticeSettings,
 } from '../utils/practiceMode';
 import type { BeatPoint, TrackChordsData } from '../types/analysis';
@@ -42,18 +47,10 @@ const METRONOME_LOOKAHEAD_MS = 150;
 /** The position going back this far means the playhead jumped: schedule from there again. */
 const JUMP_BACK_MS = 200;
 
-interface DspSnapshot {
-  engine: PlaybackStatus['engine'];
-  pitchSemitones: number;
-  tempoRatio: number;
-  rateRatio: number;
-}
-
 /** Everything belonging to one practice run. Replacing or clearing it cancels pending work. */
 interface Run {
-  saved: DspSnapshot;
-  /** The DSP settings were changed and have to be put back. */
-  changedDsp: boolean;
+  /** Set once the DSP settings were changed, so they have to be put back. */
+  dsp: PracticeDsp | null;
   rateRatio: number;
   bpm: number | null;
   beats: BeatPoint[];
@@ -69,6 +66,11 @@ export interface UsePracticeModeOptions {
   loopPointB: number | null;
   /** Filled by this hook; the A-B loop calls it each time it reaches point B. */
   loopRestartRef: React.RefObject<((loopStartMs: number) => boolean) | null>;
+  /**
+   * Filled by this hook while its DSP settings are applied: turns the settings playing into the
+   * user's own, which are the ones that may be saved.
+   */
+  ownDspRef: React.RefObject<((playing: DspSettings) => DspSettings) | null>;
   handleSeekCommit: (positionMs: number, fade?: boolean) => Promise<void>;
   trackId: number | null;
   trackUri: string | null;
@@ -90,7 +92,7 @@ async function loadBeats(trackId: number | null, path: string | null) {
 }
 
 export function usePracticeMode(options: UsePracticeModeOptions) {
-  const { status, loopPointA, loopPointB, loopRestartRef } = options;
+  const { status, loopPointA, loopPointB, loopRestartRef, ownDspRef } = options;
   const [settings, setSettings] = usePersistedState<PracticeSettings>(
     'auralune_practice_settings',
     DEFAULT_PRACTICE_SETTINGS,
@@ -120,23 +122,22 @@ export function usePracticeMode(options: UsePracticeModeOptions) {
     showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
   }, []);
 
-  const applyDsp = useCallback(async (dsp: DspSnapshot) => {
+  const applyDsp = useCallback(async (dsp: DspSettings) => {
     const next = await invoke<PlaybackStatus>('set_dsp_params', { ...dsp });
     if (next) optionsRef.current.setStatus(next);
   }, []);
 
-  const stop = useCallback(
-    (restoreDsp = true) => {
-      const run = runRef.current;
-      if (!run) return;
-      runRef.current = null;
-      if (run.countInTimer) clearTimeout(run.countInTimer);
-      metronomeRef.current?.cancel();
-      update(IDLE);
-      if (restoreDsp && run.changedDsp) applyDsp(run.saved).catch(report);
-    },
-    [applyDsp, report, update],
-  );
+  const stop = useCallback(() => {
+    const run = runRef.current;
+    if (!run) return;
+    runRef.current = null;
+    ownDspRef.current = null;
+    if (run.countInTimer) clearTimeout(run.countInTimer);
+    metronomeRef.current?.cancel();
+    update(IDLE);
+    if (!run.dsp) return;
+    applyDsp(withoutPractice(dspSettingsOf(optionsRef.current.status), run.dsp)).catch(report);
+  }, [applyDsp, ownDspRef, report, update]);
 
   /** Ends a count-in: starts playback and hands over to the metronome. */
   const resume = useCallback(
@@ -180,18 +181,12 @@ export function usePracticeMode(options: UsePracticeModeOptions) {
       showMessage(loc.practice.needLoop, true);
       return;
     }
-    const saved: DspSnapshot = {
-      engine: current.engine,
-      pitchSemitones: current.pitch_semitones,
-      tempoRatio: current.tempo_ratio,
-      rateRatio: current.rate_ratio,
-    };
+    const before = dspSettingsOf(current);
     // Bypass keeps the sliders' values without applying them: don't switch them on by surprise.
-    const bypassed = saved.engine === 'Bypass';
+    const bypassed = before.engine === 'Bypass';
     const run: Run = {
-      saved,
-      changedDsp: false,
-      rateRatio: bypassed ? 1 : saved.rateRatio,
+      dsp: null,
+      rateRatio: bypassed ? 1 : before.rateRatio,
       bpm: null,
       beats: [],
       countInTimer: null,
@@ -216,13 +211,16 @@ export function usePracticeMode(options: UsePracticeModeOptions) {
         await analysed;
         if (runRef.current !== run) return;
       }
-      run.changedDsp = true;
-      await applyDsp({
-        engine: bypassed ? 'RubberBand' : saved.engine,
-        pitchSemitones: bypassed ? 0 : saved.pitchSemitones,
+      const applied: DspSettings = {
+        engine: bypassed ? 'RubberBand' : before.engine,
+        pitchSemitones: bypassed ? 0 : before.pitchSemitones,
         tempoRatio: tempoPercent / 100,
         rateRatio: run.rateRatio,
-      });
+      };
+      const dsp: PracticeDsp = { before, applied, previousTempoRatio: applied.tempoRatio };
+      run.dsp = dsp;
+      ownDspRef.current = (playing) => withoutPractice(playing, dsp);
+      await applyDsp(applied);
       if (runRef.current !== run) return;
       // A stopped pipeline cannot seek: start it first.
       if (current.state === 'Stopped') await invoke('play');
@@ -231,7 +229,7 @@ export function usePracticeMode(options: UsePracticeModeOptions) {
       report(e);
       stop();
     }
-  }, [applyDsp, playFromLoopStart, report, stop, update]);
+  }, [applyDsp, ownDspRef, playFromLoopStart, report, stop, update]);
 
   // The A-B loop reached point B: next pass, one tempo step further.
   const handleLoopRestart = useCallback(
@@ -241,7 +239,12 @@ export function usePracticeMode(options: UsePracticeModeOptions) {
       const pass = sessionRef.current.pass + 1;
       const tempoPercent = tempoPercentForPass(settingsRef.current, pass);
       if (tempoPercent !== sessionRef.current.tempoPercent) {
-        invoke('set_tempo', { tempoRatio: tempoPercent / 100 }).catch(report);
+        const tempoRatio = tempoPercent / 100;
+        if (run.dsp) {
+          run.dsp.previousTempoRatio = run.dsp.applied.tempoRatio;
+          run.dsp.applied = { ...run.dsp.applied, tempoRatio };
+        }
+        invoke('set_tempo', { tempoRatio }).catch(report);
       }
       update({ pass, tempoPercent });
       run.scheduledUntilMs = null;
@@ -312,19 +315,21 @@ export function usePracticeMode(options: UsePracticeModeOptions) {
     }
   }, [status.state, stop, resume, report]);
 
-  // Switching processing off by hand ends practice and keeps the user's choice.
+  // Switching processing off by hand ends practice; the user's Bypass stays.
   useEffect(() => {
-    if (status.engine === 'Bypass' && sessionRef.current.phase === 'running') stop(false);
+    const { phase } = sessionRef.current;
+    if (status.engine === 'Bypass' && (phase === 'countIn' || phase === 'running')) stop();
   }, [status.engine, stop]);
 
   useEffect(
     () => () => {
       if (runRef.current?.countInTimer) clearTimeout(runRef.current.countInTimer);
       runRef.current = null;
+      ownDspRef.current = null;
       metronomeRef.current?.close();
       metronomeRef.current = null;
     },
-    [],
+    [ownDspRef],
   );
 
   return { session, settings, setSettings, start, stop, isActive: session.phase !== 'idle' };

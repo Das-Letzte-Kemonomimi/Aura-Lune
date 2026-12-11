@@ -1573,6 +1573,7 @@
     "crossfeedOn": "Crossfeed aktiviert ({0})",
     "crossfeedOff": "Crossfeed deaktiviert (Bypass)",
     "resetBitPerfect": "Auf Bit-Perfect Direct Bypass zurückgesetzt",
+    "resetBitPerfectIncomplete": "Ein Teil der Bearbeitung konnte nicht ausgeschaltet werden",
     "restoredOriginalTrack": "Originaler Titel wiederhergestellt",
     "restoreOriginalTrackError": "Fehler beim Wiederherstellen des Titels: {0}",
     "dspVibeBypass": "DSP-Profil deaktiviert (Bypass)",

@@ -266,6 +266,27 @@ describe('useDspManager', () => {
     });
   });
 
+  it('saves the sound without the changes practice mode made', async () => {
+    mockInvoke.mockImplementation(async (cmd: string, args?: { key?: string }) => {
+      if (cmd === 'get_app_setting') return args?.key === 'dsp_restore_on_startup' ? 'true' : null;
+      if (cmd === 'list_dsp_presets' || cmd === 'get_equalizer_presets') return [];
+      return null;
+    });
+    mockStatus.tempo_ratio = 0.7;
+    const { result } = setupHook();
+    await act(async () => {});
+    result.current.ownDspRef.current = (playing) => ({ ...playing, tempoRatio: 1 });
+
+    act(() => result.current.handlePitchChange(2));
+
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith('set_app_setting', {
+        key: 'dsp_saved_settings',
+        value: JSON.stringify({ engine: 'RubberBand', pitch_semitones: 2, tempo_ratio: 1, rate_ratio: 1 }),
+      }),
+    );
+  });
+
   describe('preamp', () => {
     function withSettings(settings: Record<string, string>) {
       mockInvoke.mockImplementation(async (cmd: string, args?: { key?: string }) => {
@@ -310,6 +331,44 @@ describe('useDspManager', () => {
       setupHook();
       await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('get_app_setting', { key: 'preamp_auto' }));
       expect(mockInvoke).not.toHaveBeenCalledWith('set_equalizer_preamp', expect.anything());
+    });
+
+    const sentPreamps = () =>
+      mockInvoke.mock.calls.filter(([c]) => c === 'set_equalizer_preamp').map(([, a]) => a.preampDb);
+    const profileBands = [0, 6, 0, 0, 0, 0, 0, 0, 0, 0];
+
+    async function setupWithAutoOn() {
+      withSettings({ preamp_auto: 'true' });
+      mockStatus = { ...mockStatus, equalizer_enabled: true };
+      const hook = setupHook();
+      await waitFor(() => expect(hook.result.current.preampAuto).toBe(true));
+      const showBands = (bands: number[]) => {
+        mockStatus = { ...mockStatus, equalizer_bands: bands };
+        hook.rerender();
+      };
+      return { ...hook, showBands };
+    }
+
+    it('Auto keeps the preamp a device sound profile came with', async () => {
+      const { result, showBands } = await setupWithAutoOn();
+
+      act(() => result.current.adoptEqualizer(profileBands, -2.5, null));
+      showBands(profileBands);
+      expect(sentPreamps().at(-1)).toBe(-2.5);
+      expect(sentPreamps()).not.toContain(-6);
+
+      // The first band the user moves puts Auto in charge again.
+      showBands([0, 4, 0, 0, 0, 0, 0, 0, 0, 0]);
+      expect(sentPreamps().at(-1)).toBe(-4);
+    });
+
+    it('Auto gives the profile its preamp back when the new bands arrive first', async () => {
+      const { result, showBands } = await setupWithAutoOn();
+
+      showBands(profileBands);
+      act(() => result.current.adoptEqualizer(profileBands, -2.5, null));
+
+      expect(sentPreamps().at(-1)).toBe(-2.5);
     });
 
     it('turning Auto off resets the EQ preamp to 0 dB', async () => {

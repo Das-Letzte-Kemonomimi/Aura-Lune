@@ -1573,6 +1573,7 @@
     "crossfeedOn": "Crossfeed käytössä ({0})",
     "crossfeedOff": "Crossfeed pois käytöstä (Bypass)",
     "resetBitPerfect": "Palautettu Bit-Perfect Direct Bypass",
+    "resetBitPerfectIncomplete": "Osaa käsittelystä ei voitu poistaa käytöstä",
     "restoredOriginalTrack": "Alkuperäinen kappale palautettu",
     "restoreOriginalTrackError": "Virhe kappaleen palauttamisessa: {0}",
     "dspVibeBypass": "DSP-profiili poistettu käytöstä (Bypass)",

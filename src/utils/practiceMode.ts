@@ -6,6 +6,48 @@
  * at speed 0.5 two beats that are 500 ms apart in the file are heard 1000 ms apart.
  */
 import type { BeatPoint } from '../types/analysis';
+import type { PlaybackStatus } from '../types/playback';
+
+/** The DSP settings practice mode changes, as `set_dsp_params` takes them. */
+export interface DspSettings {
+  engine: PlaybackStatus['engine'];
+  pitchSemitones: number;
+  tempoRatio: number;
+  rateRatio: number;
+}
+
+export function dspSettingsOf(status: PlaybackStatus): DspSettings {
+  return {
+    engine: status.engine,
+    pitchSemitones: status.pitch_semitones ?? 0,
+    tempoRatio: status.tempo_ratio ?? 1,
+    rateRatio: status.rate_ratio ?? 1,
+  };
+}
+
+/** What practice did to the sound: how it was before, and what practice set. */
+export interface PracticeDsp {
+  before: DspSettings;
+  applied: DspSettings;
+  /** The ramp's previous step, which a status frame can still show. */
+  previousTempoRatio: number;
+}
+
+/**
+ * The user's own settings while practising: those playing now, with everything practice set (and
+ * nobody has changed since) put back to how it was.
+ */
+export function withoutPractice(now: DspSettings, practice: PracticeDsp): DspSettings {
+  const { before, applied, previousTempoRatio } = practice;
+  const same = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  const practiceTempo = same(now.tempoRatio, applied.tempoRatio) || same(now.tempoRatio, previousTempoRatio);
+  return {
+    engine: now.engine === applied.engine ? before.engine : now.engine,
+    pitchSemitones: same(now.pitchSemitones, applied.pitchSemitones) ? before.pitchSemitones : now.pitchSemitones,
+    tempoRatio: practiceTempo ? before.tempoRatio : now.tempoRatio,
+    rateRatio: same(now.rateRatio, applied.rateRatio) ? before.rateRatio : now.rateRatio,
+  };
+}
 
 export const COUNT_IN_BARS = [0, 1, 2] as const;
 export type CountInBars = (typeof COUNT_IN_BARS)[number];
