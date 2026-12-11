@@ -40,7 +40,8 @@ pub struct SoundProfiles {
     /// Set once the UI has restored its own sound settings. Before that nothing is loaded or
     /// saved, so those restores cannot overwrite a profile.
     enabled: AtomicBool,
-    /// Serialises switches. Holds whether the first load of this run has happened.
+    /// Serialises switches. Holds whether the engine has the sound of the loaded profile, so
+    /// changes may be saved into it: not before the first load of a run, nor after a failed one.
     following: tokio::sync::Mutex<bool>,
     /// The AutoEQ profile applied last: its name and bands.
     auto_eq: Mutex<Option<(String, [f64; 10])>>,
@@ -82,7 +83,7 @@ impl SoundProfiles {
             return Ok(None);
         }
         let mut following = self.following.lock().await;
-        let first = !std::mem::replace(&mut *following, true);
+        let in_step = *following;
         let loaded = self.loaded_profile().await?;
         let target = self.db.get_device_sound_profile(device).await?;
         let switch = plan_switch(
@@ -92,23 +93,27 @@ impl SoundProfiles {
 
         // The first load of a run never saves the loaded profile: the graphic equalizer is not
         // restored across restarts, so the engine does not hold that device's sound yet.
-        if !first {
+        if in_step {
             if let Some(loaded) = &loaded {
                 self.save_changes(loaded).await?;
             }
         }
-        match (switch, target) {
+        // A load that fails can leave a mix of two sounds: nothing is saved until one succeeds.
+        *following = false;
+        let applied = match (switch, target) {
             (ProfileSwitch::Enter, Some(target)) => {
                 self.set_shared(&self.capture().await?).await?;
-                self.load_profile(target).await.map(Some)
+                Some(self.load_profile(target).await?)
             }
-            (ProfileSwitch::Swap, Some(target)) => self.load_profile(target).await.map(Some),
-            (ProfileSwitch::Keep, Some(target)) if first => {
-                self.load_profile(target).await.map(Some)
+            (ProfileSwitch::Swap, Some(target)) => Some(self.load_profile(target).await?),
+            (ProfileSwitch::Keep, Some(target)) if !in_step => {
+                Some(self.load_profile(target).await?)
             }
-            (ProfileSwitch::Leave, _) => self.load_shared().await,
-            _ => Ok(None),
-        }
+            (ProfileSwitch::Leave, _) => self.load_shared().await?,
+            _ => None,
+        };
+        *following = true;
+        Ok(applied)
     }
 
     /// Starts remembering the current sound for `device`, the one in use.
@@ -208,8 +213,10 @@ impl SoundProfiles {
         &self,
         target: DeviceSoundProfile,
     ) -> Result<AppliedSoundProfile, CommandError> {
-        self.apply(&target.profile).await?;
+        // Marked first: if applying fails half-way, the next try must not mistake what the engine
+        // holds for the sound of the device before.
         self.set_loaded(&target.device).await?;
+        self.apply(&target.profile).await?;
         Ok(AppliedSoundProfile {
             device_label: Some(target.label),
             profile: target.profile,

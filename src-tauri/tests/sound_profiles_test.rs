@@ -180,3 +180,80 @@ async fn nothing_is_loaded_before_the_ui_has_restored_its_settings() {
 
     assert!(waiting.follow(HEADPHONES).await.unwrap().is_none());
 }
+
+/// Makes loading a sound fail at its last step, after the engine already has it.
+async fn break_loading(db: &Database) {
+    sqlx::query(
+        "CREATE TRIGGER broken BEFORE INSERT ON app_settings \
+         WHEN NEW.key = 'parametric_eq_state' BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
+    )
+    .execute(db.pool())
+    .await
+    .expect("trigger");
+}
+
+async fn repair_loading(db: &Database) {
+    sqlx::query("DROP TRIGGER broken;")
+        .execute(db.pool())
+        .await
+        .expect("drop trigger");
+}
+
+#[tokio::test]
+async fn a_failed_load_does_not_save_one_devices_sound_into_another() {
+    let app = fresh_app().await;
+    app.set_crossfeed(true);
+    app.profiles
+        .remember(HEADPHONES, "Headphones")
+        .await
+        .unwrap();
+    app.profiles.follow(SPEAKERS).await.unwrap();
+    app.set_crossfeed(false);
+    app.profiles.remember(SPEAKERS, "Speakers").await.unwrap();
+
+    break_loading(&app.db).await;
+    // The watcher keeps trying.
+    assert!(app.profiles.follow(HEADPHONES).await.is_err());
+    assert!(app.profiles.follow(HEADPHONES).await.is_err());
+
+    let speakers = app
+        .db
+        .get_device_sound_profile(SPEAKERS)
+        .await
+        .unwrap()
+        .expect("saved");
+    assert!(!speakers.profile.crossfeed.enabled);
+
+    repair_loading(&app.db).await;
+    let applied = app
+        .profiles
+        .follow(HEADPHONES)
+        .await
+        .unwrap()
+        .expect("loads once it can");
+    assert_eq!(applied.device_label.as_deref(), Some("Headphones"));
+    assert!(app.crossfeed());
+}
+
+#[tokio::test]
+async fn a_failed_load_keeps_the_shared_sound() {
+    let app = fresh_app().await;
+    app.profiles
+        .remember(HEADPHONES, "Headphones")
+        .await
+        .unwrap();
+    app.set_crossfeed(true);
+    app.profiles.follow(SPEAKERS).await.unwrap();
+    assert!(!app.crossfeed());
+
+    break_loading(&app.db).await;
+    assert!(app.profiles.follow(HEADPHONES).await.is_err());
+    assert!(app.profiles.follow(HEADPHONES).await.is_err());
+
+    repair_loading(&app.db).await;
+    app.profiles.follow(SPEAKERS).await.unwrap();
+    assert!(
+        !app.crossfeed(),
+        "the speakers must not get the headphones' sound"
+    );
+}
