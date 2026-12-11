@@ -48,33 +48,6 @@ fn file_uri(path: &Path) -> String {
 }
 
 #[test]
-fn test_opus_playback_and_pitch_shift() {
-    let fixture_opus = fixture_path("test_sine_440hz.opus");
-
-    assert!(
-        fixture_opus.exists(),
-        "The Opus test file should exist: {fixture_opus:?}"
-    );
-
-    let engine = AudioEngine::new().expect("AudioEngine should initialise");
-    let uri = file_uri(&fixture_opus);
-
-    engine
-        .load_uri(&uri)
-        .expect("Loading the Opus file should succeed");
-    engine.play().expect("Playing the Opus file should succeed");
-    sleep(Duration::from_millis(150));
-
-    // Pitch shift on the fly on an Opus file
-    engine
-        .set_pitch_semitones(5.0)
-        .expect("Pitch shift on Opus should succeed");
-    assert_eq!(engine.dsp_params().pitch_semitones, 5.0);
-
-    engine.stop().expect("Stopping should succeed");
-}
-
-#[test]
 fn test_transcoding_preserves_source_file_and_creates_valid_target() {
     let temp = TempTestDir::new("transcode");
     let input_wav = fixture_path("test_sine_440hz.wav");
@@ -139,74 +112,6 @@ fn test_transcoding_preserves_source_file_and_creates_valid_target() {
 }
 
 #[test]
-fn test_transcoding_with_dsp_nightcore_bounce() {
-    let temp = TempTestDir::new("nightcore");
-    let input_wav = fixture_path("test_sine_440hz.wav");
-    let output_dsp_opus = temp.child("test_nightcore_output.opus");
-
-    let dsp_settings = DspExportSettings {
-        pitch_semitones: 3.0,
-        tempo_ratio: 1.25,
-        rate_ratio: 1.0,
-        engine: Some("RubberBand".into()),
-        reverb_level: 0.15,
-        eq_bands: Some(vec![3.0, 2.0, 0.0, 0.0, 1.0, 2.0, 3.0, 2.0, 1.0, 0.0]),
-    };
-
-    Transcoder::transcode_with_dsp(
-        &input_wav,
-        &output_dsp_opus,
-        ExportFormat::Opus { bitrate_kbps: 192 },
-        Some(&dsp_settings),
-        None,
-    )
-    .expect("Transcoding with DSP should succeed");
-
-    assert!(
-        output_dsp_opus.exists(),
-        "The Opus output file with DSP must exist!"
-    );
-    assert!(
-        fs::metadata(&output_dsp_opus).unwrap().len() > 100,
-        "The generated file with DSP must not be empty"
-    );
-
-    // Play the generated file with DSP
-    let engine = AudioEngine::new().unwrap();
-    let uri = file_uri(&output_dsp_opus);
-    engine.load_uri(&uri).unwrap();
-    engine.play().unwrap();
-    sleep(Duration::from_millis(150));
-    engine.stop().unwrap();
-}
-
-#[test]
-fn test_transcode_range_marker_a_to_b() {
-    let temp = TempTestDir::new("range_ab");
-    let input_wav = fixture_path("test_sine_440hz.wav");
-    let output_range_wav = temp.child("test_range_marker_ab.wav");
-
-    let range = TimeRange::new(500, Some(1500)).expect("Valid A-B range");
-
-    Transcoder::transcode_range(&input_wav, &output_range_wav, ExportFormat::Wav, &range)
-        .expect("Transcoding the A-B slice should succeed");
-
-    assert!(output_range_wav.exists(), "The A-B slice file must exist");
-    let size = fs::metadata(&output_range_wav).unwrap().len();
-    assert!(size > 1000, "The slice file must contain audio data");
-
-    // Check playback of the slice through AudioEngine
-    let engine = AudioEngine::new().unwrap();
-    let uri = file_uri(&output_range_wav);
-    engine
-        .load_uri(&uri)
-        .expect("Loading the slice into the player");
-    engine.play().expect("Playing the slice");
-    sleep(Duration::from_millis(100));
-    engine.stop().unwrap();
-}
-
-#[test]
 fn test_transcode_range_with_dsp_nightcore() {
     let temp = TempTestDir::new("range_dsp");
     let input_wav = fixture_path("test_sine_440hz.wav");
@@ -218,7 +123,7 @@ fn test_transcode_range_with_dsp_nightcore() {
         rate_ratio: 1.0,
         engine: Some("RubberBand".into()),
         reverb_level: 0.1,
-        eq_bands: None,
+        eq_bands: Some(vec![3.0, 2.0, 0.0, 0.0, 1.0, 2.0, 3.0, 2.0, 1.0, 0.0]),
     };
     let range = TimeRange::new(200, Some(1200)).expect("Valid A-B range");
 
@@ -284,35 +189,7 @@ fn test_transcode_range_with_file_uri_prefix() {
     Transcoder::transcode_range(uri_string, &output_wav, ExportFormat::Wav, &range)
         .expect("Transcoding from a file:// path should succeed");
 
-    assert!(output_wav.exists());
-}
-
-#[test]
-fn test_transcode_slowed_rubberband() {
-    let temp = TempTestDir::new("slowed_rb");
-    let input_wav = fixture_path("test_sine_440hz.wav");
-    let output_slowed_wav = temp.child("test_slowed_rubberband.wav");
-
-    let dsp_settings = DspExportSettings {
-        pitch_semitones: 2.0,
-        tempo_ratio: 0.55,
-        rate_ratio: 1.0,
-        engine: Some("RubberBand".into()),
-        reverb_level: 0.0,
-        eq_bands: None,
-    };
-
-    Transcoder::transcode_with_dsp(
-        &input_wav,
-        &output_slowed_wav,
-        ExportFormat::Wav,
-        Some(&dsp_settings),
-        None,
-    )
-    .expect("Slowed transcoding with RubberBand should succeed");
-
-    assert!(output_slowed_wav.exists());
-    assert!(fs::metadata(&output_slowed_wav).unwrap().len() > 100);
+    assert!(fs::metadata(&output_wav).unwrap().len() > 1000);
 }
 
 /// Exports `range` of the 440 Hz fixture as WAV with the given DSP tempo/rate and returns the

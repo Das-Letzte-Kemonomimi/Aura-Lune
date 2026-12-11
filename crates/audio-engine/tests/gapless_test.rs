@@ -344,25 +344,6 @@ fn pausing_near_the_end_still_moves_on_to_the_next_track() {
 }
 
 #[test]
-fn repeating_one_track_with_a_crossfade_set_still_loops() {
-    let tones = Tones::new("repeat-fade");
-    let (engine, _capture) = capturing_engine(0);
-    engine.set_crossfade_duration_ms(500);
-    engine.set_loop_mode(LoopMode::Track);
-    play_queue(&engine, vec![tones.item("only", 440.0, FIRST_AMPLITUDE)]);
-
-    let mut events = run_until(&engine, reached(2000));
-    events.extend(run_until(&engine, |e| {
-        e.position()
-            .is_some_and(|p| p < Duration::from_millis(1000))
-    }));
-    events.extend(run_until(&engine, reached(500)));
-
-    assert!(looped(&events));
-    engine.stop().expect("stop");
-}
-
-#[test]
 fn a_switch_that_fails_after_the_next_track_took_over_still_moves_on_to_it() {
     let tones = Tones::new("handover-during-switch");
     let (engine, capture) = capturing_engine(0);

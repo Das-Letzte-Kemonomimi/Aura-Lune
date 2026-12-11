@@ -24,6 +24,8 @@ async fn test_dsp_presets_crud() {
 async fn test_custom_themes_and_app_settings() {
     let db = setup_test_db().await;
 
+    assert_eq!(db.get_app_setting("never_set").await.unwrap(), None);
+
     // Default themes seeded by the migration
     let themes = db.list_themes().await.unwrap();
     assert_eq!(themes.len(), 7);

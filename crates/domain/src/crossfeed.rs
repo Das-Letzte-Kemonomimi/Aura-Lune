@@ -48,33 +48,6 @@ impl Default for CrossfeedConfig {
 }
 
 impl CrossfeedConfig {
-    /// Sets the parameters from the selected preset.
-    pub fn with_preset(preset: CrossfeedPreset) -> Self {
-        let mut cfg = Self::default();
-        cfg.apply_preset(preset);
-        cfg
-    }
-
-    /// Overwrites the frequency and feed with the values of the given preset.
-    pub fn apply_preset(&mut self, preset: CrossfeedPreset) {
-        self.preset = preset;
-        match preset {
-            CrossfeedPreset::Default => {
-                self.fcut_hz = 700;
-                self.feed_tenth_db = 45;
-            }
-            CrossfeedPreset::ChuMoy => {
-                self.fcut_hz = 700;
-                self.feed_tenth_db = 60;
-            }
-            CrossfeedPreset::JanMeier => {
-                self.fcut_hz = 650;
-                self.feed_tenth_db = 90;
-            }
-            CrossfeedPreset::Custom => {}
-        }
-    }
-
     /// Feed level as a floating-point dB value (e.g. 4.5 dB).
     pub fn feed_db(&self) -> f32 {
         self.feed_tenth_db as f32 / 10.0

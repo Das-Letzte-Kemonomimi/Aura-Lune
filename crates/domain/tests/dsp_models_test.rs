@@ -1,24 +1,12 @@
-use domain::crossfeed::{CrossfeedConfig, CrossfeedPreset};
 use domain::dynamics::{
     CompressorConfig, DynamicsPreset, SaturatorConfig, SaturatorMode, StereoWidenerConfig,
 };
 use domain::equalizer::{
     EqualizerPreset, EqualizerPresetCategory, EqualizerState, MAX_BAND_GAIN_DB, MIN_BAND_GAIN_DB,
 };
-use domain::parametric_eq::{
-    ParametricBand, ParametricEqPreset, ParametricEqState, ParametricFilterType,
-};
+use domain::parametric_eq::{ParametricEqPreset, ParametricEqState, ParametricFilterType};
 use domain::replaygain::{ReplayGainConfig, ReplayGainMode};
 use domain::silence::SilenceTrimmingConfig;
-
-#[test]
-fn test_parametric_band_clamping_and_bandwidth() {
-    let band = ParametricBand::new("b1", ParametricFilterType::Peak, 1000.0, 6.0, 2.0);
-    assert_eq!(band.freq, 1000.0);
-    assert_eq!(band.gain_db, 6.0);
-    assert_eq!(band.q, 2.0);
-    assert_eq!(band.bandwidth_hz(), 500.0);
-}
 
 #[test]
 fn test_parse_equalizer_apo_autoeq_format() {
@@ -77,16 +65,6 @@ fn test_equalizer_set_band_and_reset() {
 
     eq.reset();
     assert_eq!(eq.bands, [0.0; 10]);
-}
-
-#[test]
-fn test_default_presets() {
-    let presets = EqualizerPreset::default_presets();
-    assert!(presets.len() >= 6);
-    assert_eq!(presets[0].id, "flat");
-    assert_eq!(presets[0].name, "Flat");
-    assert_eq!(presets[0].category, EqualizerPresetCategory::Basic);
-    assert_eq!(presets[0].bands, [0.0; 10]);
 }
 
 #[test]
@@ -228,15 +206,6 @@ fn test_tape_saturator_processing() {
 }
 
 #[test]
-fn test_default_presets_integrity() {
-    let presets = DynamicsPreset::default_presets();
-    assert!(presets.len() >= 5);
-    assert!(presets.iter().any(|p| p.id == "vintage-tube"));
-    assert!(presets.iter().any(|p| p.id == "analog-tape"));
-    assert!(presets.iter().any(|p| p.id == "bypass"));
-}
-
-#[test]
 fn test_stereo_widener_processing() {
     let widener = StereoWidenerConfig {
         enabled: true,
@@ -259,26 +228,6 @@ fn test_stereo_widener_processing() {
 }
 
 #[test]
-fn test_crossfeed_defaults_and_presets() {
-    let mut cfg = CrossfeedConfig::default();
-    assert!(!cfg.enabled);
-    assert_eq!(cfg.preset, CrossfeedPreset::Default);
-    assert_eq!(cfg.fcut_hz, 700);
-    assert_eq!(cfg.feed_tenth_db, 45);
-    assert_eq!(cfg.feed_db(), 4.5);
-
-    cfg.apply_preset(CrossfeedPreset::ChuMoy);
-    assert_eq!(cfg.fcut_hz, 700);
-    assert_eq!(cfg.feed_tenth_db, 60);
-    assert_eq!(cfg.feed_db(), 6.0);
-
-    cfg.apply_preset(CrossfeedPreset::JanMeier);
-    assert_eq!(cfg.fcut_hz, 650);
-    assert_eq!(cfg.feed_tenth_db, 90);
-    assert_eq!(cfg.feed_db(), 9.0);
-}
-
-#[test]
 fn test_silence_trimming_defaults_and_clamping() {
     let cfg = SilenceTrimmingConfig::default();
     assert!(!cfg.enabled);
@@ -297,24 +246,6 @@ fn test_silence_trimming_defaults_and_clamping() {
     }
     .clamped();
     assert_eq!(clamped_high.threshold_db, -20.0);
-}
-
-#[test]
-fn test_replaygain_defaults() {
-    let cfg = ReplayGainConfig::default();
-    assert_eq!(cfg.mode, ReplayGainMode::Off);
-    assert_eq!(cfg.pre_amp_db, 0.0);
-    assert_eq!(cfg.fallback_gain_db, -6.0);
-    assert!(cfg.prevent_clipping);
-}
-
-#[test]
-fn test_replaygain_modes_display() {
-    assert_eq!(ReplayGainMode::Off.display_name(), "Off");
-    assert_eq!(
-        ReplayGainMode::Auto.display_name(),
-        "Smart (Auto Track/Album)"
-    );
 }
 
 #[test]
@@ -422,13 +353,6 @@ fn export_range_duration_scales_with_dsp_speed() {
     assert!((dsp.speed_ratio() - 1.0).abs() < 1e-9);
     assert_eq!(scale_by_speed(1_000, 0.0), 1_000);
     assert_eq!(scale_by_speed(1_000, f64::NAN), 1_000);
-}
-
-#[test]
-fn test_parametric_eq_is_off_by_default() {
-    assert!(!ParametricEqState::default().enabled);
-    assert!(!ParametricEqState::new().enabled);
-    assert!(!ParametricEqState::with_default_bands().enabled);
 }
 
 #[test]

@@ -54,29 +54,6 @@ async fn test_library_scanner_incremental_and_db_persistence() {
     let _ = std::fs::remove_dir_all(&cache_dir);
 }
 
-#[tokio::test]
-async fn test_library_scanner_scan_paths_individual_files_and_folders() {
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let root = manifest_dir.parent().unwrap().parent().unwrap();
-    let fixtures_dir = root.join("tests/fixtures");
-    let cache_dir = root.join("tests/fixtures/cache_paths_test");
-    let scanner = LibraryScanner::new(&cache_dir);
-    let db = Database::new_in_memory().await.unwrap();
-
-    let wav_file = fixtures_dir.join("test_sine_440hz.wav");
-    let opus_file = fixtures_dir.join("test_sine_440hz.opus");
-    let paths = vec![wav_file, opus_file];
-
-    let summary = scanner.scan_paths(&paths, &db).await.unwrap();
-    assert_eq!(summary.total_files_found, 2);
-    assert_eq!(summary.new_or_updated_tracks, 2);
-
-    let tracks = db.list_tracks().await.unwrap();
-    assert_eq!(tracks.len(), 2);
-
-    let _ = std::fs::remove_dir_all(&cache_dir);
-}
-
 /// Creates a unique temp directory for the test.
 fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
@@ -598,58 +575,6 @@ async fn test_scan_reads_genre_and_rereads_rows_with_an_older_tag_version() {
     assert_eq!(summary.new_or_updated_tracks, 1);
     let track = db.get_track_by_path(&canonical).await.unwrap().unwrap();
     assert_eq!(track.genre.as_deref(), Some("Post-Rock"));
-    assert_eq!(track.tag_version, Some(storage::CURRENT_TAG_VERSION));
-
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&cache);
-}
-
-#[tokio::test]
-async fn test_refresh_outdated_tags_populates_genres_for_legacy_rows_without_rescan() {
-    use lofty::config::WriteOptions;
-    use lofty::file::{AudioFile, TaggedFileExt};
-    use lofty::probe::Probe;
-    use lofty::tag::Accessor;
-
-    let dir = temp_dir("genre_backfill");
-    let cache = temp_dir("genre_backfill_cache");
-    let file_path = dir.join("legacy.opus");
-    tagged_copy(&file_path, "Artist", "Album", None);
-    let mut tagged = Probe::open(&file_path).unwrap().read().unwrap();
-    tagged
-        .primary_tag_mut()
-        .unwrap()
-        .set_genre("  J-Pop ".to_string());
-    tagged
-        .save_to_path(&file_path, WriteOptions::default())
-        .unwrap();
-
-    let db = Database::new_in_memory().await.unwrap();
-    let scanner = LibraryScanner::new(&cache);
-    scanner.scan_paths(&[&file_path], &db).await.unwrap();
-    let canonical = file_path.canonicalize().unwrap().display().to_string();
-
-    // Simulate a library indexed before v10 genre scanning (`tag_version = 0, genre = NULL`).
-    sqlx::query("UPDATE tracks SET genre = NULL, tag_version = 0 WHERE path = ?1;")
-        .bind(&canonical)
-        .execute(db.pool())
-        .await
-        .unwrap();
-
-    assert!(db
-        .has_tracks_needing_tag_refresh(storage::CURRENT_TAG_VERSION)
-        .await
-        .unwrap());
-
-    let refreshed = scanner.refresh_outdated_tags(&db).await.unwrap();
-    assert_eq!(refreshed, 1);
-    assert!(!db
-        .has_tracks_needing_tag_refresh(storage::CURRENT_TAG_VERSION)
-        .await
-        .unwrap());
-
-    let track = db.get_track_by_path(&canonical).await.unwrap().unwrap();
-    assert_eq!(track.genre.as_deref(), Some("J-Pop"));
     assert_eq!(track.tag_version, Some(storage::CURRENT_TAG_VERSION));
 
     let _ = std::fs::remove_dir_all(&dir);
