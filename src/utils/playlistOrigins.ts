@@ -18,6 +18,31 @@ export type PlaylistOrigins = ReadonlyMap<string, PlaylistOrigin>;
 
 export const NO_PLAYLIST_ORIGINS: PlaylistOrigins = new Map();
 
+/** Restores queue item origins persisted by the frontend across app launches. */
+export function parsePlaylistOrigins(raw: string): PlaylistOrigins | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(parsed)) return undefined;
+
+  const origins = new Map<string, PlaylistOrigin>();
+  for (const entry of parsed) {
+    if (!Array.isArray(entry) || entry.length !== 2) return undefined;
+    const [id, origin] = entry as [unknown, unknown];
+    if (typeof id !== 'string' || id.length === 0 || !isPlaylistOrigin(origin)) return undefined;
+    origins.set(id, origin);
+  }
+  return origins;
+}
+
+/** Serializes queue item origins without changing their item ids or playlist positions. */
+export function serializePlaylistOrigins(origins: PlaylistOrigins): string {
+  return JSON.stringify([...origins]);
+}
+
 /** The playlist a play action started from. */
 export interface PlaylistRef {
   id: number;
@@ -122,4 +147,16 @@ function filterOrigins(origins: PlaylistOrigins, drop: (origin: PlaylistOrigin) 
     next.delete(id);
   }
   return next ?? origins;
+}
+
+function isPlaylistOrigin(value: unknown): value is PlaylistOrigin {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const origin = value as Record<string, unknown>;
+  return (
+    Number.isSafeInteger(origin.playlistId) &&
+    typeof origin.playlistName === 'string' &&
+    Number.isSafeInteger(origin.trackId) &&
+    Number.isSafeInteger(origin.playlistIndex) &&
+    Number(origin.playlistIndex) >= 0
+  );
 }

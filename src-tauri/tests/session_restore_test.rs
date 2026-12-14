@@ -6,9 +6,12 @@ use auralune_desktop::setup::session::{
     build_session_snapshot, is_demo_session_state, SavedSessionState, SESSION_SETTING_KEY,
 };
 use domain::queue::{LoopMode, PlaybackQueue, QueueItem};
+use gst::prelude::*;
+use gstreamer as gst;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use storage::{Database, TrackRecord};
 
 fn temp_test_dir(tag: &str) -> PathBuf {
@@ -275,6 +278,92 @@ fn duplicate_queue_entries_preserve_exact_queue_item_id_and_snapshot() {
     assert_eq!(snap.position_ms, Some(300));
     assert_eq!(snap.is_demo, Some(false));
 
+    let _ = engine.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn restored_session_position_advances_on_the_first_play() {
+    gst::init().expect("gstreamer init");
+    let sink = gst::parse::bin_from_description(
+        "audioconvert ! audioresample ! audio/x-raw,format=F32LE,rate=44100,channels=2 \
+         ! fakesink sync=true",
+        true,
+    )
+    .expect("clocked fakesink");
+    let engine = AudioEngine::with_sink(sink.upcast()).expect("engine init");
+    engine
+        .set_dsp_engine(dsp_api::DspEngine::RubberBand)
+        .expect("enable restored DSP engine");
+
+    let dir = temp_test_dir("session_first_play");
+    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    let db = rt
+        .block_on(Database::open(&dir.join("lib.db")))
+        .expect("open db");
+    let wav = fixture_path("test_sine_440hz.wav");
+    let uri = wav.to_str().unwrap().to_string();
+    let item = QueueItem {
+        id: "restored-current".to_string(),
+        track_id: None,
+        uri: uri.clone(),
+        title: "Sine".to_string(),
+        artist: "Tester".to_string(),
+        album: None,
+        duration_ms: 1000,
+    };
+    let saved_queue = PlaybackQueue {
+        items: vec![item],
+        current_index: Some(0),
+        ..Default::default()
+    };
+    let session = SavedSessionState {
+        version: Some(2),
+        uri: Some(uri),
+        queue_item_id: Some("restored-current".to_string()),
+        position_ms: Some(300),
+        duration_ms: Some(1000),
+        is_demo: Some(false),
+        ..Default::default()
+    };
+    let mut settings = HashMap::new();
+    settings.insert(RESTORE_SESSION_SETTING.to_string(), "true".to_string());
+    settings.insert(
+        SESSION_SETTING_KEY.to_string(),
+        serde_json::to_string(&session).unwrap(),
+    );
+
+    restore_startup_state(
+        &rt,
+        &db,
+        &engine,
+        &dir,
+        &settings,
+        Some(saved_queue),
+        None,
+        &None,
+    );
+    assert_eq!(engine.position(), Some(Duration::from_millis(300)));
+    engine.play_with_fade(true).expect("play restored session");
+
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let mut progressed = false;
+    while Instant::now() < deadline {
+        let _ = engine.poll_events();
+        if engine
+            .position()
+            .is_some_and(|position| position > Duration::from_millis(350))
+        {
+            progressed = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    assert!(
+        progressed,
+        "playback did not advance from the restored position"
+    );
     let _ = engine.stop();
     let _ = std::fs::remove_dir_all(&dir);
 }
