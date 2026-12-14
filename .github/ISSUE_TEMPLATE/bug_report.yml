@@ -1,0 +1,55 @@
+name: Bug Report
+description: Report a bug with playback, providers, UI, or desktop integration in Aura-Lune
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Subsystem
+      description: Which part of Aura-Lune is affected?
+      options:
+        - Audio Engine (GStreamer / playback / seek / volume)
+        - Streaming Provider (Radio / YouTube Music / Navidrome & OpenSubsonic)
+        - Frontend UI (React / theme / queue / player controls)
+        - Desktop Shell (Tauri / IPC / tray / window state)
+        - Discord Rich Presence
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What broke, and what did you expect instead?
+      placeholder: Track fails to stream, playback stutters, or Rich Presence stops updating...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS / compositor / desktop environment, audio server (e.g., PipeWire / PulseAudio / WASAPI), and app version or commit hash.
+      placeholder: Linux (Wayland / Hyprland), PipeWire, commit/version
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / GStreamer or Tauri output
+      description: Paste relevant terminal logs, GStreamer warnings/errors, Rust/WebView errors, or screenshots.
+      render: shell
