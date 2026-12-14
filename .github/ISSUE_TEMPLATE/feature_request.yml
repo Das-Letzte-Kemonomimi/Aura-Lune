@@ -1,0 +1,31 @@
+name: Feature Request
+description: Suggest a new provider, playback capability, or UI/desktop feature for Aura-Lune
+title: "[Feat]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Subsystem
+      options:
+        - Audio Engine & Playback
+        - Streaming Providers & Library
+        - Frontend UI & Visuals
+        - Desktop Integration (Discord RPC, shortcuts, tray, media keys)
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Motivation
+      description: What are you trying to do, and why is it awkward or missing right now?
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Proposed behavior
+      description: How should it work from the user's perspective?
