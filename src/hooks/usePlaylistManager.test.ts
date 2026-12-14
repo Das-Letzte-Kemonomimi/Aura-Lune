@@ -18,6 +18,7 @@ describe('usePlaylistManager', () => {
   };
 
   beforeEach(() => {
+    localStorage.clear();
     invokeMock.mockReset();
     invokeMock.mockResolvedValue([]);
   });
@@ -229,6 +230,22 @@ describe('usePlaylistManager', () => {
       });
 
       expect(result.current.queueOrigins.size).toBe(0);
+    });
+
+    it('restores playlist origins saved for the current queue after a restart', () => {
+      localStorage.setItem(
+        'auralune_queue_playlist_origins',
+        JSON.stringify([...origins]),
+      );
+
+      const { result } = renderHook(() => usePlaylistManager(defaultProps));
+
+      expect(playlistOriginOf(result.current.queueOrigins, 'q-b')).toEqual({
+        playlistId: 1,
+        playlistName: 'First',
+        trackId: 11,
+        playlistIndex: 1,
+      });
     });
   });
 });
