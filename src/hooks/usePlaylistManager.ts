@@ -10,6 +10,8 @@ import {
   NO_PLAYLIST_ORIGINS,
   mergePlaylistOrigins,
   originsAtPlaylistEntry,
+  parsePlaylistOrigins,
+  serializePlaylistOrigins,
   withPlaylistEntryRestored,
   withoutPlaylist,
   withoutPlaylistEntry,
@@ -51,15 +53,19 @@ export function usePlaylistManager({
   const [showPlaylistModal, setShowPlaylistModal] = useState(false);
   const [trackToAddToPlaylist, setTrackToAddToPlaylist] = useState<TrackRecord | null>(null);
 
-  // Which playlist the queue items were queued from (not saved: it resets with the app).
-  const [queueOrigins, setQueueOrigins] = useState<PlaylistOrigins>(NO_PLAYLIST_ORIGINS);
+  // Keep the source alongside the persisted queue item ids so playlist actions survive restarts.
+  const [queueOrigins, setQueueOrigins] = usePersistedState<PlaylistOrigins>(
+    'auralune_queue_playlist_origins',
+    NO_PLAYLIST_ORIGINS,
+    { parse: parsePlaylistOrigins, serialize: serializePlaylistOrigins },
+  );
   const queueOriginsRef = useRef(queueOrigins);
   useEffect(() => {
     queueOriginsRef.current = queueOrigins;
   }, [queueOrigins]);
   const recordQueueOrigins = useCallback(
     (added: PlaylistOrigins, replace: boolean) => setQueueOrigins((prev) => mergePlaylistOrigins(prev, added, replace)),
-    [],
+    [setQueueOrigins],
   );
   const [customRadioStations, setCustomRadioStations] = usePersistedState<RadioStation[]>(
     'auralune_custom_radio_stations',
@@ -167,7 +173,7 @@ export function usePlaylistManager({
     } catch (err: unknown) {
       showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
     }
-  }, [selectedPlaylist, showMessage, t.notifications.playlistDeletedMsg, t.common.errorPrefix, refreshPlaylists]);
+  }, [selectedPlaylist, setQueueOrigins, showMessage, t.notifications.playlistDeletedMsg, t.common.errorPrefix, refreshPlaylists]);
 
   const handleOpenPlaylist = useCallback(async (pl: Playlist) => {
     const requestId = ++playlistTracksRequestRef.current;
@@ -246,7 +252,7 @@ export function usePlaylistManager({
     } catch (err: unknown) {
       showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
     }
-  }, [showMessage, t.notifications.removedFromPlaylistMsg, t.queue.undo, t.common.errorPrefix, refreshPlaylists, reloadPlaylistTracks]);
+  }, [setQueueOrigins, showMessage, t.notifications.removedFromPlaylistMsg, t.queue.undo, t.common.errorPrefix, refreshPlaylists, reloadPlaylistTracks]);
 
   const handleExportPlaylistM3u8 = useCallback(async (pl: Playlist) => {
     try {

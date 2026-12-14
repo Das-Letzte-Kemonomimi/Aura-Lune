@@ -5,7 +5,9 @@ import {
   withPlaylistEntryRestored,
   buildPlaylistOrigins,
   mergePlaylistOrigins,
+  parsePlaylistOrigins,
   playlistOriginOf,
+  serializePlaylistOrigins,
   withoutPlaylist,
   withoutPlaylistEntry,
 } from './playlistOrigins';
@@ -26,6 +28,25 @@ describe('buildPlaylistOrigins', () => {
 
   it('skips items that are not library tracks', () => {
     expect(buildPlaylistOrigins(roadTrip, items).has('q-c')).toBe(false);
+  });
+});
+
+describe('persisted playlist origins', () => {
+  it('round-trips origins for queue items across app launches', () => {
+    const origins = buildPlaylistOrigins(roadTrip, items);
+    const restored = parsePlaylistOrigins(serializePlaylistOrigins(origins));
+
+    expect(playlistOriginOf(restored, 'q-b')).toEqual({
+      playlistId: 3,
+      playlistName: 'Road trip',
+      trackId: 11,
+      playlistIndex: 1,
+    });
+  });
+
+  it('rejects malformed or incomplete persisted origins', () => {
+    expect(parsePlaylistOrigins('{')).toBeUndefined();
+    expect(parsePlaylistOrigins('[["q-a", {"playlistId":3}]]')).toBeUndefined();
   });
 });
 
