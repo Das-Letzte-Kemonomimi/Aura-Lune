@@ -163,7 +163,7 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
             style={{
               background: largeCover
                 ? `url("${largeCover}") center/cover no-repeat`
-                : 'radial-gradient(circle at center, #1e1b4b 0%, #0f172a 60%, #030712 100%)',
+                : 'radial-gradient(circle at center, color-mix(in srgb, var(--accent-purple) 22%, var(--bg-surface)) 0%, color-mix(in srgb, var(--bg-panel) 85%, var(--bg-deep)) 60%, var(--bg-deep) 100%)',
             }}
           >
             {!largeCover && (

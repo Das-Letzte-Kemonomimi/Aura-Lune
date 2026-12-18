@@ -38,6 +38,7 @@ export interface CommandItem {
   icon: React.ReactNode;
   badge?: string;
   onExecute: () => void;
+  onSecondaryExecute?: () => void;
 }
 
 interface CommandPaletteModalProps {
@@ -73,10 +74,11 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   tracks,
   albums,
   isPlaying,
-  currentLang = 'pl',
+  currentLang = 'en',
   stopAfterCurrent = false,
   onClose,
   onPlayTrack,
+  onAddToQueue,
   onTogglePlay,
   onNext,
   onPrevious,
@@ -539,6 +541,12 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             onPlayTrack(t);
             onClose();
           },
+          onSecondaryExecute: onAddToQueue
+            ? () => {
+                onAddToQueue(t);
+                onClose();
+              }
+            : undefined,
         });
       }
       if (results.length >= 35) break;
@@ -567,7 +575,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     }
 
     return results;
-  }, [query, systemActions, tracks, albums, onClose, onPlayTrack, onSelectTab]);
+  }, [query, systemActions, tracks, albums, onClose, onPlayTrack, onAddToQueue, onSelectTab]);
 
   useEffect(() => {
     setSelectedIndex(0);
@@ -583,10 +591,21 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       setSelectedIndex((prev) => (prev - 1 >= 0 ? prev - 1 : filteredItems.length - 1));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (filteredItems[selectedIndex]) {
-        filteredItems[selectedIndex].onExecute();
+      const item = filteredItems[selectedIndex];
+      if (!item) return;
+      if (e.shiftKey && item.onSecondaryExecute) {
+        item.onSecondaryExecute();
+      } else {
+        item.onExecute();
       }
     }
+  };
+
+  const sectionLabels: Record<CommandItem['type'], string> = {
+    action: loc.library.actions,
+    track: loc.library.tracks,
+    album: loc.library.albums,
+    artist: loc.library.artists,
   };
 
   return (
@@ -627,57 +646,70 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           ) : (
             filteredItems.map((item, idx) => {
               const isSelected = idx === selectedIndex;
+              const showHeader = idx === 0 || filteredItems[idx - 1].type !== item.type;
               return (
-                <div
-                  key={item.id}
-                  onClick={item.onExecute}
-                  onMouseEnter={() => setSelectedIndex(idx)}
-                  className={cn(
-                    'flex cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2.5 transition-colors duration-150',
-                    isSelected ? 'bg-accent-purple/20' : 'bg-transparent',
-                    isSelected ? 'border-accent-purple/45' : 'border-transparent',
-                  )}
-                >
-                  <div className="flex min-w-0 items-center gap-3">
+                <React.Fragment key={item.id}>
+                  {showHeader && (
                     <div
+                      role="presentation"
                       className={cn(
-                        'flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-150',
-                        isSelected ? 'bg-accent-purple' : 'bg-white/5',
-                        isSelected ? 'text-on-accent' : 'text-fg-secondary',
+                        'px-3 pb-1 text-2xs font-bold tracking-wider uppercase text-fg-muted',
+                        idx === 0 ? 'pt-1' : 'pt-2.5',
                       )}
                     >
-                      {item.icon}
+                      {sectionLabels[item.type]}
                     </div>
-                    <div className="min-w-0">
+                  )}
+                  <div
+                    onClick={item.onExecute}
+                    onMouseEnter={() => setSelectedIndex(idx)}
+                    className={cn(
+                      'flex cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2.5 transition-colors duration-150',
+                      isSelected ? 'bg-accent-purple/20' : 'bg-transparent',
+                      isSelected ? 'border-accent-purple/45' : 'border-transparent',
+                    )}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
                       <div
                         className={cn(
-                          'truncate text-md font-semibold',
-                          isSelected ? 'text-fg' : 'text-fg-secondary',
+                          'flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-150',
+                          isSelected ? 'bg-accent-purple' : 'bg-white/5',
+                          isSelected ? 'text-on-accent' : 'text-fg-secondary',
                         )}
                       >
-                        {item.title}
+                        {item.icon}
                       </div>
-                      {item.subtitle && (
+                      <div className="min-w-0">
                         <div
                           className={cn(
-                            'truncate text-xs',
-                            isSelected ? 'text-on-accent' : 'text-fg-secondary',
+                            'truncate text-md font-semibold',
+                            isSelected ? 'text-fg' : 'text-fg-secondary',
                           )}
                         >
-                          {item.subtitle}
+                          {item.title}
                         </div>
-                      )}
+                        {item.subtitle && (
+                          <div
+                            className={cn(
+                              'truncate text-xs',
+                              isSelected ? 'text-on-accent' : 'text-fg-secondary',
+                            )}
+                          >
+                            {item.subtitle}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
 
-                  {item.badge && (
-                    <span
-                      className="ml-3 shrink-0 rounded-md bg-white/8 px-2 py-1 text-xs font-semibold text-fg-secondary"
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                </div>
+                    {item.badge && (
+                      <span
+                        className="ml-3 shrink-0 rounded-md bg-white/8 px-2 py-1 text-xs font-semibold text-fg-secondary"
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </div>
+                </React.Fragment>
               );
             })
           )}
@@ -687,13 +719,18 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         <div
           className="flex items-center justify-between border-t border-line bg-black/25 px-4.5 py-2.5 text-xs text-fg-muted"
         >
-          <div className="flex gap-3.5">
+          <div className="flex flex-wrap gap-3.5">
             <span>
               <Kbd size="xs">↑↓</Kbd> Navigate
             </span>
             <span>
               <Kbd size="xs">↵</Kbd> Select
             </span>
+            {onAddToQueue && (
+              <span>
+                <Kbd size="xs">Shift ↵</Kbd> {loc.library.addToQueue}
+              </span>
+            )}
           </div>
           <div>
             <span>Ctrl + K</span>

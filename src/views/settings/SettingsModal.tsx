@@ -1,17 +1,35 @@
-import React, { useEffect, useRef } from 'react';
-import { Settings, Palette, Play, Music, Plug, Globe, Save, Download, Info, Wrench, Keyboard, Speaker, Cpu } from '../../components/ui/icons';
+import React, { useEffect, useRef, useState } from 'react';
+import { Settings, Palette, Play, Music, Plug, Globe, Save, Download, Info, Wrench, Keyboard, Speaker, Cpu, Search, X } from '../../components/ui/icons';
 import { type Translations } from '../../i18n';
 
 export type { SettingsTab } from '../../types/navigation';
 import { SETTINGS_TABS, type SettingsNavGroupId, type SettingsTab } from '../../types/navigation';
 import {
+  IconButton,
   ModalBody,
   ModalHeader,
   ModalShell,
   SettingsNav,
+  TextField,
   UpdateBadge,
   type SettingsNavGroup,
 } from '../../components/ui';
+
+const TAB_KEYWORDS: Record<SettingsTab, string> = {
+  general: 'language tray notifications startup history onboarding album playback mode',
+  appearance: 'theme wallpaper blur overlay glow ui scale icon volume osd',
+  shortcuts: 'hotkeys keybindings keyboard shortcuts bind',
+  playback: 'gapless crossfade replaygain normalization queue shuffle loop fade',
+  audio: 'output device pipewire alsa sample rate bit perfect',
+  engine: 'dsp rubberband soundtouch bypass block buffer pitch tempo speed',
+  library: 'folders scan watch covers metadata index',
+  integrations: 'discord lastfm listenbrainz mpris scrobble rich presence',
+  providers: 'spotify youtube acoustid genius lyrics online',
+  data: 'backup export import json theme database',
+  tools: 'yt-dlp ffmpeg binary external dependencies',
+  updates: 'version changelog release check update',
+  about: 'credits license build info diagnostics health check',
+};
 
 const TAB_ICONS: Record<SettingsTab, React.ReactNode> = {
   general: <Settings size={15} />,
@@ -53,11 +71,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   children,
 }) => {
   const contentRef = useRef<HTMLDivElement>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   // Each tab starts at the top.
   useEffect(() => {
     contentRef.current?.scrollTo?.({ top: 0 });
   }, [activeTab]);
+
+  useEffect(() => {
+    if (!isOpen) setSearchQuery('');
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -78,6 +101,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     else groups.push({ id: tab.group, label: loc.settings.navGroup[tab.group as SettingsNavGroupId], items: [item] });
   }
 
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredGroups: SettingsNavGroup<SettingsTab>[] = normalizedQuery
+    ? groups
+        .map((group) => {
+          const groupMatch = group.label?.toLowerCase().includes(normalizedQuery);
+          const matchingItems = group.items.filter(
+            (item) =>
+              groupMatch ||
+              item.label.toLowerCase().includes(normalizedQuery) ||
+              item.id.toLowerCase().includes(normalizedQuery) ||
+              TAB_KEYWORDS[item.id].toLowerCase().includes(normalizedQuery),
+          );
+          return { ...group, items: matchingItems };
+        })
+        .filter((group) => group.items.length > 0)
+    : groups;
+  const firstMatchedTab = filteredGroups[0]?.items[0]?.id;
+
   return (
     <ModalShell onClose={onClose} size="3xl" labelledBy="settings-title" className="h-[min(88vh,53.75rem)] max-h-[90vh]">
       <ModalHeader
@@ -94,15 +135,48 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       <div className="@container flex min-h-0 flex-1 flex-col">
         <div className="flex min-h-0 flex-1 flex-col @3xl:flex-row">
           <div className="shrink-0 border-b border-line p-2 @3xl:w-56 @3xl:overflow-y-auto @3xl:border-r @3xl:border-b-0 @3xl:p-4">
-            <SettingsNav
-              groups={groups}
-              value={activeTab}
-              onChange={onSelectTab}
-              label={loc.settings.title}
-              orientation="responsive"
-              tabId={tabElementId}
-              panelId={TAB_PANEL_ID}
-            />
+            <div className="mb-2 @3xl:mb-3">
+              <TextField
+                size="sm"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && firstMatchedTab) {
+                    e.preventDefault();
+                    onSelectTab(firstMatchedTab);
+                  } else if (e.key === 'Escape' && searchQuery) {
+                    e.stopPropagation();
+                    setSearchQuery('');
+                  }
+                }}
+                icon={<Search size={14} />}
+                placeholder={loc.facetsFilter.search}
+                aria-label={loc.facetsFilter.search}
+                endAction={
+                  searchQuery ? (
+                    <IconButton size="xs" label={loc.library.clearSearch} onClick={() => setSearchQuery('')}>
+                      <X />
+                    </IconButton>
+                  ) : undefined
+                }
+              />
+            </div>
+
+            {filteredGroups.length > 0 ? (
+              <SettingsNav
+                groups={filteredGroups}
+                value={activeTab}
+                onChange={onSelectTab}
+                label={loc.settings.title}
+                orientation="responsive"
+                tabId={tabElementId}
+                panelId={TAB_PANEL_ID}
+              />
+            ) : (
+              <div className="px-2 py-4 text-center text-xs text-fg-muted">
+                {loc.commandPalette.noResults}
+              </div>
+            )}
           </div>
           <ModalBody
             ref={contentRef}

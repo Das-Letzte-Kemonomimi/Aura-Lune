@@ -41,17 +41,22 @@ describe('PlayerTrackTools', () => {
     expect(screen.queryByRole('button', { name: loc.library.addToPlaylist })).toBeNull();
   });
 
-  it('opens the Key & BPM, Analysis and Harmonic DJ dialogs', () => {
+  it('opens the Key & BPM, Analysis and Harmonic DJ dialogs from the analysis popover', () => {
     const props = makeProps();
     render(<PlayerTrackTools {...props} />);
 
-    fireEvent.click(screen.getByRole('button', { name: loc.nav.keyBpmBtn }));
+    const openMenu = () => fireEvent.click(screen.getByRole('button', { name: loc.nav.analysisBtn }));
+
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: loc.nav.keyBpmBtn }));
     expect(props.setIsKeyBpmModalOpen).toHaveBeenCalledWith(true);
 
-    fireEvent.click(screen.getByRole('button', { name: loc.nav.analysisBtn }));
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: loc.nav.analysisBtn }));
     expect(props.setIsAnalysisModalOpen).toHaveBeenCalledWith(true);
 
-    fireEvent.click(screen.getByRole('button', { name: loc.nav.harmonicDj }));
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: loc.nav.harmonicDj }));
     expect(props.setIsHarmonicSuggesterOpen).toHaveBeenCalledWith(true);
   });
 
