@@ -8,6 +8,7 @@ import {
   type PlaybackStatus,
 } from '../../types/player';
 import { type QueueItem, type PlaybackQueue } from '../../types/queue';
+import type { Playlist } from '../../types/playlist';
 import { type VolumeOsdPosition } from '../player';
 import { DesktopLyricsOverlay } from '../player';
 import { CommandPaletteModal } from './CommandPaletteModal';
@@ -59,7 +60,7 @@ export interface AppModalsContainerProps {
   status: PlaybackStatus;
   tracks: TrackRecord[];
   albums: AlbumRecord[];
-  playlists: Array<{ id: number; name: string; track_count: number }>;
+  playlists: Playlist[];
   currentPlayingTrack: TrackRecord | null;
   currentAlbum: AlbumRecord | null;
   currentCover: string | null;
@@ -82,6 +83,7 @@ export interface AppModalsContainerProps {
   trackToAddToPlaylist: TrackRecord | null;
   setTrackToAddToPlaylist: (track: TrackRecord | null) => void;
   handleAddTrackToPlaylist: (playlistId: number, trackId: number) => void;
+  handleCreatePlaylistWithTrack?: (name: string, trackId: number) => Promise<void>;
 
   isShortcutsModalOpen: boolean;
   setIsShortcutsModalOpen: (open: boolean) => void;
@@ -262,6 +264,7 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
   trackToAddToPlaylist,
   setTrackToAddToPlaylist,
   handleAddTrackToPlaylist,
+  handleCreatePlaylistWithTrack,
 
   isShortcutsModalOpen,
   setIsShortcutsModalOpen,
@@ -423,9 +426,11 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
           }}
           track={trackToAddToPlaylist}
           playlists={playlists}
+          albums={albums}
           onSelectPlaylist={(playlistId, trackId) => {
             handleAddTrackToPlaylist(playlistId, trackId);
           }}
+          onCreateAndAdd={handleCreatePlaylistWithTrack}
           loc={loc}
         />
       )}

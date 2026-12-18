@@ -2,8 +2,10 @@ use auralune_desktop::commands::playback::{
     detect_station_api, normalize_gensokyo_album_art, parse_gensokyo_playing, parse_icy_tag,
     parse_nightwave_plaza_status, StationApiKind,
 };
-use auralune_desktop::commands::themes::store_radio_cover_file;
-use auralune_desktop::media_protocol::{parse_media_route, radio_covers_dir, MediaRoute};
+use auralune_desktop::commands::themes::{store_playlist_cover_file, store_radio_cover_file};
+use auralune_desktop::media_protocol::{
+    parse_media_route, playlist_covers_dir, radio_covers_dir, MediaRoute,
+};
 use serde_json::json;
 
 #[test]
@@ -143,6 +145,29 @@ fn stores_custom_radio_cover_as_content_addressed_file() {
         panic!("expected RadioCover route");
     };
     let stored_path = radio_covers_dir(&data_dir).join(file_name);
+    assert_eq!(std::fs::read(&stored_path).expect("read stored"), png_stub);
+}
+
+#[test]
+fn stores_custom_playlist_cover_as_content_addressed_file() {
+    let tmp = TestTempDir::new("playlist_cover");
+    let data_dir = tmp.path().join("data");
+    let src_img = tmp.path().join("playlist.png");
+    let png_stub = b"\x89PNG\r\n\x1a\nplaylist-cover-bytes";
+    std::fs::write(&src_img, png_stub).expect("write source png");
+
+    let (stored_name, url) =
+        store_playlist_cover_file(&data_dir, &src_img).expect("store playlist cover");
+    assert!(url.starts_with("auralune-media://localhost/playlist-cover/"));
+    assert!(url.ends_with(".png"));
+
+    let MediaRoute::PlaylistCover { file_name } =
+        parse_media_route(&url).expect("parse playlist cover route")
+    else {
+        panic!("expected PlaylistCover route");
+    };
+    assert_eq!(file_name, stored_name);
+    let stored_path = playlist_covers_dir(&data_dir).join(file_name);
     assert_eq!(std::fs::read(&stored_path).expect("read stored"), png_stub);
 }
 

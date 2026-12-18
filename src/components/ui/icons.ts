@@ -106,6 +106,8 @@ export {
   IconPencil as Edit3,
   IconPhoto as Image,
   IconPiano as Piano,
+  IconPin as Pin,
+  IconPinnedOff as PinOff,
   IconPlayerPause as Pause,
   IconPlayerPlay as Play,
   IconPlayerSkipBack as SkipBack,
