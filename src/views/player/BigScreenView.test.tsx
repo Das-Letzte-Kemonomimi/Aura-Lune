@@ -1,12 +1,37 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, act, fireEvent, cleanup, screen } from '@testing-library/react';
-import { BigScreenView } from './BigScreenView';
+import { BigScreenView, type BigScreenViewProps } from './BigScreenView';
 import { installCanvasMock } from '../../test/canvasMock';
 import { invokeMock } from '../../test/ipcMock';
 import { resetLyricsStoreForTests } from '../../components/player/lyricsStore';
+import type { PlaybackQueue } from '../../types/queue';
 
-describe('BigScreenView HUD visibility timer', () => {
+const makeProps = (overrides: Partial<BigScreenViewProps> = {}): BigScreenViewProps => ({
+  title: 'Test Track',
+  artist: 'Test Artist',
+  album: 'Test Album',
+  trackPath: '/music/song.flac',
+  trackId: 7,
+  isPlaying: true,
+  positionMs: 12_750,
+  durationMs: 180_000,
+  volume: 0.8,
+  pitchSemitones: 0,
+  tempoRatio: 1.0,
+  onPlayPause: () => {},
+  onPrev: () => {},
+  onNext: () => {},
+  onSeek: () => {},
+  onVolumeChange: () => {},
+  onToggleMute: () => {},
+  formatVolumeValue: (g: number) => `${Math.round(g * 100)}%`,
+  onClose: () => {},
+  ...overrides,
+});
+
+describe('BigScreenView HUD visibility timer & guards', () => {
   beforeEach(() => {
+    localStorage.clear();
     vi.useFakeTimers();
     installCanvasMock();
   });
@@ -14,32 +39,21 @@ describe('BigScreenView HUD visibility timer', () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    localStorage.clear();
   });
 
   it('hides the HUD after 3.5 s while playing even when parent re-renders continuously with fresh callbacks', () => {
     const onClose = vi.fn();
     const onPlayPause = vi.fn();
 
-    const makeProps = (posMs: number) => ({
-      title: 'Test Track',
-      artist: 'Test Artist',
-      isPlaying: true,
-      positionMs: posMs,
-      durationMs: 180_000,
-      volume: 0.8,
-      pitchSemitones: 0,
-      tempoRatio: 1.0,
-      onPlayPause: () => onPlayPause(),
-      onPrev: () => {},
-      onNext: () => {},
-      onSeek: () => {},
-      onVolumeChange: () => {},
-      onToggleMute: () => {},
-      formatVolumeValue: (g: number) => `${Math.round(g * 100)}%`,
-      onClose: () => onClose(),
-    });
+    const makeTickProps = (posMs: number) =>
+      makeProps({
+        positionMs: posMs,
+        onPlayPause: () => onPlayPause(),
+        onClose: () => onClose(),
+      });
 
-    const { container, rerender } = render(<BigScreenView {...makeProps(0)} />);
+    const { container, rerender } = render(<BigScreenView {...makeTickProps(0)} />);
     const root = container.firstElementChild as HTMLElement;
     expect(root.className).toContain('cursor-default');
 
@@ -47,7 +61,7 @@ describe('BigScreenView HUD visibility timer', () => {
     for (let elapsed = 250; elapsed < 3500; elapsed += 250) {
       act(() => {
         vi.advanceTimersByTime(250);
-        rerender(<BigScreenView {...makeProps(elapsed)} />);
+        rerender(<BigScreenView {...makeTickProps(elapsed)} />);
       });
       expect(root.className).toContain('cursor-default');
     }
@@ -70,35 +84,116 @@ describe('BigScreenView HUD visibility timer', () => {
     });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps HUD visible when pinned with H or pointer is hovering chrome', () => {
+    const { container } = render(<BigScreenView {...makeProps()} />);
+    const root = container.firstElementChild as HTMLElement;
+
+    // Pin via H shortcut
+    act(() => {
+      fireEvent.keyDown(window, { key: 'h' });
+      vi.advanceTimersByTime(4000);
+    });
+    expect(root.className).toContain('cursor-default');
+
+    // Unpin via H, hover the top HUD (Close button container), and confirm HUD stays visible
+    act(() => {
+      fireEvent.keyDown(window, { key: 'h' });
+    });
+    const closeBtn = screen.getByRole('button', { name: /Close \(Esc\)/i });
+    const hudBar = closeBtn.closest('div.backdrop-blur-md') as HTMLElement;
+    act(() => {
+      fireEvent.pointerEnter(hudBar);
+      vi.advanceTimersByTime(4000);
+    });
+    expect(root.className).toContain('cursor-default');
+
+    act(() => {
+      fireEvent.pointerLeave(hudBar);
+      vi.advanceTimersByTime(3600);
+    });
+    expect(root.className).toContain('cursor-none');
+  });
+
+  it('does not close BigScreen on Escape while a modal [role="dialog"] is open above it', () => {
+    const onClose = vi.fn();
+    render(
+      <>
+        <BigScreenView {...makeProps({ onClose })} />
+        <div role="dialog" aria-label="Cover Picker" />
+      </>,
+    );
+
+    act(() => {
+      fireEvent.keyDown(window, { key: 'Escape' });
+      fireEvent.keyDown(window, { key: 'v' });
+    });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('BigScreenView showcase, queue & shortcuts', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    installCanvasMock();
+    resetLyricsStoreForTests();
+  });
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+  });
+
+  it('cycles all 4 visual showcase modes (Cover, Vinyl, Tape, VU Meter) and invokes controlled handler', () => {
+    const onVisualModeChange = vi.fn();
+    render(<BigScreenView {...makeProps({ visualMode: 'cover', onVisualModeChange })} />);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Vinyl LP' }));
+    expect(onVisualModeChange).toHaveBeenCalledWith('turntable');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Retro Cassette' }));
+    expect(onVisualModeChange).toHaveBeenCalledWith('tape');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'VU Meter' }));
+    expect(onVisualModeChange).toHaveBeenCalledWith('vumeter');
+
+    fireEvent.keyDown(window, { key: 'v' });
+    expect(onVisualModeChange).toHaveBeenCalledWith('turntable');
+  });
+
+  it('opens the Up Next queue panel (button or Q key) and plays a clicked upcoming track', () => {
+    const onPlayQueueIndex = vi.fn();
+    const queue: PlaybackQueue = {
+      items: [
+        { id: '1', track_id: 1, uri: '/a.flac', title: 'First Song', artist: 'Artist A', album: null, duration_ms: 150_000 },
+        { id: '2', track_id: 2, uri: '/b.flac', title: 'Second Song', artist: 'Artist B', album: null, duration_ms: 210_000 },
+      ],
+      current_index: 0,
+      loop_mode: 'None',
+      shuffle: false,
+      shuffle_order: [],
+      shuffle_cursor: 0,
+    };
+
+    render(<BigScreenView {...makeProps({ queue, onPlayQueueIndex })} />);
+
+    fireEvent.keyDown(window, { key: 'q' });
+    expect(screen.getByText('Up Next Queue')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Second Song/i }));
+    expect(onPlayQueueIndex).toHaveBeenCalledWith(1, queue.items[1]);
+  });
 });
 
 describe('BigScreenView karaoke', () => {
   beforeEach(() => {
+    localStorage.clear();
     installCanvasMock();
     resetLyricsStoreForTests();
   });
-  afterEach(cleanup);
-
-  const props = {
-    title: 'Song',
-    artist: 'Singer',
-    trackPath: '/music/song.flac',
-    trackId: 7,
-    isPlaying: true,
-    positionMs: 12_750,
-    durationMs: 180_000,
-    volume: 0.8,
-    pitchSemitones: 0,
-    tempoRatio: 1,
-    onPlayPause: () => {},
-    onPrev: () => {},
-    onNext: () => {},
-    onSeek: () => {},
-    onVolumeChange: () => {},
-    onToggleMute: () => {},
-    formatVolumeValue: (g: number) => String(g),
-    onClose: () => {},
-  };
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+  });
 
   const serveLyrics = (lines: unknown[]) =>
     invokeMock.mockImplementation((cmd: string) =>
@@ -111,16 +206,20 @@ describe('BigScreenView karaoke', () => {
       ),
     );
 
-  it('lets a text field opened over Big Screen have its spaces', () => {
+  it('lets a text field opened over Big Screen have its spaces and ignores cinema letter keys', () => {
+    const onVisualModeChange = vi.fn();
     render(
       <>
-        <BigScreenView {...props} />
+        <BigScreenView {...makeProps({ visualMode: 'cover', onVisualModeChange })} />
         <input aria-label="search" />
       </>,
     );
 
-    // `true`: nobody cancelled the key, so the space is typed.
-    expect(fireEvent.keyDown(screen.getByLabelText('search'), { code: 'Space', key: ' ' })).toBe(true);
+    const input = screen.getByLabelText('search');
+    // `true`: nobody cancelled the key, so the space and letter are typed cleanly.
+    expect(fireEvent.keyDown(input, { code: 'Space', key: ' ' })).toBe(true);
+    expect(fireEvent.keyDown(input, { code: 'KeyV', key: 'v' })).toBe(true);
+    expect(onVisualModeChange).not.toHaveBeenCalled();
   });
 
   it('fills the current line word by word and says when there are no stems', async () => {
@@ -135,7 +234,7 @@ describe('BigScreenView karaoke', () => {
         ],
       },
     ]);
-    const { container } = render(<BigScreenView {...props} />);
+    const { container } = render(<BigScreenView {...makeProps()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Karaoke' }));
 
     expect(await screen.findByText(/no separated vocals/)).toBeTruthy();
@@ -145,7 +244,7 @@ describe('BigScreenView karaoke', () => {
 
   it('highlights line-timed lyrics a whole line at a time', async () => {
     serveLyrics([{ time_ms: 12_000, text: 'When the night' }]);
-    const { container } = render(<BigScreenView {...props} />);
+    const { container } = render(<BigScreenView {...makeProps()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Karaoke' }));
 
     await screen.findByText(/no separated vocals/);

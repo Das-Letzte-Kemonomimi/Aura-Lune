@@ -28,20 +28,21 @@ function makeProps(overrides: Partial<AppHeaderProps> = {}): AppHeaderProps {
 }
 
 describe('AppHeader', () => {
-  it('shows the Update pill on the Settings button only when an update is available', () => {
-    const { rerender } = render(<AppHeader {...makeProps()} />);
+  it('shows a single Update button when an update is available and mentions it in the Settings tooltip', () => {
+    const props = makeProps();
+    const { rerender } = render(<AppHeader {...props} />);
     const settingsButton = screen.getByRole('button', { name: loc.settings.title });
-    expect(screen.queryByTestId('settings-update-pill')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Update available: v2.3.0' })).toBeNull();
     expect(settingsButton.getAttribute('title')).toBe(loc.settings.title);
 
-    rerender(<AppHeader {...makeProps({ updateAvailable: true })} />);
+    rerender(<AppHeader {...makeProps({ updateAvailable: true, onOpenUpdates: props.onOpenUpdates })} />);
     const logoUpdateButton = screen.getByRole('button', { name: 'Update available: v2.3.0' });
     expect(logoUpdateButton.textContent).toBe(loc.updates.badge);
     expect(logoUpdateButton.children.length).toBe(0);
+    fireEvent.click(logoUpdateButton);
+    expect(props.onOpenUpdates).toHaveBeenCalledTimes(1);
 
-    const pill = screen.getByTestId('settings-update-pill');
-    expect(settingsButton.contains(pill)).toBe(true);
-    expect(pill.textContent).toBe(loc.updates.badge);
+    expect(screen.queryByTestId('settings-update-pill')).toBeNull();
     expect(settingsButton.getAttribute('title')).toBe(`${loc.settings.title} — Update available: v2.3.0`);
   });
 

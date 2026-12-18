@@ -1014,4 +1014,32 @@ impl Database {
         tx.commit().await?;
         Ok(())
     }
+
+    /// Marks the tracks matching `paths` with an origin marker (e.g. `"ytdlp"`) and optional
+    /// source URL. Returns the number of updated rows.
+    pub async fn mark_tracks_source(
+        &self,
+        paths: &[String],
+        source: &str,
+        source_url: Option<&str>,
+    ) -> Result<u64, StorageError> {
+        if paths.is_empty() {
+            return Ok(0);
+        }
+
+        let mut updated = 0u64;
+        for chunk in paths.chunks(SQLITE_IN_CHUNK) {
+            let placeholders = Self::in_placeholders(chunk.len());
+            let sql = format!(
+                "UPDATE tracks SET source = ?, source_url = COALESCE(?, source_url) WHERE path IN ({placeholders});"
+            );
+            let mut query = sqlx::query(&sql).bind(source).bind(source_url);
+            for path in chunk {
+                query = query.bind(path);
+            }
+            let res = query.execute(&self.pool).await?;
+            updated += res.rows_affected();
+        }
+        Ok(updated)
+    }
 }

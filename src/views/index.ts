@@ -7,5 +7,6 @@ export * from './playlists/RadioView';
 export * from './search/SearchView';
 export * from './stems/StemProjectsLibraryView';
 export * from './stats/StatsDashboardView';
+export * from './downloads/DownloadsView';
 export * from './changelog/ChangelogView';
 export * from './settings/AppSettingsModal';

@@ -8,6 +8,7 @@ import {
   type PlaybackStatus,
 } from '../../types/player';
 import { type QueueItem, type PlaybackQueue } from '../../types/queue';
+import type { Playlist } from '../../types/playlist';
 import { type VolumeOsdPosition } from '../player';
 import { DesktopLyricsOverlay } from '../player';
 import { CommandPaletteModal } from './CommandPaletteModal';
@@ -41,7 +42,6 @@ const StemProjectStudioModal = React.lazy(() => import('./StemProjectStudioModal
 const CreateStemProjectModal = React.lazy(() => import('./CreateStemProjectModal').then((m) => ({ default: m.CreateStemProjectModal })));
 const AuraluneRecapModal = React.lazy(() => import('./recap/AuraluneRecapModal').then((m) => ({ default: m.AuraluneRecapModal })));
 const TagEditorModal = React.lazy(() => import('./TagEditorModal').then((m) => ({ default: m.TagEditorModal })));
-const UrlAudioImportModal = React.lazy(() => import('./UrlAudioImportModal').then((m) => ({ default: m.UrlAudioImportModal })));
 const CueSheetModal = React.lazy(() => import('./CueSheetModal').then((m) => ({ default: m.CueSheetModal })));
 const DownloadHubModal = React.lazy(() => import('./DownloadHubModal').then((m) => ({ default: m.DownloadHubModal })));
 const TrackBookmarksModal = React.lazy(() => import('./TrackBookmarksModal').then((m) => ({ default: m.TrackBookmarksModal })));
@@ -60,7 +60,7 @@ export interface AppModalsContainerProps {
   status: PlaybackStatus;
   tracks: TrackRecord[];
   albums: AlbumRecord[];
-  playlists: Array<{ id: number; name: string; track_count: number }>;
+  playlists: Playlist[];
   currentPlayingTrack: TrackRecord | null;
   currentAlbum: AlbumRecord | null;
   currentCover: string | null;
@@ -83,6 +83,7 @@ export interface AppModalsContainerProps {
   trackToAddToPlaylist: TrackRecord | null;
   setTrackToAddToPlaylist: (track: TrackRecord | null) => void;
   handleAddTrackToPlaylist: (playlistId: number, trackId: number) => void;
+  handleCreatePlaylistWithTrack?: (name: string, trackId: number) => Promise<void>;
 
   isShortcutsModalOpen: boolean;
   setIsShortcutsModalOpen: (open: boolean) => void;
@@ -205,10 +206,6 @@ export interface AppModalsContainerProps {
   setActiveTab: (tab: AppTab) => void;
   handleShuffleAll: () => void;
 
-  isUrlImportModalOpen: boolean;
-  setIsUrlImportModalOpen: (open: boolean) => void;
-  addUrisToQueue: (uris: string[]) => Promise<void>;
-
   isCueModalOpen: boolean;
   setIsCueModalOpen: (open: boolean) => void;
   handleLoadAndPlay: (filePath: string, seekMs?: number) => Promise<void>;
@@ -267,6 +264,7 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
   trackToAddToPlaylist,
   setTrackToAddToPlaylist,
   handleAddTrackToPlaylist,
+  handleCreatePlaylistWithTrack,
 
   isShortcutsModalOpen,
   setIsShortcutsModalOpen,
@@ -387,10 +385,6 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
   setActiveTab,
   handleShuffleAll,
 
-  isUrlImportModalOpen,
-  setIsUrlImportModalOpen,
-  addUrisToQueue,
-
   isCueModalOpen,
   setIsCueModalOpen,
   handleLoadAndPlay,
@@ -432,9 +426,11 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
           }}
           track={trackToAddToPlaylist}
           playlists={playlists}
+          albums={albums}
           onSelectPlaylist={(playlistId, trackId) => {
             handleAddTrackToPlaylist(playlistId, trackId);
           }}
+          onCreateAndAdd={handleCreatePlaylistWithTrack}
           loc={loc}
         />
       )}
@@ -904,7 +900,6 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
           onPrevious={handlePrevious}
           onToggleShuffle={handleToggleShuffle}
           onToggleStopAfterCurrent={handleToggleStopAfterCurrent}
-          onOpenUrlImportModal={() => setIsUrlImportModalOpen(true)}
           onSetAmbience={setAmbienceMode}
           onSetDspEngine={(eng) => handleEngineChange(eng)}
           onResetDsp={handleResetDsp}
@@ -920,22 +915,6 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
           onShuffleAll={() => handleShuffleAll()}
           onOpenHealthCheck={() => setIsHealthCheckModalOpen(true)}
           onSelectTab={(tab) => setActiveTab(tab)}
-        />
-      )}
-
-      {/* Built-in URL audio importer modal (yt-dlp) */}
-      {isUrlImportModalOpen && (
-        <UrlAudioImportModal
-          isOpen={isUrlImportModalOpen}
-          currentLang={language}
-          onClose={() => setIsUrlImportModalOpen(false)}
-          onPlayTrack={(t) => handlePlayLibraryTrack(t)}
-          onAddToQueue={(t) => handleAddTrackToQueue(t)}
-          onPlayPath={(path) => {
-            void handleLoadAndPlay(path);
-          }}
-          onAddUriToQueue={(path) => addUrisToQueue([path])}
-          onLibraryUpdated={loadLibrary}
         />
       )}
 

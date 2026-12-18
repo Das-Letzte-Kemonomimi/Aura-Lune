@@ -538,4 +538,67 @@ describe('useLibraryPlaybackActions', () => {
     expect(refreshQueue).toHaveBeenCalled();
     expect(setStatus).toHaveBeenCalledWith(nextStatus);
   });
+
+  it('sends desktop notifications on play and load only when desktopNotificationsEnabled is true', async () => {
+    const createHook = (desktopNotificationsEnabled: boolean) =>
+      renderHook(() =>
+        useLibraryPlaybackActions({
+          tracks: [mockTrack1],
+          setTracks: vi.fn(),
+          albums: [mockAlbum1],
+          queue: mockQueue,
+          refreshQueue: vi.fn().mockResolvedValue(undefined),
+          albumPlaybackMode: 'replace',
+          activeTrackId: null,
+          setActiveTrackId: vi.fn(),
+          setFilePath: vi.fn(),
+          status: mockStatus,
+          setStatus: vi.fn(),
+          trackDirectCover: null,
+          desktopNotificationsEnabled,
+          replaygainMode: 'Off',
+          listenbrainzEnabled: false,
+          listenbrainzToken: '',
+          setScrobbledTrackId: vi.fn(),
+          lastfmEnabled: false,
+          lastfmSessionKey: '',
+          lastfmCustomKey: '',
+          lastfmCustomSecret: '',
+          setLastfmScrobbledTrackId: vi.fn(),
+          setCurrentBookmark: vi.fn(),
+          handleSeek: vi.fn().mockResolvedValue(undefined),
+          handleScanPaths: vi.fn().mockResolvedValue(undefined),
+          filteredTracks: [mockTrack1],
+          statsModalTrack: null,
+          setStatsModalTrack: vi.fn(),
+          showMessage: vi.fn(),
+          loc,
+        }),
+      );
+
+    const enabled = createHook(true);
+    await act(async () => {
+      await enabled.result.current.handlePlayLibraryTrack(mockTrack1);
+      await enabled.result.current.handleLoadFile(mockTrack1.path);
+    });
+    expect(invokeMock).toHaveBeenCalledWith('show_desktop_notification', {
+      title: 'Track One',
+      body: 'Artist One • Album One',
+      icon: null,
+    });
+    expect(invokeMock).toHaveBeenCalledWith('show_desktop_notification', {
+      title: 'Track One',
+      body: 'Artist One',
+      icon: null,
+    });
+
+    invokeMock.mockClear();
+    const disabled = createHook(false);
+    await act(async () => {
+      await disabled.result.current.handlePlayLibraryTrack(mockTrack1);
+      await disabled.result.current.handleLoadFile(mockTrack1.path);
+    });
+    const notificationCalls = invokeMock.mock.calls.filter(([cmd]) => cmd === 'show_desktop_notification');
+    expect(notificationCalls).toHaveLength(0);
+  });
 });

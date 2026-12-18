@@ -22,6 +22,25 @@ function readLegacyRecapOptOut(): boolean {
   }
 }
 
+/** Browser-side notification toggles from earlier versions; carries over an explicit `false`. */
+const LEGACY_DESKTOP_NOTIF_KEYS = [
+  'auralune_desktop_notifications',
+  'auralune_notifications_enabled',
+] as const;
+
+function readLegacyDesktopNotificationsOptOut(): boolean {
+  try {
+    for (const key of LEGACY_DESKTOP_NOTIF_KEYS) {
+      const raw = localStorage.getItem(key);
+      if (raw === 'false') return true;
+      if (raw === 'true') return false;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export interface UseAppBootstrapOptions {
   refreshDevices: () => Promise<unknown> | unknown;
   loadLibrary: () => Promise<unknown> | unknown;
@@ -31,6 +50,7 @@ export interface UseAppBootstrapOptions {
   setLanguage: (lang: Language) => void;
   setCloseToTray: (enabled: boolean) => void;
   setListeningHistoryEnabled: (enabled: boolean) => void;
+  setDesktopNotificationsEnabled: (enabled: boolean) => void;
   setAutoFetchCoversBg?: (enabled: boolean) => void;
   setCrossfadeDuration: (ms: number) => void;
   setBassBoost: (val: number) => void;
@@ -111,6 +131,7 @@ export function useAppBootstrap({
   setLanguage,
   setCloseToTray,
   setListeningHistoryEnabled,
+  setDesktopNotificationsEnabled,
   setAutoFetchCoversBg,
   setCrossfadeDuration,
   setBassBoost,
@@ -225,6 +246,22 @@ export function useAppBootstrap({
             }
           })
           .catch((e: unknown) => console.warn('Failed to read listening_history_enabled:', errorMessage(e))),
+
+        getSetting('desktop_notifications_enabled')
+          .then((val) => {
+            if (disposed) return;
+            if (val !== null) {
+              setDesktopNotificationsEnabled(val !== 'false');
+              return;
+            }
+            if (readLegacyDesktopNotificationsOptOut()) {
+              setDesktopNotificationsEnabled(false);
+              setSetting('desktop_notifications_enabled', 'false').catch((e: unknown) =>
+                console.warn('Failed to migrate desktop_notifications_enabled:', errorMessage(e))
+              );
+            }
+          })
+          .catch((e: unknown) => console.warn('Failed to read desktop_notifications_enabled:', errorMessage(e))),
 
         getSetting('auto_fetch_covers_bg')
           .then((val) => {

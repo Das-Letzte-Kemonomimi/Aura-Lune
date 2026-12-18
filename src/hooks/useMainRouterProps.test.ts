@@ -176,7 +176,7 @@ describe('useMainRouterProps', () => {
       setIsCueModalOpen: vi.fn(),
       setIsDuplicateFinderOpen: vi.fn(),
       setIsFileRenamerOpen: vi.fn(),
-      setIsUrlImportModalOpen: vi.fn(),
+      onOpenDownloads: vi.fn(),
       setShowDownloadHub: vi.fn(),
       isScanFolderOpen: false,
       setIsScanFolderOpen: vi.fn(),

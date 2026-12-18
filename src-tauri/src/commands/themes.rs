@@ -124,6 +124,29 @@ pub fn store_radio_cover_file(data_dir: &Path, src_path: &Path) -> Result<String
     )
 }
 
+/// Streams a local image file into `app_data/playlist-covers/{sha256}.{ext}` and returns
+/// `(stored_file_name, media_url)`.
+pub fn store_playlist_cover_file(
+    data_dir: &Path,
+    src_path: &Path,
+) -> Result<(String, String), CommandError> {
+    let url = store_hashed_media_file(
+        &crate::media_protocol::playlist_covers_dir(data_dir),
+        src_path,
+        super::paths::IMAGE_EXTENSIONS,
+        "Supported playlist cover formats are PNG, JPG, WebP, and GIF",
+        crate::media_protocol::playlist_cover_url,
+    )?;
+    let Some(crate::media_protocol::MediaRoute::PlaylistCover { file_name }) =
+        crate::media_protocol::parse_media_route(&url)
+    else {
+        return Err(CommandError::internal(
+            "Invalid stored playlist cover route",
+        ));
+    };
+    Ok((file_name, url))
+}
+
 /// Writes decoded background bytes into `app_data/backgrounds/{sha256}.{ext}` and returns its media URL.
 pub fn store_background_bytes(
     data_dir: &Path,

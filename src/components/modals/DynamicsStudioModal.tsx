@@ -81,7 +81,7 @@ function CurveChart({
   return (
     <Card variant="inset" padding="none" className="flex flex-col items-center p-2">
       <div className="mb-1 w-full text-left text-xxs text-fg-secondary">{title}</div>
-      <svg width="280" height="140" className="overflow-visible text-fg" aria-hidden="true">
+      <svg viewBox="0 0 280 140" className="h-auto w-full max-w-70 overflow-visible text-fg" aria-hidden="true">
         {children}
         <polyline fill="none" stroke="currentColor" strokeWidth="2.5" points={points} className={textTones[tone]} />
       </svg>

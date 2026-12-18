@@ -64,7 +64,7 @@ const SPECS: Record<LibraryColumnId, ColumnSpec> = {
   composer: { group: 'album', sortField: 'composer', defaultWidth: 160, minWidth: 90, maxWidth: 400, align: 'start' },
   year: { group: 'album', sortField: 'year', defaultWidth: 64, minWidth: 52, maxWidth: 96, align: 'center' },
   trackNo: { group: 'album', sortField: 'track_no', defaultWidth: 64, minWidth: 48, maxWidth: 96, align: 'center' },
-  quality: { group: 'audio', sortField: 'quality', defaultWidth: 140, minWidth: 100, maxWidth: 220, align: 'start' },
+  quality: { group: 'audio', sortField: 'quality', defaultWidth: 148, minWidth: 112, maxWidth: 220, align: 'start' },
   sampleRate: { group: 'audio', defaultWidth: 84, minWidth: 64, maxWidth: 120, align: 'end' },
   bitDepth: { group: 'audio', defaultWidth: 64, minWidth: 52, maxWidth: 96, align: 'end' },
   bitrate: { group: 'audio', sortField: 'bitrate', defaultWidth: 88, minWidth: 64, maxWidth: 120, align: 'end' },

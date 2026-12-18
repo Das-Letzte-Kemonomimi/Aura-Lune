@@ -61,7 +61,6 @@ Aura-Lune/
 ├── tests/                   # run_all_tests.sh (CI parity) + fixtures
 ├── packaging/               # AppImage, Arch (PKGBUILD*), release helper scripts
 ├── docs/                    # developer/ (this folder), adr/, RELEASING.md, architecture.md
-├── .agents/plugins/auralune/ # Project agent plugin (5 workflow skills + verification hooks)
 ├── .github/                 # ci.yml (CI + dev/stable release publishing), setup-build-env action
 ├── index.html  vite.config.ts  tsconfig*.json  .oxlintrc.json  package.json
 ├── Cargo.toml  rust-toolchain.toml  deny.toml

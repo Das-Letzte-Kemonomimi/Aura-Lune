@@ -1,4 +1,5 @@
 export * from './VinylTurntable';
+export * from './CoverArtStage';
 export * from './TapeDeckWidget';
 export * from './VuMeterWidget';
 export * from './SpectrumVisualizer';

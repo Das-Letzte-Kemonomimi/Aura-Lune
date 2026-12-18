@@ -5,7 +5,7 @@ import { Command, Settings } from '../ui/icons';
 import { type Language, type Translations } from '../../i18n';
 import { AppNavbar, type MainTabType } from './AppNavbar';
 import { cn } from '../../utils/cn';
-import { Button, IconButton, ToolGroup, UpdateBadge } from '../ui';
+import { Button, IconButton, Kbd, ToolGroup } from '../ui';
 
 export interface AppHeaderProps {
   appVersion: string;
@@ -46,21 +46,22 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     <header className="relative z-30 mb-3 flex min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-line bg-ink/80 px-3 py-2 shadow-panel">
       {/* App logo and name */}
       <div className="flex min-w-0 shrink-0 items-center gap-2.5">
-        <div className="flex shrink-0 flex-col items-center gap-0.5">
-          <span className="rounded-sm border border-accent-purple/40 bg-accent-purple/25 px-1.5 py-0.5 text-2xs leading-none font-bold tracking-wide text-accent-purple">
+        <img
+          src={appIconStyle === 'classic' ? '/icon_classic_128.png' : '/icon_lineout_128.png'}
+          alt="Auralune Logo"
+          className={cn(
+            'size-9 shrink-0 rounded-xl border border-line-accent bg-black/25 object-contain shadow-halo-lg',
+            appIconStyle === 'classic' ? 'shadow-accent-purple/45' : 'p-0.5 shadow-accent-pink/45',
+          )}
+        />
+        <div className="flex min-w-0 items-center gap-2">
+          <h1 className="flex items-center gap-1.5 text-xl font-extrabold tracking-tight whitespace-nowrap sm:text-2xl">
+            <span>Auralune</span>
+            <span className="text-lg font-semibold text-accent-pink">狐</span>
+          </h1>
+          <span className="rounded-sm border border-accent-purple/40 bg-accent-purple/20 px-1.5 py-0.5 font-mono text-2xs leading-none font-bold tracking-wide text-accent-purple max-nav:hidden">
             v{appVersion}
           </span>
-          <img
-            src={appIconStyle === 'classic' ? '/icon_classic_128.png' : '/icon_lineout_128.png'}
-            alt="Auralune Logo"
-            className={cn(
-              'size-9 shrink-0 rounded-xl border border-line-accent bg-black/25 object-contain shadow-halo-lg',
-              appIconStyle === 'classic' ? 'shadow-accent-purple/45' : 'p-0.5 shadow-accent-pink/45',
-            )}
-          />
-        </div>
-        {/* With the update pill: the pill is level with the version badge (top), the title level with the logo (bottom). */}
-        <div className={cn('flex min-w-0 flex-col items-start', updateAvailable && 'self-stretch justify-between')}>
           {updateAvailable && (
             <button
               type="button"
@@ -72,10 +73,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               {loc.updates.badge}
             </button>
           )}
-          <h1 className="flex items-center gap-1.5 text-xl font-extrabold tracking-tight whitespace-nowrap sm:text-2xl">
-            <span>Auralune</span>
-            <span className="text-lg font-semibold text-accent-pink">狐</span>
-          </h1>
         </div>
       </div>
 
@@ -99,7 +96,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           className="h-8 rounded-xl px-2.5 text-fg-secondary hover:bg-white/8 hover:text-fg"
         >
           <Command className="text-accent-purple" />
-          <kbd className="rounded-sm border border-line bg-white/5 px-1 font-mono text-2xs max-nav:hidden">Ctrl K</kbd>
+          <Kbd size="xs" className="max-nav:hidden">Ctrl K</Kbd>
         </Button>
         <IconButton
           size="toolbar"
@@ -108,14 +105,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           onClick={onOpenSettings}
           aria-haspopup="dialog"
           {...settingsHoverIntent}
-          className={cn('relative text-accent-purple hover:text-accent-purple', isSettingsOpen && 'bg-accent-purple/20')}
+          className={cn('text-accent-purple hover:text-accent-purple', isSettingsOpen && 'bg-accent-purple/20')}
         >
           <Settings />
-          {updateAvailable && (
-            <span className="pointer-events-none absolute -top-2 -right-1 z-1 flex">
-              <UpdateBadge data-testid="settings-update-pill" label={loc.updates.badge} />
-            </span>
-          )}
         </IconButton>
       </ToolGroup>
     </header>

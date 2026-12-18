@@ -50,6 +50,8 @@ function resolveTabLabel(tab: MainTabType, loc: Translations): string {
       return loc.nav.dsp;
     case 'stats':
       return loc.nav.stats;
+    case 'downloads':
+      return loc.nav.downloads;
   }
 }
 
@@ -501,8 +503,8 @@ function LibraryViewSkeleton({
       aria-label={loadingLabel}
       className="flex flex-col gap-4 motion-safe:animate-fade-in"
     >
-      {/* Header panel + 3 stat tiles */}
-      <Card variant="panel" padding="md" className="relative flex flex-col gap-4 overflow-hidden">
+      {/* Header panel */}
+      <Card variant="panel" padding="md" className="relative overflow-hidden">
         <AmbientGlow />
         <div className="relative flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -517,18 +519,6 @@ function LibraryViewSkeleton({
             <Skeleton className="h-8 w-24 rounded-lg" />
             <SkeletonLoadingPill label={loadingLabel} />
           </div>
-        </div>
-
-        <div className="relative grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          {(['pink', 'purple', 'cyan'] as const).map((tone) => (
-            <Card key={tone} padding="row" className="flex items-center gap-3">
-              <Skeleton tone={tone} shape="circle" className="size-9" />
-              <div className="flex flex-col gap-1.5">
-                <Skeleton className="h-3 w-16 rounded-md" />
-                <Skeleton className="h-4.5 w-14 rounded-md" />
-              </div>
-            </Card>
-          ))}
         </div>
       </Card>
 
@@ -572,12 +562,13 @@ export function PlaylistTracksSkeleton({ label }: { label?: string }) {
       )}
       {TRACK_ROW_WIDTHS.slice(0, 6).map((row, idx) => (
         <div key={idx} className="flex items-center gap-3 rounded-xl border border-line bg-card/50 px-3 py-2.5">
-          <Skeleton className="h-4 w-6 rounded-md" />
+          <Skeleton className="h-4 w-5 rounded-md" />
+          <Skeleton tone="purple" className="size-10 shrink-0 rounded-lg" />
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <Skeleton className={cn('h-3.5 rounded-md', row.title)} />
             <Skeleton className={cn('h-3 rounded-md', row.artist)} />
           </div>
-          <Skeleton tone="purple" className="hidden h-5 w-12 rounded-md sm:block" />
+          <Skeleton tone="purple" className="hidden h-5 w-14 rounded-md sm:block" />
           <Skeleton className="h-4 w-11 rounded-md" />
         </div>
       ))}
@@ -605,10 +596,8 @@ function PlaylistsViewSkeleton({
         loadingLabel={loadingLabel}
         actions={
           <>
-            <div className="flex items-center gap-1.5 rounded-2xl border border-line bg-black/20 p-1.5">
-              <Skeleton className="h-7 w-40 rounded-lg" />
-              <Skeleton tone="pink" className="h-7 w-20 rounded-lg" />
-            </div>
+            <Skeleton tone="pink" className="h-9 w-32 rounded-lg" />
+            <Skeleton tone="purple" className="h-9 w-36 rounded-lg" />
             <Skeleton tone="cyan" className="h-9 w-28 rounded-lg" />
           </>
         }
@@ -622,17 +611,23 @@ function PlaylistsViewSkeleton({
               <Skeleton className="h-3.5 w-20 rounded-md" />
             </div>
             <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
-              <Skeleton tone="pink" className="size-28 shrink-0 rounded-2xl" />
-              <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-                <Skeleton className="h-7 w-56 max-w-full rounded-lg" />
+              <Skeleton tone="pink" className="size-40 shrink-0 rounded-2xl sm:size-48" />
+              <div className="flex min-w-0 flex-1 flex-col gap-3">
                 <div className="flex gap-2">
-                  <Skeleton tone="purple" shape="pill" className="h-5 w-20" />
-                  <Skeleton className="h-5 w-14 rounded-md" />
+                  <Skeleton tone="pink" shape="pill" className="h-5 w-20" />
+                  <Skeleton tone="cyan" shape="pill" className="h-5 w-16" />
+                </div>
+                <Skeleton className="h-8 w-64 max-w-full rounded-lg" />
+                <Skeleton className="h-4 w-80 max-w-full rounded-md" />
+                <div className="flex flex-wrap gap-2">
+                  <Skeleton tone="purple" shape="pill" className="h-5 w-24" />
+                  <Skeleton className="h-5 w-20 rounded-md" />
+                  <Skeleton className="h-5 w-24 rounded-md" />
                 </div>
                 <div className="mt-1 flex flex-wrap gap-2">
                   <Skeleton tone="pink" className="h-9 w-24 rounded-lg" />
+                  <Skeleton tone="purple" className="h-9 w-24 rounded-lg" />
                   <Skeleton tone="cyan" className="h-9 w-28 rounded-lg" />
-                  <Skeleton className="h-9 w-24 rounded-lg" />
                 </div>
               </div>
             </div>
@@ -642,14 +637,24 @@ function PlaylistsViewSkeleton({
           </Card>
         </div>
       ) : (
-        <Card variant="panel" padding="md" className="flex flex-col items-center gap-3 px-6 py-10">
-          <Skeleton tone="pink" shape="circle" className="size-12" />
-          <Skeleton className="h-4.5 w-48 max-w-full rounded-md" />
-          <Skeleton className="h-3 w-72 max-w-full rounded-md" />
-          <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
-            <Skeleton tone="pink" shape="pill" className="h-6 w-24" />
-            <Skeleton tone="purple" shape="pill" className="h-6 w-20" />
-            <Skeleton tone="cyan" shape="pill" className="h-6 w-24" />
+        <Card variant="panel" padding="md" className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Skeleton className="h-9 w-64 max-w-full rounded-lg" />
+            <div className="flex items-center gap-2">
+              <Skeleton className="h-9 w-40 rounded-lg" />
+              <Skeleton tone="purple" className="h-9 w-36 rounded-lg" />
+            </div>
+          </div>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(64),1fr))] gap-5">
+            {Array.from({ length: 6 }, (_, idx) => (
+              <div key={idx} className="flex flex-col gap-3 rounded-2xl border border-line bg-card/50 p-3">
+                <Skeleton tone={idx % 2 === 0 ? 'pink' : 'purple'} className="aspect-square w-full rounded-xl" />
+                <div className="flex flex-col gap-1.5">
+                  <Skeleton className="h-4.5 w-3/4 rounded-md" />
+                  <Skeleton className="h-3 w-1/2 rounded-md" />
+                </div>
+              </div>
+            ))}
           </div>
         </Card>
       )}
@@ -809,6 +814,18 @@ function DspViewSkeleton({ loadingLabel }: { loadingLabel: string }) {
           </Card>
         ))}
       </div>
+
+      {/* Compact live FFT spectrum bar paired with 10-band graphic EQ */}
+      <Card padding="sm" className="flex flex-col gap-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Skeleton tone="cyan" className="size-7 rounded-lg" />
+            <Skeleton className="h-4 w-44 rounded-md" />
+          </div>
+          <Skeleton className="h-3 w-48 max-w-[35vw] rounded-md" />
+        </div>
+        <Skeleton tone="cyan" className="h-22 w-full rounded-xl" />
+      </Card>
 
       {/* 10-band graphic EQ */}
       <Card variant="panel" padding="md" className="flex flex-col gap-4">
@@ -999,5 +1016,7 @@ export const ViewLoadingSkeleton: React.FC<ViewLoadingSkeletonProps> = ({
       return <DspViewSkeleton loadingLabel={loadingLabel} />;
     case 'stats':
       return <StatsViewSkeleton loadingLabel={loadingLabel} />;
+    case 'downloads':
+      return <StemProjectsViewSkeleton loadingLabel={loadingLabel} />;
   }
 };

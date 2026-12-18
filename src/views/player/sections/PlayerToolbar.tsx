@@ -104,7 +104,6 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
         >
           <Radio /> PipeWire {bitPerfect ? loc.player.bitPerfect : 'Hi-Fi'} • {status.engine}
         </Button>
-        {status.equalizer_enabled && <Badge tone="purple">{loc.player.eqBadge}</Badge>}
         <Badge shape="pill" tone={stateTone} size="sm" className="tracking-wider uppercase">
           {stateLabel}
         </Badge>
@@ -166,12 +165,16 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
               <Button variant="tinted" tone="pink" size="sm" onClick={loadSample} className="flex-1">
                 🌸 Skrzydła Białe
               </Button>
-              <Button size="sm" onClick={() => loadAndClose(SINE_WAV)} className="flex-1">
-                WAV 440 Hz
-              </Button>
-              <Button variant="tinted" tone="cyan" size="sm" onClick={() => loadAndClose(SINE_OPUS)} className="flex-1">
-                Opus 48 kHz
-              </Button>
+              {import.meta.env.DEV && (
+                <>
+                  <Button size="sm" onClick={() => loadAndClose(SINE_WAV)} className="flex-1">
+                    WAV 440 Hz
+                  </Button>
+                  <Button variant="tinted" tone="cyan" size="sm" onClick={() => loadAndClose(SINE_OPUS)} className="flex-1">
+                    Opus 48 kHz
+                  </Button>
+                </>
+              )}
             </div>
           </div>
         </Popover>

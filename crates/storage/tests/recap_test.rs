@@ -56,6 +56,8 @@ fn track(n: i64, artist: &str) -> TrackRecord {
         audio_md5: None,
         year: None,
         composer: None,
+        source: None,
+        source_url: None,
     }
 }
 

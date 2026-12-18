@@ -40,6 +40,8 @@ use tracing::info;
 pub const VOLUME_SETTING_KEY: &str = "playback_volume";
 /// Backend setting that switches play-event recording on (default) or off.
 pub const LISTENING_HISTORY_SETTING: &str = "listening_history_enabled";
+/// Backend setting that enables/disables OS desktop notifications on track playback (default on).
+pub const DESKTOP_NOTIFICATIONS_SETTING: &str = "desktop_notifications_enabled";
 /// Append similar library tracks when the queue runs out (on unless set to "false").
 pub const AUTOPLAY_SETTING: &str = "autoplay_enabled";
 
@@ -611,13 +613,19 @@ fn build_app_state(
         db.clone(),
     ));
 
+    let scanner = Arc::new(LibraryScanner::new(cache_dir));
+    let ytdlp_downloads = Arc::new(crate::commands::ytdlp_downloads::YtDlpDownloadManager::new(
+        db.clone(),
+        scanner.clone(),
+    ));
+
     AppState {
         engine,
         db,
         sound_profiles,
         queue_saver,
         session_saver,
-        scanner: Arc::new(LibraryScanner::new(cache_dir)),
+        scanner,
         rt,
         mpris,
         discord_rpc,
@@ -644,6 +652,12 @@ fn build_app_state(
         listening_history_enabled: Arc::new(std::sync::atomic::AtomicBool::new(
             settings
                 .get(LISTENING_HISTORY_SETTING)
+                .map(|v| v != "false")
+                .unwrap_or(true),
+        )),
+        desktop_notifications_enabled: Arc::new(std::sync::atomic::AtomicBool::new(
+            settings
+                .get(DESKTOP_NOTIFICATIONS_SETTING)
                 .map(|v| v != "false")
                 .unwrap_or(true),
         )),
@@ -681,6 +695,7 @@ fn build_app_state(
         )),
         provider_cache_max_mb: Arc::new(std::sync::atomic::AtomicU64::new(provider_cache_max_mb)),
         provider_events: Arc::new(std::sync::OnceLock::new()),
+        ytdlp_downloads,
     }
 }
 
@@ -927,6 +942,9 @@ pub fn init_app(
         .sound_analysis
         .start(app_state.db.clone(), rt.handle().clone());
     let _ = app_state.provider_events.set(app.handle().clone());
+    app_state
+        .ytdlp_downloads
+        .set_app_handle(app.handle().clone());
     app.manage(app_state.clone());
     app.manage(domain::window::MiniPlayerMemory::default());
     spawn_startup_tasks(&rt, app.handle().clone(), &app_state, data_dir, icon_style);

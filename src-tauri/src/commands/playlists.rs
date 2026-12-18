@@ -2,14 +2,65 @@ use super::error::CommandError;
 use crate::AppState;
 use domain::{CueSheet, ImportM3uResult, M3uEntry, M3uPlaylist, Playlist};
 use serde::{Deserialize, Serialize};
-use storage::TrackRecord;
-use tauri::State;
+use storage::{Database, TrackRecord};
+use tauri::{Manager, State};
 use tracing::info;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlaylistExportDto {
     pub name: String,
     pub track_paths: Vec<String>,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub pinned: bool,
+}
+
+fn map_playlist_media_urls(mut pl: Playlist) -> Playlist {
+    let mut mapped_urls = Vec::with_capacity(pl.cover_urls.len());
+    let mut mapped_album_ids = Vec::with_capacity(pl.cover_album_ids.len());
+    for (album_id, raw_cover_path) in pl.cover_album_ids.into_iter().zip(pl.cover_urls) {
+        if let Some(url) = crate::media_protocol::album_cover_url_opt(album_id, &raw_cover_path) {
+            mapped_album_ids.push(album_id);
+            mapped_urls.push(url);
+        }
+    }
+    pl.cover_album_ids = mapped_album_ids;
+    pl.cover_urls = mapped_urls;
+    pl.custom_cover_url = pl
+        .custom_cover_url
+        .filter(|name| crate::media_protocol::is_valid_playlist_cover_filename(name))
+        .map(|name| crate::media_protocol::playlist_cover_url(&name));
+    pl
+}
+
+async fn cleanup_unused_playlist_cover(
+    db: &Database,
+    app: &tauri::AppHandle,
+    old_cover: Option<String>,
+) {
+    let Some(file_name) = old_cover else {
+        return;
+    };
+    if !crate::media_protocol::is_valid_playlist_cover_filename(&file_name) {
+        return;
+    }
+    if db
+        .count_playlists_using_cover(&file_name)
+        .await
+        .unwrap_or(1)
+        > 0
+    {
+        return;
+    }
+    let Ok(data_dir) = app.path().app_data_dir() else {
+        return;
+    };
+    let path = crate::media_protocol::playlist_covers_dir(&data_dir).join(&file_name);
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = std::fs::remove_file(path);
+    })
+    .await;
 }
 
 #[tauri::command]
@@ -91,12 +142,54 @@ pub async fn create_playlist_from_tracks(
 #[tauri::command]
 pub async fn create_playlist(
     name: String,
+    description: Option<String>,
+    pinned: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<i64, CommandError> {
     info!("Tauri command: create_playlist('{}')", name);
     state
         .db
-        .create_playlist(&name)
+        .create_playlist_with_details(
+            &name,
+            description.as_deref().unwrap_or(""),
+            pinned.unwrap_or(false),
+        )
+        .await
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn update_playlist_details(
+    playlist_id: i64,
+    name: String,
+    description: String,
+    pinned: bool,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    info!(
+        "Tauri command: update_playlist_details({}, '{}', pinned={})",
+        playlist_id, name, pinned
+    );
+    state
+        .db
+        .update_playlist_details(playlist_id, &name, &description, pinned)
+        .await
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn set_playlist_pinned(
+    playlist_id: i64,
+    pinned: bool,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    info!(
+        "Tauri command: set_playlist_pinned({}, pinned={})",
+        playlist_id, pinned
+    );
+    state
+        .db
+        .set_playlist_pinned(playlist_id, pinned)
         .await
         .map_err(CommandError::from)
 }
@@ -104,19 +197,20 @@ pub async fn create_playlist(
 #[tauri::command]
 pub async fn delete_playlist(
     playlist_id: i64,
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     info!("Tauri command: delete_playlist({})", playlist_id);
-    state
-        .db
-        .delete_playlist(playlist_id)
-        .await
-        .map_err(CommandError::from)
+    let old_cover = state.db.get_playlist_cover_path(playlist_id).await?;
+    state.db.delete_playlist(playlist_id).await?;
+    cleanup_unused_playlist_cover(&state.db, &app, old_cover).await;
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn list_playlists(state: State<'_, AppState>) -> Result<Vec<Playlist>, CommandError> {
-    state.db.list_playlists().await.map_err(CommandError::from)
+    let playlists = state.db.list_playlists().await?;
+    Ok(playlists.into_iter().map(map_playlist_media_urls).collect())
 }
 
 #[tauri::command]
@@ -137,6 +231,24 @@ pub async fn add_track_to_playlist(
 }
 
 #[tauri::command]
+pub async fn add_tracks_to_playlist(
+    playlist_id: i64,
+    track_ids: Vec<i64>,
+    state: State<'_, AppState>,
+) -> Result<usize, CommandError> {
+    info!(
+        "Tauri command: add_tracks_to_playlist(playlist: {}, count: {})",
+        playlist_id,
+        track_ids.len()
+    );
+    state
+        .db
+        .add_tracks_to_playlist(playlist_id, &track_ids)
+        .await
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
 pub async fn remove_track_from_playlist(
     playlist_id: i64,
     entry_index: usize,
@@ -152,6 +264,126 @@ pub async fn remove_track_from_playlist(
         .remove_track_from_playlist(playlist_id, entry_index, track_id)
         .await
         .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn remove_tracks_from_playlist(
+    playlist_id: i64,
+    entry_indices: Vec<usize>,
+    state: State<'_, AppState>,
+) -> Result<Vec<(usize, i64)>, CommandError> {
+    info!(
+        "Tauri command: remove_tracks_from_playlist(playlist: {}, count: {})",
+        playlist_id,
+        entry_indices.len()
+    );
+    state
+        .db
+        .remove_tracks_from_playlist(playlist_id, &entry_indices)
+        .await
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn move_playlist_tracks(
+    playlist_id: i64,
+    from_indices: Vec<usize>,
+    insert_slot: usize,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    info!(
+        "Tauri command: move_playlist_tracks(playlist: {}, count: {}, slot: {})",
+        playlist_id,
+        from_indices.len(),
+        insert_slot
+    );
+    state
+        .db
+        .move_playlist_tracks(playlist_id, &from_indices, insert_slot)
+        .await?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn replace_playlist_tracks(
+    playlist_id: i64,
+    track_ids: Vec<i64>,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    info!(
+        "Tauri command: replace_playlist_tracks(playlist: {}, count: {})",
+        playlist_id,
+        track_ids.len()
+    );
+    state
+        .db
+        .replace_playlist_tracks(playlist_id, &track_ids)
+        .await
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn duplicate_playlist(
+    playlist_id: i64,
+    new_name: String,
+    state: State<'_, AppState>,
+) -> Result<i64, CommandError> {
+    info!(
+        "Tauri command: duplicate_playlist(playlist: {}, '{}')",
+        playlist_id, new_name
+    );
+    state
+        .db
+        .duplicate_playlist(playlist_id, &new_name)
+        .await
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn set_playlist_cover(
+    playlist_id: i64,
+    file_path: String,
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<String, CommandError> {
+    let trimmed = file_path.trim();
+    if trimmed.is_empty() {
+        return Err(CommandError::validation("No cover image file selected"));
+    }
+    let data_dir = app.path().app_data_dir()?;
+    let src = std::path::PathBuf::from(trimmed);
+    let (file_name, url) = tokio::task::spawn_blocking(move || {
+        crate::commands::themes::store_playlist_cover_file(&data_dir, &src)
+    })
+    .await??;
+
+    let prev_cover = match state
+        .db
+        .set_playlist_cover_path(playlist_id, Some(&file_name))
+        .await
+    {
+        Ok(prev) => prev,
+        Err(e) => {
+            cleanup_unused_playlist_cover(&state.db, &app, Some(file_name)).await;
+            return Err(CommandError::from(e));
+        }
+    };
+    if prev_cover.as_deref() != Some(file_name.as_str()) {
+        cleanup_unused_playlist_cover(&state.db, &app, prev_cover).await;
+    }
+    Ok(url)
+}
+
+#[tauri::command]
+pub async fn clear_playlist_cover(
+    playlist_id: i64,
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    info!("Tauri command: clear_playlist_cover({})", playlist_id);
+    let prev_cover = state.db.set_playlist_cover_path(playlist_id, None).await?;
+    cleanup_unused_playlist_cover(&state.db, &app, prev_cover).await;
+    Ok(())
 }
 
 /// Puts a removed entry back at `entry_index` (undo for `remove_track_from_playlist`).
