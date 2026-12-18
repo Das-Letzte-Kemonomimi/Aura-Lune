@@ -51,7 +51,7 @@ export const LibraryTrackRow = React.memo(function LibraryTrackRow({
       className={trackCardRow(
         isCurrent,
         cn(
-          'group grid scroll-mt-11 cursor-pointer items-center [grid-template-columns:var(--lib-cols)]',
+          'group grid scroll-mt-11 cursor-pointer items-center overflow-hidden [grid-template-columns:var(--lib-cols)]',
           compact ? trackRowHeight.compact : trackRowHeight.normal,
         ),
       )}

@@ -122,7 +122,7 @@ function titleCell(row: LibraryCellRow, loc: Translations): React.ReactNode {
   );
 }
 
-function qualityCell(track: TrackRecord): React.ReactNode {
+function qualityCell(track: TrackRecord, compact: boolean): React.ReactNode {
   const gain = formatReplayGain(track.replaygain_track_gain);
   return (
     <TrackQualityCell
@@ -135,6 +135,7 @@ function qualityCell(track: TrackRecord): React.ReactNode {
           : null
       }
       detail={`${formatSampleRate(track.sample_rate)}${track.bit_depth ? ` / ${track.bit_depth}-bit` : ''}`}
+      compact={compact}
     />
   );
 }
@@ -194,7 +195,7 @@ export function renderLibraryCell(id: LibraryColumnId, row: LibraryCellRow, env:
     case 'trackNo':
       return mono(formatTrackNumber(track));
     case 'quality':
-      return qualityCell(track);
+      return qualityCell(track, row.compact);
     case 'sampleRate':
       return mono(formatSampleRate(track.sample_rate));
     case 'bitDepth':
