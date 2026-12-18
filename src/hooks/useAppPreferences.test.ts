@@ -57,11 +57,17 @@ describe('useAppPreferences', () => {
     expect(showMessage).toHaveBeenCalledWith(loc.notifications.listeningHistoryCleared);
   });
 
-  it('toggles body glow class and migrates legacy notification key', () => {
-    localStorage.setItem('auralune_notifications_enabled', 'false');
+  it('persists desktop notifications toggle via set_app_setting and toggles body glow class', () => {
     const { result } = renderHook(() => useAppPreferences({ showMessage, loc }));
 
+    act(() => {
+      result.current.setDesktopNotificationsEnabled(false);
+    });
     expect(result.current.desktopNotificationsEnabled).toBe(false);
+    expect(invokeMock).toHaveBeenCalledWith('set_app_setting', {
+      key: 'desktop_notifications_enabled',
+      value: 'false',
+    });
 
     act(() => {
       result.current.setButtonGlowEnabled(false);

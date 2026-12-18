@@ -15,6 +15,7 @@ export const SETTING_KEYS = [
   'bass_boost',
   'close_to_tray',
   'crossfade_duration',
+  'desktop_notifications_enabled',
   'dsp_default_engine',
   'dsp_restore_on_startup',
   'dsp_saved_settings',

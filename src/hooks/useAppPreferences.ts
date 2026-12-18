@@ -53,14 +53,8 @@ export function useAppPreferences({ showMessage, loc }: UseAppPreferencesOptions
     parse: parseBoolean,
   });
 
-  // Linux system notifications (libnotify / D-Bus)
-  // The toggle used to write `auralune_notifications_enabled` while start-up read another key,
-  // so disabling notifications did not survive a restart; the old key is migrated.
-  const [desktopNotificationsEnabled, setDesktopNotificationsEnabled] = usePersistedState(
-    'auralune_desktop_notifications',
-    true,
-    { parse: parseBoolean, legacyKeys: ['auralune_notifications_enabled'] },
-  );
+  // Backend setting `desktop_notifications_enabled` (OS notifications on track playback).
+  const [desktopNotificationsEnabled, setDesktopNotificationsEnabledState] = useState<boolean>(true);
 
   useEffect(() => {
     document.body.classList.toggle('disable-button-glow', !buttonGlowEnabled);
@@ -70,6 +64,13 @@ export function useAppPreferences({ showMessage, loc }: UseAppPreferencesOptions
     setListeningHistoryEnabledState(enabled);
     setSetting('listening_history_enabled', String(enabled)).catch((e: unknown) =>
       console.warn('Failed to save listening_history_enabled:', errorMessage(e))
+    );
+  }, []);
+
+  const setDesktopNotificationsEnabled = useCallback((enabled: boolean) => {
+    setDesktopNotificationsEnabledState(enabled);
+    setSetting('desktop_notifications_enabled', String(enabled)).catch((e: unknown) =>
+      console.warn('Failed to save desktop_notifications_enabled:', errorMessage(e))
     );
   }, []);
 
@@ -126,5 +127,6 @@ export function useAppPreferences({ showMessage, loc }: UseAppPreferencesOptions
     setButtonGlowEnabled,
     desktopNotificationsEnabled,
     setDesktopNotificationsEnabled,
+    setDesktopNotificationsEnabledState,
   };
 }

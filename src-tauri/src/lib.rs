@@ -83,6 +83,8 @@ pub struct AppState {
     pub close_to_tray: Arc<std::sync::atomic::AtomicBool>,
     /// Cache of the `listening_history_enabled` setting (read every tick, so never from the database).
     pub listening_history_enabled: Arc<std::sync::atomic::AtomicBool>,
+    /// Cache of the `desktop_notifications_enabled` setting (checked before spawning `notify-send`).
+    pub desktop_notifications_enabled: Arc<std::sync::atomic::AtomicBool>,
     /// Cache of the `autoplay_enabled` setting (read every tick and on every "Next").
     pub autoplay_enabled: Arc<std::sync::atomic::AtomicBool>,
     /// Analyses the library's sound in the background (see `setup::sound_analysis`).
