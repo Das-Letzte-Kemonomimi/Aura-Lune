@@ -1733,8 +1733,7 @@
     "cover": "Okładka",
     "vinyl": "Płyta Winylowa",
     "cassette": "Retro Kaseta",
-    "sideA": "STRONA A • STEREO",
-    "stereo": "TAŚMA MAGNETOFONOWA HI-FI"
+    "vumeter": "Miernik VU"
   },
   "desktopOverlay": {
     "title": "Pływający widżet tekstu",
@@ -1948,7 +1947,21 @@
   },
   "bigScreen": {
     "stemProject": "Projekt Stemów",
-    "createStemProject": "Utwórz projekt stemów (Moises Studio)"
+    "createStemProject": "Utwórz projekt stemów (Moises Studio)",
+    "backdrop": "Tło kinowe",
+    "backdropCoverAura": "Aura okładki",
+    "backdropWallpaper": "Tapeta motywu",
+    "backdropVoid": "Czysta czerń",
+    "ambienceFx": "Efekty tła",
+    "ambientSpectrum": "Spektrum przy krawędzi",
+    "cinemaSettings": "Wygląd kinowy",
+    "pinHud": "Przypnij panel",
+    "unpinHud": "Odepnij panel",
+    "upNext": "Następne",
+    "upNextQueue": "Kolejka następnych",
+    "upNextEmpty": "Brak kolejnych utworów w kolejce",
+    "nowPlayingLabel": "Teraz odtwarzane",
+    "shortcutsHint": "V Widok • L Tekst • K Karaoke • Q Kolejka • B Tło • H Przypnij panel"
   },
   "changelog": {
     "title": "Dziennik Zmian & Historia Wydań",

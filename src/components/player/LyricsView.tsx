@@ -58,6 +58,7 @@ interface LyricsViewProps {
   durationSec?: number | null;
   currentPositionMs: number;
   currentLang?: Language;
+  variant?: 'panel' | 'cinema';
   onSeek: (positionMs: number) => void;
   onClose: () => void;
 }
@@ -70,6 +71,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   durationSec,
   currentPositionMs: currentPositionMsProp,
   currentLang = 'en',
+  variant = 'panel',
   onSeek,
   onClose,
 }) => {
@@ -262,12 +264,27 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
     }
   };
 
+  const isCinema = variant === 'cinema';
+  const showSyncToolbar = !isCinema || isSyncMode || offsetMs !== 0 || previousLyrics !== null;
+
   return (
     <div
-      className="relative flex size-full min-h-0 min-w-0 max-w-full transform-gpu flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-panel will-change-transform"
+      className={cn(
+        'relative flex size-full min-h-0 min-w-0 max-w-full flex-col overflow-hidden',
+        isCinema
+          ? 'bg-transparent'
+          : 'transform-gpu rounded-2xl border border-line bg-surface shadow-panel will-change-transform',
+      )}
     >
       {/* Lyrics window header */}
-      <div className="flex flex-wrap items-center justify-between gap-y-2 border-b border-line bg-black/35 px-5 py-3.5">
+      <div
+        className={cn(
+          'flex flex-wrap items-center justify-between gap-y-2',
+          isCinema
+            ? 'rounded-xl border border-line/60 bg-ink/45 px-4 py-2.5 backdrop-blur-sm'
+            : 'border-b border-line bg-black/35 px-5 py-3.5',
+        )}
+      >
         <div className="flex min-w-0 grow basis-45 items-center gap-2.5">
           <div
             className="flex size-8 items-center justify-center rounded-lg bg-linear-135 from-accent-purple to-accent-pink text-on-accent"
@@ -345,9 +362,15 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
       </div>
 
       {/* SYNC TOOLBAR (offset & Auto-Sync & save) */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-black/20 px-4.5 py-2 text-xs"
-      >
+      {showSyncToolbar && (
+        <div
+          className={cn(
+            'flex flex-wrap items-center justify-between gap-2 px-4.5 py-2 text-xs',
+            isCinema
+              ? 'mt-1.5 rounded-xl border border-line/50 bg-ink/40 backdrop-blur-sm'
+              : 'border-b border-line bg-black/20',
+          )}
+        >
         {/* Offset correction */}
         <div className="flex items-center gap-1.5">
           <span className="font-semibold text-fg-muted">{loc.lyricsView.compensation}</span>
@@ -392,6 +415,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
           )}
         </div>
       </div>
+      )}
 
       {/* Save success message */}
       {saveSuccessMsg && (
@@ -425,7 +449,10 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
       {/* Main lyrics display area */}
       <div
         ref={scrollContainerRef}
-        className="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-4 overflow-y-auto overflow-x-hidden px-6 py-7.5 text-center wrap-anywhere"
+        className={cn(
+          'flex min-h-0 min-w-0 flex-1 flex-col items-center gap-4 overflow-y-auto overflow-x-hidden px-6 py-7.5 text-center wrap-anywhere',
+          isCinema && 'mask-[linear-gradient(to_bottom,transparent_0%,black_8%,black_92%,transparent_100%)]',
+        )}
       >
         {loading && (
           <div className="flex h-full flex-col items-center justify-center gap-3.5 text-fg-secondary">

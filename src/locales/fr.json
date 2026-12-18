@@ -1733,8 +1733,7 @@
     "cover": "Pochette",
     "vinyl": "Vinyle LP",
     "cassette": "Cassette rétro",
-    "sideA": "FACE A • STÉRÉO",
-    "stereo": "BANDE HAUTE FIDÉLITÉ"
+    "vumeter": "VU-mètre"
   },
   "desktopOverlay": {
     "title": "Paroles sur le bureau",
@@ -1948,7 +1947,21 @@
   },
   "bigScreen": {
     "stemProject": "Projet Stems",
-    "createStemProject": "Créer projet Stems (Moises Studio)"
+    "createStemProject": "Créer projet Stems (Moises Studio)",
+    "backdrop": "Arrière-plan",
+    "backdropCoverAura": "Aura de pochette",
+    "backdropWallpaper": "Fond d'écran",
+    "backdropVoid": "Noir pur",
+    "ambienceFx": "Effets d'ambiance",
+    "ambientSpectrum": "Spectre discret",
+    "cinemaSettings": "Mode cinéma",
+    "pinHud": "Épingler le HUD",
+    "unpinHud": "Détacher le HUD",
+    "upNext": "À suivre",
+    "upNextQueue": "File d'attente",
+    "upNextEmpty": "Aucun titre à venir dans la file",
+    "nowPlayingLabel": "Lecture en cours",
+    "shortcutsHint": "V Visuel • L Paroles • K Karaoké • Q File • B Fond • H Épingler"
   },
   "changelog": {
     "title": "Notes de version",

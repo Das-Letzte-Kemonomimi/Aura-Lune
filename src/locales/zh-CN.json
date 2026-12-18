@@ -1733,8 +1733,7 @@
     "cover": "专辑封面",
     "vinyl": "黑胶 LP",
     "cassette": "复古磁带",
-    "sideA": "A 面 • 立体声",
-    "stereo": "高保真磁带"
+    "vumeter": "VU 电平表"
   },
   "desktopOverlay": {
     "title": "桌面悬浮歌词",
@@ -1948,7 +1947,21 @@
   },
   "bigScreen": {
     "stemProject": "分轨工程",
-    "createStemProject": "创建分轨工程 (Moises Studio)"
+    "createStemProject": "创建分轨工程 (Moises Studio)",
+    "backdrop": "影院背景",
+    "backdropCoverAura": "封面光晕",
+    "backdropWallpaper": "主题壁纸",
+    "backdropVoid": "纯粹深黑",
+    "ambienceFx": "氛围粒子特效",
+    "ambientSpectrum": "边缘频谱带",
+    "cinemaSettings": "影院外观",
+    "pinHud": "固定控制栏",
+    "unpinHud": "取消固定控制栏",
+    "upNext": "即将播放",
+    "upNextQueue": "待播队列",
+    "upNextEmpty": "队列中暂无后续曲目",
+    "nowPlayingLabel": "正在播放",
+    "shortcutsHint": "V 视图 • L 歌词 • K 卡拉OK • Q 队列 • B 背景 • H 固定"
   },
   "changelog": {
     "title": "更新日志与发行说明",

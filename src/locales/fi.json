@@ -1733,8 +1733,7 @@
     "cover": "Kansikuva",
     "vinyl": "Vinyylilevy",
     "cassette": "Retro-kasetti",
-    "sideA": "PUOLI A • STEREO",
-    "stereo": "HI-FI MAGNEETTINAUHA"
+    "vumeter": "VU-mittari"
   },
   "desktopOverlay": {
     "title": "Työpöydän sanoitusleiju",
@@ -1948,7 +1947,21 @@
   },
   "bigScreen": {
     "stemProject": "Stem-projekti",
-    "createStemProject": "Luo Stem-projekti (Moises Studio)"
+    "createStemProject": "Luo Stem-projekti (Moises Studio)",
+    "backdrop": "Tausta",
+    "backdropCoverAura": "Kannen hehku",
+    "backdropWallpaper": "Taustakuva",
+    "backdropVoid": "Puhdas pimeys",
+    "ambienceFx": "Tunnelmatehosteet",
+    "ambientSpectrum": "Reunaspektri",
+    "cinemaSettings": "Elokuvatila",
+    "pinHud": "Kiinnitä HUD",
+    "unpinHud": "Irrota HUD",
+    "upNext": "Seuraavaksi",
+    "upNextQueue": "Seuraavat jonossa",
+    "upNextEmpty": "Jonossa ei ole tulevia kappaleita",
+    "nowPlayingLabel": "Nyt soi",
+    "shortcutsHint": "V Näkymä • L Sanat • K Karaoke • Q Seuraavaksi • B Tausta • H HUD"
   },
   "changelog": {
     "title": "Muutosloki & Julkaisutiedot",

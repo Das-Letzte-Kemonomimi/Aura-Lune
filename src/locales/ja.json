@@ -1733,8 +1733,7 @@
     "cover": "アルバムアート",
     "vinyl": "レコード LP",
     "cassette": "レトロカセット",
-    "sideA": "SIDE A • STEREO",
-    "stereo": "HIGH FIDELITY TAPE"
+    "vumeter": "VU メーター"
   },
   "desktopOverlay": {
     "title": "デスクトップ歌詞オーバーレイ",
@@ -1948,7 +1947,21 @@
   },
   "bigScreen": {
     "stemProject": "ステムプロジェクト",
-    "createStemProject": "ステムプロジェクトを作成 (Moises Studio)"
+    "createStemProject": "ステムプロジェクトを作成 (Moises Studio)",
+    "backdrop": "背景スタイル",
+    "backdropCoverAura": "ジャケットオーラ",
+    "backdropWallpaper": "壁紙",
+    "backdropVoid": "ピュアダーク",
+    "ambienceFx": "アンビエンス演出",
+    "ambientSpectrum": "エッジスペクトラム",
+    "cinemaSettings": "シネマ外観",
+    "pinHud": "HUD を固定",
+    "unpinHud": "HUD 固定を解除",
+    "upNext": "次の曲",
+    "upNextQueue": "再生待ちキュー",
+    "upNextEmpty": "次の曲はありません",
+    "nowPlayingLabel": "再生中",
+    "shortcutsHint": "V 表示 • L 歌詞 • K カラオケ • Q キュー • B 背景 • H 固定"
   },
   "changelog": {
     "title": "更新履歴 & リリースノート",

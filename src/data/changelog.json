@@ -24,6 +24,10 @@
       {
         "en": "Redesigned the Playlists overview and detail screens with larger showcase cards, a 4-cover square artwork mosaic (or optional custom cover), descriptions, pinning, overview search/sort/layout modes, and instant Play, Shuffle, and Queue buttons.",
         "pl": "Odświeżono widoki listy i szczegółów playlist: większe kafelki prezentacyjne, kwadratowa mozaika z maksymalnie 4 okładek utworów (lub własna okładka), opisy, przypinanie, wyszukiwanie i przełączanie układu oraz szybkie przyciski odtwarzania, tasowania i kolejkowania."
+      },
+      {
+        "en": "Redesigned the full-screen player to match Now Playing across Cover Art, Vinyl LP, Cassette/Reel-to-Reel, and VU Meter modes, while adding Cover Aura, Wallpaper, and Pure Void backdrops, an Up Next queue panel, Quick DSP Vibes, pinned HUD controls, keyboard shortcuts, and a subtle final-10-second preview pill in Zen mode.",
+        "pl": "Przeprojektowano odtwarzacz pełnoekranowy, ujednolicając widok okładki, gramofonu, magnetofonu/kasety i miernika VU z kartą Teraz odtwarzane oraz dodając kinowe tła (aura okładki, tapeta motywu, czysta czerń), panel kolejki Następne, szybkie profile DSP, przypinany pasek sterowania, skróty klawiszowe i dyskretny podgląd kolejnego utworu przez ostatnie 10 sekund."
       }
     ],
     "fixed": [

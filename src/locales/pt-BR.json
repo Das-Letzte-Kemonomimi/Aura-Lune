@@ -1733,8 +1733,7 @@
     "cover": "Capa",
     "vinyl": "Vinil LP",
     "cassette": "Fita cassete retrô",
-    "sideA": "LADO A • ESTÉREO",
-    "stereo": "FITA DE ALTA FIDELIDADE"
+    "vumeter": "Medidor VU"
   },
   "desktopOverlay": {
     "title": "Letra flutuante",
@@ -1948,7 +1947,21 @@
   },
   "bigScreen": {
     "stemProject": "Projeto de stems",
-    "createStemProject": "Criar projeto de stems (estúdio Moises)"
+    "createStemProject": "Criar projeto de stems (estúdio Moises)",
+    "backdrop": "Plano de fundo",
+    "backdropCoverAura": "Aura da capa",
+    "backdropWallpaper": "Papel de parede",
+    "backdropVoid": "Preto puro",
+    "ambienceFx": "Efeitos de ambiente",
+    "ambientSpectrum": "Espectro na borda",
+    "cinemaSettings": "Visual de cinema",
+    "pinHud": "Fixar HUD",
+    "unpinHud": "Soltar HUD",
+    "upNext": "A seguir",
+    "upNextQueue": "Fila a seguir",
+    "upNextEmpty": "Nenhuma próxima faixa na fila",
+    "nowPlayingLabel": "Tocando agora",
+    "shortcutsHint": "V Visual • L Letra • K Karaokê • Q Fila • B Fundo • H Fixar HUD"
   },
   "changelog": {
     "title": "Novidades e notas de versão",

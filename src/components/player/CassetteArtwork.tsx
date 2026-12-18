@@ -10,6 +10,7 @@ interface CassetteStaticLayerProps {
   shellGradId: string;
   clipId: string;
   isPlaying: boolean;
+  labelText?: string;
 }
 
 const EQ_BAR_HEIGHTS = [10, 14, 18, 12, 16, 19, 13, 17, 11] as const;
@@ -38,6 +39,7 @@ export const CassetteStaticLayer: React.FC<CassetteStaticLayerProps> = ({
   shellGradId,
   clipId,
   isPlaying,
+  labelText,
 }) => {
   const leftTapeRadius = toCassetteRadius(deckLeftRadius);
   const rightTapeRadius = toCassetteRadius(deckRightRadius);
@@ -123,6 +125,19 @@ export const CassetteStaticLayer: React.FC<CassetteStaticLayerProps> = ({
         fill={cassette.translucent ? '#ffffff' : 'rgba(255,255,255,0.08)'}
         fillOpacity={cassette.translucent ? 0.92 : 1}
       />
+    )}
+    {!cassette.eqBars && labelText && (
+      <text
+        x="120"
+        y="24"
+        textAnchor="middle"
+        fill={cassette.translucent ? '#18181b' : cassette.sideText}
+        fontSize="6.4"
+        fontWeight="700"
+        className="font-mono"
+      >
+        {labelText.length > 26 ? `${labelText.slice(0, 25)}…` : labelText}
+      </text>
     )}
 
     {/* Side & capacity badges */}

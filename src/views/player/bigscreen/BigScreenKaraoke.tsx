@@ -9,9 +9,18 @@ import {
   type LyricsDto,
 } from '../../../components/player/lyricsStore';
 import { activeLineIndex, wordProgress } from '../../../components/player/karaokeModel';
+import {
+  DEFAULT_ROMAJI_MODE,
+  parseRomajiMode,
+  ROMAJI_MODE_STORAGE_KEY,
+  type RomajiMode,
+} from '../../../components/player/lyricsModel';
 import type { VocalsState } from '../../../hooks/useKaraokeVocals';
+import { usePersistedState } from '../../../hooks/usePersistedState';
+import { useLivePositionMs } from '../../../state/livePlayback';
 import { cn } from '../../../utils/cn';
 import { cssVars } from '../../../utils/cssVars';
+import { hasJapaneseCharacters, toRomaji } from '../../../utils/romaji';
 import { Badge, Button, Callout, Spinner } from '../../../components/ui';
 import { Layers, Mic2 } from '../../../components/ui/icons';
 
@@ -21,8 +30,8 @@ export interface BigScreenKaraokeProps {
   trackAlbum?: string | null;
   trackPath?: string | null;
   durationSec: number | null;
-  /** Live playback position. */
-  positionMs: number;
+  /** Initial / fallback playback position; live updates subscribe internally via `livePlayback`. */
+  positionMs?: number;
   vocals: VocalsState;
   onCreateStemProject?: () => void;
   t: Translations;
@@ -61,11 +70,16 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
   trackAlbum,
   trackPath,
   durationSec,
-  positionMs,
+  positionMs: fallbackPositionMs = 0,
   vocals,
   onCreateStemProject,
   t,
 }) => {
+  const positionMs = useLivePositionMs(fallbackPositionMs);
+  const [romajiMode] = usePersistedState<RomajiMode>(ROMAJI_MODE_STORAGE_KEY, DEFAULT_ROMAJI_MODE, {
+    parse: parseRomajiMode,
+  });
+
   const trackKey = useMemo(
     () => buildLyricsTrackKey({ trackPath, trackTitle, trackArtist, trackAlbum }),
     [trackPath, trackTitle, trackArtist, trackAlbum],
@@ -84,7 +98,14 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
     );
   }, [trackKey, trackPath, trackTitle, trackArtist, trackAlbum, durationSec]);
 
-  const lines = lyrics?.is_synced ? lyrics.lines : [];
+  const lines = useMemo(() => (lyrics?.is_synced ? lyrics.lines : []), [lyrics]);
+  const romajiLines = useMemo(() => {
+    if (romajiMode === 'original' || lines.length === 0) return null;
+    return lines.map((line) =>
+      romajiMode === 'romaji' || hasJapaneseCharacters(line.text) ? toRomaji(line.text) : null,
+    );
+  }, [lines, romajiMode]);
+
   const lyricMs = positionMs - offsetMs;
   const active = activeLineIndex(lines, lyricMs);
   // One line already sung, the current one, and the two coming up.
@@ -120,25 +141,42 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
           {visible.map((line, i) => {
             const index = first + i;
             const isActive = index === active;
+            const romaji = romajiLines?.[index] ?? null;
+            const showRomajiOnly = romajiMode === 'romaji' && Boolean(romaji);
+
             return (
-              <p
-                key={`${line.time_ms}-${index}`}
-                aria-current={isActive || undefined}
-                className={cn(
-                  'max-w-full whitespace-pre-wrap leading-tight',
-                  isActive
-                    ? 'text-[clamp(2rem,5vw,4.5rem)] font-extrabold'
-                    : 'text-[clamp(1.125rem,2.2vw,2rem)] font-semibold text-fg-muted',
-                  isActive && !line.words?.length && 'text-accent-pink',
-                  index < active && 'opacity-50',
+              <div key={`${line.time_ms}-${index}`} className="flex max-w-full flex-col items-center gap-1">
+                <p
+                  aria-current={isActive || undefined}
+                  className={cn(
+                    'max-w-full whitespace-pre-wrap leading-tight',
+                    isActive
+                      ? 'text-[clamp(2rem,5vw,4.5rem)] font-extrabold'
+                      : 'text-[clamp(1.125rem,2.2vw,2rem)] font-semibold text-fg-muted',
+                    isActive && (!line.words?.length || showRomajiOnly) && 'text-accent-pink',
+                    index < active && 'opacity-50',
+                  )}
+                >
+                  {showRomajiOnly ? (
+                    romaji
+                  ) : isActive && line.words?.length ? (
+                    <Words line={line} lyricMs={lyricMs} nextLineMs={lines[index + 1]?.time_ms ?? null} />
+                  ) : (
+                    line.text || '♪'
+                  )}
+                </p>
+                {romajiMode === 'dual' && romaji && (
+                  <p
+                    className={cn(
+                      'max-w-full text-accent-cyan/85',
+                      isActive ? 'text-lg font-medium' : 'text-sm text-fg-muted',
+                      index < active && 'opacity-50',
+                    )}
+                  >
+                    {romaji}
+                  </p>
                 )}
-              >
-                {isActive && line.words?.length ? (
-                  <Words line={line} lyricMs={lyricMs} nextLineMs={lines[index + 1]?.time_ms ?? null} />
-                ) : (
-                  line.text || '♪'
-                )}
-              </p>
+              </div>
             );
           })}
         </div>

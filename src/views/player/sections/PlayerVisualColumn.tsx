@@ -1,8 +1,6 @@
 import React, { useMemo } from 'react';
-import { CassetteTape, Disc, Sparkles, Upload } from '../../../components/ui/icons';
-import { TAPE_TYPE_LABELS, TapeDeckWidget } from '../../../components';
-import { VinylTurntable } from '../../../components';
-import { VuMeterWidget } from '../../../components';
+import { CassetteTape, Sparkles, Upload } from '../../../components/ui/icons';
+import { CoverArtStage, TAPE_TYPE_LABELS, TapeDeckWidget, VinylTurntable, VuMeterWidget } from '../../../components';
 import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { fmt } from '../../../utils/fmt';
@@ -11,7 +9,6 @@ import { arePlayerVisualColumnPropsEqual } from './playerVisualColumnMemo';
 import { cn } from '../../../utils/cn';
 import { coverUrlWithSize } from '../../../utils/mediaUrl';
 import { Button, SegmentedControl, StatusDot } from '../../../components/ui';
-import { CoverLoadingOverlay } from '../../../components/player/CoverLoadingOverlay';
 
 export type PlayerVisualColumnProps = Pick<PlayerViewProps, 'nowPlayingVisualMode' | 'handleSelectNowPlayingVisualMode' | 'loc' | 'language' | 'currentCover' | 'isCoverLoading' | 'currentPlayingTrack' | 'tracks' | 'handlePlayPause' | 'vinylRpm' | 'handleSelectVinylRpm' | 'setIsLoFiModalOpen' | 'tapeType' | 'handleSelectTapeType' | 'tapeSpeed' | 'handleSelectTapeSpeed' | 'currentAlbum' | 'handleOpenCoverPicker' | 'albums' | 'handleUploadCustomCoverDirect' | 'dspBadgeTitle' | 'dspBadgeText'> & {
   status: PlaybackStatus;
@@ -155,51 +152,14 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
             />
           </div>
         ) : (
-          <div
-            className={cn(
-              'relative flex size-66 transform-gpu items-center justify-center overflow-hidden rounded-3xl transition-shadow duration-300 will-change-transform',
-              status.state === 'Playing' ? 'shadow-halo-xl shadow-accent-pink/45' : 'shadow-panel',
-            )}
-            style={{
-              background: largeCover
-                ? `url("${largeCover}") center/cover no-repeat`
-                : 'radial-gradient(circle at center, color-mix(in srgb, var(--accent-purple) 22%, var(--bg-surface)) 0%, color-mix(in srgb, var(--bg-panel) 85%, var(--bg-deep)) 60%, var(--bg-deep) 100%)',
-            }}
-          >
-            {!largeCover && (
-              <div
-                className={cn(
-                  'flex size-56 items-center justify-center rounded-full border-2 border-line',
-                  status.state === 'Playing' && 'motion-safe:animate-spin',
-                )}
-                style={{
-                  background: 'radial-gradient(circle, #0b0f19 35%, #182032 50%, #0f172a 75%, #050811 100%)',
-                  boxShadow: 'inset 0 0 18px rgba(0,0,0,0.85), 0 0 10px rgba(0,0,0,0.5)',
-                }}
-              >
-                {/* Vinyl centre with the Kitsune logo */}
-                <div
-                  className="flex size-16 items-center justify-center rounded-full border-3 border-black/60 bg-accent-gradient shadow-halo-sm shadow-accent-pink/50"
-                >
-                  <Disc size={28} className="text-fg" />
-                </div>
-              </div>
-            )}
-
-            {/* Format badge on the cover */}
-            <div
-              className="absolute bottom-2.5 right-2.5 rounded-md border border-accent-cyan/35 bg-black/90 px-2 py-1 text-xxs font-bold tracking-wider text-accent-cyan"
-            >
-              {status.current_track?.duration_ms ? 'HI-RES AUDIO' : 'PIPEWIRE'}
-            </div>
-
-            <CoverLoadingOverlay
-              isLoading={isCoverLoading || isTrackLoading}
-              size="lg"
-              pill
-              label={isTrackLoading ? loc.bottomDock.processingTrack : loc.radio.loadingCover}
-            />
-          </div>
+          <CoverArtStage
+            variant="deck"
+            coverUrl={largeCover}
+            isPlaying={status.state === 'Playing'}
+            isLoading={isCoverLoading || isTrackLoading}
+            loadingLabel={isTrackLoading ? loc.bottomDock.processingTrack : loc.radio.loadingCover}
+            badgeLabel={status.current_track?.duration_ms ? 'HI-RES AUDIO' : 'PIPEWIRE'}
+          />
         )}
 
         {/* Buttons or controls below the visual element, depending on the mode */}

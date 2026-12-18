@@ -1733,8 +1733,7 @@
     "cover": "Обложка",
     "vinyl": "Винил LP",
     "cassette": "Ретро-кассета",
-    "sideA": "СТОРОНА A • СТЕРЕО",
-    "stereo": "HIGH FIDELITY TAPE"
+    "vumeter": "VU-метр"
   },
   "desktopOverlay": {
     "title": "Текст на рабочем столе",
@@ -1948,7 +1947,21 @@
   },
   "bigScreen": {
     "stemProject": "Стем-проект",
-    "createStemProject": "Создать стем-проект (Moises Studio)"
+    "createStemProject": "Создать стем-проект (Moises Studio)",
+    "backdrop": "Задний план",
+    "backdropCoverAura": "Аура обложки",
+    "backdropWallpaper": "Обои темы",
+    "backdropVoid": "Глубокий чёрный",
+    "ambienceFx": "Эффекты фона",
+    "ambientSpectrum": "Нижний спектр",
+    "cinemaSettings": "Вид кинозала",
+    "pinHud": "Закрепить панель",
+    "unpinHud": "Открепить панель",
+    "upNext": "Далее",
+    "upNextQueue": "Далее в очереди",
+    "upNextEmpty": "В очереди больше нет треков",
+    "nowPlayingLabel": "Сейчас играет",
+    "shortcutsHint": "V Вид • L Текст • K Караоке • Q Очередь • B Фон • H Закрепить"
   },
   "changelog": {
     "title": "История изменений",
