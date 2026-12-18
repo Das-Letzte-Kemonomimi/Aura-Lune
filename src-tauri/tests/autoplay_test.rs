@@ -130,6 +130,8 @@ async fn add(db: &Database, name: &str, artist: &str) -> i64 {
         audio_md5: None,
         year: None,
         composer: None,
+        source: None,
+        source_url: None,
     })
     .await
     .unwrap()

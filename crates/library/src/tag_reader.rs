@@ -243,6 +243,8 @@ pub(crate) fn read_track_file_cached(
         audio_md5,
         year,
         composer,
+        source: None,
+        source_url: None,
     };
 
     Ok(ScannedTrack {

@@ -611,13 +611,19 @@ fn build_app_state(
         db.clone(),
     ));
 
+    let scanner = Arc::new(LibraryScanner::new(cache_dir));
+    let ytdlp_downloads = Arc::new(crate::commands::ytdlp_downloads::YtDlpDownloadManager::new(
+        db.clone(),
+        scanner.clone(),
+    ));
+
     AppState {
         engine,
         db,
         sound_profiles,
         queue_saver,
         session_saver,
-        scanner: Arc::new(LibraryScanner::new(cache_dir)),
+        scanner,
         rt,
         mpris,
         discord_rpc,
@@ -681,6 +687,7 @@ fn build_app_state(
         )),
         provider_cache_max_mb: Arc::new(std::sync::atomic::AtomicU64::new(provider_cache_max_mb)),
         provider_events: Arc::new(std::sync::OnceLock::new()),
+        ytdlp_downloads,
     }
 }
 
@@ -927,6 +934,9 @@ pub fn init_app(
         .sound_analysis
         .start(app_state.db.clone(), rt.handle().clone());
     let _ = app_state.provider_events.set(app.handle().clone());
+    app_state
+        .ytdlp_downloads
+        .set_app_handle(app.handle().clone());
     app.manage(app_state.clone());
     app.manage(domain::window::MiniPlayerMemory::default());
     spawn_startup_tasks(&rt, app.handle().clone(), &app_state, data_dir, icon_style);

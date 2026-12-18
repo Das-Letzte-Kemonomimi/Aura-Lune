@@ -93,6 +93,14 @@ pub struct TrackRecord {
     #[sqlx(default)]
     #[serde(default)]
     pub composer: Option<String>,
+    /// Download/origin marker (`None` = local file, `Some("ytdlp")` = downloaded via yt-dlp).
+    #[sqlx(default)]
+    #[serde(default)]
+    pub source: Option<String>,
+    /// Source URL recorded when the track was downloaded.
+    #[sqlx(default)]
+    #[serde(default)]
+    pub source_url: Option<String>,
 }
 
 /// The tags re-read for a row that an older scanner wrote.

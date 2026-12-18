@@ -15,26 +15,12 @@ const YTDLP_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 /// copies the downloaded audio stream into an audio file without re-encoding: converting a lossy
 /// stream (YouTube's Opus or AAC) to FLAC only makes it bigger, never better.
 pub fn url_import_audio_format(requested: Option<&str>) -> &'static str {
-    match requested.map(|f| f.trim().to_ascii_lowercase()).as_deref() {
-        Some("flac") => "flac",
-        Some("mp3") => "mp3",
-        Some("opus") => "opus",
-        Some("m4a") => "m4a",
-        Some("wav") => "wav",
-        Some("ogg") => "vorbis",
-        _ => "best",
-    }
+    super::ytdlp_downloads::args::ytdlp_audio_format(requested)
 }
 
 /// Format label for an imported file: the chosen target, or with "Original" the file's own type.
 fn imported_format_label(audio_fmt: &str, path: &std::path::Path) -> String {
-    if audio_fmt != "best" {
-        return audio_fmt.to_uppercase();
-    }
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .map(str::to_ascii_uppercase)
-        .unwrap_or_else(|| "ORIGINAL".to_string())
+    super::ytdlp_downloads::args::imported_format_label(audio_fmt, path)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -130,32 +116,11 @@ pub async fn import_audio_from_url(
     let audio_fmt = url_import_audio_format(format.as_deref());
 
     // 4. Quality / bitrate (cleaned up and mapped to the preferred yt-dlp ffmpeg value)
-    let clean_bitrate = match bitrate
-        .as_deref()
-        .unwrap_or("0")
-        .trim()
-        .to_lowercase()
-        .as_str()
-    {
-        "320" | "320k" | "320kbps" => "320",
-        "256" | "256k" | "256kbps" => "256",
-        "192" | "192k" | "192kbps" => "192",
-        "160" | "160k" | "160kbps" => "160",
-        "128" | "128k" | "128kbps" => "128",
-        "96" | "96k" | "96kbps" => "96",
-        _ => "0",
-    };
+    let clean_bitrate = super::ytdlp_downloads::args::normalize_bitrate(bitrate.as_deref());
 
     // 5. Folder structure and output template
-    let structure_mode = folder_structure.as_deref().unwrap_or("flat");
-    let template_rel = match structure_mode {
-        "artist_album" => "%(artist,uploader,channel|Unknown Artist)s/%(album,playlist_title|Singles)s/%(playlist_index&{:02d} - |)s%(title)s.%(ext)s",
-        "playlist" => "%(playlist_title,album,uploader,channel|Downloads)s/%(playlist_index&{:02d} - |)s%(title)s.%(ext)s",
-        _ => "%(title)s.%(ext)s",
-    };
-    // yt-dlp would read `%` in a folder name as a template field, so it is escaped as `%%`.
-    let escaped_dir = dest_dir.to_string_lossy().replace('%', "%%");
-    let output_template = format!("{escaped_dir}/{template_rel}");
+    let output_template =
+        super::ytdlp_downloads::args::build_output_template(&dest_dir, folder_structure.as_deref());
 
     let is_playlist = download_playlist.unwrap_or(false);
     info!(
