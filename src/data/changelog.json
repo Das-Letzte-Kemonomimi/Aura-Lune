@@ -1,11 +1,10 @@
 [
   {
-    "version": "2.6.2-dev",
-    "codename": "Development Channel",
+    "version": "2.7.0",
+    "codename": "Downloads & Playlists",
     "date": "2026-12-18",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isDev": true,
-    "isLatest": false,
+    "isLatest": true,
     "added": [
       {
         "en": "New Downloads tab and pop-out window: preview playlists and pick individual tracks before downloading, choose your audio format (Original, FLAC, Opus, M4A, MP3, OGG, WAV), follow live queue progress, and download tracks, albums or playlists directly from YouTube Music.",
@@ -42,7 +41,7 @@
     "codename": "Radio & Karaoke",
     "date": "2026-12-14",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isLatest": true,
+    "isLatest": false,
     "added": [],
     "fixed": [
       {
