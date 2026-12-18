@@ -18,11 +18,13 @@ import {
   Layers,
   Square,
   Download,
+  ExternalLink,
   Waves,
   Disc3,
   Headphones,
   Wrench,
 } from '../ui/icons';
+import { invoke } from '../../api/ipc';
 import { requestOpenSettings } from '../../state/settingsNavigation';
 import { type Language, getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
@@ -207,6 +209,18 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         badge: 'yt-dlp',
         onExecute: () => {
           onSelectTab('downloads');
+          onClose();
+        },
+      },
+      {
+        id: 'action-downloads-window',
+        type: 'action',
+        title: loc.downloads.openWindow,
+        subtitle: loc.downloads.subtitle,
+        icon: <ExternalLink size={18} />,
+        badge: 'yt-dlp',
+        onExecute: () => {
+          void invoke('open_downloads_window');
           onClose();
         },
       },

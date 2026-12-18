@@ -135,6 +135,7 @@ export const COMMAND_NAMES = [
   'move_queue_items',
   'move_shuffle_items',
   'open_containing_folder',
+  'open_downloads_window',
   'open_external_url',
   'parse_cue_sheet_content',
   'parse_equalizer_apo_config',

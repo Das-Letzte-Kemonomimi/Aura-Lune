@@ -1,3 +1,4 @@
+import { invoke } from '../api/ipc';
 import type { useAudioSettings } from './useAudioSettings';
 import { useShallowMemo } from './useShallowMemo';
 import { useStableCallback } from './useStableCallback';
@@ -527,9 +528,13 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     onOpenRecapModal: handleStatsOpenRecap,
   });
 
+  const handleOpenDownloadsWindow = useStableCallback(() => {
+    void invoke('open_downloads_window');
+  });
   const downloadsProps = useShallowMemo<DownloadsViewProps>({
     loc: p.loc,
     downloads: params.downloadsManager as NonNullable<typeof params.downloadsManager>,
+    onOpenWindow: handleOpenDownloadsWindow,
   });
 
   return useShallowMemo({
