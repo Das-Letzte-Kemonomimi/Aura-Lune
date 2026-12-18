@@ -318,25 +318,25 @@ The version bump follows the commit types: `fix`, `docs`, `chore`, `style`, `ref
 Aura-Lune uses a lean **3-piece baseline stack** shared across **Antigravity and Claude Code**:
 
 1. **Context7 for live documentation**: Version-accurate docs (`React 19`, `Vite 8`, `Vitest 5`, `Tailwind v4`, `Tauri 2`, `gstreamer 0.25`, `sqlx 0.8`) via the Antigravity Marketplace `Context7` plugin (`antigravity-plugins-partners/plugin/context7`) and root `.mcp.json` for Claude Code, replacing static third-party framework skill dumps.
-2. **Deterministic verification hooks**: `scripts/agent-verify.mjs` backs `.agents/plugins/auralune/hooks.json` (`Stop`) and `.claude/settings.json` (`PostToolUse` + `Stop`) so edits are checked automatically before an agent finishes.
+2. **Deterministic verification hooks**: `scripts/agent-verify.mjs` backs local, gitignored hook configs (`.agents/plugins/auralune/hooks.json` for `Stop`, `.claude/settings.json` for `PostToolUse` + `Stop`) so edits are checked automatically before an agent finishes. Point your own hooks at the script; the configs are not committed.
 3. **5 repo-owned base workflow skills**: Procedural `SKILL.md` runbooks under `skills/<area>/<name>/`. See the table in [`AGENTS.md`](AGENTS.md#skills-live-docs--verification-hooks).
 
 ### How the shared set works
 
-Both agents read the same [`SKILL.md`](https://agentskills.io) format; the repository commits the 5 base skills under `skills/` (plus verification hooks in `.agents/plugins/auralune/` and `.claude/settings.json`) and links `.agents/skills/` and `.claude/skills/` offline via `npm run skills:install`:
+Both agents read the same [`SKILL.md`](https://agentskills.io) format; the repository commits the 5 base skills under `skills/` and links `.agents/skills/` and `.claude/skills/` offline via `npm run skills:install`:
 
 | Agent | Reads skills & hooks from | How they get there |
 |---|---|---|
-| Antigravity (App and CLI) | `.agents/skills/`, `.agents/plugins/auralune/` | Committed `skills/` symlinked into gitignored `.agents/skills/*` via `npm run skills:install`; verification `Stop` hook in `.agents/plugins/auralune/hooks.json`. |
-| Claude Code | `.claude/skills/`, `.claude/settings.json`, `.mcp.json` | `.claude/settings.json` and `.mcp.json` are committed; `.claude/skills/*` symlinks to `.agents/skills/` are gitignored and built by `npm run skills:install`. |
+| Antigravity (App and CLI) | `.agents/skills/`, `.agents/plugins/auralune/` | Committed `skills/` symlinked into gitignored `.agents/skills/*` via `npm run skills:install`; optional local `Stop` hook in gitignored `.agents/plugins/auralune/hooks.json`. |
+| Claude Code | `.claude/skills/`, `.claude/settings.json`, `.mcp.json` | `.mcp.json` is committed; `.claude/settings.json` (hooks) is gitignored and personal; `.claude/skills/*` symlinks to `.agents/skills/` are gitignored and built by `npm run skills:install`. |
 
 ```text
 skills/<area>/<name>/            committed · canonical repo-owned base skills
 skills-lock.json                 committed · pinned external skills (source, commit, content hash)
-.agents/plugins/auralune/        committed · workspace plugin (plugin.json, hooks.json)
+.agents/plugins/auralune/        gitignored · optional local workspace plugin (plugin.json, hooks.json)
 .agents/skills/<name>            gitignored · symlink to ../../skills/<area>/<name> (or downloaded from skills-lock.json)
 .claude/skills/<name>            gitignored · symlink to ../../.agents/skills/<name>
-.claude/settings.json            committed · Claude Code hooks (PostToolUse + Stop -> scripts/agent-verify.mjs)
+.claude/settings.json            gitignored · optional local Claude Code hooks (PostToolUse + Stop -> scripts/agent-verify.mjs)
 .mcp.json                        committed · Claude Code Context7 MCP config
 ```
 

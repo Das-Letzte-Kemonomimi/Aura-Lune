@@ -75,7 +75,7 @@ Aura-Lune uses **`src/data/changelog.json`** as the **Single Source of Truth** f
 
 ## 4. Verification & Quality Gate Pipeline
 
-Both Antigravity (`.agents/plugins/auralune/hooks.json`) and Claude Code (`.claude/settings.json`) run `scripts/agent-verify.mjs` automatically as a deterministic verification loop (`PostToolUse` fast file checks in Claude Code + diff-scoped `Stop` checks across both agents). Before committing or concluding manual work, run the full CI-parity suite **after your final edit**:
+`scripts/agent-verify.mjs` is the deterministic verification loop. Local, gitignored hook configs (`.agents/plugins/auralune/hooks.json` for Antigravity, `.claude/settings.json` for Claude Code) can run it automatically (`PostToolUse` fast file checks in Claude Code + diff-scoped `Stop` checks). Before committing or concluding manual work, run the full CI-parity suite **after your final edit**:
 
 ```bash
 # Single command matching CI (7 stages: fmt -> oxlint + vitest -> tsc + vite -> clippy -> cargo test -> smoke -> bash -n)

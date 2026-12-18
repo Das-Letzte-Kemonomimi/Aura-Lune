@@ -169,7 +169,7 @@ Aura-Lune uses a **local-prepare, push-to-publish** pipeline defined in [`docs/d
 Aura-Lune keeps a lean **3-piece baseline stack** shared across Antigravity and Claude Code ([`DEVELOPMENT.md`](DEVELOPMENT.md#6-agent-skills-claude-code-and-antigravity)):
 
 1. **Live Docs (Context7)**: Use Context7 (`resolve-library-id` → `query-docs`) with explicit library versions (`React 19`, `Vite 8`, `Vitest 5`, `Tailwind v4`, `Tauri 2`, `gstreamer 0.25`, `sqlx 0.8`) instead of static doc dumps or memory. Configured via the Antigravity Marketplace `Context7` plugin and root `.mcp.json` for Claude Code.
-2. **Deterministic Verification Loop**: `scripts/agent-verify.mjs` drives `Stop` hooks (`.agents/plugins/auralune/hooks.json` and `.claude/settings.json`) plus fast Claude Code `PostToolUse` checks to run diff-scoped formatting, linting, typechecking, and tests before concluding.
+2. **Deterministic Verification Loop**: `scripts/agent-verify.mjs` is the entry point for local, untracked agent hooks (`Stop`, plus fast Claude Code `PostToolUse` checks) that run diff-scoped formatting, linting, typechecking, and tests before concluding. The hook configs (`.agents/plugins/auralune/`, `.claude/settings.json`) are gitignored and personal; the script is the shared part.
 3. **5 Repo Base Skills** (`skills/<area>/<name>/SKILL.md`, symlinked to `.agents/skills/` and `.claude/skills/`): keep skills concise, procedural, and harness-neutral; only add a new skill after repeating the exact same correction twice. Additional external skills (Rust, Tauri, React, Tailwind) can be installed locally via `npx skills` and stay gitignored.
 
 | Skill | Use when |
