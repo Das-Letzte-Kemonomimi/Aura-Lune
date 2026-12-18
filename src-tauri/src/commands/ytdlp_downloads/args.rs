@@ -1,0 +1,274 @@
+//! Argument builders, path/format helpers, and stdout parsers for `yt-dlp` downloads.
+
+use crate::commands::error::CommandError;
+use std::path::{Path, PathBuf};
+
+pub const PROGRESS_PREFIX: &str = "AURALUNE_PROGRESS\t";
+pub const DONE_PREFIX: &str = "AURALUNE_DONE\t";
+
+pub const PROGRESS_TEMPLATE: &str = "download:AURALUNE_PROGRESS\t%(info.id)s\t%(info.title)s\t%(progress._percent_str)s\t%(progress.downloaded_bytes)s\t%(progress.total_bytes,progress.total_bytes_estimate)s\t%(progress.speed)s\t%(progress.eta)s";
+pub const AFTER_MOVE_PRINT: &str =
+    "after_move:AURALUNE_DONE\t%(info.id)s\t%(info.webpage_url)s\t%(filepath)s";
+
+/// yt-dlp `--audio-format` for the codec the UI asked for. `best` ("Original", the default)
+/// copies the downloaded audio stream without re-encoding.
+pub fn ytdlp_audio_format(requested: Option<&str>) -> &'static str {
+    match requested.map(|f| f.trim().to_ascii_lowercase()).as_deref() {
+        Some("flac") => "flac",
+        Some("mp3") => "mp3",
+        Some("opus") => "opus",
+        Some("m4a") | Some("aac") => "m4a",
+        Some("wav") => "wav",
+        Some("ogg") | Some("vorbis") => "vorbis",
+        _ => "best",
+    }
+}
+
+/// Whether the chosen yt-dlp `--audio-format` requires `ffmpeg` for transcoding.
+pub fn needs_ffmpeg(audio_fmt: &str) -> bool {
+    audio_fmt != "best"
+}
+
+/// Returns whether `ffmpeg` is available on the host `PATH` (outside AppImage `APPDIR`).
+pub fn is_ffmpeg_available() -> bool {
+    let host_path = crate::setup::host_path_without_appdir();
+    crate::setup::find_executable_path_in_path(host_path.as_deref(), &["ffmpeg"]).is_some()
+}
+
+/// Normalizes a requested bitrate string for `--audio-quality`.
+pub fn normalize_bitrate(bitrate: Option<&str>) -> &'static str {
+    match bitrate.unwrap_or("0").trim().to_ascii_lowercase().as_str() {
+        "320" | "320k" | "320kbps" => "320",
+        "256" | "256k" | "256kbps" => "256",
+        "192" | "192k" | "192kbps" => "192",
+        "160" | "160k" | "160kbps" => "160",
+        "128" | "128k" | "128kbps" => "128",
+        "96" | "96k" | "96kbps" => "96",
+        _ => "0",
+    }
+}
+
+/// Normalizes the folder layout mode (`"flat"`, `"artist_album"`, `"playlist"`).
+pub fn normalize_folder_structure(folder_structure: Option<&str>) -> &'static str {
+    match folder_structure
+        .map(|s| s.trim().to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("artist_album") => "artist_album",
+        Some("playlist") => "playlist",
+        _ => "flat",
+    }
+}
+
+/// Resolves and validates the target download directory.
+pub fn resolve_dest_dir(target_dir: Option<&str>) -> Result<PathBuf, CommandError> {
+    if let Some(raw) = target_dir {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            return crate::commands::paths::ensure_writable(Path::new(trimmed));
+        }
+    }
+
+    let default_music = std::env::var("XDG_MUSIC_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+            PathBuf::from(home).join("Music")
+        });
+    let default_dir = default_music.join("Auralune");
+    crate::commands::paths::ensure_writable(&default_dir)
+}
+
+/// Builds the `-o` template inside `dest_dir`, escaping `%` characters in `dest_dir`.
+pub fn build_output_template(dest_dir: &Path, folder_structure: Option<&str>) -> String {
+    let template_rel = match normalize_folder_structure(folder_structure) {
+        "artist_album" => "%(artist,uploader,channel|Unknown Artist)s/%(album,playlist_title|Singles)s/%(playlist_index&{:02d} - |)s%(title)s.%(ext)s",
+        "playlist" => "%(playlist_title,album,uploader,channel|Downloads)s/%(playlist_index&{:02d} - |)s%(title)s.%(ext)s",
+        _ => "%(title)s.%(ext)s",
+    };
+    // yt-dlp treats `%` inside directory paths as template placeholders, so escape as `%%`.
+    let escaped_dir = dest_dir.to_string_lossy().replace('%', "%%");
+    format!("{escaped_dir}/{template_rel}")
+}
+
+/// Format label for an imported file: the chosen target, or with "Original" the file's own extension.
+pub fn imported_format_label(audio_fmt: &str, path: &Path) -> String {
+    if audio_fmt != "best" {
+        return audio_fmt.to_uppercase();
+    }
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .map(str::to_ascii_uppercase)
+        .unwrap_or_else(|| "ORIGINAL".to_string())
+}
+
+/// Parameters needed to construct `yt-dlp` download CLI arguments.
+pub struct DownloadArgsSpec<'a> {
+    pub url: &'a str,
+    pub output_template: &'a str,
+    pub audio_fmt: &'a str,
+    pub bitrate: &'a str,
+    pub is_playlist: bool,
+    pub max_items: Option<u32>,
+    pub selected_indices: &'a [usize],
+}
+
+/// Builds the full `yt-dlp` argument vector for downloading audio with machine-readable progress.
+pub fn build_download_args(spec: &DownloadArgsSpec<'_>) -> Vec<String> {
+    let mut args = vec![
+        // Never load the user's yt-dlp config: it could redirect output outside `dest_dir`.
+        "--ignore-config".to_string(),
+        "--newline".to_string(),
+        "--progress-template".to_string(),
+        PROGRESS_TEMPLATE.to_string(),
+    ];
+
+    if spec.is_playlist {
+        args.push("--yes-playlist".to_string());
+        if !spec.selected_indices.is_empty() {
+            let items: Vec<String> = spec
+                .selected_indices
+                .iter()
+                .filter(|&&i| i > 0)
+                .map(|i| i.to_string())
+                .collect();
+            if !items.is_empty() {
+                args.push("--playlist-items".to_string());
+                args.push(items.join(","));
+            }
+        }
+        if let Some(max) = spec.max_items {
+            if max > 0 {
+                args.push("--max-downloads".to_string());
+                args.push(max.to_string());
+            }
+        }
+    } else {
+        args.push("--no-playlist".to_string());
+    }
+
+    args.extend([
+        "-f".to_string(),
+        format!("{}/best", providers::youtube::YTDLP_AUDIO_FORMAT),
+        "-S".to_string(),
+        providers::youtube::StreamQuality::Best
+            .format_sort()
+            .to_string(),
+        "-x".to_string(),
+        "--audio-format".to_string(),
+        spec.audio_fmt.to_string(),
+        "--audio-quality".to_string(),
+        spec.bitrate.to_string(),
+        "--embed-thumbnail".to_string(),
+        "--add-metadata".to_string(),
+        "-o".to_string(),
+        spec.output_template.to_string(),
+        "--print".to_string(),
+        AFTER_MOVE_PRINT.to_string(),
+        "--".to_string(),
+        spec.url.to_string(),
+    ]);
+
+    args
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParsedProgress {
+    pub video_id: Option<String>,
+    pub title: Option<String>,
+    pub percent: Option<f32>,
+    pub downloaded_bytes: Option<u64>,
+    pub total_bytes: Option<u64>,
+    pub speed_bytes_per_sec: Option<f64>,
+    pub eta_seconds: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum YtDlpStdoutLine {
+    Progress(ParsedProgress),
+    ItemDone {
+        video_id: Option<String>,
+        source_url: Option<String>,
+        filepath: PathBuf,
+    },
+}
+
+fn clean_field(raw: &str) -> Option<&str> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed == "NA" || trimmed == "None" {
+        None
+    } else {
+        Some(trimmed)
+    }
+}
+
+fn parse_percent(raw: &str) -> Option<f32> {
+    let s = clean_field(raw)?.trim_end_matches('%').trim();
+    let val = s.parse::<f32>().ok()?;
+    if val.is_finite() {
+        Some(val.clamp(0.0, 100.0))
+    } else {
+        None
+    }
+}
+
+fn parse_u64_field(raw: &str) -> Option<u64> {
+    let s = clean_field(raw)?;
+    if let Ok(v) = s.parse::<u64>() {
+        return Some(v);
+    }
+    let f = s.parse::<f64>().ok()?;
+    if f.is_finite() && f >= 0.0 {
+        Some(f.round() as u64)
+    } else {
+        None
+    }
+}
+
+fn parse_f64_field(raw: &str) -> Option<f64> {
+    let val = clean_field(raw)?.parse::<f64>().ok()?;
+    if val.is_finite() && val >= 0.0 {
+        Some(val)
+    } else {
+        None
+    }
+}
+
+/// Parses one line of `yt-dlp` stdout produced by `--progress-template` or `--print after_move:`.
+pub fn parse_stdout_line(line: &str) -> Option<YtDlpStdoutLine> {
+    let trimmed = line.trim_end_matches(['\r', '\n']);
+    if let Some(rest) = trimmed.strip_prefix(PROGRESS_PREFIX) {
+        let fields: Vec<&str> = rest.split('\t').collect();
+        if fields.len() < 7 {
+            return None;
+        }
+        return Some(YtDlpStdoutLine::Progress(ParsedProgress {
+            video_id: clean_field(fields[0]).map(str::to_string),
+            title: clean_field(fields[1]).map(str::to_string),
+            percent: parse_percent(fields[2]),
+            downloaded_bytes: parse_u64_field(fields[3]),
+            total_bytes: parse_u64_field(fields[4]),
+            speed_bytes_per_sec: parse_f64_field(fields[5]),
+            eta_seconds: parse_u64_field(fields[6]),
+        }));
+    }
+
+    if let Some(rest) = trimmed.strip_prefix(DONE_PREFIX) {
+        let fields: Vec<&str> = rest.split('\t').collect();
+        if fields.len() < 3 {
+            return None;
+        }
+        let path_str = clean_field(fields[2])?;
+        return Some(YtDlpStdoutLine::ItemDone {
+            video_id: clean_field(fields[0]).map(str::to_string),
+            source_url: clean_field(fields[1]).map(str::to_string),
+            filepath: PathBuf::from(path_str),
+        });
+    }
+
+    None
+}
+
+#[cfg(test)]
+#[path = "args_test.rs"]
+mod tests;

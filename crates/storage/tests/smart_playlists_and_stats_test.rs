@@ -41,6 +41,8 @@ fn make_test_track(
         audio_md5: None,
         year: None,
         composer: None,
+        source: None,
+        source_url: None,
     }
 }
 

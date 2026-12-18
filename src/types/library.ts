@@ -37,6 +37,10 @@ export interface TrackRecord {
   is_compilation?: boolean | null;
   /** FLAC STREAMINFO audio MD5 (hex); `null` for other formats. */
   audio_md5?: string | null;
+  /** Download/origin marker (`null` = local file, `'ytdlp'` = downloaded via yt-dlp). */
+  source?: string | null;
+  /** Source URL recorded when the track was downloaded. */
+  source_url?: string | null;
 }
 
 export interface AlbumRecord {

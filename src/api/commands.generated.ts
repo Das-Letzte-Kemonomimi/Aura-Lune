@@ -278,6 +278,11 @@ export const COMMAND_NAMES = [
   'upload_background_image',
   'upload_radio_cover',
   'validate_listenbrainz_token',
+  'ytdlp_cancel',
+  'ytdlp_clear_finished',
+  'ytdlp_enqueue',
+  'ytdlp_list_jobs',
+  'ytdlp_probe_url',
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];

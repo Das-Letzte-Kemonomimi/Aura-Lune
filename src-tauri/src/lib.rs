@@ -51,6 +51,7 @@ pub use commands::tools::{tools_check_updates, tools_get_status, tools_install, 
 pub use commands::updates::*;
 pub use commands::url_import::*;
 pub use commands::waveform::*;
+pub use commands::ytdlp_downloads::*;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -131,6 +132,8 @@ pub struct AppState {
     pub provider_cache_max_mb: Arc<std::sync::atomic::AtomicU64>,
     /// AppHandle hook so background provider enrichment can emit UI update events.
     pub provider_events: Arc<std::sync::OnceLock<tauri::AppHandle>>,
+    /// FIFO queue manager for background yt-dlp audio downloads.
+    pub ytdlp_downloads: Arc<commands::ytdlp_downloads::YtDlpDownloadManager>,
 }
 
 pub fn run() {
@@ -331,6 +334,11 @@ pub fn run() {
             set_active_track,
             toggle_stop_after_current,
             import_audio_from_url,
+            ytdlp_probe_url,
+            ytdlp_enqueue,
+            ytdlp_cancel,
+            ytdlp_list_jobs,
+            ytdlp_clear_finished,
             create_playlist,
             save_queue_as_playlist,
             load_radio_stream,
