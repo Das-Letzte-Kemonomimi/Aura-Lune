@@ -12,7 +12,7 @@ pub use probe::{YtDlpProbeEntryDto, YtDlpProbeResultDto};
 
 use super::error::CommandError;
 use crate::AppState;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 pub const YTDLP_DOWNLOAD_PROGRESS_EVENT: &str = "auralune://ytdlp-download-progress";
 pub const YTDLP_DOWNLOAD_ITEM_DONE_EVENT: &str = "auralune://ytdlp-download-item-done";
@@ -48,4 +48,29 @@ pub async fn ytdlp_list_jobs(state: State<'_, AppState>) -> Result<Vec<YtDlpJobD
 #[tauri::command]
 pub async fn ytdlp_clear_finished(state: State<'_, AppState>) -> Result<usize, CommandError> {
     Ok(state.ytdlp_downloads.clear_finished())
+}
+
+#[tauri::command]
+pub async fn open_downloads_window(app: AppHandle) -> Result<(), CommandError> {
+    if let Some(window) = app.get_webview_window("downloads") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+
+    WebviewWindowBuilder::new(
+        &app,
+        "downloads",
+        WebviewUrl::App("index.html?view=downloads".into()),
+    )
+    .title("Auralune — Downloads")
+    .inner_size(960.0, 740.0)
+    .min_inner_size(640.0, 480.0)
+    .resizable(true)
+    .center()
+    .build()
+    .map_err(|e| CommandError::internal(format!("Failed to open Downloads window: {e}")))?;
+
+    Ok(())
 }

@@ -337,6 +337,7 @@ pub fn run() {
             ytdlp_cancel,
             ytdlp_list_jobs,
             ytdlp_clear_finished,
+            open_downloads_window,
             create_playlist,
             save_queue_as_playlist,
             load_radio_stream,
