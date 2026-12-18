@@ -18,7 +18,7 @@ import type { LibraryViewProps } from '../LibraryView';
 import { cn } from '../../../utils/cn';
 import { Badge, Button, MenuItem, PageHeader, Popover, Spinner } from '../../../components/ui';
 
-export type LibraryHeaderProps = Pick<LibraryViewProps, 'loc' | 'filteredTracks' | 'tracks' | 'albumsWithoutCoverCount' | 'coverSyncProgress' | 'handleShuffleAll' | 'setShowDownloadHub' | 'setIsUrlImportModalOpen' | 'handlePickFolder' | 'handlePickFiles' | 'setIsScanFolderOpen' | 'isScanFolderOpen' | 'libraryRefresh' | 'startLibraryRefresh' | 'handleTriggerBackgroundCoverFetch' | 'setIsFacetsFilterEnabled' | 'isFacetsFilterEnabled' | 'setIsDuplicateFinderOpen' | 'setIsFileRenamerOpen'>;
+export type LibraryHeaderProps = Pick<LibraryViewProps, 'loc' | 'filteredTracks' | 'tracks' | 'albumsWithoutCoverCount' | 'coverSyncProgress' | 'handleShuffleAll' | 'setShowDownloadHub' | 'onOpenDownloads' | 'handlePickFolder' | 'handlePickFiles' | 'setIsScanFolderOpen' | 'isScanFolderOpen' | 'libraryRefresh' | 'startLibraryRefresh' | 'handleTriggerBackgroundCoverFetch' | 'setIsFacetsFilterEnabled' | 'isFacetsFilterEnabled' | 'setIsDuplicateFinderOpen' | 'setIsFileRenamerOpen'>;
 
 /** Library title with the track count, and the import, scan and tool actions. */
 export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
@@ -37,7 +37,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   setIsFacetsFilterEnabled,
   setIsFileRenamerOpen,
   setIsScanFolderOpen,
-  setIsUrlImportModalOpen,
+  onOpenDownloads,
   setShowDownloadHub,
   startLibraryRefresh,
   tracks,
@@ -150,7 +150,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               icon={<Globe size={15} className="text-accent-purple" />}
               onClick={() => {
                 setToolsOpen(false);
-                setIsUrlImportModalOpen(true);
+                onOpenDownloads();
               }}
             >
               {loc.library.importUrlBtn}

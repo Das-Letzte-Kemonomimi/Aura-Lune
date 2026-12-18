@@ -19,6 +19,7 @@ describe('ViewLoadingSkeleton', () => {
     { tab: 'radio', navLabel: loc.nav.radio },
     { tab: 'dsp', navLabel: loc.nav.dsp },
     { tab: 'stats', navLabel: loc.nav.stats },
+    { tab: 'downloads', navLabel: loc.nav.downloads },
   ];
 
   it.each(cases)('renders accessible loading skeleton for $tab tab', ({ tab, navLabel }) => {

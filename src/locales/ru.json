@@ -31,7 +31,9 @@
     "keyBpmBtn": "Тон и BPM",
     "commandPaletteTitle": "Палитра команд / Поиск (Ctrl + K)",
     "search": "Поиск",
-    "searchTitle": "Поиск и музыкальные сервисы"
+    "searchTitle": "Поиск и музыкальные сервисы",
+    "downloads": "Загрузки",
+    "downloadsTitle": "Загрузки (yt-dlp)"
   },
   "player": {
     "track": "Трек",
@@ -2978,5 +2980,41 @@
     "save": "Сохранить как плейлист",
     "saved": "Плейлист «{0}» сохранён",
     "error": "Не удалось составить плейлист: {0}"
+  },
+  "downloads": {
+    "title": "Загрузки",
+    "subtitle": "Ставьте треки и плейлисты в очередь через yt-dlp и сразу добавляйте их в библиотеку",
+    "openWindow": "Открыть в окне",
+    "previewBtn": "Проверить",
+    "probing": "Проверка...",
+    "playlistEntriesSummary": "Выбрано {0} из {1}",
+    "singleTrackDetected": "Один трек готов к загрузке",
+    "selectAll": "Выбрать все",
+    "deselectAll": "Снять выделение",
+    "selectAtLeastOne": "Выберите хотя бы один трек из плейлиста.",
+    "formatOggDesc": "Ogg Vorbis",
+    "formatWavDesc": "Несжатый PCM",
+    "wavNotice": "WAV сохраняет несжатый PCM-звук без потерь (для конвертации нужен ffmpeg).",
+    "autoQueueToggle": "Добавить в очередь по завершении",
+    "autoPlayFirstToggle": "Автоматически воспроизвести первый трек",
+    "queueTitle": "Очередь загрузок",
+    "queueSubtitle": "Активные, ожидающие и недавние задачи yt-dlp",
+    "clearFinished": "Очистить завершённые",
+    "emptyQueueTitle": "Очередь пуста",
+    "emptyQueueDesc": "Вставьте ссылку выше, чтобы загрузить трек или плейлист.",
+    "etaLabel": "Осталось {0}",
+    "cancelJobAria": "Отменить {0}",
+    "retryBtn": "Повторить",
+    "statePending": "В очереди",
+    "stateDownloading": "Загрузка",
+    "statePaused": "Пауза",
+    "stateCompleted": "Готово",
+    "stateFailed": "Ошибка",
+    "stateCancelled": "Отменено",
+    "finishedTitle": "Загруженные треки",
+    "finishedSubtitle": "Проиндексированы в библиотеке и готовы к офлайн-воспроизведению",
+    "emptyFinishedTitle": "Пока нет завершённых загрузок",
+    "emptyFinishedDesc": "Завершённые загрузки появятся здесь с быстрыми действиями.",
+    "playNext": "Следующим"
   }
 }

@@ -52,7 +52,6 @@ interface CommandPaletteModalProps {
   onPrevious: () => void;
   onToggleShuffle: () => void;
   onToggleStopAfterCurrent?: () => void;
-  onOpenUrlImportModal?: () => void;
   onSetAmbience: (mode: AmbienceMode) => void;
   onSetDspEngine: (engine: 'RubberBand' | 'SoundTouch') => void;
   onResetDsp: () => void;
@@ -81,7 +80,6 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onPrevious,
   onToggleShuffle,
   onToggleStopAfterCurrent,
-  onOpenUrlImportModal,
   onSetAmbience,
   onSetDspEngine,
   onResetDsp,
@@ -208,9 +206,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         icon: <Download size={18} />,
         badge: 'yt-dlp',
         onExecute: () => {
-          if (onOpenUrlImportModal) {
-            onOpenUrlImportModal();
-          }
+          onSelectTab('downloads');
           onClose();
         },
       },
@@ -490,7 +486,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         },
       },
     ];
-  }, [isPlaying, loc, stopAfterCurrent, onTogglePlay, onClose, onNext, onPrevious, onToggleShuffle, onShuffleAll, onOpenHealthCheck, onToggleStopAfterCurrent, onOpenUrlImportModal, onOpenBigScreen, onOpenSoundscape, onOpenHarmonicSuggester, onOpenAutoEq, onOpenParametricEq, onOpenDynamicsStudio, onSetAmbience, onSetDspEngine, onResetDsp, onOpenReplayGainScanner, onSelectTab]);
+  }, [isPlaying, loc, stopAfterCurrent, onTogglePlay, onClose, onNext, onPrevious, onToggleShuffle, onShuffleAll, onOpenHealthCheck, onToggleStopAfterCurrent, onOpenBigScreen, onOpenSoundscape, onOpenHarmonicSuggester, onOpenAutoEq, onOpenParametricEq, onOpenDynamicsStudio, onSetAmbience, onSetDspEngine, onResetDsp, onOpenReplayGainScanner, onSelectTab]);
 
   // Filtered results
   const filteredItems: CommandItem[] = useMemo(() => {

@@ -31,7 +31,9 @@
     "keyBpmBtn": "Clavis & BPM",
     "commandPaletteTitle": "Tabula mandatorum / Quaestio (Ctrl + K)",
     "search": "Quaere",
-    "searchTitle": "Quaerere et Fontes Musici"
+    "searchTitle": "Quaerere et Fontes Musici",
+    "downloads": "Recepta",
+    "downloadsTitle": "Recepta (yt-dlp)"
   },
   "player": {
     "track": "Cantus",
@@ -2978,5 +2980,41 @@
     "save": "Ut indicem serva",
     "saved": "Index „{0}” servatus est",
     "error": "Index fieri non potuit: {0}"
+  },
+  "downloads": {
+    "title": "Recepta",
+    "subtitle": "Cantus et indices per yt-dlp ordina atque in bibliothecam statim refer",
+    "openWindow": "In fenestra aperi",
+    "previewBtn": "Inspice",
+    "probing": "Inspicitur...",
+    "playlistEntriesSummary": "{0} ex {1} electa",
+    "singleTrackDetected": "Cantus singularis paratus",
+    "selectAll": "Omnia elige",
+    "deselectAll": "Omnia dimitte",
+    "selectAtLeastOne": "Saltem unum cantum ex indice elige.",
+    "formatOggDesc": "Ogg Vorbis",
+    "formatWavDesc": "PCM sine compressione",
+    "wavNotice": "WAV sonum PCM sine damno servat (conversio ffmpeg requirit).",
+    "autoQueueToggle": "Ad ordinem post finem adde",
+    "autoPlayFirstToggle": "Primum cantum sponte cane",
+    "queueTitle": "Ordo receptionum",
+    "queueSubtitle": "Opera yt-dlp agentia, exspectantia et recentia",
+    "clearFinished": "Perfecta purga",
+    "emptyQueueTitle": "Ordo vacuus est",
+    "emptyQueueDesc": "Nexum supra insere ut receptionem incipias.",
+    "etaLabel": "Reliquum {0}",
+    "cancelJobAria": "Abroga {0}",
+    "retryBtn": "Itera",
+    "statePending": "In ordine",
+    "stateDownloading": "Recipitur",
+    "statePaused": "Intermissum",
+    "stateCompleted": "Perfectum",
+    "stateFailed": "Irritum",
+    "stateCancelled": "Abrogatum",
+    "finishedTitle": "Cantus recepti",
+    "finishedSubtitle": "In bibliotheca relati et sine rete parati",
+    "emptyFinishedTitle": "Nulli cantus recepti",
+    "emptyFinishedDesc": "Cantus perfecti hic cum imperiis celeribus apparent.",
+    "playNext": "Proximo cane"
   }
 }

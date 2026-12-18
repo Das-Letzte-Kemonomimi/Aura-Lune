@@ -1,0 +1,205 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DownloadsManager } from '../../hooks/useDownloadsManager';
+import { getTranslations } from '../../i18n';
+import type { YtDlpJobDto, YtDlpJobItemDto, YtDlpProbeResultDto } from '../../types/downloads';
+import { DownloadsView } from './DownloadsView';
+
+const loc = getTranslations('en');
+
+function makeItem(overrides: Partial<YtDlpJobItemDto> = {}): YtDlpJobItemDto {
+  return {
+    id: 'item-1',
+    title: 'Finished Track',
+    state: 'Completed',
+    percent: 100,
+    downloaded_bytes: 1000,
+    total_bytes: 1000,
+    speed_bytes_per_sec: null,
+    eta_seconds: 0,
+    file_path: '/music/Finished Track.opus',
+    format: 'OPUS',
+    track: null,
+    error: null,
+    ...overrides,
+  };
+}
+
+function makeJob(overrides: Partial<YtDlpJobDto> = {}): YtDlpJobDto {
+  return {
+    id: 'ytdlp-1',
+    url: 'https://music.youtube.com/watch?v=1',
+    title: 'Finished Track',
+    dest_dir: '/music',
+    format: 'best',
+    bitrate: '0',
+    folder_structure: 'playlist',
+    is_playlist: false,
+    state: 'Completed',
+    percent: 100,
+    speed_bytes_per_sec: null,
+    eta_seconds: 0,
+    completed_items: 1,
+    total_items: 1,
+    items: [makeItem()],
+    error: null,
+    created_at_ms: 1000,
+    completed_at_ms: 2000,
+    ...overrides,
+  };
+}
+
+function createMockManager(overrides: Partial<DownloadsManager> = {}): DownloadsManager {
+  return {
+    jobs: [],
+    ytdlpMissing: false,
+    defaultDir: '/music',
+    setDefaultDir: vi.fn(),
+    defaultFormat: 'original',
+    setDefaultFormat: vi.fn(),
+    defaultBitrate: '0',
+    setDefaultBitrate: vi.fn(),
+    defaultFolderStructure: 'playlist',
+    setDefaultFolderStructure: vi.fn(),
+    autoQueue: false,
+    setAutoQueue: vi.fn(),
+    autoPlayFirst: false,
+    setAutoPlayFirst: vi.fn(),
+    probeResult: null,
+    isProbing: false,
+    probeError: null,
+    isEnqueuing: false,
+    enqueueError: null,
+    setEnqueueError: vi.fn(),
+    probeUrl: vi.fn(async () => null),
+    clearProbe: vi.fn(),
+    enqueue: vi.fn(async () => makeJob({ state: 'Pending', percent: 0, items: [] })),
+    cancelJob: vi.fn(async () => {}),
+    retryJob: vi.fn(async () => {}),
+    clearFinished: vi.fn(async () => {}),
+    pickFolder: vi.fn(async () => null),
+    openContainingFolder: vi.fn(),
+    playItem: vi.fn(),
+    playItemNext: vi.fn(),
+    queueItem: vi.fn(async () => {}),
+    ...overrides,
+  };
+}
+
+afterEach(cleanup);
+
+describe('DownloadsView', () => {
+  it('validates URLs and submits enqueue requests', async () => {
+    const enqueue = vi.fn(async () => makeJob());
+    const manager = createMockManager({ enqueue });
+
+    render(<DownloadsView loc={loc} downloads={manager} />);
+
+    const urlInput = screen.getByLabelText(loc.urlImport.urlLabel);
+    fireEvent.change(urlInput, { target: { value: 'not-a-url' } });
+    fireEvent.submit(urlInput.closest('form')!);
+    expect(screen.getByRole('alert').textContent).toContain(loc.urlImport.errorInvalidUrl);
+    expect(enqueue).not.toHaveBeenCalled();
+
+    fireEvent.change(urlInput, { target: { value: 'https://music.youtube.com/watch?v=abc' } });
+    fireEvent.submit(urlInput.closest('form')!);
+
+    await waitFor(() => expect(enqueue).toHaveBeenCalledTimes(1));
+    expect(enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'https://music.youtube.com/watch?v=abc',
+        format: 'original',
+        target_dir: '/music',
+      }),
+    );
+  });
+
+  it('shows probed playlist entries and submits only deselected/selected indices', async () => {
+    const probeResult: YtDlpProbeResultDto = {
+      url: 'https://music.youtube.com/playlist?list=PL1',
+      title: 'Anime OST',
+      uploader: 'Composer',
+      is_playlist: true,
+      entries: [
+        { index: 1, id: 't1', title: 'Opening', uploader: null, duration_sec: 90, url: null, thumbnail: null },
+        { index: 2, id: 't2', title: 'Ending', uploader: null, duration_sec: 120, url: null, thumbnail: null },
+      ],
+    };
+    const enqueue = vi.fn(async () => makeJob());
+    const manager = createMockManager({ probeResult, enqueue });
+
+    render(<DownloadsView loc={loc} downloads={manager} />);
+    const urlInput = screen.getByLabelText(loc.urlImport.urlLabel);
+    fireEvent.change(urlInput, { target: { value: probeResult.url } });
+
+    const checkboxes = screen.getAllByRole('checkbox');
+    // Uncheck the second playlist entry (checkboxes[1], while checkboxes[0] is ToggleCard)
+    const secondTrackBox = screen.getByText('Ending').closest('label')?.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    expect(checkboxes.length).toBeGreaterThan(2);
+    fireEvent.click(secondTrackBox);
+
+    fireEvent.submit(urlInput.closest('form')!);
+    await waitFor(() => expect(enqueue).toHaveBeenCalledTimes(1));
+    expect(enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        download_playlist: true,
+        selected_indices: [1],
+      }),
+    );
+  });
+
+  it('triggers cancel, retry, clear, and finished-track play/queue actions', () => {
+    const activeJob = makeJob({
+      id: 'ytdlp-active',
+      title: 'Active Download',
+      state: 'Downloading',
+      percent: 40,
+      items: [],
+    });
+    const failedJob = makeJob({
+      id: 'ytdlp-failed',
+      title: 'Failed Download',
+      state: 'Failed',
+      percent: 20,
+      error: 'ffmpeg missing',
+      items: [],
+    });
+    const finishedJob = makeJob({
+      id: 'ytdlp-done',
+      title: 'Finished Track',
+      state: 'Completed',
+    });
+
+    const manager = createMockManager({
+      jobs: [activeJob, failedJob, finishedJob],
+    });
+
+    render(<DownloadsView loc={loc} downloads={manager} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel Active Download' }));
+    expect(manager.cancelJob).toHaveBeenCalledWith('ytdlp-active');
+
+    fireEvent.click(screen.getByRole('button', { name: loc.downloads.retryBtn }));
+    expect(manager.retryJob).toHaveBeenCalledWith(failedJob);
+
+    fireEvent.click(screen.getByRole('button', { name: loc.downloads.clearFinished }));
+    expect(manager.clearFinished).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: loc.urlImport.playNow }));
+    expect(manager.playItem).toHaveBeenCalledWith(finishedJob.items[0]);
+
+    fireEvent.click(screen.getByRole('button', { name: loc.downloads.playNext }));
+    expect(manager.playItemNext).toHaveBeenCalledWith(finishedJob.items[0]);
+
+    fireEvent.click(screen.getByRole('button', { name: loc.urlImport.addToQueue }));
+    expect(manager.queueItem).toHaveBeenCalledWith(finishedJob.items[0]);
+  });
+
+  it('shows the yt-dlp missing callout when yt-dlp is unavailable', () => {
+    const manager = createMockManager({ ytdlpMissing: true });
+    render(<DownloadsView loc={loc} downloads={manager} />);
+
+    expect(screen.getByText(loc.tools.urlImportNeedsYtdlp)).toBeTruthy();
+    expect(screen.getByRole('button', { name: loc.tools.setUp })).toBeTruthy();
+  });
+});

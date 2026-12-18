@@ -17,7 +17,7 @@ describe('useToolMissingToasts', () => {
 
     invokeMock.mockRejectedValueOnce({ code: 'tool_missing', message: 'yt-dlp is not installed.' });
     await act(async () => {
-      await invoke('import_audio_from_url', { url: 'https://example.com' }).catch(() => undefined);
+      await invoke('ytdlp_enqueue', { request: { url: 'https://example.com' } }).catch(() => undefined);
     });
 
     expect(showMessage).toHaveBeenCalledTimes(1);

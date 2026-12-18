@@ -12,7 +12,7 @@ function buildProps(overrides: Partial<LibraryHeaderProps> = {}): LibraryHeaderP
     coverSyncProgress: { running: false, processed: 0, total: 0 },
     handleShuffleAll: vi.fn(),
     setShowDownloadHub: vi.fn(),
-    setIsUrlImportModalOpen: vi.fn(),
+    onOpenDownloads: vi.fn(),
     handlePickFolder: vi.fn(async () => {}),
     handlePickFiles: vi.fn(async () => {}),
     setIsScanFolderOpen: vi.fn(),

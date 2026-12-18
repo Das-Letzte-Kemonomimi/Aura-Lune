@@ -31,7 +31,9 @@
     "keyBpmBtn": "Tonalité & BPM",
     "commandPaletteTitle": "Palette de commandes / Recherche (Ctrl + K)",
     "search": "Rechercher",
-    "searchTitle": "Rechercher et fournisseurs"
+    "searchTitle": "Rechercher et fournisseurs",
+    "downloads": "Téléchargements",
+    "downloadsTitle": "Téléchargements (yt-dlp)"
   },
   "player": {
     "track": "Piste",
@@ -2978,5 +2980,41 @@
     "save": "Enregistrer comme playlist",
     "saved": "Playlist « {0} » enregistrée",
     "error": "Impossible de créer la playlist : {0}"
+  },
+  "downloads": {
+    "title": "Téléchargements",
+    "subtitle": "Mettez en file des titres et playlists via yt-dlp et indexez-les dans votre bibliothèque",
+    "openWindow": "Ouvrir dans une fenêtre",
+    "previewBtn": "Analyser",
+    "probing": "Analyse...",
+    "playlistEntriesSummary": "{0} sur {1} sélectionnés",
+    "singleTrackDetected": "Titre unique prêt à être téléchargé",
+    "selectAll": "Tout sélectionner",
+    "deselectAll": "Tout désélectionner",
+    "selectAtLeastOne": "Sélectionnez au moins un titre de la playlist.",
+    "formatOggDesc": "Ogg Vorbis",
+    "formatWavDesc": "PCM non compressé",
+    "wavNotice": "WAV enregistre l’audio PCM sans compression ni perte (ffmpeg requis pour la conversion).",
+    "autoQueueToggle": "Ajouter à la file une fois terminé",
+    "autoPlayFirstToggle": "Lire le premier titre automatiquement",
+    "queueTitle": "File de téléchargement",
+    "queueSubtitle": "Tâches yt-dlp actives, en attente et récentes",
+    "clearFinished": "Effacer les terminés",
+    "emptyQueueTitle": "La file est vide",
+    "emptyQueueDesc": "Collez un lien ci-dessus pour démarrer un téléchargement.",
+    "etaLabel": "Reste {0}",
+    "cancelJobAria": "Annuler {0}",
+    "retryBtn": "Réessayer",
+    "statePending": "En file",
+    "stateDownloading": "Téléchargement",
+    "statePaused": "En pause",
+    "stateCompleted": "Terminé",
+    "stateFailed": "Échec",
+    "stateCancelled": "Annulé",
+    "finishedTitle": "Titres téléchargés",
+    "finishedSubtitle": "Indexés dans votre bibliothèque et prêts pour l’écoute hors ligne",
+    "emptyFinishedTitle": "Aucun téléchargement terminé",
+    "emptyFinishedDesc": "Les téléchargements terminés apparaissent ici avec lecture rapide.",
+    "playNext": "Lire ensuite"
   }
 }

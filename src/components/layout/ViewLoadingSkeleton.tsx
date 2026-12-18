@@ -50,6 +50,8 @@ function resolveTabLabel(tab: MainTabType, loc: Translations): string {
       return loc.nav.dsp;
     case 'stats':
       return loc.nav.stats;
+    case 'downloads':
+      return loc.nav.downloads;
   }
 }
 
@@ -999,5 +1001,7 @@ export const ViewLoadingSkeleton: React.FC<ViewLoadingSkeletonProps> = ({
       return <DspViewSkeleton loadingLabel={loadingLabel} />;
     case 'stats':
       return <StatsViewSkeleton loadingLabel={loadingLabel} />;
+    case 'downloads':
+      return <StemProjectsViewSkeleton loadingLabel={loadingLabel} />;
   }
 };

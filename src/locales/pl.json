@@ -31,7 +31,9 @@
     "keyBpmBtn": "Tonacja i BPM",
     "commandPaletteTitle": "Paleta poleceń / Wyszukiwanie (Ctrl + K)",
     "search": "Szukaj",
-    "searchTitle": "Szukaj i serwisy muzyczne"
+    "searchTitle": "Szukaj i serwisy muzyczne",
+    "downloads": "Pobrane",
+    "downloadsTitle": "Pobieranie (yt-dlp)"
   },
   "player": {
     "track": "Utwór",
@@ -2978,5 +2980,41 @@
     "save": "Zapisz jako playlistę",
     "saved": "Zapisano playlistę „{0}”",
     "error": "Nie udało się utworzyć playlisty: {0}"
+  },
+  "downloads": {
+    "title": "Pobieranie",
+    "subtitle": "Kolejkuj utwory i playlisty przez yt-dlp i dodawaj je automatycznie do biblioteki",
+    "openWindow": "Otwórz w oknie",
+    "previewBtn": "Sprawdź",
+    "probing": "Sprawdzanie...",
+    "playlistEntriesSummary": "Wybrano {0} z {1}",
+    "singleTrackDetected": "Pojedynczy utwór gotowy do pobrania",
+    "selectAll": "Zaznacz wszystko",
+    "deselectAll": "Odznacz wszystko",
+    "selectAtLeastOne": "Wybierz co najmniej jeden utwór z playlisty.",
+    "formatOggDesc": "Ogg Vorbis",
+    "formatWavDesc": "Nieskompresowany PCM",
+    "wavNotice": "WAV zapisuje nieskompresowane audio PCM bez strat (konwersja wymaga ffmpeg).",
+    "autoQueueToggle": "Dodaj do kolejki po ukończeniu",
+    "autoPlayFirstToggle": "Odtwórz pierwszy utwór automatycznie",
+    "queueTitle": "Kolejka pobierania",
+    "queueSubtitle": "Aktywne, oczekujące i niedawne zadania yt-dlp",
+    "clearFinished": "Wyczyść ukończone",
+    "emptyQueueTitle": "Kolejka jest pusta",
+    "emptyQueueDesc": "Wklej link powyżej, aby pobrać utwór lub całą playlistę.",
+    "etaLabel": "Pozostało {0}",
+    "cancelJobAria": "Anuluj {0}",
+    "retryBtn": "Ponów",
+    "statePending": "W kolejce",
+    "stateDownloading": "Pobieranie",
+    "statePaused": "Wstrzymano",
+    "stateCompleted": "Gotowe",
+    "stateFailed": "Błąd",
+    "stateCancelled": "Anulowano",
+    "finishedTitle": "Pobrane utwory",
+    "finishedSubtitle": "Zaindeksowane w bibliotece i gotowe do odtwarzania offline",
+    "emptyFinishedTitle": "Brak ukończonych pobrań",
+    "emptyFinishedDesc": "Pobrane utwory pojawią się tutaj z szybkimi przyciskami odtwarzania.",
+    "playNext": "Następny"
   }
 }

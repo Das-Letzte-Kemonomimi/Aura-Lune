@@ -31,7 +31,9 @@
     "keyBpmBtn": "キー & BPM",
     "commandPaletteTitle": "コマンドパレット / 検索 (Ctrl + K)",
     "search": "検索",
-    "searchTitle": "検索と音楽プロバイダー"
+    "searchTitle": "検索と音楽プロバイダー",
+    "downloads": "ダウンロード",
+    "downloadsTitle": "ダウンロード (yt-dlp)"
   },
   "player": {
     "track": "トラック",
@@ -2978,5 +2980,41 @@
     "save": "プレイリストとして保存",
     "saved": "プレイリスト「{0}」を保存しました",
     "error": "プレイリストを作成できませんでした: {0}"
+  },
+  "downloads": {
+    "title": "ダウンロード",
+    "subtitle": "yt-dlp で曲やプレイリストをキューに追加し、ライブラリへ自動登録します",
+    "openWindow": "別ウィンドウで開く",
+    "previewBtn": "確認",
+    "probing": "確認中...",
+    "playlistEntriesSummary": "{1} 件中 {0} 件を選択",
+    "singleTrackDetected": "単一トラックのダウンロード準備完了",
+    "selectAll": "すべて選択",
+    "deselectAll": "選択解除",
+    "selectAtLeastOne": "プレイリストから少なくとも1曲を選択してください。",
+    "formatOggDesc": "Ogg Vorbis",
+    "formatWavDesc": "非圧縮 PCM",
+    "wavNotice": "WAV は非圧縮 PCM 音声を劣化なしで保存します（変換には ffmpeg が必要です）。",
+    "autoQueueToggle": "完了時にキューへ追加",
+    "autoPlayFirstToggle": "最初の曲を自動再生",
+    "queueTitle": "ダウンロードキュー",
+    "queueSubtitle": "実行中・待機中・最近の yt-dlp ジョブ",
+    "clearFinished": "完了済みを消去",
+    "emptyQueueTitle": "キューは空です",
+    "emptyQueueDesc": "上に URL を貼り付けてダウンロードを開始してください。",
+    "etaLabel": "残り {0}",
+    "cancelJobAria": "{0} をキャンセル",
+    "retryBtn": "再試行",
+    "statePending": "待機中",
+    "stateDownloading": "ダウンロード中",
+    "statePaused": "一時停止",
+    "stateCompleted": "完了",
+    "stateFailed": "失敗",
+    "stateCancelled": "キャンセル",
+    "finishedTitle": "ダウンロード済みトラック",
+    "finishedSubtitle": "ライブラリに登録済みでオフライン再生できます",
+    "emptyFinishedTitle": "完了したトラックはまだありません",
+    "emptyFinishedDesc": "完了したダウンロードはここに表示され、すぐ再生できます。",
+    "playNext": "次に再生"
   }
 }

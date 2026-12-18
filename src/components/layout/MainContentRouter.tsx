@@ -9,6 +9,7 @@ import type { PlaylistsViewProps } from '../../views';
 import type { SearchViewProps } from '../../views';
 import type { RadioStation } from '../../utils/radioStation.ts';
 import type { StatsDashboardViewProps } from '../../views';
+import type { DownloadsViewProps } from '../../views';
 import { ViewLoadingSkeleton } from './ViewLoadingSkeleton';
 
 const PlayerView = React.lazy(() => import('../../views/player/PlayerView').then((m) => ({ default: m.PlayerView })));
@@ -19,6 +20,7 @@ const SearchView = React.lazy(() => import('../../views/search/SearchView').then
 const StemProjectsLibraryView = React.lazy(() => import('../../views/stems/StemProjectsLibraryView').then((m) => ({ default: m.StemProjectsLibraryView })));
 const RadioView = React.lazy(() => import('../../views/playlists/RadioView').then((m) => ({ default: m.RadioView })));
 const StatsDashboardView = React.lazy(() => import('../../views/stats/StatsDashboardView').then((m) => ({ default: m.StatsDashboardView })));
+const DownloadsView = React.lazy(() => import('../../views/downloads/DownloadsView').then((m) => ({ default: m.DownloadsView })));
 
 export interface StemProjectsRouterProps {
   currentLang: Language;
@@ -52,6 +54,7 @@ export interface MainContentRouterProps {
   stemProjectsProps: StemProjectsRouterProps;
   radioProps: RadioRouterProps;
   statsProps?: StatsDashboardViewProps;
+  downloadsProps?: DownloadsViewProps;
 }
 
 export const MainContentRouter: React.FC<MainContentRouterProps> = React.memo(({
@@ -67,6 +70,7 @@ export const MainContentRouter: React.FC<MainContentRouterProps> = React.memo(({
   stemProjectsProps,
   radioProps,
   statsProps,
+  downloadsProps,
 }) => {
   const loc = playerProps?.loc ?? libraryProps?.loc ?? dspProps?.loc ?? playlistsProps?.loc;
   const fallback = (
@@ -118,6 +122,7 @@ export const MainContentRouter: React.FC<MainContentRouterProps> = React.memo(({
             )}
             {activeTab === 'radio' && <RadioView {...radioProps} />}
             {activeTab === 'stats' && statsProps && <StatsDashboardView {...statsProps} />}
+            {activeTab === 'downloads' && downloadsProps && <DownloadsView {...downloadsProps} />}
           </Suspense>
         </div>
       )}

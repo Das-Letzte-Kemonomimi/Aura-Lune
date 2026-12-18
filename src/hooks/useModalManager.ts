@@ -70,7 +70,6 @@ export function useModalManager() {
   const [trackToAddToPlaylist, setTrackToAddToPlaylist] = useState<TrackRecord | null>(null);
   const [coverPickerState, setCoverPickerState] = useState<CoverPickerState | null>(null);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
-  const [isUrlImportModalOpen, setIsUrlImportModalOpen] = useState(false);
   const [isCueModalOpen, setIsCueModalOpen] = useState(false);
 
   // Helper action callbacks
@@ -167,7 +166,6 @@ export function useModalManager() {
     setTrackToAddToPlaylist(null);
     setCoverPickerState(null);
     setIsCommandPaletteOpen(false);
-    setIsUrlImportModalOpen(false);
     setIsCueModalOpen(false);
   }, []);
 
@@ -248,8 +246,6 @@ export function useModalManager() {
     setCoverPickerState,
     isCommandPaletteOpen,
     setIsCommandPaletteOpen,
-    isUrlImportModalOpen,
-    setIsUrlImportModalOpen,
     isCueModalOpen,
     setIsCueModalOpen,
 

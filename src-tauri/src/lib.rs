@@ -49,7 +49,6 @@ pub use commands::system_icons::*;
 pub use commands::themes::*;
 pub use commands::tools::{tools_check_updates, tools_get_status, tools_install, tools_remove};
 pub use commands::updates::*;
-pub use commands::url_import::*;
 pub use commands::waveform::*;
 pub use commands::ytdlp_downloads::*;
 
@@ -333,7 +332,6 @@ pub fn run() {
             set_shuffle,
             set_active_track,
             toggle_stop_after_current,
-            import_audio_from_url,
             ytdlp_probe_url,
             ytdlp_enqueue,
             ytdlp_cancel,

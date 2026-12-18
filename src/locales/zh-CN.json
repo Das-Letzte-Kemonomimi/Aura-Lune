@@ -31,7 +31,9 @@
     "keyBpmBtn": "调性与 BPM",
     "commandPaletteTitle": "命令面板 / 搜索 (Ctrl + K)",
     "search": "搜索",
-    "searchTitle": "搜索与音乐源"
+    "searchTitle": "搜索与音乐源",
+    "downloads": "下载",
+    "downloadsTitle": "下载 (yt-dlp)"
   },
   "player": {
     "track": "曲目",
@@ -2978,5 +2980,41 @@
     "save": "保存为歌单",
     "saved": "已保存歌单“{0}”",
     "error": "无法生成歌单：{0}"
+  },
+  "downloads": {
+    "title": "下载",
+    "subtitle": "通过 yt-dlp 将曲目和播放列表加入下载队列并自动索引到媒体库",
+    "openWindow": "在窗口中打开",
+    "previewBtn": "解析",
+    "probing": "解析中...",
+    "playlistEntriesSummary": "已选 {0} / {1}",
+    "singleTrackDetected": "单首曲目已准备好下载",
+    "selectAll": "全选",
+    "deselectAll": "取消全选",
+    "selectAtLeastOne": "请至少选择播放列表中的一首曲目。",
+    "formatOggDesc": "Ogg Vorbis",
+    "formatWavDesc": "无压缩 PCM",
+    "wavNotice": "WAV 保存无损未压缩 PCM 音频（转换需要 ffmpeg）。",
+    "autoQueueToggle": "完成后加入播放队列",
+    "autoPlayFirstToggle": "自动播放第一首曲目",
+    "queueTitle": "下载队列",
+    "queueSubtitle": "进行中、排队中和最近的 yt-dlp 任务",
+    "clearFinished": "清除已完成",
+    "emptyQueueTitle": "队列为空",
+    "emptyQueueDesc": "在上方粘贴链接即可开始下载曲目或播放列表。",
+    "etaLabel": "剩余 {0}",
+    "cancelJobAria": "取消 {0}",
+    "retryBtn": "重试",
+    "statePending": "排队中",
+    "stateDownloading": "下载中",
+    "statePaused": "已暂停",
+    "stateCompleted": "完成",
+    "stateFailed": "失败",
+    "stateCancelled": "已取消",
+    "finishedTitle": "已下载曲目",
+    "finishedSubtitle": "已索引到媒体库，可离线播放",
+    "emptyFinishedTitle": "暂无已完成的下载",
+    "emptyFinishedDesc": "完成的下载会显示在此处，支持快速播放和入队。",
+    "playNext": "下一首播放"
   }
 }

@@ -31,7 +31,9 @@
     "keyBpmBtn": "Tonart & BPM",
     "commandPaletteTitle": "Befehlspalette / Suche (Strg + K)",
     "search": "Suche",
-    "searchTitle": "Suche & Streaming-Anbieter"
+    "searchTitle": "Suche & Streaming-Anbieter",
+    "downloads": "Downloads",
+    "downloadsTitle": "Downloads (yt-dlp)"
   },
   "player": {
     "track": "Titel",
@@ -2978,5 +2980,41 @@
     "save": "Als Playlist speichern",
     "saved": "Playlist „{0}“ gespeichert",
     "error": "Playlist konnte nicht erstellt werden: {0}"
+  },
+  "downloads": {
+    "title": "Downloads",
+    "subtitle": "Titel und Wiedergabelisten über yt-dlp herunterladen und direkt in die Bibliothek aufnehmen",
+    "openWindow": "In Fenster öffnen",
+    "previewBtn": "Prüfen",
+    "probing": "Wird geprüft...",
+    "playlistEntriesSummary": "{0} von {1} ausgewählt",
+    "singleTrackDetected": "Einzelner Titel bereit zum Download",
+    "selectAll": "Alle auswählen",
+    "deselectAll": "Alle abwählen",
+    "selectAtLeastOne": "Wähle mindestens einen Titel aus der Wiedergabeliste aus.",
+    "formatOggDesc": "Ogg Vorbis",
+    "formatWavDesc": "Unkomprimiertes PCM",
+    "wavNotice": "WAV speichert unkomprimiertes PCM-Audio ohne Qualitätsverlust (benötigt ffmpeg).",
+    "autoQueueToggle": "Nach Abschluss zur Warteschlange hinzufügen",
+    "autoPlayFirstToggle": "Ersten Titel automatisch abspielen",
+    "queueTitle": "Download-Warteschlange",
+    "queueSubtitle": "Aktive, wartende und kürzliche yt-dlp-Aufträge",
+    "clearFinished": "Abgeschlossene leeren",
+    "emptyQueueTitle": "Warteschlange ist leer",
+    "emptyQueueDesc": "Füge oben einen Link ein, um Titel oder Wiedergabelisten zu laden.",
+    "etaLabel": "Restzeit {0}",
+    "cancelJobAria": "{0} abbrechen",
+    "retryBtn": "Erneut versuchen",
+    "statePending": "Wartend",
+    "stateDownloading": "Wird geladen",
+    "statePaused": "Pausiert",
+    "stateCompleted": "Fertig",
+    "stateFailed": "Fehlgeschlagen",
+    "stateCancelled": "Abgebrochen",
+    "finishedTitle": "Heruntergeladene Titel",
+    "finishedSubtitle": "In der Bibliothek erfasst und offline abspielbar",
+    "emptyFinishedTitle": "Noch keine abgeschlossenen Downloads",
+    "emptyFinishedDesc": "Fertige Downloads erscheinen hier mit Direktaktionen.",
+    "playNext": "Als Nächstes"
   }
 }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { BarChart3, ListPlus, Music, Play, Radio, Search, Sliders, SlidersHorizontal } from '../ui/icons';
+import { BarChart3, Download, ListPlus, Music, Play, Radio, Search, Sliders, SlidersHorizontal } from '../ui/icons';
 import type { Translations } from '../../i18n';
 import type { MainTabType } from '../../types/navigation';
 
@@ -23,6 +23,7 @@ export function navTabs(loc: Translations): NavTab[] {
     { id: 'radio', label: loc.nav.radio, icon: <Radio size={14} />, title: loc.nav.radio },
     { id: 'dsp', label: loc.nav.dsp, icon: <SlidersHorizontal size={14} />, title: loc.nav.dsp },
     { id: 'stats', label: loc.nav.stats, icon: <BarChart3 size={14} />, title: loc.nav.stats },
+    { id: 'downloads', label: loc.nav.downloads, icon: <Download size={14} />, title: loc.nav.downloadsTitle },
     { id: DETACHED_NAV_TAB, label: loc.nav.search, icon: <Search size={14} />, title: loc.nav.searchTitle },
   ];
 }
