@@ -113,80 +113,169 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
   };
   const playing = status.state === 'Playing';
   return (
-    <div className="grid grid-cols-1 items-center gap-x-4 gap-y-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-      {/* Media transport: the centre of the row */}
-      <div className="order-1 flex items-center justify-center gap-2 lg:order-2 lg:justify-self-center">
-        <Chip
-          tone="cyan"
-          pressed={queue.shuffle}
-          onClick={handleToggleShuffle}
-          aria-label={loc.shortcuts.shuffle}
-          title={loc.shortcuts.shuffle}
-          className={roundToggleClass}
-        >
-          <Shuffle className="size-4" />
-        </Chip>
+    <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-1 items-center gap-x-4 gap-y-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+        {/* Media transport: the centre of the row */}
+        <div className="order-1 flex items-center justify-center gap-2 lg:order-2 lg:justify-self-center">
+          <Chip
+            tone="cyan"
+            pressed={queue.shuffle}
+            onClick={handleToggleShuffle}
+            aria-label={loc.shortcuts.shuffle}
+            title={loc.shortcuts.shuffle}
+            className={roundToggleClass}
+          >
+            <Shuffle className="size-4" />
+          </Chip>
 
-        <IconButton label={loc.player.previous} onClick={handlePrevious} className={transportClass}>
-          <SkipBack />
-        </IconButton>
-        <IconButton
-          size="xl"
-          variant="primary"
-          onClick={handlePlayPause}
-          label={playing ? loc.player.pause : loc.player.play}
-        >
-          {playing ? <Pause /> : <Play />}
-        </IconButton>
-        <IconButton label={loc.player.next} onClick={handleNext} className={transportClass}>
-          <SkipForward />
-        </IconButton>
+          <IconButton label={loc.player.previous} onClick={handlePrevious} className={transportClass}>
+            <SkipBack />
+          </IconButton>
+          <IconButton
+            size="xl"
+            variant="primary"
+            onClick={handlePlayPause}
+            label={playing ? loc.player.pause : loc.player.play}
+          >
+            {playing ? <Pause /> : <Play />}
+          </IconButton>
+          <IconButton label={loc.player.next} onClick={handleNext} className={transportClass}>
+            <SkipForward />
+          </IconButton>
 
-        <Chip
-          tone="pink"
-          pressed={queue.loop_mode !== 'None'}
-          onClick={handleCycleLoopMode}
-          aria-label={queue.loop_mode === 'Track' ? loc.player.loopTrack : queue.loop_mode === 'Queue' ? loc.player.loopQueue : loc.player.loopOff}
-          title={queue.loop_mode === 'Track' ? loc.player.loopTrack : queue.loop_mode === 'Queue' ? loc.player.loopQueue : loc.player.loopOff}
-          className={cn(roundToggleClass, 'relative')}
-        >
-          {queue.loop_mode === 'Track' ? <Repeat1 className="size-4" /> : <Repeat className="size-4" />}
-          {queue.loop_mode === 'Queue' && (
-            <span aria-hidden="true" className="absolute right-1 bottom-1 size-1 rounded-full bg-accent-pink" />
-          )}
-        </Chip>
+          <Chip
+            tone="pink"
+            pressed={queue.loop_mode !== 'None'}
+            onClick={handleCycleLoopMode}
+            aria-label={queue.loop_mode === 'Track' ? loc.player.loopTrack : queue.loop_mode === 'Queue' ? loc.player.loopQueue : loc.player.loopOff}
+            title={queue.loop_mode === 'Track' ? loc.player.loopTrack : queue.loop_mode === 'Queue' ? loc.player.loopQueue : loc.player.loopOff}
+            className={cn(roundToggleClass, 'relative')}
+          >
+            {queue.loop_mode === 'Track' ? <Repeat1 className="size-4" /> : <Repeat className="size-4" />}
+            {queue.loop_mode === 'Queue' && (
+              <span aria-hidden="true" className="absolute right-1 bottom-1 size-1 rounded-full bg-accent-pink" />
+            )}
+          </Chip>
+        </div>
+
+        {/* Tools: grouped by purpose, wrapping as clusters instead of single buttons */}
+        <div className="order-2 flex flex-wrap items-center gap-1.5 lg:order-1 lg:justify-self-start">
+          <ToolGroup size="sm" className="flex items-center gap-1">
+            {/* One bookmark control: click saves a bookmark, the attached options button opens the points menu */}
+            <div className="flex items-center">
+              <Button
+                variant={activeTrackId ? 'tinted' : 'secondary'}
+                tone="amber"
+                size="sm"
+                onClick={handleSaveBookmark}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  openPointsMenu();
+                }}
+                title={loc.player.bookmarkDesc}
+                className="h-7 rounded-r-none"
+              >
+                <Bookmark fill={activeTrackId ? 'currentColor' : 'none'} className="text-accent-amber" />
+                {loc.player.bookmark}
+              </Button>
+              {/* Neutral while the track has no points; takes the points colour (cyan) once it has some */}
+              <Button
+                variant={hasPoints ? 'tinted' : 'secondary'}
+                tone={hasPoints ? 'cyan' : undefined}
+                size="sm"
+                onClick={openPointsMenu}
+                aria-label={loc.player.bookmarkOptions}
+                title={hasPoints ? fmt(loc.player.bookmarksModalTitle, String(currentTrackBookmarks.length)) : loc.player.bookmarkOptions}
+                className="h-7 rounded-l-none border-l-0 px-1.5"
+              >
+                {hasPoints && <span className="font-mono text-2xs font-bold">{currentTrackBookmarks.length}</span>}
+                <ChevronDown className="size-3" />
+              </Button>
+            </div>
+          </ToolGroup>
+
+          <ToolGroup size="sm" className="flex items-center gap-1">
+            <Chip
+              tone="cyan"
+              pressed={loopPointA !== null}
+              onClick={() => {
+                const pos = currentPositionMs(status.position_ms);
+                setLoopPointA(pos);
+                showMessage(fmt(loc.player.pointAUpdatedMsg, formatTimeMs(pos)));
+              }}
+              title={loopPointA !== null
+                ? fmt(loc.player.pointATooltip, formatTimeMs(loopPointA), String(loopPointA))
+                : loc.player.setPointAAtCurrent}
+              className="h-7 min-w-8 font-bold"
+            >
+              A
+            </Chip>
+            <Chip
+              tone="pink"
+              pressed={loopPointB !== null}
+              onClick={() => {
+                const pos = currentPositionMs(status.position_ms);
+                setLoopPointB(pos);
+                showMessage(fmt(loc.player.pointBUpdatedMsg, formatTimeMs(pos)));
+              }}
+              title={loopPointB !== null
+                ? fmt(loc.player.pointBTooltip, formatTimeMs(loopPointB), String(loopPointB))
+                : loc.player.setPointBAtCurrent}
+              className="h-7 min-w-8 font-bold"
+            >
+              B
+            </Chip>
+
+            <Chip
+              tone="cyan"
+              pressed={loopPointA !== null && loopPointB !== null}
+              onClick={() => setIsLoopEditorOpen(true)}
+              aria-label={loc.player.editLoopTooltip}
+              title={loc.player.editLoopTooltip}
+              className="h-7 min-w-8 px-2"
+            >
+              <Sliders />
+            </Chip>
+
+            <Chip
+              tone="cyan"
+              pressed={practiceSession.phase !== 'idle'}
+              onClick={() => setIsPracticeModeOpen(true)}
+              aria-label={loc.practice.title}
+              title={loc.practice.title}
+              className="h-7 min-w-8 px-2"
+            >
+              <Metronome />
+            </Chip>
+          </ToolGroup>
+        </div>
+
+        {/* Volume */}
+        <PlayerVolumeCluster
+          volumeFallback={status.volume}
+          volumeUnit={volumeUnit}
+          loc={loc}
+          handleToggleMute={handleToggleMute}
+          handleVolumeChange={handleVolumeChange}
+          handleToggleVolumeUnit={handleToggleVolumeUnit}
+          formatVolumeValue={formatVolumeValue}
+        />
       </div>
 
-      {/* Tools: grouped by purpose, wrapping as clusters instead of single buttons */}
-      <div className="order-2 flex flex-wrap items-center gap-1.5 lg:order-1 lg:justify-self-start">
-        <ToolGroup size="sm" className="flex items-center gap-1">
-        {/* One bookmark control: click saves a bookmark, the attached options button opens the points menu */}
-        <div className="flex items-center">
-          <Button
-            variant={activeTrackId ? 'tinted' : 'secondary'}
-            tone="amber"
-            size="sm"
-            onClick={handleSaveBookmark}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              openPointsMenu();
-            }}
-            title={loc.player.bookmarkDesc}
-            className="h-7 rounded-r-none"
-          >
-            <Bookmark fill={activeTrackId ? 'currentColor' : 'none'} className="text-accent-amber" />
-            {loc.player.bookmark}
-          </Button>
+      {/* Slim contextual pill row when a bookmark or A-B loop point is active */}
+      {(currentBookmark !== null || hasLoopPoint) && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           {currentBookmark !== null && (
-            <>
+            <ToolGroup size="sm" className="flex items-center gap-0.5 px-1 py-0.5">
               <Button
                 variant="tinted"
                 tone="amber"
                 size="sm"
                 onClick={() => handleJumpToBookmark(currentBookmark)}
                 title={fmt(loc.player.bookmarkJump, formatTime(currentBookmark))}
-                className="h-7 rounded-none border-l-0 px-2 font-mono tabular-nums"
+                className="h-6.5 rounded-lg px-2 font-mono tabular-nums"
               >
+                <Bookmark fill="currentColor" className="size-3 text-accent-amber" />
                 {formatTime(currentBookmark)}
               </Button>
               <Button
@@ -195,115 +284,53 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
                 onClick={handleDeleteBookmark}
                 aria-label={loc.player.bookmarkDelete}
                 title={loc.player.bookmarkDelete}
-                className="h-7 rounded-none border-l-0 px-1.5"
+                className="h-6.5 rounded-lg px-1.5"
               >
                 <X />
               </Button>
-            </>
+            </ToolGroup>
           )}
-          {/* Neutral while the track has no points; takes the points colour (cyan) once it has some */}
-          <Button
-            variant={hasPoints ? 'tinted' : 'secondary'}
-            tone={hasPoints ? 'cyan' : undefined}
-            size="sm"
-            onClick={openPointsMenu}
-            aria-label={loc.player.bookmarkOptions}
-            title={hasPoints ? fmt(loc.player.bookmarksModalTitle, String(currentTrackBookmarks.length)) : loc.player.bookmarkOptions}
-            className="h-7 rounded-l-none border-l-0 px-1.5"
-          >
-            {hasPoints && <span className="font-mono text-2xs font-bold">{currentTrackBookmarks.length}</span>}
-            <ChevronDown className="size-3" />
-          </Button>
-        </div>
 
-        </ToolGroup>
-
-
-        <ToolGroup size="sm" className="flex items-center gap-1">
-        <Chip
-          tone="cyan"
-          pressed={loopPointA !== null}
-          onClick={() => {
-            const pos = currentPositionMs(status.position_ms);
-            setLoopPointA(pos);
-            showMessage(fmt(loc.player.pointAUpdatedMsg, formatTimeMs(pos)));
-          }}
-          title={loopPointA !== null
-            ? fmt(loc.player.pointATooltip, formatTimeMs(loopPointA), String(loopPointA))
-            : loc.player.setPointAAtCurrent}
-          className="h-7 min-w-8 font-bold"
-        >
-          A
-        </Chip>
-        <Chip
-          tone="pink"
-          pressed={loopPointB !== null}
-          onClick={() => {
-            const pos = currentPositionMs(status.position_ms);
-            setLoopPointB(pos);
-            showMessage(fmt(loc.player.pointBUpdatedMsg, formatTimeMs(pos)));
-          }}
-          title={loopPointB !== null
-            ? fmt(loc.player.pointBTooltip, formatTimeMs(loopPointB), String(loopPointB))
-            : loc.player.setPointBAtCurrent}
-          className="h-7 min-w-8 font-bold"
-        >
-          B
-        </Chip>
-
-        {/* A-B loop editor, with a clear button once a point is set */}
-        <div className="flex items-center">
-          <Chip
-            tone="cyan"
-            pressed={loopPointA !== null && loopPointB !== null}
-            onClick={() => setIsLoopEditorOpen(true)}
-            aria-label={loc.player.editLoopTooltip}
-            title={loc.player.editLoopTooltip}
-            className={cn('h-7 min-w-8 px-2', hasLoopPoint && 'rounded-r-none')}
-          >
-            <Sliders />
-          </Chip>
           {hasLoopPoint && (
-            <Button
-              variant="danger"
-              size="sm"
-              onClick={() => {
-                setLoopPointA(null);
-                setLoopPointB(null);
-                showMessage(loc.player.clearedLoopMsg);
-              }}
-              aria-label={loc.shortcuts.loopClear}
-              title={loc.shortcuts.loopClear}
-              className="h-7 rounded-l-none border-l-0 px-1.5"
-            >
-              <X />
-            </Button>
+            <ToolGroup size="sm" className="flex items-center gap-1 px-1.5 py-0.5">
+              {loopPointA !== null && (
+                <button
+                  type="button"
+                  onClick={() => setIsLoopEditorOpen(true)}
+                  title={fmt(loc.player.pointATooltip, formatTimeMs(loopPointA), String(loopPointA))}
+                  className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 font-mono text-2xs font-semibold text-accent-cyan tabular-nums hover:bg-white/5"
+                >
+                  A {formatTimeMs(loopPointA)}
+                </button>
+              )}
+              {loopPointB !== null && (
+                <button
+                  type="button"
+                  onClick={() => setIsLoopEditorOpen(true)}
+                  title={fmt(loc.player.pointBTooltip, formatTimeMs(loopPointB), String(loopPointB))}
+                  className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 font-mono text-2xs font-semibold text-accent-pink tabular-nums hover:bg-white/5"
+                >
+                  B {formatTimeMs(loopPointB)}
+                </button>
+              )}
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => {
+                  setLoopPointA(null);
+                  setLoopPointB(null);
+                  showMessage(loc.player.clearedLoopMsg);
+                }}
+                aria-label={loc.shortcuts.loopClear}
+                title={loc.shortcuts.loopClear}
+                className="h-6.5 rounded-lg px-1.5"
+              >
+                <X />
+              </Button>
+            </ToolGroup>
           )}
         </div>
-
-        <Chip
-          tone="cyan"
-          pressed={practiceSession.phase !== 'idle'}
-          onClick={() => setIsPracticeModeOpen(true)}
-          aria-label={loc.practice.title}
-          title={loc.practice.title}
-          className="h-7 min-w-8 px-2"
-        >
-          <Metronome />
-        </Chip>
-        </ToolGroup>
-      </div>
-
-      {/* Volume */}
-      <PlayerVolumeCluster
-        volumeFallback={status.volume}
-        volumeUnit={volumeUnit}
-        loc={loc}
-        handleToggleMute={handleToggleMute}
-        handleVolumeChange={handleVolumeChange}
-        handleToggleVolumeUnit={handleToggleVolumeUnit}
-        formatVolumeValue={formatVolumeValue}
-      />
+      )}
     </div>
   );
 });

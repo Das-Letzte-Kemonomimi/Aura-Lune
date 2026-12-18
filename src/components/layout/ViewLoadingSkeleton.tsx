@@ -503,8 +503,8 @@ function LibraryViewSkeleton({
       aria-label={loadingLabel}
       className="flex flex-col gap-4 motion-safe:animate-fade-in"
     >
-      {/* Header panel + 3 stat tiles */}
-      <Card variant="panel" padding="md" className="relative flex flex-col gap-4 overflow-hidden">
+      {/* Header panel */}
+      <Card variant="panel" padding="md" className="relative overflow-hidden">
         <AmbientGlow />
         <div className="relative flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -519,18 +519,6 @@ function LibraryViewSkeleton({
             <Skeleton className="h-8 w-24 rounded-lg" />
             <SkeletonLoadingPill label={loadingLabel} />
           </div>
-        </div>
-
-        <div className="relative grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          {(['pink', 'purple', 'cyan'] as const).map((tone) => (
-            <Card key={tone} padding="row" className="flex items-center gap-3">
-              <Skeleton tone={tone} shape="circle" className="size-9" />
-              <div className="flex flex-col gap-1.5">
-                <Skeleton className="h-3 w-16 rounded-md" />
-                <Skeleton className="h-4.5 w-14 rounded-md" />
-              </div>
-            </Card>
-          ))}
         </div>
       </Card>
 
@@ -826,6 +814,18 @@ function DspViewSkeleton({ loadingLabel }: { loadingLabel: string }) {
           </Card>
         ))}
       </div>
+
+      {/* Compact live FFT spectrum bar paired with 10-band graphic EQ */}
+      <Card padding="sm" className="flex flex-col gap-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Skeleton tone="cyan" className="size-7 rounded-lg" />
+            <Skeleton className="h-4 w-44 rounded-md" />
+          </div>
+          <Skeleton className="h-3 w-48 max-w-[35vw] rounded-md" />
+        </div>
+        <Skeleton tone="cyan" className="h-22 w-full rounded-xl" />
+      </Card>
 
       {/* 10-band graphic EQ */}
       <Card variant="panel" padding="md" className="flex flex-col gap-4">

@@ -1,7 +1,7 @@
-import React from 'react';
-import { Activity, BarChart2, Disc3, ListPlus, ListX, Mic2, Tv } from '../../../components/ui/icons';
+import React, { useState } from 'react';
+import { Activity, BarChart2, ChevronDown, Disc3, ListPlus, ListX, Mic2, Tv } from '../../../components/ui/icons';
 import type { PlayerViewProps } from '../PlayerView';
-import { Button, Chip, ToolGroup, type Tone } from '../../../components/ui';
+import { Button, Chip, MenuItem, Popover, ToolGroup, type Tone } from '../../../components/ui';
 import { textTones } from '../../../components/ui/tones';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
@@ -79,25 +79,10 @@ export const PlayerTrackTools: React.FC<PlayerTrackToolsProps> = React.memo(({
   showLyrics,
 }) => {
   const titled = useShortcutTitle(loc);
+  const [analysisMenuOpen, setAnalysisMenuOpen] = useState(false);
+
   return (
   <div className="flex flex-wrap items-center gap-2">
-    <ToolGroup label={loc.nav.analysisBtn} className="flex items-center gap-0.5">
-      <ToolButton icon={<Activity />} tone="cyan" title={loc.nav.keyBpmTitle} onClick={() => setIsKeyBpmModalOpen(true)}>
-        {loc.nav.keyBpmBtn}
-      </ToolButton>
-      <ToolButton icon={<BarChart2 />} tone="pink" title={loc.nav.analysisTitle} onClick={() => setIsAnalysisModalOpen(true)}>
-        {loc.nav.analysisBtn}
-      </ToolButton>
-      <ToolButton
-        icon={<Disc3 />}
-        tone="pink"
-        title={`${loc.nav.harmonicSuggester} (Camelot & BPM)`}
-        onClick={() => setIsHarmonicSuggesterOpen(true)}
-      >
-        {loc.nav.harmonicDj}
-      </ToolButton>
-    </ToolGroup>
-
     <ToolGroup label={loc.nav.lyrics} className="flex items-center gap-0.5">
       <LyricsToggle
         icon={<Mic2 />}
@@ -143,6 +128,61 @@ export const PlayerTrackTools: React.FC<PlayerTrackToolsProps> = React.memo(({
         )}
       </ToolGroup>
     )}
+
+    {/* Secondary analysis & harmonic tools consolidated into a compact menu */}
+    <Popover
+      open={analysisMenuOpen}
+      onClose={() => setAnalysisMenuOpen(false)}
+      label={loc.nav.analysisBtn}
+      align="start"
+      className="min-w-52"
+      trigger={
+        <Chip
+          tone="cyan"
+          pressed={analysisMenuOpen}
+          onClick={() => setAnalysisMenuOpen((open) => !open)}
+          title={loc.nav.analysisTitle}
+          aria-haspopup="menu"
+          aria-expanded={analysisMenuOpen}
+          className="h-9 rounded-2xl px-3"
+        >
+          <BarChart2 className="text-accent-cyan" />
+          <span>{loc.nav.analysisBtn}</span>
+          <ChevronDown className={cn('size-3.5 text-fg-muted transition-transform', analysisMenuOpen && 'rotate-180')} />
+        </Chip>
+      }
+    >
+      <MenuItem
+        icon={<Activity size={15} className="text-accent-cyan" />}
+        title={loc.nav.keyBpmTitle}
+        onClick={() => {
+          setIsKeyBpmModalOpen(true);
+          setAnalysisMenuOpen(false);
+        }}
+      >
+        {loc.nav.keyBpmBtn}
+      </MenuItem>
+      <MenuItem
+        icon={<BarChart2 size={15} className="text-accent-pink" />}
+        title={loc.nav.analysisTitle}
+        onClick={() => {
+          setIsAnalysisModalOpen(true);
+          setAnalysisMenuOpen(false);
+        }}
+      >
+        {loc.nav.analysisBtn}
+      </MenuItem>
+      <MenuItem
+        icon={<Disc3 size={15} className="text-accent-pink" />}
+        title={`${loc.nav.harmonicSuggester} (Camelot & BPM)`}
+        onClick={() => {
+          setIsHarmonicSuggesterOpen(true);
+          setAnalysisMenuOpen(false);
+        }}
+      >
+        {loc.nav.harmonicDj}
+      </MenuItem>
+    </Popover>
   </div>
   );
 });
