@@ -117,6 +117,7 @@ function titleCell(row: LibraryCellRow, loc: Translations): React.ReactNode {
       compact={compact}
       isCurrent={isCurrent}
       favorite={track.is_favorite}
+      source={track.source}
     />
   );
 }

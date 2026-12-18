@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, Clock, Copy, Disc, Edit3, FileCode, Flame, Heart, LayoutGrid, List, ListFilter, Mic2, Moon, Music, Play, Plus, Search, Sparkles, Star, X, Zap } from '../../../components/ui/icons';
+import { AlertTriangle, Clock, Copy, Disc, Download, Edit3, FileCode, Flame, Heart, LayoutGrid, List, ListFilter, Mic2, Moon, Music, Play, Plus, Search, Sparkles, Star, X, Zap } from '../../../components/ui/icons';
 import { requestDescribePlaylist } from '../../../state/describePlaylist';
 import { errorMessage, invoke } from '../../../api/ipc';
 import { savedSmartFilter } from '../../../hooks/useSmartPlaylists';
@@ -83,6 +83,7 @@ const SMART_COLLECTIONS = (
   { id: 'hires', label: loc.library.smartHiRes, icon: Sparkles, tone: 'purple' },
   { id: 'high_bpm', label: loc.library.quickVibeFastBpm, icon: Zap, tone: 'pink' },
   { id: 'forgotten', label: loc.library.quickVibeForgotten, icon: Moon, tone: 'cyan' },
+  { id: 'downloaded', label: loc.library.smartDownloaded, icon: Download, tone: 'purple' },
 ];
 
 /** Tracks / albums / artists switch, live search, and context-aware filters/sorting. */

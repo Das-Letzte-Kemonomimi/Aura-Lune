@@ -687,7 +687,8 @@
     "resizeColumn": "Latitudinem columnae muta: {0}",
     "discHeader": "Discus {0}",
     "sortComposer": "Compositor",
-    "colComposer": "Compositor"
+    "colComposer": "Compositor",
+    "smartDownloaded": "Recepta"
   },
   "playlists": {
     "title": "Indices Cantuum Tui",
@@ -3015,6 +3016,9 @@
     "finishedSubtitle": "In bibliotheca relati et sine rete parati",
     "emptyFinishedTitle": "Nulli cantus recepti",
     "emptyFinishedDesc": "Cantus perfecti hic cum imperiis celeribus apparent.",
-    "playNext": "Proximo cane"
+    "playNext": "Proximo cane",
+    "downloadTrack": "Recipe",
+    "downloadCollection": "Recipe",
+    "downloadCurrentTrack": "Cantum recipe"
   }
 }

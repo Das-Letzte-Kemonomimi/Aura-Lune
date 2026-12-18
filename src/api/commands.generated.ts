@@ -281,6 +281,7 @@ export const COMMAND_NAMES = [
   'ytdlp_cancel',
   'ytdlp_clear_finished',
   'ytdlp_enqueue',
+  'ytdlp_enqueue_provider_items',
   'ytdlp_list_jobs',
   'ytdlp_probe_url',
 ] as const;

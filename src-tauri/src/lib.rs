@@ -334,6 +334,7 @@ pub fn run() {
             toggle_stop_after_current,
             ytdlp_probe_url,
             ytdlp_enqueue,
+            ytdlp_enqueue_provider_items,
             ytdlp_cancel,
             ytdlp_list_jobs,
             ytdlp_clear_finished,

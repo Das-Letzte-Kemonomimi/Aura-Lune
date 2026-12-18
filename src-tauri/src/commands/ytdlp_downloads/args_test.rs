@@ -129,3 +129,37 @@ fn parse_stdout_line_parses_progress_and_done_lines() {
 
     assert_eq!(parse_stdout_line("[download] Destination: foo.opus"), None);
 }
+
+#[test]
+fn youtube_provider_item_url_maps_tracks_albums_and_playlists() {
+    assert_eq!(
+        youtube_provider_item_url("track", "dQw4w9WgXcQ").unwrap(),
+        (
+            "https://music.youtube.com/watch?v=dQw4w9WgXcQ".to_string(),
+            false
+        )
+    );
+    assert_eq!(
+        youtube_provider_item_url("playlist", "VLPL123").unwrap(),
+        (
+            "https://music.youtube.com/playlist?list=PL123".to_string(),
+            true
+        )
+    );
+    assert_eq!(
+        youtube_provider_item_url("album", "MPREb_abc").unwrap(),
+        (
+            "https://music.youtube.com/browse/MPREb_abc".to_string(),
+            true
+        )
+    );
+    assert_eq!(
+        youtube_provider_item_url("album", "OLAK5uy_xyz").unwrap(),
+        (
+            "https://music.youtube.com/playlist?list=OLAK5uy_xyz".to_string(),
+            true
+        )
+    );
+    assert!(youtube_provider_item_url("track", "   ").is_err());
+    assert!(youtube_provider_item_url("artist", "UC123").is_err());
+}

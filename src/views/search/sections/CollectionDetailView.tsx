@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { ArrowLeft, Clock, Disc, ListPlus, Music, Play, Shuffle, User } from '../../../components/ui/icons';
+import { ArrowLeft, Clock, Disc, Download, ListPlus, Music, Play, Shuffle, User } from '../../../components/ui/icons';
+import { errorMessage, invoke } from '../../../api/ipc';
 import { Badge, Button, Card, DetailHero, EmptyState, Skeleton } from '../../../components/ui';
 import type { CatalogItem, CollectionDetail, QueueInsertMode } from '../../../types/integrations';
 import type { Translations } from '../../../i18n';
@@ -80,7 +81,23 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
   const playable = collection.tracks.filter((t) => t.kind === 'track');
   const isArtist = collection.kind === 'artist';
   const isServerPlaylist = collection.kind === 'playlist' && canSyncProvider(collection.provider_id);
+  const canDownloadYouTubeCollection =
+    collection.provider_id === 'youtube' &&
+    (collection.kind === 'album' || collection.kind === 'playlist');
   const changed = () => onPlaylistChanged?.();
+
+  const handleDownloadCollection = () => {
+    void invoke('ytdlp_enqueue_provider_items', {
+      request: {
+        provider_id: 'youtube',
+        kind: collection.kind,
+        external_id: collection.id,
+        title: collection.title,
+      },
+    }).catch((e: unknown) => {
+      showMessage?.(errorMessage(e), true);
+    });
+  };
   // A total that skips unknown lengths would be wrong, so it shows only when every track has one.
   const totalMs = playable.every((t) => t.duration_ms)
     ? playable.reduce((sum, t) => sum + (t.duration_ms ?? 0), 0)
@@ -151,6 +168,12 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
                   {copy.addToQueue}
                 </Button>
               </>
+            )}
+            {canDownloadYouTubeCollection && (
+              <Button variant="tinted" tone="purple" onClick={handleDownloadCollection}>
+                <Download />
+                {loc.downloads.downloadCollection}
+              </Button>
             )}
             {isServerPlaylist && (
               <ServerPlaylistActions
