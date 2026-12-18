@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Copy,
   Download,
+  FileCode,
   FileEdit,
   FilePlus,
   FolderOpen,
@@ -18,10 +19,13 @@ import type { LibraryViewProps } from '../LibraryView';
 import { cn } from '../../../utils/cn';
 import { Badge, Button, MenuItem, PageHeader, Popover, Spinner } from '../../../components/ui';
 
-export type LibraryHeaderProps = Pick<LibraryViewProps, 'loc' | 'filteredTracks' | 'tracks' | 'albumsWithoutCoverCount' | 'coverSyncProgress' | 'handleShuffleAll' | 'setShowDownloadHub' | 'onOpenDownloads' | 'handlePickFolder' | 'handlePickFiles' | 'setIsScanFolderOpen' | 'isScanFolderOpen' | 'libraryRefresh' | 'startLibraryRefresh' | 'handleTriggerBackgroundCoverFetch' | 'setIsFacetsFilterEnabled' | 'isFacetsFilterEnabled' | 'setIsDuplicateFinderOpen' | 'setIsFileRenamerOpen'>;
+export type LibraryHeaderProps = Pick<LibraryViewProps, 'loc' | 'filteredTracks' | 'tracks' | 'albums' | 'albumsWithoutCoverCount' | 'coverSyncProgress' | 'handleShuffleAll' | 'setShowDownloadHub' | 'onOpenDownloads' | 'handlePickFolder' | 'handlePickFiles' | 'setIsScanFolderOpen' | 'isScanFolderOpen' | 'libraryRefresh' | 'startLibraryRefresh' | 'handleTriggerBackgroundCoverFetch' | 'setIsFacetsFilterEnabled' | 'isFacetsFilterEnabled' | 'setIsDuplicateFinderOpen' | 'setIsFileRenamerOpen' | 'setIsCueModalOpen'> & {
+  totalDurationText?: string;
+};
 
 /** Library title with the track count, and the import, scan and tool actions. */
 export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
+  albums,
   albumsWithoutCoverCount,
   coverSyncProgress,
   filteredTracks,
@@ -33,6 +37,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   isScanFolderOpen,
   libraryRefresh,
   loc,
+  setIsCueModalOpen,
   setIsDuplicateFinderOpen,
   setIsFacetsFilterEnabled,
   setIsFileRenamerOpen,
@@ -40,6 +45,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   onOpenDownloads,
   setShowDownloadHub,
   startLibraryRefresh,
+  totalDurationText,
   tracks,
 }) => {
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -62,7 +68,11 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
           </Badge>
         </span>
       }
-      description={loc.library.subtitle}
+      description={
+        albums.length > 0 || totalDurationText
+          ? `${loc.library.subtitle} · ${albums.length} ${loc.library.albums}${totalDurationText ? ` · ${totalDurationText}` : ''}`
+          : loc.library.subtitle
+      }
       actions={
         <>
           <Button
@@ -189,6 +199,15 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               }}
             >
               {loc.library.fileRenamer}
+            </MenuItem>
+            <MenuItem
+              icon={<FileCode size={15} className="text-accent-purple" />}
+              onClick={() => {
+                setToolsOpen(false);
+                setIsCueModalOpen(true);
+              }}
+            >
+              {loc.library.cueSheetBtn}
             </MenuItem>
           </Popover>
         </>

@@ -1178,6 +1178,7 @@ export default function App() {
           onPlayQueueIndex={handlePlayQueueIndex}
           onMoveQueueItem={handleMoveQueueItem}
           onRemoveFromQueue={handleRemoveFromQueue}
+          onSaveQueue={() => modalManager.setIsSaveQueueModalOpen(true)}
           formatTime={formatTime}
           loc={loc}
         />

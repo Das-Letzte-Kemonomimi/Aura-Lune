@@ -57,7 +57,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
 
   return (
     <nav aria-label={loc.nav.mainNavLabel} className="flex max-w-full min-w-0 flex-auto items-center gap-2">
-      <div className={cn(navPill, 'flex-wrap')}>{grouped.map((tab) => renderTab(tab))}</div>
+      <div className={cn(navPill, 'overflow-x-auto scrollbar-none')}>{grouped.map((tab) => renderTab(tab))}</div>
       {/* The whole pill goes away with its tab, so a hidden view leaves no empty background. */}
       {detached && (
         <div data-testid="nav-detached" className={cn(navPill, 'ml-auto shrink-0 border-accent-cyan/35')}>

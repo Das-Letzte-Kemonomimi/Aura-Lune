@@ -165,7 +165,7 @@ export const BigScreenView: React.FC<BigScreenViewProps> = (props) => {
         'fixed inset-0 z-90 flex transform-gpu flex-col justify-between overflow-x-hidden overflow-y-auto px-[clamp(1rem,3vw,3rem)] py-[clamp(0.875rem,3vh,2.25rem)] text-fg will-change-transform',
         showHud ? 'cursor-default' : 'cursor-none',
       )}
-      style={{ background: 'radial-gradient(circle at center, #140e26 0%, #06070e 100%)' }}
+      style={{ background: 'radial-gradient(circle at center, color-mix(in srgb, var(--accent-purple) 14%, var(--bg-deep)) 0%, var(--bg-deep) 100%)' }}
     >
       {/* Top HUD bar */}
       <BigScreenHud
