@@ -130,6 +130,7 @@ function qualityCell(row: QueueCellRow): React.ReactNode {
       }
       detail={detail}
       longLabel={isProvider}
+      compact={row.compact}
     />
   );
 }

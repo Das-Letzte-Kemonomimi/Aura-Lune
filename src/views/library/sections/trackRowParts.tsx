@@ -149,34 +149,47 @@ export interface TrackQualityCellProps {
   detail: string;
   /** Smaller type for a long format label (streaming providers). */
   longLabel?: boolean;
+  /** Compact row density. */
+  compact?: boolean;
 }
 
 /** Quality cell of a track table: format pill, optional ReplayGain pill and a sample rate / bit depth line. */
-export function TrackQualityCell({ format, hiRes, formatSuffix, gain, detail, longLabel }: TrackQualityCellProps) {
+export function TrackQualityCell({ format, hiRes, formatSuffix, gain, detail, longLabel, compact }: TrackQualityCellProps) {
+  const allowWrap = Boolean(longLabel && !detail);
   return (
-    <div className="min-w-0">
-      <div className="flex flex-wrap items-center gap-1.5">
-        {/* Streaming labels ("YT - OPUS 256kbps · Premium") are wider than the column, so they wrap;
-            two lines at most, because the table's rows have a fixed height. */}
+    <div className="w-full min-w-0">
+      <div className="flex min-w-0 flex-nowrap items-center gap-1">
+        {/* Streaming labels without a detail line below ("YT - OPUS 256kbps · Premium") can wrap up to two lines;
+            otherwise keep the badge row strictly single-line so it never overflows the fixed-height row card. */}
         <Badge
           tone={hiRes ? 'cyan' : 'neutral'}
-          size={longLabel ? 'xs' : 'sm'}
+          size={compact || longLabel ? 'xs' : 'sm'}
           mono
           title={`${format}${formatSuffix ?? ''}`}
-          className="max-w-full text-left leading-tight wrap-break-word whitespace-normal"
+          className={cn(
+            'min-w-0 max-w-full',
+            allowWrap ? 'text-left leading-tight wrap-break-word whitespace-normal' : 'overflow-hidden',
+          )}
         >
-          <span className="line-clamp-2">
+          <span className={allowWrap ? 'line-clamp-2' : 'truncate'}>
             {format}
             {formatSuffix}
           </span>
         </Badge>
         {gain && (
-          <Badge tone="purple" mono title={gain.title}>
+          <Badge tone="purple" size="xs" mono title={gain.title} className="shrink-0">
             {gain.label}
           </Badge>
         )}
       </div>
-      {detail && <div className="mt-0.5 truncate font-mono text-xxs text-fg-muted">{detail}</div>}
+      {detail && (
+        <div
+          title={detail}
+          className={cn('truncate font-mono leading-tight text-fg-muted', compact ? 'text-2xs' : 'mt-0.5 text-xxs')}
+        >
+          {detail}
+        </div>
+      )}
     </div>
   );
 }
