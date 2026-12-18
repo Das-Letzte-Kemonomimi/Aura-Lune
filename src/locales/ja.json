@@ -687,7 +687,8 @@
     "resizeColumn": "列幅を変更: {0}",
     "discHeader": "ディスク {0}",
     "sortComposer": "作曲者",
-    "colComposer": "作曲者"
+    "colComposer": "作曲者",
+    "smartDownloaded": "ダウンロード済み"
   },
   "playlists": {
     "title": "プレイリスト",
@@ -3015,6 +3016,9 @@
     "finishedSubtitle": "ライブラリに登録済みでオフライン再生できます",
     "emptyFinishedTitle": "完了したトラックはまだありません",
     "emptyFinishedDesc": "完了したダウンロードはここに表示され、すぐ再生できます。",
-    "playNext": "次に再生"
+    "playNext": "次に再生",
+    "downloadTrack": "ダウンロード",
+    "downloadCollection": "ダウンロード",
+    "downloadCurrentTrack": "曲をダウンロード"
   }
 }

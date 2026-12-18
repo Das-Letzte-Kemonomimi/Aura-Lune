@@ -687,7 +687,8 @@
     "resizeColumn": "Redimensionar coluna: {0}",
     "discHeader": "Disco {0}",
     "sortComposer": "Compositor",
-    "colComposer": "Compositor"
+    "colComposer": "Compositor",
+    "smartDownloaded": "Baixados"
   },
   "playlists": {
     "title": "Suas playlists",
@@ -3015,6 +3016,9 @@
     "finishedSubtitle": "Indexadas na biblioteca e prontas para reprodução offline",
     "emptyFinishedTitle": "Nenhum download concluído",
     "emptyFinishedDesc": "Downloads finalizados aparecem aqui com ações rápidas.",
-    "playNext": "Tocar em seguida"
+    "playNext": "Tocar em seguida",
+    "downloadTrack": "Baixar",
+    "downloadCollection": "Baixar",
+    "downloadCurrentTrack": "Baixar faixa"
   }
 }

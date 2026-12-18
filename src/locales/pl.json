@@ -687,7 +687,8 @@
     "resizeColumn": "Zmień szerokość kolumny: {0}",
     "discHeader": "Płyta {0}",
     "sortComposer": "Kompozytor",
-    "colComposer": "Kompozytor"
+    "colComposer": "Kompozytor",
+    "smartDownloaded": "Pobrane"
   },
   "playlists": {
     "title": "Twoje Playlisty",
@@ -3015,6 +3016,9 @@
     "finishedSubtitle": "Zaindeksowane w bibliotece i gotowe do odtwarzania offline",
     "emptyFinishedTitle": "Brak ukończonych pobrań",
     "emptyFinishedDesc": "Pobrane utwory pojawią się tutaj z szybkimi przyciskami odtwarzania.",
-    "playNext": "Następny"
+    "playNext": "Następny",
+    "downloadTrack": "Pobierz",
+    "downloadCollection": "Pobierz",
+    "downloadCurrentTrack": "Pobierz utwór"
   }
 }

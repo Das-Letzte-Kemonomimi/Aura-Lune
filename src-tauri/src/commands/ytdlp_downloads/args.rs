@@ -60,6 +60,46 @@ pub fn normalize_folder_structure(folder_structure: Option<&str>) -> &'static st
     }
 }
 
+/// Maps a YouTube Music provider item `(kind, external_id)` to `(url, is_playlist)`.
+pub fn youtube_provider_item_url(
+    kind: &str,
+    external_id: &str,
+) -> Result<(String, bool), CommandError> {
+    let clean_id = external_id.trim();
+    if clean_id.is_empty() || clean_id.chars().any(char::is_whitespace) {
+        return Err(CommandError::validation(
+            "Invalid YouTube Music item identifier.",
+        ));
+    }
+    match kind.trim().to_ascii_lowercase().as_str() {
+        "track" => Ok((
+            format!("https://music.youtube.com/watch?v={clean_id}"),
+            false,
+        )),
+        "playlist" => {
+            let list_id = clean_id.strip_prefix("VL").unwrap_or(clean_id);
+            Ok((
+                format!("https://music.youtube.com/playlist?list={list_id}"),
+                true,
+            ))
+        }
+        "album" => {
+            if clean_id.starts_with("MPREb_") {
+                Ok((format!("https://music.youtube.com/browse/{clean_id}"), true))
+            } else {
+                let list_id = clean_id.strip_prefix("VL").unwrap_or(clean_id);
+                Ok((
+                    format!("https://music.youtube.com/playlist?list={list_id}"),
+                    true,
+                ))
+            }
+        }
+        _ => Err(CommandError::validation(format!(
+            "Unsupported item kind for download: {kind}"
+        ))),
+    }
+}
+
 /// Resolves and validates the target download directory.
 pub fn resolve_dest_dir(target_dir: Option<&str>) -> Result<PathBuf, CommandError> {
     if let Some(raw) = target_dir {

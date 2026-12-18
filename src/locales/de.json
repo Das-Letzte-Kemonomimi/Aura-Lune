@@ -687,7 +687,8 @@
     "resizeColumn": "Spaltenbreite ändern: {0}",
     "discHeader": "CD {0}",
     "sortComposer": "Komponist",
-    "colComposer": "Komponist"
+    "colComposer": "Komponist",
+    "smartDownloaded": "Heruntergeladen"
   },
   "playlists": {
     "title": "Deine Wiedergabelisten",
@@ -3015,6 +3016,9 @@
     "finishedSubtitle": "In der Bibliothek erfasst und offline abspielbar",
     "emptyFinishedTitle": "Noch keine abgeschlossenen Downloads",
     "emptyFinishedDesc": "Fertige Downloads erscheinen hier mit Direktaktionen.",
-    "playNext": "Als Nächstes"
+    "playNext": "Als Nächstes",
+    "downloadTrack": "Herunterladen",
+    "downloadCollection": "Herunterladen",
+    "downloadCurrentTrack": "Titel herunterladen"
   }
 }

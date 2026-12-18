@@ -687,7 +687,8 @@
     "resizeColumn": "Muuta sarakkeen leveyttä: {0}",
     "discHeader": "Levy {0}",
     "sortComposer": "Säveltäjä",
-    "colComposer": "Säveltäjä"
+    "colComposer": "Säveltäjä",
+    "smartDownloaded": "Ladatut"
   },
   "playlists": {
     "title": "Omat Soittolistat",
@@ -3015,6 +3016,9 @@
     "finishedSubtitle": "Indeksoitu kirjastoon ja valmis offline-toistoon",
     "emptyFinishedTitle": "Ei valmiita latauksia",
     "emptyFinishedDesc": "Valmiit lataukset näkyvät tässä pikatoiminnoilla.",
-    "playNext": "Toista seuraavaksi"
+    "playNext": "Toista seuraavaksi",
+    "downloadTrack": "Lataa",
+    "downloadCollection": "Lataa",
+    "downloadCurrentTrack": "Lataa kappale"
   }
 }

@@ -687,7 +687,8 @@
     "resizeColumn": "Изменить ширину: {0}",
     "discHeader": "Диск {0}",
     "sortComposer": "Композитор",
-    "colComposer": "Композитор"
+    "colComposer": "Композитор",
+    "smartDownloaded": "Загруженные"
   },
   "playlists": {
     "title": "Ваши плейлисты",
@@ -3015,6 +3016,9 @@
     "finishedSubtitle": "Проиндексированы в библиотеке и готовы к офлайн-воспроизведению",
     "emptyFinishedTitle": "Пока нет завершённых загрузок",
     "emptyFinishedDesc": "Завершённые загрузки появятся здесь с быстрыми действиями.",
-    "playNext": "Следующим"
+    "playNext": "Следующим",
+    "downloadTrack": "Скачать",
+    "downloadCollection": "Скачать",
+    "downloadCurrentTrack": "Скачать трек"
   }
 }

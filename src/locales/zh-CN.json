@@ -687,7 +687,8 @@
     "resizeColumn": "调整列宽: {0}",
     "discHeader": "碟片 {0}",
     "sortComposer": "作曲家",
-    "colComposer": "作曲家"
+    "colComposer": "作曲家",
+    "smartDownloaded": "已下载"
   },
   "playlists": {
     "title": "您的播放列表",
@@ -3015,6 +3016,9 @@
     "finishedSubtitle": "已索引到媒体库，可离线播放",
     "emptyFinishedTitle": "暂无已完成的下载",
     "emptyFinishedDesc": "完成的下载会显示在此处，支持快速播放和入队。",
-    "playNext": "下一首播放"
+    "playNext": "下一首播放",
+    "downloadTrack": "下载",
+    "downloadCollection": "下载",
+    "downloadCurrentTrack": "下载曲目"
   }
 }

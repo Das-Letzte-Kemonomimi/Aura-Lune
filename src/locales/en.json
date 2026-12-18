@@ -687,7 +687,8 @@
     "resizeColumn": "Resize column: {0}",
     "discHeader": "Disc {0}",
     "sortComposer": "Composer",
-    "colComposer": "Composer"
+    "colComposer": "Composer",
+    "smartDownloaded": "Downloaded"
   },
   "playlists": {
     "title": "Your Playlists",
@@ -3015,6 +3016,9 @@
     "finishedSubtitle": "Indexed in your library and ready for offline playback",
     "emptyFinishedTitle": "No finished tracks yet",
     "emptyFinishedDesc": "Completed downloads appear here with quick Play and Queue controls.",
-    "playNext": "Play next"
+    "playNext": "Play next",
+    "downloadTrack": "Download",
+    "downloadCollection": "Download",
+    "downloadCurrentTrack": "Download track"
   }
 }
