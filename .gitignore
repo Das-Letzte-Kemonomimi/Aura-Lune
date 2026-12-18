@@ -33,8 +33,8 @@ packaging/archlinux/*.pkg.tar.*
 *.AppImage
 
 # Local agent state. Base repo skills live in skills/, pinned external skills in skills-lock.json,
-# and plugin hooks in .agents/plugins/auralune/ and .claude/settings.json;
-# generated symlinks, downloaded external skills, and personal overrides stay untracked.
+# generated symlinks, downloaded external skills, and local hook configs
+# (.agents/plugins/auralune/, .claude/settings.json) stay untracked.
 .plans
 .agents/
 .claude/
