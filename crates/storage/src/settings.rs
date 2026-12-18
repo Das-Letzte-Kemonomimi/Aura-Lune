@@ -199,7 +199,7 @@ impl Database {
         &self,
         dsp_presets: &[(&str, &str, f64, f64, f64)],
         themes: &[domain::Theme],
-        playlists: &[(String, Vec<i64>)],
+        playlists: &[(String, String, bool, Vec<i64>)],
     ) -> Result<(usize, usize, usize), StorageError> {
         let mut tx = self.pool.begin().await?;
         let mut restored_presets = 0;
@@ -225,12 +225,14 @@ impl Database {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs() as i64;
-        for (name, track_ids) in playlists {
+        for (name, description, pinned, track_ids) in playlists {
             if let Ok(row) = sqlx::query(
-                "INSERT INTO playlists (name, created_at) VALUES (?1, ?2) RETURNING id;",
+                "INSERT INTO playlists (name, description, created_at, updated_at, pinned) VALUES (?1, ?2, ?3, ?3, ?4) RETURNING id;",
             )
             .bind(name)
+            .bind(description)
             .bind(now)
+            .bind(if *pinned { 1_i64 } else { 0_i64 })
             .fetch_one(&mut *tx)
             .await
             {

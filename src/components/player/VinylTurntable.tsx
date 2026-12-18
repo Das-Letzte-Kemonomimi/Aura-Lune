@@ -32,10 +32,12 @@ interface VinylTurntableProps {
   rpm?: VinylRpm;
   onRpmChange?: (rpm: VinylRpm) => void;
   onOpenLoFi?: () => void;
+  variant?: 'deck' | 'cinema';
+  chromeVisible?: boolean;
   className?: string;
 }
 
-/** Now Playing vinyl mode: a turntable plinth holding the record-and-tonearm stage, with the speed switch, Lo-Fi FX and speed readout under it. */
+/** Now Playing & Cinema vinyl mode: a turntable plinth holding the record-and-tonearm stage, with the speed switch, Lo-Fi FX and speed readout under it. */
 export const VinylTurntable: React.FC<VinylTurntableProps> = ({
   currentLang,
   coverUrl,
@@ -54,6 +56,8 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
   rpm: controlledRpm,
   onRpmChange,
   onOpenLoFi,
+  variant = 'deck',
+  chromeVisible = true,
   className,
 }) => {
   const t = getTranslations(currentLang);
@@ -101,10 +105,13 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
     ? `${simConfig.mode === 'vinyl' ? t.player.displayVinyl : t.player.displayTape} ${Math.round(simConfig.intensity * 100)}%`
     : 'LO-FI';
 
+  const isCinema = variant === 'cinema';
+
   return (
     <div
       className={cn(
-        'flex w-full max-w-69 flex-col items-center gap-2.5 overflow-hidden rounded-3xl border border-line bg-linear-to-br from-surface via-deep to-ink p-3.5 inset-shadow-well transition-shadow duration-700',
+        'flex w-full flex-col items-center overflow-hidden rounded-3xl border border-line bg-linear-to-br from-surface via-deep to-ink inset-shadow-well transition-shadow duration-700',
+        isCinema ? 'gap-3 p-4' : 'max-w-69 gap-2.5 p-3.5',
         isPlaying ? 'shadow-halo-xl shadow-accent-pink/20' : 'shadow-panel',
         className,
       )}
@@ -121,7 +128,12 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
       />
 
       {/* Speed switch, Lo-Fi FX and the live speed readout */}
-      <div className="flex w-full min-w-0 items-center gap-1.5">
+      <div
+        className={cn(
+          'flex w-full min-w-0 items-center gap-1.5 transition-opacity duration-300',
+          isCinema && !chromeVisible ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100',
+        )}
+      >
         <div className="flex items-center gap-0.5 rounded-lg bg-black/25 p-0.5">
           <Chip size="xs" pressed={rpm === 33} onClick={() => setRpm(33)} title={t.player.vinylSpeed33} className="px-1.5">
             33⅓

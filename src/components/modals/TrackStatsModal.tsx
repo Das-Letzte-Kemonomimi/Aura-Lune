@@ -7,7 +7,7 @@ import { fmt } from '../../utils/fmt';
 import { Sparkline } from '../charts';
 import { useTrackListeningStats } from '../../hooks/useRecap';
 import { intlLocale } from '../../views/stats/statsFormat';
-import { Button, Card, ModalBody, ModalFooter, ModalHeader, ModalShell, StatTile } from '../ui';
+import { Badge, Button, Card, ModalBody, ModalFooter, ModalHeader, ModalShell, StatTile } from '../ui';
 
 export interface TrackStatsData {
   id: number;
@@ -22,6 +22,8 @@ export interface TrackStatsData {
   bit_depth?: number | null;
   play_count?: number | null;
   last_played_at?: number | null;
+  source?: string | null;
+  source_url?: string | null;
 }
 
 interface TrackStatsModalProps {
@@ -87,10 +89,22 @@ export const TrackStatsModal: React.FC<TrackStatsModalProps> = ({
       <ModalBody className="flex flex-col gap-4">
         {/* Title and artist */}
         <div>
-          <h3 className="mb-1 text-xl font-bold text-fg">{track.title}</h3>
+          <div className="mb-1 flex flex-wrap items-center gap-2">
+            <h3 className="text-xl font-bold text-fg">{track.title}</h3>
+            {track.source === 'ytdlp' && (
+              <Badge tone="purple" size="xs" mono>
+                yt-dlp
+              </Badge>
+            )}
+          </div>
           <p className="text-sm font-semibold text-accent-pink">
             {track.artist} {track.album ? `• ${track.album}` : ''}
           </p>
+          {track.source === 'ytdlp' && track.source_url && (
+            <p className="mt-1 truncate font-mono text-xs text-fg-muted" title={track.source_url}>
+              {track.source_url}
+            </p>
+          )}
         </div>
 
         {/* Listening metric tiles */}

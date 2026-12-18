@@ -1,4 +1,4 @@
-# FEATURE_MATRIX.md — Rejestr i macierz aktualnych funkcji Auralune (v2.6.1)
+# FEATURE_MATRIX.md — Rejestr i macierz aktualnych funkcji Auralune (v2.7.0)
 
 > **OBOWIĄZKOWA INSTRUKCJA DLA KAŻDEGO AGENTA I PROGRAMISTY:**
 > 1. **ZAWSZE przed proponowaniem nowych funkcji, planowaniem roadmapy lub refaktoryzacją PRZECZYTAJ TEN PLIK**, aby nigdy nie sugerować i nie dublować funkcji, które są już wdrożone w kodzie.
@@ -240,8 +240,9 @@
 - [x] **Asynchroniczny Eksport w Tle z Pływającym HUD**:
   - Skanowanie postępu transkodowania co 150 ms z emisją `transcode_progress`.
   - Pływający wskaźnik HUD (`Floating Background Export Badge`) w prawym dolnym rogu aplikacji z paskiem postępu, procentami, stoperem i przyciskiem szczegółów – brak zamrażania UI.
-- [x] **Wbudowany Importer URL (`UrlAudioImportModal`)**:
-  - Pobieranie audio ze strumieni i serwisów wideo w oparciu o bezpieczny silnik `yt-dlp`.
+- [x] **Karta Pobieranie i Osobne Okno (`DownloadsView`, `DownloadsWindow`)**:
+  - Kolejka `yt-dlp` na żywo z podglądem playlisty, wyborem utworów, wyborem kodeka (`Original`, `FLAC`, `Opus`, `M4A`, `MP3`, `OGG`, `WAV`), anulowaniem (sprzątanie `.part`) oraz oknem pop-out (`?view=downloads`).
+  - Bezpośrednie pobieranie utworów, albumów i playlist z YouTube Music oraz oznaczanie pobranych plików znacznikiem `yt-dlp` i filtrem „Pobrane” w bibliotece.
 - [x] **Narzędzia zewnętrzne (`Ustawienia → Narzędzia zewnętrzne`)**:
   - `yt-dlp` i `deno` instalowane jednym kliknięciem z GitHuba (weryfikacja SHA-256), z codzienną automatyczną aktualizacją; nie są dołączane do AppImage ani `.deb`.
   - Brak narzędzia w YouTube Music, imporcie z URL lub logowaniu przez przeglądarkę prowadzi przyciskiem „Skonfiguruj” prosto do tej karty.

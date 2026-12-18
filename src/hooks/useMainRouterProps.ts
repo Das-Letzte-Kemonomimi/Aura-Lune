@@ -1,9 +1,12 @@
+import { errorMessage, invoke } from '../api/ipc';
+import { fmt } from '../utils/fmt';
 import type { useAudioSettings } from './useAudioSettings';
 import { useShallowMemo } from './useShallowMemo';
 import { useStableCallback } from './useStableCallback';
 import { openAlbumInLibrary } from './useNowPlayingNavigation';
 import { playlistOriginOf } from '../utils/playlistOrigins';
 import type { AppTab } from '../types/navigation';
+import type { Playlist } from '../types/playlist';
 import type { AlbumRecord, TrackRecord } from '../types/library';
 import type { useLibraryManager } from './useLibraryManager';
 import type { useLibraryPlaybackActions } from './useLibraryPlaybackActions';
@@ -16,6 +19,7 @@ import type { useMusicBrainzManager } from './useMusicBrainzManager';
 import type { useAudioMasteringEffects } from './useAudioMasteringEffects';
 import type { useAppPreferences } from './useAppPreferences';
 import type { useSearchIntegrations } from './useSearchIntegrations';
+import type { DownloadsManager } from './useDownloadsManager';
 import type {
   PlayerViewProps,
   LibraryViewProps,
@@ -23,6 +27,7 @@ import type {
   PlaylistsViewProps,
   SearchViewProps,
   StatsDashboardViewProps,
+  DownloadsViewProps,
 } from '../views';
 import type { StemProjectsRouterProps, RadioRouterProps } from '../components';
 
@@ -69,6 +74,7 @@ export type UseMainRouterPropsParams = Partial<MainViewInputs> & {
   audioSettings?: ReturnType<typeof useAudioSettings>;
   preferences?: ReturnType<typeof useAppPreferences>;
   searchManager?: ReturnType<typeof useSearchIntegrations>;
+  downloadsManager?: DownloadsManager;
 };
 
 export function useMainRouterProps(params: UseMainRouterPropsParams) {
@@ -114,12 +120,57 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     p.setCreateStemProjectTrack(p.currentPlayingTrack || null);
     p.setIsCreateStemProjectOpen(true);
   });
+  const handleCreateStemProjectForTrack = useStableCallback((track: TrackRecord) => {
+    p.setCreateStemProjectTrack(track);
+    p.setIsCreateStemProjectOpen(true);
+  });
+  const handlePlayPlaylist = useStableCallback(async (pl: Playlist) => {
+    try {
+      const tr = await invoke<TrackRecord[]>('get_playlist_tracks', { playlistId: pl.id });
+      if (tr.length === 0) {
+        p.showMessage(p.loc.playlists.empty, true);
+        return;
+      }
+      void p.handlePlayLibraryTrack(tr[0], tr, pl, 0);
+    } catch (e: unknown) {
+      p.showMessage(`${p.loc.common.errorPrefix} ${errorMessage(e)}`, true);
+    }
+  });
+  const handleShufflePlaylist = useStableCallback(async (pl: Playlist) => {
+    try {
+      const tr = await invoke<TrackRecord[]>('get_playlist_tracks', { playlistId: pl.id });
+      if (tr.length === 0) {
+        p.showMessage(p.loc.playlists.empty, true);
+        return;
+      }
+      void p.handleShuffleAll(tr, pl);
+    } catch (e: unknown) {
+      p.showMessage(`${p.loc.common.errorPrefix} ${errorMessage(e)}`, true);
+    }
+  });
+  const handleAddPlaylistToQueue = useStableCallback(async (pl: Playlist) => {
+    try {
+      const tr = await invoke<TrackRecord[]>('get_playlist_tracks', { playlistId: pl.id });
+      if (tr.length === 0) {
+        p.showMessage(p.loc.playlists.empty, true);
+        return;
+      }
+      await invoke('add_uris_to_queue', { uris: tr.map((t) => t.path) });
+      await p.refreshQueue();
+      p.showMessage(fmt(p.loc.notifications.loadedTracksToQueueMsg, String(tr.length)));
+    } catch (e: unknown) {
+      p.showMessage(`${p.loc.common.errorPrefix} ${errorMessage(e)}`, true);
+    }
+  });
   const handleOpenProvidersSettings = useStableCallback(() => {
     p.setSettingsTab?.('providers');
     p.setIsSettingsOpen?.(true);
   });
   const handleOpenAddRadioStation = useStableCallback(() => {
     p.setIsAddStationModalOpen(true);
+  });
+  const handleOpenDownloads = useStableCallback(() => {
+    p.setActiveTab?.('downloads');
   });
   // The playlist the playing queue item was queued from, if any (Now Playing shows it and offers to remove the song).
   const nowPlayingPlaylist = playlistOriginOf(p.queueOrigins, p.status?.current_track?.id);
@@ -370,7 +421,7 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     setIsCueModalOpen: p.setIsCueModalOpen,
     setIsDuplicateFinderOpen: p.setIsDuplicateFinderOpen,
     setIsFileRenamerOpen: p.setIsFileRenamerOpen,
-    setIsUrlImportModalOpen: p.setIsUrlImportModalOpen,
+    onOpenDownloads: handleOpenDownloads,
     setShowDownloadHub: p.setShowDownloadHub,
     isScanFolderOpen: p.isScanFolderOpen,
     setIsScanFolderOpen: p.setIsScanFolderOpen,
@@ -462,25 +513,46 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     layoutMaxWidth: p.layoutMaxWidth,
     loc: p.loc,
     playlists: p.playlists,
-    newPlaylistName: p.newPlaylistName,
-    onNewPlaylistNameChange: p.setNewPlaylistName,
-    onCreatePlaylist: p.handleCreatePlaylist,
-    onImportPlaylistM3u8: p.handleImportPlaylistM3u8,
+    tracks: p.tracks,
+    albums: p.albums,
+    activeTrackId: p.activeTrackId,
+    currentPlayingTrack: p.currentPlayingTrack,
+    nowPlayingPlaylist,
     selectedPlaylist: p.selectedPlaylist,
     onSelectPlaylist: p.setSelectedPlaylist,
     playlistTracks: p.playlistTracks,
     onSetPlaylistTracks: p.setPlaylistTracks,
     isLoadingTracks: p.isPlaylistTracksLoading,
-    onPlayLibraryTrack: p.handlePlayLibraryTrack,
-    refreshQueue: p.refreshQueue,
-    showMessage: p.showMessage,
+    onCreatePlaylist: p.handleCreatePlaylist,
+    onUpdatePlaylistDetails: p.handleUpdatePlaylistDetails,
+    onTogglePinPlaylist: p.handleTogglePinPlaylist,
+    onDuplicatePlaylist: p.handleDuplicatePlaylist,
+    onPickPlaylistCover: p.handlePickPlaylistCover,
+    onClearPlaylistCover: p.handleClearPlaylistCover,
+    onImportPlaylistM3u8: p.handleImportPlaylistM3u8,
     onExportPlaylistM3u8: p.handleExportPlaylistM3u8,
     onDeletePlaylist: p.handleDeletePlaylist,
+    onOpenPlaylist: p.handleOpenPlaylist,
+    onPlayPlaylist: handlePlayPlaylist,
+    onShufflePlaylist: handleShufflePlaylist,
+    onAddPlaylistToQueue: handleAddPlaylistToQueue,
+    onPlayLibraryTrack: p.handlePlayLibraryTrack,
+    onShuffleAll: p.handleShuffleAll,
+    refreshQueue: p.refreshQueue,
+    showMessage: p.showMessage,
     formatTime: p.formatTime,
     onAddTrackToQueue: p.handleAddTrackToQueue,
-    onOpenContainingFolder: p.handleOpenContainingFolder,
+    onAddTrackNextToQueue: p.handleAddTrackNextToQueue,
+    onToggleFavorite: p.handleToggleFavorite,
+    onAddTracksToPlaylist: p.handleAddTracksToPlaylist,
     onRemoveTrackFromPlaylist: p.handleRemoveTrackFromPlaylist,
-    onOpenPlaylist: p.handleOpenPlaylist,
+    onRemoveTracksFromPlaylist: p.handleRemoveTracksFromPlaylist,
+    onMovePlaylistTracks: p.handleMovePlaylistTracks,
+    onReplacePlaylistTracks: p.handleReplacePlaylistTracks,
+    onOpenAlbum: handleOpenAlbumInLibrary,
+    onEditTags: p.setTagEditorTrack,
+    onCreateStemProject: handleCreateStemProjectForTrack,
+    onOpenContainingFolder: p.handleOpenContainingFolder,
   });
 
   const searchProps = useShallowMemo<SearchViewProps>({
@@ -521,6 +593,15 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     onOpenRecapModal: handleStatsOpenRecap,
   });
 
+  const handleOpenDownloadsWindow = useStableCallback(() => {
+    void invoke('open_downloads_window');
+  });
+  const downloadsProps = useShallowMemo<DownloadsViewProps>({
+    loc: p.loc,
+    downloads: params.downloadsManager as NonNullable<typeof params.downloadsManager>,
+    onOpenWindow: handleOpenDownloadsWindow,
+  });
+
   return useShallowMemo({
     playerProps,
     libraryProps,
@@ -530,5 +611,6 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     stemProjectsProps,
     radioProps,
     statsProps,
+    downloadsProps: params.downloadsManager ? downloadsProps : undefined,
   });
 }

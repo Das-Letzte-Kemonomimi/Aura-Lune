@@ -10,7 +10,12 @@ import type { Translations } from '../i18n';
 import { formatTime, formatTimeMs } from '../utils/timeFormat';
 import { vinylSimulator } from '../utils/vinylSimulator';
 import { fmt } from '../utils/fmt';
-import { buildPlaylistOrigins, type PlaylistOrigins, type PlaylistRef } from '../utils/playlistOrigins';
+import {
+  buildPlaylistOrigins,
+  buildShuffledPlaylistOrigins,
+  type PlaylistOrigins,
+  type PlaylistRef,
+} from '../utils/playlistOrigins';
 
 export interface UseLibraryPlaybackActionsOptions {
   tracks: TrackRecord[];
@@ -230,7 +235,7 @@ export function useLibraryPlaybackActions({
   });
 
   // Play a library track, with bookmarks, the queue context and the global loop
-  const handlePlayLibraryTrack = useStableCallback(async (track: TrackRecord, contextTracks?: TrackRecord[], playlist?: PlaylistRef) => {
+  const handlePlayLibraryTrack = useStableCallback(async (track: TrackRecord, contextTracks?: TrackRecord[], playlist?: PlaylistRef, startIndexOverride?: number) => {
     if (isPlayingLibraryTrackRef.current) return;
     isPlayingLibraryTrackRef.current = true;
     const safetyTimeout = setTimeout(() => {
@@ -276,7 +281,11 @@ export function useLibraryPlaybackActions({
         });
 
       if (albumPlaybackMode === 'replace') {
-        const trackIdx = effectiveTracks.findIndex((t) => t.id === track.id);
+        const hasValidOverride =
+          startIndexOverride !== undefined &&
+          startIndexOverride >= 0 &&
+          startIndexOverride < effectiveTracks.length;
+        const trackIdx = hasValidOverride ? startIndexOverride : effectiveTracks.findIndex((t) => t.id === track.id);
         const startIndex = trackIdx >= 0 ? trackIdx : 0;
         const items = buildQueueItems();
         await invoke('set_queue', {
@@ -288,7 +297,11 @@ export function useLibraryPlaybackActions({
         onPlaylistQueued?.(playlist ? buildPlaylistOrigins(playlist, items) : new Map(), true);
         await refreshQueue();
       } else if (albumPlaybackMode === 'append') {
-        const trackIdx = effectiveTracks.findIndex((t) => t.id === track.id);
+        const hasValidOverride =
+          startIndexOverride !== undefined &&
+          startIndexOverride >= 0 &&
+          startIndexOverride < effectiveTracks.length;
+        const trackIdx = hasValidOverride ? startIndexOverride : effectiveTracks.findIndex((t) => t.id === track.id);
         const offset = trackIdx >= 0 ? trackIdx : 0;
         const items = buildQueueItems();
         await invoke('extend_and_play_queue', {
@@ -395,7 +408,7 @@ export function useLibraryPlaybackActions({
   });
 
   // Shuffle and immediately play the whole library or the track context
-  const handleShuffleAll = useStableCallback(async (sourceTracks?: TrackRecord[]) => {
+  const handleShuffleAll = useStableCallback(async (sourceTracks?: TrackRecord[], playlist?: PlaylistRef) => {
     const pool = (sourceTracks && sourceTracks.length > 0)
       ? sourceTracks
       : (filteredTracks.length > 0 ? filteredTracks : tracks);
@@ -405,14 +418,15 @@ export function useLibraryPlaybackActions({
       return;
     }
 
-    const shuffled = [...pool];
+    const shuffled = pool.map((track, originalIndex) => ({ track, originalIndex }));
     for (let i = shuffled.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
 
-    const queueItems: QueueItem[] = shuffled.map((t) => ({
-      id: `track-${t.id}`,
+    const stamp = Date.now();
+    const queueItems: QueueItem[] = shuffled.map(({ track: t }, idx) => ({
+      id: `track-${t.id}-${stamp}-${idx}-${Math.random().toString(36).substring(2, 6)}`,
       track_id: t.id,
       uri: t.path,
       title: t.title,
@@ -425,9 +439,22 @@ export function useLibraryPlaybackActions({
       await invoke('set_queue', { items: queueItems, startIndex: 0 });
       await invoke('set_shuffle', { enabled: true });
       await invoke('play');
+      onPlaylistQueued?.(
+        playlist
+          ? buildShuffledPlaylistOrigins(
+              playlist,
+              queueItems.map((item, idx) => ({
+                id: item.id,
+                trackId: item.track_id ?? null,
+                originalIndex: shuffled[idx].originalIndex,
+              })),
+            )
+          : new Map(),
+        true,
+      );
       await refreshQueue();
-      setActiveTrackId(shuffled[0].id);
-      setFilePath(shuffled[0].path);
+      setActiveTrackId(shuffled[0].track.id);
+      setFilePath(shuffled[0].track.path);
       showMessage(
         loc.notifications.shuffledTracksCount
           ? fmt(loc.notifications.shuffledTracksCount, String(shuffled.length))

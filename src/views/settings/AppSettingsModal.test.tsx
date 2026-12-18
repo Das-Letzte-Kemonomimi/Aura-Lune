@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { AppSettingsModal } from './AppSettingsModal';
 import { getTranslations } from '../../i18n';
 
@@ -141,5 +141,70 @@ describe('AppSettingsModal', () => {
     const pill = screen.getByTestId('updates-tab-pill');
     expect(pill).toBeTruthy();
     expect(pill.textContent).toBe(loc.updates.badge);
+  });
+
+  it('renders and toggles the system playback notifications switch in General settings', () => {
+    const onToggleDesktopNotifications = vi.fn();
+    const { rerender } = render(
+      <AppSettingsModal
+        {...defaultProps}
+        activeTab="general"
+        generalProps={{
+          ...defaultProps.generalProps,
+          desktopNotificationsEnabled: false,
+          onToggleDesktopNotifications,
+        }}
+      />,
+    );
+
+    const toggle = screen.getByRole('switch', {
+      name: loc.settings.desktopNotificationsTitle,
+    }) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+
+    fireEvent.click(toggle);
+    expect(onToggleDesktopNotifications).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <AppSettingsModal
+        {...defaultProps}
+        activeTab="general"
+        generalProps={{
+          ...defaultProps.generalProps,
+          desktopNotificationsEnabled: true,
+          onToggleDesktopNotifications,
+        }}
+      />,
+    );
+    expect(
+      (
+        screen.getByRole('switch', {
+          name: loc.settings.desktopNotificationsTitle,
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(true);
+  });
+
+  it('filters settings tabs by keyword and jumps to the first match on Enter', () => {
+    const onSelectTab = vi.fn();
+    render(<AppSettingsModal {...defaultProps} onSelectTab={onSelectTab} />);
+
+    const search = screen.getByRole('textbox', { name: loc.facetsFilter.search });
+    fireEvent.change(search, { target: { value: 'pipewire' } });
+
+    const navList = screen.getByRole('tablist', { name: loc.settings.title });
+    const tabs = within(navList).getAllByRole('tab');
+    expect(tabs).toHaveLength(1);
+    expect(tabs[0].textContent).toContain(loc.settings.nav.audio);
+
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(onSelectTab).toHaveBeenCalledWith('audio');
+
+    fireEvent.change(search, { target: { value: 'nonexistent-setting-xyz' } });
+    expect(screen.queryByRole('tablist', { name: loc.settings.title })).toBeNull();
+    expect(screen.getByText(loc.commandPalette.noResults)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: loc.library.clearSearch }));
+    expect(within(screen.getByRole('tablist', { name: loc.settings.title })).getAllByRole('tab')).toHaveLength(13);
   });
 });

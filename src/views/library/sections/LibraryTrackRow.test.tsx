@@ -136,4 +136,10 @@ describe('LibraryTrackRow', () => {
     expect(cells[1].textContent).toContain('—');
     expect(cells[2].textContent).toContain('—');
   });
+
+  it('exposes full quality details via title tooltip', () => {
+    renderRow({ shown: ['title', 'quality', 'actions'], compact: true });
+    expect(screen.getByTitle('FLAC')).toBeTruthy();
+    expect(screen.getByTitle('44.1 kHz / 16-bit')).toBeTruthy();
+  });
 });

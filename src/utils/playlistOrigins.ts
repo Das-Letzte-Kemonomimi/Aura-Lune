@@ -139,6 +139,112 @@ export function withoutPlaylist(origins: PlaylistOrigins, playlistId: number): P
   return filterOrigins(origins, (o) => o.playlistId === playlistId);
 }
 
+/** Updates `playlistName` on every origin entry matching `playlistId`. */
+export function withPlaylistRenamed(
+  origins: PlaylistOrigins,
+  playlistId: number,
+  newName: string,
+): PlaylistOrigins {
+  let next: Map<string, PlaylistOrigin> | null = null;
+  for (const [id, origin] of origins) {
+    if (origin.playlistId !== playlistId || origin.playlistName === newName) continue;
+    next ??= new Map(origins);
+    next.set(id, { ...origin, playlistName: newName });
+  }
+  return next ?? origins;
+}
+
+/**
+ * Remaps `playlistIndex` for entries of `playlistId` according to the same permutation as
+ * `move_playlist_tracks`. Returns `origins` itself if no entries matched or positions stayed identical.
+ */
+export function withPlaylistReordered(
+  origins: PlaylistOrigins,
+  playlistId: number,
+  fromIndices: readonly number[],
+  insertSlot: number,
+  totalLen: number,
+): PlaylistOrigins {
+  if (fromIndices.length === 0 || totalLen <= 0) return origins;
+  const selected = new Set(fromIndices.filter((i) => Number.isInteger(i) && i >= 0 && i < totalLen));
+  if (selected.size === 0) return origins;
+
+  const clampedSlot = Math.max(0, Math.min(totalLen, insertSlot));
+  const sortedMoved = [...selected].sort((a, b) => a - b);
+  const beforeSlot = sortedMoved.filter((i) => i < clampedSlot).length;
+  const target = clampedSlot - beforeSlot;
+
+  const remaining: number[] = [];
+  for (let i = 0; i < totalLen; i++) {
+    if (!selected.has(i)) remaining.push(i);
+  }
+  const newOrder = [...remaining.slice(0, target), ...sortedMoved, ...remaining.slice(target)];
+  const oldToNew = new Map<number, number>();
+  newOrder.forEach((oldIdx, newIdx) => oldToNew.set(oldIdx, newIdx));
+
+  let next: Map<string, PlaylistOrigin> | null = null;
+  for (const [id, origin] of origins) {
+    if (origin.playlistId !== playlistId) continue;
+    const mapped = oldToNew.get(origin.playlistIndex);
+    if (mapped === undefined || mapped === origin.playlistIndex) continue;
+    next ??= new Map(origins);
+    next.set(id, { ...origin, playlistIndex: mapped });
+  }
+  return next ?? origins;
+}
+
+/**
+ * Applies a batch removal of `entryIndices` on `playlistId`: drops removed entries and shifts
+ * surviving entries down to contiguous `0..n` indices.
+ */
+export function withoutPlaylistEntries(
+  origins: PlaylistOrigins,
+  playlistId: number,
+  entryIndices: readonly number[],
+): PlaylistOrigins {
+  if (entryIndices.length === 0) return origins;
+  const dropped = new Set(entryIndices);
+  const sortedDropped = [...dropped].sort((a, b) => a - b);
+
+  let next: Map<string, PlaylistOrigin> | null = null;
+  for (const [id, origin] of origins) {
+    if (origin.playlistId !== playlistId) continue;
+    if (dropped.has(origin.playlistIndex)) {
+      next ??= new Map(origins);
+      next.delete(id);
+      continue;
+    }
+    let shift = 0;
+    for (const d of sortedDropped) {
+      if (d < origin.playlistIndex) shift += 1;
+      else break;
+    }
+    if (shift > 0) {
+      next ??= new Map(origins);
+      next.set(id, { ...origin, playlistIndex: origin.playlistIndex - shift });
+    }
+  }
+  return next ?? origins;
+}
+
+/** Builds queue item origins for a shuffled playlist while preserving original `playlistIndex`. */
+export function buildShuffledPlaylistOrigins(
+  playlist: PlaylistRef,
+  items: readonly { id: string; trackId: number | null; originalIndex: number }[],
+): Map<string, PlaylistOrigin> {
+  const origins = new Map<string, PlaylistOrigin>();
+  for (const item of items) {
+    if (item.trackId === null) continue;
+    origins.set(item.id, {
+      playlistId: playlist.id,
+      playlistName: playlist.name,
+      trackId: item.trackId,
+      playlistIndex: item.originalIndex,
+    });
+  }
+  return origins;
+}
+
 function filterOrigins(origins: PlaylistOrigins, drop: (origin: PlaylistOrigin) => boolean): PlaylistOrigins {
   let next: Map<string, PlaylistOrigin> | null = null;
   for (const [id, origin] of origins) {

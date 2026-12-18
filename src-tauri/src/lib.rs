@@ -49,8 +49,8 @@ pub use commands::system_icons::*;
 pub use commands::themes::*;
 pub use commands::tools::{tools_check_updates, tools_get_status, tools_install, tools_remove};
 pub use commands::updates::*;
-pub use commands::url_import::*;
 pub use commands::waveform::*;
+pub use commands::ytdlp_downloads::*;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -83,6 +83,8 @@ pub struct AppState {
     pub close_to_tray: Arc<std::sync::atomic::AtomicBool>,
     /// Cache of the `listening_history_enabled` setting (read every tick, so never from the database).
     pub listening_history_enabled: Arc<std::sync::atomic::AtomicBool>,
+    /// Cache of the `desktop_notifications_enabled` setting (checked before spawning `notify-send`).
+    pub desktop_notifications_enabled: Arc<std::sync::atomic::AtomicBool>,
     /// Cache of the `autoplay_enabled` setting (read every tick and on every "Next").
     pub autoplay_enabled: Arc<std::sync::atomic::AtomicBool>,
     /// Analyses the library's sound in the background (see `setup::sound_analysis`).
@@ -131,6 +133,8 @@ pub struct AppState {
     pub provider_cache_max_mb: Arc<std::sync::atomic::AtomicU64>,
     /// AppHandle hook so background provider enrichment can emit UI update events.
     pub provider_events: Arc<std::sync::OnceLock<tauri::AppHandle>>,
+    /// FIFO queue manager for background yt-dlp audio downloads.
+    pub ytdlp_downloads: Arc<commands::ytdlp_downloads::YtDlpDownloadManager>,
 }
 
 pub fn run() {
@@ -330,8 +334,16 @@ pub fn run() {
             set_shuffle,
             set_active_track,
             toggle_stop_after_current,
-            import_audio_from_url,
+            ytdlp_probe_url,
+            ytdlp_enqueue,
+            ytdlp_enqueue_provider_items,
+            ytdlp_cancel,
+            ytdlp_list_jobs,
+            ytdlp_clear_finished,
+            open_downloads_window,
             create_playlist,
+            update_playlist_details,
+            set_playlist_pinned,
             save_queue_as_playlist,
             load_radio_stream,
             upload_radio_cover,
@@ -339,7 +351,14 @@ pub fn run() {
             delete_playlist,
             list_playlists,
             add_track_to_playlist,
+            add_tracks_to_playlist,
             remove_track_from_playlist,
+            remove_tracks_from_playlist,
+            move_playlist_tracks,
+            replace_playlist_tracks,
+            duplicate_playlist,
+            set_playlist_cover,
+            clear_playlist_cover,
             insert_track_into_playlist,
             get_playlist_tracks,
             list_smart_playlists,

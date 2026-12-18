@@ -9,6 +9,7 @@ import '@fontsource/jetbrains-mono/700.css';
 import '@fontsource/jetbrains-mono/800.css';
 import './index.css';
 import App from './App.tsx';
+import { DownloadsWindow } from './views/downloads/DownloadsWindow';
 import { applyStoredTypography } from './utils/typography';
 
 /**
@@ -89,10 +90,13 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   }
 }
 
+const isDownloadsWindow =
+  typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('view') === 'downloads';
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <App />
+      {isDownloadsWindow ? <DownloadsWindow /> : <App />}
     </ErrorBoundary>
   </StrictMode>,
 );

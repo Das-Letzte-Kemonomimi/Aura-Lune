@@ -122,7 +122,9 @@ describe('renderQueueCell', () => {
   it('marks hi-res library files and reads the quality line from the item', () => {
     cell('quality', libraryRow);
     expect(screen.getByText('FLAC Hi-Res')).toBeTruthy();
-    expect(screen.getByText('96 kHz / 24-bit')).toBeTruthy();
+    const detail = screen.getByText('96 kHz / 24-bit');
+    expect(detail).toBeTruthy();
+    expect(detail.getAttribute('title')).toBe('96 kHz / 24-bit');
   });
 
   it('shows the stream format label without a quality line', () => {

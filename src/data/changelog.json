@@ -1,10 +1,47 @@
 [
   {
+    "version": "2.7.0",
+    "codename": "Downloads & Playlists",
+    "date": "2026-12-18",
+    "author": "Das Letzte Kemonomimi & Kamuri",
+    "isLatest": true,
+    "added": [
+      {
+        "en": "New Downloads tab and pop-out window: preview playlists and pick individual tracks before downloading, choose your audio format (Original, FLAC, Opus, M4A, MP3, OGG, WAV), follow live queue progress, and download tracks, albums or playlists directly from YouTube Music.",
+        "pl": "Nowa karta Pobieranie oraz osobne okno: podejrzyj playlistę i wybierz konkretne utwory przed pobraniem, wybierz format dźwięku (Oryginalny, FLAC, Opus, M4A, MP3, OGG, WAV), śledź postęp w kolejce na żywo oraz pobieraj utwory, albumy i playlisty bezpośrednio z YouTube Music."
+      },
+      {
+        "en": "Tracks downloaded with yt-dlp are automatically indexed into your library with a yt-dlp badge and can be filtered with the new Downloaded collection in the Library.",
+        "pl": "Utwory pobrane przez yt-dlp są automatycznie dodawane do biblioteki z oznaczeniem yt-dlp i można je odfiltrować nowym widokiem Pobrane w Bibliotece."
+      },
+      {
+        "en": "Playlists now support drag-and-drop track reordering, in-playlist search and sorting (with one-click order saving), multi-select bulk actions, duplicate removal, a library track/album picker, and playlist duplication.",
+        "pl": "Playlisty zyskały zmianę kolejności utworów przez przeciąganie, filtrowanie i sortowanie z zapisem kolejności, operacje na wielu zaznaczonych utworach, usuwanie duplikatów, wybieranie utworów i albumów z biblioteki oraz duplikowanie playlist."
+      }
+    ],
+    "changed": [
+      {
+        "en": "Redesigned the Playlists overview and detail screens with larger showcase cards, a 4-cover square artwork mosaic (or optional custom cover), descriptions, pinning, overview search/sort/layout modes, and instant Play, Shuffle, and Queue buttons.",
+        "pl": "Odświeżono widoki listy i szczegółów playlist: większe kafelki prezentacyjne, kwadratowa mozaika z maksymalnie 4 okładek utworów (lub własna okładka), opisy, przypinanie, wyszukiwanie i przełączanie układu oraz szybkie przyciski odtwarzania, tasowania i kolejkowania."
+      },
+      {
+        "en": "Redesigned the full-screen player to match Now Playing across Cover Art, Vinyl LP, Cassette/Reel-to-Reel, and VU Meter modes, while adding Cover Aura, Wallpaper, and Pure Void backdrops, an Up Next queue panel, Quick DSP Vibes, pinned HUD controls, keyboard shortcuts, and a subtle final-10-second preview pill in Zen mode.",
+        "pl": "Przeprojektowano odtwarzacz pełnoekranowy, ujednolicając widok okładki, gramofonu, magnetofonu/kasety i miernika VU z kartą Teraz odtwarzane oraz dodając kinowe tła (aura okładki, tapeta motywu, czysta czerń), panel kolejki Następne, szybkie profile DSP, przypinany pasek sterowania, skróty klawiszowe i dyskretny podgląd kolejnego utworu przez ostatnie 10 sekund."
+      }
+    ],
+    "fixed": [
+      {
+        "en": "Clarified the General settings toggle for system playback notifications and stored it in the app database so turning it off reliably stops notifications on track playback.",
+        "pl": "Doprecyzowano przełącznik powiadomień systemowych przy odtwarzaniu w ustawieniach ogólnych i zapisano go w bazie aplikacji, dzięki czemu wyłączenie go trwale blokuje powiadomienia przy wyborze i odtwarzaniu utworów."
+      }
+    ]
+  },
+  {
     "version": "2.6.1",
     "codename": "Radio & Karaoke",
     "date": "2026-12-14",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isLatest": true,
+    "isLatest": false,
     "added": [],
     "fixed": [
       {

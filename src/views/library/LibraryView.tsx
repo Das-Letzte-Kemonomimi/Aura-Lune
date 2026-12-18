@@ -5,11 +5,6 @@ import { useLibraryTableConfig } from '../../hooks/useLibraryTableConfig';
 import type { LibraryColumnId } from './sections/libraryColumnsModel';
 import React, { Suspense, useMemo, useState } from "react";
 import { formatAlbumDuration } from "../../utils/timeFormat";
-import {
-  Clock,
-  Disc,
-  Music,
-} from "../../components/ui/icons";
 import { FacetsFilterPane } from '../../components';
 import type { AlbumRecord, TrackRecord, PlaybackStatus, ReleaseCandidateDto } from '../../types/player';
 import type { CoverSyncProgress, LibraryRefreshProgress, LibraryRefreshSummary } from '../../types/library';
@@ -134,7 +129,7 @@ export interface LibraryViewProps {
   setIsCueModalOpen: (v: boolean) => void;
   setIsDuplicateFinderOpen: (v: boolean) => void;
   setIsFileRenamerOpen: (v: boolean) => void;
-  setIsUrlImportModalOpen: (v: boolean) => void;
+  onOpenDownloads: () => void;
   setShowDownloadHub: (v: boolean) => void;
   isScanFolderOpen: boolean;
   setIsScanFolderOpen: (v: boolean) => void;
@@ -155,19 +150,6 @@ export interface LibraryViewProps {
   dismissLibraryRefreshSummary: () => void;
   showMessage: (msg: string, isError?: boolean) => void;
   formatTime: (ms: number) => string;
-}
-
-/** One figure of the stats row under the library header. */
-function LibraryStat({ icon, label, value }: { icon: React.ReactNode; label: string; value: React.ReactNode }) {
-  return (
-    <Card padding="row" className="flex items-center gap-3">
-      {icon}
-      <div>
-        <span className="text-xs text-fg-muted">{label}</span>
-        <p className="text-base font-bold">{value}</p>
-      </div>
-    </Card>
-  );
 }
 
 export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
@@ -237,24 +219,13 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
         )}
 
         {/* Library header: title and consolidated action buttons */}
-        <LibraryHeader {...props} />
+        <LibraryHeader {...props} totalDurationText={formatTime(totalDurationMs)} />
 
         {/* Refresh library progress, then its summary */}
         <LibraryRefreshPanel {...props} />
 
         {/* Collapsible folder scanner panel (hidden by default, so it takes no space) */}
         {isScanFolderOpen && <LibraryScanPanel {...props} />}
-
-        {/* Compact library stats */}
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          <LibraryStat icon={<Music size={20} className="text-accent-pink" />} label={loc.library.tracks} value={tracks.length} />
-          <LibraryStat icon={<Disc size={20} className="text-accent-purple" />} label={loc.library.albums} value={albums.length} />
-          <LibraryStat
-            icon={<Clock size={20} className="text-accent-cyan" />}
-            label={loc.library.totalDuration}
-            value={formatTime(totalDurationMs)}
-          />
-        </div>
 
         {/* Faceted filter panel (foobar2000 Facets) */}
         {isFacetsFilterEnabled && (

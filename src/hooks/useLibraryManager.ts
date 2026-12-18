@@ -39,7 +39,7 @@ export type AlbumViewMode = 'grid' | 'list';
 export type AlbumGridSize = 'compact' | 'medium' | 'large';
 /** A built-in smart collection, or a smart playlist the user saved. */
 export type SmartPlaylistFilter =
-  | 'all' | 'favorites' | 'history' | 'top_played' | 'hires' | 'forgotten' | 'high_bpm' | 'top_rated'
+  | 'all' | 'favorites' | 'history' | 'top_played' | 'hires' | 'forgotten' | 'high_bpm' | 'top_rated' | 'downloaded'
   | SavedSmartFilter;
 
 const parseAlbumViewMode = (raw: string): AlbumViewMode | undefined =>
@@ -362,6 +362,8 @@ export function useLibraryManager({
         if (!t.bpm || t.bpm < 130) continue;
       } else if (smartPlaylistFilter === 'top_rated') {
         if (!t.rating || t.rating < 4) continue;
+      } else if (smartPlaylistFilter === 'downloaded') {
+        if (t.source !== 'ytdlp') continue;
       }
 
       if (tokens) {

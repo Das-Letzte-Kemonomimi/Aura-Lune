@@ -44,7 +44,7 @@ const props: AppearanceSettingsViewProps = {
 describe('AppearanceSettingsView navigation entries', () => {
   it('switches views off from the dropdown and counts what is left', () => {
     render(<AppearanceSettingsView {...props} />);
-    const trigger = screen.getByRole('button', { name: fmt(loc.settings.navTabsSummary, 7, 7) });
+    const trigger = screen.getByRole('button', { name: fmt(loc.settings.navTabsSummary, 8, 8) });
     fireEvent.click(trigger);
 
     const menu = within(screen.getByRole('dialog', { name: loc.settings.navTabsTitle }));
@@ -52,7 +52,7 @@ describe('AppearanceSettingsView navigation entries', () => {
     fireEvent.click(menu.getByRole('checkbox', { name: loc.nav.search }));
 
     expect(localStorage.getItem(HIDDEN_NAV_TABS_KEY)).toBe('radio,search');
-    expect(trigger.textContent).toBe(fmt(loc.settings.navTabsSummary, 5, 7));
+    expect(trigger.textContent).toBe(fmt(loc.settings.navTabsSummary, 6, 8));
   });
 });
 

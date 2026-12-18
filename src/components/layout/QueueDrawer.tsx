@@ -7,6 +7,8 @@ import {
   Disc,
   ChevronUp,
   ChevronDown,
+  Crosshair,
+  Save,
 } from '../ui/icons';
 import { type Translations } from '../../i18n';
 import { type PlaybackQueue, type QueueItem } from '../../types/queue';
@@ -19,7 +21,8 @@ import type { ProviderTrackMeta } from '../../types/integrations';
 import { useQueueProviderMeta } from '../../hooks/useQueueProviderMeta';
 import { cn } from '../../utils/cn';
 import { useVirtualScroll } from '../../hooks/useVirtualScroll';
-import { Badge, Button, Chip, EmptyState, IconButton, ToolGroup, Drawer, ModalHeader } from '../ui';
+import { Badge, Button, CardOpenButton, Chip, EmptyState, IconButton, ToolGroup, Drawer, ModalHeader } from '../ui';
+import { fmt } from '../../utils/fmt';
 import { useFontDelta } from '../../hooks/useTypography';
 import { growRowHeight } from '../../utils/typography';
 
@@ -36,6 +39,7 @@ export interface QueueDrawerProps {
   onPlayQueueIndex: (index: number, item: QueueItem) => void;
   onMoveQueueItem: (fromIndex: number, toIndex: number, e: React.MouseEvent) => void;
   onRemoveFromQueue: (itemId: string, e: React.MouseEvent) => void;
+  onSaveQueue?: () => void;
   formatTime: (ms: number) => string;
   loc: Translations;
 }
@@ -98,17 +102,27 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
   onPlayQueueIndex,
   onMoveQueueItem,
   onRemoveFromQueue,
+  onSaveQueue,
   formatTime,
   loc,
 }) => {
   const queueLookup = useQueueLookup(tracks, albums, isOpen);
   const providerMetaByUri = useQueueProviderMeta(queue.items, isOpen);
   const panelRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
+  const rowHeight = growRowHeight(QUEUE_ROW_HEIGHT_PX, useFontDelta(), 2);
   useOutsideClose(panelRef, isOpen, onClose);
   if (!isOpen) return null;
 
   const totalMs = queue.items.reduce((sum, item) => sum + (item.duration_ms || 0), 0);
+  const hasCurrentIndex =
+    queue.current_index !== null && queue.current_index >= 0 && queue.current_index < queue.items.length;
+  const handleJumpToPlaying = () => {
+    if (!hasCurrentIndex || queue.current_index === null) return;
+    const top = queue.current_index * (rowHeight + QUEUE_ROW_GAP_PX);
+    scrollRef.current?.scrollTo?.({ top, behavior: 'smooth' });
+  };
 
   return (
     <Drawer ref={panelRef} onClose={onClose} labelledBy={titleId}>
@@ -129,11 +143,31 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
         }
       />
       <div className="border-b border-line px-4 py-3">
-        <ToolGroup className="flex items-center gap-2 p-1.5">
+        <ToolGroup className="flex items-center gap-1.5 p-1.5">
           <Chip pressed={infinityQueue} onClick={onToggleInfinityQueue} title={loc.queue.autoDjHint}>
             <InfinityIcon />
             {loc.queue.autoDj}
           </Chip>
+          {hasCurrentIndex && queue.current_index !== null && (
+            <IconButton
+              size="sm"
+              label={fmt(loc.queue.jumpToPlaying, String(queue.current_index + 1))}
+              onClick={handleJumpToPlaying}
+              className="text-accent-cyan"
+            >
+              <Crosshair />
+            </IconButton>
+          )}
+          {onSaveQueue && queue.items.length > 0 && (
+            <IconButton
+              size="sm"
+              label={loc.queue.saveAsPlaylist}
+              onClick={onSaveQueue}
+              className="text-accent-purple"
+            >
+              <Save />
+            </IconButton>
+          )}
           {queue.items.length > 0 && (
             <Button variant="danger" size="sm" onClick={onClearQueue} className="ml-auto">
               <Trash2 /> {loc.queue.clear}
@@ -149,6 +183,8 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
         </div>
       ) : (
         <QueueDrawerList
+          scrollRef={scrollRef}
+          rowHeight={rowHeight}
           queue={queue}
           queueLookup={queueLookup}
           providerMetaByUri={providerMetaByUri}
@@ -167,17 +203,21 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
  * Row box height (px, at the default font size) and the gap below it: a fixed stride keeps the
  * virtual spacers exact.
  */
-const QUEUE_ROW_HEIGHT_PX = 84;
-const QUEUE_ROW_GAP_PX = 8;
+const QUEUE_ROW_HEIGHT_PX = 62;
+const QUEUE_ROW_GAP_PX = 6;
 
 interface QueueDrawerListProps
   extends Pick<QueueDrawerProps, 'queue' | 'onPlayQueueIndex' | 'onMoveQueueItem' | 'onRemoveFromQueue' | 'formatTime' | 'loc'> {
+  scrollRef: React.RefObject<HTMLDivElement | null>;
+  rowHeight: number;
   queueLookup: ReturnType<typeof useQueueLookup>;
   providerMetaByUri: Record<string, ProviderTrackMeta>;
 }
 
 /** The scrolling item list: renders only the visible rows (plus overscan) of a long queue. */
 function QueueDrawerList({
+  scrollRef,
+  rowHeight,
   queue,
   queueLookup,
   providerMetaByUri,
@@ -187,9 +227,6 @@ function QueueDrawerList({
   formatTime,
   loc,
 }: QueueDrawerListProps) {
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  // Three lines of text per row: title, artist, format and duration.
-  const rowHeight = growRowHeight(QUEUE_ROW_HEIGHT_PX, useFontDelta(), 3);
   const { startIndex, endIndex, topSpacerHeight, bottomSpacerHeight } = useVirtualScroll({
     itemCount: queue.items.length,
     itemHeight: rowHeight + QUEUE_ROW_GAP_PX,
@@ -207,23 +244,26 @@ function QueueDrawerList({
         return (
           <div
             key={item.id}
-            onClick={() => onPlayQueueIndex(idx, item)}
             aria-current={isCurrent ? 'true' : undefined}
             style={{ height: rowHeight, marginBottom: QUEUE_ROW_GAP_PX }}
-            className="group flex cursor-pointer items-center gap-3 overflow-hidden rounded-2xl border border-line bg-white/5 p-2.5 not-aria-[current=true]:hover:border-line-accent aria-[current=true]:border-accent-pink aria-[current=true]:bg-linear-to-r aria-[current=true]:from-accent-pink/25 aria-[current=true]:via-accent-purple/10 aria-[current=true]:to-transparent aria-[current=true]:shadow-halo-lg aria-[current=true]:shadow-accent-pink/25"
+            className="group relative flex items-center gap-2.5 overflow-hidden rounded-xl border border-line bg-white/5 px-2.5 py-1.5 not-aria-[current=true]:hover:border-line-accent aria-[current=true]:border-accent-pink aria-[current=true]:bg-linear-to-r aria-[current=true]:from-accent-pink/25 aria-[current=true]:via-accent-purple/10 aria-[current=true]:to-transparent aria-[current=true]:shadow-halo-lg aria-[current=true]:shadow-accent-pink/25"
           >
+            <CardOpenButton
+              label={`${loc.queue.playThis}: ${item.title}`}
+              onClick={() => onPlayQueueIndex(idx, item)}
+            />
             {/* Cover with position; keep the artwork unobstructed */}
             <div
               className={cn(
-                'relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl border bg-linear-135 from-accent-pink/30 to-accent-purple/30',
+                'relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-lg border bg-linear-135 from-accent-pink/30 to-accent-purple/30',
                 isCurrent ? 'border-accent-pink/60' : 'border-line',
               )}
               style={meta?.cover ? { background: `url("${meta.cover}") center/cover no-repeat` } : undefined}
             >
-              {!meta?.cover && <Disc size={24} className="text-fg-muted" />}
+              {!meta?.cover && <Disc size={18} className="text-fg-muted" />}
               <span
                 className={cn(
-                  'absolute top-0.5 left-0.5 rounded-md px-1.5 py-px font-mono text-xs font-bold shadow-lift ring-1 ring-white/15',
+                  'absolute top-0.5 left-0.5 rounded-sm px-1 py-px font-mono text-2xs leading-none font-bold shadow-lift ring-1 ring-white/15',
                   isCurrent ? 'bg-accent-pink text-on-accent' : 'bg-black/85 text-fg',
                 )}
               >
@@ -232,28 +272,28 @@ function QueueDrawerList({
             </div>
 
             <div className="min-w-0 flex-1">
-              <p className={cn('truncate text-sm text-fg', isCurrent ? 'font-bold' : 'font-semibold')}>{item.title}</p>
-              <p className="truncate text-xs text-fg-muted group-aria-[current=true]:text-accent-cyan">
-                {item.artist || loc.player.unknownArtist} {(meta?.album?.title || meta?.albumTitle || item.album) ? `• ${meta?.album?.title || meta?.albumTitle || item.album}` : ''}
-              </p>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              <p className={cn('truncate text-ui text-fg', isCurrent ? 'font-bold' : 'font-semibold')}>{item.title}</p>
+              <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs">
+                <span className="min-w-0 truncate text-fg-muted group-aria-[current=true]:text-accent-cyan">
+                  {item.artist || loc.player.unknownArtist}
+                </span>
                 {meta && (
                   <Badge
                     mono
                     size="xs"
                     tone={/FLAC|WAV|ALAC|96kHz|192kHz|88\.2kHz/i.test(meta.format) ? 'cyan' : 'purple'}
-                    className="max-w-full whitespace-normal wrap-break-word text-left leading-tight"
+                    className="shrink-0"
                   >
                     {meta.format}
                     {meta.bitDepth ? ` ${meta.bitDepth}b` : ''}
                   </Badge>
                 )}
-                <span className="font-mono text-xs text-fg-muted group-aria-[current=true]:text-accent-pink">{formatTime(item.duration_ms || 0)}</span>
+                <span className="shrink-0 font-mono text-fg-muted group-aria-[current=true]:text-accent-pink">{formatTime(item.duration_ms || 0)}</span>
               </div>
             </div>
 
             {/* Actions: stacked reorder arrows and remove; dimmed until hover or focus */}
-            <div className="flex shrink-0 items-center gap-0.5 opacity-55 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+            <div className="relative z-2 flex shrink-0 items-center gap-0.5 opacity-55 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
               <div className="flex flex-col">
                 <IconButton
                   size="sm"

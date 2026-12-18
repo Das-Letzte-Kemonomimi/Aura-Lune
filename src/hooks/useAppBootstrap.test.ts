@@ -53,6 +53,7 @@ function makeOptions(overrides: Partial<UseAppBootstrapOptions> = {}): UseAppBoo
     setLanguage: vi.fn(),
     setCloseToTray: vi.fn(),
     setListeningHistoryEnabled: vi.fn(),
+    setDesktopNotificationsEnabled: vi.fn(),
     setCrossfadeDuration: vi.fn(),
     setBassBoost: vi.fn(),
     setStereoWidenerActive: vi.fn(),
@@ -108,6 +109,60 @@ describe('useAppBootstrap', () => {
 
       await vi.waitFor(() => expect(invokeMock).toHaveBeenCalledWith('get_app_setting', { key: 'listening_history_enabled' }));
       expect(options.setListeningHistoryEnabled).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('desktop notifications setting', () => {
+    const LEGACY_KEYS = ['auralune_desktop_notifications', 'auralune_notifications_enabled'] as const;
+    afterEach(() => {
+      for (const key of LEGACY_KEYS) localStorage.removeItem(key);
+    });
+
+    it.each(LEGACY_KEYS)(
+      'carries an old browser-side %s opt-out over to the backend setting',
+      async (legacyKey) => {
+        localStorage.setItem(legacyKey, 'false');
+        const options = makeOptions();
+        renderHook(() => useAppBootstrap(options));
+
+        await vi.waitFor(() =>
+          expect(options.setDesktopNotificationsEnabled).toHaveBeenCalledWith(false),
+        );
+        expect(invokeMock).toHaveBeenCalledWith('set_app_setting', {
+          key: 'desktop_notifications_enabled',
+          value: 'false',
+        });
+      },
+    );
+
+    it('prefers the backend setting once it exists', async () => {
+      localStorage.setItem('auralune_desktop_notifications', 'false');
+      invokeMock.mockImplementation((command: string, args?: { key?: string }) =>
+        Promise.resolve(
+          command === 'get_app_setting' && args?.key === 'desktop_notifications_enabled'
+            ? 'true'
+            : null,
+        ),
+      );
+      const options = makeOptions();
+      renderHook(() => useAppBootstrap(options));
+
+      await vi.waitFor(() =>
+        expect(options.setDesktopNotificationsEnabled).toHaveBeenCalledWith(true),
+      );
+      expect(options.setDesktopNotificationsEnabled).not.toHaveBeenCalledWith(false);
+    });
+
+    it('leaves desktop notifications on when nothing was ever switched off', async () => {
+      const options = makeOptions();
+      renderHook(() => useAppBootstrap(options));
+
+      await vi.waitFor(() =>
+        expect(invokeMock).toHaveBeenCalledWith('get_app_setting', {
+          key: 'desktop_notifications_enabled',
+        }),
+      );
+      expect(options.setDesktopNotificationsEnabled).not.toHaveBeenCalled();
     });
   });
 

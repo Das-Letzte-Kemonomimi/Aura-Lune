@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronUp,
   Disc,
+  Download,
   FolderOpen,
   FolderPlus,
   Image as ImageIcon,
@@ -17,7 +18,8 @@ import {
 import type { Translations } from '../../../../i18n';
 import type { QueueItem } from '../../../../types/queue';
 import type { QueueTrackMeta } from '../../queueTrackMeta';
-import { isProviderUri } from '../../../../utils/providerUri';
+import { isProviderUri, parseProviderUri } from '../../../../utils/providerUri';
+import { invoke } from '../../../../api/ipc';
 import { isStreamUri } from '../../../../utils/radioStation';
 import { MenuDivider, MenuItem, Popover } from '../../../../components/ui';
 import { requestSongCredits, requestSongRadio } from '../../../../state/songActions';
@@ -78,7 +80,9 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
   const isCurrent = originalIdx === currentIndex;
   const isAlreadyNext = currentIndex !== null && originalIdx === currentIndex + 1;
   const isRemoteItem = isProviderUri(item.uri) || isStreamUri(item.uri);
-  const hasDetailActions = Boolean(meta.album || meta.track || !isRemoteItem);
+  const parsedProvider = parseProviderUri(item.uri);
+  const isYouTubeTrack = parsedProvider?.providerId === 'youtube';
+  const hasDetailActions = Boolean(meta.album || meta.track || !isRemoteItem || isYouTubeTrack);
 
   return (
     <Popover
@@ -210,6 +214,24 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
             {loc.credits.menuItem}
           </MenuItem>
         </>
+      )}
+      {isYouTubeTrack && parsedProvider && (
+        <MenuItem
+          icon={<Download size={14} className="text-accent-purple" />}
+          onClick={() => {
+            onClose();
+            void invoke('ytdlp_enqueue_provider_items', {
+              request: {
+                provider_id: 'youtube',
+                kind: 'track',
+                external_id: parsedProvider.externalId,
+                title: item.title,
+              },
+            }).catch(() => undefined);
+          }}
+        >
+          {loc.downloads.downloadCurrentTrack}
+        </MenuItem>
       )}
       {!isRemoteItem && (
         <>

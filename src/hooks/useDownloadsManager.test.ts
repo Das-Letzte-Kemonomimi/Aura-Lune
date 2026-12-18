@@ -1,0 +1,181 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { invokeMock } from '../test/ipcMock';
+import type { YtDlpJobDto, YtDlpJobItemDto, YtDlpProbeResultDto } from '../types/downloads';
+import {
+  upsertDownloadJob,
+  useDownloadsManager,
+  YTDLP_ITEM_DONE_EVENT,
+  YTDLP_PROGRESS_EVENT,
+} from './useDownloadsManager';
+
+type Listener = (event: { payload: unknown }) => void;
+const listeners = vi.hoisted(() => new Map<string, Listener>());
+
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: vi.fn((name: string, cb: Listener) => {
+    listeners.set(name, cb);
+    return Promise.resolve(() => listeners.delete(name));
+  }),
+}));
+
+function makeJob(overrides: Partial<YtDlpJobDto> = {}): YtDlpJobDto {
+  return {
+    id: 'ytdlp-1',
+    url: 'https://music.youtube.com/watch?v=abc',
+    title: 'Sample Song',
+    dest_dir: '/home/user/Music/Auralune',
+    format: 'best',
+    bitrate: '0',
+    folder_structure: 'playlist',
+    is_playlist: false,
+    state: 'Pending',
+    percent: 0,
+    speed_bytes_per_sec: null,
+    eta_seconds: null,
+    completed_items: 0,
+    total_items: 1,
+    items: [],
+    error: null,
+    created_at_ms: 1000,
+    completed_at_ms: null,
+    ...overrides,
+  };
+}
+
+function makeItem(overrides: Partial<YtDlpJobItemDto> = {}): YtDlpJobItemDto {
+  return {
+    id: 'ytdlp-1-item-1',
+    title: 'Sample Song',
+    state: 'Completed',
+    percent: 100,
+    downloaded_bytes: 1024,
+    total_bytes: 1024,
+    speed_bytes_per_sec: null,
+    eta_seconds: 0,
+    file_path: '/home/user/Music/Auralune/Sample Song.opus',
+    format: 'OPUS',
+    track: null,
+    error: null,
+    ...overrides,
+  };
+}
+
+describe('upsertDownloadJob', () => {
+  it('appends new jobs and updates existing jobs in place', () => {
+    const j1 = makeJob({ id: 'ytdlp-1', percent: 10 });
+    const j2 = makeJob({ id: 'ytdlp-2', percent: 0 });
+    const added = upsertDownloadJob([j1], j2);
+    expect(added.map((j) => j.id)).toEqual(['ytdlp-1', 'ytdlp-2']);
+
+    const updated = upsertDownloadJob(added, makeJob({ id: 'ytdlp-1', percent: 75, state: 'Downloading' }));
+    expect(updated.map((j) => j.id)).toEqual(['ytdlp-1', 'ytdlp-2']);
+    expect(updated[0].percent).toBe(75);
+    expect(updated[0].state).toBe('Downloading');
+  });
+});
+
+describe('useDownloadsManager', () => {
+  beforeEach(() => {
+    listeners.clear();
+    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === 'ytdlp_list_jobs') return [];
+      if (cmd === 'tools_get_status') {
+        return {
+          yt_dlp: { available: true, source: 'managed', version: '2026.1.1', path: '/bin/yt-dlp' },
+          deno: { available: true, source: 'managed', version: '2.0.0', path: '/bin/deno' },
+        };
+      }
+      if (cmd === 'get_app_setting') return null;
+      if (cmd === 'get_default_music_dir') return '/home/user/Music/Auralune';
+      if (cmd === 'ytdlp_probe_url') {
+        const result: YtDlpProbeResultDto = {
+          url: String(args?.url ?? ''),
+          title: 'Mix Tape',
+          uploader: 'Artist',
+          is_playlist: true,
+          entries: [
+            { index: 1, id: 'a', title: 'Track 1', uploader: 'Artist', duration_sec: 120, url: null, thumbnail: null },
+            { index: 2, id: 'b', title: 'Track 2', uploader: 'Artist', duration_sec: 180, url: null, thumbnail: null },
+          ],
+        };
+        return result;
+      }
+      if (cmd === 'ytdlp_enqueue') return makeJob({ id: 'ytdlp-99', state: 'Downloading' });
+      if (cmd === 'ytdlp_cancel') return makeJob({ id: 'ytdlp-99', state: 'Cancelled' });
+      if (cmd === 'ytdlp_clear_finished') return 1;
+      return undefined;
+    });
+  });
+
+  it('probes URLs, enqueues, cancels, and reduces progress events', async () => {
+    const { result } = renderHook(() => useDownloadsManager());
+    await waitFor(() => expect(result.current.defaultDir).toBe('/home/user/Music/Auralune'));
+
+    await act(async () => {
+      await result.current.probeUrl('https://music.youtube.com/playlist?list=PL1');
+    });
+    expect(result.current.probeResult?.title).toBe('Mix Tape');
+    expect(result.current.probeResult?.entries).toHaveLength(2);
+
+    await act(async () => {
+      await result.current.enqueue({ url: 'https://music.youtube.com/playlist?list=PL1' });
+    });
+    expect(result.current.jobs).toHaveLength(1);
+    expect(result.current.jobs[0].id).toBe('ytdlp-99');
+
+    act(() => {
+      listeners.get(YTDLP_PROGRESS_EVENT)?.({
+        payload: { job: makeJob({ id: 'ytdlp-99', state: 'Downloading', percent: 62 }) },
+      });
+    });
+    expect(result.current.jobs[0].percent).toBe(62);
+
+    await act(async () => {
+      await result.current.cancelJob('ytdlp-99');
+    });
+    expect(result.current.jobs[0].state).toBe('Cancelled');
+
+    await act(async () => {
+      await result.current.clearFinished();
+    });
+    expect(result.current.jobs).toEqual([]);
+  });
+
+  it('plays the first item and queues subsequent items when toggles are enabled', async () => {
+    const onLibraryUpdated = vi.fn();
+    const onPlayPath = vi.fn();
+    const onAddUriToQueue = vi.fn();
+
+    const { result } = renderHook(() =>
+      useDownloadsManager({ onLibraryUpdated, onPlayPath, onAddUriToQueue }),
+    );
+    await waitFor(() => expect(listeners.has(YTDLP_ITEM_DONE_EVENT)).toBe(true));
+
+    act(() => {
+      result.current.setAutoPlayFirst(true);
+      result.current.setAutoQueue(true);
+    });
+
+    act(() => {
+      listeners.get(YTDLP_ITEM_DONE_EVENT)?.({
+        payload: {
+          job_id: 'ytdlp-1',
+          item: makeItem({ id: 'i1', file_path: '/music/1.opus' }),
+        },
+      });
+      listeners.get(YTDLP_ITEM_DONE_EVENT)?.({
+        payload: {
+          job_id: 'ytdlp-1',
+          item: makeItem({ id: 'i2', file_path: '/music/2.opus' }),
+        },
+      });
+    });
+
+    expect(onLibraryUpdated).toHaveBeenCalledTimes(2);
+    expect(onPlayPath).toHaveBeenCalledTimes(1);
+    expect(onPlayPath).toHaveBeenCalledWith('/music/1.opus');
+    expect(onAddUriToQueue).toHaveBeenCalledTimes(1);
+    expect(onAddUriToQueue).toHaveBeenCalledWith('/music/2.opus');
+  });
+});

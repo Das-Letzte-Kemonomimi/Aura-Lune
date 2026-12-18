@@ -6,6 +6,7 @@
 //! - `auralune-media://localhost/cover/current?s={256|768}&v={ver}`
 //! - `auralune-media://localhost/bg/{sha256}.{ext}`
 //! - `auralune-media://localhost/radio-cover/{sha256}.{ext}`
+//! - `auralune-media://localhost/playlist-cover/{sha256}.{ext}`
 //! - `auralune-media://localhost/audio/track/{track_id}` (the Recap soundtrack; Range requests, read-only)
 
 use crate::commands::paths::{media_mime_for_ext, AUDIO_EXTENSIONS, BACKGROUND_EXTENSIONS};
@@ -55,6 +56,11 @@ pub fn backgrounds_dir(data_dir: &Path) -> PathBuf {
 /// Directory storing content-addressed custom radio station cover images.
 pub fn radio_covers_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("radio-covers")
+}
+
+/// Directory storing content-addressed custom playlist cover images.
+pub fn playlist_covers_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("playlist-covers")
 }
 
 /// Directory storing cached remote provider cover artwork (e.g. Navidrome).
@@ -124,6 +130,16 @@ pub fn radio_cover_url(file_name: &str) -> String {
     format!("{MEDIA_SCHEME}://{MEDIA_HOST}/radio-cover/{file_name}")
 }
 
+/// Builds a media URL for a content-addressed custom playlist cover in `app_data/playlist-covers/`.
+pub fn playlist_cover_url(file_name: &str) -> String {
+    format!("{MEDIA_SCHEME}://{MEDIA_HOST}/playlist-cover/{file_name}")
+}
+
+/// Validates a content-addressed playlist cover filename (`{sha256}.{ext}`).
+pub fn is_valid_playlist_cover_filename(file_name: &str) -> bool {
+    is_valid_hashed_filename(file_name, crate::commands::paths::IMAGE_EXTENSIONS)
+}
+
 /// Parsed route targets accepted by the `auralune-media` protocol.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MediaRoute {
@@ -142,6 +158,9 @@ pub enum MediaRoute {
         file_name: String,
     },
     RadioCover {
+        file_name: String,
+    },
+    PlaylistCover {
         file_name: String,
     },
     ProviderCover {
@@ -247,6 +266,14 @@ pub fn parse_media_route(raw: &str) -> Option<MediaRoute> {
                 return None;
             }
             Some(MediaRoute::RadioCover {
+                file_name: (*file_name).to_string(),
+            })
+        }
+        ["playlist-cover", file_name] => {
+            if !is_valid_playlist_cover_filename(file_name) {
+                return None;
+            }
+            Some(MediaRoute::PlaylistCover {
                 file_name: (*file_name).to_string(),
             })
         }
@@ -559,6 +586,20 @@ pub async fn resolve_cover_thumbnail_path(
         MediaRoute::RadioCover { file_name } => {
             let data_dir = APP_DATA_DIR.get()?.clone();
             let candidate = radio_covers_dir(&data_dir).join(file_name);
+            tauri::async_runtime::spawn_blocking(move || {
+                crate::commands::paths::ensure_readable(
+                    &candidate,
+                    crate::commands::paths::IMAGE_EXTENSIONS,
+                )
+                .ok()
+            })
+            .await
+            .ok()
+            .flatten()
+        }
+        MediaRoute::PlaylistCover { file_name } => {
+            let data_dir = APP_DATA_DIR.get()?.clone();
+            let candidate = playlist_covers_dir(&data_dir).join(file_name);
             tauri::async_runtime::spawn_blocking(move || {
                 crate::commands::paths::ensure_readable(
                     &candidate,
@@ -892,6 +933,28 @@ pub fn handle_request<R: Runtime>(
                     Some(dir) => tauri::async_runtime::spawn_blocking(move || {
                         serve_media_file(
                             &radio_covers_dir(&dir),
+                            &file_name,
+                            crate::commands::paths::IMAGE_EXTENSIONS,
+                            range_header.as_deref(),
+                            head_only,
+                        )
+                    })
+                    .await
+                    .unwrap_or_else(|_| response_404()),
+                    None => response_404(),
+                }
+            }
+            MediaRoute::PlaylistCover { ref file_name } => {
+                let data_dir = APP_DATA_DIR
+                    .get()
+                    .cloned()
+                    .or_else(|| app_handle.path().app_data_dir().ok());
+                let file_name = file_name.clone();
+                let range_header = range_header.clone();
+                match data_dir {
+                    Some(dir) => tauri::async_runtime::spawn_blocking(move || {
+                        serve_media_file(
+                            &playlist_covers_dir(&dir),
                             &file_name,
                             crate::commands::paths::IMAGE_EXTENSIONS,
                             range_header.as_deref(),

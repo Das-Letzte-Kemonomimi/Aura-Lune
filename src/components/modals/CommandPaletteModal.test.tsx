@@ -1,0 +1,100 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { CommandPaletteModal } from './CommandPaletteModal';
+import { getTranslations } from '../../i18n';
+import type { AlbumRecord, TrackRecord } from '../../types/library';
+
+afterEach(cleanup);
+
+const loc = getTranslations('en');
+
+const sampleTrack: TrackRecord = {
+  id: 1,
+  title: 'Astral Resonance',
+  artist: 'Aura',
+  album_artist: 'Aura',
+  album_id: 10,
+  disc_no: 1,
+  track_no: 1,
+  bit_depth: 24,
+  file_size: 2048,
+  modified_time: 1,
+  path: '/music/astral-resonance.flac',
+  duration_ms: 180000,
+  format: 'FLAC',
+  sample_rate: 96000,
+  channels: 2,
+  play_count: 1,
+  last_played_at: null,
+};
+
+const sampleAlbum: AlbumRecord = {
+  id: 10,
+  title: 'Astral Resonance EP',
+  album_artist: 'Aura',
+  year: 2025,
+  cover_path: null,
+};
+
+function makeProps(overrides: Partial<React.ComponentProps<typeof CommandPaletteModal>> = {}) {
+  return {
+    tracks: [sampleTrack],
+    albums: [sampleAlbum],
+    isPlaying: false,
+    onClose: vi.fn(),
+    onPlayTrack: vi.fn(),
+    onAddToQueue: vi.fn(),
+    onTogglePlay: vi.fn(),
+    onNext: vi.fn(),
+    onPrevious: vi.fn(),
+    onToggleShuffle: vi.fn(),
+    onSetAmbience: vi.fn(),
+    onSetDspEngine: vi.fn(),
+    onResetDsp: vi.fn(),
+    onOpenBigScreen: vi.fn(),
+    onOpenReplayGainScanner: vi.fn(),
+    onSelectTab: vi.fn(),
+    ...overrides,
+  };
+}
+
+describe('CommandPaletteModal', () => {
+  it('defaults currentLang to English and renders Actions header on empty query', () => {
+    render(<CommandPaletteModal {...makeProps()} />);
+
+    expect(screen.getByPlaceholderText(loc.commandPalette.placeholder)).toBeTruthy();
+    expect(screen.getByText(loc.library.actions)).toBeTruthy();
+    expect(screen.getByText(loc.library.addToQueue)).toBeTruthy();
+  });
+
+  it('groups filtered results under Tracks and Albums headers', () => {
+    render(<CommandPaletteModal {...makeProps()} />);
+
+    const input = screen.getByRole('textbox', { name: loc.commandPalette.placeholder });
+    fireEvent.change(input, { target: { value: 'Astral' } });
+
+    expect(screen.getByText(loc.library.tracks)).toBeTruthy();
+    expect(screen.getByText(loc.library.albums)).toBeTruthy();
+    expect(screen.getByText('Astral Resonance')).toBeTruthy();
+    expect(screen.getByText('Astral Resonance EP')).toBeTruthy();
+  });
+
+  it('runs onPlayTrack on Enter and onAddToQueue on Shift+Enter', () => {
+    const onPlayTrack = vi.fn();
+    const onAddToQueue = vi.fn();
+    const onClose = vi.fn();
+    render(<CommandPaletteModal {...makeProps({ onPlayTrack, onAddToQueue, onClose })} />);
+
+    const input = screen.getByRole('textbox', { name: loc.commandPalette.placeholder });
+    fireEvent.change(input, { target: { value: 'Astral' } });
+
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+    expect(onAddToQueue).toHaveBeenCalledWith(sampleTrack);
+    expect(onPlayTrack).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onPlayTrack).toHaveBeenCalledWith(sampleTrack);
+  });
+});

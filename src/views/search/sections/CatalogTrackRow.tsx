@@ -1,5 +1,6 @@
 import React from 'react';
-import { ListPlus, Play, Plus, Volume2 } from '../../../components/ui/icons';
+import { Download, ListPlus, Play, Plus, Volume2 } from '../../../components/ui/icons';
+import { invoke } from '../../../api/ipc';
 import { Badge, CardOpenButton, trackListRow } from '../../../components/ui';
 import { canSyncProvider } from '../../../hooks/useServerSync';
 import type { Translations } from '../../../i18n';
@@ -96,6 +97,24 @@ export const CatalogTrackRow: React.FC<CatalogTrackRowProps> = ({
         <TrackAction label={copy.addToQueue} tone="neutral" onClick={() => onQueue(track, 'append')}>
           <ListPlus />
         </TrackAction>
+        {track.provider_id === 'youtube' && (
+          <TrackAction
+            label={loc.downloads.downloadTrack}
+            tone="purple"
+            onClick={() => {
+              void invoke('ytdlp_enqueue_provider_items', {
+                request: {
+                  provider_id: 'youtube',
+                  kind: 'track',
+                  external_id: track.id,
+                  title: track.title,
+                },
+              }).catch(() => undefined);
+            }}
+          >
+            <Download />
+          </TrackAction>
+        )}
         {canSyncProvider(track.provider_id) && <ServerTrackMenu loc={loc} track={track} index={index} playlist={playlist} />}
       </span>
 

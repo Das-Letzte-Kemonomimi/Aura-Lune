@@ -25,6 +25,8 @@ interface SpectrumVisualizerProps {
   className?: string;
   style?: React.CSSProperties;
   currentLang?: Language;
+  /** Hides frame background, border, and mode menu (used for ambient cinema edge ribbons). */
+  minimal?: boolean;
 }
 
 export type { VisualizerMode } from './spectrum';
@@ -57,6 +59,7 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
   className,
   style,
   currentLang = 'en',
+  minimal = false,
 }) => {
   useSpectrumConsumer();
   const loc = getTranslations(currentLang);
@@ -182,45 +185,49 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
 
   return (
     <div
-      className={cn('relative h-22 cursor-pointer', className)}
+      className={cn('relative h-22', !minimal && 'cursor-pointer', className)}
       style={style}
-      onClick={cycleMode}
-      onContextMenu={openMenu}
-      title={loc.dsp.spectrumCycleTooltip}
+      onClick={minimal ? undefined : cycleMode}
+      onContextMenu={minimal ? undefined : openMenu}
+      title={minimal ? undefined : loc.dsp.spectrumCycleTooltip}
     >
-      <div className="absolute inset-0 inset-shadow-well rounded-xl border border-line bg-black/45" />
+      {!minimal && (
+        <div className="absolute inset-0 inset-shadow-well rounded-xl border border-line bg-black/45" />
+      )}
       {/* Larger than the frame and click-through, so particles can fly out while clicks still reach the wrapper */}
       <canvas ref={canvasRef} className="pointer-events-none absolute block transform-gpu will-change-transform" style={CANVAS_SPILL_STYLE} />
-      <div className="absolute top-1 right-1.5" onClick={(e) => e.stopPropagation()}>
-        <Popover
-          open={menuOpen}
-          onClose={closeMenu}
-          fixed
-          align="end"
-          role="menu"
-          label={loc.dsp.visualizerMenu}
-          className="max-h-80 overflow-y-auto"
-          trigger={
-            <button
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              title={loc.dsp.visualizerMenu}
-              onClick={() => setMenuOpen((open) => !open)}
-              className="flex items-center gap-0.5 rounded-md border border-transparent bg-black/40 px-1.5 py-px font-mono text-2xs font-bold tracking-wider text-fg-muted uppercase opacity-70 hover:text-fg hover:opacity-100"
-            >
-              {modeNames[mode]}
-              <ChevronDown size={10} aria-hidden="true" />
-            </button>
-          }
-        >
-          {VISUALIZER_MODES.map((m) => (
-            <MenuItem key={m} selected={m === mode} onClick={() => pickMode(m)}>
-              {modeNames[m]}
-            </MenuItem>
-          ))}
-        </Popover>
-      </div>
+      {!minimal && (
+        <div className="absolute top-1 right-1.5" onClick={(e) => e.stopPropagation()}>
+          <Popover
+            open={menuOpen}
+            onClose={closeMenu}
+            fixed
+            align="end"
+            role="menu"
+            label={loc.dsp.visualizerMenu}
+            className="max-h-80 overflow-y-auto"
+            trigger={
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                title={loc.dsp.visualizerMenu}
+                onClick={() => setMenuOpen((open) => !open)}
+                className="flex items-center gap-0.5 rounded-md border border-transparent bg-black/40 px-1.5 py-px font-mono text-2xs font-bold tracking-wider text-fg-muted uppercase opacity-70 hover:text-fg hover:opacity-100"
+              >
+                {modeNames[mode]}
+                <ChevronDown size={10} aria-hidden="true" />
+              </button>
+            }
+          >
+            {VISUALIZER_MODES.map((m) => (
+              <MenuItem key={m} selected={m === mode} onClick={() => pickMode(m)}>
+                {modeNames[m]}
+              </MenuItem>
+            ))}
+          </Popover>
+        </div>
+      )}
     </div>
   );
 };
