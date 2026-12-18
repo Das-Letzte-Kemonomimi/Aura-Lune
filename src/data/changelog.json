@@ -1,5 +1,25 @@
 [
   {
+    "version": "2.6.2-dev",
+    "codename": "Development Channel",
+    "date": "2026-12-18",
+    "author": "Das Letzte Kemonomimi & Kamuri",
+    "isDev": true,
+    "isLatest": false,
+    "added": [
+      {
+        "en": "New Downloads tab and pop-out window: preview playlists and pick individual tracks before downloading, choose your audio format (Original, FLAC, Opus, M4A, MP3, OGG, WAV), follow live queue progress, and download tracks, albums or playlists directly from YouTube Music.",
+        "pl": "Nowa karta Pobieranie oraz osobne okno: podejrzyj playlistę i wybierz konkretne utwory przed pobraniem, wybierz format dźwięku (Oryginalny, FLAC, Opus, M4A, MP3, OGG, WAV), śledź postęp w kolejce na żywo oraz pobieraj utwory, albumy i playlisty bezpośrednio z YouTube Music."
+      },
+      {
+        "en": "Tracks downloaded with yt-dlp are automatically indexed into your library with a yt-dlp badge and can be filtered with the new Downloaded collection in the Library.",
+        "pl": "Utwory pobrane przez yt-dlp są automatycznie dodawane do biblioteki z oznaczeniem yt-dlp i można je odfiltrować nowym widokiem Pobrane w Bibliotece."
+      }
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "2.6.1",
     "codename": "Radio & Karaoke",
     "date": "2026-12-14",
