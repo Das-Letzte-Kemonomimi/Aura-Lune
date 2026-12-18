@@ -31,7 +31,9 @@
     "keyBpmBtn": "Sävellaji & BPM",
     "commandPaletteTitle": "Komentopaletti / Haku (Ctrl + K)",
     "search": "Haku",
-    "searchTitle": "Haku ja musiikkipalvelut"
+    "searchTitle": "Haku ja musiikkipalvelut",
+    "downloads": "Lataukset",
+    "downloadsTitle": "Lataukset (yt-dlp)"
   },
   "player": {
     "track": "Kappale",
@@ -2978,5 +2980,41 @@
     "save": "Tallenna soittolistaksi",
     "saved": "Soittolista ”{0}” tallennettu",
     "error": "Soittolistan luominen epäonnistui: {0}"
+  },
+  "downloads": {
+    "title": "Lataukset",
+    "subtitle": "Lisää kappaleita ja soittolistoja yt-dlp-jonoon ja tuo ne suoraan kirjastoon",
+    "openWindow": "Avaa ikkunassa",
+    "previewBtn": "Tarkista",
+    "probing": "Tarkistetaan...",
+    "playlistEntriesSummary": "{0} / {1} valittu",
+    "singleTrackDetected": "Yksittäinen kappale valmis ladattavaksi",
+    "selectAll": "Valitse kaikki",
+    "deselectAll": "Poista valinnat",
+    "selectAtLeastOne": "Valitse vähintään yksi kappale soittolistalta.",
+    "formatOggDesc": "Ogg Vorbis",
+    "formatWavDesc": "Pakkaamaton PCM",
+    "wavNotice": "WAV tallentaa pakkaamattoman PCM-äänen ilman häviötä (muunto vaatii ffmpeg-työkalun).",
+    "autoQueueToggle": "Lisää jonoon valmistuttua",
+    "autoPlayFirstToggle": "Toista ensimmäinen kappale automaattisesti",
+    "queueTitle": "Latausjono",
+    "queueSubtitle": "Käynnissä olevat, odottavat ja äskettäiset yt-dlp-lataukset",
+    "clearFinished": "Tyhjennä valmiit",
+    "emptyQueueTitle": "Latausjono on tyhjä",
+    "emptyQueueDesc": "Liitä linkki ylle aloittaaksesi latauksen.",
+    "etaLabel": "Jäljellä {0}",
+    "cancelJobAria": "Peruuta {0}",
+    "retryBtn": "Yritä uudelleen",
+    "statePending": "Jonossa",
+    "stateDownloading": "Ladataan",
+    "statePaused": "Keskeytetty",
+    "stateCompleted": "Valmis",
+    "stateFailed": "Epäonnistui",
+    "stateCancelled": "Peruttu",
+    "finishedTitle": "Ladatut kappaleet",
+    "finishedSubtitle": "Indeksoitu kirjastoon ja valmis offline-toistoon",
+    "emptyFinishedTitle": "Ei valmiita latauksia",
+    "emptyFinishedDesc": "Valmiit lataukset näkyvät tässä pikatoiminnoilla.",
+    "playNext": "Toista seuraavaksi"
   }
 }

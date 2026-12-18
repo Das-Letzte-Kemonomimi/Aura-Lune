@@ -48,6 +48,13 @@ export const SETTING_KEYS = [
   'update_skipped_version',
   'youtube_account_label',
   'youtube_stream_quality',
+  'ytdlp_auto_play_first',
+  'ytdlp_auto_queue',
+  'ytdlp_default_bitrate',
+  'ytdlp_default_dir',
+  'ytdlp_default_folder_structure',
+  'ytdlp_default_format',
+  'ytdlp_max_concurrency',
 ] as const;
 
 export type SettingKey = (typeof SETTING_KEYS)[number];

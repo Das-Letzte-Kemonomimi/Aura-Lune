@@ -134,7 +134,7 @@ export interface LibraryViewProps {
   setIsCueModalOpen: (v: boolean) => void;
   setIsDuplicateFinderOpen: (v: boolean) => void;
   setIsFileRenamerOpen: (v: boolean) => void;
-  setIsUrlImportModalOpen: (v: boolean) => void;
+  onOpenDownloads: () => void;
   setShowDownloadHub: (v: boolean) => void;
   isScanFolderOpen: boolean;
   setIsScanFolderOpen: (v: boolean) => void;

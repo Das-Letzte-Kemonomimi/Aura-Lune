@@ -16,6 +16,7 @@ import type { useMusicBrainzManager } from './useMusicBrainzManager';
 import type { useAudioMasteringEffects } from './useAudioMasteringEffects';
 import type { useAppPreferences } from './useAppPreferences';
 import type { useSearchIntegrations } from './useSearchIntegrations';
+import type { DownloadsManager } from './useDownloadsManager';
 import type {
   PlayerViewProps,
   LibraryViewProps,
@@ -23,6 +24,7 @@ import type {
   PlaylistsViewProps,
   SearchViewProps,
   StatsDashboardViewProps,
+  DownloadsViewProps,
 } from '../views';
 import type { StemProjectsRouterProps, RadioRouterProps } from '../components';
 
@@ -69,6 +71,7 @@ export type UseMainRouterPropsParams = Partial<MainViewInputs> & {
   audioSettings?: ReturnType<typeof useAudioSettings>;
   preferences?: ReturnType<typeof useAppPreferences>;
   searchManager?: ReturnType<typeof useSearchIntegrations>;
+  downloadsManager?: DownloadsManager;
 };
 
 export function useMainRouterProps(params: UseMainRouterPropsParams) {
@@ -120,6 +123,9 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
   });
   const handleOpenAddRadioStation = useStableCallback(() => {
     p.setIsAddStationModalOpen(true);
+  });
+  const handleOpenDownloads = useStableCallback(() => {
+    p.setActiveTab?.('downloads');
   });
   // The playlist the playing queue item was queued from, if any (Now Playing shows it and offers to remove the song).
   const nowPlayingPlaylist = playlistOriginOf(p.queueOrigins, p.status?.current_track?.id);
@@ -370,7 +376,7 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     setIsCueModalOpen: p.setIsCueModalOpen,
     setIsDuplicateFinderOpen: p.setIsDuplicateFinderOpen,
     setIsFileRenamerOpen: p.setIsFileRenamerOpen,
-    setIsUrlImportModalOpen: p.setIsUrlImportModalOpen,
+    onOpenDownloads: handleOpenDownloads,
     setShowDownloadHub: p.setShowDownloadHub,
     isScanFolderOpen: p.isScanFolderOpen,
     setIsScanFolderOpen: p.setIsScanFolderOpen,
@@ -521,6 +527,11 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     onOpenRecapModal: handleStatsOpenRecap,
   });
 
+  const downloadsProps = useShallowMemo<DownloadsViewProps>({
+    loc: p.loc,
+    downloads: params.downloadsManager as NonNullable<typeof params.downloadsManager>,
+  });
+
   return useShallowMemo({
     playerProps,
     libraryProps,
@@ -530,5 +541,6 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     stemProjectsProps,
     radioProps,
     statsProps,
+    downloadsProps: params.downloadsManager ? downloadsProps : undefined,
   });
 }

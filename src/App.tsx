@@ -13,6 +13,7 @@ import { useLibraryManager } from './hooks/useLibraryManager';
 import { usePlaybackController } from './hooks/usePlaybackController';
 import { usePracticeMode } from './hooks/usePracticeMode';
 import { useSearchIntegrations } from './hooks/useSearchIntegrations';
+import { useDownloadsManager } from './hooks/useDownloadsManager';
 import { useDspManager } from './hooks/useDspManager';
 import { useSoundProfiles } from './hooks/useSoundProfiles';
 import { useBitPerfectReset } from './hooks/useBitPerfectReset';
@@ -693,6 +694,17 @@ export default function App() {
     showMessage,
   });
 
+  const downloadsManager = useDownloadsManager({
+    onLibraryUpdated: loadLibrary,
+    onPlayTrack: handlePlayLibraryTrack,
+    onPlayPath: (path) => {
+      void libraryActions.handleLoadAndPlay(path);
+    },
+    onAddToQueue: handleAddTrackToQueue,
+    onAddTrackNext: playbackQueue.addTrackNextToQueue,
+    onAddUriToQueue: (path) => playbackQueue.addUrisToQueue([path]),
+  });
+
   const handleTrackKeyBpmUpdated = useCallback((trackId: number, bpm: number, keyName: string) => {
     setTracks((prev) =>
       prev.map((t) => (t.id === trackId ? { ...t, bpm, initial_key: keyName } : t))
@@ -905,6 +917,7 @@ export default function App() {
     musicbrainz: musicBrainzManager,
     mastering: masteringEffects,
     searchManager,
+    downloadsManager,
   });
 
   // Built only while the dialog is open, so a closed dialog does not invalidate the modals' props.

@@ -31,7 +31,9 @@
     "keyBpmBtn": "Tom e BPM",
     "commandPaletteTitle": "Paleta de comandos / Busca (Ctrl + K)",
     "search": "Buscar",
-    "searchTitle": "Buscar e provedores de música"
+    "searchTitle": "Buscar e provedores de música",
+    "downloads": "Downloads",
+    "downloadsTitle": "Downloads (yt-dlp)"
   },
   "player": {
     "track": "Faixa",
@@ -2978,5 +2980,41 @@
     "save": "Salvar como playlist",
     "saved": "Playlist “{0}” salva",
     "error": "Não foi possível criar a playlist: {0}"
+  },
+  "downloads": {
+    "title": "Downloads",
+    "subtitle": "Enfileire faixas e playlists via yt-dlp e indexe-as automaticamente na biblioteca",
+    "openWindow": "Abrir em janela",
+    "previewBtn": "Inspecionar",
+    "probing": "Inspecionando...",
+    "playlistEntriesSummary": "{0} de {1} selecionados",
+    "singleTrackDetected": "Faixa única pronta para baixar",
+    "selectAll": "Selecionar tudo",
+    "deselectAll": "Desmarcar tudo",
+    "selectAtLeastOne": "Selecione pelo menos uma faixa da playlist.",
+    "formatOggDesc": "Ogg Vorbis",
+    "formatWavDesc": "PCM sem compressão",
+    "wavNotice": "WAV salva áudio PCM sem perdas nem compressão (conversão requer ffmpeg).",
+    "autoQueueToggle": "Adicionar à fila ao concluir",
+    "autoPlayFirstToggle": "Tocar a primeira faixa automaticamente",
+    "queueTitle": "Fila de downloads",
+    "queueSubtitle": "Tarefas yt-dlp ativas, pendentes e recentes",
+    "clearFinished": "Limpar concluídos",
+    "emptyQueueTitle": "A fila está vazia",
+    "emptyQueueDesc": "Cole um link acima para baixar faixas ou playlists.",
+    "etaLabel": "Restante {0}",
+    "cancelJobAria": "Cancelar {0}",
+    "retryBtn": "Tentar novamente",
+    "statePending": "Na fila",
+    "stateDownloading": "Baixando",
+    "statePaused": "Pausado",
+    "stateCompleted": "Concluído",
+    "stateFailed": "Falhou",
+    "stateCancelled": "Cancelado",
+    "finishedTitle": "Faixas baixadas",
+    "finishedSubtitle": "Indexadas na biblioteca e prontas para reprodução offline",
+    "emptyFinishedTitle": "Nenhum download concluído",
+    "emptyFinishedDesc": "Downloads finalizados aparecem aqui com ações rápidas.",
+    "playNext": "Tocar em seguida"
   }
 }

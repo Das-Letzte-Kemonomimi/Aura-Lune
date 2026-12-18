@@ -31,7 +31,9 @@
     "keyBpmBtn": "Tono y BPM",
     "commandPaletteTitle": "Paleta de comandos / Búsqueda (Ctrl + K)",
     "search": "Buscar",
-    "searchTitle": "Buscar y proveedores de streaming"
+    "searchTitle": "Buscar y proveedores de streaming",
+    "downloads": "Descargas",
+    "downloadsTitle": "Descargas (yt-dlp)"
   },
   "player": {
     "track": "Pista",
@@ -2978,5 +2980,41 @@
     "save": "Guardar como lista",
     "saved": "Lista «{0}» guardada",
     "error": "No se pudo crear la lista: {0}"
+  },
+  "downloads": {
+    "title": "Descargas",
+    "subtitle": "Pon en cola pistas y listas con yt-dlp e indéxalas automáticamente en tu biblioteca",
+    "openWindow": "Abrir en ventana",
+    "previewBtn": "Inspeccionar",
+    "probing": "Inspeccionando...",
+    "playlistEntriesSummary": "{0} de {1} seleccionados",
+    "singleTrackDetected": "Pista única lista para descargar",
+    "selectAll": "Seleccionar todo",
+    "deselectAll": "Deseleccionar todo",
+    "selectAtLeastOne": "Selecciona al menos una pista de la lista.",
+    "formatOggDesc": "Ogg Vorbis",
+    "formatWavDesc": "PCM sin compresión",
+    "wavNotice": "WAV guarda audio PCM sin compresión ni pérdida (la conversión requiere ffmpeg).",
+    "autoQueueToggle": "Añadir a la cola al terminar",
+    "autoPlayFirstToggle": "Reproducir la primera pista automáticamente",
+    "queueTitle": "Cola de descargas",
+    "queueSubtitle": "Tareas de yt-dlp activas, pendientes y recientes",
+    "clearFinished": "Limpiar terminadas",
+    "emptyQueueTitle": "La cola está vacía",
+    "emptyQueueDesc": "Pega un enlace arriba para descargar pistas o listas.",
+    "etaLabel": "Restante {0}",
+    "cancelJobAria": "Cancelar {0}",
+    "retryBtn": "Reintentar",
+    "statePending": "En cola",
+    "stateDownloading": "Descargando",
+    "statePaused": "Pausada",
+    "stateCompleted": "Listo",
+    "stateFailed": "Error",
+    "stateCancelled": "Cancelada",
+    "finishedTitle": "Pistas descargadas",
+    "finishedSubtitle": "Indexadas en tu biblioteca y listas para reproducir sin conexión",
+    "emptyFinishedTitle": "Aún no hay pistas descargadas",
+    "emptyFinishedDesc": "Las descargas completadas aparecerán aquí con accesos rápidos.",
+    "playNext": "Siguiente"
   }
 }

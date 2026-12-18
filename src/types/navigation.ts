@@ -7,7 +7,8 @@ export type MainTabType =
   | 'stem-projects'
   | 'radio'
   | 'dsp'
-  | 'stats';
+  | 'stats'
+  | 'downloads';
 
 /** Old tabs that `App` redirects to the Settings window (e.g. from the command palette). */
 export type SettingsRedirectTab = LegacySettingsTab | 'playback';
@@ -78,6 +79,7 @@ const MAIN_TABS: ReadonlySet<string> = new Set<MainTabType>([
   'radio',
   'dsp',
   'stats',
+  'downloads',
 ]);
 
 const SETTINGS_REDIRECT_TABS: ReadonlySet<string> = new Set<SettingsRedirectTab>(['themes', 'devices', 'backup', 'playback']);

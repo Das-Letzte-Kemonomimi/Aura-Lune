@@ -31,7 +31,9 @@
     "keyBpmBtn": "Key & BPM",
     "commandPaletteTitle": "Command Palette / Search (Ctrl + K)",
     "search": "Search",
-    "searchTitle": "Search & Streaming Providers"
+    "searchTitle": "Search & Streaming Providers",
+    "downloads": "Downloads",
+    "downloadsTitle": "Downloads (yt-dlp)"
   },
   "player": {
     "track": "Track",
@@ -2978,5 +2980,41 @@
     "save": "Save as playlist",
     "saved": "Saved playlist “{0}”",
     "error": "Could not build the playlist: {0}"
+  },
+  "downloads": {
+    "title": "Downloads",
+    "subtitle": "Queue audio tracks and playlists via yt-dlp and index them into your library",
+    "openWindow": "Open in window",
+    "previewBtn": "Inspect",
+    "probing": "Inspecting...",
+    "playlistEntriesSummary": "{0} of {1} selected",
+    "singleTrackDetected": "Single track ready to download",
+    "selectAll": "Select all",
+    "deselectAll": "Deselect all",
+    "selectAtLeastOne": "Select at least one track from the playlist.",
+    "formatOggDesc": "Ogg Vorbis",
+    "formatWavDesc": "Uncompressed PCM",
+    "wavNotice": "WAV saves uncompressed PCM audio without quality loss (requires ffmpeg for conversion).",
+    "autoQueueToggle": "Add to queue when finished",
+    "autoPlayFirstToggle": "Play first track automatically",
+    "queueTitle": "Download Queue",
+    "queueSubtitle": "Active, pending, and recent yt-dlp download jobs",
+    "clearFinished": "Clear finished",
+    "emptyQueueTitle": "Queue is empty",
+    "emptyQueueDesc": "Paste a link above to start downloading tracks or playlists.",
+    "etaLabel": "ETA {0}",
+    "cancelJobAria": "Cancel {0}",
+    "retryBtn": "Retry",
+    "statePending": "Queued",
+    "stateDownloading": "Downloading",
+    "statePaused": "Paused",
+    "stateCompleted": "Done",
+    "stateFailed": "Failed",
+    "stateCancelled": "Cancelled",
+    "finishedTitle": "Downloaded Tracks",
+    "finishedSubtitle": "Indexed in your library and ready for offline playback",
+    "emptyFinishedTitle": "No finished tracks yet",
+    "emptyFinishedDesc": "Completed downloads appear here with quick Play and Queue controls.",
+    "playNext": "Play next"
   }
 }
