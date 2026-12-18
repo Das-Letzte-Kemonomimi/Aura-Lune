@@ -40,6 +40,8 @@ use tracing::info;
 pub const VOLUME_SETTING_KEY: &str = "playback_volume";
 /// Backend setting that switches play-event recording on (default) or off.
 pub const LISTENING_HISTORY_SETTING: &str = "listening_history_enabled";
+/// Backend setting that enables/disables OS desktop notifications on track playback (default on).
+pub const DESKTOP_NOTIFICATIONS_SETTING: &str = "desktop_notifications_enabled";
 /// Append similar library tracks when the queue runs out (on unless set to "false").
 pub const AUTOPLAY_SETTING: &str = "autoplay_enabled";
 
@@ -650,6 +652,12 @@ fn build_app_state(
         listening_history_enabled: Arc::new(std::sync::atomic::AtomicBool::new(
             settings
                 .get(LISTENING_HISTORY_SETTING)
+                .map(|v| v != "false")
+                .unwrap_or(true),
+        )),
+        desktop_notifications_enabled: Arc::new(std::sync::atomic::AtomicBool::new(
+            settings
+                .get(DESKTOP_NOTIFICATIONS_SETTING)
                 .map(|v| v != "false")
                 .unwrap_or(true),
         )),

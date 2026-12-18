@@ -26,7 +26,12 @@
         "pl": "Odświeżono widoki listy i szczegółów playlist: większe kafelki prezentacyjne, kwadratowa mozaika z maksymalnie 4 okładek utworów (lub własna okładka), opisy, przypinanie, wyszukiwanie i przełączanie układu oraz szybkie przyciski odtwarzania, tasowania i kolejkowania."
       }
     ],
-    "fixed": []
+    "fixed": [
+      {
+        "en": "Clarified the General settings toggle for system playback notifications and stored it in the app database so turning it off reliably stops notifications on track playback.",
+        "pl": "Doprecyzowano przełącznik powiadomień systemowych przy odtwarzaniu w ustawieniach ogólnych i zapisano go w bazie aplikacji, dzięki czemu wyłączenie go trwale blokuje powiadomienia przy wyborze i odtwarzaniu utworów."
+      }
+    ]
   },
   {
     "version": "2.6.1",

@@ -142,4 +142,46 @@ describe('AppSettingsModal', () => {
     expect(pill).toBeTruthy();
     expect(pill.textContent).toBe(loc.updates.badge);
   });
+
+  it('renders and toggles the system playback notifications switch in General settings', () => {
+    const onToggleDesktopNotifications = vi.fn();
+    const { rerender } = render(
+      <AppSettingsModal
+        {...defaultProps}
+        activeTab="general"
+        generalProps={{
+          ...defaultProps.generalProps,
+          desktopNotificationsEnabled: false,
+          onToggleDesktopNotifications,
+        }}
+      />,
+    );
+
+    const toggle = screen.getByRole('switch', {
+      name: loc.settings.desktopNotificationsTitle,
+    }) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+
+    fireEvent.click(toggle);
+    expect(onToggleDesktopNotifications).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <AppSettingsModal
+        {...defaultProps}
+        activeTab="general"
+        generalProps={{
+          ...defaultProps.generalProps,
+          desktopNotificationsEnabled: true,
+          onToggleDesktopNotifications,
+        }}
+      />,
+    );
+    expect(
+      (
+        screen.getByRole('switch', {
+          name: loc.settings.desktopNotificationsTitle,
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(true);
+  });
 });

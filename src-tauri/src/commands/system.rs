@@ -70,6 +70,10 @@ pub async fn set_app_setting(
         state
             .listening_history_enabled
             .store(value != "false", std::sync::atomic::Ordering::Relaxed);
+    } else if key == crate::setup::app_init::DESKTOP_NOTIFICATIONS_SETTING {
+        state
+            .desktop_notifications_enabled
+            .store(value != "false", std::sync::atomic::Ordering::Relaxed);
     } else if key == crate::setup::app_init::AUTOPLAY_SETTING {
         state
             .autoplay_enabled
@@ -142,7 +146,14 @@ pub async fn show_desktop_notification(
     title: String,
     body: String,
     icon: Option<String>,
+    state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
+    if !state
+        .desktop_notifications_enabled
+        .load(std::sync::atomic::Ordering::Relaxed)
+    {
+        return Ok(());
+    }
     tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
         let mut cmd = crate::setup::host_command("notify-send");
         cmd.arg("-a").arg("Auralune");

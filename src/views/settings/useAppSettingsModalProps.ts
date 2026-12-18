@@ -54,7 +54,7 @@ export interface UseAppSettingsModalPropsParams {
     listeningHistoryEnabled: boolean;
     setListeningHistoryEnabled: (enabled: boolean) => void;
     desktopNotificationsEnabled: boolean;
-    setDesktopNotificationsEnabled: (next: boolean | ((prev: boolean) => boolean)) => void;
+    setDesktopNotificationsEnabled: (enabled: boolean) => void;
     albumPlaybackMode: import("../../types/playback").AlbumPlaybackBehavior;
     setAlbumPlaybackMode: React.Dispatch<React.SetStateAction<import("../../types/playback").AlbumPlaybackBehavior>>;
   }>;
@@ -163,8 +163,7 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     onClearListeningHistory: backup.handleClearListeningHistory,
     desktopNotificationsEnabled: audioDevices.desktopNotificationsEnabled,
     onToggleDesktopNotifications: () => {
-      const nextVal = !audioDevices.desktopNotificationsEnabled;
-      audioDevices.setDesktopNotificationsEnabled(nextVal);
+      audioDevices.setDesktopNotificationsEnabled(!audioDevices.desktopNotificationsEnabled);
     },
     albumPlaybackMode: audioDevices.albumPlaybackMode,
     onSetAlbumPlaybackMode: (mode) => {
