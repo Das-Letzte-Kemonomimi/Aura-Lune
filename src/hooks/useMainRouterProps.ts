@@ -1,10 +1,12 @@
-import { invoke } from '../api/ipc';
+import { errorMessage, invoke } from '../api/ipc';
+import { fmt } from '../utils/fmt';
 import type { useAudioSettings } from './useAudioSettings';
 import { useShallowMemo } from './useShallowMemo';
 import { useStableCallback } from './useStableCallback';
 import { openAlbumInLibrary } from './useNowPlayingNavigation';
 import { playlistOriginOf } from '../utils/playlistOrigins';
 import type { AppTab } from '../types/navigation';
+import type { Playlist } from '../types/playlist';
 import type { AlbumRecord, TrackRecord } from '../types/library';
 import type { useLibraryManager } from './useLibraryManager';
 import type { useLibraryPlaybackActions } from './useLibraryPlaybackActions';
@@ -117,6 +119,48 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
   const handleOpenCreateStemProject = useStableCallback(() => {
     p.setCreateStemProjectTrack(p.currentPlayingTrack || null);
     p.setIsCreateStemProjectOpen(true);
+  });
+  const handleCreateStemProjectForTrack = useStableCallback((track: TrackRecord) => {
+    p.setCreateStemProjectTrack(track);
+    p.setIsCreateStemProjectOpen(true);
+  });
+  const handlePlayPlaylist = useStableCallback(async (pl: Playlist) => {
+    try {
+      const tr = await invoke<TrackRecord[]>('get_playlist_tracks', { playlistId: pl.id });
+      if (tr.length === 0) {
+        p.showMessage(p.loc.playlists.empty, true);
+        return;
+      }
+      void p.handlePlayLibraryTrack(tr[0], tr, pl, 0);
+    } catch (e: unknown) {
+      p.showMessage(`${p.loc.common.errorPrefix} ${errorMessage(e)}`, true);
+    }
+  });
+  const handleShufflePlaylist = useStableCallback(async (pl: Playlist) => {
+    try {
+      const tr = await invoke<TrackRecord[]>('get_playlist_tracks', { playlistId: pl.id });
+      if (tr.length === 0) {
+        p.showMessage(p.loc.playlists.empty, true);
+        return;
+      }
+      void p.handleShuffleAll(tr, pl);
+    } catch (e: unknown) {
+      p.showMessage(`${p.loc.common.errorPrefix} ${errorMessage(e)}`, true);
+    }
+  });
+  const handleAddPlaylistToQueue = useStableCallback(async (pl: Playlist) => {
+    try {
+      const tr = await invoke<TrackRecord[]>('get_playlist_tracks', { playlistId: pl.id });
+      if (tr.length === 0) {
+        p.showMessage(p.loc.playlists.empty, true);
+        return;
+      }
+      await invoke('add_uris_to_queue', { uris: tr.map((t) => t.path) });
+      await p.refreshQueue();
+      p.showMessage(fmt(p.loc.notifications.loadedTracksToQueueMsg, String(tr.length)));
+    } catch (e: unknown) {
+      p.showMessage(`${p.loc.common.errorPrefix} ${errorMessage(e)}`, true);
+    }
   });
   const handleOpenProvidersSettings = useStableCallback(() => {
     p.setSettingsTab?.('providers');
@@ -469,25 +513,46 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     layoutMaxWidth: p.layoutMaxWidth,
     loc: p.loc,
     playlists: p.playlists,
-    newPlaylistName: p.newPlaylistName,
-    onNewPlaylistNameChange: p.setNewPlaylistName,
-    onCreatePlaylist: p.handleCreatePlaylist,
-    onImportPlaylistM3u8: p.handleImportPlaylistM3u8,
+    tracks: p.tracks,
+    albums: p.albums,
+    activeTrackId: p.activeTrackId,
+    currentPlayingTrack: p.currentPlayingTrack,
+    nowPlayingPlaylist,
     selectedPlaylist: p.selectedPlaylist,
     onSelectPlaylist: p.setSelectedPlaylist,
     playlistTracks: p.playlistTracks,
     onSetPlaylistTracks: p.setPlaylistTracks,
     isLoadingTracks: p.isPlaylistTracksLoading,
-    onPlayLibraryTrack: p.handlePlayLibraryTrack,
-    refreshQueue: p.refreshQueue,
-    showMessage: p.showMessage,
+    onCreatePlaylist: p.handleCreatePlaylist,
+    onUpdatePlaylistDetails: p.handleUpdatePlaylistDetails,
+    onTogglePinPlaylist: p.handleTogglePinPlaylist,
+    onDuplicatePlaylist: p.handleDuplicatePlaylist,
+    onPickPlaylistCover: p.handlePickPlaylistCover,
+    onClearPlaylistCover: p.handleClearPlaylistCover,
+    onImportPlaylistM3u8: p.handleImportPlaylistM3u8,
     onExportPlaylistM3u8: p.handleExportPlaylistM3u8,
     onDeletePlaylist: p.handleDeletePlaylist,
+    onOpenPlaylist: p.handleOpenPlaylist,
+    onPlayPlaylist: handlePlayPlaylist,
+    onShufflePlaylist: handleShufflePlaylist,
+    onAddPlaylistToQueue: handleAddPlaylistToQueue,
+    onPlayLibraryTrack: p.handlePlayLibraryTrack,
+    onShuffleAll: p.handleShuffleAll,
+    refreshQueue: p.refreshQueue,
+    showMessage: p.showMessage,
     formatTime: p.formatTime,
     onAddTrackToQueue: p.handleAddTrackToQueue,
-    onOpenContainingFolder: p.handleOpenContainingFolder,
+    onAddTrackNextToQueue: p.handleAddTrackNextToQueue,
+    onToggleFavorite: p.handleToggleFavorite,
+    onAddTracksToPlaylist: p.handleAddTracksToPlaylist,
     onRemoveTrackFromPlaylist: p.handleRemoveTrackFromPlaylist,
-    onOpenPlaylist: p.handleOpenPlaylist,
+    onRemoveTracksFromPlaylist: p.handleRemoveTracksFromPlaylist,
+    onMovePlaylistTracks: p.handleMovePlaylistTracks,
+    onReplacePlaylistTracks: p.handleReplacePlaylistTracks,
+    onOpenAlbum: handleOpenAlbumInLibrary,
+    onEditTags: p.setTagEditorTrack,
+    onCreateStemProject: handleCreateStemProjectForTrack,
+    onOpenContainingFolder: p.handleOpenContainingFolder,
   });
 
   const searchProps = useShallowMemo<SearchViewProps>({

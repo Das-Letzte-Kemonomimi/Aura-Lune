@@ -14,9 +14,18 @@
       {
         "en": "Tracks downloaded with yt-dlp are automatically indexed into your library with a yt-dlp badge and can be filtered with the new Downloaded collection in the Library.",
         "pl": "Utwory pobrane przez yt-dlp są automatycznie dodawane do biblioteki z oznaczeniem yt-dlp i można je odfiltrować nowym widokiem Pobrane w Bibliotece."
+      },
+      {
+        "en": "Playlists now support drag-and-drop track reordering, in-playlist search and sorting (with one-click order saving), multi-select bulk actions, duplicate removal, a library track/album picker, and playlist duplication.",
+        "pl": "Playlisty zyskały zmianę kolejności utworów przez przeciąganie, filtrowanie i sortowanie z zapisem kolejności, operacje na wielu zaznaczonych utworach, usuwanie duplikatów, wybieranie utworów i albumów z biblioteki oraz duplikowanie playlist."
       }
     ],
-    "changed": [],
+    "changed": [
+      {
+        "en": "Redesigned the Playlists overview and detail screens with larger showcase cards, a 4-cover square artwork mosaic (or optional custom cover), descriptions, pinning, overview search/sort/layout modes, and instant Play, Shuffle, and Queue buttons.",
+        "pl": "Odświeżono widoki listy i szczegółów playlist: większe kafelki prezentacyjne, kwadratowa mozaika z maksymalnie 4 okładek utworów (lub własna okładka), opisy, przypinanie, wyszukiwanie i przełączanie układu oraz szybkie przyciski odtwarzania, tasowania i kolejkowania."
+      }
+    ],
     "fixed": []
   },
   {

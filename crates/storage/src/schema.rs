@@ -87,7 +87,11 @@ impl Database {
             CREATE TABLE IF NOT EXISTS playlists (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL UNIQUE,
-                created_at INTEGER NOT NULL
+                created_at INTEGER NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                updated_at INTEGER NOT NULL DEFAULT 0,
+                cover_path TEXT,
+                pinned INTEGER NOT NULL DEFAULT 0
             );
 
             CREATE TABLE IF NOT EXISTS playlist_tracks (
@@ -316,6 +320,9 @@ impl Database {
         }
         if user_version < 18 {
             self.migrate_v18().await?;
+        }
+        if user_version < 19 {
+            self.migrate_v19().await?;
         }
 
         // Seed the default anime themes (make sure every theme exists) and bring stored

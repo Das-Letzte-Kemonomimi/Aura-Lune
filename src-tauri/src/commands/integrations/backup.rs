@@ -79,6 +79,8 @@ pub async fn export_profile_backup(
         playlist_exports.push(PlaylistExportDto {
             name: pl.name,
             track_paths,
+            description: pl.description,
+            pinned: pl.pinned,
         });
     }
 
@@ -176,7 +178,7 @@ pub async fn import_profile_backup(
         .await
         .unwrap_or_default();
 
-    let playlists_with_ids: Vec<(String, Vec<i64>)> = backup
+    let playlists_with_ids: Vec<(String, String, bool, Vec<i64>)> = backup
         .playlists
         .into_iter()
         .map(|pl| {
@@ -185,7 +187,7 @@ pub async fn import_profile_backup(
                 .into_iter()
                 .filter_map(|p| track_id_map.get(&p).copied())
                 .collect();
-            (pl.name, ids)
+            (pl.name, pl.description, pl.pinned, ids)
         })
         .collect();
 

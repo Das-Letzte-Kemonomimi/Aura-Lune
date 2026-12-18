@@ -416,3 +416,191 @@ async fn insert_track_into_playlist_keeps_positions_contiguous_for_later_adds() 
         [ids[0], ids[1], ids[2], ids[0]]
     );
 }
+
+#[tokio::test]
+async fn list_playlists_collects_unique_covers_artists_duration_and_pin_order() {
+    let db = setup_test_db().await;
+    let alb1 = db
+        .upsert_album(
+            "Album 1",
+            "Band One",
+            Some(2022),
+            Some("/covers/a1.jpg"),
+            None,
+        )
+        .await
+        .unwrap();
+    let alb2 = db
+        .upsert_album(
+            "Album 2",
+            "Band Two",
+            Some(2023),
+            Some("/covers/a2.jpg"),
+            None,
+        )
+        .await
+        .unwrap();
+    let alb3 = db
+        .upsert_album(
+            "Album 3",
+            "Band Three",
+            Some(2024),
+            Some("/covers/a3.jpg"),
+            None,
+        )
+        .await
+        .unwrap();
+    let alb4 = db
+        .upsert_album(
+            "Album 4",
+            "Band Four",
+            Some(2025),
+            Some("/covers/a4.jpg"),
+            None,
+        )
+        .await
+        .unwrap();
+    let alb5 = db
+        .upsert_album(
+            "Album 5",
+            "Band Five",
+            Some(2026),
+            Some("/covers/a5.jpg"),
+            None,
+        )
+        .await
+        .unwrap();
+
+    let mut t1 = make_dummy_track("/m/c1.flac", "T1", "Kessoku Band");
+    t1.album_id = Some(alb1);
+    t1.duration_ms = 120_000;
+    t1.bit_depth = Some(24);
+    let mut t2 = make_dummy_track("/m/c2.flac", "T2", "kessoku band");
+    t2.album_id = Some(alb1); // same album -> cover should NOT repeat
+    t2.duration_ms = 60_000;
+    let mut t3 = make_dummy_track("/m/c3.flac", "T3", "Yoasobi");
+    t3.album_id = Some(alb2);
+    t3.duration_ms = 90_000;
+    let mut t4 = make_dummy_track("/m/c4.flac", "T4", "ReoNa");
+    t4.album_id = Some(alb3);
+    t4.duration_ms = 80_000;
+    let mut t5 = make_dummy_track("/m/c5.flac", "T5", "Aimer");
+    t5.album_id = Some(alb4);
+    t5.duration_ms = 70_000;
+    let mut t6 = make_dummy_track("/m/c6.flac", "T6", "LiSA");
+    t6.album_id = Some(alb5);
+    t6.duration_ms = 50_000;
+
+    let mut tids = Vec::new();
+    for tr in [t1, t2, t3, t4, t5, t6] {
+        tids.push(db.upsert_track(&tr).await.unwrap());
+    }
+
+    let pl_unpinned = db
+        .create_playlist_with_details("Unpinned Mix", "Late night drive", false)
+        .await
+        .unwrap();
+    let pl_pinned = db
+        .create_playlist_with_details("Pinned Gems", "Top favorites", true)
+        .await
+        .unwrap();
+    db.add_tracks_to_playlist(pl_unpinned, &tids).await.unwrap();
+
+    let all = db.list_playlists().await.unwrap();
+    assert_eq!(all.len(), 2);
+    assert_eq!(all[0].id, pl_pinned, "pinned playlist sorts first");
+    assert!(all[0].pinned);
+
+    let u = &all[1];
+    assert_eq!(u.id, pl_unpinned);
+    assert_eq!(u.description, "Late night drive");
+    assert_eq!(u.track_count, 6);
+    assert_eq!(u.total_duration_ms, 470_000);
+    assert!(u.has_hi_res);
+    assert_eq!(
+        u.cover_urls,
+        [
+            "/covers/a1.jpg",
+            "/covers/a2.jpg",
+            "/covers/a3.jpg",
+            "/covers/a4.jpg"
+        ]
+    );
+    assert_eq!(u.cover_album_ids, [alb1, alb2, alb3, alb4]);
+    assert_eq!(u.preview_artists, ["Kessoku Band", "Yoasobi", "ReoNa"]);
+}
+
+#[tokio::test]
+async fn edit_pin_move_bulk_remove_replace_duplicate_and_cover_work() {
+    let db = setup_test_db().await;
+    let (pl, ids) = playlist_with(&db, &["A", "B", "C", "D"]).await;
+    // Include duplicate of A to ensure index-based move/remove works accurately.
+    db.add_tracks_to_playlist(pl, &[ids[0], ids[1], ids[2], ids[0], ids[3]])
+        .await
+        .unwrap();
+
+    // Update details & duplicate name validation
+    let other = db.create_playlist("Taken").await.unwrap();
+    assert!(db
+        .update_playlist_details(pl, "Taken", "Desc", true)
+        .await
+        .is_err());
+    db.update_playlist_details(pl, "Renamed", "New description", true)
+        .await
+        .unwrap();
+    db.set_playlist_pinned(other, true).await.unwrap();
+
+    // Move multiple selected entries [0, 2] to end (insert_slot = 5)
+    let moved = db.move_playlist_tracks(pl, &[0, 2], 5).await.unwrap();
+    assert_eq!(moved, [ids[1], ids[0], ids[3], ids[0], ids[2]]);
+
+    // Bulk remove indices [1, 3] (both are ids[0])
+    let removed = db.remove_tracks_from_playlist(pl, &[3, 1]).await.unwrap();
+    assert_eq!(removed, [(1, ids[0]), (3, ids[0])]);
+    assert_eq!(playlist_ids(&db, pl).await, [ids[1], ids[3], ids[2]]);
+
+    // Cover path + orphan reference counting
+    assert_eq!(
+        db.set_playlist_cover_path(pl, Some("abc123.png"))
+            .await
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        db.count_playlists_using_cover("abc123.png").await.unwrap(),
+        1
+    );
+
+    // Duplicate inherits description, cover_path, and ordered tracks, with pinned = false
+    let copy_id = db.duplicate_playlist(pl, "Renamed (Copy)").await.unwrap();
+    assert_eq!(
+        db.count_playlists_using_cover("abc123.png").await.unwrap(),
+        2
+    );
+    assert_eq!(playlist_ids(&db, copy_id).await, [ids[1], ids[3], ids[2]]);
+
+    let list = db.list_playlists().await.unwrap();
+    let copy = list.iter().find(|p| p.id == copy_id).unwrap();
+    assert_eq!(copy.description, "New description");
+    assert_eq!(copy.custom_cover_url.as_deref(), Some("abc123.png"));
+    assert!(!copy.pinned);
+
+    // Replace tracks on copy
+    db.replace_playlist_tracks(copy_id, &[ids[2], ids[1]])
+        .await
+        .unwrap();
+    assert_eq!(playlist_ids(&db, copy_id).await, [ids[2], ids[1]]);
+
+    // Clearing cover on original keeps copy reference intact
+    assert_eq!(
+        db.set_playlist_cover_path(pl, None)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("abc123.png")
+    );
+    assert_eq!(
+        db.count_playlists_using_cover("abc123.png").await.unwrap(),
+        1
+    );
+}

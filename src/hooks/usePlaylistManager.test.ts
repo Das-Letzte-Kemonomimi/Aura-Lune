@@ -117,6 +117,86 @@ describe('usePlaylistManager', () => {
     expect(result.current.isPlaylistTracksLoading).toBe(false);
   });
 
+  it('updates details, toggles pin, duplicates, and handles bulk remove + reorder with Undo', async () => {
+    const pl: Playlist = { id: 7, name: 'Night Mix', created_at: 1000, track_count: 3, pinned: false };
+    const trA = { id: 10, title: 'A' } as TrackRecord;
+    const trB = { id: 11, title: 'B' } as TrackRecord;
+    const trC = { id: 12, title: 'C' } as TrackRecord;
+    let currentTracks = [trA, trB, trC];
+
+    invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === 'list_playlists') return Promise.resolve([pl]);
+      if (cmd === 'get_playlist_tracks') return Promise.resolve(currentTracks);
+      if (cmd === 'duplicate_playlist') return Promise.resolve(88);
+      if (cmd === 'remove_tracks_from_playlist') {
+        currentTracks = [trB];
+        return Promise.resolve([
+          [0, 10],
+          [2, 12],
+        ]);
+      }
+      if (cmd === 'replace_playlist_tracks') {
+        const ids = (args?.trackIds as number[]) ?? [];
+        currentTracks = ids.map((id) => ({ id, title: String(id) } as TrackRecord));
+        return Promise.resolve(null);
+      }
+      return Promise.resolve(null);
+    });
+
+    const { result } = renderHook(() => usePlaylistManager(defaultProps));
+    await act(async () => {
+      await result.current.handleOpenPlaylist(pl);
+    });
+
+    const origins = buildPlaylistOrigins(
+      { id: 7, name: 'Night Mix' },
+      [
+        { id: 'q0', track_id: 10 },
+        { id: 'q1', track_id: 11 },
+        { id: 'q2', track_id: 12 },
+      ],
+    );
+    act(() => result.current.recordQueueOrigins(origins, true));
+
+    // Rename & pin
+    await act(async () => {
+      await result.current.handleUpdatePlaylistDetails(7, {
+        name: 'Midnight Mix',
+        description: 'Synth',
+        pinned: true,
+      });
+    });
+    expect(invokeMock).toHaveBeenCalledWith('update_playlist_details', {
+      playlistId: 7,
+      name: 'Midnight Mix',
+      description: 'Synth',
+      pinned: true,
+    });
+    expect(playlistOriginOf(result.current.queueOrigins, 'q0')?.playlistName).toBe('Midnight Mix');
+
+    // Reorder: move [0] after slot 2 (new order: trB, trA, trC)
+    await act(async () => {
+      await result.current.handleMovePlaylistTracks(7, [0], 2);
+    });
+    expect(result.current.playlistTracks.map((t) => t.id)).toEqual([11, 10, 12]);
+    expect(playlistOriginOf(result.current.queueOrigins, 'q1')?.playlistIndex).toBe(0);
+    expect(playlistOriginOf(result.current.queueOrigins, 'q0')?.playlistIndex).toBe(1);
+
+    // Bulk remove & Undo
+    await act(async () => {
+      await result.current.handleRemoveTracksFromPlaylist(7, [0, 2]);
+    });
+    const undoAction = defaultProps.showMessage.mock.calls.at(-1)?.[2];
+    expect(undoAction?.label).toBe(defaultProps.t.queue.undo);
+    await act(async () => {
+      undoAction?.onClick();
+    });
+    expect(invokeMock).toHaveBeenCalledWith('replace_playlist_tracks', {
+      playlistId: 7,
+      trackIds: [11, 10, 12],
+    });
+  });
+
   describe('undo of a removal', () => {
     const origins = buildPlaylistOrigins({ id: 1, name: 'First' }, [
       { id: 'q-a', track_id: 10 },
