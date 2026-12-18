@@ -1733,8 +1733,7 @@
     "cover": "Tegumentum",
     "vinyl": "Discus Vinyleus",
     "cassette": "Capsula Retronica",
-    "sideA": "PARS A • STEREO",
-    "stereo": "TAPE MAGNETICA HI-FI"
+    "vumeter": "Metrum VU"
   },
   "desktopOverlay": {
     "title": "Instrumentum versuum fluctuans",
@@ -1948,7 +1947,21 @@
   },
   "bigScreen": {
     "stemProject": "Proiectum Stem",
-    "createStemProject": "Crea Proiectum Stem (Moises Studio)"
+    "createStemProject": "Crea Proiectum Stem (Moises Studio)",
+    "backdrop": "Fundus Scaenae",
+    "backdropCoverAura": "Aura Tegumenti",
+    "backdropWallpaper": "Pictura Fundi",
+    "backdropVoid": "Inane Purum",
+    "ambienceFx": "Effectus Ambiens",
+    "ambientSpectrum": "Spectrum Marginis",
+    "cinemaSettings": "Aspectus Theatri",
+    "pinHud": "Fige HUD",
+    "unpinHud": "Solve HUD",
+    "upNext": "Deinceps",
+    "upNextQueue": "Ordo Sequentium",
+    "upNextEmpty": "Nulla cantica sequentia in ordine",
+    "nowPlayingLabel": "Nunc Sonat",
+    "shortcutsHint": "V Aspectus • L Verba • K Karaoke • Q Ordo • B Fundus • H Fige HUD"
   },
   "changelog": {
     "title": "Actorum Diarium & Notae Editionis",

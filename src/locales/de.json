@@ -1733,8 +1733,7 @@
     "cover": "Album-Cover",
     "vinyl": "Vinyl-Schallplatte",
     "cassette": "Retro-Kassette",
-    "sideA": "SEITE A • STEREO",
-    "stereo": "HI-FI MAGNETBAND"
+    "vumeter": "VU-Meter"
   },
   "desktopOverlay": {
     "title": "Desktop Songtext-Widget",
@@ -1948,7 +1947,21 @@
   },
   "bigScreen": {
     "stemProject": "Stem-Projekt",
-    "createStemProject": "Stem-Projekt erstellen (Moises Studio)"
+    "createStemProject": "Stem-Projekt erstellen (Moises Studio)",
+    "backdrop": "Hintergrund",
+    "backdropCoverAura": "Cover-Aura",
+    "backdropWallpaper": "Hintergrundbild",
+    "backdropVoid": "Reines Schwarz",
+    "ambienceFx": "Ambience-FX",
+    "ambientSpectrum": "Rand-Spektrum",
+    "cinemaSettings": "Kino-Optik",
+    "pinHud": "HUD anheften",
+    "unpinHud": "HUD lösen",
+    "upNext": "Als Nächstes",
+    "upNextQueue": "Warteschlange",
+    "upNextEmpty": "Keine weiteren Titel in der Warteschlange",
+    "nowPlayingLabel": "Aktuelle Wiedergabe",
+    "shortcutsHint": "V Ansicht • L Songtext • K Karaoke • Q Warteschlange • B Hintergrund • H HUD"
   },
   "changelog": {
     "title": "Änderungsprotokoll & Versionshinweise",

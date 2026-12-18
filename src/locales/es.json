@@ -1733,8 +1733,7 @@
     "cover": "Carátula",
     "vinyl": "Vinilo LP",
     "cassette": "Casete retro",
-    "sideA": "CARA A • ESTÉREO",
-    "stereo": "CINTA DE ALTA FIDELIDAD"
+    "vumeter": "Medidor VU"
   },
   "desktopOverlay": {
     "title": "Letra flotante",
@@ -1948,7 +1947,21 @@
   },
   "bigScreen": {
     "stemProject": "Proyecto de stems",
-    "createStemProject": "Crear proyecto de stems (estudio Moises)"
+    "createStemProject": "Crear proyecto de stems (estudio Moises)",
+    "backdrop": "Fondo",
+    "backdropCoverAura": "Aura de carátula",
+    "backdropWallpaper": "Fondo de tema",
+    "backdropVoid": "Negro puro",
+    "ambienceFx": "Efectos ambientales",
+    "ambientSpectrum": "Espectro ambiental",
+    "cinemaSettings": "Estilo cine",
+    "pinHud": "Fijar HUD",
+    "unpinHud": "Soltar HUD",
+    "upNext": "A continuación",
+    "upNextQueue": "Cola siguiente",
+    "upNextEmpty": "No hay más pistas en la cola",
+    "nowPlayingLabel": "Reproduciendo ahora",
+    "shortcutsHint": "V Vista • L Letra • K Karaoke • Q Siguiente • B Fondo • H Fijar HUD"
   },
   "changelog": {
     "title": "Novedades y notas de versión",

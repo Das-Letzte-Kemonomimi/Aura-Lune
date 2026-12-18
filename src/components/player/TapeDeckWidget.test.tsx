@@ -57,4 +57,24 @@ describe('TapeDeckWidget', () => {
       expect(container.querySelector('clipPath')).not.toBeNull();
     });
   });
+
+  it('supports fluid cinema sizing without a fixed pixel lock and renders cinema track nameplate', async () => {
+    raf = installFakeRaf();
+    const { container } = render(
+      <TapeDeckWidget
+        variant="cinema"
+        chromeVisible={false}
+        isPlaying={false}
+        tapeType="SAKURA_PINK"
+        trackTitle="Midnight City"
+        artistName="M83"
+      />,
+    );
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.style.width).toBe('');
+    expect(root.style.height).toBe('');
+    await waitFor(() => {
+      expect(container.textContent).toContain('M83 — Midnight City');
+    });
+  });
 });

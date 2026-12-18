@@ -79,6 +79,7 @@ import { parseOneOf, usePersistedState } from './hooks/usePersistedState';
 import { resolveActiveTabAfterNavVisibilityChange, useNavTabs } from './hooks/useNavTabs';
 import { useToasts } from './hooks/useToasts';
 import { useUpdateManager } from './hooks/useUpdateManager';
+import { useBigScreenProps } from './hooks/useBigScreenProps';
 import { usePlaybackErrorToasts } from './hooks/usePlaybackErrorToasts';
 import { useToolMissingToasts } from './hooks/useToolMissingToasts';
 import { Toaster } from './components/ui';
@@ -405,7 +406,6 @@ export default function App() {
   const {
     handlePlayPause,
     handleSeek,
-    handleSeekPreview,
     handleSeekCommit,
     handleVolumeChange,
     handleToggleMute,
@@ -647,7 +647,7 @@ export default function App() {
     currentPlayingTrack,
     setTrackDirectCover,
   });
-  const { handleFetchCurrentTrackCover, handleUploadCustomCoverDirect } = musicBrainzManager;
+  const { handleUploadCustomCoverDirect } = musicBrainzManager;
 
   // Smart Auto-DJ / Infinity Queue (useInfinityQueue)
   const {
@@ -1030,14 +1030,55 @@ export default function App() {
     setIsExportOpen(true);
   }, [setIsExportOpen]);
 
-  const handleUploadCurrentAlbumCover = useCallback(() => {
-    handleUploadCustomCoverDirect(currentAlbum);
-  }, [handleUploadCustomCoverDirect, currentAlbum]);
-
   const handleOpenCreateStemFromCurrent = useCallback(() => {
     setCreateStemProjectTrack(currentPlayingTrack || null);
     setIsCreateStemProjectOpen(true);
   }, [setCreateStemProjectTrack, setIsCreateStemProjectOpen, currentPlayingTrack]);
+
+  const bigScreenProps = useBigScreenProps({
+    status,
+    filePath,
+    currentPlayingTrack,
+    currentAlbum,
+    tracks,
+    albums,
+    currentCover,
+    isCoverLoading,
+    effectiveDisplayTitle,
+    effectiveDisplayArtist,
+    cleanLiveTitle,
+    trackWaveformPeaks,
+    trackWaveformBands,
+    isWaveformLoading,
+    trackBpm: activeTrackKeyBpm.bpm,
+    dspCombination,
+    dspBadgeTitle,
+    dspManager,
+    playbackController,
+    playbackQueue,
+    libraryActions,
+    modalManager,
+    queueOrigins: playlistManager.queueOrigins,
+    infinityQueue,
+    language,
+    volumeUnit,
+    formatVolumeValue,
+    onToggleVolumeUnit: handleToggleVolumeUnit,
+    visualMode: nowPlayingVisualMode,
+    onVisualModeChange: handleSelectNowPlayingVisualMode,
+    vinylRpm,
+    onVinylRpmChange: handleSelectVinylRpm,
+    tapeType,
+    onTapeTypeChange: handleSelectTapeType,
+    tapeSpeed,
+    onTapeSpeedChange: handleSelectTapeSpeed,
+    ambienceMode,
+    ambienceOpacity,
+    onOpenCoverPicker: handleOpenCoverPicker,
+    onUploadCustomCoverDirect: handleUploadCustomCoverDirect,
+    onCreateStemProject: handleOpenCreateStemFromCurrent,
+    onClose: closeBigScreen,
+  });
 
   const appHeaderProps = useAppHeaderProps({
     appVersion,
@@ -1186,45 +1227,7 @@ export default function App() {
       </div>
 
       {/* Immersive Kiosk / full-screen Now Playing mode (F11) */}
-      {isBigScreen && (
-        <BigScreenView
-          trackId={status.current_track?.track_id ?? null}
-          title={effectiveDisplayTitle}
-          artist={effectiveDisplayArtist}
-          album={currentAlbum?.title || status.current_track?.album || null}
-          format={currentPlayingTrack?.format || 'FLAC'}
-          coverUrl={currentCover}
-          isCoverLoading={isCoverLoading}
-          isTrackLoading={Boolean(status.is_loading)}
-          trackPath={currentPlayingTrack?.path || status.current_track?.uri || filePath || null}
-          isPlaying={status.state === 'Playing'}
-          positionMs={currentPositionMs(status.position_ms)}
-          durationMs={status.duration_ms}
-          volume={status.volume}
-          pitchSemitones={status.pitch_semitones}
-          tempoRatio={status.tempo_ratio}
-          spectrum={status.spectrum}
-          waveformPeaks={trackWaveformPeaks}
-          waveformBands={trackWaveformBands}
-          isWaveformLoading={isWaveformLoading}
-          currentLang={language}
-          onPlayPause={handlePlayPause}
-          onPrev={handlePrevious}
-          onNext={handleNext}
-          onSeek={handleSeek}
-          onSeekPreview={handleSeekPreview}
-          onSeekCommit={handleSeekCommit}
-          onVolumeChange={handleVolumeChange}
-          onToggleMute={handleToggleMute}
-          formatVolumeValue={formatVolumeValue}
-          volumeUnit={volumeUnit}
-          onToggleVolumeUnit={handleToggleVolumeUnit}
-          onClose={closeBigScreen}
-          onFetchCover={handleFetchCurrentTrackCover}
-          onUploadCover={handleUploadCurrentAlbumCover}
-          onCreateStemProject={handleOpenCreateStemFromCurrent}
-        />
-      )}
+      {isBigScreen && <BigScreenView {...bigScreenProps} />}
 
       {isSettingsOpen && (
         <Suspense fallback={null}>

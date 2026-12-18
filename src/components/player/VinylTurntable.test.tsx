@@ -82,4 +82,25 @@ describe('VinylTurntable', () => {
     expect(title).toContain('120 BPM');
     expect(title).toContain('Direct Bypass');
   });
+
+  it('moves the tonearm in with track progress and parks it when paused', () => {
+    const armAngle = (root: HTMLElement) =>
+      parseFloat((root.querySelector('[data-testid="vinyl-tonearm"]') as HTMLDivElement).style.transform.replace('rotate(', ''));
+
+    const { container, rerender } = render(<VinylTurntable isPlaying progress={0} />);
+    const atStart = armAngle(container);
+    rerender(<VinylTurntable isPlaying progress={0.9} />);
+    expect(armAngle(container)).toBeGreaterThan(atStart);
+
+    rerender(<VinylTurntable isPlaying={false} progress={0.9} />);
+    expect(armAngle(container)).toBe(0);
+  });
+
+  it('renders the cover on the record label and supports cinema mode chrome fading', () => {
+    const { getByTestId, getByText } = render(
+      <VinylTurntable variant="cinema" chromeVisible={false} isPlaying={false} coverUrl="cover.jpg" />,
+    );
+    expect(getByTestId('vinyl-label-cover').getAttribute('src')).toBe('cover.jpg');
+    expect(getByText('33⅓').closest('div.transition-opacity')?.className).toContain('opacity-0');
+  });
 });

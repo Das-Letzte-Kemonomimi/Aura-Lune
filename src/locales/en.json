@@ -1733,8 +1733,7 @@
     "cover": "Album Art",
     "vinyl": "Vinyl LP",
     "cassette": "Retro Cassette",
-    "sideA": "SIDE A • STEREO",
-    "stereo": "HIGH FIDELITY TAPE"
+    "vumeter": "VU Meter"
   },
   "desktopOverlay": {
     "title": "Desktop Lyrics Overlay",
@@ -1948,7 +1947,21 @@
   },
   "bigScreen": {
     "stemProject": "Stem Project",
-    "createStemProject": "Create Stem Project (Moises Studio)"
+    "createStemProject": "Create Stem Project (Moises Studio)",
+    "backdrop": "Backdrop",
+    "backdropCoverAura": "Cover Aura",
+    "backdropWallpaper": "Wallpaper",
+    "backdropVoid": "Pure Void",
+    "ambienceFx": "Ambience FX",
+    "ambientSpectrum": "Ambient Spectrum",
+    "cinemaSettings": "Cinema Look",
+    "pinHud": "Pin HUD",
+    "unpinHud": "Unpin HUD",
+    "upNext": "Up Next",
+    "upNextQueue": "Up Next Queue",
+    "upNextEmpty": "No upcoming tracks in queue",
+    "nowPlayingLabel": "Now Playing",
+    "shortcutsHint": "V Visual • L Lyrics • K Karaoke • Q Up Next • B Backdrop • H Pin HUD"
   },
   "changelog": {
     "title": "Changelog & Release Notes",

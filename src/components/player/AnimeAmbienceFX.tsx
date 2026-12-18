@@ -6,6 +6,7 @@ export type { AmbienceMode };
 interface AnimeAmbienceFXProps {
   mode: AmbienceMode;
   opacity?: number;
+  className?: string;
 }
 
 interface Petal {
@@ -145,7 +146,7 @@ function createGlowSprite(color: string, size = 64): HTMLCanvasElement | null {
   return sprite;
 }
 
-export const AnimeAmbienceFX: React.FC<AnimeAmbienceFXProps> = ({ mode, opacity = 0.55 }) => {
+export const AnimeAmbienceFX: React.FC<AnimeAmbienceFXProps> = ({ mode, opacity = 0.55, className }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   /** The scene of the current mode: advances and draws one frame (`k` = elapsed time in 60 Hz frames). */
   const sceneRef = useRef<((k: number) => void) | null>(null);
@@ -684,7 +685,7 @@ export const AnimeAmbienceFX: React.FC<AnimeAmbienceFXProps> = ({ mode, opacity 
   return (
     <canvas
       ref={canvasRef}
-      className="pointer-events-none fixed inset-0 z-0 size-full transition-opacity duration-700"
+      className={className ?? 'pointer-events-none fixed inset-0 z-0 size-full transition-opacity duration-700'}
       style={{ opacity }}
     />
   );
