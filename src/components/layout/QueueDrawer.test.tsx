@@ -44,16 +44,16 @@ describe('QueueDrawer', () => {
     const rows = container.querySelectorAll('[aria-current], .group');
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.length).toBeLessThan(100);
-    // The bottom spacer stands in for the unmounted rows (92 px stride per row).
+    // The bottom spacer stands in for the unmounted rows (68 px stride per row).
     const spacers = [...container.querySelectorAll<HTMLElement>('div[aria-hidden="true"]')];
     const spacerHeight = spacers.reduce((sum, el) => sum + parseFloat(el.style.height || '0'), 0);
-    expect(spacerHeight + rows.length * 92).toBe(2000 * 92);
+    expect(spacerHeight + rows.length * 68).toBe(2000 * 68);
   });
 
   it('plays the clicked row with its absolute queue index', () => {
     const p = props(5);
     render(<QueueDrawer {...p} />);
-    fireEvent.click(screen.getByText('Track 3'));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`${loc.queue.playThis}: Track 3`) }));
     expect(p.onPlayQueueIndex).toHaveBeenCalledWith(3, p.queue.items[3]);
   });
 

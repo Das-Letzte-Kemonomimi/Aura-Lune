@@ -8,6 +8,7 @@ function buildProps(overrides: Partial<LibraryHeaderProps> = {}): LibraryHeaderP
     loc: getTranslations('en'),
     filteredTracks: [],
     tracks: [],
+    albums: [],
     albumsWithoutCoverCount: 0,
     coverSyncProgress: { running: false, processed: 0, total: 0 },
     handleShuffleAll: vi.fn(),
@@ -24,6 +25,7 @@ function buildProps(overrides: Partial<LibraryHeaderProps> = {}): LibraryHeaderP
     isFacetsFilterEnabled: false,
     setIsDuplicateFinderOpen: vi.fn(),
     setIsFileRenamerOpen: vi.fn(),
+    setIsCueModalOpen: vi.fn(),
     ...overrides,
   };
 }

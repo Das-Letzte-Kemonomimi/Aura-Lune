@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, Clock, Copy, Disc, Download, Edit3, FileCode, Flame, Heart, LayoutGrid, List, ListFilter, Mic2, Moon, Music, Play, Plus, Search, Sparkles, Star, X, Zap } from '../../../components/ui/icons';
+import { AlertTriangle, Clock, Copy, Disc, Download, Edit3, Flame, Heart, LayoutGrid, List, ListFilter, Mic2, Moon, Music, Play, Plus, Search, Sparkles, Star, X, Zap } from '../../../components/ui/icons';
 import { requestDescribePlaylist } from '../../../state/describePlaylist';
 import { errorMessage, invoke } from '../../../api/ipc';
 import { savedSmartFilter } from '../../../hooks/useSmartPlaylists';
@@ -38,7 +38,6 @@ export type LibraryToolbarProps = Pick<
   | 'setSmartPlaylistFilter'
   | 'smartPlaylists'
   | 'selectSmartPlaylist'
-  | 'setIsCueModalOpen'
   | 'hideDuplicates'
   | 'setHideDuplicates'
   | 'sortField'
@@ -121,7 +120,6 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
   setArtistSortField,
   setArtistSortOrder,
   setHideDuplicates,
-  setIsCueModalOpen,
   setLibraryFormatFilter,
   setLibrarySearch,
   setLibrarySubView,
@@ -276,56 +274,55 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
             {hideDuplicates ? loc.library.duplicatesHidden : loc.library.duplicates}
           </Chip>
 
-          <SortControls
-            className="ml-auto"
-            caption={loc.library.sortBy}
-            label={loc.library.sortBy}
-            field={sortField}
-            onFieldChange={setSortField}
-            options={librarySortOptions(loc)}
-            order={sortOrder}
-            onToggleOrder={() => setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
-            ascLabel={loc.library.sortAscTooltip}
-            descLabel={loc.library.sortDescTooltip}
-          />
+          <div className="ml-auto flex items-center gap-2">
+            <SortControls
+              caption={loc.library.sortBy}
+              label={loc.library.sortBy}
+              field={sortField}
+              onFieldChange={setSortField}
+              options={librarySortOptions(loc)}
+              order={sortOrder}
+              onToggleOrder={() => setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+              ascLabel={loc.library.sortAscTooltip}
+              descLabel={loc.library.sortDescTooltip}
+            />
+            <LibraryColumnPicker loc={loc} table={table} hiddenByFit={hiddenByFit} />
+          </div>
         </div>
 
-        <div role="group" aria-label={loc.library.collection} className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+        <div
+          role="group"
+          aria-label={loc.library.collection}
+          className="flex flex-nowrap items-center gap-2 overflow-x-auto border-t border-line pt-3 scrollbar-none"
+        >
           {SMART_COLLECTIONS(loc).map(({ id, label, icon: Icon, tone }) => {
             const selected = smartPlaylistFilter === id;
             return (
-              <Chip key={id} tone={tone} pressed={selected} onClick={() => setSmartPlaylistFilter(id)}>
+              <Chip key={id} tone={tone} pressed={selected} onClick={() => setSmartPlaylistFilter(id)} className="shrink-0">
                 <Icon fill={id === 'favorites' && selected ? 'currentColor' : 'none'} />
                 {label}
               </Chip>
             );
           })}
           {smartPlaylists.playlists.map(({ id, name }) => (
-            <Chip key={id} tone="cyan" pressed={smartPlaylistFilter === savedSmartFilter(id)} onClick={() => selectSmartPlaylist(id)}>
+            <Chip key={id} tone="cyan" pressed={smartPlaylistFilter === savedSmartFilter(id)} onClick={() => selectSmartPlaylist(id)} className="shrink-0">
               <ListFilter />
               {name}
             </Chip>
           ))}
           {smartPlaylists.active && (
-            <IconButton size="sm" label={loc.smartPlaylists.edit} onClick={smartPlaylists.openActive}>
+            <IconButton size="sm" label={loc.smartPlaylists.edit} onClick={smartPlaylists.openActive} className="shrink-0">
               <Edit3 />
             </IconButton>
           )}
-          <Button variant="tinted" tone="cyan" size="sm" onClick={smartPlaylists.openNew}>
+          <Button variant="tinted" tone="cyan" size="sm" onClick={smartPlaylists.openNew} className="shrink-0">
             <Plus />
             {loc.smartPlaylists.new}
           </Button>
-          <Button variant="tinted" tone="purple" size="sm" onClick={requestDescribePlaylist}>
+          <Button variant="tinted" tone="purple" size="sm" onClick={requestDescribePlaylist} className="shrink-0">
             <Sparkles />
             {loc.describe.open}
           </Button>
-          <div className="ml-auto flex items-center gap-2">
-            <LibraryColumnPicker loc={loc} table={table} hiddenByFit={hiddenByFit} />
-            <Button variant="tinted" tone="purple" size="sm" onClick={() => setIsCueModalOpen(true)} title={loc.library.cueSheetOpenTooltip}>
-              <FileCode />
-              {loc.library.cueSheetBtn}
-            </Button>
-          </div>
         </div>
       </>
     )}

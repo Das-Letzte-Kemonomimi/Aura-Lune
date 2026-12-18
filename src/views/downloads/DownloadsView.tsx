@@ -3,7 +3,7 @@ import type { Translations } from '../../i18n';
 import type { DownloadsManager } from '../../hooks/useDownloadsManager';
 import { requestOpenSettings } from '../../state/settingsNavigation';
 import { AlertCircle, Download, ExternalLink, Wrench } from '../../components/ui/icons';
-import { Badge, Button, Callout, PageHeader, ViewPage } from '../../components/ui';
+import { Badge, Button, Callout, Card, PageHeader, ViewPage } from '../../components/ui';
 import { NewDownloadForm } from './sections/NewDownloadForm';
 import { JobQueue } from './sections/JobQueue';
 import { FinishedList } from './sections/FinishedList';
@@ -21,27 +21,29 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({ loc, downloads, on
 
   return (
     <ViewPage>
-      <PageHeader
-        title={loc.downloads.title}
-        description={loc.downloads.subtitle}
-        icon={<Download size={20} />}
-        tone="purple"
-        actions={
-          <>
-            {activeCount > 0 && (
-              <Badge tone="cyan" mono>
-                {activeCount}
-              </Badge>
-            )}
-            {onOpenWindow && (
-              <Button size="sm" onClick={onOpenWindow}>
-                <ExternalLink />
-                {loc.downloads.openWindow}
-              </Button>
-            )}
-          </>
-        }
-      />
+      <Card variant="panel" padding="md">
+        <PageHeader
+          title={loc.downloads.title}
+          description={loc.downloads.subtitle}
+          icon={<Download size={20} />}
+          tone="purple"
+          actions={
+            <>
+              {activeCount > 0 && (
+                <Badge tone="cyan" mono>
+                  {activeCount}
+                </Badge>
+              )}
+              {onOpenWindow && (
+                <Button size="sm" onClick={onOpenWindow}>
+                  <ExternalLink />
+                  {loc.downloads.openWindow}
+                </Button>
+              )}
+            </>
+          }
+        />
+      </Card>
 
       {downloads.ytdlpMissing && (
         <Callout tone="amber" icon={<AlertCircle size={16} />}>
