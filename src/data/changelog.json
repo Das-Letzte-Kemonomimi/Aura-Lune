@@ -1,5 +1,21 @@
 [
   {
+    "version": "3.0.2-dev",
+    "codename": "Development Channel",
+    "date": "2026-12-22",
+    "author": "Das Letzte Kemonomimi & Kamuri",
+    "isDev": true,
+    "isLatest": false,
+    "added": [],
+    "changed": [
+      {
+        "en": "On Windows, Aura-Lune now opens in a slightly larger, centred window that adapts to small or scaled screens.",
+        "pl": "W systemie Windows Aura-Lune otwiera się teraz w nieco większym, wyśrodkowanym oknie, które dopasowuje się do małych i skalowanych ekranów."
+      }
+    ],
+    "fixed": []
+  },
+  {
     "version": "3.0.1",
     "date": "2026-12-22",
     "author": "Das Letzte Kemonomimi & Kamuri",

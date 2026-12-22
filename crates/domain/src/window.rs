@@ -3,7 +3,12 @@
 use std::sync::Mutex;
 
 /// Window size the app opens with, in logical pixels. Used when nothing was remembered.
-pub const DEFAULT_WINDOW_SIZE: (u32, u32) = (1080, 760);
+/// Matches `tauri.conf.json` and, on Windows, `tauri.windows.conf.json`.
+pub const DEFAULT_WINDOW_SIZE: (u32, u32) = if cfg!(windows) {
+    (1200, 820)
+} else {
+    (1080, 760)
+};
 
 /// Where the main window was before it became the mini player.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

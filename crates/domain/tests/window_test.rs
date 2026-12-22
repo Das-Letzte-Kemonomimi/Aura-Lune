@@ -1,4 +1,4 @@
-use domain::window::{MiniPlayerMemory, WindowLayout, DEFAULT_WINDOW_SIZE};
+use domain::window::{MiniPlayerMemory, WindowLayout};
 
 fn layout(width: u32, maximized: bool) -> WindowLayout {
     WindowLayout {
@@ -33,8 +33,7 @@ fn entering_twice_keeps_the_full_size_window_not_the_mini_one() {
 }
 
 #[test]
-fn nothing_remembered_means_the_default_size() {
-    assert_eq!(DEFAULT_WINDOW_SIZE, (1080, 760));
+fn nothing_remembered_means_nothing_to_restore() {
     assert_eq!(MiniPlayerMemory::default().take(), None);
 }
 
