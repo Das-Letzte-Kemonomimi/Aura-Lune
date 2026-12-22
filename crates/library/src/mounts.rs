@@ -90,7 +90,7 @@ pub(crate) fn mount_points(table: &str, column: usize) -> Vec<PathBuf> {
         .filter(|line| !line.trim_start().starts_with('#'))
         .filter_map(|line| line.split_ascii_whitespace().nth(column))
         .map(unescape_octal)
-        .filter(|path| path.is_absolute())
+        .filter(|path| path.has_root())
         .collect()
 }
 
