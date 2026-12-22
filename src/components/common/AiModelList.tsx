@@ -56,7 +56,7 @@ export function AiModelList({ loc, title, focusedId }: AiModelListProps) {
 
       {!models && !error && (
         <div className="flex justify-center p-8">
-          <Spinner size="lg" tone="purple" />
+          <Spinner size="lg" />
         </div>
       )}
 

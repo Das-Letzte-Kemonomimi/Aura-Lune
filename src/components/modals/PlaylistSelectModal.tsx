@@ -68,7 +68,6 @@ export const PlaylistSelectModal: React.FC<PlaylistSelectModalProps> = ({
         title={loc.playlists.title}
         subtitle={fmt(loc.playlists.addToModalSubtitle, track.title)}
         icon={<FolderPlus size={20} />}
-        tone="purple"
         onClose={onClose}
         closeLabel={loc.common.close}
       />

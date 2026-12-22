@@ -31,7 +31,6 @@ export const DockTransport: React.FC<DockTransportProps> = ({
   return (
     <div className="flex items-center gap-2 max-md:gap-1.5">
       <Chip
-        tone="cyan"
         pressed={queue.shuffle}
         onClick={onToggleShuffle}
         aria-label={queue.shuffle ? loc.player.shuffleOn : loc.player.shuffleOff}
@@ -74,7 +73,6 @@ export const DockTransport: React.FC<DockTransportProps> = ({
       </IconButton>
 
       <Chip
-        tone="pink"
         pressed={queue.loop_mode !== 'None'}
         onClick={onCycleLoopMode}
         aria-label={loopTitle}

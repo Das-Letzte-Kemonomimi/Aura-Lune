@@ -77,7 +77,6 @@ export const CueSheetModal: React.FC<CueSheetModalProps> = ({
         title={loc.cueSheet.title}
         subtitle={loc.cueSheet.subtitle}
         icon={<FileCode size={20} />}
-        tone="purple"
         onClose={onClose}
         closeLabel={loc.common.close}
       />
@@ -127,7 +126,7 @@ export const CueSheetModal: React.FC<CueSheetModalProps> = ({
               {parsedSheet.tracks.map((track) => (
                 <Card key={track.number} padding="none" className="flex items-center justify-between px-3 py-2">
                   <div className="flex items-center gap-2.5">
-                    <span className="w-5.5 text-ui font-bold text-accent-purple">
+                    <span className="w-5.5 text-ui font-bold text-fg-muted">
                       {track.number < 10 ? `0${track.number}` : track.number}
                     </span>
                     <div>

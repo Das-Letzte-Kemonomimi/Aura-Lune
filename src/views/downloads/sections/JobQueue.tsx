@@ -65,7 +65,6 @@ export const JobQueue: React.FC<JobQueueProps> = ({
         title={loc.downloads.queueTitle}
         description={loc.downloads.queueSubtitle}
         icon={<ListMusic size={18} />}
-        tone="cyan"
         actions={
           hasFinished ? (
             <Button size="sm" onClick={onClearFinished}>

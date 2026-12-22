@@ -142,7 +142,6 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
           title={loc.dsp.title}
           description={loc.dsp.subtitle}
           icon={<Sliders />}
-          tone="purple"
           actions={
             <>
               <Popover
@@ -156,7 +155,6 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
                   <Chip
                     size="md"
                     pressed={dspAutoStartup}
-                    tone="green"
                     onClick={() => setStartupOpen((open) => !open)}
                     title={loc.dsp.defaultEngineStartup}
                     aria-haspopup="dialog"
@@ -165,7 +163,7 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
                     <Power />
                     <span>
                       {loc.dsp.startupShort}:{' '}
-                      <strong className={dspDefaultEngine === 'Bypass' ? 'text-accent-green' : 'text-accent-pink'}>
+                      <strong className={dspDefaultEngine === 'Bypass' ? 'text-accent-green' : 'text-accent-cyan'}>
                         {dspDefaultEngine}
                       </strong>
                     </span>
@@ -175,12 +173,11 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
               >
                 <div className="flex items-center justify-between gap-2 px-1 py-0.5 text-xs text-fg-secondary">
                   <span className="truncate">{loc.dsp.defaultEngineStartup}</span>
-                  <Badge tone={dspDefaultEngine === 'Bypass' ? 'green' : 'pink'}>{dspDefaultEngine}</Badge>
+                  <Badge tone={dspDefaultEngine === 'Bypass' ? 'green' : 'cyan'}>{dspDefaultEngine}</Badge>
                 </div>
                 <Chip
                   size="md"
                   pressed={dspAutoStartup}
-                  tone="green"
                   onClick={handleToggleDspAutoStartup}
                   title={loc.dsp.dspAutostart}
                   className="w-full justify-start"
@@ -188,8 +185,7 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
                   <Power /> {loc.dsp.dspAutostartShort}
                 </Chip>
                 <Button
-                  variant="tinted"
-                  tone="amber"
+                  variant="secondary"
                   onClick={() => {
                     void handleSaveDspStartupDefault();
                     setStartupOpen(false);
@@ -235,7 +231,6 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
       <Card id="dsp-time-pitch" variant="panel" padding="md" className="scroll-mt-4">
         <SectionHeader
           icon={<Gauge />}
-          tone="pink"
           title={loc.dsp.timePitchTitle}
         />
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
@@ -252,10 +247,9 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
 
       {/* Live FFT spectrum analyser paired directly with Preamp & 10-band graphic EQ */}
       <div id="dsp-eq" className="flex scroll-mt-4 flex-col gap-4">
-        <Card padding="sm">
+        <Card variant="panel" padding="sm">
           <SectionHeader
             icon={<Activity />}
-            tone="cyan"
             title={loc.dsp.spectrumTitle}
             actions={<span className="font-mono text-xs text-fg-muted">{loc.dsp.spectrumMeta}</span>}
           />
@@ -277,7 +271,6 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
       <Card id="dsp-mastering" variant="panel" padding="md" className="flex scroll-mt-4 flex-col gap-4">
         <SectionHeader
           icon={<Sparkles />}
-          tone="cyan"
           title={loc.dsp.spatialMasteringTitle}
         />
         <DspMasteringRack {...props} />

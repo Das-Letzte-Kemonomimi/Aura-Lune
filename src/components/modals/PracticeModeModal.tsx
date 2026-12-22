@@ -71,7 +71,6 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
         title={t.title}
         subtitle={t.subtitle}
         icon={<Metronome size={20} />}
-        tone="cyan"
         onClose={onClose}
         closeLabel={loc.common.close}
       />
@@ -112,7 +111,6 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
             max={PRACTICE_MAX_PERCENT}
             step={5}
             format={percent}
-            tone="cyan"
             disabled={isActive}
             onChange={(startPercent) => setSettings((s) => ({ ...s, startPercent }))}
           />
@@ -123,7 +121,6 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
             max={PRACTICE_MAX_PERCENT}
             step={5}
             format={percent}
-            tone="pink"
             onChange={(targetPercent) => setSettings((s) => ({ ...s, targetPercent }))}
           />
           <SliderRow
@@ -132,7 +129,6 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
             min={PRACTICE_MIN_STEP}
             max={PRACTICE_MAX_STEP}
             format={percent}
-            tone="amber"
             onChange={(stepPercent) => setSettings((s) => ({ ...s, stepPercent }))}
           />
           <p className="text-xs text-fg-muted">
@@ -148,7 +144,6 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
               <SegmentedControl
                 label={t.countIn}
                 size="sm"
-                tone="cyan"
                 value={String(settings.countInBars)}
                 items={COUNT_IN_BARS.map((bars) => ({ value: String(bars), label: countInLabels[bars] }))}
                 onChange={(value) =>

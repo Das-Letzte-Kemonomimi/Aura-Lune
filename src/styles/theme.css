@@ -38,6 +38,15 @@
   --ink: color-mix(in srgb, var(--bg-deep), var(--accent-purple) 5%);
   /* Form field surface (selects, dropdown triggers, option lists): the ink, lifted slightly. */
   --field: color-mix(in srgb, var(--ink), var(--text-primary) 5%);
+  /* Cards inside a panel carry no border: a hint of the accent sets them off from the panel instead. */
+  --card: color-mix(in srgb, var(--bg-card), var(--accent-purple) 5%);
+  /* Resting and hovered fill of neutral controls (secondary buttons, chips). */
+  --tint: color-mix(in srgb, var(--accent-purple) 13%, transparent);
+  --tint-strong: color-mix(in srgb, var(--accent-purple) 24%, transparent);
+  /* Solid "you are here" fill (current page or settings tab), dark enough for white text in every theme. */
+  --place: color-mix(in srgb, var(--accent-purple) 74%, black);
+  /* Secondary text, lifted so it still reads when a bright wallpaper shows through a panel. */
+  --fg-secondary: color-mix(in srgb, var(--text-secondary) 80%, var(--text-primary));
 
   /* Set on <html> by the font size setting (`utils/typography.ts`). */
   --font-delta: 0px;
@@ -55,7 +64,10 @@
   --color-field: var(--field);
   --color-surface: var(--bg-surface);
   --color-surface-hover: var(--bg-surface-hover);
-  --color-card: var(--bg-card);
+  --color-card: var(--card);
+  --color-tint: var(--tint);
+  --color-tint-strong: var(--tint-strong);
+  --color-place: var(--place);
   --color-line: var(--border-subtle);
   --color-line-accent: var(--border-accent);
 
@@ -66,7 +78,7 @@
   --color-accent-amber: var(--accent-amber);
 
   --color-fg: var(--text-primary);
-  --color-fg-secondary: var(--text-secondary);
+  --color-fg-secondary: var(--fg-secondary);
   --color-fg-muted: var(--text-muted);
   --color-on-accent: var(--text-on-accent);
 

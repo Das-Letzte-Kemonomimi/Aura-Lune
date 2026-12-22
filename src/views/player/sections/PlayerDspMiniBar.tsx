@@ -3,7 +3,7 @@ import { FileAudio, Minus, Plus, RotateCcw, Sliders, Square } from '../../../com
 import type { DspEngineType, PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { cn } from '../../../utils/cn';
-import { Badge, Button, Card, Chip, IconButton, SegmentedControl, ToolGroup, type Tone } from '../../../components/ui';
+import { Badge, Button, Card, Chip, IconButton, SegmentedControl, ToolGroup } from '../../../components/ui';
 
 export type PlayerDspMiniBarProps = Pick<
   PlayerViewProps,
@@ -16,7 +16,6 @@ interface DspStagePill {
   key: string;
   label: string;
   title: string;
-  tone: Tone;
 }
 
 const PITCH_STEP = 0.5;
@@ -55,12 +54,12 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
   const clampTempo = (next: number) => Math.max(minTempo, Math.min(maxTempo, roundHundredths(next)));
 
   const activeStages: DspStagePill[] = [];
-  if (status.equalizer_enabled) activeStages.push({ key: 'eq', label: 'EQ', title: loc.dsp.equalizer, tone: 'purple' });
-  if (status.parametric_eq_enabled) activeStages.push({ key: 'peq', label: 'PEQ', title: 'Parametric EQ', tone: 'purple' });
-  if (status.compressor_enabled) activeStages.push({ key: 'comp', label: 'Comp', title: 'Compressor', tone: 'cyan' });
-  if (status.saturator_enabled) activeStages.push({ key: 'sat', label: 'Sat', title: 'Saturator', tone: 'amber' });
+  if (status.equalizer_enabled) activeStages.push({ key: 'eq', label: 'EQ', title: loc.dsp.equalizer });
+  if (status.parametric_eq_enabled) activeStages.push({ key: 'peq', label: 'PEQ', title: 'Parametric EQ' });
+  if (status.compressor_enabled) activeStages.push({ key: 'comp', label: 'Comp', title: 'Compressor' });
+  if (status.saturator_enabled) activeStages.push({ key: 'sat', label: 'Sat', title: 'Saturator' });
   if (status.replaygain_config && status.replaygain_config.mode !== 'Off') {
-    activeStages.push({ key: 'rg', label: `RG:${status.replaygain_config.mode}`, title: 'ReplayGain', tone: 'green' });
+    activeStages.push({ key: 'rg', label: `RG:${status.replaygain_config.mode}`, title: 'ReplayGain' });
   }
 
   const isModified = Math.abs(pitch) > 0.001 || Math.abs(tempo - 1.0) > 0.001;
@@ -76,18 +75,18 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
         <SegmentedControl<DspEngineType>
           label={loc.dsp.engine}
           size="sm"
-          tone={bypass ? 'green' : 'pink'}
+          tone={bypass ? 'green' : 'cyan'}
           value={status.engine}
           onChange={(engine) => handleEngineChange(engine)}
           items={[
             { value: 'Bypass', label: 'Bypass', title: loc.dsp.bypassDesc, tone: 'green' },
-            { value: 'RubberBand', label: 'Rubber Band', title: loc.dsp.rubberbandDesc, tone: 'pink' },
+            { value: 'RubberBand', label: 'Rubber Band', title: loc.dsp.rubberbandDesc, tone: 'cyan' },
             { value: 'SoundTouch', label: 'SoundTouch', title: loc.dsp.soundtouchDesc, tone: 'cyan' },
           ]}
         />
 
         {/* Framed like the engine switcher, but a separate on/off toggle rather than a fourth engine */}
-        <div className="inline-flex rounded-xl border border-line bg-black/30 p-1">
+        <div className="inline-flex rounded-xl bg-black/30 p-1">
           <Chip
             tone="amber"
             pressed={Boolean(status.stop_after_current)}
@@ -101,7 +100,7 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
         </div>
 
         {status.is_stems_active && (
-          <Badge tone="pink" className="gap-1.5 py-1">
+          <Badge tone="cyan" className="gap-1.5 py-1">
             <Sliders size={12} />
             {loc.player.stemMix}
             <Button size="xs" onClick={handleRestoreOriginalTrack} title={loc.player.returnToOriginalTooltip}>
@@ -130,7 +129,7 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
             title={pitch !== 0 ? loc.dsp.resetPitchTooltip : loc.dsp.pitch}
             className={cn(
               'inline-flex min-w-29 items-center justify-center gap-1 rounded-md px-1.5 py-0.5 text-xs whitespace-nowrap',
-              pitch !== 0 ? 'text-accent-pink hover:bg-white/5' : 'text-fg-secondary',
+              pitch !== 0 ? 'text-accent-cyan hover:bg-white/5' : 'text-fg-secondary',
             )}
           >
             <span className="text-fg-muted">{loc.dsp.pitchShort}</span>
@@ -189,7 +188,7 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
           <Button
             key={stage.key}
             variant="tinted"
-            tone={stage.tone}
+            tone="cyan"
             size="sm"
             onClick={() => setActiveTab('dsp')}
             title={stage.title}
@@ -213,11 +212,11 @@ export const PlayerDspMiniBar: React.FC<PlayerDspMiniBarProps> = React.memo(({
             {loc.dsp.reset}
           </Button>
         )}
-        <Button variant="tinted" tone="purple" size="sm" onClick={() => setActiveTab('dsp')}>
+        <Button variant="secondary" size="sm" onClick={() => setActiveTab('dsp')}>
           <Sliders />
           {loc.nav.dsp}
         </Button>
-        <Button variant="tinted" tone="cyan" size="sm" onClick={() => setIsExportOpen(true)} title={loc.settings.exportOpus}>
+        <Button variant="secondary" size="sm" onClick={() => setIsExportOpen(true)} title={loc.settings.exportOpus}>
           <FileAudio />
           {loc.nav.export}
         </Button>

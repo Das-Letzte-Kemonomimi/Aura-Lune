@@ -299,7 +299,7 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
           </div>
 
           <Button type="submit" variant="primary" size="lg" disabled={isSubmitting} className="mt-1.5">
-            {isSubmitting ? <Spinner size="sm" tone="current" /> : <Download />}
+            {isSubmitting ? <Spinner size="sm" /> : <Download />}
             {isSubmitting ? loc.downloadHub.starting : loc.downloadHub.startDownload}
           </Button>
         </form>
@@ -352,8 +352,7 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
                         )}
                         {job.state === 'Completed' && (
                           <Button
-                            variant="tinted"
-                            tone="green"
+                            variant="secondary"
                             size="sm"
                             onClick={() => {
                               onRefreshLibrary();

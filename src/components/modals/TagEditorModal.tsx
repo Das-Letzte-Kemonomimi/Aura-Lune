@@ -293,7 +293,6 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
           </span>
         }
         icon={<TagIcon size={20} />}
-        tone="purple"
         onClose={onClose}
         closeLabel={loc.common.close}
       />
@@ -311,13 +310,12 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
           </dl>
 
           <Button
-            variant="tinted"
-            tone="purple"
+            variant="secondary"
             onClick={handleIdentifyFingerprint}
             disabled={loading || saving || identifying}
             title={loc.tagEditor.acoustIdTooltip}
           >
-            {identifying ? <Spinner size="sm" tone="purple" /> : <Sparkles />}
+            {identifying ? <Spinner size="sm" /> : <Sparkles />}
             {identifying ? loc.tagEditor.identifying : loc.tagEditor.identifyAcoustId}
           </Button>
         </Card>
@@ -330,7 +328,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
 
         {fingerprintMatches.length > 1 && (
           <Callout tone="purple" className="mb-4.5">
-            <div className="mb-2 flex items-center gap-1.5 text-ui font-semibold text-accent-purple">
+            <div className="mb-2 flex items-center gap-1.5 text-ui font-semibold text-fg">
               <TagIcon size={14} />
               {fmt(loc.tagEditor.selectReleaseCandidate, String(fingerprintMatches.length))}
             </div>
@@ -339,7 +337,6 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
                 <OptionCard
                   orientation="row"
                   key={`${m.release_mbid || idx}`}
-                  tone="purple"
                   pressed={selectedMatchIndex === idx}
                   onClick={() => {
                     setSelectedMatchIndex(idx);
@@ -368,7 +365,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
 
         {loading ? (
           <div className="flex flex-col items-center py-10">
-            <Spinner size="lg" tone="purple" />
+            <Spinner size="lg" />
             <p className="mt-3 text-sm text-fg-secondary">{loc.tagEditor.reading}</p>
           </div>
         ) : (
@@ -466,7 +463,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
         >
           {saving ? (
             <>
-              <Spinner size="sm" tone="current" />
+              <Spinner size="sm" />
               {loc.tagEditor.saving}
             </>
           ) : savedSuccess ? (

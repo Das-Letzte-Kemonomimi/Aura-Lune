@@ -145,7 +145,7 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
 
         <Chip
           size="xs"
-          tone="purple"
+          tone="cyan"
           pressed={simConfig.enabled}
           onClick={handleOpenLoFi}
           title={t.player.vinylLoFiTooltip}

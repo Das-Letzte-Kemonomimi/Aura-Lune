@@ -53,7 +53,7 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = ({
       {/* DSP speed and transposition indicator when tempo, rate or pitch is changed */}
       {(dspCombination.hasTempo || dspCombination.hasRate || dspCombination.hasPitch) && (
         <Badge
-          tone="purple"
+          tone="cyan"
           size="xs"
           title={`DSP (${dspCombination.engine}): Σ Speed ${dspCombination.totalSpeedRatio.toFixed(2)}x, Σ Pitch ${dspCombination.totalPitchSemitones > 0 ? `+${dspCombination.totalPitchSemitones.toFixed(2)}` : dspCombination.totalPitchSemitones.toFixed(2)}st (Tempo: ${dspCombination.tempoRatio.toFixed(2)}x, Pitch: ${dspCombination.pitchSt.toFixed(2)}st, Rate: ${dspCombination.rateRatio.toFixed(2)}x)`}
         >
@@ -121,7 +121,7 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = ({
   const seekFadeToggle = (
     <Chip
       size="xs"
-      tone="amber"
+      tone="cyan"
       pressed={seekFadeEnabled}
       onClick={handleToggleSeekFade}
       title={loc.player.seekFadeDesc}

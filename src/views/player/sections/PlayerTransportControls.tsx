@@ -54,7 +54,7 @@ const PlayerVolumeCluster: React.FC<{
         title={loc.player.volumeToggleUnitTooltip}
         className={cn(
           'shrink-0 rounded-md px-1.5 py-0.5 font-mono tabular-nums',
-          volumeUnit === 'db' ? 'w-21 text-accent-cyan' : 'w-13 text-accent-pink',
+          volumeUnit === 'db' ? 'w-21' : 'w-13',
         )}
       >
         {formatVolumeValue(volume)}
@@ -118,7 +118,6 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
         {/* Media transport: the centre of the row */}
         <div className="order-1 flex items-center justify-center gap-2 lg:order-2 lg:justify-self-center">
           <Chip
-            tone="cyan"
             pressed={queue.shuffle}
             onClick={handleToggleShuffle}
             aria-label={loc.shortcuts.shuffle}
@@ -144,7 +143,6 @@ export const PlayerTransportControls: React.FC<PlayerTransportControlsProps> = R
           </IconButton>
 
           <Chip
-            tone="pink"
             pressed={queue.loop_mode !== 'None'}
             onClick={handleCycleLoopMode}
             aria-label={queue.loop_mode === 'Track' ? loc.player.loopTrack : queue.loop_mode === 'Queue' ? loc.player.loopQueue : loc.player.loopOff}

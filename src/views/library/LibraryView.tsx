@@ -242,7 +242,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
         {props.coverSyncProgress.running && (
           <div role="status" aria-live="polite" className="flex justify-end">
             <Badge tone="pink" shape="pill" className="gap-2 px-3 py-1 text-xs">
-              <Spinner size="sm" tone="current" />
+              <Spinner size="sm" />
               <span>{loc.library.syncingMissingCovers}</span>
               {props.coverSyncProgress.total > 0 && (
                 <span className="font-mono font-bold tabular-nums">

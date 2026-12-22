@@ -28,14 +28,14 @@ export const BackgroundExportBadge: React.FC<BackgroundExportBadgeProps> = ({
 
   return (
     // Positioned and layered by the `Toaster` it is stacked in.
-    <div className="bg-modal pointer-events-auto flex w-full min-w-70 items-center gap-3 rounded-2xl border border-accent-pink px-4.5 py-3 shadow-halo-xl shadow-accent-pink/30 motion-safe:animate-fade-in">
-      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-gradient shadow-halo shadow-accent-pink/50">
-        <Spinner tone="current" className="text-on-accent" />
+    <div className="bg-modal pointer-events-auto flex w-full min-w-70 items-center gap-3 rounded-2xl border border-line-accent px-4.5 py-3 shadow-panel motion-safe:animate-fade-in">
+      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-purple/20 text-accent-purple">
+        <Spinner className="text-on-accent" />
       </div>
       <div className="min-w-0 flex-1">
         <div className="mb-0.5 flex items-center justify-between">
           <span className="text-ui font-bold text-fg">{loc.notifications.exportBackground}</span>
-          <span className="font-mono text-xs font-bold text-accent-pink">
+          <span className="font-mono text-xs font-bold text-fg">
             {percent !== null ? `${percent}%` : `${transcodeElapsedSeconds}s`}
           </span>
         </div>

@@ -128,7 +128,7 @@ export const ChangelogView: React.FC<ChangelogViewProps> = ({ currentLang, chann
       {/* Page navigation / filter bar at the top */}
       <Card variant="inset" padding="none" className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 text-ui">
         <div className="flex items-center gap-2 text-fg-muted">
-          <Layers size={14} className="text-accent-cyan" />
+          <Layers size={14} />
           <span className="font-semibold text-fg">{fmt(loc.changelog.totalReleases, String(totalReleases))}</span>
           <span aria-hidden="true">•</span>
           <span>{fmt(loc.changelog.page, String(clampedPage), String(totalPages))}</span>
@@ -140,7 +140,6 @@ export const ChangelogView: React.FC<ChangelogViewProps> = ({ currentLang, chann
           {PAGE_SIZE_OPTIONS.map((size) => (
             <Chip
               key={size}
-              tone="purple"
               data-testid={`page-size-${size}`}
               aria-label={`${loc.changelog.perPage} ${size}`}
               pressed={pageSize === size}
@@ -236,7 +235,8 @@ export const ChangelogView: React.FC<ChangelogViewProps> = ({ currentLang, chann
               ) : (
                 <Button
                   key={`page-${page}`}
-                  variant={page === clampedPage ? 'primary' : 'secondary'}
+                  variant={page === clampedPage ? 'tinted' : 'secondary'}
+                  tone="purple"
                   aria-current={page === clampedPage ? 'page' : undefined}
                   onClick={() => handlePageChange(page)}
                   className="min-w-9 px-2"

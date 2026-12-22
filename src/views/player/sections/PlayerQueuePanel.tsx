@@ -679,7 +679,7 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
 
       {queue.items.length === 0 ? (
         <EmptyState
-          icon={<ListMusic size={26} className="text-accent-pink" />}
+          icon={<ListMusic size={26} />}
           title={t.queue.empty}
           description={t.queue.emptyHint}
           className="rounded-2xl border-2 border-dashed border-line bg-black/15 py-12"

@@ -192,7 +192,6 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                 variant="secondary"
                 label={loc.trackBookmarks.insertCurrentPos}
                 onClick={() => setNewBookmarkTime(`${currentPositionMs}ms`)}
-                className="text-accent-cyan"
               >
                 <Clock />
               </IconButton>
@@ -224,7 +223,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
           {bookmarks.length >= 2 && onExportRange && (
             <Callout tone="cyan" className="mb-1 flex items-center justify-between gap-3">
               <div className="flex flex-col">
-                <span className="text-ui font-bold text-accent-cyan">{loc.trackBookmarks.exportRangeWithBookmarks}</span>
+                <span className="text-ui font-bold text-fg">{loc.trackBookmarks.exportRangeWithBookmarks}</span>
                 <span className="text-xs text-fg-muted">
                   {fmt(loc.trackBookmarks.rangeFirstToLast, bookmarks[0].name, bookmarks[bookmarks.length - 1].name)}
                 </span>
@@ -332,7 +331,6 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                       onExportRange(bm.position_ms, bookmarks[idx + 1].position_ms);
                       onClose();
                     }}
-                    className="text-accent-cyan"
                   >
                     <Scissors />
                   </IconButton>

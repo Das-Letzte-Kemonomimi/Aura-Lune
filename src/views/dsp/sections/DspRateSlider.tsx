@@ -18,7 +18,6 @@ export const DspRateSlider: React.FC<DspRateSliderProps> = ({ dspCombination, ha
   return (
     <SpeedSliderCard
       label={loc.dsp.speed}
-      tone="amber"
       value={rate}
       onChange={handleRateChange}
       sliderMin={0.5}

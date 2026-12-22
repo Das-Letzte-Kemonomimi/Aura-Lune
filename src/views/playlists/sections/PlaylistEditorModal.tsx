@@ -113,7 +113,6 @@ export const PlaylistEditorModal: React.FC<PlaylistEditorModalProps> = ({
         titleId={titleId}
         title={heading}
         icon={<HeaderIcon size={18} />}
-        tone="pink"
         onClose={onClose}
         closeLabel={loc.common.close}
       />
@@ -134,11 +133,11 @@ export const PlaylistEditorModal: React.FC<PlaylistEditorModalProps> = ({
               {isEdit && sourcePlaylist && (
                 <div className="flex flex-wrap items-center gap-2">
                   <Button size="sm" onClick={() => void onPickCover(sourcePlaylist.id)}>
-                    <Image size={14} className="text-accent-pink" /> {loc.playlists.changeCover}
+                    <Image size={14} /> {loc.playlists.changeCover}
                   </Button>
                   {sourcePlaylist.custom_cover_url && (
                     <Button size="sm" onClick={() => void onClearCover(sourcePlaylist.id)}>
-                      <RotateCcw size={14} className="text-accent-cyan" /> {loc.playlists.resetMosaic}
+                      <RotateCcw size={14} /> {loc.playlists.resetMosaic}
                     </Button>
                   )}
                 </div>
@@ -173,7 +172,6 @@ export const PlaylistEditorModal: React.FC<PlaylistEditorModalProps> = ({
               <ToggleCard
                 title={loc.playlists.pinToTop}
                 icon={<Pin size={16} />}
-                tone="amber"
                 checked={pinned}
                 onChange={setPinned}
               />

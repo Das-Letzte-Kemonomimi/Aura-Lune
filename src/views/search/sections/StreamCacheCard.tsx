@@ -120,7 +120,7 @@ export const StreamCacheCard: React.FC<StreamCacheCardProps> = ({
                       type="button"
                       size="sm"
                       variant={maxMb === preset.mb ? 'tinted' : 'ghost'}
-                      tone={maxMb === preset.mb ? 'cyan' : undefined}
+                      tone="purple"
                       disabled={isSubmitting}
                       onClick={() => {
                         setCacheLimitInputMb(String(preset.mb));
@@ -147,8 +147,7 @@ export const StreamCacheCard: React.FC<StreamCacheCardProps> = ({
                 <span className="text-xs font-mono text-fg-muted">MB</span>
                 <Button
                   type="submit"
-                  variant="tinted"
-                  tone="purple"
+                  variant="secondary"
                   size="sm"
                   disabled={isSubmitting}
                 >

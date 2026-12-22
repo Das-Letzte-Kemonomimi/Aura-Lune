@@ -163,7 +163,7 @@ function ServerTrackPanel({ loc, track, index, playlist, onClose }: ServerTrackM
               onClose();
             }}
           >
-            <Download className="text-accent-purple" />
+            <Download />
             {loc.downloads.downloadTrack}
           </Button>
         </>

@@ -36,7 +36,7 @@ export const LibraryScanPanel: React.FC<LibraryScanPanelProps> = ({
           className="min-w-52 flex-1"
         />
         <Button onClick={handlePickFolder} title={loc.library.browseDolphinTooltip}>
-          <FolderOpen className="text-accent-cyan" /> {loc.library.browseDolphin}
+          <FolderOpen /> {loc.library.browseDolphin}
         </Button>
         <Button variant="primary" onClick={handleScanLibrary} disabled={isScanning}>
           <RefreshCw className={isScanning ? 'motion-safe:animate-spin' : undefined} />

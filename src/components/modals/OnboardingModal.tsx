@@ -130,7 +130,6 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             <div className="mb-5">
               <ToggleCard
                 icon={<BarChart2 size={18} />}
-                tone="cyan"
                 title={loc.onboarding.enableRecap}
                 description={loc.onboarding.enableRecapDesc}
                 checked={listeningHistoryEnabled}
@@ -148,7 +147,6 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <Chip
                     key={item.code}
                     pressed={currentLang === item.code}
-                    tone="purple"
                     onClick={() => onLanguageChange(item.code)}
                     size="md"
                     className="whitespace-normal"
@@ -186,12 +184,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 {loc.onboarding.volumeMode}
               </label>
               <div className="grid grid-cols-2 gap-2.5">
-                <OptionCard pressed={!instantVolume} tone="purple" onClick={() => onInstantVolumeChange(false)} className="p-3">
+                <OptionCard pressed={!instantVolume} onClick={() => onInstantVolumeChange(false)} className="p-3">
                   <span className="text-sm font-bold">{loc.onboarding.volumeSmooth}</span>
                   <span className="text-xs text-fg-muted">{loc.onboarding.volumeSmoothDesc}</span>
                 </OptionCard>
 
-                <OptionCard pressed={instantVolume} tone="pink" onClick={() => onInstantVolumeChange(true)} className="p-3">
+                <OptionCard pressed={instantVolume} onClick={() => onInstantVolumeChange(true)} className="p-3">
                   <span className="text-sm font-bold">{loc.onboarding.volumeInstant}</span>
                   <span className="text-xs text-fg-muted">{loc.onboarding.volumeInstantDesc}</span>
                 </OptionCard>
@@ -215,7 +213,6 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <Chip
                     key={pos.id}
                     pressed={volumeOsdPosition === pos.id}
-                    tone="cyan"
                     onClick={() => onVolumeOsdPositionChange(pos.id)}
                     size="md"
                   >

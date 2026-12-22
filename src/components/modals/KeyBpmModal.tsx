@@ -303,12 +303,12 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
           <div className="flex items-center gap-2 text-ui" role="status">
             {isDetecting ? (
               <>
-                <Spinner size="sm" tone="cyan" />
+                <Spinner size="sm" />
                 <span className="font-semibold text-accent-cyan">{loc.keyBpm.analyzing}</span>
               </>
             ) : (
               <>
-                <Sparkles size={16} className="text-accent-pink" />
+                <Sparkles size={16} />
                 <span className="text-fg-secondary">{loc.keyBpm.detectionSource}</span>
                 <Badge tone={SOURCE_TONES[detectionSource ?? 'manual']}>{loc.keyBpm[SOURCE_LABELS[detectionSource ?? 'manual']]}</Badge>
                 {detectError && <span className="ml-1.5 text-xs text-accent-red">({detectError})</span>}
@@ -317,7 +317,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
           </div>
 
           <Button size="sm" onClick={() => handleAutoDetect(currentTrackPath, currentTrackId, true)} disabled={isDetecting || !currentTrackPath || isStreamUri(currentTrackPath)}>
-            <Wand2 className="text-accent-cyan" />
+            <Wand2 />
             {loc.keyBpm.autoDetect}
           </Button>
         </Card>
@@ -339,7 +339,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
           </Card>
 
           <div className="flex flex-col items-center gap-1.5" aria-hidden="true">
-            <ArrowRight size={24} className="text-accent-cyan" />
+            <ArrowRight size={24} />
             <span className="text-xxs font-semibold text-fg-secondary">DSP</span>
           </div>
 
@@ -452,7 +452,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
           </div>
 
           {/* Flashes on each tap */}
-          <Button variant={tapActive ? 'primary' : 'tinted'} tone="pink" onClick={handleTap}>
+          <Button variant={tapActive ? 'primary' : 'secondary'} onClick={handleTap}>
             <Activity />
             {loc.keyBpm.tapTempo}
           </Button>

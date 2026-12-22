@@ -24,7 +24,6 @@ export const SoundAnalysisCard: React.FC<{ loc: Translations }> = ({ loc }) => {
     <Card padding="sm" className="flex flex-col gap-2.5">
       <SectionHeader
         icon={<Activity size={18} />}
-        tone="purple"
         title={loc.discovery.analysisTitle}
         description={stateText(status, loc)}
       />

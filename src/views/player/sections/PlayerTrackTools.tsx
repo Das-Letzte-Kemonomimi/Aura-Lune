@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { Activity, BarChart2, ChevronDown, Disc3, ListPlus, ListX, Mic2, Tv } from '../../../components/ui/icons';
 import type { PlayerViewProps } from '../PlayerView';
-import { Button, Chip, MenuItem, Popover, ToolGroup, type Tone } from '../../../components/ui';
-import { textTones } from '../../../components/ui/tones';
+import { Button, Chip, MenuItem, Popover, ToolGroup } from '../../../components/ui';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
 import { useShortcutTitle } from '../../../hooks/useShortcutBindings';
@@ -25,14 +24,13 @@ export type PlayerTrackToolsProps = Pick<
 
 interface ToolButtonProps {
   icon: React.ReactNode;
-  tone: Tone;
   title: string;
   onClick: () => void;
   children: React.ReactNode;
 }
 
-/** Quiet text button with a coloured icon, for actions that open a dialog. */
-function ToolButton({ icon, tone, title, onClick, children }: ToolButtonProps) {
+/** Quiet text button for actions that open a dialog. */
+function ToolButton({ icon, title, onClick, children }: ToolButtonProps) {
   return (
     <Button
       variant="ghost"
@@ -41,23 +39,22 @@ function ToolButton({ icon, tone, title, onClick, children }: ToolButtonProps) {
       title={title}
       className="h-8 rounded-xl px-2.5 text-fg-secondary hover:bg-white/8 hover:text-fg"
     >
-      <span className={cn('inline-flex', textTones[tone])}>{icon}</span>
+      {icon}
       {children}
     </Button>
   );
 }
 
-/** Toggle in the lyrics group: quiet until on, then lit in its tone. */
-function LyricsToggle({ icon, tone, pressed, title, onClick, children }: ToolButtonProps & { pressed: boolean }) {
+/** Toggle in the lyrics group: quiet until on, then filled. */
+function LyricsToggle({ icon, pressed, title, onClick, children }: ToolButtonProps & { pressed: boolean }) {
   return (
     <Chip
-      tone={tone}
       pressed={pressed}
       onClick={onClick}
       title={title}
       className="h-8 rounded-xl border-transparent bg-transparent px-2.5"
     >
-      <span className={cn('inline-flex', !pressed && textTones[tone])}>{icon}</span>
+      {icon}
       {children}
     </Chip>
   );
@@ -86,7 +83,6 @@ export const PlayerTrackTools: React.FC<PlayerTrackToolsProps> = React.memo(({
     <ToolGroup label={loc.nav.lyrics} className="flex items-center gap-0.5">
       <LyricsToggle
         icon={<Mic2 />}
-        tone="cyan"
         pressed={showLyrics}
         title={titled('lyrics', loc.shortcuts.lyrics)}
         onClick={() => setShowLyrics(!showLyrics)}
@@ -95,7 +91,6 @@ export const PlayerTrackTools: React.FC<PlayerTrackToolsProps> = React.memo(({
       </LyricsToggle>
       <LyricsToggle
         icon={<Tv />}
-        tone="purple"
         pressed={showDesktopLyrics}
         title={loc.lyricsView.desktopLyricsToggle}
         onClick={onToggleDesktopLyrics}
@@ -109,7 +104,6 @@ export const PlayerTrackTools: React.FC<PlayerTrackToolsProps> = React.memo(({
         {canAddNowPlayingToPlaylist && (
           <ToolButton
             icon={<ListPlus />}
-            tone="cyan"
             title={loc.library.addToPlaylist}
             onClick={handleAddNowPlayingToPlaylist}
           >
@@ -119,7 +113,6 @@ export const PlayerTrackTools: React.FC<PlayerTrackToolsProps> = React.memo(({
         {nowPlayingPlaylist && (
           <ToolButton
             icon={<ListX />}
-            tone="red"
             title={fmt(loc.playlists.removeCurrentTitle, nowPlayingPlaylist.playlistName)}
             onClick={handleRemoveNowPlayingFromPlaylist}
           >
@@ -138,7 +131,6 @@ export const PlayerTrackTools: React.FC<PlayerTrackToolsProps> = React.memo(({
       className="min-w-52"
       trigger={
         <Chip
-          tone="cyan"
           pressed={analysisMenuOpen}
           onClick={() => setAnalysisMenuOpen((open) => !open)}
           title={loc.nav.analysisTitle}
@@ -146,14 +138,14 @@ export const PlayerTrackTools: React.FC<PlayerTrackToolsProps> = React.memo(({
           aria-expanded={analysisMenuOpen}
           className="h-9 rounded-2xl px-3"
         >
-          <BarChart2 className="text-accent-cyan" />
+          <BarChart2 />
           <span>{loc.nav.analysisBtn}</span>
           <ChevronDown className={cn('size-3.5 text-fg-muted transition-transform', analysisMenuOpen && 'rotate-180')} />
         </Chip>
       }
     >
       <MenuItem
-        icon={<Activity size={15} className="text-accent-cyan" />}
+        icon={<Activity size={15} />}
         title={loc.nav.keyBpmTitle}
         onClick={() => {
           setIsKeyBpmModalOpen(true);
@@ -163,7 +155,7 @@ export const PlayerTrackTools: React.FC<PlayerTrackToolsProps> = React.memo(({
         {loc.nav.keyBpmBtn}
       </MenuItem>
       <MenuItem
-        icon={<BarChart2 size={15} className="text-accent-pink" />}
+        icon={<BarChart2 size={15} />}
         title={loc.nav.analysisTitle}
         onClick={() => {
           setIsAnalysisModalOpen(true);
@@ -173,7 +165,7 @@ export const PlayerTrackTools: React.FC<PlayerTrackToolsProps> = React.memo(({
         {loc.nav.analysisBtn}
       </MenuItem>
       <MenuItem
-        icon={<Disc3 size={15} className="text-accent-pink" />}
+        icon={<Disc3 size={15} />}
         title={`${loc.nav.harmonicSuggester} (Camelot & BPM)`}
         onClick={() => {
           setIsHarmonicSuggesterOpen(true);

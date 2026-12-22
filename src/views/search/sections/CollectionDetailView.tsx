@@ -55,7 +55,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
         <Card variant="panel" padding="md" className="@container">
           <div className="mb-4 flex">
             <Button size="sm" onClick={onBack}>
-              <ArrowLeft className="text-accent-cyan" />
+              <ArrowLeft />
               {copy.backBtn}
             </Button>
           </div>
@@ -133,7 +133,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
         meta={
           <>
             <span className="flex items-center gap-1.5">
-              <Music size={14} className="text-accent-cyan" />
+              <Music size={14} />
               {fmt(copy.tracksCount, playable.length)}
             </span>
             {totalMs > 0 && (
@@ -159,18 +159,18 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
                   <Play fill="currentColor" />
                   {copy.playAll}
                 </Button>
-                <Button variant="tinted" tone="pink" onClick={handleShufflePlay}>
+                <Button variant="secondary" onClick={handleShufflePlay}>
                   <Shuffle />
                   {copy.shuffleAll}
                 </Button>
-                <Button variant="tinted" tone="cyan" onClick={() => onQueueTracks(playable, 'append')}>
+                <Button variant="secondary" onClick={() => onQueueTracks(playable, 'append')}>
                   <ListPlus />
                   {copy.addToQueue}
                 </Button>
               </>
             )}
             {canDownloadYouTubeCollection && (
-              <Button variant="tinted" tone="purple" onClick={handleDownloadCollection}>
+              <Button variant="secondary" onClick={handleDownloadCollection}>
                 <Download />
                 {loc.downloads.downloadCollection}
               </Button>

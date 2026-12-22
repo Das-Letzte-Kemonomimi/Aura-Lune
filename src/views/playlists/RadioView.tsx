@@ -79,7 +79,7 @@ function PlayStopButton({ playing, onPlay, onStop, loc, size }: {
   size?: 'md' | 'lg';
 }) {
   return playing ? (
-    <Button variant="danger" size={size} onClick={onStop} className="shadow-halo-sm shadow-accent-red/25">
+    <Button variant="danger" size={size} onClick={onStop}>
       <Square />
       {loc.player.stop}
       <span className="size-1.5 rounded-full bg-current motion-safe:animate-pulse" aria-hidden="true" />
@@ -242,7 +242,7 @@ export function RadioView({
 
             <div>
               <div className="flex items-center gap-2.5">
-                <span className="label-caps text-accent-pink">
+                <span className="label-caps">
                   {isPlaying ? loc.radio.liveBroadcast : loc.radio.stopped}
                 </span>
                 <Badge>{currentStation.genre}</Badge>
@@ -280,7 +280,6 @@ export function RadioView({
         <Card variant="panel" padding="sm" className="mb-3.5">
           <SectionHeader
             icon={<Sparkles size={16} />}
-            tone="pink"
             title={`${loc.radio.featuredStations} (${FEATURED_RADIO_STATIONS.length})`}
           />
         </Card>
@@ -330,19 +329,18 @@ export function RadioView({
         <Card variant="panel" padding="sm" className="mb-3.5">
           <SectionHeader
             icon={<Radio size={16} />}
-            tone="cyan"
             title={`${loc.radio.customStations} (${customStations.length})`}
           />
         </Card>
 
         {customStations.length === 0 ? (
-          <Card className="border-dashed">
+          <Card className="border-dashed border-line">
             <EmptyState
               icon={<Radio size={22} />}
               title={loc.radio.noCustomStations}
               description={loc.radio.supportedStreamsHint}
               action={
-                <Button variant="tinted" tone="cyan" onClick={onOpenAddModal}>
+                <Button variant="secondary" onClick={onOpenAddModal}>
                   <Plus /> {loc.radio.addCustomStation}
                 </Button>
               }

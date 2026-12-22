@@ -47,7 +47,7 @@ export const ProvidersSettingsView: React.FC<ProvidersSettingsViewProps> = ({ lo
   };
 
   return (
-    <SettingsPage title={loc.settings.nav.providers} icon={<Globe />} tone="cyan">
+    <SettingsPage title={loc.settings.nav.providers} icon={<Globe />}>
       <ProvidersPanel
         loc={loc}
         providers={providers}

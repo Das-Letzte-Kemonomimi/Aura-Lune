@@ -80,8 +80,7 @@ export const ToolCard: React.FC<ToolCardProps> = ({
           )}
           {action && (
             <Button
-              variant={action.kind === 'install' && !action.emphasis ? 'tinted' : 'primary'}
-              tone="cyan"
+              variant={action.kind === 'install' && !action.emphasis ? 'secondary' : 'primary'}
               size="sm"
               disabled={disabled}
               onClick={onInstall}

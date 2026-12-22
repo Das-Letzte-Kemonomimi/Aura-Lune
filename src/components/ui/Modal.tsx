@@ -228,7 +228,7 @@ export function ModalHeader({
   titleId,
   subtitle,
   icon,
-  tone = 'pink',
+  tone = 'purple',
   onClose,
   closeLabel = 'Close',
   actions,

@@ -244,12 +244,11 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
               {loc.urlImport.paste}
             </Button>
             <Button
-              variant="tinted"
-              tone="cyan"
+              variant="secondary"
               onClick={handleInspect}
               disabled={busy || ytdlpMissing || !url.trim()}
             >
-              {isProbing ? <Spinner size="sm" tone="current" /> : <Search />}
+              {isProbing ? <Spinner size="sm" /> : <Search />}
               {isProbing ? loc.downloads.probing : loc.downloads.previewBtn}
             </Button>
           </div>
@@ -319,7 +318,6 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
             {formats.map((f) => (
               <OptionCard
                 key={f.id}
-                tone="purple"
                 pressed={defaultFormat === f.id}
                 onClick={() => handleFormatChange(f.id)}
                 disabled={isEnqueuing}
@@ -336,7 +334,7 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
         {bitrates.length > 0 ? (
           <Card variant="inset" padding="none" className="p-3" role="group" aria-labelledby={`${id}-quality`}>
             <div className="mb-2 flex items-center gap-2">
-              <SlidersHorizontal size={15} className="text-accent-purple" />
+              <SlidersHorizontal size={15} />
               <span id={`${id}-quality`} className="text-ui font-medium text-fg">
                 {loc.urlImport.encodingQuality}
               </span>
@@ -345,7 +343,6 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
               {bitrates.map((b) => (
                 <Chip
                   key={b.id}
-                  tone="purple"
                   pressed={defaultBitrate === b.id}
                   onClick={() => onChangeDefaultBitrate(b.id)}
                   disabled={isEnqueuing}
@@ -369,7 +366,6 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
         {/* Playlist options */}
         <ToggleCard
           icon={<ListMusic size={18} />}
-          tone="purple"
           title={loc.urlImport.downloadPlaylistLabel}
           description={loc.urlImport.downloadPlaylistDesc}
           badges={downloadPlaylist && <Badge tone="purple">{loc.urlImport.batchMode}</Badge>}
@@ -455,7 +451,7 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
             variant="primary"
             disabled={isEnqueuing || ytdlpMissing || !url.trim()}
           >
-            {isEnqueuing ? <Spinner size="sm" tone="current" /> : <Download />}
+            {isEnqueuing ? <Spinner size="sm" /> : <Download />}
             {downloadPlaylist ? loc.urlImport.btnDownloadPlaylist : loc.urlImport.btnDownloadTrack}
           </Button>
         </div>

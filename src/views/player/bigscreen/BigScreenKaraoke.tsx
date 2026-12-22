@@ -116,7 +116,7 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
     <div className="flex size-full min-h-0 flex-col items-center gap-4 text-center">
       {vocals === 'muting' && (
         <Badge size="md" tone="neutral" role="status" className="gap-2">
-          <Spinner size="sm" tone="current" /> {t.karaoke.muting}
+          <Spinner size="sm" /> {t.karaoke.muting}
         </Badge>
       )}
       {vocals === 'muted' && (
@@ -182,7 +182,7 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
         </div>
       ) : loading ? (
         <div className="flex flex-1 items-center">
-          <Spinner size="lg" tone="purple" label={t.lyricsView.searching} />
+          <Spinner size="lg" label={t.lyricsView.searching} />
         </div>
       ) : lyrics?.plain_lyrics ? (
         <div className="flex min-h-0 flex-1 flex-col gap-3">

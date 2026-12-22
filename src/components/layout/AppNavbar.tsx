@@ -41,7 +41,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
         onClick={() => onSelectTab(tab.id)}
         aria-current={activeTab === tab.id ? 'page' : undefined}
         className={cn(
-          'flex min-w-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-ui font-semibold text-fg-secondary hover:text-fg aria-[current=page]:bg-accent-purple aria-[current=page]:text-on-accent aria-[current=page]:shadow-halo-sm aria-[current=page]:shadow-accent-purple/40 [&>svg]:shrink-0',
+          'flex min-w-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-ui font-semibold text-fg-secondary hover:text-fg aria-[current=page]:bg-place aria-[current=page]:text-white [&>svg]:shrink-0',
           className,
         )}
         title={tab.title}
@@ -60,8 +60,8 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
       <div className={cn(navPill, 'overflow-x-auto scrollbar-none')}>{grouped.map((tab) => renderTab(tab))}</div>
       {/* The whole pill goes away with its tab, so a hidden view leaves no empty background. */}
       {detached && (
-        <div data-testid="nav-detached" className={cn(navPill, 'ml-auto shrink-0 border-accent-cyan/35')}>
-          {renderTab(detached, 'px-3.5 [&>svg]:text-accent-cyan aria-[current=page]:[&>svg]:text-on-accent')}
+        <div data-testid="nav-detached" className={cn(navPill, 'ml-auto shrink-0')}>
+          {renderTab(detached, 'px-3.5')}
         </div>
       )}
     </nav>

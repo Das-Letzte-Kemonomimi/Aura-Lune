@@ -65,7 +65,7 @@ export const CatalogTrackRow: React.FC<CatalogTrackRowProps> = ({
             <Play
               size={14}
               fill="currentColor"
-              className="invisible absolute inset-0 m-auto text-accent-pink group-focus-within/row:visible group-hover/row:visible"
+              className="invisible absolute inset-0 m-auto group-focus-within/row:visible group-hover/row:visible"
             />
           </>
         )}

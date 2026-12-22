@@ -1,25 +1,24 @@
 import type React from 'react';
-import { Badge, IconTile, type Tone } from '../../../components/ui';
+import { Badge, IconTile } from '../../../components/ui';
 
 interface CatalogSectionHeaderProps {
   icon: React.ReactNode;
-  tone: Tone;
   title: string;
   /** Number of items in the section, shown as a pill. */
   count?: number;
   actions?: React.ReactNode;
 }
 
-/** Heading of a block of streaming results: tinted icon, large title and a rule fading out. */
-export function CatalogSectionHeader({ icon, tone, title, count, actions }: CatalogSectionHeaderProps) {
+/** Heading of a block of streaming results: icon tile, large title and a rule fading out. */
+export function CatalogSectionHeader({ icon, title, count, actions }: CatalogSectionHeaderProps) {
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <IconTile tone={tone} outlined>
+      <IconTile outlined>
         {icon}
       </IconTile>
       <h3 className="min-w-0 truncate text-lg font-extrabold tracking-tight text-fg">{title}</h3>
       {count !== undefined && (
-        <Badge tone={tone} shape="pill" mono>
+        <Badge shape="pill" mono>
           {count}
         </Badge>
       )}

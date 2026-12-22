@@ -492,11 +492,11 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                   <Button variant="primary" onClick={() => setEditorMode({ kind: 'create' })}>
                     <Plus /> {loc.playlists.newPlaylist}
                   </Button>
-                  <Button variant="tinted" tone="purple" onClick={requestDescribePlaylist}>
+                  <Button variant="secondary" onClick={requestDescribePlaylist}>
                     <Sparkles /> {loc.playlists.describeWithAi}
                   </Button>
                   <Button onClick={onImportPlaylistM3u8}>
-                    <Upload className="text-accent-cyan" /> {loc.playlists.importM3u8}
+                    <Upload /> {loc.playlists.importM3u8}
                   </Button>
                 </>
               }
@@ -533,7 +533,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
 
                   <section className="flex flex-col gap-3">
                     <h3 className="flex items-center gap-2 text-xs font-bold tracking-wider text-fg-muted uppercase">
-                      <ListMusic size={13} className="text-accent-pink" />
+                      <ListMusic size={13} />
                       {loc.playlists.allPlaylistsSection} ({otherPlaylists.length})
                     </h3>
                     <div className={gridClass}>{otherPlaylists.map(renderCard)}</div>

@@ -56,7 +56,7 @@ export const DspReverbPanel: React.FC<DspReverbPanelProps> = ({
   return (
     <ToggleCard
       icon={<Sparkles size={18} />}
-      tone="purple"
+      tone="cyan"
       title={loc.dsp.spatialReverbTitle}
       checked={reverbEnabled}
       onChange={(on) => handleUpdateReverb(on)}
@@ -66,7 +66,6 @@ export const DspReverbPanel: React.FC<DspReverbPanelProps> = ({
           <SliderRow
             key={s.label}
             label={s.label}
-            tone="purple"
             min={0}
             max={1}
             step={0.01}
@@ -88,8 +87,7 @@ export const DspReverbPanel: React.FC<DspReverbPanelProps> = ({
         ))}
         {/* The user's favourite profile: Slowed + Reverb */}
         <Button
-          variant="tinted"
-          tone="pink"
+          variant="secondary"
           size="sm"
           onClick={() => {
             handleTempoChange(0.82);

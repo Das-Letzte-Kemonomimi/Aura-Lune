@@ -15,10 +15,10 @@ const buttonVariants = cva(
     variants: {
       variant: {
         /** The one main action of a screen or dialog. */
-        primary: 'border-transparent bg-accent-gradient text-on-accent shadow-lift shadow-accent-pink/30',
+        primary: 'border-transparent bg-accent-gradient text-on-accent',
         /** Every other action. */
-        secondary: 'border-line bg-white/5 text-fg hover:bg-white/8',
-        /** A coloured secondary action; the colour comes from `tone`. */
+        secondary: 'border-transparent bg-tint text-fg hover:bg-tint-strong',
+        /** A button that reports a state (saved, bit-perfect, a warning); the colour comes from `tone`. */
         tinted: '',
         /** Destructive actions (delete, reset, clear). */
         danger: 'border-accent-red/35 bg-accent-red/15 text-accent-red',
@@ -57,7 +57,7 @@ const iconButtonVariants = cva('inline-flex shrink-0 items-center justify-center
   variants: {
     variant: {
       ghost: 'border-transparent bg-transparent text-fg-muted hover:text-fg',
-      secondary: 'border-line bg-white/5 text-fg-secondary hover:bg-white/8 hover:text-fg',
+      secondary: 'border-transparent bg-tint text-fg-secondary hover:bg-tint-strong hover:text-fg',
       /** Round play / main action: the brand gradient with a pink glow that grows with the size. */
       primary: 'rounded-full border-transparent bg-accent-gradient text-on-accent shadow-accent-pink/45 hover:text-on-accent',
       /** Destructive icon action (close a drawer that discards, delete). */

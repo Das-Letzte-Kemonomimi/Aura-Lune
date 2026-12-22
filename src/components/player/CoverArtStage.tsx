@@ -158,8 +158,7 @@ export const CoverArtStage: React.FC<CoverArtStageProps> = ({
           >
             {onMatchCover && (
               <Button
-                variant="tinted"
-                tone="pink"
+                variant="secondary"
                 size="sm"
                 onClick={onMatchCover}
                 title={matchCoverTitle || matchCoverLabel}
@@ -171,8 +170,7 @@ export const CoverArtStage: React.FC<CoverArtStageProps> = ({
             )}
             {onUploadCover && (
               <Button
-                variant="tinted"
-                tone="cyan"
+                variant="secondary"
                 size="sm"
                 onClick={onUploadCover}
                 title={uploadCoverLabel}

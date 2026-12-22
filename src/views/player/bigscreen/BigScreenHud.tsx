@@ -14,7 +14,6 @@ import {
 } from '../../../components/ui/icons';
 import { invoke } from '../../../api/ipc';
 import { Badge, Button, Chip, IconButton, MenuDivider, MenuItem, Popover } from '../../../components/ui';
-import type { Tone } from '../../../components/ui';
 import type { Translations } from '../../../i18n';
 import { useLiveSelector } from '../../../state/livePlayback';
 import type { ChordSegment, TrackChordsData } from '../../../types/analysis';
@@ -32,15 +31,14 @@ import type { BigScreenDspVibe, BigScreenViewProps } from './bigScreenTypes';
 
 const QUICK_VIBES: readonly {
   id: BigScreenDspVibe;
-  tone: Tone;
   label: (t: Translations) => string;
   desc: (t: Translations) => string;
 }[] = [
-  { id: 'nightcore', tone: 'pink', label: (t) => t.quickVibes.nightcore, desc: (t) => t.quickVibes.nightcoreDesc },
-  { id: 'slowed', tone: 'amber', label: (t) => t.quickVibes.slowed, desc: (t) => t.quickVibes.slowedDesc },
-  { id: 'vocal', tone: 'purple', label: (t) => t.quickVibes.vocal, desc: (t) => t.quickVibes.vocalDesc },
-  { id: 'bass', tone: 'cyan', label: (t) => t.quickVibes.bass, desc: (t) => t.quickVibes.bassDesc },
-  { id: 'flat', tone: 'green', label: (t) => t.quickVibes.flat, desc: (t) => t.quickVibes.flatDesc },
+  { id: 'nightcore', label: (t) => t.quickVibes.nightcore, desc: (t) => t.quickVibes.nightcoreDesc },
+  { id: 'slowed', label: (t) => t.quickVibes.slowed, desc: (t) => t.quickVibes.slowedDesc },
+  { id: 'vocal', label: (t) => t.quickVibes.vocal, desc: (t) => t.quickVibes.vocalDesc },
+  { id: 'bass', label: (t) => t.quickVibes.bass, desc: (t) => t.quickVibes.bassDesc },
+  { id: 'flat', label: (t) => t.quickVibes.flat, desc: (t) => t.quickVibes.flatDesc },
 ];
 
 /** Cached-only chord indicator: never runs chord detection, and only re-renders when the active chord string changes. */
@@ -248,7 +246,6 @@ export const BigScreenHud: React.FC<BigScreenHudProps> = React.memo(({
             trigger={
               <Chip
                 size="md"
-                tone="purple"
                 pressed={activeDspVibe != null || vibesOpen}
                 aria-haspopup="menu"
                 aria-expanded={vibesOpen}
@@ -284,7 +281,6 @@ export const BigScreenHud: React.FC<BigScreenHudProps> = React.memo(({
           trigger={
             <Chip
               size="md"
-              tone="cyan"
               pressed={cinemaOpen}
               aria-haspopup="menu"
               aria-expanded={cinemaOpen}
@@ -344,8 +340,7 @@ export const BigScreenHud: React.FC<BigScreenHudProps> = React.memo(({
 
         {onCreateStemProject && (
           <Button
-            variant="tinted"
-            tone="pink"
+            variant="secondary"
             size="md"
             onClick={onCreateStemProject}
             title={t.bigScreen.createStemProject}
@@ -357,7 +352,6 @@ export const BigScreenHud: React.FC<BigScreenHudProps> = React.memo(({
 
         <Chip
           size="md"
-          tone="pink"
           pressed={sidePanel === 'karaoke'}
           onClick={() => onSelectSidePanel(sidePanel === 'karaoke' ? 'none' : 'karaoke')}
           title={t.karaoke.buttonTitle}
@@ -368,7 +362,6 @@ export const BigScreenHud: React.FC<BigScreenHudProps> = React.memo(({
 
         <Chip
           size="md"
-          tone="purple"
           pressed={sidePanel === 'lyrics'}
           onClick={() => onSelectSidePanel(sidePanel === 'lyrics' ? 'none' : 'lyrics')}
         >
@@ -378,7 +371,6 @@ export const BigScreenHud: React.FC<BigScreenHudProps> = React.memo(({
 
         <Chip
           size="md"
-          tone="cyan"
           pressed={sidePanel === 'queue'}
           onClick={() => onSelectSidePanel(sidePanel === 'queue' ? 'none' : 'queue')}
         >
@@ -388,11 +380,12 @@ export const BigScreenHud: React.FC<BigScreenHudProps> = React.memo(({
 
         <IconButton
           size="md"
-          variant={pinHud ? 'primary' : 'secondary'}
+          variant="secondary"
           aria-pressed={pinHud}
           label={pinHud ? t.bigScreen.unpinHud : t.bigScreen.pinHud}
           title={`${pinHud ? t.bigScreen.unpinHud : t.bigScreen.pinHud} (H)`}
           onClick={onTogglePinHud}
+          className={cn(pinHud && 'bg-accent-purple/35 text-fg')}
         >
           {pinHud ? <Pin /> : <PinOff />}
         </IconButton>

@@ -113,7 +113,6 @@ export const TranscodeRangeOption: React.FC<TranscodeRangeOptionProps> = ({
   return (
     <ToggleCard
       icon={<Scissors size={20} />}
-      tone="cyan"
       title={loc.settings.transcodeApplyRange}
       checked={transcodeApplyRange}
       onChange={onTranscodeApplyRangeChange}
@@ -130,14 +129,14 @@ export const TranscodeRangeOption: React.FC<TranscodeRangeOptionProps> = ({
           {(hasLoop || currentTrackBookmarks.length >= 2) && (
             <div className="flex flex-wrap items-center gap-2">
               {hasLoop && (
-                <Button variant="tinted" tone="cyan" size="sm" onClick={handleApplyLoopFromPlayer}>
+                <Button variant="secondary" size="sm" onClick={handleApplyLoopFromPlayer}>
                   <Repeat />
                   {loc.settings.transcodeFromPlayer} (A: {loopPointA !== null ? formatTimeMs(loopPointA) : '0ms'} → B:{' '}
                   {loopPointB !== null ? formatTimeMs(loopPointB) : '—'})
                 </Button>
               )}
               {currentTrackBookmarks.length >= 2 && (
-                <Button variant="tinted" tone="pink" size="sm" onClick={handleApplyBookmarksRange}>
+                <Button variant="secondary" size="sm" onClick={handleApplyBookmarksRange}>
                   <Bookmark />
                   {fmt(loc.settings.transcodeApplySavedBookmarks, String(currentTrackBookmarks.length))}
                 </Button>

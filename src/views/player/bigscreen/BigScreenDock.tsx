@@ -183,7 +183,7 @@ const BigScreenVolumeCluster: React.FC<{
         title={t.player.volumeToggleUnitTooltip}
         className={cn(
           'shrink-0 rounded-md px-1.5 py-0.5 font-mono tabular-nums',
-          volumeUnit === 'db' ? 'w-21 text-accent-cyan' : 'w-13 text-accent-pink',
+          volumeUnit === 'db' ? 'w-21' : 'w-13',
         )}
       >
         {formatVolumeValue(volume)}
@@ -324,7 +324,6 @@ export const BigScreenDock: React.FC<BigScreenDockProps> = React.memo(({
           )}
           <Chip
             size="sm"
-            tone="cyan"
             pressed={ambientSpectrum === 'ribbon'}
             onClick={onToggleAmbientSpectrum}
             title={t.bigScreen.ambientSpectrum}
@@ -338,7 +337,6 @@ export const BigScreenDock: React.FC<BigScreenDockProps> = React.memo(({
         <div className="flex items-center justify-center gap-3 sm:gap-4">
           {onToggleShuffle && (
             <Chip
-              tone="cyan"
               pressed={Boolean(queue?.shuffle)}
               onClick={onToggleShuffle}
               aria-label={t.shortcuts.shuffle}
@@ -368,7 +366,6 @@ export const BigScreenDock: React.FC<BigScreenDockProps> = React.memo(({
 
           {onCycleLoopMode && (
             <Chip
-              tone="pink"
               pressed={loopMode !== 'None'}
               onClick={onCycleLoopMode}
               aria-label={loopLabel}

@@ -20,7 +20,7 @@ export const TranscodeDspOption: React.FC<TranscodeDspOptionProps> = ({
   return (
     <ToggleCard
       icon={<Wand2 size={20} />}
-      tone="pink"
+      tone="cyan"
       title={loc.settings.transcodeApplyDsp}
       description={loc.settings.transcodeApplyDspDesc}
       checked={transcodeApplyDsp}
@@ -28,18 +28,18 @@ export const TranscodeDspOption: React.FC<TranscodeDspOptionProps> = ({
     >
       {transcodeApplyDsp && (
         <div className="flex flex-wrap gap-2">
-          <Badge tone="pink" mono>
+          <Badge tone="cyan" mono>
             Pitch: {pitch > 0 ? '+' : ''}
             {pitch.toFixed(1)} st
           </Badge>
           <Badge tone="cyan" mono>
             Tempo: {(status.tempo_ratio ?? 1.0).toFixed(2)}x
           </Badge>
-          <Badge tone="purple" mono>
+          <Badge tone="cyan" mono>
             Speed: {(status.rate_ratio ?? 1.0).toFixed(2)}x
           </Badge>
           {reverbEnabled && (
-            <Badge tone="amber" mono>
+            <Badge tone="cyan" mono>
               Reverb: {Math.round(reverbLevel * 100)}%
             </Badge>
           )}

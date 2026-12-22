@@ -68,7 +68,7 @@ export const AutoEqOnlinePane: React.FC<AutoEqOnlinePaneProps> = ({
           description={loc.autoEq.onlineIntro}
           action={
             <Button variant="primary" size="lg" disabled={catalog.refreshing} onClick={catalog.refresh}>
-              {catalog.refreshing ? <Spinner size="sm" tone="current" /> : <Download />}{' '}
+              {catalog.refreshing ? <Spinner size="sm" /> : <Download />}{' '}
               {catalog.refreshing ? loc.autoEq.onlineLoading : loc.autoEq.onlineLoad}
             </Button>
           }
@@ -96,7 +96,7 @@ export const AutoEqOnlinePane: React.FC<AutoEqOnlinePaneProps> = ({
         <span>{fmt(loc.autoEq.onlineUpdated, updated)}</span>
         {status.stale && <span className="text-accent-amber">{loc.autoEq.onlineStale}</span>}
         <Button size="xs" className="ml-auto" disabled={catalog.refreshing} onClick={catalog.refresh}>
-          {catalog.refreshing ? <Spinner size="sm" tone="current" /> : <RefreshCw />} {loc.autoEq.onlineRefresh}
+          {catalog.refreshing ? <Spinner size="sm" /> : <RefreshCw />} {loc.autoEq.onlineRefresh}
         </Button>
       </div>
 
@@ -117,7 +117,7 @@ export const AutoEqOnlinePane: React.FC<AutoEqOnlinePaneProps> = ({
           footer={
             catalog.hasMore ? (
               <Button size="sm" className="mt-2 shrink-0" disabled={catalog.loadingList} onClick={catalog.loadMore}>
-                {catalog.loadingList ? <Spinner size="sm" tone="current" /> : null} {loc.autoEq.onlineLoadMore}
+                {catalog.loadingList ? <Spinner size="sm" /> : null} {loc.autoEq.onlineLoadMore}
               </Button>
             ) : null
           }

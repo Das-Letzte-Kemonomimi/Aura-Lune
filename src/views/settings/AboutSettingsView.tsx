@@ -1,11 +1,9 @@
 import React from 'react';
 import { openExternalUrl } from '../../api/ipc';
 import { Activity, AlertTriangle, Music, HeartHandshake, ExternalLink } from '../../components/ui/icons';
-import { Badge, Button, Callout, SettingRow, SettingsGroup, type ToneOrNeutral } from '../../components/ui';
-import { textTones } from '../../components/ui/tones';
+import { Badge, Button, Callout, SettingRow, SettingsGroup } from '../../components/ui';
 import { type Language, type Translations } from '../../i18n';
 import type { BuildInfo } from '../../types/updates';
-import { cn } from '../../utils/cn';
 import { usePlatformCapabilities } from '../../utils/platform';
 import rawReleases from '../../data/changelog.json';
 import { DiagnosticsSection } from './DiagnosticsSection';
@@ -49,11 +47,11 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
   };
 
   const platformLabel = caps.platform === 'windows' ? 'Windows' : caps.platform === 'macos' ? 'macOS' : 'Linux';
-  const techCards: { label: string; value: string; desc: string; tone: ToneOrNeutral }[] = [
-    { label: loc.settings.aboutAudioEngine, value: `GStreamer + ${caps.audio_backend_label}`, desc: loc.settings.aboutAudioEngineDesc, tone: 'neutral' },
-    { label: loc.settings.aboutDsp, value: 'SoundTouch & Rubber Band', desc: loc.settings.aboutDspDesc, tone: 'cyan' },
-    { label: loc.settings.aboutLibrary, value: 'SQLite (sqlx) + Cover Art Archive', desc: loc.settings.aboutLibraryDesc, tone: 'purple' },
-    { label: loc.settings.aboutLicense, value: 'GPL-3.0-or-later', desc: loc.settings.aboutLicenseDesc, tone: 'green' },
+  const techCards: { label: string; value: string; desc: string }[] = [
+    { label: loc.settings.aboutAudioEngine, value: `GStreamer + ${caps.audio_backend_label}`, desc: loc.settings.aboutAudioEngineDesc },
+    { label: loc.settings.aboutDsp, value: 'SoundTouch & Rubber Band', desc: loc.settings.aboutDspDesc },
+    { label: loc.settings.aboutLibrary, value: 'SQLite (sqlx) + Cover Art Archive', desc: loc.settings.aboutLibraryDesc },
+    { label: loc.settings.aboutLicense, value: 'GPL-3.0-or-later', desc: loc.settings.aboutLicenseDesc },
   ];
 
   return (
@@ -100,7 +98,7 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
           title={
             <span className="flex flex-wrap items-center gap-2">
               {loc.settings.aboutBandcampTitle}
-              <Badge tone="purple">Bandcamp</Badge>
+              <Badge>Bandcamp</Badge>
             </span>
           }
           description={loc.settings.aboutBandcampDesc}
@@ -120,7 +118,7 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
           title={
             <span className="flex flex-wrap items-center gap-2">
               {loc.settings.aboutSortaTitle}
-              <Badge tone="cyan">AuDHD</Badge>
+              <Badge>AuDHD</Badge>
             </span>
           }
           description={loc.settings.aboutSortaDesc}
@@ -147,7 +145,7 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
             title={card.label}
             description={card.desc}
             control={
-              <span className={cn('font-mono text-xs font-semibold', card.tone === 'neutral' ? 'text-fg' : textTones[card.tone])}>
+              <span className="font-mono text-xs font-semibold text-fg">
                 {card.value}
               </span>
             }

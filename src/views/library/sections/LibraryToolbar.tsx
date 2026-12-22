@@ -6,7 +6,7 @@ import { savedSmartFilter } from '../../../hooks/useSmartPlaylists';
 import type { SmartPlaylistFilter } from '../../../hooks/useLibraryManager';
 import type { LibraryTableConfigApi } from '../../../hooks/useLibraryTableConfig';
 import type { ArtistLibraryItem, LibraryViewProps } from '../LibraryView';
-import { Badge, Button, Card, Chip, IconButton, SegmentedControl, TextField, type Tone } from '../../../components/ui';
+import { Badge, Button, Card, Chip, IconButton, SegmentedControl, TextField } from '../../../components/ui';
 import { fmt } from '../../../utils/fmt';
 import { LibraryColumnPicker } from './LibraryColumnPicker';
 import type { LibraryColumnId } from './libraryColumnsModel';
@@ -73,16 +73,16 @@ const FORMAT_FILTERS = ['all', 'flac', 'mp3', 'opus', 'wav', 'lossless'] as cons
 
 const SMART_COLLECTIONS = (
   loc: LibraryViewProps['loc'],
-): { id: SmartPlaylistFilter; label: string; icon: typeof Music; tone: Tone }[] => [
-  { id: 'all', label: loc.library.smartAll, icon: Music, tone: 'purple' },
-  { id: 'favorites', label: loc.library.smartFavorites, icon: Heart, tone: 'pink' },
-  { id: 'top_rated', label: loc.library.quickVibeTopRated, icon: Star, tone: 'amber' },
-  { id: 'history', label: loc.library.smartHistory, icon: Clock, tone: 'cyan' },
-  { id: 'top_played', label: loc.library.smartTopPlayed, icon: Flame, tone: 'amber' },
-  { id: 'hires', label: loc.library.smartHiRes, icon: Sparkles, tone: 'purple' },
-  { id: 'high_bpm', label: loc.library.quickVibeFastBpm, icon: Zap, tone: 'pink' },
-  { id: 'forgotten', label: loc.library.quickVibeForgotten, icon: Moon, tone: 'cyan' },
-  { id: 'downloaded', label: loc.library.smartDownloaded, icon: Download, tone: 'purple' },
+): { id: SmartPlaylistFilter; label: string; icon: typeof Music }[] => [
+  { id: 'all', label: loc.library.smartAll, icon: Music },
+  { id: 'favorites', label: loc.library.smartFavorites, icon: Heart },
+  { id: 'top_rated', label: loc.library.quickVibeTopRated, icon: Star },
+  { id: 'history', label: loc.library.smartHistory, icon: Clock },
+  { id: 'top_played', label: loc.library.smartTopPlayed, icon: Flame },
+  { id: 'hires', label: loc.library.smartHiRes, icon: Sparkles },
+  { id: 'high_bpm', label: loc.library.quickVibeFastBpm, icon: Zap },
+  { id: 'forgotten', label: loc.library.quickVibeForgotten, icon: Moon },
+  { id: 'downloaded', label: loc.library.smartDownloaded, icon: Download },
 ];
 
 /** Tracks / albums / artists switch, live search, and context-aware filters/sorting. */
@@ -141,7 +141,6 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
     <div className="flex flex-wrap items-center gap-3">
       <SegmentedControl
         label={loc.library.subViewLabel}
-        tone="purple"
         value={librarySubView}
         onChange={(view) => {
           setLibrarySubView(view);
@@ -221,7 +220,6 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
           {albumViewMode === 'grid' && (
             <SegmentedControl
               size="sm"
-              tone="cyan"
               label={loc.library.albumGridSize}
               value={albumGridSize}
               onChange={setAlbumGridSize}
@@ -251,7 +249,6 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
         <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
           <SegmentedControl
             size="sm"
-            tone="purple"
             label={loc.library.formatFilterLabel}
             value={libraryFormatFilter}
             onChange={setLibraryFormatFilter}
@@ -295,17 +292,17 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
           aria-label={loc.library.collection}
           className="flex flex-nowrap items-center gap-2 overflow-x-auto border-t border-line pt-3 scrollbar-none"
         >
-          {SMART_COLLECTIONS(loc).map(({ id, label, icon: Icon, tone }) => {
+          {SMART_COLLECTIONS(loc).map(({ id, label, icon: Icon }) => {
             const selected = smartPlaylistFilter === id;
             return (
-              <Chip key={id} tone={tone} pressed={selected} onClick={() => setSmartPlaylistFilter(id)} className="shrink-0">
+              <Chip key={id} pressed={selected} onClick={() => setSmartPlaylistFilter(id)} className="shrink-0">
                 <Icon fill={id === 'favorites' && selected ? 'currentColor' : 'none'} />
                 {label}
               </Chip>
             );
           })}
           {smartPlaylists.playlists.map(({ id, name }) => (
-            <Chip key={id} tone="cyan" pressed={smartPlaylistFilter === savedSmartFilter(id)} onClick={() => selectSmartPlaylist(id)} className="shrink-0">
+            <Chip key={id} pressed={smartPlaylistFilter === savedSmartFilter(id)} onClick={() => selectSmartPlaylist(id)} className="shrink-0">
               <ListFilter />
               {name}
             </Chip>
@@ -315,11 +312,11 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
               <Edit3 />
             </IconButton>
           )}
-          <Button variant="tinted" tone="cyan" size="sm" onClick={smartPlaylists.openNew} className="shrink-0">
+          <Button variant="secondary" size="sm" onClick={smartPlaylists.openNew} className="shrink-0">
             <Plus />
             {loc.smartPlaylists.new}
           </Button>
-          <Button variant="tinted" tone="purple" size="sm" onClick={requestDescribePlaylist} className="shrink-0">
+          <Button variant="secondary" size="sm" onClick={requestDescribePlaylist} className="shrink-0">
             <Sparkles />
             {loc.describe.open}
           </Button>

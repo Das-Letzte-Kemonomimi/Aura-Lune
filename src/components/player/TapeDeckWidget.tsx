@@ -505,7 +505,6 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
           <div className="flex items-center gap-1 rounded-md bg-black/45 p-0.5">
             <Chip
               size="xs"
-              tone="purple"
               pressed={tapeSpeed === '3.75'}
               onClick={() => setTapeSpeed('3.75')}
               title={t.player.tapeSpeedStandard}
@@ -515,7 +514,6 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
             </Chip>
             <Chip
               size="xs"
-              tone="purple"
               pressed={tapeSpeed === '7.5'}
               onClick={() => setTapeSpeed('7.5')}
               title={t.player.tapeSpeedStudio}
@@ -525,7 +523,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
             </Chip>
             <Chip
               size="xs"
-              tone="pink"
+              tone="cyan"
               pressed={simConfig.enabled}
               onClick={(e) => {
                 e.stopPropagation();

@@ -76,14 +76,14 @@ export const HabitsSection = React.memo(function HabitsSection({ recap, loc, for
   const { habits } = recap;
   if (habits.sessions === 0 && recap.totals.plays === 0) {
     return (
-      <SectionFrame icon={<Flame size={16} />} tone="red" title={loc.stats.habitsTitle} className={FILL_CARD}>
+      <SectionFrame icon={<Flame size={16} />} title={loc.stats.habitsTitle} className={FILL_CARD}>
         <PanelHint>{loc.stats.topEmpty}</PanelHint>
       </SectionFrame>
     );
   }
 
   return (
-    <SectionFrame icon={<Flame size={16} />} tone="red" title={loc.stats.habitsTitle} className={FILL_CARD}>
+    <SectionFrame icon={<Flame size={16} />} title={loc.stats.habitsTitle} className={FILL_CARD}>
       <div className="flex flex-1 flex-col justify-between gap-4">
         <div className="grid grid-cols-3 gap-3">
           <Card variant="inset" padding="xs">

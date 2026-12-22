@@ -118,7 +118,7 @@ export const PlaylistDetailToolbar: React.FC<PlaylistDetailToolbarProps> = ({
               >
                 {sortDir === 'asc' ? <ArrowUp /> : <ArrowDown />}
               </IconButton>
-              <Button variant="tinted" tone="pink" size="sm" onClick={onSaveSortedOrder}>
+              <Button variant="secondary" size="sm" onClick={onSaveSortedOrder}>
                 <Save /> {loc.playlists.saveOrder}
               </Button>
               <Button size="sm" onClick={onResetSort}>
@@ -141,10 +141,10 @@ export const PlaylistDetailToolbar: React.FC<PlaylistDetailToolbarProps> = ({
             </Button>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <Button variant="tinted" tone="pink" size="sm" onClick={onPlaySelected}>
+            <Button variant="secondary" size="sm" onClick={onPlaySelected}>
               <Play fill="currentColor" /> {loc.playlists.playSelected}
             </Button>
-            <Button variant="tinted" tone="cyan" size="sm" onClick={onQueueSelected}>
+            <Button variant="secondary" size="sm" onClick={onQueueSelected}>
               <Plus /> {loc.playlists.addToQueue}
             </Button>
             {canMoveToTop && (

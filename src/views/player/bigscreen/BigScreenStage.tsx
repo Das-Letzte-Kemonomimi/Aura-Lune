@@ -121,7 +121,6 @@ export const BigScreenStage: React.FC<BigScreenStageProps> = React.memo(({
       >
         <SegmentedControl
           label={t.player.displayModeLabel}
-          tone="purple"
           size="sm"
           value={visualMode}
           onChange={onVisualModeChange}

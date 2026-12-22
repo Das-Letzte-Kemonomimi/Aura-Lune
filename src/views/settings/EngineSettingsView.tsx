@@ -32,7 +32,7 @@ export const EngineSettingsView: React.FC<EngineSettingsViewProps> = (props) => 
   const { loc, dspAutoStartup, onToggleDspAutoStartup, dspDefaultEngine, onSetDefaultDspEngine } = props;
 
   return (
-    <SettingsPage title={loc.settings.nav.engine} icon={<Cpu />} tone="green">
+    <SettingsPage title={loc.settings.nav.engine} icon={<Cpu />}>
       <SettingsGroup label={loc.settings.group.engine}>
         {/* Audio output buffer (PipeWire / ALSA) */}
         <OutputBufferOption {...props} />

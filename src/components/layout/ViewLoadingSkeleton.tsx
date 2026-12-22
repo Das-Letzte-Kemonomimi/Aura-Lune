@@ -74,11 +74,9 @@ function AmbientGlow() {
 /** Shared view header bar skeleton with icon tile, title/subtitle placeholders, and animated pill. */
 function ViewHeaderSkeleton({
   loadingLabel,
-  tone = 'purple',
   actions,
 }: {
   loadingLabel: string;
-  tone?: 'pink' | 'purple' | 'cyan' | 'amber';
   actions?: React.ReactNode;
 }) {
   return (
@@ -86,7 +84,7 @@ function ViewHeaderSkeleton({
       <AmbientGlow />
       <div className="relative flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <Skeleton tone={tone} className="size-10 shrink-0 rounded-xl" />
+          <Skeleton tone="purple" className="size-10 shrink-0 rounded-xl" />
           <div className="flex flex-col gap-1.5">
             <Skeleton className="h-5 w-44 rounded-lg" />
             <Skeleton className="h-3.5 w-64 max-w-[60vw] rounded-md" />
@@ -185,7 +183,7 @@ function PlayerViewSkeleton({
         {/* Top toolbar */}
         <div className="relative flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
-            <Skeleton tone="purple" shape="pill" className="h-8 w-36" />
+            <Skeleton shape="pill" className="h-8 w-36" />
             <Skeleton shape="pill" className="h-6 w-20" />
           </div>
           <SkeletonLoadingPill label={loadingLabel} />
@@ -215,7 +213,7 @@ function PlayerViewSkeleton({
               {SPECTRUM_HEIGHTS.map((height, idx) => (
                 <Skeleton
                   key={idx}
-                  tone={idx % 3 === 0 ? 'pink' : idx % 3 === 1 ? 'purple' : 'cyan'}
+                  tone={idx % 2 === 0 ? 'pink' : 'purple'}
                   className={cn('flex-1 rounded-t-sm', height)}
                 />
               ))}
@@ -232,7 +230,7 @@ function PlayerViewSkeleton({
 
             {/* Waveform & time bar */}
             <div className="flex flex-col gap-2">
-              <Skeleton tone="cyan" className="h-12 w-full rounded-xl" />
+              <Skeleton className="h-12 w-full rounded-xl" />
               <div className="flex justify-between">
                 <Skeleton className="h-3.5 w-12 rounded-md" />
                 <Skeleton className="h-3.5 w-12 rounded-md" />
@@ -261,7 +259,7 @@ function PlayerViewSkeleton({
       {showLyrics && (
         <Card variant="panel" padding="md" className="flex h-72 flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <Skeleton tone="cyan" className="h-5 w-32 rounded-lg" />
+            <Skeleton className="h-5 w-32 rounded-lg" />
             <div className="flex gap-2">
               <Skeleton shape="pill" className="h-7 w-20" />
               <Skeleton shape="circle" className="size-7" />
@@ -269,7 +267,7 @@ function PlayerViewSkeleton({
           </div>
           <div className="flex flex-col items-center gap-3 py-4">
             <Skeleton className="h-4 w-64 rounded-md" />
-            <Skeleton tone="purple" className="h-6 w-80 max-w-full rounded-lg" />
+            <Skeleton className="h-6 w-80 max-w-full rounded-lg" />
             <Skeleton className="h-4 w-56 rounded-md" />
             <Skeleton className="h-4 w-72 rounded-md" />
           </div>
@@ -281,14 +279,14 @@ function PlayerViewSkeleton({
       <Card variant="panel" padding="md" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <Skeleton tone="pink" className="size-11 rounded-2xl" />
+            <Skeleton className="size-11 rounded-2xl" />
             <div className="flex flex-col gap-1.5">
               <Skeleton className="h-5 w-36 rounded-lg" />
               <Skeleton className="h-3 w-52 rounded-md" />
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Skeleton tone="cyan" className="h-8 w-28 rounded-xl" />
+            <Skeleton className="h-8 w-28 rounded-xl" />
             <Skeleton className="h-8 w-24 rounded-xl" />
           </div>
         </div>
@@ -339,21 +337,21 @@ export const LibraryContentSkeleton: React.FC<LibraryContentSkeletonProps> = ({
       <div {...statusProps} className="flex flex-col gap-4 motion-safe:animate-fade-in">
         <Card variant="panel" padding="md" className="flex flex-col gap-4 rounded-3xl">
           <div className="flex items-center justify-between">
-            <Skeleton tone="cyan" className="h-8 w-28 rounded-lg" />
+            <Skeleton className="h-8 w-28 rounded-lg" />
             {label && <SkeletonLoadingPill label={label} />}
           </div>
           <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
-            <Skeleton tone="purple" className="size-36 shrink-0 rounded-2xl" />
+            <Skeleton className="size-36 shrink-0 rounded-2xl" />
             <div className="flex min-w-0 flex-1 flex-col gap-2.5">
               <Skeleton className="h-7 w-64 max-w-full rounded-lg" />
               <Skeleton className="h-4 w-44 rounded-md" />
               <div className="flex flex-wrap gap-2">
-                <Skeleton tone="purple" shape="pill" className="h-5 w-20" />
-                <Skeleton tone="cyan" shape="pill" className="h-5 w-16" />
+                <Skeleton shape="pill" className="h-5 w-20" />
+                <Skeleton shape="pill" className="h-5 w-16" />
               </div>
               <div className="mt-1 flex flex-wrap gap-2">
-                <Skeleton tone="pink" className="h-9 w-28 rounded-lg" />
-                <Skeleton tone="cyan" className="h-9 w-28 rounded-lg" />
+                <Skeleton className="h-9 w-28 rounded-lg" />
+                <Skeleton className="h-9 w-28 rounded-lg" />
                 <Skeleton className="h-9 w-24 rounded-lg" />
               </div>
             </div>
@@ -367,7 +365,7 @@ export const LibraryContentSkeleton: React.FC<LibraryContentSkeletonProps> = ({
                 <Skeleton className={cn('h-3.5 rounded-md', row.title)} />
                 <Skeleton className={cn('h-3 rounded-md', row.artist)} />
               </div>
-              <Skeleton tone="cyan" className="hidden h-5 w-12 rounded-md sm:block" />
+              <Skeleton className="hidden h-5 w-12 rounded-md sm:block" />
               <Skeleton className="h-4 w-11 rounded-md" />
             </div>
           ))}
@@ -388,12 +386,12 @@ export const LibraryContentSkeleton: React.FC<LibraryContentSkeletonProps> = ({
           <div className="flex flex-col gap-2">
             {TRACK_ROW_WIDTHS.slice(0, 6).map((row, idx) => (
               <div key={idx} className="flex items-center gap-3.5 rounded-xl border border-line bg-card/50 px-3.5 py-2.5">
-                <Skeleton tone="purple" className="size-13 shrink-0 rounded-xl" />
+                <Skeleton className="size-13 shrink-0 rounded-xl" />
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                   <Skeleton className={cn('h-4 rounded-md', row.title)} />
                   <Skeleton className={cn('h-3 rounded-md', row.artist)} />
                 </div>
-                <Skeleton tone="purple" shape="pill" className="hidden h-5 w-16 sm:block" />
+                <Skeleton shape="pill" className="hidden h-5 w-16 sm:block" />
                 <Skeleton className="h-4 w-14 rounded-md" />
               </div>
             ))}
@@ -402,12 +400,12 @@ export const LibraryContentSkeleton: React.FC<LibraryContentSkeletonProps> = ({
           <div className={cn('grid', ALBUM_GRID_LAYOUT[albumGridSize])}>
             {Array.from({ length: 8 }).map((_, idx) => (
               <Card key={idx} padding="none" className="flex flex-col overflow-hidden rounded-2xl">
-                <Skeleton tone={idx % 2 === 0 ? 'purple' : 'pink'} className="aspect-square w-full rounded-none" />
+                <Skeleton className="aspect-square w-full rounded-none" />
                 <div className="flex flex-col gap-1.5 p-3">
                   <Skeleton className={cn('h-4 rounded-md', CARD_TITLE_WIDTHS[idx % CARD_TITLE_WIDTHS.length])} />
                   <Skeleton className="h-3 w-24 rounded-md" />
                   <div className="mt-1 flex items-center justify-between">
-                    <Skeleton tone="cyan" shape="pill" className="h-4.5 w-14" />
+                    <Skeleton shape="pill" className="h-4.5 w-14" />
                     <Skeleton className="h-3 w-12 rounded-md" />
                   </div>
                 </div>
@@ -431,17 +429,17 @@ export const LibraryContentSkeleton: React.FC<LibraryContentSkeletonProps> = ({
           {CARD_TITLE_WIDTHS.map((width, idx) => (
             <Card key={idx} padding="sm" className="flex flex-col gap-3 rounded-2xl">
               <div className="flex items-center gap-3.5">
-                <Skeleton tone="pink" className="size-16 shrink-0 rounded-2xl" />
+                <Skeleton className="size-16 shrink-0 rounded-2xl" />
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                   <Skeleton className={cn('h-4.5 rounded-md', width)} />
                   <div className="flex gap-1.5">
                     <Skeleton shape="pill" className="h-5 w-16" />
-                    <Skeleton tone="purple" shape="pill" className="h-5 w-18" />
+                    <Skeleton shape="pill" className="h-5 w-18" />
                   </div>
                 </div>
               </div>
               <div className="mt-auto flex gap-2">
-                <Skeleton tone="pink" className="h-8 flex-1 rounded-lg" />
+                <Skeleton className="h-8 flex-1 rounded-lg" />
                 <Skeleton className="h-8 w-20 rounded-lg" />
               </div>
             </Card>
@@ -473,7 +471,7 @@ export const LibraryContentSkeleton: React.FC<LibraryContentSkeletonProps> = ({
               <Skeleton className={cn('h-3 rounded-md', row.artist)} />
             </div>
             <Skeleton className={cn('hidden h-3.5 rounded-md md:block', row.album)} />
-            <Skeleton tone="cyan" className="hidden h-5 w-12 rounded-md sm:block" />
+            <Skeleton className="hidden h-5 w-12 rounded-md sm:block" />
             <Skeleton className="h-4 w-11 rounded-md" />
           </div>
         ))}
@@ -508,14 +506,14 @@ function LibraryViewSkeleton({
         <AmbientGlow />
         <div className="relative flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <Skeleton tone="pink" className="size-10 rounded-xl" />
+            <Skeleton className="size-10 rounded-xl" />
             <div className="flex flex-col gap-1.5">
               <Skeleton className="h-5 w-40 rounded-lg" />
               <Skeleton className="h-3.5 w-60 max-w-[55vw] rounded-md" />
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Skeleton tone="pink" className="h-8 w-28 rounded-lg" />
+            <Skeleton className="h-8 w-28 rounded-lg" />
             <Skeleton className="h-8 w-24 rounded-lg" />
             <SkeletonLoadingPill label={loadingLabel} />
           </div>
@@ -563,12 +561,12 @@ export function PlaylistTracksSkeleton({ label }: { label?: string }) {
       {TRACK_ROW_WIDTHS.slice(0, 6).map((row, idx) => (
         <div key={idx} className="flex items-center gap-3 rounded-xl border border-line bg-card/50 px-3 py-2.5">
           <Skeleton className="h-4 w-5 rounded-md" />
-          <Skeleton tone="purple" className="size-10 shrink-0 rounded-lg" />
+          <Skeleton className="size-10 shrink-0 rounded-lg" />
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <Skeleton className={cn('h-3.5 rounded-md', row.title)} />
             <Skeleton className={cn('h-3 rounded-md', row.artist)} />
           </div>
-          <Skeleton tone="purple" className="hidden h-5 w-14 rounded-md sm:block" />
+          <Skeleton className="hidden h-5 w-14 rounded-md sm:block" />
           <Skeleton className="h-4 w-11 rounded-md" />
         </div>
       ))}
@@ -592,13 +590,12 @@ function PlaylistsViewSkeleton({
       className="flex flex-col gap-4 motion-safe:animate-fade-in"
     >
       <ViewHeaderSkeleton
-        tone="pink"
         loadingLabel={loadingLabel}
         actions={
           <>
-            <Skeleton tone="pink" className="h-9 w-32 rounded-lg" />
-            <Skeleton tone="purple" className="h-9 w-36 rounded-lg" />
-            <Skeleton tone="cyan" className="h-9 w-28 rounded-lg" />
+            <Skeleton className="h-9 w-32 rounded-lg" />
+            <Skeleton className="h-9 w-36 rounded-lg" />
+            <Skeleton className="h-9 w-28 rounded-lg" />
           </>
         }
       />
@@ -607,27 +604,27 @@ function PlaylistsViewSkeleton({
         <div className="flex flex-col gap-4">
           <Card variant="panel" padding="md" className="flex flex-col gap-4">
             <div className="flex items-center justify-between">
-              <Skeleton tone="cyan" className="h-8 w-28 rounded-lg" />
+              <Skeleton className="h-8 w-28 rounded-lg" />
               <Skeleton className="h-3.5 w-20 rounded-md" />
             </div>
             <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
-              <Skeleton tone="pink" className="size-40 shrink-0 rounded-2xl sm:size-48" />
+              <Skeleton className="size-40 shrink-0 rounded-2xl sm:size-48" />
               <div className="flex min-w-0 flex-1 flex-col gap-3">
                 <div className="flex gap-2">
-                  <Skeleton tone="pink" shape="pill" className="h-5 w-20" />
-                  <Skeleton tone="cyan" shape="pill" className="h-5 w-16" />
+                  <Skeleton shape="pill" className="h-5 w-20" />
+                  <Skeleton shape="pill" className="h-5 w-16" />
                 </div>
                 <Skeleton className="h-8 w-64 max-w-full rounded-lg" />
                 <Skeleton className="h-4 w-80 max-w-full rounded-md" />
                 <div className="flex flex-wrap gap-2">
-                  <Skeleton tone="purple" shape="pill" className="h-5 w-24" />
+                  <Skeleton shape="pill" className="h-5 w-24" />
                   <Skeleton className="h-5 w-20 rounded-md" />
                   <Skeleton className="h-5 w-24 rounded-md" />
                 </div>
                 <div className="mt-1 flex flex-wrap gap-2">
-                  <Skeleton tone="pink" className="h-9 w-24 rounded-lg" />
-                  <Skeleton tone="purple" className="h-9 w-24 rounded-lg" />
-                  <Skeleton tone="cyan" className="h-9 w-28 rounded-lg" />
+                  <Skeleton className="h-9 w-24 rounded-lg" />
+                  <Skeleton className="h-9 w-24 rounded-lg" />
+                  <Skeleton className="h-9 w-28 rounded-lg" />
                 </div>
               </div>
             </div>
@@ -642,13 +639,13 @@ function PlaylistsViewSkeleton({
             <Skeleton className="h-9 w-64 max-w-full rounded-lg" />
             <div className="flex items-center gap-2">
               <Skeleton className="h-9 w-40 rounded-lg" />
-              <Skeleton tone="purple" className="h-9 w-36 rounded-lg" />
+              <Skeleton className="h-9 w-36 rounded-lg" />
             </div>
           </div>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(64),1fr))] gap-5">
             {Array.from({ length: 6 }, (_, idx) => (
               <div key={idx} className="flex flex-col gap-3 rounded-2xl border border-line bg-card/50 p-3">
-                <Skeleton tone={idx % 2 === 0 ? 'pink' : 'purple'} className="aspect-square w-full rounded-xl" />
+                <Skeleton className="aspect-square w-full rounded-xl" />
                 <div className="flex flex-col gap-1.5">
                   <Skeleton className="h-4.5 w-3/4 rounded-md" />
                   <Skeleton className="h-3 w-1/2 rounded-md" />
@@ -680,19 +677,19 @@ export function StemProjectsCardSkeleton({ label }: { label?: string }) {
         </div>
       )}
       <div className="flex flex-col items-center gap-3 text-center">
-        <Skeleton tone="cyan" className="size-12 rounded-2xl" />
+        <Skeleton className="size-12 rounded-2xl" />
         <Skeleton className="h-4.5 w-52 max-w-full rounded-md" />
         <Skeleton className="h-3 w-80 max-w-full rounded-md" />
         <div className="mt-1 grid w-full max-w-md grid-cols-4 gap-2 rounded-xl border border-line bg-black/25 p-2.5">
-          <Skeleton tone="pink" shape="pill" className="h-2.5 w-full" />
-          <Skeleton tone="cyan" shape="pill" className="h-2.5 w-full" />
-          <Skeleton tone="purple" shape="pill" className="h-2.5 w-full" />
-          <Skeleton tone="amber" shape="pill" className="h-2.5 w-full" />
+          <Skeleton shape="pill" className="h-2.5 w-full" />
+          <Skeleton shape="pill" className="h-2.5 w-full" />
+          <Skeleton shape="pill" className="h-2.5 w-full" />
+          <Skeleton shape="pill" className="h-2.5 w-full" />
         </div>
         <div className="mt-1 flex flex-wrap items-center justify-center gap-3">
           <Skeleton className="h-3 w-20 rounded-md" />
           <Skeleton className="h-3 w-16 rounded-md" />
-          <Skeleton tone="purple" className="h-8.5 w-36 rounded-lg" />
+          <Skeleton className="h-8.5 w-36 rounded-lg" />
         </div>
       </div>
     </Card>
@@ -709,9 +706,8 @@ function StemProjectsViewSkeleton({ loadingLabel }: { loadingLabel: string }) {
       className="flex w-full flex-col gap-4 motion-safe:animate-fade-in"
     >
       <ViewHeaderSkeleton
-        tone="cyan"
         loadingLabel={loadingLabel}
-        actions={<Skeleton tone="purple" className="h-9 w-40 rounded-lg" />}
+        actions={<Skeleton className="h-9 w-40 rounded-lg" />}
       />
       <StemProjectsCardSkeleton />
     </div>
@@ -728,13 +724,12 @@ function RadioViewSkeleton({ loadingLabel }: { loadingLabel: string }) {
       className="flex flex-col gap-5 pb-6 motion-safe:animate-fade-in"
     >
       <ViewHeaderSkeleton
-        tone="pink"
         loadingLabel={loadingLabel}
-        actions={<Skeleton tone="pink" className="h-9 w-36 rounded-lg" />}
+        actions={<Skeleton className="h-9 w-36 rounded-lg" />}
       />
       <div className="flex flex-col gap-3.5">
         <div className="flex items-center gap-2.5">
-          <Skeleton tone="purple" className="size-9 rounded-lg" />
+          <Skeleton className="size-9 rounded-lg" />
           <Skeleton className="h-4.5 w-48 rounded-md" />
         </div>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -744,7 +739,7 @@ function RadioViewSkeleton({ loadingLabel }: { loadingLabel: string }) {
                 <Skeleton className="size-15 shrink-0 rounded-xl" />
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                   <Skeleton className={cn('h-4.5 rounded-md', width)} />
-                  <Skeleton tone="pink" shape="pill" className="h-5 w-20" />
+                  <Skeleton shape="pill" className="h-5 w-20" />
                 </div>
               </div>
               <div className="flex flex-col gap-1.5">
@@ -753,7 +748,7 @@ function RadioViewSkeleton({ loadingLabel }: { loadingLabel: string }) {
               </div>
               <div className="mt-1 flex items-center justify-between border-t border-line pt-3">
                 <Skeleton className="h-3.5 w-20 rounded-md" />
-                <Skeleton tone="pink" className="h-8 w-20 rounded-lg" />
+                <Skeleton className="h-8 w-20 rounded-lg" />
               </div>
             </Card>
           ))}
@@ -773,21 +768,20 @@ function DspViewSkeleton({ loadingLabel }: { loadingLabel: string }) {
       className="flex flex-col gap-4 motion-safe:animate-fade-in"
     >
       <ViewHeaderSkeleton
-        tone="purple"
         loadingLabel={loadingLabel}
         actions={
           <>
             <Skeleton shape="pill" className="h-7 w-24" />
-            <Skeleton tone="amber" className="h-7 w-28 rounded-lg" />
+            <Skeleton className="h-7 w-28 rounded-lg" />
           </>
         }
       />
 
       {/* Engine selector */}
       <Card variant="panel" padding="md" className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        {(['cyan', 'pink', 'purple'] as const).map((tone) => (
-          <Card key={tone} padding="sm" className="flex flex-col gap-2">
-            <Skeleton tone={tone} className="h-4.5 w-32 rounded-md" />
+        {Array.from({ length: 3 }, (_, idx) => (
+          <Card key={idx} padding="sm" className="flex flex-col gap-2">
+            <Skeleton className="h-4.5 w-32 rounded-md" />
             <Skeleton className="h-3 w-full rounded-md" />
             <Skeleton className="h-3 w-3/4 rounded-md" />
           </Card>
@@ -796,14 +790,14 @@ function DspViewSkeleton({ loadingLabel }: { loadingLabel: string }) {
 
       {/* 2x2 DSP parameter racks */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        {(['pink', 'purple', 'cyan', 'amber'] as const).map((tone) => (
-          <Card key={tone} variant="panel" padding="md" className="flex flex-col gap-3">
+        {Array.from({ length: 4 }, (_, idx) => (
+          <Card key={idx} variant="panel" padding="md" className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <Skeleton tone={tone} className="size-9 rounded-lg" />
+                <Skeleton className="size-9 rounded-lg" />
                 <Skeleton className="h-4.5 w-36 rounded-md" />
               </div>
-              <Skeleton tone={tone} shape="pill" className="h-6 w-16" />
+              <Skeleton shape="pill" className="h-6 w-16" />
             </div>
             <Skeleton className="h-3 w-full rounded-full" />
             <div className="flex gap-2">
@@ -819,12 +813,12 @@ function DspViewSkeleton({ loadingLabel }: { loadingLabel: string }) {
       <Card padding="sm" className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Skeleton tone="cyan" className="size-7 rounded-lg" />
+            <Skeleton className="size-7 rounded-lg" />
             <Skeleton className="h-4 w-44 rounded-md" />
           </div>
           <Skeleton className="h-3 w-48 max-w-[35vw] rounded-md" />
         </div>
-        <Skeleton tone="cyan" className="h-22 w-full rounded-xl" />
+        <Skeleton className="h-22 w-full rounded-xl" />
       </Card>
 
       {/* 10-band graphic EQ */}
@@ -859,15 +853,14 @@ function StatsViewSkeleton({ loadingLabel }: { loadingLabel: string }) {
       className="flex flex-col gap-5 motion-safe:animate-fade-in"
     >
       <ViewHeaderSkeleton
-        tone="purple"
         loadingLabel={loadingLabel}
-        actions={<Skeleton tone="pink" className="h-8 w-24 rounded-lg" />}
+        actions={<Skeleton className="h-8 w-24 rounded-lg" />}
       />
 
       {/* Range selector and persona chips */}
       <div className="flex flex-wrap items-center gap-3">
         <Skeleton className="h-8 w-96 max-w-full rounded-lg" />
-        <Skeleton tone="purple" shape="pill" className="h-6 w-28" />
+        <Skeleton shape="pill" className="h-6 w-28" />
       </div>
 
       {/* 6 KPI tiles */}
@@ -887,7 +880,7 @@ function StatsViewSkeleton({ loadingLabel }: { loadingLabel: string }) {
       <Card variant="panel" padding="none" className="px-5.5 py-5">
         <div className="mb-3.5 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <Skeleton tone="amber" className="size-9 rounded-lg" />
+            <Skeleton className="size-9 rounded-lg" />
             <Skeleton className="h-4.5 w-32 rounded-md" />
           </div>
           <Skeleton className="h-7 w-56 rounded-lg" />
@@ -899,7 +892,7 @@ function StatsViewSkeleton({ loadingLabel }: { loadingLabel: string }) {
               <Skeleton className="size-9 shrink-0 rounded-md" />
               <div className="flex flex-1 flex-col gap-1.5">
                 <Skeleton className={cn('h-3.5 rounded-md', row.title)} />
-                <Skeleton tone="amber" className="h-1.5 w-full rounded-full" />
+                <Skeleton className="h-1.5 w-full rounded-full" />
               </div>
             </div>
           ))}
@@ -909,7 +902,7 @@ function StatsViewSkeleton({ loadingLabel }: { loadingLabel: string }) {
       {/* Charts panel */}
       <Card variant="panel" padding="none" className="px-5.5 py-5">
         <div className="mb-3.5 flex items-center gap-2.5">
-          <Skeleton tone="purple" className="size-9 rounded-lg" />
+          <Skeleton className="size-9 rounded-lg" />
           <Skeleton className="h-4.5 w-36 rounded-md" />
         </div>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(70),1fr))] gap-5">
@@ -989,7 +982,7 @@ export const ViewLoadingSkeleton: React.FC<ViewLoadingSkeletonProps> = ({
           aria-label={loadingLabel}
           className="flex flex-col gap-5 pb-6 motion-safe:animate-fade-in"
         >
-          <ViewHeaderSkeleton tone="cyan" loadingLabel={loadingLabel} />
+          <ViewHeaderSkeleton loadingLabel={loadingLabel} />
           <Card variant="panel" padding="md" className="flex flex-col gap-3">
             <Skeleton className="h-10 w-full rounded-xl" />
             <div className="flex gap-2">

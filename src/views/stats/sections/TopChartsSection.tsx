@@ -72,12 +72,10 @@ export const TopChartsSection = React.memo(function TopChartsSection({
   return (
     <SectionFrame
       icon={<Medal size={16} />}
-      tone="amber"
       title={loc.stats.topCharts}
       aside={
         <SegmentedControl
           size="sm"
-          tone="amber"
           label={loc.stats.topCharts}
           items={[
             { value: 'tracks', label: loc.stats.tabTracks },

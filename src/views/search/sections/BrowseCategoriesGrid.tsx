@@ -27,33 +27,28 @@ interface BrowseCategoriesGridProps {
 const TILE_ACCENT_STYLES = [
   {
     thumb: 'bg-accent-purple/20 text-accent-purple border-accent-purple/45',
-    border: 'border-accent-purple/45 border-t-accent-purple hover:border-accent-purple hover:shadow-halo-sm hover:shadow-accent-purple/25',
+    border: 'border-accent-purple/45 border-t-accent-purple hover:border-accent-purple',
     scrim: 'from-accent-purple/55 via-accent-purple/15',
-    tone: 'purple' as const,
   },
   {
     thumb: 'bg-accent-pink/20 text-accent-pink border-accent-pink/45',
-    border: 'border-accent-pink/45 border-t-accent-pink hover:border-accent-pink hover:shadow-halo-sm hover:shadow-accent-pink/25',
+    border: 'border-accent-pink/45 border-t-accent-pink hover:border-accent-pink',
     scrim: 'from-accent-pink/55 via-accent-pink/15',
-    tone: 'pink' as const,
   },
   {
     thumb: 'bg-accent-cyan/20 text-accent-cyan border-accent-cyan/45',
-    border: 'border-accent-cyan/45 border-t-accent-cyan hover:border-accent-cyan hover:shadow-halo-sm hover:shadow-accent-cyan/25',
+    border: 'border-accent-cyan/45 border-t-accent-cyan hover:border-accent-cyan',
     scrim: 'from-accent-cyan/55 via-accent-cyan/15',
-    tone: 'cyan' as const,
   },
   {
     thumb: 'bg-accent-amber/20 text-accent-amber border-accent-amber/45',
-    border: 'border-accent-amber/45 border-t-accent-amber hover:border-accent-amber hover:shadow-halo-sm hover:shadow-accent-amber/25',
+    border: 'border-accent-amber/45 border-t-accent-amber hover:border-accent-amber',
     scrim: 'from-accent-amber/55 via-accent-amber/15',
-    tone: 'amber' as const,
   },
   {
     thumb: 'bg-accent-green/20 text-accent-green border-accent-green/45',
-    border: 'border-accent-green/45 border-t-accent-green hover:border-accent-green hover:shadow-halo-sm hover:shadow-accent-green/25',
+    border: 'border-accent-green/45 border-t-accent-green hover:border-accent-green',
     scrim: 'from-accent-green/55 via-accent-green/15',
-    tone: 'green' as const,
   },
 ] as const;
 
@@ -130,7 +125,7 @@ export const BrowseCategoriesGrid: React.FC<BrowseCategoriesGridProps> = React.m
           </div>
         )}
         <Card variant="panel" padding="md" className="flex flex-col gap-3.5">
-          <CatalogSectionHeader icon={<Sparkles size={18} />} tone="purple" title={copy.browseAllTitle} />
+          <CatalogSectionHeader icon={<Sparkles size={18} />} title={copy.browseAllTitle} />
           <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(38),1fr))] gap-3.5">
             {Array.from({ length: 12 }).map((_, idx) => (
               <Card key={idx} padding="none" className="flex flex-col gap-2.5 rounded-2xl border-t-4 p-2.5">
@@ -152,7 +147,7 @@ export const BrowseCategoriesGrid: React.FC<BrowseCategoriesGridProps> = React.m
           title={copy.browseFailedTitle}
           description={browseError}
           action={
-            <Button variant="tinted" tone="cyan" onClick={onRetryBrowse}>
+            <Button variant="secondary" onClick={onRetryBrowse}>
               {copy.retryBtn}
             </Button>
           }
@@ -192,11 +187,10 @@ export const BrowseCategoriesGrid: React.FC<BrowseCategoriesGridProps> = React.m
         </div>
       )}
 
-      {groupedSections.map((group, groupIdx) => {
-        const headerTone = TILE_ACCENT_STYLES[groupIdx % TILE_ACCENT_STYLES.length].tone;
+      {groupedSections.map((group) => {
         return (
           <Card key={group.title} variant="panel" padding="md" className="flex flex-col gap-3.5">
-            <CatalogSectionHeader icon={<Sparkles size={18} />} tone={headerTone} title={group.title} />
+            <CatalogSectionHeader icon={<Sparkles size={18} />} title={group.title} />
 
             <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(38),1fr))] gap-3.5">
               {group.items.map((cat) => {

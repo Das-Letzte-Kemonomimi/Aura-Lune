@@ -34,7 +34,7 @@ export const SoundDnaSection = React.memo(function SoundDnaSection({ recap, loc,
   const hasGenres = tops.genres.length > 0;
 
   return (
-    <SectionFrame icon={<Waves size={16} />} tone="cyan" title={loc.stats.soundTitle}>
+    <SectionFrame icon={<Waves size={16} />} title={loc.stats.soundTitle}>
       {!hasTempo && !hasKeys && !hasEras && <PanelHint>{loc.stats.noSoundData}</PanelHint>}
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2" data-testid="sound-dna-grid">
         {/* Row 1: Keys you play & Genres */}
@@ -108,7 +108,6 @@ export const SoundDnaSection = React.memo(function SoundDnaSection({ recap, loc,
               <ChartTitle className="mb-0">{loc.stats.eraLabel}</ChartTitle>
               <SegmentedControl
                 size="sm"
-                tone="pink"
                 label={loc.stats.eraGranularityLabel}
                 value={eraStep}
                 onChange={setEraStep}

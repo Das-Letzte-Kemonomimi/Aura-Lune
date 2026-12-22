@@ -153,7 +153,6 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
               size="sm"
               label={fmt(loc.queue.jumpToPlaying, String(queue.current_index + 1))}
               onClick={handleJumpToPlaying}
-              className="text-accent-cyan"
             >
               <Crosshair />
             </IconButton>
@@ -163,7 +162,6 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
               size="sm"
               label={loc.queue.saveAsPlaylist}
               onClick={onSaveQueue}
-              className="text-accent-purple"
             >
               <Save />
             </IconButton>
@@ -274,7 +272,7 @@ function QueueDrawerList({
             <div className="min-w-0 flex-1">
               <p className={cn('truncate text-ui text-fg', isCurrent ? 'font-bold' : 'font-semibold')}>{item.title}</p>
               <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs">
-                <span className="min-w-0 truncate text-fg-muted group-aria-[current=true]:text-accent-cyan">
+                <span className="min-w-0 truncate text-fg-muted group-aria-[current=true]:text-fg-secondary">
                   {item.artist || loc.player.unknownArtist}
                 </span>
                 {meta && (

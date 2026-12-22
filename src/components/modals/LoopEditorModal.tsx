@@ -82,7 +82,6 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
         title={loc.player.editLoopTitle}
         subtitle={loc.player.editLoopDesc}
         icon={<Clock size={20} />}
-        tone="cyan"
         onClose={onClose}
         closeLabel={loc.common.close}
       />
@@ -138,19 +137,19 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
             </span>
           </div>
           {!isOrderValid && (
-            <div className="flex items-center gap-1.5 text-accent-pink">
+            <div className="flex items-center gap-1.5 text-fg-secondary">
               <AlertCircle size={14} />
               <span>{loc.player.loopBMustBeGreaterThanA}</span>
             </div>
           )}
           {!isWithinTrack && (
-            <div className="flex items-center gap-1.5 text-accent-pink">
+            <div className="flex items-center gap-1.5 text-fg-secondary">
               <AlertCircle size={14} />
               <span>{loc.player.loopPointBeyondTrack}</span>
             </div>
           )}
           {(!isAValid || !isBValid) && (
-            <div className="flex items-center gap-1.5 text-accent-pink">
+            <div className="flex items-center gap-1.5 text-fg-secondary">
               <AlertCircle size={14} />
               <span>{loc.player.invalidTimeFormat}</span>
             </div>
@@ -166,8 +165,7 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
         <div className="flex flex-wrap gap-2">
           {onExportLoop && (
             <Button
-              variant="tinted"
-              tone="cyan"
+              variant="secondary"
               disabled={invalidRange || nothingSet}
               title={loc.loopEditor.exportLoopTitle}
               onClick={() => {
@@ -180,8 +178,7 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
           )}
           {onSaveAsTrackBookmarks && (
             <Button
-              variant="tinted"
-              tone="pink"
+              variant="secondary"
               disabled={invalidRange || nothingSet}
               title={loc.loopEditor.saveBookmarksTitle}
               onClick={() => onSaveAsTrackBookmarks(parsedA, parsedB)}

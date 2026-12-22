@@ -154,7 +154,6 @@ export const PlaylistAddTracksModal: React.FC<PlaylistAddTracksModalProps> = ({
         title={loc.playlists.addFromLibraryTitle}
         subtitle={fmt(loc.playlists.addFromLibrarySubtitle, playlist.name)}
         icon={<ListPlus size={18} />}
-        tone="purple"
         onClose={onClose}
         closeLabel={loc.common.close}
       />
@@ -259,7 +258,7 @@ export const PlaylistAddTracksModal: React.FC<PlaylistAddTracksModalProps> = ({
                   <TrackCover src={alb.cover_path} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      <Disc size={13} className="shrink-0 text-accent-purple" />
+                      <Disc size={13} className="shrink-0" />
                       <span className="truncate text-sm font-semibold text-fg">{alb.title}</span>
                     </div>
                     <div className="truncate text-xs text-fg-muted">
@@ -268,8 +267,7 @@ export const PlaylistAddTracksModal: React.FC<PlaylistAddTracksModalProps> = ({
                   </div>
                   <Button
                     size="sm"
-                    variant="tinted"
-                    tone="cyan"
+                    variant="secondary"
                     disabled={busy}
                     onClick={() => void handleAddAlbumDirect(alb.id)}
                   >

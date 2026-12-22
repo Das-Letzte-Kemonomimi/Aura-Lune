@@ -152,58 +152,58 @@ export const PlaylistTrackTable: React.FC<PlaylistTrackTableProps> = ({
     if (onAddTrackNext) {
       menu.push({
         label: loc.queue.playNext,
-        icon: <Play size={15} className="text-accent-pink" />,
+        icon: <Play size={15} />,
         onSelect: (e) => onAddTrackNext(item, e),
       });
     }
     if (canReorder && entryIndex > 0) {
       menu.push({
         label: loc.queue.moveUp,
-        icon: <ArrowUp size={15} className="text-accent-cyan" />,
+        icon: <ArrowUp size={15} />,
         onSelect: () => onMoveEntries([entryIndex], entryIndex - 1),
       });
     }
     if (canReorder && entryIndex < totalTracksCount - 1) {
       menu.push({
         label: loc.queue.moveDown,
-        icon: <ArrowDown size={15} className="text-accent-cyan" />,
+        icon: <ArrowDown size={15} />,
         onSelect: () => onMoveEntries([entryIndex], entryIndex + 2),
       });
     }
     if (album && onOpenAlbum) {
       menu.push({
         label: album.title,
-        icon: <Disc size={15} className="text-accent-purple" />,
+        icon: <Disc size={15} />,
         onSelect: () => onOpenAlbum(album),
       });
     }
     if (onEditTags) {
       menu.push({
         label: loc.library.tagEditorTooltip,
-        icon: <TagIcon size={15} className="text-accent-cyan" />,
+        icon: <TagIcon size={15} />,
         onSelect: () => onEditTags(item),
       });
     }
     if (onCreateStemProject) {
       menu.push({
         label: loc.library.createStemProjectTooltip,
-        icon: <Sliders size={15} className="text-accent-pink" />,
+        icon: <Sliders size={15} />,
         onSelect: () => onCreateStemProject(item),
       });
     }
     menu.push({
       label: loc.discovery.startRadio,
-      icon: <Radio size={15} className="text-accent-cyan" />,
+      icon: <Radio size={15} />,
       onSelect: () => requestSongRadio(item.id),
     });
     menu.push({
       label: loc.credits.menuItem,
-      icon: <Users size={15} className="text-accent-purple" />,
+      icon: <Users size={15} />,
       onSelect: () => requestSongCredits(item.id),
     });
     menu.push({
       label: loc.library.openContainingFolder,
-      icon: <FolderOpen size={15} className="text-accent-cyan" />,
+      icon: <FolderOpen size={15} />,
       onSelect: (e) => onOpenContainingFolder(item.path, e),
     });
     return menu;
@@ -368,14 +368,14 @@ export const PlaylistTrackTable: React.FC<PlaylistTrackTableProps> = ({
                       </TrackAction>
                     )}
                     <TrackAction
-                      tone="pink"
+                      tone="neutral"
                       label={loc.playlists.playFromHere}
                       onClick={() => onPlayTrackAt(item, entryIndex, playlistRef)}
                     >
                       <Play />
                     </TrackAction>
                     <TrackAction
-                      tone="cyan"
+                      tone="neutral"
                       label={loc.playlists.addToQueue}
                       onClick={(e) => onAddTrackToQueue(item, e)}
                     >

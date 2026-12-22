@@ -31,7 +31,6 @@ export const PeqHeader: React.FC<PeqHeaderProps> = ({
     title={loc.parametricEq.title}
     subtitle={loc.parametricEq.subtitle}
     icon={<Sliders size={20} />}
-    tone="cyan"
     onClose={onClose}
     closeLabel={loc.common.close}
     actions={
@@ -44,7 +43,7 @@ export const PeqHeader: React.FC<PeqHeaderProps> = ({
         <Button size="sm" onClick={handleResetFlat} title={loc.parametricEq.resetAllBands}>
           <RotateCcw /> {loc.parametricEq.resetFlat}
         </Button>
-        <Button variant="tinted" tone="cyan" size="sm" onClick={() => setIsImportModalOpen(true)}>
+        <Button variant="secondary" size="sm" onClick={() => setIsImportModalOpen(true)}>
           <Upload /> {loc.parametricEq.importExportBtn}
         </Button>
       </>

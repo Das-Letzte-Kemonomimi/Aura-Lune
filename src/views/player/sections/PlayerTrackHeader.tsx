@@ -61,7 +61,7 @@ export const PlayerTrackHeader: React.FC<PlayerTrackHeaderProps> = React.memo(({
       </div>
       {status.is_loading && (
         <Badge tone="cyan" size="sm" className="mt-1.5 gap-1.5">
-          <Spinner size="sm" tone="cyan" />
+          <Spinner size="sm" />
           {loc?.bottomDock.processingTrack ?? 'Loading track…'}
         </Badge>
       )}

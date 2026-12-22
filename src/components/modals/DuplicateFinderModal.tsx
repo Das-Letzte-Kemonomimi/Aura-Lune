@@ -105,7 +105,6 @@ export function DuplicateFinderModal({
         title={loc.duplicateFinder.title}
         subtitle={loc.duplicateFinder.subtitle}
         icon={<Copy size={20} />}
-        tone="cyan"
         onClose={onClose}
         closeLabel={loc.common.close}
         actions={
@@ -162,7 +161,7 @@ export function DuplicateFinderModal({
                 className="flex flex-col gap-2.5 rounded-xl border border-line bg-white/3 p-3.5"
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-md font-bold text-accent-pink">
+                  <span className="text-md font-bold text-fg">
                     🎵 {group.key}
                   </span>
                   <Badge tone="cyan" size="md">
@@ -205,7 +204,7 @@ export function DuplicateFinderModal({
                             size="sm"
                             label={loc.duplicateFinder.playFile}
                             onClick={() => onPlayTrack(track.path)}
-                            className="border-accent-cyan/35 bg-accent-cyan/15 text-accent-cyan hover:text-accent-cyan"
+                            variant="secondary"
                           >
                             <Play />
                           </IconButton>

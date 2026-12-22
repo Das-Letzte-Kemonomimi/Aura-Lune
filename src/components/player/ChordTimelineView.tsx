@@ -202,7 +202,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
       {/* Sub-view top bar */}
       <Card padding="row" className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <IconTile size="sm" tone="pink">
+          <IconTile size="sm">
             <Music size={18} />
           </IconTile>
           <div>
@@ -220,7 +220,6 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
         <div className="flex items-center gap-2">
           {hasDspAdjustment && (
             <Chip
-              tone="amber"
               pressed={showTransposed}
               onClick={() => setShowTransposed(!showTransposed)}
               title={t.player.transposeToggleTooltip}

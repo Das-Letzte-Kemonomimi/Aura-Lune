@@ -130,7 +130,6 @@ export const PlaylistDetailHero: React.FC<PlaylistDetailHeroProps> = ({
               size="sm"
               label={loc.playlists.resetMosaic}
               onClick={onClearCover}
-              className="text-accent-cyan"
             >
               <RotateCcw />
             </IconButton>
@@ -140,7 +139,6 @@ export const PlaylistDetailHero: React.FC<PlaylistDetailHeroProps> = ({
             size="sm"
             label={loc.playlists.changeCover}
             onClick={onPickCover}
-            className="text-accent-pink"
           >
             <Image />
           </IconButton>
@@ -148,7 +146,7 @@ export const PlaylistDetailHero: React.FC<PlaylistDetailHeroProps> = ({
       }
       eyebrow={
         <>
-          <Badge tone="pink" className="tracking-wider uppercase">
+          <Badge className="tracking-wider uppercase">
             {loc.playlists.playlistBadge}
           </Badge>
           {playlist.pinned && (
@@ -180,7 +178,7 @@ export const PlaylistDetailHero: React.FC<PlaylistDetailHeroProps> = ({
             size="sm"
             label={loc.playlists.editDetails}
             onClick={onOpenEdit}
-            className="text-fg-muted hover:text-accent-cyan"
+            className="text-fg-muted"
           >
             <Edit2 />
           </IconButton>
@@ -201,7 +199,7 @@ export const PlaylistDetailHero: React.FC<PlaylistDetailHeroProps> = ({
       }
       meta={
         <>
-          <Badge tone="purple">
+          <Badge>
             {stats.trackCount} {loc.library.tracks}
           </Badge>
           {compactDuration && (
@@ -211,13 +209,13 @@ export const PlaylistDetailHero: React.FC<PlaylistDetailHeroProps> = ({
           )}
           {stats.uniqueArtistCount > 0 && (
             <span className="inline-flex items-center gap-1">
-              <Users size={13} className="text-accent-cyan" />
+              <Users size={13} />
               {fmt(loc.playlists.artistsCount, String(stats.uniqueArtistCount))}
             </span>
           )}
           {stats.uniqueAlbumCount > 0 && (
             <span className="inline-flex items-center gap-1">
-              <Disc size={13} className="text-accent-purple" />
+              <Disc size={13} />
               {fmt(loc.playlists.albumsCount, String(stats.uniqueAlbumCount))}
             </span>
           )}
@@ -237,14 +235,14 @@ export const PlaylistDetailHero: React.FC<PlaylistDetailHeroProps> = ({
           <Button variant="primary" disabled={empty} onClick={onPlay}>
             <Play fill="currentColor" /> {loc.player.play}
           </Button>
-          <Button variant="tinted" tone="pink" disabled={empty} onClick={onShuffle}>
+          <Button variant="secondary" disabled={empty} onClick={onShuffle}>
             <Shuffle /> {loc.library.shuffleAll}
           </Button>
-          <Button variant="tinted" tone="cyan" disabled={empty} onClick={onAddToQueue}>
+          <Button variant="secondary" disabled={empty} onClick={onAddToQueue}>
             <Plus /> {loc.library.addToQueue}
           </Button>
           <Button onClick={onOpenAddTracks}>
-            <ListPlus className="text-accent-purple" /> {loc.playlists.addTracks}
+            <ListPlus /> {loc.playlists.addTracks}
           </Button>
           <IconButton
             variant="secondary"
@@ -272,7 +270,7 @@ export const PlaylistDetailHero: React.FC<PlaylistDetailHeroProps> = ({
             }
           >
             <MenuItem
-              icon={<Edit2 size={15} className="text-accent-cyan" />}
+              icon={<Edit2 size={15} />}
               onClick={() => {
                 setMoreOpen(false);
                 onOpenEdit();
@@ -281,7 +279,7 @@ export const PlaylistDetailHero: React.FC<PlaylistDetailHeroProps> = ({
               {loc.playlists.editDetails}
             </MenuItem>
             <MenuItem
-              icon={<Image size={15} className="text-accent-pink" />}
+              icon={<Image size={15} />}
               onClick={() => {
                 setMoreOpen(false);
                 onPickCover();
@@ -291,7 +289,7 @@ export const PlaylistDetailHero: React.FC<PlaylistDetailHeroProps> = ({
             </MenuItem>
             {playlist.custom_cover_url && (
               <MenuItem
-                icon={<RotateCcw size={15} className="text-accent-cyan" />}
+                icon={<RotateCcw size={15} />}
                 onClick={() => {
                   setMoreOpen(false);
                   onClearCover();
@@ -301,7 +299,7 @@ export const PlaylistDetailHero: React.FC<PlaylistDetailHeroProps> = ({
               </MenuItem>
             )}
             <MenuItem
-              icon={<Copy size={15} className="text-accent-purple" />}
+              icon={<Copy size={15} />}
               onClick={() => {
                 setMoreOpen(false);
                 onOpenDuplicate();
@@ -310,7 +308,7 @@ export const PlaylistDetailHero: React.FC<PlaylistDetailHeroProps> = ({
               {loc.playlists.duplicate}
             </MenuItem>
             <MenuItem
-              icon={<Download size={15} className="text-accent-pink" />}
+              icon={<Download size={15} />}
               onClick={() => {
                 setMoreOpen(false);
                 onExportM3u8();
@@ -320,7 +318,7 @@ export const PlaylistDetailHero: React.FC<PlaylistDetailHeroProps> = ({
             </MenuItem>
             {stats.duplicateCount > 0 && (
               <MenuItem
-                icon={<Trash2 size={15} className="text-accent-amber" />}
+                icon={<Trash2 size={15} />}
                 onClick={() => {
                   setMoreOpen(false);
                   onRemoveDuplicates();

@@ -335,7 +335,7 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
         aria-labelledby={`${titleId}-presets`}
         className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-line bg-black/25 px-6 py-2.5"
       >
-        <span id={`${titleId}-presets`} className="flex shrink-0 items-center gap-1 text-xs font-bold text-accent-purple">
+        <span id={`${titleId}-presets`} className="flex shrink-0 items-center gap-1 text-xs font-bold text-fg-secondary">
           <Sparkles size={14} />
           {loc.dynamicsStudio.presets}
         </span>
@@ -356,9 +356,9 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
         {/* Dynamic range compressor */}
         <ToggleCard
           icon={<Sliders size={18} />}
-          tone="pink"
+          tone="cyan"
           title={loc.dynamicsStudio.drcTitle}
-          badges={<Badge tone={state.compressor.enabled ? 'pink' : 'neutral'} size="xs" className="uppercase">{state.compressor.enabled ? loc.dynamicsStudio.active : loc.dynamicsStudio.bypass}</Badge>}
+          badges={<Badge tone={state.compressor.enabled ? 'cyan' : 'neutral'} size="xs" className="uppercase">{state.compressor.enabled ? loc.dynamicsStudio.active : loc.dynamicsStudio.bypass}</Badge>}
           checked={state.compressor.enabled}
           onChange={(on) => setCompressor({ enabled: on })}
         >
@@ -425,7 +425,7 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
 
             <CurveChart
               title={loc.dynamicsStudio.inputOutputCurve}
-              tone="pink"
+              tone="cyan"
               points={compressionCurvePoints}
               axisLabels={['-60 dB', '-30 dB', '0 dBFS']}
             >
@@ -440,9 +440,9 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
         {/* Analog saturator. Switching it on without a mode picks tube warmth. */}
         <ToggleCard
           icon={<Flame size={18} />}
-          tone="amber"
+          tone="cyan"
           title={loc.dynamicsStudio.saturatorTitle}
-          badges={<Badge tone={saturatorOn ? 'amber' : 'neutral'} size="xs" className="uppercase">{saturatorOn ? state.saturator.mode : loc.dynamicsStudio.bypass}</Badge>}
+          badges={<Badge tone={saturatorOn ? 'cyan' : 'neutral'} size="xs" className="uppercase">{saturatorOn ? state.saturator.mode : loc.dynamicsStudio.bypass}</Badge>}
           checked={state.saturator.enabled}
           onChange={(on) =>
             setSaturator({ enabled: on, mode: on && state.saturator.mode === 'Off' ? 'TubeWarmth' : state.saturator.mode })
@@ -452,7 +452,6 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
             {saturatorModes.map((m) => (
               <OptionCard
                 key={m.id}
-                tone="amber"
                 pressed={state.saturator.enabled && state.saturator.mode === m.id}
                 onClick={() => setSaturator({ mode: m.id, enabled: true })}
                 className="flex-1 gap-0.5 rounded-lg px-3 py-2"
@@ -467,7 +466,6 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
             <div className="flex flex-col gap-3">
               <SliderRow
                 label={loc.dynamicsStudio.drive}
-                tone="amber"
                 min={1}
                 max={5}
                 step={0.05}
@@ -478,7 +476,6 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
               {state.saturator.mode === 'TubeWarmth' && (
                 <SliderRow
                   label={loc.dynamicsStudio.evenHarmonics}
-                  tone="amber"
                   min={0}
                   max={1}
                   step={0.01}
@@ -489,7 +486,6 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
               )}
               <SliderRow
                 label={loc.dynamicsStudio.dryWet}
-                tone="amber"
                 min={0}
                 max={1}
                 step={0.01}
@@ -501,7 +497,7 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
 
             <CurveChart
               title={loc.dynamicsStudio.waveshaperCurve}
-              tone="amber"
+              tone="cyan"
               points={waveshaperCurvePoints}
               axisLabels={['-1.0', '0.0', '+1.0']}
             >
