@@ -352,21 +352,23 @@ async fn test_scanner_detects_case_insensitive_and_root_folder_covers() {
     assert_eq!(summary.new_or_updated_tracks, 3);
     assert_eq!(summary.errors, 0);
 
+    let root_cover_canon = root_cover.canonicalize().unwrap();
+    let upper_cover_canon = upper_cover.canonicalize().unwrap();
     let albums = db.list_albums().await.unwrap();
     let alato = albums.iter().find(|a| a.title == "Alato").unwrap();
     assert_eq!(
         alato.cover_path.as_deref(),
-        Some(upper_cover.to_string_lossy().as_ref())
+        Some(upper_cover_canon.to_string_lossy().as_ref())
     );
     let adagio = albums.iter().find(|a| a.title == "Adagio").unwrap();
     assert_eq!(
         adagio.cover_path.as_deref(),
-        Some(root_cover.to_string_lossy().as_ref())
+        Some(root_cover_canon.to_string_lossy().as_ref())
     );
     let multidisc = albums.iter().find(|a| a.title == "MultiDisc").unwrap();
     assert_eq!(
         multidisc.cover_path.as_deref(),
-        Some(root_cover.to_string_lossy().as_ref())
+        Some(root_cover_canon.to_string_lossy().as_ref())
     );
 
     // Removing empty-track state isn't triggered; every album has its track.
@@ -401,10 +403,11 @@ async fn test_rescan_recovers_missing_album_cover_when_root_cover_added() {
     let summary = scanner.scan_directory(&root, &db).await.unwrap();
     assert_eq!(summary.skipped_unchanged, 1);
 
+    let root_cover_canon = root_cover.canonicalize().unwrap();
     let albums = db.list_albums().await.unwrap();
     assert_eq!(
         albums[0].cover_path.as_deref(),
-        Some(root_cover.to_string_lossy().as_ref())
+        Some(root_cover_canon.to_string_lossy().as_ref())
     );
 
     let _ = std::fs::remove_dir_all(&root);

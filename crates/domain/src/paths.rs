@@ -326,10 +326,15 @@ fn check_write_target_windows(
         let Some(home_parsed) = home.to_str().and_then(parse_windows_absolute_path) else {
             continue;
         };
-        if let Some(first) =
-            windows_relative_segments(&parsed, &home_parsed).and_then(|rel| rel.first())
-        {
-            if first.starts_with('.') || first.eq_ignore_ascii_case("appdata") {
+        if let Some(rel) = windows_relative_segments(&parsed, &home_parsed) {
+            let Some(first) = rel.first() else {
+                continue;
+            };
+            let is_local_temp = rel.len() >= 4
+                && first.eq_ignore_ascii_case("appdata")
+                && rel[1].eq_ignore_ascii_case("local")
+                && rel[2].eq_ignore_ascii_case("temp");
+            if !is_local_temp && (first.starts_with('.') || first.eq_ignore_ascii_case("appdata")) {
                 return Err(invalid(
                     path,
                     "writing to hidden files and configuration directories is not allowed",

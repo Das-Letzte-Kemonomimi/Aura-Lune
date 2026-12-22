@@ -916,12 +916,23 @@ impl Database {
         Ok(stale_ids.len())
     }
 
+    fn dir_prefix(root: &str) -> String {
+        let sep = if root.contains('\\') {
+            '\\'
+        } else if root.contains('/') {
+            '/'
+        } else {
+            std::path::MAIN_SEPARATOR
+        };
+        format!("{}{sep}", root.trim_end_matches(['/', '\\']))
+    }
+
     /// `(track_id, path, album_id)` of every track inside the `root` directory.
     pub async fn tracks_under(
         &self,
         root: &str,
     ) -> Result<Vec<(i64, String, Option<i64>)>, StorageError> {
-        let prefix = format!("{}/", root.trim_end_matches('/'));
+        let prefix = Self::dir_prefix(root);
         Ok(sqlx::query_as(
             "SELECT id, path, album_id FROM tracks WHERE path >= ?1 AND path < ?1 || char(0x10FFFF);",
         )
@@ -932,7 +943,7 @@ impl Database {
 
     /// Number of tracks inside the `root` directory.
     pub async fn count_tracks_under(&self, root: &str) -> Result<i64, StorageError> {
-        let prefix = format!("{}/", root.trim_end_matches('/'));
+        let prefix = Self::dir_prefix(root);
         Ok(sqlx::query_scalar(
             "SELECT COUNT(*) FROM tracks WHERE path >= ?1 AND path < ?1 || char(0x10FFFF);",
         )

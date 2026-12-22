@@ -244,12 +244,17 @@ fn test_windows_write_target_rules() {
     assert!(win_ok(
         r"c:\users\alice\appdata\local\auralune\models\htdemucs.onnx"
     ));
+    assert!(win_ok(
+        r"C:\Users\alice\AppData\Local\Temp\auralune-render.wav"
+    ));
 
     for forbidden in [
         r"C:\Windows\System32\x",
         r"\\?\C:\Windows\foo",
         r"C:\Program Files\Auralune\evil.dll",
         r"C:\Users\alice\AppData\Roaming\x",
+        r"C:\Users\alice\AppData\Local\Temp",
+        r"C:\Users\alice\AppData\Local\Other\x",
         r"C:\Users\alice\.ssh\id_rsa",
         r"C:\Users\alice\Music\.SECRETS.JSON",
         r"C:\Users\alice\Music\AURALUNE_LIBRARY.DB",
