@@ -69,7 +69,11 @@ pub fn is_bazzite_like(os_release: &str) -> bool {
 pub fn target_os_for_install_kind(kind: InstallKind) -> TargetOs {
     match kind {
         InstallKind::WindowsNsis | InstallKind::WindowsPortable => TargetOs::Windows,
-        _ => TargetOs::CURRENT,
+        InstallKind::AppImageManaged
+        | InstallKind::AppImageOther
+        | InstallKind::Flatpak
+        | InstallKind::System => TargetOs::Linux,
+        InstallKind::DevServer => TargetOs::CURRENT,
     }
 }
 

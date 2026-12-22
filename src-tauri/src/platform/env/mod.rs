@@ -133,20 +133,7 @@ pub fn ytdlp_launch_args(launch: &YtDlpLaunch) -> Vec<OsString> {
 }
 
 pub fn is_executable_file(path: &Path) -> bool {
-    if !path.is_file() {
-        return false;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        path.metadata()
-            .map(|m| m.permissions().mode() & 0o111 != 0)
-            .unwrap_or(false)
-    }
-    #[cfg(not(unix))]
-    {
-        true
-    }
+    imp::is_executable_file(path)
 }
 
 /// Resolves the first executable matching any name in `names` within a `PATH`-formatted string.

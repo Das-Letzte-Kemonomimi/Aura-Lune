@@ -24,7 +24,10 @@ fn test_media_uri_percent_encodes_spaces_and_unicode() {
         uri.is_ascii(),
         "Non-ASCII characters must be encoded: {uri}"
     );
-    assert_eq!(local_path(&uri), path.canonicalize().unwrap());
+    assert_eq!(
+        local_path(&uri),
+        domain::paths::strip_verbatim_prefix(path.canonicalize().unwrap())
+    );
 }
 
 #[test]
@@ -51,9 +54,15 @@ fn test_media_uri_checked_rejects_missing_plain_path() {
 
 #[test]
 fn test_local_path_decodes_file_uri() {
+    #[cfg(not(windows))]
     assert_eq!(
         local_path("file:///music/%E3%81%82%20b.flac"),
         PathBuf::from("/music/あ b.flac")
+    );
+    #[cfg(windows)]
+    assert_eq!(
+        local_path("file:///C:/music/%E3%81%82%20b.flac"),
+        PathBuf::from(r"C:\music\あ b.flac")
     );
     assert_eq!(
         local_path("/plain/path.flac"),

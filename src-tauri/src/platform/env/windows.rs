@@ -12,6 +12,10 @@ pub(super) const EXECUTABLE_EXT: &str = ".exe";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
 
+pub(super) fn is_executable_file(path: &Path) -> bool {
+    path.is_file()
+}
+
 pub(super) fn find_executable_in_dir(dir: &Path, name: &str) -> Option<PathBuf> {
     let direct = dir.join(name);
     if direct.is_file() {
