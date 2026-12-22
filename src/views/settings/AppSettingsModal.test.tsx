@@ -134,13 +134,18 @@ describe('AppSettingsModal', () => {
     expect(onSelectTab).toHaveBeenCalledWith('integrations');
   });
 
-  it('shows the Update pill on the Updates tab only when an update is available', () => {
-    const { rerender } = render(<AppSettingsModal {...defaultProps} />);
+  it('shows the Update pill on the Updates tab and in the rail footer only when an update is available', () => {
+    const onSelectTab = vi.fn();
+    const { rerender } = render(<AppSettingsModal {...defaultProps} onSelectTab={onSelectTab} />);
+    expect(screen.getByText('v1.2.3')).toBeTruthy();
     expect(screen.queryByTestId('updates-tab-pill')).toBeNull();
-    rerender(<AppSettingsModal {...defaultProps} updateAvailable />);
+    expect(screen.queryByTestId('settings-rail-update-btn')).toBeNull();
+    rerender(<AppSettingsModal {...defaultProps} onSelectTab={onSelectTab} updateAvailable />);
     const pill = screen.getByTestId('updates-tab-pill');
     expect(pill).toBeTruthy();
     expect(pill.textContent).toBe(loc.updates.badge);
+    fireEvent.click(screen.getByTestId('settings-rail-update-btn'));
+    expect(onSelectTab).toHaveBeenCalledWith('updates');
   });
 
   it('renders and toggles the system playback notifications switch in General settings', () => {
