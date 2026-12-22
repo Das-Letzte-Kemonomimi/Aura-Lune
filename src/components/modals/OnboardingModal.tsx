@@ -12,6 +12,7 @@ import {
 } from '../ui/icons';
 import type { Language } from '../../i18n';
 import { getTranslations, supportedLanguages } from '../../i18n';
+import { LanguageFlag } from '../common/LanguageFlag';
 import { cn } from '../../utils/cn';
 import { Button, Callout, Chip, IconButton, ModalBody, ModalFooter, ModalShell, OptionCard, ToggleCard } from '../ui';
 
@@ -152,7 +153,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     size="md"
                     className="whitespace-normal"
                   >
-                    {item.label} <span aria-hidden="true">{item.flag}</span>
+                    {item.label} <LanguageFlag code={item.code} />
                   </Chip>
                 ))}
               </div>
