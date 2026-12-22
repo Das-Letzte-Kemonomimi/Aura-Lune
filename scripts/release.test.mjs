@@ -77,6 +77,14 @@ describe('scripts/release README badge updater', () => {
     });
     expect(updatedPl).toContain('releases/tag/v1.2.0');
     expect(updatedPl).toContain('wersja-1.2.0_„Jasno_i_Czysto”-f43f5e.svg');
+
+    const plainEn = rewriteReadmeBadge(enReadme, { version: '1.2.1', label: 'version', quotes: 'english' });
+    expect(plainEn).toContain('releases/tag/v1.2.1');
+    expect(plainEn).toContain('version-1.2.1-f43f5e.svg');
+
+    const plainPl = rewriteReadmeBadge(plReadme, { version: '1.2.1', label: 'wersja', quotes: 'polish' });
+    expect(plainPl).toContain('releases/tag/v1.2.1');
+    expect(plainPl).toContain('wersja-1.2.1-f43f5e.svg');
   });
 });
 
