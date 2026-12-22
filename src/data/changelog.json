@@ -1,13 +1,10 @@
 [
   {
-    "version": "3.0.1-dev",
-    "codename": "Development Channel",
+    "version": "3.0.1",
     "date": "2026-12-22",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isDev": true,
-    "isLatest": false,
+    "isLatest": true,
     "added": [],
-    "changed": [],
     "fixed": [
       {
         "en": "Fixed a playback error on Windows where installed builds failed to load tracks with crossfade or stem mixing enabled, and bundled missing audio format plugins for smoother playback.",
@@ -20,7 +17,7 @@
     "codename": "Horizons",
     "date": "2026-12-22",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isLatest": true,
+    "isLatest": false,
     "added": [
       {
         "en": "Added native Windows 10 and 11 support with WASAPI audio output, system media controls, desktop notifications, credential storage, and both installer and portable packages.",
