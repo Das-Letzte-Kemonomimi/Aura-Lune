@@ -1,59 +1,59 @@
-# ADR 0004: Wdrożenie wymiennych silników DSP (Rubber Band i SoundTouch) oraz architektura przełączania silników
+# ADR 0004: Introducing interchangeable DSP engines (Rubber Band and SoundTouch) and the engine switching architecture
 
-- **Status**: Zaakceptowany
-- **Data**: 2026-10-17
-- **Autorzy**: Zespół Kitsune Player / Auralune
-- **Kontekst**: Wymóg MVP: użytkowniczka może w czasie odtwarzania niezależnie zmieniać tempo, pitch oraz szybkość, a także przełączać pomiędzy silnikiem **SoundTouch** a **Rubber Band** kontrolowanym restartem lub płynną ścieżką z zachowaniem pozycji i stanu odtwarzania.
+- **Status**: Accepted
+- **Date**: 2026-10-17
+- **Authors**: Kitsune Player / Auralune Team
+- **Context**: MVP requirement: during playback the user can change tempo, pitch and speed independently, and switch between the **SoundTouch** and **Rubber Band** engines through a controlled restart or a smooth path that preserves the playback position and state.
 
 ---
 
-## 1. Architektura modułów DSP
+## 1. DSP module architecture
 
-Wprowadzamy podział na wyspecjalizowane crate'y:
+We split the work into specialised crates:
 
 1. **`crates/dsp-api`**:
-   - Definiuje wspólny kontrakt `AudioProcessor: Send`.
-   - Modele: `DspParams`, `DspEngine`, `AudioFormat`, `ProcessStatus`, `DspError`.
-   - Czyste reguły matematyczne: $scale = 2^{\frac{semitones}{12}}$, konwersja centów na półtony ($100 \text{ ct} = 1 \text{ st}$).
-   - Capabilities silników (zakresy pitch/tempo, formanty, opóźnienie).
+   - Defines the shared contract `AudioProcessor: Send`.
+   - Models: `DspParams`, `DspEngine`, `AudioFormat`, `ProcessStatus`, `DspError`.
+   - Pure mathematical rules: $scale = 2^{\frac{semitones}{12}}$, conversion of cents to semitones ($100 \text{ ct} = 1 \text{ st}$).
+   - Engine capabilities (pitch/tempo ranges, formants, latency).
 
 2. **`crates/dsp-rubberband`**:
-   - Bezpośrednia integracja z `librubberband` przez C ABI (`rubberband-c.h`).
-   - Obsługa trybu czasu rzeczywistego: `RubberBandOptionProcessRealTime | RubberBandOptionEngineFaster`.
-   - De-interleaving wejściowego strumienia ramek `&[f32]` na dedykowane bufory kanałów i ponowny interleaving po wywołaniu `rubberband_retrieve`.
-   - Raportowanie opóźnienia silnika (`rubberband_get_latency`).
-   - Wymóg licencyjny: GPL-3.0-or-later w pełnej zgodzie z licencją Rubber Band.
+   - Direct integration with `librubberband` through its C ABI (`rubberband-c.h`).
+   - Real-time mode support: `RubberBandOptionProcessRealTime | RubberBandOptionEngineFaster`.
+   - De-interleaves the input stream of `&[f32]` frames into dedicated channel buffers and interleaves it again after calling `rubberband_retrieve`.
+   - Reports the engine's latency (`rubberband_get_latency`).
+   - Licence requirement: GPL-3.0-or-later, in full compliance with the Rubber Band licence.
 
 3. **`crates/dsp-soundtouch`**:
-   - Integracja z `libSoundTouch` za pośrednictwem bezpiecznego mostu C/C++ FFI (`native/c_bridge`).
-   - Obsługa bezpośredniego zapisu i odbioru splecionych próbek `f32` (`putSamples`, `receiveSamples`).
-   - Wygładzanie parametrów w czasie rzeczywistym i natychmiastowe czyszczenie buforów przy `reset()`.
+   - Integration with `libSoundTouch` through a safe C/C++ FFI bridge (`native/c_bridge`).
+   - Direct writing and reading of interleaved `f32` samples (`putSamples`, `receiveSamples`).
+   - Real-time parameter smoothing and immediate buffer clearing on `reset()`.
 
 ---
 
-## 2. Porównanie wariantów integracji z pipeline GStreamera
+## 2. Comparison of GStreamer pipeline integration variants
 
-Przeprowadzono analizę dwóch wariantów zgodnie z zaleceniem w `AGENTS.md`:
+Two variants were analysed, as recommended in `AGENTS.md`:
 
-| Kryterium | Wariant A (Zunifikowany `appsink` -> `AudioProcessor` -> `appsrc`) | Wariant B (Hybrydowy: GStreamer `pitch` dla SoundTouch + kontrolowany most dla Rubber Band) |
+| Criterion | Variant A (Unified `appsink` -> `AudioProcessor` -> `appsrc`) | Variant B (Hybrid: GStreamer `pitch` for SoundTouch + a controlled bridge for Rubber Band) |
 |---|---|---|
-| **Stabilność zegara i synchronizacja A/V** | Wymaga dokładnego przeliczania timestampów (PTS) i kompensacji tempa przy wstrzykiwaniu do `appsrc`. | GStreamer natywnie zarządza segmentami czasu i zegarem potoku dla SoundTouch. |
-| **Seek & Flushes** | Wymaga synchronizacji zdarzeń flush między dwoma segmentami potoku. | Natywny seek `gst::Element::seek_simple` działa bezpośrednio i atomowo w potoku. |
-| **Płynność przełączania silników** | Możliwa zmiana instancji procesora w locie w pętli roboczej. | Kontrolowany restart potoku: zapamiętanie pozycji $T_{ms}$, rekonstrukcja węzła DSP, seek do $T_{ms}$ i wznowienie odtwarzania. |
-| **Zużycie CPU i obciążenie pamięci** | Dodatkowe kopiowanie buforów pomiędzy appsink a appsrc. | Zero nadmiarowych kopii dla SoundTouch (`pitch`), zoptymalizowany bufor blokowy dla Rubber Band. |
-| **Odporność na underruny (xruns)** | Zależna od rozmiaru bufora kolejki pośredniej. | Bardzo wysoka dzięki wewnętrznym kolejkom GStreamera. |
+| **Clock stability and A/V synchronisation** | Requires exact timestamp (PTS) recalculation and tempo compensation when injecting into `appsrc`. | GStreamer natively manages time segments and the pipeline clock for SoundTouch. |
+| **Seek & Flushes** | Requires synchronising flush events between two pipeline segments. | Native `gst::Element::seek_simple` works directly and atomically in the pipeline. |
+| **Smoothness of engine switching** | The processor instance can be swapped on the fly in the worker loop. | Controlled pipeline restart: remember the position $T_{ms}$, rebuild the DSP node, seek to $T_{ms}$ and resume playback. |
+| **CPU usage and memory load** | Extra buffer copying between appsink and appsrc. | No redundant copies for SoundTouch (`pitch`), an optimised block buffer for Rubber Band. |
+| **Resilience to underruns (xruns)** | Depends on the size of the intermediate queue buffer. | Very high, thanks to GStreamer's internal queues. |
 
 ---
 
-## 3. Decyzja
+## 3. Decision
 
-1. Implementujemy dwa niezależne, w pełni przetestowane adaptery implementujące `AudioProcessor`:
-   - `RubberBandProcessor` w `crates/dsp-rubberband`.
-   - `SoundTouchProcessor` w `crates/dsp-soundtouch`.
-2. W `crates/audio-engine`:
-   - Podstawowy potok GStreamera wykorzystuje zoptymalizowany element `pitch` dla silnika SoundTouch.
-   - Wprowadzamy metodę `set_dsp_engine(engine: DspEngine)`:
-     - Gdy wybrany jest `SoundTouch`, silnik steruje właściwościami `pitch`, `tempo`, `rate` elementu SoundTouch.
-     - Gdy wybrany jest `RubberBand`, silnik dokonuje kontrolowanego, płynnego restartu potoku z zapamiętaniem pozycji w milisekundach, aktywując procesor Rubber Band.
-   - Stan DSP oraz presety per-utwór/per-album są utrwalane w SQLite w tabeli `dsp_presets`.
-3. Interfejs użytkownika w React udostępnia przełącznik silnika (`SoundTouch` / `Rubber Band`), suwaki pitch (w półtonach i centach), suwaki tempa (%) oraz przycisk resetu do wartości fabrycznych (1.0x / 0 st).
+1. We implement two independent, fully tested adapters that implement `AudioProcessor`:
+   - `RubberBandProcessor` in `crates/dsp-rubberband`.
+   - `SoundTouchProcessor` in `crates/dsp-soundtouch`.
+2. In `crates/audio-engine`:
+   - The basic GStreamer pipeline uses the optimised `pitch` element for the SoundTouch engine.
+   - We introduce the method `set_dsp_engine(engine: DspEngine)`:
+     - When `SoundTouch` is selected, the engine drives the `pitch`, `tempo` and `rate` properties of the SoundTouch element.
+     - When `RubberBand` is selected, the engine performs a controlled, smooth pipeline restart that remembers the position in milliseconds and activates the Rubber Band processor.
+   - The DSP state and per-track/per-album presets are persisted in SQLite in the `dsp_presets` table.
+3. The React user interface provides an engine switch (`SoundTouch` / `Rubber Band`), pitch sliders (in semitones and cents), tempo sliders (%) and a button that resets to factory values (1.0x / 0 st).

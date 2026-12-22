@@ -23,7 +23,7 @@ This document provides complete instructions for setting up the development envi
 6. [Agent Skills (Claude Code and Antigravity)](#6-agent-skills-claude-code-and-antigravity)
    - [How the shared set works](#how-the-shared-set-works)
    - [Everyday commands](#everyday-commands)
-   - [Adding, removing and updating skills](#adding-removing-and-updating-skills)
+   - [Adding or updating skills](#adding-or-updating-skills)
    - [Skill troubleshooting](#skill-troubleshooting)
 7. [Code Quality & Linting](#7-code-quality--linting)
    - [Rust Code Formatting & Clippy](#rust-code-formatting--clippy)
@@ -301,7 +301,7 @@ This is the path every change takes, from a clean checkout to a published releas
 | 3 | **Quality gates** | Run them **after your last edit**; CI fails on a single unformatted line. See the table below, or run everything with `./tests/run_all_tests.sh --fix`. |
 | 4 | **Changelog** | Humanize user-facing changes and append them directly to the active `isDev` entry in `src/data/changelog.json` via `npm run changelog:add` (`en` + `pl`; rules in [`CHANGELOG.md`](CHANGELOG.md), automation in [`docs/developer/agent-pipelines.md`](docs/developer/agent-pipelines.md)). Developer tooling and pure refactors do not need an entry. |
 | 5 | **Commit** | [Conventional Commits](https://www.conventionalcommits.org/) with a scope: `feat(updates): …`, `fix(player): …`, `refactor(storage): …`, `docs(agents): …`. Imperative, lowercase summary, bullets in the body. Never skip hooks (`--no-verify`) and never force-push `main`. |
-| 6 | **CI** | Pushes and pull requests to `main`, `dev` or `develop` run the quality jobs described in [section 11](#11-continuous-integration-cicd). A push to `dev` runs the checks only. To publish the rolling dev AppImage (with unreleased dev notes from `changelog.json`), push first, then run `npm run build:dev:remote` or *Actions → Run workflow* on `dev`. |
+| 6 | **CI** | Pushes and pull requests to `main` run the quality jobs described in [section 11](#11-continuous-integration-cicd). A push to `dev` does not start CI, so run the quality gates locally. To run the jobs on `dev`, push first, then use *Actions → Run workflow* and pick `dev`. |
 | 7 | **Release** | Never tag or publish by hand. See below. |
 
 Quality gates by language:
@@ -317,10 +317,10 @@ Quality gates by language:
 
 **Releasing** is prepared locally with one command; the stable release publishes automatically when pushing `main`:
 
-1. On `dev`, run `npm run release:prepare -- [patch|minor|major|X.Y.Z] --codename "..."` (promotes `src/data/changelog.json`, updates README badges, bumps all version files via `packaging/bump-version.sh`, runs `./tests/run_all_tests.sh --fix`, commits on `dev`, merges `dev` → `main` with `--no-ff`, fast-forwards `dev` to that merge, and bumps `dev` to `X.Y.(Z+1)-dev`).
+1. On `dev`, run `npm run release:prepare -- [patch|minor|major|X.Y.Z]` (add `--codename "..."` for a titled release; promotes `src/data/changelog.json`, updates README badges, bumps all version files via `packaging/bump-version.sh`, runs `./tests/run_all_tests.sh --fix`, commits on `dev`, merges `dev` → `main` with `--no-ff`, fast-forwards `dev` to that merge, and bumps `dev` to `X.Y.(Z+1)-dev`).
 2. Push both branches: `git push origin main dev`.
-   - `origin/main` automatically runs CI, builds `AppImage` + `.deb`, generates `SHA256SUMS`, and publishes GitHub Release `vX.Y.Z`.
-   - `origin/dev` runs CI only; run `npm run build:dev:remote` if the rolling `dev-build` should be refreshed.
+   - `origin/main` automatically runs CI, builds the Linux (`AppImage`, `.deb`, portable `.tar.gz`) and Windows (NSIS installer, portable `.zip`) packages, generates `SHA256SUMS`, and publishes GitHub Release `vX.Y.Z`.
+   - `origin/dev` does not start CI.
 3. Optional post-publish (AUR): `npm run release:aur -- X.Y.Z`.
 
 The version bump follows the commit types: `fix`, `docs`, `chore`, `style`, `refactor` → patch; `feat` → minor; `feat!` or any breaking change → major. Full guides: [`docs/developer/release-pipeline.md`](docs/developer/release-pipeline.md) and [`docs/RELEASING.md`](docs/RELEASING.md).
@@ -530,9 +530,7 @@ Builds offline in the Flatpak sandbox, from source lists generated out of `Cargo
 
 ### Universal Linux Installer (`install.sh`)
 
-Aura-Lune provides an intelligent, rootless installer script that supports dual parallel channels (**Stable** and **Dev**) so that development builds never conflict with stable installations:
-
-#### Installing Stable Version
+Aura-Lune provides a rootless installer script for the latest stable release:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Das-Letzte-Kemonomimi/Aura-Lune/main/install.sh | bash
 ```
@@ -540,25 +538,9 @@ curl -fsSL https://raw.githubusercontent.com/Das-Letzte-Kemonomimi/Aura-Lune/mai
 - Stores AppImage in `~/.local/share/auralune/auralune.AppImage`
 - Registers desktop shortcut `~/.local/share/applications/auralune.desktop` (`Auralune`)
 
-#### Installing Development Version (Parallel, Non-Conflicting)
-To install the development build directly from the `dev` branch:
-```bash
-curl -fsSL https://raw.githubusercontent.com/Das-Letzte-Kemonomimi/Aura-Lune/dev/install.sh | bash -s -- --dev
-```
-*(Or in a local git repository on branch `dev`: `./install.sh`)*
-- Installs binary launcher to `~/.local/bin/auralune-dev`
-- Stores AppImage in `~/.local/share/auralune-dev/auralune-dev.AppImage`
-- Registers separate desktop shortcut `~/.local/share/applications/auralune-dev.desktop` (`Auralune (Dev)`)
-- Both stable and dev versions can be installed and run simultaneously without collision.
-- Built-in GStreamer host plugin path auto-detection prevents missing audio sinks on minimal systems like Arch Linux.
+The installer detects the host's GStreamer plugin path, which prevents missing audio sinks on minimal systems such as Arch Linux.
 
-#### Zero-Maintenance Merge Architecture
-The installer automatically determines the target channel based on the following precedence:
-1. Explicit CLI flags: `--dev` or `--stable`
-2. Environment variables: `CHANNEL=dev` or `AURALUNE_CHANNEL=dev`
-3. Git branch name: if cloned on `dev` or `develop` branch
-4. Safe default: Remote curl invocations without flags strictly default to `stable`, guaranteeing that merging `dev` into `main` will never cause `main` to install development packages.
-5. GitHub Pre-releases: Bleeding-edge AppImages are published automatically under tag `dev` and can be downloaded standalone from GitHub Releases or installed via `curl .../dev/install.sh | bash -s -- --dev`.
+There is no separate development channel. Run from a checkout that has a locally built AppImage in `target/release/bundle/appimage/`, `./install.sh` installs that build instead of downloading one. It **replaces** the stable installation, so for everyday development use `npm run tauri dev` or run the built AppImage directly.
 
 ---
 
@@ -584,8 +566,9 @@ Aura-Lune installs themed icons into `~/.local/share/icons/hicolor` and triggers
 ### Testing In-App Updates
 The updater (Settings → Updates, `src-tauri/src/updater/`) decides everything from the build identity and the environment, so it can be exercised without publishing a release:
 
-- **Build identity** is embedded by `src-tauri/build.rs`: `AURALUNE_BUILD_COMMIT` (else `GITHUB_SHA`, else `git rev-parse HEAD`) and `AURALUNE_BUILD_CHANNEL` (`dev`/`stable`, else derived from a `-dev` version suffix). Fake an outdated dev build with `AURALUNE_BUILD_COMMIT=0000000 npm run tauri build -- --bundles appimage`, then install it with `./install.sh --dev` from the local bundle; the badge appears ~30 s after startup, **Download & install** verifies the checksum and swaps the AppImage, **Restart now** relaunches through `~/.local/bin/auralune-dev`.
-- **Install kind** comes from `APPIMAGE` (self-update only when it sits directly in `~/.local/share/auralune{,-dev}/` and is writable) and the build profile: unset `APPIMAGE` in a release build → `system` notice; debug builds without `APPIMAGE` → `dev_server` (no background checks). Exporting `APPIMAGE=~/.local/share/auralune-dev/auralune-dev.AppImage` and `AURALUNE_CHANNEL=dev` for `npm run tauri dev` exercises the managed UI path (do not press Install against your real AppImage). On the dev channel a plain `npm run tauri dev` run (no `APPIMAGE`) can also press **Download & install**: it writes `~/.local/share/auralune-dev/auralune-dev.AppImage` — i.e. it installs the dev build next to your source checkout.
+- **Build identity** is embedded by `src-tauri/build.rs`: the commit comes from `AURALUNE_BUILD_COMMIT` (else `GITHUB_SHA`, else `git rev-parse HEAD`), and the channel is `dev` when the version has a `-dev` suffix, else `stable`.
+- **What counts as an update**: there is a single stable track. The running version is compared with `releases/latest`, so to see an update offered, build with a version lower than the latest release.
+- **Install kind** on Linux comes from `APPIMAGE` and the build profile. Self-update works only when the AppImage sits directly in `~/.local/share/auralune/` and is writable; an AppImage anywhere else gets a notice. With `APPIMAGE` unset, a release build is `system` and a debug build is `dev_server`. Exporting `APPIMAGE=~/.local/share/auralune/auralune.AppImage` for `npm run tauri dev` exercises the managed UI path, but do not press Install there: it would overwrite your real AppImage.
 - **Throttling**: the last check time and result live in the `update_last_checked` / `update_last_result` settings; a non-forced check within 6 h returns the cached result. **Check now** always forces a request.
 - **Checksums**: releases must ship `SHA256SUMS` (or an asset `digest` from the API). The installer refuses to proceed without either.
 - Rust tests: `cargo test -p auralune-desktop --test updates_test --test install_identity_test` (a local HTTP server stands in for GitHub); `cargo test -p domain --test version_test`. Vitest: `useUpdateManager.test.ts`, `UpdatesSettingsView.test.tsx`.
@@ -594,11 +577,11 @@ The updater (Settings → Updates, `src-tauri/src/updater/`) decides everything 
 
 ## 11. Continuous Integration (CI/CD)
 
-The GitHub Actions workflow is defined in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and runs on all pushes, pull requests to `main`, `dev`, `develop`, and manual triggers (`workflow_dispatch`).
+The GitHub Actions workflow is defined in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and runs on pushes to `main`, pull requests to `main`, and manual triggers (`workflow_dispatch`).
 
-**Rolling dev build (manual only):** pushing to `dev` never builds or publishes the dev AppImage. Push your commits, then run `npm run build:dev:remote` (needs `gh auth login` once) or use *Actions → CI/CD & Release Pipeline → Run workflow* and pick `dev`. The run repeats the quality jobs and publishes `dev-build` only if they pass. A later push does not cancel it.
+**Checking `dev`:** a push to `dev` does not start the workflow. Run the quality gates locally, or use *Actions → CI/CD & Release Pipeline → Run workflow* and pick `dev`. A manual run executes every quality job and publishes nothing. A later push does not cancel it.
 
-The pipeline runs these quality jobs concurrently (all on `ubuntu-24.04`):
+The pipeline runs these quality jobs concurrently (on `ubuntu-24.04`, except `windows-check`). Pull requests run only the jobs for the areas they change:
 
 1. **`frontend` (Frontend Quality & Tests)**:
    - Sets up Node.js 22 LTS with `npm` caching.
@@ -619,9 +602,11 @@ The pipeline runs these quality jobs concurrently (all on `ubuntu-24.04`):
    - Starts a headless audio daemon (`pulseaudio -D` with `module-null-sink`) for real pipeline execution.
    - Runs `cargo nextest run --workspace --all-features --cargo-profile ci --profile ci`: audio/desktop tests run one at a time, the rest in parallel, a test hung for 2 minutes is killed (see [`.config/nextest.toml`](.config/nextest.toml)), and a JUnit report is uploaded.
 
-4. **`cargo-deny` (Dependency Audit)**: advisories, licenses and bans; report only.
+4. **`windows-check` (Windows Clippy & Tests)**: runs Clippy and the workspace tests on `windows-latest` (x86_64-msvc). It is informational: a failure does not block a release.
 
-Both Rust jobs build with the CI-only `[profile.ci]` from `Cargo.toml` (unoptimised dependencies, minimal debuginfo) and keep separate `Swatinem/rust-cache` entries, saved only from `dev` and `main`. After each push, `prune-caches` deletes superseded cache entries on that branch so the repository stays under GitHub's 10 GB cache limit.
+5. **`cargo-deny` (Dependency Audit)**: advisories, licenses and bans; report only.
+
+The Rust jobs build with the CI-only `[profile.ci]` from `Cargo.toml` (unoptimised dependencies, minimal debuginfo) and keep separate `Swatinem/rust-cache` entries, saved only from `dev` and `main`. After a push to `main` or a manual run, `prune-caches` deletes superseded cache entries on that branch so the repository stays under GitHub's 10 GB cache limit.
 
 ---
 *Maintained by Das Letzte Kemonomimi & Aura-Lune Core Engineering Agents.*

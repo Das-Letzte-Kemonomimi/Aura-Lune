@@ -265,7 +265,7 @@ Downloads: **[latest release](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune
 <a id="installation"></a>
 ## 📦 Installation
 
-All packages and a `SHA256SUMS` file are on **[GitHub Releases](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/latest)**. Rolling development builds are under **[GitHub Pre-releases (tag: `dev-build`)](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/dev-build)**. To check a download:
+All packages and a `SHA256SUMS` file are on **[GitHub Releases](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/latest)**. To check a download:
 ```bash
 sha256sum -c SHA256SUMS --ignore-missing
 ```
@@ -278,17 +278,6 @@ Installs or updates Auralune under `~/.local`, without root:
 curl -fsSL https://raw.githubusercontent.com/Das-Letzte-Kemonomimi/Aura-Lune/main/install.sh | bash
 ```
 The installer downloads the latest AppImage, installs icons, desktop entry (`auralune.desktop`), and a smart launcher with automatic FUSE 2 fallback and host GStreamer plugin detection. This is the only install method that updates itself from inside the app. Uninstall with `auralune --uninstall` (your library and settings are kept).
-
-<details>
-<summary>🧪 <sub>Optional: Rolling Development Build (Pre-releases)</sub></summary>
-
-> [!NOTE]
-> Development builds install side-by-side into `~/.local/bin/auralune-dev` with their own icon and profile directory without overwriting your stable config or library. Intended for testers and contributors.
-> ```bash
-> curl -fsSL https://raw.githubusercontent.com/Das-Letzte-Kemonomimi/Aura-Lune/dev/install.sh | bash -s -- --dev
-> ```
-> Standalone development packages are built on demand from `dev` and published under **[GitHub Pre-releases (tag: `dev-build`)](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/dev-build)**.
-</details>
 
 ### 2. AppImage (any distribution)
 ```bash

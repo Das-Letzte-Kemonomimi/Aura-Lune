@@ -1,84 +1,84 @@
 # ADR 0013: Moises-Style Stem Projects, Hierarchical Fine-Grained Stem Taxonomy, and Cascaded Separation Architecture
 
-- **Status**: Zaakceptowany (Accepted)
-- **Data**: 2026-11-14
-- **Autorka**: Das Letzte Kemonomimi
-- **Kontekst**: Wprowadzenie zaawansowanego modułu „Stem Projects” (w stylu Moises / RipX / DAW), pozwalającego na tworzenie wielościeżkowych projektów mikserskich z dowolnego utworu z biblioteki, z hierarchicznym podziałem na szczegółowe instrumenty, suwakami głośności 0–100% (domyślnie 75% = 0 dB), mikserem studyjnym, zapamiętywaniem miksów oraz eksportem.
+- **Status**: Accepted
+- **Date**: 2026-11-14
+- **Author**: Das Letzte Kemonomimi
+- **Context**: Introduces an advanced "Stem Projects" module (in the style of Moises / RipX / a DAW) for creating multitrack mixing projects from any track in the library, with a hierarchical split into detailed instruments, 0–100% volume sliders (default 75% = 0 dB), a studio mixer, saved mixes and export.
 
 ---
 
-## 1. Problem i Kontekst
+## 1. Problem and Context
 
-W dotychczasowej implementacji (ADR 0012) odtwarzacz wspierał 4 podstawowe stemy (*Vocals*, *Drums*, *Bass*, *Other*) jako globalną pamięć podręczną utworu. Użytkowniczka potrzebuje jednak przepływu pracy w stylu aplikacji Moises:
-1. **Encja Projektu (Stem Project)**: Z każdego utworu można utworzyć niezależny projekt (lub kilka projektów z różnymi miksami i wersjami modeli). Oryginalny plik audio ani wpis w bibliotece nigdy nie są modyfikowane ani powielane na dysku.
-2. **Drobnoziarnista Taksonomia Stemów (Fine-Grained Stem Taxonomy)**: Zamiast ograniczać się do 4 ścieżek, system powinien wspierać hierarchiczne rozbicie:
+In the existing implementation (ADR 0012) the player supported 4 basic stems (*Vocals*, *Drums*, *Bass*, *Other*) as a global cache for the track. The user, however, needs a workflow in the style of the Moises app:
+1. **Project Entity (Stem Project)**: An independent project (or several projects with different mixes and model versions) can be created from any track. Neither the original audio file nor the library entry is ever modified or duplicated on disk.
+2. **Fine-Grained Stem Taxonomy**: Instead of being limited to 4 stems, the system should support a hierarchical breakdown:
    - *Vocals*: Lead Vocal, Backing Vocals / Choir.
-   - *Drums*: Kick, Snare, Hi-Hat, Toms, Cymbals, Percussion (oraz nadrzędny *Full Drums*).
+   - *Drums*: Kick, Snare, Hi-Hat, Toms, Cymbals, Percussion (and the parent *Full Drums*).
    - *Bass*: Bass (Electric / Upright / Synth).
-   - *Guitars*: Lead Electric, Rhythm Electric, Acoustic Guitar (oraz nadrzędny *All Guitars*).
+   - *Guitars*: Lead Electric, Rhythm Electric, Acoustic Guitar (and the parent *All Guitars*).
    - *Keys*: Piano, Electric Piano / Organ, Synth / Pads.
    - *Orchestral & Other*: Strings, Brass, Woodwinds, Other / Residual.
-3. **Kaskadowa Architektura Separacji (Cascaded Separation)**: Ponieważ żaden pojedynczy model ML nie dzieli jednocześnie utworu na 15 instrumentów o wysokiej jakości, stosujemy 2-etapową kaskadę:
-   - **Etap 1 (Baza)**: Model bazowy (4-stem lub 6-stem HTDemucs 6s) lub wbudowany filtr Linkwitz-Riley DSP.
-   - **Etap 2 (Specjaliści)**: Modele dedykowane uruchamiane na wyodrębnionych stemach nadrzędnych (np. model perkusyjny na ścieżce *Drums*, model wokalny na ścieżce *Vocals*).
-   - **Warunek Rekonstrukcji**: Każdy etap zachowuje resztę spektralną (residual), gwarantując, że suma wszystkich liści w drzewie stemów matematycznie rekonstruuje oryginał bez zniekształceń fazowych.
-4. **Krzywa Głośności (Volume Mapping)**:
-   - $0\%$ = wyciszenie (cisza / $-\infty\text{ dB}$).
-   - $75\%$ = unity gain ($0.0\text{ dB}$, mnożnik liniowy $1.0\times$ — domyślny miks brzmi identycznie jak oryginalny utwór).
-   - $100\%$ = headroom boost ($+6.02\text{ dB}$, mnożnik liniowy $\approx 2.0\times$).
-   - Płynna regulacja w audio callbacku GStreamera zapobiegająca trzaskom oraz zintegrowany True-Peak Limiter na szynie Master.
+3. **Cascaded Separation Architecture**: Because no single ML model splits a track into 15 high-quality instruments at once, we use a 2-stage cascade:
+   - **Stage 1 (Base)**: A base model (4-stem, or 6-stem HTDemucs 6s) or the built-in Linkwitz-Riley DSP filter.
+   - **Stage 2 (Specialists)**: Dedicated models run on the extracted parent stems (e.g. a drum model on the *Drums* stem, a vocal model on the *Vocals* stem).
+   - **Reconstruction Condition**: Every stage keeps the spectral residual, which guarantees that the sum of all leaves in the stem tree mathematically reconstructs the original without phase distortion.
+4. **Volume Mapping**:
+   - $0\%$ = mute (silence / $-\infty\text{ dB}$).
+   - $75\%$ = unity gain ($0.0\text{ dB}$, linear multiplier $1.0\times$ — the default mix sounds identical to the original track).
+   - $100\%$ = headroom boost ($+6.02\text{ dB}$, linear multiplier $\approx 2.0\times$).
+   - Smooth adjustment in the GStreamer audio callback that prevents clicks, and an integrated True-Peak Limiter on the Master bus.
 
 ---
 
-## 2. Decyzje Architektoniczne
+## 2. Architectural Decisions
 
-### 2.1. Model Danych w SQLite
-Wprowadzamy addytywne tabele w `storage`:
+### 2.1. SQLite Data Model
+We introduce additive tables in `storage`:
 - `stem_projects`: `id`, `track_id`, `track_hash`, `title`, `cover_uri`, `created_at`, `updated_at`, `status` (`queued`, `separating`, `ready`, `failed`), `stage_mask`, `disk_size_bytes`, `metadata_json`.
-- `stem_project_channels`: `id`, `project_id`, `stem_type` (np. `lead_vocal`, `kick`, `snare`, `bass`), `parent_stem`, `file_path`, `sample_rate`, `channels`, `duration_ms`, `quality_tier` (`high_quality`, `experimental`, `dsp_fallback`), `color_hex`.
-- `stem_project_mixes`: `id`, `project_id`, `name`, `is_default`, `volumes_json` (mapa `stem_type -> { volume: 0.75, pan: 0.0, mute: false, solo: false }`), `master_volume`, `updated_at`.
+- `stem_project_channels`: `id`, `project_id`, `stem_type` (e.g. `lead_vocal`, `kick`, `snare`, `bass`), `parent_stem`, `file_path`, `sample_rate`, `channels`, `duration_ms`, `quality_tier` (`high_quality`, `experimental`, `dsp_fallback`), `color_hex`.
+- `stem_project_mixes`: `id`, `project_id`, `name`, `is_default`, `volumes_json` (a map `stem_type -> { volume: 0.75, pan: 0.0, mute: false, solo: false }`), `master_volume`, `updated_at`.
 
-### 2.2. Mapowanie Głośności Suwaka (Slider to Gain Mapping)
-Dla wartości suwaka $v \in [0.0, 1.0]$:
+### 2.2. Slider to Gain Mapping
+For a slider value $v \in [0.0, 1.0]$:
 ```rust
 pub fn slider_to_linear_gain(v: f32) -> f32 {
     let v = v.clamp(0.0, 1.0);
     if v <= 0.0001 {
         0.0
     } else if v <= 0.75 {
-        // Płynna krzywa wykładniczo-potęgowa od ciszy (-60 dB) do 0 dB (1.0x) przy 75%
+        // Smooth power curve from silence (-60 dB) to 0 dB (1.0x) at 75%
         let normalized = v / 0.75;
         normalized.powf(2.2)
     } else {
-        // Płynny boost od 1.0x (0 dB) do 2.0x (+6.02 dB) przy 100%
+        // Smooth boost from 1.0x (0 dB) to 2.0x (+6.02 dB) at 100%
         let boost_norm = (v - 0.75) / 0.25;
         1.0 + boost_norm * (2.0f32.powf(6.0206 / 20.0) - 1.0)
     }
 }
 ```
-Funkcja ta gwarantuje:
+This function guarantees:
 1. $v = 0.75 \implies g = 1.0$ ($0.0\text{ dB}$).
 2. $v = 1.0 \implies g \approx 2.0$ ($+6.02\text{ dB}$).
-3. $v = 0.0 \implies g = 0.0$ (cisza).
-4. Subtelna, naturalna krzywa w stylu faderów studyjnych.
+3. $v = 0.0 \implies g = 0.0$ (silence).
+4. A subtle, natural curve in the style of studio faders.
 
-### 2.3. Pakiety Modeli (Model Packs) w Model Managerze
-Dzielimy modele na przejrzyste pakiety:
+### 2.3. Model Packs in the Model Manager
+We split the models into clear packs:
 1. **Core 4-Stem Pack**: HTDemucs v4 (Vocals, Drums, Bass, Other).
-2. **Extended 6-Stem Pack**: HTDemucs 6s (dodaje Guitars, Piano).
+2. **Extended 6-Stem Pack**: HTDemucs 6s (adds Guitars, Piano).
 3. **Vocal Isolation & Harmonies Pack**: UVR MDX-B Karaoke (Lead Vocal vs Backing Vocals).
 4. **Drum Kit Decomposition Pack**: Demucs Drums / Spleeter drum piece model (Kick, Snare, Hi-Hat, Toms, Cymbals).
 5. **Acoustic & Orchestral Pack**: Open-Unmix / MDX23C (Strings, Brass, Woodwinds).
-6. **Native DSP Cascaded Fallback**: Wbudowany w kod Auralune, zerowe pobieranie danych, matematyczna rekonstrukcja $100\%$.
+6. **Native DSP Cascaded Fallback**: Built into the Auralune code, no data to download, $100\%$ mathematical reconstruction.
 
-### 2.4. Integracja z GStreamer i Izolacja Wątku Audio
-- Każdy wyodrębniony kanał projektu otrzymuje dedykowaną gałąź w elemencie `audiomixer` podłączonym do `queue_in -> AuraluneDsp`.
-- Zmiana głośności i panoramy odbywa się poprzez właściwości elementów GStreamer bez blokowania wątku i bez alokacji w callbacku audio.
-- Odtwarzacz zachowuje pełne wsparcie dla Rubber Band, SoundTouch, korektora graficznego 10-band, PEQ, limitera oraz pętli A-B.
+### 2.4. GStreamer Integration and Audio Thread Isolation
+- Every extracted project channel gets a dedicated branch in the `audiomixer` element connected to `queue_in -> AuraluneDsp`.
+- Volume and pan change through GStreamer element properties, without blocking the thread and without allocation in the audio callback.
+- The player keeps full support for Rubber Band, SoundTouch, the 10-band graphic equalizer, PEQ, the limiter and the A-B loop.
 
 ---
 
-## 3. Konsekwencje i Bezpieczeństwo
-- **Bezpieczeństwo danych**: Żadne pliki źródłowe użytkowniczki nie są nadpisywane.
-- **Pamięć dyskowa**: Stemy są buforowane w skompresowanym formacie FLAC lub WAV pod `~/.cache/auralune/stem_projects/<project_id>/` z możliwością wyczyszczenia jednym kliknięciem.
-- **Licencje**: Wszystkie modele posiadają jawnie zadeklarowane licencje i sumy kontrolne SHA-256.
+## 3. Consequences and Safety
+- **Data safety**: None of the user's source files are overwritten.
+- **Disk space**: Stems are cached as compressed FLAC or WAV under `~/.cache/auralune/stem_projects/<project_id>/` and can be cleared with one click.
+- **Licences**: All models have explicitly declared licences and SHA-256 checksums.

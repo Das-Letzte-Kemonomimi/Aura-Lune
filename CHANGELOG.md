@@ -1,7 +1,7 @@
 # Changelog Rules & Writing Guide
 
 > **Looking for release history?**
-> All release notes and unreleased development highlights live in [`src/data/changelog.json`](src/data/changelog.json) (Single Source of Truth) and are shown directly inside the app under **Settings → Updates & Changelog**, on **GitHub Releases**, and on rolling **`dev-build`** pre-releases.
+> All release notes and unreleased development highlights live in [`src/data/changelog.json`](src/data/changelog.json) (Single Source of Truth) and are shown directly inside the app under **Settings → Updates & Changelog** and on **GitHub Releases**.
 
 This file defines the rules AI coding agents and contributors **must follow** whenever making user-facing changes in Aura-Lune.
 
@@ -11,7 +11,7 @@ This file defines the rules AI coding agents and contributors **must follow** wh
 
 - **File to update**: `src/data/changelog.json` (prefer using `npm run changelog:add` rather than editing JSON by hand).
 - **Target entry**: During normal work on `dev`, append entries to the single active **`"isDev": true`** object at index `0` (matching the current `-dev` app version, e.g. `1.1.6-dev`).
-  - Builds on the **`dev`** channel (`auralune-dev`, `npm run tauri dev`) automatically display this entry at the top of **Settings → Updates & Changelog**.
+  - Builds on the **`dev`** channel (`npm run tauri dev` or any `-dev` version) automatically display this entry at the top of **Settings → Updates & Changelog**.
   - Builds on the **`stable`** channel automatically hide `"isDev": true` entries until release day.
 - **Never duplicate**: Do not add historical markdown blocks back into this file, do not re-create `CHANGELOG_PENDING.md`, and never hardcode entries inside `ChangelogView.tsx`.
 
@@ -86,6 +86,6 @@ EOF
 # Validate schema, isDev / isLatest invariants, en/pl parity, and jargon checks
 npm run changelog:validate
 
-# At release time (/release): promote the active isDev block to X.Y.Z
+# At release time (/release): promote the active isDev block to X.Y.Z (codename optional)
 npm run changelog:promote -- 1.2.0 "Release Codename"
 ```

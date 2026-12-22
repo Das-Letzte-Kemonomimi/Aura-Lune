@@ -1,29 +1,29 @@
-# ADR 0001: Strategia integracji silników DSP (SoundTouch i Rubber Band) z GStreamerem
+# ADR 0001: Strategy for integrating DSP engines (SoundTouch and Rubber Band) with GStreamer
 
-- **Status**: Zaakceptowany do etapu prototypowania (Etap 0)
-- **Data**: 2026-10-17
-- **Autorzy**: Zespół Kitsune Player / Auralune
-- **Kontekst**: Odtwarzacz wymaga niezależnej zmiany wysokości dźwięku (pitch: półtony/centy), tempa (tempo_ratio) oraz prędkości (rate_ratio) w czasie rzeczywistym, z możliwością wyboru silnika: **SoundTouch** lub **Rubber Band**.
+- **Status**: Accepted for the prototyping stage (Stage 0)
+- **Date**: 2026-10-17
+- **Authors**: Kitsune Player / Auralune Team
+- **Context**: The player needs independent, real-time control of pitch (semitones/cents), tempo (tempo_ratio) and speed (rate_ratio), with a choice of engine: **SoundTouch** or **Rubber Band**.
 
 ---
 
-## 1. Badane opcje architektoniczne
+## 1. Architectural options considered
 
-### Opcja 1: Hybrydowa z natywnym elementem GStreamera dla SoundTouch (`pitch`) + dedykowanym elementem dla Rubber Band
-- **Opis**:
-  - Dla **SoundTouch**: Użycie oficjalnego pluginu GStreamera `pitch` (`gst-plugins-bad`), który wewnętrznie opakowuje SoundTouch i udostępnia właściwości GObject: `pitch`, `tempo`, `rate`.
-  - Dla **Rubber Band**: Zbudowanie niestandardowego elementu GStreamera w Rust (`gst::subclass::AudioFilter`) linkującego z `librubberband` przez C ABI (`rubberband-c.h`).
-- **Zalety**:
-  - SoundTouch działa od razu „out of the box” na Arch/CachyOS bez konieczności pisania własnego buforowania, z natywną obsługą zdarzeń segmentów i zegara GStreamera.
-  - Wykorzystuje zoptymalizowane konwersje formatów audio wewnątrz potoku GStreamera.
-- **Wady**:
-  - Dwa różne mechanizmy obsługi wewnętrznego stanu procesorów.
-  - Ograniczona kontrola nad parametrami specyficznymi dla SoundTouch (np. tryb mowy, rozmiar sekwencji AA), które nie wszystkie są wyeksponowane przez właściwości elementu `pitch`.
+### Option 1: Hybrid, with the native GStreamer element for SoundTouch (`pitch`) + a dedicated element for Rubber Band
+- **Description**:
+  - For **SoundTouch**: use the official GStreamer `pitch` plugin (`gst-plugins-bad`), which wraps SoundTouch internally and exposes GObject properties: `pitch`, `tempo`, `rate`.
+  - For **Rubber Band**: build a custom GStreamer element in Rust (`gst::subclass::AudioFilter`) that links to `librubberband` through its C ABI (`rubberband-c.h`).
+- **Advantages**:
+  - SoundTouch works out of the box on Arch/CachyOS without custom buffering, with native handling of GStreamer segment events and the clock.
+  - Uses the optimised audio format conversions inside the GStreamer pipeline.
+- **Disadvantages**:
+  - Two different mechanisms for managing the processors' internal state.
+  - Limited control over SoundTouch-specific parameters (e.g. speech mode, AA sequence size), not all of which are exposed through the properties of the `pitch` element.
 
-### Opcja 2: Zunifikowany filtr potoku oparty na wspólnym trait `AudioProcessor`
-- **Opis**:
-  - Stworzenie ujednoliconego elementu GStreamera (`kitsune-dsp-filter` oparty na `gst_audio::subclass::AudioFilter`), który deleguje przetwarzanie próbek do instancji implementującej trait `AudioProcessor`.
-  - Zarówno `SoundTouchProcessor`, jak i `RubberBandProcessor` implementują ten sam interfejs:
+### Option 2: A unified pipeline filter based on a shared `AudioProcessor` trait
+- **Description**:
+  - Create a unified GStreamer element (`kitsune-dsp-filter`, based on `gst_audio::subclass::AudioFilter`) that delegates sample processing to an instance implementing the `AudioProcessor` trait.
+  - Both `SoundTouchProcessor` and `RubberBandProcessor` implement the same interface:
     ```rust
     pub trait AudioProcessor: Send {
         fn name(&self) -> &'static str;
@@ -35,36 +35,36 @@
         fn drain(&mut self, output: &mut Vec<f32>) -> Result<ProcessStatus, DspError>;
     }
     ```
-- **Zalety**:
-  - Identyczna semantyka, wspólna telemetria, zbieżne testy jednostkowe na surowych buforach PCM bez udziału całego pipeline'u GStreamera.
-  - Pełna kontrola nad flushowaniem buforów, paddingiem i kompensacją opóźnienia.
-  - Łatwa wymiana implementacji w testach (np. MockProcessor do testów seek/EOS).
-- **Wady**:
-  - Wymaga implementacji adaptera FFI dla obu silników (aczkolwiek SoundTouch i Rubber Band posiadają dobrze udokumentowane C ABI).
+- **Advantages**:
+  - Identical semantics, shared telemetry, and consistent unit tests on raw PCM buffers without the whole GStreamer pipeline.
+  - Full control over buffer flushing, padding and latency compensation.
+  - Easy to swap the implementation in tests (e.g. a MockProcessor for seek/EOS tests).
+- **Disadvantages**:
+  - Requires an FFI adapter for both engines (although SoundTouch and Rubber Band both have a well-documented C ABI).
 
 ---
 
-## 2. Macierz oceny kryteriów
+## 2. Evaluation matrix
 
-| Kryterium | Opcja 1 (Gotowy `pitch` + adapter Rubber Band) | Opcja 2 (Wspólny `AudioProcessor` w elemencie GStreamera) |
+| Criterion | Option 1 (Ready-made `pitch` + Rubber Band adapter) | Option 2 (Shared `AudioProcessor` in a GStreamer element) |
 |---|---|---|
-| **Dynamiczny pitch/tempo/rate** | Bardzo dobry dla SoundTouch (`pitch.set_property("pitch", ...)`); dla Rubber Band wymaga adaptera. | Doskonały: wspólne wygładzanie parametrów (parameter smoothing) na granicach bloków audio. |
-| **Obsługa Seek** | Automatyczna przez GStreamer dla SoundTouch; wymaga poprawnej implementacji `GstEvent::Seek` i resetu w adapterze. | Kontrolowana jawnie przez reset i drain w `AudioProcessor::reset()`. |
-| **EOS & Drain** | `pitch` w GStreamerze poprawnie przepycha pozostałe próbki przed EOS. | Wymaga dokładnej obsługi `drain()` w filtrze, aby nie obcinać wybrzmienia końcówki utworu. |
-| **Gapless Playback** | GStreamer radzi sobie dobrze przy `playbin3` / dynamicznym linkowaniu padów, ale zmiana parametrów pomiędzy utworami wymaga resetu filtrów. | Umożliwia precyzyjny reset stanu bez destrukcji i ponownej alokacji buforów pomiędzy utworami. |
-| **Kompensacja latencji** | Element `pitch` deklaruje opóźnienie w pipeline GStreamera. | Jawne raportowanie `latency_frames()` i przesyłanie zdarzenia `GstMessageLatency` do magistrali. |
-| **Użycie CPU & Xruns** | SoundTouch: bardzo niskie (<1% CPU). Rubber Band (R3): wyższe (ok. 2-5% CPU), zależne od trybu transjentów. | Identyczne zużycie CPU dla rdzeni DSP, zoptymalizowany brak niepotrzebnych kopii pamięci. |
-| **Licencjonowanie** | SoundTouch: LGPL-2.1-or-later. Rubber Band: GPL-2.0-or-later. | Dokładnie to samo: włączenie Rubber Band wymusza GPL-3.0-or-later dla całego artefaktu binarnego. |
-| **Packaging (Arch/CachyOS)** | Pakiety systemowe `gstreamer`, `gst-plugins-bad`, `soundtouch` i `rubberband` są dostępne w repozytorium dystrybucji. | Wymaga nagłówków dev `rubberband` i `soundtouch` w czasie budowy (oba są obecne w systemie deweloperskim). |
+| **Dynamic pitch/tempo/rate** | Very good for SoundTouch (`pitch.set_property("pitch", ...)`); Rubber Band needs an adapter. | Excellent: shared parameter smoothing at audio block boundaries. |
+| **Seek handling** | Automatic through GStreamer for SoundTouch; the adapter needs a correct `GstEvent::Seek` implementation and reset. | Controlled explicitly through reset and drain in `AudioProcessor::reset()`. |
+| **EOS & Drain** | `pitch` in GStreamer correctly pushes the remaining samples before EOS. | Requires careful `drain()` handling in the filter so the tail of the track is not cut off. |
+| **Gapless Playback** | GStreamer copes well with `playbin3` / dynamic pad linking, but changing parameters between tracks requires a filter reset. | Allows a precise state reset between tracks without destroying and reallocating buffers. |
+| **Latency compensation** | The `pitch` element declares its latency in the GStreamer pipeline. | Explicit `latency_frames()` reporting and a `GstMessageLatency` event posted to the bus. |
+| **CPU usage & Xruns** | SoundTouch: very low (<1% CPU). Rubber Band (R3): higher (about 2-5% CPU), depending on the transients mode. | Identical CPU usage for the DSP cores, optimised by avoiding unnecessary memory copies. |
+| **Licensing** | SoundTouch: LGPL-2.1-or-later. Rubber Band: GPL-2.0-or-later. | Exactly the same: including Rubber Band forces GPL-3.0-or-later for the whole binary artifact. |
+| **Packaging (Arch/CachyOS)** | The system packages `gstreamer`, `gst-plugins-bad`, `soundtouch` and `rubberband` are available in the distribution's repository. | Requires the `rubberband` and `soundtouch` dev headers at build time (both are present on the development system). |
 
 ---
 
-## 3. Decyzja
+## 3. Decision
 
-1. **W Etapie 0 (Spike & Walking Skeleton)**:
-   - Jako bazowy wariant odtwarzania i weryfikacji pipeline'u przyjmujemy element **`pitch` (SoundTouch)** z `gst-plugins-bad`. Zapewnia on natychmiastowe działanie, stabilność wątkową i bezpośrednią weryfikację integracji PipeWire.
-   - Jednocześnie wdrażamy warstwę abstrakcji domenowej `crates/dsp-api` (`AudioProcessor`, `DspParams`, `AudioFormat`), która definiuje matematyczny model konwersji (np. półtony na współczynnik pitch: $ratio = 2^{\frac{semitones}{12}}$).
-2. **W Etapie 3 (Pełne DSP)**:
-   - Wdrażamy natywny moduł `crates/dsp-rubberband` wykorzystujący `rubberband-c.h` (`RubberBandLiveShifter` / `RubberBandStretcher`) jako wymienny procesor w potoku lub za pośrednictwem dedykowanego filtru `gst::subclass`.
-3. **Licencja repozytorium**:
-   - Przyjmujemy **GPL-3.0-or-later** dla całego projektu, co w pełni respektuje licencję GPL-2.0-or-later biblioteki Rubber Band oraz LGPL-2.1-or-later biblioteki SoundTouch.
+1. **In Stage 0 (Spike & Walking Skeleton)**:
+   - We adopt the **`pitch` (SoundTouch)** element from `gst-plugins-bad` as the baseline for playback and pipeline verification. It works immediately, is thread-stable and lets us verify the PipeWire integration directly.
+   - At the same time we introduce the domain abstraction layer `crates/dsp-api` (`AudioProcessor`, `DspParams`, `AudioFormat`), which defines the mathematical conversion model (e.g. semitones to a pitch ratio: $ratio = 2^{\frac{semitones}{12}}$).
+2. **In Stage 3 (Full DSP)**:
+   - We introduce the native `crates/dsp-rubberband` module, which uses `rubberband-c.h` (`RubberBandLiveShifter` / `RubberBandStretcher`) as an interchangeable processor in the pipeline or through a dedicated `gst::subclass` filter.
+3. **Repository licence**:
+   - We adopt **GPL-3.0-or-later** for the whole project, which fully respects the GPL-2.0-or-later licence of the Rubber Band library and the LGPL-2.1-or-later licence of the SoundTouch library.

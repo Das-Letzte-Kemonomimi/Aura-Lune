@@ -1,66 +1,66 @@
-# ADR 0002: Tryb Pro Audio, kodeki Bluetooth, obsługa formatu Opus oraz zasada nienaruszalności plików
+# ADR 0002: Pro Audio mode, Bluetooth codecs, Opus support and the file inviolability rule
 
-- **Status**: Zaakceptowany
-- **Data**: 2026-10-17
-- **Autorzy**: Zespół Kitsune Player / Auralune
-- **Kontekst**: Użytkowniczka zgłosiła potrzebę:
-  1. Trybu „Pro Audio” (wysoka wierność, bit-perfect, profil Pro Audio w PipeWire, ominięcie zbędnego resamplingu).
-  2. Wykrywania i przełączania zaawansowanych kodeków Bluetooth (LDAC, aptX HD, aptX, AAC, SBC-XQ, SBC).
-  3. Pełnej obsługi formatu Opus (odtwarzanie oraz transkodowanie/konwersja do innych formatów).
-  4. Rygorystycznej zasady nienaruszalności plików: **całkowity brak możliwości usunięcia fizycznych plików z dysku z poziomu aplikacji**.
-
----
-
-## 1. Tryb „Pro Audio” (PipeWire)
-
-### Problem
-Domyślne serwery dźwięku często resamplują każdy strumień do 48 kHz / 16-bit i stosują programowy mikser o zmiennym opóźnieniu.
-
-### Decyzja
-- Aplikacja integruje się z profilem `pro-audio` w PipeWire oraz konfiguruje właściwości strumienia GStreamera (`pipewiresink`):
-  - Ustawienie priorytetu strumienia czasu rzeczywistego (`media.category = "Playback"`, `media.role = "Music"`).
-  - Możliwość bezpośredniego przełączenia karty dźwiękowej ALSA w profil `pro-audio` (dostępny w systemie m.in. dla interfejsów Scarlett Solo, kart zintegrowanych i przetworników USB DAC).
-  - W trybie Pro Audio wyłączany jest resampling, a strumień jest negocjowany w natywnej częstotliwości próbkowania pliku źródłowego (bit-perfect).
+- **Status**: Accepted
+- **Date**: 2026-10-17
+- **Authors**: Kitsune Player / Auralune Team
+- **Context**: The user asked for:
+  1. A "Pro Audio" mode (high fidelity, bit-perfect, the Pro Audio profile in PipeWire, no unnecessary resampling).
+  2. Detection and switching of advanced Bluetooth codecs (LDAC, aptX HD, aptX, AAC, SBC-XQ, SBC).
+  3. Full support for the Opus format (playback and transcoding/conversion to other formats).
+  4. A strict file inviolability rule: **no way at all to delete physical files from disk from within the application**.
 
 ---
 
-## 2. Zarządzanie kodekami Bluetooth (LDAC, aptX HD, aptX, AAC, SBC-XQ, SBC)
+## 1. "Pro Audio" mode (PipeWire)
 
 ### Problem
-Użytkowniczka posiadająca słuchawki Bluetooth (A2DP) chce mieć możliwość wyboru najwyższej jakości transmisji (np. Sony LDAC z bitrate 990 kbps, Qualcomm aptX HD lub SBC-XQ) bezpośrednio z poziomu odtwarzacza.
+Default sound servers often resample every stream to 48 kHz / 16-bit and use a software mixer with variable latency.
 
-### Decyzja
-- PipeWire (poprzez moduł `spa-bluez5` i WirePlumber / Pulse interface) reprezentuje kodeki Bluetooth jako profile karty `bluez_card.*`:
-  - `a2dp-sink-ldac` (Sony LDAC - do 990 kbps, 96 kHz / 24-bit)
+### Decision
+- The application integrates with the `pro-audio` profile in PipeWire and configures the properties of the GStreamer stream (`pipewiresink`):
+  - Sets the real-time stream priority (`media.category = "Playback"`, `media.role = "Music"`).
+  - Can switch an ALSA sound card directly to the `pro-audio` profile (available on the system for, among others, Scarlett Solo interfaces, integrated cards and USB DACs).
+  - In Pro Audio mode resampling is disabled, and the stream is negotiated at the native sample rate of the source file (bit-perfect).
+
+---
+
+## 2. Bluetooth codec management (LDAC, aptX HD, aptX, AAC, SBC-XQ, SBC)
+
+### Problem
+A user with Bluetooth headphones (A2DP) wants to choose the highest transmission quality (e.g. Sony LDAC at 990 kbps, Qualcomm aptX HD or SBC-XQ) directly from the player.
+
+### Decision
+- PipeWire (through the `spa-bluez5` module and the WirePlumber / Pulse interface) represents Bluetooth codecs as profiles of the `bluez_card.*` card:
+  - `a2dp-sink-ldac` (Sony LDAC - up to 990 kbps, 96 kHz / 24-bit)
   - `a2dp-sink-aptx_hd` (Qualcomm aptX HD)
   - `a2dp-sink-aptx` (Qualcomm aptX)
   - `a2dp-sink-aac` (MPEG-4 AAC)
   - `a2dp-sink-sbc_xq` (SBC Dual Channel High Quality)
   - `a2dp-sink` (Standard SBC)
-- Moduł `crates/audio-engine/src/device.rs` skanuje podłączone urządzenia Bluetooth, parsuje dostępne kodeki i udostępnia metodę przełączania profilu kodeka w czasie rzeczywistym.
+- The `crates/audio-engine/src/device.rs` module scans connected Bluetooth devices, parses the available codecs and exposes a method for switching the codec profile in real time.
 
 ---
 
-## 3. Obsługa formatu Opus i nieniszczący transkoder plików
+## 3. Opus support and a non-destructive file transcoder
 
 ### Problem
-Format Opus zapewnia najwyższą jakość audio przy niskich przepływnościach, a użytkowniczka potrzebuje zarówno odtwarzania, jak i konwersji plików audio do innego formatu (np. FLAC/WAV $\rightarrow$ Opus).
+Opus offers the best audio quality at low bitrates, and the user needs both playback and conversion of audio files to another format (e.g. FLAC/WAV $\rightarrow$ Opus).
 
-### Decyzja
-- **Odtwarzanie**: `uridecodebin` automatycznie wykorzystuje element `opusdec` i `oggdemux`. Przetestowano pomyślne odtwarzanie i modulację DSP (pitch/tempo) na natywnym strumieniu Opus 48 kHz.
-- **Konwersja (Transkoder)**: Implementacja modułu `Transcoder` w `audio-engine`, który buduje dedykowany potok eksportu:
+### Decision
+- **Playback**: `uridecodebin` automatically uses the `opusdec` and `oggdemux` elements. Playback and DSP modulation (pitch/tempo) were tested successfully on a native 48 kHz Opus stream.
+- **Conversion (Transcoder)**: a `Transcoder` module in `audio-engine` builds a dedicated export pipeline:
   `uridecodebin -> audioconvert -> audioresample -> [encoder: opusenc | flacenc | wavenc] -> filesink`
-- Konwersja odbywa się w tle, a plik wynikowy zapisywany jest pod nową ścieżką z odpowiednim rozszerzeniem.
+- Conversion runs in the background, and the output file is saved under a new path with the appropriate extension.
 
 ---
 
-## 4. Zasada bezpieczeństwa: Całkowity zakaz usuwania plików z dysku
+## 4. Safety rule: deleting files from disk is completely forbidden
 
 ### Problem
-Ryzyko przypadkowego skasowania cennych plików muzycznych przez operacje w interfejsie odtwarzacza.
+The risk of accidentally deleting valuable music files through actions in the player's interface.
 
-### Decyzja
-- **Żelazna zasada**: Kod backendu odtwarzacza **nigdy nie usuwa fizycznych plików z dysku**.
-- W całym repozytorium zabrania się używania funkcji `std::fs::remove_file` w odniesieniu do plików biblioteki audio.
-- Wszelkie operacje typu „Usuń” w UI oznaczają wyłącznie usunięcie wpisu z playlisty, kolejki odtwarzania lub indeksu bazy danych — bez jakiejkolwiek ingerencji w system plików.
-- Transkoder zapisuje nowy plik, nie nadpisując ani nie usuwając oryginału.
+### Decision
+- **Iron rule**: the player's backend code **never deletes physical files from disk**.
+- Using `std::fs::remove_file` on audio library files is forbidden throughout the repository.
+- Every "Delete" action in the UI only removes an entry from a playlist, the playback queue or the database index, without touching the file system in any way.
+- The transcoder writes a new file and neither overwrites nor deletes the original.

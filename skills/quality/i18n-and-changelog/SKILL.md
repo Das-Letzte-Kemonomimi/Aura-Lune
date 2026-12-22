@@ -15,7 +15,7 @@ description: Synchronize UI translations across all eleven Aura-Lune locales (`e
 
 Entries are written in English and Polish only; other UI languages show the English text.
 
-1. Check [CHANGELOG.md](../../../../CHANGELOG.md) to decide if an entry belongs:
+1. Check [CHANGELOG.md](../../../CHANGELOG.md) to decide if an entry belongs:
    - **Add**: new features, audible/visual bug fixes, crash/hang fixes, noticeable speedups, security changes affecting users.
    - **Skip**: internal refactors, tests, lint/CI tweaks, documentation, or skill/hook changes.
 2. Rewrite technical changes into plain, listener-friendly sentences (one crisp sentence per item; zero internal file paths, symbol/hook/IPC names, or plumbing acronyms).
