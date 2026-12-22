@@ -90,10 +90,12 @@ export function encodeShieldsPart(text) {
 
 /** Updates version tag link + shields badge line inside README.md or README.pl.md. */
 export function rewriteReadmeBadge(content, { version, codename, label = 'version', quotes = 'english' }) {
-  const [openQ, closeQ] = quotes === 'polish' ? ['„', '”'] : ['“', '”'];
-  const encodedTitle = encodeShieldsPart(`${openQ}${codename}${closeQ}`);
+  const cleanName = typeof codename === 'string' ? codename.trim() : '';
   const alt = label === 'wersja' ? 'Wersja' : 'Version';
-  const nextLine = `    <a href="https://github.com/${REPO}/releases/tag/v${version}"><img src="https://img.shields.io/badge/${label}-${version}_${encodedTitle}-f43f5e.svg?style=for-the-badge" alt="${alt}" /></a>`;
+  const badgeText = cleanName
+    ? `${version}_${encodeShieldsPart(`${quotes === 'polish' ? '„' : '“'}${cleanName}”`)}`
+    : version;
+  const nextLine = `    <a href="https://github.com/${REPO}/releases/tag/v${version}"><img src="https://img.shields.io/badge/${label}-${badgeText}-f43f5e.svg?style=for-the-badge" alt="${alt}" /></a>`;
   const lineRe = /^[ \t]*<a href="https:\/\/github\.com\/[^"]+\/releases\/tag\/v[^"]+"><img src="https:\/\/img\.shields\.io\/badge\/(?:version|wersja)-[^"]+"[^>]*><\/a>/m;
   if (!lineRe.test(content)) {
     throw new Error(`Could not locate existing '${label}' shields badge line in README.`);
@@ -187,7 +189,12 @@ function runGit(root, args, { allowFail = false } = {}) {
 }
 
 function runShell(root, cmd, args) {
-  const res = spawnSync(cmd, args, { cwd: root, stdio: 'inherit' });
+  const isWinNpm = process.platform === 'win32' && cmd === 'npm';
+  const res = spawnSync(isWinNpm ? 'npm.cmd' : cmd, args, {
+    cwd: root,
+    stdio: 'inherit',
+    shell: isWinNpm,
+  });
   if (res.status !== 0) {
     throw new Error(`Command failed (${res.status}): ${cmd} ${args.join(' ')}`);
   }
@@ -306,9 +313,6 @@ function cmdPrepare(root, flags, positional) {
   });
 
   const codename = typeof flags.codename === 'string' ? flags.codename.trim() : '';
-  if (!codename) {
-    throw new Error('Missing --codename "<English release codename>".');
-  }
   const codenamePl = typeof flags['codename-pl'] === 'string' && flags['codename-pl'].trim()
     ? flags['codename-pl'].trim()
     : codename;
@@ -323,7 +327,8 @@ function cmdPrepare(root, flags, positional) {
     throw new Error(`Tag v${targetVersion} already exists locally.`);
   }
 
-  console.log(`\n🌸 Release Plan: v${targetVersion} — „${codename}” (PL badge: „${codenamePl}”)`);
+  const planTitle = codename ? `v${targetVersion} — „${codename}” (PL badge: „${codenamePl}”)` : `v${targetVersion}`;
+  console.log(`\n🌸 Release Plan: ${planTitle}`);
   console.log(`   Base stable : v${latestStable ?? 'none'}`);
   console.log(`   Next dev    : v${nextDev}`);
   console.log(`   Merge mode  : ${prMode ? `PR branch release/v${targetVersion} -> main` : flags['no-merge'] ? 'dev only (--no-merge)' : 'local merge dev -> main (--no-ff)'}\n`);
@@ -377,11 +382,21 @@ function cmdPrepare(root, flags, positional) {
     runShell(root, 'bash', ['tests/run_all_tests.sh', ...testArgs]);
 
     // 5. Commit & branch topology
+    const prepareCommitMsg = codename
+      ? `chore(release): prepare v${targetVersion} (${codename})`
+      : `chore(release): prepare v${targetVersion}`;
+    const releaseTitle = codename
+      ? `Release v${targetVersion} — ${codename}`
+      : `Release v${targetVersion}`;
+    const releaseHeading = codename
+      ? `**v${targetVersion} — „${codename}”**`
+      : `**v${targetVersion}**`;
+
     if (prMode) {
       const relBranch = `release/v${targetVersion}`;
       runGit(root, ['checkout', '-b', relBranch]);
       runGit(root, ['add', '-A']);
-      runGit(root, ['commit', '-m', `chore(release): prepare v${targetVersion} (${codename})`]);
+      runGit(root, ['commit', '-m', prepareCommitMsg]);
       runGit(root, ['checkout', branch]);
       runShell(root, 'bash', ['packaging/bump-version.sh', nextDev]);
       runGit(root, ['add', '-A']);
@@ -401,9 +416,9 @@ function cmdPrepare(root, flags, positional) {
           '--head',
           relBranch,
           '--title',
-          `Release v${targetVersion} — ${codename}`,
+          releaseTitle,
           '--body',
-          `Release **v${targetVersion} — „${codename}”**.\n\nMerging this PR automatically builds and publishes \`v${targetVersion}\` on \`main\`.\n\n${notes}`,
+          `Release ${releaseHeading}.\n\nMerging this PR automatically builds and publishes \`v${targetVersion}\` on \`main\`.\n\n${notes}`,
         ]);
       } else {
         console.log(`\n✅ Prepared ${relBranch} and started ${nextDev} on ${branch}.`);
@@ -413,10 +428,10 @@ function cmdPrepare(root, flags, positional) {
     }
 
     runGit(root, ['add', '-A']);
-    runGit(root, ['commit', '-m', `chore(release): prepare v${targetVersion} (${codename})`]);
+    runGit(root, ['commit', '-m', prepareCommitMsg]);
 
     if (!flags['no-merge']) {
-      mergeReleaseIntoMain(root, { branch, message: `Release v${targetVersion} — ${codename}` });
+      mergeReleaseIntoMain(root, { branch, message: releaseTitle });
       runShell(root, 'bash', ['packaging/bump-version.sh', nextDev]);
       runGit(root, ['add', '-A']);
       runGit(root, ['commit', '-m', `chore: start ${nextDev}`]);

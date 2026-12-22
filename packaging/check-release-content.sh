@@ -31,7 +31,7 @@ JSON=src/data/changelog.json
 if ! node scripts/changelog.mjs validate >/dev/null 2>&1; then
     node scripts/changelog.mjs validate >&2 || true
     bad "$JSON: failed validation (run 'npm run changelog:validate')."
-elif ! jq -e --arg v "$VERSION" '.[0].version == $v and .[0].isLatest == true and ((.[0].isDev // false) == false)' "$JSON" >/dev/null 2>&1; then
+elif ! node -e 'const [v, p] = process.argv.slice(1); const top = JSON.parse(require("node:fs").readFileSync(p, "utf8"))[0]; process.exit(top && top.version === v && top.isLatest === true && !top.isDev ? 0 : 1);' "$VERSION" "$JSON" >/dev/null 2>&1; then
     bad "$JSON: entry 0 is not promoted to stable version $VERSION with isLatest=true (run 'npm run changelog:promote -- $VERSION \"Codename\"')."
 else
     notes=$(packaging/release-notes.sh "$VERSION" notes || true)

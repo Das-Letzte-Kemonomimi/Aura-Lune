@@ -29,9 +29,10 @@ $RequiredPlugins = @(
     "gsttypefindfunctions.dll",
     "gstaudioconvert.dll",
     "gstaudioresample.dll",
+    "gstaudiomixer.dll",
+    "gstaudioparsers.dll",
     "gstvolume.dll",
     "gstequalizer.dll",
-    "gstaudiodynamic.dll",
     "gstspectrum.dll",
     "gstreplaygain.dll",
     "gstaudiofx.dll",
@@ -43,11 +44,15 @@ $RequiredPlugins = @(
     "gstogg.dll",
     "gstvorbis.dll",
     "gstopus.dll",
+    "gstopusparse.dll",
     "gstwavparse.dll",
+    "gstaiff.dll",
+    "gstwavpack.dll",
+    "gstasf.dll",
+    "gstmatroska.dll",
     "gstisomp4.dll",
     "gstid3demux.dll",
     "gstapetag.dll",
-    "gstfaad.dll",
     "gstlibav.dll",
     "gstwavenc.dll",
     "gstlame.dll",
@@ -58,6 +63,7 @@ $RequiredPlugins = @(
 )
 
 $OptionalPlugins = @(
+    "gstfaad.dll",
     "gstfreeverb.dll",
     "gstbs2b.dll",
     "gstcurl.dll"
@@ -73,7 +79,7 @@ foreach ($plugin in $RequiredPlugins) {
     }
 }
 if ($MissingRequired.Count -gt 0) {
-    Write-Warning "Missing GStreamer plugins (verify MSVC build): $($MissingRequired -join ', ')"
+    throw "Missing required GStreamer plugins in ${GstPlugins}: $($MissingRequired -join ', ')"
 }
 
 foreach ($plugin in $OptionalPlugins) {
