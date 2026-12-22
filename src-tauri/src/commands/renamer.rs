@@ -8,6 +8,15 @@ use std::fs;
 use tauri::State;
 use tracing::warn;
 
+fn is_case_only_rename(a: &str, b: &str) -> bool {
+    if !crate::platform::paths::REQUIRES_HANDLE_RELEASE_BEFORE_WRITE {
+        return false;
+    }
+    let norm_a = domain::paths::strip_verbatim_prefix_str(a).replace('/', "\\");
+    let norm_b = domain::paths::strip_verbatim_prefix_str(b).replace('/', "\\");
+    norm_a != norm_b && norm_a.eq_ignore_ascii_case(&norm_b)
+}
+
 #[tauri::command]
 pub async fn preview_rename_tracks(
     pattern: String,
@@ -43,6 +52,7 @@ pub async fn preview_rename_tracks(
                 Ok(new_path) => {
                     let new_path_str = new_path.to_string_lossy().to_string();
                     let will_overwrite = new_path_str != track.path
+                        && !is_case_only_rename(&track.path, &new_path_str)
                         && tokio::fs::try_exists(&new_path).await.unwrap_or(false);
                     items.push(RenamePreviewItem {
                         track_id: track.id,
@@ -119,9 +129,32 @@ pub async fn execute_rename_tracks(
                 };
                 let old_parent_canon =
                     domain::paths::strip_verbatim_prefix(old_parent.canonicalize()?);
-                let resolved_new = super::paths::ensure_writable(&new_p).map_err(|e| {
-                    std::io::Error::new(std::io::ErrorKind::PermissionDenied, e.message)
-                })?;
+                let is_case_only =
+                    is_case_only_rename(&old_p.to_string_lossy(), &new_p.to_string_lossy());
+                let resolved_new = if is_case_only {
+                    // On case-insensitive filesystems (NTFS), `canonicalize()` on the target
+                    // returns the existing file's old casing, which would undo a case-only rename.
+                    let checked = super::paths::ensure_writable(&new_p).map_err(|e| {
+                        std::io::Error::new(std::io::ErrorKind::PermissionDenied, e.message)
+                    })?;
+                    if !checked.starts_with(&old_parent_canon) {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::PermissionDenied,
+                            "Target path escapes the source folder via symlink",
+                        ));
+                    }
+                    let Some(new_name) = new_p.file_name() else {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::InvalidInput,
+                            "Target path has no file name",
+                        ));
+                    };
+                    old_parent_canon.join(new_name)
+                } else {
+                    super::paths::ensure_writable(&new_p).map_err(|e| {
+                        std::io::Error::new(std::io::ErrorKind::PermissionDenied, e.message)
+                    })?
+                };
                 if !resolved_new.starts_with(&old_parent_canon) {
                     return Err(std::io::Error::new(
                         std::io::ErrorKind::PermissionDenied,
@@ -136,7 +169,7 @@ pub async fn execute_rename_tracks(
                                 "Refusing to overwrite a symlink target",
                             ));
                         }
-                        if !allow_overwrite {
+                        if !allow_overwrite && !is_case_only {
                             warn!(
                                 "Skipped {}: the target file already exists",
                                 resolved_new.display()

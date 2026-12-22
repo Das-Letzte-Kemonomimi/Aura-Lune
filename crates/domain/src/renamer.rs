@@ -121,11 +121,44 @@ pub fn format_pattern_for_track(pattern: &str, info: &RenamerTrackInfo) -> Strin
 /// Maximum length of a single path component in bytes (the limit of most file systems).
 pub const MAX_PATH_COMPONENT_BYTES: usize = 255;
 
+/// Characters disallowed in Windows file and folder names (in addition to path separators and
+/// ASCII control characters).
+const WINDOWS_FORBIDDEN_SEGMENT_CHARS: &[char] = &['<', '>', ':', '"', '|', '?', '*'];
+
+/// Validates a single literal/formatted filename or subfolder segment for cross-platform safety.
+fn validate_renamed_segment(segment: &str) -> Result<(), DomainError> {
+    if segment.len() > MAX_PATH_COMPONENT_BYTES {
+        return Err(DomainError::Validation(format!(
+            "Path component exceeds {MAX_PATH_COMPONENT_BYTES} bytes"
+        )));
+    }
+    if segment
+        .chars()
+        .any(|ch| WINDOWS_FORBIDDEN_SEGMENT_CHARS.contains(&ch) || ch.is_control())
+    {
+        return Err(DomainError::Validation(format!(
+            "Invalid character in path component: {segment}"
+        )));
+    }
+    if segment.ends_with('.') || segment.ends_with(' ') {
+        return Err(DomainError::Validation(format!(
+            "Path component must not end with a dot or space: {segment}"
+        )));
+    }
+    if crate::paths::is_windows_reserved_name(segment) {
+        return Err(DomainError::Validation(format!(
+            "Reserved Windows device name is not allowed: {segment}"
+        )));
+    }
+    Ok(())
+}
+
 /// Builds the full new path of a file, keeping the parent directory or building a folder structure.
 ///
 /// The formatted name may contain subfolders (e.g. `%artist%/%album%/%track% - %title%`), but
 /// the resulting path always lies inside the source file's directory: absolute paths,
-/// `..` / `.` components and components longer than [`MAX_PATH_COMPONENT_BYTES`] are rejected.
+/// `..` / `.` components, components longer than [`MAX_PATH_COMPONENT_BYTES`], Windows forbidden
+/// characters, reserved device names, and trailing dots or spaces are rejected.
 pub fn resolve_renamed_path(
     old_path_str: &str,
     formatted_name: &str,
@@ -143,11 +176,10 @@ pub fn resolve_renamed_path(
     for component in relative.components() {
         match component {
             Component::Normal(part) => {
-                if part.len() > MAX_PATH_COMPONENT_BYTES {
-                    return Err(DomainError::Validation(format!(
-                        "Path component exceeds {MAX_PATH_COMPONENT_BYTES} bytes"
-                    )));
-                }
+                let part_str = part.to_str().ok_or_else(|| {
+                    DomainError::Validation("Path component is not valid UTF-8".to_string())
+                })?;
+                validate_renamed_segment(part_str)?;
                 new_path.push(part);
             }
             Component::RootDir | Component::Prefix(_) => {

@@ -374,7 +374,7 @@ pub(crate) async fn load_scan_roots(db: &Database) -> Vec<PathBuf> {
         .and_then(|raw| serde_json::from_str::<Vec<String>>(&raw).ok())
         .unwrap_or_default()
         .into_iter()
-        .map(PathBuf::from)
+        .map(|s| domain::paths::strip_verbatim_prefix(PathBuf::from(s)))
         .collect()
 }
 
@@ -410,7 +410,7 @@ pub fn validate_library_folder(path: &Path) -> Result<PathBuf, CommandError> {
             "A library folder needs an absolute path",
         ));
     }
-    let canonical = path.canonicalize()?;
+    let canonical = domain::paths::strip_verbatim_prefix(path.canonicalize()?);
     if !canonical.is_dir() {
         return Err(CommandError::validation(
             "A library folder must be a directory",

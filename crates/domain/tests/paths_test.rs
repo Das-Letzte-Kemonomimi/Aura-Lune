@@ -1,8 +1,9 @@
 use domain::paths::{
-    check_write_target_for, has_allowed_extension, is_safe_file_token, is_windows_reserved_name,
-    strip_verbatim_prefix, strip_verbatim_prefix_str, PathFlavor,
+    check_write_target_for, has_allowed_extension, is_safe_file_token, is_windows_path,
+    is_windows_reserved_name, strip_file_uri_str, strip_verbatim_prefix, strip_verbatim_prefix_str,
+    PathFlavor,
 };
-use domain::renamer::sanitize_filename_part;
+use domain::renamer::{resolve_renamed_path, sanitize_filename_part};
 use std::path::{Path, PathBuf};
 
 const HOME: &str = "/home/kitsune";
@@ -277,4 +278,59 @@ fn test_sanitize_filename_part_windows_rules() {
     assert_eq!(sanitize_filename_part("Hello... "), "Hello");
     assert_eq!(sanitize_filename_part("..."), "___");
     assert_eq!(sanitize_filename_part("A:B/C*D?E"), "A_B_C_D_E");
+}
+
+#[test]
+fn test_strip_file_uri_and_is_windows_path() {
+    assert!(is_windows_path(r"C:\Music\song.flac"));
+    assert!(is_windows_path("C:/Music/song.flac"));
+    assert!(is_windows_path(r"\\server\share\Music"));
+    assert!(is_windows_path(r"\\?\C:\Music"));
+    assert!(!is_windows_path("/home/alice/Music"));
+    assert!(!is_windows_path("relative/path.flac"));
+
+    assert_eq!(
+        strip_file_uri_str("file:///C:/Users/Alice/My%20Song.flac"),
+        "C:/Users/Alice/My%20Song.flac"
+    );
+    assert_eq!(
+        strip_file_uri_str("FILE://localhost/C:/Users/Alice/song.flac"),
+        "C:/Users/Alice/song.flac"
+    );
+    assert_eq!(
+        strip_file_uri_str("file:///home/alice/song.flac"),
+        "/home/alice/song.flac"
+    );
+    assert_eq!(
+        strip_file_uri_str(r"\\?\C:\Users\Alice\song.flac"),
+        r"C:\Users\Alice\song.flac"
+    );
+    assert_eq!(
+        strip_file_uri_str(r"\\?\UNC\nas\music\song.flac"),
+        r"\\nas\music\song.flac"
+    );
+}
+
+#[test]
+fn test_resolve_renamed_path_rejects_windows_invalid_literals() {
+    let old = "/music/song.flac";
+    assert!(resolve_renamed_path(old, "01 - Valid Title.flac").is_ok());
+    for bad in [
+        "01: Title.flac",
+        "bad*name.flac",
+        "what?.flac",
+        "a<b.flac",
+        "a|b.flac",
+        "CON.flac",
+        "nul.flac",
+        "trailing.",
+        "badfolder./song.flac",
+        "badfolder /song.flac",
+        "trailing ",
+    ] {
+        assert!(
+            resolve_renamed_path(old, bad).is_err(),
+            "{bad:?} must be rejected"
+        );
+    }
 }

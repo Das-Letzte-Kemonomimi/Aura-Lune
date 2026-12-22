@@ -26,14 +26,17 @@ impl AbsentDrives {
             .unwrap_or_default();
         let roots = roots.to_vec();
         let (stored, survey) = tokio::task::spawn_blocking(move || {
-            let read = |table: &str| std::fs::read_to_string(table).unwrap_or_default();
-            let survey = survey(
-                &stored,
-                &mount_points(&read("/proc/self/mountinfo"), 4),
-                &mount_points(&read("/etc/fstab"), 1),
-                &roots,
-                is_folder_available,
-            );
+            #[cfg(target_os = "linux")]
+            let (mounted, listed) = {
+                let read = |table: &str| std::fs::read_to_string(table).unwrap_or_default();
+                (
+                    mount_points(&read("/proc/self/mountinfo"), 4),
+                    mount_points(&read("/etc/fstab"), 1),
+                )
+            };
+            #[cfg(not(target_os = "linux"))]
+            let (mounted, listed): (Vec<PathBuf>, Vec<PathBuf>) = (Vec::new(), Vec::new());
+            let survey = survey(&stored, &mounted, &listed, &roots, is_folder_available);
             (stored, survey)
         })
         .await?;
@@ -84,6 +87,7 @@ fn survey(
 
 /// The mount points of a mount table: column `column` of `/proc/self/mountinfo` (4) or
 /// `/etc/fstab` (1). Both write blanks and backslashes as octal escapes.
+#[cfg(any(target_os = "linux", test))]
 pub(crate) fn mount_points(table: &str, column: usize) -> Vec<PathBuf> {
     table
         .lines()
@@ -94,6 +98,7 @@ pub(crate) fn mount_points(table: &str, column: usize) -> Vec<PathBuf> {
         .collect()
 }
 
+#[cfg(any(target_os = "linux", test))]
 fn unescape_octal(field: &str) -> PathBuf {
     let mut bytes = Vec::with_capacity(field.len());
     let mut rest = field.as_bytes();

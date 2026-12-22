@@ -4,7 +4,7 @@ import type { AppHeaderProps } from './AppHeader';
 import type { useModalManager } from '../../hooks/useModalManager';
 import type { useThemeManager } from '../../hooks/useThemeManager';
 import type { Translations, Language } from '../../i18n';
-import type { TrackRecord } from '../../types/library';
+import type { LibrarySummary, TrackRecord } from '../../types/library';
 import type { MainTabType } from './AppNavbar';
 import type { Playlist } from '../../types/playlist';
 
@@ -18,6 +18,7 @@ export interface UseAppHeaderPropsOptions {
   activeTab: MainTabType;
   setActiveTab: (tab: MainTabType) => void;
   tracks: TrackRecord[];
+  librarySummary?: LibrarySummary | null;
   playlists: Playlist[];
   language: Language;
   loc: Translations;
@@ -34,12 +35,14 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     activeTab,
     setActiveTab,
     tracks,
+    librarySummary,
     playlists,
     language,
     loc,
   } = options;
 
   const { isSettingsOpen, setIsSettingsOpen, setIsCommandPaletteOpen } = modalManager;
+  const trackCount = tracks.length === 0 && librarySummary ? librarySummary.total_tracks : tracks.length;
 
   const props = useMemo<AppHeaderProps>(() => ({
     appVersion,
@@ -49,7 +52,7 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     appIconStyle: themeManager.appIconStyle,
     activeTab,
     onSelectTab: (tab) => setActiveTab(tab),
-    trackCount: tracks.length,
+    trackCount,
     playlistCount: playlists.length,
     language,
     loc,
@@ -64,7 +67,7 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     themeManager.appIconStyle,
     activeTab,
     setActiveTab,
-    tracks.length,
+    trackCount,
     playlists.length,
     language,
     loc,

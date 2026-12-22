@@ -63,3 +63,7 @@ pub(super) fn log_dir() -> Option<PathBuf> {
         .or_else(|| std::env::var_os("APPDATA").filter(|v| !v.is_empty()))
         .map(|base| PathBuf::from(base).join(APP_IDENTIFIER).join("logs"))
 }
+
+pub(super) fn system_sample_track_paths() -> &'static [&'static str] {
+    &[]
+}

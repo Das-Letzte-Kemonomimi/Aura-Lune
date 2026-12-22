@@ -1,6 +1,7 @@
 import React from 'react';
 import { BarChart3, FileAudio, FolderOpen, Heart, Radio, X } from '../../../components/ui/icons';
 import { errorMessage, invoke } from '../../../api/ipc';
+import { basenameOf } from '../../../utils/exportPaths';
 import { isBitPerfect, processingStageNames } from '../../../utils/bitPerfect';
 import { usePlatformCapabilities } from '../../../utils/platform';
 import type { PlaybackStatus, SampleTrackDto, TrackRecord } from '../../../types/player';
@@ -20,7 +21,7 @@ const SINE_OPUS = 'tests/fixtures/test_sine_440hz.opus';
 /** Stand-in record for the stats modal when the playing track is not in the library. */
 function trackForStats(status: PlaybackStatus, filePath: string | null, unknownArtist: string): TrackRecord {
   const current = status.current_track;
-  const fallbackTitle = filePath ? filePath.split('/').pop() || 'Auralune Audio Player' : 'Auralune Audio Player';
+  const fallbackTitle = filePath ? basenameOf(filePath) || 'Auralune Audio Player' : 'Auralune Audio Player';
   return {
     id: current?.track_id || 0,
     title: current?.title || fallbackTitle,

@@ -202,9 +202,11 @@ fn find_folder_cover_with(
 
     let parent = track_dir.parent()?;
     parent.parent()?;
-    let canon_parent = parent
-        .canonicalize()
-        .unwrap_or_else(|_| parent.to_path_buf());
+    let canon_parent = domain::paths::strip_verbatim_prefix(
+        parent
+            .canonicalize()
+            .unwrap_or_else(|_| parent.to_path_buf()),
+    );
     if home_dir_canonical().as_ref() == Some(&canon_parent) {
         return None;
     }
@@ -226,7 +228,9 @@ pub(crate) fn find_folder_cover_cached(
 /// When `stop_at` is `None` (single-file lookup), falls back one parent level up
 /// (e.g. an album or collection root above `Disc 1/`), excluding `/` and `$HOME`.
 pub fn find_folder_cover(track_dir: &Path, stop_at: Option<&Path>) -> Option<PathBuf> {
-    let canon_root = stop_at.map(|r| r.canonicalize().unwrap_or_else(|_| r.to_path_buf()));
+    let canon_root = stop_at.map(|r| {
+        domain::paths::strip_verbatim_prefix(r.canonicalize().unwrap_or_else(|_| r.to_path_buf()))
+    });
     find_folder_cover_with(track_dir, canon_root.as_deref(), find_cover_in_dir)
 }
 

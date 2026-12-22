@@ -5,6 +5,7 @@ import type { TrackRecord, AlbumRecord, PlaybackStatus } from '../types/player';
 import type { ProviderTrackMeta } from '../types/integrations';
 import type { SpectralBandTriple, TrackWaveformData } from '../types/analysis';
 import type { Translations } from '../i18n';
+import { basenameOf } from '../utils/exportPaths';
 import { getTransposedKey } from '../utils/harmonicMixing';
 import { readCachedKeyBpm } from '../utils/keyBpmCache';
 import { isProviderUri } from '../utils/providerUri';
@@ -400,7 +401,7 @@ export function useCurrentTrackInfo({
       return activeProviderMeta.title;
     }
     if (filePath) {
-      const candidate = filePath.split('/').pop() || '';
+      const candidate = basenameOf(filePath);
       if (!candidate.startsWith('http')) return candidate;
     }
     if (tracks.length === 0) {

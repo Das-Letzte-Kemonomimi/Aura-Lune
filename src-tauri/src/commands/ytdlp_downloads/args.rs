@@ -124,7 +124,7 @@ pub fn build_output_template(dest_dir: &Path, folder_structure: Option<&str>) ->
     };
     // yt-dlp treats `%` inside directory paths as template placeholders, so escape as `%%`.
     let escaped_dir = dest_dir.to_string_lossy().replace('%', "%%");
-    format!("{escaped_dir}/{template_rel}")
+    format!("{escaped_dir}{}{template_rel}", std::path::MAIN_SEPARATOR)
 }
 
 /// Format label for an imported file: the chosen target, or with "Original" the file's own extension.

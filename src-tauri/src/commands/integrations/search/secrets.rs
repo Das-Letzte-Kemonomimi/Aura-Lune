@@ -42,6 +42,8 @@ pub fn write_private_file_0600(
         let mut file = open_private_file_create_new(&tmp_path)?;
         file.write_all(bytes)?;
         file.sync_all()?;
+        // Release the handle before renaming (Windows refuses to rename open files).
+        drop(file);
         std::fs::rename(&tmp_path, path)?;
         Ok(())
     })();

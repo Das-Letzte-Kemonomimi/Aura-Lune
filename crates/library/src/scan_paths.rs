@@ -64,7 +64,9 @@ impl LibraryScanner {
             }
             summary.total_files_found += 1;
             let path_str = match path.canonicalize() {
-                Ok(cp) => cp.display().to_string(),
+                Ok(cp) => domain::paths::strip_verbatim_prefix(cp)
+                    .display()
+                    .to_string(),
                 Err(_) => path.display().to_string(),
             };
             if state.aliases.contains_key(&path_str) {

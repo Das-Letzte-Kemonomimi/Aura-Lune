@@ -297,7 +297,9 @@ async fn test_scan_paths_reindexes_individual_file_even_when_size_and_mtime_unch
         .save_to_path(&file_path, WriteOptions::default())
         .unwrap();
     let updated_meta = std::fs::metadata(&file_path).unwrap();
-    let canonical = file_path.canonicalize().unwrap().display().to_string();
+    let canonical = domain::paths::strip_verbatim_prefix(file_path.canonicalize().unwrap())
+        .display()
+        .to_string();
     // Force stored stamp to match post-edit size and mtime so only unconditional file rescan updates it.
     let mut existing = db.get_track_by_path(&canonical).await.unwrap().unwrap();
     existing.file_size = updated_meta.len() as i64;
@@ -352,8 +354,9 @@ async fn test_scanner_detects_case_insensitive_and_root_folder_covers() {
     assert_eq!(summary.new_or_updated_tracks, 3);
     assert_eq!(summary.errors, 0);
 
-    let root_cover_canon = root_cover.canonicalize().unwrap();
-    let upper_cover_canon = upper_cover.canonicalize().unwrap();
+    let root_cover_canon = domain::paths::strip_verbatim_prefix(root_cover.canonicalize().unwrap());
+    let upper_cover_canon =
+        domain::paths::strip_verbatim_prefix(upper_cover.canonicalize().unwrap());
     let albums = db.list_albums().await.unwrap();
     let alato = albums.iter().find(|a| a.title == "Alato").unwrap();
     assert_eq!(
@@ -403,7 +406,7 @@ async fn test_rescan_recovers_missing_album_cover_when_root_cover_added() {
     let summary = scanner.scan_directory(&root, &db).await.unwrap();
     assert_eq!(summary.skipped_unchanged, 1);
 
-    let root_cover_canon = root_cover.canonicalize().unwrap();
+    let root_cover_canon = domain::paths::strip_verbatim_prefix(root_cover.canonicalize().unwrap());
     let albums = db.list_albums().await.unwrap();
     assert_eq!(
         albums[0].cover_path.as_deref(),
@@ -456,11 +459,13 @@ async fn test_scan_with_symlinked_dir_matches_canonical_paths_and_detects_stale(
     stored_paths.sort();
 
     let mut expected_paths = vec![
-        regular_track.canonicalize().unwrap().display().to_string(),
-        linked_target.canonicalize().unwrap().display().to_string(),
-        single_link_target
-            .canonicalize()
-            .unwrap()
+        domain::paths::strip_verbatim_prefix(regular_track.canonicalize().unwrap())
+            .display()
+            .to_string(),
+        domain::paths::strip_verbatim_prefix(linked_target.canonicalize().unwrap())
+            .display()
+            .to_string(),
+        domain::paths::strip_verbatim_prefix(single_link_target.canonicalize().unwrap())
             .display()
             .to_string(),
     ];
@@ -557,7 +562,9 @@ async fn test_scan_reads_genre_and_rereads_rows_with_an_older_tag_version() {
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
     scanner.scan_directory(&dir, &db).await.unwrap();
-    let canonical = file_path.canonicalize().unwrap().display().to_string();
+    let canonical = domain::paths::strip_verbatim_prefix(file_path.canonicalize().unwrap())
+        .display()
+        .to_string();
     let track = db.get_track_by_path(&canonical).await.unwrap().unwrap();
     assert_eq!(track.genre.as_deref(), Some("Post-Rock"));
     assert_eq!(track.tag_version, Some(storage::CURRENT_TAG_VERSION));
@@ -613,7 +620,9 @@ async fn test_scan_keeps_every_genre_field() {
         .scan_directory(&dir, &db)
         .await
         .unwrap();
-    let canonical = file_path.canonicalize().unwrap().display().to_string();
+    let canonical = domain::paths::strip_verbatim_prefix(file_path.canonicalize().unwrap())
+        .display()
+        .to_string();
     let track = db.get_track_by_path(&canonical).await.unwrap().unwrap();
     assert_eq!(track.genre.as_deref(), Some("アニメ; J-Pop"));
 
@@ -649,8 +658,12 @@ async fn test_scan_and_refresh_preserve_per_track_release_years() {
     let scanner = LibraryScanner::new(&cache);
     scanner.scan_directory(&dir, &db).await.unwrap();
 
-    let c1 = track1.canonicalize().unwrap().display().to_string();
-    let c2 = track2.canonicalize().unwrap().display().to_string();
+    let c1 = domain::paths::strip_verbatim_prefix(track1.canonicalize().unwrap())
+        .display()
+        .to_string();
+    let c2 = domain::paths::strip_verbatim_prefix(track2.canonicalize().unwrap())
+        .display()
+        .to_string();
     let t1 = db.get_track_by_path(&c1).await.unwrap().unwrap();
     let t2 = db.get_track_by_path(&c2).await.unwrap().unwrap();
     assert_eq!(t1.year, Some(2010));
@@ -713,7 +726,9 @@ async fn test_scan_and_tag_refresh_read_every_composer_field() {
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
     scanner.scan_directory(&dir, &db).await.unwrap();
-    let canonical = file_path.canonicalize().unwrap().display().to_string();
+    let canonical = domain::paths::strip_verbatim_prefix(file_path.canonicalize().unwrap())
+        .display()
+        .to_string();
     let track = db.get_track_by_path(&canonical).await.unwrap().unwrap();
     assert_eq!(track.composer.as_deref(), Some("梶浦由記; Hiroyuki Sawano"));
 

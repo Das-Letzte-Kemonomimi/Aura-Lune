@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
 import { FileEdit, CheckCircle2, AlertTriangle, ArrowRight, RefreshCw } from '../ui/icons';
 import { type Language, getTranslations } from '../../i18n';
+import { basenameOf } from '../../utils/exportPaths';
 import { fmt } from '../../utils/fmt';
 import { cn } from '../../utils/cn';
 import { Button, Callout, Chip, ConfirmDialog, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, Spinner } from '../ui';
@@ -130,10 +131,7 @@ export function FileRenamerModal({
     await executeRename(validItems, false);
   };
 
-  const getFilenameFromPath = (path: string): string => {
-    const parts = path.split('/');
-    return parts[parts.length - 1] || path;
-  };
+  const getFilenameFromPath = (path: string): string => basenameOf(path);
 
   return (
     <>

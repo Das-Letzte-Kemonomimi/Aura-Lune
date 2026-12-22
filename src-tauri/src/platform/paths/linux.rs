@@ -55,3 +55,7 @@ pub(super) fn log_dir() -> Option<PathBuf> {
         .or_else(|| home_dir().map(|h| h.join(".local/share")))
         .map(|base| base.join(APP_IDENTIFIER).join("logs"))
 }
+
+pub(super) fn system_sample_track_paths() -> &'static [&'static str] {
+    &["/usr/share/auralune/Skrzydła Białe.flac"]
+}

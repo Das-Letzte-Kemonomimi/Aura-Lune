@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { Download, Folder, ShieldCheck, AlertCircle, CheckCircle2, RefreshCw, FileAudio, Play } from '../ui/icons';
 import { errorMessage as describeError, invoke } from '../../api/ipc';
 import { type Language, getTranslations } from '../../i18n';
+import { basenameOf, joinPath } from '../../utils/exportPaths';
 import { formatBytes } from '../../utils/fileSizeFormat';
 import { fmt } from '../../utils/fmt';
 import { cn } from '../../utils/cn';
@@ -177,9 +178,7 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
     }
 
     const cleanFilename = filename.trim() || 'audio_track.mp3';
-    // Build the full path
-    const sep = destinationFolder.endsWith('/') ? '' : '/';
-    const fullDestinationPath = `${destinationFolder}${sep}${cleanFilename}`;
+    const fullDestinationPath = joinPath(destinationFolder, cleanFilename);
 
     setIsSubmitting(true);
     try {
@@ -331,7 +330,7 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
                   job.total_bytes && job.total_bytes > 0
                     ? Math.min(100, Math.round((job.downloaded_bytes / job.total_bytes) * 100))
                     : null;
-                const fileName = job.destination_path.split('/').pop();
+                const fileName = basenameOf(job.destination_path);
 
                 return (
                   <Card key={job.id} padding="none" className="flex flex-col gap-2 px-4 py-3.5">

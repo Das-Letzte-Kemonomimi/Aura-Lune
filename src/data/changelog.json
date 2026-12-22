@@ -17,7 +17,16 @@
       }
     ],
     "changed": [],
-    "fixed": []
+    "fixed": [
+      {
+        "en": "Fixed the library song count in the top bar and inside Music Folders on Windows, and cleaned up Windows folder paths so they display properly without technical prefixes.",
+        "pl": "Naprawiono licznik utworów w górnym pasku biblioteki i w ustawieniach folderów muzyki na Windows oraz poprawiono wyświetlanie ścieżek bez prefiksów technicznych."
+      },
+      {
+        "en": "Improved Windows reliability across drag and drop, file renaming, stem ZIP exports, downloads, and local album art in the system media controls.",
+        "pl": "Poprawiono działanie aplikacji na Windows przy przeciąganiu plików, zmianie ich nazw, eksporcie projektów stemów do ZIP, pobieraniu oraz wyświetlaniu lokalnych okładek w sterowaniu multimediami systemu."
+      }
+    ]
   },
   {
     "version": "2.7.0",

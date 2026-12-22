@@ -8,6 +8,7 @@ import type { PlaybackQueue, QueueItem } from '../types/queue';
 import type { AlbumPlaybackBehavior } from '../types/playback';
 import type { TrackStatsData } from '../components';
 import type { Translations } from '../i18n';
+import { basenameOf } from '../utils/exportPaths';
 import { formatTime, formatTimeMs } from '../utils/timeFormat';
 import { vinylSimulator } from '../utils/vinylSimulator';
 import { fmt } from '../utils/fmt';
@@ -103,7 +104,7 @@ export function useLibraryPlaybackActions({
       const matchingAlbum = matchingTrack ? albums.find((a) => a.id === matchingTrack.album_id) : null;
       const appCover = matchingAlbum?.cover_path || trackDirectCover || null;
 
-      const filename = path.split('/').pop() || path;
+      const filename = basenameOf(path);
       invoke('update_mpris_metadata', {
         title: matchingTrack?.title || filename,
         artist: matchingTrack?.artist || 'Local File',
@@ -157,7 +158,7 @@ export function useLibraryPlaybackActions({
         const items: QueueItem[] = selected.map((filePath, idx) => {
           const matchingTrack = tracks.find((tr) => tr.path === filePath || filePath.endsWith(tr.path));
           const alb = matchingTrack ? albums.find((a) => a.id === matchingTrack.album_id) : null;
-          const fname = filePath.split('/').pop() || filePath;
+          const fname = basenameOf(filePath);
           return {
             id: `picked-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 6)}`,
             track_id: matchingTrack?.id ?? null,
@@ -204,7 +205,7 @@ export function useLibraryPlaybackActions({
         const matchingAlb = matchedTrack
           ? albums.find((a) => a.id === matchedTrack.album_id)
           : null;
-        const fname = targetPath.split('/').pop() || targetPath;
+        const fname = basenameOf(targetPath);
         setActiveTrackId(matchedTrack?.id ?? null);
         setFilePath(targetPath);
 

@@ -29,7 +29,8 @@ fn is_disc_folder(name: &str) -> bool {
 /// The album directory of a track: its parent folder, or the grandparent when the parent is a
 /// disc folder (`Album/CD1/01.flac` → `Album`).
 pub fn album_dir_key(track_path: &str) -> String {
-    let path = Path::new(track_path.strip_prefix("file://").unwrap_or(track_path));
+    let cleaned = crate::paths::strip_file_uri_str(track_path);
+    let path = Path::new(cleaned.as_ref());
     let Some(parent) = path.parent() else {
         return String::new();
     };
