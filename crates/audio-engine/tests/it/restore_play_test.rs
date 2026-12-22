@@ -1,3 +1,4 @@
+use crate::common::{capturing_engine, run_until, stopped};
 use audio_engine::AudioEngine;
 use domain::QueueItem;
 use std::time::Duration;
@@ -119,45 +120,31 @@ fn test_set_queue_with_position_and_append_and_play_seek_silently() {
 
 #[test]
 fn test_stop_after_current_eos_resets_position_to_zero() {
-    let engine = AudioEngine::new().expect("AudioEngine init");
+    let (engine, _capture) = capturing_engine(0);
     let fixture_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap()
         .parent()
         .unwrap()
         .join("tests/fixtures/test_sine_440hz.wav");
-    engine
-        .load_uri(fixture_path.to_str().unwrap())
-        .expect("load fixture");
+    let uri = audio_engine::uri::media_uri(fixture_path.to_str().unwrap());
+    engine.load_uri(&uri).expect("load fixture");
     engine.play().expect("play");
     engine.set_stop_after_current(true);
 
-    let mut dur = None;
-    for _ in 0..20 {
-        std::thread::sleep(Duration::from_millis(40));
-        let _ = engine.poll_events();
-        if let Some(d) = engine.duration().filter(|d| *d > Duration::ZERO) {
-            dur = Some(d);
-            break;
-        }
-    }
-    let dur = dur.expect("duration available");
+    let mut events = run_until(&engine, |e| {
+        e.duration().is_some_and(|d| d > Duration::ZERO)
+    });
+    let dur = engine.duration().expect("duration available");
     engine
         .seek(dur.saturating_sub(Duration::from_millis(250)))
         .expect("seek near end");
 
-    let mut got_eos = false;
-    for _ in 0..40 {
-        std::thread::sleep(Duration::from_millis(40));
-        if engine
-            .poll_events()
-            .contains(&audio_engine::PlayerEvent::Eos)
-        {
-            got_eos = true;
-            break;
-        }
-    }
-    assert!(got_eos, "expected EOS");
+    events.extend(run_until(&engine, stopped));
+    assert!(
+        events.contains(&audio_engine::PlayerEvent::Eos),
+        "expected EOS, got events: {events:?}"
+    );
     assert_eq!(engine.state(), domain::PlaybackState::Stopped);
     assert_eq!(
         engine.position(),

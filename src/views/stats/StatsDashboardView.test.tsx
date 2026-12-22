@@ -187,10 +187,10 @@ describe('StatsDashboardView', () => {
 
     expect(screen.getAllByText('1990s').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('tab', { name: '5y' }));
-    expect(screen.getAllByText('1995–99').length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('1995–99')).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('tab', { name: '1y' }));
-    expect(screen.getAllByText('1995').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('1998').length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('1995')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('1998')).length).toBeGreaterThan(0);
   });
 
   it('renders Habits skip, completion, and shuffle metrics as radial ring gauges', async () => {

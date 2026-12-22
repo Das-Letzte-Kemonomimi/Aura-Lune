@@ -11,7 +11,7 @@ fn only_existing_absolute_directories_below_the_filesystem_root_become_library_f
 
     assert_eq!(
         validate_library_folder(&dir).unwrap(),
-        dir.canonicalize().unwrap()
+        domain::paths::strip_verbatim_prefix(dir.canonicalize().unwrap())
     );
     assert!(validate_library_folder(&file).is_err());
     assert!(validate_library_folder(Path::new("/")).is_err());
