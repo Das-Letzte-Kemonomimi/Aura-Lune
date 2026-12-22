@@ -1,7 +1,7 @@
 import React from 'react';
 import { useNavTabs } from '../../hooks/useNavTabs';
 import { cn } from '../../utils/cn';
-import { DETACHED_NAV_TAB, navTabs, type NavTab } from './navTabs';
+import { navTabs, type NavTab } from './navTabs';
 import { type Language, type Translations } from '../../i18n';
 
 export type { MainTabType } from '../../types/navigation';
@@ -14,10 +14,13 @@ export interface AppNavbarProps {
   playlistCount: number;
   language: Language;
   loc: Translations;
+  /** The pill that holds the tabs, measured by the header to decide how much detail fits. */
+  tabsRef?: React.Ref<HTMLDivElement>;
 }
 
-const navPill = 'flex min-w-0 gap-1 rounded-2xl border border-line bg-black/50 p-1';
+const navPill = 'flex min-w-0 items-center gap-0.5 rounded-2xl bg-black/40 p-1';
 
+/** Main navigation. What it leaves out in a narrow window comes from `data-trim` on `AppHeader`. */
 export const AppNavbar: React.FC<AppNavbarProps> = ({
   activeTab,
   onSelectTab,
@@ -25,43 +28,58 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
   playlistCount,
   language: _language,
   loc,
+  tabsRef,
 }) => {
   const { hiddenTabs } = useNavTabs();
   const counts: Partial<Record<MainTabType, number>> = { library: trackCount, playlists: playlistCount };
   // The open view stays listed even when hidden, so the bar still says where the user is.
   const tabs = navTabs(loc).filter((tab) => !hiddenTabs.has(tab.id) || tab.id === activeTab);
-  const grouped = tabs.filter((tab) => tab.id !== DETACHED_NAV_TAB);
-  const detached = tabs.find((tab) => tab.id === DETACHED_NAV_TAB);
+  const listen = tabs.filter((tab) => tab.group === 'listen');
+  const studio = tabs.filter((tab) => tab.group === 'studio');
+  const search = tabs.find((tab) => tab.group === 'search');
 
-  const renderTab = (tab: NavTab, className?: string) => {
+  const renderTab = (tab: NavTab) => {
     const count = counts[tab.id];
+    const isActive = activeTab === tab.id;
     return (
       <button
         key={tab.id}
         onClick={() => onSelectTab(tab.id)}
-        aria-current={activeTab === tab.id ? 'page' : undefined}
-        className={cn(
-          'flex min-w-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-ui font-semibold text-fg-secondary hover:text-fg aria-[current=page]:bg-place aria-[current=page]:text-white [&>svg]:shrink-0',
-          className,
-        )}
+        aria-current={isActive ? 'page' : undefined}
+        className="flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-ui font-semibold whitespace-nowrap text-fg-secondary hover:bg-tint hover:text-fg aria-[current=page]:bg-place aria-[current=page]:text-white"
         title={tab.title}
       >
-        {tab.icon}
-        <span className="truncate max-nav:hidden">{tab.label}</span>
+        <span className={cn('flex shrink-0', !isActive && tab.group !== 'search' && 'group-data-[trim~=icons]/bar:hidden')}>
+          {tab.icon}
+        </span>
+        <span
+          className={cn(
+            tab.group === 'search' && 'group-data-[trim~=search]/bar:hidden',
+            tab.group !== 'search' && (isActive ? 'group-data-[trim~=current]/bar:hidden' : 'group-data-[trim~=labels]/bar:hidden'),
+          )}
+        >
+          {tab.label}
+        </span>
         {count !== undefined && (
-          <span className="rounded-full bg-black/60 px-1.5 py-px font-mono text-xs font-bold tabular-nums text-fg ring-1 ring-white/15">{count}</span>
+          <span className="rounded-full bg-black/50 px-1.5 py-px font-mono text-xxs font-bold text-fg tabular-nums group-data-[trim~=counts]/bar:hidden">
+            {count}
+          </span>
         )}
       </button>
     );
   };
 
   return (
-    <nav aria-label={loc.nav.mainNavLabel} className="flex max-w-full min-w-0 flex-auto items-center gap-2">
-      <div className={cn(navPill, 'overflow-x-auto scrollbar-none')}>{grouped.map((tab) => renderTab(tab))}</div>
+    <nav aria-label={loc.nav.mainNavLabel} className="flex min-w-0 flex-1 items-center gap-2">
+      <div ref={tabsRef} className={cn(navPill, 'scrollbar-none overflow-x-auto')}>
+        {listen.map(renderTab)}
+        {studio.length > 0 && <span aria-hidden="true" className="mx-1 h-4.5 w-px shrink-0 bg-line-accent" />}
+        {studio.map(renderTab)}
+      </div>
       {/* The whole pill goes away with its tab, so a hidden view leaves no empty background. */}
-      {detached && (
-        <div data-testid="nav-detached" className={cn(navPill, 'ml-auto shrink-0')}>
-          {renderTab(detached, 'px-3.5')}
+      {search && (
+        <div data-testid="nav-search" className={cn(navPill, 'ml-auto shrink-0')}>
+          {renderTab(search)}
         </div>
       )}
     </nav>

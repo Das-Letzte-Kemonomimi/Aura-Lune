@@ -70,7 +70,7 @@ Reference for the React 19 + TypeScript frontend in `src/`. Rules agents must fo
 
 ## Prop Builder Hooks
 Builders merge domain-hook results ("managers") with values from `App`. Managers are typed as `ReturnType<typeof useXManager>`; merged values are asserted to the intersection of their sources, so every value's **type** is checked, but **completeness** is not. After changing a view's props, check that every value is still provided by a manager or by `App`; missing values are silently `undefined` at runtime (that bug class broke crossfeed, add-to-queue and restore-session before Phase 5).
-- **`useAppHeaderProps`**: Assembles props for `AppHeader` (brand, main tabs, command palette and Settings buttons; destructured manager setters + `useShallowMemo`).
+- **`useAppHeaderProps`**: Assembles props for `AppHeader` (brand, main tabs, command palette and Settings buttons; destructured manager setters + `useShallowMemo`). The header stays on one line: `useTrimToFit` measures the tabs and writes what to leave out to `data-trim`, and its children hide themselves with `group-data-[trim~=…]/bar:hidden`.
 - **`useBottomPlaybackDockProps`**: Assembles props for `BottomPlaybackDock` (`useShallowMemo`). The bar arranges the pieces in `components/layout/dock/` in one of three layouts (`usePlayerBarLayout`); its height is the CSS variable `--dock-height`. Title and artist links go through `useNowPlayingNavigation`.
 - **`useMainContentRouterProps`**: Assembles view routing parameters for `MainContentRouter` (including `statsProps`).
 - **`useMainRouterProps`**: Bundles child view props (`playerProps`, `libraryProps`, `dspProps`, `playlistsProps`, `stemProjectsProps`, `radioProps`, `statsProps`, `downloadsProps`), each stabilized with `useShallowMemo`.

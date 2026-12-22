@@ -60,7 +60,7 @@ Each colour has one job. Everything else is neutral.
 - **Radius**: `rounded-md` (small controls, badges), `rounded-lg` (buttons, fields, chips), `rounded-xl` (cards, popovers), `rounded-2xl` (modals, panels), `rounded-full` (round icons, dots).
 - **z-index** (local inside a component: `z-1`…`z-20`; app layers): `30` header · `40` dock · `50` queue drawer/popovers · `60` `modal` · `70` `nested` · `80` `system` · `90` `studio` · `100` `tool` · `110` `toolDialog` · `115` desktop lyrics · `120` `top` (command palette, recap, key/BPM) · `124` drag-and-drop overlay · `125` toast (`Toaster`) · `130` volume OSD · `140` startup splash and fatal error.
   `ModalShell`'s `layer` acts as a floor so nested dialogs stay above parent studios and Escape closes the topmost dialog. Render nested dialogs next to the parent shell, not inside a `z-*` + `position` wrapper.
-- **Breakpoints & Grids**: `max-nav:` (62.5rem); arbitrary grid tracks use `--spacing(n)` (`grid-cols-[repeat(auto-fit,minmax(--spacing(70),1fr))]`). Reserve `px` only for 1–2px hairlines, shadow/blur offsets inside tokens, or canvas math.
+- **Breakpoints & Grids**: Tailwind defaults; window breakpoints ignore the UI scale (`zoom` on `<html>`), so size to the container (`@container`) or measure (`useTrimToFit`, as in the top bar); arbitrary grid tracks use `--spacing(n)` (`grid-cols-[repeat(auto-fit,minmax(--spacing(70),1fr))]`). Reserve `px` only for 1–2px hairlines, shadow/blur offsets inside tokens, or canvas math.
 
 ## Workflow & Rules
 

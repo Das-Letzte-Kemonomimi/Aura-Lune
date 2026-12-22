@@ -34,7 +34,7 @@ describe('AppNavbar', () => {
   it('shows Search in a pill of its own', () => {
     const onSelectTab = vi.fn();
     render(<AppNavbar {...props} onSelectTab={onSelectTab} />);
-    const pill = screen.getByTestId('nav-detached');
+    const pill = screen.getByTestId('nav-search');
     expect(within(pill).getAllByRole('button')).toHaveLength(1);
 
     fireEvent.click(within(pill).getByRole('button', { name: loc.nav.search }));
@@ -44,6 +44,6 @@ describe('AppNavbar', () => {
   it('drops the whole Search pill when Search is hidden', () => {
     localStorage.setItem(HIDDEN_NAV_TABS_KEY, 'search');
     render(<AppNavbar {...props} />);
-    expect(screen.queryByTestId('nav-detached')).toBeNull();
+    expect(screen.queryByTestId('nav-search')).toBeNull();
   });
 });
