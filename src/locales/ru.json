@@ -472,6 +472,7 @@
     "refreshLibraryDone": "Библиотека обновлена",
     "refreshPhases": {
       "preparing": "Подготовка...",
+      "walking": "Сканирование папок",
       "checking-files": "Проверка файлов",
       "reading-tags": "Чтение тегов",
       "relinking": "Поиск перемещённых файлов",
@@ -688,7 +689,8 @@
     "discHeader": "Диск {0}",
     "sortComposer": "Композитор",
     "colComposer": "Композитор",
-    "smartDownloaded": "Загруженные"
+    "smartDownloaded": "Загруженные",
+    "cancelScan": "Отмена"
   },
   "playlists": {
     "title": "Ваши плейлисты",
@@ -1727,7 +1729,8 @@
     "seekBackMsg": "Перемотка: -5 с ({0})",
     "seekForwardMsg": "Перемотка: +5 с ({0})",
     "soundProfileLoaded": "Загружены настройки звука: {0}",
-    "soundProfileShared": "Вернулись обычные настройки звука"
+    "soundProfileShared": "Вернулись обычные настройки звука",
+    "scanBackground": "Сканирование библиотеки"
   },
   "bigScreenModes": {
     "cover": "Обложка",

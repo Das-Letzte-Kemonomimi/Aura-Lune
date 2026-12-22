@@ -66,7 +66,9 @@ impl Database {
     async fn upsert_track_conn(
         conn: &mut sqlx::SqliteConnection,
         track: &TrackRecord,
+        album_id_override: Option<i64>,
     ) -> Result<i64, StorageError> {
+        let album_id = album_id_override.or(track.album_id);
         let rec = sqlx::query(
             r#"
             INSERT INTO tracks (
@@ -115,7 +117,7 @@ impl Database {
         .bind(&track.title)
         .bind(&track.artist)
         .bind(&track.album_artist)
-        .bind(track.album_id)
+        .bind(album_id)
         .bind(track.disc_no)
         .bind(track.track_no)
         .bind(track.duration_ms)
@@ -209,9 +211,7 @@ impl Database {
             release_mbid,
         )
         .await?;
-        let mut linked = track.clone();
-        linked.album_id = Some(album_id);
-        let track_id = Self::upsert_track_conn(&mut tx, &linked).await?;
+        let track_id = Self::upsert_track_conn(&mut tx, track, Some(album_id)).await?;
         tx.commit().await?;
         Ok(track_id)
     }
@@ -268,9 +268,7 @@ impl Database {
                 seen_albums[&album_key].0
             };
 
-            let mut linked = item.record.clone();
-            linked.album_id = Some(album_id);
-            let track_id = Self::upsert_track_conn(&mut tx, &linked).await?;
+            let track_id = Self::upsert_track_conn(&mut tx, &item.record, Some(album_id)).await?;
             ids.push(track_id);
         }
 
@@ -281,7 +279,7 @@ impl Database {
     /// Inserts or updates a track.
     pub async fn upsert_track(&self, track: &TrackRecord) -> Result<i64, StorageError> {
         let mut conn = self.pool.acquire().await?;
-        Self::upsert_track_conn(&mut conn, track).await
+        Self::upsert_track_conn(&mut conn, track, None).await
     }
 
     /// Updates a track's detected or manually set BPM and musical key.

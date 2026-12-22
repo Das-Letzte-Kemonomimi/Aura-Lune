@@ -3,12 +3,17 @@ import { errorMessage, invoke } from '../api/ipc';
 import type {
   TrackRecord,
   AlbumRecord,
+  AlbumWithStatsRecord,
+  LibrarySummary,
+  LibraryTrackPage,
+  LibraryTrackQuery,
   ScanSummaryDto,
   SampleTrackDto,
   AlbumCoverUpdatedPayload,
   CoverSyncDispatchResult,
   CoverSyncProgress,
 } from '../types/library';
+import { DEFAULT_PAGE_SIZE, parsePageSize } from '../views/library/sections/paginationModel';
 import type { PlaybackStatus } from '../types/playback';
 import type { Translations } from '../i18n';
 import { normalizeStr } from '../utils/textNormalize';
@@ -72,20 +77,28 @@ interface TrackSearchEntry {
   combined: string;
 }
 
-function parseAlbumTextMap(signature: string): Map<number, AlbumTextMeta> {
-  const rows = JSON.parse(signature) as Array<[number, string, string, number]>;
-  const map = new Map<number, AlbumTextMeta>();
-  for (const [id, title, albumArtist, year] of rows) {
-    map.set(id, {
-      title,
-      titleNorm: normalizeStr(title),
-      albumArtist,
-      albumArtistNorm: normalizeStr(albumArtist),
-      year,
-    });
-  }
-  return map;
+const albumMetaCache = new WeakMap<AlbumRecord, AlbumTextMeta>();
+const searchEntryCache = new WeakMap<TrackRecord, { albumTitleNorm: string; entry: TrackSearchEntry }>();
+
+function getAlbumMeta(album: AlbumRecord): AlbumTextMeta {
+  const cached = albumMetaCache.get(album);
+  if (cached) return cached;
+  const meta: AlbumTextMeta = {
+    title: album.title,
+    titleNorm: normalizeStr(album.title),
+    albumArtist: album.album_artist,
+    albumArtistNorm: normalizeStr(album.album_artist),
+    year: album.year ?? 0,
+  };
+  albumMetaCache.set(album, meta);
+  return meta;
 }
+
+const EMPTY_SUMMARY: LibrarySummary = {
+  total_tracks: 0,
+  total_albums: 0,
+  total_duration_ms: 0,
+};
 
 export interface UseLibraryManagerOptions {
   mainContentRef: React.RefObject<HTMLElement | null>;
@@ -95,6 +108,8 @@ export interface UseLibraryManagerOptions {
   setActiveTrackId: (id: number | null) => void;
   showMessage: (msg: string, isError?: boolean) => void;
   loc: Translations;
+  /** True when the Library tab is active (skips heavy filtering/querying when off-tab). */
+  isLibraryActive?: boolean;
 }
 
 export function useLibraryManager({
@@ -104,10 +119,20 @@ export function useLibraryManager({
   setActiveTrackId,
   showMessage,
   loc,
+  isLibraryActive = true,
 }: UseLibraryManagerOptions) {
-  // 1. Tracks & Albums state
+  // 1. Tracks, Albums & SQLite-backed pagination state
   const [tracks, setTracks] = useState<TrackRecord[]>([]);
-  const [albums, setAlbums] = useState<AlbumRecord[]>([]);
+  const [albums, setAlbums] = useState<Array<AlbumRecord | AlbumWithStatsRecord>>([]);
+  const [librarySummary, setLibrarySummary] = useState<LibrarySummary>(EMPTY_SUMMARY);
+  const [trackPage, setTrackPage] = useState<LibraryTrackPage | null>(null);
+  const [trackPageNumber, setTrackPageNumber] = useState<number>(1);
+  const [trackPageSize, setTrackPageSize] = usePersistedState('auralune_library_page_size', DEFAULT_PAGE_SIZE, { parse: parsePageSize });
+  const [libraryVersion, setLibraryVersion] = useState<number>(0);
+  const fullTracksLoadedRef = useRef<boolean>(false);
+  const loadingFullTracksRef = useRef<Promise<TrackRecord[]> | null>(null);
+  const querySeqRef = useRef<number>(0);
+  const lastSelfReloadAtRef = useRef<number>(0);
   const [librarySubView, setLibrarySubView] = useState<'tracks' | 'albums' | 'artists'>('tracks');
   const [selectedArtistName, setSelectedArtistName] = useState<string | null>(null);
 
@@ -277,40 +302,92 @@ export function useLibraryManager({
     }
   }, [mainContentRef, selectedAlbumDetail]);
 
-  // 6. Indexed search, cover-stable album metadata, & sorted memos
+  // 6. Ref-cached album metadata, O(1) lookup maps & incremental search index
   const deferredSearch = useDeferredValue(librarySearch);
 
-  // Changes only when album id/title/artist/year changes, so `album-cover-updated` skips re-filtering/re-sorting tracks.
-  const albumTextSignature = useMemo(
-    () => JSON.stringify(albums.map((a) => [a.id, a.title, a.album_artist, a.year ?? 0])),
-    [albums],
-  );
-  const albumTextById = useMemo(() => parseAlbumTextMap(albumTextSignature), [albumTextSignature]);
+  const albumById = useMemo(() => {
+    const map = new Map<number, AlbumRecord | AlbumWithStatsRecord>();
+    for (const a of albums) {
+      map.set(a.id, a);
+    }
+    return map;
+  }, [albums]);
 
+  const trackById = useMemo(() => {
+    const map = new Map<number, TrackRecord>();
+    for (const t of tracks) {
+      map.set(t.id, t);
+    }
+    if (trackPage) {
+      for (const t of trackPage.tracks) {
+        if (!map.has(t.id)) map.set(t.id, t);
+      }
+    }
+    return map;
+  }, [tracks, trackPage]);
+
+  const trackByPath = useMemo(() => {
+    const map = new Map<string, TrackRecord>();
+    for (const t of tracks) {
+      map.set(t.path, t);
+    }
+    if (trackPage) {
+      for (const t of trackPage.tracks) {
+        if (!map.has(t.path)) map.set(t.path, t);
+      }
+    }
+    return map;
+  }, [tracks, trackPage]);
+
+  // WeakMap-cached album metadata preserves per-album normalized strings across cover updates
+  // without reading refs during render or doing JSON.stringify/parse.
+  const albumTextById = useMemo(() => {
+    const map = new Map<number, AlbumTextMeta>();
+    for (const a of albums) {
+      map.set(a.id, getAlbumMeta(a));
+    }
+    return map;
+  }, [albums]);
+
+  // Incremental search index: skips when off Library tab or backed by SQLite `trackPage`,
+  // and caches normalized strings per TrackRecord object identity.
   const searchIndex = useMemo<TrackSearchEntry[]>(() => {
-    return tracks.map((t) => {
+    if (!isLibraryActive || tracks.length === 0 || trackPage !== null) return [];
+    const out: TrackSearchEntry[] = new Array(tracks.length);
+    for (let i = 0; i < tracks.length; i++) {
+      const t = tracks[i];
       const albumMeta = t.album_id != null ? albumTextById.get(t.album_id) : undefined;
+      const albumTitleNorm = albumMeta?.titleNorm ?? '';
+      const cached = searchEntryCache.get(t);
+      if (cached && cached.albumTitleNorm === albumTitleNorm) {
+        out[i] = cached.entry;
+        continue;
+      }
       const title = normalizeStr(t.title);
       const artist = normalizeStr(t.artist);
       const albumArtist = normalizeStr(t.album_artist || albumMeta?.albumArtist);
-      const albumTitle = albumMeta?.titleNorm ?? '';
       const composer = normalizeStr(t.composer);
       const path = normalizeStr(t.path);
       const formatLower = (t.format || '').toLowerCase();
-      return {
+      const entry: TrackSearchEntry = {
         title,
         artist,
         albumArtist,
-        albumTitle,
+        albumTitle: albumTitleNorm,
         composer,
         path,
         formatLower,
-        combined: `${title}\0${artist}\0${albumArtist}\0${albumTitle}\0${composer}\0${path}\0${formatLower}`,
+        combined: `${title}\0${artist}\0${albumArtist}\0${albumTitleNorm}\0${composer}\0${path}\0${formatLower}`,
       };
-    });
-  }, [tracks, albumTextById]);
+      searchEntryCache.set(t, { albumTitleNorm, entry });
+      out[i] = entry;
+    }
+    return out;
+  }, [isLibraryActive, tracks, trackPage, albumTextById]);
 
   const filteredTracks = useMemo(() => {
+    if (trackPage !== null) return trackPage.tracks;
+    if (!isLibraryActive || tracks.length === 0) return tracks;
     const rawQ = deferredSearch.trim();
     const q = normalizeStr(rawQ);
     const seenTrackKeys = hideDuplicates ? new Set<string>() : null;
@@ -447,14 +524,18 @@ export function useLibraryManager({
     forgottenNowSeconds,
     hideDuplicates,
     isFacetsFilterEnabled,
+    isLibraryActive,
     libraryFormatFilter,
     searchIndex,
     smartPlaylistFilter,
     smartRank,
+    trackPage,
     tracks,
   ]);
 
   const sortedTracks = useMemo(() => {
+    if (trackPage !== null) return trackPage.tracks;
+    if (!isLibraryActive || filteredTracks.length === 0) return filteredTracks;
     if (sortField === 'default') {
       let baseList = filteredTracks;
       if (smartRank) {
@@ -475,7 +556,7 @@ export function useLibraryManager({
       return sortOrder === 'asc' ? baseList : [...baseList].reverse();
     }
     return [...filteredTracks].sort(trackComparator(sortField, sortOrder, (id) => albumTextById.get(id)));
-  }, [albumTextById, filteredTracks, forgottenNowSeconds, smartPlaylistFilter, smartRank, sortField, sortOrder]);
+  }, [albumTextById, filteredTracks, forgottenNowSeconds, isLibraryActive, smartPlaylistFilter, smartRank, sortField, sortOrder, trackPage]);
 
   const filteredAlbums = useMemo(() => {
     const q = normalizeStr(deferredSearch.trim());
@@ -505,16 +586,35 @@ export function useLibraryManager({
 
     const albumMetaMap = new Map<number, { count: number; duration: number }>();
     if (albumSortField === 'tracks' || albumSortField === 'duration') {
-      for (const t of tracks) {
-        if (t.album_id != null) {
-          const cur = albumMetaMap.get(t.album_id) || { count: 0, duration: 0 };
-          cur.count += 1;
-          cur.duration += t.duration_ms || 0;
-          albumMetaMap.set(t.album_id, cur);
+      const hasPrecomputedStats = albums.length > 0 && 'track_count' in albums[0];
+      if (hasPrecomputedStats) {
+        for (const a of albums as AlbumWithStatsRecord[]) {
+          albumMetaMap.set(a.id, { count: a.track_count, duration: a.duration_ms });
+        }
+      } else {
+        for (const t of tracks) {
+          if (t.album_id != null) {
+            const cur = albumMetaMap.get(t.album_id) || { count: 0, duration: 0 };
+            cur.count += 1;
+            cur.duration += t.duration_ms || 0;
+            albumMetaMap.set(t.album_id, cur);
+          }
         }
       }
     }
-    const albumMinYearMap = albumSortField === 'year' ? buildAlbumMinYearMap(tracks) : null;
+    const albumMinYearMap =
+      albumSortField === 'year'
+        ? (() => {
+            if (albums.length > 0 && 'min_year' in albums[0]) {
+              const m = new Map<number, number>();
+              for (const a of albums as AlbumWithStatsRecord[]) {
+                if (a.min_year != null && a.min_year > 0) m.set(a.id, a.min_year);
+              }
+              return m;
+            }
+            return buildAlbumMinYearMap(tracks);
+          })()
+        : null;
 
     list.sort((a, b) => {
       if (albumSortField === 'year' && albumMinYearMap) {
@@ -546,86 +646,222 @@ export function useLibraryManager({
   // 7. Search input ref
   const librarySearchInputRef = useRef<HTMLInputElement>(null);
 
-  // 8. Library Loader & Scanner Handlers
+  // 8. SQLite-backed library loader, query builder, lazy full-tracks loader & scanner handlers
+  const buildCurrentTrackQuery = useCallback(
+    (overrides?: Partial<LibraryTrackQuery>): LibraryTrackQuery => {
+      const savedId = smartPlaylistFilter.startsWith('saved:')
+        ? Number(smartPlaylistFilter.slice('saved:'.length))
+        : null;
+      return {
+        search: deferredSearch.trim() || null,
+        format_filter: libraryFormatFilter === 'all' ? null : libraryFormatFilter,
+        smart_filter: savedId !== null || smartPlaylistFilter === 'all' ? null : smartPlaylistFilter,
+        smart_playlist_id: savedId !== null && Number.isFinite(savedId) ? savedId : null,
+        facet_format: isFacetsFilterEnabled ? facetSelectedFormat : null,
+        facet_artist: isFacetsFilterEnabled ? facetSelectedArtist : null,
+        facet_composer: isFacetsFilterEnabled ? facetSelectedComposer : null,
+        facet_album_id: isFacetsFilterEnabled ? facetSelectedAlbumId : null,
+        hide_duplicates: hideDuplicates,
+        sort_field: sortField,
+        sort_order: sortOrder,
+        page: trackPageNumber,
+        page_size: trackPageSize,
+        include_letter_offsets: true,
+        ...overrides,
+      };
+    },
+    [
+      deferredSearch,
+      facetSelectedAlbumId,
+      facetSelectedArtist,
+      facetSelectedComposer,
+      facetSelectedFormat,
+      hideDuplicates,
+      isFacetsFilterEnabled,
+      libraryFormatFilter,
+      smartPlaylistFilter,
+      sortField,
+      sortOrder,
+      trackPageNumber,
+      trackPageSize,
+    ],
+  );
+
+  // Reset to page 1 when filters/search/sort/pageSize change.
+  const queryFilterKey = `${sortField}|${sortOrder}|${smartPlaylistFilter}|${libraryFormatFilter}|${deferredSearch}|${hideDuplicates}|${isFacetsFilterEnabled}|${facetSelectedFormat ?? ''}|${facetSelectedArtist ?? ''}|${facetSelectedComposer ?? ''}|${facetSelectedAlbumId ?? ''}|${trackPageSize}`;
+  const prevQueryFilterKeyRef = useRef(queryFilterKey);
+  useEffect(() => {
+    if (prevQueryFilterKeyRef.current !== queryFilterKey) {
+      prevQueryFilterKeyRef.current = queryFilterKey;
+      setTrackPageNumber(1);
+    }
+  }, [queryFilterKey]);
+
+  // Execute SQLite-backed page query whenever the Library tab is active.
+  useEffect(() => {
+    if (!isLibraryActive) return;
+    const seq = ++querySeqRef.current;
+    const query = buildCurrentTrackQuery();
+    invoke<LibraryTrackPage | undefined>('query_library_tracks', { query })
+      .then((res) => {
+        if (seq !== querySeqRef.current) return;
+        if (res && Array.isArray(res.tracks)) {
+          setTrackPage(res);
+          setLibrarySummary((prev) => ({
+            ...prev,
+            total_tracks: res.library_total,
+            total_duration_ms: res.library_duration_ms,
+          }));
+        }
+      })
+      .catch((e: unknown) => {
+        if (seq !== querySeqRef.current) return;
+        console.warn('Failed to query library tracks:', errorMessage(e));
+      });
+  }, [isLibraryActive, buildCurrentTrackQuery, libraryVersion]);
+
+  const ensureFullTracksLoaded = useCallback(async (force = false): Promise<TrackRecord[]> => {
+    if (!force && fullTracksLoadedRef.current) return tracks;
+    if (loadingFullTracksRef.current) return loadingFullTracksRef.current;
+    const promise = invoke<TrackRecord[]>('get_library_tracks')
+      .then((all) => {
+        const list = all ?? [];
+        fullTracksLoadedRef.current = true;
+        setTracks(list);
+        return list;
+      })
+      .finally(() => {
+        loadingFullTracksRef.current = null;
+      });
+    loadingFullTracksRef.current = promise;
+    return promise;
+  }, [tracks]);
+
+  const activateFirstTrack = useCallback((first: TrackRecord) => {
+    setStatus((prev) => {
+      const isSampleTrack = !prev.current_track?.track_id && (
+        prev.current_track?.id === 'default-sample-track-skrzydla-biale' ||
+        prev.current_track?.title === 'Skrzydła Białe'
+      );
+      if (isSampleTrack && prev.state !== 'Playing') {
+        setActiveTrackId(first.id);
+        setFilePath(first.path);
+        invoke('set_active_track', { trackId: first.id }).catch((e: unknown) =>
+          console.warn('Failed to set active track:', errorMessage(e))
+        );
+        return {
+          ...prev,
+          position_ms: 0,
+          duration_ms: first.duration_ms,
+          current_track: {
+            id: `track-${first.id}`,
+            uri: first.path,
+            track_id: first.id,
+            title: first.title,
+            artist: first.artist,
+            album: null,
+            duration_ms: first.duration_ms,
+          },
+        };
+      }
+      return prev;
+    });
+  }, [setActiveTrackId, setFilePath, setStatus]);
+
+  const loadSampleIfEmpty = useCallback(async () => {
+    try {
+      const sample = await invoke<SampleTrackDto | null>('get_sample_track');
+      if (sample) {
+        setStatus((prev) => {
+          if (prev.current_track?.title && prev.current_track.title !== 'Skrzydła Białe') {
+            return prev;
+          }
+          if (prev.state === 'Playing') return prev;
+          return {
+            ...prev,
+            duration_ms: sample.duration_ms,
+            current_track: {
+              id: 'default-sample-track-skrzydla-biale',
+              uri: sample.path,
+              track_id: null,
+              title: sample.title,
+              artist: sample.artist,
+              album: sample.album,
+              duration_ms: sample.duration_ms,
+            },
+          };
+        });
+        setFilePath(sample.path);
+      }
+    } catch (sampleErr) {
+      console.warn('Failed to fetch the default test track:', sampleErr);
+    }
+  }, [setFilePath, setStatus]);
+
   const loadLibrary = useCallback(async () => {
     try {
+      lastSelfReloadAtRef.current = Date.now();
+      const [summary, statsAlbums] = await Promise.all([
+        invoke<LibrarySummary | undefined>('get_library_summary'),
+        invoke<AlbumWithStatsRecord[] | undefined>('get_library_albums_with_stats'),
+      ]);
+
+      if (summary && typeof summary.total_tracks === 'number') {
+        setLibrarySummary(summary);
+        setAlbums(statsAlbums ?? []);
+        setLibraryVersion((v) => v + 1);
+        if (fullTracksLoadedRef.current) {
+          void ensureFullTracksLoaded(true).catch((e: unknown) =>
+            console.warn('Failed to refresh full tracks cache:', errorMessage(e))
+          );
+        }
+        if (summary.total_tracks === 0) {
+          await loadSampleIfEmpty();
+        } else {
+          invoke<LibraryTrackPage | undefined>('query_library_tracks', {
+            query: { sort_field: 'default', sort_order: 'asc', page: 1, page_size: 1 },
+          })
+            .then((firstPage) => {
+              if (firstPage?.tracks?.[0]) activateFirstTrack(firstPage.tracks[0]);
+            })
+            .catch(() => {});
+        }
+        return;
+      }
+
+      // Fallback for unit tests that only mock `get_library_tracks` / `get_library_albums`.
       const [t, a] = await Promise.all([
         invoke<TrackRecord[]>('get_library_tracks'),
         invoke<AlbumRecord[]>('get_library_albums'),
       ]);
-      setTracks(t);
-      setAlbums(a);
+      const safeTracks = t ?? [];
+      const safeAlbums = a ?? [];
+      fullTracksLoadedRef.current = true;
+      setTracks(safeTracks);
+      setAlbums(safeAlbums);
+      setLibrarySummary({
+        total_tracks: safeTracks.length,
+        total_albums: safeAlbums.length,
+        total_duration_ms: safeTracks.reduce((acc, tr) => acc + (tr.duration_ms || 0), 0),
+      });
+      setLibraryVersion((v) => v + 1);
 
-      if (t.length === 0) {
-        try {
-          const sample = await invoke<SampleTrackDto | null>('get_sample_track');
-          if (sample) {
-            setStatus((prev) => {
-              if (prev.current_track?.title && prev.current_track.title !== 'Skrzydła Białe') {
-                return prev;
-              }
-              if (prev.state === 'Playing') return prev;
-              return {
-                ...prev,
-                duration_ms: sample.duration_ms,
-                current_track: {
-                  id: 'default-sample-track-skrzydla-biale',
-                  uri: sample.path,
-                  track_id: null,
-                  title: sample.title,
-                  artist: sample.artist,
-                  album: sample.album,
-                  duration_ms: sample.duration_ms,
-                },
-              };
-            });
-            setFilePath(sample.path);
-          }
-        } catch (sampleErr) {
-          console.warn('Failed to fetch the default test track:', sampleErr);
-        }
+      if (safeTracks.length === 0) {
+        await loadSampleIfEmpty();
       } else {
-        setStatus((prev) => {
-          const isSampleTrack = !prev.current_track?.track_id && (
-            prev.current_track?.id === 'default-sample-track-skrzydla-biale' ||
-            prev.current_track?.title === 'Skrzydła Białe'
-          );
-          if (isSampleTrack && prev.state !== 'Playing') {
-            const first = t[0];
-            setActiveTrackId(first.id);
-            setFilePath(first.path);
-            invoke('set_active_track', { trackId: first.id }).catch((e: unknown) =>
-              console.warn('Failed to set active track:', errorMessage(e))
-            );
-            return {
-              ...prev,
-              position_ms: 0,
-              duration_ms: first.duration_ms,
-              current_track: {
-                id: `track-${first.id}`,
-                uri: first.path,
-                track_id: first.id,
-                title: first.title,
-                artist: first.artist,
-                album: null,
-                duration_ms: first.duration_ms,
-              },
-            };
-          }
-          return prev;
-        });
+        activateFirstTrack(safeTracks[0]);
       }
     } catch (e: unknown) {
       console.warn('Failed to load the library:', errorMessage(e));
     }
-  }, [setActiveTrackId, setFilePath, setStatus]);
+  }, [activateFirstTrack, ensureFullTracksLoaded, loadSampleIfEmpty]);
 
   const isScanningRef = useRef(isScanning);
   useEffect(() => {
     isScanningRef.current = isScanning;
   }, [isScanning]);
   useTauriEvent<number>('auralune://library-tags-refreshed', (updated) => {
-    if (updated > 0 && !isScanningRef.current) {
+    if (updated > 0 && !isScanningRef.current && Date.now() - lastSelfReloadAtRef.current > 1500) {
       void loadLibrary();
     }
   });
@@ -639,10 +875,18 @@ export function useLibraryManager({
     try {
       const summary = await invoke<ScanSummaryDto>('scan_paths', { paths });
       setScanResult(summary);
+      lastSelfReloadAtRef.current = Date.now();
       const updatedTracks = await invoke<TrackRecord[]>('get_library_tracks');
       const updatedAlbums = await invoke<AlbumRecord[]>('get_library_albums');
-      setTracks(updatedTracks);
-      setAlbums(updatedAlbums);
+      fullTracksLoadedRef.current = true;
+      setTracks(updatedTracks ?? []);
+      setAlbums(updatedAlbums ?? []);
+      setLibrarySummary({
+        total_tracks: (updatedTracks ?? []).length,
+        total_albums: (updatedAlbums ?? []).length,
+        total_duration_ms: (updatedTracks ?? []).reduce((acc, tr) => acc + (tr.duration_ms || 0), 0),
+      });
+      setLibraryVersion((v) => v + 1);
 
       if (updatedTracks.length > 0 && !options?.skipAutoActivate) {
         setStatus((prev) => {
@@ -815,6 +1059,17 @@ export function useLibraryManager({
     coverSyncProgress,
     handleTriggerBackgroundCoverFetch,
     loadLibrary,
+    ensureFullTracksLoaded,
+    buildCurrentTrackQuery,
+    librarySummary,
+    trackPage,
+    trackPageNumber,
+    setTrackPageNumber,
+    trackPageSize,
+    setTrackPageSize,
+    albumById,
+    trackById,
+    trackByPath,
     handleScanLibrary,
     handleScanPaths,
     handlePickFolder,

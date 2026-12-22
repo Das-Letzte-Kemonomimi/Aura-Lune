@@ -1,7 +1,8 @@
 //! Album and artist reconciliation: regroups albums split per singer and unifies artist credits.
 //!
-//! Both passes read the whole library, decide with the pure rules in `domain`
-//! (`album_grouping`, `artist_credit`) and write only what changed, in one transaction each.
+//! Reads happen outside write transactions, pure grouping/parsing runs in `spawn_blocking`, and
+//! `reconcile_albums` opens a write transaction only when at least one album or track actually
+//! needs to change.
 
 use crate::{Database, StorageError};
 use domain::album_grouping::{
@@ -16,6 +17,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Rows per multi-row `INSERT` into `track_artists` (4 parameters each).
 const CREDIT_INSERT_CHUNK: usize = 200;
+const SQLITE_IN_CHUNK: usize = 500;
 
 /// One canonical artist with the tracks it is credited on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,22 +44,154 @@ struct AlbumTrackRow {
 #[derive(Clone)]
 struct AlbumMeta {
     id: i64,
+    title: String,
+    album_artist: String,
     year: Option<i64>,
     cover_path: Option<String>,
     remote_cover_url: Option<String>,
     release_mbid: Option<String>,
 }
 
+struct AlbumGroupDiff {
+    title: String,
+    album_artist: String,
+    year: Option<i64>,
+    cover: Option<String>,
+    remote: Option<String>,
+    mbid: Option<String>,
+    moved_track_ids: Vec<i64>,
+    source_ids: Vec<i64>,
+}
+
+struct ParsedArtistsPlan {
+    credits: Vec<(i64, String, &'static str, i64)>,
+    variants: HashMap<String, HashMap<String, usize>>,
+    merged_variants: usize,
+}
+
 fn non_empty(v: &Option<String>) -> Option<String> {
     v.as_ref().filter(|s| !s.trim().is_empty()).cloned()
+}
+
+fn compute_album_diffs(
+    tracks: Vec<AlbumTrackRow>,
+    albums: HashMap<i64, AlbumMeta>,
+) -> Vec<AlbumGroupDiff> {
+    // Canonical display title per normalized title key, across the whole library.
+    let mut title_variants: HashMap<String, Vec<&str>> = HashMap::new();
+    for t in &tracks {
+        title_variants
+            .entry(album_title_key(&t.album_title))
+            .or_default()
+            .push(t.album_title.as_str());
+    }
+    let canonical_titles: HashMap<&String, &str> = title_variants
+        .iter()
+        .map(|(key, variants)| (key, pick_display_name(variants.iter().map(|v| (*v, 1)))))
+        .collect();
+
+    // Group by (title key, explicit album artist key | album folder). BTreeMap: stable order.
+    let mut groups: BTreeMap<(String, String), Vec<&AlbumTrackRow>> = BTreeMap::new();
+    for t in &tracks {
+        let scope = match non_empty(&t.album_artist_tag) {
+            Some(tag) => format!("tag:{}", artist_match_key(&tag)),
+            None => format!("dir:{}", album_dir_key(&t.path)),
+        };
+        groups
+            .entry((album_title_key(&t.album_title), scope))
+            .or_default()
+            .push(t);
+    }
+
+    let mut diffs = Vec::new();
+    for ((title_key, _), members) in &groups {
+        let title = canonical_titles
+            .get(title_key)
+            .copied()
+            .unwrap_or(members[0].album_title.as_str());
+        let explicit: Vec<Option<&str>> = members
+            .iter()
+            .map(|t| t.album_artist_tag.as_deref())
+            .collect();
+        let compilation = members.iter().any(|t| t.is_compilation);
+        let primaries: Vec<(String, String)> = members
+            .iter()
+            .map(|t| primary_artist_entry(&primary_artist_name(&t.artist)))
+            .collect();
+        let album_artist = resolve_album_artist(&explicit, compilation, &primaries);
+
+        // Old albums of the group: the one with a cover first, then the lowest id.
+        let mut sources: Vec<&AlbumMeta> = members
+            .iter()
+            .map(|t| t.album_id)
+            .collect::<HashSet<_>>()
+            .iter()
+            .filter_map(|id| albums.get(id))
+            .collect();
+        sources.sort_by_key(|a| (non_empty(&a.cover_path).is_none(), a.id));
+
+        // Fast skip: group already points to a single canonical album row with matching fields.
+        if sources.len() == 1
+            && sources[0].title == title
+            && sources[0].album_artist == album_artist
+            && members.iter().all(|t| {
+                t.album_id == sources[0].id && t.album_artist.as_deref() == Some(&album_artist)
+            })
+        {
+            continue;
+        }
+
+        let year = sources.iter().find_map(|a| a.year);
+        let cover = sources.iter().find_map(|a| non_empty(&a.cover_path));
+        let remote = sources.iter().find_map(|a| non_empty(&a.remote_cover_url));
+        let mbid = sources.iter().find_map(|a| non_empty(&a.release_mbid));
+        let moved_track_ids = members.iter().map(|t| t.id).collect();
+        let source_ids = sources.iter().map(|s| s.id).collect();
+
+        diffs.push(AlbumGroupDiff {
+            title: title.to_string(),
+            album_artist,
+            year,
+            cover,
+            remote,
+            mbid,
+            moved_track_ids,
+            source_ids,
+        });
+    }
+    diffs
+}
+
+fn parse_artists_plan(tracks: Vec<(i64, String)>) -> ParsedArtistsPlan {
+    let mut credits: Vec<(i64, String, &'static str, i64)> = Vec::new();
+    let mut variants: HashMap<String, HashMap<String, usize>> = HashMap::new();
+    for (track_id, raw) in &tracks {
+        for (position, credit) in parse_artist_credits(raw).into_iter().enumerate() {
+            let key = artist_match_key(&credit.name);
+            *variants
+                .entry(key.clone())
+                .or_default()
+                .entry(credit.name)
+                .or_default() += 1;
+            credits.push((*track_id, key, credit.role.as_str(), position as i64));
+        }
+    }
+    let merged_variants: usize = variants.values().map(|v| v.len().saturating_sub(1)).sum();
+    ParsedArtistsPlan {
+        credits,
+        variants,
+        merged_variants,
+    }
 }
 
 impl Database {
     /// Regroups albums by `(title, resolved album artist)`, where the album artist is decided per
     /// album folder (or per explicit `ALBUMARTIST`). Returns the number of albums whose tracks
     /// changed album or album artist.
+    ///
+    /// Performs reads outside any write transaction, computes diffs in `spawn_blocking`, and skips
+    /// opening a write transaction entirely when nothing changed.
     pub async fn reconcile_albums(&self) -> Result<usize, StorageError> {
-        let mut tx = self.pool.begin().await?;
         let rows = sqlx::query(
             r#"
             SELECT t.id, t.path, t.album_id, a.title AS album_title, t.album_artist,
@@ -66,7 +200,7 @@ impl Database {
             ORDER BY t.id;
             "#,
         )
-        .fetch_all(&mut *tx)
+        .fetch_all(&self.pool)
         .await?;
         let tracks: Vec<AlbumTrackRow> = rows
             .into_iter()
@@ -82,109 +216,77 @@ impl Database {
             })
             .collect();
 
-        let albums: HashMap<i64, AlbumMeta> =
-            sqlx::query("SELECT id, year, cover_path, remote_cover_url, release_mbid FROM albums;")
-                .fetch_all(&mut *tx)
-                .await?
-                .into_iter()
-                .map(|r| {
-                    let meta = AlbumMeta {
-                        id: r.get("id"),
-                        year: r.get("year"),
-                        cover_path: r.get("cover_path"),
-                        remote_cover_url: r.get("remote_cover_url"),
-                        release_mbid: r.get("release_mbid"),
-                    };
-                    (meta.id, meta)
-                })
-                .collect();
-
-        // Canonical display title per normalized title key, across the whole library.
-        let mut title_variants: HashMap<String, Vec<&str>> = HashMap::new();
-        for t in &tracks {
-            title_variants
-                .entry(album_title_key(&t.album_title))
-                .or_default()
-                .push(t.album_title.as_str());
-        }
-        let canonical_titles: HashMap<&String, &str> = title_variants
-            .iter()
-            .map(|(key, variants)| (key, pick_display_name(variants.iter().map(|v| (*v, 1)))))
-            .collect();
-
-        // Group by (title key, explicit album artist key | album folder). BTreeMap: stable order.
-        let mut groups: BTreeMap<(String, String), Vec<&AlbumTrackRow>> = BTreeMap::new();
-        for t in &tracks {
-            let scope = match non_empty(&t.album_artist_tag) {
-                Some(tag) => format!("tag:{}", artist_match_key(&tag)),
-                None => format!("dir:{}", album_dir_key(&t.path)),
+        let albums: HashMap<i64, AlbumMeta> = sqlx::query(
+            "SELECT id, title, album_artist, year, cover_path, remote_cover_url, release_mbid FROM albums;",
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .map(|r| {
+            let meta = AlbumMeta {
+                id: r.get("id"),
+                title: r.get("title"),
+                album_artist: r.get("album_artist"),
+                year: r.get("year"),
+                cover_path: r.get("cover_path"),
+                remote_cover_url: r.get("remote_cover_url"),
+                release_mbid: r.get("release_mbid"),
             };
-            groups
-                .entry((album_title_key(&t.album_title), scope))
-                .or_default()
-                .push(t);
+            (meta.id, meta)
+        })
+        .collect();
+
+        let diffs = tokio::task::spawn_blocking(move || compute_album_diffs(tracks, albums))
+            .await
+            .map_err(|e| StorageError::Migration(format!("Album reconcile task failed: {e}")))?;
+
+        if diffs.is_empty() {
+            return Ok(0);
         }
 
+        let mut tx = self.pool.begin().await?;
         let mut changed_albums = 0usize;
         let mut old_album_ids: HashSet<i64> = HashSet::new();
-        for ((title_key, _), members) in &groups {
-            let title = canonical_titles
-                .get(title_key)
-                .copied()
-                .unwrap_or(members[0].album_title.as_str());
-            let explicit: Vec<Option<&str>> = members
-                .iter()
-                .map(|t| t.album_artist_tag.as_deref())
-                .collect();
-            let compilation = members.iter().any(|t| t.is_compilation);
-            let primaries: Vec<(String, String)> = members
-                .iter()
-                .map(|t| primary_artist_entry(&primary_artist_name(&t.artist)))
-                .collect();
-            let album_artist = resolve_album_artist(&explicit, compilation, &primaries);
+        for diff in diffs {
+            let target_id = Self::upsert_reconciled_album_conn(
+                &mut tx,
+                &diff.title,
+                &diff.album_artist,
+                diff.year,
+                diff.cover.as_deref(),
+                diff.remote.as_deref(),
+                diff.mbid.as_deref(),
+            )
+            .await?;
 
-            // Old albums of the group: the one with a cover first, then the lowest id.
-            let mut sources: Vec<&AlbumMeta> = members
-                .iter()
-                .map(|t| t.album_id)
-                .collect::<HashSet<_>>()
-                .iter()
-                .filter_map(|id| albums.get(id))
-                .collect();
-            sources.sort_by_key(|a| (non_empty(&a.cover_path).is_none(), a.id));
-            let target_id =
-                Self::upsert_reconciled_album_conn(&mut tx, title, &album_artist, &sources).await?;
-
-            let moved: Vec<i64> = members
-                .iter()
-                .filter(|t| {
-                    t.album_id != target_id || t.album_artist.as_deref() != Some(&album_artist)
-                })
-                .map(|t| t.id)
-                .collect();
-            if moved.is_empty() {
-                continue;
+            let mut updated_any = false;
+            for id in &diff.moved_track_ids {
+                let res = sqlx::query(
+                    "UPDATE tracks SET album_id = ?1, album_artist = ?2 WHERE id = ?3 AND (album_id != ?1 OR COALESCE(album_artist, '') != ?2);",
+                )
+                .bind(target_id)
+                .bind(&diff.album_artist)
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+                if res.rows_affected() > 0 {
+                    updated_any = true;
+                }
             }
-            changed_albums += 1;
-            for id in &moved {
-                sqlx::query("UPDATE tracks SET album_id = ?1, album_artist = ?2 WHERE id = ?3;")
-                    .bind(target_id)
-                    .bind(&album_artist)
-                    .bind(id)
-                    .execute(&mut *tx)
-                    .await?;
+            if updated_any {
+                changed_albums += 1;
             }
-            for source in &sources {
-                if source.id == target_id {
+            for source_id in diff.source_ids {
+                if source_id == target_id {
                     continue;
                 }
-                old_album_ids.insert(source.id);
+                old_album_ids.insert(source_id);
                 // Keep a cover lookup record (cooldown) when the target has none yet.
                 sqlx::query(
                     "UPDATE OR IGNORE cover_lookup_attempts SET album_id = ?1 WHERE album_id = ?2;",
                 )
                 .bind(target_id)
-                .bind(source.id)
+                .bind(source_id)
                 .execute(&mut *tx)
                 .await?;
             }
@@ -203,12 +305,11 @@ impl Database {
         conn: &mut SqliteConnection,
         title: &str,
         album_artist: &str,
-        sources: &[&AlbumMeta],
+        year: Option<i64>,
+        cover: Option<&str>,
+        remote: Option<&str>,
+        mbid: Option<&str>,
     ) -> Result<i64, StorageError> {
-        let year = sources.iter().find_map(|a| a.year);
-        let cover = sources.iter().find_map(|a| non_empty(&a.cover_path));
-        let remote = sources.iter().find_map(|a| non_empty(&a.remote_cover_url));
-        let mbid = sources.iter().find_map(|a| non_empty(&a.release_mbid));
         let id: i64 = sqlx::query_scalar(
             r#"
             INSERT INTO albums (title, album_artist, year, cover_path, remote_cover_url, release_mbid)
@@ -236,46 +337,22 @@ impl Database {
     /// `artists` row and rewrites `track_artists`. Returns how many spelling variants were merged
     /// into another artist.
     pub async fn reconcile_artists(&self) -> Result<usize, StorageError> {
-        let mut tx = self.pool.begin().await?;
         let tracks: Vec<(i64, String)> = sqlx::query_as("SELECT id, artist FROM tracks;")
-            .fetch_all(&mut *tx)
+            .fetch_all(&self.pool)
             .await?;
 
-        // (track_id, key, role, position) and the spelling counts per key.
-        let mut credits: Vec<(i64, String, &'static str, i64)> = Vec::new();
-        let mut variants: HashMap<String, HashMap<String, usize>> = HashMap::new();
-        for (track_id, raw) in &tracks {
-            for (position, credit) in parse_artist_credits(raw).into_iter().enumerate() {
-                let key = artist_match_key(&credit.name);
-                *variants
-                    .entry(key.clone())
-                    .or_default()
-                    .entry(credit.name)
-                    .or_default() += 1;
-                credits.push((*track_id, key, credit.role.as_str(), position as i64));
-            }
-        }
-        let merged_variants: usize = variants.values().map(|v| v.len() - 1).sum();
+        let plan = tokio::task::spawn_blocking(move || parse_artists_plan(tracks))
+            .await
+            .map_err(|e| StorageError::Migration(format!("Artist reconcile task failed: {e}")))?;
 
-        let existing = sqlx::query("SELECT id, name, match_key FROM artists;")
-            .fetch_all(&mut *tx)
-            .await?;
-        let mut by_key: HashMap<String, i64> = HashMap::new();
-        let mut by_name: HashMap<String, (i64, Option<String>)> = HashMap::new();
-        for r in existing {
-            let id: i64 = r.get("id");
-            let key: Option<String> = r.get("match_key");
-            if let Some(k) = &key {
-                by_key.insert(k.clone(), id);
-            }
-            by_name.insert(r.get("name"), (id, key));
-        }
+        let mut tx = self.pool.begin().await?;
+        let (mut by_key, mut by_name) = Self::load_existing_artists(&mut tx).await?;
 
         let mut artist_ids: HashMap<String, i64> = HashMap::new();
-        let mut keys: Vec<&String> = variants.keys().collect();
+        let mut keys: Vec<&String> = plan.variants.keys().collect();
         keys.sort();
         for key in keys {
-            let names = &variants[key];
+            let names = &plan.variants[key];
             let display = pick_display_name(names.iter().map(|(n, c)| (n.as_str(), *c)));
             let id = Self::upsert_canonical_artist_conn(
                 &mut tx,
@@ -291,6 +368,121 @@ impl Database {
         sqlx::query("DELETE FROM track_artists;")
             .execute(&mut *tx)
             .await?;
+        Self::insert_track_artists_chunks(&mut tx, &plan.credits, &artist_ids).await?;
+        sqlx::query(
+            "DELETE FROM artists WHERE NOT EXISTS (SELECT 1 FROM track_artists ta WHERE ta.artist_id = artists.id);",
+        )
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(plan.merged_variants)
+    }
+
+    /// Incrementally updates `track_artists` only for `track_ids`, leaving untouched tracks and
+    /// existing canonical artist display names intact.
+    pub async fn reconcile_artists_for_tracks(
+        &self,
+        track_ids: &[i64],
+    ) -> Result<usize, StorageError> {
+        if track_ids.is_empty() {
+            return Ok(0);
+        }
+        let unique_ids: Vec<i64> = {
+            let mut seen = HashSet::with_capacity(track_ids.len());
+            track_ids
+                .iter()
+                .copied()
+                .filter(|id| seen.insert(*id))
+                .collect()
+        };
+
+        let mut tracks: Vec<(i64, String)> = Vec::with_capacity(unique_ids.len());
+        for chunk in unique_ids.chunks(SQLITE_IN_CHUNK) {
+            let placeholders = std::iter::repeat_n("?", chunk.len())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let sql = format!("SELECT id, artist FROM tracks WHERE id IN ({placeholders});");
+            let mut q = sqlx::query(&sql);
+            for id in chunk {
+                q = q.bind(*id);
+            }
+            for row in q.fetch_all(&self.pool).await? {
+                tracks.push((row.get("id"), row.get("artist")));
+            }
+        }
+        if tracks.is_empty() {
+            return Ok(0);
+        }
+
+        let plan = tokio::task::spawn_blocking(move || parse_artists_plan(tracks))
+            .await
+            .map_err(|e| StorageError::Migration(format!("Artist reconcile task failed: {e}")))?;
+
+        let mut tx = self.pool.begin().await?;
+        let (mut by_key, mut by_name) = Self::load_existing_artists(&mut tx).await?;
+
+        let mut artist_ids: HashMap<String, i64> = HashMap::new();
+        let mut keys: Vec<&String> = plan.variants.keys().collect();
+        keys.sort();
+        for key in keys {
+            // Preserve the existing canonical artist display name during incremental updates.
+            if let Some(&existing_id) = by_key.get(key) {
+                artist_ids.insert(key.clone(), existing_id);
+                continue;
+            }
+            let names = &plan.variants[key];
+            let display = pick_display_name(names.iter().map(|(n, c)| (n.as_str(), *c)));
+            let id = Self::upsert_canonical_artist_conn(
+                &mut tx,
+                key,
+                display,
+                &mut by_key,
+                &mut by_name,
+            )
+            .await?;
+            artist_ids.insert(key.clone(), id);
+        }
+
+        for chunk in unique_ids.chunks(SQLITE_IN_CHUNK) {
+            let placeholders = std::iter::repeat_n("?", chunk.len())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let sql = format!("DELETE FROM track_artists WHERE track_id IN ({placeholders});");
+            let mut q = sqlx::query(&sql);
+            for id in chunk {
+                q = q.bind(*id);
+            }
+            q.execute(&mut *tx).await?;
+        }
+        Self::insert_track_artists_chunks(&mut tx, &plan.credits, &artist_ids).await?;
+        tx.commit().await?;
+        Ok(plan.merged_variants)
+    }
+
+    async fn load_existing_artists(
+        conn: &mut SqliteConnection,
+    ) -> Result<(HashMap<String, i64>, HashMap<String, (i64, Option<String>)>), StorageError> {
+        let existing = sqlx::query("SELECT id, name, match_key FROM artists;")
+            .fetch_all(&mut *conn)
+            .await?;
+        let mut by_key: HashMap<String, i64> = HashMap::new();
+        let mut by_name: HashMap<String, (i64, Option<String>)> = HashMap::new();
+        for r in existing {
+            let id: i64 = r.get("id");
+            let key: Option<String> = r.get("match_key");
+            if let Some(k) = &key {
+                by_key.insert(k.clone(), id);
+            }
+            by_name.insert(r.get("name"), (id, key));
+        }
+        Ok((by_key, by_name))
+    }
+
+    async fn insert_track_artists_chunks(
+        conn: &mut SqliteConnection,
+        credits: &[(i64, String, &'static str, i64)],
+        artist_ids: &HashMap<String, i64>,
+    ) -> Result<(), StorageError> {
         for chunk in credits.chunks(CREDIT_INSERT_CHUNK) {
             let values = std::iter::repeat_n("(?, ?, ?, ?)", chunk.len())
                 .collect::<Vec<_>>()
@@ -306,15 +498,9 @@ impl Database {
                     .bind(*role)
                     .bind(*position);
             }
-            q.execute(&mut *tx).await?;
+            q.execute(&mut *conn).await?;
         }
-        sqlx::query(
-            "DELETE FROM artists WHERE NOT EXISTS (SELECT 1 FROM track_artists ta WHERE ta.artist_id = artists.id);",
-        )
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        Ok(merged_variants)
+        Ok(())
     }
 
     /// The `artists` row for `key`, renamed to `display` when needed. A row that holds `display`

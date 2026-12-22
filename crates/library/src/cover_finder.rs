@@ -15,15 +15,23 @@ const COVER_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp"];
 #[derive(Default)]
 pub(crate) struct ScanContext {
     dir_direct_covers: RwLock<HashMap<PathBuf, Option<PathBuf>>>,
-    album_has_cover: RwLock<HashMap<(String, String), bool>>,
+    /// Nested map `title -> album_artist -> has_cover` for allocation-free O(1) lookups.
+    album_has_cover: RwLock<HashMap<String, HashMap<String, bool>>>,
     dir_album_hint: RwLock<HashMap<PathBuf, Option<(String, String)>>>,
 }
 
 impl ScanContext {
     pub(crate) fn from_cover_map(album_has_cover: HashMap<(String, String), bool>) -> Self {
+        let mut nested: HashMap<String, HashMap<String, bool>> = HashMap::new();
+        for ((title, album_artist), has_cover) in album_has_cover {
+            nested
+                .entry(title)
+                .or_default()
+                .insert(album_artist, has_cover);
+        }
         Self {
             dir_direct_covers: RwLock::new(HashMap::new()),
-            album_has_cover: RwLock::new(album_has_cover),
+            album_has_cover: RwLock::new(nested),
             dir_album_hint: RwLock::new(HashMap::new()),
         }
     }
@@ -32,17 +40,13 @@ impl ScanContext {
         self.album_has_cover
             .read()
             .ok()
-            .and_then(|map| {
-                map.iter()
-                    .find(|((t, a), _)| t == title && a == album_artist)
-                    .map(|(_, has)| *has)
-            })
+            .and_then(|map| map.get(title)?.get(album_artist).copied())
             .unwrap_or(false)
     }
 
     pub(crate) fn mark_album_cover(&self, title: String, album_artist: String) {
         if let Ok(mut map) = self.album_has_cover.write() {
-            map.insert((title, album_artist), true);
+            map.entry(title).or_default().insert(album_artist, true);
         }
     }
 
@@ -55,14 +59,10 @@ impl ScanContext {
             .read()
             .ok()
             .and_then(|map| map.get(dir).cloned().flatten());
-        let Some(album_key) = hint else {
+        let Some((title, album_artist)) = hint else {
             return false;
         };
-        self.album_has_cover
-            .read()
-            .ok()
-            .and_then(|map| map.get(&album_key).copied())
-            .unwrap_or(false)
+        self.has_album_cover(&title, &album_artist)
     }
 
     pub(crate) fn mark_dir_mixed(&self, parent: Option<&Path>) {

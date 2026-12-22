@@ -1,6 +1,7 @@
 //! Scan options and throttled progress reporting.
 
 use std::fmt;
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -18,6 +19,9 @@ pub struct ScanProgress {
 /// tag-reading workers.
 pub type ScanProgressFn = Arc<dyn Fn(ScanProgress) + Send + Sync>;
 
+/// Progress callback reporting the number of audio files discovered while walking directories.
+pub type WalkProgressFn = Arc<dyn Fn(usize) + Send + Sync>;
+
 /// How a scan treats unchanged and vanished files.
 #[derive(Clone)]
 pub struct ScanOptions {
@@ -26,6 +30,10 @@ pub struct ScanOptions {
     /// Delete rows of files that vanished from a fully walked root.
     pub remove_stale: bool,
     pub progress: Option<ScanProgressFn>,
+    /// Optional cooperative cancellation flag checked during walk and tag reads.
+    pub cancel: Option<Arc<AtomicBool>>,
+    /// Optional callback invoked periodically while walking directories with total files found.
+    pub on_walk_progress: Option<WalkProgressFn>,
 }
 
 impl Default for ScanOptions {
@@ -35,6 +43,8 @@ impl Default for ScanOptions {
             force: false,
             remove_stale: true,
             progress: None,
+            cancel: None,
+            on_walk_progress: None,
         }
     }
 }
@@ -45,6 +55,8 @@ impl fmt::Debug for ScanOptions {
             .field("force", &self.force)
             .field("remove_stale", &self.remove_stale)
             .field("progress", &self.progress.is_some())
+            .field("cancel", &self.cancel.is_some())
+            .field("on_walk_progress", &self.on_walk_progress.is_some())
             .finish()
     }
 }

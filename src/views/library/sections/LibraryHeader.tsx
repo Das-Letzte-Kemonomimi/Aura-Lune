@@ -19,7 +19,7 @@ import type { LibraryViewProps } from '../LibraryView';
 import { cn } from '../../../utils/cn';
 import { Badge, Button, MenuItem, PageHeader, Popover, Spinner } from '../../../components/ui';
 
-export type LibraryHeaderProps = Pick<LibraryViewProps, 'loc' | 'filteredTracks' | 'tracks' | 'albums' | 'albumsWithoutCoverCount' | 'coverSyncProgress' | 'handleShuffleAll' | 'setShowDownloadHub' | 'onOpenDownloads' | 'handlePickFolder' | 'handlePickFiles' | 'setIsScanFolderOpen' | 'isScanFolderOpen' | 'libraryRefresh' | 'startLibraryRefresh' | 'handleTriggerBackgroundCoverFetch' | 'setIsFacetsFilterEnabled' | 'isFacetsFilterEnabled' | 'setIsDuplicateFinderOpen' | 'setIsFileRenamerOpen' | 'setIsCueModalOpen'> & {
+export type LibraryHeaderProps = Pick<LibraryViewProps, 'loc' | 'filteredTracks' | 'tracks' | 'albums' | 'albumsWithoutCoverCount' | 'coverSyncProgress' | 'handleShuffleAll' | 'setShowDownloadHub' | 'onOpenDownloads' | 'handlePickFolder' | 'handlePickFiles' | 'setIsScanFolderOpen' | 'isScanFolderOpen' | 'libraryRefresh' | 'startLibraryRefresh' | 'handleTriggerBackgroundCoverFetch' | 'setIsFacetsFilterEnabled' | 'isFacetsFilterEnabled' | 'setIsDuplicateFinderOpen' | 'setIsFileRenamerOpen' | 'setIsCueModalOpen' | 'librarySummary' | 'trackPage'> & {
   totalDurationText?: string;
 };
 
@@ -47,7 +47,11 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   startLibraryRefresh,
   totalDurationText,
   tracks,
+  librarySummary,
+  trackPage,
 }) => {
+  const totalTrackCount = tracks.length === 0 && librarySummary ? librarySummary.total_tracks : tracks.length;
+  const shownTrackCount = trackPage ? trackPage.total : filteredTracks.length;
   const [toolsOpen, setToolsOpen] = useState(false);
   const isSyncingCovers = coverSyncProgress.running;
   const isRefreshing = libraryRefresh.running;
@@ -64,7 +68,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
         <span className="flex flex-wrap items-center gap-2">
           {loc.library.title}
           <Badge tone="purple">
-            {filteredTracks.length !== tracks.length ? `${filteredTracks.length} / ${tracks.length}` : `${tracks.length} ${loc.library.tracks}`}
+            {shownTrackCount !== totalTrackCount ? `${shownTrackCount} / ${totalTrackCount}` : `${totalTrackCount} ${loc.library.tracks}`}
           </Badge>
         </span>
       }

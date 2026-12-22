@@ -472,6 +472,7 @@
     "refreshLibraryDone": "ライブラリを更新しました",
     "refreshPhases": {
       "preparing": "準備中...",
+      "walking": "フォルダーをスキャン中",
       "checking-files": "ファイル確認中",
       "reading-tags": "タグ読み込み中",
       "relinking": "移動ファイルを検索中",
@@ -688,7 +689,8 @@
     "discHeader": "ディスク {0}",
     "sortComposer": "作曲者",
     "colComposer": "作曲者",
-    "smartDownloaded": "ダウンロード済み"
+    "smartDownloaded": "ダウンロード済み",
+    "cancelScan": "キャンセル"
   },
   "playlists": {
     "title": "プレイリスト",
@@ -1727,7 +1729,8 @@
     "seekBackMsg": "シーク: -5秒 ({0})",
     "seekForwardMsg": "シーク: +5秒 ({0})",
     "soundProfileLoaded": "{0} のサウンド設定を読み込みました",
-    "soundProfileShared": "通常のサウンド設定に戻りました"
+    "soundProfileShared": "通常のサウンド設定に戻りました",
+    "scanBackground": "ライブラリをスキャン中"
   },
   "bigScreenModes": {
     "cover": "アルバムアート",

@@ -4,6 +4,7 @@ export * from './BottomPlaybackDock';
 export * from './MainContentRouter';
 export * from './BackgroundLayer';
 export * from './BackgroundExportBadge';
+export * from './BackgroundScanBadge';
 export * from './DragDropOverlay';
 export * from './QueueDrawer';
 export * from './StartupSplash';

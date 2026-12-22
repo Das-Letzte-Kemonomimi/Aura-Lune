@@ -472,6 +472,7 @@
     "refreshLibraryDone": "Kirjasto päivitetty",
     "refreshPhases": {
       "preparing": "Valmistellaan...",
+      "walking": "Skannataan kansioita",
       "checking-files": "Tarkistetaan tiedostoja",
       "reading-tags": "Luetaan tunnisteita",
       "relinking": "Etsitään siirrettyjä tiedostoja",
@@ -688,7 +689,8 @@
     "discHeader": "Levy {0}",
     "sortComposer": "Säveltäjä",
     "colComposer": "Säveltäjä",
-    "smartDownloaded": "Ladatut"
+    "smartDownloaded": "Ladatut",
+    "cancelScan": "Peruuta"
   },
   "playlists": {
     "title": "Omat Soittolistat",
@@ -1727,7 +1729,8 @@
     "seekBackMsg": "Siirto: -5 s ({0})",
     "seekForwardMsg": "Siirto: +5 s ({0})",
     "soundProfileLoaded": "Laitteen {0} ääniasetukset ladattu",
-    "soundProfileShared": "Tavalliset ääniasetukset palautettu"
+    "soundProfileShared": "Tavalliset ääniasetukset palautettu",
+    "scanBackground": "Kirjastoa skannataan"
   },
   "bigScreenModes": {
     "cover": "Kansikuva",

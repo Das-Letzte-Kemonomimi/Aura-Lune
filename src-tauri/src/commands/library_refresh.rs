@@ -7,6 +7,7 @@ use crate::AppState;
 use library::{RefreshMode, RefreshProgress, RefreshSummary};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use storage::{ArtistIndexEntry, Database};
@@ -36,36 +37,57 @@ pub struct LibraryRefreshProgressDto {
     pub total: u64,
 }
 
-/// Serialises library-wide jobs (refresh, post-scan regrouping) and caches refresh progress.
+/// Serialises library-wide jobs (refresh, scan, post-scan regrouping) and caches refresh progress.
 #[derive(Default)]
 pub struct LibraryJobState {
     pub lock: tokio::sync::Mutex<()>,
     pub progress: std::sync::Mutex<LibraryRefreshProgressDto>,
+    pub cancel: Arc<AtomicBool>,
 }
 
 impl LibraryJobState {
-    fn current(&self) -> LibraryRefreshProgressDto {
+    pub(super) fn current(&self) -> LibraryRefreshProgressDto {
         self.progress
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
     }
 
-    fn store(&self, dto: &LibraryRefreshProgressDto) {
+    pub(super) fn store(&self, dto: &LibraryRefreshProgressDto) {
         *self.progress.lock().unwrap_or_else(|e| e.into_inner()) = dto.clone();
+    }
+
+    pub(super) fn reset_cancel(&self) -> Arc<AtomicBool> {
+        self.cancel.store(false, Ordering::Release);
+        Arc::clone(&self.cancel)
+    }
+
+    pub(super) fn request_cancel(&self) -> bool {
+        let running = self.current().running;
+        if running {
+            self.cancel.store(true, Ordering::Release);
+        }
+        running
     }
 }
 
-/// Throttles refresh progress to the frontend; safe to call from blocking threads.
-struct ProgressEmitter {
-    app: AppHandle,
-    job: Arc<LibraryJobState>,
-    last: std::sync::Mutex<Option<(Instant, &'static str)>>,
+/// Throttles refresh/scan progress to the frontend; safe to call from blocking/worker threads.
+pub(super) struct ProgressEmitter {
+    pub(super) app: AppHandle,
+    pub(super) job: Arc<LibraryJobState>,
+    pub(super) last: std::sync::Mutex<Option<(Instant, &'static str)>>,
 }
 
 impl ProgressEmitter {
-    fn publish(&self, progress: RefreshProgress) {
-        let phase = progress.phase.as_str();
+    pub(super) fn new(app: AppHandle, job: Arc<LibraryJobState>) -> Self {
+        Self {
+            app,
+            job,
+            last: std::sync::Mutex::new(None),
+        }
+    }
+
+    pub(super) fn publish_phase(&self, phase: &'static str, processed: usize, total: usize) {
         {
             let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
             let due = last.is_none_or(|(at, last_phase)| {
@@ -79,11 +101,24 @@ impl ProgressEmitter {
         let dto = LibraryRefreshProgressDto {
             running: true,
             phase: phase.to_string(),
-            processed: progress.processed as u64,
-            total: progress.total as u64,
+            processed: processed as u64,
+            total: total as u64,
         };
         self.job.store(&dto);
         let _ = self.app.emit(LIBRARY_REFRESH_PROGRESS_EVENT, dto);
+    }
+
+    pub(super) fn publish(&self, progress: RefreshProgress) {
+        self.publish_phase(progress.phase.as_str(), progress.processed, progress.total);
+    }
+
+    pub(super) fn finish(&self) {
+        let finished = LibraryRefreshProgressDto {
+            running: false,
+            ..self.job.current()
+        };
+        self.job.store(&finished);
+        let _ = self.app.emit(LIBRARY_REFRESH_PROGRESS_EVENT, finished);
     }
 }
 
@@ -103,6 +138,12 @@ pub async fn refresh_library(
     run_refresh(RefreshMode::Full, &app, &state).await
 }
 
+/// Cancels the currently running library scan or refresh, if any.
+#[tauri::command]
+pub async fn cancel_library_job(state: State<'_, AppState>) -> Result<bool, CommandError> {
+    Ok(state.library_job.request_cancel())
+}
+
 /// Runs one refresh and reports its progress. The caller holds the library job lock.
 pub(super) async fn run_refresh(
     mode: RefreshMode,
@@ -110,6 +151,7 @@ pub(super) async fn run_refresh(
     state: &AppState,
 ) -> Result<RefreshSummary, CommandError> {
     let job = state.library_job.clone();
+    let cancel = job.reset_cancel();
     let roots = load_scan_roots(&state.db).await;
     let backup = prepare_backup(app).await?;
 
@@ -117,35 +159,101 @@ pub(super) async fn run_refresh(
         "Library refresh ({mode:?}) started ({} stored roots)",
         roots.len()
     );
-    let emitter = ProgressEmitter {
-        app: app.clone(),
-        job: job.clone(),
-        last: std::sync::Mutex::new(None),
-    };
-    let result = library::refresh_library(
+    let emitter = ProgressEmitter::new(app.clone(), job.clone());
+    emitter.publish_phase("preparing", 0, 0);
+    let result = library::refresh_library_with_cancel(
         &state.scanner,
         &state.db,
         &roots,
         mode,
         Some(backup.clone()),
+        Some(cancel),
         move |p| emitter.publish(p),
     )
     .await;
 
-    let finished = LibraryRefreshProgressDto {
-        running: false,
-        ..job.current()
-    };
-    job.store(&finished);
-    let _ = app.emit(LIBRARY_REFRESH_PROGRESS_EVENT, finished);
+    ProgressEmitter::new(app.clone(), job.clone()).finish();
 
     prune_old_backups(&backup).await?;
     let summary = result.map_err(|e| CommandError::from(e).context("Library refresh failed"))?;
-    if mode == RefreshMode::Full || summary.has_changes() {
+    if !summary.cancelled && (mode == RefreshMode::Full || summary.has_changes()) {
         state.cover_sync.notify.notify_one();
-        let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.tags_reread);
+        let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.change_count());
     }
     Ok(summary)
+}
+
+/// Surgical handler behind folder watching: scans only the reported audio files that exist on
+/// disk and removes vanished ones, avoiding a full 50k-track directory walk.
+pub(crate) async fn run_watched_paths(
+    paths: Vec<PathBuf>,
+    app: &AppHandle,
+    state: &AppState,
+) -> Result<(), CommandError> {
+    if paths.is_empty() {
+        return Ok(());
+    }
+    let _guard = state.library_job.lock.lock().await;
+    let mut existing: Vec<PathBuf> = Vec::new();
+    let mut vanished: Vec<String> = Vec::new();
+    let checked = tokio::task::spawn_blocking(move || {
+        let mut ex = Vec::new();
+        let mut va = Vec::new();
+        for p in paths {
+            match p.try_exists() {
+                Ok(true) if p.is_file() => ex.push(p),
+                Ok(false) => {
+                    va.push(p.display().to_string());
+                }
+                _ => {}
+            }
+        }
+        (ex, va)
+    })
+    .await?;
+    existing.extend(checked.0);
+    vanished.extend(checked.1);
+
+    let mut changed = 0usize;
+    let mut touched_ids: Vec<i64> = Vec::new();
+    if !existing.is_empty() {
+        let (summary, touched) = state
+            .scanner
+            .scan_paths_detailed(&existing, &state.db, &library::ScanOptions::default())
+            .await?;
+        changed += summary.new_or_updated_tracks;
+        touched_ids.extend(touched);
+    }
+
+    let mut removed_any = false;
+    if !vanished.is_empty() {
+        let ids_by_path = state.db.find_track_ids_by_paths_or_uris(&vanished).await?;
+        if !ids_by_path.is_empty() {
+            let ids: Vec<i64> = ids_by_path.values().copied().collect();
+            let with_albums = state.db.get_tracks_with_album_by_ids(&ids).await?;
+            let to_delete: Vec<(i64, Option<i64>)> = with_albums
+                .values()
+                .map(|(t, _)| (t.id, t.album_id))
+                .collect();
+            let removed = state.db.delete_tracks_by_ids(&to_delete).await?;
+            if removed > 0 {
+                changed += removed;
+                removed_any = true;
+            }
+        }
+    }
+
+    if changed > 0 {
+        let _ = state.db.reconcile_albums().await;
+        if removed_any {
+            let _ = state.db.reconcile_artists().await;
+        } else if !touched_ids.is_empty() {
+            let _ = state.db.reconcile_artists_for_tracks(&touched_ids).await;
+        }
+        state.cover_sync.notify.notify_one();
+        let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, changed);
+    }
+    Ok(())
 }
 
 /// The check behind folder watching: a quick refresh without progress reports, so the UI hears
@@ -220,6 +328,25 @@ pub async fn get_artist_index(
     let _guard = state.library_job.lock.lock().await;
     state.db.reconcile_artists().await?;
     Ok(state.db.artist_index().await?)
+}
+
+/// Regroups albums and updates artist credits for `track_ids` (or full library when `None`).
+/// Caller may already hold `library_job.lock`.
+pub async fn reconcile_library_incremental_unlocked(state: &AppState, track_ids: &[i64]) {
+    let started = Instant::now();
+    if let Err(err) = state.db.reconcile_albums().await {
+        warn!("Album regrouping failed: {err}");
+    }
+    if !track_ids.is_empty() {
+        if let Err(err) = state.db.reconcile_artists_for_tracks(track_ids).await {
+            warn!("Incremental artist regrouping failed: {err}");
+        }
+    }
+    debug!(
+        "Incremental library regrouping ({} tracks) took {:?}",
+        track_ids.len(),
+        started.elapsed()
+    );
 }
 
 /// Regroups albums and artists after a scan or tag edit. Skipped while a refresh runs (the
