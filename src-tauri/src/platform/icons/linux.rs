@@ -1,6 +1,20 @@
 //! Linux hicolor icon theme and `.desktop` entry installation.
 
-use crate::commands::system_icons::write_file_if_changed;
+use std::path::Path;
+
+pub(crate) fn write_file_if_changed(path: &Path, expected: &[u8]) -> std::io::Result<bool> {
+    if let Ok(meta) = std::fs::metadata(path) {
+        if meta.len() == expected.len() as u64 {
+            if let Ok(existing) = std::fs::read(path) {
+                if existing == expected {
+                    return Ok(false);
+                }
+            }
+        }
+    }
+    std::fs::write(path, expected)?;
+    Ok(true)
+}
 
 pub(super) fn sync_os_desktop_identity(icon_bytes: &[u8]) {
     // The Flatpak ships its own icon and desktop entry, and cannot write the host's.
@@ -61,3 +75,7 @@ Keywords=audio;music;player;dsp;soundtouch;rubberband;mpris;pipewire;
         }
     }
 }
+
+#[cfg(test)]
+#[path = "linux_test.rs"]
+mod tests;

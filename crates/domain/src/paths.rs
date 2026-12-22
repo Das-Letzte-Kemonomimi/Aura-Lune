@@ -139,7 +139,7 @@ fn check_write_target_unix(
     homes: &[&Path],
     allowed_roots: &[&Path],
 ) -> Result<(), DomainError> {
-    if !path.is_absolute() {
+    if !matches!(path.components().next(), Some(Component::RootDir)) {
         return Err(invalid(path, "path must be absolute"));
     }
     if path.components().any(|c| matches!(c, Component::ParentDir)) {

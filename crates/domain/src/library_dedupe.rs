@@ -177,7 +177,7 @@ pub fn classify_missing(
     roots: &[PathBuf],
     exists: impl Fn(&Path) -> bool,
 ) -> MissingKind {
-    if !path.is_absolute() || exists(path) {
+    if !path.has_root() || exists(path) {
         return MissingKind::Present;
     }
     if exists(&missing_anchor(path, roots)) {

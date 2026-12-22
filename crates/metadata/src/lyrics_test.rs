@@ -151,7 +151,9 @@ fn a_track_without_lyrics_has_none() {
 async fn the_lrc_file_wins_over_the_tags_and_both_win_over_the_network() {
     let track = TrackFixture::new("order", "test_sine_440hz.opus");
     track.tag(TagType::VorbisComments, ItemKey::Lyrics, "From the tags");
-    let uri = format!("file://{}", track.path());
+    let uri = reqwest::Url::from_file_path(&track.path)
+        .expect("fixture path converts to file URL")
+        .to_string();
     let fetch =
         || fetch_lyrics_online_or_local(Some(&uri), "No such title", "No such artist", None, None);
 

@@ -8,6 +8,15 @@ pub(super) const DENO_BIN_NAME: &str = "deno";
 pub(super) const NODE_BIN_NAMES: &[&str] = &["node", "nodejs"];
 pub(super) const EXECUTABLE_EXT: &str = "";
 
+pub(super) fn is_executable_file(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    path.is_file()
+        && path
+            .metadata()
+            .map(|m| m.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false)
+}
+
 pub(super) fn find_executable_in_dir(dir: &Path, name: &str) -> Option<PathBuf> {
     let candidate = dir.join(name);
     super::is_executable_file(&candidate).then_some(candidate)
