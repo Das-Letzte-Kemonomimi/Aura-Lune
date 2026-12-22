@@ -237,7 +237,6 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
           icon={<Gauge />}
           tone="pink"
           title={loc.dsp.timePitchTitle}
-          description={loc.dsp.timePitchDesc}
         />
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
           <DspPitchSlider {...props} status={status} />
@@ -280,7 +279,6 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
           icon={<Sparkles />}
           tone="cyan"
           title={loc.dsp.spatialMasteringTitle}
-          description={loc.dsp.spatialMasteringDesc}
         />
         <DspMasteringRack {...props} />
         <DspReverbPanel {...props} />

@@ -115,7 +115,6 @@ export const TranscodeRangeOption: React.FC<TranscodeRangeOptionProps> = ({
       icon={<Scissors size={20} />}
       tone="cyan"
       title={loc.settings.transcodeApplyRange}
-      description={loc.settings.transcodeApplyRangeDesc}
       checked={transcodeApplyRange}
       onChange={onTranscodeApplyRangeChange}
     >
