@@ -5,9 +5,9 @@
 
 Aura-Lune uses a **local-prepare, push-to-publish** single-channel release architecture:
 1. Run one local command on `dev` (`npm run release:prepare`) to validate, promote changelog, rewrite badges, bump all version manifests, run the full verification suite, merge `dev` → `main` cleanly (`--no-ff`), fast-forward `dev` to that merge commit, and advance `dev` to the next `-dev` cycle.
-2. Simply run **`git push origin main dev`** — GitHub Actions ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) runs CI for both branches and publishes the stable channel:
-   - **`main` push**: builds `Auralune_X.Y.Z_amd64.AppImage` + `.deb` + portable `auralune-X.Y.Z-x86_64.tar.gz` (extracted AppImage payload, `packaging/portable/build-portable.sh`), publishes GitHub Release `vX.Y.Z` (`--latest`), updates repo description.
-   - **`dev` push**: runs the quality jobs only.
+2. Simply run **`git push origin main dev`** — GitHub Actions ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) runs CI for `main` and publishes the stable channel:
+   - **`main` push**: builds `Auralune_X.Y.Z_amd64.AppImage` + `.deb` + portable `auralune-X.Y.Z-x86_64.tar.gz` (extracted AppImage payload, `packaging/portable/build-portable.sh`) and the Windows NSIS installer + portable `.zip`, publishes GitHub Release `vX.Y.Z` (`--latest`), updates repo description.
+   - **`dev` push**: does not start CI (run the workflow by hand on `dev` if you want the checks).
 
 ---
 
@@ -16,7 +16,7 @@ Aura-Lune uses a **local-prepare, push-to-publish** single-channel release archi
 ```
   dev (1.1.6-dev, humanized "isDev": true notes in src/data/changelog.json)
    │
-   ▼  npm run release:prepare -- [patch|minor|major|X.Y.Z] --codename "..."
+   ▼  npm run release:prepare -- [patch|minor|major|X.Y.Z] [--codename "..."]
    ├── Preflight      (clean dev tree, skills:check, non-empty isDev changelog, origin synced)
    ├── Changelog      (npm run changelog:promote -> X.Y.Z, isLatest=true, clear isDev)
    ├── Badges & Bump  (README.md, README.pl.md, packaging/bump-version.sh X.Y.Z)
@@ -24,8 +24,8 @@ Aura-Lune uses a **local-prepare, push-to-publish** single-channel release archi
    ├── Commit & Merge (commit dev -> merge --no-ff into main -> fast-forward dev -> bump dev to X.Y.(Z+1)-dev)
    │
    ▼  git push origin main dev
-   ├──▶ origin/main ──▶ ci.yml (frontend + rust-lint + rust-test) ──▶ verify-stable-release ──▶ build (AppImage + .deb + tar.gz) ──▶ publish GitHub Release vX.Y.Z
-   └──▶ origin/dev  ──▶ ci.yml (frontend + rust-lint + rust-test)
+   ├──▶ origin/main ──▶ ci.yml (frontend + rust-lint + rust-test) ──▶ verify-stable-release ──▶ build (AppImage + .deb + tar.gz + Windows .exe/.zip) ──▶ publish GitHub Release vX.Y.Z
+   └──▶ origin/dev  (no CI)
 ```
 
 ---
@@ -34,14 +34,14 @@ Aura-Lune uses a **local-prepare, push-to-publish** single-channel release archi
 
 | Command | Purpose |
 |---|---|
-| `npm run release:prepare -- [spec] --codename "..."` | Runs the complete release preparation & `dev` → `main` merge transaction (`spec` = `patch`, `minor`, `major`, explicit `X.Y.Z`, or omitted/`auto`). |
+| `npm run release:prepare -- [spec] [--codename "..."]` | Runs the complete release preparation & `dev` → `main` merge transaction (`spec` = `patch`, `minor`, `major`, explicit `X.Y.Z`, or omitted/`auto`). |
 | `npm run release:check [-- X.Y.Z]` | Offline check verifying `changelog.json` validity plus exact version parity across `Cargo.toml`, `package*.json`, `tauri.conf.json`, `install.sh`, Arch `PKGBUILD*`/`.SRCINFO`, `FEATURE_MATRIX.md`, `DEVELOPMENT.md`, and `README*.md`. |
 | `npm run release:aur [-- X.Y.Z]` | Post-publish AUR helper: fetches `SHA256SUMS` from published `vX.Y.Z`, updates `PKGBUILD-bin` + `.SRCINFO`, commits, and runs `publish-to-aur.sh`. |
 
 ### Useful `release:prepare` flags
 
-- `--codename "<English Title>"` — Required release codename (also used on GitHub Release title and English README badge).
-- `--codename-pl "<Polski Tytuł>"` — Optional localized codename for `README.pl.md` badge (defaults to `--codename`).
+- `--codename "<English Title>"` — Optional release codename (used in the GitHub Release title and English README badge). Omit it for a plain `vX.Y.Z` release.
+- `--codename-pl "<Polish Title>"` — Optional localized codename for `README.pl.md` badge (defaults to `--codename`).
 - `--next <X.Y.Z-dev>` — Overrides automatic `X.Y.(Z+1)-dev` bump on `dev`.
 - `--dry-run` — Previews resolved version, next dev version, and branch plan without touching files or git commits.
 - `--pr` — Branch-protection mode: creates `release/vX.Y.Z` instead of merging locally into `main` (`--push` also opens the PR via `gh`). The merge happens on GitHub, so after merging the PR run `git fetch origin && git merge origin/main` on `dev`, and update local `main`.

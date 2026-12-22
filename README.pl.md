@@ -265,7 +265,7 @@ Pobieranie: **[najnowsze wydanie](https://github.com/Das-Letzte-Kemonomimi/Aura-
 <a id="installation"></a>
 ## 📦 Instalacja i Uruchomienie
 
-Wszystkie paczki oraz plik `SHA256SUMS` znajdziesz w **[GitHub Releases](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/latest)**. Wersje deweloperskie są w **[GitHub Pre-releases (tag: `dev-build`)](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/dev-build)**. Sprawdzenie pobranego pliku:
+Wszystkie paczki oraz plik `SHA256SUMS` znajdziesz w **[GitHub Releases](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/latest)**. Sprawdzenie pobranego pliku:
 ```bash
 sha256sum -c SHA256SUMS --ignore-missing
 ```
@@ -278,17 +278,6 @@ Instaluje lub aktualizuje Auralune w katalogu `~/.local`, bez uprawnień roota:
 curl -fsSL https://raw.githubusercontent.com/Das-Letzte-Kemonomimi/Aura-Lune/main/install.sh | bash
 ```
 Instalator pobiera najnowszy AppImage, konfiguruje ikonę, wpis menu (`auralune.desktop`) oraz launcher z automatycznym fallbackiem FUSE 2 i wykrywaniem wtyczek GStreamera. To jedyna metoda, przy której aplikacja aktualizuje się sama. Odinstalowanie: `auralune --uninstall` (biblioteka i ustawienia zostają).
-
-<details>
-<summary>🧪 <sub>Opcjonalnie: Wersje deweloperskie i testowe (Pre-releases)</sub></summary>
-
-> [!NOTE]
-> Wersja deweloperska instaluje się osobno do `~/.local/bin/auralune-dev` z własną ikoną i profilem, obok wersji stabilnej i bez jej nadpisywania. Przeznaczona dla testerów i deweloperów.
-> ```bash
-> curl -fsSL https://raw.githubusercontent.com/Das-Letzte-Kemonomimi/Aura-Lune/dev/install.sh | bash -s -- --dev
-> ```
-> Samodzielne paczki deweloperskie są budowane na żądanie z gałęzi `dev` i publikowane w sekcji **[GitHub Pre-releases (tag: `dev-build`)](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/dev-build)**.
-</details>
 
 ### 2. AppImage (dowolna dystrybucja)
 ```bash

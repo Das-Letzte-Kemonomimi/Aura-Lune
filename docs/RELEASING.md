@@ -8,20 +8,20 @@ How an Auralune release is prepared locally and published automatically when pus
 
 | Branch | Trigger | Result |
 |---|---|---|
-| **dev** | Push / PR to `dev` (`.github/workflows/ci.yml`) | Runs quality checks and tests only (no published release) |
-| **stable (`main`)** | Push to `main` (`.github/workflows/ci.yml` → `verify-stable-release` + `build-stable-release` + `publish-stable-release`) | GitHub Release `vX.Y.Z` with `AppImage`, `.deb`, portable `.tar.gz`, and `SHA256SUMS` (skipped automatically if tag `vX.Y.Z` already exists) |
+| **dev** | Manual run only (*Actions → Run workflow*; a push does not start CI) | Runs quality checks and tests only (no published release) |
+| **stable (`main`)** | Push to `main` (`.github/workflows/ci.yml` → `verify-stable-release` + `build-stable-release` + `build-stable-windows` + `publish-stable-release`) | GitHub Release `vX.Y.Z` with `AppImage`, `.deb`, portable `.tar.gz`, Windows installer + portable `.zip`, and `SHA256SUMS` (skipped automatically if tag `vX.Y.Z` already exists) |
 
 ```
   dev (1.1.6-dev, humanized entries in src/data/changelog.json)
    │
-   ▼  npm run release:prepare -- [patch|minor|major|X.Y.Z] --codename "..."
+   ▼  npm run release:prepare -- [patch|minor|major|X.Y.Z] [--codename "..."]
    │    • promotes changelog.json, rewrites README badges, bumps versions
    │    • runs ./tests/run_all_tests.sh --fix & check-release-content.sh --strict-versions
    │    • commits on dev, merges dev ──▶ main (--no-ff), fast-forwards dev, bumps it to X.Y.(Z+1)-dev
    ▼
   git push origin main dev
-   ├──▶ origin/main ──▶ ci.yml ──▶ builds AppImage + .deb + tar.gz + SHA256SUMS ──▶ publishes vX.Y.Z
-   └──▶ origin/dev  ──▶ ci.yml ──▶ checks only
+   ├──▶ origin/main ──▶ ci.yml ──▶ builds Linux + Windows packages + SHA256SUMS ──▶ publishes vX.Y.Z
+   └──▶ origin/dev  (no CI)
 ```
 
 ## 2. One-Time GitHub Setup
@@ -52,7 +52,7 @@ Inspect the local commits (`git log --graph --oneline -n 6 main dev`), then push
 git push origin main dev
 ```
 
-Pushing `main` publishes `vX.Y.Z` once tests pass, with no manual step. Pushing `dev` runs checks only.
+Pushing `main` publishes `vX.Y.Z` once tests pass, with no manual step. Pushing `dev` does not start CI.
 
 ### 3.3 Check the result & sync AUR
 

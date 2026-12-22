@@ -8,20 +8,20 @@ Jak przygotować wydanie Auralune jednym poleceniem lokalnie i opublikować wyda
 
 | Gałąź | Wyzwalacz | Wynik |
 |---|---|---|
-| **dev** | Push / PR na `dev` (`.github/workflows/ci.yml`) | Uruchamia tylko testy i linty (bez publikacji wydania) |
-| **stable (`main`)** | Push na `main` (`.github/workflows/ci.yml` → `verify-stable-release` + `build-stable-release` + `publish-stable-release`) | wydanie GitHub `vX.Y.Z` z `AppImage`, `.deb`, przenośnym `.tar.gz` i `SHA256SUMS` (pomijane bezpiecznie, jeśli tag `vX.Y.Z` już istnieje) |
+| **dev** | Tylko ręcznie (*Actions → Run workflow*; push nie uruchamia CI) | Uruchamia tylko testy i linty (bez publikacji wydania) |
+| **stable (`main`)** | Push na `main` (`.github/workflows/ci.yml` → `verify-stable-release` + `build-stable-release` + `build-stable-windows` + `publish-stable-release`) | wydanie GitHub `vX.Y.Z` z `AppImage`, `.deb`, przenośnym `.tar.gz`, instalatorem Windows i przenośnym `.zip` oraz `SHA256SUMS` (pomijane bezpiecznie, jeśli tag `vX.Y.Z` już istnieje) |
 
 ```
   dev (1.1.6-dev, przystępne opisy "isDev": true w src/data/changelog.json)
    │
-   ▼  npm run release:prepare -- [patch|minor|major|X.Y.Z] --codename "..."
+   ▼  npm run release:prepare -- [patch|minor|major|X.Y.Z] [--codename "..."]
    │    • promuje changelog.json, aktualizuje plakietki README, podbija wersje
    │    • uruchamia ./tests/run_all_tests.sh --fix i check-release-content.sh --strict-versions
    │    • commituje dev, scala dev ──▶ main (--no-ff), przewija dev (fast-forward), podbija na X.Y.(Z+1)-dev
    ▼
   git push origin main dev
-   ├──▶ origin/main ──▶ ci.yml ──▶ buduje AppImage + .deb + tar.gz + SHA256SUMS ──▶ publikuje vX.Y.Z
-   └──▶ origin/dev  ──▶ ci.yml ──▶ tylko testy
+   ├──▶ origin/main ──▶ ci.yml ──▶ buduje paczki Linux + Windows + SHA256SUMS ──▶ publikuje vX.Y.Z
+   └──▶ origin/dev  (bez CI)
 ```
 
 ## 2. Jednorazowa konfiguracja GitHub
@@ -52,7 +52,7 @@ Sprawdź przygotowane commity (`git log --graph --oneline -n 6 main dev`), a nas
 git push origin main dev
 ```
 
-Push na `main` automatycznie buduje i publikuje `vX.Y.Z`, bez ręcznych kroków. Push na `dev` uruchamia tylko testy.
+Push na `main` automatycznie buduje i publikuje `vX.Y.Z`, bez ręcznych kroków. Push na `dev` nie uruchamia CI.
 
 ### 3.3 Sprawdzenie wyniku i AUR
 
