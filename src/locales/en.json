@@ -222,7 +222,7 @@
     "loopModeTrack": "Track",
     "loopModeQueue": "Queue",
     "playThis": "Play this track",
-    "openContainingFolder": "Open containing folder (Dolphin / Files)",
+    "openContainingFolder": "Open containing folder",
     "saveAsPlaylist": "Save as Playlist",
     "saveAsPlaylistTitle": "Save Queue as Playlist",
     "playlistNamePlaceholder": "Playlist name...",
@@ -807,7 +807,7 @@
     "searchError": "Error searching for covers",
     "applyError": "Error applying cover",
     "uploadCustomCover": "Upload Custom Cover",
-    "uploadFromDisk": "Choose from disk (Dolphin / Images)",
+    "uploadFromDisk": "Choose from disk",
     "dragDropCoverHint": "Drop image here (PNG, JPG, WebP) or click to browse",
     "customCoverSaved": "Successfully applied custom cover for \"{0}\"!",
     "uploadError": "Error uploading custom cover"
@@ -908,12 +908,12 @@
     "replaygainTrackPeakLabel": "Peak Amplitude",
     "customBgLabel": "Local image wallpaper path (PNG, JPG, WebP):",
     "customBgPlaceholder": "/home/user/Pictures/anime_wallpaper.png",
-    "chooseWallpaper": "Browse wallpaper (Dolphin)...",
-    "dragDropWallpaper": "Drag & drop image here or click to browse (Dolphin)",
-    "chooseSource": "Browse source audio (Dolphin)...",
-    "chooseDestination": "Choose destination path (Dolphin)...",
+    "chooseWallpaper": "Browse wallpaper...",
+    "dragDropWallpaper": "Drag & drop image here or click to browse",
+    "chooseSource": "Browse source audio...",
+    "chooseDestination": "Choose destination path...",
     "useCurrentTrack": "Use current track",
-    "chooseFile": "Browse file (Dolphin)...",
+    "chooseFile": "Browse file...",
     "blurHelp": "Blurs wallpaper behind player panels to achieve cyber-glassmorphism contrast.",
     "themePortability": "Theme Portability (Safe JSON Schema)",
     "exportTheme": "Export Active Theme:",
@@ -930,7 +930,7 @@
     "tokenPurple": "Purple Accent:",
     "tokenCyan": "Cyan Accent:",
     "aboutAudioEngine": "Audio Engine & Routing",
-    "aboutAudioEngineDesc": "Direct PipeWire integration, automatic format negotiation, and ultra-low latency.",
+    "aboutAudioEngineDesc": "Direct OS audio integration, automatic format negotiation, and ultra-low latency.",
     "aboutDsp": "Real-time DSP Processing",
     "aboutDspDesc": "Independent tempo, pitch and speed modulation with a 10-band graphic equalizer.",
     "aboutLibrary": "Library & Metadata",
@@ -1041,7 +1041,7 @@
     "dspStartupDesc": "Determines which DSP engine is active upon application launch (default: Direct Bypass without DSP processing).",
     "dspEngineDirectBypass": "Direct Bypass (Default - Pure Sound)",
     "dspEngineSoundTouch": "SoundTouch (Fast)",
-    "audioBufferTitle": "Audio Output Buffer (PipeWire / ALSA)",
+    "audioBufferTitle": "Audio Output Buffer",
     "audioBufferDefault": "Default",
     "audioBufferDesc": "Queue buffer length before audio sink. Default 600 ms guarantees stutter-free playback even from USB drives and high-resolution FLAC files.",
     "audioBufferReset": "Reset to default buffer (600 ms)",
@@ -1750,7 +1750,7 @@
   },
   "radio": {
     "title": "Radio",
-    "subtitle": "Stream live 24/7 anime, J-Pop, Touhou, and chill Lo-Fi streams with native PipeWire & DSP effects",
+    "subtitle": "Stream live 24/7 anime, J-Pop, Touhou, and chill Lo-Fi streams with native audio & DSP effects",
     "featuredStations": "Curated Stations",
     "customStations": "Custom Streams",
     "addCustomStation": "Add Stream",
@@ -1999,7 +1999,7 @@
     "actionShuffleAll": "🔀 Shuffle All Tracks",
     "actionShuffleAllSubtitle": "Randomize entire library into queue and play",
     "actionHealthCheck": "🩺 Linux Audio Health Check",
-    "actionHealthCheckSubtitle": "Audit PipeWire, DSP engines, codecs and SQLite",
+    "actionHealthCheckSubtitle": "Audit audio backend, DSP engines, codecs and SQLite",
     "actionStopAfterCurrent": "Stop After Current Track",
     "actionStopAfterCurrentSubtitle": "Cleanly stops playback after the current track reaches end",
     "activeTag": "[ACTIVE]",
@@ -2054,7 +2054,7 @@
   },
   "audioPath": {
     "title": "Audio Path Inspector",
-    "subtitle": "End-to-end signal path from audio source to PipeWire hardware sink",
+    "subtitle": "End-to-end signal path from audio source to hardware output sink",
     "source": "Source",
     "inputSource": "1. Input Audio Source",
     "dspProcessing": "2. DSP Engine & Processing Chain",
@@ -2101,7 +2101,8 @@
       "replay_gain": "ReplayGain",
       "limiter": "Limiter",
       "volume": "Volume below 100%"
-    }
+    },
+    "outputSink": "3. {0} Hardware Output Sink"
   },
   "autoEq": {
     "title": "AutoEQ Headphone Profiles",
@@ -2621,7 +2622,7 @@
   },
   "healthCheck": {
     "title": "Audio Environment Health Check",
-    "subtitle": "Audit low-level PipeWire path, DSP engines, GStreamer decoders, and database",
+    "subtitle": "Audit low-level audio path, DSP engines, GStreamer decoders, and database",
     "auditing": "Auditing audio path...",
     "testError": "Health check error: {0}",
     "pipewireServer": "PipeWire Audio Server",
@@ -2644,7 +2645,10 @@
     "desktopIpc": "Desktop & IPC",
     "copyReport": "Copy Diagnostic Report",
     "copiedReport": "Copied report to clipboard!",
-    "fifoControl": "FIFO control"
+    "fifoControl": "FIFO control",
+    "audioBackend": "Audio Backend",
+    "backendDirect": "{0} Direct",
+    "backendFallback": "{0} Fallback"
   },
   "aiModels": {
     "title": "AI Models & Hardware Acceleration",
@@ -2751,7 +2755,10 @@
     "badge": "Update",
     "badgeTitle": "Update available: {0}",
     "badgeInstalledTitle": "Update installed — restart to apply",
-    "errorPrefix": "Update error"
+    "errorPrefix": "Update error",
+    "kindWindowsNsis": "Windows Installer (NSIS) — self-updating",
+    "kindWindowsPortable": "Windows Portable (.zip)",
+    "noticeWindowsPortable": "Portable builds do not update themselves. Download the new archive from the release page and replace the folder."
   },
   "tools": {
     "title": "External tools",

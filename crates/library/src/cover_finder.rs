@@ -95,10 +95,12 @@ impl ScanContext {
 }
 
 fn home_dir_canonical() -> Option<PathBuf> {
-    std::env::var_os("HOME").map(|h| {
-        let p = PathBuf::from(h);
-        p.canonicalize().unwrap_or(p)
-    })
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(|h| {
+            let p = PathBuf::from(h);
+            domain::paths::strip_verbatim_prefix(p.canonicalize().unwrap_or(p))
+        })
 }
 
 fn entry_is_regular_file(entry: &fs::DirEntry, path: &Path) -> bool {

@@ -281,6 +281,7 @@ async fn real_db_refresh_smoke() {
     assert_eq!(felice[0].1, "TENMON & Eiichiro Yanagi");
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn track_in_an_unreadable_folder_is_kept() {
     use std::os::unix::fs::PermissionsExt;

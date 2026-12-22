@@ -207,3 +207,40 @@ fn ytdlp_js_runtime_options_need_2025_11_12_or_newer() {
     assert!(!meets_min_version(Some("2024.04.09"), YTDLP_MIN_VERSION));
     assert!(meets_min_version(Some("2026.12.06"), YTDLP_MIN_VERSION));
 }
+
+#[test]
+fn windows_tool_asset_names_and_specs() {
+    use auralune_desktop::commands::tools::install::install_spec_for;
+    use auralune_desktop::commands::tools::versions::{
+        deno_archive_entry_for, deno_asset_name_for, tool_executable_name_for, ytdlp_asset_name_for,
+    };
+    use auralune_desktop::platform::TargetOs;
+
+    assert_eq!(
+        ytdlp_asset_name_for(TargetOs::Windows, "x86_64"),
+        Some("yt-dlp.exe")
+    );
+    assert_eq!(
+        deno_asset_name_for(TargetOs::Windows, "x86_64"),
+        Some("deno-x86_64-pc-windows-msvc.zip")
+    );
+    assert_eq!(deno_archive_entry_for(TargetOs::Windows), "deno.exe");
+    assert_eq!(deno_archive_entry_for(TargetOs::Linux), "deno");
+    assert_eq!(
+        tool_executable_name_for(TargetOs::Windows, ToolId::YtDlp),
+        "yt-dlp.exe"
+    );
+    assert_eq!(
+        tool_executable_name_for(TargetOs::Windows, ToolId::Deno),
+        "deno.exe"
+    );
+    assert_eq!(ytdlp_asset_name_for(TargetOs::Windows, "aarch64"), None);
+
+    let ytdlp = install_spec_for(ToolId::YtDlp, TargetOs::Windows, "x86_64").unwrap();
+    assert_eq!(ytdlp.asset_name, "yt-dlp.exe");
+    assert_eq!(ytdlp.archive_entry, None);
+
+    let deno = install_spec_for(ToolId::Deno, TargetOs::Windows, "x86_64").unwrap();
+    assert_eq!(deno.asset_name, "deno-x86_64-pc-windows-msvc.zip");
+    assert_eq!(deno.archive_entry, Some("deno.exe"));
+}

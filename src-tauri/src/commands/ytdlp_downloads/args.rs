@@ -109,12 +109,8 @@ pub fn resolve_dest_dir(target_dir: Option<&str>) -> Result<PathBuf, CommandErro
         }
     }
 
-    let default_music = std::env::var("XDG_MUSIC_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| {
-            let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-            PathBuf::from(home).join("Music")
-        });
+    let default_music = crate::platform::paths::default_music_dir()
+        .unwrap_or_else(|| PathBuf::from(".").join("Music"));
     let default_dir = default_music.join("Auralune");
     crate::commands::paths::ensure_writable(&default_dir)
 }

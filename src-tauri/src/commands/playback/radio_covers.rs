@@ -175,7 +175,7 @@ pub fn parse_gensokyo_playing(json: &Value) -> Option<StationNowPlaying> {
 
 async fn resolve_default_mpris_art(state: &AppState, ctx: &ActiveRadioContext) -> Option<String> {
     if let Some(ref local_or_media) = ctx.default_cover_url {
-        if local_or_media.starts_with("auralune-media://") {
+        if crate::media_protocol::is_media_url(local_or_media) {
             if let Some(resolved) =
                 super::resolve_art_url_for_mpris(state, Some(local_or_media)).await
             {
@@ -219,20 +219,15 @@ fn update_mpris_radio_track(
     album: String,
     art_url: Option<String>,
 ) {
-    let Some(mpris) = &state.mpris else {
-        return;
-    };
-    let m = mpris.clone();
-    state.rt.spawn(async move {
-        m.update_track(desktop_integration::MprisTrackInfo {
+    state
+        .media_controls
+        .update_track(desktop_integration::MediaTrackInfo {
             title,
             artist,
             album,
             duration_ms: 0,
             art_url,
-        })
-        .await;
-    });
+        });
 }
 
 /// Syncs initial station metadata and default artwork immediately after `load_radio_stream`.
@@ -245,21 +240,20 @@ pub fn sync_initial_station_and_spawn_api(state: &AppState, ctx: ActiveRadioCont
         ctx.default_discord_cover_url.clone(),
     );
 
-    if let Some(mpris) = &state.mpris {
+    if state.media_controls.is_active() {
         let state_c = state.clone();
         let ctx_c = ctx.clone();
-        let m = mpris.clone();
+        let m = std::sync::Arc::clone(&state.media_controls);
         state.rt.spawn(async move {
             let art_url = resolve_default_mpris_art(&state_c, &ctx_c).await;
-            m.update_track(desktop_integration::MprisTrackInfo {
+            m.update_track(desktop_integration::MediaTrackInfo {
                 title: ctx_c.station_name.clone(),
                 artist: ctx_c.station_name.clone(),
                 album: PLAYBACK_STATION_FALLBACK.to_string(),
                 duration_ms: 0,
                 art_url,
-            })
-            .await;
-            m.update_playback_status(PlaybackState::Playing).await;
+            });
+            m.update_playback_status(PlaybackState::Playing);
         });
     }
 
@@ -353,24 +347,23 @@ pub fn handle_radio_tag_update(state: &AppState, station_name: &str, tag: &str) 
         ctx.default_discord_cover_url.clone(),
     );
 
-    if let Some(mpris) = &state.mpris {
+    if state.media_controls.is_active() {
         let state_c = state.clone();
         let ctx_c = ctx.clone();
         let title_c = parsed_title.clone();
         let artist_c = parsed_artist.clone();
         let album_c = station.clone();
-        let m = mpris.clone();
+        let m = std::sync::Arc::clone(&state.media_controls);
         state.rt.spawn(async move {
             let fallback_art = resolve_default_mpris_art(&state_c, &ctx_c).await;
             if is_radio_tag_current(&state_c, ctx_c.stream_id, ctx_c.tag_seq) {
-                m.update_track(desktop_integration::MprisTrackInfo {
+                m.update_track(desktop_integration::MediaTrackInfo {
                     title: title_c,
                     artist: artist_c,
                     album: album_c,
                     duration_ms: 0,
                     art_url: fallback_art,
-                })
-                .await;
+                });
             }
         });
     }

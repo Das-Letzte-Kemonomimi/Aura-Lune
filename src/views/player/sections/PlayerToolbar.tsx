@@ -2,6 +2,7 @@ import React from 'react';
 import { BarChart3, FileAudio, FolderOpen, Heart, Radio, X } from '../../../components/ui/icons';
 import { errorMessage, invoke } from '../../../api/ipc';
 import { isBitPerfect, processingStageNames } from '../../../utils/bitPerfect';
+import { usePlatformCapabilities } from '../../../utils/platform';
 import type { PlaybackStatus, SampleTrackDto, TrackRecord } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { Badge, Button, Chip, IconButton, Popover, TextField, ToolGroup } from '../../../components/ui';
@@ -77,6 +78,7 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
     handleLoadFile(path);
     close();
   };
+  const caps = usePlatformCapabilities();
   const loadSample = async () => {
     try {
       const sample = await invoke<SampleTrackDto | null>('get_sample_track');
@@ -102,7 +104,7 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
           className="rounded-full px-3"
           title={audioPathTitle}
         >
-          <Radio /> PipeWire {bitPerfect ? loc.player.bitPerfect : 'Hi-Fi'} • {status.engine}
+          <Radio /> {caps.audio_backend_label} {bitPerfect ? loc.player.bitPerfect : 'Hi-Fi'} • {status.engine}
         </Button>
         <Badge shape="pill" tone={stateTone} size="sm" className="tracking-wider uppercase">
           {stateLabel}

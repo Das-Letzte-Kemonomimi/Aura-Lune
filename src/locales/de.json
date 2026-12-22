@@ -222,7 +222,7 @@
     "loopModeTrack": "Titel",
     "loopModeQueue": "Warteschlange",
     "playThis": "Diesen Titel abspielen",
-    "openContainingFolder": "Enthaltenden Ordner öffnen (Dateimanager)",
+    "openContainingFolder": "Enthaltenden Ordner öffnen",
     "saveAsPlaylist": "Als Playlist speichern",
     "saveAsPlaylistTitle": "Warteschlange als Playlist speichern",
     "playlistNamePlaceholder": "Playlist-Name...",
@@ -807,7 +807,7 @@
     "searchError": "Fehler bei der Coversuche",
     "applyError": "Fehler beim Anwenden des Covers",
     "uploadCustomCover": "Eigenes Cover hochladen",
-    "uploadFromDisk": "Vom Datenträger wählen (Dolphin / Bilder)",
+    "uploadFromDisk": "Vom Datenträger wählen",
     "dragDropCoverHint": "Bild hierher ziehen (PNG, JPG, WebP) oder klicken zum Durchsuchen",
     "customCoverSaved": "Eigenes Cover für „{0}” erfolgreich angewendet!",
     "uploadError": "Fehler beim Hochladen des Covers"
@@ -908,12 +908,12 @@
     "replaygainTrackPeakLabel": "Spitzenamplitude",
     "customBgLabel": "Lokaler Bildpfad (PNG, JPG, WebP):",
     "customBgPlaceholder": "/home/user/Bilder/anime_wallpaper.png",
-    "chooseWallpaper": "Hintergrundbild auswählen (Dolphin)...",
-    "dragDropWallpaper": "Bild hierher ziehen oder klicken zum Auswählen (Dolphin)",
-    "chooseSource": "Quelldatei auswählen (Dolphin)...",
-    "chooseDestination": "Zielpfad auswählen (Dolphin)...",
+    "chooseWallpaper": "Hintergrundbild wählen...",
+    "dragDropWallpaper": "Bild hierher ziehen oder zum Auswählen klicken",
+    "chooseSource": "Quell-Audio wählen...",
+    "chooseDestination": "Zielpfad wählen...",
     "useCurrentTrack": "Aktuellen Titel verwenden",
-    "chooseFile": "Datei auswählen (Dolphin)...",
+    "chooseFile": "Datei wählen...",
     "blurHelp": "Verwischt das Hintergrundbild hinter den Fenstern für klaren Cyber-Glassmorphismus.",
     "themePortability": "Theme-Portabilität (Sicheres JSON-Format)",
     "exportTheme": "Aktives Theme exportieren:",
@@ -930,7 +930,7 @@
     "tokenPurple": "Lila Akzent:",
     "tokenCyan": "Cyan Akzent:",
     "aboutAudioEngine": "Audio-Engine & Routing",
-    "aboutAudioEngineDesc": "Direkte PipeWire-Integration, automatische Formatverhandlung und minimale Latenz.",
+    "aboutAudioEngineDesc": "Direkte Audio-Integration, automatische Formataushandlung und extrem geringe Latenz.",
     "aboutDsp": "Echtzeit-DSP-Verarbeitung",
     "aboutDspDesc": "Unabhängige Tempo-, Tonhöhen- und Geschwindigkeitsmodulation mit 10-Band-Equalizer.",
     "aboutLibrary": "Bibliothek & Metadaten",
@@ -1041,7 +1041,7 @@
     "dspStartupDesc": "Bestimmt, welche DSP-Engine beim Anwendungsstart aktiv ist (Standard: Direct Bypass ohne DSP).",
     "dspEngineDirectBypass": "Direct Bypass (Standard - Reiner Klang)",
     "dspEngineSoundTouch": "SoundTouch (Schnell)",
-    "audioBufferTitle": "Audio-Ausgabepuffer (PipeWire / ALSA)",
+    "audioBufferTitle": "Audio-Ausgabepuffer",
     "audioBufferDefault": "Standard",
     "audioBufferDesc": "Pufferlänge vor der Audioausgabe. Standard 600 ms garantiert ruckelfreie Wiedergabe auch von USB und FLAC.",
     "audioBufferReset": "Standardpuffer zurücksetzen (600 ms)",
@@ -1750,7 +1750,7 @@
   },
   "radio": {
     "title": "Radio",
-    "subtitle": "Live-Anime-, J-Pop-, Touhou- und Lo-Fi-Streams mit voller PipeWire- und DSP-Unterstützung",
+    "subtitle": "24/7 Anime-, J-Pop-, Touhou- und Lo-Fi-Streams mit nativem Audio & DSP-Effekten",
     "featuredStations": "Empfohlene Sender",
     "customStations": "Eigene Streams",
     "addCustomStation": "Sender hinzufügen",
@@ -1999,7 +1999,7 @@
     "actionShuffleAll": "🔀 Gesamte Bibliothek mischen (Shuffle All)",
     "actionShuffleAllSubtitle": "Alle Titel zufällig in die Warteschlange einreihen und abspielen",
     "actionHealthCheck": "🩺 Linux-Audio-Systemprüfung",
-    "actionHealthCheckSubtitle": "PipeWire, DSP-Engines, Codecs und SQLite prüfen",
+    "actionHealthCheckSubtitle": "Audio-Backend, DSP-Engines, Codecs und SQLite prüfen",
     "actionStopAfterCurrent": "Nach aktuellem Titel anhalten",
     "actionStopAfterCurrentSubtitle": "Stoppt die Wiedergabe sauber nach dem aktuellen Titel (foobar2000)",
     "activeTag": "[AKTIV]",
@@ -2054,7 +2054,7 @@
   },
   "audioPath": {
     "title": "Audio-Pfad-Inspektor",
-    "subtitle": "Durchgehender Signalpfad von der Audioquelle zum PipeWire-Hardwareausgang",
+    "subtitle": "Durchgehender Signalpfad von der Audioquelle bis zum Hardware-Ausgang",
     "source": "Quelle",
     "inputSource": "1. Audio-Eingangsquelle",
     "dspProcessing": "2. DSP-Engine & Verarbeitungskette",
@@ -2101,7 +2101,8 @@
       "replay_gain": "ReplayGain",
       "limiter": "Limiter",
       "volume": "Lautstärke unter 100%"
-    }
+    },
+    "outputSink": "3. {0}-Hardware-Ausgang"
   },
   "autoEq": {
     "title": "AutoEQ-Kopfhörerprofile",
@@ -2621,7 +2622,7 @@
   },
   "healthCheck": {
     "title": "Audio-Umgebungsprüfung",
-    "subtitle": "Prüfung von PipeWire, DSP-Engines, GStreamer-Codecs und SQLite-Datenbank",
+    "subtitle": "Audio-Pfad, DSP-Engines, GStreamer-Decoder und Datenbank prüfen",
     "auditing": "Audiopfad wird geprüft...",
     "testError": "Prüfungsfehler: {0}",
     "pipewireServer": "PipeWire Audio-Server",
@@ -2644,7 +2645,10 @@
     "desktopIpc": "Desktop & IPC",
     "copyReport": "Diagnosebericht kopieren",
     "copiedReport": "Bericht in die Zwischenablage kopiert!",
-    "fifoControl": "FIFO-Steuerung"
+    "fifoControl": "FIFO-Steuerung",
+    "audioBackend": "Audio-Backend",
+    "backendDirect": "{0} direkt",
+    "backendFallback": "{0}-Fallback"
   },
   "aiModels": {
     "title": "KI-Modellverwaltung & Beschleunigung",
@@ -2751,7 +2755,10 @@
     "badge": "Update",
     "badgeTitle": "Update verfügbar: {0}",
     "badgeInstalledTitle": "Update installiert — Neustart zum Anwenden",
-    "errorPrefix": "Update-Fehler"
+    "errorPrefix": "Update-Fehler",
+    "kindWindowsNsis": "Windows-Installer (NSIS) — Selbst-Update",
+    "kindWindowsPortable": "Windows Portable (.zip)",
+    "noticeWindowsPortable": "Portable Builds aktualisieren sich nicht selbst. Lade das neue Archiv von der Release-Seite herunter und ersetze den Ordner."
   },
   "tools": {
     "title": "Externe Tools",

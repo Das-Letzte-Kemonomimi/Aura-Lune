@@ -222,7 +222,7 @@
     "loopModeTrack": "Faixa",
     "loopModeQueue": "Fila",
     "playThis": "Tocar esta faixa",
-    "openContainingFolder": "Abrir pasta do arquivo (Dolphin / Arquivos)",
+    "openContainingFolder": "Abrir pasta do arquivo",
     "saveAsPlaylist": "Salvar como playlist",
     "saveAsPlaylistTitle": "Salvar a fila como playlist",
     "playlistNamePlaceholder": "Nome da playlist...",
@@ -807,7 +807,7 @@
     "searchError": "Erro ao buscar capas",
     "applyError": "Erro ao aplicar a capa",
     "uploadCustomCover": "Enviar capa própria",
-    "uploadFromDisk": "Escolher do disco (Dolphin / Imagens)",
+    "uploadFromDisk": "Escolher do disco",
     "dragDropCoverHint": "Solte uma imagem aqui (PNG, JPG, WebP) ou clique para procurar",
     "customCoverSaved": "Capa própria aplicada a \"{0}\"!",
     "uploadError": "Erro ao enviar a capa"
@@ -908,12 +908,12 @@
     "replaygainTrackPeakLabel": "Amplitude de pico",
     "customBgLabel": "Caminho da imagem de fundo local (PNG, JPG, WebP):",
     "customBgPlaceholder": "/home/user/Pictures/anime_wallpaper.png",
-    "chooseWallpaper": "Escolher fundo (Dolphin)...",
-    "dragDropWallpaper": "Arraste uma imagem para cá ou clique para procurar (Dolphin)",
-    "chooseSource": "Escolher áudio de origem (Dolphin)...",
-    "chooseDestination": "Escolher destino (Dolphin)...",
+    "chooseWallpaper": "Procurar papel de parede...",
+    "dragDropWallpaper": "Arraste e solte a imagem aqui ou clique para procurar",
+    "chooseSource": "Procurar áudio de origem...",
+    "chooseDestination": "Escolher caminho de destino...",
     "useCurrentTrack": "Usar a faixa atual",
-    "chooseFile": "Escolher arquivo (Dolphin)...",
+    "chooseFile": "Procurar arquivo...",
     "blurHelp": "Desfoca o fundo atrás dos painéis para o contraste cyber-glassmorphism.",
     "themePortability": "Portabilidade de temas (esquema JSON seguro)",
     "exportTheme": "Exportar o tema ativo:",
@@ -930,7 +930,7 @@
     "tokenPurple": "Destaque roxo:",
     "tokenCyan": "Destaque ciano:",
     "aboutAudioEngine": "Motor de áudio e roteamento",
-    "aboutAudioEngineDesc": "Integração direta com PipeWire, negociação automática de formato e latência ultrabaixa.",
+    "aboutAudioEngineDesc": "Integração direta de áudio, negociação automática de formato e latência ultrabaixa.",
     "aboutDsp": "Processamento DSP em tempo real",
     "aboutDspDesc": "Andamento, tom e velocidade independentes com equalizador gráfico de 10 bandas.",
     "aboutLibrary": "Biblioteca e metadados",
@@ -1041,7 +1041,7 @@
     "dspStartupDesc": "Define qual motor DSP fica ativo ao abrir o app (padrão: bypass direto, sem DSP).",
     "dspEngineDirectBypass": "Bypass direto (padrão, som puro)",
     "dspEngineSoundTouch": "SoundTouch (rápido)",
-    "audioBufferTitle": "Buffer de saída de áudio (PipeWire / ALSA)",
+    "audioBufferTitle": "Buffer de saída de áudio",
     "audioBufferDefault": "Padrão",
     "audioBufferDesc": "Tamanho do buffer antes da saída de áudio. O padrão de 600 ms garante reprodução sem engasgos mesmo de pendrives e com FLAC de alta resolução.",
     "audioBufferReset": "Voltar ao buffer padrão (600 ms)",
@@ -1750,7 +1750,7 @@
   },
   "radio": {
     "title": "Rádio",
-    "subtitle": "Transmissões 24/7 de anime, J-Pop, Touhou e Lo-Fi relaxante com efeitos PipeWire e DSP",
+    "subtitle": "Ouça transmissões 24/7 de anime, J-Pop, Touhou e Lo-Fi com áudio nativo e DSP",
     "featuredStations": "Estações em destaque",
     "customStations": "Estações próprias",
     "addCustomStation": "Adicionar estação",
@@ -1999,7 +1999,7 @@
     "actionShuffleAll": "🔀 Embaralhar todas as faixas",
     "actionShuffleAllSubtitle": "Põe a biblioteca inteira na fila ao acaso e toca",
     "actionHealthCheck": "🩺 Checkup de áudio do Linux",
-    "actionHealthCheckSubtitle": "Verifica PipeWire, motores DSP, codecs e SQLite",
+    "actionHealthCheckSubtitle": "Auditar backend de áudio, DSP, codecs e SQLite",
     "actionStopAfterCurrent": "Parar após a faixa atual",
     "actionStopAfterCurrentSubtitle": "Para a reprodução com limpeza ao fim da faixa",
     "activeTag": "[ATIVO]",
@@ -2054,7 +2054,7 @@
   },
   "audioPath": {
     "title": "Inspetor do caminho de áudio",
-    "subtitle": "Caminho completo do sinal, da fonte à saída do PipeWire",
+    "subtitle": "Caminho completo do sinal da fonte até a saída de hardware",
     "source": "Fonte",
     "inputSource": "1. Fonte de áudio",
     "dspProcessing": "2. Motor DSP e cadeia de processamento",
@@ -2101,7 +2101,8 @@
       "replay_gain": "ReplayGain",
       "limiter": "Limitador",
       "volume": "Volume abaixo de 100%"
-    }
+    },
+    "outputSink": "3. Saída de hardware {0}"
   },
   "autoEq": {
     "title": "Perfis AutoEQ para fones",
@@ -2621,7 +2622,7 @@
   },
   "healthCheck": {
     "title": "Checkup do ambiente de áudio",
-    "subtitle": "Verifica o caminho PipeWire, motores DSP, decodificadores GStreamer e banco de dados",
+    "subtitle": "Auditar caminho de áudio, motores DSP, decodificadores GStreamer e banco de dados",
     "auditing": "Verificando o caminho de áudio...",
     "testError": "Erro no checkup: {0}",
     "pipewireServer": "Servidor de áudio PipeWire",
@@ -2644,7 +2645,10 @@
     "desktopIpc": "Desktop e IPC",
     "copyReport": "Copiar relatório",
     "copiedReport": "Relatório copiado!",
-    "fifoControl": "Controle FIFO"
+    "fifoControl": "Controle FIFO",
+    "audioBackend": "Backend de áudio",
+    "backendDirect": "{0} direto",
+    "backendFallback": "Fallback {0}"
   },
   "aiModels": {
     "title": "Modelos de IA e aceleração por hardware",
@@ -2751,7 +2755,10 @@
     "badge": "Atualizar",
     "badgeTitle": "Atualização disponível: {0}",
     "badgeInstalledTitle": "Atualização instalada: reinicie para aplicar",
-    "errorPrefix": "Erro de atualização"
+    "errorPrefix": "Erro de atualização",
+    "kindWindowsNsis": "Instalador do Windows (NSIS) — autoatualização",
+    "kindWindowsPortable": "Windows Portátil (.zip)",
+    "noticeWindowsPortable": "Versões portáteis não se atualizam sozinhas. Baixe o novo arquivo na página de lançamentos e substitua a pasta."
   },
   "tools": {
     "title": "Ferramentas externas",

@@ -7,7 +7,23 @@
 //! applies only to files with the expected extensions.
 
 use crate::DomainError;
-use std::path::{Component, Path};
+use std::borrow::Cow;
+use std::path::{Component, Path, PathBuf};
+
+/// Platform path rules for [`check_write_target_for`]. Parameterizing the flavor lets Windows
+/// path rules be unit-tested on Linux CI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PathFlavor {
+    Unix,
+    Windows,
+}
+
+impl PathFlavor {
+    #[cfg(windows)]
+    pub const CURRENT: Self = Self::Windows;
+    #[cfg(not(windows))]
+    pub const CURRENT: Self = Self::Unix;
+}
 
 /// System directories the app never writes to.
 /// `/run/media` (mounted removable media with music) is allowed despite the `/run` prefix.
@@ -27,7 +43,66 @@ const PROTECTED_FILE_PREFIXES: &[&str] = &["auralune_library.db", ".secrets.json
 /// Subdirectories under app roots reserved for internal backend state (credentials, cookies, caches).
 const PROTECTED_APP_SUBDIRS: &[&str] = &["providers"];
 
-/// Checks whether `path` is an allowed write target.
+/// Windows device names reserved on every drive and folder (with or without an extension).
+const WINDOWS_RESERVED_NAMES: &[&str] = &[
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
+
+/// Windows top-level system directories rejected on every drive root.
+const WINDOWS_SYSTEM_DIRS: &[&str] = &[
+    "windows",
+    "program files",
+    "program files (x86)",
+    "programdata",
+    "system volume information",
+    "$recycle.bin",
+    "recovery",
+    "perflogs",
+];
+
+/// Strips Windows extended-length verbatim prefixes (`\\?\C:\...` → `C:\...`,
+/// `\\?\UNC\server\share` → `\\server\share`).
+pub fn strip_verbatim_prefix_str(s: &str) -> Cow<'_, str> {
+    if let Some(rest) = s
+        .strip_prefix(r"\\?\UNC\")
+        .or_else(|| s.strip_prefix(r"\\?\unc\"))
+    {
+        return Cow::Owned(format!(r"\\{rest}"));
+    }
+    if let Some(rest) = s.strip_prefix(r"\\?\") {
+        return Cow::Borrowed(rest);
+    }
+    Cow::Borrowed(s)
+}
+
+/// Strips Windows extended-length verbatim prefixes from a [`PathBuf`].
+pub fn strip_verbatim_prefix(path: PathBuf) -> PathBuf {
+    match path.to_str() {
+        Some(s) => match strip_verbatim_prefix_str(s) {
+            Cow::Borrowed(stripped) if stripped.len() == s.len() => path,
+            Cow::Borrowed(stripped) => PathBuf::from(stripped),
+            Cow::Owned(stripped) => PathBuf::from(stripped),
+        },
+        None => path,
+    }
+}
+
+/// Whether a single filename segment is a reserved Windows device name (case-insensitive,
+/// ignoring extensions and trailing dots/spaces).
+pub fn is_windows_reserved_name(segment: &str) -> bool {
+    let trimmed = segment.trim_end_matches([' ', '.']);
+    let stem = trimmed
+        .split('.')
+        .next()
+        .unwrap_or(trimmed)
+        .trim_end_matches(' ');
+    WINDOWS_RESERVED_NAMES
+        .iter()
+        .any(|reserved| reserved.eq_ignore_ascii_case(stem))
+}
+
+/// Checks whether `path` is an allowed write target using the current platform's rules.
 ///
 /// `homes` holds every spelling of the user's home directory: `$HOME` as set and its
 /// symlink-free form. They differ where, for example, `/home` links to `/var/home`.
@@ -43,6 +118,27 @@ pub fn check_write_target(
     homes: &[&Path],
     allowed_roots: &[&Path],
 ) -> Result<(), DomainError> {
+    check_write_target_for(PathFlavor::CURRENT, path, homes, allowed_roots)
+}
+
+/// Checks whether `path` is an allowed write target under the specified [`PathFlavor`].
+pub fn check_write_target_for(
+    flavor: PathFlavor,
+    path: &Path,
+    homes: &[&Path],
+    allowed_roots: &[&Path],
+) -> Result<(), DomainError> {
+    match flavor {
+        PathFlavor::Unix => check_write_target_unix(path, homes, allowed_roots),
+        PathFlavor::Windows => check_write_target_windows(path, homes, allowed_roots),
+    }
+}
+
+fn check_write_target_unix(
+    path: &Path,
+    homes: &[&Path],
+    allowed_roots: &[&Path],
+) -> Result<(), DomainError> {
     if !path.is_absolute() {
         return Err(invalid(path, "path must be absolute"));
     }
@@ -52,7 +148,7 @@ pub fn check_write_target(
     let protected = path
         .file_name()
         .and_then(|n| n.to_str())
-        .is_some_and(|name| PROTECTED_FILE_PREFIXES.iter().any(|p| name.starts_with(p)));
+        .is_some_and(is_protected_file_name);
     if protected {
         return Err(invalid(
             path,
@@ -65,7 +161,11 @@ pub fn check_write_target(
                 .components()
                 .next()
                 .and_then(|c| c.as_os_str().to_str())
-                .is_some_and(|first| PROTECTED_APP_SUBDIRS.contains(&first));
+                .is_some_and(|first| {
+                    PROTECTED_APP_SUBDIRS
+                        .iter()
+                        .any(|p| p.eq_ignore_ascii_case(first))
+                });
             if in_protected_subdir {
                 return Err(invalid(
                     path,
@@ -90,6 +190,152 @@ pub fn check_write_target(
             path,
             "writing to hidden files and configuration directories is not allowed",
         ));
+    }
+    Ok(())
+}
+
+fn is_protected_file_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    PROTECTED_FILE_PREFIXES
+        .iter()
+        .any(|p| lower.starts_with(*p))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct WindowsParsedPath {
+    root: String,
+    segments: Vec<String>,
+}
+
+fn parse_windows_absolute_path(raw: &str) -> Option<WindowsParsedPath> {
+    let stripped = strip_verbatim_prefix_str(raw);
+    let normalized = stripped.replace('/', r"\");
+    let bytes = normalized.as_bytes();
+
+    // Drive-absolute: `C:\...` (reject drive-relative `C:foo`).
+    if bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'\\' {
+        let root = format!("{}:", (bytes[0] as char).to_ascii_lowercase());
+        let segments = normalized[3..]
+            .split('\\')
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect();
+        return Some(WindowsParsedPath { root, segments });
+    }
+
+    // UNC: `\\server\share\...`
+    if let Some(rest) = normalized.strip_prefix(r"\\") {
+        let mut parts = rest.split('\\').filter(|s| !s.is_empty());
+        let server = parts.next()?;
+        let share = parts.next()?;
+        let root = format!(
+            r"\\{}\{}",
+            server.to_ascii_lowercase(),
+            share.to_ascii_lowercase()
+        );
+        let segments = parts.map(str::to_string).collect();
+        return Some(WindowsParsedPath { root, segments });
+    }
+
+    None
+}
+
+fn windows_relative_segments<'a>(
+    target: &'a WindowsParsedPath,
+    base: &WindowsParsedPath,
+) -> Option<&'a [String]> {
+    if target.root != base.root || target.segments.len() < base.segments.len() {
+        return None;
+    }
+    let matches = base
+        .segments
+        .iter()
+        .zip(target.segments.iter())
+        .all(|(a, b)| a.eq_ignore_ascii_case(b));
+    matches.then(|| &target.segments[base.segments.len()..])
+}
+
+fn check_write_target_windows(
+    path: &Path,
+    homes: &[&Path],
+    allowed_roots: &[&Path],
+) -> Result<(), DomainError> {
+    let Some(raw) = path.to_str() else {
+        return Err(invalid(path, "path is not valid UTF-8"));
+    };
+    let Some(parsed) = parse_windows_absolute_path(raw) else {
+        return Err(invalid(path, "path must be absolute"));
+    };
+    if parsed.segments.iter().any(|s| s == "..") {
+        return Err(invalid(path, "path must not contain '..'"));
+    }
+    for seg in &parsed.segments {
+        if seg.ends_with('.') || seg.ends_with(' ') {
+            return Err(invalid(
+                path,
+                "path segments must not end with a dot or space",
+            ));
+        }
+        if is_windows_reserved_name(seg) {
+            return Err(invalid(path, "reserved Windows device name is not allowed"));
+        }
+    }
+    if parsed
+        .segments
+        .last()
+        .is_some_and(|name| is_protected_file_name(name))
+    {
+        return Err(invalid(
+            path,
+            "overwriting application data files is not allowed",
+        ));
+    }
+    for root in allowed_roots {
+        let Some(root_parsed) = root.to_str().and_then(parse_windows_absolute_path) else {
+            continue;
+        };
+        if let Some(rel) = windows_relative_segments(&parsed, &root_parsed) {
+            let in_protected_subdir = rel.first().is_some_and(|first| {
+                PROTECTED_APP_SUBDIRS
+                    .iter()
+                    .any(|p| p.eq_ignore_ascii_case(first))
+            });
+            if in_protected_subdir {
+                return Err(invalid(
+                    path,
+                    "writing to protected application directories is not allowed",
+                ));
+            }
+            return Ok(());
+        }
+    }
+    if parsed.root.ends_with(':') {
+        if let Some(first) = parsed.segments.first() {
+            if WINDOWS_SYSTEM_DIRS
+                .iter()
+                .any(|d| d.eq_ignore_ascii_case(first))
+            {
+                return Err(invalid(
+                    path,
+                    "writing to system directories is not allowed",
+                ));
+            }
+        }
+    }
+    for home in homes {
+        let Some(home_parsed) = home.to_str().and_then(parse_windows_absolute_path) else {
+            continue;
+        };
+        if let Some(first) =
+            windows_relative_segments(&parsed, &home_parsed).and_then(|rel| rel.first())
+        {
+            if first.starts_with('.') || first.eq_ignore_ascii_case("appdata") {
+                return Err(invalid(
+                    path,
+                    "writing to hidden files and configuration directories is not allowed",
+                ));
+            }
+        }
     }
     Ok(())
 }

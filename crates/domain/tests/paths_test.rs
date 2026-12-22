@@ -1,18 +1,28 @@
-use domain::paths::{check_write_target, has_allowed_extension, is_safe_file_token};
-use std::path::Path;
+use domain::paths::{
+    check_write_target_for, has_allowed_extension, is_safe_file_token, is_windows_reserved_name,
+    strip_verbatim_prefix, strip_verbatim_prefix_str, PathFlavor,
+};
+use domain::renamer::sanitize_filename_part;
+use std::path::{Path, PathBuf};
 
 const HOME: &str = "/home/kitsune";
 
 fn ok(p: &str) -> bool {
     let app_data = Path::new("/home/kitsune/.local/share/com.auralune.player");
-    check_write_target(Path::new(p), &[Path::new(HOME)], &[app_data]).is_ok()
+    check_write_target_for(
+        PathFlavor::Unix,
+        Path::new(p),
+        &[Path::new(HOME)],
+        &[app_data],
+    )
+    .is_ok()
 }
 
 /// A write check on a Fedora Atomic system, with the home known by the given spellings.
 fn ok_with_homes(p: &str, homes: &[&str]) -> bool {
     let homes: Vec<&Path> = homes.iter().map(Path::new).collect();
     let app_data = Path::new("/var/home/kitsune/.local/share/com.auralune.player");
-    check_write_target(Path::new(p), &homes, &[app_data]).is_ok()
+    check_write_target_for(PathFlavor::Unix, Path::new(p), &homes, &[app_data]).is_ok()
 }
 
 /// `$HOME` already resolved, and `$HOME` going through the `/home` symlink.
@@ -179,4 +189,87 @@ fn test_library_database_is_never_writable_even_in_app_data_dir() {
             "the library database and secrets must be protected: {p}"
         );
     }
+}
+
+#[test]
+fn test_strip_verbatim_prefix() {
+    assert_eq!(
+        strip_verbatim_prefix_str(r"\\?\C:\Users\alice\Music\track.flac"),
+        r"C:\Users\alice\Music\track.flac"
+    );
+    assert_eq!(
+        strip_verbatim_prefix_str(r"\\?\UNC\nas\music\track.flac"),
+        r"\\nas\music\track.flac"
+    );
+    assert_eq!(
+        strip_verbatim_prefix(PathBuf::from(r"\\?\D:\FLAC\a.flac")),
+        PathBuf::from(r"D:\FLAC\a.flac")
+    );
+    assert_eq!(
+        strip_verbatim_prefix(PathBuf::from("/home/kitsune/Music/a.flac")),
+        PathBuf::from("/home/kitsune/Music/a.flac")
+    );
+}
+
+#[test]
+fn test_windows_reserved_names() {
+    for reserved in [
+        "CON", "con", "NUL", "nul.flac", "PRN.txt", "AUX", "COM1", "com9.mp3", "LPT1", "lpt9",
+        "NUL .wav",
+    ] {
+        assert!(
+            is_windows_reserved_name(reserved),
+            "{reserved} must be treated as reserved"
+        );
+    }
+    for ok_name in ["console.flac", "normal.mp3", "COM10.wav", "LPT0.ogg"] {
+        assert!(
+            !is_windows_reserved_name(ok_name),
+            "{ok_name} must be allowed"
+        );
+    }
+}
+
+#[test]
+fn test_windows_write_target_rules() {
+    let homes = [Path::new(r"C:\Users\alice")];
+    let roots = [Path::new(r"C:\Users\alice\AppData\Local\auralune")];
+    let win_ok =
+        |p: &str| check_write_target_for(PathFlavor::Windows, Path::new(p), &homes, &roots).is_ok();
+
+    assert!(win_ok(r"C:\Users\alice\Music\track.flac"));
+    assert!(win_ok(r"\\?\C:\Users\alice\Music\track.flac"));
+    assert!(win_ok(r"D:\Music\Album\01.flac"));
+    assert!(win_ok(r"\\nas\music\Album\01.flac"));
+    assert!(win_ok(
+        r"c:\users\alice\appdata\local\auralune\models\htdemucs.onnx"
+    ));
+
+    for forbidden in [
+        r"C:\Windows\System32\x",
+        r"\\?\C:\Windows\foo",
+        r"C:\Program Files\Auralune\evil.dll",
+        r"C:\Users\alice\AppData\Roaming\x",
+        r"C:\Users\alice\.ssh\id_rsa",
+        r"C:\Users\alice\Music\.SECRETS.JSON",
+        r"C:\Users\alice\Music\AURALUNE_LIBRARY.DB",
+        r"C:\Users\alice\Music\CON.flac",
+        r"C:\Users\alice\Music\NUL",
+        r"C:\Users\alice\Music\trailing.\a.flac",
+        r"C:\Users\alice\Music\trailing \a.flac",
+        r"C:\Users\alice\AppData\Local\auralune\providers\x",
+        r"C:\Users\alice\Music\..\AppData\x",
+        r"C:relative.flac",
+    ] {
+        assert!(!win_ok(forbidden), "{forbidden} must be rejected");
+    }
+}
+
+#[test]
+fn test_sanitize_filename_part_windows_rules() {
+    assert_eq!(sanitize_filename_part("CON"), "_CON");
+    assert_eq!(sanitize_filename_part("nul.track"), "_nul.track");
+    assert_eq!(sanitize_filename_part("Hello... "), "Hello");
+    assert_eq!(sanitize_filename_part("..."), "___");
+    assert_eq!(sanitize_filename_part("A:B/C*D?E"), "A_B_C_D_E");
 }

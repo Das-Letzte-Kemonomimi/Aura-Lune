@@ -18,6 +18,7 @@ use tracing::info;
 pub mod commands;
 pub mod media_cache;
 pub mod media_protocol;
+pub mod platform;
 pub mod setup;
 pub mod updater;
 
@@ -58,7 +59,7 @@ pub struct AppState {
     pub db: Arc<Database>,
     pub scanner: Arc<LibraryScanner>,
     pub rt: Arc<tokio::runtime::Runtime>,
-    pub mpris: Option<Arc<desktop_integration::MprisController>>,
+    pub media_controls: Arc<dyn desktop_integration::MediaControls>,
     pub discord_rpc: Option<Arc<desktop_integration::DiscordRpcController>>,
     pub mb: Arc<MusicBrainzClient>,
     pub cover_archive: Arc<CoverArtArchiveClient>,
@@ -139,7 +140,7 @@ pub struct AppState {
 
 pub fn run() {
     let launch_started = std::time::Instant::now();
-    setup::init_linux_environment();
+    platform::env::init_environment();
 
     tracing_subscriber::fmt()
         .with_env_filter(

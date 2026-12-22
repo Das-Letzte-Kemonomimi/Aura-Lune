@@ -222,7 +222,7 @@
     "loopModeTrack": "Cantus",
     "loopModeQueue": "Series",
     "playThis": "Hunc cantum cane",
-    "openContainingFolder": "Aperi capsam continentem in procuratore",
+    "openContainingFolder": "Aperi involucrum continentis",
     "saveAsPlaylist": "Ut indicem servare",
     "saveAsPlaylistTitle": "Ordinem ut indicem servare",
     "playlistNamePlaceholder": "Nomen indicis...",
@@ -807,7 +807,7 @@
     "searchError": "Error in investigatione tegumentorum",
     "applyError": "Error in scriptione tegumenti",
     "uploadCustomCover": "Tegumentum proprium imponere",
-    "uploadFromDisk": "Eligere e disco (Dolphin / Imagines)",
+    "uploadFromDisk": "Elige ex disco",
     "dragDropCoverHint": "Hic depone imaginem (PNG, JPG, WebP) vel preme ad eligendum",
     "customCoverSaved": "Tegumentum proprium pro \"{0}\" feliciter impositum est!",
     "uploadError": "Error in imponendo tegumento"
@@ -908,12 +908,12 @@
     "replaygainTrackPeakLabel": "Amplitudo culminis",
     "customBgLabel": "Via imaginis domesticae (PNG, JPG, WebP):",
     "customBgPlaceholder": "/home/user/Imagines/anime_wallpaper.png",
-    "chooseWallpaper": "Elige imaginem parietalem (Dolphin)...",
-    "dragDropWallpaper": "Trahe et demitte imaginem hic vel preme ut eligas (Dolphin)",
-    "chooseSource": "Elige fontem sonorum (Dolphin)...",
-    "chooseDestination": "Elige locum servandi (Dolphin)...",
+    "chooseWallpaper": "Elige imaginem fundi...",
+    "dragDropWallpaper": "Trahe imaginem huc vel preme ut eligas",
+    "chooseSource": "Elige sonum fontis...",
+    "chooseDestination": "Elige viam destinationis...",
     "useCurrentTrack": "Utere cantu praesenti",
-    "chooseFile": "Elige fasciculum (Dolphin)...",
+    "chooseFile": "Elige fasciculum...",
     "blurHelp": "Caligat imaginem post fenestram pro stylo cyber-vitri.",
     "themePortability": "Portabilitas Thematis (Forma JSON tuta)",
     "exportTheme": "Exportatio thematis actuosi:",
@@ -930,7 +930,7 @@
     "tokenPurple": "Color Purpureus:",
     "tokenCyan": "Color Cyaneus:",
     "aboutAudioEngine": "Instrumentum Audio & Directio",
-    "aboutAudioEngineDesc": "Directa coniunctio cum PipeWire, formatio automatica et minima mora.",
+    "aboutAudioEngineDesc": "Directa soni integratio, automatica formae conventio et minima mora.",
     "aboutDsp": "Tractatio DSP in tempore reali",
     "aboutDspDesc": "Modulatio toni, velocitatis et celeritatis cum aequatore X fasciarum.",
     "aboutLibrary": "Bibliotheca & Notae",
@@ -1041,7 +1041,7 @@
     "dspStartupDesc": "Definit quis motor DSP activus sit initio (praedefinitum: Direct Bypass sine DSP).",
     "dspEngineDirectBypass": "Direct Bypass (Praedefinitum - Sonus Purus)",
     "dspEngineSoundTouch": "SoundTouch (Celer)",
-    "audioBufferTitle": "Puffer Emittendi Audio (PipeWire / ALSA)",
+    "audioBufferTitle": "Buffer exitus soni",
     "audioBufferDefault": "Praedefinitum",
     "audioBufferDesc": "Longitudo puffri ante emissionem soni. 600 ms praedefinitum lenem cantum spondet etiam ex FLAC vel USB.",
     "audioBufferReset": "Restituere pufferum praedefinitum (600 ms)",
@@ -1750,7 +1750,7 @@
   },
   "radio": {
     "title": "Radio",
-    "subtitle": "Transmissiones anime, J-Pop, Touhou et Lo-Fi cum effectibus DSP audi",
+    "subtitle": "Audi 24/7 anime, J-Pop, Touhou et Lo-Fi cum sono nativo et effectibus DSP",
     "featuredStations": "Stationes commendatae",
     "customStations": "Meae transmissiones",
     "addCustomStation": "Stationem addere",
@@ -1999,7 +1999,7 @@
     "actionShuffleAll": "🔀 Misce Totam Bibliothecam (Shuffle All)",
     "actionShuffleAllSubtitle": "Misce omnes cantus in lineam et statim recrea",
     "actionHealthCheck": "🩺 Exploratio Systematis Audio Linux",
-    "actionHealthCheckSubtitle": "Inspice PipeWire, machinas DSP, codices et SQLite",
+    "actionHealthCheckSubtitle": "Explora systema soni, DSP, codecs et SQLite",
     "actionStopAfterCurrent": "Siste Post Cantum Praesentem",
     "actionStopAfterCurrentSubtitle": "Lusor sistit cum cantus praesens finem attingit",
     "activeTag": "[ACTIVA]",
@@ -2054,7 +2054,7 @@
   },
   "audioPath": {
     "title": "Inspector Itineris Audio",
-    "subtitle": "Iter signi directum a fonte audio ad emissarium PipeWire",
+    "subtitle": "Tota via signi a fonte soni ad exitum instrumenti",
     "source": "Fons",
     "inputSource": "1. Fons Audio",
     "dspProcessing": "2. Machina DSP & Catenatio",
@@ -2101,7 +2101,8 @@
       "replay_gain": "ReplayGain",
       "limiter": "Limitator",
       "volume": "Volumen infra 100%"
-    }
+    },
+    "outputSink": "3. Exitus instrumenti {0}"
   },
   "autoEq": {
     "title": "Profila Auricularium AutoEQ",
@@ -2621,7 +2622,7 @@
   },
   "healthCheck": {
     "title": "Inspectio Sanitatis Soni",
-    "subtitle": "Inspectio itineris PipeWire, machinarum DSP, decodificatorum et repositorii",
+    "subtitle": "Explora viam soni, motores DSP, decodores GStreamer et basim datorum",
     "auditing": "Iter soni inspicitur...",
     "testError": "Error inspectionis: {0}",
     "pipewireServer": "Servus Soni PipeWire",
@@ -2644,7 +2645,10 @@
     "desktopIpc": "Mensa & IPC",
     "copyReport": "Effer relationem diagnosticam",
     "copiedReport": "Relatio in capsam transcripta est!",
-    "fifoControl": "Regimen FIFO"
+    "fifoControl": "Regimen FIFO",
+    "audioBackend": "Systema soni",
+    "backendDirect": "{0} directum",
+    "backendFallback": "{0} subsidium"
   },
   "aiModels": {
     "title": "Moduli AI & Acceleratio",
@@ -2751,7 +2755,10 @@
     "badge": "Renovatio",
     "badgeTitle": "Renovatio praesto est: {0}",
     "badgeInstalledTitle": "Renovatio instituta — itera ut applicetur",
-    "errorPrefix": "Error renovationis"
+    "errorPrefix": "Error renovationis",
+    "kindWindowsNsis": "Installer Windows (NSIS) — se renovans",
+    "kindWindowsPortable": "Windows Portable (.zip)",
+    "noticeWindowsPortable": "Editiones portabiles se ipsae non renovant. Novum archivum ex pagina editionis detrahe."
   },
   "tools": {
     "title": "Instrumenta externa",

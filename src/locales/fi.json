@@ -222,7 +222,7 @@
     "loopModeTrack": "Kappale",
     "loopModeQueue": "Jono",
     "playThis": "Toista tämä kappale",
-    "openContainingFolder": "Avaa sisältävä kansio tiedostonhallinnassa",
+    "openContainingFolder": "Avaa tiedoston kansio",
     "saveAsPlaylist": "Tallenna soittolistaksi",
     "saveAsPlaylistTitle": "Tallenna jono soittolistaksi",
     "playlistNamePlaceholder": "Soittolistan nimi...",
@@ -807,7 +807,7 @@
     "searchError": "Virhe kansikuvien haussa",
     "applyError": "Virhe kansikuvan tallennuksessa",
     "uploadCustomCover": "Lataa oma kansikuva",
-    "uploadFromDisk": "Valitse levyltä (Dolphin / Kuvat)",
+    "uploadFromDisk": "Valitse levyltä",
     "dragDropCoverHint": "Pudota kuva tähän (PNG, JPG, WebP) tai napsauta selataksesi",
     "customCoverSaved": "Oma kansikuva asetettu onnistuneesti albumille ”{0}”!",
     "uploadError": "Virhe kansikuvan latauksessa"
@@ -908,12 +908,12 @@
     "replaygainTrackPeakLabel": "Huippuamplitudi",
     "customBgLabel": "Paikallisen taustakuvan polku (PNG, JPG, WebP):",
     "customBgPlaceholder": "/home/user/Kuvat/anime_wallpaper.png",
-    "chooseWallpaper": "Selaa taustakuvaa (Dolphin)...",
-    "dragDropWallpaper": "Vedä ja pudota kuva tähän tai valitse Dolphinilla",
-    "chooseSource": "Valitse lähdeääni (Dolphin)...",
-    "chooseDestination": "Valitse kohdepolku (Dolphin)...",
+    "chooseWallpaper": "Selaa taustakuvaa...",
+    "dragDropWallpaper": "Vedä ja pudota kuva tähän tai selaa napsauttamalla",
+    "chooseSource": "Selaa lähdeääntä...",
+    "chooseDestination": "Valitse kohdepolku...",
     "useCurrentTrack": "Käytä nykyistä kappaletta",
-    "chooseFile": "Selaa tiedostoa (Dolphin)...",
+    "chooseFile": "Selaa tiedostoa...",
     "blurHelp": "Sumentaa taustakuvaa paneelien takana luoden cyber-glassmorphism-tyylin.",
     "themePortability": "Teemojen siirrettävyys (Turvallinen JSON-muoto)",
     "exportTheme": "Vie aktiivinen teema:",
@@ -930,7 +930,7 @@
     "tokenPurple": "Violetti korostus:",
     "tokenCyan": "Syaani korostus:",
     "aboutAudioEngine": "Äänimoottori & Reititys",
-    "aboutAudioEngineDesc": "Suora PipeWire-integraatio, automaattinen formaattineuvottelu ja pieni viive.",
+    "aboutAudioEngineDesc": "Suora ääni-integraatio, automaattinen muotoneuvottelu ja erittäin pieni viive.",
     "aboutDsp": "Reaaliaikainen DSP-käsittely",
     "aboutDspDesc": "Itsenäinen tempon, korkeuden ja nopeuden säätö 10-kaistaisella taajuuskorjaimella.",
     "aboutLibrary": "Kirjasto & Metatiedot",
@@ -1041,7 +1041,7 @@
     "dspStartupDesc": "Määrittää, mikä DSP-moottori on aktiivinen käynnistyksen yhteydessä (oletus: Direct Bypass ilman DSP:tä).",
     "dspEngineDirectBypass": "Direct Bypass (Oletus - Puhdas ääni)",
     "dspEngineSoundTouch": "SoundTouch (Nopea)",
-    "audioBufferTitle": "Äänen ulostulopuskuri (PipeWire / ALSA)",
+    "audioBufferTitle": "Äänen ulostulopuskuri",
     "audioBufferDefault": "Oletus",
     "audioBufferDesc": "Jonopuskurin pituus ennen äänilähtöä. Oletus 600 ms takaa pätkimättömän toiston myös USB-asemilta ja FLAC-tiedostoista.",
     "audioBufferReset": "Palauta oletuspuskuri (600 ms)",
@@ -1750,7 +1750,7 @@
   },
   "radio": {
     "title": "Radio",
-    "subtitle": "Kuuntele anime-, J-Pop-, Touhou- ja Lo-Fi-lähetyksiä PipeWiren ja DSP-efektien kera",
+    "subtitle": "Kuuntele 24/7 anime-, J-Pop-, Touhou- ja Lo-Fi-radioita natiivilla äänellä ja DSP-efekteillä",
     "featuredStations": "Suositellut kanavat",
     "customStations": "Omat streamit",
     "addCustomStation": "Lisää kanava",
@@ -1999,7 +1999,7 @@
     "actionShuffleAll": "🔀 Sekoita koko kirjasto (Shuffle All)",
     "actionShuffleAllSubtitle": "Sekoita kaikki kappaleet jonoon ja toista heti",
     "actionHealthCheck": "🩺 Linux-ääniympäristön tarkastus",
-    "actionHealthCheckSubtitle": "Tarkasta PipeWire, DSP-moottorit, koodekit ja SQLite",
+    "actionHealthCheckSubtitle": "Tarkista äänitausta, DSP-moottorit, koodekit ja SQLite",
     "actionStopAfterCurrent": "Pysäytä nykyisen kappaleen jälkeen",
     "actionStopAfterCurrentSubtitle": "Pysäyttää toiston siististi nykyisen kappaleen päättyessä",
     "activeTag": "[PÄÄLLÄ]",
@@ -2054,7 +2054,7 @@
   },
   "audioPath": {
     "title": "Äänireitin tarkastin",
-    "subtitle": "Päästä päähän -signaalipolku äänilähteestä PipeWiren laitelähtöön",
+    "subtitle": "Koko signaalipolku äänilähteestä laitteistoulostuloon",
     "source": "Lähde",
     "inputSource": "1. Äänen tulolähde",
     "dspProcessing": "2. DSP-moottori ja käsittelyketju",
@@ -2101,7 +2101,8 @@
       "replay_gain": "ReplayGain",
       "limiter": "Rajoitin",
       "volume": "Äänenvoimakkuus alle 100%"
-    }
+    },
+    "outputSink": "3. {0}-laitteistoulostulo"
   },
   "autoEq": {
     "title": "AutoEQ-kuulokeprofiilit",
@@ -2621,7 +2622,7 @@
   },
   "healthCheck": {
     "title": "Ääniympäristön kuntotarkistus",
-    "subtitle": "PipeWiren, DSP-moottorien, GStreamer-dekooderien ja tietokannan tarkastus",
+    "subtitle": "Tarkista äänipolku, DSP-moottorit, GStreamer-dekooderit ja tietokanta",
     "auditing": "Tarkistetaan äänipolkua...",
     "testError": "Kuntotarkistusvirhe: {0}",
     "pipewireServer": "PipeWire-äänipalvelin",
@@ -2644,7 +2645,10 @@
     "desktopIpc": "Työpöytä ja IPC",
     "copyReport": "Kopioi vianmääritysraportti",
     "copiedReport": "Raportti kopioitu leikepöydälle!",
-    "fifoControl": "FIFO-ohjaus"
+    "fifoControl": "FIFO-ohjaus",
+    "audioBackend": "Äänitausta",
+    "backendDirect": "{0} suora",
+    "backendFallback": "{0}-varatila"
   },
   "aiModels": {
     "title": "Tekoälymallit & Laitekiihdytys",
@@ -2751,7 +2755,10 @@
     "badge": "Päivitys",
     "badgeTitle": "Päivitys saatavilla: {0}",
     "badgeInstalledTitle": "Päivitys asennettu — käynnistä uudelleen ottaaksesi käyttöön",
-    "errorPrefix": "Päivitysvirhe"
+    "errorPrefix": "Päivitysvirhe",
+    "kindWindowsNsis": "Windows-asennin (NSIS) — automaattipäivitys",
+    "kindWindowsPortable": "Windows Portable (.zip)",
+    "noticeWindowsPortable": "Siirrettävät versiot eivät päivity automaattisesti. Lataa uusi paketti julkaisusivulta ja korvaa kansio."
   },
   "tools": {
     "title": "Ulkoiset työkalut",

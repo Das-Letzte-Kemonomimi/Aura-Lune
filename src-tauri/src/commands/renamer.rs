@@ -108,6 +108,7 @@ pub async fn execute_rename_tracks(
             continue;
         }
         let old_p = std::path::PathBuf::from(&track.path);
+        let engine_for_rename = state.engine.clone();
         let renamed =
             tokio::task::spawn_blocking(move || -> std::io::Result<Option<std::path::PathBuf>> {
                 let Some(old_parent) = old_p.parent() else {
@@ -116,7 +117,8 @@ pub async fn execute_rename_tracks(
                         "Source track has no parent directory",
                     ));
                 };
-                let old_parent_canon = old_parent.canonicalize()?;
+                let old_parent_canon =
+                    domain::paths::strip_verbatim_prefix(old_parent.canonicalize()?);
                 let resolved_new = super::paths::ensure_writable(&new_p).map_err(|e| {
                     std::io::Error::new(std::io::ErrorKind::PermissionDenied, e.message)
                 })?;
@@ -148,7 +150,18 @@ pub async fn execute_rename_tracks(
                 if let Some(parent) = resolved_new.parent() {
                     fs::create_dir_all(parent)?;
                 }
-                fs::rename(&old_p, &resolved_new)?;
+                let handle_guard =
+                    super::paths::release_engine_handle_if_needed(&engine_for_rename, &old_p);
+                let rename_res = fs::rename(&old_p, &resolved_new);
+                if let Some(guard) = handle_guard {
+                    let target_after = if rename_res.is_ok() {
+                        Some(resolved_new.as_path())
+                    } else {
+                        None
+                    };
+                    guard.restore(&engine_for_rename, target_after);
+                }
+                rename_res?;
                 Ok(Some(resolved_new))
             })
             .await?;

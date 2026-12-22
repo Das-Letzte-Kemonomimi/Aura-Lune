@@ -1,4 +1,4 @@
-//! Private per-user directories for files that must not live in the shared `/tmp`.
+//! Unix private per-user directories for files that must not live in the shared `/tmp`.
 //!
 //! Another system user can create a predictable path such as `/tmp/auralune/models` first
 //! and plant files there (an AI model, a cached stem). Every directory created here has

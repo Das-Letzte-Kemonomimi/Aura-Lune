@@ -36,12 +36,17 @@ pub enum ToolId {
 impl ToolId {
     pub const ALL: [ToolId; 2] = [ToolId::YtDlp, ToolId::Deno];
 
-    /// File name of the binary in `app_data_dir/bin` and on `PATH`.
+    /// Canonical tool identifier used in `tools.json` manifests (OS-independent).
     pub fn binary_name(self) -> &'static str {
         match self {
             Self::YtDlp => "yt-dlp",
             Self::Deno => "deno",
         }
+    }
+
+    /// Executable filename in `app_data_dir/bin` and on `PATH` (`yt-dlp.exe` / `deno.exe` on Windows).
+    pub fn executable_name(self) -> &'static str {
+        versions::tool_executable_name_for(crate::platform::TargetOs::CURRENT, self)
     }
 
     pub fn label(self) -> &'static str {
@@ -190,7 +195,9 @@ pub fn refresh_tools_sync(data_dir: &Path) -> ExternalToolsStatus {
     };
 
     let managed_ytdlp = executable(crate::setup::managed_ytdlp_path_in(data_dir));
-    let ytdlp_path = managed_ytdlp.clone().or_else(|| on_path(&["yt-dlp"]));
+    let ytdlp_path = managed_ytdlp
+        .clone()
+        .or_else(|| on_path(&[ToolId::YtDlp.executable_name()]));
     let ytdlp_version = ytdlp_path.as_deref().and_then(probe_version_sync);
 
     let deno_candidate = |path: PathBuf| DenoCandidate {
@@ -198,7 +205,7 @@ pub fn refresh_tools_sync(data_dir: &Path) -> ExternalToolsStatus {
         path,
     };
     let managed_deno = executable(crate::setup::managed_deno_path_in(data_dir)).map(deno_candidate);
-    let system_deno = on_path(&["deno"]).map(deno_candidate);
+    let system_deno = on_path(&[ToolId::Deno.executable_name()]).map(deno_candidate);
     let system_node = on_path(&["node", "nodejs"]);
     let js_runtime = choose_js_runtime(
         managed_deno.as_ref(),

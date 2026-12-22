@@ -222,7 +222,7 @@
     "loopModeTrack": "单曲",
     "loopModeQueue": "队列",
     "playThis": "播放此曲",
-    "openContainingFolder": "打开所在文件夹 (Dolphin / 文件)",
+    "openContainingFolder": "打开所在文件夹",
     "saveAsPlaylist": "存为播放列表",
     "saveAsPlaylistTitle": "将队列存为播放列表",
     "playlistNamePlaceholder": "播放列表名称...",
@@ -807,7 +807,7 @@
     "searchError": "搜索封面出错",
     "applyError": "应用封面出错",
     "uploadCustomCover": "上传自定义封面",
-    "uploadFromDisk": "从磁盘选择 (Dolphin / 图片)",
+    "uploadFromDisk": "从磁盘选择",
     "dragDropCoverHint": "将图片拖放至此 (PNG, JPG, WebP) 或点击浏览",
     "customCoverSaved": "已成功为“{0}”应用自定义封面！",
     "uploadError": "上传自定义封面出错"
@@ -908,12 +908,12 @@
     "replaygainTrackPeakLabel": "峰值幅度",
     "customBgLabel": "本地壁纸图片路径 (PNG, JPG, WebP):",
     "customBgPlaceholder": "/home/user/Pictures/anime_wallpaper.png",
-    "chooseWallpaper": "选择壁纸 (Dolphin)...",
-    "dragDropWallpaper": "将图片拖放至此或点击浏览 (Dolphin)",
-    "chooseSource": "选择源音频 (Dolphin)...",
-    "chooseDestination": "选择目标路径 (Dolphin)...",
+    "chooseWallpaper": "浏览壁纸...",
+    "dragDropWallpaper": "拖放图片到此处或点击浏览",
+    "chooseSource": "浏览源音频...",
+    "chooseDestination": "选择目标路径...",
     "useCurrentTrack": "使用当前曲目",
-    "chooseFile": "浏览文件 (Dolphin)...",
+    "chooseFile": "浏览文件...",
     "blurHelp": "模糊播放器面板后的壁纸，营造赛博毛玻璃对比质感。",
     "themePortability": "主题便携性 (安全 JSON 架构)",
     "exportTheme": "导出当前主题:",
@@ -930,7 +930,7 @@
     "tokenPurple": "紫色强调:",
     "tokenCyan": "青色强调:",
     "aboutAudioEngine": "音频引擎与路由",
-    "aboutAudioEngineDesc": "PipeWire 直接集成、自动格式协商与超低延迟。",
+    "aboutAudioEngineDesc": "直接音频后端集成、自动格式协商与超低延迟。",
     "aboutDsp": "实时 DSP 处理",
     "aboutDspDesc": "10 段图示均衡器与独立的节奏、音高、速度调制。",
     "aboutLibrary": "音乐库与元数据",
@@ -1041,7 +1041,7 @@
     "dspStartupDesc": "决定应用启动时激活的 DSP 引擎（默认: 无 DSP 处理的 Direct Bypass）。",
     "dspEngineDirectBypass": "Direct Bypass (默认 - 纯净音质)",
     "dspEngineSoundTouch": "SoundTouch (快速)",
-    "audioBufferTitle": "音频输出缓冲区 (PipeWire / ALSA)",
+    "audioBufferTitle": "音频输出缓冲",
     "audioBufferDefault": "默认",
     "audioBufferDesc": "音频输出前的队列缓冲长度。默认 600 ms 可确保即使从 U 盘或高解析度 FLAC 播放也不会卡顿。",
     "audioBufferReset": "恢复默认缓冲 (600 ms)",
@@ -1750,7 +1750,7 @@
   },
   "radio": {
     "title": "电台",
-    "subtitle": "通过原生 PipeWire 与 DSP 效果 24/7 收听动漫、J-Pop、东方与 Lo-Fi 电台流",
+    "subtitle": "使用原生音频与 DSP 效果全天候收听动漫、J-Pop、东方与 Lo-Fi 电台",
     "featuredStations": "精选电台",
     "customStations": "自定义电台",
     "addCustomStation": "添加电台",
@@ -1999,7 +1999,7 @@
     "actionShuffleAll": "🔀 随机播放全部曲目",
     "actionShuffleAllSubtitle": "将整个音乐库随机加入队列并播放",
     "actionHealthCheck": "🩺 Linux 音频健康检查",
-    "actionHealthCheckSubtitle": "检测 PipeWire、DSP 引擎、解码器与 SQLite",
+    "actionHealthCheckSubtitle": "检查音频后端、DSP 引擎、编解码器与 SQLite",
     "actionStopAfterCurrent": "当前曲目结束后停止",
     "actionStopAfterCurrentSubtitle": "当前曲目播放完毕后平稳停止",
     "activeTag": "[已激活]",
@@ -2054,7 +2054,7 @@
   },
   "audioPath": {
     "title": "音频路径检查器",
-    "subtitle": "从音频源到 PipeWire 硬件输出的端到端信号路径",
+    "subtitle": "从音频源到硬件输出设备的完整信号路径",
     "source": "音频源",
     "inputSource": "1. 输入音频源",
     "dspProcessing": "2. DSP 引擎与处理链",
@@ -2101,7 +2101,8 @@
       "replay_gain": "ReplayGain",
       "limiter": "限幅器",
       "volume": "音量低于 100%"
-    }
+    },
+    "outputSink": "3. {0} 硬件输出设备"
   },
   "autoEq": {
     "title": "AutoEQ 耳机配置文件",
@@ -2621,7 +2622,7 @@
   },
   "healthCheck": {
     "title": "音频环境健康检查",
-    "subtitle": "检测底层 PipeWire 路径、DSP 引擎、GStreamer 解码器与数据库",
+    "subtitle": "检查音频路径、DSP 引擎、GStreamer 解码器与数据库",
     "auditing": "正在检测音频路径...",
     "testError": "健康检查出错: {0}",
     "pipewireServer": "PipeWire 音频服务器",
@@ -2644,7 +2645,10 @@
     "desktopIpc": "桌面与 IPC",
     "copyReport": "复制诊断报告",
     "copiedReport": "已复制报告到剪贴板！",
-    "fifoControl": "FIFO 控制"
+    "fifoControl": "FIFO 控制",
+    "audioBackend": "音频后端",
+    "backendDirect": "{0} 直连",
+    "backendFallback": "{0} 回退"
   },
   "aiModels": {
     "title": "AI 模型与硬件加速",
@@ -2751,7 +2755,10 @@
     "badge": "更新",
     "badgeTitle": "有可用更新: {0}",
     "badgeInstalledTitle": "更新已安装 — 重启以应用",
-    "errorPrefix": "更新出错"
+    "errorPrefix": "更新出错",
+    "kindWindowsNsis": "Windows 安装包 (NSIS) — 自动更新",
+    "kindWindowsPortable": "Windows 便携版 (.zip)",
+    "noticeWindowsPortable": "便携版不会自动更新。请从发布页面下载新压缩包并替换文件夹。"
   },
   "tools": {
     "title": "外部工具",

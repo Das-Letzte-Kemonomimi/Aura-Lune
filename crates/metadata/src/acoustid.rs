@@ -34,6 +34,20 @@ pub struct TrackFingerprintMatchDto {
 /// Maximum `fpcalc` run time for a single file.
 pub const FPCALC_TIMEOUT: Duration = Duration::from_secs(60);
 
+#[cfg(target_os = "windows")]
+fn fpcalc_command() -> tokio::process::Command {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut cmd = tokio::process::Command::new("fpcalc.exe");
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd
+}
+
+#[cfg(not(target_os = "windows"))]
+fn fpcalc_command() -> tokio::process::Command {
+    tokio::process::Command::new("fpcalc")
+}
+
 /// AcoustID client for generating fingerprints and searching metadata.
 #[derive(Clone, Debug)]
 pub struct AcoustidClient {
@@ -64,11 +78,7 @@ impl AcoustidClient {
 
     /// Checks whether the `fpcalc` tool is available on the system.
     pub async fn is_fpcalc_available() -> bool {
-        match tokio::process::Command::new("fpcalc")
-            .arg("-v")
-            .output()
-            .await
-        {
+        match fpcalc_command().arg("-v").output().await {
             Ok(output) => output.status.success(),
             Err(_) => false,
         }
@@ -85,12 +95,13 @@ impl AcoustidClient {
 
         // Timeout: a hung fpcalc (e.g. a damaged file) does not block identification forever.
         // A path starting with `-` would be read by fpcalc as an option.
-        let path_arg = if path.as_os_str().to_string_lossy().starts_with('-') {
-            Path::new(".").join(path)
+        let clean_path = domain::paths::strip_verbatim_prefix(path.to_path_buf());
+        let path_arg = if clean_path.as_os_str().to_string_lossy().starts_with('-') {
+            Path::new(".").join(&clean_path)
         } else {
-            path.to_path_buf()
+            clean_path
         };
-        let run = tokio::process::Command::new("fpcalc")
+        let run = fpcalc_command()
             .arg("-json")
             .arg(&path_arg)
             .kill_on_drop(true)
@@ -105,7 +116,7 @@ impl AcoustidClient {
             })?
             .map_err(|e| {
                 MetadataError::AcoustId(format!(
-                    "Failed to run 'fpcalc' (install the chromaprint package): {e}"
+                    "Failed to run 'fpcalc' (install Chromaprint / fpcalc): {e}"
                 ))
             })?;
 

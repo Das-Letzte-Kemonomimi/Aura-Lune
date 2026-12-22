@@ -257,9 +257,5 @@ fn embed_track(encoder: &AudioEncoder, track: &PendingEmbedding) -> Result<Vec<f
 
 /// Gives the calling thread the lowest priority, so decoding and the audio threads always win.
 fn lower_priority() {
-    #[cfg(target_os = "linux")]
-    // SAFETY: setpriority takes no pointers; on Linux, id 0 means the calling thread.
-    unsafe {
-        libc::setpriority(libc::PRIO_PROCESS, 0, 19);
-    }
+    crate::platform::env::lower_current_thread_priority();
 }

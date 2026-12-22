@@ -222,7 +222,7 @@
     "loopModeTrack": "Piste",
     "loopModeQueue": "File",
     "playThis": "Lire cette piste",
-    "openContainingFolder": "Ouvrir le dossier contenant (Dolphin / Fichiers)",
+    "openContainingFolder": "Ouvrir le dossier contenant",
     "saveAsPlaylist": "Enregistrer en playlist",
     "saveAsPlaylistTitle": "Enregistrer la file en playlist",
     "playlistNamePlaceholder": "Nom de la playlist...",
@@ -807,7 +807,7 @@
     "searchError": "Erreur lors de la recherche de pochettes",
     "applyError": "Erreur lors de l'application de la pochette",
     "uploadCustomCover": "Importer une pochette",
-    "uploadFromDisk": "Choisir sur le disque (Dolphin / Images)",
+    "uploadFromDisk": "Choisir sur le disque",
     "dragDropCoverHint": "Déposez une image ici (PNG, JPG, WebP) ou cliquez pour parcourir",
     "customCoverSaved": "Pochette personnalisée appliquée pour « {0} » !",
     "uploadError": "Erreur lors de l'importation de la pochette"
@@ -908,12 +908,12 @@
     "replaygainTrackPeakLabel": "Amplitude de crête",
     "customBgLabel": "Chemin du fond d'écran local (PNG, JPG, WebP) :",
     "customBgPlaceholder": "/home/user/Images/fond_anime.png",
-    "chooseWallpaper": "Choisir fond (Dolphin)...",
-    "dragDropWallpaper": "Glissez-déposez une image ici ou cliquez pour parcourir (Dolphin)",
-    "chooseSource": "Choisir la source audio (Dolphin)...",
-    "chooseDestination": "Choisir la destination (Dolphin)...",
+    "chooseWallpaper": "Parcourir un fond...",
+    "dragDropWallpaper": "Glissez-déposez une image ici ou cliquez pour parcourir",
+    "chooseSource": "Parcourir la source audio...",
+    "chooseDestination": "Choisir le chemin de destination...",
     "useCurrentTrack": "Utiliser la piste actuelle",
-    "chooseFile": "Parcourir (Dolphin)...",
+    "chooseFile": "Parcourir un fichier...",
     "blurHelp": "Floute le fond d'écran derrière les panneaux pour un contraste cyber-glassmorphisme.",
     "themePortability": "Portabilité du thème (JSON sécurisé)",
     "exportTheme": "Exporter le thème actif :",
@@ -930,7 +930,7 @@
     "tokenPurple": "Accent violet :",
     "tokenCyan": "Accent cyan :",
     "aboutAudioEngine": "Moteur audio & routage",
-    "aboutAudioEngineDesc": "Intégration directe PipeWire, négociation automatique des formats et latence ultra-faible.",
+    "aboutAudioEngineDesc": "Intégration audio directe, négociation automatique des formats et latence ultra-faible.",
     "aboutDsp": "Traitement DSP temps réel",
     "aboutDspDesc": "Modulation indépendante de tempo, tonalité et vitesse avec égaliseur 10 bandes.",
     "aboutLibrary": "Bibliothèque & métadonnées",
@@ -1041,7 +1041,7 @@
     "dspStartupDesc": "Détermine quel moteur DSP est actif au lancement (par défaut : Direct Bypass sans DSP).",
     "dspEngineDirectBypass": "Direct Bypass (Défaut - Son pur)",
     "dspEngineSoundTouch": "SoundTouch (Rapide)",
-    "audioBufferTitle": "Tampon de sortie audio (PipeWire / ALSA)",
+    "audioBufferTitle": "Tampon de sortie audio",
     "audioBufferDefault": "Défaut",
     "audioBufferDesc": "Taille du tampon avant la sortie audio. 600 ms par défaut garantit une lecture sans coupure même sur clé USB ou FLAC Hi-Res.",
     "audioBufferReset": "Rétablir le tampon par défaut (600 ms)",
@@ -1750,7 +1750,7 @@
   },
   "radio": {
     "title": "Radio",
-    "subtitle": "Écoutez des flux anime, J-Pop, Touhou et Lo-Fi 24/7 avec PipeWire natif & effets DSP",
+    "subtitle": "Écoutez des flux 24/7 anime, J-Pop, Touhou et Lo-Fi avec audio natif et effets DSP",
     "featuredStations": "Stations sélectionnées",
     "customStations": "Flux personnalisés",
     "addCustomStation": "Ajouter un flux",
@@ -1999,7 +1999,7 @@
     "actionShuffleAll": "🔀 Tout mélanger",
     "actionShuffleAllSubtitle": "Mélanger toute la bibliothèque dans la file et lire",
     "actionHealthCheck": "🩺 Diagnostic audio Linux",
-    "actionHealthCheckSubtitle": "Vérifier PipeWire, moteurs DSP, codecs et SQLite",
+    "actionHealthCheckSubtitle": "Vérifier le backend audio, DSP, codecs et SQLite",
     "actionStopAfterCurrent": "Arrêter après cette piste",
     "actionStopAfterCurrentSubtitle": "Arrête proprement la lecture à la fin du morceau actuel",
     "activeTag": "[ACTIF]",
@@ -2054,7 +2054,7 @@
   },
   "audioPath": {
     "title": "Inspecteur du chemin audio",
-    "subtitle": "Chaîne complète du signal, de la source audio jusqu'à la sortie PipeWire",
+    "subtitle": "Chemin complet du signal de la source à la sortie matérielle",
     "source": "Source",
     "inputSource": "1. Source audio d'entrée",
     "dspProcessing": "2. Moteur DSP & chaîne de traitement",
@@ -2101,7 +2101,8 @@
       "replay_gain": "ReplayGain",
       "limiter": "Limiteur",
       "volume": "Volume inférieur à 100 %"
-    }
+    },
+    "outputSink": "3. Sortie matérielle {0}"
   },
   "autoEq": {
     "title": "Profils casque AutoEQ",
@@ -2621,7 +2622,7 @@
   },
   "healthCheck": {
     "title": "Diagnostic de l'environnement audio",
-    "subtitle": "Vérification PipeWire, moteurs DSP, décodeurs GStreamer et base de données",
+    "subtitle": "Vérifier le chemin audio, moteurs DSP, décodeurs GStreamer et base de données",
     "auditing": "Analyse du chemin audio...",
     "testError": "Erreur de diagnostic : {0}",
     "pipewireServer": "Serveur audio PipeWire",
@@ -2644,7 +2645,10 @@
     "desktopIpc": "Bureau & IPC",
     "copyReport": "Copier le rapport",
     "copiedReport": "Rapport copié !",
-    "fifoControl": "Contrôle FIFO"
+    "fifoControl": "Contrôle FIFO",
+    "audioBackend": "Backend audio",
+    "backendDirect": "{0} direct",
+    "backendFallback": "Repli {0}"
   },
   "aiModels": {
     "title": "Modèles IA & accélération matérielle",
@@ -2751,7 +2755,10 @@
     "badge": "MàJ",
     "badgeTitle": "Mise à jour disponible : {0}",
     "badgeInstalledTitle": "Mise à jour installée — redémarrer pour appliquer",
-    "errorPrefix": "Erreur de mise à jour"
+    "errorPrefix": "Erreur de mise à jour",
+    "kindWindowsNsis": "Installateur Windows (NSIS) — mise à jour auto",
+    "kindWindowsPortable": "Windows Portable (.zip)",
+    "noticeWindowsPortable": "Les versions portables ne se mettent pas à jour automatiquement. Téléchargez la nouvelle archive depuis la page de release."
   },
   "tools": {
     "title": "Outils externes",

@@ -4,36 +4,8 @@
 //! so that e.g. a `cover.png` pointing at `~/.ssh/id_rsa` does not bypass the check.
 
 use super::error::CommandError;
+pub use crate::platform::paths::{app_dirs, home_dir};
 use std::path::{Path, PathBuf};
-
-/// App identifier from `tauri.conf.json`: the app's data and cache directories.
-const APP_IDENTIFIER: &str = "com.auralune.player";
-/// Directory the audio engine uses for AI models and the stem cache.
-const APP_DIR_NAME: &str = "auralune";
-
-fn home_dir() -> Option<PathBuf> {
-    std::env::var_os("HOME").map(PathBuf::from)
-}
-
-/// App directories where writing is always allowed (data, cache, models).
-pub fn app_dirs() -> Vec<PathBuf> {
-    let home = home_dir();
-    let xdg = |var: &str, fallback: &str| {
-        std::env::var_os(var)
-            .map(PathBuf::from)
-            .or_else(|| home.as_ref().map(|h| h.join(fallback)))
-    };
-    [
-        xdg("XDG_DATA_HOME", ".local/share"),
-        xdg("XDG_CACHE_HOME", ".cache"),
-        xdg("XDG_CONFIG_HOME", ".config"),
-    ]
-    .into_iter()
-    .flatten()
-    // `auralune`: AI models and the stem cache (audio_engine::model_manager).
-    .flat_map(|base| [base.join(APP_IDENTIFIER), base.join(APP_DIR_NAME)])
-    .collect()
-}
 
 /// Resolves the symlinks of the nearest existing ancestor (the target file usually
 /// does not exist yet) and appends the remaining components.
@@ -46,18 +18,19 @@ fn resolve_for_write(path: &Path) -> Result<PathBuf, CommandError> {
     loop {
         match std::fs::symlink_metadata(existing) {
             Ok(meta) => {
-                let canonical = existing.canonicalize().map_err(|e| {
-                    let reason = if meta.file_type().is_symlink() {
-                        "dangling or unresolvable symlink"
-                    } else {
-                        "path cannot be resolved"
-                    };
-                    CommandError::validation(format!(
-                        "Path not allowed {}: {} ({e})",
-                        path.display(),
-                        reason
-                    ))
-                })?;
+                let canonical =
+                    domain::paths::strip_verbatim_prefix(existing.canonicalize().map_err(|e| {
+                        let reason = if meta.file_type().is_symlink() {
+                            "dangling or unresolvable symlink"
+                        } else {
+                            "path cannot be resolved"
+                        };
+                        CommandError::validation(format!(
+                            "Path not allowed {}: {} ({e})",
+                            path.display(),
+                            reason
+                        ))
+                    })?);
                 let mut resolved = canonical;
                 for part in rest.into_iter().rev() {
                     resolved.push(part);
@@ -89,6 +62,77 @@ fn with_resolved(dir: &Path) -> impl Iterator<Item = PathBuf> {
     std::iter::once(dir.to_path_buf()).chain(resolve_for_write(dir).ok())
 }
 
+fn same_path_for_handle_check(a: &Path, b: &Path) -> bool {
+    let a =
+        domain::paths::strip_verbatim_prefix(a.canonicalize().unwrap_or_else(|_| a.to_path_buf()));
+    let b =
+        domain::paths::strip_verbatim_prefix(b.canonicalize().unwrap_or_else(|_| b.to_path_buf()));
+    if crate::platform::paths::REQUIRES_HANDLE_RELEASE_BEFORE_WRITE {
+        a.to_string_lossy()
+            .replace('/', r"\")
+            .eq_ignore_ascii_case(&b.to_string_lossy().replace('/', r"\"))
+    } else {
+        a == b
+    }
+}
+
+/// Captured playback state when releasing GStreamer's file handle before a tag write or rename.
+pub struct ReleasedEngineHandle {
+    prev_state: domain::PlaybackState,
+    prev_pos: std::time::Duration,
+    original_path: PathBuf,
+}
+
+impl ReleasedEngineHandle {
+    /// Reloads the audio file (at `new_path`, or the original path for in-place tag edits),
+    /// seeks back to the saved position, and resumes playback if it was playing.
+    pub fn restore(self, engine: &audio_engine::AudioEngine, new_path: Option<&Path>) {
+        let target = new_path.unwrap_or(&self.original_path);
+        let uri = audio_engine::uri::media_uri(&target.to_string_lossy());
+        if engine.load_uri(&uri).is_err() {
+            return;
+        }
+        if !self.prev_pos.is_zero() {
+            let _ = engine.seek(self.prev_pos);
+        }
+        match self.prev_state {
+            domain::PlaybackState::Playing => {
+                let _ = engine.play_with_fade(false);
+            }
+            domain::PlaybackState::Paused => {
+                let _ = engine.pause();
+            }
+            domain::PlaybackState::Stopped => {}
+        }
+    }
+}
+
+/// On platforms where open files cannot be modified or renamed (Windows), stops GStreamer if it
+/// currently holds `target`, returning a handle to resume after the write succeeds.
+pub fn release_engine_handle_if_needed(
+    engine: &audio_engine::AudioEngine,
+    target: &Path,
+) -> Option<ReleasedEngineHandle> {
+    if !crate::platform::paths::REQUIRES_HANDLE_RELEASE_BEFORE_WRITE {
+        return None;
+    }
+    let active_path = crate::media_protocol::engine_local_track_path(engine)?;
+    if !same_path_for_handle_check(&active_path, target) {
+        return None;
+    }
+    let prev_state = engine.state();
+    if prev_state == domain::PlaybackState::Stopped {
+        return None;
+    }
+    let prev_pos = engine.position().unwrap_or_default();
+    let _ = engine.stop();
+    Some(ReleasedEngineHandle {
+        prev_state,
+        prev_pos,
+        original_path: active_path,
+    })
+}
+
 /// Checks a write target chosen by the UI (exports, rendering, downloads).
 pub fn ensure_writable(path: &Path) -> Result<PathBuf, CommandError> {
     ensure_writable_in(path, home_dir().as_deref(), &app_dirs())
@@ -112,9 +156,9 @@ pub fn ensure_writable_in(
 /// Checks a file whose contents will be read at the UI's request: it must exist,
 /// be a regular file and (after resolving links) have one of the `extensions`.
 pub fn ensure_readable(path: &Path, extensions: &[&str]) -> Result<PathBuf, CommandError> {
-    let resolved = path
-        .canonicalize()
-        .map_err(|_| CommandError::not_found(format!("File does not exist: {}", path.display())))?;
+    let resolved = domain::paths::strip_verbatim_prefix(path.canonicalize().map_err(|_| {
+        CommandError::not_found(format!("File does not exist: {}", path.display()))
+    })?);
     if !resolved.is_file() {
         return Err(CommandError::validation(format!(
             "Not a file: {}",

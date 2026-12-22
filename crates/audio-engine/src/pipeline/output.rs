@@ -8,14 +8,6 @@ use crate::device::DeviceManager;
 /// How long a restarted output may take to preroll before the seek is deferred.
 const OUTPUT_PREROLL_TIMEOUT: Duration = Duration::from_millis(1500);
 
-/// The sink property that names the target device: `pulsesink` and `pipewiresink` differ, and
-/// `autoaudiosink` has none.
-fn target_property(sink: &gst::Element) -> Option<&'static str> {
-    ["device", "target-object"]
-        .into_iter()
-        .find(|name| sink.find_property(name).is_some())
-}
-
 impl AudioEngine {
     /// The output device the user picked; `None` follows the system default.
     pub fn preferred_output_device(&self) -> Option<String> {
@@ -29,21 +21,19 @@ impl AudioEngine {
         if pipeline.current_state() < gst::State::Paused {
             return None;
         }
-        sink.find_property("current-device")?;
-        sink.property::<Option<String>>("current-device")
-            .filter(|name| !name.is_empty())
+        sink::active_output_device(&sink)
     }
 
     /// Whether the output element in use can be pointed at a particular device.
     pub fn supports_output_selection(&self) -> bool {
-        target_property(&self.output_elements().1).is_some()
+        sink::target_property(&self.output_elements().1).is_some()
     }
 
     /// Picks the output device (`None` = system default) and moves current playback there.
     pub fn set_output_device(&self, device: Option<String>) -> Result<(), AudioEngineError> {
         let _source_guard = self.source_lock.lock_safe();
         let (pipeline, sink) = self.output_elements();
-        if target_property(&sink).is_none() {
+        if sink::target_property(&sink).is_none() {
             return match device {
                 Some(_) => Err(AudioEngineError::Validation(
                     "This audio output cannot be pointed at a device".to_string(),
@@ -70,7 +60,7 @@ impl AudioEngine {
     /// preference or the device is unplugged (the preference is kept for next time).
     /// Only call while the sink is in `Null`.
     pub(super) fn apply_output_target(&self, sink: &gst::Element) {
-        let Some(property) = target_property(sink) else {
+        let Some(property) = sink::target_property(sink) else {
             return;
         };
         let target = self

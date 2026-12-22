@@ -1,3 +1,5 @@
+#![cfg(unix)]
+
 use desktop_integration::runtime_dir::{ensure_private_dir, WAYBAR_STATUS_FILE};
 use desktop_integration::{write_waybar_status_to_path, WaybarStatus};
 use std::fs;
