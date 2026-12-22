@@ -1214,6 +1214,30 @@
         "forget": "削除",
         "forgetDevice": "{0} のサウンドを削除"
       }
+    },
+    "diagnostics": {
+      "groupTitle": "診断とログ",
+      "description": "Discord や GitHub Issues で共有しやすい単一の .txt ファイルを書き出すか、短い要約をコピーできます。ログは 7.5 MB 未満に制限され、ディスク負荷も抑えられています。",
+      "privacyNote": "API キー、トークン、Cookie、ホームフォルダのユーザー名は保存・コピー前に自動的にマスクされます。",
+      "usage": "{{used}} / {{max}}",
+      "recentCrashTitle": "最近のクラッシュレポートが記録されています",
+      "recentCrashDesc": "ログファイルを書き出すか、下の要約をコピーして状況を共有してください。",
+      "exportBtn": "ログを書き出す",
+      "exportSuccess": "診断レポートを保存しました: {{path}}",
+      "exportError": "診断ログの書き出しに失敗しました",
+      "copyBtn": "要約をコピー",
+      "copiedBtn": "コピーしました！",
+      "copySuccess": "診断レポートの要約をクリップボードにコピーしました。",
+      "copyError": "要約のコピーに失敗しました",
+      "openFolderBtn": "ログフォルダを開く",
+      "openFolderError": "ログフォルダを開けませんでした",
+      "clearBtn": "ログを消去",
+      "clearSuccess": "診断ログを消去しました。",
+      "clearError": "診断ログの消去に失敗しました",
+      "verboseTitle": "詳細ログ（このセッションのみ）",
+      "verboseDesc": "問題再現のためにデバッグ詳細を一時的に記録します。再起動すると自動で元に戻り、容量上限も変わりません。",
+      "verboseEnabled": "このセッションの詳細ログを有効にしました。",
+      "verboseDisabled": "詳細ログを無効にしました。"
     }
   },
   "shortcuts": {

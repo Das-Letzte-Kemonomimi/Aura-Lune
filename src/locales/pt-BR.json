@@ -1214,6 +1214,30 @@
         "forget": "Esquecer",
         "forgetDevice": "Esquecer o som de {0}"
       }
+    },
+    "diagnostics": {
+      "groupTitle": "Diagnóstico e logs",
+      "description": "Exporte um único arquivo .txt ou copie um resumo compacto para o Discord e GitHub Issues. Os logs são limitados a menos de 7,5 MB com baixo desgaste do disco.",
+      "privacyNote": "Chaves de API, tokens, cookies e nomes de usuário em pastas pessoais são ocultados automaticamente.",
+      "usage": "{{used}} / {{max}}",
+      "recentCrashTitle": "Um relatório de falha recente foi capturado",
+      "recentCrashDesc": "Exporte o arquivo de log ou copie o resumo abaixo para compartilhar o ocorrido.",
+      "exportBtn": "Exportar log",
+      "exportSuccess": "Relatório de diagnóstico salvo em {{path}}",
+      "exportError": "Falha ao exportar logs de diagnóstico",
+      "copyBtn": "Copiar resumo",
+      "copiedBtn": "Copiado!",
+      "copySuccess": "Resumo de diagnóstico copiado para a área de transferência.",
+      "copyError": "Falha ao copiar o resumo",
+      "openFolderBtn": "Abrir pasta de logs",
+      "openFolderError": "Falha ao abrir a pasta de logs",
+      "clearBtn": "Limpar logs",
+      "clearSuccess": "Logs de diagnóstico limpos.",
+      "clearError": "Falha ao limpar logs de diagnóstico",
+      "verboseTitle": "Log detalhado (esta sessão)",
+      "verboseDesc": "Registra temporariamente detalhes extras de depuração. Volta ao normal automaticamente ao reiniciar e mantém o mesmo limite de disco.",
+      "verboseEnabled": "Log detalhado ativado para esta sessão.",
+      "verboseDisabled": "Log detalhado desativado."
     }
   },
   "shortcuts": {

@@ -1214,6 +1214,30 @@
         "forget": "Unohda",
         "forgetDevice": "Unohda laitteen {0} ääni"
       }
+    },
+    "diagnostics": {
+      "groupTitle": "Diagnostiikka ja lokit",
+      "description": "Vie yksittäinen .txt-raportti tai kopioi tiivis yhteenveto Discordia ja GitHub-raportteja varten. Lokien koko on rajoitettu alle 7,5 Mt:iin.",
+      "privacyNote": "API-avaimet, tunnukset, evästeet ja kotikansion käyttäjänimet piilotetaan automaattisesti.",
+      "usage": "{{used}} / {{max}}",
+      "recentCrashTitle": "Äskettäinen kaatumisraportti tallennettiin",
+      "recentCrashDesc": "Vie lokitiedosto tai kopioi alla oleva yhteenveto jakaaksesi tapahtuneen.",
+      "exportBtn": "Vie lokitiedosto",
+      "exportSuccess": "Diagnostiikkaraportti tallennettiin: {{path}}",
+      "exportError": "Lokien vienti epäonnistui",
+      "copyBtn": "Kopioi yhteenveto",
+      "copiedBtn": "Kopioitu!",
+      "copySuccess": "Tiivis diagnostiikkayhteenveto kopioitiin leikepöydälle.",
+      "copyError": "Yhteenvedon kopiointi epäonnistui",
+      "openFolderBtn": "Avaa lokikansio",
+      "openFolderError": "Lokikansion avaaminen epäonnistui",
+      "clearBtn": "Tyhjennä lokit",
+      "clearSuccess": "Diagnostiikkalokit tyhjennettiin.",
+      "clearError": "Lokien tyhjentäminen epäonnistui",
+      "verboseTitle": "Yksityiskohtainen lokitus (tämä istunto)",
+      "verboseDesc": "Tallentaa väliaikaisesti lisätietoja virheenjäljitystä varten. Nollautuu automaattisesti uudelleenkäynnistyksessä.",
+      "verboseEnabled": "Yksityiskohtainen istuntolokitus otettiin käyttöön.",
+      "verboseDisabled": "Yksityiskohtainen istuntolokitus poistettiin käytöstä."
     }
   },
   "shortcuts": {

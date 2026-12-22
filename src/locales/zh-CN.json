@@ -1214,6 +1214,30 @@
         "forget": "忘记",
         "forgetDevice": "忘记 {0} 的音效"
       }
+    },
+    "diagnostics": {
+      "groupTitle": "诊断与日志",
+      "description": "导出单个 .txt 报告，或复制精简摘要以便发送至 Discord 和 GitHub Issues。日志上限低于 7.5 MB，并尽量减少磁盘写入。",
+      "privacyNote": "API 密钥、令牌、Cookie 以及主目录中的用户名在保存或复制前会自动脱敏。",
+      "usage": "{{used}} / {{max}}",
+      "recentCrashTitle": "已捕获最近的崩溃报告",
+      "recentCrashDesc": "导出日志文件或复制下方摘要即可轻松反馈问题。",
+      "exportBtn": "导出日志文件",
+      "exportSuccess": "诊断报告已保存至 {{path}}",
+      "exportError": "导出诊断日志失败",
+      "copyBtn": "复制摘要",
+      "copiedBtn": "已复制！",
+      "copySuccess": "精简诊断摘要已复制到剪贴板。",
+      "copyError": "复制诊断摘要失败",
+      "openFolderBtn": "打开日志文件夹",
+      "openFolderError": "打开日志文件夹失败",
+      "clearBtn": "清除日志",
+      "clearSuccess": "诊断日志已清除。",
+      "clearError": "清除诊断日志失败",
+      "verboseTitle": "详细日志（仅限本次会话）",
+      "verboseDesc": "临时记录更多调试细节以帮助复现问题。重启后自动重置，且仍受相同容量上限保护。",
+      "verboseEnabled": "已启用本次会话的详细日志。",
+      "verboseDisabled": "已禁用详细日志。"
     }
   },
   "shortcuts": {

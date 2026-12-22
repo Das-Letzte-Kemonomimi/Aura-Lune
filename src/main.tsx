@@ -11,6 +11,8 @@ import './index.css';
 import App from './App.tsx';
 import { DownloadsWindow } from './views/downloads/DownloadsWindow';
 import { applyStoredTypography } from './utils/typography';
+import { installGlobalErrorHandlers, reportFrontendError } from './utils/frontendErrorLogger';
+import { exportDiagnosticLogs, getDiagnosticReport } from './types/diagnostics';
 
 /**
  * Applies the user's saved UI scale to the document root *before* React mounts,
@@ -32,6 +34,7 @@ function applyStoredUiScale(): void {
 
 applyStoredUiScale();
 applyStoredTypography();
+installGlobalErrorHandlers();
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -41,12 +44,13 @@ interface ErrorBoundaryState {
   hasError: boolean;
   error: Error | null;
   errorInfo: ErrorInfo | null;
+  reportStatus: string | null;
 }
 
 class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   constructor(props: ErrorBoundaryProps) {
     super(props);
-    this.state = { hasError: false, error: null, errorInfo: null };
+    this.state = { hasError: false, error: null, errorInfo: null, reportStatus: null };
   }
 
   static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
@@ -55,8 +59,39 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('FATAL REACT ERROR:', error, errorInfo);
+    reportFrontendError('react.error_boundary', error, errorInfo.componentStack ?? undefined);
     this.setState({ error, errorInfo });
   }
+
+  private handleCopyReport = async () => {
+    const fallback = [
+      '=== Aura-Lune UI Crash Report ===',
+      `${this.state.error?.name ?? 'Error'}: ${this.state.error?.message ?? 'Unknown error'}`,
+      this.state.error?.stack ?? '',
+      this.state.errorInfo?.componentStack ?? '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    try {
+      const report = await getDiagnosticReport(true).catch(() => fallback);
+      await navigator.clipboard.writeText(report);
+      this.setState({ reportStatus: 'Copied error report to clipboard.' });
+    } catch {
+      this.setState({ reportStatus: 'Could not copy report to clipboard.' });
+    }
+  };
+
+  private handleExportLogs = async () => {
+    try {
+      const savedPath = await exportDiagnosticLogs();
+      if (savedPath) {
+        this.setState({ reportStatus: `Saved diagnostic logs to: ${savedPath}` });
+      }
+    } catch {
+      this.setState({ reportStatus: 'Could not export diagnostic logs.' });
+    }
+  };
 
   render() {
     if (this.state.hasError) {
@@ -77,12 +112,29 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
               {this.state.errorInfo.componentStack}
             </pre>
           )}
-          <button
-            onClick={() => window.location.reload()}
-            className="mt-4 bg-accent-purple px-5 py-2.5 font-semibold text-on-accent"
-          >
-            Reload UI
-          </button>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button
+              onClick={() => window.location.reload()}
+              className="bg-accent-purple px-5 py-2.5 font-semibold text-on-accent"
+            >
+              Reload UI
+            </button>
+            <button
+              onClick={() => void this.handleCopyReport()}
+              className="rounded-lg border border-line bg-white/5 px-4 py-2.5 text-sm font-semibold text-fg hover:bg-white/8"
+            >
+              Copy Error Report
+            </button>
+            <button
+              onClick={() => void this.handleExportLogs()}
+              className="rounded-lg border border-line bg-white/5 px-4 py-2.5 text-sm font-semibold text-fg hover:bg-white/8"
+            >
+              Export Log File
+            </button>
+          </div>
+          {this.state.reportStatus && (
+            <p className="mt-3 text-xs text-fg-muted">{this.state.reportStatus}</p>
+          )}
         </div>
       );
     }

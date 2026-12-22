@@ -1214,6 +1214,30 @@
         "forget": "Olvidar",
         "forgetDevice": "Olvidar el sonido de {0}"
       }
+    },
+    "diagnostics": {
+      "groupTitle": "Diagnóstico y registros",
+      "description": "Exporta un único archivo .txt o copia un resumen compacto para Discord y GitHub Issues. Los registros tienen un límite de menos de 7,5 MB y cuidan el disco.",
+      "privacyNote": "Las claves API, tokens, cookies y nombres de usuario en rutas personales se ocultan automáticamente.",
+      "usage": "{{used}} / {{max}}",
+      "recentCrashTitle": "Se guardó un informe de fallo reciente",
+      "recentCrashDesc": "Exporta el archivo de registro o copia el resumen de abajo para compartir lo ocurrido.",
+      "exportBtn": "Exportar registro",
+      "exportSuccess": "Informe de diagnóstico guardado en {{path}}",
+      "exportError": "No se pudieron exportar los registros",
+      "copyBtn": "Copiar resumen",
+      "copiedBtn": "¡Copiado!",
+      "copySuccess": "Resumen de diagnóstico copiado al portapapeles.",
+      "copyError": "No se pudo copiar el resumen",
+      "openFolderBtn": "Abrir carpeta de registros",
+      "openFolderError": "No se pudo abrir la carpeta de registros",
+      "clearBtn": "Limpiar registros",
+      "clearSuccess": "Registros de diagnóstico eliminados.",
+      "clearError": "No se pudieron limpiar los registros",
+      "verboseTitle": "Registro detallado (esta sesión)",
+      "verboseDesc": "Registra temporalmente detalles extra de depuración. Se restablece automáticamente al reiniciar y respeta el mismo límite de disco.",
+      "verboseEnabled": "Registro detallado activado para esta sesión.",
+      "verboseDisabled": "Registro detallado desactivado."
     }
   },
   "shortcuts": {

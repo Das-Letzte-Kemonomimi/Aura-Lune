@@ -1214,6 +1214,30 @@
         "forget": "Oublier",
         "forgetDevice": "Oublier le son de {0}"
       }
+    },
+    "diagnostics": {
+      "groupTitle": "Diagnostic et journaux",
+      "description": "Exportez un fichier .txt unique ou copiez un résumé compact pour Discord et GitHub Issues. Les journaux sont plafonnés sous 7,5 Mo pour préserver le disque.",
+      "privacyNote": "Les clés API, jetons, cookies et noms d’utilisateur dans les chemins personnels sont automatiquement masqués.",
+      "usage": "{{used}} / {{max}}",
+      "recentCrashTitle": "Un rapport de plantage récent a été enregistré",
+      "recentCrashDesc": "Exportez le fichier journal ou copiez le résumé ci-dessous pour décrire le problème.",
+      "exportBtn": "Exporter le journal",
+      "exportSuccess": "Rapport de diagnostic enregistré dans {{path}}",
+      "exportError": "Échec de l’exportation des journaux",
+      "copyBtn": "Copier le résumé",
+      "copiedBtn": "Copié !",
+      "copySuccess": "Résumé de diagnostic copié dans le presse-papiers.",
+      "copyError": "Échec de la copie du résumé",
+      "openFolderBtn": "Ouvrir le dossier des journaux",
+      "openFolderError": "Impossible d’ouvrir le dossier des journaux",
+      "clearBtn": "Effacer les journaux",
+      "clearSuccess": "Journaux de diagnostic effacés.",
+      "clearError": "Impossible d’effacer les journaux",
+      "verboseTitle": "Journalisation détaillée (cette session)",
+      "verboseDesc": "Enregistre temporairement des détails de débogage supplémentaires. Se réinitialise automatiquement au redémarrage.",
+      "verboseEnabled": "Journalisation détaillée activée pour cette session.",
+      "verboseDisabled": "Journalisation détaillée désactivée."
     }
   },
   "shortcuts": {
