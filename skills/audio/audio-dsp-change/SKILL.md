@@ -28,6 +28,9 @@ Before editing, identify which context the code runs in:
    - Lock order in `pipeline/`: `inner` may be held while acquiring `queue`, **never the reverse**. Always use `sync::LockExt::lock_safe()`, never `lock().unwrap()`.
    - Construct GStreamer URIs only via `audio_engine::uri` (`media_uri`, `media_uri_checked`, `local_path`).
    - Drain bus messages only in `pipeline/bus.rs::poll_events` (driven by `playback_ticker.rs`).
+4. **Windows native DSP & sink rules**:
+   - Build `rubberband` and `soundtouch` via `vcpkg` using the **dynamic `x64-windows` triplet** (upstream `rubberband` rejects static Windows triplets like `x64-windows-static-md`). Runtime DSP and GStreamer DLLs must be staged directly beside `auralune-desktop.exe` (`./`), not only under `gstreamer\bin\`.
+   - Keep platform-specific sink code inside `crates/audio-engine/src/pipeline/sink/{linux,windows}.rs`; guard `sink.find_property("device")` before querying device properties.
 
 ## 3. Offline Analysis & Cache Versioning
 
@@ -45,5 +48,5 @@ Before editing, identify which context the code runs in:
    GST_DEBUG=2 cargo test -p audio-engine -p dsp-api -p dsp-rubberband -p dsp-soundtouch -- --test-threads=1
    cargo test -p auralune-desktop --test desktop_smoke_test -- --nocapture
    ```
-   *(On headless hosts without PipeWire/PulseAudio, load a PulseAudio null sink `DummyOutput` or note the audio-socket requirement clearly.)*
+   *(On headless Linux hosts without PipeWire/PulseAudio, load a PulseAudio null sink `DummyOutput`. On headless Windows CI, set `AURALUNE_HEADLESS_AUDIO=1` to use the clocked `fakesink` fallback in `pipeline/sink/windows.rs`. Always construct test URIs with `media_uri(...)`, never `format!("file://{path}")`.)*
 3. Before finishing cross-crate work, run `./tests/run_all_tests.sh --fix`.

@@ -150,7 +150,7 @@ packaging/bump-version.sh X.Y.Z
 Aura-Lune uses a **local-prepare, push-to-publish** pipeline defined in [`docs/developer/release-pipeline.md`](docs/developer/release-pipeline.md) (overview: [`docs/RELEASING.md`](docs/RELEASING.md), [Polish](docs/RELEASING.pl.md); skill: [`release`](skills/system/release/SKILL.md)):
 
 1. Prepare on `dev`: `npm run release:prepare -- [patch|minor|major|X.Y.Z] --codename "..."` (promotes `changelog.json`, updates README badges, bumps all manifests, runs full tests, commits, merges `dev` → `main` with `--no-ff`, fast-forwards `dev` to that merge, and starts `X.Y.(Z+1)-dev` on `dev`).
-2. Only after user approval: `git push origin main dev`. Both pushes run CI. `main` publishes `vX.Y.Z` (AppImage + `.deb` + `SHA256SUMS`) automatically; `dev` runs checks only (single stable release track).
+2. Only after user approval: `git push origin main dev`. `main` runs the full suite and publishes `vX.Y.Z` (Linux AppImage + `.deb` + portable `.tar.gz`, Windows NSIS `.exe` + portable `.zip`, and `SHA256SUMS`); `dev` runs path-filtered checks only (single stable release track).
 3. Optional post-publish (AUR): `npm run release:aur -- X.Y.Z`.
 
 ### Version bump keywords (semantic versioning)
