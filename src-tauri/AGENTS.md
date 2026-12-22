@@ -17,12 +17,14 @@ src-tauri/
 │   ├── lib.rs            # Builder: plugins, AppState, generate_handler![…], run events
 │   ├── setup/            # app_init, autoplay, linux_env, playback_ticker, silence_trim, tray,
 │   │                     # update_checker, shutdown, fatal
+│   ├── platform/         # OS façades (mod.rs + linux.rs/windows.rs): browser, dialogs, env,
+│   │                     # fonts, health, icons, notifications, paths, secrets, updater
 │   ├── commands/         # Command handlers by domain (playback, queue, dsp, library,
 │   │                     # playlists, metadata, stems, analysis, themes, updates, …)
 │   │   ├── mod.rs        # Re-exports every command module
 │   │   ├── error.rs      # CommandError (the only error type commands return)
 │   │   └── paths.rs      # ensure_writable / ensure_readable (UI path contract)
-│   └── updater/          # Build identity, GitHub release check, AppImage install
+│   └── updater/          # Build identity, GitHub release check, AppImage / Windows install
 └── tests/                # DTO, IPC contract, CommandError, ticker, security, updater, smoke
 ```
 
@@ -51,7 +53,7 @@ Tauri runs non-`async` commands on the main thread. Anything that sleeps (fades)
 
 ### Path contract
 
-Commands that write a file the UI names call `paths::ensure_writable`. Commands that read a file and return or store its content call `paths::ensure_readable(path, &[extensions])`, using `paths::AUDIO_EXTENSIONS` / `paths::IMAGE_EXTENSIONS`. Both resolve symlinks and return a `#[must_use]` `PathBuf`. **Always read or write through the returned path**, never the original string. Tag writes (`update_track_metadata`) resolve the file from `track_id` in the database, not from a UI path. Media URLs (`auralune-media://localhost/...`) carry only database IDs or SHA-256 content hashes (never filesystem paths); protocol handlers validate `{sha}.{ext}` with `domain::paths::is_safe_file_token` + an extension allow-list and resolve paths through `paths::ensure_readable`.
+Commands that write a file the UI names call `paths::ensure_writable`. Commands that read a file and return or store its content call `paths::ensure_readable(path, &[extensions])`, using `paths::AUDIO_EXTENSIONS` / `paths::IMAGE_EXTENSIONS`. Both resolve symlinks and return a `#[must_use]` `PathBuf`. **Always read or write through the returned path**, never the original string. Tag writes (`update_track_metadata`) resolve the file from `track_id` in the database, not from a UI path. Media URLs carry only database IDs or SHA-256 content hashes (never filesystem paths) and use the OS-aware `media_origin()` (`auralune-media://localhost` on Linux, `https://auralune-media.localhost` on Windows via `useHttpsScheme: true`) — never hardcode the scheme/host in code or tests. Protocol handlers validate `{sha}.{ext}` with `domain::paths::is_safe_file_token` + an extension allow-list and resolve paths through `paths::ensure_readable`.
 
 ### Playback & state
 
@@ -60,18 +62,21 @@ Commands that write a file the UI names call `paths::ensure_writable`. Commands 
 - Queue items not from the library get `queue::new_queue_item_id(prefix)` (time + process-wide counter). Never build IDs from a timestamp alone.
 - Tray actions and the single-instance handler call the same `*_internal` functions as the commands (`play_internal`, `play_next_internal`, …). Never duplicate the logic.
 - `shutdown::on_exit` stops the ticker (waiting for the in-flight tick), closes `SessionSaver` and `QueueSaver` (so no debounced write lands after the final save), saves the session, queue and master volume synchronously, then stops the engine and the control IPC.
-- Startup failures (DB, app data dir, GStreamer) go through `setup/fatal.rs` (zenity/kdialog message + exit), never `panic!`.
+- Startup failures (DB, app data dir, GStreamer) go through `setup/fatal.rs` (delegates to `platform::dialogs` + exit), never `panic!`.
 
 ### Updater
 
 - All GitHub traffic runs in Rust. The WebView CSP blocks it, and `tests/security_config_test.rs` must keep passing: never loosen `connect-src`.
 - **Single stable release track**: all update checks compare `releases/latest` with the running version via `domain::version::is_newer`.
-- Only https asset URLs on `github.com` / `*.githubusercontent.com`. A SHA-256 (the asset `digest` or a `SHA256SUMS` line) is required, otherwise `install_update` refuses with `validation`. The download is verified, ELF-checked, `chmod 755`'d and atomically renamed over `$APPIMAGE`.
-- Self-install only for `app_image_managed`; other install kinds get a notice. The background check (`setup/update_checker.rs`) only emits `auralune://update-checked` (every result, also "up to date"); nothing downloads without the user.
+- Only https asset URLs on `github.com` / `*.githubusercontent.com`. A SHA-256 (the asset `digest` or a `SHA256SUMS` line) is required, otherwise `install_update` refuses with `validation`. On Linux AppImage, the download is verified, ELF-checked, `chmod 755`'d and atomically renamed over `$APPIMAGE`; Windows installs handle NSIS/Portable via `platform::updater`.
+- Self-install applies only to managed install kinds (`app_image_managed`, etc.); other install kinds get a notice. The background check (`setup/update_checker.rs`) only emits `auralune://update-checked` (every result, also "up to date"); nothing downloads without the user.
 
-## Platform & Plugins
+## Cross-Platform Boundary & Plugins
 
-- Linux-first. `setup/linux_env.rs` sets the GStreamer plugin paths and the WebKit2GTK environment (important inside the AppImage) before the builder runs.
+- **Zero `#[cfg(target_os|unix|windows)]` in application logic** (`setup/app_init.rs`, `setup/playback_ticker.rs`, `commands/*`, `shutdown.rs`). Isolate OS code behind `platform/<area>/{mod,linux,windows}.rs` façades, pure `PathFlavor`/`TargetOs` enums, and frontend `PlatformCapabilities`.
+- **Mirror `#[cfg(...)]` gates onto re-exports and tests**: whenever an item is gated behind `#[cfg(target_os = "linux")]` or `#[cfg(unix)]`, gate its `pub use` re-export (e.g., `setup/mod.rs`) and Unix-only test imports/cases (`#![cfg(unix)]` or `#[cfg(not(windows))]`) to prevent Windows `E0432` compile failures.
+- **Windows bindings**: use the single slim workspace `windows` crate with minimal Win32/WinRT feature flags (no duplicate `windows-sys` / extra WinRT crates).
+- `platform::env` (`setup/linux_env.rs` on Linux) sets GStreamer plugin/runtime paths and WebView environment variables before the builder runs. On Windows, runtime DLLs sit beside `auralune-desktop.exe` (`./`) and `exe_dir` is prepended to `PATH`.
 - Plugins are registered in `lib.rs`. **The single-instance plugin is registered first**: it forwards a second launch's audio-file arguments to the running instance.
 - Icons and `.desktop` files use the `auralune` desktop identity (skipped under Flatpak).
 

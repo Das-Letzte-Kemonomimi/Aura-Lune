@@ -8,7 +8,7 @@ Full architecture reference: `docs/developer/release-pipeline.md` (overview: `do
 
 Aura-Lune uses a **local-prepare, push-to-publish** workflow:
 1. Run `npm run release:prepare` locally on `dev` (promotes changelog, updates README badges, bumps versions, runs `./tests/run_all_tests.sh --fix`, commits, merges `dev` → `main`, and bumps `dev` to `X.Y.(Z+1)-dev`).
-2. Only **after explicit user approval**, run `git push origin main dev` (pushing triggers `.github/workflows/ci.yml` to test, build AppImage + `.deb`, generate `SHA256SUMS`, and publish `vX.Y.Z` from `main`; `dev` only runs the checks — refresh `dev-build` with `npm run build:dev:remote` only if the user asks).
+2. Only **after explicit user approval**, run `git push origin main dev` (pushing triggers `.github/workflows/ci.yml` to run the full suite, build Linux `AppImage`/`.deb`/portable `.tar.gz` and Windows NSIS `.exe`/portable `.zip`, generate `SHA256SUMS`, and publish `vX.Y.Z` from `main`; `dev` runs path-filtered checks only — rolling `dev-build` releases are retired).
 3. Optional post-publish AUR sync: `npm run release:aur -- X.Y.Z`.
 
 Never push, force-push, tag, or run AUR pushes without explicit user confirmation.
@@ -41,7 +41,7 @@ Use `--pr` instead if GitHub branch protection forbids direct pushes to `main` (
 
 Show the user:
 - The promoted changelog summary and `git log --graph --oneline -n 6 main dev`
-- Notice that `git push origin main dev` will trigger CI + automatic release publishing for `vX.Y.Z` (`dev-build` is not rebuilt by the push).
+- Notice that `git push origin main dev` will trigger CI + automatic release publishing for `vX.Y.Z` on `main` (path-filtered checks on `dev`).
 
 Only push once the user confirms:
 
@@ -51,7 +51,7 @@ git push origin main dev
 
 ## 3. Verify Publication & Sync AUR
 
-1. Monitor GitHub Actions (`gh run list` / *Actions → CI/CD & Release Pipeline*) and inspect `gh release view vX.Y.Z` (`Auralune_X.Y.Z_amd64.AppImage`, `.deb`, and `SHA256SUMS`).
+1. Monitor GitHub Actions (`gh run list` / *Actions → CI/CD & Release Pipeline*) and inspect `gh release view vX.Y.Z` (`Auralune_X.Y.Z_amd64.AppImage`, `.deb`, portable `.tar.gz`, Windows NSIS `.exe`, portable `.zip`, and `SHA256SUMS`).
 2. Once `vX.Y.Z` is live, ask before updating AUR (`auralune-bin`):
    ```bash
    npm run release:aur -- X.Y.Z
