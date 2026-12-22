@@ -22,6 +22,9 @@ pub struct AudioCodecStatusDto {
 pub struct AudioSystemHealthDto {
     pub pipewire_active: bool,
     pub pipewire_version: Option<String>,
+    pub audio_backend_active: bool,
+    pub audio_backend_name: String,
+    pub audio_backend_version: Option<String>,
     pub sample_rate: u32,
     pub channels: u32,
     pub audio_buffer_ms: u64,
@@ -34,10 +37,13 @@ pub struct AudioSystemHealthDto {
     pub tracks_count: i64,
     pub albums_count: i64,
     pub mpris_active: bool,
+    pub media_controls_active: bool,
+    pub media_controls_backend: String,
     pub waybar_ipc_active: bool,
     pub fifo_ipc_active: bool,
     pub waybar_ipc_path: String,
     pub fifo_ipc_path: String,
+    pub capabilities: crate::platform::PlatformCapabilities,
 }
 
 #[tauri::command]
@@ -154,62 +160,15 @@ pub async fn show_desktop_notification(
     {
         return Ok(());
     }
-    tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
-        let mut cmd = crate::setup::host_command("notify-send");
-        cmd.arg("-a").arg("Auralune");
-        cmd.arg("-u").arg("normal");
-        let desktop_entry = if crate::setup::is_flatpak() {
-            crate::setup::FLATPAK_APP_ID
-        } else {
-            "auralune"
-        };
-        cmd.arg("-h")
-            .arg(format!("string:desktop-entry:{desktop_entry}"));
-        if let Some(ic) = icon {
-            cmd.arg("-i").arg(ic);
-        }
-        // `--` ends the options: a title starting with `-` is not read as a flag.
-        cmd.arg("--").arg(&title).arg(&body);
-        // The child process is reaped in the background so no zombie processes are left.
-        if let Ok(mut child) = cmd.spawn() {
-            std::thread::spawn(move || {
-                let _ = child.wait();
-            });
-        }
-        Ok(())
-    })
-    .await?
+    crate::platform::notifications::show_notification(title, body, icon).await
 }
 
 #[tauri::command]
 pub async fn get_audio_system_health(
     state: State<'_, AppState>,
 ) -> Result<AudioSystemHealthDto, CommandError> {
-    // 1. Check the PipeWire server
-    let pw_status = crate::setup::host_tokio_command("pw-cli")
-        .arg("info")
-        .arg("0")
-        .kill_on_drop(true)
-        .output()
-        .await;
-    let (pipewire_active, pipewire_version) = if let Ok(out) = pw_status {
-        if out.status.success() {
-            let txt = String::from_utf8_lossy(&out.stdout);
-            let version = txt.lines().find(|l| l.contains("core.version")).map(|l| {
-                l.split('=')
-                    .nth(1)
-                    .unwrap_or("")
-                    .trim()
-                    .trim_matches('"')
-                    .to_string()
-            });
-            (true, version)
-        } else {
-            (false, None)
-        }
-    } else {
-        (false, None)
-    };
+    // 1. Probe OS audio backend (PipeWire on Linux, WASAPI on Windows).
+    let backend = crate::platform::health::probe_audio_backend().await;
 
     // 2. GStreamer Version & Decoders
     let (major, minor, micro, nano) = gst::version();
@@ -263,19 +222,24 @@ pub async fn get_audio_system_health(
     let db_status = "Consistent (WAL mode, PRAGMA foreign_keys = ON)".to_string();
 
     // 4. IPC & System
+    let capabilities = crate::platform::current_capabilities();
     let waybar_path = desktop_integration::waybar_status_path();
     let fifo_path = desktop_integration::control_fifo_path();
-    let waybar_ipc_active = waybar_path.exists();
-    let fifo_ipc_active = fifo_path.exists();
-    let mpris_active = state.mpris.is_some();
+    let waybar_ipc_active = capabilities.supports_waybar_ipc && waybar_path.exists();
+    let fifo_ipc_active = capabilities.supports_fifo_ipc && fifo_path.exists();
+    let media_controls_active = state.media_controls.is_active();
+    let media_controls_backend = state.media_controls.backend_name().to_string();
 
     let audio_buffer_ms = state.engine.audio_buffer_duration_ms();
     let dsp_block_size = state.engine.dsp_block_size();
     let (sample_rate, channels) = state.engine.stream_format().unwrap_or((44100, 2));
 
     Ok(AudioSystemHealthDto {
-        pipewire_active,
-        pipewire_version,
+        pipewire_active: backend.pipewire_active,
+        pipewire_version: backend.pipewire_version,
+        audio_backend_active: backend.active,
+        audio_backend_name: backend.backend_name,
+        audio_backend_version: backend.version,
         sample_rate,
         channels,
         audio_buffer_ms,
@@ -287,11 +251,14 @@ pub async fn get_audio_system_health(
         db_status,
         tracks_count,
         albums_count,
-        mpris_active,
+        mpris_active: media_controls_active,
+        media_controls_active,
+        media_controls_backend,
         waybar_ipc_active,
         fifo_ipc_active,
         waybar_ipc_path: waybar_path.display().to_string(),
         fifo_ipc_path: fifo_path.display().to_string(),
+        capabilities,
     })
 }
 

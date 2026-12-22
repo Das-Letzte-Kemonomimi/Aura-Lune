@@ -15,7 +15,7 @@ fn test_desktop_backend_smoke() {
     );
 
     let engine = Arc::new(AudioEngine::new().expect("The audio engine should start"));
-    let uri = format!("file://{}", fixture_wav.canonicalize().unwrap().display());
+    let uri = audio_engine::uri::media_uri(&fixture_wav.to_string_lossy());
 
     engine
         .load_uri(&uri)

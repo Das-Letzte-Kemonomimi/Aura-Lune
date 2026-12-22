@@ -371,6 +371,7 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
     language,
     loc,
     onOpenHealthCheck: () => about.setIsHealthCheckModalOpen(true),
+    showMessage: params.showMessage,
   };
 
   return {

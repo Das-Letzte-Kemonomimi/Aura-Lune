@@ -68,7 +68,7 @@ export const PlayerBarSettingsGroup: React.FC<{ loc: Translations }> = ({ loc })
   };
 
   return (
-    <SettingsGroup label={loc.settings.playerBarLayoutTitle} description={loc.settings.playerBarLayoutDesc}>
+    <SettingsGroup label={loc.settings.playerBarLayoutTitle}>
       <div className="grid grid-cols-3 gap-2 p-3">
         {PLAYER_BAR_LAYOUTS.map((value) => (
           <OptionCard

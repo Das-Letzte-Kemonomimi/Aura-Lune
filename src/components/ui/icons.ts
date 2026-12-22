@@ -32,6 +32,7 @@ export {
   IconBrandDiscordFilled as BrandDiscord,
   IconBrandGithub as Github,
   IconBroadcast as Radio,
+  IconBuildingBank as Landmark,
   IconCalendar as Calendar,
   IconChartBar as BarChart3,
   IconChartHistogram as BarChart2,

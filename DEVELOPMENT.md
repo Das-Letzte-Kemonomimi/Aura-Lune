@@ -179,6 +179,20 @@ sudo emerge --ask --noreplace \
 ```
 `net-libs/nodejs` ships npm through its default `npm` USE flag. Install Rust with [rustup](https://rustup.rs) (see [Rust Toolchain](#rust-toolchain)) so the version matches `rust-toolchain.toml`. Running a prebuilt AppImage additionally needs FUSE 2: `sudo emerge --ask sys-fs/fuse:0`.
 
+### Windows 10 / 11 (`x86_64-pc-windows-msvc`)
+Native Windows builds use WebView2, GStreamer MSVC (`wasapi2sink`), and dynamically linked Rubber Band / SoundTouch via `vcpkg`:
+1. Install **Visual Studio Build Tools** with the **Desktop development with C++** workload (MSVC x64 + Windows 10/11 SDK).
+2. Install **Rust** (`rustup`, pinned version in `rust-toolchain.toml`) with the `x86_64-pc-windows-msvc` target, plus **Node.js 22 LTS**.
+3. Install **GStreamer 1.0 MSVC 64-bit** (**runtime** and **development** MSIs) to `C:\gstreamer\1.0\msvc_x86_64` and ensure `GSTREAMER_1_0_ROOT_MSVC_X86_64` is set, with `%GSTREAMER_1_0_ROOT_MSVC_X86_64%\bin` on `PATH` and `PKG_CONFIG_PATH=%GSTREAMER_1_0_ROOT_MSVC_X86_64%\lib\pkgconfig`.
+4. Install **vcpkg**, set `VCPKG_ROOT`, and install the DSP libraries defined in `vcpkg.json`:
+   ```powershell
+   $env:VCPKG_DEFAULT_TRIPLET = "x64-windows"
+   $env:VCPKGRS_TRIPLET = "x64-windows"
+   & "$env:VCPKG_ROOT\vcpkg.exe" install --triplet x64-windows
+   $env:PATH = "$PWD\vcpkg_installed\x64-windows\bin;$env:PATH"
+   ```
+5. Run `npm install` and `npm run tauri dev`. To stage GStreamer and vcpkg runtime DLLs and build release installers/portable archives, see `packaging\windows\stage-deps.ps1`, `verify-bundle.ps1`, and `build-portable.ps1`.
+
 ---
 
 ## 2. Toolchain Setup
@@ -497,9 +511,9 @@ After running `npm run tauri build`, the distribution artifacts are placed in th
 ```
 target/release/bundle/
 ├── appimage/
-│   └── Auralune_2.7.0_amd64.AppImage
+│   └── Auralune_3.0.0_amd64.AppImage
 └── deb/
-    └── auralune_2.7.0_amd64.deb
+    └── auralune_3.0.0_amd64.deb
 ```
 
 To test the generated AppImage:

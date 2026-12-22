@@ -14,7 +14,7 @@ fn temp_dir(name: &str) -> PathBuf {
             .as_nanos()
     ));
     std::fs::create_dir_all(&dir).unwrap();
-    dir.canonicalize().unwrap()
+    domain::paths::strip_verbatim_prefix(dir.canonicalize().unwrap())
 }
 
 fn fixture(name: &str) -> PathBuf {
@@ -79,7 +79,7 @@ async fn set_play_count(db: &Database, track_id: i64, plays: i64) {
 async fn moved_file_is_relinked_and_keeps_its_plays_and_playlists() {
     let lib = temp_dir("relink");
     let cache = temp_dir("relink_cache");
-    let old = lib.join("Old Folder/song.opus");
+    let old = lib.join("Old Folder").join("song.opus");
     tagged_copy(&old, "Snowly star", "TENMON", "espressivo");
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
@@ -93,7 +93,7 @@ async fn moved_file_is_relinked_and_keeps_its_plays_and_playlists() {
     let playlist = db.create_playlist("Mix").await.unwrap();
     db.add_track_to_playlist(playlist, track.id).await.unwrap();
 
-    let new = lib.join("New Folder/song.opus");
+    let new = lib.join("New Folder").join("song.opus");
     std::fs::create_dir_all(new.parent().unwrap()).unwrap();
     std::fs::rename(&old, &new).unwrap();
     let (summary, phases) = refresh(&scanner, &db, std::slice::from_ref(&lib), None).await;
@@ -126,9 +126,14 @@ async fn moved_file_is_relinked_and_keeps_its_plays_and_playlists() {
 async fn deleted_file_without_a_copy_is_removed() {
     let lib = temp_dir("deleted");
     let cache = temp_dir("deleted_cache");
-    let gone = lib.join("Album/gone.opus");
+    let gone = lib.join("Album").join("gone.opus");
     tagged_copy(&gone, "Gone", "Someone", "Album");
-    tagged_copy(&lib.join("Album/kept.opus"), "Kept", "Someone", "Album");
+    tagged_copy(
+        &lib.join("Album").join("kept.opus"),
+        "Kept",
+        "Someone",
+        "Album",
+    );
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
     scanner.scan_directory(&lib, &db).await.unwrap();
@@ -147,8 +152,8 @@ async fn identical_copy_is_merged_aliased_and_not_readded_by_a_later_scan() {
     let work = temp_dir("dupes");
     let lib = work.join("lib");
     let cache = work.join("cache");
-    let first = lib.join("Rip A/song.opus");
-    let second = lib.join("Rip B/song.opus");
+    let first = lib.join("Rip A").join("song.opus");
+    let second = lib.join("Rip B").join("song.opus");
     tagged_copy(&first, "Song", "Artist", "Album");
     tagged_copy(&second, "Song", "Artist", "Album");
     let db = Database::open(work.join("library.db")).await.unwrap();
@@ -194,7 +199,12 @@ async fn track_on_an_unmounted_drive_is_kept() {
     let work = temp_dir("unmounted");
     let drive = work.join("drive");
     let cache = work.join("cache");
-    tagged_copy(&drive.join("Album/song.opus"), "Song", "Artist", "Album");
+    tagged_copy(
+        &drive.join("Album").join("song.opus"),
+        "Song",
+        "Artist",
+        "Album",
+    );
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
     scanner.scan_directory(&drive, &db).await.unwrap();
@@ -212,7 +222,7 @@ async fn track_on_an_unmounted_drive_is_kept() {
 async fn refresh_rereads_tags_of_unchanged_files() {
     let lib = temp_dir("force");
     let cache = temp_dir("force_cache");
-    let song = lib.join("Album/song.opus");
+    let song = lib.join("Album").join("song.opus");
     tagged_copy(&song, "Real Title", "Artist", "Album");
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
@@ -281,6 +291,7 @@ async fn real_db_refresh_smoke() {
     assert_eq!(felice[0].1, "TENMON & Eiichiro Yanagi");
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn track_in_an_unreadable_folder_is_kept() {
     use std::os::unix::fs::PermissionsExt;
@@ -288,7 +299,12 @@ async fn track_in_an_unreadable_folder_is_kept() {
     let cache = temp_dir("unreadable_cache");
     let locked = lib.join("Locked");
     tagged_copy(&locked.join("song.opus"), "Song", "Artist", "Album");
-    tagged_copy(&lib.join("Open/other.opus"), "Other", "Artist", "Album");
+    tagged_copy(
+        &lib.join("Open").join("other.opus"),
+        "Other",
+        "Artist",
+        "Album",
+    );
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
     scanner.scan_directory(&lib, &db).await.unwrap();
@@ -335,9 +351,14 @@ async fn refresh_with_change(
 async fn drive_that_goes_away_during_a_refresh_keeps_its_tracks() {
     let work = temp_dir("pulled");
     let drive = work.join("drive");
-    let song = drive.join("Album/song.opus");
+    let song = drive.join("Album").join("song.opus");
     tagged_copy(&song, "Song", "Artist", "Album");
-    tagged_copy(&drive.join("Album/other.opus"), "Other", "Artist", "Album");
+    tagged_copy(
+        &drive.join("Album").join("other.opus"),
+        "Other",
+        "Artist",
+        "Album",
+    );
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(work.join("cache"));
     scanner.scan_directory(&drive, &db).await.unwrap();
@@ -359,9 +380,14 @@ async fn drive_that_goes_away_during_a_refresh_keeps_its_tracks() {
 async fn file_that_is_back_before_the_cleanup_is_kept() {
     let work = temp_dir("returned");
     let lib = work.join("lib");
-    let song = lib.join("Album/song.opus");
+    let song = lib.join("Album").join("song.opus");
     tagged_copy(&song, "Song", "Artist", "Album");
-    tagged_copy(&lib.join("Album/other.opus"), "Other", "Artist", "Album");
+    tagged_copy(
+        &lib.join("Album").join("other.opus"),
+        "Other",
+        "Artist",
+        "Album",
+    );
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(work.join("cache"));
     scanner.scan_directory(&lib, &db).await.unwrap();

@@ -57,6 +57,50 @@ export interface ScanSummaryDto {
   new_or_updated_tracks: number;
   skipped_unchanged: number;
   errors: number;
+  cancelled?: boolean;
+}
+
+export interface LibrarySummary {
+  total_tracks: number;
+  total_albums: number;
+  total_duration_ms: number;
+}
+
+export interface LibraryTrackQuery {
+  search?: string | null;
+  format_filter?: string | null;
+  smart_filter?: string | null;
+  smart_playlist_id?: number | null;
+  facet_format?: string | null;
+  facet_artist?: string | null;
+  facet_composer?: string | null;
+  facet_album_id?: number | null;
+  hide_duplicates?: boolean;
+  sort_field: string;
+  sort_order: string;
+  page: number;
+  page_size: number;
+  include_letter_offsets?: boolean;
+}
+
+export interface LibraryTrackPage {
+  tracks: TrackRecord[];
+  total: number;
+  page: number;
+  page_size: number;
+  library_total: number;
+  library_duration_ms: number;
+  letter_offsets: Array<[string, number]>;
+}
+
+export interface AlbumWithStatsRecord extends AlbumRecord {
+  track_count: number;
+  duration_ms: number;
+  min_year: number | null;
+  format: string;
+  hi_res: boolean;
+  play_count: number;
+  heard_count: number;
 }
 
 export interface SampleTrackDto {
@@ -113,6 +157,7 @@ export interface CoverSyncDispatchResult {
 /** Steps of a library refresh, in order (`auralune://library-refresh-progress`). */
 export type LibraryRefreshPhase =
   | 'preparing'
+  | 'walking'
   | 'checking-files'
   | 'reading-tags'
   | 'relinking'
@@ -142,6 +187,7 @@ export interface LibraryRefreshSummary {
   artists_merged: number;
   errors: number;
   backup_path: string | null;
+  cancelled?: boolean;
   /** Set by the UI: the summary of a quick "check for changes". */
   quick?: boolean;
 }

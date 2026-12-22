@@ -342,7 +342,7 @@ pub async fn export_theme_json(
     if theme
         .background_ref
         .as_deref()
-        .is_some_and(|r| r.starts_with("auralune-media://"))
+        .is_some_and(crate::media_protocol::is_media_url)
     {
         let data_dir = app.path().app_data_dir()?;
         let bg = theme.background_ref.clone();

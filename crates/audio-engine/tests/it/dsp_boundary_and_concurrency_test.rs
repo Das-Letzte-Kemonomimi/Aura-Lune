@@ -12,7 +12,7 @@ fn test_dsp_boundary_clamping_and_rapid_seeks() {
     assert!(fixture_wav.exists(), "Sine fixture must exist");
 
     let engine = AudioEngine::new().expect("AudioEngine should initialize");
-    let uri = format!("file://{}", fixture_wav.canonicalize().unwrap().display());
+    let uri = audio_engine::uri::media_uri(&fixture_wav.to_string_lossy());
 
     // 1. Volume clamping boundaries
     // Underflow -> clamp to 0.0
@@ -58,7 +58,7 @@ fn test_concurrent_play_and_play_index_do_not_deadlock() {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let root = manifest_dir.parent().unwrap().parent().unwrap();
     let fixture_wav = root.join("tests/fixtures/test_sine_440hz.wav");
-    let uri = format!("file://{}", fixture_wav.canonicalize().unwrap().display());
+    let uri = audio_engine::uri::media_uri(&fixture_wav.to_string_lossy());
 
     let engine = Arc::new(AudioEngine::new().expect("AudioEngine should initialize"));
     engine.set_volume(0.0).expect("mute for test");

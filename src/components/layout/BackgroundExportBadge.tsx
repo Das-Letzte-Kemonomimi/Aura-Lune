@@ -1,4 +1,5 @@
 import React from 'react';
+import { basenameOf } from '../../utils/exportPaths';
 import { cn } from '../../utils/cn';
 import { Button, Spinner } from '../ui';
 import type { Translations } from '../../i18n';
@@ -23,7 +24,7 @@ export const BackgroundExportBadge: React.FC<BackgroundExportBadgeProps> = ({
   if (!isTranscoding) return null;
 
   const percent = transcodeProgress && transcodeProgress.percent > 0 ? Math.round(transcodeProgress.percent) : null;
-  const outputFileName = transcodeOutput ? transcodeOutput.split('/').pop() || transcodeOutput : loc.notifications.exportProcessing;
+  const outputFileName = transcodeOutput ? basenameOf(transcodeOutput) : loc.notifications.exportProcessing;
 
   return (
     // Positioned and layered by the `Toaster` it is stacked in.

@@ -156,12 +156,20 @@ impl Tones {
     pub fn flac_item(&self, id: &str, hz: f32, amplitude: f32, gain_db: Option<f64>) -> QueueItem {
         let mut item = self.item(id, hz, amplitude);
         let flac = self.dir.join(format!("{id}.flac"));
-        let encoder = gst::parse::launch(&format!(
-            "filesrc location=\"{}\" ! wavparse ! audioconvert ! flacenc ! filesink location=\"{}\"",
-            item.uri,
-            flac.display()
-        ))
-        .expect("flac encoder");
+        let encoder = gst::parse::launch(
+            "filesrc name=src ! wavparse ! audioconvert ! flacenc ! filesink name=sink",
+        )
+        .expect("flac encoder")
+        .downcast::<gst::Bin>()
+        .expect("encoder bin");
+        encoder
+            .by_name("src")
+            .expect("filesrc")
+            .set_property("location", &item.uri);
+        encoder
+            .by_name("sink")
+            .expect("filesink")
+            .set_property("location", flac.to_str().expect("utf-8 path"));
         encoder.set_state(gst::State::Playing).expect("encode");
         let done = encoder.bus().expect("bus").timed_pop_filtered(
             gst::ClockTime::from_seconds(10),

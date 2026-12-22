@@ -44,4 +44,5 @@ pub fn on_exit(app: &AppHandle) {
         warn!("Failed to optimize SQLite database on exit: {}", e);
     }
     desktop_integration::cleanup_waybar_status();
+    crate::logging::flush_and_shutdown();
 }

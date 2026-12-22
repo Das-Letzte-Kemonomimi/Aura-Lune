@@ -172,7 +172,6 @@ export const PlaylistEditorModal: React.FC<PlaylistEditorModalProps> = ({
 
               <ToggleCard
                 title={loc.playlists.pinToTop}
-                description={loc.playlists.pinToTopHint}
                 icon={<Pin size={16} />}
                 tone="amber"
                 checked={pinned}

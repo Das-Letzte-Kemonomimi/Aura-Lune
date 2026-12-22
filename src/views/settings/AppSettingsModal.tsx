@@ -64,6 +64,7 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
       onSelectTab={onSelectTab}
       loc={loc}
       updateAvailable={updateAvailable}
+      appVersion={aboutProps.appVersion}
     >
       {activeTab === 'general' && <GeneralSettingsView {...generalProps} />}
       {activeTab === 'appearance' && <AppearanceSettingsView {...appearanceProps} />}

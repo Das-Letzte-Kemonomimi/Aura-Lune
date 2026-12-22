@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Globe, ChevronDown } from '../ui/icons';
+import { LanguageFlag } from './LanguageFlag';
 import { type Language, supportedLanguages, getTranslations, hasLoadedLocale, loadLocale } from '../../i18n';
 import { cn } from '../../utils/cn';
 import { Button, MenuItem, Popover } from '../ui';
@@ -64,7 +65,7 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
             className={variant === 'toolbar' ? 'h-8 gap-1.5 rounded-xl px-2.5 text-fg-secondary hover:bg-white/8 hover:text-fg' : 'px-2.5 py-1.5'}
           >
             <Globe className="text-accent-cyan" />
-            <span className="text-base leading-none" aria-hidden="true">{activeOption.flag}</span>
+            <LanguageFlag code={activeOption.code} />
             <span lang={activeOption.code}>{activeOption.label}</span>
             <ChevronDown className="opacity-60" />
           </Button>
@@ -74,7 +75,7 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
           <MenuItem
             key={lang.code}
             selected={lang.code === currentLang}
-            icon={<span aria-hidden="true">{lang.flag}</span>}
+            icon={<LanguageFlag code={lang.code} />}
             onClick={() => handleSelectLanguage(lang.code)}
           >
             {lang.label}

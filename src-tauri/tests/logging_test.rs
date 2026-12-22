@@ -1,0 +1,265 @@
+use auralune_desktop::logging::{
+    build_diagnostic_report_in_dir, clear_logs_in_dir, list_crash_log_files,
+    list_session_log_files, log_status_in_dir, sanitize_log_text, write_crash_report,
+    DiagnosticHeader, LogConfig, LogWriterHandle, RateLimiter, CLIPBOARD_REPORT_MAX_BYTES,
+};
+use std::fs;
+use std::path::PathBuf;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+struct TempDirGuard(PathBuf);
+
+impl TempDirGuard {
+    fn new(label: &str) -> Self {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "auralune-logging-test-{label}-{}-{nanos}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create temp test dir");
+        Self(dir)
+    }
+}
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn small_config() -> LogConfig {
+    LogConfig {
+        max_file_bytes: 512,
+        max_files: 3,
+        max_crash_file_bytes: 256,
+        max_crash_files: 5,
+        channel_capacity: 64,
+        write_buffer_bytes: 1024,
+    }
+}
+
+#[test]
+fn rotation_respects_max_file_size_and_file_count() {
+    let dir = TempDirGuard::new("rotation");
+    let config = small_config();
+    let writer = LogWriterHandle::spawn(dir.0.clone(), config.clone()).expect("spawn writer");
+
+    for i in 0..40 {
+        writer.try_log(
+            "INFO",
+            "auralune::test".to_string(),
+            format!("rotation line {i:02} with enough padding to trigger rotation quickly"),
+        );
+    }
+    writer.flush(Duration::from_secs(2));
+    writer.shutdown(Duration::from_secs(2));
+
+    let files = list_session_log_files(&dir.0);
+    assert!(
+        files.len() <= config.max_files,
+        "expected at most {} session files, got {}",
+        config.max_files,
+        files.len()
+    );
+    let total_bytes: u64 = files
+        .iter()
+        .map(|p| fs::metadata(p).map(|m| m.len()).unwrap_or(0))
+        .sum();
+    assert!(
+        total_bytes <= config.max_file_bytes * config.max_files as u64,
+        "expected total session bytes <= {}, got {total_bytes}",
+        config.max_file_bytes * config.max_files as u64
+    );
+    for path in &files {
+        let len = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        assert!(
+            len <= config.max_file_bytes,
+            "file {} exceeded max_file_bytes ({len} > {})",
+            path.display(),
+            config.max_file_bytes
+        );
+    }
+}
+
+#[test]
+fn crash_reports_respect_file_count_and_size_cap() {
+    let dir = TempDirGuard::new("crash-cap");
+    let config = small_config();
+
+    for i in 0..8 {
+        let oversized = format!("panic #{i}: {}", "X".repeat(1024));
+        write_crash_report(&dir.0, &config, &oversized).expect("write crash report");
+    }
+
+    let crash_files = list_crash_log_files(&dir.0);
+    assert!(
+        crash_files.len() <= config.max_crash_files,
+        "expected at most {} crash files, got {}",
+        config.max_crash_files,
+        crash_files.len()
+    );
+    let latest = dir.0.join("crash-latest.log");
+    assert!(latest.exists(), "crash-latest.log should exist");
+    let latest_len = fs::metadata(&latest).expect("latest metadata").len() as usize;
+    assert!(
+        latest_len <= config.max_crash_file_bytes,
+        "crash-latest.log exceeded cap ({latest_len} > {})",
+        config.max_crash_file_bytes
+    );
+
+    let status = log_status_in_dir(&dir.0, &config, false, 0);
+    assert!(status.has_recent_crash);
+    assert_eq!(status.crash_file_count, crash_files.len());
+}
+
+#[test]
+fn duplicate_entries_are_coalesced() {
+    let dir = TempDirGuard::new("coalesce");
+    let config = LogConfig {
+        max_file_bytes: 64 * 1024,
+        ..small_config()
+    };
+    let writer = LogWriterHandle::spawn(dir.0.clone(), config).expect("spawn writer");
+
+    for _ in 0..10 {
+        writer.try_log(
+            "WARN",
+            "audio_engine::pipeline".to_string(),
+            "buffer underrun detected".to_string(),
+        );
+    }
+    writer.try_log(
+        "INFO",
+        "audio_engine::pipeline".to_string(),
+        "playback recovered".to_string(),
+    );
+    writer.flush(Duration::from_secs(2));
+    writer.shutdown(Duration::from_secs(2));
+
+    let content = fs::read_to_string(dir.0.join("auralune.log")).expect("read active log");
+    assert!(
+        content.contains("(repeated 9 times)"),
+        "expected duplicate summary in log, got:\n{content}"
+    );
+    let occurrences = content.matches("buffer underrun detected").count();
+    assert_eq!(
+        occurrences, 1,
+        "expected original line once, got {occurrences}"
+    );
+}
+
+#[test]
+fn sanitize_log_text_redacts_secrets_and_home_paths() {
+    let sample = concat!(
+        "Authorization: Bearer super-secret-jwt-123\n",
+        "Cookie: sid=abc123; prefs=dark\n",
+        "https://api.example.com/v1?api_key=MYKEY999&format=json\n",
+        "lastfm session_key=\"deadbeef\" password=hunter2 token: xyz789\n",
+        "Opened /home/alice/Music/track.flac and C:\\Users\\Bob\\Music\\song.mp3\n",
+        "Also /Users/carol/Audio/clip.wav and normal message status=ok",
+    );
+
+    let sanitized = sanitize_log_text(sample);
+    assert!(!sanitized.contains("super-secret-jwt-123"), "{sanitized}");
+    assert!(!sanitized.contains("sid=abc123"), "{sanitized}");
+    assert!(!sanitized.contains("MYKEY999"), "{sanitized}");
+    assert!(!sanitized.contains("deadbeef"), "{sanitized}");
+    assert!(!sanitized.contains("hunter2"), "{sanitized}");
+    assert!(!sanitized.contains("xyz789"), "{sanitized}");
+    assert!(!sanitized.contains("/home/alice/"), "{sanitized}");
+    assert!(!sanitized.contains(r"C:\Users\Bob\"), "{sanitized}");
+    assert!(!sanitized.contains("/Users/carol/"), "{sanitized}");
+
+    assert!(sanitized.contains("/home/<USER>/Music/track.flac"));
+    assert!(sanitized.contains(r"C:\Users\<USER>\Music\song.mp3"));
+    assert!(sanitized.contains("/Users/<USER>/Audio/clip.wav"));
+    assert!(sanitized.contains("status=ok"));
+    assert!(sanitized.contains("[REDACTED]"));
+}
+
+#[test]
+fn clear_logs_removes_rotated_and_crash_files() {
+    let dir = TempDirGuard::new("clear");
+    let config = small_config();
+    let writer = LogWriterHandle::spawn(dir.0.clone(), config.clone()).expect("spawn writer");
+
+    for i in 0..20 {
+        writer.try_log(
+            "INFO",
+            "test".to_string(),
+            format!("line {i} {}", "a".repeat(80)),
+        );
+    }
+    writer.flush(Duration::from_secs(2));
+    write_crash_report(&dir.0, &config, "panic: boom").expect("write crash");
+
+    assert!(!list_crash_log_files(&dir.0).is_empty());
+    clear_logs_in_dir(&dir.0, &config, Some(&writer)).expect("clear logs");
+    writer.shutdown(Duration::from_secs(2));
+
+    assert!(list_crash_log_files(&dir.0).is_empty());
+    let session_files = list_session_log_files(&dir.0);
+    assert_eq!(session_files.len(), 1);
+    assert_eq!(
+        fs::metadata(&session_files[0]).expect("meta").len(),
+        0,
+        "active log should be truncated to 0 bytes"
+    );
+}
+
+#[test]
+fn diagnostic_report_compact_respects_clipboard_limit() {
+    let dir = TempDirGuard::new("compact-report");
+    let config = LogConfig {
+        max_file_bytes: 256 * 1024,
+        ..LogConfig::default()
+    };
+    let big_log = (0..1000)
+        .map(|i| {
+            format!("2026-12-22T18:00:00.000Z INFO  [audio_engine] event #{i:04} with payload\n")
+        })
+        .collect::<String>();
+    fs::write(dir.0.join("auralune.log"), &big_log).expect("write big log");
+    write_crash_report(&dir.0, &config, "panic: test crash summary").expect("write crash");
+
+    let header = DiagnosticHeader {
+        app_version: "2.7.1-dev".to_string(),
+        build_channel: "dev".to_string(),
+        commit_short: "abcdef0".to_string(),
+        os_arch: "linux/x86_64".to_string(),
+        audio_backend: "PipeWire".to_string(),
+        gstreamer_version: "1.26.0".to_string(),
+        engine_summary: "state=Playing, 48000Hz/2ch".to_string(),
+        verbose_enabled: false,
+        log_dir: "/home/alice/.local/share/com.auralune.player/logs".to_string(),
+        total_bytes: big_log.len() as u64,
+        max_total_bytes: config.max_total_bytes(),
+        dropped_count: 0,
+    };
+
+    let compact = build_diagnostic_report_in_dir(&dir.0, &config, &header, true);
+    assert!(
+        compact.len() <= CLIPBOARD_REPORT_MAX_BYTES,
+        "compact report exceeded {} bytes (got {})",
+        CLIPBOARD_REPORT_MAX_BYTES,
+        compact.len()
+    );
+    assert!(compact.contains("Aura-Lune Diagnostic Report"));
+    assert!(compact.contains("Recent Crash Report"));
+    assert!(compact.contains("panic: test crash summary"));
+    assert!(compact.contains("/home/<USER>/"));
+    assert!(!compact.contains("/home/alice/"));
+}
+
+#[test]
+fn rate_limiter_blocks_bursts_above_limit() {
+    let limiter = RateLimiter::new(3, Duration::from_secs(60));
+    assert!(limiter.allow());
+    assert!(limiter.allow());
+    assert!(limiter.allow());
+    assert!(!limiter.allow());
+}

@@ -20,15 +20,15 @@ const TAB_KEYWORDS: Record<SettingsTab, string> = {
   appearance: 'theme wallpaper blur overlay glow ui scale icon volume osd',
   shortcuts: 'hotkeys keybindings keyboard shortcuts bind',
   playback: 'gapless crossfade replaygain normalization queue shuffle loop fade',
-  audio: 'output device pipewire alsa sample rate bit perfect',
+  audio: 'output device pipewire wasapi alsa sample rate bit perfect',
   engine: 'dsp rubberband soundtouch bypass block buffer pitch tempo speed',
   library: 'folders scan watch covers metadata index',
-  integrations: 'discord lastfm listenbrainz mpris scrobble rich presence',
+  integrations: 'discord lastfm listenbrainz mpris smtc scrobble rich presence',
   providers: 'spotify youtube acoustid genius lyrics online',
   data: 'backup export import json theme database',
   tools: 'yt-dlp ffmpeg binary external dependencies',
   updates: 'version changelog release check update',
-  about: 'credits license build info diagnostics health check',
+  about: 'credits license build info diagnostics health check logs crash report export debug verbose',
 };
 
 const TAB_ICONS: Record<SettingsTab, React.ReactNode> = {
@@ -58,6 +58,8 @@ export interface SettingsModalProps {
   loc: Translations;
   /** Shows the update badge in the top-right corner of the Updates tab. */
   updateAvailable?: boolean;
+  /** Displayed subtly at the bottom of the Settings navigation rail. */
+  appVersion?: string;
   children: React.ReactNode;
 }
 
@@ -68,6 +70,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSelectTab,
   loc,
   updateAvailable = false,
+  appVersion,
   children,
 }) => {
   const contentRef = useRef<HTMLDivElement>(null);
@@ -134,7 +137,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       {/* Rail on wide windows, a scrollable strip below 3xl. Only the content column scrolls. */}
       <div className="@container flex min-h-0 flex-1 flex-col">
         <div className="flex min-h-0 flex-1 flex-col @3xl:flex-row">
-          <div className="shrink-0 border-b border-line p-2 @3xl:w-56 @3xl:overflow-y-auto @3xl:border-r @3xl:border-b-0 @3xl:p-4">
+          <div className="flex shrink-0 flex-col border-b border-line p-2 @3xl:w-56 @3xl:overflow-y-auto @3xl:border-r @3xl:border-b-0 @3xl:p-4">
             <div className="mb-2 @3xl:mb-3">
               <TextField
                 size="sm"
@@ -175,6 +178,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             ) : (
               <div className="px-2 py-4 text-center text-xs text-fg-muted">
                 {loc.commandPalette.noResults}
+              </div>
+            )}
+
+            {(appVersion || updateAvailable) && (
+              <div className="mt-2 flex items-center justify-between gap-2 border-t border-line/70 px-2 pt-2.5 @3xl:mt-auto @3xl:pt-3">
+                {appVersion && (
+                  <span className="font-mono text-2xs font-semibold tracking-wide text-fg-muted">
+                    v{appVersion}
+                  </span>
+                )}
+                {updateAvailable && (
+                  <button
+                    type="button"
+                    data-testid="settings-rail-update-btn"
+                    onClick={() => onSelectTab('updates')}
+                    className="inline-flex items-center rounded-md border border-accent-green/35 bg-accent-green/15 px-1.5 py-0.5 text-2xs leading-none font-bold text-accent-green hover:bg-accent-green/25"
+                  >
+                    {loc.updates.badge}
+                  </button>
+                )}
               </div>
             )}
           </div>

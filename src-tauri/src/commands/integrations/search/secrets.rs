@@ -1,20 +1,17 @@
 //! Secure credential storage for streaming & self-hosted music providers.
 //!
-//! Uses Linux Secret Service (`dbus-secret-service` over D-Bus) when available,
-//! with transparent migration from legacy SQLite `app_settings` entries and a
-//! `0600` private file fallback for headless environments without a keyring daemon.
+//! Uses the OS credential store via [`SecretStore`] (`dbus-secret-service` on Linux, Windows
+//! Credential Manager on Windows), with transparent migration from legacy SQLite `app_settings`
+//! entries and a private file fallback (`0600` on Unix) when the OS store is unavailable.
 
 use crate::commands::error::CommandError;
+use crate::platform::secrets::{default_secret_store, open_private_file_create_new, SecretStore};
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use tracing::warn;
-
-const KEYRING_ATTR_APP_KEY: &str = "application";
-const KEYRING_ATTR_APP_VAL: &str = "com.auralune.player";
-const KEYRING_ATTR_SECRET_KEY: &str = "secret_key";
 
 static FALLBACK_SECRETS_LOCK: Mutex<()> = Mutex::new(());
 static PRIVATE_FILE_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -23,7 +20,7 @@ pub fn private_secrets_file(data_dir: &Path) -> PathBuf {
     data_dir.join("providers").join(".secrets.json")
 }
 
-/// Atomically writes a private `0600` file via a freshly created `0600` sibling temp file so
+/// Atomically writes a private file (`0600` on Unix) via a freshly created sibling temp file so
 /// there is never a world-readable permission window between creation and `chmod`.
 pub fn write_private_file_0600(
     path: &Path,
@@ -42,16 +39,11 @@ pub fn write_private_file_0600(
     let tmp_path = parent.join(format!(".tmp.{}.{seq}", std::process::id()));
 
     let write_res = (|| -> std::io::Result<()> {
-        let mut opts = std::fs::OpenOptions::new();
-        opts.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            opts.mode(0o600);
-        }
-        let mut file = opts.open(&tmp_path)?;
+        let mut file = open_private_file_create_new(&tmp_path)?;
         file.write_all(bytes)?;
         file.sync_all()?;
+        // Release the handle before renaming (Windows refuses to rename open files).
+        drop(file);
         std::fs::rename(&tmp_path, path)?;
         Ok(())
     })();
@@ -88,86 +80,7 @@ fn write_fallback_map(path: &Path, map: &HashMap<String, String>) -> Result<(), 
     )
 }
 
-#[cfg(target_os = "linux")]
-fn connect_secret_service() -> Option<dbus_secret_service::SecretService> {
-    use dbus_secret_service::{EncryptionType, SecretService};
-    std::env::var_os("DBUS_SESSION_BUS_ADDRESS")?;
-    SecretService::connect(EncryptionType::Dh)
-        .or_else(|_| SecretService::connect(EncryptionType::Plain))
-        .ok()
-}
-
-#[cfg(target_os = "linux")]
-fn keyring_get(key: &str) -> Option<String> {
-    let ss = connect_secret_service()?;
-    let attrs = HashMap::from([
-        (KEYRING_ATTR_APP_KEY, KEYRING_ATTR_APP_VAL),
-        (KEYRING_ATTR_SECRET_KEY, key),
-    ]);
-    let found = ss.search_items(attrs).ok()?;
-    let item = found.unlocked.into_iter().chain(found.locked).next()?;
-    let _ = item.ensure_unlocked();
-    let bytes = item.get_secret().ok()?;
-    let text = String::from_utf8(bytes).ok()?;
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        None
-    } else {
-        Some(trimmed.to_string())
-    }
-}
-
-#[cfg(not(target_os = "linux"))]
-fn keyring_get(_key: &str) -> Option<String> {
-    None
-}
-
-#[cfg(target_os = "linux")]
-fn keyring_set(key: &str, value: &str) -> bool {
-    let Some(ss) = connect_secret_service() else {
-        return false;
-    };
-    let Ok(collection) = ss.get_default_collection() else {
-        return false;
-    };
-    if collection.ensure_unlocked().is_err() {
-        return false;
-    }
-    let attrs = HashMap::from([
-        (KEYRING_ATTR_APP_KEY, KEYRING_ATTR_APP_VAL),
-        (KEYRING_ATTR_SECRET_KEY, key),
-    ]);
-    let label = format!("Auralune provider secret ({key})");
-    collection
-        .create_item(&label, attrs, value.as_bytes(), true, "text/plain")
-        .is_ok()
-}
-
-#[cfg(not(target_os = "linux"))]
-fn keyring_set(_key: &str, _value: &str) -> bool {
-    false
-}
-
-#[cfg(target_os = "linux")]
-fn keyring_delete(key: &str) {
-    let Some(ss) = connect_secret_service() else {
-        return;
-    };
-    let attrs = HashMap::from([
-        (KEYRING_ATTR_APP_KEY, KEYRING_ATTR_APP_VAL),
-        (KEYRING_ATTR_SECRET_KEY, key),
-    ]);
-    if let Ok(found) = ss.search_items(attrs) {
-        for item in found.unlocked.into_iter().chain(found.locked) {
-            let _ = item.delete();
-        }
-    }
-}
-
-#[cfg(not(target_os = "linux"))]
-fn keyring_delete(_key: &str) {}
-
-/// Stores a provider secret in OS keyring when available, falling back to `0600` private storage.
+/// Stores a provider secret in OS keyring when available, falling back to private storage.
 pub async fn store_provider_secret(
     data_dir: &Path,
     key: &str,
@@ -186,8 +99,17 @@ pub fn store_provider_secret_sync(
     key: &str,
     value: &str,
 ) -> Result<(), CommandError> {
+    store_provider_secret_with_store(default_secret_store(), data_dir, key, value)
+}
+
+pub fn store_provider_secret_with_store(
+    store: &dyn SecretStore,
+    data_dir: &Path,
+    key: &str,
+    value: &str,
+) -> Result<(), CommandError> {
     let fallback_path = private_secrets_file(data_dir);
-    let stored_in_keyring = keyring_set(key, value);
+    let stored_in_keyring = store.set(key, value);
     let _guard = FALLBACK_SECRETS_LOCK
         .lock()
         .unwrap_or_else(|p| p.into_inner());
@@ -212,7 +134,15 @@ pub async fn delete_provider_secret(data_dir: &Path, key: &str) -> Result<(), Co
 }
 
 pub fn delete_provider_secret_sync(data_dir: &Path, key: &str) -> Result<(), CommandError> {
-    keyring_delete(key);
+    delete_provider_secret_with_store(default_secret_store(), data_dir, key)
+}
+
+pub fn delete_provider_secret_with_store(
+    store: &dyn SecretStore,
+    data_dir: &Path,
+    key: &str,
+) -> Result<(), CommandError> {
+    store.delete(key);
     let fallback_path = private_secrets_file(data_dir);
     let _guard = FALLBACK_SECRETS_LOCK
         .lock()
@@ -227,6 +157,24 @@ pub fn delete_provider_secret_sync(data_dir: &Path, key: &str) -> Result<(), Com
 /// Loads provider secrets into `settings` from keyring / private fallback and migrates any legacy
 /// plaintext SQLite `app_settings` secrets out of SQLite.
 pub async fn hydrate_and_migrate_provider_secrets(
+    db: &storage::Database,
+    data_dir: &Path,
+    settings: &mut HashMap<String, String>,
+    secret_keys: &[&str],
+) {
+    hydrate_and_migrate_provider_secrets_with_store(
+        default_secret_store(),
+        db,
+        data_dir,
+        settings,
+        secret_keys,
+    )
+    .await;
+}
+
+/// Testable variant of [`hydrate_and_migrate_provider_secrets`] accepting an explicit [`SecretStore`].
+pub async fn hydrate_and_migrate_provider_secrets_with_store(
+    store: &'static dyn SecretStore,
     db: &storage::Database,
     data_dir: &Path,
     settings: &mut HashMap<String, String>,
@@ -255,7 +203,7 @@ pub async fn hydrate_and_migrate_provider_secrets(
         };
         let mut scrub_keys = Vec::new();
         for key in keys_owned {
-            if let Some(secret) = keyring_get(&key).or_else(|| fallback_map.get(&key).cloned()) {
+            if let Some(secret) = store.get(&key).or_else(|| fallback_map.get(&key).cloned()) {
                 out.insert(key.clone(), secret);
                 if legacy_values.contains_key(&key) {
                     scrub_keys.push(key);
@@ -263,7 +211,7 @@ pub async fn hydrate_and_migrate_provider_secrets(
                 continue;
             }
             if let Some(legacy) = legacy_values.get(&key) {
-                if store_provider_secret_sync(&dir, &key, legacy).is_ok() {
+                if store_provider_secret_with_store(store, &dir, &key, legacy).is_ok() {
                     scrub_keys.push(key.clone());
                 } else {
                     warn!("Could not migrate provider secret '{key}' to keyring/private storage; keeping legacy SQLite value");

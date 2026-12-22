@@ -6,7 +6,6 @@
 //   npm run changelog:add -- ...             Append a humanized entry to the active `isDev` release
 //   npm run changelog:promote -- X.Y.Z "..." Promote the active `isDev` entry to a stable release
 //   node scripts/changelog.mjs notes <ver> <codename|date|notes>
-//   node scripts/changelog.mjs dev-notes [--lang en]
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -278,13 +277,6 @@ export function extractReleaseField(releases, version, field, lang = 'en') {
   }
 }
 
-/** Formats Markdown highlights for the active `isDev` entry (used by the rolling dev-build workflow). */
-export function formatDevReleaseNotes(releases, lang = 'en') {
-  const devEntry = releases.find((r) => r.isDev === true);
-  if (!devEntry || itemCount(devEntry) === 0) return '';
-  return `#### Unreleased changes in \`v${devEntry.version}\`\n\n${formatReleaseNotes(devEntry, lang)}`;
-}
-
 function readPackageVersion(root) {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -425,15 +417,7 @@ function main() {
       return;
     }
 
-    if (cmd === 'dev-notes') {
-      const releases = readChangelog(root);
-      const lang = typeof flags.lang === 'string' ? flags.lang : 'en';
-      const out = formatDevReleaseNotes(releases, lang);
-      if (out) process.stdout.write(`${out}\n`);
-      return;
-    }
-
-    console.error('Usage: node scripts/changelog.mjs <validate|add|promote|notes|dev-notes>');
+    console.error('Usage: node scripts/changelog.mjs <validate|add|promote|notes>');
     process.exit(2);
   } catch (err) {
     console.error(`❌ ${err instanceof Error ? err.message : String(err)}`);

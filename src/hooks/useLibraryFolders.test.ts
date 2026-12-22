@@ -81,6 +81,15 @@ describe('useLibraryFolders', () => {
     expect(result.current.libraryFolderCoveredBy).toBe('/home/me/Music');
   });
 
+  it('detects covered Windows subfolders regardless of casing', async () => {
+    const winMusic: LibraryFolder = { path: 'C:\\Users\\me\\Music', track_count: 5, available: true };
+    mockBackend({ folders: [winMusic], picked: 'c:\\users\\me\\music\\Anime', startupSetting: 'false' });
+    const { result } = setup();
+    await waitFor(() => expect(result.current.libraryFolders).toEqual([winMusic]));
+    await act(() => result.current.handleAddLibraryFolder());
+    expect(result.current.libraryFolderCoveredBy).toBe('C:\\Users\\me\\Music');
+  });
+
   it('removes a folder and reloads the library', async () => {
     mockBackend();
     const { result, loadLibrary } = setup();

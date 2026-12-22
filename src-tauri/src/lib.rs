@@ -16,8 +16,10 @@ use tauri::Manager;
 use tracing::info;
 
 pub mod commands;
+pub mod logging;
 pub mod media_cache;
 pub mod media_protocol;
+pub mod platform;
 pub mod setup;
 pub mod updater;
 
@@ -26,6 +28,7 @@ pub use commands::autoeq::*;
 pub use commands::bookmarks::*;
 pub use commands::credits::*;
 pub use commands::devices::*;
+pub use commands::diagnostics::*;
 pub use commands::dialogs::*;
 pub use commands::discovery::*;
 pub use commands::downloads::*;
@@ -58,7 +61,7 @@ pub struct AppState {
     pub db: Arc<Database>,
     pub scanner: Arc<LibraryScanner>,
     pub rt: Arc<tokio::runtime::Runtime>,
-    pub mpris: Option<Arc<desktop_integration::MprisController>>,
+    pub media_controls: Arc<dyn desktop_integration::MediaControls>,
     pub discord_rpc: Option<Arc<desktop_integration::DiscordRpcController>>,
     pub mb: Arc<MusicBrainzClient>,
     pub cover_archive: Arc<CoverArtArchiveClient>,
@@ -139,14 +142,9 @@ pub struct AppState {
 
 pub fn run() {
     let launch_started = std::time::Instant::now();
-    setup::init_linux_environment();
+    platform::env::init_environment();
 
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::from_default_env()
-                .add_directive(tracing::Level::INFO.into()),
-        )
-        .init();
+    logging::init_logging();
 
     let rt = Arc::new(
         tokio::runtime::Builder::new_multi_thread()
@@ -271,12 +269,19 @@ pub fn run() {
             scan_library,
             scan_paths,
             refresh_library,
+            cancel_library_job,
             get_library_refresh_progress,
             list_library_folders,
             add_library_folder,
             remove_library_folder,
             check_library_folders,
             get_artist_index,
+            get_library_summary,
+            query_library_tracks,
+            get_library_albums_with_stats,
+            get_album_tracks,
+            get_library_track,
+            shuffle_library_query,
             pick_folder,
             pick_files,
             pick_image_file,
@@ -499,6 +504,13 @@ pub fn run() {
             install_update,
             restart_after_update,
             reveal_main_window,
+            get_log_status,
+            set_verbose_logging,
+            get_diagnostic_report,
+            export_diagnostic_logs,
+            open_logs_folder,
+            clear_diagnostic_logs,
+            log_frontend_error,
         ])
         .build(tauri::generate_context!())
         .expect("Error while running the Tauri application")

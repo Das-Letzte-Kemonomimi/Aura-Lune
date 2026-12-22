@@ -3,10 +3,12 @@ import { errorMessage, invoke } from '../api/ipc';
 import { currentPositionMs } from '../state/livePlayback';
 import { useStableCallback } from './useStableCallback';
 import type { TrackRecord, AlbumRecord, PlaybackStatus } from '../types/player';
+import type { LibraryTrackQuery } from '../types/library';
 import type { PlaybackQueue, QueueItem } from '../types/queue';
 import type { AlbumPlaybackBehavior } from '../types/playback';
 import type { TrackStatsData } from '../components';
 import type { Translations } from '../i18n';
+import { basenameOf } from '../utils/exportPaths';
 import { formatTime, formatTimeMs } from '../utils/timeFormat';
 import { vinylSimulator } from '../utils/vinylSimulator';
 import { fmt } from '../utils/fmt';
@@ -49,6 +51,8 @@ export interface UseLibraryPlaybackActionsOptions {
     options?: { skipAutoActivate?: boolean },
   ) => Promise<{ tracks: TrackRecord[]; albums: AlbumRecord[] } | null | void>;
   filteredTracks: TrackRecord[];
+  /** Optional SQLite query builder for server-side Shuffle All on 50k+ libraries. */
+  buildCurrentTrackQuery?: (overrides?: Partial<LibraryTrackQuery>) => LibraryTrackQuery;
   statsModalTrack: TrackStatsData | null;
   setStatsModalTrack: React.Dispatch<React.SetStateAction<TrackStatsData | null>>;
   showMessage: (msg: string, isError?: boolean) => void;
@@ -83,6 +87,7 @@ export function useLibraryPlaybackActions({
   handleSeek,
   handleScanPaths,
   filteredTracks,
+  buildCurrentTrackQuery,
   statsModalTrack,
   setStatsModalTrack,
   showMessage,
@@ -99,7 +104,7 @@ export function useLibraryPlaybackActions({
       const matchingAlbum = matchingTrack ? albums.find((a) => a.id === matchingTrack.album_id) : null;
       const appCover = matchingAlbum?.cover_path || trackDirectCover || null;
 
-      const filename = path.split('/').pop() || path;
+      const filename = basenameOf(path);
       invoke('update_mpris_metadata', {
         title: matchingTrack?.title || filename,
         artist: matchingTrack?.artist || 'Local File',
@@ -153,7 +158,7 @@ export function useLibraryPlaybackActions({
         const items: QueueItem[] = selected.map((filePath, idx) => {
           const matchingTrack = tracks.find((tr) => tr.path === filePath || filePath.endsWith(tr.path));
           const alb = matchingTrack ? albums.find((a) => a.id === matchingTrack.album_id) : null;
-          const fname = filePath.split('/').pop() || filePath;
+          const fname = basenameOf(filePath);
           return {
             id: `picked-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 6)}`,
             track_id: matchingTrack?.id ?? null,
@@ -200,7 +205,7 @@ export function useLibraryPlaybackActions({
         const matchingAlb = matchedTrack
           ? albums.find((a) => a.id === matchedTrack.album_id)
           : null;
-        const fname = targetPath.split('/').pop() || targetPath;
+        const fname = basenameOf(targetPath);
         setActiveTrackId(matchedTrack?.id ?? null);
         setFilePath(targetPath);
 
@@ -409,9 +414,31 @@ export function useLibraryPlaybackActions({
 
   // Shuffle and immediately play the whole library or the track context
   const handleShuffleAll = useStableCallback(async (sourceTracks?: TrackRecord[], playlist?: PlaylistRef) => {
+    const albumTitleById = new Map(albums.map((a) => [a.id, a.title]));
     const pool = (sourceTracks && sourceTracks.length > 0)
       ? sourceTracks
-      : (filteredTracks.length > 0 ? filteredTracks : tracks);
+      : (tracks.length > 0 ? (filteredTracks.length > 0 ? filteredTracks : tracks) : []);
+
+    // Server-side SQLite shuffle when the full 50k track list is not loaded in JS memory.
+    if (pool.length === 0 && !playlist && buildCurrentTrackQuery) {
+      try {
+        const active = await invoke<QueueItem | null>('shuffle_library_query', {
+          query: buildCurrentTrackQuery({ page: 1, page_size: 50 }),
+        });
+        if (!active) {
+          showMessage(loc.library.empty || 'No tracks to play', true);
+          return;
+        }
+        await refreshQueue();
+        await invoke('set_shuffle', { enabled: true });
+        setStatus((prev) => ({ ...prev, state: 'Playing' }));
+        showMessage(fmt(loc.notifications.playingMsg, active.title));
+        return;
+      } catch (e: unknown) {
+        showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+        return;
+      }
+    }
 
     if (pool.length === 0) {
       showMessage(loc.library.empty || 'No tracks to play', true);
@@ -431,7 +458,7 @@ export function useLibraryPlaybackActions({
       uri: t.path,
       title: t.title,
       artist: t.artist,
-      album: albums.find((a) => a.id === t.album_id)?.title || null,
+      album: (t.album_id != null ? albumTitleById.get(t.album_id) : undefined) || null,
       duration_ms: (t.duration_ms || 0) > 0 ? t.duration_ms! : 0,
     }));
 

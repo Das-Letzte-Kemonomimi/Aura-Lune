@@ -2,13 +2,14 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { errorMessage, invoke } from '../../../api/ipc';
 import type { PlaybackStatus } from '../../../types/playback';
 import { soundtrackStartSec } from './recapStoryModel';
+import { buildMediaUrl } from '../../../utils/mediaUrl';
 
 export const SOUNDTRACK_FADE_MS = 600;
 export const SOUNDTRACK_VOLUME = 0.8;
 
 /** The media-protocol URL of a library track: served by id, never by path. */
 export function soundtrackUrl(trackId: number): string {
-  return `auralune-media://localhost/audio/track/${trackId}`;
+  return buildMediaUrl(`/audio/track/${trackId}`);
 }
 
 /** One track of the soundtrack: its element and, when Web Audio is available, its gain and source. */

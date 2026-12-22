@@ -43,7 +43,6 @@ export const EngineSettingsView: React.FC<EngineSettingsViewProps> = (props) => 
         {/* Remember the DSP settings at app start-up */}
         <ToggleRow
           title={loc.dsp.dspAutostart}
-          description={loc.dsp.bypassActiveNotice}
           checked={dspAutoStartup}
           onChange={onToggleDspAutoStartup}
         />
@@ -52,7 +51,6 @@ export const EngineSettingsView: React.FC<EngineSettingsViewProps> = (props) => 
         <SettingRow
           compact
           title={loc.settings.dspStartupTitle}
-          description={loc.settings.dspStartupDesc}
           control={
             <Select<DspEngineType>
               aria-label={loc.settings.dspStartupTitle}

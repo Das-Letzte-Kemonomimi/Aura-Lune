@@ -173,7 +173,6 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
           <SettingRow
             compact
             title={t.metronome}
-            description={t.metronomeDesc}
             control={
               <ToggleSwitch
                 label={t.metronome}

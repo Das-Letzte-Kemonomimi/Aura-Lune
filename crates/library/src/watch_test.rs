@@ -42,17 +42,20 @@ fn only_events_that_can_change_the_library_count() {
 
 #[tokio::test]
 async fn a_burst_of_changes_becomes_one_signal() {
-    let (tx, mut rx) = mpsc::channel(1);
+    let (tx, mut rx) = mpsc::channel(16);
     let writer = tokio::spawn(async move {
-        for _ in 0..5 {
-            let _ = tx.try_send(());
+        for i in 0..5 {
+            let _ = tx.try_send(WatchBatch::Paths(vec![PathBuf::from(format!(
+                "/music/{i}.flac"
+            ))]));
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         tx
     });
 
     let quiet = Duration::from_millis(200);
-    assert!(changes_settled(&mut rx, quiet, ARRIVES).await);
+    let settled = changes_settled(&mut rx, quiet, ARRIVES).await;
+    assert!(matches!(settled, Some(WatchBatch::Paths(ref p)) if p.len() == 5));
     assert!(writer.is_finished(), "settled before the burst ended");
     let _tx = writer.await.unwrap();
     assert!(timeout(SILENCE, changes_settled(&mut rx, quiet, ARRIVES))
@@ -62,19 +65,22 @@ async fn a_burst_of_changes_becomes_one_signal() {
 
 #[tokio::test]
 async fn a_steady_stream_is_cut_off() {
-    let (tx, mut rx) = mpsc::channel(1);
+    let (tx, mut rx) = mpsc::channel(16);
     let writer = tokio::spawn(async move {
-        while tx.send(()).await.is_ok() {
+        while tx.send(WatchBatch::FullRescan).await.is_ok() {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     });
 
     let settled = changes_settled(&mut rx, Duration::from_secs(5), Duration::from_millis(200));
-    assert_eq!(timeout(Duration::from_secs(3), settled).await, Ok(true));
+    assert_eq!(
+        timeout(Duration::from_secs(3), settled).await,
+        Ok(Some(WatchBatch::FullRescan))
+    );
     writer.abort();
 }
 
-async fn signalled(rx: &mut mpsc::Receiver<()>, within: Duration) -> bool {
+async fn signalled(rx: &mut mpsc::Receiver<WatchBatch>, within: Duration) -> bool {
     timeout(within, rx.recv()).await.is_ok_and(|s| s.is_some())
 }
 
@@ -90,11 +96,33 @@ fn write(path: &Path) {
     std::fs::write(path, b"audio").unwrap();
 }
 
+#[test]
+fn classify_event_distinguishes_paths_from_full_rescan() {
+    assert_eq!(
+        classify_event(&event(
+            EventKind::Create(CreateKind::File),
+            "/music/song.flac"
+        )),
+        Some(WatchBatch::Paths(vec![PathBuf::from("/music/song.flac")]))
+    );
+    assert_eq!(
+        classify_event(&event(
+            EventKind::Remove(RemoveKind::Folder),
+            "/music/album"
+        )),
+        Some(WatchBatch::FullRescan)
+    );
+    assert_eq!(
+        classify_event(&Event::new(EventKind::Other).set_flag(Flag::Rescan)),
+        Some(WatchBatch::FullRescan)
+    );
+}
+
 #[tokio::test]
 async fn new_music_in_a_watched_folder_is_signalled() {
     let root = temp_dir("new");
     write(&root.join("Album/one.flac"));
-    let (tx, mut rx) = mpsc::channel(1);
+    let (tx, mut rx) = mpsc::channel(16);
     let mut watch = LibraryWatch::new(tx);
     watch.update(std::slice::from_ref(&root));
     assert!(!signalled(&mut rx, SILENCE).await, "starting is no change");
@@ -110,7 +138,7 @@ async fn new_music_in_a_watched_folder_is_signalled() {
 #[tokio::test]
 async fn a_folder_that_appears_later_is_checked_and_watched() {
     let root = temp_dir("appears");
-    let (tx, mut rx) = mpsc::channel(1);
+    let (tx, mut rx) = mpsc::channel(16);
     let mut watch = LibraryWatch::new(tx);
     // Empty, like a mount point without its drive: not watched.
     watch.update(std::slice::from_ref(&root));
@@ -132,7 +160,7 @@ async fn a_folder_that_appears_later_is_checked_and_watched() {
 async fn a_drive_mounted_inside_later_is_checked_and_watched() {
     let root = temp_dir("mounted");
     write(&root.join("one.flac"));
-    let (tx, mut rx) = mpsc::channel(1);
+    let (tx, mut rx) = mpsc::channel(16);
     let mut watch = LibraryWatch::new(tx);
     let roots = [root.clone()];
     watch.update_with(&roots, &[]);
@@ -148,7 +176,7 @@ async fn a_drive_mounted_inside_later_is_checked_and_watched() {
 async fn a_folder_that_could_not_be_watched_is_tried_again() {
     let root = temp_dir("retry");
     write(&root.join("one.flac"));
-    let (tx, mut rx) = mpsc::channel(1);
+    let (tx, mut rx) = mpsc::channel(16);
     let mut watch = LibraryWatch::new(tx);
     let roots = [root.clone()];
     watch.update_with(&roots, &[]);

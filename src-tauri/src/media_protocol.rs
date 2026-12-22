@@ -27,8 +27,28 @@ use tracing::debug;
 
 pub const MEDIA_SCHEME: &str = "auralune-media";
 pub const MEDIA_HOST: &str = "localhost";
+pub const MEDIA_ORIGIN_UNIX: &str = "auralune-media://localhost";
+pub const MEDIA_ORIGIN_WINDOWS: &str = "https://auralune-media.localhost";
 pub const DEFAULT_COVER_SIZE: u32 = 256;
 pub const LARGE_COVER_SIZE: u32 = 768;
+
+/// Platform media protocol origin (`auralune-media://localhost` on Unix,
+/// `https://auralune-media.localhost` on Windows WebView2 with `useHttpsScheme: true`).
+pub const fn media_origin() -> &'static str {
+    #[cfg(target_os = "windows")]
+    {
+        MEDIA_ORIGIN_WINDOWS
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        MEDIA_ORIGIN_UNIX
+    }
+}
+
+/// Whether `url` uses the app's custom media protocol on any supported OS.
+pub fn is_media_url(url: &str) -> bool {
+    url.starts_with("auralune-media://") || url.starts_with("https://auralune-media.localhost/")
+}
 
 const CACHE_CONTROL_IMMUTABLE: &str = "public, max-age=31536000, immutable";
 /// Audio can change on disk (tag edits, replaced files), so it is never cached as immutable.
@@ -89,12 +109,13 @@ pub fn album_cover_url(album_id: i64, cover_path: &str) -> String {
         return cover_path.to_string();
     }
     let hash = fnv64(cover_path);
+    let origin = media_origin();
     match current_album_generation(album_id) {
         Some(gen) => {
-            format!("{MEDIA_SCHEME}://{MEDIA_HOST}/cover/album/{album_id}?s={DEFAULT_COVER_SIZE}&v={hash:016x}-{gen}")
+            format!("{origin}/cover/album/{album_id}?s={DEFAULT_COVER_SIZE}&v={hash:016x}-{gen}")
         }
         None => {
-            format!("{MEDIA_SCHEME}://{MEDIA_HOST}/cover/album/{album_id}?s={DEFAULT_COVER_SIZE}&v={hash:016x}")
+            format!("{origin}/cover/album/{album_id}?s={DEFAULT_COVER_SIZE}&v={hash:016x}")
         }
     }
 }
@@ -111,28 +132,32 @@ pub fn album_cover_url_opt(album_id: i64, cover_path: &str) -> Option<String> {
 /// Builds a media URL for a library track's embedded or folder artwork.
 pub fn track_cover_url(track_id: i64, version: &str) -> String {
     format!(
-        "{MEDIA_SCHEME}://{MEDIA_HOST}/cover/track/{track_id}?s={DEFAULT_COVER_SIZE}&v={version}"
+        "{}/cover/track/{track_id}?s={DEFAULT_COVER_SIZE}&v={version}",
+        media_origin()
     )
 }
 
 /// Builds a media URL for the audio engine's currently loaded non-library track artwork.
 pub fn current_cover_url(version: &str) -> String {
-    format!("{MEDIA_SCHEME}://{MEDIA_HOST}/cover/current?s={DEFAULT_COVER_SIZE}&v={version}")
+    format!(
+        "{}/cover/current?s={DEFAULT_COVER_SIZE}&v={version}",
+        media_origin()
+    )
 }
 
 /// Builds a media URL for a content-addressed background file in `app_data/backgrounds/`.
 pub fn background_url(file_name: &str) -> String {
-    format!("{MEDIA_SCHEME}://{MEDIA_HOST}/bg/{file_name}")
+    format!("{}/bg/{file_name}", media_origin())
 }
 
 /// Builds a media URL for a content-addressed custom radio station cover in `app_data/radio-covers/`.
 pub fn radio_cover_url(file_name: &str) -> String {
-    format!("{MEDIA_SCHEME}://{MEDIA_HOST}/radio-cover/{file_name}")
+    format!("{}/radio-cover/{file_name}", media_origin())
 }
 
 /// Builds a media URL for a content-addressed custom playlist cover in `app_data/playlist-covers/`.
 pub fn playlist_cover_url(file_name: &str) -> String {
-    format!("{MEDIA_SCHEME}://{MEDIA_HOST}/playlist-cover/{file_name}")
+    format!("{}/playlist-cover/{file_name}", media_origin())
 }
 
 /// Validates a content-addressed playlist cover filename (`{sha256}.{ext}`).
@@ -214,7 +239,8 @@ fn is_valid_hashed_filename(name: &str, allowed_extensions: &[&str]) -> bool {
             .any(|allowed| allowed.eq_ignore_ascii_case(ext))
 }
 
-/// Pure route parser for `auralune-media://localhost/...` or `/path?query` URIs.
+/// Pure route parser for `auralune-media://localhost/...`, `https://auralune-media.localhost/...`,
+/// or `/path?query` URIs.
 pub fn parse_media_route(raw: &str) -> Option<MediaRoute> {
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.contains('\\') || trimmed.contains("..") {
@@ -224,6 +250,11 @@ pub fn parse_media_route(raw: &str) -> Option<MediaRoute> {
     let path_and_query = if let Some(rest) = trimmed.strip_prefix(&format!("{MEDIA_SCHEME}://")) {
         let (_, path_part) = rest.split_once('/')?;
         path_part
+    } else if let Some(rest) = trimmed.strip_prefix("https://auralune-media.localhost/") {
+        rest
+    } else if trimmed.contains("://") {
+        // Reject unknown schemes (including plain http://auralune-media.localhost/).
+        return None;
     } else {
         trimmed.trim_start_matches('/')
     };

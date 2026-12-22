@@ -1,35 +1,6 @@
-use auralune_desktop::commands::system_icons::install_identity;
-
-#[test]
-fn dev_channel_is_detected_from_env() {
-    let id = install_identity(Some("dev"), None);
-    assert!(id.is_dev);
-    assert_eq!(id.app_id, "auralune-dev");
-}
-
-#[test]
-fn dev_channel_is_detected_from_appimage_path() {
-    let id = install_identity(
-        None,
-        Some("/home/u/.local/share/auralune-dev/auralune-dev.AppImage"),
-    );
-    assert_eq!(id.app_id, "auralune-dev");
-}
-
-#[test]
-fn stable_is_the_default() {
-    let id = install_identity(
-        None,
-        Some("/home/u/.local/share/auralune/auralune.AppImage"),
-    );
-    assert!(!id.is_dev);
-    assert_eq!(id.app_id, "auralune");
-    assert_eq!(install_identity(Some("stable"), None).app_id, "auralune");
-}
-
 mod install_kind {
     use auralune_desktop::updater::{
-        can_self_install, classify_install, effective_channel, install_target, InstallKind,
+        can_self_install, classify_install, install_target, InstallKind,
     };
     use std::path::Path;
 
@@ -37,16 +8,12 @@ mod install_kind {
 
     #[test]
     fn appimage_from_install_sh_is_managed_when_writable() {
-        for path in [
-            "/home/u/.local/share/auralune/auralune.AppImage",
-            "/home/u/.local/share/auralune-dev/auralune-dev.AppImage",
-        ] {
-            assert_eq!(
-                classify_install(Some(path), Some(Path::new(HOME)), true, false),
-                InstallKind::AppImageManaged,
-                "{path}"
-            );
-        }
+        let path = "/home/u/.local/share/auralune/auralune.AppImage";
+        assert_eq!(
+            classify_install(Some(path), Some(Path::new(HOME)), true, false),
+            InstallKind::AppImageManaged,
+            "{path}"
+        );
     }
 
     #[test]
@@ -87,40 +54,68 @@ mod install_kind {
     }
 
     #[test]
-    fn dev_install_or_dev_build_selects_the_dev_channel() {
-        assert_eq!(effective_channel(true, "stable"), "dev");
-        assert_eq!(effective_channel(false, "dev"), "dev");
-        assert_eq!(effective_channel(false, "stable"), "stable");
+    fn only_managed_appimages_self_install() {
+        assert!(can_self_install(InstallKind::AppImageManaged));
+        assert!(!can_self_install(InstallKind::DevServer));
+        assert!(!can_self_install(InstallKind::System));
+        assert!(!can_self_install(InstallKind::AppImageOther));
+        assert!(!can_self_install(InstallKind::Flatpak));
+
+        assert_eq!(
+            install_target(InstallKind::AppImageManaged, Some("/x/a.AppImage")),
+            Some(Path::new("/x/a.AppImage").to_path_buf())
+        );
+        assert_eq!(install_target(InstallKind::DevServer, None), None);
+        assert_eq!(install_target(InstallKind::System, None), None);
+        assert_eq!(
+            install_target(InstallKind::AppImageOther, Some("/x/a.AppImage")),
+            None
+        );
     }
 
     #[test]
-    fn dev_builds_of_the_dev_channel_install_into_the_dev_appimage() {
-        assert!(can_self_install(InstallKind::AppImageManaged, "stable"));
-        assert!(can_self_install(InstallKind::DevServer, "dev"));
-        assert!(!can_self_install(InstallKind::DevServer, "stable"));
-        assert!(!can_self_install(InstallKind::System, "dev"));
-        assert!(!can_self_install(InstallKind::AppImageOther, "dev"));
+    fn windows_install_classification_and_target() {
+        use auralune_desktop::updater::{classify_windows_install, install_target_for};
 
-        let home = Some(Path::new(HOME));
         assert_eq!(
-            install_target(InstallKind::DevServer, "dev", None, home),
-            Some(
-                Path::new("/home/u/.local/share/auralune-dev/auralune-dev.AppImage").to_path_buf()
-            )
+            classify_windows_install(true, true, false),
+            InstallKind::WindowsPortable
         );
         assert_eq!(
-            install_target(
-                InstallKind::AppImageManaged,
-                "dev",
-                Some("/x/a.AppImage"),
-                home
+            classify_windows_install(false, true, false),
+            InstallKind::WindowsNsis
+        );
+        assert_eq!(
+            classify_windows_install(false, false, true),
+            InstallKind::DevServer
+        );
+        assert_eq!(
+            classify_windows_install(false, false, false),
+            InstallKind::WindowsPortable
+        );
+        assert!(can_self_install(InstallKind::WindowsNsis));
+        assert!(!can_self_install(InstallKind::WindowsPortable));
+
+        let target = install_target_for(
+            InstallKind::WindowsNsis,
+            None,
+            Some(Path::new("C:/Users/me/AppData/Local")),
+        )
+        .unwrap();
+        assert_eq!(
+            target,
+            Path::new("C:/Users/me/AppData/Local")
+                .join("auralune")
+                .join("updates")
+                .join("Auralune-update-setup.exe")
+        );
+        assert_eq!(
+            install_target_for(
+                InstallKind::WindowsPortable,
+                None,
+                Some(Path::new("C:/Users/me/AppData/Local"))
             ),
-            Some(Path::new("/x/a.AppImage").to_path_buf())
-        );
-        assert_eq!(
-            install_target(InstallKind::DevServer, "stable", None, home),
             None
         );
-        assert_eq!(install_target(InstallKind::System, "dev", None, home), None);
     }
 }

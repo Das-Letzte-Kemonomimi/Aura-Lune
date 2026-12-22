@@ -439,28 +439,62 @@ pub async fn export_stem_project_zip(
         std::fs::write(proj_dir.join("project.json"), json_str)
             .map_err(|e| CommandError::from(e).context("Failed to write project.json"))?;
 
-        // `zip -r` appends to an existing archive, so we pack into a fresh temp file
+        // Pack into a fresh temp file with the workspace `zip` crate (no external `zip` CLI)
         // and replace the target only on success (no old entries or half-written files).
         static ZIP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let seq = ZIP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let partial = format!("{target}.partial.{}.{seq}.zip", std::process::id());
         let _ = std::fs::remove_file(&partial);
-        let output = crate::setup::host_command("zip")
-            .arg("-q")
-            .arg("-r")
-            .arg(&partial)
-            .arg(".")
-            .current_dir(&proj_dir)
-            .output()
-            .map_err(|e| CommandError::from(e).context("Failed to run zip"))?;
-
-        if !output.status.success() {
+        let pack_res = (|| -> Result<(), CommandError> {
+            let file = std::fs::File::create(&partial)
+                .map_err(|e| CommandError::from(e).context("Failed to create ZIP archive"))?;
+            let mut zip = zip::ZipWriter::new(file);
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            for entry in walkdir::WalkDir::new(&proj_dir).follow_links(false) {
+                let entry = entry.map_err(|e| {
+                    CommandError::new(
+                        super::super::error::ErrorCode::Io,
+                        format!("Failed to read project folder: {e}"),
+                    )
+                })?;
+                let path = entry.path();
+                if path == proj_dir || !entry.file_type().is_file() {
+                    continue;
+                }
+                let rel = path.strip_prefix(&proj_dir).map_err(|e| {
+                    CommandError::internal(format!("Failed to compute archive path: {e}"))
+                })?;
+                let name = rel
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy())
+                    .collect::<Vec<_>>()
+                    .join("/");
+                zip.start_file(&name, options).map_err(|e| {
+                    CommandError::new(
+                        super::super::error::ErrorCode::Io,
+                        format!("ZIP packing error: {e}"),
+                    )
+                })?;
+                let mut src = std::fs::File::open(path)
+                    .map_err(|e| CommandError::from(e).context("Failed to read project file"))?;
+                std::io::copy(&mut src, &mut zip)
+                    .map_err(|e| CommandError::from(e).context("ZIP packing error"))?;
+            }
+            let file = zip.finish().map_err(|e| {
+                CommandError::new(
+                    super::super::error::ErrorCode::Io,
+                    format!("ZIP packing error: {e}"),
+                )
+            })?;
+            file.sync_all()
+                .map_err(|e| CommandError::from(e).context("Failed to flush ZIP archive"))?;
+            drop(file);
+            Ok(())
+        })();
+        if let Err(err) = pack_res {
             let _ = std::fs::remove_file(&partial);
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            return Err(CommandError::new(
-                super::super::error::ErrorCode::Io,
-                format!("ZIP packing error: {stderr}"),
-            ));
+            return Err(err);
         }
         std::fs::rename(&partial, &target).map_err(|e| {
             let _ = std::fs::remove_file(&partial);

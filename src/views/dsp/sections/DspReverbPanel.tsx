@@ -58,7 +58,6 @@ export const DspReverbPanel: React.FC<DspReverbPanelProps> = ({
       icon={<Sparkles size={18} />}
       tone="purple"
       title={loc.dsp.spatialReverbTitle}
-      description={loc.dsp.spatialReverbDesc}
       checked={reverbEnabled}
       onChange={(on) => handleUpdateReverb(on)}
     >

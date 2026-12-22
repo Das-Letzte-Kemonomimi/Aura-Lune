@@ -195,6 +195,7 @@ impl SilenceTrimmer {
         // (dropped) as soon as it is clear the waveform is not needed from here.
         let waveform_job = std::fs::canonicalize(audio_engine::uri::local_path(&uri).as_path())
             .ok()
+            .map(domain::paths::strip_verbatim_prefix)
             .and_then(|path| waveform_cache.begin_job(&path).map(|job| (path, job)));
         state.rt.spawn(async move {
             let modified = match track_id {

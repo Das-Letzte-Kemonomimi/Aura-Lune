@@ -23,8 +23,101 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Detect Changed Areas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      frontend: ${{ steps.filter.outputs.frontend }}
+      rust: ${{ steps.filter.outputs.rust }}
+      windows: ${{ steps.filter.outputs.windows }}
+      deps: ${{ steps.filter.outputs.deps }}
+
+    steps:
+      - name: Checkout source code
+        if: github.ref != 'refs/heads/main' && github.event_name != 'workflow_dispatch' && github.event_name != 'workflow_call'
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed areas
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+
+          emit_all() {
+            echo "$1 — running all checks."
+            {
+              echo "frontend=true"
+              echo "rust=true"
+              echo "windows=true"
+              echo "deps=true"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+
+          if [[ "$REF" == "refs/heads/main" || "$EVENT_NAME" == "workflow_dispatch" || "$EVENT_NAME" == "workflow_call" ]]; then
+            emit_all "Event '$EVENT_NAME' on '$REF'"
+          fi
+
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            if [[ -z "$BASE_REF" ]] || ! git rev-parse --verify "origin/$BASE_REF" >/dev/null 2>&1; then
+              emit_all "Base ref 'origin/$BASE_REF' unavailable"
+            fi
+            FILES=$(git diff --name-only "origin/$BASE_REF...HEAD")
+          else
+            if [[ -z "$BEFORE_SHA" || "$BEFORE_SHA" == "0000000000000000000000000000000000000000" ]] || ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+              emit_all "Previous commit '$BEFORE_SHA' unavailable"
+            fi
+            FILES=$(git diff --name-only "$BEFORE_SHA" HEAD)
+          fi
+
+          echo "Changed files:"
+          echo "${FILES:-<none>}"
+
+          matches() {
+            [[ -n "$FILES" ]] && grep -Eq "$1" <<< "$FILES"
+          }
+
+          frontend=false
+          rust=false
+          windows=false
+          deps=false
+
+          if matches '^(src/|public/|scripts/|index\.html$|package(-lock)?\.json$|tsconfig(\.[^/]+)?\.json$|vite\.config\.|\.oxlintrc\.json$|\.nvmrc$|\.github/workflows/ci\.yml$)|\.sh$'; then
+            frontend=true
+          fi
+
+          if matches '^(crates/|src-tauri/|Cargo\.toml$|rust-toolchain\.toml$|\.config/nextest\.toml$|tests/fixtures/|src/api/(ipc\.ts|commands\.generated\.ts)$|src/locales/|\.github/(workflows/ci\.yml|actions/))'; then
+            rust=true
+          fi
+
+          if matches '^(crates/|src-tauri/|Cargo\.toml$|rust-toolchain\.toml$|\.config/nextest\.toml$|tests/fixtures/|src/api/(ipc\.ts|commands\.generated\.ts)$|vcpkg\.json$|packaging/windows/|\.github/workflows/ci\.yml$)'; then
+            windows=true
+          fi
+
+          if matches '(^|/)Cargo\.toml$|^deny\.toml$|^\.github/workflows/ci\.yml$'; then
+            deps=true
+          fi
+
+          {
+            echo "frontend=$frontend"
+            echo "rust=$rust"
+            echo "windows=$windows"
+            echo "deps=$deps"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Selected checks: frontend=$frontend rust=$rust windows=$windows deps=$deps"
+
   frontend:
     name: Frontend Quality & Tests
+    needs: [changes]
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
@@ -62,6 +155,8 @@ jobs:
   # (Cargo.toml `[profile.ci]`: unoptimised deps, minimal debuginfo).
   rust-lint:
     name: Rust Format & Clippy
+    needs: [changes]
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -98,6 +193,8 @@ jobs:
 
   rust-test:
     name: Rust Tests
+    needs: [changes]
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -155,8 +252,98 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  windows-check:
+    name: Windows Clippy & Tests (x86_64-msvc)
+    needs: [changes]
+    if: needs.changes.outputs.windows == 'true'
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 40
+    env:
+      GSTREAMER_VERSION: "1.24.13"
+      GSTREAMER_1_0_ROOT_MSVC_X86_64: C:\gstreamer\1.0\msvc_x86_64
+      VCPKG_ROOT: C:\vcpkg
+      VCPKG_DEFAULT_TRIPLET: x64-windows
+      VCPKGRS_TRIPLET: x64-windows
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v5
+
+      - name: Setup Rust toolchain (pinned in rust-toolchain.toml)
+        run: rustup toolchain install && rustc -V
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+
+      - name: Rust Cache (Windows)
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-check
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' }}
+
+      - name: Cache GStreamer MSVC
+        id: gst-cache
+        uses: actions/cache@v4
+        with:
+          path: C:\gstreamer
+          key: gstreamer-msvc-${{ env.GSTREAMER_VERSION }}-x86_64
+
+      - name: Install GStreamer MSVC runtime + devel
+        if: steps.gst-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ver = $env:GSTREAMER_VERSION
+          $base = "https://gstreamer.freedesktop.org/data/pkg/windows/$ver/msvc"
+          $rt = Join-Path $env:RUNNER_TEMP "gst-runtime.msi"
+          $dev = Join-Path $env:RUNNER_TEMP "gst-devel.msi"
+          Invoke-WebRequest -Uri "$base/gstreamer-1.0-msvc-x86_64-$ver.msi" -OutFile $rt
+          Invoke-WebRequest -Uri "$base/gstreamer-1.0-devel-msvc-x86_64-$ver.msi" -OutFile $dev
+          Start-Process msiexec.exe -Wait -ArgumentList "/i `"$rt`" /qn ADDLOCAL=ALL INSTALLDIR=C:\gstreamer"
+          Start-Process msiexec.exe -Wait -ArgumentList "/i `"$dev`" /qn ADDLOCAL=ALL INSTALLDIR=C:\gstreamer"
+
+      - name: Cache vcpkg installed DSP libraries
+        id: vcpkg-cache
+        uses: actions/cache@v4
+        with:
+          path: vcpkg_installed
+          key: vcpkg-win-${{ hashFiles('vcpkg.json') }}-x64-windows
+
+      - name: Install Rubber Band & SoundTouch via vcpkg
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_ROOT\vcpkg.exe" install --triplet $env:VCPKG_DEFAULT_TRIPLET
+
+      - name: Configure Windows build environment
+        shell: pwsh
+        run: |
+          "$env:GSTREAMER_1_0_ROOT_MSVC_X86_64\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "$PWD\vcpkg_installed\$env:VCPKG_DEFAULT_TRIPLET\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "PKG_CONFIG_PATH=$env:GSTREAMER_1_0_ROOT_MSVC_X86_64\lib\pkgconfig" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Stub frontend bundle
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Set-Content -Path dist\index.html -Value '<!doctype html><title>CI stub</title>'
+
+      - name: Lint Rust codebase on Windows (cargo clippy)
+        run: cargo clippy --workspace --all-targets --all-features --profile ci -- -D warnings
+
+      - name: Run Rust workspace tests on Windows (cargo nextest)
+        env:
+          GST_DEBUG: 2
+          AURALUNE_HEADLESS_AUDIO: "1"
+        run: cargo nextest run --workspace --all-features --cargo-profile ci --profile ci
+
   cargo-deny:
     name: Dependency Audit (cargo-deny)
+    needs: [changes]
+    if: needs.changes.outputs.deps == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
 
@@ -176,8 +363,8 @@ jobs:
   # builds). Keep only the newest entry of each cache family on the built branch.
   prune-caches:
     name: Prune Superseded Caches
-    needs: [frontend, rust-lint, rust-test, build-dev-appimage, build-stable-release]
-    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    needs: [changes, frontend, rust-lint, rust-test, windows-check, build-stable-release, build-stable-windows]
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.windows == 'true' || github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -200,138 +387,6 @@ jobs:
                 echo "Deleting superseded cache $key"
                 gh cache delete "$id" || echo "::warning::could not delete cache $id"
               done
-
-  # The rolling dev build is manual only: a push to dev runs the checks above.
-  # Start it with `npm run build:dev:remote` or Actions → Run workflow on `dev`.
-  build-dev-appimage:
-    name: Build Rolling Dev AppImage
-    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/develop')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      RUSTFLAGS: -C link-arg=-fuse-ld=mold
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
-
-    steps:
-      - name: Checkout source code
-        uses: actions/checkout@v5
-
-      - name: Setup build environment (toolchains, system libraries, frontend deps)
-        uses: ./.github/actions/setup-build-env
-        with:
-          cache-key: release-dev
-
-      - name: Verify dev version suffix
-        id: version
-        run: |
-          set -euo pipefail
-          VERSION=$(grep -m1 '^version = ' Cargo.toml | cut -d '"' -f 2)
-          if [[ -z "$VERSION" ]]; then
-            echo "::error::Could not determine version from Cargo.toml."
-            exit 1
-          fi
-          if [[ "$VERSION" != *-dev ]]; then
-            echo "::warning::dev branch Cargo.toml version '$VERSION' does not end with -dev."
-          fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-
-      - name: Clean stale bundle outputs before build
-        run: rm -rf target/release/bundle
-
-      - name: Build Tauri AppImage bundle
-        env:
-          AURALUNE_BUILD_CHANNEL: dev
-        run: npm run tauri build -- --bundles appimage --config '{"bundle":{"linux":{"appimage":{"bundleMediaFramework":true}}}}'
-
-      - name: Stage and verify rolling dev AppImage
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          set -euo pipefail
-          EXPECTED_APPIMAGE="target/release/bundle/appimage/Auralune_${VERSION}_amd64.AppImage"
-          if [[ ! -f "$EXPECTED_APPIMAGE" ]]; then
-            echo "::error::Missing $EXPECTED_APPIMAGE (refusing to fall back to recursive search over tools/)."
-            ls -la target/release/bundle/appimage/ || true
-            exit 1
-          fi
-          echo "Found generated AppImage: $EXPECTED_APPIMAGE"
-
-          bash packaging/appimage/verify-appimage.sh --require-gstreamer "$EXPECTED_APPIMAGE"
-
-          mkdir -p staged-dev-release
-          cp "$EXPECTED_APPIMAGE" "staged-dev-release/$(basename "$EXPECTED_APPIMAGE")"
-          cp "$EXPECTED_APPIMAGE" "staged-dev-release/Auralune-dev-x86_64.AppImage"
-          bash packaging/portable/build-portable.sh "$EXPECTED_APPIMAGE" staged-dev-release "$VERSION"
-          (cd staged-dev-release && sha256sum -- *.AppImage *.tar.gz > SHA256SUMS && cat SHA256SUMS)
-
-      - name: Upload rolling dev AppImage artifact
-        uses: actions/upload-artifact@v6
-        with:
-          name: release-bundle-dev
-          path: staged-dev-release/*
-          if-no-files-found: error
-          retention-days: 3
-
-  publish-dev-release:
-    name: Publish Rolling Dev AppImage
-    needs: [frontend, rust-lint, rust-test, build-dev-appimage]
-    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/develop')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-
-    steps:
-      - name: Checkout source code
-        uses: actions/checkout@v5
-
-      - name: Setup Node.js 22 LTS
-        uses: actions/setup-node@v5
-        with:
-          node-version: 22
-
-      - name: Download built dev AppImage
-        uses: actions/download-artifact@v7
-        with:
-          name: release-bundle-dev
-          path: dist
-
-      - name: Publish rolling dev release to GitHub Releases
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          DEV_NOTES="$(node scripts/changelog.mjs dev-notes || true)"
-
-          {
-            echo "### 🌸 Auralune — Rolling Development Build"
-            echo
-            echo "Automated development build compiled from commit [\`${{ github.sha }}\`](https://github.com/${{ github.repository }}/commit/${{ github.sha }}) on branch \`dev\`."
-            echo
-            echo "- **Tag**: \`dev-build\`"
-            echo "- **Commit**: \`${{ github.sha }}\`"
-            echo "- **Date**: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-            echo "- **Channel**: \`dev\` (Installs side-by-side with stable Auralune as \`auralune-dev\`)"
-            echo
-            echo "#### Quick One-Liner Install:"
-            echo "\`\`\`bash"
-            echo "curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/dev/install.sh | bash -s -- --dev"
-            echo "\`\`\`"
-            if [ -n "$DEV_NOTES" ]; then
-              echo
-              echo "$DEV_NOTES"
-            fi
-          } > dist/DEV_NOTES.md
-
-          echo "Updating rolling 'dev-build' pre-release on GitHub..."
-          gh release delete dev-build --yes --cleanup-tag || true
-
-          gh release create dev-build \
-            dist/*.AppImage dist/*.tar.gz dist/SHA256SUMS \
-            --target "${{ github.sha }}" \
-            --title "Auralune (Development Build)" \
-            --notes-file dist/DEV_NOTES.md \
-            --prerelease
 
   verify-stable-release:
     name: Verify Stable Release Gate (main)
@@ -407,8 +462,6 @@ jobs:
         run: rm -rf target/release/bundle
 
       - name: Build Tauri stable bundles (AppImage + deb)
-        env:
-          AURALUNE_BUILD_CHANNEL: stable
         run: npm run tauri build -- --bundles appimage,deb --config '{"bundle":{"linux":{"appimage":{"bundleMediaFramework":true}}}}'
 
       - name: Stage and verify release artifacts
@@ -442,10 +495,114 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  build-stable-windows:
+    name: Build Stable Windows Bundles (NSIS & Portable .zip)
+    needs: [verify-stable-release]
+    if: needs.verify-stable-release.outputs.should_publish == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 50
+    env:
+      VERSION: ${{ needs.verify-stable-release.outputs.version }}
+      GSTREAMER_VERSION: "1.24.13"
+      GSTREAMER_1_0_ROOT_MSVC_X86_64: C:\gstreamer\1.0\msvc_x86_64
+      VCPKG_ROOT: C:\vcpkg
+      VCPKG_DEFAULT_TRIPLET: x64-windows
+      VCPKGRS_TRIPLET: x64-windows
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js 22 LTS
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Setup Rust toolchain (pinned in rust-toolchain.toml)
+        run: rustup toolchain install && rustc -V
+
+      - name: Rust Cache (Windows Release)
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-stable-windows
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Cache GStreamer MSVC
+        id: gst-cache
+        uses: actions/cache@v4
+        with:
+          path: C:\gstreamer
+          key: gstreamer-msvc-${{ env.GSTREAMER_VERSION }}-x86_64
+
+      - name: Install GStreamer MSVC runtime + devel
+        if: steps.gst-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ver = $env:GSTREAMER_VERSION
+          $base = "https://gstreamer.freedesktop.org/data/pkg/windows/$ver/msvc"
+          $rt = Join-Path $env:RUNNER_TEMP "gst-runtime.msi"
+          $dev = Join-Path $env:RUNNER_TEMP "gst-devel.msi"
+          Invoke-WebRequest -Uri "$base/gstreamer-1.0-msvc-x86_64-$ver.msi" -OutFile $rt
+          Invoke-WebRequest -Uri "$base/gstreamer-1.0-devel-msvc-x86_64-$ver.msi" -OutFile $dev
+          Start-Process msiexec.exe -Wait -ArgumentList "/i `"$rt`" /qn ADDLOCAL=ALL INSTALLDIR=C:\gstreamer"
+          Start-Process msiexec.exe -Wait -ArgumentList "/i `"$dev`" /qn ADDLOCAL=ALL INSTALLDIR=C:\gstreamer"
+
+      - name: Cache vcpkg installed DSP libraries
+        id: vcpkg-cache
+        uses: actions/cache@v4
+        with:
+          path: vcpkg_installed
+          key: vcpkg-win-${{ hashFiles('vcpkg.json') }}-x64-windows
+
+      - name: Install Rubber Band & SoundTouch via vcpkg
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_ROOT\vcpkg.exe" install --triplet $env:VCPKG_DEFAULT_TRIPLET
+
+      - name: Configure Windows build environment
+        shell: pwsh
+        run: |
+          "$env:GSTREAMER_1_0_ROOT_MSVC_X86_64\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "$PWD\vcpkg_installed\$env:VCPKG_DEFAULT_TRIPLET\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "PKG_CONFIG_PATH=$env:GSTREAMER_1_0_ROOT_MSVC_X86_64\lib\pkgconfig" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Stage GStreamer runtime DLLs and plugins
+        shell: pwsh
+        run: .\packaging\windows\stage-deps.ps1 -GstRoot $env:GSTREAMER_1_0_ROOT_MSVC_X86_64 -VcpkgBin "$PWD\vcpkg_installed\$env:VCPKG_DEFAULT_TRIPLET\bin"
+
+      - name: Build Tauri Windows NSIS installer
+        run: npm run tauri build -- --bundles nsis --config '{"bundle":{"resources":{"resources/gstreamer/bin/*.dll":"./","resources/gstreamer/lib":"gstreamer/lib","resources/gstreamer/libexec":"gstreamer/libexec"}}}'
+
+      - name: Verify staged binary and build portable archive
+        shell: pwsh
+        run: |
+          $exe = "target\release\auralune-desktop.exe"
+          $gst = "src-tauri\resources\gstreamer"
+          .\packaging\windows\verify-bundle.ps1 -ExePath $exe -GstDir $gst
+          New-Item -ItemType Directory -Force -Path staged-release-windows | Out-Null
+          Copy-Item "target\release\bundle\nsis\*.exe" -Destination staged-release-windows\ -Force
+          .\packaging\windows\build-portable.ps1 -ExePath $exe -GstDir $gst -OutDir staged-release-windows -Version $env:VERSION
+          Get-ChildItem staged-release-windows
+
+      - name: Upload Windows stable release bundles
+        uses: actions/upload-artifact@v6
+        with:
+          name: release-bundles-stable-windows
+          path: staged-release-windows/*
+          if-no-files-found: error
+          retention-days: 7
+
   publish-stable-release:
     name: Publish Stable GitHub Release
-    needs: [frontend, rust-lint, rust-test, verify-stable-release, build-stable-release]
-    if: ${{ !cancelled() && needs.frontend.result == 'success' && needs.rust-lint.result == 'success' && needs.rust-test.result == 'success' && needs.verify-stable-release.outputs.should_publish == 'true' && needs.build-stable-release.result == 'success' }}
+    needs: [frontend, rust-lint, rust-test, verify-stable-release, build-stable-release, build-stable-windows]
+    if: ${{ !cancelled() && needs.frontend.result == 'success' && needs.rust-lint.result == 'success' && needs.rust-test.result == 'success' && needs.verify-stable-release.outputs.should_publish == 'true' && needs.build-stable-release.result == 'success' && needs.build-stable-windows.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -465,10 +622,16 @@ jobs:
         with:
           node-version: 22
 
-      - name: Download built release artifacts
+      - name: Download built Linux release artifacts
         uses: actions/download-artifact@v7
         with:
           name: release-bundles-stable
+          path: dist
+
+      - name: Download built Windows release artifacts
+        uses: actions/download-artifact@v7
+        with:
+          name: release-bundles-stable-windows
           path: dist
 
       - name: Generate SHA256SUMS and release notes
@@ -508,7 +671,7 @@ jobs:
             exit 0
           fi
           GH_TOKEN="$RELEASE_TOKEN" gh repo edit "$GITHUB_REPOSITORY" \
-            --description "v${VERSION} | Native music player for Linux (Poweramp + foobar2000 + anime aesthetic + real-time DSP)"
+            --description "v${VERSION} | Native music player for Linux & Windows (Poweramp + foobar2000 + anime aesthetic + real-time DSP)"
 
       - name: Summary
         run: |

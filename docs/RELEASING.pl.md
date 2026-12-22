@@ -2,14 +2,14 @@
 
 [🇬🇧 English](RELEASING.md) | 🇵🇱 **Polski**
 
-Jak przygotować wydanie Auralune jednym poleceniem lokalnie i opublikować wydanie stabilne zwykłym `git push`, a wersję dev budować na żądanie. Szczegółowa specyfikacja dla agentów i kontrybutorów: [`docs/developer/release-pipeline.md`](developer/release-pipeline.md).
+Jak przygotować wydanie Auralune jednym poleceniem lokalnie i opublikować wydanie stabilne zwykłym `git push` (jeden stabilny kanał wydań). Szczegółowa specyfikacja dla agentów i kontrybutorów: [`docs/developer/release-pipeline.md`](developer/release-pipeline.md).
 
 ## 1. Przegląd
 
-| Kanał | Wyzwalacz | Wynik |
+| Gałąź | Wyzwalacz | Wynik |
 |---|---|---|
-| **dev** | Ręczne uruchomienie na `dev`: `npm run build:dev:remote` lub *Actions → Run workflow* (`.github/workflows/ci.yml` → `publish-dev-release`) | ruchomy pre-release `dev-build` z notatkami z `changelog.json`, instaluje się jako `auralune-dev` |
-| **stable** | Push na `main` (`.github/workflows/ci.yml` → `verify-stable-release` + `build-stable-release` + `publish-stable-release`) | wydanie GitHub `vX.Y.Z` z `AppImage`, `.deb`, przenośnym `.tar.gz` i `SHA256SUMS` (pomijane bezpiecznie, jeśli tag `vX.Y.Z` już istnieje) |
+| **dev** | Push / PR na `dev` (`.github/workflows/ci.yml`) | Uruchamia tylko testy i linty (bez publikacji wydania) |
+| **stable (`main`)** | Push na `main` (`.github/workflows/ci.yml` → `verify-stable-release` + `build-stable-release` + `publish-stable-release`) | wydanie GitHub `vX.Y.Z` z `AppImage`, `.deb`, przenośnym `.tar.gz` i `SHA256SUMS` (pomijane bezpiecznie, jeśli tag `vX.Y.Z` już istnieje) |
 
 ```
   dev (1.1.6-dev, przystępne opisy "isDev": true w src/data/changelog.json)
@@ -21,7 +21,7 @@ Jak przygotować wydanie Auralune jednym poleceniem lokalnie i opublikować wyda
    ▼
   git push origin main dev
    ├──▶ origin/main ──▶ ci.yml ──▶ buduje AppImage + .deb + tar.gz + SHA256SUMS ──▶ publikuje vX.Y.Z
-   └──▶ origin/dev  ──▶ ci.yml ──▶ tylko testy (dev-build uruchamiasz ręcznie)
+   └──▶ origin/dev  ──▶ ci.yml ──▶ tylko testy
 ```
 
 ## 2. Jednorazowa konfiguracja GitHub
@@ -52,7 +52,7 @@ Sprawdź przygotowane commity (`git log --graph --oneline -n 6 main dev`), a nas
 git push origin main dev
 ```
 
-Push na `main` automatycznie buduje i publikuje `vX.Y.Z`, bez ręcznych kroków. Push na `dev` uruchamia tylko testy; aby odświeżyć `dev-build` dla `X.Y.(Z+1)-dev`, uruchom `npm run build:dev:remote` (lub *Actions → Run workflow* na `dev`).
+Push na `main` automatycznie buduje i publikuje `vX.Y.Z`, bez ręcznych kroków. Push na `dev` uruchamia tylko testy.
 
 ### 3.3 Sprawdzenie wyniku i AUR
 

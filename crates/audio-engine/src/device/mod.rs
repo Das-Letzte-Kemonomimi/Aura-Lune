@@ -1,84 +1,46 @@
-//! Sound card management, Pro Audio mode and Bluetooth codecs (PipeWire / WirePlumber).
+//! Audio device management façade with pure `pactl` parsers tested on all OSes.
 
 use crate::error::AudioEngineError;
 use domain::device::{AudioCard, AudioCardProfile, AudioSink, AudioSinkKind, BluetoothCodec};
 use std::collections::HashMap;
-use std::process::Command;
-use tracing::info;
 
-/// Manager for audio devices and PipeWire profiles.
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux as imp;
+
+#[cfg(target_os = "windows")]
+mod windows;
+#[cfg(target_os = "windows")]
+use windows as imp;
+
+/// Manager for audio output devices and (on Linux) PipeWire/PulseAudio card profiles.
 pub struct DeviceManager;
 
 impl DeviceManager {
     /// Lists every detected sound card and its profiles.
     pub fn list_cards() -> Result<Vec<AudioCard>, AudioEngineError> {
-        Ok(Self::parse_cards(&Self::pactl_text(&["list", "cards"])?))
+        imp::list_cards()
     }
 
     /// Lists the output devices playback can be sent to.
     pub fn list_sinks() -> Result<Vec<AudioSink>, AudioEngineError> {
-        Ok(Self::parse_sinks(&Self::pactl_text(&["list", "sinks"])?))
+        imp::list_sinks()
     }
 
     /// Name of the system's default output device, if the sound server reports one.
     pub fn default_sink() -> Option<String> {
-        let text = Self::pactl_text(&["get-default-sink"]).ok()?;
-        Some(text.trim().to_string()).filter(|name| !name.is_empty())
+        imp::default_sink()
     }
 
     /// Whether an output device with this name is connected right now.
     pub fn sink_exists(name: &str) -> bool {
-        Self::list_sinks().is_ok_and(|sinks| sinks.iter().any(|s| s.name == name))
-    }
-
-    fn pactl_text(args: &[&str]) -> Result<String, AudioEngineError> {
-        // The parsers expect English labels ("Card #", "Name:", "Profiles:"), so
-        // force untranslated output regardless of the system language.
-        let output = Command::new("pactl")
-            .env("LC_ALL", "C")
-            .args(args)
-            .output()
-            .map_err(AudioEngineError::Io)?;
-
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            return Err(AudioEngineError::External(format!(
-                "pactl {} failed: {stderr}",
-                args.join(" ")
-            )));
-        }
-
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
-    }
-
-    /// Parses the output of `pactl list sinks`.
-    pub fn parse_sinks(text: &str) -> Vec<AudioSink> {
-        text.split("Sink #").filter_map(parse_sink).collect()
+        imp::sink_exists(name)
     }
 
     /// Switches a sound card's profile (e.g. to pro-audio or a Bluetooth codec).
     pub fn set_card_profile(card_name: &str, profile_name: &str) -> Result<(), AudioEngineError> {
-        info!(
-            "Switching card '{}' to profile '{}'",
-            card_name, profile_name
-        );
-
-        // `--`: names from the UI are never interpreted as pactl options (`--server=…`).
-        let status = Command::new("pactl")
-            .arg("set-card-profile")
-            .arg("--")
-            .arg(card_name)
-            .arg(profile_name)
-            .status()
-            .map_err(AudioEngineError::Io)?;
-
-        if !status.success() {
-            return Err(AudioEngineError::External(format!(
-                "Failed to activate profile '{profile_name}' on card '{card_name}'"
-            )));
-        }
-
-        Ok(())
+        imp::set_card_profile(card_name, profile_name)
     }
 
     /// Switches the Bluetooth codec profile on the given Bluetooth card.
@@ -86,8 +48,7 @@ impl DeviceManager {
         card_name: &str,
         codec: &BluetoothCodec,
     ) -> Result<(), AudioEngineError> {
-        let profile = codec.to_profile_name();
-        Self::set_card_profile(card_name, profile)
+        Self::set_card_profile(card_name, codec.to_profile_name())
     }
 
     /// Enables Pro Audio mode (the pro-audio profile) on the given sound card.
@@ -95,25 +56,14 @@ impl DeviceManager {
         Self::set_card_profile(card_name, "pro-audio")
     }
 
-    /// Disables Pro Audio and safely restores the standard stereo profile (e.g. output:analog-stereo).
+    /// Disables Pro Audio and safely restores the standard stereo profile.
     pub fn disable_pro_audio(card_name: &str) -> Result<String, AudioEngineError> {
-        let cards = Self::list_cards()?;
-        let card = cards
-            .iter()
-            .find(|c| c.name == card_name)
-            .ok_or_else(|| AudioEngineError::NotFound(format!("card {card_name}")))?;
+        imp::disable_pro_audio(card_name)
+    }
 
-        let fallback_profile = card
-            .standard_output_profile()
-            .map(|p| p.name.clone())
-            .unwrap_or_else(|| "output:analog-stereo+input:analog-stereo".to_string());
-
-        info!(
-            "Disabling Pro Audio on card '{}', restoring profile '{}'",
-            card_name, fallback_profile
-        );
-        Self::set_card_profile(card_name, &fallback_profile)?;
-        Ok(fallback_profile)
+    /// Parses the output of `pactl list sinks`.
+    pub fn parse_sinks(text: &str) -> Vec<AudioSink> {
+        text.split("Sink #").filter_map(parse_sink).collect()
     }
 
     /// Parses the output of `pactl list cards`.

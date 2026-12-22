@@ -45,6 +45,10 @@ function kindLabel(loc: Translations, kind: InstallKind): string {
       return loc.updates.kindManaged;
     case 'app_image_other':
       return loc.updates.kindOther;
+    case 'windows_nsis':
+      return loc.updates.kindWindowsNsis;
+    case 'windows_portable':
+      return loc.updates.kindWindowsPortable;
     case 'system':
       return loc.updates.kindSystem;
     case 'dev_server':
@@ -60,11 +64,14 @@ function notice(loc: Translations, kind: InstallKind): string | null {
       return loc.updates.noticeSystem;
     case 'app_image_other':
       return loc.updates.noticeOther;
+    case 'windows_portable':
+      return loc.updates.noticeWindowsPortable;
     case 'dev_server':
       return loc.updates.noticeDevServer;
     case 'flatpak':
       return loc.updates.noticeFlatpak;
     case 'app_image_managed':
+    case 'windows_nsis':
       return null;
   }
 }

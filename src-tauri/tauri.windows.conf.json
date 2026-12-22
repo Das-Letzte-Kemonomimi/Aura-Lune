@@ -1,0 +1,72 @@
+{
+  "bundle": {
+    "targets": [
+      "nsis"
+    ],
+    "fileAssociations": [
+      {
+        "ext": ["flac"],
+        "name": "FLAC Audio",
+        "mimeType": "audio/flac",
+        "role": "Viewer"
+      },
+      {
+        "ext": ["mp3"],
+        "name": "MP3 Audio",
+        "mimeType": "audio/mpeg",
+        "role": "Viewer"
+      },
+      {
+        "ext": ["wav"],
+        "name": "WAV Audio",
+        "mimeType": "audio/wav",
+        "role": "Viewer"
+      },
+      {
+        "ext": ["ogg", "oga"],
+        "name": "Ogg Audio",
+        "mimeType": "audio/ogg",
+        "role": "Viewer"
+      },
+      {
+        "ext": ["opus"],
+        "name": "Opus Audio",
+        "mimeType": "audio/opus",
+        "role": "Viewer"
+      },
+      {
+        "ext": ["m4a", "aac"],
+        "name": "AAC / M4A Audio",
+        "mimeType": "audio/mp4",
+        "role": "Viewer"
+      },
+      {
+        "ext": ["wv"],
+        "name": "WavPack Audio",
+        "mimeType": "audio/x-wavpack",
+        "role": "Viewer"
+      },
+      {
+        "ext": ["ape"],
+        "name": "Monkey's Audio",
+        "mimeType": "audio/x-ape",
+        "role": "Viewer"
+      },
+      {
+        "ext": ["aiff", "aif"],
+        "name": "AIFF Audio",
+        "mimeType": "audio/aiff",
+        "role": "Viewer"
+      }
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico"
+      }
+    }
+  }
+}

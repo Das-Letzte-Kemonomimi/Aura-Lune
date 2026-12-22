@@ -19,7 +19,7 @@ fn temp_dir(name: &str) -> PathBuf {
             .as_nanos()
     ));
     std::fs::create_dir_all(&dir).unwrap();
-    dir.canonicalize().unwrap()
+    domain::paths::strip_verbatim_prefix(dir.canonicalize().unwrap())
 }
 
 /// Copies the Opus fixture to `dest` and tags it with a title.
@@ -144,7 +144,7 @@ async fn quick_check_removes_deleted_and_relinks_moved_files_after_a_backup() {
         .unwrap();
 
     std::fs::remove_file(&gone).unwrap();
-    let new = root.join("sub/new.opus");
+    let new = root.join("sub").join("new.opus");
     std::fs::create_dir_all(new.parent().unwrap()).unwrap();
     std::fs::rename(&old, &new).unwrap();
     let (summary, _) = lib.check(std::slice::from_ref(&root)).await;
@@ -174,14 +174,14 @@ async fn quick_check_keeps_the_tracks_of_an_empty_mount_point() {
 async fn quick_check_does_not_import_neighbours_of_single_added_files() {
     let lib = Lib::new("neighbour").await;
     let root = lib.work.join("Music");
-    let single = lib.work.join("Downloads/single.opus");
+    let single = lib.work.join("Downloads").join("single.opus");
     tagged_copy(&root.join("one.opus"), "One");
     tagged_copy(&single, "Single");
     lib.scanner
         .scan_paths(std::slice::from_ref(&single), &lib.db)
         .await
         .unwrap();
-    tagged_copy(&lib.work.join("Downloads/other.opus"), "Other");
+    tagged_copy(&lib.work.join("Downloads").join("other.opus"), "Other");
 
     lib.check(std::slice::from_ref(&root)).await;
 
@@ -193,7 +193,7 @@ async fn removing_a_folder_forgets_only_its_tracks_and_leaves_the_files() {
     let lib = Lib::new("remove").await;
     let music = lib.work.join("Music");
     let sibling = lib.work.join("Music2");
-    tagged_copy(&music.join("a/one.opus"), "One");
+    tagged_copy(&music.join("a").join("one.opus"), "One");
     tagged_copy(&sibling.join("two.opus"), "Two");
     lib.check(&[music.clone(), sibling.clone()]).await;
 
@@ -204,7 +204,7 @@ async fn removing_a_folder_forgets_only_its_tracks_and_leaves_the_files() {
         lib.paths().await,
         vec![sibling.join("two.opus").display().to_string()]
     );
-    assert!(music.join("a/one.opus").exists());
+    assert!(music.join("a").join("one.opus").exists());
 }
 
 #[tokio::test]
@@ -254,13 +254,13 @@ async fn a_drive_that_left_a_folder_inside_the_library_keeps_its_tracks() {
     let root = lib.work.join("Music");
     let drive = root.join("usb");
     tagged_copy(&root.join("local.opus"), "Local");
-    tagged_copy(&drive.join("Album/remote.opus"), "Remote");
+    tagged_copy(&drive.join("Album").join("remote.opus"), "Remote");
     lib.check(std::slice::from_ref(&root)).await;
     // What an earlier check records while the drive is mounted.
     lib.db
         .set_app_setting(
             SETTING_LIBRARY_MOUNT_POINTS,
-            &format!("[\"{}\"]", drive.display()),
+            &serde_json::to_string(&[drive.display().to_string()]).unwrap(),
         )
         .await
         .unwrap();
@@ -280,10 +280,13 @@ async fn a_deleted_album_is_removed_even_if_it_leaves_an_empty_folder() {
     let lib = Lib::new("emptied").await;
     let root = lib.work.join("Music");
     tagged_copy(&root.join("keep.opus"), "Keep");
-    tagged_copy(&root.join("Artist/Only Album/gone.opus"), "Gone");
+    tagged_copy(
+        &root.join("Artist").join("Only Album").join("gone.opus"),
+        "Gone",
+    );
     lib.check(std::slice::from_ref(&root)).await;
 
-    std::fs::remove_dir_all(root.join("Artist/Only Album")).unwrap();
+    std::fs::remove_dir_all(root.join("Artist").join("Only Album")).unwrap();
     let (summary, _) = lib.check(std::slice::from_ref(&root)).await;
 
     assert_eq!(summary.missing_removed, 1);

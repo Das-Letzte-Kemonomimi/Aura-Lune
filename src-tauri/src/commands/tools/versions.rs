@@ -1,6 +1,8 @@
 //! Pure helpers for the external tools manager: release asset names, version parsing and
 //! JavaScript runtime selection. No I/O, so everything here is unit-tested directly.
 
+use crate::commands::tools::ToolId;
+use crate::platform::TargetOs;
 use crate::setup::JsRuntimeKind;
 use std::path::PathBuf;
 
@@ -20,21 +22,51 @@ pub fn ytdlp_supports_js_runtimes(version: Option<&str>) -> bool {
     }
 }
 
-/// Standalone yt-dlp release asset for a CPU architecture (`std::env::consts::ARCH`).
-pub fn ytdlp_asset_name(arch: &str) -> Option<&'static str> {
-    match arch {
-        "x86_64" => Some("yt-dlp_linux"),
-        "aarch64" => Some("yt-dlp_linux_aarch64"),
+/// Standalone yt-dlp release asset for a target OS and CPU architecture (`std::env::consts::ARCH`).
+pub fn ytdlp_asset_name_for(os: TargetOs, arch: &str) -> Option<&'static str> {
+    match (os, arch) {
+        (TargetOs::Linux, "x86_64") => Some("yt-dlp_linux"),
+        (TargetOs::Linux, "aarch64") => Some("yt-dlp_linux_aarch64"),
+        (TargetOs::Windows, "x86_64") => Some("yt-dlp.exe"),
         _ => None,
     }
 }
 
-/// Deno release archive for a CPU architecture; it holds a single `deno` binary.
-pub fn deno_asset_name(arch: &str) -> Option<&'static str> {
-    match arch {
-        "x86_64" => Some("deno-x86_64-unknown-linux-gnu.zip"),
-        "aarch64" => Some("deno-aarch64-unknown-linux-gnu.zip"),
+/// Standalone yt-dlp release asset for the compiled OS and a CPU architecture.
+pub fn ytdlp_asset_name(arch: &str) -> Option<&'static str> {
+    ytdlp_asset_name_for(TargetOs::CURRENT, arch)
+}
+
+/// Deno release archive for a target OS and CPU architecture.
+pub fn deno_asset_name_for(os: TargetOs, arch: &str) -> Option<&'static str> {
+    match (os, arch) {
+        (TargetOs::Linux, "x86_64") => Some("deno-x86_64-unknown-linux-gnu.zip"),
+        (TargetOs::Linux, "aarch64") => Some("deno-aarch64-unknown-linux-gnu.zip"),
+        (TargetOs::Windows, "x86_64") => Some("deno-x86_64-pc-windows-msvc.zip"),
         _ => None,
+    }
+}
+
+/// Deno release archive for the compiled OS and a CPU architecture.
+pub fn deno_asset_name(arch: &str) -> Option<&'static str> {
+    deno_asset_name_for(TargetOs::CURRENT, arch)
+}
+
+/// File entry name of the Deno binary inside its release zip archive.
+pub fn deno_archive_entry_for(os: TargetOs) -> &'static str {
+    match os {
+        TargetOs::Linux => "deno",
+        TargetOs::Windows => "deno.exe",
+    }
+}
+
+/// Executable file name stored in `app_data_dir/bin` for `tool` on `os`.
+pub fn tool_executable_name_for(os: TargetOs, tool: ToolId) -> &'static str {
+    match (os, tool) {
+        (TargetOs::Linux, ToolId::YtDlp) => "yt-dlp",
+        (TargetOs::Linux, ToolId::Deno) => "deno",
+        (TargetOs::Windows, ToolId::YtDlp) => "yt-dlp.exe",
+        (TargetOs::Windows, ToolId::Deno) => "deno.exe",
     }
 }
 

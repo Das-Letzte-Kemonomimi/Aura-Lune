@@ -1,7 +1,7 @@
 //! Background Discord RPC worker loop and connection state management.
 
 use super::activity::build_activity_payload;
-use super::socket::{find_discord_socket_candidates, read_ipc_frame, send_ipc_frame};
+use super::transport::{connect_and_handshake, read_ipc_frame, send_ipc_frame, BoxedIpcWrite};
 use super::{
     next_reconnect_backoff, DiscordRpcCommand, DiscordRpcStatus, DiscordTrackInfo,
     DEFAULT_DISCORD_CLIENT_ID,
@@ -9,16 +9,14 @@ use super::{
 use domain::PlaybackState;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tokio::net::unix::OwnedWriteHalf;
-use tokio::net::UnixStream;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tracing::{debug, info};
 
-/// Internal worker that handles the Discord Unix IPC socket.
+/// Internal worker that handles the Discord IPC transport.
 pub(super) struct DiscordRpcWorker {
     enabled: bool,
     client_id: String,
-    writer: Option<OwnedWriteHalf>,
+    writer: Option<BoxedIpcWrite>,
     status: Arc<RwLock<DiscordRpcStatus>>,
     current_track: Option<DiscordTrackInfo>,
     playback_state: PlaybackState,
@@ -335,73 +333,20 @@ impl DiscordRpcWorker {
             }
         }
 
-        // ~130 `exists()` and `read_dir` checks, so off the Tokio threads.
-        let candidates = tokio::task::spawn_blocking(find_discord_socket_candidates)
-            .await
-            .unwrap_or_default();
-        for path in candidates {
-            if !path.exists() {
-                continue;
-            }
-            info!("Trying to connect to the Discord IPC socket: {:?}", path);
-            match UnixStream::connect(&path).await {
-                Ok(mut stream) => {
-                    // Send the handshake (opcode 0)
-                    let handshake_payload = serde_json::json!({
-                        "v": 1,
-                        "client_id": self.client_id
-                    })
-                    .to_string();
-
-                    if let Err(e) = send_ipc_frame(&mut stream, 0, &handshake_payload).await {
-                        debug!("Failed to send the handshake to {:?}: {}", path, e);
-                        continue;
-                    }
-
-                    // Read the response (opcode 1 - READY) with a timeout
-                    let read_res = tokio::time::timeout(
-                        Duration::from_millis(800),
-                        read_ipc_frame(&mut stream),
-                    )
-                    .await;
-
-                    match read_res {
-                        Ok(Ok((1, _payload))) => {
-                            info!("Connected to Discord RPC via {:?}", path);
-                            let (read_half, write_half) = stream.into_split();
-                            tokio::spawn(async move {
-                                let mut reader = read_half;
-                                while let Ok((opcode, _)) = read_ipc_frame(&mut reader).await {
-                                    tracing::trace!("Discord IPC response opcode {}", opcode);
-                                }
-                            });
-                            self.writer = Some(write_half);
-                            self.reset_reconnect_backoff();
-                            self.update_shared_status();
-                            return true;
-                        }
-
-                        Ok(Ok((opcode, payload))) => {
-                            debug!(
-                                "Unexpected Discord IPC response (opcode {}): {}",
-                                opcode, payload
-                            );
-                        }
-                        Ok(Err(e)) => {
-                            debug!(
-                                "Failed to read the handshake response from {:?}: {}",
-                                path, e
-                            );
-                        }
-                        Err(_) => {
-                            debug!("Handshake response from {:?} timed out", path);
-                        }
-                    }
+        if let Some((read_half, write_half, endpoint)) =
+            connect_and_handshake(&self.client_id).await
+        {
+            info!("Connected to Discord RPC via {endpoint}");
+            tokio::spawn(async move {
+                let mut reader = read_half;
+                while let Ok((opcode, _)) = read_ipc_frame(&mut reader).await {
+                    tracing::trace!("Discord IPC response opcode {opcode}");
                 }
-                Err(e) => {
-                    debug!("Failed to connect to {:?}: {}", path, e);
-                }
-            }
+            });
+            self.writer = Some(write_half);
+            self.reset_reconnect_backoff();
+            self.update_shared_status();
+            return true;
         }
 
         let backoff = next_reconnect_backoff(self.reconnect_attempts);

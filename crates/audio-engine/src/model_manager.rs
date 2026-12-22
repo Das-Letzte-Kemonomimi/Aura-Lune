@@ -11,53 +11,63 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 
-/// Returns the AI model storage directory, following the XDG Base Directory spec.
-pub fn get_models_dir() -> PathBuf {
-    if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
-        if !xdg.trim().is_empty() {
-            return PathBuf::from(xdg).join("auralune").join("models");
+fn app_data_root() -> PathBuf {
+    #[cfg(windows)]
+    {
+        if let Some(local) = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()) {
+            return PathBuf::from(local).join("auralune");
         }
+        crate::private_dir::fallback_base_dir()
     }
-    if let Ok(home) = std::env::var("HOME") {
-        return PathBuf::from(home)
-            .join(".local")
-            .join("share")
-            .join("auralune")
-            .join("models");
+    #[cfg(not(windows))]
+    {
+        if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
+            if !xdg.trim().is_empty() {
+                return PathBuf::from(xdg).join("auralune");
+            }
+        }
+        if let Ok(home) = std::env::var("HOME") {
+            return PathBuf::from(home)
+                .join(".local")
+                .join("share")
+                .join("auralune");
+        }
+        crate::private_dir::fallback_base_dir()
     }
-    crate::private_dir::fallback_base_dir().join("models")
+}
+
+fn app_cache_root() -> PathBuf {
+    #[cfg(windows)]
+    {
+        app_data_root()
+    }
+    #[cfg(not(windows))]
+    {
+        if let Ok(xdg) = std::env::var("XDG_CACHE_HOME") {
+            if !xdg.trim().is_empty() {
+                return PathBuf::from(xdg).join("auralune");
+            }
+        }
+        if let Ok(home) = std::env::var("HOME") {
+            return PathBuf::from(home).join(".cache").join("auralune");
+        }
+        crate::private_dir::fallback_base_dir()
+    }
+}
+
+/// Returns the AI model storage directory.
+pub fn get_models_dir() -> PathBuf {
+    app_data_root().join("models")
 }
 
 /// Returns the cache directory for separated audio tracks (stems).
 pub fn get_stems_cache_dir() -> PathBuf {
-    if let Ok(xdg) = std::env::var("XDG_CACHE_HOME") {
-        if !xdg.trim().is_empty() {
-            return PathBuf::from(xdg).join("auralune").join("stems");
-        }
-    }
-    if let Ok(home) = std::env::var("HOME") {
-        return PathBuf::from(home)
-            .join(".cache")
-            .join("auralune")
-            .join("stems");
-    }
-    crate::private_dir::fallback_base_dir().join("stems")
+    app_cache_root().join("stems")
 }
 
 /// Returns the cache directory for stem projects (Moises-like stem projects).
 pub fn get_stem_projects_cache_dir() -> PathBuf {
-    if let Ok(xdg) = std::env::var("XDG_CACHE_HOME") {
-        if !xdg.trim().is_empty() {
-            return PathBuf::from(xdg).join("auralune").join("stem_projects");
-        }
-    }
-    if let Ok(home) = std::env::var("HOME") {
-        return PathBuf::from(home)
-            .join(".cache")
-            .join("auralune")
-            .join("stem_projects");
-    }
-    crate::private_dir::fallback_base_dir().join("stem_projects")
+    app_cache_root().join("stem_projects")
 }
 
 /// Computes the SHA-256 checksum of a file.
@@ -401,27 +411,9 @@ pub fn list_available_model_packs() -> Vec<domain::ModelPackInfo> {
     catalog
 }
 
-/// Detects an available hardware (GPU) acceleration provider on Linux.
+/// Detects an available hardware (GPU) acceleration provider.
 pub fn detect_acceleration_provider() -> (bool, String) {
-    // 1. Check for AMD ROCm / HIP (CachyOS / Arch)
-    if Path::new("/dev/kfd").exists() {
-        return (true, "ROCm (AMD ROCm / HIP Acceleration)".to_string());
-    }
-
-    // 2. Check for NVIDIA CUDA
-    if Path::new("/proc/driver/nvidia/version").exists() || Path::new("/dev/nvidia0").exists() {
-        return (true, "CUDA (NVIDIA TensorRT / CUDA)".to_string());
-    }
-
-    // 3. Check for Vulkan / Direct Rendering
-    if Path::new("/dev/dri/renderD128").exists() {
-        return (true, "Vulkan / Direct Rendering (DRI)".to_string());
-    }
-
-    (
-        false,
-        "CPU (High-Performance Multi-threaded AVX2/AVX-512)".to_string(),
-    )
+    crate::gpu::detect_acceleration_provider()
 }
 
 /// Returns the system's music-analysis capabilities as reported to the UI.

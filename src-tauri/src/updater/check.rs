@@ -2,8 +2,9 @@
 //! retries, protection against redirects to local addresses); the conclusions drawn from the response
 //! are in the pure functions below.
 
-use super::{short_commit, InstallKind, UpdateAsset, UpdateInfo, CHECKSUMS_ASSET, DEV_RELEASE_TAG};
+use super::{InstallKind, UpdateAsset, UpdateInfo, CHECKSUMS_ASSET};
 use crate::commands::error::{CommandError, ErrorCode};
+use crate::platform::TargetOs;
 use metadata::http::send_with_retry;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -37,11 +38,6 @@ pub struct GhRelease {
     pub assets: Vec<GhAsset>,
 }
 
-#[derive(Debug, Deserialize)]
-struct GhCommit {
-    sha: String,
-}
-
 /// Check parameters (the current build + environment).
 #[derive(Debug, Clone)]
 pub struct CheckContext<'a> {
@@ -69,30 +65,66 @@ pub fn is_bazzite_like(os_release: &str) -> bool {
     })
 }
 
-/// Picks the AppImage: ignores bundler helper binaries (`linuxdeploy*`, `appimagetool*`), prefers
-/// the `bazzite` variant on Bazzite/Fedora, and otherwise prefers an `auralune` `.AppImage` asset.
-pub fn select_asset(assets: &[GhAsset], prefer_bazzite: bool) -> Option<&GhAsset> {
-    let is_bundler_tool =
-        |name: &str| name.starts_with("linuxdeploy") || name.contains("appimagetool");
-    let appimages = || {
-        assets.iter().filter(|a| {
-            let lower = a.name.to_ascii_lowercase();
-            lower.ends_with(".appimage") && !is_bundler_tool(&lower)
-        })
-    };
-    let is_bazzite = |a: &&GhAsset| a.name.to_ascii_lowercase().contains("bazzite");
+/// Maps an `InstallKind` to the OS whose release asset should be downloaded.
+pub fn target_os_for_install_kind(kind: InstallKind) -> TargetOs {
+    match kind {
+        InstallKind::WindowsNsis | InstallKind::WindowsPortable => TargetOs::Windows,
+        InstallKind::AppImageManaged
+        | InstallKind::AppImageOther
+        | InstallKind::Flatpak
+        | InstallKind::System => TargetOs::Linux,
+        InstallKind::DevServer => TargetOs::CURRENT,
+    }
+}
+
+/// Picks the release installer/bundle for a specific OS:
+/// - Linux: `.AppImage`, ignoring bundler helpers and honoring `prefer_bazzite`.
+/// - Windows: `auralune` NSIS `*-setup.exe` installer.
+pub fn select_asset_for(
+    assets: &[GhAsset],
+    os: TargetOs,
+    prefer_bazzite: bool,
+) -> Option<&GhAsset> {
     let is_auralune = |a: &&GhAsset| a.name.to_ascii_lowercase().contains("auralune");
-    if prefer_bazzite {
-        if let Some(asset) = appimages().find(|a| is_bazzite(a) && is_auralune(a)) {
-            return Some(asset);
+    match os {
+        TargetOs::Windows => {
+            let installers = || {
+                assets
+                    .iter()
+                    .filter(|a| a.name.to_ascii_lowercase().ends_with("-setup.exe"))
+            };
+            installers()
+                .find(is_auralune)
+                .or_else(|| installers().next())
         }
-        if let Some(asset) = appimages().find(is_bazzite) {
-            return Some(asset);
+        TargetOs::Linux => {
+            let is_bundler_tool =
+                |name: &str| name.starts_with("linuxdeploy") || name.contains("appimagetool");
+            let appimages = || {
+                assets.iter().filter(|a| {
+                    let lower = a.name.to_ascii_lowercase();
+                    lower.ends_with(".appimage") && !is_bundler_tool(&lower)
+                })
+            };
+            let is_bazzite = |a: &&GhAsset| a.name.to_ascii_lowercase().contains("bazzite");
+            if prefer_bazzite {
+                if let Some(asset) = appimages().find(|a| is_bazzite(a) && is_auralune(a)) {
+                    return Some(asset);
+                }
+                if let Some(asset) = appimages().find(is_bazzite) {
+                    return Some(asset);
+                }
+            }
+            appimages()
+                .find(|a| !is_bazzite(a) && is_auralune(a))
+                .or_else(|| appimages().find(|a| !is_bazzite(a)))
         }
     }
-    appimages()
-        .find(|a| !is_bazzite(a) && is_auralune(a))
-        .or_else(|| appimages().find(|a| !is_bazzite(a)))
+}
+
+/// Picks the release asset for the compiled OS.
+pub fn select_asset(assets: &[GhAsset], prefer_bazzite: bool) -> Option<&GhAsset> {
+    select_asset_for(assets, TargetOs::CURRENT, prefer_bazzite)
 }
 
 /// Extracts the SHA-256 from the API `digest` field (`sha256:<64 hex characters>`).
@@ -114,26 +146,18 @@ pub fn parse_sha256sums(text: &str, file_name: &str) -> Option<String> {
     })
 }
 
-/// Whether two commit IDs mean the same commit (a prefix of ≥ 7 characters is allowed).
-pub fn commits_match(a: &str, b: &str) -> bool {
-    let (a, b) = (a.trim().to_ascii_lowercase(), b.trim().to_ascii_lowercase());
-    if a.len() < 7 || b.len() < 7 {
-        return false;
-    }
-    a.starts_with(&b) || b.starts_with(&a)
-}
-
-fn is_full_sha(s: &str) -> bool {
-    s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit())
-}
-
 fn truncate_notes(body: Option<&str>) -> Option<String> {
     let body = body?.trim();
     (!body.is_empty()).then(|| body.chars().take(MAX_NOTES_CHARS).collect())
 }
 
-fn update_asset(release: &GhRelease, prefer_bazzite: bool) -> Option<UpdateAsset> {
-    let asset = select_asset(&release.assets, prefer_bazzite)?;
+fn update_asset(
+    release: &GhRelease,
+    kind: InstallKind,
+    prefer_bazzite: bool,
+) -> Option<UpdateAsset> {
+    let os = target_os_for_install_kind(kind);
+    let asset = select_asset_for(&release.assets, os, prefer_bazzite)?;
     let checksums_url = release
         .assets
         .iter()
@@ -155,9 +179,8 @@ fn build_info(
     latest_commit: Option<String>,
     release: &GhRelease,
 ) -> UpdateInfo {
-    let asset = update_asset(release, ctx.prefer_bazzite);
-    let can_install =
-        available && super::can_self_install(ctx.install_kind, ctx.channel) && asset.is_some();
+    let asset = update_asset(release, ctx.install_kind, ctx.prefer_bazzite);
+    let can_install = available && super::can_self_install(ctx.install_kind) && asset.is_some();
     UpdateInfo {
         available,
         channel: ctx.channel.to_string(),
@@ -182,25 +205,6 @@ pub fn evaluate_stable(
     let latest = release.tag_name.trim().trim_start_matches('v').to_string();
     let available = domain::version::is_newer(&latest, ctx.version)?;
     Ok(build_info(ctx, available, Some(latest), None, release))
-}
-
-/// Dev channel: the `dev-build` release commit versus the embedded commit. An unknown commit of this build
-/// (`unknown`) gives no basis for comparison, so no update is reported.
-pub fn evaluate_dev(
-    release: &GhRelease,
-    release_commit: &str,
-    ctx: &CheckContext<'_>,
-) -> UpdateInfo {
-    let comparable = ctx.commit != "unknown" && !ctx.commit.is_empty();
-    let available = comparable && !commits_match(ctx.commit, release_commit);
-    let label = format!("dev-{}", short_commit(release_commit));
-    build_info(
-        ctx,
-        available,
-        Some(label),
-        Some(release_commit.to_string()),
-        release,
-    )
 }
 
 async fn get_json<T: DeserializeOwned>(
@@ -247,36 +251,11 @@ async fn get_json<T: DeserializeOwned>(
         .map_err(|e| network_error(format!("Invalid GitHub response: {e}")))
 }
 
-/// Fetches the release for the channel and decides whether there is an update.
+/// Fetches the latest stable release and decides whether there is an update.
 pub async fn check_release(
     client: &reqwest::Client,
     ctx: &CheckContext<'_>,
 ) -> Result<UpdateInfo, CommandError> {
-    if ctx.channel == "dev" {
-        let release: GhRelease = get_json(
-            client,
-            &format!("{}/releases/tags/{DEV_RELEASE_TAG}", ctx.api_base),
-        )
-        .await?;
-        let target = release.target_commitish.trim();
-        let commit = if is_full_sha(target) {
-            target.to_string()
-        } else {
-            let safe = !target.is_empty()
-                && target
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'/'));
-            if !safe {
-                return Err(network_error(
-                    "The dev release does not point to a valid commit",
-                ));
-            }
-            let resolved: GhCommit =
-                get_json(client, &format!("{}/commits/{target}", ctx.api_base)).await?;
-            resolved.sha
-        };
-        return Ok(evaluate_dev(&release, &commit, ctx));
-    }
     let release: GhRelease = get_json(client, &format!("{}/releases/latest", ctx.api_base)).await?;
     evaluate_stable(&release, ctx)
 }

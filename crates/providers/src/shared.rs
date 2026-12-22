@@ -173,7 +173,10 @@ pub fn proxy_cover_url_if_remote(provider_id: &str, raw_url: Option<String>) -> 
     if trimmed.is_empty() {
         return None;
     }
-    if trimmed.starts_with(PROVIDER_COVER_URL_PREFIX) || trimmed.starts_with("auralune-media://") {
+    if trimmed.starts_with(PROVIDER_COVER_URL_PREFIX)
+        || trimmed.starts_with("auralune-media://")
+        || trimmed.starts_with("https://auralune-media.localhost/")
+    {
         return Some(trimmed);
     }
     if trimmed.starts_with("https://") || trimmed.starts_with("http://") {

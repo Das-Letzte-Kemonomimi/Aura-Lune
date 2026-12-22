@@ -14,6 +14,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use storage::{Database, TrackRecord};
 
+fn noop_media_controls() -> Arc<dyn desktop_integration::MediaControls> {
+    Arc::new(desktop_integration::NoopMediaControls)
+}
+
 fn temp_test_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("auralune_{tag}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -127,7 +131,7 @@ fn restore_startup_disabled_clears_queue_cursor_and_does_not_load_session() {
         &settings,
         Some(saved_queue),
         Some(0.75),
-        &None,
+        &noop_media_controls(),
     );
     assert!(radio.is_none());
     assert_eq!(engine.queue().items.len(), 1);
@@ -188,7 +192,16 @@ fn unindexed_user_file_is_not_mistaken_for_demo_or_replaced_by_library() {
         serde_json::to_string(&session).unwrap(),
     );
 
-    restore_startup_state(&rt, &db, &engine, &dir, &settings, None, None, &None);
+    restore_startup_state(
+        &rt,
+        &db,
+        &engine,
+        &dir,
+        &settings,
+        None,
+        None,
+        &noop_media_controls(),
+    );
     let current = engine
         .current_item()
         .expect("unindexed session item restored");
@@ -265,7 +278,7 @@ fn duplicate_queue_entries_preserve_exact_queue_item_id_and_snapshot() {
         &settings,
         Some(saved_queue),
         None,
-        &None,
+        &noop_media_controls(),
     );
 
     assert_eq!(engine.queue().current_index, Some(2));
@@ -343,7 +356,7 @@ fn restored_session_position_advances_on_the_first_play() {
         &settings,
         Some(saved_queue),
         None,
-        &None,
+        &noop_media_controls(),
     );
     assert_eq!(engine.position(), Some(Duration::from_millis(300)));
     engine.play_with_fade(true).expect("play restored session");
@@ -391,7 +404,7 @@ fn restore_startup_keeps_autoplay_off_for_a_queue_the_user_cleared() {
         &HashMap::new(),
         Some(saved_queue),
         None,
-        &None,
+        &noop_media_controls(),
     );
 
     assert!(engine.queue().cleared_by_user);

@@ -28,7 +28,6 @@ export const VolumeCard: React.FC<VolumeCardProps> = ({
     <SettingRow
       compact
       title={loc.settings.volumeSliderResponse}
-      description={instantVolume ? loc.settings.volumeSliderInstantDesc : loc.settings.volumeSliderSmoothDesc}
       control={
         <SegmentedControl
           size="sm"
@@ -50,7 +49,6 @@ export const VolumeCard: React.FC<VolumeCardProps> = ({
     <SettingRow
       compact
       title={loc.settings.volumeUnitTitle}
-      description={volumeUnit === 'db' ? loc.settings.volumeUnitDb : loc.settings.volumeUnitPercent}
       control={
         <SegmentedControl
           size="sm"

@@ -2,6 +2,7 @@ import type { AlbumRecord, TrackRecord } from '../../types/player';
 import type { ProviderTrackMeta } from '../../types/integrations';
 import type { QueueItem } from '../../types/queue';
 import { encodeProviderSegment, parseProviderUri } from '../../utils/providerUri';
+import { buildMediaUrl } from '../../utils/mediaUrl';
 
 /** Library data shown next to a queue item (cover, format, quality). */
 export interface QueueTrackMeta {
@@ -61,7 +62,7 @@ export function resolveQueueTrackMetaFromLookup(
     const prefix = PROVIDER_BADGE_PREFIX[providerId.toLowerCase()] ?? providerId.toUpperCase();
     const ytFallbackCover =
       providerId === 'youtube' && kind === 'track' && externalId
-        ? `auralune-media://localhost/provider-cover/youtube/${encodeProviderSegment(externalId)}`
+        ? buildMediaUrl(`/provider-cover/youtube/${encodeProviderSegment(externalId)}`)
         : null;
     const albumTitle = pMeta?.album ?? item.album ?? null;
     const album = albumTitle

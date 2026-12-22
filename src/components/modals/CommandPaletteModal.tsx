@@ -1,5 +1,5 @@
 import type { AppTab } from '../../types/navigation';
-import type { AlbumRecord, TrackRecord } from '../../types/library';
+import type { AlbumRecord, LibraryTrackPage, TrackRecord } from '../../types/library';
 import type { AmbienceMode } from '../player';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
@@ -101,8 +101,42 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   const loc = getTranslations(currentLang);
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [remoteTracks, setRemoteTracks] = useState<TrackRecord[]>([]);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
+
+  // When the full 50k track list is not loaded in JS memory, query SQLite directly.
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (tracks.length > 0 || !trimmed) {
+      setRemoteTracks([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      invoke<LibraryTrackPage | undefined>('query_library_tracks', {
+        query: {
+          search: trimmed,
+          sort_field: 'default',
+          sort_order: 'asc',
+          page: 1,
+          page_size: 20,
+        },
+      })
+        .then((res) => {
+          if (!cancelled && res && Array.isArray(res.tracks)) {
+            setRemoteTracks(res.tracks);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setRemoteTracks([]);
+        });
+    }, 120);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [query, tracks.length]);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -523,9 +557,11 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       }
     }
 
-    // 2. Library tracks
-    for (const t of tracks) {
+    // 2. Library tracks (SQLite results when full tracks array is not loaded in JS)
+    const candidateTracks = tracks.length > 0 ? tracks : remoteTracks;
+    for (const t of candidateTracks) {
       if (
+        tracks.length === 0 ||
         t.title.toLowerCase().includes(q) ||
         t.artist.toLowerCase().includes(q) ||
         (t.album_artist && t.album_artist.toLowerCase().includes(q))
@@ -575,7 +611,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     }
 
     return results;
-  }, [query, systemActions, tracks, albums, onClose, onPlayTrack, onAddToQueue, onSelectTab]);
+  }, [query, systemActions, tracks, remoteTracks, albums, onClose, onPlayTrack, onAddToQueue, onSelectTab]);
 
   useEffect(() => {
     setSelectedIndex(0);

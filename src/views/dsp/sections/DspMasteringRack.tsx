@@ -83,7 +83,6 @@ export const DspMasteringRack: React.FC<DspMasteringRackProps> = ({
         icon={<SlidersHorizontal size={18} />}
         tone="cyan"
         title={loc.dsp.stereoWidenerTitle}
-        description={loc.dsp.stereoWidenerDesc}
         checked={stereoWidenerActive}
         onChange={handleToggleStereoWidener}
       >

@@ -1,7 +1,7 @@
 //! App updates: build info, release checks, AppImage installation and restart.
 //!
-//! GitHub requests go only from Rust (the WebView CSP blocks them in the frontend). The channels are
-//! separate: dev compares the commit with the `dev-build` release, stable compares the version with `releases/latest`.
+//! GitHub requests go only from Rust (the WebView CSP blocks them in the frontend). All builds
+//! check the single stable release track (`releases/latest`).
 
 use crate::commands::error::CommandError;
 use crate::updater::check::{self, CheckContext};
@@ -47,20 +47,10 @@ pub(crate) fn unix_now() -> u64 {
         .unwrap_or(0)
 }
 
-async fn prefer_bazzite() -> bool {
-    tokio::fs::read_to_string("/etc/os-release")
-        .await
-        .map(|s| check::is_bazzite_like(&s))
-        .unwrap_or(false)
-}
-
 fn current_install_target(build: &BuildInfo) -> Option<std::path::PathBuf> {
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
     updater::install_target(
         build.install_kind,
-        &build.channel,
         std::env::var("APPIMAGE").ok().as_deref(),
-        home.as_deref(),
     )
 }
 
@@ -97,7 +87,7 @@ pub async fn perform_check(db: &Database, force: bool) -> Result<UpdateInfo, Com
         }
     }
 
-    let prefer_bazzite = prefer_bazzite().await;
+    let prefer_bazzite = crate::platform::updater::prefer_bazzite().await;
     let client = metadata::http::build_client(API_TIMEOUT);
     let ctx = CheckContext {
         api_base: GITHUB_API_BASE,
@@ -139,20 +129,17 @@ pub async fn install_update(
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     let build = updater::current_build_info();
-    if !updater::can_self_install(build.install_kind, &build.channel) {
+    if !updater::can_self_install(build.install_kind) {
         return Err(CommandError::validation(
-            "Automatic updates only work for an AppImage installed by install.sh \
-             and for a developer run of the dev channel",
+            "Automatic updates are only supported for managed AppImage or Windows installer builds",
         ));
     }
     let target = current_install_target(&build).ok_or_else(|| {
-        CommandError::validation(
-            "Could not determine the AppImage file to replace (APPIMAGE / HOME)",
-        )
+        CommandError::validation("Could not determine the update target path for this installation")
     })?;
     let _guard = InstallGuard::acquire()?;
 
-    // Forced check: the moving dev release may have changed since last time.
+    // Forced check: confirm the latest release and asset metadata right before downloading.
     let info = perform_check(&state.db, true).await?;
     let asset = info
         .asset
@@ -169,14 +156,13 @@ pub async fn install_update(
 #[tauri::command]
 pub async fn restart_after_update(app: AppHandle) -> Result<(), CommandError> {
     let build = updater::current_build_info();
-    let is_dev = build.channel == "dev";
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    let home = crate::platform::paths::home_dir();
     let appimage = current_install_target(&build).map(|p| p.to_string_lossy().into_owned());
     let target =
-        install::restart_target(home.as_deref(), is_dev, appimage.as_deref()).ok_or_else(|| {
+        install::restart_target(home.as_deref(), appimage.as_deref()).ok_or_else(|| {
             CommandError::validation("Neither a launcher nor an AppImage file was found")
         })?;
-    install::spawn_detached_restart(&target, is_dev)?;
+    install::spawn_detached_restart(&target)?;
     app.exit(0);
     Ok(())
 }

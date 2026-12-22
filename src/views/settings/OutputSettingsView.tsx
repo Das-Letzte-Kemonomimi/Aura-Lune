@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Activity, RefreshCw, Speaker } from '../../components/ui/icons';
 import { Button } from '../../components/ui';
+import { usePlatformCapabilities } from '../../utils/platform';
 import { DeviceSoundProfiles } from './audio/DeviceSoundProfiles';
 import { OutputDeviceList } from './audio/OutputDeviceList';
 import { PlayingThroughCard } from './audio/PlayingThroughCard';
@@ -33,6 +34,7 @@ export type OutputSettingsViewProps = Pick<
 /** Output: the device in use, the device picker, per-device sound and each sound card's setup. */
 export const OutputSettingsView: React.FC<OutputSettingsViewProps> = (props) => {
   const { loc, onOpenHealthCheck, onRefreshDevices, onRefreshOutputs } = props;
+  const caps = usePlatformCapabilities();
 
   useEffect(() => {
     onRefreshDevices();
@@ -59,7 +61,7 @@ export const OutputSettingsView: React.FC<OutputSettingsViewProps> = (props) => 
       <PlayingThroughCard {...props} />
       <OutputDeviceList {...props} />
       <DeviceSoundProfiles {...props} />
-      <SoundCardSetup {...props} />
+      {caps.supports_card_profiles && <SoundCardSetup {...props} />}
     </SettingsPage>
   );
 };

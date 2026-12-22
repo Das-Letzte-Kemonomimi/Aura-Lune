@@ -8,6 +8,7 @@
 use crate::file_check::{check_again, FileChecker};
 use crate::mounts::AbsentDrives;
 use crate::scan_options::ScanOptions;
+use crate::scanner::ScanState;
 use crate::{LibraryError, LibraryScanner};
 use domain::album_grouping::{album_dir_key, album_title_key};
 use domain::artist_credit::{artist_match_key, primary_artist_name};
@@ -17,6 +18,7 @@ use domain::library_dedupe::{
 use serde::Serialize;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use storage::{Database, RefreshTrackRow};
 use tracing::info;
@@ -40,6 +42,7 @@ pub enum RefreshMode {
 #[serde(rename_all = "kebab-case")]
 pub enum RefreshPhase {
     Preparing,
+    Walking,
     CheckingFiles,
     ReadingTags,
     Relinking,
@@ -54,6 +57,7 @@ impl RefreshPhase {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Preparing => "preparing",
+            Self::Walking => "walking",
             Self::CheckingFiles => "checking-files",
             Self::ReadingTags => "reading-tags",
             Self::Relinking => "relinking",
@@ -90,6 +94,7 @@ pub struct RefreshSummary {
     pub artists_merged: usize,
     pub errors: usize,
     pub backup_path: Option<PathBuf>,
+    pub cancelled: bool,
 }
 
 impl RefreshSummary {
@@ -114,6 +119,10 @@ fn report(reporter: &Reporter, phase: RefreshPhase, processed: usize, total: usi
     });
 }
 
+fn is_cancelled(cancel: Option<&Arc<AtomicBool>>) -> bool {
+    cancel.is_some_and(|c| c.load(Ordering::Acquire))
+}
+
 /// Runs a library refresh. `roots` are the stored library folders (anchors for the
 /// unmounted-drive check); `backup_path`, when set, receives a database copy before anything
 /// destructive happens.
@@ -125,13 +134,46 @@ pub async fn refresh_library(
     backup_path: Option<PathBuf>,
     progress: impl Fn(RefreshProgress) + Send + Sync + 'static,
 ) -> Result<RefreshSummary, LibraryError> {
+    refresh_library_with_cancel(scanner, db, roots, mode, backup_path, None, progress).await
+}
+
+/// Variant of [`refresh_library`] supporting cooperative cancellation.
+pub async fn refresh_library_with_cancel(
+    scanner: &LibraryScanner,
+    db: &Database,
+    roots: &[PathBuf],
+    mode: RefreshMode,
+    backup_path: Option<PathBuf>,
+    cancel: Option<Arc<AtomicBool>>,
+    progress: impl Fn(RefreshProgress) + Send + Sync + 'static,
+) -> Result<RefreshSummary, LibraryError> {
     let reporter: Reporter = Arc::new(progress);
     let mut summary = RefreshSummary::default();
     let roots: Vec<PathBuf> = roots.iter().filter(|r| r.is_absolute()).cloned().collect();
 
     report(&reporter, RefreshPhase::Preparing, 0, 0);
-    if mode == RefreshMode::Full {
-        write_backup(db, backup_path.as_deref(), &mut summary).await?;
+    if is_cancelled(cancel.as_ref()) {
+        summary.cancelled = true;
+        return Ok(summary);
+    }
+
+    if mode == RefreshMode::Quick {
+        return refresh_quick(
+            scanner,
+            db,
+            &roots,
+            backup_path.as_deref(),
+            cancel,
+            &reporter,
+            summary,
+        )
+        .await;
+    }
+
+    write_backup(db, backup_path.as_deref(), &mut summary).await?;
+    if is_cancelled(cancel.as_ref()) {
+        summary.cancelled = true;
+        return Ok(summary);
     }
     let rows = db.list_refresh_rows().await?;
     let aliases = db.list_track_aliases().await?;
@@ -139,17 +181,23 @@ pub async fn refresh_library(
     let absent = AbsentDrives::find(db, &roots).await?;
 
     let check = {
-        let (reporter, roots) = (reporter.clone(), roots.clone());
+        let (reporter, roots, cancel) = (reporter.clone(), roots.clone(), cancel.clone());
         tokio::task::spawn_blocking(move || {
-            check_files(&rows, &aliases, &roots, absent, mode, &reporter)
+            check_files(
+                &rows,
+                &aliases,
+                &roots,
+                absent,
+                mode,
+                cancel.as_deref(),
+                &reporter,
+            )
         })
         .await?
     };
-    let destructive = !check.promotions.is_empty()
-        || !check.dead_aliases.is_empty()
-        || check.statuses.values().any(|k| *k == MissingKind::Missing);
-    if mode == RefreshMode::Quick && destructive {
-        write_backup(db, backup_path.as_deref(), &mut summary).await?;
+    if is_cancelled(cancel.as_ref()) {
+        summary.cancelled = true;
+        return Ok(summary);
     }
     summary.relinked += check.promotions.len();
     for (track_id, alias) in &check.promotions {
@@ -172,25 +220,190 @@ pub async fn refresh_library(
         .filter(|k| **k == MissingKind::Unavailable)
         .count();
 
-    read_tags(scanner, db, &check.walk_dirs, mode, &reporter, &mut summary).await?;
-    relink_missing(db, &roots, &statuses, &reporter, &mut summary).await?;
-    if mode == RefreshMode::Full {
-        merge_duplicates(db, &statuses, &reporter, &mut summary).await?;
+    let mut scan_state = LibraryScanner::load_scan_state(db).await;
+    read_tags(
+        scanner,
+        db,
+        &mut scan_state,
+        &check.walk_dirs,
+        mode,
+        cancel.clone(),
+        &reporter,
+        &mut summary,
+    )
+    .await?;
+    if is_cancelled(cancel.as_ref()) {
+        summary.cancelled = true;
+        return Ok(summary);
+    }
+    if statuses.values().any(|k| *k == MissingKind::Missing) {
+        relink_missing(db, &roots, &statuses, &reporter, &mut summary).await?;
+    }
+    if is_cancelled(cancel.as_ref()) {
+        summary.cancelled = true;
+        return Ok(summary);
+    }
+    merge_duplicates(db, &statuses, cancel.as_deref(), &reporter, &mut summary).await?;
+    if is_cancelled(cancel.as_ref()) {
+        summary.cancelled = true;
+        return Ok(summary);
     }
 
-    // A quick check that found nothing leaves the grouping as it is.
-    if mode == RefreshMode::Full || summary.has_changes() {
-        report(&reporter, RefreshPhase::GroupingAlbums, 0, 0);
-        summary.albums_regrouped = db.reconcile_albums().await?;
-        report(&reporter, RefreshPhase::GroupingArtists, 0, 0);
-        summary.artists_merged = db.reconcile_artists().await?;
-    }
+    report(&reporter, RefreshPhase::GroupingAlbums, 0, 0);
+    summary.albums_regrouped = db.reconcile_albums().await?;
+    report(&reporter, RefreshPhase::GroupingArtists, 0, 0);
+    summary.artists_merged = db.reconcile_artists().await?;
     report(&reporter, RefreshPhase::Finishing, 0, 0);
-    if mode == RefreshMode::Full {
-        db.optimize().await?;
-    }
+    db.optimize().await?;
 
     info!("Library refresh ({mode:?}) finished: {summary:?}");
+    Ok(summary)
+}
+
+/// Fast path for `RefreshMode::Quick`: walks the stored library roots once, marks every seen
+/// track as present without extra `stat()` syscalls, and only classifies unseen rows and aliases.
+async fn refresh_quick(
+    scanner: &LibraryScanner,
+    db: &Database,
+    roots: &[PathBuf],
+    backup_path: Option<&Path>,
+    cancel: Option<Arc<AtomicBool>>,
+    reporter: &Reporter,
+    mut summary: RefreshSummary,
+) -> Result<RefreshSummary, LibraryError> {
+    let mut scan_state = LibraryScanner::load_scan_state(db).await;
+    summary.tracks_checked = scan_state.known.len();
+
+    let walk_dirs: Vec<PathBuf> = {
+        let dir_set: BTreeSet<PathBuf> = roots.iter().filter(|r| r.is_dir()).cloned().collect();
+        collapse_dirs(dir_set)
+    };
+    read_tags(
+        scanner,
+        db,
+        &mut scan_state,
+        &walk_dirs,
+        RefreshMode::Quick,
+        cancel.clone(),
+        reporter,
+        &mut summary,
+    )
+    .await?;
+    if is_cancelled(cancel.as_ref()) {
+        summary.cancelled = true;
+        return Ok(summary);
+    }
+
+    // Only rows NOT seen during the root walk (plus aliases) need a filesystem check.
+    let unseen_rows: Vec<(i64, String)> = scan_state
+        .known
+        .iter()
+        .filter(|(_, entry)| !entry.visited)
+        .map(|(path, entry)| (entry.id, path.clone()))
+        .collect();
+    let aliases: Vec<(String, i64)> = scan_state
+        .aliases
+        .iter()
+        .map(|(path, id)| (path.clone(), *id))
+        .collect();
+    let visited_ids: Vec<i64> = scan_state
+        .known
+        .values()
+        .filter(|entry| entry.visited)
+        .map(|entry| entry.id)
+        .collect();
+
+    let absent = AbsentDrives::find(db, roots).await?;
+    let (statuses, promotions, dead_aliases) = {
+        let (roots, reporter, cancel) = (roots.to_vec(), reporter.clone(), cancel.clone());
+        tokio::task::spawn_blocking(move || {
+            let checker = FileChecker::new(&roots, absent);
+            let mut statuses = HashMap::with_capacity(visited_ids.len() + unseen_rows.len());
+            for id in visited_ids {
+                statuses.insert(id, MissingKind::Present);
+            }
+            let total = unseen_rows.len();
+            for (i, (id, path)) in unseen_rows.iter().enumerate() {
+                if i % CHECK_PROGRESS_EVERY == 0 {
+                    if is_cancelled(cancel.as_ref()) {
+                        break;
+                    }
+                    report(&reporter, RefreshPhase::CheckingFiles, i, total);
+                }
+                statuses.insert(*id, checker.classify(Path::new(path)));
+            }
+            report(&reporter, RefreshPhase::CheckingFiles, total, total);
+
+            let mut promotions = Vec::new();
+            let mut promoted: HashMap<i64, ()> = HashMap::new();
+            let mut dead_aliases = Vec::new();
+            for (alias, track_id) in &aliases {
+                match checker.classify(Path::new(alias)) {
+                    MissingKind::Present => {
+                        let own_file_gone = statuses
+                            .get(track_id)
+                            .is_some_and(|k| *k != MissingKind::Present);
+                        if own_file_gone && promoted.insert(*track_id, ()).is_none() {
+                            promotions.push((*track_id, alias.clone()));
+                        }
+                    }
+                    MissingKind::Missing => dead_aliases.push(alias.clone()),
+                    MissingKind::Unavailable => {}
+                }
+            }
+            (statuses, promotions, dead_aliases)
+        })
+        .await?
+    };
+    if is_cancelled(cancel.as_ref()) {
+        summary.cancelled = true;
+        return Ok(summary);
+    }
+
+    let has_missing = statuses.values().any(|k| *k == MissingKind::Missing);
+    let destructive = !promotions.is_empty() || !dead_aliases.is_empty() || has_missing;
+    if destructive {
+        write_backup(db, backup_path, &mut summary).await?;
+    }
+
+    summary.relinked += promotions.len();
+    for (track_id, alias) in &promotions {
+        db.promote_alias(*track_id, alias).await?;
+    }
+    let kinds = check_again(db, roots, dead_aliases.clone()).await?;
+    let confirmed_dead: Vec<String> = dead_aliases
+        .into_iter()
+        .zip(kinds)
+        .filter_map(|(path, kind)| (kind == MissingKind::Missing).then_some(path))
+        .collect();
+    db.delete_alias_paths(&confirmed_dead).await?;
+
+    let mut statuses = statuses;
+    for (track_id, _) in &promotions {
+        statuses.insert(*track_id, MissingKind::Present);
+    }
+    summary.unavailable_kept = statuses
+        .values()
+        .filter(|k| **k == MissingKind::Unavailable)
+        .count();
+
+    if has_missing {
+        relink_missing(db, roots, &statuses, reporter, &mut summary).await?;
+    }
+
+    if summary.has_changes() {
+        report(reporter, RefreshPhase::GroupingAlbums, 0, 0);
+        summary.albums_regrouped = db.reconcile_albums().await?;
+        report(reporter, RefreshPhase::GroupingArtists, 0, 0);
+        if summary.missing_removed > 0 || summary.relinked > 0 {
+            summary.artists_merged = db.reconcile_artists().await?;
+        } else {
+            let touched: Vec<i64> = scan_state.touched_track_ids;
+            summary.artists_merged = db.reconcile_artists_for_tracks(&touched).await?;
+        }
+    }
+    report(reporter, RefreshPhase::Finishing, 0, 0);
+    info!("Library refresh (Quick) finished: {summary:?}");
     Ok(summary)
 }
 
@@ -225,6 +438,7 @@ fn check_files(
     roots: &[PathBuf],
     absent: AbsentDrives,
     mode: RefreshMode,
+    cancel: Option<&AtomicBool>,
     reporter: &Reporter,
 ) -> FileCheck {
     // A quick check must not import the neighbours of single files added outside the folders.
@@ -235,6 +449,9 @@ fn check_files(
     let mut dirs: BTreeSet<PathBuf> = roots.iter().filter(|r| r.is_dir()).cloned().collect();
     for (i, row) in rows.iter().enumerate() {
         if i % CHECK_PROGRESS_EVERY == 0 {
+            if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+                break;
+            }
             report(reporter, RefreshPhase::CheckingFiles, i, rows.len());
         }
         let kind = checker.classify(Path::new(&row.path));
@@ -292,38 +509,59 @@ fn collapse_dirs(dirs: BTreeSet<PathBuf>) -> Vec<PathBuf> {
 }
 
 /// Scans every folder without deleting anything (full mode re-reads unchanged files too);
-/// progress adds up across folders.
+/// reuses one `ScanState` across folders and adds progress up across them.
+#[allow(clippy::too_many_arguments)]
 async fn read_tags(
     scanner: &LibraryScanner,
     db: &Database,
+    state: &mut ScanState,
     dirs: &[PathBuf],
     mode: RefreshMode,
+    cancel: Option<Arc<AtomicBool>>,
     reporter: &Reporter,
     summary: &mut RefreshSummary,
 ) -> Result<(), LibraryError> {
     report(reporter, RefreshPhase::ReadingTags, 0, 0);
     let mut done_before = 0usize;
     for dir in dirs {
-        let reporter = reporter.clone();
+        if is_cancelled(cancel.as_ref()) {
+            summary.cancelled = true;
+            break;
+        }
+        let reporter_for_walk = reporter.clone();
+        let reporter_for_read = reporter.clone();
         let offset = done_before;
         let options = ScanOptions {
             force: mode == RefreshMode::Full,
             remove_stale: false,
             progress: Some(Arc::new(move |p| {
                 report(
-                    &reporter,
+                    &reporter_for_read,
                     RefreshPhase::ReadingTags,
                     offset + p.processed,
                     offset + p.total,
                 )
             })),
+            cancel: cancel.clone(),
+            on_walk_progress: Some(Arc::new(move |found| {
+                report(
+                    &reporter_for_walk,
+                    RefreshPhase::ReadingTags,
+                    offset + found,
+                    0,
+                )
+            })),
         };
         let scanned = scanner
-            .scan_directory_with_options(dir, db, &options)
+            .scan_directory_with_state(dir, db, state, &options)
             .await?;
         done_before += scanned.total_files_found;
         summary.tags_reread += scanned.new_or_updated_tracks;
         summary.errors += scanned.errors;
+        if scanned.cancelled {
+            summary.cancelled = true;
+            break;
+        }
     }
     Ok(())
 }
@@ -433,6 +671,7 @@ async fn relink_missing(
 async fn merge_duplicates(
     db: &Database,
     statuses: &HashMap<i64, MissingKind>,
+    cancel: Option<&AtomicBool>,
     reporter: &Reporter,
     summary: &mut RefreshSummary,
 ) -> Result<(), LibraryError> {
@@ -441,6 +680,10 @@ async fn merge_duplicates(
     let total = buckets.len();
     for (i, members) in buckets.values().enumerate() {
         if i % CHECK_PROGRESS_EVERY == 0 {
+            if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+                summary.cancelled = true;
+                break;
+            }
             report(reporter, RefreshPhase::MergingDuplicates, i, total);
         }
         if members.len() < 2 {

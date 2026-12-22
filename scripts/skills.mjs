@@ -22,6 +22,7 @@ export const MIN_NODE = [22, 20, 0];
 const AGENTS = ['claude-code', 'antigravity'];
 const AGENTS_DIR = path.join('.agents', 'skills');
 const CLAUDE_DIR = path.join('.claude', 'skills');
+const IS_WIN = process.platform === 'win32';
 
 const isDir = (p) => {
   try {
@@ -90,16 +91,25 @@ export function linkAuthored(root, authored) {
   fs.mkdirSync(path.join(root, CLAUDE_DIR), { recursive: true });
 
   const place = (linkPath, target) => {
+    const resolvedTarget = path.resolve(path.dirname(linkPath), target);
     const existing = fs.lstatSync(linkPath, { throwIfNoEntry: false });
     if (existing && !existing.isSymbolicLink()) {
       throw new Error(`${linkPath} exists and is not a symlink; remove it (or rename the skill) and retry`);
     }
-    if (existing && fs.readlinkSync(linkPath) === target) return;
-    if (existing) fs.rmSync(linkPath);
-    fs.symlinkSync(target, linkPath, 'dir');
+    if (existing) {
+      const current = path.resolve(path.dirname(linkPath), fs.readlinkSync(linkPath));
+      if (current === resolvedTarget) return;
+      fs.rmSync(linkPath);
+    }
+    if (IS_WIN) {
+      fs.symlinkSync(resolvedTarget, linkPath, 'junction');
+    } else {
+      fs.symlinkSync(target, linkPath, 'dir');
+    }
   };
 
   const authoredNames = new Set(authored.map((s) => s.name));
+  const baseDirPrefix = `${path.resolve(root, BASE_SKILLS_DIR)}${path.sep}`;
 
   for (const { name, dir } of authored) {
     place(path.join(root, AGENTS_DIR, name), path.posix.join('..', '..', dir));
@@ -111,8 +121,8 @@ export function linkAuthored(root, authored) {
       const full = path.join(root, dir, entry);
       const stat = fs.lstatSync(full);
       if (!stat.isSymbolicLink()) continue;
-      const target = fs.readlinkSync(full);
-      const isManagedBaseLink = target.startsWith('../../skills/');
+      const resolved = path.resolve(path.dirname(full), fs.readlinkSync(full));
+      const isManagedBaseLink = resolved.startsWith(baseDirPrefix);
       if (!fs.existsSync(full) || (isManagedBaseLink && !authoredNames.has(entry))) {
         fs.rmSync(full);
       }
@@ -176,9 +186,10 @@ const runCli = (root, args) => {
     console.error(`The skills CLI needs Node >= ${MIN_NODE.join('.')} (found ${process.versions.node}). Run: nvm install 22`);
     process.exit(1);
   }
-  const result = spawnSync('npx', ['--yes', SKILLS_CLI, ...args], {
+  const result = spawnSync(IS_WIN ? 'npx.cmd' : 'npx', ['--yes', SKILLS_CLI, ...args], {
     cwd: root,
     stdio: 'inherit',
+    shell: IS_WIN,
     env: { ...process.env, DISABLE_TELEMETRY: '1' },
   });
   if (result.status !== 0) process.exit(result.status ?? 1);

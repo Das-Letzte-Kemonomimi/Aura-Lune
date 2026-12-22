@@ -5,8 +5,6 @@
 use crate::folders::is_folder_available;
 use crate::LibraryError;
 use std::collections::BTreeSet;
-use std::ffi::OsString;
-use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use storage::Database;
 
@@ -28,14 +26,17 @@ impl AbsentDrives {
             .unwrap_or_default();
         let roots = roots.to_vec();
         let (stored, survey) = tokio::task::spawn_blocking(move || {
-            let read = |table: &str| std::fs::read_to_string(table).unwrap_or_default();
-            let survey = survey(
-                &stored,
-                &mount_points(&read("/proc/self/mountinfo"), 4),
-                &mount_points(&read("/etc/fstab"), 1),
-                &roots,
-                is_folder_available,
-            );
+            #[cfg(target_os = "linux")]
+            let (mounted, listed) = {
+                let read = |table: &str| std::fs::read_to_string(table).unwrap_or_default();
+                (
+                    mount_points(&read("/proc/self/mountinfo"), 4),
+                    mount_points(&read("/etc/fstab"), 1),
+                )
+            };
+            #[cfg(not(target_os = "linux"))]
+            let (mounted, listed): (Vec<PathBuf>, Vec<PathBuf>) = (Vec::new(), Vec::new());
+            let survey = survey(&stored, &mounted, &listed, &roots, is_folder_available);
             (stored, survey)
         })
         .await?;
@@ -86,16 +87,18 @@ fn survey(
 
 /// The mount points of a mount table: column `column` of `/proc/self/mountinfo` (4) or
 /// `/etc/fstab` (1). Both write blanks and backslashes as octal escapes.
+#[cfg(any(target_os = "linux", test))]
 pub(crate) fn mount_points(table: &str, column: usize) -> Vec<PathBuf> {
     table
         .lines()
         .filter(|line| !line.trim_start().starts_with('#'))
         .filter_map(|line| line.split_ascii_whitespace().nth(column))
         .map(unescape_octal)
-        .filter(|path| path.is_absolute())
+        .filter(|path| path.has_root())
         .collect()
 }
 
+#[cfg(any(target_os = "linux", test))]
 fn unescape_octal(field: &str) -> PathBuf {
     let mut bytes = Vec::with_capacity(field.len());
     let mut rest = field.as_bytes();
@@ -116,7 +119,16 @@ fn unescape_octal(field: &str) -> PathBuf {
             }
         }
     }
-    PathBuf::from(OsString::from_vec(bytes))
+    #[cfg(unix)]
+    {
+        use std::ffi::OsString;
+        use std::os::unix::ffi::OsStringExt;
+        PathBuf::from(OsString::from_vec(bytes))
+    }
+    #[cfg(not(unix))]
+    {
+        PathBuf::from(String::from_utf8_lossy(&bytes).into_owned())
+    }
 }
 
 #[cfg(test)]

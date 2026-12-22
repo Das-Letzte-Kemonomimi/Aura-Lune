@@ -1,10 +1,43 @@
 [
   {
+    "version": "3.0.0",
+    "codename": "Horizons",
+    "date": "2026-12-22",
+    "author": "Das Letzte Kemonomimi & Kamuri",
+    "isLatest": true,
+    "added": [
+      {
+        "en": "Added native Windows 10 and 11 support with WASAPI audio output, system media controls, desktop notifications, credential storage, and both installer and portable packages.",
+        "pl": "Dodano natywną obsługę Windows 10 i 11 z wyjściem audio WASAPI, systemowym sterowaniem odtwarzaniem, powiadomieniami, magazynem poświadczeń oraz wersją instalacyjną i przenośną."
+      },
+      {
+        "en": "Crash & diagnostic logging with one-click .txt export and copyable summary in Settings -> About for easy sharing on Discord and GitHub. Logs stay strictly capped under 7.5 MB, minimize disk writes, and automatically hide tokens, keys, and home usernames.",
+        "pl": "Rejestrowanie awarii i logów diagnostycznych z eksportem do pliku .txt i kopiowalnym podsumowaniem w Ustawienia -> O aplikacji, wygodnym do udostępniania na Discordzie i GitHubie. Logi mają twardy limit poniżej 7,5 MB, oszczędzają dysk i automatycznie ukrywają tokeny, klucze oraz nazwę użytkownika."
+      }
+    ],
+    "changed": [
+      {
+        "en": "Cleaned up Settings and other panels by removing repetitive descriptions under self-explanatory labels, and moved the version label and update badge out of the top bar into the Settings sidebar footer (with a subtle dot on the Settings button when an update is ready).",
+        "pl": "Uporządkowano ustawienia i inne panele, usuwając zbędne opisy pod oczywistymi etykietami, oraz przeniesiono numer wersji i znacznik aktualizacji z górnego paska do stopki panelu bocznego ustawień (z dyskretną kropką na przycisku ustawień, gdy dostępna jest aktualizacja)."
+      }
+    ],
+    "fixed": [
+      {
+        "en": "Fixed the library song count in the top bar and inside Music Folders on Windows, and cleaned up Windows folder paths so they display properly without technical prefixes.",
+        "pl": "Naprawiono licznik utworów w górnym pasku biblioteki i w ustawieniach folderów muzyki na Windows oraz poprawiono wyświetlanie ścieżek bez prefiksów technicznych."
+      },
+      {
+        "en": "Improved Windows reliability across drag and drop, file renaming, stem ZIP exports, downloads, and local album art in the system media controls.",
+        "pl": "Poprawiono działanie aplikacji na Windows przy przeciąganiu plików, zmianie ich nazw, eksporcie projektów stemów do ZIP, pobieraniu oraz wyświetlaniu lokalnych okładek w sterowaniu multimediami systemu."
+      }
+    ]
+  },
+  {
     "version": "2.7.0",
     "codename": "Downloads & Playlists",
     "date": "2026-12-18",
     "author": "Das Letzte Kemonomimi & Kamuri",
-    "isLatest": true,
+    "isLatest": false,
     "added": [
       {
         "en": "New Downloads tab and pop-out window: preview playlists and pick individual tracks before downloading, choose your audio format (Original, FLAC, Opus, M4A, MP3, OGG, WAV), follow live queue progress, and download tracks, albums or playlists directly from YouTube Music.",

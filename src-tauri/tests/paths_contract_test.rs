@@ -1,4 +1,5 @@
 use auralune_desktop::commands::integrations::search::secrets::write_private_file_0600;
+#[cfg(unix)]
 use auralune_desktop::commands::paths::{ensure_writable, ensure_writable_in};
 use std::fs;
 use std::path::PathBuf;
