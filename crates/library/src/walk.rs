@@ -51,7 +51,9 @@ pub(crate) fn walk_audio_files_with_cancel(
     on_progress: Option<&(dyn Fn(usize) + Send + Sync)>,
 ) -> WalkResult {
     let root_is_dir = is_folder_available(root);
-    let root_canon = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let root_canon = domain::paths::strip_verbatim_prefix(
+        root.canonicalize().unwrap_or_else(|_| root.to_path_buf()),
+    );
     let root_str = root_canon.display().to_string();
     let mut out = WalkResult {
         root_canon: root_canon.clone(),
@@ -100,7 +102,9 @@ pub(crate) fn walk_audio_files_with_cancel(
         }
         let path_str = if entry.path_is_symlink() || !symlink_dirs.is_empty() {
             match path.canonicalize() {
-                Ok(p) => p.display().to_string(),
+                Ok(p) => domain::paths::strip_verbatim_prefix(p)
+                    .display()
+                    .to_string(),
                 Err(_) => path.display().to_string(),
             }
         } else {

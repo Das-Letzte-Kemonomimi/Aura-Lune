@@ -14,6 +14,7 @@ use windows::Media::{
     SystemMediaTransportControlsButtonPressedEventArgs,
     SystemMediaTransportControlsTimelineProperties,
 };
+use windows::Storage::StorageFile;
 use windows::Storage::Streams::RandomAccessStreamReference;
 use windows::Win32::Foundation::{HWND, RPC_E_CHANGED_MODE};
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
@@ -249,19 +250,54 @@ fn apply_track(
     music.SetArtist(&HSTRING::from(info.artist.as_str()))?;
     music.SetAlbumTitle(&HSTRING::from(info.album.as_str()))?;
 
-    if let Some(url) = info
-        .art_url
-        .as_deref()
-        .filter(|u| u.starts_with("https://"))
-    {
-        if let Ok(uri) = Uri::CreateUri(&HSTRING::from(url)) {
-            if let Ok(thumb) = RandomAccessStreamReference::CreateFromUri(&uri) {
-                let _ = updater.SetThumbnail(&thumb);
-            }
-        }
-    }
+    let thumbnail = info.art_url.as_deref().and_then(load_thumbnail);
+    let _ = updater.SetThumbnail(thumbnail.as_ref());
     updater.Update()?;
     apply_timeline(smtc, 0, info.duration_ms)
+}
+
+fn load_thumbnail(url: &str) -> Option<RandomAccessStreamReference> {
+    if url.starts_with("https://") {
+        let uri = Uri::CreateUri(&HSTRING::from(url)).ok()?;
+        return RandomAccessStreamReference::CreateFromUri(&uri).ok();
+    }
+    if url.starts_with("file://") || domain::paths::is_windows_path(url) {
+        let local = decode_local_art_path(url)?;
+        let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(local.as_str()))
+            .ok()?
+            .join()
+            .ok()?;
+        return RandomAccessStreamReference::CreateFromFile(&file).ok();
+    }
+    None
+}
+
+fn decode_local_art_path(raw: &str) -> Option<String> {
+    let stripped = domain::paths::strip_file_uri_str(raw);
+    let decoded = if stripped.contains('%') {
+        percent_decode_utf8(&stripped).unwrap_or_else(|| stripped.into_owned())
+    } else {
+        stripped.into_owned()
+    };
+    let clean = domain::paths::strip_verbatim_prefix_str(&decoded).replace('/', "\\");
+    (!clean.is_empty()).then_some(clean)
+}
+
+fn percent_decode_utf8(input: &str) -> Option<String> {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
 }
 
 fn apply_timeline(

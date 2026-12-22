@@ -340,7 +340,7 @@ fn local_path_from_uri(path: &str) -> String {
                 return file_path.to_string_lossy().into_owned();
             }
         }
-        return path.strip_prefix("file://").unwrap_or(path).to_string();
+        return domain::paths::strip_file_uri_str(path).into_owned();
     }
     path.to_string()
 }

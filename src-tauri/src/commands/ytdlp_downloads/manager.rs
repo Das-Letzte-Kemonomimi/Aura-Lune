@@ -827,11 +827,13 @@ impl YtDlpDownloadManager {
             .await
             .map_err(|e| CommandError::from(e).context("Failed to index downloaded track"))?;
 
-        let canonical_str = filepath
-            .canonicalize()
-            .unwrap_or_else(|_| filepath.to_path_buf())
-            .to_string_lossy()
-            .into_owned();
+        let canonical_str = domain::paths::strip_verbatim_prefix(
+            filepath
+                .canonicalize()
+                .unwrap_or_else(|_| filepath.to_path_buf()),
+        )
+        .to_string_lossy()
+        .into_owned();
         let raw_str = filepath.to_string_lossy().into_owned();
         let lookup_paths = if canonical_str == raw_str {
             vec![canonical_str]

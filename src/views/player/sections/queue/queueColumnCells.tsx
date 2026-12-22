@@ -3,6 +3,7 @@ import { ListPlus, MoreVertical, X } from '../../../../components/ui/icons';
 import { IconButton } from '../../../../components/ui';
 import type { Translations } from '../../../../i18n';
 import type { AlbumRecord, TrackRecord } from '../../../../types/library';
+import { stripFileScheme } from '../../../../utils/exportPaths';
 import { cn } from '../../../../utils/cn';
 import { isProviderUri } from '../../../../utils/providerUri';
 import { isStreamUri } from '../../../../utils/radioStation';
@@ -136,7 +137,7 @@ function qualityCell(row: QueueCellRow): React.ReactNode {
 }
 
 function pathCell(row: QueueCellRow, env: QueueCellEnv): React.ReactNode {
-  const path = row.uri.replace(/^file:\/\//, '');
+  const path = stripFileScheme(row.uri);
   if (isProviderUri(row.uri) || isStreamUri(row.uri)) {
     return (
       <span title={path} className="min-w-0 truncate font-mono text-xs text-fg-muted">

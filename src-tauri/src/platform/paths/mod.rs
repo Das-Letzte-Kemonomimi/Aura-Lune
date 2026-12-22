@@ -45,3 +45,8 @@ pub fn default_pictures_dir() -> Option<PathBuf> {
 pub fn log_dir() -> Option<PathBuf> {
     imp::log_dir()
 }
+
+/// System-installed sample track locations to probe before extracting the embedded sample.
+pub fn system_sample_track_paths() -> &'static [&'static str] {
+    imp::system_sample_track_paths()
+}

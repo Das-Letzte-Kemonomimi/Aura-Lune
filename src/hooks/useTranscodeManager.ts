@@ -6,7 +6,7 @@ import type { Language, Translations, getTranslations } from '../i18n';
 import { useTauriEvent } from './useTauriEvent';
 import { parseBoolean, usePersistedState } from './usePersistedState';
 import { fmt } from '../utils/fmt';
-import { defaultExportPath, dirnameOf, stripFileScheme } from '../utils/exportPaths';
+import { basenameOf, defaultExportPath, dirnameOf, stripFileScheme } from '../utils/exportPaths';
 
 export const TRANSCODE_AUTO_ENQUEUE_STORAGE_KEY = 'auralune_transcode_auto_enqueue';
 /** Folder of the last export destination: where the next export goes when there is no source file. */
@@ -160,14 +160,7 @@ export function useTranscodeManager({
     ) => {
       const curSource = sourcePath || filePath;
       if (!curSource) return;
-      let clean = curSource;
-      if (clean.startsWith('file://')) {
-        try {
-          clean = decodeURIComponent(clean.replace(/^file:\/\//, ''));
-        } catch {
-          clean = clean.replace(/^file:\/\//, '');
-        }
-      }
+      const clean = stripFileScheme(curSource);
       const lastDot = clean.lastIndexOf('.');
       let base = lastDot > 0 ? clean.substring(0, lastDot) : clean;
       base = base.replace(/_loop_\d+-(?:\d+|end)$/i, '');
@@ -216,7 +209,7 @@ export function useTranscodeManager({
       const ext = transcodeFormat.toLowerCase();
       let defaultName = `converted_sample.${ext}`;
       if (filePath) {
-        const fileName = filePath.split('/').pop() || filePath;
+        const fileName = basenameOf(filePath);
         const lastDot = fileName.lastIndexOf('.');
         const base = lastDot > 0 ? fileName.substring(0, lastDot) : fileName;
         defaultName = `${base}.${ext}`;
@@ -239,13 +232,7 @@ export function useTranscodeManager({
   const handleUseCurrentTrackAsSource = useCallback(() => {
     let curPath = currentPlayingTrack?.path || status.current_track?.uri;
     if (curPath) {
-      if (curPath.startsWith('file://')) {
-        try {
-          curPath = decodeURIComponent(curPath.replace(/^file:\/\//, ''));
-        } catch {
-          curPath = curPath.replace(/^file:\/\//, '');
-        }
-      }
+      curPath = stripFileScheme(curPath);
       setFilePath(curPath);
       const lastDot = curPath.lastIndexOf('.');
       let base = lastDot > 0 ? curPath.substring(0, lastDot) : curPath;
@@ -282,13 +269,7 @@ export function useTranscodeManager({
   const handleExportLoopFromModal = useCallback((a: number | null, b: number | null) => {
     let curPath = currentPlayingTrack?.path || status.current_track?.uri || filePath;
     if (curPath) {
-      if (curPath.startsWith('file://')) {
-        try {
-          curPath = decodeURIComponent(curPath.replace(/^file:\/\//, ''));
-        } catch {
-          curPath = curPath.replace(/^file:\/\//, '');
-        }
-      }
+      curPath = stripFileScheme(curPath);
       setFilePath(curPath);
       const lastDot = curPath.lastIndexOf('.');
       let base = lastDot > 0 ? curPath.substring(0, lastDot) : curPath;
@@ -378,23 +359,9 @@ export function useTranscodeManager({
         };
       }
 
-      let cleanInput = filePath;
-      if (cleanInput.startsWith('file://')) {
-        try {
-          cleanInput = decodeURIComponent(cleanInput.replace(/^file:\/\//, ''));
-        } catch {
-          cleanInput = cleanInput.replace(/^file:\/\//, '');
-        }
-      }
+      const cleanInput = stripFileScheme(filePath);
 
-      let cleanOutput = transcodeOutput;
-      if (cleanOutput.startsWith('file://')) {
-        try {
-          cleanOutput = decodeURIComponent(cleanOutput.replace(/^file:\/\//, ''));
-        } catch {
-          cleanOutput = cleanOutput.replace(/^file:\/\//, '');
-        }
-      }
+      let cleanOutput = stripFileScheme(transcodeOutput);
 
       if (timeRange && cleanOutput.includes('_loop_')) {
         cleanOutput = cleanOutput.replace(/_loop_\d+-(?:\d+|end)(\.[a-z0-9]+)$/i, `_loop_${timeRange.start_ms}-${timeRange.end_ms ?? 'end'}$1`);
@@ -421,7 +388,7 @@ export function useTranscodeManager({
       }
 
       if (!renderedTrack) {
-        const fileName = cleanOutput.split('/').pop() || cleanOutput;
+        const fileName = basenameOf(cleanOutput);
         const lastDot = fileName.lastIndexOf('.');
         const title = lastDot > 0 ? fileName.substring(0, lastDot) : fileName;
         // The range is in source time; the DSP tempo and rate stretch the exported file.

@@ -149,3 +149,29 @@ file "album.flac" WAVE
     assert_eq!(sheet.tracks[0].title, "First Track");
     assert_eq!(sheet.tracks[0].performer.as_deref(), Some("Track Artist"));
 }
+
+#[test]
+fn test_m3u_export_relative_windows_file_uri() {
+    let entries = vec![
+        M3uEntry {
+            path_or_uri: "file:///C:/Users/Alice/Music/Album/01.flac".to_string(),
+            title: Some("One".to_string()),
+            artist: Some("Artist".to_string()),
+            duration_seconds: Some(120),
+        },
+        M3uEntry {
+            path_or_uri: r"c:\users\alice\music\02.mp3".to_string(),
+            title: Some("Two".to_string()),
+            artist: Some("Artist".to_string()),
+            duration_seconds: Some(130),
+        },
+    ];
+    let exported = M3uPlaylist::export_to_m3u8(
+        "WinMix",
+        &entries,
+        Some(Path::new(r"C:\Users\Alice\Music")),
+        true,
+    );
+    assert!(exported.contains("Album\\01.flac\n"), "got:\n{exported}");
+    assert!(exported.contains("02.mp3\n"), "got:\n{exported}");
+}

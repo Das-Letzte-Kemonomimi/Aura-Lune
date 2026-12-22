@@ -2,6 +2,7 @@
 //! signal, which the app answers with a quick library refresh.
 
 use crate::folders::is_folder_available;
+#[cfg(target_os = "linux")]
 use crate::mounts::mount_points;
 use crate::LibraryScanner;
 use notify::event::{AccessKind, AccessMode, CreateKind, ModifyKind, RemoveKind};
@@ -101,8 +102,14 @@ impl LibraryWatch {
     /// differ from the last call. A folder that appears later (just added, or its drive plugged
     /// in) also counts as a change, since nobody saw what happened to it meanwhile. Blocking.
     pub fn update(&mut self, roots: &[PathBuf]) {
-        let table = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
-        self.update_with(roots, &mount_points(&table, 4));
+        #[cfg(target_os = "linux")]
+        let mounted = {
+            let table = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+            mount_points(&table, 4)
+        };
+        #[cfg(not(target_os = "linux"))]
+        let mounted: Vec<PathBuf> = Vec::new();
+        self.update_with(roots, &mounted);
     }
 
     fn update_with(&mut self, roots: &[PathBuf], mounted: &[PathBuf]) {

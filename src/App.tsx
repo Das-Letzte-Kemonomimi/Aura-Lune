@@ -1095,6 +1095,7 @@ export default function App() {
     activeTab: isMainTab(activeTab) ? activeTab : 'player',
     setActiveTab,
     tracks,
+    librarySummary: libraryManager.librarySummary,
     playlists,
     language,
     loc,

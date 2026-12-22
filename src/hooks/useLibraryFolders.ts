@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import { getSetting, setSetting } from '../api/settings';
 import type { LibraryFolder } from '../types/library';
+import { isPathUnder } from '../utils/exportPaths';
 
 export interface UseLibraryFoldersOptions {
   startLibraryCheck: (options?: { onlyIfChanged?: boolean }) => Promise<void>;
@@ -62,7 +63,7 @@ export function useLibraryFolders({ startLibraryCheck, loadLibrary }: UseLibrary
       run(async () => {
         const selected = await invoke<string | null>('pick_folder');
         if (!selected) return;
-        const covering = libraryFolders.find((f) => selected === f.path || selected.startsWith(`${f.path}/`));
+        const covering = libraryFolders.find((f) => isPathUnder(selected, f.path));
         setLibraryFolders(await invoke<LibraryFolder[]>('add_library_folder', { path: selected }));
         if (covering) setCoveredBy(covering.path);
         await checkAndReload();

@@ -197,21 +197,32 @@ fn normalize_path(path: &Path) -> String {
 
 /// Computes the path of `target_path` relative to `base_dir`.
 fn compute_relative_path(target_path: &str, base_dir: &Path) -> String {
-    // If the target is a URI (e.g. http:// or file://), leave it unchanged
+    // If the target is a remote URI (http:// or https://), leave it unchanged.
     if target_path.starts_with("http://") || target_path.starts_with("https://") {
         return target_path.to_string();
     }
 
-    let clean_path = if let Some(stripped) = target_path.strip_prefix("file://") {
-        stripped
-    } else {
-        target_path
-    };
+    let clean_path = crate::paths::strip_file_uri_str(target_path);
+    let base_raw = base_dir.to_string_lossy();
+    let base_clean = crate::paths::strip_verbatim_prefix_str(&base_raw);
 
-    let target = Path::new(clean_path);
+    if crate::paths::is_windows_path(&clean_path) || crate::paths::is_windows_path(&base_clean) {
+        let target_norm = clean_path.replace('/', "\\");
+        let base_norm = base_clean.replace('/', "\\");
+        let base_trimmed = base_norm.trim_end_matches('\\');
+        if target_norm.len() > base_trimmed.len()
+            && target_norm[..base_trimmed.len()].eq_ignore_ascii_case(base_trimmed)
+            && target_norm.as_bytes().get(base_trimmed.len()) == Some(&b'\\')
+        {
+            return target_norm[base_trimmed.len() + 1..].to_string();
+        }
+        return clean_path.into_owned();
+    }
+
+    let target = Path::new(clean_path.as_ref());
     if let Ok(rel) = target.strip_prefix(base_dir) {
         rel.to_string_lossy().to_string()
     } else {
-        clean_path.to_string()
+        clean_path.into_owned()
     }
 }

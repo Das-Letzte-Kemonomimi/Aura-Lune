@@ -88,6 +88,47 @@ pub fn strip_verbatim_prefix(path: PathBuf) -> PathBuf {
     }
 }
 
+/// Whether `path` looks like an absolute or verbatim Windows path (`C:\`, `C:/`, `\\server\share`,
+/// or `\\?\...`).
+pub fn is_windows_path(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    if bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        return bytes[2] == b'\\' || bytes[2] == b'/';
+    }
+    path.starts_with(r"\\")
+}
+
+/// Strips a `file://` URI scheme (including optional `localhost` host and the leading `/` before a
+/// Windows drive letter like `file:///C:/Users/...` → `C:/Users/...`) and any Windows verbatim
+/// prefix (`\\?\`).
+pub fn strip_file_uri_str(raw: &str) -> Cow<'_, str> {
+    let rest = if raw.len() >= 7 && raw[..7].eq_ignore_ascii_case("file://") {
+        let after_scheme = &raw[7..];
+        let after_host = if after_scheme.len() >= 10
+            && after_scheme[..9].eq_ignore_ascii_case("localhost")
+            && after_scheme.as_bytes()[9] == b'/'
+        {
+            &after_scheme[9..]
+        } else {
+            after_scheme
+        };
+        let bytes = after_host.as_bytes();
+        if bytes.len() >= 4
+            && bytes[0] == b'/'
+            && bytes[1].is_ascii_alphabetic()
+            && bytes[2] == b':'
+            && (bytes[3] == b'/' || bytes[3] == b'\\')
+        {
+            &after_host[1..]
+        } else {
+            after_host
+        }
+    } else {
+        raw
+    };
+    strip_verbatim_prefix_str(rest)
+}
+
 /// Whether a single filename segment is a reserved Windows device name (case-insensitive,
 /// ignoring extensions and trailing dots/spaces).
 pub fn is_windows_reserved_name(segment: &str) -> bool {

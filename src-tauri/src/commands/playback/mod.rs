@@ -168,19 +168,23 @@ pub struct SampleTrackDto {
 }
 
 pub fn resolve_or_extract_sample_track(data_dir: &Path) -> Option<SampleTrackDto> {
-    let candidates = [
+    let mut candidates = vec![
         data_dir.join("sample").join("Skrzydła Białe.flac"),
         PathBuf::from("tests/fixtures/Skrzydła Białe.flac"),
-        PathBuf::from("/usr/share/auralune/Skrzydła Białe.flac"),
     ];
+    for sys_path in crate::platform::paths::system_sample_track_paths() {
+        candidates.push(PathBuf::from(sys_path));
+    }
 
     for candidate in &candidates {
         if candidate.exists() && candidate.is_file() {
-            let path_str = candidate
-                .canonicalize()
-                .unwrap_or_else(|_| candidate.clone())
-                .to_string_lossy()
-                .to_string();
+            let path_str = domain::paths::strip_verbatim_prefix(
+                candidate
+                    .canonicalize()
+                    .unwrap_or_else(|_| candidate.clone()),
+            )
+            .to_string_lossy()
+            .to_string();
             return Some(SampleTrackDto {
                 path: path_str,
                 title: "Skrzydła Białe".to_string(),
@@ -201,11 +205,13 @@ pub fn resolve_or_extract_sample_track(data_dir: &Path) -> Option<SampleTrackDto
         let _ = std::fs::create_dir_all(parent);
     }
     if std::fs::write(&target_path, EMBEDDED_SAMPLE).is_ok() {
-        let path_str = target_path
-            .canonicalize()
-            .unwrap_or_else(|_| target_path.clone())
-            .to_string_lossy()
-            .to_string();
+        let path_str = domain::paths::strip_verbatim_prefix(
+            target_path
+                .canonicalize()
+                .unwrap_or_else(|_| target_path.clone()),
+        )
+        .to_string_lossy()
+        .to_string();
         Some(SampleTrackDto {
             path: path_str,
             title: "Skrzydła Białe".to_string(),
@@ -233,8 +239,8 @@ pub fn normalize_path_or_url(input: &str, cwd: Option<&str>) -> Option<String> {
                 }
             }
         }
-        let stripped = trimmed.trim_start_matches("file://");
-        let p = Path::new(stripped);
+        let stripped = domain::paths::strip_file_uri_str(trimmed);
+        let p = Path::new(stripped.as_ref());
         if p.exists() {
             return Some(p.to_string_lossy().to_string());
         }
@@ -245,7 +251,11 @@ pub fn normalize_path_or_url(input: &str, cwd: Option<&str>) -> Option<String> {
     let p = Path::new(trimmed);
     if p.is_file() {
         if let Ok(canonical) = p.canonicalize() {
-            return Some(canonical.to_string_lossy().to_string());
+            return Some(
+                domain::paths::strip_verbatim_prefix(canonical)
+                    .to_string_lossy()
+                    .to_string(),
+            );
         }
         return Some(trimmed.to_string());
     }
@@ -254,7 +264,11 @@ pub fn normalize_path_or_url(input: &str, cwd: Option<&str>) -> Option<String> {
         let joined = Path::new(c).join(trimmed);
         if joined.is_file() {
             if let Ok(canonical) = joined.canonicalize() {
-                return Some(canonical.to_string_lossy().to_string());
+                return Some(
+                    domain::paths::strip_verbatim_prefix(canonical)
+                        .to_string_lossy()
+                        .to_string(),
+                );
             }
             return Some(joined.to_string_lossy().to_string());
         }
@@ -296,7 +310,9 @@ pub async fn resolve_queue_item(path: &str, state: &AppState) -> QueueItem {
         .flatten();
     if track_opt.is_none() {
         if let Ok(canonical) = Path::new(path).canonicalize() {
-            let canon_str = canonical.to_string_lossy().to_string();
+            let canon_str = domain::paths::strip_verbatim_prefix(canonical)
+                .to_string_lossy()
+                .to_string();
             track_opt = state
                 .db
                 .find_track_by_path_or_uri(&canon_str)

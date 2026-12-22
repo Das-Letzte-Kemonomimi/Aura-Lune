@@ -52,7 +52,10 @@ impl YtDlpRunner for DefaultYtDlpRunner {
         &self,
         request: &YtDlpRequest<'_>,
     ) -> Result<ResolvedStream, ProviderError> {
-        run_ytdlp_command(tokio::process::Command::new("yt-dlp"), request).await
+        let mut cmd = tokio::process::Command::new("yt-dlp");
+        #[cfg(windows)]
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        run_ytdlp_command(cmd, request).await
     }
 }
 

@@ -3,6 +3,7 @@ import { parseCrossfadeSetting } from '../utils/crossfade';
 import { errorMessage, invoke } from '../api/ipc';
 import { getSetting, setSetting } from '../api/settings';
 import { isBackgroundMediaPath } from '../utils/mediaUrl';
+import { isWindowsPath, stripFileScheme } from '../utils/exportPaths';
 import { clampPreampDb, parseFiniteSetting } from '../utils/preamp';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -475,19 +476,12 @@ export function useAppBootstrap({
         for (const line of lines) {
           const trimmed = line.trim();
           if (trimmed && !trimmed.startsWith('#')) {
-            if (trimmed.startsWith('file://')) {
-              try {
-                const decoded = decodeURIComponent(new URL(trimmed).pathname);
-                if (decoded && !paths.includes(decoded)) {
-                  paths.push(decoded);
-                }
-              } catch {
-                const plain = decodeURIComponent(trimmed.replace('file://', ''));
-                if (plain && !paths.includes(plain)) {
-                  paths.push(plain);
-                }
+            if (/^file:\/\//i.test(trimmed)) {
+              const decoded = stripFileScheme(trimmed);
+              if (decoded && !paths.includes(decoded)) {
+                paths.push(decoded);
               }
-            } else if (trimmed.startsWith('/')) {
+            } else if (trimmed.startsWith('/') || isWindowsPath(trimmed)) {
               if (!paths.includes(trimmed)) {
                 paths.push(trimmed);
               }

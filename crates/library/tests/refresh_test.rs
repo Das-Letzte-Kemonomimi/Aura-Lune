@@ -14,7 +14,7 @@ fn temp_dir(name: &str) -> PathBuf {
             .as_nanos()
     ));
     std::fs::create_dir_all(&dir).unwrap();
-    dir.canonicalize().unwrap()
+    domain::paths::strip_verbatim_prefix(dir.canonicalize().unwrap())
 }
 
 fn fixture(name: &str) -> PathBuf {
