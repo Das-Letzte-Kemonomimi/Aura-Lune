@@ -36,7 +36,6 @@ pub const FPCALC_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[cfg(target_os = "windows")]
 fn fpcalc_command() -> tokio::process::Command {
-    use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut cmd = tokio::process::Command::new("fpcalc.exe");
     cmd.creation_flags(CREATE_NO_WINDOW);

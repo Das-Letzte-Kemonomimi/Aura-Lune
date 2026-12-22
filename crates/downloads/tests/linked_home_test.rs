@@ -1,9 +1,10 @@
 //! Its own test binary because it changes `$HOME`, which other tests read.
 
+#![cfg(unix)]
+
 use downloads::validate_safe_destination_path;
 use std::fs;
 
-#[cfg(unix)]
 #[test]
 fn test_destination_policy_follows_a_symlinked_home() {
     use std::os::unix::fs::symlink;

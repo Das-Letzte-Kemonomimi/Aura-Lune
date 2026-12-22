@@ -2,9 +2,6 @@
 //! (updates, the desktop entry and icons, GStreamer paths) or are out of reach (the host's
 //! browser profiles). See `packaging/flatpak/README.md`.
 
-use std::path::Path;
-use std::sync::OnceLock;
-
 /// Flatpak application ID, as in `packaging/flatpak/com.auralune.player.yml`.
 pub const FLATPAK_APP_ID: &str = "com.auralune.player";
 
@@ -12,6 +9,8 @@ pub const FLATPAK_APP_ID: &str = "com.auralune.player";
 pub fn is_flatpak() -> bool {
     #[cfg(target_os = "linux")]
     {
+        use std::path::Path;
+        use std::sync::OnceLock;
         static FLATPAK: OnceLock<bool> = OnceLock::new();
         *FLATPAK.get_or_init(|| Path::new("/.flatpak-info").is_file())
     }

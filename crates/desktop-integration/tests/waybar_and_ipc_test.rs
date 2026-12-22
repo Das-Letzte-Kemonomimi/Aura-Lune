@@ -1,6 +1,7 @@
-use desktop_integration::{
-    waybar_status_changed, write_waybar_status_to_path, ControlIpcServer, WaybarStatus,
-};
+#[cfg(target_os = "linux")]
+use desktop_integration::write_waybar_status_to_path;
+use desktop_integration::{waybar_status_changed, ControlIpcServer, WaybarStatus};
+#[cfg(target_os = "linux")]
 use std::fs;
 
 #[test]

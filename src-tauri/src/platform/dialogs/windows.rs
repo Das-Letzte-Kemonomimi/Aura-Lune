@@ -107,7 +107,7 @@ pub(super) fn pick_save_destination(
         .set_title("Choose where to save")
         .set_file_name(default_name);
     if !ext.is_empty() {
-        dialog = dialog.add_filter(&format!("Files (*.{ext})"), &[ext]);
+        dialog = dialog.add_filter(format!("Files (*.{ext})"), &[ext]);
     }
     if let Some(dir) = paths::home_dir() {
         dialog = dialog.set_directory(dir);
@@ -123,8 +123,7 @@ pub(super) fn pick_custom_file(title: &str, filter: &str) -> Result<Option<Strin
     let mut dialog = rfd::FileDialog::new().set_title(title);
     let (label, exts) = parse_filter_extensions(filter);
     if !exts.is_empty() {
-        let refs: Vec<&str> = exts.iter().map(String::as_str).collect();
-        dialog = dialog.add_filter(&label, &refs);
+        dialog = dialog.add_filter(label, &exts);
     }
     if let Some(dir) = paths::home_dir() {
         dialog = dialog.set_directory(dir);

@@ -111,10 +111,9 @@ pub(super) async fn replace_executable_file(
     }
 
     let err = last_err.unwrap_or_else(|| {
-        std::io::Error::new(
-            std::io::ErrorKind::Other,
-            format!("Could not replace {label} because the file is in use"),
-        )
+        std::io::Error::other(format!(
+            "Could not replace {label} because the file is in use"
+        ))
     });
     Err(CommandError::from(err).context(format!(
         "Failed to install {label} (close any running {label} process and retry)"
