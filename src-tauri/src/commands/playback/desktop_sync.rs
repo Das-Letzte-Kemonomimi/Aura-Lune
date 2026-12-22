@@ -6,14 +6,13 @@ use domain::PlaybackState;
 use tauri::State;
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 static MPRIS_METADATA_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Synchronizes playback state changes to desktop integrations (MPRIS D-Bus and Discord RPC).
 pub fn sync_desktop_playback_state(state: &AppState, new_state: PlaybackState) {
-    if let Some(mpris) = &state.mpris {
-        mpris.enqueue_playback_status(new_state);
-    }
+    state.media_controls.update_playback_status(new_state);
 
     let Some(discord) = &state.discord_rpc else {
         return;
@@ -54,14 +53,14 @@ pub fn normalize_art_url(art_url: Option<&str>) -> Option<String> {
     Some(audio_engine::uri::media_uri(&path.to_string_lossy()))
 }
 
-/// Resolves `auralune-media://localhost/cover/...` (at `768` px thumbnail resolution) or HTTP(S)/local paths
-/// to an MPRIS-compatible URI (`file://` or `http(s)://`), dropping `data:` URIs.
+/// Resolves media-protocol cover URLs (at `768` px thumbnail resolution) or HTTP(S)/local paths
+/// to an MPRIS/SMTC-compatible URI (`file://` or `http(s)://`), dropping `data:` URIs.
 pub async fn resolve_art_url_for_mpris(state: &AppState, art_url: Option<&str>) -> Option<String> {
     let url = art_url?.trim();
     if url.is_empty() || url.starts_with("data:") {
         return None;
     }
-    if url.starts_with("auralune-media://") {
+    if crate::media_protocol::is_media_url(url) {
         let route = crate::media_protocol::parse_media_route(url)?;
         let path = crate::media_protocol::resolve_cover_thumbnail_path(
             state,
@@ -241,30 +240,33 @@ pub fn sync_mpris_from_queue_item(item: &QueueItem, state: &AppState) {
     let keys = parse_discord_metadata_keys(&title, &artist, &album);
     let cached_art = lookup_discord_cached_art(state, &keys, None, &keys.cache_key);
 
-    if let Some(mpris) = &state.mpris {
-        let track_info = desktop_integration::MprisTrackInfo {
+    if state.media_controls.is_active() {
+        let track_info = desktop_integration::MediaTrackInfo {
             title: title.clone(),
             artist: artist.clone(),
             album: album.clone(),
             duration_ms,
             art_url: cached_art.clone(),
         };
-        mpris.enqueue_track(track_info);
-        mpris.enqueue_playback_status(state.engine.state());
+        state.media_controls.update_track(track_info);
+        state
+            .media_controls
+            .update_playback_status(state.engine.state());
 
         if cached_art.is_none() {
             if let Some(tid) = item.track_id {
-                let mpris = mpris.clone();
+                let controls = Arc::clone(&state.media_controls);
                 let st = state.clone();
                 let t = title.clone();
                 let a = artist.clone();
                 let alb = album.clone();
                 state.rt.spawn(async move {
-                    let media_url = format!("auralune-media://localhost/cover/track/{tid}?s=768");
+                    let origin = crate::media_protocol::media_origin();
+                    let media_url = format!("{origin}/cover/track/{tid}?s=768");
                     if let Some(local_art) = resolve_art_url_for_mpris(&st, Some(&media_url)).await
                     {
                         if MPRIS_METADATA_SEQ.load(Ordering::Relaxed) == meta_seq {
-                            mpris.enqueue_track(desktop_integration::MprisTrackInfo {
+                            controls.update_track(desktop_integration::MediaTrackInfo {
                                 title: t,
                                 artist: a,
                                 album: alb,
@@ -336,14 +338,16 @@ pub async fn update_mpris_metadata(
         return Ok(());
     }
 
-    if let Some(mpris) = &state.mpris {
-        mpris.enqueue_track(desktop_integration::MprisTrackInfo {
-            title: title.clone(),
-            artist: artist.clone(),
-            album: album.clone(),
-            duration_ms,
-            art_url: normalized_art.clone(),
-        });
+    if state.media_controls.is_active() {
+        state
+            .media_controls
+            .update_track(desktop_integration::MediaTrackInfo {
+                title: title.clone(),
+                artist: artist.clone(),
+                album: album.clone(),
+                duration_ms,
+                art_url: normalized_art.clone(),
+            });
     }
 
     if let Some(discord) = &state.discord_rpc {
@@ -731,9 +735,9 @@ impl desktop_integration::PlaybackHostBridge for HostPlaybackBridge {
             .engine
             .set_volume(volume)
             .map_err(HostBridgeError::from)?;
-        if let Some(mpris) = &state.mpris {
-            state.mpris_volume.schedule_update(mpris, &state.rt, volume);
-        }
+        state
+            .mpris_volume
+            .schedule_update(&state.media_controls, &state.rt, volume);
         state.session_saver.request_periodic_save();
         Ok(())
     }

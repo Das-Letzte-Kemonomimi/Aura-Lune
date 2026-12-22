@@ -10,7 +10,7 @@ fn fixture_uri() -> String {
         .parent()
         .unwrap()
         .join("tests/fixtures/test_sine_440hz.wav");
-    format!("file://{}", path.display())
+    crate::uri::media_uri(&path.to_string_lossy())
 }
 
 fn queue_item(id: &str, uri: String) -> QueueItem {

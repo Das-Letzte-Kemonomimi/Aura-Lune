@@ -15,22 +15,22 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 
 const build: BuildInfo = {
-  version: '1.1.6-dev',
+  version: '2.7.0',
   commit: 'a'.repeat(40),
   commit_short: 'aaaaaaa',
-  channel: 'dev',
+  channel: 'stable',
   install_kind: 'app_image_managed',
 };
 
 function updateInfo(overrides: Partial<UpdateInfo> = {}): UpdateInfo {
   return {
     available: true,
-    channel: 'dev',
-    current_version: '1.1.6-dev',
+    channel: 'stable',
+    current_version: '2.7.0',
     current_commit: build.commit,
-    latest_version: 'dev-bbbbbbb',
-    latest_commit: 'b'.repeat(40),
-    release_url: 'https://github.com/x/y/releases/tag/dev-build',
+    latest_version: '2.8.0',
+    latest_commit: null,
+    release_url: 'https://github.com/x/y/releases/tag/v2.8.0',
     release_notes: null,
     asset: null,
     install_kind: 'app_image_managed',
@@ -62,7 +62,7 @@ describe('useUpdateManager', () => {
 
     await waitFor(() => expect(listeners.has('auralune://update-checked')).toBe(true));
     act(() => listeners.get('auralune://update-checked')!({ payload: updateInfo() }));
-    expect(result.current.info?.latest_version).toBe('dev-bbbbbbb');
+    expect(result.current.info?.latest_version).toBe('2.8.0');
     expect(result.current.hasUpdate).toBe(true);
   });
 
@@ -76,7 +76,7 @@ describe('useUpdateManager', () => {
   });
 
   it('hides the badge for a skipped version and stores the choice', async () => {
-    mockBackend({ update_skipped_version: 'dev-bbbbbbb' });
+    mockBackend({ update_skipped_version: '2.8.0' });
     const { result } = renderHook(() => useUpdateManager());
     await waitFor(() => expect(listeners.has('auralune://update-checked')).toBe(true));
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('get_app_setting', { key: 'update_skipped_version' }));
@@ -84,13 +84,13 @@ describe('useUpdateManager', () => {
     await waitFor(() => expect(result.current.isSkipped).toBe(true));
     expect(result.current.hasUpdate).toBe(false);
 
-    act(() => listeners.get('auralune://update-checked')!({ payload: updateInfo({ latest_version: 'dev-ccccccc' }) }));
+    act(() => listeners.get('auralune://update-checked')!({ payload: updateInfo({ latest_version: '2.9.0' }) }));
     expect(result.current.hasUpdate).toBe(true);
 
     await act(() => result.current.skip());
     expect(invokeMock).toHaveBeenCalledWith('set_app_setting', {
       key: 'update_skipped_version',
-      value: 'dev-ccccccc',
+      value: '2.9.0',
     });
     expect(result.current.hasUpdate).toBe(false);
   });

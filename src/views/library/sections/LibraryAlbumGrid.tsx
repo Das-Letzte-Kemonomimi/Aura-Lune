@@ -1,15 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Disc, Search } from '../../../components/ui/icons';
+import { invoke } from '../../../api/ipc';
 import type { LibraryViewProps } from '../LibraryView';
-import type { AlbumRecord } from '../../../types/library';
+import type { AlbumRecord, AlbumWithStatsRecord, TrackRecord } from '../../../types/library';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
 import { Button, EmptyState } from '../../../components/ui';
+import { usePersistedState } from '../../../hooks/usePersistedState';
 import { AlphaJumpRail } from './AlphaJumpRail';
 import { buildLetterIndex } from './alphaIndexModel';
-import { useProgressiveCount } from '../../../hooks/useProgressiveCount';
+import { LibraryPagination } from './LibraryPagination';
+import { clampPage, pageOfIndex, pageRange, parsePageSize } from './paginationModel';
 import { buildAlbumStats, type AlbumStats } from './albumModel';
 import { AlbumRow, AlbumTile, type AlbumActions } from './AlbumTiles';
+
+const DEFAULT_ALBUM_PAGE_SIZE = 50;
 
 export type LibraryAlbumGridProps = Pick<LibraryViewProps, 'sortedAlbums' | 'albums' | 'loc' | 'setAlbumCoverFilter' | 'albumSortField' | 'albumViewMode' | 'albumGridSize' | 'librarySearch' | 'setLibrarySearch' | 'tracks' | 'handleOpenAlbumDetail' | 'handlePlayAlbum' | 'handleAddAlbumToQueue' | 'handleOpenCoverPicker' | 'handleOpenMbModal' | 'currentPlayingTrack' | 'status'> & {
   formatAlbumDuration: (ms: number) => string;
@@ -45,14 +50,43 @@ export const LibraryAlbumGrid: React.FC<LibraryAlbumGridProps> = ({
   status,
   tracks,
 }) => {
-  const statsByAlbum = useMemo(() => buildAlbumStats(tracks), [tracks]);
-  const [jumpFloor, setJumpFloor] = useState(0);
+  const hasPrecomputedStats = albums.length > 0 && 'track_count' in albums[0];
+  const statsByAlbum = useMemo(() => {
+    if (hasPrecomputedStats) {
+      const m = new Map<number, AlbumStats>();
+      for (const a of albums as AlbumWithStatsRecord[]) {
+        m.set(a.id, {
+          trackCount: a.track_count,
+          durationMs: a.duration_ms,
+          format: a.format,
+          hiRes: a.hi_res,
+          playCount: a.play_count,
+          heardCount: a.heard_count,
+          years: a.min_year && a.min_year > 0 ? [a.min_year] : a.year && a.year > 0 ? [a.year] : [],
+        });
+      }
+      return m;
+    }
+    return buildAlbumStats(tracks);
+  }, [albums, hasPrecomputedStats, tracks]);
+
+  const total = sortedAlbums.length;
+  const [pageSize, setPageSize] = usePersistedState('auralune_library_album_page_size', DEFAULT_ALBUM_PAGE_SIZE, { parse: parsePageSize });
+  const listKey = `${albumSortField}|${albumViewMode}|${albumGridSize}|${librarySearch}|${total}|${pageSize}`;
+  const [pageState, setPageState] = useState({ key: listKey, page: 1 });
+  const page = clampPage(pageState.key === listKey ? pageState.page : 1, total, pageSize);
+  const { start, end } = pageRange(page, total, pageSize);
+  const visibleAlbums = useMemo(() => sortedAlbums.slice(start, end), [sortedAlbums, start, end]);
   const [pendingJump, setPendingJump] = useState<number | null>(null);
+  const topRef = useRef<HTMLDivElement | null>(null);
   const itemsRef = useRef<HTMLDivElement | null>(null);
-  const visibleCount = useProgressiveCount(sortedAlbums.length, `${albumViewMode}-${albumGridSize}`, 36, 36, jumpFloor);
-  const visibleAlbums = useMemo(() => sortedAlbums.slice(0, visibleCount), [sortedAlbums, visibleCount]);
   const playingAlbumId = currentPlayingTrack?.album_id ?? null;
   const playingState = status.state === 'Playing' ? 'playing' : 'paused';
+
+  const goToPage = useCallback((next: number) => {
+    setPageState({ key: listKey, page: next });
+    topRef.current?.scrollIntoView({ block: 'start' });
+  }, [listKey]);
 
   // The rail applies only while albums are ordered alphabetically by title or artist.
   const letterIndex = useMemo(() => {
@@ -61,16 +95,16 @@ export const LibraryAlbumGrid: React.FC<LibraryAlbumGridProps> = ({
   }, [albumSortField, sortedAlbums]);
 
   const jumpToAlbum = useCallback((index: number) => {
-    setJumpFloor(index + 1);
+    setPageState({ key: listKey, page: pageOfIndex(index, pageSize) });
     setPendingJump(index);
-  }, []);
+  }, [listKey, pageSize]);
 
-  // Once the target tile is mounted, scroll it into view.
+  // Once the target page is mounted, scroll the target tile into view.
   useEffect(() => {
-    if (pendingJump === null || visibleCount <= pendingJump) return;
-    itemsRef.current?.children[pendingJump]?.scrollIntoView({ block: 'start' });
+    if (pendingJump === null || page !== pageOfIndex(pendingJump, pageSize)) return;
+    itemsRef.current?.children[pendingJump - start]?.scrollIntoView({ block: 'start' });
     setPendingJump(null);
-  }, [pendingJump, visibleCount]);
+  }, [pendingJump, page, pageSize, start]);
 
   // Tiles are memoized: the actions keep one identity and read the latest handlers from a ref.
   const handlersRef = useRef({ handleAddAlbumToQueue, handleOpenAlbumDetail, handleOpenCoverPicker, handleOpenMbModal, handlePlayAlbum, tracks });
@@ -78,11 +112,20 @@ export const LibraryAlbumGrid: React.FC<LibraryAlbumGridProps> = ({
     handlersRef.current = { handleAddAlbumToQueue, handleOpenAlbumDetail, handleOpenCoverPicker, handleOpenMbModal, handlePlayAlbum, tracks };
   });
   const actions = useMemo<AlbumActions>(() => {
-    const tracksOf = (album: AlbumRecord) => handlersRef.current.tracks.filter((t) => t.album_id === album.id);
+    const loadTracksOf = async (album: AlbumRecord): Promise<TrackRecord[]> => {
+      if (handlersRef.current.tracks.length > 0) {
+        return handlersRef.current.tracks.filter((t) => t.album_id === album.id);
+      }
+      return (await invoke<TrackRecord[]>('get_album_tracks', { albumId: album.id })) ?? [];
+    };
     return {
       open: (album) => handlersRef.current.handleOpenAlbumDetail(album),
-      play: (album) => handlersRef.current.handlePlayAlbum(tracksOf(album)),
-      queue: (album) => handlersRef.current.handleAddAlbumToQueue(tracksOf(album)),
+      play: (album) => {
+        void loadTracksOf(album).then((list) => handlersRef.current.handlePlayAlbum(list));
+      },
+      queue: (album) => {
+        void loadTracksOf(album).then((list) => handlersRef.current.handleAddAlbumToQueue(list));
+      },
       coverPicker: (album) => handlersRef.current.handleOpenCoverPicker(album),
       musicBrainz: (album) => handlersRef.current.handleOpenMbModal(album),
     };
@@ -100,7 +143,12 @@ export const LibraryAlbumGrid: React.FC<LibraryAlbumGridProps> = ({
   };
 
   return (
-    <div>
+    <div ref={topRef} className="scroll-mt-2">
+      {total > 0 && (
+        <div className="mb-2">
+          <LibraryPagination page={page} pageSize={pageSize} total={total} onPageChange={goToPage} onPageSizeChange={setPageSize} loc={loc} />
+        </div>
+      )}
       {/* Content: empty state, list or tiles, with the A–Z rail beside it */}
       <div className="flex items-start gap-2">
       <div className="min-w-0 flex-1">
@@ -141,6 +189,11 @@ export const LibraryAlbumGrid: React.FC<LibraryAlbumGridProps> = ({
         <AlphaJumpRail letterIndex={letterIndex} onJump={jumpToAlbum} label={loc.library.alphaJumpLabel} otherLabel={loc.library.alphaJumpOther} />
       )}
       </div>
+      {total > 0 && (
+        <div className="mt-3">
+          <LibraryPagination page={page} pageSize={pageSize} total={total} onPageChange={goToPage} onPageSizeChange={setPageSize} loc={loc} />
+        </div>
+      )}
     </div>
   );
 };

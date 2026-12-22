@@ -21,6 +21,7 @@ import type { ChordSegment, TrackChordsData } from '../../../types/analysis';
 import type { AmbienceMode } from '../../../components/player/ambienceModes';
 import { isBitPerfect, processingStageNames } from '../../../utils/bitPerfect';
 import { cn } from '../../../utils/cn';
+import { usePlatformCapabilities } from '../../../utils/platform';
 import {
   findActiveChord,
   type BigScreenAmbientSpectrum,
@@ -162,6 +163,7 @@ export const BigScreenHud: React.FC<BigScreenHudProps> = React.memo(({
 }) => {
   const [vibesOpen, setVibesOpen] = useState(false);
   const [cinemaOpen, setCinemaOpen] = useState(false);
+  const caps = usePlatformCapabilities();
 
   useEffect(() => {
     onPopoverOpenChange?.(vibesOpen || cinemaOpen);
@@ -208,7 +210,7 @@ export const BigScreenHud: React.FC<BigScreenHudProps> = React.memo(({
           className="rounded-full px-3"
         >
           <Radio size={14} />
-          PipeWire {bitPerfect ? t.player.bitPerfect : 'Hi-Fi'} • {engine || format || 'FLAC'}
+          {caps.audio_backend_label} {bitPerfect ? t.player.bitPerfect : 'Hi-Fi'} • {engine || format || 'FLAC'}
         </Button>
 
         {hasDspMod && (

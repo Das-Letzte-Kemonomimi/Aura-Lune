@@ -1,13 +1,22 @@
 //! Commands for managing the music library, indexing, statistics and track metadata.
 
 use super::error::CommandError;
+use super::library_refresh::{reconcile_library_incremental_unlocked, ProgressEmitter};
 use crate::AppState;
+use domain::queue::QueueItem;
+use library::ScanOptions;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
-use storage::{AlbumRecord, DuplicateGroup, TrackRecord};
+use std::sync::Arc;
+use storage::{
+    AlbumRecord, AlbumWithStatsRecord, DuplicateGroup, LibrarySummary, LibraryTrackPage,
+    LibraryTrackQuery, TrackRecord,
+};
 use tauri::{AppHandle, Emitter, State};
 use tracing::{info, warn};
+
+const MAX_SHUFFLE_QUEUE_ITEMS: u32 = 2000;
 
 /// Emitted whenever background backfill, a library scan, or tag edits update track genres/tags.
 pub const LIBRARY_TAGS_REFRESHED_EVENT: &str = "auralune://library-tags-refreshed";
@@ -24,6 +33,8 @@ pub struct ScanSummaryDto {
     pub new_or_updated_tracks: usize,
     pub skipped_unchanged: usize,
     pub errors: usize,
+    #[serde(default)]
+    pub cancelled: bool,
 }
 
 #[tauri::command]
@@ -36,16 +47,45 @@ pub async fn scan_library(
         return Err(CommandError::validation("The scan path must not be empty"));
     }
 
-    info!("Library scan started for: {}", folder_path);
-    let summary = state
-        .scanner
-        .scan_directory(&folder_path, &state.db)
-        .await?;
-    super::library_refresh::remember_scan_root(&state.db, &folder_path).await;
-    super::library_refresh::reconcile_library(&state).await;
-    state.cover_sync.notify.notify_one();
+    let job = state.library_job.clone();
+    let _guard = job.lock.lock().await;
+    let cancel = job.reset_cancel();
+    let emitter = Arc::new(ProgressEmitter::new(app.clone(), job.clone()));
+    emitter.publish_phase("walking", 0, 0);
 
-    if summary.new_or_updated_tracks > 0 {
+    let walk_emitter = Arc::clone(&emitter);
+    let read_emitter = Arc::clone(&emitter);
+    let options = ScanOptions {
+        force: false,
+        remove_stale: true,
+        progress: Some(Arc::new(move |p| {
+            read_emitter.publish_phase("reading-tags", p.processed, p.total);
+        })),
+        cancel: Some(cancel),
+        on_walk_progress: Some(Arc::new(move |found| {
+            walk_emitter.publish_phase("walking", found, 0);
+        })),
+    };
+
+    info!("Library scan started for: {}", folder_path);
+    let result = state
+        .scanner
+        .scan_directory_detailed(&folder_path, &state.db, &options)
+        .await;
+    emitter.finish();
+    let (summary, touched_ids) = result?;
+
+    if !summary.cancelled {
+        super::library_refresh::remember_scan_root(&state.db, &folder_path).await;
+    }
+    if summary.new_or_updated_tracks > 0 || summary.removed_stale > 0 {
+        if summary.removed_stale > 0 {
+            let _ = state.db.reconcile_albums().await;
+            let _ = state.db.reconcile_artists().await;
+        } else {
+            reconcile_library_incremental_unlocked(&state, &touched_ids).await;
+        }
+        state.cover_sync.notify.notify_one();
         let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.new_or_updated_tracks);
     }
     Ok(ScanSummaryDto {
@@ -53,6 +93,7 @@ pub async fn scan_library(
         new_or_updated_tracks: summary.new_or_updated_tracks,
         skipped_unchanged: summary.skipped_unchanged,
         errors: summary.errors,
+        cancelled: summary.cancelled,
     })
 }
 
@@ -68,20 +109,53 @@ pub async fn scan_paths(
             new_or_updated_tracks: 0,
             skipped_unchanged: 0,
             errors: 0,
+            cancelled: false,
         });
     }
 
+    let job = state.library_job.clone();
+    let _guard = job.lock.lock().await;
+    let cancel = job.reset_cancel();
+    let emitter = Arc::new(ProgressEmitter::new(app.clone(), job.clone()));
+    emitter.publish_phase("walking", 0, 0);
+
+    let walk_emitter = Arc::clone(&emitter);
+    let read_emitter = Arc::clone(&emitter);
+    let options = ScanOptions {
+        force: false,
+        remove_stale: true,
+        progress: Some(Arc::new(move |p| {
+            read_emitter.publish_phase("reading-tags", p.processed, p.total);
+        })),
+        cancel: Some(cancel),
+        on_walk_progress: Some(Arc::new(move |found| {
+            walk_emitter.publish_phase("walking", found, 0);
+        })),
+    };
+
     info!("Scanning {} specific paths", paths.len());
     let path_bufs: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
-    let summary = state.scanner.scan_paths(&path_bufs, &state.db).await?;
-    // A scanned directory becomes a library folder; single files are ignored.
-    for path in &paths {
-        super::library_refresh::remember_scan_root(&state.db, path).await;
-    }
-    super::library_refresh::reconcile_library(&state).await;
-    state.cover_sync.notify.notify_one();
+    let result = state
+        .scanner
+        .scan_paths_detailed(&path_bufs, &state.db, &options)
+        .await;
+    emitter.finish();
+    let (summary, touched_ids) = result?;
 
-    if summary.new_or_updated_tracks > 0 {
+    // A scanned directory becomes a library folder; single files are ignored.
+    if !summary.cancelled {
+        for path in &paths {
+            super::library_refresh::remember_scan_root(&state.db, path).await;
+        }
+    }
+    if summary.new_or_updated_tracks > 0 || summary.removed_stale > 0 {
+        if summary.removed_stale > 0 {
+            let _ = state.db.reconcile_albums().await;
+            let _ = state.db.reconcile_artists().await;
+        } else {
+            reconcile_library_incremental_unlocked(&state, &touched_ids).await;
+        }
+        state.cover_sync.notify.notify_one();
         let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.new_or_updated_tracks);
     }
     Ok(ScanSummaryDto {
@@ -89,7 +163,104 @@ pub async fn scan_paths(
         new_or_updated_tracks: summary.new_or_updated_tracks,
         skipped_unchanged: summary.skipped_unchanged,
         errors: summary.errors,
+        cancelled: summary.cancelled,
     })
+}
+
+#[tauri::command]
+pub async fn get_library_summary(
+    state: State<'_, AppState>,
+) -> Result<LibrarySummary, CommandError> {
+    state.db.library_summary().await.map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn query_library_tracks(
+    query: LibraryTrackQuery,
+    state: State<'_, AppState>,
+) -> Result<LibraryTrackPage, CommandError> {
+    state
+        .db
+        .query_library_tracks(&query)
+        .await
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn get_library_albums_with_stats(
+    state: State<'_, AppState>,
+) -> Result<Vec<AlbumWithStatsRecord>, CommandError> {
+    let mut albums = state.db.list_albums_with_stats().await?;
+    for entry in &mut albums {
+        entry.album.cover_path = entry
+            .album
+            .cover_path
+            .as_deref()
+            .and_then(|cp| crate::media_protocol::album_cover_url_opt(entry.album.id, cp));
+    }
+    Ok(albums)
+}
+
+#[tauri::command]
+pub async fn get_album_tracks(
+    album_id: i64,
+    state: State<'_, AppState>,
+) -> Result<Vec<TrackRecord>, CommandError> {
+    state
+        .db
+        .list_tracks_by_album(album_id)
+        .await
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn get_library_track(
+    track_id: Option<i64>,
+    path: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Option<TrackRecord>, CommandError> {
+    state
+        .db
+        .get_library_track(track_id, path.as_deref())
+        .await
+        .map_err(CommandError::from)
+}
+
+/// Shuffles matching library tracks directly in SQLite and starts playback without transferring
+/// 50k tracks through the frontend WebView.
+#[tauri::command]
+pub async fn shuffle_library_query(
+    query: LibraryTrackQuery,
+    state: State<'_, AppState>,
+) -> Result<Option<QueueItem>, CommandError> {
+    let ids = state
+        .db
+        .query_library_track_ids(&query, Some(MAX_SHUFFLE_QUEUE_ITEMS), true)
+        .await?;
+    if ids.is_empty() {
+        return Ok(None);
+    }
+    let with_albums = state.db.get_tracks_with_album_by_ids(&ids).await?;
+    let mut items = Vec::with_capacity(ids.len());
+    for id in ids {
+        if let Some((track, album_title)) = with_albums.get(&id) {
+            items.push(track.to_queue_item(album_title.clone()));
+        }
+    }
+    if items.is_empty() {
+        return Ok(None);
+    }
+    let state = state.inner().clone();
+    tokio::task::spawn_blocking(move || -> Result<Option<QueueItem>, CommandError> {
+        let active = state.engine.set_queue_with_position(items, Some(0), None)?;
+        super::queue::after_track_switch(&state, active.as_ref());
+        super::queue::persist_queue_state(&state);
+        if active.is_some() {
+            super::playback::play_internal(&state)?;
+        }
+        Ok(active)
+    })
+    .await?
 }
 
 #[tauri::command]

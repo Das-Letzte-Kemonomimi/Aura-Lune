@@ -6,13 +6,20 @@ use std::sync::Arc;
 
 #[test]
 fn test_path_traversal_detection() {
-    let unsafe_path = Path::new("/home/mimi/Music/../../etc/passwd");
+    #[cfg(windows)]
+    let (unsafe_path, system_path, safe_path) = (
+        Path::new(r"C:\Users\mimi\Music\..\..\Windows\System32\evil.flac"),
+        Path::new(r"C:\Windows\System32\music.flac"),
+        Path::new(r"C:\Users\mimi\Music\Downloads\anime_track.flac"),
+    );
+    #[cfg(not(windows))]
+    let (unsafe_path, system_path, safe_path) = (
+        Path::new("/home/mimi/Music/../../etc/passwd"),
+        Path::new("/etc/auralune/music.flac"),
+        Path::new("/home/mimi/Music/Downloads/anime_track.flac"),
+    );
     assert!(validate_safe_destination_path(unsafe_path).is_err());
-
-    let system_path = Path::new("/etc/auralune/music.flac");
     assert!(validate_safe_destination_path(system_path).is_err());
-
-    let safe_path = Path::new("/home/mimi/Music/Downloads/anime_track.flac");
     assert!(validate_safe_destination_path(safe_path).is_ok());
 }
 
@@ -130,14 +137,25 @@ async fn test_http_error_and_cancellation_leave_no_files() {
 
 #[test]
 fn test_destination_policy_rejects_hidden_home_entries() {
-    if let Some(home) = std::env::var_os("HOME") {
+    if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
         let home = std::path::PathBuf::from(home);
         assert!(validate_safe_destination_path(&home.join(".bashrc")).is_err());
-        assert!(validate_safe_destination_path(&home.join(".config/autostart/x.desktop")).is_err());
-        assert!(validate_safe_destination_path(&home.join("Music/x.flac")).is_ok());
+        assert!(validate_safe_destination_path(&home.join(".ssh").join("id_rsa")).is_err());
+        #[cfg(windows)]
+        assert!(validate_safe_destination_path(
+            &home.join("AppData").join("Roaming").join("x.txt")
+        )
+        .is_err());
+        #[cfg(not(windows))]
+        assert!(validate_safe_destination_path(
+            &home.join(".config").join("autostart").join("x.desktop")
+        )
+        .is_err());
+        assert!(validate_safe_destination_path(&home.join("Music").join("x.flac")).is_ok());
     }
 }
 
+#[cfg(not(windows))]
 #[test]
 fn test_destination_policy_allows_ai_model_dirs_under_xdg_data() {
     // Regression: AI models go to `~/.local/share/auralune/models`, which used to be
@@ -150,13 +168,11 @@ fn test_destination_policy_allows_ai_model_dirs_under_xdg_data() {
             )
             .is_ok());
         }
-        // The updater saves the AppImage of both channels into the `install.sh` install directories.
-        for dir in ["auralune", "auralune-dev"] {
-            assert!(validate_safe_destination_path(
-                &home.join(format!(".local/share/{dir}/{dir}.AppImage.update"))
-            )
-            .is_ok());
-        }
+        // The updater saves the AppImage into the `install.sh` install directory.
+        assert!(validate_safe_destination_path(
+            &home.join(".local/share/auralune/auralune.AppImage.update")
+        )
+        .is_ok());
         if std::env::var_os("XDG_CACHE_HOME").is_none() {
             assert!(
                 validate_safe_destination_path(&home.join(".cache/auralune/stems/x.wav")).is_ok()

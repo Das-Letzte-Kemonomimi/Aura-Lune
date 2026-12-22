@@ -68,10 +68,8 @@ fn parses_search3_genres_and_album_detail() {
     let tracks_only = parse_search3(&search_json, Some(CatalogItemKind::Track)).unwrap();
     assert_eq!(tracks_only.len(), 1);
     assert_eq!(tracks_only[0].duration_ms, Some(215_000));
-    assert_eq!(
-        tracks_only[0].cover_url.as_deref(),
-        Some("auralune-media://localhost/provider-cover/navidrome/al-1")
-    );
+    let expected = format!("{}/navidrome/al-1", providers::PROVIDER_COVER_URL_PREFIX);
+    assert_eq!(tracks_only[0].cover_url.as_deref(), Some(expected.as_str()));
 
     let genres_json = json!({
         "subsonic-response": {

@@ -3,6 +3,7 @@ pub mod device;
 pub mod dsp_node;
 pub mod dsp_resync;
 pub mod error;
+pub mod gpu;
 pub mod hpss;
 pub mod metadata_editor;
 pub mod model_manager;

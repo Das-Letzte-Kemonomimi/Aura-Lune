@@ -192,15 +192,15 @@ fn apply_startup_audio_settings(
 fn push_paused_mpris(
     rt: &tokio::runtime::Runtime,
     db: &Database,
-    mpris: &Option<Arc<desktop_integration::MprisController>>,
+    media_controls: &Arc<dyn desktop_integration::MediaControls>,
     queue_item: &QueueItem,
     duration_ms: u64,
     radio_cover: Option<&str>,
 ) {
-    let Some(ref m) = mpris else {
+    if !media_controls.is_active() {
         return;
-    };
-    let m_clone = m.clone();
+    }
+    let m_clone = Arc::clone(media_controls);
     let initial_art = radio_cover
         .map(str::trim)
         .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
@@ -223,7 +223,7 @@ fn push_paused_mpris(
         None
     };
 
-    let track_info = desktop_integration::MprisTrackInfo {
+    let track_info = desktop_integration::MediaTrackInfo {
         title: queue_item.title.clone(),
         artist: queue_item.artist.clone(),
         album: queue_item.album.clone().unwrap_or_default(),
@@ -263,13 +263,11 @@ fn push_paused_mpris(
             .flatten()
         };
 
-        m_clone
-            .update_track(desktop_integration::MprisTrackInfo {
-                art_url: resolved_art,
-                ..track_info
-            })
-            .await;
-        m_clone.update_playback_status(PlaybackState::Paused).await;
+        m_clone.update_track(desktop_integration::MediaTrackInfo {
+            art_url: resolved_art,
+            ..track_info
+        });
+        m_clone.update_playback_status(PlaybackState::Paused);
     });
 }
 
@@ -298,7 +296,7 @@ pub fn restore_startup_state(
     settings: &HashMap<String, String>,
     saved_queue: Option<PlaybackQueue>,
     saved_volume: Option<f64>,
-    mpris: &Option<Arc<desktop_integration::MprisController>>,
+    media_controls: &Arc<dyn desktop_integration::MediaControls>,
 ) -> Option<ActiveRadioContext> {
     let should_restore_session =
         settings.get(RESTORE_SESSION_SETTING).map(String::as_str) != Some("false");
@@ -327,7 +325,7 @@ pub fn restore_startup_state(
         data_dir,
         settings,
         saved_volume,
-        mpris,
+        media_controls,
         should_restore_session,
     )
 }
@@ -340,7 +338,7 @@ fn restore_playback_session_inner(
     data_dir: &Path,
     settings: &HashMap<String, String>,
     saved_volume: Option<f64>,
-    mpris: &Option<Arc<desktop_integration::MprisController>>,
+    mpris: &Arc<dyn desktop_integration::MediaControls>,
     should_restore_session: bool,
 ) -> Option<ActiveRadioContext> {
     let mut restored_radio: Option<ActiveRadioContext> = None;
@@ -566,7 +564,7 @@ fn build_app_state(
     engine: Arc<AudioEngine>,
     db: Arc<Database>,
     cache_dir: &Path,
-    mpris: Option<Arc<desktop_integration::MprisController>>,
+    media_controls: Arc<dyn desktop_integration::MediaControls>,
     host_bridge: Arc<HostPlaybackBridge>,
     settings: &HashMap<String, String>,
     restored_radio: Option<ActiveRadioContext>,
@@ -613,6 +611,7 @@ fn build_app_state(
         db.clone(),
     ));
 
+    library::set_worker_init_hook(crate::platform::env::lower_current_thread_priority);
     let scanner = Arc::new(LibraryScanner::new(cache_dir));
     let ytdlp_downloads = Arc::new(crate::commands::ytdlp_downloads::YtDlpDownloadManager::new(
         db.clone(),
@@ -627,7 +626,7 @@ fn build_app_state(
         session_saver,
         scanner,
         rt,
-        mpris,
+        media_controls,
         discord_rpc,
         mb: Arc::new(MusicBrainzClient::new()),
         cover_archive: Arc::new(CoverArtArchiveClient::new(cache_dir)),
@@ -846,23 +845,12 @@ pub fn init_app(
         ),
     );
     let host_bridge = Arc::new(HostPlaybackBridge::new(engine.clone()));
-    let mpris = rt.block_on(async {
-        match desktop_integration::MprisController::start_with_bridge(
-            engine.clone(),
-            host_bridge.clone(),
-        )
-        .await
-        {
-            Ok(controller) => {
-                info!("Initialised the MPRIS D-Bus service: org.mpris.MediaPlayer2.auralune");
-                Some(Arc::new(controller))
-            }
-            Err(e) => {
-                tracing::warn!("MPRIS D-Bus unavailable in this session: {}", e);
-                None
-            }
-        }
-    });
+    let raw_hwnd = crate::platform::env::main_window_raw_handle(app);
+    let media_controls = rt.block_on(desktop_integration::start_media_controls_with_window(
+        engine.clone(),
+        host_bridge.clone(),
+        raw_hwnd,
+    ));
 
     let saved_volume = apply_startup_audio_settings(&engine, &settings);
     let restored_radio = restore_startup_state(
@@ -873,7 +861,7 @@ pub fn init_app(
         &settings,
         saved_queue,
         saved_volume,
-        &mpris,
+        &media_controls,
     );
 
     let db = Arc::new(db);
@@ -914,7 +902,7 @@ pub fn init_app(
         engine.clone(),
         db,
         &cache_dir,
-        mpris,
+        media_controls,
         host_bridge.clone(),
         &settings,
         restored_radio,
@@ -949,7 +937,7 @@ pub fn init_app(
     app.manage(domain::window::MiniPlayerMemory::default());
     spawn_startup_tasks(&rt, app.handle().clone(), &app_state, data_dir, icon_style);
     setup_tray_and_window_events(app)?;
-    crate::setup::configure_linux_webview(app);
+    crate::platform::env::configure_webview(app);
 
     info!(
         "app_init finished in {} ms ({} ms since launch)",

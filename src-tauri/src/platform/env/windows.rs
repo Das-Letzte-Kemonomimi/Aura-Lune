@@ -1,0 +1,202 @@
+//! Windows environment setup (bundled GStreamer `PATH`/plugins, `CREATE_NO_WINDOW`, `PATHEXT`).
+
+use std::ffi::{OsStr, OsString};
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+
+pub(super) const YTDLP_BIN_NAME: &str = "yt-dlp.exe";
+pub(super) const DENO_BIN_NAME: &str = "deno.exe";
+pub(super) const NODE_BIN_NAMES: &[&str] = &["node.exe"];
+pub(super) const EXECUTABLE_EXT: &str = ".exe";
+
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+
+pub(super) fn is_executable_file(path: &Path) -> bool {
+    path.is_file()
+}
+
+pub(super) fn find_executable_in_dir(dir: &Path, name: &str) -> Option<PathBuf> {
+    let direct = dir.join(name);
+    if direct.is_file() {
+        return Some(direct);
+    }
+    if Path::new(name).extension().is_some() {
+        return None;
+    }
+    let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".EXE;.CMD;.BAT".to_string());
+    for ext in pathext.split(';').filter(|e| !e.trim().is_empty()) {
+        let candidate = dir.join(format!("{name}{}", ext.trim().to_ascii_lowercase()));
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+pub(super) fn host_path_without_appdir() -> Option<OsString> {
+    std::env::var_os("PATH")
+}
+
+pub(super) fn host_command(program: impl AsRef<OsStr>) -> std::process::Command {
+    let mut cmd = std::process::Command::new(program);
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd
+}
+
+pub(super) fn host_tokio_command(program: impl AsRef<OsStr>) -> tokio::process::Command {
+    let mut cmd = tokio::process::Command::new(program);
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd
+}
+
+pub(super) fn lower_child_priority(cmd: &mut tokio::process::Command) {
+    cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
+}
+
+pub(super) fn lower_current_thread_priority() {
+    use windows::Win32::System::Threading::{
+        GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
+    };
+    // SAFETY: Sets scheduling priority on the calling thread only.
+    unsafe {
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    }
+}
+
+pub(super) async fn mark_executable(
+    _path: &Path,
+    _label: &str,
+) -> Result<(), crate::commands::error::CommandError> {
+    Ok(())
+}
+
+/// Replaces `target` on Windows, tolerating brief sharing violations (e.g. AV scan or exiting tool)
+/// and falling back to moving the running executable aside to `.old` before renaming `staged`.
+pub(super) async fn replace_executable_file(
+    staged: &Path,
+    target: &Path,
+    label: &str,
+) -> Result<(), crate::commands::error::CommandError> {
+    use crate::commands::error::CommandError;
+    use std::time::Duration;
+
+    const MAX_ATTEMPTS: usize = 5;
+    let backup = target.with_extension("exe.old");
+    let _ = tokio::fs::remove_file(&backup).await;
+
+    let mut last_err = None;
+    for attempt in 0..MAX_ATTEMPTS {
+        if !target.exists() {
+            match tokio::fs::rename(staged, target).await {
+                Ok(()) => return Ok(()),
+                Err(e) => last_err = Some(e),
+            }
+        } else {
+            let moved_old = tokio::fs::rename(target, &backup).await;
+            if moved_old.is_ok() {
+                match tokio::fs::rename(staged, target).await {
+                    Ok(()) => {
+                        let _ = tokio::fs::remove_file(&backup).await;
+                        return Ok(());
+                    }
+                    Err(e) => {
+                        let _ = tokio::fs::rename(&backup, target).await;
+                        last_err = Some(e);
+                    }
+                }
+            } else if let Err(e) = moved_old {
+                last_err = Some(e);
+            }
+        }
+        if attempt + 1 < MAX_ATTEMPTS {
+            tokio::time::sleep(Duration::from_millis(150 * (attempt as u64 + 1))).await;
+        }
+    }
+
+    let err = last_err.unwrap_or_else(|| {
+        std::io::Error::other(format!(
+            "Could not replace {label} because the file is in use"
+        ))
+    });
+    Err(CommandError::from(err).context(format!(
+        "Failed to install {label} (close any running {label} process and retry)"
+    )))
+}
+
+pub(super) fn main_window_raw_handle(app: &tauri::App) -> Option<isize> {
+    use tauri::Manager;
+    app.get_webview_window("main")
+        .and_then(|w| w.hwnd().ok())
+        .map(|h| h.0 as isize)
+}
+
+fn prepend_to_path(entry: &Path) {
+    let mut entries = vec![entry.to_path_buf()];
+    if let Some(current) = std::env::var_os("PATH") {
+        entries.extend(std::env::split_paths(&current).filter(|p| p != entry));
+    }
+    if let Ok(joined) = std::env::join_paths(entries) {
+        std::env::set_var("PATH", joined);
+    }
+}
+
+pub(super) fn init_environment() {
+    glib::set_prgname(Some("auralune"));
+    glib::set_application_name("Auralune");
+
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf));
+
+    let bundled_root = exe_dir.as_deref().and_then(|dir| {
+        [
+            dir.join("gstreamer"),
+            dir.join("resources").join("gstreamer"),
+        ]
+        .into_iter()
+        .find(|p| p.is_dir())
+    });
+
+    if let Some(gst_root) = bundled_root {
+        let bin_dir = gst_root.join("bin");
+        if bin_dir.is_dir() {
+            prepend_to_path(&bin_dir);
+        }
+        if let Some(dir) = exe_dir.as_deref() {
+            prepend_to_path(dir);
+        }
+        let plugin_dir = gst_root.join("lib").join("gstreamer-1.0");
+        if plugin_dir.is_dir() {
+            std::env::set_var("GST_PLUGIN_SYSTEM_PATH_1_0", &plugin_dir);
+            std::env::set_var("GST_PLUGIN_PATH_1_0", &plugin_dir);
+            std::env::remove_var("GST_PLUGIN_SYSTEM_PATH");
+            std::env::remove_var("GST_PLUGIN_PATH");
+        }
+        let scanner = gst_root
+            .join("libexec")
+            .join("gstreamer-1.0")
+            .join("gst-plugin-scanner.exe");
+        if scanner.is_file() {
+            std::env::set_var("GST_PLUGIN_SCANNER_1_0", &scanner);
+        }
+        if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()) {
+            let reg_dir = PathBuf::from(local_app_data).join("auralune");
+            let _ = std::fs::create_dir_all(&reg_dir);
+            let reg_path = reg_dir.join(format!("gst-registry-{}.bin", env!("CARGO_PKG_VERSION")));
+            std::env::set_var("GST_REGISTRY_1_0", reg_path);
+        }
+        return;
+    }
+
+    // Dev machine fallback: respect official GStreamer MSVC installer env var if PATH omits bin\.
+    if let Some(root) = std::env::var_os("GSTREAMER_1_0_ROOT_MSVC_X86_64").filter(|v| !v.is_empty())
+    {
+        let bin_dir = PathBuf::from(root).join("bin");
+        if bin_dir.is_dir() {
+            prepend_to_path(&bin_dir);
+        }
+    }
+}
+
+pub(super) fn configure_webview(_app: &tauri::App) {}

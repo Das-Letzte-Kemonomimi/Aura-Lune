@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import { getSetting, setSetting } from '../api/settings';
 import type { BuildInfo, UpdateInfo, UpdateProgress } from '../types/updates';
+import { setMediaOrigin } from '../utils/mediaUrl';
+import { setPlatformCapabilities } from '../utils/platform';
 import { useTauriEvent } from './useTauriEvent';
 
 export const UPDATE_CHECKED_EVENT = 'auralune://update-checked';
@@ -26,7 +28,14 @@ export function useUpdateManager() {
   useEffect(() => {
     let cancelled = false;
     invoke<BuildInfo>('get_build_info')
-      .then((b) => !cancelled && setBuildInfo(b))
+      .then((b) => {
+        if (cancelled) return;
+        if (b.capabilities) {
+          setPlatformCapabilities(b.capabilities);
+          setMediaOrigin(b.capabilities.media_origin);
+        }
+        setBuildInfo(b);
+      })
       .catch((e: unknown) => console.warn('Failed to read build info:', errorMessage(e)));
     invoke<UpdateInfo | null>('get_cached_update_info')
       .then((cached) => !cancelled && cached && setInfo(cached))

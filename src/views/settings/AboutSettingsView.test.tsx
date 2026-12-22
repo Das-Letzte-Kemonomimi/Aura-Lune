@@ -3,6 +3,25 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AboutSettingsView } from './AboutSettingsView';
 import { getTranslations } from '../../i18n';
 
+vi.mock('../../types/diagnostics', () => ({
+  getLogStatus: () =>
+    Promise.resolve({
+      log_dir: '/tmp/logs',
+      total_bytes: 0,
+      max_total_bytes: 7_602_176,
+      session_file_count: 1,
+      crash_file_count: 0,
+      has_recent_crash: false,
+      verbose_enabled: false,
+      dropped_count: 0,
+    }),
+  setVerboseLogging: vi.fn(),
+  getDiagnosticReport: vi.fn(),
+  exportDiagnosticLogs: vi.fn(),
+  openLogsFolder: vi.fn(),
+  clearDiagnosticLogs: vi.fn(),
+}));
+
 const loc = getTranslations('en');
 
 const renderAbout = (onOpenHealthCheck = vi.fn()) =>

@@ -85,10 +85,15 @@ impl M3uPlaylist {
             // Normalise Windows path separators (\ -> /) for Linux compatibility
             let normalized_path = line.replace('\\', "/");
 
+            let is_win_drive = normalized_path.len() >= 3
+                && normalized_path.as_bytes()[0].is_ascii_alphabetic()
+                && normalized_path.as_bytes()[1] == b':'
+                && normalized_path.as_bytes()[2] == b'/';
             let resolved_path = if normalized_path.starts_with("file://")
                 || normalized_path.starts_with("http://")
                 || normalized_path.starts_with("https://")
                 || normalized_path.starts_with('/')
+                || is_win_drive
             {
                 normalized_path
             } else if let Some(dir) = base_dir {
@@ -151,53 +156,73 @@ impl M3uPlaylist {
 /// Simplifies and normalises a system path (removes redundant . and ..).
 fn normalize_path(path: &Path) -> String {
     let mut components = Vec::new();
-    let is_abs = path.is_absolute();
+    let mut has_prefix = false;
+    let mut has_root = false;
 
     for comp in path.components() {
         match comp {
-            std::path::Component::CurDir | std::path::Component::RootDir => {}
+            std::path::Component::Prefix(p) => {
+                has_prefix = true;
+                components.push(p.as_os_str().to_string_lossy().to_string());
+            }
+            std::path::Component::RootDir => {
+                has_root = true;
+            }
+            std::path::Component::CurDir => {}
             std::path::Component::ParentDir => {
-                if !components.is_empty() {
+                if components.len() > usize::from(has_prefix) {
                     components.pop();
                 }
             }
-            c => components.push(c.as_os_str().to_string_lossy().to_string()),
+            std::path::Component::Normal(s) => {
+                components.push(s.to_string_lossy().to_string());
+            }
         }
     }
 
-    if components.is_empty() {
-        return if is_abs {
+    if has_prefix {
+        components.join("/")
+    } else if has_root {
+        if components.is_empty() {
             "/".to_string()
         } else {
-            ".".to_string()
-        };
-    }
-
-    let joined = components.join("/");
-    if is_abs {
-        format!("/{joined}")
+            format!("/{}", components.join("/"))
+        }
+    } else if components.is_empty() {
+        ".".to_string()
     } else {
-        joined
+        components.join("/")
     }
 }
 
 /// Computes the path of `target_path` relative to `base_dir`.
 fn compute_relative_path(target_path: &str, base_dir: &Path) -> String {
-    // If the target is a URI (e.g. http:// or file://), leave it unchanged
+    // If the target is a remote URI (http:// or https://), leave it unchanged.
     if target_path.starts_with("http://") || target_path.starts_with("https://") {
         return target_path.to_string();
     }
 
-    let clean_path = if let Some(stripped) = target_path.strip_prefix("file://") {
-        stripped
-    } else {
-        target_path
-    };
+    let clean_path = crate::paths::strip_file_uri_str(target_path);
+    let base_raw = base_dir.to_string_lossy();
+    let base_clean = crate::paths::strip_verbatim_prefix_str(&base_raw);
 
-    let target = Path::new(clean_path);
+    if crate::paths::is_windows_path(&clean_path) || crate::paths::is_windows_path(&base_clean) {
+        let target_norm = clean_path.replace('/', "\\");
+        let base_norm = base_clean.replace('/', "\\");
+        let base_trimmed = base_norm.trim_end_matches('\\');
+        if target_norm.len() > base_trimmed.len()
+            && target_norm[..base_trimmed.len()].eq_ignore_ascii_case(base_trimmed)
+            && target_norm.as_bytes().get(base_trimmed.len()) == Some(&b'\\')
+        {
+            return target_norm[base_trimmed.len() + 1..].to_string();
+        }
+        return clean_path.into_owned();
+    }
+
+    let target = Path::new(clean_path.as_ref());
     if let Ok(rel) = target.strip_prefix(base_dir) {
         rel.to_string_lossy().to_string()
     } else {
-        clean_path.to_string()
+        clean_path.into_owned()
     }
 }

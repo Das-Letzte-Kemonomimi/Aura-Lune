@@ -21,6 +21,7 @@ mod graph;
 mod output;
 mod probes;
 mod queue_ops;
+mod sink;
 mod snapshot;
 mod sound_profile;
 mod source;

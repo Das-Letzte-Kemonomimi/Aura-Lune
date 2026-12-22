@@ -29,9 +29,28 @@ impl LibraryScanner {
         db: &Database,
         options: &ScanOptions,
     ) -> Result<ScanSummary, LibraryError> {
+        let (summary, _touched) = self.scan_paths_detailed(paths, db, options).await?;
+        Ok(summary)
+    }
+
+    /// Scans `paths` and returns both the summary and IDs of inserted/updated tracks.
+    pub async fn scan_paths_detailed(
+        &self,
+        paths: &[impl AsRef<Path>],
+        db: &Database,
+        options: &ScanOptions,
+    ) -> Result<(ScanSummary, Vec<i64>), LibraryError> {
         let mut summary = ScanSummary::default();
         let mut state = Self::load_scan_state(db).await;
         for p in paths {
+            if options
+                .cancel
+                .as_ref()
+                .is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire))
+            {
+                summary.cancelled = true;
+                break;
+            }
             let path = p.as_ref();
             if path.is_dir() {
                 let s = self
@@ -45,7 +64,9 @@ impl LibraryScanner {
             }
             summary.total_files_found += 1;
             let path_str = match path.canonicalize() {
-                Ok(cp) => cp.display().to_string(),
+                Ok(cp) => domain::paths::strip_verbatim_prefix(cp)
+                    .display()
+                    .to_string(),
                 Err(_) => path.display().to_string(),
             };
             if state.aliases.contains_key(&path_str) {
@@ -80,7 +101,8 @@ impl LibraryScanner {
                 )
                 .await
             {
-                Ok(()) => {
+                Ok(track_id) => {
+                    state.touched_track_ids.push(track_id);
                     summary.new_or_updated_tracks += 1;
                     debug!("Indexed: {}", path.display());
                 }
@@ -90,7 +112,7 @@ impl LibraryScanner {
                 }
             }
         }
-        Ok(summary)
+        Ok((summary, state.touched_track_ids))
     }
 
     /// Extracts tags and the cover (in `spawn_blocking`), then writes the entities atomically.
@@ -102,7 +124,7 @@ impl LibraryScanner {
         modified_time: i64,
         ctx: &Arc<ScanContext>,
         db: &Database,
-    ) -> Result<(), LibraryError> {
+    ) -> Result<i64, LibraryError> {
         let cache_dir = self.cache_dir.clone();
         let file_path = file_path.to_path_buf();
         let canonical_path = canonical_path.to_string();
@@ -120,15 +142,16 @@ impl LibraryScanner {
         })
         .await??;
 
-        db.save_scanned_track(
-            &parsed.record,
-            &parsed.album_title,
-            &parsed.album_artist,
-            parsed.year,
-            parsed.cover_path.as_deref(),
-            parsed.release_mbid.as_deref(),
-        )
-        .await?;
-        Ok(())
+        let track_id = db
+            .save_scanned_track(
+                &parsed.record,
+                &parsed.album_title,
+                &parsed.album_artist,
+                parsed.year,
+                parsed.cover_path.as_deref(),
+                parsed.release_mbid.as_deref(),
+            )
+            .await?;
+        Ok(track_id)
     }
 }

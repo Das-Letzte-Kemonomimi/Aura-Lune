@@ -26,17 +26,12 @@ pub(super) fn is_live_stream(current_track: Option<&QueueItem>, current_uri: Opt
     }
 }
 
-/// Tells Discord and MPRIS that the current track started over (Repeat).
+/// Tells Discord and OS media controls that the current track started over (Repeat).
 fn notify_track_looped(state: &AppState) {
     if let Some(discord) = &state.discord_rpc {
         discord.track_looped();
     }
-    if let Some(mpris) = &state.mpris {
-        let m = mpris.clone();
-        state.rt.spawn(async move {
-            m.emit_seeked(0).await;
-        });
-    }
+    state.media_controls.emit_seeked(0);
 }
 
 /// One playback ticker tick: the **only** place that drains the engine bus
@@ -174,12 +169,7 @@ pub fn tick_status(state: &AppState, errors: &mut Vec<String>) -> PlaybackStatus
             if let Some(discord) = &state.discord_rpc {
                 discord.update_playback_status(PlaybackState::Playing, pos_ms, dur_ms.unwrap_or(0));
             }
-            if let Some(mpris) = &state.mpris {
-                let m = mpris.clone();
-                state.rt.spawn(async move {
-                    m.emit_seeked(pos_ms).await;
-                });
-            }
+            state.media_controls.emit_seeked(pos_ms);
         }
     }
 

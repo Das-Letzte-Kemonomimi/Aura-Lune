@@ -14,7 +14,9 @@ import {
   ShieldCheck,
 } from '../ui/icons';
 import { type Language, getTranslations } from '../../i18n';
+import { fmt } from '../../utils/fmt';
 import { cn } from '../../utils/cn';
+import { usePlatformCapabilities } from '../../utils/platform';
 import { isBitPerfect as isPathBitPerfect, processingStageNames } from '../../utils/bitPerfect';
 import { Badge, Button, ModalBody, ModalFooter, ModalHeader, ModalShell } from '../ui';
 
@@ -46,7 +48,13 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
   onResetBitPerfect,
 }) => {
   const titleId = useId();
+  const caps = usePlatformCapabilities();
   if (!isOpen) return null;
+
+  const sinkSubtitle =
+    caps.platform === 'windows'
+      ? 'WASAPI2 Low-Latency Shared Mode'
+      : 'PipeWire Pro Audio Low-Latency';
 
   const loc = getTranslations(currentLang);
 
@@ -106,7 +114,7 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
             <ArrowRight size={13} className="text-fg-muted" />
             <div className="flex items-center gap-1.5">
               <Speaker size={14} className="text-accent-green" />
-              <strong>PipeWire Sink</strong>
+              <strong>{caps.audio_backend_label} Sink</strong>
             </div>
           </div>
 
@@ -191,15 +199,15 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
             </div>
           </div>
 
-          {/* 3. PipeWire output (audio sink) */}
+          {/* 3. Hardware output (audio sink) */}
           <div className="rounded-xl border border-accent-green/25 bg-black/25 px-4 py-3.5">
             <div className="mb-2 flex items-center justify-between">
               <div className="flex items-center gap-2 text-ui font-bold text-accent-green">
                 <Speaker size={16} />
-                <span>{loc.audioPath.pipewireSink}</span>
+                <span>{fmt(loc.audioPath.outputSink, caps.audio_backend_label)}</span>
               </div>
               <span className="text-xs font-semibold text-accent-green">
-                PipeWire Pro Audio Low-Latency
+                {sinkSubtitle}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-2.5 text-ui sm:grid-cols-4">

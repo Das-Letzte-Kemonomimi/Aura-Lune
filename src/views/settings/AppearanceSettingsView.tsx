@@ -110,10 +110,10 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   };
 
   const scaleOptions = [
-    { scale: 1.0, label: loc.settings.uiScale100Label, desc: loc.settings.uiScale100Desc },
-    { scale: 1.1, label: loc.settings.uiScale110Label, desc: loc.settings.uiScale110Desc },
-    { scale: 1.2, label: loc.settings.uiScale120Label, desc: loc.settings.uiScale120Desc },
-    { scale: 1.3, label: loc.settings.uiScale130Label, desc: loc.settings.uiScale130Desc },
+    { scale: 1.0, label: loc.settings.uiScale100Label },
+    { scale: 1.1, label: loc.settings.uiScale110Label },
+    { scale: 1.2, label: loc.settings.uiScale120Label },
+    { scale: 1.3, label: loc.settings.uiScale130Label },
   ];
   const selectedScale = scaleOptions.find((item) => Math.abs(uiScale - item.scale) < 0.03);
 
@@ -144,7 +144,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   return (
     <SettingsPage title={loc.settings.nav.appearance} icon={<Palette />} tone="pink">
       {/* Anime theme presets */}
-      <SettingsGroup label={loc.settings.themes} description={loc.settings.themesSubtitle}>
+      <SettingsGroup label={loc.settings.themes}>
         {themes.length > 0 && (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(44),1fr))] gap-2 p-3">
             {themes.map((th) => {
@@ -193,7 +193,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
       </SettingsGroup>
 
       {/* Width of the main views */}
-      <SettingsGroup label={loc.settings.pageWidthTitle} description={loc.settings.pageWidthDesc}>
+      <SettingsGroup label={loc.settings.pageWidthTitle}>
         <div className="grid grid-cols-2 gap-2 p-3">
           {pageWidthOptions.map((opt) => (
             <OptionCard
@@ -291,7 +291,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             onChange={(v) => onSelectScale(Number(v))}
             className="flex-wrap"
           />
-          {selectedScale && <p className="mt-1.5 text-xs text-fg-muted">{selectedScale.desc}</p>}
         </SettingRow>
 
         {/* Entries of the main navigation bar */}
@@ -303,13 +302,12 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
         {/* Button hover glow */}
         <ToggleRow
           title={loc.settings.buttonHoverGlowTitle}
-          description={loc.settings.buttonHoverGlowDesc}
           checked={buttonGlowEnabled}
           onChange={onToggleGlow}
         />
 
         {/* App icon style (Neon Lineout vs Classic Anime) */}
-        <SettingRow compact title={loc.settings.appIconTitle} description={loc.settings.appIconDesc}>
+        <SettingRow compact title={loc.settings.appIconTitle}>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(56),1fr))] gap-2">
             {iconStyles.map((opt) => {
               const isActive = appIconStyle === opt.style;
@@ -446,19 +444,16 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             format={(v) => `${Math.round(v * 100)}%`}
             onChange={setAmbienceOpacity}
           />
-          <div>
-            <SliderRow
-              label={loc.settings.themeBlur}
-              tone="purple"
-              min={0}
-              max={30}
-              step={1}
-              value={themeBlur}
-              format={(v) => `${v} px`}
-              onChange={onThemeBlurChange}
-            />
-            <p className="mt-1.5 text-xs text-fg-muted">{loc.settings.blurHelp}</p>
-          </div>
+          <SliderRow
+            label={loc.settings.themeBlur}
+            tone="purple"
+            min={0}
+            max={30}
+            step={1}
+            value={themeBlur}
+            format={(v) => `${v} px`}
+            onChange={onThemeBlurChange}
+          />
         </div>
       </SettingsGroup>
     </SettingsPage>

@@ -146,7 +146,6 @@ export const MusicFoldersGroup: React.FC<MusicFoldersGroupProps> = ({
         />
         <ToggleRow
           title={text.startup}
-          description={text.startupDesc}
           checked={checkLibraryOnStartup}
           onChange={onToggleCheckLibraryOnStartup}
         />

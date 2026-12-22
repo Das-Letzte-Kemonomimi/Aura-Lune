@@ -4,17 +4,17 @@ export type Translations = typeof en;
 
 /** The single list of UI languages: `Language`, the selectors and the tests all derive from it. */
 export const supportedLanguages = [
-  { code: 'en', label: 'English', flag: '🇬🇧' },
-  { code: 'pl', label: 'Polski', flag: '🇵🇱' },
-  { code: 'de', label: 'Deutsch', flag: '🇩🇪' },
-  { code: 'fi', label: 'Suomi', flag: '🇫🇮' },
-  { code: 'la', label: 'Latina', flag: '🏛️' },
-  { code: 'es', label: 'Español', flag: '🇪🇸' },
-  { code: 'pt-BR', label: 'Português (Brasil)', flag: '🇧🇷' },
-  { code: 'fr', label: 'Français', flag: '🇫🇷' },
-  { code: 'ru', label: 'Русский', flag: '🇷🇺' },
-  { code: 'ja', label: '日本語', flag: '🇯🇵' },
-  { code: 'zh-CN', label: '简体中文', flag: '🇨🇳' },
+  { code: 'en', label: 'English' },
+  { code: 'pl', label: 'Polski' },
+  { code: 'de', label: 'Deutsch' },
+  { code: 'fi', label: 'Suomi' },
+  { code: 'la', label: 'Latina' },
+  { code: 'es', label: 'Español' },
+  { code: 'pt-BR', label: 'Português (Brasil)' },
+  { code: 'fr', label: 'Français' },
+  { code: 'ru', label: 'Русский' },
+  { code: 'ja', label: '日本語' },
+  { code: 'zh-CN', label: '简体中文' },
 ] as const;
 
 export type Language = (typeof supportedLanguages)[number]['code'];

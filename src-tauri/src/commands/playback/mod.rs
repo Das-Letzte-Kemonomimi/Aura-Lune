@@ -67,10 +67,13 @@ pub struct MprisVolumeCoalescer {
 impl MprisVolumeCoalescer {
     pub fn schedule_update(
         self: &Arc<Self>,
-        mpris: &Arc<desktop_integration::MprisController>,
+        controls: &Arc<dyn desktop_integration::MediaControls>,
         rt: &tokio::runtime::Runtime,
         volume: f64,
     ) {
+        if !controls.is_active() {
+            return;
+        }
         self.pending_bits.store(volume.to_bits(), Ordering::SeqCst);
         if self
             .scheduled
@@ -80,7 +83,7 @@ impl MprisVolumeCoalescer {
             return;
         }
         let this = Arc::clone(self);
-        let m = mpris.clone();
+        let m = Arc::clone(controls);
         rt.spawn(async move {
             loop {
                 let wait = {
@@ -104,7 +107,7 @@ impl MprisVolumeCoalescer {
                         .unwrap_or_else(std::sync::PoisonError::into_inner);
                     *guard = Some(Instant::now());
                 }
-                m.update_volume(vol).await;
+                m.update_volume(vol);
                 if !this.scheduled.load(Ordering::SeqCst) {
                     break;
                 }
@@ -165,19 +168,23 @@ pub struct SampleTrackDto {
 }
 
 pub fn resolve_or_extract_sample_track(data_dir: &Path) -> Option<SampleTrackDto> {
-    let candidates = [
+    let mut candidates = vec![
         data_dir.join("sample").join("Skrzydła Białe.flac"),
         PathBuf::from("tests/fixtures/Skrzydła Białe.flac"),
-        PathBuf::from("/usr/share/auralune/Skrzydła Białe.flac"),
     ];
+    for sys_path in crate::platform::paths::system_sample_track_paths() {
+        candidates.push(PathBuf::from(sys_path));
+    }
 
     for candidate in &candidates {
         if candidate.exists() && candidate.is_file() {
-            let path_str = candidate
-                .canonicalize()
-                .unwrap_or_else(|_| candidate.clone())
-                .to_string_lossy()
-                .to_string();
+            let path_str = domain::paths::strip_verbatim_prefix(
+                candidate
+                    .canonicalize()
+                    .unwrap_or_else(|_| candidate.clone()),
+            )
+            .to_string_lossy()
+            .to_string();
             return Some(SampleTrackDto {
                 path: path_str,
                 title: "Skrzydła Białe".to_string(),
@@ -198,11 +205,13 @@ pub fn resolve_or_extract_sample_track(data_dir: &Path) -> Option<SampleTrackDto
         let _ = std::fs::create_dir_all(parent);
     }
     if std::fs::write(&target_path, EMBEDDED_SAMPLE).is_ok() {
-        let path_str = target_path
-            .canonicalize()
-            .unwrap_or_else(|_| target_path.clone())
-            .to_string_lossy()
-            .to_string();
+        let path_str = domain::paths::strip_verbatim_prefix(
+            target_path
+                .canonicalize()
+                .unwrap_or_else(|_| target_path.clone()),
+        )
+        .to_string_lossy()
+        .to_string();
         Some(SampleTrackDto {
             path: path_str,
             title: "Skrzydła Białe".to_string(),
@@ -230,8 +239,8 @@ pub fn normalize_path_or_url(input: &str, cwd: Option<&str>) -> Option<String> {
                 }
             }
         }
-        let stripped = trimmed.trim_start_matches("file://");
-        let p = Path::new(stripped);
+        let stripped = domain::paths::strip_file_uri_str(trimmed);
+        let p = Path::new(stripped.as_ref());
         if p.exists() {
             return Some(p.to_string_lossy().to_string());
         }
@@ -242,7 +251,11 @@ pub fn normalize_path_or_url(input: &str, cwd: Option<&str>) -> Option<String> {
     let p = Path::new(trimmed);
     if p.is_file() {
         if let Ok(canonical) = p.canonicalize() {
-            return Some(canonical.to_string_lossy().to_string());
+            return Some(
+                domain::paths::strip_verbatim_prefix(canonical)
+                    .to_string_lossy()
+                    .to_string(),
+            );
         }
         return Some(trimmed.to_string());
     }
@@ -251,7 +264,11 @@ pub fn normalize_path_or_url(input: &str, cwd: Option<&str>) -> Option<String> {
         let joined = Path::new(c).join(trimmed);
         if joined.is_file() {
             if let Ok(canonical) = joined.canonicalize() {
-                return Some(canonical.to_string_lossy().to_string());
+                return Some(
+                    domain::paths::strip_verbatim_prefix(canonical)
+                        .to_string_lossy()
+                        .to_string(),
+                );
             }
             return Some(joined.to_string_lossy().to_string());
         }
@@ -293,7 +310,9 @@ pub async fn resolve_queue_item(path: &str, state: &AppState) -> QueueItem {
         .flatten();
     if track_opt.is_none() {
         if let Ok(canonical) = Path::new(path).canonicalize() {
-            let canon_str = canonical.to_string_lossy().to_string();
+            let canon_str = domain::paths::strip_verbatim_prefix(canonical)
+                .to_string_lossy()
+                .to_string();
             track_opt = state
                 .db
                 .find_track_by_path_or_uri(&canon_str)
@@ -431,8 +450,10 @@ pub async fn enqueue_and_play_files(
 
     if let Some(first) = played {
         sync_mpris_from_queue_item(&first, state);
-    } else if let Some(mpris) = &state.mpris {
-        mpris.enqueue_playback_status(PlaybackState::Playing);
+    } else {
+        state
+            .media_controls
+            .update_playback_status(PlaybackState::Playing);
     }
 
     persist_queue_state(state);
@@ -506,9 +527,7 @@ pub fn skip_to_track_end_internal(state: &AppState, position_ms: u64) -> Result<
 
 /// Tells the desktop integrations and the saved session about a new position.
 fn announce_seek(state: &AppState, position_ms: u64) {
-    if let Some(mpris) = &state.mpris {
-        mpris.enqueue_seeked(position_ms);
-    }
+    state.media_controls.emit_seeked(position_ms);
 
     if let Some(discord) = &state.discord_rpc {
         discord.update_position(position_ms);
@@ -616,9 +635,9 @@ pub fn set_volume(
     } else {
         state.engine.set_volume(volume)?;
     }
-    if let Some(mpris) = &state.mpris {
-        state.mpris_volume.schedule_update(mpris, &state.rt, volume);
-    }
+    state
+        .mpris_volume
+        .schedule_update(&state.media_controls, &state.rt, volume);
     state.session_saver.request_periodic_save();
     Ok(())
 }
@@ -642,18 +661,17 @@ pub fn get_status(state: State<'_, AppState>) -> PlaybackStatusDto {
 
 #[tauri::command]
 pub fn get_default_music_dir() -> Result<String, CommandError> {
-    if let Ok(home) = std::env::var("HOME") {
-        let music = Path::new(&home).join("Music");
-        if music.exists() {
-            return Ok(music.to_string_lossy().to_string());
-        }
-        let downloads = Path::new(&home).join("Downloads");
-        if downloads.exists() {
-            return Ok(downloads.to_string_lossy().to_string());
-        }
-        return Ok(home);
+    if let Some(music) = crate::platform::paths::default_music_dir().filter(|p| p.exists()) {
+        return Ok(music.to_string_lossy().to_string());
     }
-    // Never suggest the shared `/tmp`: the UI falls back to the folder picker instead.
+    if let Some(downloads) = crate::platform::paths::default_downloads_dir().filter(|p| p.exists())
+    {
+        return Ok(downloads.to_string_lossy().to_string());
+    }
+    if let Some(home) = crate::platform::paths::home_dir() {
+        return Ok(home.to_string_lossy().to_string());
+    }
+    // Never suggest a shared temp directory: the UI falls back to the folder picker instead.
     Err(CommandError::not_found(
         "No home directory is set; choose a music folder manually",
     ))

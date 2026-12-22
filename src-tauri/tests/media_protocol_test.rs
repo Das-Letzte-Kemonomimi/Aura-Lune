@@ -1,5 +1,5 @@
 use auralune_desktop::media_protocol::{
-    album_cover_url, audio_chunk_range, bump_album_cover_version, current_cover_url,
+    album_cover_url, audio_chunk_range, bump_album_cover_version, current_cover_url, media_origin,
     parse_media_route, parse_range, radio_cover_url, response_options, serve_media_file,
     track_cover_url, ByteRange, MediaRoute, AUDIO_CHUNK_BYTES, MAX_FULL_IMAGE_BYTES,
 };
@@ -102,8 +102,9 @@ fn parses_http_byte_ranges() {
 
 #[test]
 fn url_builders_carry_ids_and_cache_bust_versions() {
+    let origin = media_origin();
     let url = album_cover_url(12, "/home/music/Album/cover.jpg");
-    assert!(url.starts_with("auralune-media://localhost/cover/album/12?s=256&v="));
+    assert!(url.starts_with(&format!("{origin}/cover/album/12?s=256&v=")));
     assert!(!url.contains("/home/music"));
 
     let gen = bump_album_cover_version(12);
@@ -117,11 +118,11 @@ fn url_builders_carry_ids_and_cache_bust_versions() {
     );
     assert_eq!(
         track_cover_url(55, "abc"),
-        "auralune-media://localhost/cover/track/55?s=256&v=abc"
+        format!("{origin}/cover/track/55?s=256&v=abc")
     );
     assert_eq!(
         current_cover_url("def"),
-        "auralune-media://localhost/cover/current?s=256&v=def"
+        format!("{origin}/cover/current?s=256&v=def")
     );
 }
 
@@ -136,6 +137,66 @@ fn parses_track_audio_route_and_rejects_bad_ids() {
     assert_eq!(parse_media_route("/audio/track/abc"), None);
     assert_eq!(parse_media_route("/audio/track/1/extra"), None);
     assert_eq!(parse_media_route("/audio/track/../1"), None);
+}
+
+#[test]
+fn parses_windows_https_media_origin_and_rejects_plain_http() {
+    let sha = "b".repeat(64);
+    assert_eq!(
+        parse_media_route("https://auralune-media.localhost/cover/album/42?s=768&v=1"),
+        Some(MediaRoute::AlbumCover {
+            album_id: 42,
+            size: 768,
+        })
+    );
+    assert_eq!(
+        parse_media_route("https://auralune-media.localhost/cover/track/7?s=256"),
+        Some(MediaRoute::TrackCover {
+            track_id: 7,
+            size: 256,
+        })
+    );
+    assert_eq!(
+        parse_media_route(&format!("https://auralune-media.localhost/bg/{sha}.webm")),
+        Some(MediaRoute::Background {
+            file_name: format!("{sha}.webm"),
+        })
+    );
+    assert_eq!(
+        parse_media_route(&format!(
+            "https://auralune-media.localhost/radio-cover/{sha}.png"
+        )),
+        Some(MediaRoute::RadioCover {
+            file_name: format!("{sha}.png"),
+        })
+    );
+    assert_eq!(
+        parse_media_route(&format!(
+            "https://auralune-media.localhost/playlist-cover/{sha}.jpg"
+        )),
+        Some(MediaRoute::PlaylistCover {
+            file_name: format!("{sha}.jpg"),
+        })
+    );
+    assert_eq!(
+        parse_media_route("https://auralune-media.localhost/provider-cover/navidrome/al-1%2Fcover"),
+        Some(MediaRoute::ProviderCover {
+            provider_id: "navidrome".to_string(),
+            cover_id: "al-1/cover".to_string(),
+        })
+    );
+    assert_eq!(
+        parse_media_route("https://auralune-media.localhost/audio/track/12"),
+        Some(MediaRoute::TrackAudio { track_id: 12 })
+    );
+    assert_eq!(
+        parse_media_route("http://auralune-media.localhost/audio/track/12"),
+        None
+    );
+    assert_eq!(
+        parse_media_route("https://auralune-media.localhost/bg/../secret.png"),
+        None
+    );
 }
 
 #[test]

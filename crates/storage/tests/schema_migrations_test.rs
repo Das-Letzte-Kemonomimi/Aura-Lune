@@ -43,7 +43,7 @@ async fn test_fresh_database_reaches_latest_schema_version() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 19);
+    assert_eq!(version, 21);
 }
 
 /// A version 1 database (bookmarks without CASCADE, `album_artist` holding the album title)
@@ -92,7 +92,7 @@ async fn test_upgrade_from_v1_fixes_bookmarks_fk_and_album_artist() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 19);
+    assert_eq!(version, 21);
 
     assert_eq!(
         db.get_bookmark(track_id).await.unwrap(),
@@ -231,7 +231,7 @@ async fn test_upgrade_from_pre_v1_database_adds_columns_and_indexes() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 19);
+    assert_eq!(version, 21);
 
     let indexes: Vec<String> =
         sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'index';")
@@ -357,7 +357,7 @@ async fn test_upgrade_from_broken_v4_repairs_added_at_and_prunes_empty_albums() 
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 19);
+    assert_eq!(version, 21);
 
     let added_at: i64 = sqlx::query_scalar("SELECT added_at FROM tracks WHERE path = ?1;")
         .bind("/music/keep.flac")
@@ -407,7 +407,7 @@ async fn test_upgrade_from_v6_migrates_track_waveforms_to_v7() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 19);
+    assert_eq!(version, 21);
 
     // Legacy row has empty analyzer_version so versioned FFT lookup treats it as a miss.
     assert!(db
@@ -469,7 +469,7 @@ async fn test_upgrade_from_v7_to_v8_updates_indexes_and_queue_cursor() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 19);
+    assert_eq!(version, 21);
 
     let indexes: Vec<String> =
         sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'index';")
@@ -650,7 +650,7 @@ async fn test_upgrade_from_v9_backfills_play_events_from_listening_history() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 19);
+    assert_eq!(version, 21);
 
     type Row = (String, i64, i64, Option<i64>, i64, i64, String, bool);
     let rows: Vec<Row> = sqlx::query_as(
@@ -728,7 +728,7 @@ async fn test_upgrade_from_v10_adds_refresh_tables_and_columns() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 19);
+    assert_eq!(version, 21);
 
     let (tag, compilation, md5): (Option<String>, i64, Option<String>) = sqlx::query_as(
         "SELECT album_artist_tag, is_compilation, audio_md5 FROM tracks WHERE id = ?1;",
@@ -858,7 +858,7 @@ async fn test_upgrade_from_v11_adds_tracks_year_column() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 19);
+    assert_eq!(version, 21);
 
     let track = db.get_track_by_id(track_id).await.unwrap().unwrap();
     assert_eq!(track.year, None);
@@ -890,7 +890,7 @@ async fn test_upgrade_from_v12_adds_device_sound_profiles() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 19);
+    assert_eq!(version, 21);
     assert!(db.list_device_sound_profiles().await.unwrap().is_empty());
     assert_eq!(
         db.get_app_setting("audio_output_device")
@@ -925,7 +925,7 @@ async fn test_upgrade_from_v13_adds_smart_playlists() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 19);
+    assert_eq!(version, 21);
     assert!(db.list_smart_playlists().await.unwrap().is_empty());
     assert_eq!(db.list_playlists().await.unwrap()[0].name, "Road trip");
 
@@ -956,7 +956,7 @@ async fn test_upgrade_from_v14_adds_tracks_composer_column() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 19);
+    assert_eq!(version, 21);
     let tracks = db.list_tracks().await.unwrap();
     assert_eq!(
         (tracks[0].title.as_str(), &tracks[0].composer),
@@ -999,7 +999,7 @@ async fn test_upgrade_from_v17_adds_track_source_columns() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 19);
+    assert_eq!(version, 21);
 
     let dl_track = make_dummy_track("/music/dl.opus", "Downloaded", "Artist");
     db.upsert_track(&dl_track).await.unwrap();
@@ -1071,7 +1071,7 @@ async fn test_upgrade_from_v18_adds_playlist_metadata_columns() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 19);
+    assert_eq!(version, 21);
 
     let playlists = db.list_playlists().await.unwrap();
     let retro = playlists.iter().find(|p| p.id == playlist_id).unwrap();
@@ -1084,4 +1084,224 @@ async fn test_upgrade_from_v18_adds_playlist_metadata_columns() {
 
     drop(db);
     remove_db(&path);
+}
+
+#[tokio::test]
+async fn test_upgrade_from_v19_adds_track_query_indexes() {
+    let path = temp_db_path("v19_upgrade");
+    {
+        let db = Database::open(&path).await.unwrap();
+        sqlx::query(
+            "DROP INDEX IF EXISTS idx_tracks_title_nocase;
+             DROP INDEX IF EXISTS idx_tracks_artist_nocase;
+             DROP INDEX IF EXISTS idx_tracks_play_count;
+             DROP INDEX IF EXISTS idx_tracks_added_at;
+             DROP INDEX IF EXISTS idx_tracks_favorite_only;
+             DROP INDEX IF EXISTS idx_tracks_rating;
+             DROP INDEX IF EXISTS idx_tracks_format;
+             PRAGMA user_version = 19;",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+    }
+
+    let db = Database::open(&path).await.unwrap();
+    let version: i32 = sqlx::query_scalar("PRAGMA user_version;")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(version, 21);
+
+    let indexes: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tracks';",
+    )
+    .fetch_all(db.pool())
+    .await
+    .unwrap();
+    for expected in [
+        "idx_tracks_title_nocase",
+        "idx_tracks_artist_nocase",
+        "idx_tracks_play_count",
+        "idx_tracks_added_at",
+        "idx_tracks_favorite_only",
+        "idx_tracks_rating",
+        "idx_tracks_format",
+    ] {
+        assert!(
+            indexes.iter().any(|name| name == expected),
+            "Missing index {expected}"
+        );
+    }
+
+    drop(db);
+    remove_db(&path);
+}
+
+#[tokio::test]
+async fn test_upgrade_from_v20_strips_windows_verbatim_paths() {
+    let path = temp_db_path("v20_upgrade");
+    {
+        let db = Database::open(&path).await.unwrap();
+        let pool = db.pool();
+        sqlx::query("PRAGMA user_version = 20;")
+            .execute(pool)
+            .await
+            .unwrap();
+
+        let album_id = db
+            .upsert_album(
+                "Win Album",
+                "Win Artist",
+                Some(2025),
+                Some(r"\\?\C:\Users\Alice\cache\cover.jpg"),
+                None,
+            )
+            .await
+            .unwrap();
+        let mut t1 = make_dummy_track(r"\\?\C:\Users\Alice\Music\one.flac", "One", "Win Artist");
+        t1.album_id = Some(album_id);
+        let t1_id = db.upsert_track(&t1).await.unwrap();
+
+        // Already-normalized duplicate collision must not abort the migration.
+        let _clean_existing = db
+            .upsert_track(&make_dummy_track(
+                r"C:\Users\Alice\Music\two.flac",
+                "Two Clean",
+                "Win Artist",
+            ))
+            .await
+            .unwrap();
+        let _verbatim_dup = db
+            .upsert_track(&make_dummy_track(
+                r"\\?\C:\Users\Alice\Music\two.flac",
+                "Two Verbatim",
+                "Win Artist",
+            ))
+            .await
+            .unwrap();
+
+        // UNC verbatim path.
+        let _unc_id = db
+            .upsert_track(&make_dummy_track(
+                r"\\?\UNC\nas\music\three.flac",
+                "Three UNC",
+                "Win Artist",
+            ))
+            .await
+            .unwrap();
+
+        sqlx::query(
+            "INSERT INTO track_path_aliases (path, track_id, merged_at) VALUES (?1, ?2, 100);",
+        )
+        .bind(r"\\?\C:\Users\Alice\Music\alias.flac")
+        .bind(t1_id)
+        .execute(pool)
+        .await
+        .unwrap();
+
+        db.set_app_setting(
+            "library.scanRoots",
+            r#"["\\\\?\\C:\\Users\\Alice\\Music","C:\\Users\\Alice\\Music","\\\\?\\UNC\\nas\\music"]"#,
+        )
+        .await
+        .unwrap();
+    }
+
+    let db = Database::open(&path).await.unwrap();
+    let version: i32 = sqlx::query_scalar("PRAGMA user_version;")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(version, 21);
+
+    let tracks = db.list_tracks().await.unwrap();
+    assert!(tracks
+        .iter()
+        .any(|t| t.path == r"C:\Users\Alice\Music\one.flac"));
+    assert!(tracks.iter().any(|t| t.path == r"\\nas\music\three.flac"));
+    assert!(tracks
+        .iter()
+        .any(|t| t.path == r"C:\Users\Alice\Music\two.flac" && t.title == "Two Clean"));
+
+    let cover: Option<String> =
+        sqlx::query_scalar("SELECT cover_path FROM albums WHERE title = 'Win Album';")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    assert_eq!(cover.as_deref(), Some(r"C:\Users\Alice\cache\cover.jpg"));
+
+    let aliases = db.list_track_aliases().await.unwrap();
+    assert!(aliases
+        .iter()
+        .any(|(p, _)| p == r"C:\Users\Alice\Music\alias.flac"));
+
+    let roots_raw = db
+        .get_app_setting("library.scanRoots")
+        .await
+        .unwrap()
+        .unwrap();
+    let roots: Vec<String> = serde_json::from_str(&roots_raw).unwrap();
+    assert_eq!(
+        roots,
+        vec![
+            r"C:\Users\Alice\Music".to_string(),
+            r"\\nas\music".to_string()
+        ]
+    );
+
+    drop(db);
+    remove_db(&path);
+}
+
+#[tokio::test]
+async fn test_windows_folder_counts_and_uri_lookup() {
+    let db = setup_test_db().await;
+    db.upsert_track(&make_dummy_track(
+        r"C:\Users\Alice\Music\Anime\01 My Song.flac",
+        "My Song",
+        "Artist",
+    ))
+    .await
+    .unwrap();
+    db.upsert_track(&make_dummy_track(
+        r"c:\users\alice\music\rock\02.mp3",
+        "Rock",
+        "Artist",
+    ))
+    .await
+    .unwrap();
+    db.upsert_track(&make_dummy_track(
+        r"C:\Users\Alice\Music2\other.flac",
+        "Other",
+        "Artist",
+    ))
+    .await
+    .unwrap();
+
+    assert_eq!(
+        db.count_tracks_under(r"C:\Users\Alice\Music")
+            .await
+            .unwrap(),
+        2
+    );
+    assert_eq!(
+        db.count_tracks_under(r"\\?\c:\users\alice\music\")
+            .await
+            .unwrap(),
+        2
+    );
+    assert_eq!(
+        db.tracks_under(r"C:\Users\Alice\Music")
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
+
+    let found = db
+        .find_track_by_path_or_uri("file:///C:/Users/Alice/Music/Anime/01%20My%20Song.flac")
+        .await
+        .unwrap();
+    assert_eq!(found.as_ref().map(|t| t.title.as_str()), Some("My Song"));
 }

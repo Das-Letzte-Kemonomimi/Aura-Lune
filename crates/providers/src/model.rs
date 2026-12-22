@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 /// Logical URI prefix stored in `PlaybackQueue` items for remote providers.
 pub const PROVIDER_URI_SCHEME: &str = "auralune-provider";
 /// Cover art proxy prefix served by `media_protocol.rs` under strict WebView CSP.
+#[cfg(target_os = "windows")]
+pub const PROVIDER_COVER_URL_PREFIX: &str = "https://auralune-media.localhost/provider-cover";
+#[cfg(not(target_os = "windows"))]
 pub const PROVIDER_COVER_URL_PREFIX: &str = "auralune-media://localhost/provider-cover";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

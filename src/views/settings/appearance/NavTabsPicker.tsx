@@ -24,7 +24,6 @@ export const NavTabsPicker: React.FC<NavTabsPickerProps> = ({ loc }) => {
     <SettingRow
       compact
       title={loc.settings.navTabsTitle}
-      description={loc.settings.navTabsDesc}
       control={
         <Popover
           open={open}

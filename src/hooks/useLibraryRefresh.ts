@@ -77,11 +77,20 @@ export function useLibraryRefresh({ loadLibrary, showMessage, loc }: UseLibraryR
 
   const dismissLibraryRefreshSummary = useCallback(() => setLibraryRefreshSummary(null), []);
 
+  const cancelLibraryJob = useCallback(async () => {
+    try {
+      await invoke<boolean>('cancel_library_job');
+    } catch (e: unknown) {
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+    }
+  }, [loc.common.errorPrefix, showMessage]);
+
   return {
     libraryRefresh,
     libraryRefreshSummary,
     startLibraryRefresh,
     startLibraryCheck,
+    cancelLibraryJob,
     dismissLibraryRefreshSummary,
   };
 }

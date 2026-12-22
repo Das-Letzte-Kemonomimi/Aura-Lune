@@ -1,5 +1,7 @@
 //! Unit tests for AppImage/Linux environment isolation and host-subprocess sanitization.
 
+#![cfg(target_os = "linux")]
+
 use auralune_desktop::setup::linux_env::{
     appimage_gst_registry_path, bundled_gst_plugins_dir, bundled_gst_scanner, quick_ytdlp_launch,
     sanitize_host_env_from_iter, ytdlp_launch_args, JsRuntimeKind, YtDlpLaunch,

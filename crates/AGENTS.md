@@ -2,7 +2,7 @@
 
 ## Overview
 
-`crates/` holds the Cargo workspace crates that do the real work: audio playback and DSP, analysis, persistence, library scanning, online metadata, downloads and Linux desktop integration. They know nothing about Tauri. The host in `src-tauri/` ([`src-tauri/AGENTS.md`](../src-tauri/AGENTS.md)) wraps them in commands. Repository-wide rules are in the root [`AGENTS.md`](../AGENTS.md). Module-by-module detail is in [`docs/developer/rust-architecture.md`](../docs/developer/rust-architecture.md).
+`crates/` holds the Cargo workspace crates that do the real work: audio playback and DSP, analysis, persistence, library scanning, online metadata, downloads and desktop integration (Linux + Windows). They know nothing about Tauri. The host in `src-tauri/` ([`src-tauri/AGENTS.md`](../src-tauri/AGENTS.md)) wraps them in commands. Repository-wide rules are in the root [`AGENTS.md`](../AGENTS.md). Module-by-module detail is in [`docs/developer/rust-architecture.md`](../docs/developer/rust-architecture.md).
 
 ## Crate Map
 
@@ -16,7 +16,7 @@
 | `library` | Directory walk + tag reading (`walkdir`, `lofty`), incremental scan, scoped stale cleanup |
 | `metadata` | AcoustID, MusicBrainz, Cover Art Archive, Last.fm, ListenBrainz, lyrics; shared HTTP rules |
 | `downloads` | Async model/asset downloads with progress, SHA-256 and path checks |
-| `desktop-integration` | MPRIS v2, Discord RPC, Waybar status, control FIFO/socket, desktop icons |
+| `desktop-integration` | Cross-platform traits: `MediaControls` (MPRIS v2 / SMTC), `SecretStore` (Secret Service / Credential Manager), Discord RPC (Unix socket / named pipe); Linux-only Waybar status, control FIFO/socket, desktop icons |
 | `cli-spike` | Headless CLI for quick engine experiments |
 
 ## Real-Time Audio Safety (CRITICAL)
@@ -28,7 +28,7 @@ The GStreamer streaming threads (pad probes, the `auralune_dsp` element, `dsp-*`
 - Talk to the audio thread through atomics (`AtomicCell`), pre-allocated buffers or lock-free channels. Cache Caps-derived values (channel count) instead of querying them per buffer.
 - View buffer bytes as `f32` only through `audio_engine::rt` (`f32_samples`, `map_f32_samples_in_place`, `map_stereo_frames_in_place`, …), which check alignment and fall back to a copy. **Never `slice::from_raw_parts` on buffer bytes.** Rate-limit hot-path logging with `rt::RateLimiter`.
 - Lock order in `pipeline/`: `inner` may be held while taking `queue`, **never the reverse**. Use `sync::LockExt::lock_safe()`, not `lock().unwrap()`.
-- Build GStreamer URIs only with `audio_engine::uri` (`media_uri`, `media_uri_checked`, `local_path`). Never `format!("file://{path}")`.
+- Build GStreamer URIs only with `audio_engine::uri` (`media_uri`, `media_uri_checked`, `local_path`) — **including in tests**. Never `format!("file://{path}")`, which breaks on Windows drive paths.
 - Decoders for analysis go through `analysis::decode::DecodeSession` (timed pulls, bus error check, `Null` on drop). Waveforms stream through `WaveformAccumulator`; never buffer a whole track.
 
 ## Per-Crate Rules
@@ -41,9 +41,10 @@ The GStreamer streaming threads (pad probes, the `auralune_dsp` element, `dsp-*`
   - Performance PRAGMAs are set per connection in `Database::with_performance_pragmas`, never on the pool.
   - Analysis caches keep exactly one row per track, and a read with a different analyzer version is a miss.
 - **`library`**: the walk and tag reading run in `spawn_blocking`; only DB writes stay async. Albums are keyed by `ALBUMARTIST` (falling back to artist). Stale cleanup is scoped to the scanned root and skipped on walk errors, so an unmounted drive never wipes the library.
-- **`metadata`**: build clients with `http::build_client(timeout)` and send through `http::send_with_retry`. Respect the per-service rate limiters (MusicBrainz 1/s, AcoustID 3/s). URLs chosen by the UI must pass `net_guard::ensure_public_https_url`. Cover downloads are streamed with the `MAX_COVER_BYTES` cap. `fpcalc` runs with a timeout and `kill_on_drop`.
+- **`metadata`**: build clients with `http::build_client(timeout)` and send through `http::send_with_retry`. Respect the per-service rate limiters (MusicBrainz 1/s, AcoustID 3/s). URLs chosen by the UI must pass `net_guard::ensure_public_https_url`. Cover downloads are streamed with the `MAX_COVER_BYTES` cap. `fpcalc` runs with a timeout and `kill_on_drop`. Do **not** import `std::os::windows::process::CommandExt` when calling `tokio::process::Command::creation_flags` (it is an inherent method and fails Windows Clippy with `-D unused-imports`).
 - **`downloads`**: destinations pass `domain::paths::check_write_target`. `TempFileGuard` removes temp files on every failure. Job IDs and temp names use the process-wide sequence, never time alone.
 - **`desktop-integration`**: IPC files (Waybar JSON, control FIFO, socket) live only in the private runtime dir from `runtime_dir::ensure_runtime_dir` (`$XDG_RUNTIME_DIR/auralune/`, 0700, owner checked). MPRIS and socket handlers run engine calls in `spawn_blocking`. `OpenUri` accepts only http(s) streams and existing local audio files.
+- **Cross-platform tests**: never hardcode `auralune-media://localhost/` (use `media_origin()` or `providers::PROVIDER_COVER_URL_PREFIX`). Gate Unix-only tests and imports with `#![cfg(unix)]` or `#[cfg(not(windows))]`. On Windows headless CI, `AURALUNE_HEADLESS_AUDIO=1` switches `pipeline/sink/windows.rs` to a clocked `fakesink`.
 
 ## Errors
 

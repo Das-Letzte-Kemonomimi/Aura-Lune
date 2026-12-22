@@ -59,7 +59,10 @@ fn provider_cover_url_uses_auralune_media_scheme() {
     let url = build_provider_cover_url("navidrome", "al-42/cover");
     assert_eq!(
         url,
-        "auralune-media://localhost/provider-cover/navidrome/al-42%2Fcover"
+        format!(
+            "{}/navidrome/al-42%2Fcover",
+            providers::PROVIDER_COVER_URL_PREFIX
+        )
     );
 }
 
@@ -378,19 +381,16 @@ fn browse_disk_cache_persists_categories_covers_and_isolates_scopes() {
         accent_color: None,
     }];
     cache_a.save_categories(&mut cats);
-    cache_a.save_category_covers(&HashMap::from([(
-        "jpop".to_string(),
-        "auralune-media://localhost/provider-cover/youtube/https%3A%2F%2Fimg.example%2Fjpop.jpg"
-            .to_string(),
-    )]));
+    let cover_url = format!(
+        "{}/youtube/https%3A%2F%2Fimg.example%2Fjpop.jpg",
+        providers::PROVIDER_COVER_URL_PREFIX
+    );
+    cache_a.save_category_covers(&HashMap::from([("jpop".to_string(), cover_url.clone())]));
 
     let reopened = BrowseDiskCache::new(Some(&dir), "youtube", scope_a, true);
     let loaded = reopened.load_fresh_categories().expect("fresh categories");
     assert_eq!(loaded.len(), 1);
-    assert_eq!(
-        loaded[0].cover_url.as_deref(),
-        Some("auralune-media://localhost/provider-cover/youtube/https%3A%2F%2Fimg.example%2Fjpop.jpg")
-    );
+    assert_eq!(loaded[0].cover_url.as_deref(), Some(cover_url.as_str()));
 
     let different_scope = BrowseDiskCache::new(Some(&dir), "youtube", scope_b, true);
     assert!(different_scope.load_fresh_categories().is_none());
@@ -407,7 +407,10 @@ fn proxy_cover_url_if_remote_routes_external_urls_through_auralune_media() {
     let proxied =
         proxy_cover_url_if_remote("youtube", Some("https://img.example/cat.jpg".to_string()))
             .expect("proxied URL");
-    assert!(proxied.starts_with("auralune-media://localhost/provider-cover/youtube/"));
+    assert!(proxied.starts_with(&format!(
+        "{}/youtube/",
+        providers::PROVIDER_COVER_URL_PREFIX
+    )));
     assert_eq!(
         proxy_cover_url_if_remote("youtube", Some(proxied.clone())).as_deref(),
         Some(proxied.as_str())

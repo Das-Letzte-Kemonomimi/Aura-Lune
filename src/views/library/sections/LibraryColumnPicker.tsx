@@ -45,7 +45,6 @@ export function LibraryColumnPicker({ loc, table, hiddenByFit, columnIds }: Libr
       <SectionHeader
         icon={<Settings size={15} />}
         title={loc.library.columnsTitle}
-        description={loc.library.columnsDesc}
         actions={
           <IconButton size="sm" label={loc.common.close} onClick={close}>
             <X />

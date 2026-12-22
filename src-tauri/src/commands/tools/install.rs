@@ -2,9 +2,12 @@
 //! optional single-entry zip extraction, `--version` self-check, atomic rename into place,
 //! and a small manifest recording which release asset each managed binary came from.
 
-use super::versions::{deno_asset_name, version_token, ytdlp_asset_name};
+use super::versions::{
+    deno_archive_entry_for, deno_asset_name_for, version_token, ytdlp_asset_name_for,
+};
 use super::ToolId;
 use crate::commands::error::{CommandError, ErrorCode};
+use crate::platform::TargetOs;
 use crate::updater::check::parse_sha256sums;
 use crate::updater::install::validate_asset_url;
 use downloads::{DownloadProvider, HttpDownloadProvider};
@@ -52,17 +55,21 @@ pub struct InstallSpec {
     pub archive_entry: Option<&'static str>,
 }
 
-/// Builds the release spec for `tool` on the given CPU architecture.
-pub fn install_spec(tool: ToolId, arch: &str) -> Result<InstallSpec, CommandError> {
+/// Builds the release spec for `tool` on a target OS and CPU architecture.
+pub fn install_spec_for(
+    tool: ToolId,
+    os: TargetOs,
+    arch: &str,
+) -> Result<InstallSpec, CommandError> {
     let unsupported = || {
         CommandError::validation(format!(
-            "{} cannot be installed automatically on this CPU architecture ({arch})",
+            "{} cannot be installed automatically on this platform ({arch})",
             tool.label()
         ))
     };
     match tool {
         ToolId::YtDlp => {
-            let asset_name = ytdlp_asset_name(arch).ok_or_else(unsupported)?;
+            let asset_name = ytdlp_asset_name_for(os, arch).ok_or_else(unsupported)?;
             Ok(InstallSpec {
                 tool,
                 asset_name,
@@ -72,16 +79,21 @@ pub fn install_spec(tool: ToolId, arch: &str) -> Result<InstallSpec, CommandErro
             })
         }
         ToolId::Deno => {
-            let asset_name = deno_asset_name(arch).ok_or_else(unsupported)?;
+            let asset_name = deno_asset_name_for(os, arch).ok_or_else(unsupported)?;
             Ok(InstallSpec {
                 tool,
                 asset_name,
                 asset_url: format!("{DENO_RELEASE_BASE}/{asset_name}"),
                 checksum_url: format!("{DENO_RELEASE_BASE}/{asset_name}.sha256sum"),
-                archive_entry: Some("deno"),
+                archive_entry: Some(deno_archive_entry_for(os)),
             })
         }
     }
+}
+
+/// Builds the release spec for `tool` on the compiled OS and given CPU architecture.
+pub fn install_spec(tool: ToolId, arch: &str) -> Result<InstallSpec, CommandError> {
+    install_spec_for(tool, TargetOs::CURRENT, arch)
 }
 
 /// One managed binary's origin, as recorded in `data_dir/bin/tools.json`.
@@ -271,11 +283,13 @@ pub async fn install_tool(
     tokio::fs::create_dir_all(&bin_dir)
         .await
         .map_err(|e| CommandError::from(e).context("Failed to create the tools directory"))?;
-    let target = bin_dir.join(tool.binary_name());
+    let target = bin_dir.join(tool.executable_name());
     let seq = STAGING_SEQ.fetch_add(1, Ordering::Relaxed);
     let pid = std::process::id();
+    let ext = crate::platform::env::executable_extension();
     let download_path = bin_dir.join(format!("{}.download.{pid}.{seq}", tool.binary_name()));
-    let staged_bin = bin_dir.join(format!("{}.staging.{pid}.{seq}", tool.binary_name()));
+    // Preserve executable extension (`.exe` on Windows) so `self_check` can launch it.
+    let staged_bin = bin_dir.join(format!("{}.staging.{pid}.{seq}{ext}", tool.binary_name()));
     let staging = StagingFiles(vec![download_path.clone(), staged_bin.clone()]);
 
     HttpDownloadProvider::new()
@@ -301,20 +315,10 @@ pub async fn install_tool(
             .map_err(|e| CommandError::from(e).context("Failed to stage the download"))?,
     }
 
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        tokio::fs::set_permissions(&staged_bin, std::fs::Permissions::from_mode(0o755))
-            .await
-            .map_err(|e| {
-                CommandError::from(e).context(format!("Failed to make {label} executable"))
-            })?;
-    }
+    crate::platform::env::mark_executable(&staged_bin, label).await?;
 
     let version = self_check(&staged_bin, label).await?;
-    tokio::fs::rename(&staged_bin, &target)
-        .await
-        .map_err(|e| CommandError::from(e).context(format!("Failed to install {label}")))?;
+    crate::platform::env::replace_executable_file(&staged_bin, &target, label).await?;
     drop(staging);
 
     let data = data_dir.to_path_buf();
@@ -342,7 +346,7 @@ pub async fn install_tool(
 /// Deletes the app-managed copy of `tool` (system installs are never touched).
 pub async fn remove_tool(data_dir: &Path, tool: ToolId) -> Result<(), CommandError> {
     let _guard = mutation_lock().lock().await;
-    let target = crate::setup::managed_tools_dir_in(data_dir).join(tool.binary_name());
+    let target = crate::setup::managed_tools_dir_in(data_dir).join(tool.executable_name());
     match tokio::fs::remove_file(&target).await {
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}

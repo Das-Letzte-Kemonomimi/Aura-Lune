@@ -11,9 +11,10 @@ export type LibraryRefreshPanelProps = Pick<
 > & {
   /** Without it (the settings window) the duplicate finder button is left out. */
   setIsDuplicateFinderOpen?: LibraryViewProps['setIsDuplicateFinderOpen'];
+  cancelLibraryJob?: () => Promise<void>;
 };
 
-type SummaryCount = Exclude<keyof LibraryRefreshSummary, 'backup_path' | 'tracks_checked' | 'tags_reread' | 'possible_duplicates' | 'quick'>;
+type SummaryCount = Exclude<keyof LibraryRefreshSummary, 'backup_path' | 'tracks_checked' | 'tags_reread' | 'possible_duplicates' | 'quick' | 'cancelled'>;
 
 /** Summary lines in display order; only non-zero counts are listed. */
 const SUMMARY_LINES: SummaryCount[] = [
@@ -28,6 +29,7 @@ const SUMMARY_LINES: SummaryCount[] = [
 
 /** Live progress of a library refresh, then a dismissible summary of what it changed. */
 export const LibraryRefreshPanel: React.FC<LibraryRefreshPanelProps> = ({
+  cancelLibraryJob,
   dismissLibraryRefreshSummary,
   libraryRefresh,
   libraryRefreshSummary,
@@ -44,11 +46,18 @@ export const LibraryRefreshPanel: React.FC<LibraryRefreshPanelProps> = ({
             <RefreshCw size={14} className="text-accent-cyan motion-safe:animate-spin" />
             {phaseLabel}
           </span>
-          {total > 0 && (
-            <span className="font-mono tabular-nums text-fg-muted">
-              {processed} / {total}
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {(total > 0 || processed > 0) && (
+              <span className="font-mono tabular-nums text-fg-muted">
+                {total > 0 ? `${processed} / ${total}` : processed}
+              </span>
+            )}
+            {cancelLibraryJob && (
+              <Button size="sm" onClick={() => void cancelLibraryJob()}>
+                {loc.library.cancelScan}
+              </Button>
+            )}
+          </div>
         </div>
         <ProgressBar value={total > 0 ? (processed / total) * 100 : 0} tone="cyan" label={phaseLabel} />
       </Card>

@@ -1,9 +1,9 @@
 //! Live folder watching: while the app runs, new, changed, moved and deleted files in the music
 //! folders reach the library on their own.
 
-use crate::commands::library_refresh::{check_watched_folders, load_scan_roots};
+use crate::commands::library_refresh::{check_watched_folders, load_scan_roots, run_watched_paths};
 use crate::AppState;
-use library::{changes_settled, LibraryWatch};
+use library::{changes_settled, LibraryWatch, WatchBatch};
 use std::time::Duration;
 use storage::Database;
 use tauri::{AppHandle, Manager};
@@ -29,7 +29,7 @@ async fn watching_enabled(db: &Database) -> bool {
 
 pub fn spawn_library_watcher(app: AppHandle) {
     let state = app.state::<AppState>().inner().clone();
-    let (changes_tx, mut changes_rx) = mpsc::channel(1);
+    let (changes_tx, mut changes_rx) = mpsc::channel(64);
 
     let db = state.db.clone();
     state.rt.spawn(async move {
@@ -61,11 +61,15 @@ pub fn spawn_library_watcher(app: AppHandle) {
 
     let rt = state.rt.clone();
     rt.spawn(async move {
-        while changes_settled(&mut changes_rx, QUIET, MAX_WAIT).await {
+        while let Some(batch) = changes_settled(&mut changes_rx, QUIET, MAX_WAIT).await {
             if !watching_enabled(&state.db).await {
                 continue;
             }
-            if let Err(e) = check_watched_folders(&app, &state).await {
+            let res = match batch {
+                WatchBatch::Paths(paths) => run_watched_paths(paths, &app, &state).await,
+                WatchBatch::FullRescan => check_watched_folders(&app, &state).await,
+            };
+            if let Err(e) = res {
                 warn!("Could not check the changed music folders: {e}");
             }
         }

@@ -1,10 +1,10 @@
 //! App updates: build identity, installation kind, release checks on GitHub
 //! ([`check`]) and safe AppImage installation ([`install`]).
 //!
-//! The channels never mix: the **stable** channel compares the semver version with `releases/latest`,
-//! the **dev** channel compares the embedded commit with the commit of the moving `dev-build` release.
-//! The pure logic (installation classification, throttling decision, asset choice) is in this
-//! module and in [`check`], so it can be tested without the network and without Tauri.
+//! All releases follow the single stable release track: `releases/latest` is compared with the
+//! running version via [`domain::version::is_newer`]. The pure logic (installation classification,
+//! throttling decision, asset choice) is in this module and in [`check`], so it can be tested
+//! without the network and without Tauri.
 
 pub mod check;
 pub mod install;
@@ -16,8 +16,6 @@ use std::path::Path;
 pub const RELEASES_REPO: &str = "Das-Letzte-Kemonomimi/Aura-Lune";
 /// GitHub API base for the releases repository.
 pub const GITHUB_API_BASE: &str = "https://api.github.com/repos/Das-Letzte-Kemonomimi/Aura-Lune";
-/// Tag of the dev channel's moving release.
-pub const DEV_RELEASE_TAG: &str = "dev-build";
 /// Name of the asset with the SHA-256 checksums (`sha256sum *.AppImage`).
 pub const CHECKSUMS_ASSET: &str = "SHA256SUMS";
 
@@ -25,9 +23,6 @@ pub const CHECKSUMS_ASSET: &str = "SHA256SUMS";
 pub const UPDATE_CHECKED_EVENT: &str = "auralune://update-checked";
 /// Event: download progress (`{ downloaded, total }`).
 pub const UPDATE_PROGRESS_EVENT: &str = "auralune://update-progress";
-
-/// File name of the dev channel AppImage, as in `install.sh`.
-pub const DEV_APPIMAGE_NAME: &str = "auralune-dev.AppImage";
 
 /// Settings keys (the `app_settings` table).
 pub const SETTING_ENABLED: &str = "update_check_enabled";
@@ -55,10 +50,14 @@ pub const BUILD_CHANNEL: &str = env!("AURALUNE_BUILD_CHANNEL");
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum InstallKind {
-    /// AppImage from `install.sh` (`~/.local/share/auralune{,-dev}/`), writable.
+    /// AppImage from `install.sh` (`~/.local/share/auralune/`), writable.
     AppImageManaged,
     /// AppImage started from another location or without write permission.
     AppImageOther,
+    /// Windows NSIS installer (`currentUser` mode), supports in-app updates.
+    WindowsNsis,
+    /// Windows portable `.zip` archive (marked by `.portable`), updated manually.
+    WindowsPortable,
     /// System package (AUR, deb): updated by the package manager.
     System,
     /// Dev server / debug build.
@@ -75,6 +74,8 @@ pub struct BuildInfo {
     pub commit_short: String,
     pub channel: String,
     pub install_kind: InstallKind,
+    #[serde(default = "crate::platform::current_capabilities")]
+    pub capabilities: crate::platform::PlatformCapabilities,
 }
 
 /// Short commit (7 characters) for display.
@@ -99,10 +100,7 @@ pub fn classify_install(
     };
     let managed_dir = home.and_then(|home| {
         let parent = Path::new(appimage).parent()?;
-        ["auralune", "auralune-dev"]
-            .iter()
-            .any(|dir| parent == home.join(".local/share").join(dir))
-            .then_some(())
+        (parent == home.join(".local/share/auralune")).then_some(())
     });
     if managed_dir.is_some() && writable {
         InstallKind::AppImageManaged
@@ -111,32 +109,59 @@ pub fn classify_install(
     }
 }
 
+/// Classifies a Windows installation based on markers next to the running executable.
+pub fn classify_windows_install(
+    has_portable_marker: bool,
+    has_uninstaller: bool,
+    debug: bool,
+) -> InstallKind {
+    if has_portable_marker {
+        InstallKind::WindowsPortable
+    } else if has_uninstaller {
+        InstallKind::WindowsNsis
+    } else if debug {
+        InstallKind::DevServer
+    } else {
+        InstallKind::WindowsPortable
+    }
+}
+
 /// Whether the app looks for new releases at all: not when Flatpak delivers them.
 pub fn checks_for_updates(kind: InstallKind) -> bool {
     kind != InstallKind::Flatpak
 }
 
-/// Whether the app can install an update itself: an AppImage from `install.sh`, and a developer
-/// run of the dev channel (the update then goes to the dev installation from `install.sh`).
-pub fn can_self_install(kind: InstallKind, channel: &str) -> bool {
-    kind == InstallKind::AppImageManaged || (kind == InstallKind::DevServer && channel == "dev")
+/// Whether the app can install an update itself (managed AppImage or Windows NSIS installer).
+pub fn can_self_install(kind: InstallKind) -> bool {
+    matches!(
+        kind,
+        InstallKind::AppImageManaged | InstallKind::WindowsNsis
+    )
 }
 
-/// The AppImage file the installer replaces: its own `$APPIMAGE` or, for a developer
-/// run, `~/.local/share/auralune-dev/auralune-dev.AppImage`.
-pub fn install_target(
+/// File path where the updater writes the downloaded update asset.
+pub fn install_target_for(
     kind: InstallKind,
-    channel: &str,
     appimage: Option<&str>,
-    home: Option<&Path>,
+    local_app_data: Option<&Path>,
 ) -> Option<std::path::PathBuf> {
     match kind {
         InstallKind::AppImageManaged => appimage.map(std::path::PathBuf::from),
-        InstallKind::DevServer if channel == "dev" => {
-            home.map(|h| h.join(".local/share/auralune-dev").join(DEV_APPIMAGE_NAME))
-        }
+        InstallKind::WindowsNsis => local_app_data.map(|dir| {
+            dir.join("auralune")
+                .join("updates")
+                .join("Auralune-update-setup.exe")
+        }),
         _ => None,
     }
+}
+
+/// The AppImage file (or Windows NSIS staging path) the installer writes to.
+pub fn install_target(kind: InstallKind, appimage: Option<&str>) -> Option<std::path::PathBuf> {
+    let local_app_data = std::env::var_os("LOCALAPPDATA")
+        .filter(|v| !v.is_empty())
+        .map(std::path::PathBuf::from);
+    install_target_for(kind, appimage, local_app_data.as_deref())
 }
 
 /// Whether the AppImage file is writable (needs write permission on the directory and the file itself).
@@ -152,42 +177,16 @@ pub fn appimage_is_writable(appimage: &Path) -> bool {
     file_ok && dir_ok
 }
 
-/// Effective channel: dev if the installation (launcher/path) or the build itself says so.
-pub fn effective_channel(is_dev_install: bool, build_channel: &str) -> &'static str {
-    if is_dev_install || build_channel == "dev" {
-        "dev"
-    } else {
-        "stable"
-    }
-}
-
 /// Information about the current build, from the process environment.
 pub fn current_build_info() -> BuildInfo {
-    let appimage = std::env::var("APPIMAGE").ok();
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
-    let writable = appimage
-        .as_deref()
-        .is_some_and(|p| appimage_is_writable(Path::new(p)));
-    let identity = crate::commands::system_icons::install_identity(
-        std::env::var("AURALUNE_CHANNEL").ok().as_deref(),
-        appimage.as_deref(),
-    );
-    let install_kind = if crate::setup::is_flatpak() {
-        InstallKind::Flatpak
-    } else {
-        classify_install(
-            appimage.as_deref(),
-            home.as_deref(),
-            writable,
-            cfg!(debug_assertions),
-        )
-    };
+    let install_kind = crate::platform::updater::detect_install_kind();
     BuildInfo {
         version: BUILD_VERSION.to_string(),
         commit: BUILD_COMMIT.to_string(),
         commit_short: short_commit(BUILD_COMMIT),
-        channel: effective_channel(identity.is_dev, BUILD_CHANNEL).to_string(),
+        channel: BUILD_CHANNEL.to_string(),
         install_kind,
+        capabilities: crate::platform::current_capabilities(),
     }
 }
 
@@ -253,7 +252,7 @@ pub struct UpdateInfo {
     pub channel: String,
     pub current_version: String,
     pub current_commit: String,
-    /// Version (stable) or `dev-<short commit>` (dev); also used as the "skip" key.
+    /// Latest stable release version; also used as the "skip" key.
     pub latest_version: Option<String>,
     pub latest_commit: Option<String>,
     pub release_url: Option<String>,

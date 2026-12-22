@@ -66,7 +66,9 @@ impl Database {
     async fn upsert_track_conn(
         conn: &mut sqlx::SqliteConnection,
         track: &TrackRecord,
+        album_id_override: Option<i64>,
     ) -> Result<i64, StorageError> {
+        let album_id = album_id_override.or(track.album_id);
         let rec = sqlx::query(
             r#"
             INSERT INTO tracks (
@@ -115,7 +117,7 @@ impl Database {
         .bind(&track.title)
         .bind(&track.artist)
         .bind(&track.album_artist)
-        .bind(track.album_id)
+        .bind(album_id)
         .bind(track.disc_no)
         .bind(track.track_no)
         .bind(track.duration_ms)
@@ -209,9 +211,7 @@ impl Database {
             release_mbid,
         )
         .await?;
-        let mut linked = track.clone();
-        linked.album_id = Some(album_id);
-        let track_id = Self::upsert_track_conn(&mut tx, &linked).await?;
+        let track_id = Self::upsert_track_conn(&mut tx, track, Some(album_id)).await?;
         tx.commit().await?;
         Ok(track_id)
     }
@@ -268,9 +268,7 @@ impl Database {
                 seen_albums[&album_key].0
             };
 
-            let mut linked = item.record.clone();
-            linked.album_id = Some(album_id);
-            let track_id = Self::upsert_track_conn(&mut tx, &linked).await?;
+            let track_id = Self::upsert_track_conn(&mut tx, &item.record, Some(album_id)).await?;
             ids.push(track_id);
         }
 
@@ -281,7 +279,7 @@ impl Database {
     /// Inserts or updates a track.
     pub async fn upsert_track(&self, track: &TrackRecord) -> Result<i64, StorageError> {
         let mut conn = self.pool.acquire().await?;
-        Self::upsert_track_conn(&mut conn, track).await
+        Self::upsert_track_conn(&mut conn, track, None).await
     }
 
     /// Updates a track's detected or manually set BPM and musical key.
@@ -351,8 +349,55 @@ impl Database {
         Ok(())
     }
 
-    fn strip_file_scheme(s: &str) -> &str {
-        s.strip_prefix("file://").unwrap_or(s)
+    fn strip_file_scheme(s: &str) -> std::borrow::Cow<'_, str> {
+        let stripped = domain::paths::strip_file_uri_str(s);
+        if stripped.contains('%') {
+            if let Some(decoded) = Self::percent_decode_utf8(&stripped) {
+                return std::borrow::Cow::Owned(
+                    domain::paths::strip_verbatim_prefix_str(&decoded).into_owned(),
+                );
+            }
+        }
+        stripped
+    }
+
+    fn percent_decode_utf8(input: &str) -> Option<String> {
+        let bytes = input.as_bytes();
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'%' && i + 2 < bytes.len() {
+                let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).ok()?;
+                let val = u8::from_str_radix(hex, 16).ok()?;
+                out.push(val);
+                i += 3;
+            } else {
+                out.push(bytes[i]);
+                i += 1;
+            }
+        }
+        String::from_utf8(out).ok()
+    }
+
+    fn path_candidates(raw: &str) -> Vec<String> {
+        let clean = Self::strip_file_scheme(raw);
+        let mut out = Vec::with_capacity(4);
+        let mut push_unique = |s: String| {
+            if !out.contains(&s) {
+                out.push(s);
+            }
+        };
+        push_unique(clean.to_string());
+        if domain::paths::is_windows_path(&clean) {
+            let back = clean.replace('/', "\\");
+            let fwd = clean.replace('\\', "/");
+            push_unique(back);
+            push_unique(fwd.clone());
+            push_unique(format!("file:///{fwd}"));
+        } else {
+            push_unique(format!("file://{clean}"));
+        }
+        out
     }
 
     fn in_placeholders(len: usize) -> String {
@@ -575,11 +620,14 @@ impl Database {
             return Ok(out);
         }
 
-        let mut candidate_set = HashSet::with_capacity(paths_or_uris.len() * 2);
+        let mut candidate_set = HashSet::with_capacity(paths_or_uris.len() * 3);
+        let mut per_raw: Vec<(&String, Vec<String>)> = Vec::with_capacity(paths_or_uris.len());
         for raw in paths_or_uris {
-            let clean = Self::strip_file_scheme(raw);
-            candidate_set.insert(clean.to_string());
-            candidate_set.insert(format!("file://{clean}"));
+            let cands = Self::path_candidates(raw);
+            for c in &cands {
+                candidate_set.insert(c.clone());
+            }
+            per_raw.push((raw, cands));
         }
         let candidates: Vec<String> = candidate_set.into_iter().collect();
         let mut path_to_id: HashMap<String, i64> = HashMap::new();
@@ -603,14 +651,11 @@ impl Database {
             }
         }
 
-        for raw in paths_or_uris {
-            let clean = Self::strip_file_scheme(raw);
-            if let Some(&id) = path_to_id.get(clean) {
-                out.insert(raw.clone(), id);
-            } else {
-                let file_uri = format!("file://{clean}");
-                if let Some(&id) = path_to_id.get(&file_uri) {
+        for (raw, cands) in per_raw {
+            for c in &cands {
+                if let Some(&id) = path_to_id.get(c) {
                     out.insert(raw.clone(), id);
+                    break;
                 }
             }
         }
@@ -668,33 +713,34 @@ impl Database {
         }
     }
 
-    /// Finds a track by path or URI (handles the file:// prefix and flexible matching).
+    /// Finds a track by path or URI (handles `file://` prefix, Windows drive URIs, and
+    /// separator variants).
     pub async fn find_track_by_path_or_uri(
         &self,
         path_or_uri: &str,
     ) -> Result<Option<TrackRecord>, StorageError> {
-        let clean_path = Self::strip_file_scheme(path_or_uri);
-        let with_file_uri = format!("file://{clean_path}");
+        let candidates = Self::path_candidates(path_or_uri);
+        let placeholders = Self::in_placeholders(candidates.len());
 
-        let res = sqlx::query_as::<_, TrackRecord>(
-            "SELECT * FROM tracks WHERE path = ?1 OR path = ?2 LIMIT 1;",
-        )
-        .bind(clean_path)
-        .bind(&with_file_uri)
-        .fetch_optional(&self.pool)
-        .await?;
+        let track_sql = format!("SELECT * FROM tracks WHERE path IN ({placeholders}) LIMIT 1;");
+        let mut query = sqlx::query_as::<_, TrackRecord>(&track_sql);
+        for c in &candidates {
+            query = query.bind(c);
+        }
+        let res = query.fetch_optional(&self.pool).await?;
         if res.is_some() {
             return Ok(res);
         }
 
         // A merged duplicate copy resolves to the track it was merged into.
-        let aliased = sqlx::query_as::<_, TrackRecord>(
-            "SELECT t.* FROM track_path_aliases al JOIN tracks t ON t.id = al.track_id WHERE al.path = ?1 OR al.path = ?2 LIMIT 1;",
-        )
-        .bind(clean_path)
-        .bind(&with_file_uri)
-        .fetch_optional(&self.pool)
-        .await?;
+        let alias_sql = format!(
+            "SELECT t.* FROM track_path_aliases al JOIN tracks t ON t.id = al.track_id WHERE al.path IN ({placeholders}) LIMIT 1;"
+        );
+        let mut alias_query = sqlx::query_as::<_, TrackRecord>(&alias_sql);
+        for c in &candidates {
+            alias_query = alias_query.bind(c);
+        }
+        let aliased = alias_query.fetch_optional(&self.pool).await?;
         Ok(aliased)
     }
 
@@ -916,29 +962,75 @@ impl Database {
         Ok(stale_ids.len())
     }
 
+    fn dir_prefix(root: &str) -> (String, bool) {
+        let stripped = domain::paths::strip_verbatim_prefix_str(root);
+        let is_win = domain::paths::is_windows_path(&stripped);
+        let prefix = if is_win {
+            format!("{}\\", stripped.replace('/', "\\").trim_end_matches('\\'))
+        } else {
+            let sep = if stripped.contains('\\') {
+                '\\'
+            } else if stripped.contains('/') {
+                '/'
+            } else {
+                std::path::MAIN_SEPARATOR
+            };
+            format!("{}{sep}", stripped.trim_end_matches(['/', '\\']))
+        };
+        (prefix, is_win)
+    }
+
     /// `(track_id, path, album_id)` of every track inside the `root` directory.
     pub async fn tracks_under(
         &self,
         root: &str,
     ) -> Result<Vec<(i64, String, Option<i64>)>, StorageError> {
-        let prefix = format!("{}/", root.trim_end_matches('/'));
-        Ok(sqlx::query_as(
-            "SELECT id, path, album_id FROM tracks WHERE path >= ?1 AND path < ?1 || char(0x10FFFF);",
-        )
-        .bind(&prefix)
-        .fetch_all(&self.pool)
-        .await?)
+        let (prefix, is_win) = Self::dir_prefix(root);
+        if is_win {
+            let lower_prefix = prefix.to_ascii_lowercase();
+            let lower_fwd = lower_prefix.replace('\\', "/");
+            Ok(sqlx::query_as(
+                "SELECT id, path, album_id FROM tracks \
+                 WHERE (LOWER(path) >= ?1 AND LOWER(path) < ?1 || char(0x10FFFF)) \
+                    OR (LOWER(path) >= ?2 AND LOWER(path) < ?2 || char(0x10FFFF));",
+            )
+            .bind(&lower_prefix)
+            .bind(&lower_fwd)
+            .fetch_all(&self.pool)
+            .await?)
+        } else {
+            Ok(sqlx::query_as(
+                "SELECT id, path, album_id FROM tracks WHERE path >= ?1 AND path < ?1 || char(0x10FFFF);",
+            )
+            .bind(&prefix)
+            .fetch_all(&self.pool)
+            .await?)
+        }
     }
 
     /// Number of tracks inside the `root` directory.
     pub async fn count_tracks_under(&self, root: &str) -> Result<i64, StorageError> {
-        let prefix = format!("{}/", root.trim_end_matches('/'));
-        Ok(sqlx::query_scalar(
-            "SELECT COUNT(*) FROM tracks WHERE path >= ?1 AND path < ?1 || char(0x10FFFF);",
-        )
-        .bind(&prefix)
-        .fetch_one(&self.pool)
-        .await?)
+        let (prefix, is_win) = Self::dir_prefix(root);
+        if is_win {
+            let lower_prefix = prefix.to_ascii_lowercase();
+            let lower_fwd = lower_prefix.replace('\\', "/");
+            Ok(sqlx::query_scalar(
+                "SELECT COUNT(*) FROM tracks \
+                 WHERE (LOWER(path) >= ?1 AND LOWER(path) < ?1 || char(0x10FFFF)) \
+                    OR (LOWER(path) >= ?2 AND LOWER(path) < ?2 || char(0x10FFFF));",
+            )
+            .bind(&lower_prefix)
+            .bind(&lower_fwd)
+            .fetch_one(&self.pool)
+            .await?)
+        } else {
+            Ok(sqlx::query_scalar(
+                "SELECT COUNT(*) FROM tracks WHERE path >= ?1 AND path < ?1 || char(0x10FFFF);",
+            )
+            .bind(&prefix)
+            .fetch_one(&self.pool)
+            .await?)
+        }
     }
 
     /// Updates a track's metadata in the SQLite database.

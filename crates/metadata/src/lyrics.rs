@@ -333,6 +333,18 @@ pub fn find_local_lyrics(track_path: &str) -> Option<LyricsDto> {
     find_local_lrc(track_path).or_else(|| find_embedded_lyrics(track_path))
 }
 
+fn local_path_from_uri(path: &str) -> String {
+    if path.starts_with("file://") {
+        if let Ok(url) = reqwest::Url::parse(path) {
+            if let Ok(file_path) = url.to_file_path() {
+                return file_path.to_string_lossy().into_owned();
+            }
+        }
+        return domain::paths::strip_file_uri_str(path).into_owned();
+    }
+    path.to_string()
+}
+
 /// Fetches song lyrics: local ones first (see [`find_local_lyrics`]), then the LRCLIB API.
 pub async fn fetch_lyrics_online_or_local(
     track_path: Option<&str>,
@@ -343,7 +355,7 @@ pub async fn fetch_lyrics_online_or_local(
 ) -> Option<LyricsDto> {
     // 1. Check the .lrc file and the tags if a path was given
     if let Some(path) = track_path {
-        let clean_path = path.strip_prefix("file://").unwrap_or(path).to_string();
+        let clean_path = local_path_from_uri(path);
         let local = tokio::task::spawn_blocking(move || find_local_lyrics(&clean_path)).await;
         if let Ok(Some(lyrics)) = local {
             return Some(lyrics);
