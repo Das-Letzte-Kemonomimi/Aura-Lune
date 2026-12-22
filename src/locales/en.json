@@ -472,6 +472,7 @@
     "refreshLibraryDone": "Library refreshed",
     "refreshPhases": {
       "preparing": "Preparing...",
+      "walking": "Scanning folders",
       "checking-files": "Checking files",
       "reading-tags": "Reading tags",
       "relinking": "Finding moved files",
@@ -688,7 +689,8 @@
     "discHeader": "Disc {0}",
     "sortComposer": "Composer",
     "colComposer": "Composer",
-    "smartDownloaded": "Downloaded"
+    "smartDownloaded": "Downloaded",
+    "cancelScan": "Cancel"
   },
   "playlists": {
     "title": "Your Playlists",
@@ -1727,7 +1729,8 @@
     "seekBackMsg": "Seek: -5s ({0})",
     "seekForwardMsg": "Seek: +5s ({0})",
     "soundProfileLoaded": "Sound settings for {0} loaded",
-    "soundProfileShared": "Back to your usual sound settings"
+    "soundProfileShared": "Back to your usual sound settings",
+    "scanBackground": "Scanning Library"
   },
   "bigScreenModes": {
     "cover": "Album Art",

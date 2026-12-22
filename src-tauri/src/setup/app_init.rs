@@ -611,6 +611,7 @@ fn build_app_state(
         db.clone(),
     ));
 
+    library::set_worker_init_hook(crate::platform::env::lower_current_thread_priority);
     let scanner = Arc::new(LibraryScanner::new(cache_dir));
     let ytdlp_downloads = Arc::new(crate::commands::ytdlp_downloads::YtDlpDownloadManager::new(
         db.clone(),

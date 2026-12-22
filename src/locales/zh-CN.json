@@ -472,6 +472,7 @@
     "refreshLibraryDone": "音乐库已刷新",
     "refreshPhases": {
       "preparing": "准备中...",
+      "walking": "正在扫描文件夹",
       "checking-files": "检查文件",
       "reading-tags": "读取标签",
       "relinking": "查找移动的文件",
@@ -688,7 +689,8 @@
     "discHeader": "碟片 {0}",
     "sortComposer": "作曲家",
     "colComposer": "作曲家",
-    "smartDownloaded": "已下载"
+    "smartDownloaded": "已下载",
+    "cancelScan": "取消"
   },
   "playlists": {
     "title": "您的播放列表",
@@ -1727,7 +1729,8 @@
     "seekBackMsg": "快退：-5 秒（{0}）",
     "seekForwardMsg": "快进：+5 秒（{0}）",
     "soundProfileLoaded": "已载入 {0} 的音效设置",
-    "soundProfileShared": "已恢复常用音效设置"
+    "soundProfileShared": "已恢复常用音效设置",
+    "scanBackground": "正在扫描音乐库"
   },
   "bigScreenModes": {
     "cover": "专辑封面",

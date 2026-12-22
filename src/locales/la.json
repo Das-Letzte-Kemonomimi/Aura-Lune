@@ -472,6 +472,7 @@
     "refreshLibraryDone": "Bibliotheca renovata",
     "refreshPhases": {
       "preparing": "Paratur...",
+      "walking": "Scrutor scrinia",
       "checking-files": "Fasciculi inspiciuntur",
       "reading-tags": "Notae leguntur",
       "relinking": "Fasciculi translati quaeruntur",
@@ -688,7 +689,8 @@
     "discHeader": "Discus {0}",
     "sortComposer": "Compositor",
     "colComposer": "Compositor",
-    "smartDownloaded": "Recepta"
+    "smartDownloaded": "Recepta",
+    "cancelScan": "Abroga"
   },
   "playlists": {
     "title": "Indices Cantuum Tui",
@@ -1727,7 +1729,8 @@
     "seekBackMsg": "Saltus: -5 s ({0})",
     "seekForwardMsg": "Saltus: +5 s ({0})",
     "soundProfileLoaded": "Optiones soni pro {0} restitutae",
-    "soundProfileShared": "Ad solitas soni optiones reditum est"
+    "soundProfileShared": "Ad solitas soni optiones reditum est",
+    "scanBackground": "Bibliothecam scrutor"
   },
   "bigScreenModes": {
     "cover": "Tegumentum",

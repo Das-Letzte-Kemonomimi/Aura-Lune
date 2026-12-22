@@ -472,6 +472,7 @@
     "refreshLibraryDone": "Bibliothèque actualisée",
     "refreshPhases": {
       "preparing": "Préparation...",
+      "walking": "Analyse des dossiers",
       "checking-files": "Vérification des fichiers",
       "reading-tags": "Lecture des tags",
       "relinking": "Recherche des fichiers déplacés",
@@ -688,7 +689,8 @@
     "discHeader": "Disque {0}",
     "sortComposer": "Compositeur",
     "colComposer": "Compositeur",
-    "smartDownloaded": "Téléchargés"
+    "smartDownloaded": "Téléchargés",
+    "cancelScan": "Annuler"
   },
   "playlists": {
     "title": "Vos playlists",
@@ -1727,7 +1729,8 @@
     "seekBackMsg": "Recul : -5 s ({0})",
     "seekForwardMsg": "Avance : +5 s ({0})",
     "soundProfileLoaded": "Réglages audio de {0} chargés",
-    "soundProfileShared": "Retour à vos réglages audio habituels"
+    "soundProfileShared": "Retour à vos réglages audio habituels",
+    "scanBackground": "Analyse de la bibliothèque"
   },
   "bigScreenModes": {
     "cover": "Pochette",

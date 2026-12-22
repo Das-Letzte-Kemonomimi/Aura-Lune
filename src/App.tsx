@@ -69,7 +69,7 @@ import type {
   AlbumRecord,
 } from './types/library';
 import { formatTime, formatTimeMs } from './utils/timeFormat';
-import { BackgroundExportBadge } from './components';
+import { BackgroundExportBadge, BackgroundScanBadge } from './components';
 import { useSleepTimer } from './hooks/useSleepTimer';
 import { useProfileBackup } from './hooks/useProfileBackup';
 import { useMiniPlayer } from './hooks/useMiniPlayer';
@@ -109,6 +109,7 @@ export default function App() {
   const mainContentRef = useRef<HTMLElement | null>(null);
 
   // Audio library, filters, sorting and scanner (useLibraryManager)
+  const [activeTab, setActiveTab] = useState<AppTab>('player');
   const libraryManager = useLibraryManager({
     mainContentRef,
     status,
@@ -117,6 +118,7 @@ export default function App() {
     setActiveTrackId,
     showMessage,
     loc,
+    isLibraryActive: activeTab === 'library',
   });
   const {
     tracks,
@@ -220,7 +222,6 @@ export default function App() {
     parse: parseOneOf(TAPE_TYPES),
   });
 
-  const [activeTab, setActiveTab] = useState<AppTab>('player');
   const [hasOpenedSearch, setHasOpenedSearch] = useState(false);
 
   useEffect(() => {
@@ -563,6 +564,7 @@ export default function App() {
     handleSeek,
     handleScanPaths,
     filteredTracks,
+    buildCurrentTrackQuery: libraryManager.buildCurrentTrackQuery,
     statsModalTrack: modalManager.statsModalTrack,
     setStatsModalTrack,
     showMessage,
@@ -1262,6 +1264,11 @@ export default function App() {
         closeLabel={loc.common.close}
         aboveDock={!isBigScreen && (activeTab !== 'player' || isPlayerScrolledDown)}
       >
+        <BackgroundScanBadge
+          libraryRefresh={libraryManager.libraryRefresh}
+          onCancel={() => void libraryManager.cancelLibraryJob()}
+          loc={loc}
+        />
         <BackgroundExportBadge
           isTranscoding={isTranscoding}
           transcodeProgress={transcodeProgress}

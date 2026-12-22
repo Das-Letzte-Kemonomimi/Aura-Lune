@@ -472,6 +472,7 @@
     "refreshLibraryDone": "Bibliothek aktualisiert",
     "refreshPhases": {
       "preparing": "Vorbereitung...",
+      "walking": "Ordner werden durchsucht",
       "checking-files": "Dateien prüfen",
       "reading-tags": "Tags lesen",
       "relinking": "Verschobene Dateien suchen",
@@ -688,7 +689,8 @@
     "discHeader": "CD {0}",
     "sortComposer": "Komponist",
     "colComposer": "Komponist",
-    "smartDownloaded": "Heruntergeladen"
+    "smartDownloaded": "Heruntergeladen",
+    "cancelScan": "Abbrechen"
   },
   "playlists": {
     "title": "Deine Wiedergabelisten",
@@ -1727,7 +1729,8 @@
     "seekBackMsg": "Spulen: -5 s ({0})",
     "seekForwardMsg": "Spulen: +5 s ({0})",
     "soundProfileLoaded": "Klangeinstellungen für {0} geladen",
-    "soundProfileShared": "Zurück zu deinen üblichen Klangeinstellungen"
+    "soundProfileShared": "Zurück zu deinen üblichen Klangeinstellungen",
+    "scanBackground": "Bibliothek wird gescannt"
   },
   "bigScreenModes": {
     "cover": "Album-Cover",

@@ -28,14 +28,17 @@ impl<'a> FileChecker<'a> {
     }
 
     pub(crate) fn classify(&self, path: &Path) -> MissingKind {
-        // Only "not found" means a file is gone. A folder that may not be read, or a network
+        // Single `try_exists` syscall instead of `try_exists()` followed by `exists()`.
+        // Only `Ok(false)` means a file is gone. A folder that may not be read, or a network
         // mount that has dropped, says nothing about the files in it.
-        if path.is_absolute() && path.try_exists().is_err() {
-            return MissingKind::Unavailable;
-        }
+        let exists = match path.try_exists() {
+            Ok(exists) => exists,
+            Err(_) if path.is_absolute() => return MissingKind::Unavailable,
+            Err(_) => false,
+        };
         let kind = classify_missing(path, self.roots, |p| {
             if p == path {
-                return p.exists();
+                return exists;
             }
             *self
                 .anchors

@@ -7,7 +7,15 @@ import React, { Suspense, useMemo, useState } from "react";
 import { formatAlbumDuration } from "../../utils/timeFormat";
 import { FacetsFilterPane } from '../../components';
 import type { AlbumRecord, TrackRecord, PlaybackStatus, ReleaseCandidateDto } from '../../types/player';
-import type { CoverSyncProgress, LibraryRefreshProgress, LibraryRefreshSummary } from '../../types/library';
+import type {
+  AlbumWithStatsRecord,
+  CoverSyncProgress,
+  LibraryRefreshProgress,
+  LibraryRefreshSummary,
+  LibrarySummary,
+  LibraryTrackPage,
+  LibraryTrackQuery,
+} from '../../types/library';
 import { type Language, getTranslations } from '../../i18n';
 import { LibraryMusicBrainzMatchPanel } from './sections/LibraryMusicBrainzMatchPanel';
 import { LibraryToolbar } from './sections/LibraryToolbar';
@@ -147,7 +155,17 @@ export interface LibraryViewProps {
   libraryRefresh: LibraryRefreshProgress;
   libraryRefreshSummary: LibraryRefreshSummary | null;
   startLibraryRefresh: () => Promise<void>;
+  cancelLibraryJob?: () => Promise<void>;
   dismissLibraryRefreshSummary: () => void;
+  librarySummary?: LibrarySummary;
+  trackPage?: LibraryTrackPage | null;
+  trackPageNumber?: number;
+  setTrackPageNumber?: (page: number) => void;
+  trackPageSize?: number;
+  setTrackPageSize?: (size: number) => void;
+  ensureFullTracksLoaded?: () => Promise<TrackRecord[]>;
+  buildCurrentTrackQuery?: (overrides?: Partial<LibraryTrackQuery>) => LibraryTrackQuery;
+  albumById?: Map<number, AlbumRecord | AlbumWithStatsRecord>;
   showMessage: (msg: string, isError?: boolean) => void;
   formatTime: (ms: number) => string;
 }
@@ -174,6 +192,8 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
     selectedAlbumForMb,
     isScanFolderOpen,
     formatTime,
+    ensureFullTracksLoaded,
+    librarySummary,
   } = props;
   const t = loc;
   const [artistSortField, setArtistSortField] = useState<'name' | 'tracks' | 'albums' | 'plays'>('name');
@@ -197,9 +217,24 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
   );
 
   const totalDurationMs = useMemo(
-    () => tracks.reduce((acc, track) => acc + track.duration_ms, 0),
-    [tracks],
+    () =>
+      tracks.length === 0 && librarySummary
+        ? librarySummary.total_duration_ms
+        : tracks.reduce((acc, track) => acc + track.duration_ms, 0),
+    [librarySummary, tracks],
   );
+
+  // Lazy-load full track list only when a bulk in-memory consumer is actually opened.
+  React.useEffect(() => {
+    if (
+      ensureFullTracksLoaded &&
+      tracks.length === 0 &&
+      (librarySummary?.total_tracks ?? 0) > 0 &&
+      (isFacetsFilterEnabled || librarySubView === 'artists')
+    ) {
+      void ensureFullTracksLoaded();
+    }
+  }, [ensureFullTracksLoaded, isFacetsFilterEnabled, librarySubView, librarySummary?.total_tracks, tracks.length]);
 
   return (
     <ViewPage>

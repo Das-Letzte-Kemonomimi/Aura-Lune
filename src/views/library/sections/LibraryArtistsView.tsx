@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Clock, Disc, Flame, Mic2, Play, Plus, Shuffle, Users } from '../../../components/ui/icons';
 import { errorMessage, invoke } from '../../../api/ipc';
 import type { ArtistLibraryItem, LibraryViewProps } from '../LibraryView';
@@ -6,10 +6,14 @@ import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
 import type { TrackRecord } from '../../../types/library';
 import { Badge, Button, Card, DetailHero, EmptyState, IconButton } from '../../../components/ui';
+import { usePersistedState } from '../../../hooks/usePersistedState';
 import type { ArtistSortField } from './LibraryToolbar';
 import { ArtistTrackTable } from './ArtistTrackTable';
 import { AlbumCard, albumGridClass } from '../../../components/library/AlbumCard';
-import { useProgressiveCount } from '../../../hooks/useProgressiveCount';
+import { LibraryPagination } from './LibraryPagination';
+import { clampPage, pageRange, parsePageSize } from './paginationModel';
+
+const DEFAULT_ARTIST_PAGE_SIZE = 50;
 
 /** Off-screen artist cards skip layout and paint until scrolled near (height estimate of one card). */
 const CARD_OFFSCREEN_SKIP = '[content-visibility:auto] [contain-intrinsic-size:auto_9rem]';
@@ -90,8 +94,19 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
   );
 
   const albumById = useMemo(() => new Map(albums.map((a) => [a.id, a])), [albums]);
-  // Mount the artist grid in chunks (a large library has thousands of artists); restarts on a new sort.
-  const visibleArtistCount = useProgressiveCount(sortedArtists.length, `${artistSortField}-${artistSortOrder}`);
+  // Paginate artist cards so large libraries never mount thousands of DOM nodes.
+  const totalArtists = sortedArtists.length;
+  const [pageSize, setPageSize] = usePersistedState('auralune_library_artist_page_size', DEFAULT_ARTIST_PAGE_SIZE, { parse: parsePageSize });
+  const listKey = `${artistSortField}|${artistSortOrder}|${librarySearch}|${totalArtists}|${pageSize}`;
+  const [pageState, setPageState] = useState({ key: listKey, page: 1 });
+  const page = clampPage(pageState.key === listKey ? pageState.page : 1, totalArtists, pageSize);
+  const { start, end } = pageRange(page, totalArtists, pageSize);
+  const visibleArtists = useMemo(() => sortedArtists.slice(start, end), [sortedArtists, start, end]);
+  const topRef = useRef<HTMLDivElement | null>(null);
+  const goToPage = useCallback((next: number) => {
+    setPageState({ key: listKey, page: next });
+    topRef.current?.scrollIntoView({ block: 'start' });
+  }, [listKey]);
 
   if (selectedArtist) {
     const artistTracks = byDiscAndTrack(selectedArtist.tracks);
@@ -205,6 +220,12 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
 
   return (
     <Card variant="panel" padding="md">
+      <div ref={topRef} className="scroll-mt-2">
+      {totalArtists > 0 && (
+        <div className="mb-3">
+          <LibraryPagination page={page} pageSize={pageSize} total={totalArtists} onPageChange={goToPage} onPageSizeChange={setPageSize} loc={loc} />
+        </div>
+      )}
       {sortedArtists.length === 0 ? (
         <EmptyState
           icon={<Mic2 size={28} />}
@@ -213,7 +234,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
         />
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(64),1fr))] gap-4">
-          {sortedArtists.slice(0, visibleArtistCount).map((artist) => (
+          {visibleArtists.map((artist) => (
             <Card
               key={artist.name}
               interactive
@@ -282,6 +303,12 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
           ))}
         </div>
       )}
+      {totalArtists > 0 && (
+        <div className="mt-3">
+          <LibraryPagination page={page} pageSize={pageSize} total={totalArtists} onPageChange={goToPage} onPageSizeChange={setPageSize} loc={loc} />
+        </div>
+      )}
+      </div>
     </Card>
   );
 };

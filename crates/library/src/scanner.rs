@@ -2,11 +2,12 @@ use crate::cover_finder::{find_folder_cover_cached, ScanContext};
 use crate::mounts::AbsentDrives;
 use crate::scan_options::{ProgressThrottle, ScanOptions};
 use crate::tag_reader::read_track_file_cached;
-use crate::walk::{walk_audio_files, ScannedFile, WalkResult};
-use crate::worker_pool::{run_blocking_worker_pool, SCAN_DB_BATCH_SIZE};
+use crate::walk::{walk_audio_files_with_cancel, ScannedFile, WalkResult};
+use crate::worker_pool::{run_blocking_worker_pool_with_cancel, SCAN_DB_BATCH_SIZE};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use storage::{Database, ScannedTrack, TrackScanEntry, CURRENT_TAG_VERSION};
 use thiserror::Error;
@@ -34,6 +35,8 @@ pub struct ScanSummary {
     pub errors: usize,
     /// Number of records removed from the database because their files disappeared from disk.
     pub removed_stale: usize,
+    /// `true` when the scan stopped early due to cooperative cancellation.
+    pub cancelled: bool,
 }
 
 impl ScanSummary {
@@ -43,6 +46,7 @@ impl ScanSummary {
         self.skipped_unchanged += other.skipped_unchanged;
         self.errors += other.errors;
         self.removed_stale += other.removed_stale;
+        self.cancelled |= other.cancelled;
     }
 }
 
@@ -54,6 +58,8 @@ pub(crate) struct ScanState {
     pub(crate) recovered_albums: HashSet<i64>,
     pub(crate) checked_cover_dirs: HashSet<(i64, PathBuf)>,
     pub(crate) context: Arc<ScanContext>,
+    /// Track IDs inserted or updated during this scan session (for incremental artist reconcile).
+    pub(crate) touched_track_ids: Vec<i64>,
 }
 
 #[derive(Clone)]
@@ -92,9 +98,22 @@ impl LibraryScanner {
         db: &Database,
         options: &ScanOptions,
     ) -> Result<ScanSummary, LibraryError> {
+        let (summary, _touched) = self.scan_directory_detailed(dir, db, options).await?;
+        Ok(summary)
+    }
+
+    /// Recursive scan of `dir` returning both the summary and the IDs of inserted/updated tracks.
+    pub async fn scan_directory_detailed(
+        &self,
+        dir: impl AsRef<Path>,
+        db: &Database,
+        options: &ScanOptions,
+    ) -> Result<(ScanSummary, Vec<i64>), LibraryError> {
         let mut state = Self::load_scan_state(db).await;
-        self.scan_directory_with_state(dir.as_ref(), db, &mut state, options)
-            .await
+        let summary = self
+            .scan_directory_with_state(dir.as_ref(), db, &mut state, options)
+            .await?;
+        Ok((summary, state.touched_track_ids))
     }
 
     pub(crate) async fn load_scan_state(db: &Database) -> ScanState {
@@ -113,6 +132,7 @@ impl LibraryScanner {
             context: Arc::new(ScanContext::from_cover_map(
                 album_has_cover.unwrap_or_default(),
             )),
+            touched_track_ids: Vec::new(),
         }
     }
 
@@ -133,7 +153,23 @@ impl LibraryScanner {
 
         // Walking the directory, canonicalize and stat are blocking, so they run off the Tokio threads.
         let walk_root = root.to_path_buf();
-        let walk = tokio::task::spawn_blocking(move || walk_audio_files(&walk_root)).await?;
+        let walk_cancel = options.cancel.clone();
+        let walk_progress = options.on_walk_progress.clone();
+        let walk = tokio::task::spawn_blocking(move || {
+            walk_audio_files_with_cancel(
+                &walk_root,
+                walk_cancel.as_deref(),
+                walk_progress.as_deref(),
+            )
+        })
+        .await?;
+        if walk.cancelled {
+            summary.cancelled = true;
+            summary.total_files_found = walk.files.len() + walk.unreadable_paths.len();
+            summary.errors = walk.unreadable_paths.len() + walk.walk_errors;
+            info!("Scan cancelled during walk: {}", root.display());
+            return Ok(summary);
+        }
         let absent = AbsentDrives::find(db, std::slice::from_ref(&walk.root_canon)).await?;
         summary.total_files_found += walk.unreadable_paths.len();
         summary.errors += walk.unreadable_paths.len() + walk.walk_errors;
@@ -194,39 +230,55 @@ impl LibraryScanner {
             files,
             walk_errors,
             unreadable_paths,
+            cancelled: _,
         } = walk;
         to_parse.extend(files.into_iter().filter(|file| {
             !state.aliases.contains_key(&file.path_str) && Self::needs_parse(state, file, options)
         }));
         progress.advance(skipped + unreadable_paths.len(), true);
 
-        if !cover_recovery_candidates.is_empty() {
+        if !cover_recovery_candidates.is_empty()
+            && !options
+                .cancel
+                .as_ref()
+                .is_some_and(|c| c.load(Ordering::Acquire))
+        {
             self.recover_covers(db, state, cover_recovery_candidates, &root_canon)
                 .await?;
         }
 
         if !to_parse.is_empty() {
-            let (indexed, parse_errors) = self
-                .parse_and_save(db, state, to_parse, &root_canon, &mut progress)
+            let (indexed, parse_errors, cancelled) = self
+                .parse_and_save(
+                    db,
+                    state,
+                    to_parse,
+                    &root_canon,
+                    &mut progress,
+                    options.cancel.clone(),
+                )
                 .await?;
             summary.new_or_updated_tracks += indexed;
             summary.errors += parse_errors;
+            summary.cancelled = cancelled;
         }
         progress.advance(0, true);
 
-        // Remove files that disappeared from disk from the database. Only after a complete walk
-        // of an existing directory: an unreachable drive or permission errors must not wipe the library.
-        if options.remove_stale && walk_errors == 0 && root_is_dir {
+        // Remove files that disappeared from disk from the database. Only after a complete,
+        // non-cancelled walk of an existing directory: an unreachable drive or permission errors
+        // must not wipe the library.
+        if options.remove_stale && !summary.cancelled && walk_errors == 0 && root_is_dir {
             summary.removed_stale =
                 Self::remove_stale(db, state, &root_str, &seen_aliases, &absent).await?;
         }
 
         info!(
-            "Scan finished. Found: {}, Indexed: {}, Skipped (unchanged): {}, Errors: {}",
+            "Scan finished. Found: {}, Indexed: {}, Skipped (unchanged): {}, Errors: {}, Cancelled: {}",
             summary.total_files_found,
             summary.new_or_updated_tracks,
             summary.skipped_unchanged,
-            summary.errors
+            summary.errors,
+            summary.cancelled
         );
 
         Ok(summary)
@@ -278,21 +330,24 @@ impl LibraryScanner {
         Ok(())
     }
 
-    /// Reads tags on the blocking pool and writes them in batches. Returns `(indexed, errors)`.
+    /// Reads tags on the dedicated low-priority pool and writes them in batches.
+    /// Returns `(indexed, errors, cancelled)`.
     async fn parse_and_save(
         &self,
         db: &Database,
-        state: &ScanState,
+        state: &mut ScanState,
         to_parse: Vec<ScannedFile>,
         root_canon: &Path,
         progress: &mut ProgressThrottle,
-    ) -> Result<(usize, usize), LibraryError> {
+        cancel: Option<Arc<AtomicBool>>,
+    ) -> Result<(usize, usize, bool), LibraryError> {
         let (tx, rx) = mpsc::channel::<Option<ScannedTrack>>(SCAN_DB_BATCH_SIZE * 2);
         let cache_dir = self.cache_dir.clone();
         let ctx = state.context.clone();
         let canon_root = root_canon.to_path_buf();
+        let worker_cancel = cancel.clone();
 
-        let producer = run_blocking_worker_pool(
+        let producer = run_blocking_worker_pool_with_cancel(
             to_parse,
             move |file| {
                 Some(
@@ -321,6 +376,7 @@ impl LibraryScanner {
                 )
             },
             tx,
+            worker_cancel,
         );
 
         let writer = async {
@@ -329,6 +385,7 @@ impl LibraryScanner {
             let mut batch: Vec<ScannedTrack> = Vec::with_capacity(SCAN_DB_BATCH_SIZE);
             let mut indexed = 0usize;
             let mut errors = 0usize;
+            let mut saved_ids: Vec<i64> = Vec::new();
 
             while let Some(msg) = rx.recv().await {
                 match msg {
@@ -338,8 +395,10 @@ impl LibraryScanner {
                 if batch.len() >= SCAN_DB_BATCH_SIZE {
                     let saved = db.save_scanned_tracks(&batch).await?;
                     indexed += saved.len();
+                    saved_ids.extend(saved);
                     batch.clear();
                     progress.advance(1, true);
+                    tokio::task::yield_now().await;
                 } else {
                     progress.advance(1, false);
                 }
@@ -347,12 +406,16 @@ impl LibraryScanner {
             if !batch.is_empty() {
                 let saved = db.save_scanned_tracks(&batch).await?;
                 indexed += saved.len();
+                saved_ids.extend(saved);
             }
-            Ok::<(usize, usize), LibraryError>((indexed, errors))
+            Ok::<(usize, usize, Vec<i64>), LibraryError>((indexed, errors, saved_ids))
         };
 
         let ((), write_res) = tokio::join!(producer, writer);
-        write_res
+        let (indexed, errors, saved_ids) = write_res?;
+        state.touched_track_ids.extend(saved_ids);
+        let cancelled = cancel.is_some_and(|c| c.load(Ordering::Acquire));
+        Ok((indexed, errors, cancelled))
     }
 
     /// Deletes rows under `root_str` whose files were not seen. A row whose merged copy is still

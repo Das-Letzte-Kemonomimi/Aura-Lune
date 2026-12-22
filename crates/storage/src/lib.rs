@@ -27,6 +27,7 @@ pub mod credits;
 pub mod embeddings;
 pub mod library;
 pub mod library_merge;
+pub mod library_query;
 pub mod library_reconcile;
 pub mod models;
 pub mod play_events;
@@ -42,6 +43,7 @@ mod schema_v16;
 mod schema_v17;
 mod schema_v18;
 mod schema_v19;
+mod schema_v20;
 pub mod settings;
 pub mod smart_playlists;
 pub mod sound_profiles;
@@ -50,6 +52,9 @@ pub mod stems;
 
 pub use embeddings::{EmbeddingCounts, PendingEmbedding};
 pub use library_merge::{MergeOutcome, RefreshTrackRow};
+pub use library_query::{
+    AlbumWithStatsRecord, LibrarySummary, LibraryTrackPage, LibraryTrackQuery,
+};
 pub use library_reconcile::ArtistIndexEntry;
 pub use models::*;
 pub use recap::*;

@@ -6,6 +6,7 @@ use crate::mounts::mount_points;
 use crate::LibraryScanner;
 use notify::event::{AccessKind, AccessMode, CreateKind, ModifyKind, RemoveKind};
 use notify::{Config, Event, EventKind, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher};
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -14,6 +15,17 @@ use tracing::{info, warn};
 
 /// Updates between tries at a folder that could not be watched.
 const RETRY_EVERY: u32 = 6;
+/// Maximum number of individual file paths coalesced before falling back to a full rescan.
+const MAX_WATCH_PATHS: usize = 500;
+
+/// Coalesced file system change emitted by [`LibraryWatch`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WatchBatch {
+    /// Specific audio files that were created, modified, renamed, or deleted.
+    Paths(Vec<PathBuf>),
+    /// A folder change or watcher overflow that warrants checking the whole library.
+    FullRescan,
+}
 
 /// A folder as it is mounted now. A drive unplugged and plugged back in gets another identity.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,7 +75,7 @@ fn reachable_folders(roots: &[PathBuf], mounted: &[PathBuf]) -> Vec<Folder> {
 
 /// Keeps a recursive watch on whichever library folders are there.
 pub struct LibraryWatch {
-    changes: mpsc::Sender<()>,
+    changes: mpsc::Sender<WatchBatch>,
     folders: Vec<Folder>,
     watcher: Option<RecommendedWatcher>,
     updated_before: bool,
@@ -73,9 +85,8 @@ pub struct LibraryWatch {
 }
 
 impl LibraryWatch {
-    /// Signals on `changes` when music may have been added, changed, moved or removed. A full
-    /// channel already holds a signal, so a capacity of one is enough.
-    pub fn new(changes: mpsc::Sender<()>) -> Self {
+    /// Signals on `changes` when music may have been added, changed, moved or removed.
+    pub fn new(changes: mpsc::Sender<WatchBatch>) -> Self {
         Self {
             changes,
             folders: Vec::new(),
@@ -108,7 +119,7 @@ impl LibraryWatch {
         self.folders = folders;
         self.watch_unwatched();
         if appeared {
-            let _ = self.changes.try_send(());
+            let _ = self.changes.try_send(WatchBatch::FullRescan);
         }
     }
 
@@ -123,7 +134,7 @@ impl LibraryWatch {
         self.updates_since_try = 0;
         // Nobody saw what happened in a folder while it was not watched.
         if self.watch_unwatched() {
-            let _ = self.changes.try_send(());
+            let _ = self.changes.try_send(WatchBatch::FullRescan);
         }
     }
 
@@ -160,10 +171,11 @@ impl LibraryWatch {
     fn new_watcher(&self) -> notify::Result<RecommendedWatcher> {
         let changes = self.changes.clone();
         let handler = move |event: notify::Result<Event>| match event {
-            Ok(event) if is_library_change(&event) => {
-                let _ = changes.try_send(());
+            Ok(event) => {
+                if let Some(batch) = classify_event(&event) {
+                    let _ = changes.try_send(batch);
+                }
             }
-            Ok(_) => {}
             Err(e) => warn!("Folder watcher error: {e}"),
         };
         // No "file opened" events: reading tags would trigger the next check.
@@ -173,52 +185,105 @@ impl LibraryWatch {
     }
 }
 
-/// Whether an event can change what the library holds.
-fn is_library_change(event: &Event) -> bool {
+/// Classifies an OS filesystem event as a targeted path batch, a full rescan, or noise.
+fn classify_event(event: &Event) -> Option<WatchBatch> {
     // The system dropped events, so anything may have happened.
     if event.need_rescan() {
-        return true;
+        return Some(WatchBatch::FullRescan);
     }
-    let audio = || {
+    let audio_paths = || -> Vec<PathBuf> {
         event
             .paths
             .iter()
-            .any(|path| LibraryScanner::is_supported_audio_extension(path))
+            .filter(|path| LibraryScanner::is_supported_audio_extension(path))
+            .cloned()
+            .collect()
     };
     match event.kind {
-        EventKind::Create(CreateKind::Folder) | EventKind::Remove(RemoveKind::Folder) => true,
+        EventKind::Create(CreateKind::Folder) | EventKind::Remove(RemoveKind::Folder) => {
+            Some(WatchBatch::FullRescan)
+        }
         // A renamed folder arrives as a plain rename, and its old path is already gone.
         EventKind::Modify(ModifyKind::Name(_)) => {
-            audio() || event.paths.iter().any(|path| !path.is_file())
+            let paths = audio_paths();
+            if paths.len() == event.paths.len() && !paths.is_empty() {
+                Some(WatchBatch::Paths(paths))
+            } else if event.paths.iter().any(|path| !path.is_file()) {
+                Some(WatchBatch::FullRescan)
+            } else if !paths.is_empty() {
+                Some(WatchBatch::Paths(paths))
+            } else {
+                None
+            }
         }
         EventKind::Create(_)
         | EventKind::Remove(_)
         | EventKind::Modify(ModifyKind::Data(_))
-        | EventKind::Access(AccessKind::Close(AccessMode::Write)) => audio(),
-        _ => false,
+        | EventKind::Access(AccessKind::Close(AccessMode::Write)) => {
+            let paths = audio_paths();
+            (!paths.is_empty()).then_some(WatchBatch::Paths(paths))
+        }
+        _ => None,
     }
 }
 
-/// Waits for a change, then until none followed for `quiet`. A steady stream of them (a large
-/// copy) is cut off after `max_wait`. `false` once every sender is gone.
+#[cfg(test)]
+fn is_library_change(event: &Event) -> bool {
+    classify_event(event).is_some()
+}
+
+/// Waits for a change, then coalesces events until none follow for `quiet`. A steady stream of
+/// them (a large copy) is cut off after `max_wait`. Returns `None` once every sender is gone.
 pub async fn changes_settled(
-    changes: &mut mpsc::Receiver<()>,
+    changes: &mut mpsc::Receiver<WatchBatch>,
     quiet: Duration,
     max_wait: Duration,
-) -> bool {
-    if changes.recv().await.is_none() {
-        return false;
+) -> Option<WatchBatch> {
+    let first = changes.recv().await?;
+    let mut full_rescan = matches!(first, WatchBatch::FullRescan);
+    let mut seen: HashSet<PathBuf> = HashSet::new();
+    let mut ordered: Vec<PathBuf> = Vec::new();
+    if let WatchBatch::Paths(paths) = first {
+        for p in paths {
+            if seen.insert(p.clone()) {
+                ordered.push(p);
+            }
+        }
+        if ordered.len() > MAX_WATCH_PATHS {
+            full_rescan = true;
+        }
     }
+
     let deadline = Instant::now() + max_wait;
     loop {
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
-            return true;
+            break;
         }
         match timeout(quiet.min(left), changes.recv()).await {
-            Ok(Some(())) => {}
-            Ok(None) | Err(_) => return true,
+            Ok(Some(WatchBatch::FullRescan)) => {
+                full_rescan = true;
+            }
+            Ok(Some(WatchBatch::Paths(paths))) => {
+                if !full_rescan {
+                    for p in paths {
+                        if seen.insert(p.clone()) {
+                            ordered.push(p);
+                        }
+                    }
+                    if ordered.len() > MAX_WATCH_PATHS {
+                        full_rescan = true;
+                    }
+                }
+            }
+            Ok(None) | Err(_) => break,
         }
+    }
+
+    if full_rescan || ordered.is_empty() {
+        Some(WatchBatch::FullRescan)
+    } else {
+        Some(WatchBatch::Paths(ordered))
     }
 }
 

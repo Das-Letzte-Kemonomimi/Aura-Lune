@@ -34,8 +34,13 @@ export function useCurrentTrackInfo({
   currentRadioStation,
   loc,
 }: UseCurrentTrackInfoOptions) {
-  // 1. Resolve matching TrackRecord for current playback
-  const currentPlayingTrack = useMemo(() => {
+  // 1. Resolve matching TrackRecord for current playback (O(1) lookup + SQLite fallback)
+  const [fetchedTrack, setFetchedTrack] = useState<TrackRecord | null>(null);
+  const fetchedTrackKeyRef = useRef<string>('');
+
+  const albumById = useMemo(() => new Map(albums.map((a) => [a.id, a])), [albums]);
+
+  const localPlayingTrack = useMemo(() => {
     const activeUri = status.current_track?.uri || filePath;
     if (
       activeUri &&
@@ -45,6 +50,7 @@ export function useCurrentTrackInfo({
     ) {
       return null;
     }
+    if (tracks.length === 0) return null;
     // A. Match by track_id from active playback status
     if (status.current_track?.track_id) {
       const match = tracks.find((t) => t.id === status.current_track!.track_id);
@@ -69,10 +75,45 @@ export function useCurrentTrackInfo({
     return null;
   }, [tracks, status.current_track?.track_id, status.current_track?.uri, filePath, activeTrackId]);
 
-  // 2. Resolve matching AlbumRecord (never fall back to title-only matching across different artists)
+  // Fetch single track from SQLite when the full 50k tracks list is not loaded in memory.
+  useEffect(() => {
+    if (localPlayingTrack) return;
+    const tid = status.current_track?.track_id ?? activeTrackId ?? null;
+    const activeUri = status.current_track?.uri || filePath || '';
+    const isRemote =
+      isProviderUri(activeUri) ||
+      activeUri.startsWith('http://') ||
+      activeUri.startsWith('https://');
+    if (isRemote || (!tid && !activeUri)) {
+      setFetchedTrack(null);
+      fetchedTrackKeyRef.current = '';
+      return;
+    }
+    const key = `${tid ?? ''}|${activeUri}`;
+    if (fetchedTrackKeyRef.current === key) return;
+    fetchedTrackKeyRef.current = key;
+    let cancelled = false;
+    invoke<TrackRecord | null>('get_library_track', {
+      trackId: tid,
+      path: activeUri || null,
+    })
+      .then((res) => {
+        if (!cancelled) setFetchedTrack(res ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setFetchedTrack(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [localPlayingTrack, status.current_track?.track_id, status.current_track?.uri, filePath, activeTrackId]);
+
+  const currentPlayingTrack = localPlayingTrack ?? fetchedTrack;
+
+  // 2. Resolve matching AlbumRecord (O(1) by ID; never fall back to title-only matching across different artists)
   const currentAlbum = useMemo(() => {
     if (currentPlayingTrack?.album_id) {
-      const found = albums.find((a) => a.id === currentPlayingTrack.album_id);
+      const found = albumById.get(currentPlayingTrack.album_id);
       if (found) return found;
     }
     const albTitle = (status.current_track?.album || '').trim().toLowerCase();
@@ -92,6 +133,7 @@ export function useCurrentTrackInfo({
     }
     return null;
   }, [
+    albumById,
     albums,
     currentPlayingTrack,
     status.current_track?.album,
