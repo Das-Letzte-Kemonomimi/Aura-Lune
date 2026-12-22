@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Settings } from '../../components/ui/icons';
 import { Button, SegmentedControl, SettingRow, SettingsGroup } from '../../components/ui';
 import { LanguageSelector } from '../../components';
-import { type Language, supportedLanguages } from '../../i18n';
+import { type Language } from '../../i18n';
 import type { AlbumPlaybackBehavior } from '../../types/player';
 import type { AudioSettingsProps } from './audio/audioSettingsProps';
 import { SettingsPage } from './SettingsPage';
@@ -63,7 +63,6 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
         <SettingRow
           compact
           title={loc.settings.language}
-          description={supportedLanguages.map((l) => l.label).join(' • ')}
           control={<LanguageSelector currentLang={language} onLanguageChange={onLanguageChange} />}
         />
       </SettingsGroup>
@@ -86,14 +85,12 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
       <SettingsGroup label={loc.settings.group.behaviour}>
         <ToggleRow
           title={loc.settings.desktopNotificationsTitle}
-          description={loc.settings.desktopNotificationsDesc}
           checked={desktopNotificationsEnabled}
           onChange={onToggleDesktopNotifications}
         />
         <SettingRow
           compact
           title={loc.settings.albumPlaybackTitle}
-          description={loc.settings.albumPlaybackDesc}
           control={
             <SegmentedControl
               size="sm"
@@ -133,7 +130,6 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
         <SettingRow
           compact
           title={loc.settings.aboutOnboardingTitle}
-          description={loc.settings.aboutOnboardingDesc}
           control={<Button onClick={onOpenOnboarding}>{loc.settings.aboutOnboardingBtn}</Button>}
         />
       </SettingsGroup>

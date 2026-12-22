@@ -34,7 +34,6 @@ export const DeviceSoundProfiles: React.FC<DeviceSoundProfilesProps> = ({
       {current && (
         <ToggleRow
           title={fmt(text.remember, current.label)}
-          description={text.rememberHint}
           checked={saved.some((entry) => entry.device === current.device)}
           onChange={(on) => (on ? onRememberSoundProfile() : onForgetSoundProfile(current.device))}
         />

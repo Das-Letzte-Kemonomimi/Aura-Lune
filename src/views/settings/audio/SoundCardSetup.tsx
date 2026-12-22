@@ -114,7 +114,7 @@ const CardSection: React.FC<CardSectionProps> = ({
 export const SoundCardSetup: React.FC<SoundCardSetupProps> = ({ cards, ...rest }) => {
   if (cards.length === 0) return null;
   return (
-    <SettingsGroup label={rest.loc.settings.output.cardSetup} description={rest.loc.settings.output.cardSetupHint}>
+    <SettingsGroup label={rest.loc.settings.output.cardSetup}>
       {cards.map((card) => (
         <CardSection key={card.name} card={card} {...rest} />
       ))}

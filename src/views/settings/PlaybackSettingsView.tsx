@@ -70,7 +70,7 @@ export const PlaybackSettingsView: React.FC<PlaybackSettingsViewProps> = (props)
 
       <SettingsGroup label={loc.settings.group.transitions}>
         {/* Smooth crossfade between tracks */}
-        <SettingRow compact title={loc.settings.crossfadeTitle} description={loc.settings.crossfadeDesc}>
+        <SettingRow compact title={loc.settings.crossfadeTitle}>
           <div className="flex flex-col gap-3">
             <SliderRow
               label={
