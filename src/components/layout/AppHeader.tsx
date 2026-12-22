@@ -5,7 +5,7 @@ import { Command, Settings } from '../ui/icons';
 import { type Language, type Translations } from '../../i18n';
 import { AppNavbar, type MainTabType } from './AppNavbar';
 import { cn } from '../../utils/cn';
-import { Button, IconButton, Kbd, ToolGroup } from '../ui';
+import { Button, IconButton, Kbd, StatusDot, ToolGroup } from '../ui';
 
 export interface AppHeaderProps {
   appVersion: string;
@@ -26,10 +26,8 @@ export interface AppHeaderProps {
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
-  appVersion,
   updateAvailable,
   updateTitle,
-  onOpenUpdates,
   appIconStyle,
   activeTab,
   onSelectTab,
@@ -54,26 +52,10 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             appIconStyle === 'classic' ? 'shadow-accent-purple/45' : 'p-0.5 shadow-accent-pink/45',
           )}
         />
-        <div className="flex min-w-0 items-center gap-2">
-          <h1 className="flex items-center gap-1.5 text-xl font-extrabold tracking-tight whitespace-nowrap sm:text-2xl">
-            <span>Auralune</span>
-            <span className="text-lg font-semibold text-accent-pink">狐</span>
-          </h1>
-          <span className="rounded-sm border border-accent-purple/40 bg-accent-purple/20 px-1.5 py-0.5 font-mono text-2xs leading-none font-bold tracking-wide text-accent-purple max-nav:hidden">
-            v{appVersion}
-          </span>
-          {updateAvailable && (
-            <button
-              type="button"
-              onClick={onOpenUpdates}
-              title={updateTitle}
-              aria-label={updateTitle}
-              className="inline-flex items-center rounded-md border border-accent-green/35 bg-accent-green/15 px-1.5 py-0.5 text-2xs leading-none font-bold text-accent-green"
-            >
-              {loc.updates.badge}
-            </button>
-          )}
-        </div>
+        <h1 className="flex items-center gap-1.5 text-xl font-extrabold tracking-tight whitespace-nowrap sm:text-2xl">
+          <span>Auralune</span>
+          <span className="text-lg font-semibold text-accent-pink">狐</span>
+        </h1>
       </div>
 
       <AppNavbar
@@ -105,9 +87,21 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           onClick={onOpenSettings}
           aria-haspopup="dialog"
           {...settingsHoverIntent}
-          className={cn('text-accent-purple hover:text-accent-purple', isSettingsOpen && 'bg-accent-purple/20')}
+          className={cn('relative text-accent-purple hover:text-accent-purple', isSettingsOpen && 'bg-accent-purple/20')}
         >
           <Settings />
+          {updateAvailable && (
+            <span
+              data-testid="settings-update-dot"
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1 right-1 flex"
+            >
+              <StatusDot
+                tone="green"
+                className="size-2 ring-2 ring-ink motion-safe:animate-update-dot"
+              />
+            </span>
+          )}
         </IconButton>
       </ToolGroup>
     </header>
