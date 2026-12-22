@@ -113,19 +113,14 @@ impl Database {
         })
     }
 
-    /// Deletes every recorded play (`play_events` and the legacy `listening_history`).
+    /// Deletes every recorded play (`play_events`).
     ///
     /// The per-track lifetime counters (`play_count`, `total_play_time_ms`) are left alone: they
     /// belong to the library, not to the history.
     pub async fn clear_listening_history(&self) -> Result<(), StorageError> {
-        let mut tx = self.pool.begin().await?;
         sqlx::query("DELETE FROM play_events;")
-            .execute(&mut *tx)
+            .execute(&self.pool)
             .await?;
-        sqlx::query("DELETE FROM listening_history;")
-            .execute(&mut *tx)
-            .await?;
-        tx.commit().await?;
         Ok(())
     }
 }

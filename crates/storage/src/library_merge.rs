@@ -42,12 +42,7 @@ pub struct MergeOutcome {
 }
 
 /// Tables whose rows simply follow the track (no per-track uniqueness).
-const MOVABLE_TABLES: &[&str] = &[
-    "play_events",
-    "listening_history",
-    "track_bookmarks",
-    "stem_projects",
-];
+const MOVABLE_TABLES: &[&str] = &["play_events", "track_bookmarks", "stem_projects"];
 
 /// Analysis caches that keep one row per track by convention (no unique constraint): the
 /// keeper's own row wins, otherwise the first duplicate's row moves over.

@@ -2,6 +2,25 @@
 
 use crate::{Database, StorageError};
 
+/// Copies `listening_history` into `play_events` (v10, and once more in v22 before the drop).
+/// `INSERT OR IGNORE` on the unique `play_key` skips rows that were already copied.
+pub(crate) const COPY_LISTENING_HISTORY_SQL: &str = r#"
+    INSERT OR IGNORE INTO play_events (
+        play_key, track_id, started_at, ended_at, listened_ms,
+        track_duration_ms, end_reason, counted
+    )
+    SELECT 'legacy-' || h.id,
+           h.track_id,
+           MAX(h.played_at - h.duration_ms / 1000, 0),
+           h.played_at,
+           h.duration_ms,
+           COALESCE(t.duration_ms, 0),
+           'legacy',
+           h.duration_ms >= 15000
+    FROM listening_history h
+    JOIN tracks t ON t.id = h.track_id;
+"#;
+
 impl Database {
     /// Initialises the database tables and indexes and applies the schema migrations.
     pub async fn run_migrations(&self) -> Result<(), StorageError> {
@@ -106,13 +125,6 @@ impl Database {
                 queue_json TEXT NOT NULL,
                 updated_at INTEGER NOT NULL,
                 cursor_json TEXT
-            );
-
-            CREATE TABLE IF NOT EXISTS listening_history (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
-                duration_ms INTEGER NOT NULL,
-                played_at INTEGER NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS track_bookmarks (
@@ -242,8 +254,6 @@ impl Database {
             CREATE INDEX IF NOT EXISTS idx_tracks_dup_key ON tracks(LOWER(TRIM(title)), LOWER(TRIM(artist)));
             -- `tracks.path` already has an index from its UNIQUE constraint.
             DROP INDEX IF EXISTS idx_tracks_path;
-            CREATE INDEX IF NOT EXISTS idx_listening_history_played ON listening_history(played_at);
-            CREATE INDEX IF NOT EXISTS idx_listening_history_track ON listening_history(track_id);
             CREATE INDEX IF NOT EXISTS idx_track_bookmarks_track ON track_bookmarks(track_id);
             CREATE INDEX IF NOT EXISTS idx_track_chords_track ON track_chords(track_id);
             CREATE INDEX IF NOT EXISTS idx_track_chords_hash ON track_chords(file_hash);
@@ -329,6 +339,9 @@ impl Database {
         }
         if user_version < 21 {
             self.migrate_v21().await?;
+        }
+        if user_version < 22 {
+            self.migrate_v22().await?;
         }
 
         // Seed the default anime themes (make sure every theme exists) and bring stored
@@ -647,13 +660,19 @@ impl Database {
 
     /// Migration v10: per-play event log (`play_events`), `tracks.genre` and `tracks.tag_version`.
     ///
-    /// The legacy `listening_history` rows are copied into `play_events` with
-    /// `end_reason = 'legacy'`; the old table is kept untouched but no longer written.
-    /// `INSERT OR IGNORE` on the unique `play_key` keeps the backfill safe to re-run.
+    /// The `listening_history` rows are copied into `play_events` with `end_reason = 'legacy'`.
+    /// The base DDL no longer creates that table (v22 drops it), so databases that never had it
+    /// get an empty one here.
     async fn migrate_v10(&self) -> Result<(), StorageError> {
         let mut tx = self.pool.begin().await?;
         sqlx::query(
             r#"
+            CREATE TABLE IF NOT EXISTS listening_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+                duration_ms INTEGER NOT NULL,
+                played_at INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS play_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 play_key TEXT NOT NULL UNIQUE,
@@ -700,26 +719,9 @@ impl Database {
                 .await?;
         }
 
-        sqlx::query(
-            r#"
-            INSERT OR IGNORE INTO play_events (
-                play_key, track_id, started_at, ended_at, listened_ms,
-                track_duration_ms, end_reason, counted
-            )
-            SELECT 'legacy-' || h.id,
-                   h.track_id,
-                   MAX(h.played_at - h.duration_ms / 1000, 0),
-                   h.played_at,
-                   h.duration_ms,
-                   COALESCE(t.duration_ms, 0),
-                   'legacy',
-                   h.duration_ms >= 15000
-            FROM listening_history h
-            JOIN tracks t ON t.id = h.track_id;
-            "#,
-        )
-        .execute(&mut *tx)
-        .await?;
+        sqlx::query(COPY_LISTENING_HISTORY_SQL)
+            .execute(&mut *tx)
+            .await?;
 
         sqlx::query("PRAGMA user_version = 10;")
             .execute(&mut *tx)
