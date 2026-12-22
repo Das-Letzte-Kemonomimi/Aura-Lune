@@ -6,7 +6,6 @@ use crate::mounts::mount_points;
 use crate::LibraryScanner;
 use notify::event::{AccessKind, AccessMode, CreateKind, ModifyKind, RemoveKind};
 use notify::{Config, Event, EventKind, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher};
-use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -26,12 +25,26 @@ struct Folder {
     mounts: Vec<PathBuf>,
 }
 
+fn folder_identity(metadata: &std::fs::Metadata) -> (u64, u64) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        (metadata.dev(), metadata.ino())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = metadata;
+        (0, 0)
+    }
+}
+
 fn reachable_folders(roots: &[PathBuf], mounted: &[PathBuf]) -> Vec<Folder> {
     roots
         .iter()
         .filter(|root| root.is_absolute() && is_folder_available(root))
         .filter_map(|root| {
             let metadata = std::fs::metadata(root).ok()?;
+            let (device, inode) = folder_identity(&metadata);
             let mut mounts: Vec<PathBuf> = mounted
                 .iter()
                 .filter(|mount| *mount != root && mount.starts_with(root))
@@ -40,8 +53,8 @@ fn reachable_folders(roots: &[PathBuf], mounted: &[PathBuf]) -> Vec<Folder> {
             mounts.sort();
             Some(Folder {
                 path: root.clone(),
-                device: metadata.dev(),
-                inode: metadata.ino(),
+                device,
+                inode,
                 mounts,
             })
         })

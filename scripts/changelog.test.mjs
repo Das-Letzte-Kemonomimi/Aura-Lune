@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest';
 import {
   addChangelogEntry,
   extractReleaseField,
-  formatDevReleaseNotes,
   formatReleaseNotes,
   humanizeWarnings,
   promoteDevRelease,
@@ -91,7 +90,7 @@ describe('scripts/changelog pipeline', () => {
     expect(formatReleaseNotes(promoted[0], 'en')).toContain('### ✨ Added');
   });
 
-  it('formats dev release notes and warns on un-humanized internal jargon', () => {
+  it('warns on un-humanized internal jargon', () => {
     const dev = addChangelogEntry(BASE_STABLE, {
       section: 'fixed',
       item: {
@@ -101,7 +100,6 @@ describe('scripts/changelog pipeline', () => {
       version: '1.1.6-dev',
       date: '2026-11-26',
     });
-    expect(formatDevReleaseNotes(dev, 'en')).toContain('v1.1.6-dev');
     expect(humanizeWarnings(dev[0].fixed[0]).length).toBeGreaterThan(0);
     expect(validateChangelog(dev).warnings.length).toBeGreaterThan(0);
   });

@@ -1,4 +1,4 @@
-use audio_engine::uri::{local_path, media_uri, media_uri_checked};
+use audio_engine::uri::{format_fallback_file_uri, local_path, media_uri, media_uri_checked};
 use std::path::PathBuf;
 
 fn temp_file(name: &str) -> PathBuf {
@@ -58,5 +58,25 @@ fn test_local_path_decodes_file_uri() {
     assert_eq!(
         local_path("/plain/path.flac"),
         PathBuf::from("/plain/path.flac")
+    );
+}
+
+#[test]
+fn test_format_fallback_file_uri_handles_windows_and_unix_paths() {
+    assert_eq!(
+        format_fallback_file_uri(r"C:\Music\track.flac"),
+        "file:///C:/Music/track.flac"
+    );
+    assert_eq!(
+        format_fallback_file_uri(r"\\?\C:\Music\track.flac"),
+        "file:///C:/Music/track.flac"
+    );
+    assert_eq!(
+        format_fallback_file_uri(r"\\nas\music\track.flac"),
+        "file://nas/music/track.flac"
+    );
+    assert_eq!(
+        format_fallback_file_uri("/home/user/track.flac"),
+        "file:///home/user/track.flac"
     );
 }

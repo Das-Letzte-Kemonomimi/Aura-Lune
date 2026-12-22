@@ -11,8 +11,10 @@ Poniższy rejestr dokumentuje licencje kluczowych zależności systemowych, bibl
 | :--- | :--- | :--- | :--- |
 | **GStreamer** | Główny framework multimedialny, demuxing, dekodowanie, `audiomixer` | **LGPL-2.1-or-later** | Pełna zgodność (LGPL pozwala na linkowanie z GPL-3.0) |
 | **PipeWire** | Serwer dźwięku Linuksa, wyjście audio o niskiej latencji | **MIT** | Pełna zgodność |
-| **Rubber Band Library** | Zaawansowany silnik time-stretching & pitch-shifting | **GPL-2.0-or-later** | Pełna zgodność z GPL-3.0 |
-| **SoundTouch** | Alternatywny procesor tempo/pitch/rate | **LGPL-2.1-or-later** | Pełna zgodność z GPL-3.0 |
+| **WASAPI (`wasapi2sink`)** | Systemowe API audio systemu Windows 10/11 | **System OS API (Windows)** | Pełna zgodność (składnik systemu operacyjnego, nie jest bundlowany) |
+| **GStreamer Plugins (Windows bundle)** | `gst-plugins-base`, `gst-plugins-good`, `gst-plugins-bad` (`wasapi2`, `bs2b`, `freeverb`), `gst-plugins-ugly`, `gst-libav` (FFmpeg) | **LGPL-2.1-or-later / GPL-2.0-or-later** | Pełna zgodność z GPL-3.0 (pluginy `ugly`/`libav` na licencji GPL-2.0+ są zgodne z GPL-3.0-or-later; linkowanie dynamiczne DLL) |
+| **Rubber Band Library** | Zaawansowany silnik time-stretching & pitch-shifting (Linux: system lib, Windows: `vcpkg` `x64-windows-static-md`) | **GPL-2.0-or-later** | Pełna zgodność z GPL-3.0 |
+| **SoundTouch** | Alternatywny procesor tempo/pitch/rate (Linux: system lib, Windows: `vcpkg` `x64-windows-static-md`) | **LGPL-2.1-or-later** | Pełna zgodność z GPL-3.0 |
 | **SQLite / SQLx** | Lokalna baza danych metadanych, historii i analiz | **Public Domain / MIT / Apache-2.0** | Pełna zgodność |
 
 ---

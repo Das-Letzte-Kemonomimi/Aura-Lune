@@ -2,8 +2,8 @@
 //! release checks against a local HTTP server (without access to GitHub).
 
 use auralune_desktop::updater::check::{
-    check_release, commits_match, digest_sha256, evaluate_dev, evaluate_stable, is_bazzite_like,
-    parse_sha256sums, resolve_sha256, select_asset, CheckContext, GhAsset, GhRelease,
+    check_release, digest_sha256, evaluate_stable, is_bazzite_like, parse_sha256sums,
+    resolve_sha256, select_asset, CheckContext, GhAsset, GhRelease,
 };
 use auralune_desktop::updater::install::{
     looks_like_appimage, restart_target, staging_path, validate_asset_url,
@@ -20,8 +20,6 @@ use std::path::Path;
 
 const SHA_A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const SHA_B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-const OLD_COMMIT: &str = "1111111111111111111111111111111111111111";
-const NEW_COMMIT: &str = "2222222222222222222222222222222222222222";
 
 fn asset(name: &str) -> GhAsset {
     GhAsset {
@@ -90,13 +88,53 @@ fn asset_selection_falls_back_and_ignores_non_appimages() {
     let with_bundler_tools = vec![
         asset("linuxdeploy-plugin-appimage.AppImage"),
         asset("linuxdeploy-07333c6-x86_64.AppImage"),
-        asset("Auralune-dev-x86_64.AppImage"),
+        asset("Auralune_1.2.0_amd64.AppImage"),
     ];
     assert_eq!(
         select_asset(&with_bundler_tools, false).unwrap().name,
-        "Auralune-dev-x86_64.AppImage"
+        "Auralune_1.2.0_amd64.AppImage"
     );
     assert!(select_asset(&[asset("linuxdeploy-plugin-appimage.AppImage")], false).is_none());
+}
+
+#[test]
+fn windows_asset_selection_picks_setup_installer_only() {
+    use auralune_desktop::platform::TargetOs;
+    use auralune_desktop::updater::check::{select_asset_for, target_os_for_install_kind};
+
+    let assets = vec![
+        asset("Auralune_2.7.1_amd64.AppImage"),
+        asset("Auralune_2.7.1_x64-portable.zip"),
+        asset("Auralune_2.7.1_x64-setup.exe"),
+        asset("helper-tool.exe"),
+        asset("SHA256SUMS"),
+    ];
+    assert_eq!(
+        select_asset_for(&assets, TargetOs::Windows, false)
+            .unwrap()
+            .name,
+        "Auralune_2.7.1_x64-setup.exe"
+    );
+    assert_eq!(
+        select_asset_for(&assets, TargetOs::Linux, false)
+            .unwrap()
+            .name,
+        "Auralune_2.7.1_amd64.AppImage"
+    );
+    assert_eq!(
+        target_os_for_install_kind(InstallKind::WindowsNsis),
+        TargetOs::Windows
+    );
+    assert_eq!(
+        target_os_for_install_kind(InstallKind::WindowsPortable),
+        TargetOs::Windows
+    );
+    assert!(select_asset_for(
+        &[asset("Auralune_2.7.1_x64-portable.zip")],
+        TargetOs::Windows,
+        false
+    )
+    .is_none());
 }
 
 #[test]
@@ -166,39 +204,6 @@ fn stable_update_uses_semver_not_string_order() {
     );
 
     assert!(evaluate_stable(&release("not-a-version", "main", vec![]), &c).is_err());
-}
-
-#[test]
-fn dev_update_compares_commits_and_never_looks_at_versions() {
-    let c = ctx("dev", "1.1.6-dev", OLD_COMMIT, InstallKind::AppImageManaged);
-    let rel = release("dev-build", NEW_COMMIT, vec![asset("a.AppImage")]);
-    let info = evaluate_dev(&rel, NEW_COMMIT, &c);
-    assert!(info.available);
-    assert_eq!(info.latest_version.as_deref(), Some("dev-2222222"));
-    assert_eq!(info.latest_commit.as_deref(), Some(NEW_COMMIT));
-
-    let current = ctx("dev", "1.1.6-dev", NEW_COMMIT, InstallKind::AppImageManaged);
-    assert!(!evaluate_dev(&rel, NEW_COMMIT, &current).available);
-
-    // A developer run of the dev channel can install the update from the button.
-    let dev_server = ctx("dev", "1.1.6-dev", OLD_COMMIT, InstallKind::DevServer);
-    assert!(evaluate_dev(&rel, NEW_COMMIT, &dev_server).can_install);
-    let system = ctx("dev", "1.1.6-dev", OLD_COMMIT, InstallKind::System);
-    assert!(!evaluate_dev(&rel, NEW_COMMIT, &system).can_install);
-
-    let unknown = ctx("dev", "1.1.6-dev", "unknown", InstallKind::AppImageManaged);
-    assert!(!evaluate_dev(&rel, NEW_COMMIT, &unknown).available);
-}
-
-#[test]
-fn commit_ids_match_by_prefix() {
-    assert!(commits_match(NEW_COMMIT, "2222222"));
-    assert!(commits_match("2222222", NEW_COMMIT));
-    assert!(!commits_match(NEW_COMMIT, OLD_COMMIT));
-    assert!(
-        !commits_match("222", "222"),
-        "too short a prefix does not identify a commit"
-    );
 }
 
 #[test]
@@ -304,8 +309,7 @@ fn background_loop_pauses_after_a_failed_check() {
 #[test]
 fn flatpak_installs_leave_updates_to_flatpak() {
     assert!(!checks_for_updates(InstallKind::Flatpak));
-    assert!(!can_self_install(InstallKind::Flatpak, "stable"));
-    assert!(!can_self_install(InstallKind::Flatpak, "dev"));
+    assert!(!can_self_install(InstallKind::Flatpak));
     assert!(checks_for_updates(InstallKind::System));
 }
 
@@ -398,11 +402,6 @@ async fn stable_channel_reads_releases_latest_only() {
         "/releases/latest",
         (200, "", release_json("v1.3.0", "main")),
     );
-    // The dev release exists, but the stable channel must not query it.
-    routes.insert(
-        "/releases/tags/dev-build",
-        (200, "", release_json("dev-build", NEW_COMMIT)),
-    );
     let base = serve(routes);
     let client = metadata::http::build_client(std::time::Duration::from_secs(5));
 
@@ -414,40 +413,6 @@ async fn stable_channel_reads_releases_latest_only() {
     let asset = info.asset.unwrap();
     assert_eq!(asset.sha256.as_deref(), Some(SHA_A));
     assert!(asset.checksums_url.is_some());
-}
-
-#[tokio::test]
-async fn dev_channel_resolves_branch_names_to_commits() {
-    let mut routes = HashMap::new();
-    routes.insert(
-        "/releases/tags/dev-build",
-        (200, "", release_json("dev-build", "dev")),
-    );
-    routes.insert(
-        "/commits/dev",
-        (
-            200,
-            "",
-            serde_json::json!({ "sha": NEW_COMMIT }).to_string(),
-        ),
-    );
-    routes.insert(
-        "/releases/latest",
-        (200, "", release_json("v9.9.9", "main")),
-    );
-    let base = serve(routes);
-    let client = metadata::http::build_client(std::time::Duration::from_secs(5));
-
-    let outdated = check_release(&client, &http_ctx(&base, "dev", "1.1.6-dev", OLD_COMMIT))
-        .await
-        .unwrap();
-    assert!(outdated.available);
-    assert_eq!(outdated.latest_commit.as_deref(), Some(NEW_COMMIT));
-
-    let current = check_release(&client, &http_ctx(&base, "dev", "1.1.6-dev", NEW_COMMIT))
-        .await
-        .unwrap();
-    assert!(!current.available);
 }
 
 #[tokio::test]
@@ -470,7 +435,8 @@ async fn rate_limit_and_missing_release_are_reported_with_codes() {
     assert_eq!(serde_json::to_value(&limited).unwrap()["code"], "network");
     assert!(limited.message.contains("1900000000"));
 
-    let missing = check_release(&client, &http_ctx(&base, "dev", "1.1.6-dev", OLD_COMMIT))
+    let empty_base = serve(HashMap::new());
+    let missing = check_release(&client, &http_ctx(&empty_base, "stable", "1.1.6", "x"))
         .await
         .unwrap_err();
     assert_eq!(serde_json::to_value(&missing).unwrap()["code"], "not_found");
@@ -527,19 +493,22 @@ fn restart_prefers_the_launcher_and_falls_back_to_the_appimage() {
     std::fs::create_dir_all(&bin).unwrap();
     let appimage = "/home/u/.local/share/auralune/auralune.AppImage";
     assert_eq!(
-        restart_target(Some(&home), false, Some(appimage)),
+        restart_target(Some(&home), Some(appimage)),
         Some(Path::new(appimage).to_path_buf())
     );
-    std::fs::write(bin.join("auralune-dev"), "#!/bin/sh\n").unwrap();
     assert_eq!(
-        restart_target(Some(&home), true, Some(appimage)),
-        Some(bin.join("auralune-dev"))
-    );
-    // The stable launcher does not replace the dev launcher and vice versa.
-    assert_eq!(
-        restart_target(Some(&home), false, None),
+        restart_target(Some(&home), None),
         None,
-        "without a stable launcher and without APPIMAGE there is nothing to start"
+        "without a launcher and without APPIMAGE there is nothing to start"
+    );
+    std::fs::write(bin.join("auralune"), "#!/bin/sh\n").unwrap();
+    assert_eq!(
+        restart_target(Some(&home), Some(appimage)),
+        Some(bin.join("auralune"))
+    );
+    assert_eq!(
+        restart_target(Some(&home), None),
+        Some(bin.join("auralune"))
     );
     let _ = std::fs::remove_dir_all(&home);
 }

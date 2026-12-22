@@ -24,15 +24,26 @@ pub fn sanitize_filename_part(input: &str) -> String {
             out.push(ch);
         }
     }
-    let trimmed = out.trim();
+    let trimmed = out.trim().trim_end_matches(['.', ' ']);
     if trimmed.is_empty() {
+        let raw_trimmed = out.trim();
+        if !raw_trimmed.is_empty() && raw_trimmed.chars().all(|c| c == '.') {
+            return "_".repeat(raw_trimmed.chars().count());
+        }
         return "Unknown".to_string();
     }
     // Tag values "." and ".." must not turn into directory navigation.
     if trimmed.chars().all(|c| c == '.') {
         return "_".repeat(trimmed.chars().count());
     }
-    truncate_to_bytes(trimmed, MAX_TAG_PART_BYTES).to_string()
+    let safe = if crate::paths::is_windows_reserved_name(trimmed) {
+        format!("_{trimmed}")
+    } else {
+        trimmed.to_string()
+    };
+    truncate_to_bytes(&safe, MAX_TAG_PART_BYTES)
+        .trim_end_matches(['.', ' '])
+        .to_string()
 }
 
 /// Length limit of a single tag value in a file name (leaves room for the number and extension).

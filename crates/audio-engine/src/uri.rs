@@ -12,12 +12,29 @@ fn is_network_uri(s: &str) -> bool {
     s.starts_with("http://") || s.starts_with("https://")
 }
 
+/// Formats a `file://` URI fallback when `glib::filename_to_uri` fails, handling Windows drive
+/// letters (`C:\...` → `file:///C:/...`), verbatim prefixes, and UNC shares (`\\server\share`).
+pub fn format_fallback_file_uri(path_str: &str) -> String {
+    let stripped = domain::paths::strip_verbatim_prefix_str(path_str);
+    let normalized = stripped.replace('\\', "/");
+    let bytes = normalized.as_bytes();
+    if bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'/' {
+        return format!("file:///{normalized}");
+    }
+    if let Some(rest) = normalized.strip_prefix("//") {
+        return format!("file://{rest}");
+    }
+    format!("file://{normalized}")
+}
+
 /// Encodes a path as a `file://` URI, canonicalising it when possible.
 fn path_to_uri(path: &Path) -> String {
-    let path: PathBuf = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let path: PathBuf = domain::paths::strip_verbatim_prefix(
+        path.canonicalize().unwrap_or_else(|_| path.to_path_buf()),
+    );
     glib::filename_to_uri(&path, None)
         .map(|u| u.to_string())
-        .unwrap_or_else(|_| format!("file://{}", path.display()))
+        .unwrap_or_else(|_| format_fallback_file_uri(&path.to_string_lossy()))
 }
 
 /// Turns a path or URI into a URI GStreamer can play. Does not check that the file exists.
@@ -50,8 +67,8 @@ pub fn media_uri_checked(uri_or_path: &str) -> Result<String, AudioEngineError> 
 pub fn local_path(uri_or_path: &str) -> PathBuf {
     if uri_or_path.starts_with("file://") {
         if let Ok((path, _)) = glib::filename_from_uri(uri_or_path) {
-            return path;
+            return domain::paths::strip_verbatim_prefix(path);
         }
     }
-    PathBuf::from(uri_or_path)
+    domain::paths::strip_verbatim_prefix(PathBuf::from(uri_or_path))
 }

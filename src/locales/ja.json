@@ -222,7 +222,7 @@
     "loopModeTrack": "1曲",
     "loopModeQueue": "キュー",
     "playThis": "この曲を再生",
-    "openContainingFolder": "保存フォルダを開く (Dolphin / Files)",
+    "openContainingFolder": "保存先フォルダーを開く",
     "saveAsPlaylist": "プレイリストに保存",
     "saveAsPlaylistTitle": "キューをプレイリストとして保存",
     "playlistNamePlaceholder": "プレイリスト名...",
@@ -807,7 +807,7 @@
     "searchError": "カバー検索エラー",
     "applyError": "カバー適用エラー",
     "uploadCustomCover": "カスタムカバーをアップロード",
-    "uploadFromDisk": "ディスクから選択 (Dolphin / 画像)",
+    "uploadFromDisk": "ディスクから選択",
     "dragDropCoverHint": "ここに画像をドロップ (PNG, JPG, WebP) またはクリックして選択",
     "customCoverSaved": "「{0}」にカスタムカバーを適用しました！",
     "uploadError": "カスタムカバーのアップロードエラー"
@@ -908,12 +908,12 @@
     "replaygainTrackPeakLabel": "ピーク振幅",
     "customBgLabel": "ローカル壁紙画像パス (PNG, JPG, WebP):",
     "customBgPlaceholder": "/home/user/Pictures/anime_wallpaper.png",
-    "chooseWallpaper": "壁紙を選択 (Dolphin)...",
-    "dragDropWallpaper": "画像をドラッグ＆ドロップするかクリックして選択 (Dolphin)",
-    "chooseSource": "入力音声を選択 (Dolphin)...",
-    "chooseDestination": "保存先を選択 (Dolphin)...",
+    "chooseWallpaper": "壁紙を参照...",
+    "dragDropWallpaper": "ここに画像をドラッグ＆ドロップするかクリックして参照",
+    "chooseSource": "ソース音声を参照...",
+    "chooseDestination": "保存先パスを選択...",
     "useCurrentTrack": "再生中の曲を使用",
-    "chooseFile": "ファイル選択 (Dolphin)...",
+    "chooseFile": "ファイルを参照...",
     "blurHelp": "パネル背後の壁紙をぼかし、サイバーグラスモーフィズムの視認性を高めます。",
     "themePortability": "テーマのポータビリティ (安全な JSON スキーマ)",
     "exportTheme": "現在のテーマをエクスポート:",
@@ -930,7 +930,7 @@
     "tokenPurple": "パープルアクセント:",
     "tokenCyan": "シアンアクセント:",
     "aboutAudioEngine": "オーディオエンジン & ルーティング",
-    "aboutAudioEngineDesc": "PipeWire 直接統合、自動フォーマットネゴシエーション、超低遅延。",
+    "aboutAudioEngineDesc": "ネイティブオーディオ連携、自動フォーマットネゴシエーション、超低遅延。",
     "aboutDsp": "リアルタイム DSP 処理",
     "aboutDspDesc": "10バンドグラフィック EQ と独立したテンポ・ピッチ・速度変調。",
     "aboutLibrary": "ライブラリ & メタデータ",
@@ -1041,7 +1041,7 @@
     "dspStartupDesc": "アプリ起動時に有効になる DSP エンジン（既定: DSP 処理なしの Direct Bypass）。",
     "dspEngineDirectBypass": "Direct Bypass (既定 - ピュアサウンド)",
     "dspEngineSoundTouch": "SoundTouch (高速)",
-    "audioBufferTitle": "音声出力バッファ (PipeWire / ALSA)",
+    "audioBufferTitle": "オーディオ出力バッファ",
     "audioBufferDefault": "既定",
     "audioBufferDesc": "音声出力前のキューバッファ長。既定の 600 ms は USB ドライブやハイレゾ FLAC でも音飛びを防ぎます。",
     "audioBufferReset": "既定バッファに戻す (600 ms)",
@@ -1750,7 +1750,7 @@
   },
   "radio": {
     "title": "ラジオ",
-    "subtitle": "24時間配信のアニメ・J-Pop・東方・Lo-Fi ストリームを PipeWire & DSP 効果付きで再生",
+    "subtitle": "ネイティブオーディオとDSPエフェクトで24時間アニメ・J-Pop・東方・Lo-Fiを聴く",
     "featuredStations": "おすすめ局",
     "customStations": "カスタム局",
     "addCustomStation": "ストリーム追加",
@@ -1999,7 +1999,7 @@
     "actionShuffleAll": "🔀 全曲をシャッフル",
     "actionShuffleAllSubtitle": "ライブラリ全体をランダム化して再生",
     "actionHealthCheck": "🩺 Linux オーディオ診断",
-    "actionHealthCheckSubtitle": "PipeWire・DSP エンジン・コーデック・SQLite を診断",
+    "actionHealthCheckSubtitle": "オーディオ、DSPエンジン、コーデック、SQLiteを診断",
     "actionStopAfterCurrent": "現在の曲の後に停止",
     "actionStopAfterCurrentSubtitle": "現在の曲が終了したら再生を停止",
     "activeTag": "[有効]",
@@ -2054,7 +2054,7 @@
   },
   "audioPath": {
     "title": "オーディオパス インスペクター",
-    "subtitle": "音源から PipeWire ハードウェア出力までのエンドツーエンド信号経路",
+    "subtitle": "音源からハードウェア出力シンクまでのエンドツーエンド信号経路",
     "source": "ソース",
     "inputSource": "1. 入力オーディオソース",
     "dspProcessing": "2. DSP エンジン & 処理チェーン",
@@ -2101,7 +2101,8 @@
       "replay_gain": "ReplayGain",
       "limiter": "リミッター",
       "volume": "音量が100%未満"
-    }
+    },
+    "outputSink": "3. {0} ハードウェア出力シンク"
   },
   "autoEq": {
     "title": "AutoEQ ヘッドホンプロファイル",
@@ -2621,7 +2622,7 @@
   },
   "healthCheck": {
     "title": "オーディオ環境ヘルスチェック",
-    "subtitle": "PipeWire 経路、DSP エンジン、GStreamer デコーダー、データベースを診断",
+    "subtitle": "オーディオ経路、DSPエンジン、GStreamerデコーダ、データベースを診断",
     "auditing": "オーディオ経路を診断中...",
     "testError": "ヘルスチェックエラー: {0}",
     "pipewireServer": "PipeWire オーディオサーバー",
@@ -2644,7 +2645,10 @@
     "desktopIpc": "デスクトップ & IPC",
     "copyReport": "診断レポートをコピー",
     "copiedReport": "レポートをコピーしました！",
-    "fifoControl": "FIFO 制御"
+    "fifoControl": "FIFO 制御",
+    "audioBackend": "オーディオバックエンド",
+    "backendDirect": "{0} ダイレクト",
+    "backendFallback": "{0} フォールバック"
   },
   "aiModels": {
     "title": "AI モデル & ハードウェアアクセラレーション",
@@ -2751,7 +2755,10 @@
     "badge": "更新",
     "badgeTitle": "アップデート可能: {0}",
     "badgeInstalledTitle": "更新導入済み — 再起動して適用",
-    "errorPrefix": "アップデートエラー"
+    "errorPrefix": "アップデートエラー",
+    "kindWindowsNsis": "Windows インストーラー (NSIS) — 自動更新",
+    "kindWindowsPortable": "Windows ポータブル版 (.zip)",
+    "noticeWindowsPortable": "ポータブル版は自動更新されません。リリースページから新しいアーカイブをダウンロードしてフォルダーを置き換えてください。"
   },
   "tools": {
     "title": "外部ツール",

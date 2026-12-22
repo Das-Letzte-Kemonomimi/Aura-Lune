@@ -67,10 +67,13 @@ pub struct MprisVolumeCoalescer {
 impl MprisVolumeCoalescer {
     pub fn schedule_update(
         self: &Arc<Self>,
-        mpris: &Arc<desktop_integration::MprisController>,
+        controls: &Arc<dyn desktop_integration::MediaControls>,
         rt: &tokio::runtime::Runtime,
         volume: f64,
     ) {
+        if !controls.is_active() {
+            return;
+        }
         self.pending_bits.store(volume.to_bits(), Ordering::SeqCst);
         if self
             .scheduled
@@ -80,7 +83,7 @@ impl MprisVolumeCoalescer {
             return;
         }
         let this = Arc::clone(self);
-        let m = mpris.clone();
+        let m = Arc::clone(controls);
         rt.spawn(async move {
             loop {
                 let wait = {
@@ -104,7 +107,7 @@ impl MprisVolumeCoalescer {
                         .unwrap_or_else(std::sync::PoisonError::into_inner);
                     *guard = Some(Instant::now());
                 }
-                m.update_volume(vol).await;
+                m.update_volume(vol);
                 if !this.scheduled.load(Ordering::SeqCst) {
                     break;
                 }
@@ -431,8 +434,10 @@ pub async fn enqueue_and_play_files(
 
     if let Some(first) = played {
         sync_mpris_from_queue_item(&first, state);
-    } else if let Some(mpris) = &state.mpris {
-        mpris.enqueue_playback_status(PlaybackState::Playing);
+    } else {
+        state
+            .media_controls
+            .update_playback_status(PlaybackState::Playing);
     }
 
     persist_queue_state(state);
@@ -506,9 +511,7 @@ pub fn skip_to_track_end_internal(state: &AppState, position_ms: u64) -> Result<
 
 /// Tells the desktop integrations and the saved session about a new position.
 fn announce_seek(state: &AppState, position_ms: u64) {
-    if let Some(mpris) = &state.mpris {
-        mpris.enqueue_seeked(position_ms);
-    }
+    state.media_controls.emit_seeked(position_ms);
 
     if let Some(discord) = &state.discord_rpc {
         discord.update_position(position_ms);
@@ -616,9 +619,9 @@ pub fn set_volume(
     } else {
         state.engine.set_volume(volume)?;
     }
-    if let Some(mpris) = &state.mpris {
-        state.mpris_volume.schedule_update(mpris, &state.rt, volume);
-    }
+    state
+        .mpris_volume
+        .schedule_update(&state.media_controls, &state.rt, volume);
     state.session_saver.request_periodic_save();
     Ok(())
 }
@@ -642,18 +645,17 @@ pub fn get_status(state: State<'_, AppState>) -> PlaybackStatusDto {
 
 #[tauri::command]
 pub fn get_default_music_dir() -> Result<String, CommandError> {
-    if let Ok(home) = std::env::var("HOME") {
-        let music = Path::new(&home).join("Music");
-        if music.exists() {
-            return Ok(music.to_string_lossy().to_string());
-        }
-        let downloads = Path::new(&home).join("Downloads");
-        if downloads.exists() {
-            return Ok(downloads.to_string_lossy().to_string());
-        }
-        return Ok(home);
+    if let Some(music) = crate::platform::paths::default_music_dir().filter(|p| p.exists()) {
+        return Ok(music.to_string_lossy().to_string());
     }
-    // Never suggest the shared `/tmp`: the UI falls back to the folder picker instead.
+    if let Some(downloads) = crate::platform::paths::default_downloads_dir().filter(|p| p.exists())
+    {
+        return Ok(downloads.to_string_lossy().to_string());
+    }
+    if let Some(home) = crate::platform::paths::home_dir() {
+        return Ok(home.to_string_lossy().to_string());
+    }
+    // Never suggest a shared temp directory: the UI falls back to the folder picker instead.
     Err(CommandError::not_found(
         "No home directory is set; choose a music folder manually",
     ))

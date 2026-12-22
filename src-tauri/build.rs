@@ -22,19 +22,13 @@ fn build_commit() -> String {
         .unwrap_or_else(|| "unknown".to_string())
 }
 
-/// Build channel: `AURALUNE_BUILD_CHANNEL` (CI), or `dev` when the version has a `-dev` suffix.
-fn build_channel() -> String {
-    match std::env::var("AURALUNE_BUILD_CHANNEL").ok().as_deref() {
-        Some("dev") => "dev".to_string(),
-        Some("stable") => "stable".to_string(),
-        _ => {
-            let version = std::env::var("CARGO_PKG_VERSION").unwrap_or_default();
-            if version.contains("-dev") {
-                "dev".to_string()
-            } else {
-                "stable".to_string()
-            }
-        }
+/// Build channel: `"dev"` when the version has a `-dev` suffix, else `"stable"`.
+fn build_channel() -> &'static str {
+    let version = std::env::var("CARGO_PKG_VERSION").unwrap_or_default();
+    if version.contains("-dev") {
+        "dev"
+    } else {
+        "stable"
     }
 }
 
@@ -59,9 +53,18 @@ fn watch_git_head() {
 fn main() {
     println!("cargo:rerun-if-env-changed=AURALUNE_BUILD_COMMIT");
     println!("cargo:rerun-if-env-changed=GITHUB_SHA");
-    println!("cargo:rerun-if-env-changed=AURALUNE_BUILD_CHANNEL");
+    println!("cargo:rerun-if-changed=windows/auralune.manifest");
     watch_git_head();
     println!("cargo:rustc-env=AURALUNE_BUILD_COMMIT={}", build_commit());
     println!("cargo:rustc-env=AURALUNE_BUILD_CHANNEL={}", build_channel());
-    tauri_build::build()
+
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    if target_os == "windows" {
+        let windows_attrs = tauri_build::WindowsAttributes::new()
+            .app_manifest(include_str!("windows/auralune.manifest"));
+        let attrs = tauri_build::Attributes::new().windows_attributes(windows_attrs);
+        tauri_build::try_build(attrs).expect("failed to run tauri-build for Windows");
+    } else {
+        tauri_build::build();
+    }
 }

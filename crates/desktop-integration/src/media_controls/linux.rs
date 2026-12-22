@@ -1,5 +1,6 @@
-//! MPRIS 2.2 D-Bus interfaces for Auralune.
+//! MPRIS 2.2 D-Bus interfaces for Auralune on Linux.
 
+use super::{MediaControls, MediaTrackInfo};
 use crate::bridge::{EngineHostBridge, PlaybackHostBridge};
 use audio_engine::AudioEngine;
 use domain::PlaybackState;
@@ -11,22 +12,15 @@ use mpris_server::{
 use std::sync::{Arc, Mutex};
 use tracing::{debug, info};
 
-/// Context and state of a single track for D-Bus MPRIS.
-#[derive(Debug, Clone, Default)]
-pub struct MprisTrackInfo {
-    pub title: String,
-    pub artist: String,
-    pub album: String,
-    pub duration_ms: u64,
-    pub art_url: Option<String>,
-}
+/// Alias emphasising the [`MediaControls`] role.
+pub type MprisMediaControls = MprisController;
 
 /// Object handling RPC calls from the desktop environment (KDE/GNOME/Waybar/playerctl).
 #[derive(Clone)]
 pub struct AuraluneMprisHandler {
     engine: Arc<AudioEngine>,
     bridge: Arc<dyn PlaybackHostBridge>,
-    current_track: Arc<Mutex<Option<MprisTrackInfo>>>,
+    current_track: Arc<Mutex<Option<MediaTrackInfo>>>,
 }
 
 impl AuraluneMprisHandler {
@@ -43,7 +37,7 @@ impl AuraluneMprisHandler {
         }
     }
 
-    pub fn set_track_info(&self, info: MprisTrackInfo) {
+    pub fn set_track_info(&self, info: MediaTrackInfo) {
         let mut cur = self
             .current_track
             .lock()
@@ -170,20 +164,20 @@ impl PlayerInterface for AuraluneMprisHandler {
 
     async fn seek(&self, offset: Time) -> fdo::Result<()> {
         let offset_ms = offset.as_millis();
-        info!("MPRIS D-Bus: Seek({} ms)", offset_ms);
+        info!("MPRIS D-Bus: Seek({offset_ms} ms)");
         self.on_bridge(move |b| b.seek_by(offset_ms)).await;
         Ok(())
     }
 
     async fn set_position(&self, _track_id: TrackId, position: Time) -> fdo::Result<()> {
         let pos_ms = position.as_millis().max(0) as u64;
-        info!("MPRIS D-Bus: SetPosition({} ms)", pos_ms);
+        info!("MPRIS D-Bus: SetPosition({pos_ms} ms)");
         self.on_bridge(move |b| b.seek_to(pos_ms)).await;
         Ok(())
     }
 
     async fn open_uri(&self, uri: String) -> fdo::Result<()> {
-        info!("MPRIS D-Bus: OpenUri({})", uri);
+        info!("MPRIS D-Bus: OpenUri({uri})");
         if !is_openable_uri(&uri) {
             return Err(fdo::Error::InvalidArgs(format!(
                 "Unsupported URI (expected an existing local audio file or http(s) stream): {uri}"
@@ -346,9 +340,10 @@ impl PlayerInterface for AuraluneMprisHandler {
 }
 
 enum MprisOp {
-    Track(MprisTrackInfo),
+    Track(MediaTrackInfo),
     PlaybackStatus(PlaybackState),
     Seeked(u64),
+    Volume(f64),
 }
 
 /// D-Bus MPRIS controller that manages the server and sends PropertiesChanged signals.
@@ -385,6 +380,9 @@ impl MprisController {
                     MprisOp::Seeked(position_ms) => {
                         Self::apply_seeked(&bg_server, position_ms).await;
                     }
+                    MprisOp::Volume(volume) => {
+                        Self::apply_volume(&bg_server, volume).await;
+                    }
                 }
             }
         });
@@ -400,7 +398,7 @@ impl MprisController {
     async fn apply_track(
         server: &Server<AuraluneMprisHandler>,
         handler: &AuraluneMprisHandler,
-        info: MprisTrackInfo,
+        info: MediaTrackInfo,
     ) {
         let mut builder = Metadata::builder()
             .title(&info.title)
@@ -419,7 +417,7 @@ impl MprisController {
             .properties_changed([Property::Metadata(metadata)])
             .await
         {
-            debug!("Failed to send PropertiesChanged(Metadata): {}", e);
+            debug!("Failed to send PropertiesChanged(Metadata): {e}");
         }
     }
 
@@ -434,25 +432,25 @@ impl MprisController {
             .properties_changed([Property::PlaybackStatus(mpris_status)])
             .await
         {
-            debug!("Failed to send PropertiesChanged(PlaybackStatus): {}", e);
+            debug!("Failed to send PropertiesChanged(PlaybackStatus): {e}");
         }
     }
 
     async fn apply_seeked(server: &Server<AuraluneMprisHandler>, position_ms: u64) {
         let time = Time::from_millis(position_ms as i64);
         if let Err(e) = server.emit(Signal::Seeked { position: time }).await {
-            debug!("Failed to send the Seeked signal: {}", e);
+            debug!("Failed to send the Seeked signal: {e}");
         }
     }
 
     async fn apply_volume(server: &Server<AuraluneMprisHandler>, volume: f64) {
         if let Err(e) = server.properties_changed([Property::Volume(volume)]).await {
-            debug!("Failed to send PropertiesChanged(Volume): {}", e);
+            debug!("Failed to send PropertiesChanged(Volume): {e}");
         }
     }
 
     /// Enqueues a metadata update in strict FIFO order without spawning a separate task.
-    pub fn enqueue_track(&self, info: MprisTrackInfo) {
+    pub fn enqueue_track(&self, info: MediaTrackInfo) {
         let _ = self.tx.send(MprisOp::Track(info));
     }
 
@@ -466,8 +464,13 @@ impl MprisController {
         let _ = self.tx.send(MprisOp::Seeked(position_ms));
     }
 
+    /// Enqueues a volume update in strict FIFO order without spawning a separate task.
+    pub fn enqueue_volume(&self, volume: f64) {
+        let _ = self.tx.send(MprisOp::Volume(volume));
+    }
+
     /// Updates the metadata of the playing track and emits PropertiesChanged on the D-Bus bus.
-    pub async fn update_track(&self, info: MprisTrackInfo) {
+    pub async fn update_track(&self, info: MediaTrackInfo) {
         Self::apply_track(&self.server, &self.handler, info).await;
     }
 
@@ -487,6 +490,32 @@ impl MprisController {
     }
 }
 
+impl MediaControls for MprisController {
+    fn update_track(&self, info: MediaTrackInfo) {
+        self.enqueue_track(info);
+    }
+
+    fn update_playback_status(&self, state: PlaybackState) {
+        self.enqueue_playback_status(state);
+    }
+
+    fn update_volume(&self, volume: f64) {
+        self.enqueue_volume(volume);
+    }
+
+    fn emit_seeked(&self, position_ms: u64) {
+        self.enqueue_seeked(position_ms);
+    }
+
+    fn is_active(&self) -> bool {
+        true
+    }
+
+    fn backend_name(&self) -> &'static str {
+        "MPRIS v2 D-Bus"
+    }
+}
+
 /// Whether an `OpenUri` from the session bus may be played: an `http(s)` stream or an existing
 /// local audio file (`file://` or a path), so no other D-Bus client can pass an arbitrary
 /// file or GStreamer scheme through it.
@@ -501,6 +530,7 @@ fn is_openable_uri(uri: &str) -> bool {
     let Ok(resolved) = path.canonicalize() else {
         return false;
     };
+    let resolved = domain::paths::strip_verbatim_prefix(resolved);
     resolved.is_file()
         && domain::paths::has_allowed_extension(&resolved, domain::paths::AUDIO_EXTENSIONS)
 }

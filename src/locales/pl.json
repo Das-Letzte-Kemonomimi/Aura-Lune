@@ -222,7 +222,7 @@
     "loopModeTrack": "Utwór",
     "loopModeQueue": "Kolejka",
     "playThis": "Odtwórz ten utwór",
-    "openContainingFolder": "Otwórz folder zawierający (Dolphin / Menedżer plików)",
+    "openContainingFolder": "Otwórz folder zawierający plik",
     "saveAsPlaylist": "Zapisz jako playlistę",
     "saveAsPlaylistTitle": "Zapisz kolejkę jako playlistę",
     "playlistNamePlaceholder": "Nazwa nowej playlisty...",
@@ -807,7 +807,7 @@
     "searchError": "Błąd wyszukiwania okładek",
     "applyError": "Błąd zapisu okładki",
     "uploadCustomCover": "Wgraj własną okładkę",
-    "uploadFromDisk": "Wybierz z dysku (Dolphin / Obrazy)",
+    "uploadFromDisk": "Wybierz z dysku",
     "dragDropCoverHint": "Przeciągnij tutaj plik graficzny (PNG, JPG, WebP) lub kliknij",
     "customCoverSaved": "Pomyślnie wgrano i przypisano własną okładkę dla „{0}”!",
     "uploadError": "Błąd podczas wgrywania własnej okładki"
@@ -908,12 +908,12 @@
     "replaygainTrackPeakLabel": "Amplituda szczytowa (Peak)",
     "customBgLabel": "Ścieżka do lokalnego pliku obrazu (PNG, JPG, WebP):",
     "customBgPlaceholder": "/home/user/Obrazy/anime_wallpaper.png",
-    "chooseWallpaper": "Wybierz tapetę (Dolphin)...",
-    "dragDropWallpaper": "Przeciągnij i upuść obraz tutaj lub kliknij, aby wybrać z Dolphina",
-    "chooseSource": "Wybierz plik audio (Dolphin)...",
-    "chooseDestination": "Wybierz ścieżkę zapisu (Dolphin)...",
+    "chooseWallpaper": "Przeglądaj tapetę...",
+    "dragDropWallpaper": "Przeciągnij i upuść obraz tutaj lub kliknij, aby wybrać",
+    "chooseSource": "Przeglądaj plik źródłowy...",
+    "chooseDestination": "Wybierz ścieżkę docelową...",
     "useCurrentTrack": "Użyj bieżącego utworu",
-    "chooseFile": "Wybierz plik (Dolphin)...",
+    "chooseFile": "Przeglądaj plik...",
     "blurHelp": "Rozmywa tło za oknem odtwarzacza, eksponując stylizację cyber-glassmorphismu.",
     "themePortability": "Przenośność Motywów (Bezpieczny format JSON)",
     "exportTheme": "Eksport aktywnego motywu:",
@@ -930,7 +930,7 @@
     "tokenPurple": "Akcent Fiolet:",
     "tokenCyan": "Akcent Cyjan:",
     "aboutAudioEngine": "Silnik Audio & Routing",
-    "aboutAudioEngineDesc": "Bezpośrednia integracja z PipeWire, automatyczna negocjacja formatów i niska latencja.",
+    "aboutAudioEngineDesc": "Bezpośrednia integracja z systemem audio, automatyczna negocjacja formatu i bardzo niskie opóźnienie.",
     "aboutDsp": "Przetwarzanie DSP w czasie rzeczywistym",
     "aboutDspDesc": "Niezależna zmiana tempa, wysokości (pitch) i szybkości z 10-pasmowym korektorem graficznym.",
     "aboutLibrary": "Biblioteka & Metadane",
@@ -1041,7 +1041,7 @@
     "dspStartupDesc": "Określa który silnik jest aktywny po starcie aplikacji (domyślnie: Direct Bypass bez procesora DSP).",
     "dspEngineDirectBypass": "Direct Bypass (Domyślny - Czysty dźwięk)",
     "dspEngineSoundTouch": "SoundTouch (Szybki)",
-    "audioBufferTitle": "Bufor wyjściowy audio (PipeWire / ALSA)",
+    "audioBufferTitle": "Bufor wyjścia audio",
     "audioBufferDefault": "Domyślny",
     "audioBufferDesc": "Długość bufora kolejki przed wyjściem audio. Domyślne 600 ms zapewnia całkowicie płynne odtwarzanie bez zacięć z dysków USB i gęstych plików FLAC. Niższe wartości zmniejszają opóźnienie suwaków.",
     "audioBufferReset": "Przywróć domyślny bufor (600 ms)",
@@ -1750,7 +1750,7 @@
   },
   "radio": {
     "title": "Radio",
-    "subtitle": "Słuchaj na żywo stacji anime, J-Pop, Touhou i Lo-Fi z pełnym wsparciem PipeWire i efektów DSP",
+    "subtitle": "Słuchaj radia 24/7 (anime, J-Pop, Touhou, Lo-Fi) z natywnym audio i efektami DSP",
     "featuredStations": "Polecane Stacje",
     "customStations": "Własne Strumienie",
     "addCustomStation": "Dodaj Stację",
@@ -1999,7 +1999,7 @@
     "actionShuffleAll": "🔀 Wymieszaj całą bibliotekę (Shuffle All)",
     "actionShuffleAllSubtitle": "Wylosuj wszystkie utwory do kolejki i natychmiast rozpocznij odtwarzanie",
     "actionHealthCheck": "🩺 Test środowiska audio (Linux Audio Health Check)",
-    "actionHealthCheckSubtitle": "Audyt PipeWire, silników DSP Rubber Band/SoundTouch, kodeków i bazy SQLite",
+    "actionHealthCheckSubtitle": "Sprawdź backend audio, silniki DSP, kodeki i SQLite",
     "actionStopAfterCurrent": "Zatrzymaj po bieżącym utworze (Stop After Current Track)",
     "actionStopAfterCurrentSubtitle": "Zatrzymaj odtwarzanie po zakończeniu obecnego utworu (klasyk z foobar2000)",
     "activeTag": "[WŁĄCZONE]",
@@ -2054,7 +2054,7 @@
   },
   "audioPath": {
     "title": "Audio Path Inspector",
-    "subtitle": "Tor sygnałowy wysokiej rozdzielczości od pliku do miksera PipeWire",
+    "subtitle": "Pełna ścieżka sygnału od źródła dźwięku do wyjścia sprzętowego",
     "source": "Źródło",
     "inputSource": "1. Źródło Audio (Input Source)",
     "dspProcessing": "2. Silnik DSP & Architektura Modulacji",
@@ -2101,7 +2101,8 @@
       "replay_gain": "ReplayGain",
       "limiter": "Limiter",
       "volume": "Głośność poniżej 100%"
-    }
+    },
+    "outputSink": "3. Wyjście sprzętowe {0}"
   },
   "autoEq": {
     "title": "Baza profili słuchawkowych AutoEQ",
@@ -2621,7 +2622,7 @@
   },
   "healthCheck": {
     "title": "Test Środowiska Audio",
-    "subtitle": "Audyt niskopoziomowego toru PipeWire, silników DSP, dekoderów GStreamera i bazy danych",
+    "subtitle": "Sprawdź ścieżkę audio, silniki DSP, dekodery GStreamer i bazę danych",
     "auditing": "Trwa audyt toru audio...",
     "testError": "Błąd testu: {0}",
     "pipewireServer": "Serwer Audio PipeWire",
@@ -2644,7 +2645,10 @@
     "desktopIpc": "Pulpit i IPC",
     "copyReport": "Kopiuj raport diagnostyczny",
     "copiedReport": "Skopiowano raport do schowka!",
-    "fifoControl": "Sterowanie FIFO"
+    "fifoControl": "Sterowanie FIFO",
+    "audioBackend": "Backend audio",
+    "backendDirect": "{0} bezpośrednio",
+    "backendFallback": "Tryb zapasowy {0}"
   },
   "aiModels": {
     "title": "Menedżer Modeli AI & Akceleracji",
@@ -2751,7 +2755,10 @@
     "badge": "Aktualizacja",
     "badgeTitle": "Dostępna aktualizacja: {0}",
     "badgeInstalledTitle": "Aktualizacja zainstalowana — uruchom ponownie, aby ją zastosować",
-    "errorPrefix": "Błąd aktualizacji"
+    "errorPrefix": "Błąd aktualizacji",
+    "kindWindowsNsis": "Instalator Windows (NSIS) — autoaktualizacja",
+    "kindWindowsPortable": "Wersja przenośna Windows (.zip)",
+    "noticeWindowsPortable": "Wersja przenośna nie aktualizuje się automatycznie. Pobierz nowe archiwum ze strony wydania i zastąp folder."
   },
   "tools": {
     "title": "Narzędzia zewnętrzne",

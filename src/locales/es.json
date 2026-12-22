@@ -222,7 +222,7 @@
     "loopModeTrack": "Pista",
     "loopModeQueue": "Cola",
     "playThis": "Reproducir esta pista",
-    "openContainingFolder": "Abrir carpeta contenedora (Dolphin / Archivos)",
+    "openContainingFolder": "Abrir carpeta contenedora",
     "saveAsPlaylist": "Guardar como lista",
     "saveAsPlaylistTitle": "Guardar la cola como lista",
     "playlistNamePlaceholder": "Nombre de la lista...",
@@ -807,7 +807,7 @@
     "searchError": "Error al buscar carátulas",
     "applyError": "Error al aplicar la carátula",
     "uploadCustomCover": "Subir carátula propia",
-    "uploadFromDisk": "Elegir del disco (Dolphin / Imágenes)",
+    "uploadFromDisk": "Elegir desde el disco",
     "dragDropCoverHint": "Suelta una imagen aquí (PNG, JPG, WebP) o haz clic para examinar",
     "customCoverSaved": "¡Carátula propia aplicada a \"{0}\"!",
     "uploadError": "Error al subir la carátula"
@@ -908,12 +908,12 @@
     "replaygainTrackPeakLabel": "Amplitud de pico",
     "customBgLabel": "Ruta de la imagen de fondo local (PNG, JPG, WebP):",
     "customBgPlaceholder": "/home/user/Pictures/anime_wallpaper.png",
-    "chooseWallpaper": "Elegir fondo (Dolphin)...",
-    "dragDropWallpaper": "Arrastra una imagen aquí o haz clic para examinar (Dolphin)",
-    "chooseSource": "Elegir audio de origen (Dolphin)...",
-    "chooseDestination": "Elegir destino (Dolphin)...",
+    "chooseWallpaper": "Explorar fondo...",
+    "dragDropWallpaper": "Arrastra y suelta una imagen aquí o haz clic para explorar",
+    "chooseSource": "Explorar audio de origen...",
+    "chooseDestination": "Elegir ruta de destino...",
     "useCurrentTrack": "Usar la pista actual",
-    "chooseFile": "Elegir archivo (Dolphin)...",
+    "chooseFile": "Explorar archivo...",
     "blurHelp": "Desenfoca el fondo tras los paneles para lograr el contraste cyber-glassmorphism.",
     "themePortability": "Portabilidad de temas (esquema JSON seguro)",
     "exportTheme": "Exportar el tema activo:",
@@ -930,7 +930,7 @@
     "tokenPurple": "Acento morado:",
     "tokenCyan": "Acento cian:",
     "aboutAudioEngine": "Motor de audio y enrutado",
-    "aboutAudioEngineDesc": "Integración directa con PipeWire, negociación automática de formato y latencia ultrabaja.",
+    "aboutAudioEngineDesc": "Integración de audio directa, negociación automática de formato y latencia ultrabaja.",
     "aboutDsp": "Procesado DSP en tiempo real",
     "aboutDspDesc": "Tempo, tono y velocidad independientes con un ecualizador gráfico de 10 bandas.",
     "aboutLibrary": "Biblioteca y metadatos",
@@ -1041,7 +1041,7 @@
     "dspStartupDesc": "Define qué motor DSP está activo al abrir la app (por defecto: bypass directo, sin DSP).",
     "dspEngineDirectBypass": "Bypass directo (predeterminado, sonido puro)",
     "dspEngineSoundTouch": "SoundTouch (rápido)",
-    "audioBufferTitle": "Búfer de salida de audio (PipeWire / ALSA)",
+    "audioBufferTitle": "Búfer de salida de audio",
     "audioBufferDefault": "Predeterminado",
     "audioBufferDesc": "Longitud del búfer antes de la salida de audio. Los 600 ms predeterminados garantizan reproducción sin cortes incluso desde USB y con FLAC de alta resolución.",
     "audioBufferReset": "Volver al búfer predeterminado (600 ms)",
@@ -1750,7 +1750,7 @@
   },
   "radio": {
     "title": "Radio",
-    "subtitle": "Emisiones 24/7 de anime, J-Pop, Touhou y Lo-Fi relajado con efectos PipeWire y DSP",
+    "subtitle": "Escucha transmisiones 24/7 de anime, J-Pop, Touhou y Lo-Fi con audio nativo y DSP",
     "featuredStations": "Emisoras destacadas",
     "customStations": "Emisoras propias",
     "addCustomStation": "Añadir emisora",
@@ -1999,7 +1999,7 @@
     "actionShuffleAll": "🔀 Mezclar todas las pistas",
     "actionShuffleAllSubtitle": "Pone toda la biblioteca en la cola al azar y reproduce",
     "actionHealthCheck": "🩺 Chequeo de audio Linux",
-    "actionHealthCheckSubtitle": "Revisa PipeWire, motores DSP, códecs y SQLite",
+    "actionHealthCheckSubtitle": "Auditar motor de audio, DSP, códecs y SQLite",
     "actionStopAfterCurrent": "Parar tras la pista actual",
     "actionStopAfterCurrentSubtitle": "Detiene limpiamente la reproducción al acabar la pista",
     "activeTag": "[ACTIVO]",
@@ -2054,7 +2054,7 @@
   },
   "audioPath": {
     "title": "Inspector de la ruta de audio",
-    "subtitle": "Ruta completa de la señal, desde el origen hasta la salida de PipeWire",
+    "subtitle": "Ruta completa de la señal desde la fuente hasta la salida de hardware",
     "source": "Origen",
     "inputSource": "1. Origen de audio",
     "dspProcessing": "2. Motor DSP y cadena de proceso",
@@ -2101,7 +2101,8 @@
       "replay_gain": "ReplayGain",
       "limiter": "Limitador",
       "volume": "Volumen por debajo del 100%"
-    }
+    },
+    "outputSink": "3. Salida de hardware {0}"
   },
   "autoEq": {
     "title": "Perfiles AutoEQ para auriculares",
@@ -2621,7 +2622,7 @@
   },
   "healthCheck": {
     "title": "Chequeo del entorno de audio",
-    "subtitle": "Revisa la ruta PipeWire, motores DSP, decodificadores GStreamer y base de datos",
+    "subtitle": "Auditar ruta de audio, motores DSP, decodificadores GStreamer y base de datos",
     "auditing": "Revisando la ruta de audio...",
     "testError": "Error en el chequeo: {0}",
     "pipewireServer": "Servidor de audio PipeWire",
@@ -2644,7 +2645,10 @@
     "desktopIpc": "Escritorio e IPC",
     "copyReport": "Copiar informe",
     "copiedReport": "¡Informe copiado al portapapeles!",
-    "fifoControl": "Control FIFO"
+    "fifoControl": "Control FIFO",
+    "audioBackend": "Backend de audio",
+    "backendDirect": "{0} directo",
+    "backendFallback": "Alternativa {0}"
   },
   "aiModels": {
     "title": "Modelos de IA y aceleración por hardware",
@@ -2751,7 +2755,10 @@
     "badge": "Actualizar",
     "badgeTitle": "Actualización disponible: {0}",
     "badgeInstalledTitle": "Actualización instalada: reinicia para aplicarla",
-    "errorPrefix": "Error de actualización"
+    "errorPrefix": "Error de actualización",
+    "kindWindowsNsis": "Instalador de Windows (NSIS) — autoactualizable",
+    "kindWindowsPortable": "Windows Portable (.zip)",
+    "noticeWindowsPortable": "Las versiones portables no se actualizan solas. Descarga el nuevo archivo desde la página de lanzamientos y reemplaza la carpeta."
   },
   "tools": {
     "title": "Herramientas externas",

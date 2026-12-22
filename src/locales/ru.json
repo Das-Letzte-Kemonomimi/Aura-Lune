@@ -807,7 +807,7 @@
     "searchError": "Ошибка поиска обложек",
     "applyError": "Ошибка применения обложки",
     "uploadCustomCover": "Загрузить свою обложку",
-    "uploadFromDisk": "Выбрать с диска (Dolphin / Картинки)",
+    "uploadFromDisk": "Выбрать с диска",
     "dragDropCoverHint": "Перетащите изображение сюда (PNG, JPG, WebP) или нажмите для выбора",
     "customCoverSaved": "Своя обложка применена для «{0}»!",
     "uploadError": "Ошибка загрузки обложки"
@@ -908,12 +908,12 @@
     "replaygainTrackPeakLabel": "Пиковая амплитуда",
     "customBgLabel": "Путь к локальным обоям (PNG, JPG, WebP):",
     "customBgPlaceholder": "/home/user/Pictures/anime_wallpaper.png",
-    "chooseWallpaper": "Выбрать обои (Dolphin)...",
-    "dragDropWallpaper": "Перетащите изображение сюда или нажмите для выбора (Dolphin)",
-    "chooseSource": "Выбрать исходное аудио (Dolphin)...",
-    "chooseDestination": "Выбрать путь назначения (Dolphin)...",
+    "chooseWallpaper": "Выбрать обои...",
+    "dragDropWallpaper": "Перетащите изображение сюда или нажмите для выбора",
+    "chooseSource": "Выбрать исходное аудио...",
+    "chooseDestination": "Выбрать путь сохранения...",
     "useCurrentTrack": "Текущий трек",
-    "chooseFile": "Выбрать файл (Dolphin)...",
+    "chooseFile": "Выбрать файл...",
     "blurHelp": "Размывает обои за панелями плеера для контраста в стиле кибер-глассморфизм.",
     "themePortability": "Переносимость тем (Безопасная схема JSON)",
     "exportTheme": "Экспорт активной темы:",
@@ -930,7 +930,7 @@
     "tokenPurple": "Фиолетовый акцент:",
     "tokenCyan": "Голубой акцент:",
     "aboutAudioEngine": "Аудиодвижок и маршрутизация",
-    "aboutAudioEngineDesc": "Прямая интеграция с PipeWire, автосогласование форматов и сверхнизкая задержка.",
+    "aboutAudioEngineDesc": "Прямая интеграция со звуковой системой, автосогласование формата и сверхнизкая задержка.",
     "aboutDsp": "Обработка DSP в реальном времени",
     "aboutDspDesc": "Независимая модуляция темпа, тона и скорости с 10-полосным эквалайзером.",
     "aboutLibrary": "Библиотека и метаданные",
@@ -1041,7 +1041,7 @@
     "dspStartupDesc": "Какой движок DSP активен при старте приложения (по умолчанию: Direct Bypass без обработки).",
     "dspEngineDirectBypass": "Direct Bypass (По умолчанию - Чистый звук)",
     "dspEngineSoundTouch": "SoundTouch (Быстрый)",
-    "audioBufferTitle": "Буфер вывода аудио (PipeWire / ALSA)",
+    "audioBufferTitle": "Буфер вывода аудио",
     "audioBufferDefault": "По умолчанию",
     "audioBufferDesc": "Длина буфера перед выводом звука. 600 мс по умолчанию гарантирует плавное воспроизведение даже с USB-дисков и Hi-Res FLAC.",
     "audioBufferReset": "Сбросить буфер (600 мс)",
@@ -1750,7 +1750,7 @@
   },
   "radio": {
     "title": "Радио",
-    "subtitle": "Слушайте аниме, J-Pop, Touhou и Lo-Fi потоки 24/7 с нативным PipeWire и DSP",
+    "subtitle": "Слушайте радио 24/7 (аниме, J-Pop, Touhou, Lo-Fi) с нативным звуком и DSP-эффектами",
     "featuredStations": "Подборка станций",
     "customStations": "Свои потоки",
     "addCustomStation": "Добавить поток",
@@ -1999,7 +1999,7 @@
     "actionShuffleAll": "🔀 Перемешать все треки",
     "actionShuffleAllSubtitle": "Перемешать всю библиотеку в очередь и играть",
     "actionHealthCheck": "🩺 Проверка аудиосистемы Linux",
-    "actionHealthCheckSubtitle": "Диагностика PipeWire, движков DSP, кодеков и SQLite",
+    "actionHealthCheckSubtitle": "Проверить аудиодвижок, DSP, кодеки и SQLite",
     "actionStopAfterCurrent": "Стоп после текущего трека",
     "actionStopAfterCurrentSubtitle": "Аккуратно останавливает воспроизведение после текущего трека",
     "activeTag": "[АКТИВНО]",
@@ -2054,7 +2054,7 @@
   },
   "audioPath": {
     "title": "Инспектор аудиотракта",
-    "subtitle": "Полный путь сигнала от источника аудио до устройства вывода PipeWire",
+    "subtitle": "Полный путь сигнала от источника до аппаратного вывода",
     "source": "Источник",
     "inputSource": "1. Входной источник аудио",
     "dspProcessing": "2. Движок DSP и цепь обработки",
@@ -2101,7 +2101,8 @@
       "replay_gain": "ReplayGain",
       "limiter": "Лимитер",
       "volume": "Громкость ниже 100%"
-    }
+    },
+    "outputSink": "3. Аппаратный вывод {0}"
   },
   "autoEq": {
     "title": "Профили наушников AutoEQ",
@@ -2621,7 +2622,7 @@
   },
   "healthCheck": {
     "title": "Диагностика аудиосреды",
-    "subtitle": "Проверка тракта PipeWire, движков DSP, декодеров GStreamer и базы данных",
+    "subtitle": "Проверка аудиотракта, DSP, декодеров GStreamer и базы данных",
     "auditing": "Проверка аудиотракта...",
     "testError": "Ошибка диагностики: {0}",
     "pipewireServer": "Аудиосервер PipeWire",
@@ -2644,7 +2645,10 @@
     "desktopIpc": "Рабочий стол и IPC",
     "copyReport": "Копировать отчёт",
     "copiedReport": "Отчёт скопирован!",
-    "fifoControl": "Управление FIFO"
+    "fifoControl": "Управление FIFO",
+    "audioBackend": "Аудиобэкенд",
+    "backendDirect": "{0} напрямую",
+    "backendFallback": "Резервный {0}"
   },
   "aiModels": {
     "title": "ИИ-модели и аппаратное ускорение",
@@ -2751,7 +2755,10 @@
     "badge": "Обновл.",
     "badgeTitle": "Доступно обновление: {0}",
     "badgeInstalledTitle": "Обновление установлено — перезапустите",
-    "errorPrefix": "Ошибка обновления"
+    "errorPrefix": "Ошибка обновления",
+    "kindWindowsNsis": "Установщик Windows (NSIS) — автообновление",
+    "kindWindowsPortable": "Портативная версия Windows (.zip)",
+    "noticeWindowsPortable": "Портативная версия не обновляется сама. Скачайте новый архив со страницы релиза и замените папку."
   },
   "tools": {
     "title": "Внешние утилиты",

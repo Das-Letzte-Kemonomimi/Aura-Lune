@@ -16,6 +16,7 @@ import { errorMessage, openExternalUrl } from '../../api/ipc';
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
+import { usePlatformCapabilities } from '../../utils/platform';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, IconButton, PageHeader, SectionHeader, ViewPage } from '../../components/ui';
 import { CoverLoadingOverlay } from '../../components/player/CoverLoadingOverlay';
 import { usePreloadedCover } from '../../hooks/usePreloadedCover';
@@ -166,6 +167,7 @@ export function RadioView({
   onDeleteCustomStation,
 }: RadioViewProps) {
   const loc = getTranslations(currentLang);
+  const caps = usePlatformCapabilities();
   const [pendingDeleteStation, setPendingDeleteStation] = useState<RadioStation | null>(null);
   const isStationPlaying = (station: RadioStation) => currentStation?.url === station.url && isPlaying;
   const rawHeroCoverUrl = currentStation ? (liveStreamCoverUrl || currentStation.coverUrl || null) : null;
@@ -190,7 +192,7 @@ export function RadioView({
             <span className="flex flex-wrap items-center gap-2.5">
               {loc.radio.title}
               <Badge tone="pink">
-                <Wifi size={12} /> {loc.radio.live} ICY / PipeWire
+                <Wifi size={12} /> {loc.radio.live} ICY / {caps.audio_backend_label}
               </Badge>
             </span>
           }
@@ -259,7 +261,7 @@ export function RadioView({
           </div>
 
           <div className="flex items-center gap-3">
-            <Badge tone="cyan" size="sm" title={`PipeWire • ${loc.radio.dspRealtime}`}>
+            <Badge tone="cyan" size="sm" title={`${caps.audio_backend_label} • ${loc.radio.dspRealtime}`}>
               <Sliders size={14} /> {loc.radio.dspRealtime}
             </Badge>
             <PlayStopButton

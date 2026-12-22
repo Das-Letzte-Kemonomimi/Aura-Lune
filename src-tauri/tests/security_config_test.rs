@@ -41,11 +41,22 @@ fn test_csp_does_not_allow_plain_http_or_unused_asset_protocol() {
                 value.contains("auralune-media:"),
                 "{key}.{directive} must allow auralune-media: ({value})"
             );
+            if directive == "media-src" {
+                assert!(
+                    value.contains("https://auralune-media.localhost"),
+                    "{key}.{directive} must allow https://auralune-media.localhost ({value})"
+                );
+            }
             assert!(
                 !value.contains("http://") && !value.contains("asset:"),
                 "{key}.{directive} must not allow http:// or asset: ({value})"
             );
         }
+        let connect = csp["connect-src"].as_str().unwrap();
+        assert!(
+            connect.contains("https://ipc.localhost"),
+            "{key}.connect-src must allow https://ipc.localhost ({connect})"
+        );
         for directive in ["style-src", "font-src"] {
             let value = csp[directive].as_str().unwrap();
             assert!(

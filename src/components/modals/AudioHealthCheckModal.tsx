@@ -16,6 +16,7 @@ import { errorMessage, invoke } from '../../api/ipc';
 import { type Language, getTranslations } from '../../i18n';
 import { fmt } from '../../utils/fmt';
 import { cn } from '../../utils/cn';
+import { type PlatformCapabilities, usePlatformCapabilities } from '../../utils/platform';
 import { Button, Callout, ModalBody, ModalFooter, ModalHeader, ModalShell, Spinner } from '../ui';
 
 export interface AudioCodecStatus {
@@ -27,6 +28,9 @@ export interface AudioCodecStatus {
 export interface AudioSystemHealth {
   pipewire_active: boolean;
   pipewire_version: string | null;
+  audio_backend_active?: boolean;
+  audio_backend_name?: string;
+  audio_backend_version?: string | null;
   sample_rate: number;
   channels: number;
   audio_buffer_ms: number;
@@ -39,10 +43,13 @@ export interface AudioSystemHealth {
   tracks_count: number;
   albums_count: number;
   mpris_active: boolean;
+  media_controls_active?: boolean;
+  media_controls_backend?: string;
   waybar_ipc_active: boolean;
   fifo_ipc_active: boolean;
   waybar_ipc_path: string;
   fifo_ipc_path: string;
+  capabilities?: PlatformCapabilities;
 }
 
 interface AudioHealthCheckModalProps {
@@ -57,6 +64,7 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
   currentLang = 'en',
 }) => {
   const t = getTranslations(currentLang);
+  const defaultCaps = usePlatformCapabilities();
   const [loading, setLoading] = useState<boolean>(true);
   const titleId = useId();
   const [health, setHealth] = useState<AudioSystemHealth | null>(null);
@@ -93,24 +101,38 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
 
   if (!isOpen) return null;
 
+  const caps = health?.capabilities ?? defaultCaps;
+  const backendActive = health?.audio_backend_active ?? health?.pipewire_active ?? false;
+  const backendName = health?.audio_backend_name ?? (health?.pipewire_active ? 'PipeWire' : caps.audio_backend_label);
+  const backendVersion = health?.audio_backend_version ?? health?.pipewire_version ?? null;
+  const mediaControlsActive = health?.media_controls_active ?? health?.mpris_active ?? false;
+  const mediaControlsBackend = health?.media_controls_backend ?? caps.media_controls_label;
+  const platformLabel =
+    caps.platform === 'windows' ? 'Windows' : caps.platform === 'macos' ? 'macOS' : 'Linux (Wayland / X11)';
+
   const handleCopyReport = () => {
     if (!health) return;
+    const ipcLines: string[] = [`${mediaControlsBackend}: ${mediaControlsActive ? 'ACTIVE' : 'INACTIVE'}`];
+    if (caps.supports_waybar_ipc) {
+      ipcLines.push(`Linux IPC Waybar (${health.waybar_ipc_path}): ${health.waybar_ipc_active ? 'READY' : 'MISSING'}`);
+    }
+    if (caps.supports_fifo_ipc) {
+      ipcLines.push(`Linux IPC FIFO (${health.fifo_ipc_path}): ${health.fifo_ipc_active ? 'READY' : 'MISSING'}`);
+    }
     const report = [
       '==================================================',
-      '     AURALUNE 1.0 — AUDIO DIAGNOSTIC REPORT',
+      '     AURALUNE — AUDIO DIAGNOSTIC REPORT',
       '==================================================',
       `Test date: ${new Date().toISOString()}`,
-      `Platform: Linux (Wayland / X11)`,
-      `PipeWire audio server: ${health.pipewire_active ? `ACTIVE (v${health.pipewire_version || 'unknown'})` : 'ABSENT / PULSEAUDIO FALLBACK'}`,
+      `Platform: ${platformLabel}`,
+      `Audio backend (${backendName}): ${backendActive ? `ACTIVE${backendVersion ? ` (v${backendVersion})` : ''}` : 'FALLBACK'}`,
       `GStreamer pipeline: v${health.gstreamer_version}`,
-      `PipeWire audio buffer: ${health.audio_buffer_ms} ms`,
+      `Audio buffer: ${health.audio_buffer_ms} ms`,
       `DSP block size: ${health.dsp_block_size} frames`,
       `DSP engine Rubber Band: ${health.rubberband_available ? 'AVAILABLE (Phase Vocoder v3)' : 'MISSING'}`,
       `DSP engine SoundTouch: ${health.soundtouch_available ? 'AVAILABLE (WSOLA)' : 'MISSING'}`,
       `SQLite database: ${health.db_status} (${health.tracks_count} tracks, ${health.albums_count} albums)`,
-      `MPRIS v2 D-Bus: ${health.mpris_active ? 'ACTIVE' : 'INACTIVE'}`,
-      `Linux IPC Waybar (${health.waybar_ipc_path}): ${health.waybar_ipc_active ? 'READY' : 'MISSING'}`,
-      `Linux IPC FIFO (${health.fifo_ipc_path}): ${health.fifo_ipc_active ? 'READY' : 'MISSING'}`,
+      ...ipcLines,
       '--------------------------------------------------',
       'GStreamer audio decoder codecs:',
       ...health.codecs.map(
@@ -167,29 +189,29 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
 
         {!loading && health && (
           <>
-            {/* Section 1: PipeWire audio server */}
+            {/* Section 1: Audio backend */}
             <div className="rounded-2xl border border-line bg-white/3 px-4 py-3.5">
               <div className="mb-2.5 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Volume2 size={16} className="text-accent-pink" />
                   <span className="text-sm font-bold">{t.healthCheck.audioServerBuffer}</span>
                 </div>
-                {health.pipewire_active ? (
+                {backendActive ? (
                   <span className="flex items-center gap-1.5 rounded-xl border border-accent-green/35 bg-accent-green/15 px-2 py-1 text-xs font-bold text-accent-green">
-                    <CheckCircle2 size={12} /> {t.healthCheck.pipewireDirect}
+                    <CheckCircle2 size={12} /> {fmt(t.healthCheck.backendDirect, backendName)}
                   </span>
                 ) : (
                   <span className="flex items-center gap-1.5 rounded-xl border border-accent-amber/35 bg-accent-amber/15 px-2 py-1 text-xs font-bold text-accent-amber">
-                    {t.healthCheck.fallbackAlsa}
+                    {fmt(t.healthCheck.backendFallback, backendName)}
                   </span>
                 )}
               </div>
 
               <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(32.5),1fr))] gap-2.5">
                 <div className="rounded-lg bg-black/25 px-2.5 py-2">
-                  <div className="text-xxs text-fg-muted">{t.healthCheck.pipewireServer}</div>
+                  <div className="text-xxs text-fg-muted">{t.healthCheck.audioBackend}</div>
                   <div className="mt-0.5 text-ui font-semibold text-fg">
-                    {health.pipewire_version ? `v${health.pipewire_version}` : t.healthCheck.activeDaemon}
+                    {backendVersion ? `${backendName} v${backendVersion}` : `${backendName} • ${t.healthCheck.activeDaemon}`}
                   </div>
                 </div>
                 <div className="rounded-lg bg-black/25 px-2.5 py-2">
@@ -294,25 +316,29 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
                 <div className="mt-1 flex flex-wrap gap-1.5">
                   <span className={cn(
                     'rounded-sm px-1.5 py-0.5 text-xxs',
-                    health.mpris_active ? 'bg-accent-green/20' : 'bg-white/5',
-                    health.mpris_active ? 'text-accent-green' : 'text-fg-muted',
+                    mediaControlsActive ? 'bg-accent-green/20' : 'bg-white/5',
+                    mediaControlsActive ? 'text-accent-green' : 'text-fg-muted',
                   )}>
-                    MPRIS D-Bus
+                    {mediaControlsBackend}
                   </span>
-                  <span className={cn(
-                    'rounded-sm px-1.5 py-0.5 text-xxs',
-                    health.waybar_ipc_active ? 'bg-accent-green/20' : 'bg-white/5',
-                    health.waybar_ipc_active ? 'text-accent-green' : 'text-fg-muted',
-                  )}>
-                    Waybar JSON
-                  </span>
-                  <span className={cn(
-                    'rounded-sm px-1.5 py-0.5 text-xxs',
-                    health.fifo_ipc_active ? 'bg-accent-green/20' : 'bg-white/5',
-                    health.fifo_ipc_active ? 'text-accent-green' : 'text-fg-muted',
-                  )}>
-                    {t.healthCheck.fifoControl}
-                  </span>
+                  {caps.supports_waybar_ipc && (
+                    <span className={cn(
+                      'rounded-sm px-1.5 py-0.5 text-xxs',
+                      health.waybar_ipc_active ? 'bg-accent-green/20' : 'bg-white/5',
+                      health.waybar_ipc_active ? 'text-accent-green' : 'text-fg-muted',
+                    )}>
+                      Waybar JSON
+                    </span>
+                  )}
+                  {caps.supports_fifo_ipc && (
+                    <span className={cn(
+                      'rounded-sm px-1.5 py-0.5 text-xxs',
+                      health.fifo_ipc_active ? 'bg-accent-green/20' : 'bg-white/5',
+                      health.fifo_ipc_active ? 'text-accent-green' : 'text-fg-muted',
+                    )}>
+                      {t.healthCheck.fifoControl}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

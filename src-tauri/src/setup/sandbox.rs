@@ -10,6 +10,13 @@ pub const FLATPAK_APP_ID: &str = "com.auralune.player";
 
 /// Whether the app runs inside a Flatpak sandbox: Flatpak puts `/.flatpak-info` into every one.
 pub fn is_flatpak() -> bool {
-    static FLATPAK: OnceLock<bool> = OnceLock::new();
-    *FLATPAK.get_or_init(|| Path::new("/.flatpak-info").is_file())
+    #[cfg(target_os = "linux")]
+    {
+        static FLATPAK: OnceLock<bool> = OnceLock::new();
+        *FLATPAK.get_or_init(|| Path::new("/.flatpak-info").is_file())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
 }

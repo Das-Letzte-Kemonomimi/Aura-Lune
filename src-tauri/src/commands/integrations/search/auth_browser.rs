@@ -11,6 +11,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{Emitter, Manager, State};
 use tracing::info;
 
+pub use crate::platform::browser::{
+    map_desktop_entry_to_ytdlp_browser, map_desktop_entry_to_ytdlp_browser_with_home,
+    map_windows_progid_to_ytdlp_browser,
+};
+
 pub const YOUTUBE_AUTH_URL: &str = "https://accounts.google.com/AccountChooser?service=youtube&uilel=3&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Ddesktop%26hl%3Den%26next%3Dhttps%253A%252F%252Fmusic.youtube.com%252F";
 pub const PROVIDER_AUTH_UPDATED_EVENT: &str = "auralune://provider-auth-updated";
 
@@ -29,137 +34,6 @@ impl Drop for TempFileGuard {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
     }
-}
-
-/// Maps an XDG `.desktop` ID or browser binary name to a `yt-dlp --cookies-from-browser` target.
-pub fn map_desktop_entry_to_ytdlp_browser(desktop_or_bin: &str) -> Option<String> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    map_desktop_entry_to_ytdlp_browser_with_home(desktop_or_bin, home.as_deref())
-}
-
-fn first_existing_dir(home_dir: Option<&Path>, rel_candidates: &[&str]) -> Option<PathBuf> {
-    let home = home_dir?;
-    rel_candidates
-        .iter()
-        .map(|rel| home.join(rel))
-        .find(|path| path.is_dir())
-}
-
-/// Pure variant of [`map_desktop_entry_to_ytdlp_browser`] that accepts an explicit `$HOME` path.
-pub fn map_desktop_entry_to_ytdlp_browser_with_home(
-    desktop_or_bin: &str,
-    home_dir: Option<&Path>,
-) -> Option<String> {
-    let raw = desktop_or_bin.trim();
-    if raw.is_empty() {
-        return None;
-    }
-    // Support full paths like `/usr/bin/chromium` as well as `.desktop` IDs.
-    let token = Path::new(raw)
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or(raw)
-        .trim()
-        .to_ascii_lowercase();
-    let id = token.strip_suffix(".desktop").unwrap_or(&token);
-
-    if id.contains("librewolf") {
-        if let Some(dir) = first_existing_dir(
-            home_dir,
-            &[
-                ".librewolf",
-                ".var/app/io.gitlab.librewolf-community/.librewolf",
-            ],
-        ) {
-            return Some(format!("firefox:{}", dir.display()));
-        }
-        return Some("firefox".to_string());
-    }
-    if id == "zen"
-        || id.starts_with("zen-")
-        || id.contains("zen_browser")
-        || id.contains("zen-browser")
-    {
-        if let Some(dir) = first_existing_dir(
-            home_dir,
-            &[
-                ".zen",
-                ".var/app/app.zen_browser.zen/.zen",
-                ".var/app/app.zen_browser.zen/config/zen",
-            ],
-        ) {
-            return Some(format!("firefox:{}", dir.display()));
-        }
-        return Some("firefox".to_string());
-    }
-    if id.contains("floorp") {
-        if let Some(dir) =
-            first_existing_dir(home_dir, &[".floorp", ".var/app/one.ablaze.floorp/.floorp"])
-        {
-            return Some(format!("firefox:{}", dir.display()));
-        }
-        return Some("firefox".to_string());
-    }
-    if id.contains("firefox") {
-        if !home_dir.is_some_and(|h| h.join(".mozilla/firefox").is_dir()) {
-            if let Some(dir) = first_existing_dir(
-                home_dir,
-                &[
-                    ".var/app/org.mozilla.firefox/.mozilla/firefox",
-                    "snap/firefox/common/.mozilla/firefox",
-                ],
-            ) {
-                return Some(format!("firefox:{}", dir.display()));
-            }
-        }
-        return Some("firefox".to_string());
-    }
-    if id.contains("brave") {
-        if let Some(dir) = first_existing_dir(
-            home_dir,
-            &[".var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser"],
-        ) {
-            if !home_dir.is_some_and(|h| h.join(".config/BraveSoftware/Brave-Browser").is_dir()) {
-                return Some(format!("brave:{}", dir.display()));
-            }
-        }
-        return Some("brave".to_string());
-    }
-    if id.contains("vivaldi") {
-        return Some("vivaldi".to_string());
-    }
-    if id.contains("edge") {
-        return Some("edge".to_string());
-    }
-    if id.contains("opera") {
-        return Some("opera".to_string());
-    }
-    if id.contains("chromium") {
-        if let Some(dir) = first_existing_dir(
-            home_dir,
-            &[".var/app/org.chromium.Chromium/config/chromium"],
-        ) {
-            if !home_dir.is_some_and(|h| h.join(".config/chromium").is_dir()) {
-                return Some(format!("chromium:{}", dir.display()));
-            }
-        }
-        return Some("chromium".to_string());
-    }
-    if id.contains("chrome") {
-        if let Some(dir) = first_existing_dir(
-            home_dir,
-            &[".var/app/com.google.Chrome/config/google-chrome"],
-        ) {
-            if !home_dir.is_some_and(|h| h.join(".config/google-chrome").is_dir()) {
-                return Some(format!("chrome:{}", dir.display()));
-            }
-        }
-        return Some("chrome".to_string());
-    }
-    if id.contains("whale") {
-        return Some("whale".to_string());
-    }
-    None
 }
 
 fn is_youtube_cookie_domain(raw_domain: &str) -> bool {
@@ -238,46 +112,43 @@ pub fn filter_youtube_netscape_cookies(raw_netscape: &str) -> Option<String> {
     Some(netscape)
 }
 
-fn query_xdg_default(cmd: &str, args: &[&str]) -> Option<String> {
-    let output = crate::setup::host_command(cmd).args(args).output().ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let val = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    (!val.is_empty()).then_some(val)
+/// Detects Chrome/Edge v127+ App-Bound Encryption or DPAPI cookie-lock errors from `yt-dlp` stderr.
+pub fn is_browser_cookie_encryption_error(stderr: &str) -> bool {
+    let lower = stderr.to_ascii_lowercase();
+    [
+        "dpapi",
+        "app-bound",
+        "failed to decrypt",
+        "could not copy chrome cookie database",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
 }
 
-fn detect_default_browser_target() -> Result<String, CommandError> {
-    let detected = query_xdg_default("xdg-settings", &["get", "default-web-browser"])
-        .or_else(|| query_xdg_default("xdg-mime", &["query", "default", "x-scheme-handler/https"]))
-        .or_else(|| query_xdg_default("xdg-mime", &["query", "default", "text/html"]));
-
-    if let Some(desktop_id) = detected {
-        if let Some(target) = map_desktop_entry_to_ytdlp_browser(&desktop_id) {
-            return Ok(target);
-        }
-        return Err(CommandError::validation(format!(
-            "Default browser '{desktop_id}' cannot be auto-imported. Sign in in your browser and paste your Cookie header under Advanced below."
-        )));
+/// Builds a user-facing error message for a failed `yt-dlp --cookies-from-browser` run.
+pub fn format_cookie_import_error(browser_target: &str, stderr: &str) -> String {
+    let trimmed = stderr.trim();
+    let detail = trimmed.lines().last().unwrap_or(trimmed).trim();
+    let prefix = if detail.is_empty() {
+        format!("Could not read cookies from '{browser_target}'.")
+    } else {
+        format!("Could not read cookies from '{browser_target}': {detail}")
+    };
+    if is_browser_cookie_encryption_error(trimmed) {
+        return format!(
+            "{prefix} Chromium-based browsers on Windows (Chrome/Edge v127+) restrict cookie access via App-Bound Encryption. Use Firefox or paste your Cookie header manually below."
+        );
     }
-
-    if let Ok(browser_env) = std::env::var("BROWSER") {
-        let first = browser_env.split(':').next().unwrap_or("");
-        if let Some(target) = map_desktop_entry_to_ytdlp_browser(first) {
-            return Ok(target);
-        }
-    }
-
-    Err(CommandError::validation(
-        "Could not detect a supported default browser automatically. Sign in in your browser and paste your Cookie header under Advanced below.",
-    ))
+    format!(
+        "{prefix} Make sure you are signed in to music.youtube.com in your default browser, or paste your cookies manually below."
+    )
 }
 
 pub const NETSCAPE_COOKIE_HEADER: &[u8] = b"# Netscape HTTP Cookie File\n";
 
 static TEMP_FILE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// Creates a private (`0600`) temporary file pre-seeded with the Netscape header so `yt-dlp --cookies` can load and overwrite it.
+/// Creates a private (`0600` on Unix) temporary file pre-seeded with the Netscape header so `yt-dlp --cookies` can load and overwrite it.
 pub fn create_private_netscape_temp_file(dir: &Path) -> Result<PathBuf, CommandError> {
     use std::io::Write;
 
@@ -293,16 +164,7 @@ pub fn create_private_netscape_temp_file(dir: &Path) -> Result<PathBuf, CommandE
         std::process::id()
     ));
 
-    let mut opts = std::fs::OpenOptions::new();
-    opts.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
-    }
-
-    let mut file = opts
-        .open(&path)
+    let mut file = crate::platform::secrets::open_private_file_create_new(&path)
         .map_err(|e| CommandError::from(e).context("Failed to allocate temporary cookie file"))?;
     file.write_all(NETSCAPE_COOKIE_HEADER)
         .map_err(|e| CommandError::from(e).context("Failed to initialize temporary cookie file"))?;
@@ -335,9 +197,10 @@ pub async fn search_import_youtube_browser_cookies(
             "The Flatpak version cannot read your browser's cookies. Paste your cookies manually below.",
         ));
     }
-    let browser_target = tokio::task::spawn_blocking(detect_default_browser_target)
-        .await
-        .map_err(|e| CommandError::internal(format!("Browser detection task failed: {e}")))??;
+    let browser_target =
+        tokio::task::spawn_blocking(crate::platform::browser::detect_default_browser_target)
+            .await
+            .map_err(|e| CommandError::internal(format!("Browser detection task failed: {e}")))??;
 
     let data_dir = app.path().app_data_dir()?;
     let temp_guard =
@@ -377,15 +240,10 @@ pub async fn search_import_youtube_browser_cookies(
         })?;
 
     if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        let detail = stderr.lines().last().unwrap_or(&stderr).trim();
-        let msg = if detail.is_empty() {
-            format!("Could not read cookies from '{browser_target}'.")
-        } else {
-            format!("Could not read cookies from '{browser_target}': {detail}")
-        };
-        return Err(CommandError::validation(format!(
-            "{msg} Make sure you are signed in to music.youtube.com in your default browser, or paste your cookies manually below."
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(CommandError::validation(format_cookie_import_error(
+            &browser_target,
+            &stderr,
         )));
     }
 

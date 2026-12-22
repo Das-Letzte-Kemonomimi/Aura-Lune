@@ -6,6 +6,7 @@ import { textTones } from '../../components/ui/tones';
 import { type Language, type Translations } from '../../i18n';
 import type { BuildInfo } from '../../types/updates';
 import { cn } from '../../utils/cn';
+import { usePlatformCapabilities } from '../../utils/platform';
 import rawReleases from '../../data/changelog.json';
 import { SettingsPage } from './SettingsPage';
 
@@ -35,6 +36,7 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
   loc,
   onOpenHealthCheck,
 }) => {
+  const caps = usePlatformCapabilities();
   const handleOpenExternalUrl = async (url: string) => {
     try {
       await openExternalUrl(url);
@@ -43,8 +45,9 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
     }
   };
 
+  const platformLabel = caps.platform === 'windows' ? 'Windows' : caps.platform === 'macos' ? 'macOS' : 'Linux';
   const techCards: { label: string; value: string; desc: string; tone: ToneOrNeutral }[] = [
-    { label: loc.settings.aboutAudioEngine, value: 'GStreamer + PipeWire Pro Audio', desc: loc.settings.aboutAudioEngineDesc, tone: 'neutral' },
+    { label: loc.settings.aboutAudioEngine, value: `GStreamer + ${caps.audio_backend_label}`, desc: loc.settings.aboutAudioEngineDesc, tone: 'neutral' },
     { label: loc.settings.aboutDsp, value: 'SoundTouch & Rubber Band', desc: loc.settings.aboutDspDesc, tone: 'cyan' },
     { label: loc.settings.aboutLibrary, value: 'SQLite (sqlx) + Cover Art Archive', desc: loc.settings.aboutLibraryDesc, tone: 'purple' },
     { label: loc.settings.aboutLicense, value: 'GPL-3.0-or-later', desc: loc.settings.aboutLicenseDesc, tone: 'green' },
@@ -71,7 +74,7 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
           {buildInfo ? ` (${buildInfo.channel} • ${buildInfo.commit_short})` : ''} • {loc.settings.author}:{' '}
           {resolveAuthor(appVersion)}
           <span className="mt-1 block text-xs leading-normal text-fg-muted">
-            Linux High-Fidelity DSP & PipeWire Audio Engine • Extensible foobar2000-like flexibility, anime aesthetics &
+            {platformLabel} High-Fidelity DSP &amp; {caps.audio_backend_label} Audio Engine • Extensible foobar2000-like flexibility, anime aesthetics &amp;
             real-time pitch/tempo modulation.
           </span>
         </>

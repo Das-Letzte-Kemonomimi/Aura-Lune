@@ -39,15 +39,23 @@ pub async fn update_track_metadata(
         ));
     }
 
-    // 1. Write to the physical audio file through lofty
+    // 1. Write to the physical audio file through lofty (releasing GStreamer's handle on Windows).
     let meta_for_file = meta.clone();
+    let engine_for_write = state.engine.clone();
     tokio::task::spawn_blocking(move || {
         let resolved = super::super::paths::ensure_readable(
             &library_path,
             super::super::paths::AUDIO_EXTENSIONS,
         )?;
-        audio_engine::write_track_metadata(&resolved.to_string_lossy(), &meta_for_file)
-            .map_err(CommandError::from)
+        let handle_guard =
+            super::super::paths::release_engine_handle_if_needed(&engine_for_write, &resolved);
+        let write_res =
+            audio_engine::write_track_metadata(&resolved.to_string_lossy(), &meta_for_file)
+                .map_err(CommandError::from);
+        if let Some(guard) = handle_guard {
+            guard.restore(&engine_for_write, None);
+        }
+        write_res
     })
     .await??;
 

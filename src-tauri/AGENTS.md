@@ -65,15 +65,15 @@ Commands that write a file the UI names call `paths::ensure_writable`. Commands 
 ### Updater
 
 - All GitHub traffic runs in Rust. The WebView CSP blocks it, and `tests/security_config_test.rs` must keep passing: never loosen `connect-src`.
-- **Channels never cross**: stable compares the `releases/latest` tag with the version (`domain::version`); dev compares the `dev-build` release commit with the embedded commit. An `unknown` commit never reports an update.
+- **Single stable release track**: all update checks compare `releases/latest` with the running version via `domain::version::is_newer`.
 - Only https asset URLs on `github.com` / `*.githubusercontent.com`. A SHA-256 (the asset `digest` or a `SHA256SUMS` line) is required, otherwise `install_update` refuses with `validation`. The download is verified, ELF-checked, `chmod 755`'d and atomically renamed over `$APPIMAGE`.
-- Self-install only for `app_image_managed` (and `dev_server` on the dev channel); other install kinds get a notice. The background check (`setup/update_checker.rs`) only emits `auralune://update-checked` (every result, also "up to date"); nothing downloads without the user.
+- Self-install only for `app_image_managed`; other install kinds get a notice. The background check (`setup/update_checker.rs`) only emits `auralune://update-checked` (every result, also "up to date"); nothing downloads without the user.
 
 ## Platform & Plugins
 
 - Linux-first. `setup/linux_env.rs` sets the GStreamer plugin paths and the WebKit2GTK environment (important inside the AppImage) before the builder runs.
 - Plugins are registered in `lib.rs`. **The single-instance plugin is registered first**: it forwards a second launch's audio-file arguments to the running instance.
-- The dev and stable channels install side by side. Icons and `.desktop` files use the channel id from `install_identity` (`auralune-dev` for dev), and dev never rewrites stable entries.
+- Icons and `.desktop` files use the `auralune` desktop identity (skipped under Flatpak).
 
 ## Conventions
 

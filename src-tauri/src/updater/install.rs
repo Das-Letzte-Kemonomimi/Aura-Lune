@@ -39,12 +39,7 @@ pub fn staging_path(target: &Path) -> PathBuf {
 
 /// Whether the file starts with the ELF signature (a type 2 AppImage is an ELF file).
 pub fn looks_like_appimage(path: &Path) -> bool {
-    use std::io::Read;
-    let mut magic = [0u8; 4];
-    std::fs::File::open(path)
-        .and_then(|mut f| f.read_exact(&mut magic))
-        .is_ok()
-        && magic == *b"\x7fELF"
+    crate::platform::updater::validate_asset_binary(path)
 }
 
 /// Downloads `asset` with checksum verification and replaces `target`. The work file is removed on
@@ -86,59 +81,22 @@ pub async fn download_and_replace(
         )
         .await?;
 
-    let result = finalize(&staging, target).await;
+    let result = crate::platform::updater::finalize_install(&staging, target).await;
     if result.is_err() {
         let _ = tokio::fs::remove_file(&staging).await;
     }
     result
 }
 
-async fn finalize(staging: &Path, target: &Path) -> Result<(), CommandError> {
-    let check_path = staging.to_path_buf();
-    let valid = tokio::task::spawn_blocking(move || looks_like_appimage(&check_path)).await?;
-    if !valid {
-        return Err(CommandError::validation(
-            "The downloaded file is not a valid AppImage",
-        ));
-    }
-    use std::os::unix::fs::PermissionsExt;
-    tokio::fs::set_permissions(staging, std::fs::Permissions::from_mode(0o755)).await?;
-    tokio::fs::rename(staging, target)
-        .await
-        .map_err(|e| CommandError::from(e).context("Failed to replace the AppImage file"))
-}
-
-/// What to start the new version with: the `~/.local/bin/auralune{,-dev}` launcher (sets the channel and
-/// handles missing FUSE), or as a last resort the AppImage itself.
-pub fn restart_target(
-    home: Option<&Path>,
-    is_dev: bool,
-    appimage: Option<&str>,
-) -> Option<PathBuf> {
-    let launcher = home
-        .map(|h| {
-            h.join(".local/bin")
-                .join(if is_dev { "auralune-dev" } else { "auralune" })
-        })
-        .filter(|p| p.is_file());
-    launcher.or_else(|| appimage.filter(|p| !p.is_empty()).map(PathBuf::from))
+/// What to start the new version with: the `~/.local/bin/auralune` launcher (handles missing FUSE),
+/// or as a last resort the AppImage itself.
+pub fn restart_target(home: Option<&Path>, appimage: Option<&str>) -> Option<PathBuf> {
+    crate::platform::updater::restart_target(home, appimage)
 }
 
 /// Starts a new instance in the background (in its own process group) after a short delay: only
 /// after the current one quits is the `single-instance` lock released, otherwise the new process would reach
 /// the still running old one and exit at once.
-pub fn spawn_detached_restart(target: &Path, is_dev: bool) -> Result<(), CommandError> {
-    use std::os::unix::process::CommandExt;
-    let mut cmd = crate::setup::host_command("sh");
-    cmd.arg("-c")
-        .arg("sleep 2; exec \"$0\"")
-        .arg(target)
-        .env("AURALUNE_CHANNEL", if is_dev { "dev" } else { "stable" })
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .process_group(0);
-    cmd.spawn()
-        .map(|_| ())
-        .map_err(|e| CommandError::from(e).context("Failed to start the new version"))
+pub fn spawn_detached_restart(target: &Path) -> Result<(), CommandError> {
+    crate::platform::updater::spawn_detached_restart(target)
 }

@@ -1,10 +1,10 @@
-//! Discord Rich Presence (RPC) client for Linux.
+//! Discord Rich Presence (RPC) client.
 //!
-//! Communication is non-blocking over the local Unix domain socket
-//! (`discord-ipc-0` .. `discord-ipc-9`) using the Discord IPC protocol.
+//! Communication is non-blocking over the local Discord IPC transport
+//! (`discord-ipc-0` .. `discord-ipc-9` Unix sockets on Unix, named pipes on Windows).
 
 mod activity;
-mod socket;
+mod transport;
 mod worker;
 
 pub use activity::build_activity_payload;

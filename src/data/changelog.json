@@ -1,5 +1,21 @@
 [
   {
+    "version": "2.7.1-dev",
+    "codename": "Development Channel",
+    "date": "2026-12-18",
+    "author": "Das Letzte Kemonomimi & Kamuri",
+    "isDev": true,
+    "isLatest": false,
+    "added": [
+      {
+        "en": "Added native Windows 10 and 11 support with WASAPI audio output, system media controls, desktop notifications, credential storage, and both installer and portable packages.",
+        "pl": "Dodano natywną obsługę Windows 10 i 11 z wyjściem audio WASAPI, systemowym sterowaniem odtwarzaniem, powiadomieniami, magazynem poświadczeń oraz wersją instalacyjną i przenośną."
+      }
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "2.7.0",
     "codename": "Downloads & Playlists",
     "date": "2026-12-18",

@@ -1,14 +1,11 @@
-//! Discord Unix domain socket discovery and IPC binary frame codec.
+//! Discord Unix domain socket discovery and connection handshake.
 
+use super::{read_ipc_frame, send_ipc_frame, BoxedIpcRead, BoxedIpcWrite, HANDSHAKE_TIMEOUT};
 use std::path::PathBuf;
-use std::time::Duration;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::UnixStream;
+use tracing::{debug, info};
 
-/// Timeout for writing one frame to the Discord socket.
-const IPC_WRITE_TIMEOUT: Duration = Duration::from_secs(2);
-
-/// Returns the list of candidate Discord Unix IPC socket paths on Linux.
-pub(super) fn find_discord_socket_candidates() -> Vec<PathBuf> {
+fn find_discord_socket_candidates() -> Vec<PathBuf> {
     let mut candidates = Vec::new();
 
     // 1. $XDG_RUNTIME_DIR
@@ -54,7 +51,7 @@ pub(super) fn find_discord_socket_candidates() -> Vec<PathBuf> {
     }
 
     // 2. /run/user/<UID> (when XDG_RUNTIME_DIR is not set)
-    if let Some(uid) = crate::runtime_dir::current_uid() {
+    if let Some(uid) = crate::shell_ipc::current_uid() {
         let run_user = PathBuf::from(format!("/run/user/{uid}"));
         for i in 0..10 {
             candidates.push(run_user.join(format!("discord-ipc-{i}")));
@@ -63,7 +60,7 @@ pub(super) fn find_discord_socket_candidates() -> Vec<PathBuf> {
 
     // 3. /tmp (Discord without XDG_RUNTIME_DIR): only sockets owned by the current
     //    user; a foreign socket in /tmp could intercept playback metadata.
-    if let Some(uid) = crate::runtime_dir::current_uid() {
+    if let Some(uid) = crate::shell_ipc::current_uid() {
         for i in 0..10 {
             let p = PathBuf::from(format!("/tmp/discord-ipc-{i}"));
             let owned = std::fs::symlink_metadata(&p)
@@ -75,7 +72,6 @@ pub(super) fn find_discord_socket_candidates() -> Vec<PathBuf> {
         }
     }
 
-    // Return only unique paths that actually exist on the system
     let mut seen = std::collections::HashSet::new();
     let mut existing = Vec::new();
     for p in candidates {
@@ -83,57 +79,59 @@ pub(super) fn find_discord_socket_candidates() -> Vec<PathBuf> {
             existing.push(p);
         }
     }
-
     existing
 }
 
-/// Writes a binary Discord IPC protocol frame:
-/// [opcode: u32 LE][length: u32 LE][payload JSON UTF-8]
-pub(super) async fn send_ipc_frame<W>(
-    writer: &mut W,
-    opcode: u32,
-    payload: &str,
-) -> std::io::Result<()>
-where
-    W: AsyncWriteExt + Unpin,
-{
-    let payload_bytes = payload.as_bytes();
-    let length = payload_bytes.len() as u32;
-    let mut header = [0u8; 8];
-    header[0..4].copy_from_slice(&opcode.to_le_bytes());
-    header[4..8].copy_from_slice(&length.to_le_bytes());
-
-    // A hung Discord client must not block the integration thread forever.
-    tokio::time::timeout(IPC_WRITE_TIMEOUT, async {
-        writer.write_all(&header).await?;
-        writer.write_all(payload_bytes).await?;
-        writer.flush().await
+pub(super) async fn connect_and_handshake(
+    client_id: &str,
+) -> Option<(BoxedIpcRead, BoxedIpcWrite, String)> {
+    let candidates = tokio::task::spawn_blocking(find_discord_socket_candidates)
+        .await
+        .unwrap_or_default();
+    let handshake_payload = serde_json::json!({
+        "v": 1,
+        "client_id": client_id
     })
-    .await
-    .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "Discord IPC write timed out"))?
-}
+    .to_string();
 
-/// Reads a single binary Discord IPC frame from the socket.
-pub(super) async fn read_ipc_frame<R>(reader: &mut R) -> std::io::Result<(u32, String)>
-where
-    R: AsyncReadExt + Unpin,
-{
-    let mut header = [0u8; 8];
-    reader.read_exact(&mut header).await?;
-    let opcode = u32::from_le_bytes([header[0], header[1], header[2], header[3]]);
-    let length = u32::from_le_bytes([header[4], header[5], header[6], header[7]]);
+    for path in candidates {
+        if !path.exists() {
+            continue;
+        }
+        info!("Trying to connect to the Discord IPC socket: {:?}", path);
+        let mut stream = match UnixStream::connect(&path).await {
+            Ok(s) => s,
+            Err(e) => {
+                debug!("Failed to connect to {:?}: {e}", path);
+                continue;
+            }
+        };
 
-    if length > 1024 * 1024 {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "Discord IPC frame exceeds the 1 MB limit",
-        ));
+        if let Err(e) = send_ipc_frame(&mut stream, 0, &handshake_payload).await {
+            debug!("Failed to send the handshake to {:?}: {e}", path);
+            continue;
+        }
+
+        let read_res = tokio::time::timeout(HANDSHAKE_TIMEOUT, read_ipc_frame(&mut stream)).await;
+        match read_res {
+            Ok(Ok((1, _payload))) => {
+                let (read_half, write_half) = stream.into_split();
+                return Some((
+                    Box::new(read_half),
+                    Box::new(write_half),
+                    path.display().to_string(),
+                ));
+            }
+            Ok(Ok((opcode, payload))) => {
+                debug!("Unexpected Discord IPC response (opcode {opcode}): {payload}");
+            }
+            Ok(Err(e)) => {
+                debug!("Failed to read the handshake response from {:?}: {e}", path);
+            }
+            Err(_) => {
+                debug!("Handshake response from {:?} timed out", path);
+            }
+        }
     }
-
-    let mut payload = vec![0u8; length as usize];
-    reader.read_exact(&mut payload).await?;
-    let payload_str = String::from_utf8(payload)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-
-    Ok((opcode, payload_str))
+    None
 }

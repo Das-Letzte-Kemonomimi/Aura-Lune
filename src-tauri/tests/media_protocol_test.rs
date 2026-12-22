@@ -139,6 +139,66 @@ fn parses_track_audio_route_and_rejects_bad_ids() {
 }
 
 #[test]
+fn parses_windows_https_media_origin_and_rejects_plain_http() {
+    let sha = "b".repeat(64);
+    assert_eq!(
+        parse_media_route("https://auralune-media.localhost/cover/album/42?s=768&v=1"),
+        Some(MediaRoute::AlbumCover {
+            album_id: 42,
+            size: 768,
+        })
+    );
+    assert_eq!(
+        parse_media_route("https://auralune-media.localhost/cover/track/7?s=256"),
+        Some(MediaRoute::TrackCover {
+            track_id: 7,
+            size: 256,
+        })
+    );
+    assert_eq!(
+        parse_media_route(&format!("https://auralune-media.localhost/bg/{sha}.webm")),
+        Some(MediaRoute::Background {
+            file_name: format!("{sha}.webm"),
+        })
+    );
+    assert_eq!(
+        parse_media_route(&format!(
+            "https://auralune-media.localhost/radio-cover/{sha}.png"
+        )),
+        Some(MediaRoute::RadioCover {
+            file_name: format!("{sha}.png"),
+        })
+    );
+    assert_eq!(
+        parse_media_route(&format!(
+            "https://auralune-media.localhost/playlist-cover/{sha}.jpg"
+        )),
+        Some(MediaRoute::PlaylistCover {
+            file_name: format!("{sha}.jpg"),
+        })
+    );
+    assert_eq!(
+        parse_media_route("https://auralune-media.localhost/provider-cover/navidrome/al-1%2Fcover"),
+        Some(MediaRoute::ProviderCover {
+            provider_id: "navidrome".to_string(),
+            cover_id: "al-1/cover".to_string(),
+        })
+    );
+    assert_eq!(
+        parse_media_route("https://auralune-media.localhost/audio/track/12"),
+        Some(MediaRoute::TrackAudio { track_id: 12 })
+    );
+    assert_eq!(
+        parse_media_route("http://auralune-media.localhost/audio/track/12"),
+        None
+    );
+    assert_eq!(
+        parse_media_route("https://auralune-media.localhost/bg/../secret.png"),
+        None
+    );
+}
+
+#[test]
 fn audio_chunks_are_capped_and_follow_the_asked_range() {
     let total = AUDIO_CHUNK_BYTES * 5;
     // No Range header: the first chunk.

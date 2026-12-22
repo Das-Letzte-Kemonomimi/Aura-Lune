@@ -44,9 +44,12 @@ fn test_waybar_change_detection_ignores_position_jitter() {
     assert!(waybar_status_changed(Some(&base), &paused));
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn test_waybar_status_serialization_and_write() {
-    let tmp_path = format!("/tmp/test_auralune_waybar_{}.json", std::process::id());
+    let tmp_path =
+        std::env::temp_dir().join(format!("test_auralune_waybar_{}.json", std::process::id()));
+    let tmp_path_str = tmp_path.to_string_lossy().into_owned();
     let status = WaybarStatus {
         text: "Kitsune - Resonance".to_string(),
         alt: "playing".to_string(),
@@ -63,7 +66,7 @@ fn test_waybar_status_serialization_and_write() {
         duration_ms: 184000,
     };
 
-    let res = write_waybar_status_to_path(&status, &tmp_path);
+    let res = write_waybar_status_to_path(&status, &tmp_path_str);
     assert!(res.is_ok(), "Writing the status file succeeded");
 
     let read_back = fs::read_to_string(&tmp_path).expect("Read the status file");

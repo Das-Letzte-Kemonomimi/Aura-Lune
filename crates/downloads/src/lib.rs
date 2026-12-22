@@ -410,10 +410,19 @@ impl DownloadManager {
 /// (except the app's data/cache directories, where AI models go).
 pub fn validate_safe_destination_path(path: &Path) -> Result<(), DownloadError> {
     let homes: Vec<PathBuf> = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
         .into_iter()
         .flat_map(with_resolved)
         .collect();
+    #[cfg(windows)]
+    let app_roots: Vec<PathBuf> = ["LOCALAPPDATA", "APPDATA"]
+        .iter()
+        .filter_map(|var| std::env::var_os(var).map(PathBuf::from))
+        .flat_map(with_resolved)
+        .flat_map(|base| [base.join("auralune"), base.join("com.auralune.player")])
+        .collect();
+    #[cfg(not(windows))]
     let app_roots: Vec<PathBuf> = [
         ("XDG_DATA_HOME", ".local/share"),
         ("XDG_CACHE_HOME", ".cache"),
@@ -421,23 +430,16 @@ pub fn validate_safe_destination_path(path: &Path) -> Result<(), DownloadError> 
     .iter()
     .flat_map(|(var, fallback)| {
         // The XDG variable plus the fixed location in $HOME: `install.sh` always installs the
-        // AppImage into `~/.local/share/auralune{,-dev}`, regardless of `XDG_DATA_HOME`.
+        // AppImage into `~/.local/share/auralune`, regardless of `XDG_DATA_HOME`.
         std::env::var_os(var)
             .map(PathBuf::from)
             .into_iter()
             .chain(homes.iter().map(move |h| h.join(fallback)))
     })
     .flat_map(with_resolved)
-    // AI models and the stem cache live in `<base>/auralune/...` (audio_engine::model_manager),
-    // Tauri data in `<base>/com.auralune.player`, and the dev-channel AppImage (updater) in
-    // `<base>/auralune-dev`; all of these directories belong to the app.
-    .flat_map(|base| {
-        [
-            base.join("auralune"),
-            base.join("auralune-dev"),
-            base.join("com.auralune.player"),
-        ]
-    })
+    // AI models, the stem cache, and the managed AppImage live in `<base>/auralune/...`
+    // (audio_engine::model_manager, updater), and Tauri data lives in `<base>/com.auralune.player`.
+    .flat_map(|base| [base.join("auralune"), base.join("com.auralune.player")])
     .collect();
     let homes: Vec<&Path> = homes.iter().map(PathBuf::as_path).collect();
     let roots: Vec<&Path> = app_roots.iter().map(|p| p.as_path()).collect();
@@ -448,7 +450,10 @@ pub fn validate_safe_destination_path(path: &Path) -> Result<(), DownloadError> 
 /// `dir` as given, plus its symlink-free form. Destinations arrive in either one where the
 /// home directory is reached through a link (`/home` -> `/var/home`).
 fn with_resolved(dir: PathBuf) -> impl Iterator<Item = PathBuf> {
-    let resolved = dir.canonicalize().ok();
+    let resolved = dir
+        .canonicalize()
+        .ok()
+        .map(domain::paths::strip_verbatim_prefix);
     std::iter::once(dir).chain(resolved)
 }
 

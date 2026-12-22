@@ -1,22 +1,19 @@
-//! IPC control channels for Linux environments (Hyprland, Sway, i3, Waybar, Polybar, Bash, Rofi).
-//!
-//! Both entry points live in the private runtime directory (see [`runtime_dir`]):
-//! 1. The named FIFO pipe `$XDG_RUNTIME_DIR/auralune/ctl`: control from any shell script,
-//!    e.g. `echo next > "$XDG_RUNTIME_DIR/auralune/ctl"`.
-//! 2. The Unix socket `$XDG_RUNTIME_DIR/auralune/auralune.sock`: a two-way interface for
-//!    `socat`, `nc -U` or client apps.
+//! Linux runtime directory, Waybar JSON export, FIFO `ctl`, and Unix domain socket control IPC.
 
-use crate::bridge::{EngineHostBridge, PlaybackHostBridge};
-use crate::runtime_dir;
+use super::{
+    control_fifo_path, control_socket_path, current_uid, ensure_private_dir,
+    execute_command_with_bridge, waybar_status_changed, waybar_status_path, WaybarStatus,
+    WAYBAR_STATUS_FILE,
+};
+use crate::bridge::PlaybackHostBridge;
 use audio_engine::AudioEngine;
-use domain::PlaybackState;
 use std::fs;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader as TokioBufReader};
 use tokio::net::UnixListener;
 use tokio::sync::{Notify, Semaphore};
@@ -27,8 +24,95 @@ const MAX_COMMAND_LEN: u64 = 256;
 /// Maximum number of simultaneous connections to the control socket.
 const MAX_SOCKET_CONNECTIONS: usize = 8;
 
-/// IPC controller for controlling the player.
-pub struct ControlIpcServer {
+static RUNTIME_DIR_CACHE: OnceLock<PathBuf> = OnceLock::new();
+static LAST_WRITTEN_WAYBAR: Mutex<Option<WaybarStatus>> = Mutex::new(None);
+
+pub(super) fn runtime_dir_path() -> PathBuf {
+    if let Some(cached) = RUNTIME_DIR_CACHE.get() {
+        return cached.clone();
+    }
+    resolve_runtime_dir_path()
+}
+
+fn resolve_runtime_dir_path() -> PathBuf {
+    match std::env::var_os("XDG_RUNTIME_DIR") {
+        Some(dir) if !dir.is_empty() && Path::new(&dir).is_absolute() => {
+            PathBuf::from(dir).join("auralune")
+        }
+        _ => {
+            let uid = current_uid().unwrap_or(0);
+            std::env::temp_dir().join(format!("auralune-{uid}"))
+        }
+    }
+}
+
+pub(super) fn ensure_runtime_dir() -> io::Result<PathBuf> {
+    if let Some(dir) = RUNTIME_DIR_CACHE.get() {
+        return Ok(dir.clone());
+    }
+    let dir = resolve_runtime_dir_path();
+    ensure_private_dir(&dir)?;
+    Ok(RUNTIME_DIR_CACHE.get_or_init(|| dir).clone())
+}
+
+pub(super) fn write_waybar_status(status: &WaybarStatus) -> io::Result<()> {
+    let changed = LAST_WRITTEN_WAYBAR
+        .lock()
+        .map(|prev| waybar_status_changed(prev.as_ref(), status))
+        .unwrap_or(true);
+    if !changed {
+        return Ok(());
+    }
+    let dir = ensure_runtime_dir()?;
+    write_waybar_status_to_path(status, &dir.join(WAYBAR_STATUS_FILE))?;
+    if let Ok(mut prev) = LAST_WRITTEN_WAYBAR.lock() {
+        *prev = Some(status.clone());
+    }
+    Ok(())
+}
+
+pub(super) fn write_waybar_status_to_path(
+    status: &WaybarStatus,
+    target_path: &Path,
+) -> io::Result<()> {
+    let json_data = serde_json::to_string_pretty(status)
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+
+    let mut tmp_name = target_path.as_os_str().to_owned();
+    tmp_name.push(format!(".tmp.{}", std::process::id()));
+    let tmp_path = PathBuf::from(tmp_name);
+    let write_tmp = || -> io::Result<()> {
+        // O_EXCL (create_new) also refuses an existing symbolic link.
+        let _ = fs::remove_file(&tmp_path);
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&tmp_path)?;
+        file.write_all(json_data.as_bytes())
+    };
+    if let Err(e) = write_tmp().and_then(|()| fs::rename(&tmp_path, target_path)) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(e);
+    }
+
+    debug!("Updated the Waybar status file: {}", target_path.display());
+    Ok(())
+}
+
+pub(super) fn cleanup_waybar_status() {
+    if let Ok(mut prev) = LAST_WRITTEN_WAYBAR.lock() {
+        *prev = None;
+    }
+    let p = waybar_status_path();
+    match fs::remove_file(&p) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => error!("Failed to remove the Waybar status file: {e}"),
+    }
+}
+
+pub(super) struct ControlIpcServerImpl {
     engine: Arc<AudioEngine>,
     bridge: Arc<dyn PlaybackHostBridge>,
     running: Arc<AtomicBool>,
@@ -37,32 +121,24 @@ pub struct ControlIpcServer {
     socket_path: PathBuf,
 }
 
-impl ControlIpcServer {
-    /// Creates a new IPC server instance delegating directly to `engine`.
-    pub fn new(engine: Arc<AudioEngine>) -> Self {
-        let bridge: Arc<dyn PlaybackHostBridge> = Arc::new(EngineHostBridge::new(engine.clone()));
-        Self::with_bridge(engine, bridge)
-    }
-
-    /// Creates a new IPC server instance routing commands through the host coordinator `bridge`.
-    pub fn with_bridge(engine: Arc<AudioEngine>, bridge: Arc<dyn PlaybackHostBridge>) -> Self {
+impl ControlIpcServerImpl {
+    pub(super) fn with_bridge(
+        engine: Arc<AudioEngine>,
+        bridge: Arc<dyn PlaybackHostBridge>,
+    ) -> Self {
         Self {
             engine,
             bridge,
             running: Arc::new(AtomicBool::new(true)),
             shutdown: Arc::new(Notify::new()),
-            fifo_path: runtime_dir::control_fifo_path(),
-            socket_path: runtime_dir::control_socket_path(),
+            fifo_path: control_fifo_path(),
+            socket_path: control_socket_path(),
         }
     }
 
-    /// Starts listening on the FIFO and the Unix socket.
-    pub fn start(&self, rt: &tokio::runtime::Runtime) {
-        if let Err(e) = runtime_dir::ensure_runtime_dir() {
-            warn!(
-                "Private IPC directory unavailable ({}), skipping control IPC",
-                e
-            );
+    pub(super) fn start(&self, rt: &tokio::runtime::Runtime) {
+        if let Err(e) = ensure_runtime_dir() {
+            warn!("Private IPC directory unavailable ({e}), skipping control IPC");
             return;
         }
 
@@ -77,10 +153,10 @@ impl ControlIpcServer {
                 Self::run_fifo_listener(engine_for_fifo, bridge_for_fifo, running_flag, &fifo_path);
             })
         {
-            error!("Failed to spawn the IPC FIFO listener thread: {}", e);
+            error!("Failed to spawn the IPC FIFO listener thread: {e}");
         }
 
-        // 2. Unix Domain Socket na runtime Tokio.
+        // 2. Unix Domain Socket on the Tokio runtime.
         let running_flag_sock = self.running.clone();
         let shutdown = self.shutdown.clone();
         let engine_for_sock = self.engine.clone();
@@ -104,14 +180,12 @@ impl ControlIpcServer {
         );
     }
 
-    /// FIFO handling loop.
     fn run_fifo_listener(
         engine: Arc<AudioEngine>,
         bridge: Arc<dyn PlaybackHostBridge>,
         running: Arc<AtomicBool>,
         fifo_path: &Path,
     ) {
-        // Remove a stale FIFO if it exists (the directory is private, so the file is ours).
         let _ = fs::remove_file(fifo_path);
 
         match Command::new("mkfifo")
@@ -132,9 +206,8 @@ impl ControlIpcServer {
             }
             Err(e) => {
                 warn!(
-                    "Failed to run mkfifo for {}: {}, IPC FIFO unavailable",
-                    fifo_path.display(),
-                    e
+                    "Failed to run mkfifo for {}: {e}, IPC FIFO unavailable",
+                    fifo_path.display()
                 );
                 return;
             }
@@ -150,8 +223,6 @@ impl ControlIpcServer {
         info!("FIFO ready to receive commands: {}", fifo_path.display());
 
         while running.load(Ordering::Relaxed) {
-            // Opening the FIFO read-only blocks the thread until a writer opens it;
-            // `stop()` wakes it by opening the FIFO for writing.
             match fs::OpenOptions::new().read(true).open(fifo_path) {
                 Ok(file) => {
                     let mut reader = BufReader::new(file);
@@ -167,12 +238,8 @@ impl ControlIpcServer {
                             Ok(_) => {
                                 let trimmed = line.trim();
                                 if !trimmed.is_empty() {
-                                    debug!("Received command from FIFO: '{}'", trimmed);
-                                    Self::execute_command_with_bridge(
-                                        &engine,
-                                        bridge.as_ref(),
-                                        trimmed,
-                                    );
+                                    debug!("Received command from FIFO: '{trimmed}'");
+                                    execute_command_with_bridge(&engine, bridge.as_ref(), trimmed);
                                 }
                             }
                         }
@@ -180,7 +247,7 @@ impl ControlIpcServer {
                 }
                 Err(e) => {
                     if running.load(Ordering::Relaxed) {
-                        debug!("Failed to open the FIFO: {}", e);
+                        debug!("Failed to open the FIFO: {e}");
                         std::thread::sleep(std::time::Duration::from_millis(500));
                     }
                 }
@@ -190,7 +257,6 @@ impl ControlIpcServer {
         let _ = fs::remove_file(fifo_path);
     }
 
-    /// Unix domain socket handling loop.
     async fn run_socket_listener(
         engine: Arc<AudioEngine>,
         bridge: Arc<dyn PlaybackHostBridge>,
@@ -203,16 +269,14 @@ impl ControlIpcServer {
         let listener = match UnixListener::bind(socket_path) {
             Ok(l) => l,
             Err(e) => {
-                warn!("Failed to bind socket {}: {}", socket_path.display(), e);
+                warn!("Failed to bind socket {}: {e}", socket_path.display());
                 return;
             }
         };
-        // Socket for the current user only (the directory is 0700 anyway).
         if let Err(e) = fs::set_permissions(socket_path, fs::Permissions::from_mode(0o600)) {
             warn!(
-                "Failed to restrict the permissions of socket {}: {}",
-                socket_path.display(),
-                e
+                "Failed to restrict the permissions of socket {}: {e}",
+                socket_path.display()
             );
         }
 
@@ -230,7 +294,7 @@ impl ControlIpcServer {
             let stream = match accepted {
                 Ok((stream, _)) => stream,
                 Err(e) => {
-                    debug!("accept error on the IPC socket: {}", e);
+                    debug!("accept error on the IPC socket: {e}");
                     continue;
                 }
             };
@@ -249,7 +313,6 @@ impl ControlIpcServer {
         let _ = fs::remove_file(socket_path);
     }
 
-    /// Handles one connection: one command per line → one response per line.
     async fn serve_socket_connection(
         engine: Arc<AudioEngine>,
         bridge: Arc<dyn PlaybackHostBridge>,
@@ -276,13 +339,12 @@ impl ControlIpcServer {
             if trimmed.is_empty() {
                 continue;
             }
-            debug!("Received command from socket: '{}'", trimmed);
-            // Transport commands block (micro-fades), so they run off the Tokio thread.
+            debug!("Received command from socket: '{trimmed}'");
             let engine = engine.clone();
             let bridge = bridge.clone();
             let cmd = trimmed.to_string();
             let response = tokio::task::spawn_blocking(move || {
-                Self::execute_command_with_bridge(&engine, bridge.as_ref(), &cmd)
+                execute_command_with_bridge(&engine, bridge.as_ref(), &cmd)
             })
             .await
             .unwrap_or("ERR");
@@ -296,95 +358,11 @@ impl ControlIpcServer {
         }
     }
 
-    /// Runs a text command directly against `engine` (standalone helper kept for tests).
-    pub fn execute_command(engine: &Arc<AudioEngine>, cmd: &str) -> &'static str {
-        let bridge = EngineHostBridge::new(engine.clone());
-        Self::execute_command_with_bridge(engine, &bridge, cmd)
-    }
-
-    /// Runs a text command routed through `bridge`.
-    pub fn execute_command_with_bridge(
-        engine: &Arc<AudioEngine>,
-        bridge: &dyn PlaybackHostBridge,
-        cmd: &str,
-    ) -> &'static str {
-        let lower = cmd.to_lowercase();
-        let parts: Vec<&str> = lower.split_whitespace().collect();
-        let action = parts.first().copied().unwrap_or("");
-
-        match action {
-            "play" => {
-                let _ = bridge.play();
-                "OK: PLAY"
-            }
-            "pause" => {
-                let _ = bridge.pause();
-                "OK: PAUSE"
-            }
-            "play_pause" | "play-pause" | "toggle" => match bridge.play_pause() {
-                Ok(PlaybackState::Paused) => "OK: TOGGLE -> PAUSED",
-                _ => "OK: TOGGLE -> PLAYING",
-            },
-            "stop" => {
-                let _ = bridge.stop();
-                "OK: STOP"
-            }
-            "next" => {
-                let _ = bridge.next();
-                "OK: NEXT"
-            }
-            "prev" | "previous" => {
-                let _ = bridge.previous();
-                "OK: PREVIOUS"
-            }
-            "vol_up" | "vol-up" | "volume_up" | "volume-up" => {
-                let curr = engine.volume();
-                let next = (curr + 0.05).min(1.0);
-                let _ = bridge.set_volume(next);
-                "OK: VOLUME_UP"
-            }
-            "vol_down" | "vol-down" | "volume_down" | "volume-down" => {
-                let curr = engine.volume();
-                let next = (curr - 0.05).max(0.0);
-                let _ = bridge.set_volume(next);
-                "OK: VOLUME_DOWN"
-            }
-            "mute" | "toggle_mute" => {
-                let curr = engine.volume();
-                if curr > 0.001 {
-                    let _ = bridge.set_volume(0.0);
-                    "OK: MUTED"
-                } else {
-                    let _ = bridge.set_volume(1.0);
-                    "OK: UNMUTED"
-                }
-            }
-            "seek" => {
-                if let Some(arg) = parts.get(1) {
-                    if let Ok(offset_secs) = arg.parse::<i64>() {
-                        let _ = bridge.seek_by(offset_secs.saturating_mul(1000));
-                        "OK: SEEK"
-                    } else {
-                        "ERR: INVALID_SEEK_ARG"
-                    }
-                } else {
-                    "ERR: MISSING_SEEK_ARG"
-                }
-            }
-            "ping" => "PONG: AURALUNE_IPC_OK",
-            _ => "ERR: UNKNOWN_COMMAND (available: play, pause, toggle, next, prev, stop, vol_up, vol_down, mute, seek <+-secs>, ping)",
-        }
-    }
-
-    /// Shuts the server down: wakes both listeners and removes the IPC files.
-    pub fn stop(&self) {
+    pub(super) fn stop(&self) {
         if !self.running.swap(false, Ordering::Relaxed) {
             return;
         }
-        // Socket: interrupt `accept()` (the permit is remembered if the loop is not waiting yet).
         self.shutdown.notify_one();
-        // FIFO: the thread waits in a blocking read `open()`; a non-blocking open for writing
-        // wakes it, and when nobody reads it returns ENXIO immediately.
         let _ = fs::OpenOptions::new()
             .write(true)
             .custom_flags(libc::O_NONBLOCK)
@@ -394,18 +372,15 @@ impl ControlIpcServer {
     }
 }
 
-impl Drop for ControlIpcServer {
+impl Drop for ControlIpcServerImpl {
     fn drop(&mut self) {
         self.stop();
     }
 }
 
-/// Whether `path` is a FIFO (not a link) owned by the current user, with no access for others.
 fn is_own_private_fifo(path: &Path) -> bool {
     let Ok(meta) = fs::symlink_metadata(path) else {
         return false;
     };
-    meta.file_type().is_fifo()
-        && Some(meta.uid()) == runtime_dir::current_uid()
-        && meta.mode() & 0o077 == 0
+    meta.file_type().is_fifo() && Some(meta.uid()) == current_uid() && meta.mode() & 0o077 == 0
 }

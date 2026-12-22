@@ -13,7 +13,6 @@ use auralune_desktop::commands::integrations::{
 };
 use auralune_desktop::media_protocol::{parse_media_route, MediaRoute};
 use std::collections::HashMap;
-use std::path::PathBuf;
 
 #[test]
 fn media_protocol_parses_provider_cover_routes_and_rejects_traversal() {
@@ -83,7 +82,7 @@ fn youtube_cookie_filter_strips_unrelated_domains_and_requires_session_keys() {
 
 #[test]
 fn enabled_providers_resolution_defaults_and_respects_saved_list() {
-    let dir = PathBuf::from("/tmp/auralune_test_enabled_providers");
+    let dir = std::env::temp_dir().join("auralune_test_enabled_providers");
     assert_eq!(
         youtube_cookies_file(&dir),
         dir.join("providers").join("youtube").join("cookies.txt")
@@ -251,6 +250,114 @@ fn provider_cache_stats_and_sidecars_include_covers_and_self_hosted_providers() 
     let after = compute_cache_stats_sync(&dir, false, 2048);
     assert_eq!(after.cached_covers, 0);
     assert_eq!(after.cover_bytes, 0);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn windows_browser_progid_mapping_and_abe_hint() {
+    use auralune_desktop::commands::integrations::search::auth_browser::{
+        format_cookie_import_error, is_browser_cookie_encryption_error,
+        map_windows_progid_to_ytdlp_browser,
+    };
+
+    assert_eq!(
+        map_windows_progid_to_ytdlp_browser("ChromeHTML", None).as_deref(),
+        Some("chrome")
+    );
+    assert_eq!(
+        map_windows_progid_to_ytdlp_browser("MSEdgeHTM", None).as_deref(),
+        Some("edge")
+    );
+    assert_eq!(
+        map_windows_progid_to_ytdlp_browser("FirefoxURL-308046B0AF4A39CB", None).as_deref(),
+        Some("firefox")
+    );
+    assert_eq!(
+        map_windows_progid_to_ytdlp_browser("BraveHTML", None).as_deref(),
+        Some("brave")
+    );
+    assert_eq!(
+        map_windows_progid_to_ytdlp_browser("UnknownProgId", None),
+        None
+    );
+
+    assert!(is_browser_cookie_encryption_error(
+        "ERROR: Failed to decrypt with DPAPI"
+    ));
+    assert!(is_browser_cookie_encryption_error(
+        "ERROR: Could not copy Chrome cookie database"
+    ));
+    assert!(!is_browser_cookie_encryption_error(
+        "ERROR: no cookies found"
+    ));
+
+    let abe_msg = format_cookie_import_error("chrome", "ERROR: Failed to decrypt with DPAPI");
+    assert!(abe_msg.contains("App-Bound Encryption"));
+    assert!(abe_msg.contains("Firefox"));
+}
+
+#[tokio::test]
+async fn hydrate_and_migrate_uses_secret_store_trait_and_scrubs_sqlite() {
+    use auralune_desktop::commands::integrations::search::secrets::hydrate_and_migrate_provider_secrets_with_store;
+    use auralune_desktop::platform::secrets::SecretStore;
+    use std::sync::{Mutex, OnceLock};
+
+    struct MockSecretStore(Mutex<HashMap<String, String>>);
+    impl SecretStore for MockSecretStore {
+        fn get(&self, key: &str) -> Option<String> {
+            self.0.lock().unwrap().get(key).cloned()
+        }
+        fn set(&self, key: &str, value: &str) -> bool {
+            self.0
+                .lock()
+                .unwrap()
+                .insert(key.to_string(), value.to_string());
+            true
+        }
+        fn delete(&self, key: &str) {
+            self.0.lock().unwrap().remove(key);
+        }
+    }
+
+    static STORE: OnceLock<MockSecretStore> = OnceLock::new();
+    let store = STORE.get_or_init(|| MockSecretStore(Mutex::new(HashMap::new())));
+
+    let dir =
+        std::env::temp_dir().join(format!("auralune_mock_secret_store_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let db = storage::Database::new_in_memory().await.unwrap();
+    db.set_app_setting("navidrome_pass", "legacy-pw")
+        .await
+        .unwrap();
+    let mut settings = HashMap::from([("navidrome_pass".to_string(), "legacy-pw".to_string())]);
+    hydrate_and_migrate_provider_secrets_with_store(
+        store,
+        &db,
+        &dir,
+        &mut settings,
+        &["navidrome_pass"],
+    )
+    .await;
+
+    assert_eq!(store.get("navidrome_pass").as_deref(), Some("legacy-pw"));
+    assert_eq!(
+        settings.get("navidrome_pass").map(String::as_str),
+        Some("legacy-pw")
+    );
+    assert_eq!(
+        db.get_app_setting("navidrome_pass")
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("")
+    );
+    assert!(
+        !private_secrets_file(&dir).exists(),
+        "fallback file must not be created when OS store succeeds"
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }

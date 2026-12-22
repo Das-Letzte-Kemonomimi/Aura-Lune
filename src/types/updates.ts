@@ -1,6 +1,15 @@
 /** Update command contracts (`commands/updates.rs`, `updater/mod.rs`). */
 
-export type InstallKind = 'app_image_managed' | 'app_image_other' | 'system' | 'dev_server' | 'flatpak';
+import type { PlatformCapabilities } from '../utils/platform';
+
+export type InstallKind =
+  | 'app_image_managed'
+  | 'app_image_other'
+  | 'windows_nsis'
+  | 'windows_portable'
+  | 'system'
+  | 'dev_server'
+  | 'flatpak';
 
 export type UpdateChannel = 'stable' | 'dev';
 
@@ -10,6 +19,7 @@ export interface BuildInfo {
   commit_short: string;
   channel: UpdateChannel;
   install_kind: InstallKind;
+  capabilities?: PlatformCapabilities;
 }
 
 export interface UpdateAsset {
