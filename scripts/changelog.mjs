@@ -71,10 +71,13 @@ export function validateChangelog(releases) {
       return;
     }
 
-    for (const field of ['version', 'codename', 'date', 'author']) {
+    for (const field of ['version', 'date', 'author']) {
       if (typeof rel[field] !== 'string' || rel[field].trim().length === 0) {
         errors.push(`${label}: missing non-empty '${field}'.`);
       }
+    }
+    if (rel.codename !== undefined && typeof rel.codename !== 'string') {
+      errors.push(`${label}: 'codename' must be a string when provided.`);
     }
 
     if (typeof rel.date === 'string' && !/^\d{4}-\d{2}-\d{2}$/.test(rel.date)) {
@@ -216,9 +219,6 @@ export function promoteDevRelease(
   if (!/^\d+\.\d+\.\d+$/.test(version ?? '')) {
     throw new Error(`Invalid release version "${version}" (expected X.Y.Z).`);
   }
-  if (typeof codename !== 'string' || codename.trim().length === 0) {
-    throw new Error('Missing release codename.');
-  }
   if (!releases[0]?.isDev) {
     throw new Error('No active isDev entry at changelog[0] to promote.');
   }
@@ -230,7 +230,11 @@ export function promoteDevRelease(
   const promoted = { ...next[0] };
   delete promoted.isDev;
   promoted.version = version;
-  promoted.codename = codename.trim();
+  if (typeof codename === 'string' && codename.trim().length > 0) {
+    promoted.codename = codename.trim();
+  } else {
+    delete promoted.codename;
+  }
   promoted.date = date;
   if (author && author.trim()) promoted.author = author.trim();
   promoted.isLatest = true;
@@ -267,7 +271,7 @@ export function extractReleaseField(releases, version, field, lang = 'en') {
   }
   switch (field) {
     case 'codename':
-      return rel.codename;
+      return rel.codename ?? '';
     case 'date':
       return rel.date;
     case 'notes':
@@ -402,7 +406,8 @@ function main() {
         process.exit(1);
       }
       writeChangelog(root, updated);
-      console.log(`✅ Promoted changelog[0] to v${version} ("${codename}") with isLatest=true.`);
+      const label = typeof codename === 'string' && codename.trim() ? `v${version} ("${codename.trim()}")` : `v${version}`;
+      console.log(`✅ Promoted changelog[0] to ${label} with isLatest=true.`);
       return;
     }
 
