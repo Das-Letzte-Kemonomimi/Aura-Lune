@@ -138,6 +138,7 @@ fn test_destination_policy_rejects_hidden_home_entries() {
     }
 }
 
+#[cfg(not(windows))]
 #[test]
 fn test_destination_policy_allows_ai_model_dirs_under_xdg_data() {
     // Regression: AI models go to `~/.local/share/auralune/models`, which used to be

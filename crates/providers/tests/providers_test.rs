@@ -59,7 +59,10 @@ fn provider_cover_url_uses_auralune_media_scheme() {
     let url = build_provider_cover_url("navidrome", "al-42/cover");
     assert_eq!(
         url,
-        "auralune-media://localhost/provider-cover/navidrome/al-42%2Fcover"
+        format!(
+            "{}/navidrome/al-42%2Fcover",
+            providers::PROVIDER_COVER_URL_PREFIX
+        )
     );
 }
 
@@ -407,7 +410,10 @@ fn proxy_cover_url_if_remote_routes_external_urls_through_auralune_media() {
     let proxied =
         proxy_cover_url_if_remote("youtube", Some("https://img.example/cat.jpg".to_string()))
             .expect("proxied URL");
-    assert!(proxied.starts_with("auralune-media://localhost/provider-cover/youtube/"));
+    assert!(proxied.starts_with(&format!(
+        "{}/youtube/",
+        providers::PROVIDER_COVER_URL_PREFIX
+    )));
     assert_eq!(
         proxy_cover_url_if_remote("youtube", Some(proxied.clone())).as_deref(),
         Some(proxied.as_str())

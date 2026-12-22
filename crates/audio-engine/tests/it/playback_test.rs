@@ -18,7 +18,7 @@ fn test_audio_engine_playback_and_dsp_modulation() {
     );
 
     let engine = AudioEngine::new().expect("AudioEngine initialisation should succeed");
-    let uri = format!("file://{}", fixture_path.canonicalize().unwrap().display());
+    let uri = audio_engine::uri::media_uri(&fixture_path.to_string_lossy());
 
     engine
         .load_uri(&uri)
@@ -95,7 +95,7 @@ fn test_dsp_tempo_position_synchronization() {
         .join("tests/fixtures/test_sine_440hz.wav");
 
     let engine = AudioEngine::new().expect("Initialising AudioEngine");
-    let uri = format!("file://{}", fixture_path.canonicalize().unwrap().display());
+    let uri = audio_engine::uri::media_uri(&fixture_path.to_string_lossy());
 
     engine.load_uri(&uri).expect("Loading the file");
 
@@ -173,7 +173,7 @@ fn test_audio_engine_seek_with_fade() {
         .join("tests/fixtures/test_sine_440hz.wav");
 
     let engine = AudioEngine::new().expect("Initialising AudioEngine");
-    let uri = format!("file://{}", fixture_path.canonicalize().unwrap().display());
+    let uri = audio_engine::uri::media_uri(&fixture_path.to_string_lossy());
     engine.load_uri(&uri).expect("Loading the file");
 
     engine.set_volume(0.85).expect("Setting the volume");
@@ -367,7 +367,7 @@ fn test_loop_mode_queue_single_track_eos_replays() {
         .join("tests/fixtures/test_sine_440hz.wav");
 
     let engine = AudioEngine::new().expect("Initialising AudioEngine");
-    let uri = format!("file://{}", fixture_path.canonicalize().unwrap().display());
+    let uri = audio_engine::uri::media_uri(&fixture_path.to_string_lossy());
 
     engine.load_uri(&uri).expect("load_uri");
     engine.set_loop_mode(domain::queue::LoopMode::Queue);

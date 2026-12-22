@@ -16,7 +16,7 @@ fn test_audio_engine_spectrum_emission() {
         .join("tests/fixtures/test_sine_440hz.wav");
 
     let engine = AudioEngine::new().expect("Failed to create AudioEngine");
-    let uri = format!("file://{}", fixture_path.canonicalize().unwrap().display());
+    let uri = audio_engine::uri::media_uri(&fixture_path.to_string_lossy());
     engine.load_uri(&uri).expect("load_uri failed");
     engine.play().expect("play failed");
 
@@ -62,7 +62,7 @@ fn test_fader_thread_supersedes_running_fade() {
         .join("tests/fixtures/test_sine_440hz.wav");
 
     let engine = AudioEngine::new().expect("AudioEngine init");
-    let uri = format!("file://{}", fixture_path.canonicalize().unwrap().display());
+    let uri = audio_engine::uri::media_uri(&fixture_path.to_string_lossy());
     engine.load_uri(&uri).expect("load_uri");
     engine.set_volume(1.0).expect("set initial volume");
     engine.play().expect("play");
