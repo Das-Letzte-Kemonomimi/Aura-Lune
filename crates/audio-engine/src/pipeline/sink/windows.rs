@@ -7,6 +7,15 @@ use gstreamer::prelude::*;
 use tracing::{info, warn};
 
 pub(super) fn build_audio_sink() -> Result<gst::Element, AudioEngineError> {
+    if std::env::var("AURALUNE_HEADLESS_AUDIO").as_deref() == Ok("1") {
+        info!("Initialised headless clocked fakesink output (AURALUNE_HEADLESS_AUDIO=1)");
+        return gst::ElementFactory::make("fakesink")
+            .name("sink")
+            .property("sync", true)
+            .build()
+            .map_err(|_| AudioEngineError::MissingElement("fakesink"));
+    }
+
     if let Ok(sink) = gst::ElementFactory::make("wasapi2sink")
         .name("sink")
         .build()
@@ -47,13 +56,12 @@ pub(super) fn target_property(sink: &gst::Element) -> Option<&'static str> {
 }
 
 pub(super) fn active_output_device(sink: &gst::Element) -> Option<String> {
-    if sink.find_property("device").is_some() {
-        if let Some(dev) = sink
-            .property::<Option<String>>("device")
-            .filter(|name| !name.is_empty())
-        {
-            return Some(dev);
-        }
+    sink.find_property("device")?;
+    if let Some(dev) = sink
+        .property::<Option<String>>("device")
+        .filter(|name| !name.is_empty())
+    {
+        return Some(dev);
     }
     DeviceManager::default_sink()
 }

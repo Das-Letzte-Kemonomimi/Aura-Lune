@@ -98,10 +98,8 @@ async fn jellyfin_provider_authenticates_searches_browses_and_resolves_stream() 
     assert_eq!(results.len(), 1);
     assert_eq!(results[0].provider_id, "jellyfin");
     assert_eq!(results[0].duration_ms, Some(180_000));
-    assert_eq!(
-        results[0].cover_url.as_deref(),
-        Some("auralune-media://localhost/provider-cover/jellyfin/al-1")
-    );
+    let expected = format!("{}/jellyfin/al-1", providers::PROVIDER_COVER_URL_PREFIX);
+    assert_eq!(results[0].cover_url.as_deref(), Some(expected.as_str()));
 
     let cats = provider.browse_categories().await.unwrap();
     assert!(cats

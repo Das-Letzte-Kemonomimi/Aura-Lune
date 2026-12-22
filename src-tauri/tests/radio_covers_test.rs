@@ -4,7 +4,7 @@ use auralune_desktop::commands::playback::{
 };
 use auralune_desktop::commands::themes::{store_playlist_cover_file, store_radio_cover_file};
 use auralune_desktop::media_protocol::{
-    parse_media_route, playlist_covers_dir, radio_covers_dir, MediaRoute,
+    media_origin, parse_media_route, playlist_covers_dir, radio_covers_dir, MediaRoute,
 };
 use serde_json::json;
 
@@ -137,7 +137,7 @@ fn stores_custom_radio_cover_as_content_addressed_file() {
     std::fs::write(&src_img, png_stub).expect("write source png");
 
     let url = store_radio_cover_file(&data_dir, &src_img).expect("store radio cover");
-    assert!(url.starts_with("auralune-media://localhost/radio-cover/"));
+    assert!(url.starts_with(&format!("{}/radio-cover/", media_origin())));
     assert!(url.ends_with(".png"));
 
     let MediaRoute::RadioCover { file_name } = parse_media_route(&url).expect("parse radio route")
@@ -158,7 +158,7 @@ fn stores_custom_playlist_cover_as_content_addressed_file() {
 
     let (stored_name, url) =
         store_playlist_cover_file(&data_dir, &src_img).expect("store playlist cover");
-    assert!(url.starts_with("auralune-media://localhost/playlist-cover/"));
+    assert!(url.starts_with(&format!("{}/playlist-cover/", media_origin())));
     assert!(url.ends_with(".png"));
 
     let MediaRoute::PlaylistCover { file_name } =

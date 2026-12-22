@@ -27,7 +27,7 @@ fn test_audio_engine_queue_integration() {
     let item1 = QueueItem {
         id: "q-1".to_string(),
         track_id: Some(1),
-        uri: format!("file://{}", wav_fixture.canonicalize().unwrap().display()),
+        uri: audio_engine::uri::media_uri(&wav_fixture.to_string_lossy()),
         title: "Sine WAV".to_string(),
         artist: "Auralune Synth".to_string(),
         album: Some("Sine Waveform Collection".to_string()),
@@ -37,7 +37,7 @@ fn test_audio_engine_queue_integration() {
     let item2 = QueueItem {
         id: "q-2".to_string(),
         track_id: Some(2),
-        uri: format!("file://{}", opus_fixture.canonicalize().unwrap().display()),
+        uri: audio_engine::uri::media_uri(&opus_fixture.to_string_lossy()),
         title: "Sine Opus".to_string(),
         artist: "Auralune Synth".to_string(),
         album: Some("Sine Waveform Collection".to_string()),
@@ -80,7 +80,7 @@ fn test_audio_engine_queue_integration() {
     let item3 = QueueItem {
         id: "q-3".to_string(),
         track_id: Some(3),
-        uri: format!("file://{}", wav_fixture.canonicalize().unwrap().display()),
+        uri: audio_engine::uri::media_uri(&wav_fixture.to_string_lossy()),
         title: "Sine Interlude".to_string(),
         artist: "Auralune Synth".to_string(),
         album: None,
@@ -118,7 +118,7 @@ fn before_next_hook_can_extend_an_ended_queue() {
     let item = |id: &str| QueueItem {
         id: id.to_string(),
         track_id: Some(1),
-        uri: format!("file://{}", fixture.display()),
+        uri: audio_engine::uri::media_uri(&fixture.to_string_lossy()),
         title: id.to_string(),
         artist: "Auralune Synth".to_string(),
         album: None,

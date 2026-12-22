@@ -236,6 +236,9 @@ jobs:
         run: cargo clippy --workspace --all-targets --all-features --profile ci -- -D warnings
 
       - name: Run Rust workspace tests on Windows (cargo nextest)
+        env:
+          GST_DEBUG: 2
+          AURALUNE_HEADLESS_AUDIO: "1"
         run: cargo nextest run --workspace --all-features --cargo-profile ci --profile ci
 
   cargo-deny:

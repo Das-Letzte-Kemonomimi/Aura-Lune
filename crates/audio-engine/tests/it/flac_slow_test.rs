@@ -26,7 +26,7 @@ fn test_switch_to_bypass_during_active_playback() {
     }
 
     let engine = AudioEngine::new().expect("Initialising AudioEngine");
-    let flac_uri = format!("file://{}", flac_path.canonicalize().unwrap().display());
+    let flac_uri = audio_engine::uri::media_uri(&flac_path.to_string_lossy());
     engine.load_uri(&flac_uri).expect("Loading the FLAC");
 
     engine.play().expect("Play FLAC");

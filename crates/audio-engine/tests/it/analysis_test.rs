@@ -423,7 +423,7 @@ fn test_stem_mixer_pipeline_playback() {
     assert_eq!(engine.state(), PlaybackState::Paused);
 
     // 5. Back to a standard single file
-    let uri = format!("file://{}", fixture_path.display());
+    let uri = audio_engine::uri::media_uri(&fixture_path.to_string_lossy());
     engine.load_uri(&uri).expect("Loading a standard URI");
     assert_eq!(engine.state(), PlaybackState::Stopped);
 }
@@ -542,7 +542,9 @@ fn test_stem_project_multitrack_pipeline_playback() {
             888,
             &channels,
             1.0,
-            Some(format!("file://{}", fixture_path.display())),
+            Some(audio_engine::uri::media_uri(
+                &fixture_path.to_string_lossy(),
+            )),
             None,
             false,
         )
@@ -565,7 +567,9 @@ fn test_stem_project_multitrack_pipeline_playback() {
             888,
             &channels,
             1.0,
-            Some(format!("file://{}", fixture_path.display())),
+            Some(audio_engine::uri::media_uri(
+                &fixture_path.to_string_lossy(),
+            )),
             None,
             false,
         )

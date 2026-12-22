@@ -2,7 +2,7 @@ use auralune_desktop::commands::themes::{
     inline_background_ref_for_export, normalize_background_ref_for_storage, store_background_file,
 };
 use auralune_desktop::media_cache::{init_thumbnail_cache_dir, wallpaper_variant};
-use auralune_desktop::media_protocol::serve_background;
+use auralune_desktop::media_protocol::{media_origin, serve_background};
 use base64::Engine;
 use image::ImageEncoder;
 use std::path::PathBuf;
@@ -21,7 +21,7 @@ fn stores_streams_and_inlines_wallpapers_for_portable_export() {
     let original_bytes = std::fs::read(&src_png).unwrap();
 
     let url1 = store_background_file(&dir, &src_png).expect("store background file");
-    assert!(url1.starts_with("auralune-media://localhost/bg/"));
+    assert!(url1.starts_with(&format!("{}/bg/", media_origin())));
     assert!(url1.ends_with(".png"));
 
     // Storing identical content via data URI deduplicates to the exact same URL.
