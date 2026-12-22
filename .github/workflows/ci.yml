@@ -23,8 +23,101 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Detect Changed Areas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      frontend: ${{ steps.filter.outputs.frontend }}
+      rust: ${{ steps.filter.outputs.rust }}
+      windows: ${{ steps.filter.outputs.windows }}
+      deps: ${{ steps.filter.outputs.deps }}
+
+    steps:
+      - name: Checkout source code
+        if: github.ref != 'refs/heads/main' && github.event_name != 'workflow_dispatch' && github.event_name != 'workflow_call'
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed areas
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+
+          emit_all() {
+            echo "$1 — running all checks."
+            {
+              echo "frontend=true"
+              echo "rust=true"
+              echo "windows=true"
+              echo "deps=true"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+
+          if [[ "$REF" == "refs/heads/main" || "$EVENT_NAME" == "workflow_dispatch" || "$EVENT_NAME" == "workflow_call" ]]; then
+            emit_all "Event '$EVENT_NAME' on '$REF'"
+          fi
+
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            if [[ -z "$BASE_REF" ]] || ! git rev-parse --verify "origin/$BASE_REF" >/dev/null 2>&1; then
+              emit_all "Base ref 'origin/$BASE_REF' unavailable"
+            fi
+            FILES=$(git diff --name-only "origin/$BASE_REF...HEAD")
+          else
+            if [[ -z "$BEFORE_SHA" || "$BEFORE_SHA" == "0000000000000000000000000000000000000000" ]] || ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+              emit_all "Previous commit '$BEFORE_SHA' unavailable"
+            fi
+            FILES=$(git diff --name-only "$BEFORE_SHA" HEAD)
+          fi
+
+          echo "Changed files:"
+          echo "${FILES:-<none>}"
+
+          matches() {
+            [[ -n "$FILES" ]] && grep -Eq "$1" <<< "$FILES"
+          }
+
+          frontend=false
+          rust=false
+          windows=false
+          deps=false
+
+          if matches '^(src/|public/|scripts/|index\.html$|package(-lock)?\.json$|tsconfig(\.[^/]+)?\.json$|vite\.config\.|\.oxlintrc\.json$|\.nvmrc$|\.github/workflows/ci\.yml$)|\.sh$'; then
+            frontend=true
+          fi
+
+          if matches '^(crates/|src-tauri/|Cargo\.toml$|rust-toolchain\.toml$|\.config/nextest\.toml$|tests/fixtures/|src/api/(ipc\.ts|commands\.generated\.ts)$|src/locales/|\.github/(workflows/ci\.yml|actions/))'; then
+            rust=true
+          fi
+
+          if matches '^(crates/|src-tauri/|Cargo\.toml$|rust-toolchain\.toml$|\.config/nextest\.toml$|tests/fixtures/|src/api/(ipc\.ts|commands\.generated\.ts)$|vcpkg\.json$|packaging/windows/|\.github/workflows/ci\.yml$)'; then
+            windows=true
+          fi
+
+          if matches '(^|/)Cargo\.toml$|^deny\.toml$|^\.github/workflows/ci\.yml$'; then
+            deps=true
+          fi
+
+          {
+            echo "frontend=$frontend"
+            echo "rust=$rust"
+            echo "windows=$windows"
+            echo "deps=$deps"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Selected checks: frontend=$frontend rust=$rust windows=$windows deps=$deps"
+
   frontend:
     name: Frontend Quality & Tests
+    needs: [changes]
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
@@ -62,6 +155,8 @@ jobs:
   # (Cargo.toml `[profile.ci]`: unoptimised deps, minimal debuginfo).
   rust-lint:
     name: Rust Format & Clippy
+    needs: [changes]
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -98,6 +193,8 @@ jobs:
 
   rust-test:
     name: Rust Tests
+    needs: [changes]
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -157,6 +254,8 @@ jobs:
 
   windows-check:
     name: Windows Clippy & Tests (x86_64-msvc)
+    needs: [changes]
+    if: needs.changes.outputs.windows == 'true'
     runs-on: windows-latest
     continue-on-error: true
     timeout-minutes: 40
@@ -243,6 +342,8 @@ jobs:
 
   cargo-deny:
     name: Dependency Audit (cargo-deny)
+    needs: [changes]
+    if: needs.changes.outputs.deps == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
 
@@ -262,8 +363,8 @@ jobs:
   # builds). Keep only the newest entry of each cache family on the built branch.
   prune-caches:
     name: Prune Superseded Caches
-    needs: [frontend, rust-lint, rust-test, windows-check, build-stable-release, build-stable-windows]
-    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    needs: [changes, frontend, rust-lint, rust-test, windows-check, build-stable-release, build-stable-windows]
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.windows == 'true' || github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
