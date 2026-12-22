@@ -47,3 +47,11 @@ pub(super) fn default_pictures_dir() -> Option<PathBuf> {
         .map(PathBuf::from)
         .or_else(|| home_dir().map(|h| h.join("Pictures")))
 }
+
+pub(super) fn log_dir() -> Option<PathBuf> {
+    std::env::var_os("XDG_DATA_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| home_dir().map(|h| h.join(".local/share")))
+        .map(|base| base.join(APP_IDENTIFIER).join("logs"))
+}

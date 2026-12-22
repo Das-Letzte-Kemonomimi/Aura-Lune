@@ -28,7 +28,7 @@ const TAB_KEYWORDS: Record<SettingsTab, string> = {
   data: 'backup export import json theme database',
   tools: 'yt-dlp ffmpeg binary external dependencies',
   updates: 'version changelog release check update',
-  about: 'credits license build info diagnostics health check',
+  about: 'credits license build info diagnostics health check logs crash report export debug verbose',
 };
 
 const TAB_ICONS: Record<SettingsTab, React.ReactNode> = {

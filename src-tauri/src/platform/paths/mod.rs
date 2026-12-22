@@ -40,3 +40,8 @@ pub fn default_downloads_dir() -> Option<PathBuf> {
 pub fn default_pictures_dir() -> Option<PathBuf> {
     imp::default_pictures_dir()
 }
+
+/// Directory where Aura-Lune stores rotating session and crash logs.
+pub fn log_dir() -> Option<PathBuf> {
+    imp::log_dir()
+}

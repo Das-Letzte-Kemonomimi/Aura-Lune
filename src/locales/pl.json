@@ -1214,6 +1214,30 @@
         "forget": "Zapomnij",
         "forgetDevice": "Zapomnij brzmienie urządzenia {0}"
       }
+    },
+    "diagnostics": {
+      "groupTitle": "Diagnostyka i logi",
+      "description": "Wyeksportuj pojedynczy plik .txt lub skopiuj krótkie podsumowanie na Discorda i GitHub Issues. Logi mają twardy limit poniżej 7,5 MB i oszczędzają dysk.",
+      "privacyNote": "Klucze API, tokeny, ciasteczka i nazwy użytkownika w ścieżkach domowych są automatycznie ukrywane.",
+      "usage": "{{used}} / {{max}}",
+      "recentCrashTitle": "Zapisano niedawny raport awarii",
+      "recentCrashDesc": "Wyeksportuj plik logów lub skopiuj podsumowanie poniżej, aby łatwo opisać problem.",
+      "exportBtn": "Eksportuj plik logów",
+      "exportSuccess": "Zapisano raport diagnostyczny w {{path}}",
+      "exportError": "Nie udało się wyeksportować logów",
+      "copyBtn": "Kopiuj podsumowanie",
+      "copiedBtn": "Skopiowano!",
+      "copySuccess": "Skopiowano krótkie podsumowanie diagnostyczne do schowka.",
+      "copyError": "Nie udało się skopiować podsumowania",
+      "openFolderBtn": "Otwórz folder logów",
+      "openFolderError": "Nie udało się otworzyć folderu logów",
+      "clearBtn": "Wyczyść logi",
+      "clearSuccess": "Wyczyszczono logi diagnostyczne.",
+      "clearError": "Nie udało się wyczyścić logów",
+      "verboseTitle": "Szczegółowe logowanie (ta sesja)",
+      "verboseDesc": "Tymczasowo zapisuje dodatkowe szczegóły debugowania. Wyłącza się automatycznie po restarcie i mieści w tym samym limicie dysku.",
+      "verboseEnabled": "Włączono szczegółowe logowanie dla tej sesji.",
+      "verboseDisabled": "Wyłączono szczegółowe logowanie."
     }
   },
   "shortcuts": {

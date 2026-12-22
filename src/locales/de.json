@@ -1214,6 +1214,30 @@
         "forget": "Vergessen",
         "forgetDevice": "Klang von {0} vergessen"
       }
+    },
+    "diagnostics": {
+      "groupTitle": "Diagnose & Protokolle",
+      "description": "Exportiere eine einzelne .txt-Datei oder kopiere eine kompakte Zusammenfassung für Discord und GitHub Issues. Protokolle bleiben unter 7,5 MB und schonen die SSD.",
+      "privacyNote": "API-Schlüssel, Token, Cookies und Benutzernamen im Home-Pfad werden automatisch unkenntlich gemacht.",
+      "usage": "{{used}} / {{max}}",
+      "recentCrashTitle": "Ein aktueller Absturzbericht wurde gespeichert",
+      "recentCrashDesc": "Exportiere die Protokolldatei oder kopiere die Zusammenfassung unten, um das Problem zu melden.",
+      "exportBtn": "Protokoll exportieren",
+      "exportSuccess": "Diagnosebericht gespeichert unter {{path}}",
+      "exportError": "Diagnoseprotokolle konnten nicht exportiert werden",
+      "copyBtn": "Zusammenfassung kopieren",
+      "copiedBtn": "Kopiert!",
+      "copySuccess": "Kompakte Diagnosezusammenfassung in die Zwischenablage kopiert.",
+      "copyError": "Zusammenfassung konnte nicht kopiert werden",
+      "openFolderBtn": "Protokollordner öffnen",
+      "openFolderError": "Protokollordner konnte nicht geöffnet werden",
+      "clearBtn": "Protokolle löschen",
+      "clearSuccess": "Diagnoseprotokolle gelöscht.",
+      "clearError": "Diagnoseprotokolle konnten nicht gelöscht werden",
+      "verboseTitle": "Ausführliches Protokoll (diese Sitzung)",
+      "verboseDesc": "Erfasst vorübergehend zusätzliche Debug-Details. Wird beim Neustart automatisch zurückgesetzt und bleibt im selben Speicherlimit.",
+      "verboseEnabled": "Ausführliche Sitzungsprotokollierung aktiviert.",
+      "verboseDisabled": "Ausführliche Sitzungsprotokollierung deaktiviert."
     }
   },
   "shortcuts": {

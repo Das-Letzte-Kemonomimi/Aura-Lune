@@ -16,6 +16,7 @@ use tauri::Manager;
 use tracing::info;
 
 pub mod commands;
+pub mod logging;
 pub mod media_cache;
 pub mod media_protocol;
 pub mod platform;
@@ -27,6 +28,7 @@ pub use commands::autoeq::*;
 pub use commands::bookmarks::*;
 pub use commands::credits::*;
 pub use commands::devices::*;
+pub use commands::diagnostics::*;
 pub use commands::dialogs::*;
 pub use commands::discovery::*;
 pub use commands::downloads::*;
@@ -142,12 +144,7 @@ pub fn run() {
     let launch_started = std::time::Instant::now();
     platform::env::init_environment();
 
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::from_default_env()
-                .add_directive(tracing::Level::INFO.into()),
-        )
-        .init();
+    logging::init_logging();
 
     let rt = Arc::new(
         tokio::runtime::Builder::new_multi_thread()
@@ -507,6 +504,13 @@ pub fn run() {
             install_update,
             restart_after_update,
             reveal_main_window,
+            get_log_status,
+            set_verbose_logging,
+            get_diagnostic_report,
+            export_diagnostic_logs,
+            open_logs_folder,
+            clear_diagnostic_logs,
+            log_frontend_error,
         ])
         .build(tauri::generate_context!())
         .expect("Error while running the Tauri application")

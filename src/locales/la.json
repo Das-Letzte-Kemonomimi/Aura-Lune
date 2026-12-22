@@ -1214,6 +1214,30 @@
         "forget": "Obliviscere",
         "forgetDevice": "Sonum instrumenti {0} obliviscere"
       }
+    },
+    "diagnostics": {
+      "groupTitle": "Diagnostica et Commentarii",
+      "description": "Exporta unum fasciculum .txt vel describe summarium breve pro Discord et GitHub. Commentarii sub 7.5 MB continentur.",
+      "privacyNote": "Claves API, tesserae, crustula et nomina usorum in viis domesticis automatice celantur.",
+      "usage": "{{used}} / {{max}}",
+      "recentCrashTitle": "Relatio ruinae recentis servata est",
+      "recentCrashDesc": "Exporta fasciculum commentariorum vel describe summarium infra.",
+      "exportBtn": "Exporta Commentarios",
+      "exportSuccess": "Relatio diagnostica servata est in {{path}}",
+      "exportError": "Commentarii exportari non potuerunt",
+      "copyBtn": "Describe Summarium",
+      "copiedBtn": "Descriptum!",
+      "copySuccess": "Summarium diagnosticum in tabulam scriptoriam descriptum est.",
+      "copyError": "Summarium describi non potuit",
+      "openFolderBtn": "Aperi Indicem Commentariorum",
+      "openFolderError": "Index commentariorum aperiri non potuit",
+      "clearBtn": "Purga Commentarios",
+      "clearSuccess": "Commentarii diagnostici purgati sunt.",
+      "clearError": "Commentarii purgari non potuerunt",
+      "verboseTitle": "Commentarii Fusiores (haec sessio)",
+      "verboseDesc": "Temporarie plura indicia errorum inscribit. Post renovationem automatice restituitur.",
+      "verboseEnabled": "Commentarii fusiores pro hac sessione activati sunt.",
+      "verboseDisabled": "Commentarii fusiores inactivati sunt."
     }
   },
   "shortcuts": {

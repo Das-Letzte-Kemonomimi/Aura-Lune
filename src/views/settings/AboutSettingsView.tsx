@@ -8,6 +8,7 @@ import type { BuildInfo } from '../../types/updates';
 import { cn } from '../../utils/cn';
 import { usePlatformCapabilities } from '../../utils/platform';
 import rawReleases from '../../data/changelog.json';
+import { DiagnosticsSection } from './DiagnosticsSection';
 import { SettingsPage } from './SettingsPage';
 
 const DEFAULT_AUTHOR = 'Das Letzte Kemonomimi & Kamuri';
@@ -26,6 +27,7 @@ export interface AboutSettingsViewProps {
   language: Language;
   loc: Translations;
   onOpenHealthCheck: () => void;
+  showMessage?: (msg: string, isError?: boolean) => void;
 }
 
 export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
@@ -35,6 +37,7 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
   language: _language,
   loc,
   onOpenHealthCheck,
+  showMessage,
 }) => {
   const caps = usePlatformCapabilities();
   const handleOpenExternalUrl = async (url: string) => {
@@ -86,6 +89,9 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
         </Button>
       }
     >
+      {/* Diagnostics & crash logs */}
+      <DiagnosticsSection loc={loc} showMessage={showMessage} />
+
       {/* Creator links: Bandcamp & the Sorta app for AuDHD / ADHD */}
       <SettingsGroup label={loc.settings.group.links}>
         <SettingRow

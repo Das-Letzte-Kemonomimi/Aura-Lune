@@ -56,3 +56,10 @@ pub(super) fn default_downloads_dir() -> Option<PathBuf> {
 pub(super) fn default_pictures_dir() -> Option<PathBuf> {
     known_folder(&FOLDERID_Pictures).or_else(|| home_dir().map(|h| h.join("Pictures")))
 }
+
+pub(super) fn log_dir() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA")
+        .filter(|v| !v.is_empty())
+        .or_else(|| std::env::var_os("APPDATA").filter(|v| !v.is_empty()))
+        .map(|base| PathBuf::from(base).join(APP_IDENTIFIER).join("logs"))
+}

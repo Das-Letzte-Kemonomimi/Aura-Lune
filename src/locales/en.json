@@ -1214,6 +1214,30 @@
         "forget": "Forget",
         "forgetDevice": "Forget the sound of {0}"
       }
+    },
+    "diagnostics": {
+      "groupTitle": "Diagnostics & Logs",
+      "description": "Export a single .txt report or copy a compact summary for Discord and GitHub issues. Logs are capped under 7.5 MB with minimal disk writes.",
+      "privacyNote": "API keys, tokens, cookies, and home folder usernames are automatically redacted before saving or copying.",
+      "usage": "{{used}} / {{max}}",
+      "recentCrashTitle": "A recent crash report was captured",
+      "recentCrashDesc": "Export the log file or copy the summary below to share what happened.",
+      "exportBtn": "Export Log File",
+      "exportSuccess": "Diagnostic report saved to {{path}}",
+      "exportError": "Failed to export diagnostic logs",
+      "copyBtn": "Copy Summary",
+      "copiedBtn": "Copied!",
+      "copySuccess": "Compact diagnostic summary copied to clipboard.",
+      "copyError": "Failed to copy diagnostic summary",
+      "openFolderBtn": "Open Logs Folder",
+      "openFolderError": "Failed to open logs folder",
+      "clearBtn": "Clear Logs",
+      "clearSuccess": "Diagnostic logs cleared.",
+      "clearError": "Failed to clear diagnostic logs",
+      "verboseTitle": "Verbose Logging (this session)",
+      "verboseDesc": "Temporarily records extra debug details to help reproduce an issue. Resets automatically on restart and stays within the same disk cap.",
+      "verboseEnabled": "Verbose session logging enabled.",
+      "verboseDisabled": "Verbose session logging disabled."
     }
   },
   "shortcuts": {

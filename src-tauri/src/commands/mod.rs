@@ -3,6 +3,7 @@ pub mod autoeq;
 pub mod bookmarks;
 pub mod credits;
 pub mod devices;
+pub mod diagnostics;
 pub mod dialogs;
 pub mod discovery;
 pub mod downloads;
