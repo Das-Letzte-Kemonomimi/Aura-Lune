@@ -187,7 +187,12 @@ function runGit(root, args, { allowFail = false } = {}) {
 }
 
 function runShell(root, cmd, args) {
-  const res = spawnSync(cmd, args, { cwd: root, stdio: 'inherit' });
+  const isWinNpm = process.platform === 'win32' && cmd === 'npm';
+  const res = spawnSync(isWinNpm ? 'npm.cmd' : cmd, args, {
+    cwd: root,
+    stdio: 'inherit',
+    shell: isWinNpm,
+  });
   if (res.status !== 0) {
     throw new Error(`Command failed (${res.status}): ${cmd} ${args.join(' ')}`);
   }
