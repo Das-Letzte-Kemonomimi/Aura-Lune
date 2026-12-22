@@ -160,6 +160,9 @@ pub(super) fn init_environment() {
         if bin_dir.is_dir() {
             prepend_to_path(&bin_dir);
         }
+        if let Some(dir) = exe_dir.as_deref() {
+            prepend_to_path(dir);
+        }
         let plugin_dir = gst_root.join("lib").join("gstreamer-1.0");
         if plugin_dir.is_dir() {
             std::env::set_var("GST_PLUGIN_SYSTEM_PATH_1_0", &plugin_dir);

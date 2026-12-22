@@ -4,7 +4,7 @@ fn vcpkg_triplet() -> String {
     std::env::var("VCPKGRS_TRIPLET")
         .ok()
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| "x64-windows-static-md".to_string())
+        .unwrap_or_else(|| "x64-windows".to_string())
 }
 
 fn candidate_lib_dirs(triplet: &str) -> Vec<PathBuf> {
@@ -60,7 +60,12 @@ fn link_windows() {
             continue;
         }
         println!("cargo:rustc-link-search=native={}", lib_dir.display());
-        for stem in ["rubberband", "rubberband-static"] {
+        for stem in [
+            "rubberband",
+            "rubberband-dll",
+            "librubberband",
+            "rubberband-static",
+        ] {
             if lib_dir.join(format!("{stem}.lib")).is_file() {
                 if is_static {
                     println!("cargo:rustc-link-lib=static={stem}");

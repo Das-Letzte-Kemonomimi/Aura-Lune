@@ -14,7 +14,7 @@ To keep the port lean and maintainable long-term:
 |---|---|---|
 | **Release model** | **Stable releases only (`main` → `vX.Y.Z`); retire rolling `dev-build` releases** | Post-2.0, `dev-build` CI/CD adds dual-channel updater code, `auralune-dev` side-by-side identity logic, and a ~1 GB cache family per OS with little payoff. `dev` stays the integration branch with fast lint/test checks; only `main` builds and publishes release bundles (Linux + Windows). |
 | **Target ABI & installers** | **`x86_64-pc-windows-msvc`**, **NSIS `.exe`** + **Portable `.zip`** | Matches WebView2, GStreamer MSVC, and Tauri bundlers. Defer `aarch64` Windows and `.msi`. |
-| **DSP native libs** | **`vcpkg` manifest (`x64-windows-static-md`)** for Rubber Band & SoundTouch | Statically links both C/C++ DSP engines into the binary — **zero extra DSP DLLs** to stage or ship. Only GStreamer runtime DLLs need bundling. |
+| **DSP native libs** | **`vcpkg` manifest (`x64-windows`)** for Rubber Band & SoundTouch | vcpkg's `rubberband` port disallows static Windows triplets; dynamic DSP DLLs are staged alongside GStreamer runtime DLLs next to the executable. |
 | **Windows OS integration** | **GStreamer `wasapi2sink` + `GstDeviceMonitor`**, **`rfd`** for dialogs, and one slim **`windows`** crate | `GstDeviceMonitor` guarantees 1:1 device IDs with `wasapi2sink` (no COM device code); `rfd` keeps existing `dialogs.rs` IPC signatures intact; one `windows` crate covers `MessageBoxW`, `ShellExecuteW`, `SHOpenFolderAndSelectItems`, Known Folders, Credential Manager, DirectWrite fonts, DXGI GPU probe, and SMTC. |
 | **WebView2 media protocol** | **`useHttpsScheme: true`** (`https://auralune-media.localhost/...`) | Keeps CSP strictly free of `http://` and prevents mixed-content/CORS friction for covers, wallpapers, and Recap audio/canvas. |
 
@@ -182,7 +182,7 @@ Expose a single `PlatformCapabilities` DTO from Rust (fetched once at startup al
    - Install VS Build Tools (MSVC x64), Rust (`1.100.1`, `x86_64-pc-windows-msvc`), Node 22, and GStreamer MSVC 64-bit (**runtime + devel** MSIs).
    - Run `gst-inspect-1.0.exe` to confirm required elements exist in the official MSVC build:
      - `wasapi2sink`, `wasapisink`, `uridecodebin`, `queue`, `audioconvert`, `audioresample`, `capsfilter`, `volume`, `equalizer-10bands`, `equalizer-nbands`, `audiodynamic`, `spectrum`, `rglimiter`, `freeverb`, `bs2b` (`graph.rs` already tolerates missing `freeverb`/`bs2b`; verify `rglimiter`), and decoders (`flacdec`, `mpg123audiodec`/`avdec_mp3`, `vorbisdec`, `opusdec`, `faad`/`avdec_aac`, `wavparse`).
-   - Add `vcpkg.json` (`rubberband`, `soundtouch`) using `x64-windows-static-md` and update `crates/dsp-rubberband/build.rs` and `crates/dsp-soundtouch/build.rs` for MSVC linking (preserving `pkg-config` on Unix).
+   - Add `vcpkg.json` (`rubberband`, `soundtouch`) using `x64-windows` and update `crates/dsp-rubberband/build.rs` and `crates/dsp-soundtouch/build.rs` for MSVC linking (preserving `pkg-config` on Unix).
    - Audit bundled GStreamer plugin licenses (`gst-plugins-ugly`/`gst-libav`) against `GPL-3.0-or-later` and document in `docs/third-party-licenses.md`.
 
 **Exit criteria:** Single-channel Linux CI is green; `dsp-rubberband` and `dsp-soundtouch` compile and link statically on Windows MSVC.

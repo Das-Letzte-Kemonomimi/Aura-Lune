@@ -1,5 +1,6 @@
 param(
     [string]$GstRoot = $env:GSTREAMER_1_0_ROOT_MSVC_X86_64,
+    [string]$VcpkgBin = (Join-Path $PSScriptRoot "..\..\vcpkg_installed\x64-windows\bin"),
     [string]$OutDir = (Join-Path $PSScriptRoot "..\..\src-tauri\resources\gstreamer")
 )
 
@@ -135,6 +136,13 @@ foreach ($crt in @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")) {
         if (Test-Path $sysCandidate) {
             Copy-Item $sysCandidate -Destination $dest -Force
         }
+    }
+}
+
+# Stage vcpkg dynamic DSP runtime DLLs (Rubber Band, SoundTouch, and transitive deps).
+if ($VcpkgBin -and (Test-Path $VcpkgBin)) {
+    Get-ChildItem $VcpkgBin -Filter "*.dll" | ForEach-Object {
+        Copy-Item $_.FullName -Destination $OutBin -Force
     }
 }
 

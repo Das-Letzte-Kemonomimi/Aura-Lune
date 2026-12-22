@@ -164,7 +164,8 @@ jobs:
       GSTREAMER_VERSION: "1.24.13"
       GSTREAMER_1_0_ROOT_MSVC_X86_64: C:\gstreamer\1.0\msvc_x86_64
       VCPKG_ROOT: C:\vcpkg
-      VCPKG_DEFAULT_TRIPLET: x64-windows-static-md
+      VCPKG_DEFAULT_TRIPLET: x64-windows
+      VCPKGRS_TRIPLET: x64-windows
 
     steps:
       - name: Checkout source code
@@ -210,7 +211,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: vcpkg_installed
-          key: vcpkg-win-${{ hashFiles('vcpkg.json') }}-x64-windows-static-md
+          key: vcpkg-win-${{ hashFiles('vcpkg.json') }}-x64-windows
 
       - name: Install Rubber Band & SoundTouch via vcpkg
         if: steps.vcpkg-cache.outputs.cache-hit != 'true'
@@ -222,6 +223,7 @@ jobs:
         shell: pwsh
         run: |
           "$env:GSTREAMER_1_0_ROOT_MSVC_X86_64\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "$PWD\vcpkg_installed\$env:VCPKG_DEFAULT_TRIPLET\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           "PKG_CONFIG_PATH=$env:GSTREAMER_1_0_ROOT_MSVC_X86_64\lib\pkgconfig" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Stub frontend bundle
@@ -400,7 +402,8 @@ jobs:
       GSTREAMER_VERSION: "1.24.13"
       GSTREAMER_1_0_ROOT_MSVC_X86_64: C:\gstreamer\1.0\msvc_x86_64
       VCPKG_ROOT: C:\vcpkg
-      VCPKG_DEFAULT_TRIPLET: x64-windows-static-md
+      VCPKG_DEFAULT_TRIPLET: x64-windows
+      VCPKGRS_TRIPLET: x64-windows
 
     steps:
       - name: Checkout source code
@@ -451,7 +454,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: vcpkg_installed
-          key: vcpkg-win-${{ hashFiles('vcpkg.json') }}-x64-windows-static-md
+          key: vcpkg-win-${{ hashFiles('vcpkg.json') }}-x64-windows
 
       - name: Install Rubber Band & SoundTouch via vcpkg
         if: steps.vcpkg-cache.outputs.cache-hit != 'true'
@@ -463,14 +466,15 @@ jobs:
         shell: pwsh
         run: |
           "$env:GSTREAMER_1_0_ROOT_MSVC_X86_64\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "$PWD\vcpkg_installed\$env:VCPKG_DEFAULT_TRIPLET\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           "PKG_CONFIG_PATH=$env:GSTREAMER_1_0_ROOT_MSVC_X86_64\lib\pkgconfig" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Stage GStreamer runtime DLLs and plugins
         shell: pwsh
-        run: .\packaging\windows\stage-deps.ps1 -GstRoot $env:GSTREAMER_1_0_ROOT_MSVC_X86_64
+        run: .\packaging\windows\stage-deps.ps1 -GstRoot $env:GSTREAMER_1_0_ROOT_MSVC_X86_64 -VcpkgBin "$PWD\vcpkg_installed\$env:VCPKG_DEFAULT_TRIPLET\bin"
 
       - name: Build Tauri Windows NSIS installer
-        run: npm run tauri build -- --bundles nsis --config '{"bundle":{"resources":{"resources/gstreamer":"gstreamer"}}}'
+        run: npm run tauri build -- --bundles nsis --config '{"bundle":{"resources":{"resources/gstreamer/bin/*.dll":"./","resources/gstreamer/lib":"gstreamer/lib","resources/gstreamer/libexec":"gstreamer/libexec"}}}'
 
       - name: Verify staged binary and build portable archive
         shell: pwsh
