@@ -227,7 +227,6 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
         <SectionHeader
           as="h3"
           icon={<Upload size={20} />}
-          tone="cyan"
           title={t.covers.uploadCustomCover}
           description={t.covers.dragDropCoverHint}
           className="flex-1"
@@ -238,7 +237,7 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
             {t.settings.chooseFile}
           </Button>
           <Button variant="primary" onClick={handlePickLocalCover} disabled={isUploadingCustom}>
-            {isUploadingCustom ? <Spinner size="sm" tone="current" /> : <Upload />}
+            {isUploadingCustom ? <Spinner size="sm" /> : <Upload />}
             {isUploadingCustom ? t.covers.downloading : t.covers.uploadFromDisk}
           </Button>
         </div>
@@ -266,8 +265,8 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
           placeholder={t.covers.searchArtistPlaceholder}
           className="flex-1"
         />
-        <Button type="submit" variant="tinted" tone="cyan" disabled={isSearching}>
-          {isSearching ? <Spinner size="sm" tone="cyan" /> : <Search />}
+        <Button type="submit" variant="secondary" disabled={isSearching}>
+          {isSearching ? <Spinner size="sm" /> : <Search />}
           {t.covers.searchBtn}
         </Button>
       </form>
@@ -331,11 +330,11 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
                       <p className="mt-1 truncate text-xs text-fg-secondary" title={cand.artist}>
                         {cand.artist}
                       </p>
-                      <span className="mt-1.5 inline-block text-xxs font-semibold text-accent-pink">{cand.source}</span>
+                      <span className="mt-1.5 inline-block text-xxs font-semibold text-fg-muted">{cand.source}</span>
                     </div>
 
                     <Button variant="primary" size="sm" onClick={() => handleApply(cand)} disabled={isApplying !== null} className="w-full">
-                      {isSelected ? <Spinner size="sm" tone="current" /> : <Check />}
+                      {isSelected ? <Spinner size="sm" /> : <Check />}
                       {isSelected ? t.covers.downloading : t.covers.applyCover}
                     </Button>
                   </div>

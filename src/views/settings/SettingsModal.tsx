@@ -129,7 +129,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         title={loc.settings.title}
         subtitle={loc.settings.subtitle}
         icon={<Settings size={22} />}
-        tone="purple"
         onClose={onClose}
         closeLabel={loc.settings.close}
       />

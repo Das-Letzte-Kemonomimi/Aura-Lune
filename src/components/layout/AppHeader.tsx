@@ -77,7 +77,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           aria-label={loc.nav.commandPaletteTitle}
           className="h-8 rounded-xl px-2.5 text-fg-secondary hover:bg-white/8 hover:text-fg"
         >
-          <Command className="text-accent-purple" />
+          <Command />
           <Kbd size="xs" className="max-nav:hidden">Ctrl K</Kbd>
         </Button>
         <IconButton
@@ -87,7 +87,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           onClick={onOpenSettings}
           aria-haspopup="dialog"
           {...settingsHoverIntent}
-          className={cn('relative text-accent-purple hover:text-accent-purple', isSettingsOpen && 'bg-accent-purple/20')}
+          className={cn('relative', isSettingsOpen && 'bg-place text-white hover:text-white')}
         >
           <Settings />
           {updateAvailable && (

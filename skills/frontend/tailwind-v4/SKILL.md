@@ -23,7 +23,7 @@ There is no `tailwind.config.*`, and never `@tailwind` directives: v4 is configu
 
 The theme engine (`useThemeManager`) rewrites `--bg-*`, `--accent-*`, and `--text-*` on `<html>` at runtime:
 
-- **Surfaces**: `bg-deep`, `bg-surface`, `bg-surface-hover`, `bg-card`, `bg-ink`, `bg-field`, `bg-modal`, `bg-accent-gradient`
+- **Surfaces**: `bg-deep`, `bg-surface`, `bg-surface-hover`, `bg-card`, `bg-ink`, `bg-field`, `bg-modal`, `bg-accent-gradient`; neutral control fill `bg-tint` / `hover:bg-tint-strong`; current page `bg-place text-white`
 - **Borders**: `border-line` (subtle), `border-line-accent` (emphasis)
 - **Text**: `text-fg`, `text-fg-secondary`, `text-fg-muted`
 - **Accents**: `{bg,text,border,fill,…}-accent-{pink,purple,cyan,green,amber}`, fixed `accent-red`, `on-accent`; fixed brands `discord`, `lastfm`, `listenbrainz`
@@ -31,6 +31,24 @@ The theme engine (`useThemeManager`) rewrites `--bg-*`, `--accent-*`, and `--tex
 - **Text shadows / Fonts**: `text-shadow-soft|deep|glow`; `font-sans` (Outfit), `font-mono` (JetBrains Mono)
 
 Use slash opacity (`bg-accent-pink/15`, `border-accent-cyan/35`) in multiples of 5 (plus `/8` for hover surfaces) so utilities compile to live `color-mix()`. Colours outside the theme use Tailwind defaults (`text-slate-300`, `text-sky-400`), never hex. Tints come from `components/ui/tones.ts`.
+
+### Colour Roles
+
+Each colour has one job. Everything else is neutral.
+
+| Colour | Job |
+|---|---|
+| `bg-accent-gradient` | Play, plus at most one main action per screen (`primary`) |
+| purple | Where you are: selected page, tab, filter, option (the default tone of the primitives) |
+| pink | The music: artist, progress, favourite, playing row |
+| cyan | The signal: format, engine, active sound processing |
+| green | Bit-perfect, success |
+| amber | Marks and warnings: bookmarks, ratings, missing items |
+| red | Destructive actions, errors |
+
+- An action gets `variant="secondary"` and an uncoloured icon. Never pick a `tone` to tell neighbouring buttons apart; `tinted` reports a state that is on.
+- One surface level per section: a page section is `Card variant="panel"` (bordered); cards inside it have no border.
+- Glow (`shadow-halo-*`) belongs only to the stage, the play button and the playing row.
 
 ## Scales (rem/em Only)
 

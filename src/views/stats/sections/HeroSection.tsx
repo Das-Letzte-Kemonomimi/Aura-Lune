@@ -37,7 +37,7 @@ export const HeroSection = React.memo(function HeroSection({
         description={loc.stats.subtitle}
         actions={
           onOpenRecapModal && (
-            <Button variant="tinted" tone="pink" onClick={onOpenRecapModal} title={loc.nav.recapTitle || loc.nav.recap}>
+            <Button variant="secondary" onClick={onOpenRecapModal} title={loc.nav.recapTitle || loc.nav.recap}>
               <Sparkles /> {loc.nav.recap}
             </Button>
           )

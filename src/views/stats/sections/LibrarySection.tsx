@@ -28,7 +28,7 @@ export const LibrarySection = React.memo(function LibrarySection({
   const unexploredShare = library.total_tracks > 0 ? library.never_played / library.total_tracks : 0;
 
   return (
-    <SectionFrame icon={<Music size={16} />} tone="green" title={loc.stats.libraryTitle}>
+    <SectionFrame icon={<Music size={16} />} title={loc.stats.libraryTitle}>
       <div className="mb-5 grid grid-cols-[repeat(auto-fit,minmax(--spacing(32),1fr))] gap-3">
         <Figure label={loc.stats.libraryTracks} value={format.number(library.total_tracks)} />
         <Figure label={loc.stats.neverPlayed} value={format.number(library.never_played)} />
@@ -92,7 +92,6 @@ export const LibrarySection = React.memo(function LibrarySection({
                     size="sm"
                     label={loc.stats.playTrackTooltip}
                     onClick={() => onPlayTrack(track)}
-                    className="text-accent-pink hover:text-accent-pink"
                   >
                     <Play />
                   </IconButton>

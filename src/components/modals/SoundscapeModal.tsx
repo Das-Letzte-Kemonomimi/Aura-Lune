@@ -18,8 +18,8 @@ import {
 } from '../../utils/soundscapeAudio';
 import { cn } from '../../utils/cn';
 import { ToggleSwitch } from '../common';
-import { Button, Card, ModalBody, ModalHeader, ModalShell, RangeSlider, SettingRow, type Tone } from '../ui';
-import { iconTileTones, textTones } from '../ui/tones';
+import { Button, Card, ModalBody, ModalHeader, ModalShell, RangeSlider, SettingRow } from '../ui';
+import { iconTileTones } from '../ui/tones';
 
 interface SoundscapeModalProps {
   isOpen: boolean;
@@ -91,42 +91,36 @@ export const SoundscapeModal: React.FC<SoundscapeModalProps> = ({
     label: string;
     sublabel: string;
     icon: React.ReactNode;
-    tone: Tone;
   }> = [
     {
       key: 'rain',
       label: loc.soundscape.channelRain,
       sublabel: loc.soundscape.channelRainDesc,
       icon: <CloudRain size={18} />,
-      tone: 'cyan',
     },
     {
       key: 'vinyl',
       label: loc.soundscape.channelVinyl,
       sublabel: loc.soundscape.channelVinylDesc,
       icon: <Disc size={18} />,
-      tone: 'amber',
     },
     {
       key: 'campfire',
       label: loc.soundscape.channelCampfire,
       sublabel: loc.soundscape.channelCampfireDesc,
       icon: <Flame size={18} />,
-      tone: 'red',
     },
     {
       key: 'wind_chimes',
       label: loc.soundscape.channelWind,
       sublabel: loc.soundscape.channelWindDesc,
       icon: <Wind size={18} />,
-      tone: 'pink',
     },
     {
       key: 'cafe_brown',
       label: loc.soundscape.channelCafe,
       sublabel: loc.soundscape.channelCafeDesc,
       icon: <Coffee size={18} />,
-      tone: 'purple',
     },
   ];
 
@@ -139,7 +133,6 @@ export const SoundscapeModal: React.FC<SoundscapeModalProps> = ({
         title={loc.soundscape.title}
         subtitle={loc.soundscape.subtitle}
         icon={<Waves size={20} />}
-        tone="purple"
         onClose={onClose}
         closeLabel={loc.common.close}
       />
@@ -213,12 +206,12 @@ export const SoundscapeModal: React.FC<SoundscapeModalProps> = ({
             <Card
               key={chan.key}
               padding="none"
-              highlight={isActive && chan.tone}
+              highlight={isActive && 'purple'}
               className="flex flex-col gap-2 rounded-2xl px-3.5 py-3"
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <div className={cn('flex size-7.5 items-center justify-center rounded-lg', iconTileTones[chan.tone])}>
+                  <div className={cn('flex size-7.5 items-center justify-center rounded-lg', iconTileTones[isActive ? 'purple' : 'neutral'])}>
                     {chan.icon}
                   </div>
                   <div>
@@ -232,7 +225,7 @@ export const SoundscapeModal: React.FC<SoundscapeModalProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className={cn('min-w-9.5 text-right text-ui font-bold', isActive ? textTones[chan.tone] : 'text-fg-muted')}>
+                  <span className={cn('min-w-9.5 text-right text-ui font-bold', isActive ? 'text-fg' : 'text-fg-muted')}>
                     {Math.round(vol * 100)}%
                   </span>
                   <Button size="sm" onClick={() => handleChannelChange(chan.key, vol > 0 ? 0 : 0.6)}>
@@ -257,7 +250,7 @@ export const SoundscapeModal: React.FC<SoundscapeModalProps> = ({
         {/* Sync with the anime particles option */}
         <Card padding="none" className="px-4">
           <SettingRow
-            icon={<Sparkles size={16} className="text-accent-pink" />}
+            icon={<Sparkles size={16} />}
             title={loc.soundscape.autoSyncTitle}
             description={loc.soundscape.autoSyncDesc}
             control={

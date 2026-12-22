@@ -66,8 +66,7 @@ export const LyricLineRow = React.memo(function LyricLineRow({
         <div className="flex items-center gap-1.5">
           <Badge mono>{timeLabel}</Badge>
           <Button
-            variant="tinted"
-            tone="pink"
+            variant="secondary"
             size="sm"
             onClick={(e) => {
               e.stopPropagation();

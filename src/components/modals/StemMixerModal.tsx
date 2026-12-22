@@ -242,12 +242,12 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
           </Chip>
 
           {!mixerState.enabled ? (
-            <Button variant="tinted" tone="green" onClick={handleLoadStemsToPlayer} disabled={!stems}>
+            <Button variant="secondary" onClick={handleLoadStemsToPlayer} disabled={!stems}>
               <Play />
               {t.stems.loadStemsBtn}
             </Button>
           ) : (
-            <Button variant="tinted" tone="cyan" onClick={handleRestoreOriginalTrack} title={t.stems.restoreOriginalTooltip}>
+            <Button variant="secondary" onClick={handleRestoreOriginalTrack} title={t.stems.restoreOriginalTooltip}>
               <RotateCcw />
               {t.stems.returnToTrackBtn}
             </Button>
@@ -356,7 +356,6 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
         title={t.stems.modalTitle}
         subtitle={displayTrackTitle}
         icon={<Layers size={20} />}
-        tone="cyan"
         onClose={onClose}
         closeLabel={t.common.close}
       />

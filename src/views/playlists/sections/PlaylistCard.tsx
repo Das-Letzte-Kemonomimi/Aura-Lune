@@ -80,7 +80,7 @@ export const PlaylistCard: React.FC<PlaylistCardProps> = ({
   const menuContent = (
     <>
       <MenuItem
-        icon={<Play size={14} className="text-accent-pink" />}
+        icon={<Play size={14} />}
         disabled={empty}
         onClick={() => {
           setMenuOpen(false);
@@ -90,7 +90,7 @@ export const PlaylistCard: React.FC<PlaylistCardProps> = ({
         {loc.player.play}
       </MenuItem>
       <MenuItem
-        icon={<Shuffle size={14} className="text-accent-purple" />}
+        icon={<Shuffle size={14} />}
         disabled={empty}
         onClick={() => {
           setMenuOpen(false);
@@ -100,7 +100,7 @@ export const PlaylistCard: React.FC<PlaylistCardProps> = ({
         {loc.library.shuffleAll}
       </MenuItem>
       <MenuItem
-        icon={<Plus size={14} className="text-accent-cyan" />}
+        icon={<Plus size={14} />}
         disabled={empty}
         onClick={() => {
           setMenuOpen(false);
@@ -120,7 +120,7 @@ export const PlaylistCard: React.FC<PlaylistCardProps> = ({
         {playlist.pinned ? loc.playlists.unpin : loc.playlists.pin}
       </MenuItem>
       <MenuItem
-        icon={<Edit2 size={14} className="text-accent-cyan" />}
+        icon={<Edit2 size={14} />}
         onClick={() => {
           setMenuOpen(false);
           onEdit(playlist);
@@ -129,7 +129,7 @@ export const PlaylistCard: React.FC<PlaylistCardProps> = ({
         {loc.playlists.editDetails}
       </MenuItem>
       <MenuItem
-        icon={<Copy size={14} className="text-accent-purple" />}
+        icon={<Copy size={14} />}
         onClick={() => {
           setMenuOpen(false);
           onDuplicate(playlist);
@@ -138,7 +138,7 @@ export const PlaylistCard: React.FC<PlaylistCardProps> = ({
         {loc.playlists.duplicate}
       </MenuItem>
       <MenuItem
-        icon={<Download size={14} className="text-accent-pink" />}
+        icon={<Download size={14} />}
         onClick={() => {
           setMenuOpen(false);
           onExportM3u8(playlist);
@@ -233,7 +233,7 @@ export const PlaylistCard: React.FC<PlaylistCardProps> = ({
             label={loc.library.shuffleAll}
             disabled={empty}
             onClick={() => onShuffle(playlist)}
-            className="hidden text-accent-purple sm:inline-flex"
+            className="hidden sm:inline-flex"
           >
             <Shuffle />
           </IconButton>
@@ -242,7 +242,7 @@ export const PlaylistCard: React.FC<PlaylistCardProps> = ({
             label={loc.playlists.addToQueue}
             disabled={empty}
             onClick={() => onAddToQueue(playlist)}
-            className="hidden text-accent-cyan sm:inline-flex"
+            className="hidden sm:inline-flex"
           >
             <Plus />
           </IconButton>

@@ -59,7 +59,7 @@ export function ModelManagerModal({
             title={
               <span className="flex items-center gap-2">
                 {t.aiModels.device}
-                <span className="font-mono text-accent-pink">{capabilities.accelerator_device}</span>
+                <span className="font-mono text-fg">{capabilities.accelerator_device}</span>
               </span>
             }
             description={capabilities.hardware_acceleration ? t.aiModels.gpuDetected : t.aiModels.cpuDetected}
@@ -82,7 +82,6 @@ export function ModelManagerModal({
         title={t.aiModels.title}
         subtitle={t.aiModels.subtitle}
         icon={<Cpu size={20} />}
-        tone="purple"
         onClose={onClose}
         closeLabel={t.common.close}
       />

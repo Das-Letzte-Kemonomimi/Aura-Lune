@@ -165,7 +165,7 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
           <div>
             <span className="mb-1.5 block text-xs text-fg-muted">{loc.player.testSamples}</span>
             <div className="flex flex-wrap gap-2">
-              <Button variant="tinted" tone="pink" size="sm" onClick={loadSample} className="flex-1">
+              <Button variant="secondary" size="sm" onClick={loadSample} className="flex-1">
                 🌸 Skrzydła Białe
               </Button>
               {import.meta.env.DEV && (
@@ -173,7 +173,7 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
                   <Button size="sm" onClick={() => loadAndClose(SINE_WAV)} className="flex-1">
                     WAV 440 Hz
                   </Button>
-                  <Button variant="tinted" tone="cyan" size="sm" onClick={() => loadAndClose(SINE_OPUS)} className="flex-1">
+                  <Button variant="secondary" size="sm" onClick={() => loadAndClose(SINE_OPUS)} className="flex-1">
                     Opus 48 kHz
                   </Button>
                 </>
@@ -201,7 +201,7 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
           size="sm"
           onClick={() => setStatsModalTrack(currentPlayingTrack ?? trackForStats(status, filePath, loc.player.unknownArtist))}
           title={loc.player.trackStats}
-          className="h-8 rounded-xl px-2.5 text-accent-amber hover:text-accent-amber"
+          className="h-8 rounded-xl px-2.5"
         >
           <BarChart3 />
           <span className="font-mono tabular-nums">{currentPlayingTrack?.play_count || 0}</span>
@@ -214,7 +214,6 @@ export const PlayerToolbar: React.FC<PlayerToolbarProps> = React.memo(({
             variant="secondary"
             label={loc.queue.openContainingFolder}
             onClick={(e) => handleOpenContainingFolder(location, e)}
-            className="text-accent-cyan"
           >
             <FolderOpen />
           </IconButton>

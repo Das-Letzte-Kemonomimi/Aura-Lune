@@ -57,7 +57,7 @@ export const PlaybackSettingsView: React.FC<PlaybackSettingsViewProps> = (props)
   } = props;
 
   return (
-    <SettingsPage title={loc.settings.nav.playback} icon={<Play />} tone="green">
+    <SettingsPage title={loc.settings.nav.playback} icon={<Play />}>
       <SettingsGroup label={loc.settings.group.continuousPlay}>
         {/* Keep playing similar tracks when the queue ends */}
         <ToggleRow
@@ -120,7 +120,6 @@ export const PlaybackSettingsView: React.FC<PlaybackSettingsViewProps> = (props)
             <div>
               <SliderRow
                 label={loc.settings.silenceTrimmingThreshold}
-                tone="green"
                 min={-80}
                 max={-25}
                 step={2.5}

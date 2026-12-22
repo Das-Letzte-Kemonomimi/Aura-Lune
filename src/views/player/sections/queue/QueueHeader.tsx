@@ -108,8 +108,7 @@ export const QueueHeader: React.FC<QueueHeaderProps> = React.memo(({
         )}
 
         <Button
-          variant="tinted"
-          tone="cyan"
+          variant="secondary"
           size="sm"
           onClick={onPickFiles}
           title={loc.queue.addTracksTooltip}
@@ -121,8 +120,7 @@ export const QueueHeader: React.FC<QueueHeaderProps> = React.memo(({
         {totalCount > 0 && (
           <>
             <Button
-              variant="tinted"
-              tone="purple"
+              variant="secondary"
               size="sm"
               onClick={onOpenSaveModal}
               title={loc.queue.saveAsPlaylistTitle}
@@ -178,7 +176,7 @@ export const QueueHeader: React.FC<QueueHeaderProps> = React.memo(({
                 {loc.queue.removePlayed}
               </MenuItem>
               <MenuItem
-                icon={<Trash2 size={14} className="text-accent-amber" />}
+                icon={<Trash2 size={14} />}
                 disabled={!canClearUpcoming}
                 onClick={() => {
                   setToolsOpen(false);
@@ -188,7 +186,7 @@ export const QueueHeader: React.FC<QueueHeaderProps> = React.memo(({
                 {loc.queue.clearUpcoming}
               </MenuItem>
               <MenuItem
-                icon={<Shuffle size={14} className="text-accent-cyan" />}
+                icon={<Shuffle size={14} />}
                 disabled={!canShuffleUpcoming}
                 onClick={() => {
                   setToolsOpen(false);
@@ -198,7 +196,7 @@ export const QueueHeader: React.FC<QueueHeaderProps> = React.memo(({
                 {loc.queue.shuffleUpcoming}
               </MenuItem>
               <MenuItem
-                icon={<Copy size={14} className="text-accent-purple" />}
+                icon={<Copy size={14} />}
                 disabled={!canDedupe}
                 onClick={() => {
                   setToolsOpen(false);

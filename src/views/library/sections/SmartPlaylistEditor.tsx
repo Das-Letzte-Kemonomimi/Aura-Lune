@@ -192,7 +192,6 @@ export const SmartPlaylistEditor: React.FC<SmartPlaylistEditorProps> = ({ loc, a
               <span className="label-caps">{t.matchLabel}</span>
               <SegmentedControl
                 size="sm"
-                tone="cyan"
                 label={t.matchLabel}
                 value={draft.matchMode}
                 onChange={(matchMode) => update({ matchMode })}
@@ -270,7 +269,7 @@ export const SmartPlaylistEditor: React.FC<SmartPlaylistEditorProps> = ({ loc, a
               {!rulesKey ? t.incomplete : preview?.key === rulesKey ? fmt(t.matchCount, String(preview.count)) : ''}
             </span>
             {draft.id !== null && (
-              <Button variant="tinted" tone="red" onClick={() => setConfirmingDelete(true)}>
+              <Button variant="danger" onClick={() => setConfirmingDelete(true)}>
                 <Trash2 /> {t.delete}
               </Button>
             )}

@@ -66,7 +66,7 @@ export const MusicFoldersGroup: React.FC<MusicFoldersGroupProps> = ({
       <SettingsGroup
         label={text.title}
         actions={
-          <Button variant="tinted" tone="cyan" size="sm" disabled={disabled} onClick={onAddLibraryFolder}>
+          <Button variant="secondary" size="sm" disabled={disabled} onClick={onAddLibraryFolder}>
             <FolderPlus />
             {text.add}
           </Button>
@@ -79,7 +79,7 @@ export const MusicFoldersGroup: React.FC<MusicFoldersGroupProps> = ({
             {libraryFolders.map((folder) => (
               <li key={folder.path} className="px-4 py-3">
                 <div className="flex items-center gap-3">
-                  <Folder size={16} className="shrink-0 text-accent-cyan" />
+                  <Folder size={16} className="shrink-0" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-mono text-ui text-fg" title={folder.path}>
                       {folder.path}

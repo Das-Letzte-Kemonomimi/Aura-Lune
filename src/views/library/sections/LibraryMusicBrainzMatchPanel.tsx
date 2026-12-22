@@ -26,7 +26,6 @@ export const LibraryMusicBrainzMatchPanel: React.FC<LibraryMusicBrainzMatchPanel
         title={loc.covers.mbTitle}
         subtitle={loc.covers.mbSubtitle}
         icon={<Globe size={20} />}
-        tone="cyan"
         onClose={close}
         closeLabel={loc.common.close}
       />
@@ -70,8 +69,7 @@ export const LibraryMusicBrainzMatchPanel: React.FC<LibraryMusicBrainzMatchPanel
             </div>
 
             <Button
-              variant="tinted"
-              tone="cyan"
+              variant="secondary"
               onClick={() => handleSelectCandidateAndFetchCover(cand)}
               disabled={isFetchingCover}
             >

@@ -100,7 +100,7 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
       className="w-56"
     >
       <MenuItem
-        icon={<Play size={14} className="text-accent-pink" />}
+        icon={<Play size={14} />}
         onClick={() => {
           onClose();
           onPlayIndex(originalIdx, item);
@@ -109,7 +109,7 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
         {loc.queue.playThis}
       </MenuItem>
       <MenuItem
-        icon={<ListPlus size={14} className="text-accent-cyan" />}
+        icon={<ListPlus size={14} />}
         disabled={isCurrent || isAlreadyNext}
         onClick={() => {
           onClose();
@@ -166,7 +166,7 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
 
       {meta.album && (
         <MenuItem
-          icon={<Disc size={14} className="text-accent-purple" />}
+          icon={<Disc size={14} />}
           onClick={() => {
             onClose();
             onOpenAlbum(meta);
@@ -178,7 +178,7 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
       {meta.track && (
         <>
           <MenuItem
-            icon={<FolderPlus size={14} className="text-accent-amber" />}
+            icon={<FolderPlus size={14} />}
             onClick={() => {
               onClose();
               onAddToPlaylist(meta);
@@ -187,7 +187,7 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
             {loc.library.addToPlaylist}
           </MenuItem>
           <MenuItem
-            icon={<BarChart3 size={14} className="text-accent-amber" />}
+            icon={<BarChart3 size={14} />}
             onClick={() => {
               onClose();
               onOpenStats(meta);
@@ -196,7 +196,7 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
             {loc.player.trackStats}
           </MenuItem>
           <MenuItem
-            icon={<Radio size={14} className="text-accent-cyan" />}
+            icon={<Radio size={14} />}
             onClick={() => {
               onClose();
               if (meta.track) requestSongRadio(meta.track.id);
@@ -205,7 +205,7 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
             {loc.discovery.startRadio}
           </MenuItem>
           <MenuItem
-            icon={<Users size={14} className="text-accent-purple" />}
+            icon={<Users size={14} />}
             onClick={() => {
               onClose();
               if (meta.track) requestSongCredits(meta.track.id);
@@ -217,7 +217,7 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
       )}
       {isYouTubeTrack && parsedProvider && (
         <MenuItem
-          icon={<Download size={14} className="text-accent-purple" />}
+          icon={<Download size={14} />}
           onClick={() => {
             onClose();
             void invoke('ytdlp_enqueue_provider_items', {
@@ -236,7 +236,7 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
       {!isRemoteItem && (
         <>
           <MenuItem
-            icon={<ImageIcon size={14} className="text-accent-pink" />}
+            icon={<ImageIcon size={14} />}
             onClick={() => {
               onClose();
               onMatchCover(meta);
@@ -245,7 +245,7 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
             {loc.covers.matchCoverTitle}
           </MenuItem>
           <MenuItem
-            icon={<FolderOpen size={14} className="text-accent-cyan" />}
+            icon={<FolderOpen size={14} />}
             onClick={() => {
               onClose();
               onOpenFolder(item.uri);

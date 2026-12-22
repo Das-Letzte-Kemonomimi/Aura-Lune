@@ -58,7 +58,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
   ];
 
   return (
-    <SettingsPage title={loc.settings.nav.general} icon={<Settings />} tone="purple">
+    <SettingsPage title={loc.settings.nav.general} icon={<Settings />}>
       <SettingsGroup label={loc.settings.language}>
         <SettingRow
           compact
@@ -94,7 +94,6 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
           control={
             <SegmentedControl
               size="sm"
-              tone="purple"
               label={loc.settings.albumPlaybackTitle}
               items={albumModes.map((m) => ({ value: m.id, label: m.short }))}
               value={albumPlaybackMode}

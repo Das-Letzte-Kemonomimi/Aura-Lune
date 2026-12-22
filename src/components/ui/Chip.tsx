@@ -5,7 +5,7 @@ import { iconSize } from './iconSize';
 import { pressedTones, type Tone } from './tones';
 
 const chipVariants = cva(
-  'inline-flex items-center justify-center gap-1.5 rounded-lg border border-line bg-white/5 font-semibold whitespace-nowrap text-fg-secondary hover:text-fg',
+  'inline-flex items-center justify-center gap-1.5 rounded-lg border border-transparent bg-tint font-semibold whitespace-nowrap text-fg-secondary hover:text-fg',
   {
     variants: {
       size: {
@@ -30,7 +30,7 @@ export interface ChipProps
 }
 
 /** Toggle chip (presets, filters, on/off options). */
-export function Chip({ pressed, tone = 'pink', size, type = 'button', className, ...props }: ChipProps) {
+export function Chip({ pressed, tone = 'purple', size, type = 'button', className, ...props }: ChipProps) {
   return (
     <button
       type={type}
@@ -53,7 +53,7 @@ export interface OptionCardProps extends Omit<React.ComponentProps<'button'>, 'a
  * A large selectable option with a title and description (UI scale, icon style). It is the
  * card-sized sibling of `Chip`: the same pressed tint, laid out as a column.
  */
-export function OptionCard({ pressed, tone = 'pink', orientation = 'column', type = 'button', className, ...props }: OptionCardProps) {
+export function OptionCard({ pressed, tone = 'purple', orientation = 'column', type = 'button', className, ...props }: OptionCardProps) {
   return (
     <button
       type={type}

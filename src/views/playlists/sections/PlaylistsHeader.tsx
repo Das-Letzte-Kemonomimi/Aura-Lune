@@ -47,11 +47,11 @@ export const PlaylistsHeader: React.FC<PlaylistsHeaderProps> = ({
             <Button variant="primary" onClick={onOpenCreate}>
               <Plus /> {loc.playlists.newPlaylist}
             </Button>
-            <Button variant="tinted" tone="purple" onClick={requestDescribePlaylist}>
+            <Button variant="secondary" onClick={requestDescribePlaylist}>
               <Sparkles /> {loc.playlists.describeWithAi}
             </Button>
             <Button onClick={onImportM3u8}>
-              <Upload className="text-accent-cyan" /> {loc.playlists.importM3u8}
+              <Upload /> {loc.playlists.importM3u8}
             </Button>
           </div>
         }

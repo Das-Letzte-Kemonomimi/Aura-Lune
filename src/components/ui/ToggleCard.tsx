@@ -7,7 +7,8 @@ export interface ToggleCardProps {
   title: string;
   description?: React.ReactNode;
   icon: React.ReactNode;
-  tone: Tone;
+  /** Colour while the feature is on: `cyan` for sound processing, purple (the default) for anything else. */
+  tone?: Tone;
   /** Status badges shown after the title. */
   badges?: React.ReactNode;
   checked: boolean;
@@ -26,7 +27,7 @@ export function ToggleCard({
   title,
   description,
   icon,
-  tone,
+  tone = 'purple',
   badges,
   checked,
   onChange,
@@ -37,7 +38,7 @@ export function ToggleCard({
     <Card highlight={checked && tone}>
       <SectionHeader
         icon={icon}
-        tone={tone}
+        tone={checked ? tone : 'neutral'}
         title={
           badges ? (
             <span className="flex flex-wrap items-center gap-2">

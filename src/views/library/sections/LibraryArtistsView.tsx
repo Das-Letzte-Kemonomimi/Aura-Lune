@@ -126,9 +126,9 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
           fallbackIcon={<Mic2 />}
           eyebrow={
             <>
-              <Badge tone="pink" className="tracking-wider uppercase">{loc.library.artists}</Badge>
+              <Badge className="tracking-wider uppercase">{loc.library.artists}</Badge>
               {selectedArtist.totalPlays > 0 && (
-                <Badge tone="amber" mono>
+                <Badge mono>
                   <Flame size={11} /> {selectedArtist.totalPlays}
                 </Badge>
               )}
@@ -155,12 +155,11 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
               <Button variant="primary" onClick={() => playTracks.length > 0 && handlePlayLibraryTrack(playTracks[0], playTracks)}>
                 <Play fill="currentColor" /> {loc.player.play}
               </Button>
-              <Button variant="tinted" tone="pink" onClick={() => handleShuffleAll(playTracks)}>
+              <Button variant="secondary" onClick={() => handleShuffleAll(playTracks)}>
                 <Shuffle /> {loc.library.shuffleAll}
               </Button>
               <Button
-                variant="tinted"
-                tone="cyan"
+                variant="secondary"
                 onClick={async () => {
                   if (playTracks.length === 0) return;
                   try {
@@ -181,7 +180,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
         {artistAlbums.length > 0 && (
           <Card variant="panel" padding="md">
             <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-fg">
-              <Disc size={16} className="text-accent-purple" /> {loc.library.albums} ({artistAlbums.length})
+              <Disc size={16} /> {loc.library.albums} ({artistAlbums.length})
             </h3>
             <div className={albumGridClass}>
               {artistAlbums.map((album) => (
@@ -209,7 +208,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
             tracks={otherTracks}
             title={
               <>
-                <Users size={16} className="text-accent-cyan" /> {loc.library.alsoAppearsOn} ({otherTracks.length})
+                <Users size={16} /> {loc.library.alsoAppearsOn} ({otherTracks.length})
               </>
             }
           />
@@ -248,7 +247,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
                     // A lazy, async-decoded <img> (not a CSS background): off-screen covers are not fetched or decoded up front
                     <img src={artist.sampleCover} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
                   ) : (
-                    <Mic2 size={26} className="text-accent-pink" />
+                    <Mic2 size={26} />
                   )}
                 </div>
 
@@ -259,10 +258,10 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     <Badge>{fmt(loc.library.artistTracksCount, String(artist.tracks.length + artist.otherTracks.length))}</Badge>
                     {artist.albumIds.size > 0 && (
-                      <Badge tone="purple">{fmt(loc.library.artistAlbumsCount, String(artist.albumIds.size))}</Badge>
+                      <Badge>{fmt(loc.library.artistAlbumsCount, String(artist.albumIds.size))}</Badge>
                     )}
                     {artist.totalPlays > 0 && (
-                      <Badge tone="pink">
+                      <Badge>
                         <Flame size={10} /> {artist.totalPlays}
                       </Badge>
                     )}
@@ -272,8 +271,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
 
               <div className="mt-auto flex gap-2" onClick={(e) => e.stopPropagation()}>
                 <Button
-                  variant="tinted"
-                  tone="pink"
+                  variant="secondary"
                   size="sm"
                   className="flex-1"
                   onClick={() => {
@@ -287,7 +285,6 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
                   variant="secondary"
                   size="sm"
                   label={loc.library.addToQueue}
-                  className="text-accent-cyan"
                   onClick={async () => {
                     const sorted = playableTracks(artist);
                     if (sorted.length === 0) return;

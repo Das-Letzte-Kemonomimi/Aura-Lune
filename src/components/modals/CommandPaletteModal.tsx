@@ -199,7 +199,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         type: 'action',
         title: loc.commandPalette.actionShuffleAll,
         subtitle: loc.commandPalette.actionShuffleAllSubtitle,
-        icon: <Shuffle size={18} className="text-accent-pink" />,
+        icon: <Shuffle size={18} />,
         badge: '1.0',
         onExecute: () => {
           if (onShuffleAll) {
@@ -213,7 +213,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         type: 'action',
         title: loc.commandPalette.actionHealthCheck,
         subtitle: loc.commandPalette.actionHealthCheckSubtitle,
-        icon: <Activity size={18} className="text-accent-green" />,
+        icon: <Activity size={18} />,
         badge: 'v1.0',
         onExecute: () => {
           if (onOpenHealthCheck) {
@@ -654,7 +654,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       label={loc.commandPalette.placeholder}
     >
         <div className="flex items-center gap-3 border-b border-line bg-white/2 px-5 py-4">
-          <Search size={22} className="shrink-0 text-accent-purple" />
+          <Search size={22} className="shrink-0" />
           {/* Borderless by design: the field is focused for as long as the palette is open, so the
               panel itself shows where typing goes and a focus ring would only outline the header. */}
           <input

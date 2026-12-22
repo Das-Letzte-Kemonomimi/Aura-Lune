@@ -137,7 +137,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
           }
           description={copy.subtitle}
           actions={
-            <Button variant="tinted" tone="purple" onClick={openProviders}>
+            <Button variant="secondary" onClick={openProviders}>
               {copy.providersTitle}
             </Button>
           }

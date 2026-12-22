@@ -113,7 +113,6 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
         title={loc.radio.addCustomStation}
         subtitle={loc.radio.addStationSubtitle}
         icon={<Radio size={20} />}
-        tone="cyan"
         onClose={handleClose}
         closeLabel={loc.common.close}
       />
@@ -173,8 +172,7 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <Button
-                    variant="tinted"
-                    tone="cyan"
+                    variant="secondary"
                     size="sm"
                     disabled={isUploadingCover}
                     onClick={handlePickCover}

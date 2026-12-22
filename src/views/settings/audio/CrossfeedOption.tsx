@@ -36,7 +36,6 @@ export const CrossfeedOption: React.FC<CrossfeedOptionProps> = ({
           {/* Preset choice: Default / ChuMoy / JanMeier / Custom */}
           <SegmentedControl
             size="sm"
-            tone="cyan"
             label={loc.settings.crossfeedTitle}
             items={presets.map((p) => ({ value: p.id, label: p.label }))}
             value={crossfeedPreset}
@@ -47,7 +46,6 @@ export const CrossfeedOption: React.FC<CrossfeedOptionProps> = ({
           {/* Frequency and feed sliders (editable with the Custom preset) */}
           <SliderRow
             label={loc.settings.crossfeedFcut}
-            tone="cyan"
             min={300}
             max={2000}
             step={25}
@@ -58,7 +56,6 @@ export const CrossfeedOption: React.FC<CrossfeedOptionProps> = ({
           />
           <SliderRow
             label={loc.settings.crossfeedFeed}
-            tone="cyan"
             min={10}
             max={150}
             step={5}

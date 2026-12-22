@@ -151,7 +151,7 @@ export const ExportForm: React.FC<ExportFormProps> = (props) => {
               {loc.settings.sourceFile}
             </FieldLabel>
             {(currentPlayingTrack?.path || status.current_track?.uri) && (
-              <Button variant="tinted" tone="pink" size="sm" onClick={onUseCurrentTrackAsSource}>
+              <Button variant="secondary" size="sm" onClick={onUseCurrentTrackAsSource}>
                 <Music />
                 {loc.settings.useCurrentTrack}
               </Button>
@@ -160,7 +160,7 @@ export const ExportForm: React.FC<ExportFormProps> = (props) => {
           <div className="flex gap-2">
             <TextField id={`${id}-source`} mono value={filePath} onChange={(e) => onFilePathChange(e.target.value)} />
             <Button disabled={isPickingSource} onClick={onPickTranscodeSource} title={loc.settings.chooseSource}>
-              {isPickingSource ? <Spinner size="sm" tone="cyan" /> : <FolderOpen className="text-accent-cyan" />}
+              {isPickingSource ? <Spinner size="sm" /> : <FolderOpen />}
               {loc.settings.chooseFile}
             </Button>
           </div>
@@ -185,7 +185,7 @@ export const ExportForm: React.FC<ExportFormProps> = (props) => {
               onClick={onPickTranscodeDestination}
               title={loc.settings.chooseDestination}
             >
-              {isPickingDestination ? <Spinner size="sm" /> : <Save className="text-accent-pink" />}
+              {isPickingDestination ? <Spinner size="sm" /> : <Save />}
               {loc.settings.chooseDestination}
             </Button>
           </div>
@@ -195,7 +195,6 @@ export const ExportForm: React.FC<ExportFormProps> = (props) => {
           <FieldLabel>{loc.settings.targetFormat}</FieldLabel>
           <SegmentedControl
             label={loc.settings.targetFormat}
-            tone="purple"
             items={(['Opus', 'Flac', 'Wav'] as const).map((f) => ({ value: f, label: formatLabels[f] }))}
             value={transcodeFormat}
             onChange={onTranscodeFormatChange}
@@ -205,7 +204,6 @@ export const ExportForm: React.FC<ExportFormProps> = (props) => {
         {transcodeFormat === 'Opus' && (
           <SliderRow
             label={loc.settings.opusBitrate}
-            tone="cyan"
             min={64}
             max={320}
             step={32}
@@ -232,7 +230,6 @@ export const ExportForm: React.FC<ExportFormProps> = (props) => {
       {/* Add the rendered file to the queue automatically */}
       <ToggleCard
         icon={<ListPlus size={20} />}
-        tone="cyan"
         title={loc.settings.transcodeAutoEnqueue}
         checked={transcodeAutoEnqueue}
         onChange={onTranscodeAutoEnqueueChange}
@@ -243,7 +240,6 @@ export const ExportForm: React.FC<ExportFormProps> = (props) => {
         <Card highlight="pink" className="flex flex-col gap-3 motion-safe:animate-fade-in">
           <SectionHeader
             icon={<Spinner />}
-            tone="pink"
             title={loc.settings.transcodeRendering}
             description={loc.settings.transcodeGstreamerBgDesc}
             actions={
@@ -251,7 +247,7 @@ export const ExportForm: React.FC<ExportFormProps> = (props) => {
                 <span className="font-mono text-ui text-fg-muted">
                   {Math.floor(transcodeElapsedSeconds / 60)}:{(transcodeElapsedSeconds % 60).toString().padStart(2, '0')}
                 </span>
-                <span className="font-mono text-md font-extrabold text-accent-pink">{percent}%</span>
+                <span className="font-mono text-md font-extrabold text-fg">{percent}%</span>
               </>
             }
           />
@@ -261,7 +257,7 @@ export const ExportForm: React.FC<ExportFormProps> = (props) => {
             className={cn(percent === 0 && 'motion-safe:animate-pulse')}
           />
           <div className="flex justify-end">
-            <Button variant="tinted" tone="cyan" size="sm" onClick={onMinimizeToBackground}>
+            <Button variant="secondary" size="sm" onClick={onMinimizeToBackground}>
               <ArrowRight />
               {loc.settings.transcodeRunInBackground}
             </Button>
@@ -270,7 +266,7 @@ export const ExportForm: React.FC<ExportFormProps> = (props) => {
       )}
 
       <Button variant="primary" size="lg" onClick={onTranscode} disabled={isTranscoding || !transcodeOutput.trim() || isRemoteSource} className="w-full py-3.5">
-        {isTranscoding && <Spinner size="md" tone="current" />}
+        {isTranscoding && <Spinner size="md" />}
         {isTranscoding ? fmt(loc.settings.transcodeRenderingProgress, String(percent)) : loc.settings.exportOpus}
       </Button>
 

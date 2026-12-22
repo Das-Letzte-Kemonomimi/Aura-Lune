@@ -129,7 +129,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
       alt: 'Neon Lineout',
       title: loc.settings.iconStyleLineout,
       desc: loc.settings.iconStyleLineoutDesc,
-      tone: 'pink',
     },
     {
       style: 'classic',
@@ -137,12 +136,11 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
       alt: 'Classic Anime',
       title: loc.settings.iconStyleClassic,
       desc: loc.settings.iconStyleClassicDesc,
-      tone: 'purple',
     },
   ] as const;
 
   return (
-    <SettingsPage title={loc.settings.nav.appearance} icon={<Palette />} tone="pink">
+    <SettingsPage title={loc.settings.nav.appearance} icon={<Palette />}>
       {/* Anime theme presets */}
       <SettingsGroup label={loc.settings.themes}>
         {themes.length > 0 && (
@@ -160,16 +158,15 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
                 <OptionCard
                   key={th.id}
                   pressed={isActive}
-                  tone="pink"
                   onClick={() => onSelectTheme(th.id)}
                   className={cn(
                     'min-w-0 gap-2 overflow-hidden px-3 py-2.5',
-                    isActive && 'shadow-halo shadow-accent-pink/25',
+                    
                   )}
                 >
                   <span className="flex w-full min-w-0 items-center justify-between gap-2">
                     <span className="min-w-0 truncate text-sm font-bold text-fg">{th.name}</span>
-                    {isActive && <Badge tone="pink">{loc.settings.themeCurrent}</Badge>}
+                    {isActive && <Badge tone="purple">{loc.settings.themeCurrent}</Badge>}
                   </span>
                   <span className="w-full text-xs leading-snug text-fg-muted">
                     {th.attribution || 'Auralune Theme'}
@@ -199,7 +196,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             <OptionCard
               key={opt.value}
               pressed={pageWidth === opt.value}
-              tone="cyan"
               onClick={() => setPageWidth(opt.value)}
               className="items-stretch gap-2 p-3 aria-pressed:text-fg"
             >
@@ -284,7 +280,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
         >
           <SegmentedControl
             size="sm"
-            tone="cyan"
             label={loc.settings.uiScaleLayoutTitle}
             items={scaleOptions.map((item) => ({ value: String(item.scale), label: item.label }))}
             value={selectedScale ? String(selectedScale.scale) : ''}
@@ -316,7 +311,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
                   orientation="row"
                   key={opt.style}
                   pressed={isActive}
-                  tone={opt.tone}
                   onClick={() => onSelectIconStyle(opt.style)}
                   className="justify-start px-3 py-2.5 aria-pressed:text-fg"
                 >
@@ -376,7 +370,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             />
             <div className="flex flex-wrap gap-2">
               <Button onClick={onPickWallpaperFromDisk} title={loc.settings.chooseWallpaper}>
-                <FolderOpen className="text-accent-cyan" />
+                <FolderOpen />
                 {loc.settings.chooseFile}
               </Button>
               <Button onClick={onUploadBgImage}>
@@ -416,7 +410,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
         <div className="flex flex-col gap-5 px-4 py-3">
           <SliderRow
             label={loc.settings.themeOpacity}
-            tone="cyan"
             min={0}
             max={0.9}
             step={0.05}
@@ -426,7 +419,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
           />
           <SliderRow
             label={loc.settings.cardOpacity}
-            tone="amber"
             min={SURFACE_OPACITY_MIN}
             max={1}
             step={0.05}
@@ -436,7 +428,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
           />
           <SliderRow
             label={loc.settings.ambienceOpacity}
-            tone="pink"
             min={AMBIENCE_OPACITY_MIN}
             max={1}
             step={0.05}
@@ -446,7 +437,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
           />
           <SliderRow
             label={loc.settings.themeBlur}
-            tone="purple"
             min={0}
             max={30}
             step={1}

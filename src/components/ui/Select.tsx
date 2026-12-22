@@ -91,7 +91,7 @@ export function Select<V extends string | number>({
           className="w-full min-w-0 justify-between bg-field hover:bg-field"
         >
           <span className="min-w-0 truncate">{current?.label}</span>
-          <ChevronDown className="shrink-0 text-accent-pink" aria-hidden="true" />
+          <ChevronDown className="shrink-0 text-fg-muted" aria-hidden="true" />
         </Button>
       }
     >

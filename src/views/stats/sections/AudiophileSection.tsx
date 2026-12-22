@@ -14,7 +14,7 @@ export const AudiophileSection = React.memo(function AudiophileSection({ recap, 
   const { audiophile, totals } = recap;
   if (totals.listened_ms <= 0) {
     return (
-      <SectionFrame icon={<Headphones size={16} />} tone="cyan" title={loc.stats.audioTitle}>
+      <SectionFrame icon={<Headphones size={16} />} title={loc.stats.audioTitle}>
         <PanelHint>{loc.stats.topEmpty}</PanelHint>
       </SectionFrame>
     );
@@ -28,7 +28,7 @@ export const AudiophileSection = React.memo(function AudiophileSection({ recap, 
   ];
 
   return (
-    <SectionFrame icon={<Headphones size={16} />} tone="cyan" title={loc.stats.audioTitle}>
+    <SectionFrame icon={<Headphones size={16} />} title={loc.stats.audioTitle}>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(56),1fr))] gap-6">
         <div>
           <ChartTitle>{loc.stats.formatsLabel}</ChartTitle>

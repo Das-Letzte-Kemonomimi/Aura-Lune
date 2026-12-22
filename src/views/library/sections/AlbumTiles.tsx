@@ -114,7 +114,7 @@ function AlbumYearBadge({
   if (!yearText) return null;
   const yearTooltip = years.length > 1 ? `${yearLabel}: ${years.join(', ')}` : undefined;
   return (
-    <Badge tone="purple" size="xs" mono title={yearTooltip}>
+    <Badge size="xs" mono title={yearTooltip}>
       {yearText}
     </Badge>
   );
@@ -188,7 +188,6 @@ export const AlbumTile = React.memo(function AlbumTile({
                 e.stopPropagation();
                 actions.queue(album);
               }}
-              className="text-accent-cyan"
             >
               <Plus />
             </IconButton>
@@ -201,7 +200,6 @@ export const AlbumTile = React.memo(function AlbumTile({
               e.stopPropagation();
               actions.coverPicker(album);
             }}
-            className="text-accent-pink"
           >
             <Sparkles />
           </IconButton>
@@ -236,16 +234,16 @@ export const AlbumTile = React.memo(function AlbumTile({
                 </IconButton>
               }
             >
-              <MenuItem icon={<Play size={14} className="text-accent-pink" />} onClick={() => { setMenuOpen(false); actions.play(album); }}>
+              <MenuItem icon={<Play size={14} />} onClick={() => { setMenuOpen(false); actions.play(album); }}>
                 {loc.player.play}
               </MenuItem>
-              <MenuItem icon={<Plus size={14} className="text-accent-cyan" />} onClick={() => { setMenuOpen(false); actions.queue(album); }}>
+              <MenuItem icon={<Plus size={14} />} onClick={() => { setMenuOpen(false); actions.queue(album); }}>
                 {loc.library.addToQueue}
               </MenuItem>
-              <MenuItem icon={<Sparkles size={14} className="text-accent-pink" />} onClick={() => { setMenuOpen(false); actions.coverPicker(album); }}>
+              <MenuItem icon={<Sparkles size={14} />} onClick={() => { setMenuOpen(false); actions.coverPicker(album); }}>
                 {loc.covers.matchCover}
               </MenuItem>
-              <MenuItem icon={<Search size={14} className="text-accent-purple" />} onClick={() => { setMenuOpen(false); actions.musicBrainz(album); }}>
+              <MenuItem icon={<Search size={14} />} onClick={() => { setMenuOpen(false); actions.musicBrainz(album); }}>
                 MusicBrainz
               </MenuItem>
             </Popover>
@@ -311,13 +309,13 @@ export const AlbumRow = React.memo(function AlbumRow({ album, stats, durText, pl
 
       {/* Actions; clicks here do not open the album */}
       <div className="flex shrink-0 items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-        <Button variant="tinted" tone="pink" size="sm" onClick={() => actions.play(album)}>
+        <Button variant="secondary" size="sm" onClick={() => actions.play(album)}>
           {loc.player.play}
         </Button>
-        <IconButton variant="secondary" size="sm" label={loc.library.addToQueue} onClick={() => actions.queue(album)} className="text-accent-cyan">
+        <IconButton variant="secondary" size="sm" label={loc.library.addToQueue} onClick={() => actions.queue(album)}>
           <Plus />
         </IconButton>
-        <IconButton variant="secondary" size="sm" label={loc.covers.matchCover} title={loc.covers.matchCoverTitle} onClick={() => actions.coverPicker(album)} className="text-accent-pink">
+        <IconButton variant="secondary" size="sm" label={loc.covers.matchCover} title={loc.covers.matchCoverTitle} onClick={() => actions.coverPicker(album)}>
           <Sparkles />
         </IconButton>
         <IconButton variant="secondary" size="sm" label="MusicBrainz" onClick={() => actions.musicBrainz(album)}>

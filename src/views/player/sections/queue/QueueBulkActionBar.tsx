@@ -35,7 +35,7 @@ export const QueueBulkActionBar: React.FC<QueueBulkActionBarProps> = React.memo(
         <Badge tone="purple">{fmt(loc.queue.selectedCount, String(selectedCount))}</Badge>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
-        <Button variant="tinted" tone="cyan" size="sm" onClick={onPlayNextSelected}>
+        <Button variant="secondary" size="sm" onClick={onPlayNextSelected}>
           <ListPlus />
           {loc.queue.playNext}
         </Button>

@@ -59,7 +59,7 @@ interface FacetColumnProps<K> {
   onSelect: (key: K | null) => void;
 }
 
-const facetRow = 'flex w-full justify-between gap-1.5 rounded-sm px-2 py-1 text-left text-xs font-normal text-fg-secondary hover:bg-white/5 hover:text-fg aria-pressed:bg-accent-pink aria-pressed:font-bold aria-pressed:text-on-accent';
+const facetRow = 'flex w-full justify-between gap-1.5 rounded-sm px-2 py-1 text-left text-xs font-normal text-fg-secondary hover:bg-white/5 hover:text-fg aria-pressed:bg-accent-purple/35 aria-pressed:font-bold aria-pressed:text-fg';
 
 /** One facet column: heading with the value count, a search field and the selectable values. */
 function FacetColumn<K extends string | number>({
@@ -245,7 +245,7 @@ export const FacetsFilterPane: React.FC<FacetsFilterPaneProps> = ({
     <Card variant="inset" padding="none" className="flex flex-col gap-2 p-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Layers size={16} className="text-accent-pink" />
+          <Layers size={16} />
           <span className="text-ui font-bold text-fg">{loc.facetsFilter.title}</span>
           {hasActiveFilter && (
             <Badge tone="cyan" mono>

@@ -103,7 +103,6 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
         title={loc.sleepTimerModal.title}
         subtitle={loc.sleepTimerModal.subtitle}
         icon={<Moon size={20} />}
-        tone="purple"
         onClose={onClose}
         closeLabel={loc.common.close}
       />
@@ -113,10 +112,10 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
         {remainingSec !== null && remainingSec > 0 && (
           <Callout tone="purple" className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <Clock size={18} className="text-accent-cyan" />
+              <Clock size={18} />
               <div>
                 <span className="block text-xs text-fg-muted">{loc.sleepTimerModal.activeTimer}</span>
-                <span className="font-mono text-lg font-bold text-accent-cyan">{formatCountdown(remainingSec)}</span>
+                <span className="font-mono text-lg font-bold text-fg">{formatCountdown(remainingSec)}</span>
               </div>
             </div>
             <Button variant="danger" size="sm" onClick={cancelAndClose}>
@@ -127,7 +126,7 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
 
         {targetMode === 'end_of_track' && (
           <Callout tone="cyan" className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-ui font-semibold text-accent-cyan">
+            <div className="flex items-center gap-2 text-ui font-semibold text-fg">
               <Clock size={16} />
               {loc.sleepTimerModal.stopAfterCurrent}
             </div>
@@ -158,11 +157,11 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
         </div>
 
         {/* Manual adjustment (any number of minutes, stepper and slider) */}
-        <Card variant="inset" padding="sm" className={cn('border', custom ? 'border-accent-pink/30' : 'border-line')}>
+        <Card variant="inset" padding="sm" className={cn(custom && 'border-accent-purple/40')}>
           <div className="mb-3 flex items-center justify-between">
             <label
               htmlFor={`${id}-minutes`}
-              className={cn('label-caps flex items-center gap-1.5', custom && 'text-accent-pink')}
+              className={cn('label-caps flex items-center gap-1.5', custom && 'text-fg')}
             >
               <Sliders size={14} />
               {loc.sleepTimerModal.customDuration}
@@ -179,7 +178,7 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
                 onFocus={() => setIsEndOfTrack(false)}
                 className={cn('w-17 px-2 py-1 text-center text-base font-bold', !custom && 'text-fg-muted')}
               />
-              <span className={cn('text-ui font-semibold', custom ? 'text-accent-pink' : 'text-fg-muted')}>
+              <span className={cn('text-ui font-semibold', custom ? 'text-fg' : 'text-fg-muted')}>
                 {loc.stats.minsUnit}
               </span>
             </div>
@@ -213,7 +212,7 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
 
         {/* Fade-out option */}
         <SettingRow
-          icon={<VolumeX size={14} className="text-accent-pink" />}
+          icon={<VolumeX size={14} />}
           title={loc.sleepTimerModal.gentleFade}
           description={loc.sleepTimerModal.gentleFadeDesc}
           control={

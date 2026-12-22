@@ -309,7 +309,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
         <div className="flex min-w-0 flex-auto items-center gap-2 overflow-hidden">
           {!isLocked && <GripHorizontal size={14} className="shrink-0 text-fg-muted opacity-70" />}
           {isCoverLoading ? (
-            <Spinner size="sm" tone="cyan" label={loc.radio.loadingCover} />
+            <Spinner size="sm" label={loc.radio.loadingCover} />
           ) : coverUrl ? (
             <img
               src={coverUrl}
@@ -317,7 +317,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
               className="size-4.5 shrink-0 rounded-sm object-cover"
             />
           ) : (
-            <Music size={14} className="shrink-0 text-accent-pink" />
+            <Music size={14} className="shrink-0" />
           )}
           <span className="shrink truncate font-bold text-fg">
             {trackTitle || 'Auralune'}
@@ -331,7 +331,6 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
           {/* Romaji Switcher Button */}
           <Chip
             size="xs"
-            tone="cyan"
             pressed={romajiMode !== 'original'}
             onClick={handleCycleRomaji}
             title={`${loc.lyricsView.romajiModeTooltip}: ${romajiMode}`}
@@ -343,7 +342,6 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
           {/* Appearance options */}
           <Chip
             size="xs"
-            tone="purple"
             pressed={showSettings}
             onClick={() => setShowSettings(!showSettings)}
             aria-label={loc.desktopOverlay.title}
@@ -386,7 +384,6 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
             <SegmentedControl
               label={loc.desktopOverlay.fontSize}
               size="sm"
-              tone="purple"
               value={fontSize}
               onChange={handleSelectFontSize}
               items={FONT_SIZES.map((sz) => ({ value: sz, label: sz.toUpperCase() }))}
@@ -397,7 +394,6 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
             <SegmentedControl
               label={loc.desktopOverlay.opacity}
               size="sm"
-              tone="cyan"
               value={opacityLevel}
               onChange={handleSelectOpacity}
               items={OPACITY_LEVELS.map((op) => ({ value: op, label: op.toUpperCase() }))}

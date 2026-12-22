@@ -1,10 +1,9 @@
 import React from 'react';
-import { Card, SectionHeader, type Tone } from '../../../components/ui';
+import { Card, SectionHeader } from '../../../components/ui';
 import { cn } from '../../../utils/cn';
 
 export interface SectionFrameProps {
   icon: React.ReactNode;
-  tone: Tone;
   title: string;
   /** Controls or a note on the right of the heading. */
   aside?: React.ReactNode;
@@ -12,11 +11,11 @@ export interface SectionFrameProps {
   children: React.ReactNode;
 }
 
-/** A dashboard panel: tinted heading with an optional right-hand note, then the content. */
-export function SectionFrame({ icon, tone, title, aside, className, children }: SectionFrameProps) {
+/** A dashboard panel: heading with an optional right-hand note, then the content. */
+export function SectionFrame({ icon, title, aside, className, children }: SectionFrameProps) {
   return (
     <Card variant="panel" padding="none" className={cn('px-5.5 py-5', className)}>
-      <SectionHeader as="h3" className="mb-3.5" icon={icon} tone={tone} title={title} actions={aside} />
+      <SectionHeader as="h3" className="mb-3.5" icon={icon} title={title} actions={aside} />
       {children}
     </Card>
   );

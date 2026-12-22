@@ -166,8 +166,7 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
         {nowPlayingVisualMode === 'cover' ? (
           <div className="mt-2.5 grid w-full max-w-66 grid-cols-2 gap-2">
             <Button
-              variant="tinted"
-              tone="pink"
+              variant="secondary"
               size="sm"
               disabled={isPlayingRadioTrack}
               onClick={() => {
@@ -204,8 +203,7 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
               <span className="min-w-0">{loc.covers.matchCover}</span>
             </Button>
             <Button
-              variant="tinted"
-              tone="cyan"
+              variant="secondary"
               size="sm"
               disabled={isPlayingRadioTrack}
               onClick={() => handleUploadCustomCoverDirect(currentAlbum)}
@@ -222,7 +220,7 @@ const PlayerVisualColumnBase: React.FC<PlayerVisualColumnProps> = ({
               title={dspBadgeTitle}
               className="flex flex-wrap items-center justify-center gap-1.5 rounded-md border border-line bg-black/40 px-2.5 py-1 text-center font-mono text-xxs text-fg-muted"
             >
-              <CassetteTape size={11} className="text-accent-pink" />
+              <CassetteTape size={11} />
               {status.state === 'Playing'
                 ? `${fmt(loc.player.tapePlayingStatus, tapeSpeed === '7.5' ? '7½' : '3¾', TAPE_TYPE_LABELS[tapeType])} (${dspBadgeText})`
                 : fmt(loc.player.tapePausedStatus, tapeSpeed === '7.5' ? '7½' : '3¾', TAPE_TYPE_LABELS[tapeType])}

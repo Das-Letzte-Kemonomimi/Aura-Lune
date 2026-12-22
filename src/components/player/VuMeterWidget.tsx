@@ -107,7 +107,7 @@ export const VuMeterWidget: React.FC<VuMeterWidgetProps> = ({
     >
       <div className="flex items-center justify-between gap-1">
         <div className="flex min-w-0 items-center gap-1.5">
-          <Gauge size={13} className="text-accent-pink" />
+          <Gauge size={13} />
           <span className="text-xs font-extrabold tracking-wider whitespace-nowrap text-fg">
             VU-METER
           </span>

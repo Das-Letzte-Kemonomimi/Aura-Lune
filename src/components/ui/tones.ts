@@ -1,10 +1,22 @@
 /**
- * Accent tones shared by the tinted primitives. Every class is written out in full: Tailwind
+ * Accent tones shared by the tinted primitives. Each colour has one job, so a listener can learn it:
+ *
+ *   purple  where you are: the selected page, tab, chip or option
+ *   pink    the music: artist, progress, favourite, the playing row
+ *   cyan    the signal: format, engine, active sound processing
+ *   green   bit-perfect, success
+ *   amber   marks and warnings: bookmarks, ratings, missing items
+ *   red     destructive actions, errors
+ *
+ * An action has no colour of its own: use a `secondary` button. Pass a tone only when the colour
+ * tells the listener something the label does not.
+ *
+ * Every class is written out in full: Tailwind
  * only generates classes it can find as literal strings, so `bg-accent-${tone}` would not work.
  *
  * The tint rules (see the `tailwind-v4` skill):
  *   info box / tinted button  `bg-X/15 border-X/35 text-accent-X`
- *   pressed chip / tab        `bg-X/20 border-X text-accent-X`
+ *   pressed chip / tab        `bg-X/20 border-X text-accent-X`; purple `bg-X/35 text-fg`
  *   badge                     `bg-X/20 text-accent-X`
  *   highlighted card          `border-X/45 bg-X/5`
  */
@@ -36,7 +48,7 @@ export const tintedTones: Record<Tone, string> = {
 /** Pressed chip, keyed off `aria-pressed` so the look always matches what screen readers hear. */
 export const pressedTones: Record<Tone, string> = {
   pink: 'aria-pressed:border-accent-pink aria-pressed:bg-accent-pink/20 aria-pressed:text-accent-pink',
-  purple: 'aria-pressed:border-accent-purple aria-pressed:bg-accent-purple/20 aria-pressed:text-accent-purple',
+  purple: 'aria-pressed:border-accent-purple/60 aria-pressed:bg-accent-purple/35 aria-pressed:text-fg',
   cyan: 'aria-pressed:border-accent-cyan aria-pressed:bg-accent-cyan/20 aria-pressed:text-accent-cyan',
   green: 'aria-pressed:border-accent-green aria-pressed:bg-accent-green/20 aria-pressed:text-accent-green',
   amber: 'aria-pressed:border-accent-amber aria-pressed:bg-accent-amber/20 aria-pressed:text-accent-amber',
@@ -46,7 +58,7 @@ export const pressedTones: Record<Tone, string> = {
 /** Selected tab of a segmented control, keyed off `aria-selected`. */
 export const selectedTones: Record<Tone, string> = {
   pink: 'aria-selected:bg-accent-pink/20 aria-selected:text-accent-pink',
-  purple: 'aria-selected:bg-accent-purple/20 aria-selected:text-accent-purple',
+  purple: 'aria-selected:bg-accent-purple/35 aria-selected:text-fg',
   cyan: 'aria-selected:bg-accent-cyan/20 aria-selected:text-accent-cyan',
   green: 'aria-selected:bg-accent-green/20 aria-selected:text-accent-green',
   amber: 'aria-selected:bg-accent-amber/20 aria-selected:text-accent-amber',
@@ -79,13 +91,14 @@ export const highlightTones: Record<Tone, string> = {
 };
 
 /** Icon tile next to a heading: the badge tint at the info-box strength. */
-export const iconTileTones: Record<Tone, string> = {
+export const iconTileTones: Record<ToneOrNeutral, string> = {
   pink: 'bg-accent-pink/15 text-accent-pink',
   purple: 'bg-accent-purple/15 text-accent-purple',
   cyan: 'bg-accent-cyan/15 text-accent-cyan',
   green: 'bg-accent-green/15 text-accent-green',
   amber: 'bg-accent-amber/15 text-accent-amber',
   red: 'bg-accent-red/15 text-accent-red',
+  neutral: 'bg-tint text-fg-secondary',
 };
 
 /** Plain accent text (icons, spinners, values). */

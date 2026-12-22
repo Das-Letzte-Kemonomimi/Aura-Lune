@@ -150,7 +150,6 @@ export const ShortcutsSettingsView: React.FC<ShortcutsSettingsViewProps> = ({ lo
       title={loc.shortcuts.title}
       description={loc.shortcuts.editorHint}
       icon={<Keyboard />}
-      tone="cyan"
       actions={resetAllControl}
     >
       {SHORTCUT_CATEGORIES.map((category) => (
@@ -176,7 +175,7 @@ export const ShortcutsSettingsView: React.FC<ShortcutsSettingsViewProps> = ({ lo
                       <Button
                         size="sm"
                         variant={isCapturing ? 'tinted' : 'secondary'}
-                        tone="cyan"
+                        tone="purple"
                         aria-label={fmt(loc.shortcuts.changeLabel, label)}
                         aria-pressed={isCapturing}
                         onClick={() => (isCapturing ? setCapturing(null) : startCapture(action.id))}

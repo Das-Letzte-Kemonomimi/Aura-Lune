@@ -70,7 +70,7 @@ function SortableHeader({
           variant="ghost"
           onClick={() => onSort(field)}
           title={tooltip}
-          className={cn('label-caps min-w-0 gap-1 p-0 text-xs font-bold', active ? 'text-accent-pink' : 'text-fg-muted')}
+          className={cn('label-caps min-w-0 gap-1 p-0 text-xs font-bold', active ? 'text-accent-purple' : 'text-fg-muted')}
         >
           <span className="truncate">{label}</span>
           {active && (sortOrder === 'asc' ? <SortAscending className="shrink-0" /> : <SortDescending className="shrink-0" />)}
@@ -250,15 +250,15 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
     rate: (id, stars) => handleSetTrackRating(id, stars),
     openFolder: (path, e) => handleOpenContainingFolder(path, e),
     menuEntries: (track: TrackRecord): TrackMenuEntry[] => [
-      { label: loc.library.playNext, icon: <ListPlus size={15} className="text-accent-purple" />, onSelect: (e) => handleAddTrackNextToQueue(track, e) },
-      { label: loc.library.addToPlaylist, icon: <FolderPlus size={15} className="text-accent-amber" />, onSelect: () => { setTrackToAddToPlaylist(track); setShowPlaylistModal(true); } },
-      { label: loc.library.tagEditorTooltip, icon: <TagIcon size={15} className="text-accent-cyan" />, onSelect: () => setTagEditorTrack(track) },
-      { label: loc.settings.scanReplayGainTrack, icon: <Activity size={15} className="text-accent-purple" />, onSelect: () => handleScanTrackReplayGain(track) },
-      { label: loc.library.createStemProjectTooltip, icon: <Sliders size={15} className="text-accent-pink" />, onSelect: () => { setCreateStemProjectTrack(track); setIsCreateStemProjectOpen(true); } },
-      { label: loc.discovery.startRadio, icon: <Radio size={15} className="text-accent-cyan" />, onSelect: () => requestSongRadio(track.id) },
-      { label: loc.credits.menuItem, icon: <Users size={15} className="text-accent-purple" />, onSelect: () => requestSongCredits(track.id) },
-      { label: loc.player.trackStats, icon: <BarChart3 size={15} className="text-accent-amber" />, onSelect: () => setStatsModalTrack(track) },
-      { label: loc.library.openContainingFolder, icon: <FolderOpen size={15} className="text-accent-cyan" />, onSelect: (e) => handleOpenContainingFolder(track.path, e) },
+      { label: loc.library.playNext, icon: <ListPlus size={15} />, onSelect: (e) => handleAddTrackNextToQueue(track, e) },
+      { label: loc.library.addToPlaylist, icon: <FolderPlus size={15} />, onSelect: () => { setTrackToAddToPlaylist(track); setShowPlaylistModal(true); } },
+      { label: loc.library.tagEditorTooltip, icon: <TagIcon size={15} />, onSelect: () => setTagEditorTrack(track) },
+      { label: loc.settings.scanReplayGainTrack, icon: <Activity size={15} />, onSelect: () => handleScanTrackReplayGain(track) },
+      { label: loc.library.createStemProjectTooltip, icon: <Sliders size={15} />, onSelect: () => { setCreateStemProjectTrack(track); setIsCreateStemProjectOpen(true); } },
+      { label: loc.discovery.startRadio, icon: <Radio size={15} />, onSelect: () => requestSongRadio(track.id) },
+      { label: loc.credits.menuItem, icon: <Users size={15} />, onSelect: () => requestSongCredits(track.id) },
+      { label: loc.player.trackStats, icon: <BarChart3 size={15} />, onSelect: () => setStatsModalTrack(track) },
+      { label: loc.library.openContainingFolder, icon: <FolderOpen size={15} />, onSelect: (e) => handleOpenContainingFolder(track.path, e) },
     ],
   }), [
     handleAddTrackNextToQueue,
@@ -357,7 +357,7 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
                   <div role="cell">
                     {totalInLibrary === 0 ? (
                       <EmptyState
-                        icon={<FolderPlus size={28} className="text-accent-purple" />}
+                        icon={<FolderPlus size={28} />}
                         title={loc.library.empty}
                         description={loc.library.emptyHint}
                         action={
@@ -366,7 +366,7 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
                               <FolderPlus /> {loc.library.addFolder}...
                             </Button>
                             <Button onClick={handlePickFiles}>
-                              <FilePlus className="text-accent-cyan" /> {loc.library.addFiles}...
+                              <FilePlus /> {loc.library.addFiles}...
                             </Button>
                           </div>
                         }

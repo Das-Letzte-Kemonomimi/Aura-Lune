@@ -325,7 +325,6 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
 
           {lyrics?.is_synced && (
             <Chip
-              tone="purple"
               pressed={autoScroll}
               onClick={handleToggleAutoScroll}
               title={autoScroll ? loc.lyricsView.autoScrollOn : loc.lyricsView.autoScrollOff}
@@ -337,7 +336,6 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
 
           {/* Romaji transliteration toggle (Kana / Romaji / two-line karaoke) */}
           <Chip
-            tone="cyan"
             pressed={romajiMode !== 'original'}
             onClick={() => setRomajiMode(nextRomajiMode(romajiMode))}
             title={`${loc.lyricsView.romajiModeTooltip}: ${
@@ -390,7 +388,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
             +500ms
           </Button>
           {offsetMs !== 0 && (
-            <Button variant="tinted" tone="pink" size="sm" onClick={() => setTrackOffsetMs(trackKey, 0)}>
+            <Button variant="secondary" size="sm" onClick={() => setTrackOffsetMs(trackKey, 0)}>
               {loc.lyricsView.resetOffset}
             </Button>
           )}
@@ -399,17 +397,17 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
         {/* Auto-Sync and save file actions */}
         <div className="flex items-center gap-2">
           {previousLyrics && (
-            <Button variant="tinted" tone="pink" size="sm" onClick={handleRevertAutoDistribute}>
+            <Button variant="secondary" size="sm" onClick={handleRevertAutoDistribute}>
               <RotateCcw /> {loc.lyricsView.undoAutoDistribute}
             </Button>
           )}
-          <Button variant="tinted" tone="purple" size="sm" onClick={handleAutoDistribute}>
+          <Button variant="secondary" size="sm" onClick={handleAutoDistribute}>
             <Wand2 /> {loc.lyricsView.autoDistribute}
           </Button>
 
           {/* The .lrc file goes next to the audio file, so a stream has nowhere to put it. */}
           {trackPath && !isRemoteUri(trackPath) && (
-            <Button variant="tinted" tone="green" size="sm" onClick={handleSaveLrc}>
+            <Button variant="secondary" size="sm" onClick={handleSaveLrc}>
               <Save /> {loc.lyricsView.saveLrc}
             </Button>
           )}
@@ -429,10 +427,10 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
       {/* ACTIVE MANUAL SYNC PANEL */}
       {isSyncMode && lyrics && lyrics.lines && lyrics.lines.length > 0 && (
         <div
-          className="flex items-center justify-between gap-3 border-b border-accent-pink/25 bg-accent-pink/10 px-4.5 py-2.5"
+          className="flex items-center justify-between gap-3 border-b border-line bg-tint px-4.5 py-2.5"
         >
           <div className="flex-1 overflow-hidden">
-            <span className="label-caps text-accent-pink">
+            <span className="label-caps">
               {loc.lyricsView.syncTargetLabel.replace('{i}', String(syncTargetIndex + 1)).replace('{n}', String(lyrics.lines.length))}:
             </span>
             <div className="truncate text-sm font-semibold text-fg">
@@ -456,14 +454,14 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
       >
         {loading && (
           <div className="flex h-full flex-col items-center justify-center gap-3.5 text-fg-secondary">
-            <Spinner size="lg" tone="purple" />
+            <Spinner size="lg" />
             <span className="text-sm">{loc.lyricsView.searching}</span>
           </div>
         )}
 
         {!loading && error && (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-fg-muted">
-            <AlertCircle size={32} className="text-accent-pink" />
+            <AlertCircle size={32} className="text-fg-muted" />
             <span className="text-sm">{loc.lyricsView.errorPrefix}: {error}</span>
             <Button onClick={() => void loadLyrics(true)} className="mt-2.5">
               {loc.lyricsView.retry}

@@ -131,7 +131,6 @@ export const UpdatesSettingsView: React.FC<UpdatesSettingsViewProps> = ({
     <SettingsPage
       title={t.title}
       icon={<RefreshCw />}
-      tone="cyan"
       actions={
         !managedByFlatpak && (
           <Button onClick={onCheckNow} disabled={checking || installing}>

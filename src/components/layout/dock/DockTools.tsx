@@ -14,7 +14,7 @@ import { useShortcutTitle } from '../../../hooks/useShortcutBindings';
 /** Colour of each DSP engine (pill, menu icon). */
 const ENGINE_TONE: Record<DspEngineType, Tone> = {
   Bypass: 'green',
-  RubberBand: 'pink',
+  RubberBand: 'cyan',
   SoundTouch: 'cyan',
 };
 
@@ -145,7 +145,7 @@ export const DockTools: React.FC<DockToolsProps> = ({
 
         {!compact && pitchText && (
           <Badge
-            tone={dspBypassed ? 'neutral' : 'pink'}
+            tone={dspBypassed ? 'neutral' : 'cyan'}
             size="sm"
             title={dspBypassed ? `${loc.bottomDock.pitchTooltip}: ${loc.bottomDock.bypassedTooltip}` : loc.bottomDock.pitchTooltip}
             className={cn('@max-[28rem]:hidden', dspBypassed && 'opacity-60')}
@@ -172,7 +172,7 @@ export const DockTools: React.FC<DockToolsProps> = ({
           label={loc.bottomDock.lyrics}
           title={titled('lyrics', loc.bottomDock.lyrics)}
           onClick={onOpenLyrics}
-          className={cn(isLyricsOpen && 'text-accent-pink')}
+          className={cn(isLyricsOpen && 'bg-accent-purple/35 text-fg')}
         >
           <Mic />
         </IconButton>
@@ -183,7 +183,7 @@ export const DockTools: React.FC<DockToolsProps> = ({
           title={titled('queue', queueTitle)}
           aria-pressed={isQueueOpen}
           onClick={onToggleQueue}
-          className={cn(isQueueOpen && 'text-accent-pink')}
+          className={cn(isQueueOpen && 'bg-accent-purple/35 text-fg')}
           {...{ [QUEUE_TOGGLE_ATTR]: true }}
         >
           <ListMusic />

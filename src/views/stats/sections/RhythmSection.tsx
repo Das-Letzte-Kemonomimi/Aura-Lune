@@ -30,7 +30,7 @@ export const RhythmSection = React.memo(function RhythmSection({ recap, loc, for
   );
 
   return (
-    <SectionFrame icon={<Clock size={16} />} tone="purple" title={loc.stats.rhythmTitle}>
+    <SectionFrame icon={<Clock size={16} />} title={loc.stats.rhythmTitle}>
       {peak && <p className="mb-4 text-ui text-fg-secondary">{peak}</p>}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(88),1fr))] items-stretch gap-x-8 gap-y-6">
         <RadialClock

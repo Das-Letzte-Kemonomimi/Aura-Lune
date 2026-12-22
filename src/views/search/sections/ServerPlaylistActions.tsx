@@ -43,8 +43,7 @@ export const ServerPlaylistActions: React.FC<ServerPlaylistActionsProps> = ({ lo
   return (
     <>
       <Button
-        variant="tinted"
-        tone="cyan"
+        variant="secondary"
         onClick={() => {
           setName(playlist.title);
           setRenaming(true);

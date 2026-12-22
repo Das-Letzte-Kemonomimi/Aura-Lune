@@ -38,7 +38,7 @@ export const PeqBandRack: React.FC<PeqBandRackProps> = ({
           </span>
         </div>
 
-        <Button variant="tinted" tone="cyan" size="sm" onClick={handleAddBand}>
+        <Button variant="secondary" size="sm" onClick={handleAddBand}>
           <Plus />
           {loc.parametricEq.addBand}
         </Button>

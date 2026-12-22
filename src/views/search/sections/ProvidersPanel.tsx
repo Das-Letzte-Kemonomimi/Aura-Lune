@@ -176,8 +176,7 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
                 <div className="flex shrink-0 items-center gap-2.5">
                   {provider.id === 'youtube' && !isSignedIn && (
                     <Button
-                      variant="tinted"
-                      tone="cyan"
+                      variant="secondary"
                       size="sm"
                       onClick={() => toggleForm('youtube')}
                     >
@@ -187,8 +186,7 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
 
                   {isSelfHostedId(provider.id) && (
                     <Button
-                      variant="tinted"
-                      tone="cyan"
+                      variant="secondary"
                       size="sm"
                       onClick={() => toggleForm(provider.id as SelfHostedId)}
                     >
@@ -227,7 +225,7 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="min-w-0 flex-1">{provider.limitation.summary}</span>
                     {provider.id === 'youtube' && onManageTools && youtubeNeedsTools(toolsStatus) && (
-                      <Button variant="tinted" tone="cyan" size="sm" onClick={onManageTools}>
+                      <Button variant="secondary" size="sm" onClick={onManageTools}>
                         <Wrench />
                         {loc.tools.setUp}
                       </Button>

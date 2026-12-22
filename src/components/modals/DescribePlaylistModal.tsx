@@ -66,7 +66,6 @@ export const DescribePlaylistModal: React.FC<DescribePlaylistModalProps> = ({ lo
         title={loc.describe.title}
         subtitle={loc.describe.subtitle}
         icon={<Sparkles size={20} />}
-        tone="purple"
         onClose={onClose}
         closeLabel={loc.common.close}
       />

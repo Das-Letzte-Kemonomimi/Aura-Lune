@@ -1,6 +1,6 @@
 import type React from 'react';
 import { RotateCcw } from '../../../components/ui/icons';
-import { Badge, Button, Chip, SettingRow, type Tone } from '../../../components/ui';
+import { Badge, Button, Chip, SettingRow } from '../../../components/ui';
 import { textTones } from '../../../components/ui/tones';
 import { cn } from '../../../utils/cn';
 
@@ -10,8 +10,6 @@ export interface ValuePreset {
 }
 
 export interface PresetOptionCardProps {
-  /** Accent of the readout and of the pressed non-default presets. */
-  tone: Tone;
   title: string;
   description: string;
   value: number;
@@ -33,10 +31,9 @@ export interface PresetOptionCardProps {
 
 /**
  * A numeric engine setting with quick presets and a reset to its default (output buffer, DSP
- * block size), as one row of a `SettingsGroup`. The default preset is green, the others use `tone`.
+ * block size), as one row of a `SettingsGroup`. The readout is green while the default is in use.
  */
 export function PresetOptionCard({
-  tone,
   title,
   description,
   value,
@@ -66,7 +63,7 @@ export function PresetOptionCard({
           <span
             className={cn(
               'rounded-lg border border-line bg-black/30 px-2.5 py-0.5 font-mono text-ui font-bold tabular-nums',
-              isDefault ? textTones.green : textTones[tone],
+              isDefault ? textTones.green : 'text-fg',
             )}
           >
             {readout}
@@ -84,7 +81,6 @@ export function PresetOptionCard({
             key={preset.value}
             size="xs"
             pressed={value === preset.value}
-            tone={preset.value === defaultValue ? 'green' : tone}
             onClick={() => onChange(preset.value)}
           >
             {preset.label}

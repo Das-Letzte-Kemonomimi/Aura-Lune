@@ -11,6 +11,10 @@
       {
         "en": "On Windows, Aura-Lune now opens in a slightly larger, centred window that adapts to small or scaled screens.",
         "pl": "W systemie Windows Aura-Lune otwiera się teraz w nieco większym, wyśrodkowanym oknie, które dopasowuje się do małych i skalowanych ekranów."
+      },
+      {
+        "en": "The whole app looks calmer, and each colour now has one meaning: purple shows where you are, pink is the music, cyan is the sound signal and amber marks bookmarks and warnings.",
+        "pl": "Cała aplikacja wygląda spokojniej, a każdy kolor ma teraz jedno znaczenie: fioletowy pokazuje, gdzie jesteś, różowy to muzyka, turkusowy to sygnał dźwięku, a bursztynowy oznacza zakładki i ostrzeżenia."
       }
     ],
     "fixed": []

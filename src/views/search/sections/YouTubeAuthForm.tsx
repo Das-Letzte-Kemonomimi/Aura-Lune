@@ -69,7 +69,7 @@ export const YouTubeAuthForm: React.FC<YouTubeAuthFormProps> = ({
         <Callout tone="amber" icon={<AlertCircle size={15} />}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="min-w-0 flex-1">{toolsNotice.text}</span>
-            <Button variant="tinted" tone="cyan" size="sm" onClick={toolsNotice.onAction}>
+            <Button variant="secondary" size="sm" onClick={toolsNotice.onAction}>
               <Wrench />
               {toolsNotice.actionLabel}
             </Button>
@@ -144,8 +144,7 @@ export const YouTubeAuthForm: React.FC<YouTubeAuthFormProps> = ({
               {onImportYouTubeBrowserCookies && (
                 <Button
                   type="button"
-                  variant="tinted"
-                  tone="cyan"
+                  variant="secondary"
                   size="sm"
                   disabled={isSubmitting}
                   onClick={async () => {
@@ -189,8 +188,7 @@ export const YouTubeAuthForm: React.FC<YouTubeAuthFormProps> = ({
           <div className="flex justify-end gap-2">
             <Button
               type="submit"
-              variant="tinted"
-              tone="cyan"
+              variant="secondary"
               size="sm"
               disabled={isSubmitting || !ytCookie.trim()}
             >

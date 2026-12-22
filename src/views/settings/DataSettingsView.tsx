@@ -56,7 +56,7 @@ export const DataSettingsView: React.FC<DataSettingsViewProps> = ({
   };
 
   return (
-    <SettingsPage title={loc.settings.nav.data} icon={<Save />} tone="purple">
+    <SettingsPage title={loc.settings.nav.data} icon={<Save />}>
       {/* Profile backup */}
       <SettingsGroup label={loc.settings.backupTitle} description={loc.settings.backupDesc}>
         <div className="flex flex-wrap gap-3 px-4 py-3">
@@ -64,7 +64,7 @@ export const DataSettingsView: React.FC<DataSettingsViewProps> = ({
             <Download /> {loc.settings.exportBackupBtn}
           </Button>
           <Button onClick={onImportBackup}>
-            <Upload className="text-accent-cyan" /> {loc.settings.importBackupBtn}
+            <Upload /> {loc.settings.importBackupBtn}
           </Button>
         </div>
       </SettingsGroup>
@@ -76,7 +76,7 @@ export const DataSettingsView: React.FC<DataSettingsViewProps> = ({
           title={loc.settings.exportTheme}
           htmlFor={`${id}-export`}
           control={
-            <Button variant="tinted" tone="purple" size="sm" onClick={onExportTheme}>
+            <Button variant="secondary" size="sm" onClick={onExportTheme}>
               {loc.settings.generateJson}
             </Button>
           }
@@ -112,7 +112,7 @@ export const DataSettingsView: React.FC<DataSettingsViewProps> = ({
               rows={6}
               className="resize-none"
             />
-            <Button variant="tinted" tone="purple" onClick={onImportTheme} className="self-start">
+            <Button variant="secondary" onClick={onImportTheme} className="self-start">
               <Upload />
               {loc.settings.verifyImport}
             </Button>

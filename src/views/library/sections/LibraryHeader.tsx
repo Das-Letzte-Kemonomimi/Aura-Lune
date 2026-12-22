@@ -63,11 +63,10 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   return (
     <PageHeader
       icon={<Music />}
-      tone="purple"
       title={
         <span className="flex flex-wrap items-center gap-2">
           {loc.library.title}
-          <Badge tone="purple">
+          <Badge>
             {shownTrackCount !== totalTrackCount ? `${shownTrackCount} / ${totalTrackCount}` : `${totalTrackCount} ${loc.library.tracks}`}
           </Badge>
         </span>
@@ -85,10 +84,10 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
             disabled={isRefreshing}
             title={loc.library.refreshLibraryTooltip}
           >
-            <RefreshCw className={cn('text-accent-cyan', isRefreshing && 'motion-safe:animate-spin')} />
+            <RefreshCw className={cn(isRefreshing && 'motion-safe:animate-spin')} />
             {loc.library.refreshLibrary}
             {isRefreshing && (
-              <Badge tone="cyan" size="xs" mono>
+              <Badge size="xs" mono>
                 {refreshPercent}%
               </Badge>
             )}
@@ -96,12 +95,12 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
           <Button variant="primary" onClick={() => handleShuffleAll()} title={loc.library.shuffleAllTooltip}>
             <Shuffle /> {loc.library.shuffleAll}
           </Button>
-          <Button variant="tinted" tone="pink" onClick={handlePickFolder}>
+          <Button variant="secondary" onClick={handlePickFolder}>
             <FolderPlus /> {loc.library.addFolder}
           </Button>
           <Button
             variant={isFacetsFilterEnabled ? 'tinted' : 'secondary'}
-            tone="pink"
+            tone="purple"
             aria-pressed={isFacetsFilterEnabled}
             onClick={() => setIsFacetsFilterEnabled((prev) => !prev)}
           >
@@ -117,12 +116,12 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
             trigger={
               <Button
                 variant={isSyncingCovers || isScanFolderOpen ? 'tinted' : 'secondary'}
-                tone={isSyncingCovers ? 'pink' : 'cyan'}
+                tone="purple"
                 onClick={() => setToolsOpen((prev) => !prev)}
                 aria-expanded={toolsOpen}
                 aria-haspopup="menu"
               >
-                {isSyncingCovers ? <Spinner tone="current" /> : <SlidersHorizontal />}
+                {isSyncingCovers ? <Spinner /> : <SlidersHorizontal />}
                 <span>{loc.library.moreActions}</span>
                 {albumsWithoutCoverCount > 0 && !isSyncingCovers && (
                   <Badge tone="amber" size="xs" mono>
@@ -133,7 +132,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
             }
           >
             <MenuItem
-              icon={<FilePlus size={15} className="text-accent-cyan" />}
+              icon={<FilePlus size={15} />}
               onClick={() => {
                 setToolsOpen(false);
                 void handlePickFiles();
@@ -143,7 +142,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
             </MenuItem>
             <MenuItem
               selected={isScanFolderOpen}
-              icon={<FolderOpen size={15} className="text-accent-cyan" />}
+              icon={<FolderOpen size={15} />}
               onClick={() => {
                 setToolsOpen(false);
                 setIsScanFolderOpen(!isScanFolderOpen);
@@ -152,7 +151,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               {loc.library.manualPath}
             </MenuItem>
             <MenuItem
-              icon={<Download size={15} className="text-accent-amber" />}
+              icon={<Download size={15} />}
               onClick={() => {
                 setToolsOpen(false);
                 setShowDownloadHub(true);
@@ -161,7 +160,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               {loc.settings.downloadHubBtn}
             </MenuItem>
             <MenuItem
-              icon={<Globe size={15} className="text-accent-purple" />}
+              icon={<Globe size={15} />}
               onClick={() => {
                 setToolsOpen(false);
                 onOpenDownloads();
@@ -171,7 +170,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
             </MenuItem>
             <MenuItem
               disabled={isSyncingCovers}
-              icon={isSyncingCovers ? <Spinner size="sm" /> : <ImageIcon size={15} className="text-accent-pink" />}
+              icon={isSyncingCovers ? <Spinner size="sm" /> : <ImageIcon size={15} />}
               onClick={() => {
                 setToolsOpen(false);
                 void handleTriggerBackgroundCoverFetch();
@@ -180,14 +179,14 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               <span className="flex flex-1 items-center justify-between gap-2">
                 <span>{isSyncingCovers ? loc.library.syncingMissingCovers : loc.library.syncMissingCovers}</span>
                 {isSyncingCovers && syncProgressLabel ? (
-                  <Badge tone="pink" size="xs" mono>{syncProgressLabel}</Badge>
+                  <Badge tone="purple" size="xs" mono>{syncProgressLabel}</Badge>
                 ) : albumsWithoutCoverCount > 0 ? (
                   <Badge tone="amber" size="xs" mono>{albumsWithoutCoverCount}</Badge>
                 ) : null}
               </span>
             </MenuItem>
             <MenuItem
-              icon={<Copy size={15} className="text-accent-cyan" />}
+              icon={<Copy size={15} />}
               onClick={() => {
                 setToolsOpen(false);
                 setIsDuplicateFinderOpen(true);
@@ -196,7 +195,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               {loc.library.duplicateFinder}
             </MenuItem>
             <MenuItem
-              icon={<FileEdit size={15} className="text-accent-amber" />}
+              icon={<FileEdit size={15} />}
               onClick={() => {
                 setToolsOpen(false);
                 setIsFileRenamerOpen(true);
@@ -205,7 +204,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               {loc.library.fileRenamer}
             </MenuItem>
             <MenuItem
-              icon={<FileCode size={15} className="text-accent-purple" />}
+              icon={<FileCode size={15} />}
               onClick={() => {
                 setToolsOpen(false);
                 setIsCueModalOpen(true);

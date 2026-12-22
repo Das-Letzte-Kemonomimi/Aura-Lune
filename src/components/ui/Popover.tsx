@@ -305,7 +305,7 @@ export function MenuItem({ icon, selected, danger, option, type = 'button', clas
       aria-checked={isChoice ? selected : undefined}
       aria-selected={option ? Boolean(selected) : undefined}
       className={cn(
-        'flex w-full shrink-0 items-center gap-2 rounded-lg border border-transparent bg-transparent px-3 py-2 text-left text-ui text-fg-secondary hover:bg-white/8 hover:text-fg aria-checked:bg-accent-pink/15 aria-checked:text-accent-pink aria-selected:bg-accent-pink/15 aria-selected:text-accent-pink',
+        'flex w-full shrink-0 items-center gap-2 rounded-lg border border-transparent bg-transparent px-3 py-2 text-left text-ui text-fg-secondary hover:bg-white/8 hover:text-fg aria-checked:bg-accent-purple/35 aria-checked:text-fg aria-selected:bg-accent-purple/35 aria-selected:text-fg',
         danger && 'text-accent-red hover:bg-accent-red/15 hover:text-accent-red',
         className,
       )}

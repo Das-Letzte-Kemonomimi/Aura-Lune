@@ -1,7 +1,7 @@
 import React from 'react';
 import { Moon, Sparkles, Waves } from '../../../components/ui/icons';
 import type { PlayerViewProps } from '../PlayerView';
-import { Chip, ToolGroup, type Tone } from '../../../components/ui';
+import { Chip, ToolGroup } from '../../../components/ui';
 import { soundscapeEngine } from '../../../utils/soundscapeAudio';
 import { ambienceName, isSleepTimerActive, sleepTimerLabel } from './playerAtmosphereModel';
 
@@ -19,7 +19,6 @@ export type PlayerAtmosphereBarProps = Pick<
 
 interface AtmosphereTileProps {
   icon: React.ReactNode;
-  tone: Tone;
   pressed: boolean;
   title: string;
   onClick: () => void;
@@ -29,11 +28,10 @@ interface AtmosphereTileProps {
 }
 
 /** Equal-width tile: icon above a label that truncates, with the full name in the tooltip. */
-function AtmosphereTile({ icon, tone, pressed, title, onClick, label, ...aria }: AtmosphereTileProps) {
+function AtmosphereTile({ icon, pressed, title, onClick, label, ...aria }: AtmosphereTileProps) {
   return (
     <Chip
       size="xs"
-      tone={tone}
       pressed={pressed}
       onClick={onClick}
       title={title}
@@ -65,7 +63,6 @@ export const PlayerAtmosphereBar: React.FC<PlayerAtmosphereBarProps> = React.mem
     <ToolGroup label={loc.nav.effects} className="grid w-full max-w-66 grid-cols-3 gap-1">
       <AtmosphereTile
         icon={<Sparkles size={16} />}
-        tone="pink"
         pressed={ambienceMode !== 'off'}
         onClick={onCycleAmbience}
         title={ambienceMode === 'off' ? loc.nav.effects : `${loc.nav.effects}: ${ambienceLabel}`}
@@ -73,7 +70,6 @@ export const PlayerAtmosphereBar: React.FC<PlayerAtmosphereBarProps> = React.mem
       />
       <AtmosphereTile
         icon={<Waves size={16} />}
-        tone="green"
         pressed={soundscapeActive}
         onClick={() => setIsSoundscapeOpen(true)}
         title={loc.player.soundscapeTooltip}
@@ -83,7 +79,6 @@ export const PlayerAtmosphereBar: React.FC<PlayerAtmosphereBarProps> = React.mem
       />
       <AtmosphereTile
         icon={<Moon size={16} />}
-        tone="purple"
         pressed={isSleepTimerActive(sleepTimerRemainingSec, sleepTimerTargetMode)}
         onClick={() => setIsSleepTimerOpen(true)}
         title={loc.player.sleepTimer}

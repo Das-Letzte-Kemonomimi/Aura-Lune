@@ -166,7 +166,7 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
             title={t.player.volumeToggleUnitTooltip}
             className={cn(
               'shrink-0 px-0.5 py-0 font-mono text-xxs tabular-nums',
-              volumeUnit === 'db' ? 'w-12.5 text-accent-cyan' : 'w-10 text-accent-pink',
+              volumeUnit === 'db' ? 'w-12.5' : 'w-10',
             )}
           >
             {formatVolume(liveVolume, volumeUnit, volumeCurve, { compact: true })}

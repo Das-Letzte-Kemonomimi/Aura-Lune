@@ -32,7 +32,6 @@ export const FinishedList: React.FC<FinishedListProps> = ({
         title={loc.downloads.finishedTitle}
         description={loc.downloads.finishedSubtitle}
         icon={<CheckCircle2 size={18} />}
-        tone="green"
         actions={
           finishedItems.length > 0 ? (
             <Badge tone="green" size="xs" mono>
@@ -71,7 +70,7 @@ export const FinishedList: React.FC<FinishedListProps> = ({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <Button size="sm" variant="tinted" tone="purple" onClick={() => onPlayItem(item)}>
+                  <Button size="sm" variant="secondary" onClick={() => onPlayItem(item)}>
                     <Play size={13} fill="currentColor" />
                     {loc.urlImport.playNow}
                   </Button>

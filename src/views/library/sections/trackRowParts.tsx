@@ -129,7 +129,7 @@ export function TrackTitleCell({ title, subline, coverSrc, showCover, compact, i
           )}
         </div>
         {subline && !compact && (
-          <div className={cn('truncate text-xs', isCurrent ? 'text-accent-cyan' : 'text-fg-muted')} title={subline}>
+          <div className={cn('truncate text-xs', isCurrent ? 'text-fg-secondary' : 'text-fg-muted')} title={subline}>
             {subline}
           </div>
         )}

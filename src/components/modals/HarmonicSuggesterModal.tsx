@@ -246,7 +246,6 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
         title={loc.harmonicSuggester.title}
         subtitle={loc.harmonicSuggester.subtitle}
         icon={<Disc3 size={20} />}
-        tone="purple"
         onClose={onClose}
         closeLabel={loc.common.close}
       />
@@ -254,7 +253,7 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
       {/* The base track, and the beat-matched crossfade */}
       <div className="grid shrink-0 grid-cols-2 gap-4 border-b border-line bg-black/25 px-6 py-4">
         <Card padding="none" className="p-3.5">
-          <div className="label-caps mb-1.5 flex items-center gap-1.5 text-accent-pink">
+          <div className="label-caps mb-1.5 flex items-center gap-1.5">
             <Music2 size={14} /> {loc.harmonicSuggester.currentTrack}
           </div>
           <div className="truncate text-base font-bold">
@@ -310,7 +309,7 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
 
         <Card padding="none" className="flex flex-col justify-between p-3.5">
           <div>
-            <div className="label-caps mb-1.5 flex items-center gap-1.5 text-accent-purple">
+            <div className="label-caps mb-1.5 flex items-center gap-1.5">
               <Sliders size={14} /> {loc.harmonicSuggester.beatCrossfadeTitle}
             </div>
             <div className="mb-2 text-ui text-fg-muted">
@@ -320,7 +319,7 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
                   ? loc.harmonicSuggester.disabled
                   : `${crossfadeDurationMs} ms (${(crossfadeDurationMs / 1000).toFixed(2)}s)`}
               </strong>
-              <span className={cn('ml-1.5 text-xs', effectiveBpm ? 'text-accent-purple' : 'text-fg-muted')}>
+              <span className={cn('ml-1.5 text-xs', effectiveBpm ? 'text-fg' : 'text-fg-muted')}>
                 {effectiveBpm ? `@${effectiveBpm.toFixed(0)} BPM` : loc.harmonicSuggester.defaultBpm}
               </span>
             </div>
@@ -330,7 +329,6 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
             {beatModes.map((mode) => (
               <Chip
                 key={mode.beats}
-                tone="purple"
                 pressed={activeBeatMode === mode.beats}
                 onClick={() => handleSetBeatMatch(mode.beats)}
                 className="flex-1 flex-col gap-0.5 px-1 py-1.5"
@@ -340,7 +338,6 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
               </Chip>
             ))}
             <Chip
-              tone="red"
               pressed={crossfadeDurationMs === 0}
               onClick={() => onSetCrossfadeDuration(0)}
               title={loc.harmonicSuggester.disableCrossfade}
@@ -373,10 +370,10 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
           />
         </div>
 
-        <Chip tone="green" pressed={filterOnlyInKey} onClick={() => setFilterOnlyInKey(!filterOnlyInKey)}>
+        <Chip pressed={filterOnlyInKey} onClick={() => setFilterOnlyInKey(!filterOnlyInKey)}>
           {filterOnlyInKey && <Check />} {loc.harmonicSuggester.compatibleCamelotOnly}
         </Chip>
-        <Chip tone="cyan" pressed={filterOnlyBpm} onClick={() => setFilterOnlyBpm(!filterOnlyBpm)}>
+        <Chip pressed={filterOnlyBpm} onClick={() => setFilterOnlyBpm(!filterOnlyBpm)}>
           {filterOnlyBpm && <Check />} {loc.harmonicSuggester.compatibleBpmOnly}
         </Chip>
 
@@ -435,8 +432,7 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
                 <div className="flex items-center gap-2">
                   {track.bpm && effectiveBpm && Math.abs(track.bpm - effectiveBpm) > 0.5 && (
                     <Button
-                      variant="tinted"
-                      tone="cyan"
+                      variant="secondary"
                       size="sm"
                       onClick={() => onSyncTempo(track.bpm!)}
                       title={fmt(loc.harmonicSuggester.syncTempoTooltip, track.bpm.toFixed(1))}

@@ -68,7 +68,7 @@ export const DockTrackText: React.FC<DockTrackTextProps & { centered?: boolean }
             data-testid="dock-processing-badge"
             className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent-cyan/35 bg-accent-cyan/15 px-1.5 py-px text-micro font-semibold text-accent-cyan"
           >
-            <Spinner size="sm" tone="cyan" />
+            <Spinner size="sm" />
             <span>{loc.bottomDock.processingTrack}</span>
           </span>
         )}

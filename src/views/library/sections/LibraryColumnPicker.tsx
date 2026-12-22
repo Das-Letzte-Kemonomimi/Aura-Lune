@@ -36,7 +36,7 @@ export function LibraryColumnPicker({ loc, table, hiddenByFit, columnIds }: Libr
       align="end"
       className="w-96 max-w-[90vw] gap-3 p-4"
       trigger={
-        <Chip tone="purple" pressed={open} onClick={() => setOpen((prev) => !prev)} aria-haspopup="dialog">
+        <Chip pressed={open} onClick={() => setOpen((prev) => !prev)} aria-haspopup="dialog">
           <SlidersHorizontal />
           {loc.library.columns}
         </Chip>
@@ -92,7 +92,7 @@ export function LibraryColumnPicker({ loc, table, hiddenByFit, columnIds }: Libr
             <RotateCcw /> {loc.library.resetColumns}
           </Button>
         </div>
-        <Button variant="tinted" tone="purple" size="sm" onClick={close}>
+        <Button variant="secondary" size="sm" onClick={close}>
           {loc.queue.done}
         </Button>
       </div>

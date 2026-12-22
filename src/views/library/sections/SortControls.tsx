@@ -48,7 +48,6 @@ export function SortControls<F extends string>({
         size="sm"
         label={order === 'asc' ? ascLabel : descLabel}
         onClick={onToggleOrder}
-        className="text-accent-cyan"
       >
         {order === 'asc' ? <SortAscending /> : <SortDescending />}
       </IconButton>

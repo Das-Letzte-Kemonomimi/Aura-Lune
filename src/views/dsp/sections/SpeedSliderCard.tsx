@@ -1,13 +1,11 @@
 import type React from 'react';
 import { useId, useRef, useState } from 'react';
-import { Card, Chip, NudgeButtons, RangeSlider, TextField, type Tone } from '../../../components/ui';
-import { textTones } from '../../../components/ui/tones';
+import { Card, Chip, NudgeButtons, RangeSlider, TextField } from '../../../components/ui';
 import { cn } from '../../../utils/cn';
 import { SPEED_NUDGES, clamp, parseSpeedEntry, round2 } from './speedSliderModel';
 
 export interface SpeedSliderCardProps {
   label: string;
-  tone: Tone;
   value: number;
   onChange: (value: number) => void;
   /** Range of the slider itself. */
@@ -35,7 +33,6 @@ export interface SpeedSliderCardProps {
  */
 export function SpeedSliderCard({
   label,
-  tone,
   value,
   onChange,
   sliderMin,
@@ -114,11 +111,11 @@ export function SpeedSliderCard({
               onBlur={commit}
               placeholder={placeholder}
               title={entryTitle}
-              className={cn('w-17 cursor-text text-center font-bold', textTones[tone])}
+              className={cn('w-17 cursor-text text-center font-bold text-accent-cyan')}
             />
-            <span className={cn('font-mono text-sm font-semibold', textTones[tone])}>{unit}</span>
+            <span className={cn('font-mono text-sm font-semibold text-accent-cyan')}>{unit}</span>
           </div>
-          <div className={cn('flex flex-wrap items-center justify-end gap-2 text-xs font-semibold', textTones[tone])}>
+          <div className={cn('flex flex-wrap items-center justify-end gap-2 text-xs font-semibold text-accent-cyan')}>
             {info}
           </div>
         </div>
@@ -136,7 +133,7 @@ export function SpeedSliderCard({
         {presets.map((p) => (
           <Chip
             key={p.value}
-            tone={tone}
+            tone="cyan"
             pressed={Math.abs(value - p.value) < 0.005}
             onClick={() => onChange(p.value)}
             className="min-w-fit flex-1 py-2"
