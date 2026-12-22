@@ -15,6 +15,10 @@
       {
         "en": "The whole app looks calmer, and each colour now has one meaning: purple shows where you are, pink is the music, cyan is the sound signal and amber marks bookmarks and warnings.",
         "pl": "Cała aplikacja wygląda spokojniej, a każdy kolor ma teraz jedno znaczenie: fioletowy pokazuje, gdzie jesteś, różowy to muzyka, turkusowy to sygnał dźwięku, a bursztynowy oznacza zakładki i ostrzeżenia."
+      },
+      {
+        "en": "The top bar now always stays on one line, leaving more room for your music. Listening pages come first and studio tools second, and in narrow windows the tabs shorten to fit.",
+        "pl": "Górny pasek zawsze mieści się teraz w jednej linii i zostawia więcej miejsca na muzykę. Najpierw są strony do słuchania, potem narzędzia studyjne, a w wąskim oknie karty skracają się, żeby się zmieścić."
       }
     ],
     "fixed": []

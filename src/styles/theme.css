@@ -156,9 +156,6 @@
 
   --tracking-label: 0.08em;
 
-  /* Header collapse point (1000px). Use as `max-nav:hidden`. */
-  --breakpoint-nav: 62.5rem;
-
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 
   --animate-spin-slow: spin 4s linear infinite;
