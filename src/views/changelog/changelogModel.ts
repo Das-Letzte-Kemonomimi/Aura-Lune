@@ -5,7 +5,7 @@ export interface ChangelogItem {
 
 export interface ChangelogRelease {
   version: string;
-  codename: string;
+  codename?: string;
   date: string;
   author: string;
   isLatest?: boolean;

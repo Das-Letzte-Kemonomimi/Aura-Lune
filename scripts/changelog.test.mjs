@@ -90,6 +90,24 @@ describe('scripts/changelog pipeline', () => {
     expect(formatReleaseNotes(promoted[0], 'en')).toContain('### ✨ Added');
   });
 
+  it('promotes the active isDev entry without a codename', () => {
+    const dev = addChangelogEntry(BASE_STABLE, {
+      section: 'fixed',
+      item: ITEM_A,
+      version: '1.1.6-dev',
+      date: '2026-11-26',
+    });
+    const promoted = promoteDevRelease(dev, {
+      version: '1.1.6',
+      date: '2026-12-01',
+    });
+    expect(promoted[0].version).toBe('1.1.6');
+    expect(promoted[0].codename).toBeUndefined();
+    expect(promoted[0].isLatest).toBe(true);
+    expect(validateChangelog(promoted).errors).toEqual([]);
+    expect(extractReleaseField(promoted, '1.1.6', 'codename')).toBe('');
+  });
+
   it('warns on un-humanized internal jargon', () => {
     const dev = addChangelogEntry(BASE_STABLE, {
       section: 'fixed',

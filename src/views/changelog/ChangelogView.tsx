@@ -119,7 +119,7 @@ export const ChangelogView: React.FC<ChangelogViewProps> = ({ currentLang, chann
         actions={
           highlightedRelease ? (
             <Badge tone={highlightedRelease.isDev ? 'cyan' : 'purple'} size="sm" mono className="font-bold">
-              <Tag size={12} /> v{highlightedRelease.version} • {highlightedRelease.codename}
+              <Tag size={12} /> v{highlightedRelease.version}{highlightedRelease.codename ? ` • ${highlightedRelease.codename}` : ''}
             </Badge>
           ) : undefined
         }
@@ -166,7 +166,9 @@ export const ChangelogView: React.FC<ChangelogViewProps> = ({ currentLang, chann
               <Badge tone={rel.isDev ? 'cyan' : 'pink'} className="text-base font-extrabold">
                 <Tag size={15} /> v{rel.version}
               </Badge>
-              <h4 className="text-lg font-bold text-fg">„{rel.codename}”</h4>
+              {rel.codename && (
+                <h4 className="text-lg font-bold text-fg">„{rel.codename}”</h4>
+              )}
               {rel.isDev && (
                 <Badge tone="cyan" size="xs" className="font-extrabold tracking-wider">
                   {loc.changelog.devBadge}
