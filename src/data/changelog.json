@@ -1,5 +1,21 @@
 [
   {
+    "version": "3.0.1-dev",
+    "codename": "Development Channel",
+    "date": "2026-12-22",
+    "author": "Das Letzte Kemonomimi & Kamuri",
+    "isDev": true,
+    "isLatest": false,
+    "added": [],
+    "changed": [],
+    "fixed": [
+      {
+        "en": "Fixed a playback error on Windows where installed builds failed to load tracks with crossfade or stem mixing enabled, and bundled missing audio format plugins for smoother playback.",
+        "pl": "Naprawiono błąd odtwarzania na Windows, przez który zainstalowana wersja nie mogła wczytywać utworów przy włączonym crossfade lub miksowaniu stemów, oraz dołączono brakujące wtyczki formatów audio."
+      }
+    ]
+  },
+  {
     "version": "3.0.0",
     "codename": "Horizons",
     "date": "2026-12-22",

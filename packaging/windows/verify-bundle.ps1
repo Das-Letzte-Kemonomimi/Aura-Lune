@@ -19,7 +19,7 @@ $GstBin = (Resolve-Path (Join-Path $GstDir "bin")).Path
 $GstPlugins = (Resolve-Path (Join-Path $GstDir "lib\gstreamer-1.0")).Path
 $GstScanner = (Resolve-Path (Join-Path $GstDir "libexec\gstreamer-1.0\gst-plugin-scanner.exe")).Path
 
-foreach ($required in @("gstcoreelements.dll", "gstwasapi2.dll", "gstaudioconvert.dll", "gstflac.dll")) {
+foreach ($required in @("gstcoreelements.dll", "gstwasapi2.dll", "gstaudioconvert.dll", "gstaudiomixer.dll", "gstaudioparsers.dll", "gstflac.dll")) {
     $pluginPath = Join-Path $GstPlugins $required
     if (-not (Test-Path $pluginPath)) {
         throw "Missing required staged GStreamer plugin: $pluginPath"
@@ -46,7 +46,20 @@ try {
     $env:GST_PLUGIN_SCANNER_1_0 = $GstScanner
     $env:GST_REGISTRY_1_0 = $tmpReg
 
-    foreach ($element in @("wasapi2sink", "flacdec", "audioconvert", "equalizer-10bands", "spectrum")) {
+    $RequiredElements = @(
+        # Core & pipeline join
+        "queue", "capsfilter", "identity", "concat", "audiomixer", "uridecodebin", "decodebin",
+        # Audio output & conversion
+        "wasapi2sink", "audioconvert", "audioresample", "volume",
+        # DSP & analysis
+        "equalizer-10bands", "equalizer-nbands", "audiodynamic", "spectrum",
+        "rgvolume", "rglimiter", "rganalysis", "appsink",
+        # Decoders / parsers / encoders
+        "flacdec", "flacenc", "opusdec", "opusenc", "oggmux",
+        "mpg123audiodec", "mpegaudioparse", "aacparse",
+        "wavparse", "wavenc", "aiffparse", "wavpackdec"
+    )
+    foreach ($element in $RequiredElements) {
         $null = & $InspectExe $element 2>&1
         if ($LASTEXITCODE -ne 0) {
             throw "Staged GStreamer failed to load required element '$element' under stripped PATH"
