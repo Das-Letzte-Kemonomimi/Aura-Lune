@@ -1490,3 +1490,108 @@ async fn test_upgrade_from_v23_adds_discord_cover_lookups() {
     db.pool().close().await;
     remove_db(&path);
 }
+
+/// 3.0.1 shipped v21, so this is the upgrade every listener takes: all steps in one open, on a
+/// library with tracks, a playlist, plays and a queue.
+#[tokio::test]
+async fn test_upgrade_from_a_filled_v21_database_keeps_the_library() {
+    let path = temp_db_path("v21_filled_upgrade");
+    let (ids, playlist) = {
+        let db = Database::open(&path).await.unwrap();
+        let album = db
+            .upsert_album("Abbey Road", "The Beatles", Some(1969), None, None)
+            .await
+            .unwrap();
+        let mut ids = Vec::new();
+        for (file, title) in [("one", "Something"), ("two", "夜明けの歌")] {
+            let mut track = make_dummy_track(&format!("/music/{file}.flac"), title, "Beatles");
+            track.album_id = Some(album);
+            ids.push(db.upsert_track(&track).await.unwrap());
+        }
+        let playlist = db.create_playlist("Mix").await.unwrap();
+        for &id in ids.iter().rev() {
+            db.add_track_to_playlist(playlist, id).await.unwrap();
+        }
+        let item = domain::queue::QueueItem {
+            id: "q1".into(),
+            track_id: Some(ids[1]),
+            uri: "/music/two.flac".into(),
+            title: "夜明けの歌".into(),
+            artist: "Beatles".into(),
+            album: None,
+            duration_ms: 1000,
+        };
+        let mut queue = domain::PlaybackQueue::default();
+        queue.set_items(vec![item], Some(0));
+        db.save_queue_state(&queue).await.unwrap();
+
+        sqlx::query(LISTENING_HISTORY_DDL)
+            .execute(db.pool())
+            .await
+            .unwrap();
+        sqlx::query(
+            "DROP TRIGGER tracks_fts_insert;
+             DROP TRIGGER tracks_fts_update;
+             DROP TRIGGER tracks_fts_delete;
+             DROP TRIGGER tracks_fts_album_update;
+             DROP TABLE tracks_fts;
+             DROP TABLE discord_cover_lookups;
+             DROP INDEX idx_tracks_last_played;
+             DROP INDEX idx_tracks_totals;
+             DROP INDEX idx_tracks_path_lower;
+             DROP INDEX idx_albums_title_norm;
+             DROP INDEX idx_track_embeddings_model;
+             CREATE INDEX idx_tracks_last_played ON tracks(last_played_at);
+             CREATE INDEX idx_tracks_favorite ON tracks(is_favorite);
+             INSERT INTO listening_history (id, track_id, duration_ms, played_at)
+             VALUES (1, ?1, 120000, 1700000000), (2, ?1, 60000, 1700001000);
+             INSERT INTO play_events (play_key, track_id, started_at, ended_at, listened_ms, end_reason, counted)
+             VALUES ('legacy-1', ?1, 1699999880, 1700000000, 120000, 'legacy', 1);
+             PRAGMA user_version = 21;",
+        )
+        .bind(ids[0])
+        .execute(db.pool())
+        .await
+        .unwrap();
+        db.pool().close().await;
+        (ids, playlist)
+    };
+
+    let db = Database::open(&path).await.unwrap();
+    let version: i32 = sqlx::query_scalar("PRAGMA user_version;")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(version, 24);
+
+    let summary = db.library_summary().await.unwrap();
+    assert_eq!((summary.total_tracks, summary.total_albums), (2, 1));
+    let played: (i64, i64) = sqlx::query_as("SELECT COUNT(*), SUM(listened_ms) FROM play_events;")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(played, (2, 180_000));
+    let in_playlist: Vec<i64> = db
+        .get_playlist_tracks(playlist)
+        .await
+        .unwrap()
+        .iter()
+        .map(|t| t.id)
+        .collect();
+    assert_eq!(in_playlist, [ids[1], ids[0]]);
+    let queue = db.load_queue_state().await.unwrap().expect("queue");
+    assert_eq!(queue.current_item().map(|i| i.id.as_str()), Some("q1"));
+    for (search, expected) in [("bbey", 2), ("夜明け", 1), ("Some", 1)] {
+        let page = db
+            .query_library_tracks(&storage::LibraryTrackQuery {
+                search: Some(search.to_string()),
+                page_size: 10,
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(page.total, expected, "search for {search}");
+    }
+    db.pool().close().await;
+    remove_db(&path);
+}
