@@ -122,7 +122,7 @@ describe('playlistModel', () => {
       makeTrack({ id: 3, title: 'Gamma', artist: 'C', duration_ms: 300 }),
     ];
 
-    const filtered = filterAndSortPlaylistEntries(tracks, albums, 'zeta', 'custom', 'asc');
+    const filtered = filterAndSortPlaylistEntries(tracks, albums, 'zeta', 'default', 'asc');
     expect(filtered.map((e) => e.entryIndex)).toEqual([0]);
 
     const sortedByTitle = filterAndSortPlaylistEntries(tracks, albums, '', 'title', 'asc');

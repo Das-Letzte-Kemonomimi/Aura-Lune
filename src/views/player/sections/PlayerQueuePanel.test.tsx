@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 import { PlayerQueuePanel, type PlayerQueuePanelProps } from './PlayerQueuePanel';
 import { getTranslations } from '../../../i18n';
 import { buildQueueTrackLookup } from '../queueTrackMeta';
@@ -207,11 +207,11 @@ describe('PlayerQueuePanel', () => {
 
     expect(screen.getByText('2 selected')).toBeTruthy();
 
-    const bulkBar = screen.getByRole('region', { name: '2 selected' });
-    fireEvent.click(bulkBar.querySelector('button:nth-child(1)')!);
+    const bulkBar = within(screen.getByRole('toolbar', { name: '2 selected' }));
+    fireEvent.click(bulkBar.getByRole('button', { name: props.loc.queue.playNext }));
     expect(handleMoveQueueItems).toHaveBeenCalledWith([1, 2], 1);
 
-    fireEvent.click(bulkBar.querySelector('button:nth-child(4)')!);
+    fireEvent.click(bulkBar.getByRole('button', { name: props.loc.queue.remove }));
     expect(handleRemoveQueueItems).toHaveBeenCalledWith(['q-2', 'q-3']);
   });
 

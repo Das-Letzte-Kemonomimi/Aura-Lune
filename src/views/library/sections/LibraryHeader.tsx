@@ -9,209 +9,166 @@ import {
   FolderPlus,
   Globe,
   Image as ImageIcon,
-  Layers,
+  ListPlus,
+  MoreHorizontal,
   Music,
+  Play,
   RefreshCw,
+  Save,
   Shuffle,
-  SlidersHorizontal,
 } from '../../../components/ui/icons';
-import type { LibraryViewProps } from '../LibraryView';
+import { Badge, Button, MenuDivider, MenuItem, PageHeader, Popover, Spinner } from '../../../components/ui';
 import { cn } from '../../../utils/cn';
-import { Badge, Button, MenuItem, PageHeader, Popover, Spinner } from '../../../components/ui';
+import { fmt } from '../../../utils/fmt';
+import type { LibraryViewProps } from '../LibraryView';
 
-export type LibraryHeaderProps = Pick<LibraryViewProps, 'loc' | 'filteredTracks' | 'tracks' | 'albums' | 'albumsWithoutCoverCount' | 'coverSyncProgress' | 'handleShuffleAll' | 'setShowDownloadHub' | 'onOpenDownloads' | 'handlePickFolder' | 'handlePickFiles' | 'setIsScanFolderOpen' | 'isScanFolderOpen' | 'libraryRefresh' | 'startLibraryRefresh' | 'handleTriggerBackgroundCoverFetch' | 'setIsFacetsFilterEnabled' | 'isFacetsFilterEnabled' | 'setIsDuplicateFinderOpen' | 'setIsFileRenamerOpen' | 'setIsCueModalOpen' | 'librarySummary' | 'trackPage'> & {
+export type LibraryHeaderProps = Pick<
+  LibraryViewProps,
+  | 'loc'
+  | 'tracks'
+  | 'albums'
+  | 'albumsWithoutCoverCount'
+  | 'coverSyncProgress'
+  | 'handleShuffleAll'
+  | 'setShowDownloadHub'
+  | 'onOpenDownloads'
+  | 'handlePickFolder'
+  | 'handlePickFiles'
+  | 'setIsScanFolderOpen'
+  | 'isScanFolderOpen'
+  | 'libraryRefresh'
+  | 'startLibraryRefresh'
+  | 'handleTriggerBackgroundCoverFetch'
+  | 'setIsDuplicateFinderOpen'
+  | 'setIsFileRenamerOpen'
+  | 'setIsCueModalOpen'
+  | 'librarySummary'
+> & {
+  /** Length of the whole library, ready to show. */
   totalDurationText?: string;
+  /** Actions on the whole filtered list; left out while the list is empty or not on screen. */
+  listActions?: { play: () => void; addToQueue: () => void; saveAsPlaylist: () => void };
 };
 
-/** Library title with the track count, and the import, scan and tool actions. */
+/** Library title with its totals, the main actions, and a menu with imports and upkeep tools. */
 export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   albums,
   albumsWithoutCoverCount,
   coverSyncProgress,
-  filteredTracks,
   handlePickFiles,
   handlePickFolder,
   handleShuffleAll,
   handleTriggerBackgroundCoverFetch,
-  isFacetsFilterEnabled,
   isScanFolderOpen,
   libraryRefresh,
+  librarySummary,
+  listActions,
   loc,
+  onOpenDownloads,
   setIsCueModalOpen,
   setIsDuplicateFinderOpen,
-  setIsFacetsFilterEnabled,
   setIsFileRenamerOpen,
   setIsScanFolderOpen,
-  onOpenDownloads,
   setShowDownloadHub,
   startLibraryRefresh,
   totalDurationText,
   tracks,
-  librarySummary,
-  trackPage,
 }) => {
-  const totalTrackCount = tracks.length === 0 && librarySummary ? librarySummary.total_tracks : tracks.length;
-  const shownTrackCount = trackPage ? trackPage.total : filteredTracks.length;
-  const [toolsOpen, setToolsOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = () => setMenuOpen(false);
+  /** A menu entry: closes the menu, then acts. */
+  const choose = (action: () => unknown) => () => {
+    closeMenu();
+    void action();
+  };
+  const trackCount = tracks.length === 0 && librarySummary ? librarySummary.total_tracks : tracks.length;
   const isSyncingCovers = coverSyncProgress.running;
   const isRefreshing = libraryRefresh.running;
-  const refreshPercent =
-    libraryRefresh.total > 0 ? Math.round((libraryRefresh.processed / libraryRefresh.total) * 100) : 0;
-  const syncProgressLabel =
-    coverSyncProgress.total > 0 ? `${coverSyncProgress.processed}/${coverSyncProgress.total}` : null;
+  const refreshPercent = libraryRefresh.total > 0 ? Math.round((libraryRefresh.processed / libraryRefresh.total) * 100) : 0;
+  const totals = [
+    fmt(loc.library.artistTracksCount, String(trackCount)),
+    fmt(loc.library.artistAlbumsCount, String(albums.length)),
+    totalDurationText,
+  ];
 
   return (
     <PageHeader
       icon={<Music />}
-      title={
-        <span className="flex flex-wrap items-center gap-2">
-          {loc.library.title}
-          <Badge>
-            {shownTrackCount !== totalTrackCount ? `${shownTrackCount} / ${totalTrackCount}` : `${totalTrackCount} ${loc.library.tracks}`}
-          </Badge>
-        </span>
-      }
-      description={
-        albums.length > 0 || totalDurationText
-          ? `${loc.library.subtitle} · ${albums.length} ${loc.library.albums}${totalDurationText ? ` · ${totalDurationText}` : ''}`
-          : loc.library.subtitle
-      }
+      title={loc.library.title}
+      description={totals.filter(Boolean).join(', ')}
       actions={
         <>
-          <Button
-            variant="secondary"
-            onClick={() => void startLibraryRefresh()}
-            disabled={isRefreshing}
-            title={loc.library.refreshLibraryTooltip}
-          >
-            <RefreshCw className={cn(isRefreshing && 'motion-safe:animate-spin')} />
-            {loc.library.refreshLibrary}
-            {isRefreshing && (
-              <Badge size="xs" mono>
-                {refreshPercent}%
-              </Badge>
-            )}
-          </Button>
           <Button variant="primary" onClick={() => handleShuffleAll()} title={loc.library.shuffleAllTooltip}>
             <Shuffle /> {loc.library.shuffleAll}
           </Button>
-          <Button variant="secondary" onClick={handlePickFolder}>
+          {listActions && (
+            <Button onClick={listActions.play}>
+              <Play fill="currentColor" /> {loc.library.playList}
+            </Button>
+          )}
+          <Button onClick={handlePickFolder}>
             <FolderPlus /> {loc.library.addFolder}
           </Button>
-          <Button
-            variant={isFacetsFilterEnabled ? 'tinted' : 'secondary'}
-            tone="purple"
-            aria-pressed={isFacetsFilterEnabled}
-            onClick={() => setIsFacetsFilterEnabled((prev) => !prev)}
-          >
-            <Layers /> {loc.library.facetsToggle}
-          </Button>
           <Popover
-            open={toolsOpen}
-            onClose={() => setToolsOpen(false)}
-            side="bottom"
+            open={menuOpen}
+            onClose={closeMenu}
             align="end"
             label={loc.library.moreActions}
-            className="min-w-60"
+            className="min-w-64"
             trigger={
               <Button
-                variant={isSyncingCovers || isScanFolderOpen ? 'tinted' : 'secondary'}
-                tone="purple"
-                onClick={() => setToolsOpen((prev) => !prev)}
-                aria-expanded={toolsOpen}
+                onClick={() => setMenuOpen((prev) => !prev)}
+                aria-label={loc.library.moreActions}
+                aria-expanded={menuOpen}
                 aria-haspopup="menu"
+                title={loc.library.moreActions}
               >
-                {isSyncingCovers ? <Spinner /> : <SlidersHorizontal />}
-                <span>{loc.library.moreActions}</span>
-                {albumsWithoutCoverCount > 0 && !isSyncingCovers && (
-                  <Badge tone="amber" size="xs" mono>
-                    {albumsWithoutCoverCount}
-                  </Badge>
-                )}
+                {isSyncingCovers || isRefreshing ? <Spinner /> : <MoreHorizontal />}
               </Button>
             }
           >
             <MenuItem
-              icon={<FilePlus size={15} />}
-              onClick={() => {
-                setToolsOpen(false);
-                void handlePickFiles();
-              }}
+              icon={<RefreshCw size={15} className={cn(isRefreshing && 'motion-safe:animate-spin')} />}
+              disabled={isRefreshing}
+              onClick={choose(startLibraryRefresh)}
+              title={loc.library.refreshLibraryTooltip}
             >
-              {loc.library.addFiles}
+              <span className="flex items-center justify-between gap-2">
+                {loc.library.refreshLibrary}
+                {isRefreshing && <Badge size="xs" mono>{refreshPercent}%</Badge>}
+              </span>
             </MenuItem>
-            <MenuItem
-              selected={isScanFolderOpen}
-              icon={<FolderOpen size={15} />}
-              onClick={() => {
-                setToolsOpen(false);
-                setIsScanFolderOpen(!isScanFolderOpen);
-              }}
-            >
+            {listActions && (
+              <>
+                <MenuItem icon={<ListPlus size={15} />} onClick={choose(listActions.addToQueue)}>{loc.library.queueList}</MenuItem>
+                <MenuItem icon={<Save size={15} />} onClick={choose(listActions.saveAsPlaylist)}>{loc.library.saveListAsPlaylist}</MenuItem>
+              </>
+            )}
+            <MenuDivider />
+            <MenuItem icon={<FilePlus size={15} />} onClick={choose(handlePickFiles)}>{loc.library.addFiles}</MenuItem>
+            <MenuItem selected={isScanFolderOpen} icon={<FolderOpen size={15} />} onClick={choose(() => setIsScanFolderOpen(!isScanFolderOpen))}>
               {loc.library.manualPath}
             </MenuItem>
-            <MenuItem
-              icon={<Download size={15} />}
-              onClick={() => {
-                setToolsOpen(false);
-                setShowDownloadHub(true);
-              }}
-            >
-              {loc.settings.downloadHubBtn}
-            </MenuItem>
-            <MenuItem
-              icon={<Globe size={15} />}
-              onClick={() => {
-                setToolsOpen(false);
-                onOpenDownloads();
-              }}
-            >
-              {loc.library.importUrlBtn}
-            </MenuItem>
+            <MenuItem icon={<Download size={15} />} onClick={choose(() => setShowDownloadHub(true))}>{loc.settings.downloadHubBtn}</MenuItem>
+            <MenuItem icon={<Globe size={15} />} onClick={choose(onOpenDownloads)}>{loc.library.importUrlBtn}</MenuItem>
+            <MenuDivider />
             <MenuItem
               disabled={isSyncingCovers}
               icon={isSyncingCovers ? <Spinner size="sm" /> : <ImageIcon size={15} />}
-              onClick={() => {
-                setToolsOpen(false);
-                void handleTriggerBackgroundCoverFetch();
-              }}
+              onClick={choose(handleTriggerBackgroundCoverFetch)}
             >
-              <span className="flex flex-1 items-center justify-between gap-2">
-                <span>{isSyncingCovers ? loc.library.syncingMissingCovers : loc.library.syncMissingCovers}</span>
-                {isSyncingCovers && syncProgressLabel ? (
-                  <Badge tone="purple" size="xs" mono>{syncProgressLabel}</Badge>
+              <span className="flex items-center justify-between gap-2">
+                {isSyncingCovers ? loc.library.syncingMissingCovers : loc.library.syncMissingCovers}
+                {isSyncingCovers && coverSyncProgress.total > 0 ? (
+                  <Badge tone="purple" size="xs" mono>{coverSyncProgress.processed}/{coverSyncProgress.total}</Badge>
                 ) : albumsWithoutCoverCount > 0 ? (
                   <Badge tone="amber" size="xs" mono>{albumsWithoutCoverCount}</Badge>
                 ) : null}
               </span>
             </MenuItem>
-            <MenuItem
-              icon={<Copy size={15} />}
-              onClick={() => {
-                setToolsOpen(false);
-                setIsDuplicateFinderOpen(true);
-              }}
-            >
-              {loc.library.duplicateFinder}
-            </MenuItem>
-            <MenuItem
-              icon={<FileEdit size={15} />}
-              onClick={() => {
-                setToolsOpen(false);
-                setIsFileRenamerOpen(true);
-              }}
-            >
-              {loc.library.fileRenamer}
-            </MenuItem>
-            <MenuItem
-              icon={<FileCode size={15} />}
-              onClick={() => {
-                setToolsOpen(false);
-                setIsCueModalOpen(true);
-              }}
-            >
-              {loc.library.cueSheetBtn}
-            </MenuItem>
+            <MenuItem icon={<Copy size={15} />} onClick={choose(() => setIsDuplicateFinderOpen(true))}>{loc.library.duplicateFinder}</MenuItem>
+            <MenuItem icon={<FileEdit size={15} />} onClick={choose(() => setIsFileRenamerOpen(true))}>{loc.library.fileRenamer}</MenuItem>
+            <MenuItem icon={<FileCode size={15} />} onClick={choose(() => setIsCueModalOpen(true))}>{loc.library.cueSheetBtn}</MenuItem>
           </Popover>
         </>
       }

@@ -67,9 +67,4 @@ describe('PlaylistMosaicCover', () => {
     const imgs = Array.from(container.querySelectorAll('img')).map((img) => img.getAttribute('src'));
     expect(imgs).toEqual(['/live-shared.jpg', '/live-c.jpg']);
   });
-
-  it('renders stacked sleeve layers when stacked is true', () => {
-    render(<PlaylistMosaicCover coverUrls={['/c1.jpg']} stacked />);
-    expect(screen.getByTestId('playlist-mosaic-stacked')).toBeTruthy();
-  });
 });

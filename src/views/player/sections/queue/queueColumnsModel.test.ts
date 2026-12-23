@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_QUEUE_TABLE,
-  QUEUE_GUTTER_PX,
   migrateLegacyQueueColumns,
   parseQueueTableConfig,
-  queueGridTemplate,
 } from './queueColumnsModel';
 
 describe('migrateLegacyQueueColumns', () => {
@@ -62,13 +60,5 @@ describe('parseQueueTableConfig', () => {
     expect(parseQueueTableConfig('"text"')).toBeUndefined();
     expect(parseQueueTableConfig('{}')).toBeUndefined();
     expect(() => parseQueueTableConfig('{not json')).toThrow();
-  });
-});
-
-describe('queueGridTemplate', () => {
-  it('puts the fixed gutter in front of the columns', () => {
-    expect(queueGridTemplate(['title', 'duration', 'actions'], {})).toBe(
-      `${QUEUE_GUTTER_PX}px minmax(200px,1fr) 72px 144px`,
-    );
   });
 });

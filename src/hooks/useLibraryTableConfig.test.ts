@@ -17,10 +17,10 @@ describe('useLibraryTableConfig', () => {
     expect(again.current.cfg.visible).toContain('genre');
   });
 
-  it('sets and resets widths without touching the columns', () => {
+  it('saves only the width of the resized column and resets widths without touching the columns', () => {
     const { result } = renderHook(() => useLibraryTableConfig());
     act(() => result.current.toggle('bpm'));
-    act(() => result.current.setWidths({ artist: 240 }));
+    act(() => result.current.resize('artist', { artist: 240 }));
     expect(result.current.cfg.widths).toEqual({ artist: 240 });
     act(() => result.current.resetWidths());
     expect(result.current.cfg.widths).toEqual({});

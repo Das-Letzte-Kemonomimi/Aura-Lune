@@ -83,7 +83,7 @@ export interface AppModalsContainerProps {
   trackToAddToPlaylist: TrackRecord | null;
   setTrackToAddToPlaylist: (track: TrackRecord | null) => void;
   handleAddTrackToPlaylist: (playlistId: number, trackId: number) => void;
-  handleCreatePlaylistWithTrack?: (name: string, trackId: number) => Promise<void>;
+  handleCreatePlaylistWithTracks?: (name: string, trackIds: number[]) => Promise<void>;
 
   isShortcutsModalOpen: boolean;
   setIsShortcutsModalOpen: (open: boolean) => void;
@@ -264,7 +264,7 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
   trackToAddToPlaylist,
   setTrackToAddToPlaylist,
   handleAddTrackToPlaylist,
-  handleCreatePlaylistWithTrack,
+  handleCreatePlaylistWithTracks,
 
   isShortcutsModalOpen,
   setIsShortcutsModalOpen,
@@ -424,13 +424,13 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
             setShowPlaylistModal(false);
             setTrackToAddToPlaylist(null);
           }}
-          track={trackToAddToPlaylist}
+          tracks={trackToAddToPlaylist ? [trackToAddToPlaylist] : []}
           playlists={playlists}
           albums={albums}
-          onSelectPlaylist={(playlistId, trackId) => {
+          onSelectPlaylist={(playlistId, [trackId]) => {
             handleAddTrackToPlaylist(playlistId, trackId);
           }}
-          onCreateAndAdd={handleCreatePlaylistWithTrack}
+          onCreateAndAdd={handleCreatePlaylistWithTracks}
           loc={loc}
         />
       )}
