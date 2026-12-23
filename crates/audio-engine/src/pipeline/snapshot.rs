@@ -34,14 +34,23 @@ pub struct EngineStatusSnapshot {
     pub is_loading: bool,
     /// Stages that currently change samples, in signal-chain order. Empty means bit-perfect.
     pub processing_stages: Vec<ProcessingStage>,
+    pub crossfade_duration_ms: u64,
+    pub silence_trimming: SilenceTrimmingConfig,
+    /// See [`AudioEngine::is_overlapping`].
+    pub is_overlapping: bool,
 }
 
 impl PipelineInner {
+    /// Whether the previous track is still fading out under the current one.
+    pub(super) fn is_overlapping(&self) -> bool {
+        self.deck.as_ref().is_some_and(|d| d.outgoing.is_some())
+    }
+
     /// What the pipeline does to the audio right now, for the bit-perfect rule.
     fn signal_path(&self, volume: f64) -> SignalPath {
         SignalPath {
             stems_active: self.stem_mixer_elements.is_some(),
-            crossfade_active: self.deck.as_ref().is_some_and(|d| d.outgoing.is_some()),
+            crossfade_active: self.is_overlapping(),
             resampled: self
                 .deck
                 .as_ref()
@@ -98,6 +107,9 @@ impl AudioEngine {
         let active_stem_project_id = inner.active_stem_project_id;
         let volume = self.volume();
         let processing_stages = active_stages(&inner.signal_path(volume));
+        let crossfade_duration_ms = inner.crossfade_duration_ms;
+        let silence_trimming = inner.silence_trimming_config;
+        let is_overlapping = inner.is_overlapping();
 
         let (loop_mode, shuffle, current_index, shuffle_cursor, queue_items_revision, current_item) = {
             let q = self.queue.lock_safe();
@@ -140,6 +152,9 @@ impl AudioEngine {
             active_stem_project_id,
             is_loading: self.loading_gen.load(Ordering::SeqCst) != 0,
             processing_stages,
+            crossfade_duration_ms,
+            silence_trimming,
+            is_overlapping,
         }
     }
 }

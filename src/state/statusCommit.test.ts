@@ -20,13 +20,29 @@ describe('shouldCommitStatus', () => {
 
   it('commits on any structural change', () => {
     expect(shouldCommitStatus(base, { ...base, state: 'Paused' })).toBe(true);
-    expect(shouldCommitStatus(base, { ...base, volume: 0.42 })).toBe(true);
+    expect(shouldCommitStatus(base, { ...base, is_loading: true })).toBe(true);
+    expect(shouldCommitStatus(base, { ...base, processing_stages: ['limiter'] })).toBe(true);
+    expect(shouldCommitStatus(base, { ...base, replaygain_status: [1, 1, true] })).toBe(true);
     expect(
       shouldCommitStatus(base, {
         ...base,
         equalizer_bands: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       } as PlaybackStatus)
     ).toBe(true);
+  });
+
+  it('leaves the volume to the live store', () => {
+    expect(shouldCommitStatus(base, { ...base, volume: 0.42 })).toBe(false);
+  });
+
+  it('compares the contents of nested objects', () => {
+    const current_track = { id: 'q1', track_id: 1, uri: 'a', title: 'A', artist: 'B', album: null, duration_ms: 1 };
+    const playing = { ...base, current_track };
+    expect(shouldCommitStatus(playing, { ...base, current_track: { ...current_track } })).toBe(false);
+    expect(shouldCommitStatus(playing, { ...base, current_track: { ...current_track, title: 'New' } })).toBe(true);
+    expect(shouldCommitStatus(playing, { ...base, current_track: null })).toBe(true);
+    const capabilities = { ...base.capabilities, supports_formants: !base.capabilities.supports_formants };
+    expect(shouldCommitStatus(base, { ...base, capabilities })).toBe(true);
   });
 
   it('treats structurally equal objects as unchanged', () => {

@@ -174,11 +174,7 @@ impl AudioEngine {
     /// Whether the previous track is still fading out under the current one. A seek now would
     /// cut it off.
     pub fn is_overlapping(&self) -> bool {
-        let inner = self.inner.lock_safe();
-        inner
-            .deck
-            .as_ref()
-            .is_some_and(|deck| deck.outgoing.is_some())
+        self.inner.lock_safe().is_overlapping()
     }
 
     /// Unplugs the track that has faded out. Caller holds `source_lock`.

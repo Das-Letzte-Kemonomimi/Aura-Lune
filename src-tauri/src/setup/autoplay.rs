@@ -49,12 +49,13 @@ pub struct AutoplayFiller {
 
 impl AutoplayFiller {
     /// Whether to fill now. `audible_end_ms` is where trailing silence is skipped, if it is.
+    /// `queue_at_end` locks the queue, so it is asked only when everything else allows a fill.
     pub fn should_fill(
         &mut self,
         status: &PlaybackStatusDto,
         audible_end_ms: Option<u64>,
         enabled: bool,
-        queue_at_end: bool,
+        queue_at_end: impl FnOnce() -> bool,
     ) -> bool {
         let Some(item) = status.current_track.as_ref() else {
             self.filled_item = None;
@@ -67,14 +68,15 @@ impl AutoplayFiller {
             self.filled_item = None;
             return false;
         }
-        if !queue_at_end {
+        if !enabled || status.state != PlaybackState::Playing {
+            return false;
+        }
+        if !queue_at_end() {
             // Tracks follow (perhaps our own batch): if they are cleared, fill again.
             self.filled_item = None;
             return false;
         }
-        let wanted = enabled
-            && status.state == PlaybackState::Playing
-            && !status.stop_after_current
+        let wanted = !status.stop_after_current
             && item.track_id.is_some()
             && self.filled_item.as_deref() != Some(item.id.as_str());
         if wanted {
@@ -90,7 +92,7 @@ impl AutoplayFiller {
         audible_end_ms: Option<u64>,
     ) {
         let enabled = state.autoplay_enabled.load(Ordering::Relaxed);
-        let at_end = state.engine.with_queue(PlaybackQueue::wants_autoplay);
+        let at_end = || state.engine.with_queue(PlaybackQueue::wants_autoplay);
         if !self.should_fill(status, audible_end_ms, enabled, at_end) {
             return;
         }

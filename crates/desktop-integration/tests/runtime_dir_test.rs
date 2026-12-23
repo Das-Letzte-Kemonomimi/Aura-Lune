@@ -62,7 +62,7 @@ fn waybar_status_file_is_private_and_replaces_stale_temp_symlink() {
     let victim = base.join("victim.txt");
     fs::write(&victim, "keep").unwrap();
     // A link left in place of the temp file must not redirect the write.
-    let tmp = PathBuf::from(format!("{}.tmp.{}", target.display(), std::process::id()));
+    let tmp = PathBuf::from(format!("{}.tmp.{}.0", target.display(), std::process::id()));
     symlink(&victim, &tmp).unwrap();
 
     write_waybar_status_to_path(&WaybarStatus::default(), &target).expect("write status");

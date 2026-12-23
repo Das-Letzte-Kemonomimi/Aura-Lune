@@ -80,7 +80,7 @@ Builders merge domain-hook results ("managers") with values from `App`. Managers
 
 ## Performance & Responsiveness Principles
 0. **Live Playback Store (`src/state/livePlayback.ts`)**:
-   - Status arrives via the `auralune://playback-status` event (watchdog falls back to `get_status` once per second if events stop).
+   - Status arrives via the `auralune://playback-status` event, position and spectrum in between via `auralune://playback-progress` (watchdog falls back to `get_status` once per second if events stop).
    - Every frame publishes `position_ms`, `spectrum`, and `volume` to `livePlayback`; React state in `App` is only updated when `shouldCommitStatus` (`src/state/statusCommit.ts`) reports a structural change (state, track, DSP, EQ, committed volume), keeping `App` idle during continuous playback and volume gestures.
    - Leaf components that draw progress/visualizers/volume read live values with `useLiveStatus(status)`, `useLivePositionMs(fallback)`, `useLiveSpectrum(fallback)`, `useLiveVolume(fallback)`, or `useLiveSelector(...)` (`PlayerProgressSection`, `PlayerVolumeCluster`, `LyricsView`, `PlayerDeck`, `SpectrumVisualizer`, `DockProgress` and `DockVolumeCluster` inside `BottomPlaybackDock`, `VolumeOsd`, `BigScreenView`, `MiniPlayerWidget`, `DesktopLyricsOverlay` when open, `LoopEditorModal` when open, `TrackBookmarksModal`, `MusicAnalysisModal`, `StemProjectStudioModal`). Event handlers needing the exact position or volume call `currentPositionMs(fallback)` / `currentVolume(fallback)`. Never read `status.position_ms` for display.
    - Per-frame logic (A-B loop) runs inside the status handler in `usePlaybackController`, not in effects on `status`.
@@ -102,7 +102,7 @@ Builders merge domain-hook results ("managers") with values from `App`. Managers
 3. **Interaction Guards Against Rubberbanding**:
    - `isSeekingRef` and `isVolumeInteractingRef` protect the UI state from being overwritten by delayed backend polling responses.
 4. **Backend-Driven Status Cadence**:
-   - The backend ticker emits status every 50 ms while playing and every 250 ms while paused or stopped; the frontend does not poll.
+   - The backend ticker runs every 50 ms while playing and every 250 ms while paused or stopped. It emits the full status when something changed (at least once a second) and the position and spectrum in between; the frontend does not poll.
 5. **Background Visualizer Optimization**:
    - `SpectrumVisualizer` and `AnimeAmbienceFX` listen for `document.hidden` and pause animation loops when minimized or hidden.
 6. **Canvas & Animation Budgets**:

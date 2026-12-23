@@ -1,7 +1,7 @@
 /**
  * Fast-changing playback status fields (position, spectrum) outside the `App` React state.
  *
- * The backend sends the status ~20×/s (50 ms while playing, 250 ms idle). If every frame went into `useState` in `App`, the whole
+ * The backend sends the position ~20×/s while playing. If every frame went into `useState` in `App`, the whole
  * app would render 20×/s. Instead:
  * - `App` gets the status only on meaningful changes (state, track, volume, DSP…) and
  *   with the position refreshed at most once a second (enough for bookmarks, session saving etc.),
@@ -144,8 +144,7 @@ function useSnapshot(): LivePlaybackSnapshot {
 
 /** Current playback position (ms); `fallback` before the first backend status. */
 export function useLivePositionMs(fallback: number): number {
-  const s = useSnapshot();
-  return s.ready ? s.positionMs : fallback;
+  return useLiveSelector((s) => (s.ready ? s.positionMs : fallback));
 }
 
 /** Current linear gain (0..1); `fallback` until the first volume frame or gesture. */
@@ -161,8 +160,13 @@ export function currentVolume(fallback: number): number {
 
 /** Current spectrum; `fallback` before the first backend status. */
 export function useLiveSpectrum(fallback: number[]): number[] {
-  const s = useSnapshot();
-  return s.ready && s.spectrum.length > 0 ? s.spectrum : fallback;
+  // `publish` keeps the array while its values stay the same, so its identity marks a change.
+  const spectrum = useSyncExternalStore(livePlayback.subscribe, liveSpectrum, liveSpectrum);
+  return spectrum ?? fallback;
+}
+
+function liveSpectrum(): number[] | null {
+  return snapshot.ready && snapshot.spectrum.length > 0 ? snapshot.spectrum : null;
 }
 
 /**

@@ -1,6 +1,6 @@
 use auralune_desktop::commands::playback::PlaybackStatusDto;
 use auralune_desktop::setup::playback_ticker::{
-    playback_sample, should_emit, EMIT_KEEPALIVE, TICK_PLAYING,
+    choose_emit, playback_sample, progress_between, Emit, EMIT_KEEPALIVE, TICK_PLAYING,
 };
 use domain::queue::{LoopMode, QueueItem};
 use domain::replaygain::ReplayGainConfig;
@@ -47,55 +47,84 @@ fn sample_dto(state: PlaybackState, position_ms: u64) -> PlaybackStatusDto {
 }
 
 #[test]
-fn test_should_emit_policy_visible_and_hidden() {
-    let paused_a = sample_dto(PlaybackState::Paused, 5_000);
-    let paused_same = sample_dto(PlaybackState::Paused, 5_000);
-    let playing_next = sample_dto(PlaybackState::Playing, 5_100);
+fn test_full_status_only_when_something_structural_changed() {
+    let playing = sample_dto(PlaybackState::Playing, 5_000);
+    let emit = |next: &PlaybackStatusDto| choose_emit(Some(&playing), next, TICK_PLAYING, false);
 
-    // First emit always goes through.
-    assert!(should_emit(
-        None,
-        &paused_a,
-        Duration::from_millis(0),
-        false
-    ));
-    assert!(should_emit(None, &paused_a, Duration::from_millis(0), true));
+    assert_eq!(
+        choose_emit(None, &playing, Duration::ZERO, false),
+        Emit::Status
+    );
+    assert_eq!(emit(&playing.clone()), Emit::Nothing);
 
-    // Unchanged visible status skips until the 1 s keepalive boundary.
-    assert!(!should_emit(
-        Some(&paused_a),
-        &paused_same,
-        Duration::from_millis(250),
-        false
-    ));
-    assert!(should_emit(
-        Some(&paused_a),
-        &paused_same,
-        EMIT_KEEPALIVE,
-        false
-    ));
+    let moved = PlaybackStatusDto {
+        position_ms: 5_050,
+        spectrum: vec![0.5; 32],
+        ..playing.clone()
+    };
+    assert_eq!(emit(&moved), Emit::Progress);
 
-    // Any visible change emits immediately.
-    assert!(should_emit(
-        Some(&paused_a),
-        &playing_next,
-        TICK_PLAYING,
-        false
-    ));
+    for changed in [
+        PlaybackStatusDto {
+            state: PlaybackState::Paused,
+            ..moved.clone()
+        },
+        PlaybackStatusDto {
+            volume: 0.7,
+            ..moved.clone()
+        },
+        PlaybackStatusDto {
+            queue_items_revision: 1,
+            ..moved.clone()
+        },
+        PlaybackStatusDto {
+            duration_ms: None,
+            ..moved.clone()
+        },
+    ] {
+        assert_eq!(emit(&changed), Emit::Status);
+    }
+    // Progress events do not count as the keepalive.
+    assert_eq!(
+        choose_emit(Some(&playing), &moved, EMIT_KEEPALIVE, false),
+        Emit::Status
+    );
+}
 
-    // While hidden in tray, even changed frames wait for the 1 s cap.
-    assert!(!should_emit(
-        Some(&paused_a),
-        &playing_next,
-        Duration::from_millis(500),
-        true
-    ));
-    assert!(should_emit(
-        Some(&paused_a),
-        &playing_next,
-        EMIT_KEEPALIVE,
-        true
-    ));
+#[test]
+fn test_hidden_window_gets_one_full_status_a_second() {
+    let before = sample_dto(PlaybackState::Paused, 5_000);
+    let after = sample_dto(PlaybackState::Playing, 5_100);
+    let emit = |since| choose_emit(Some(&before), &after, since, true);
+
+    assert_eq!(
+        choose_emit(None, &after, Duration::ZERO, true),
+        Emit::Status
+    );
+    assert_eq!(emit(Duration::from_millis(500)), Emit::Nothing);
+    assert_eq!(emit(EMIT_KEEPALIVE), Emit::Status);
+}
+
+#[test]
+fn test_progress_carries_the_spectrum_only_when_it_changed() {
+    let mut before = sample_dto(PlaybackState::Playing, 5_000);
+    before.spectrum = vec![0.5; 2];
+    let mut after = before.clone();
+    after.position_ms = 5_050;
+
+    fn json(prev: Option<&PlaybackStatusDto>, next: &PlaybackStatusDto) -> serde_json::Value {
+        serde_json::to_value(progress_between(prev, next)).unwrap()
+    }
+    assert_eq!(
+        json(Some(&before), &after),
+        serde_json::json!({ "position_ms": 5_050, "duration_ms": 180_000 })
+    );
+    let mut louder = after.clone();
+    louder.spectrum = vec![1.0; 2];
+    assert_eq!(
+        json(Some(&before), &louder)["spectrum"],
+        serde_json::json!([1.0, 1.0])
+    );
 }
 
 #[test]

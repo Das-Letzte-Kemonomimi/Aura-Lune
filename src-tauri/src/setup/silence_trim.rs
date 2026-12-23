@@ -12,7 +12,7 @@
 //! Why not the GStreamer `cutter` element: it only handles S8/S16 (it would break the
 //! F32 / bit-perfect path), and dropping buffers on a synchronised output does not shorten playback.
 
-use crate::commands::playback::{seek_internal, skip_to_track_end_internal, PlaybackStatusDto};
+use crate::commands::playback::{seek_internal, skip_to_track_end_internal, Tick};
 use crate::commands::waveform::{
     cached_waveform, file_mtime_secs, store_waveform, WaveformCacheState, WaveformJob,
     DEFAULT_WAVEFORM_BUCKETS,
@@ -33,7 +33,8 @@ type DetectionSlot = Arc<Mutex<Option<Option<SilenceBounds>>>>;
 
 #[derive(Debug, Default)]
 pub struct SilenceTrimmer {
-    track_key: Option<String>,
+    /// The track and threshold that the fields below belong to.
+    track: Option<(String, f64)>,
     bounds: Option<SilenceBounds>,
     detection: Option<DetectionSlot>,
     /// Cancels decoding of the previous track after a track or threshold change.
@@ -50,24 +51,28 @@ impl SilenceTrimmer {
         self.bounds.and_then(|bounds| bounds.end_ms)
     }
 
-    pub fn on_tick(&mut self, state: &AppState, status: &PlaybackStatusDto) {
-        if !state.engine.is_silence_trimming_enabled() {
-            if self.track_key.is_some() {
-                self.reset_idle();
+    pub fn on_tick(&mut self, state: &AppState, tick: &Tick) {
+        let config = tick.silence_trimming;
+        let status = &tick.status;
+        if !config.enabled {
+            if self.track.is_some() {
+                self.reset(None);
             }
             return;
         }
-        let config = state.engine.silence_trimming_config();
         let Some(item) = status.current_track.as_ref() else {
             return;
         };
 
-        // The key includes the threshold: changing it mid-track restarts detection.
-        let key = format!("{}@{}", item.id, config.threshold_db);
-        if self.track_key.as_deref() != Some(key.as_str()) {
-            self.reset_for(key);
+        // Changing the threshold mid-track restarts detection.
+        let is_same = self
+            .track
+            .as_ref()
+            .is_some_and(|(id, threshold)| *id == item.id && *threshold == config.threshold_db);
+        if !is_same {
+            self.reset(Some((item.id.clone(), config.threshold_db)));
         }
-        if !config.enabled || is_stream(&item.uri) {
+        if is_stream(&item.uri) {
             return;
         }
 
@@ -79,7 +84,7 @@ impl SilenceTrimmer {
         }
         self.collect_detection();
         // Noted on every tick: the crossfade may be over before the bounds are known.
-        let overlap = if state.engine.is_overlapping() {
+        let overlap = if tick.is_overlapping {
             self.overlapped = true;
             Overlap::Active
         } else if self.overlapped {
@@ -134,19 +139,12 @@ impl SilenceTrimmer {
         }
     }
 
-    fn reset_idle(&mut self) {
-        if let Some(cancel) = self.cancel.take() {
-            cancel.store(true, Ordering::Relaxed);
-        }
-        *self = Self::default();
-    }
-
-    fn reset_for(&mut self, key: String) {
+    fn reset(&mut self, track: Option<(String, f64)>) {
         if let Some(cancel) = self.cancel.take() {
             cancel.store(true, Ordering::Relaxed);
         }
         *self = Self {
-            track_key: Some(key),
+            track,
             ..Self::default()
         };
     }
@@ -190,14 +188,15 @@ impl SilenceTrimmer {
         let track_id = item.track_id;
         let expected = duration_ms.or(Some(item.duration_ms)).filter(|d| *d > 0);
         let waveform_cache = state.waveform_cache.clone();
-        // Claimed synchronously, before the frontend's waveform request for the new track can
-        // arrive, so that request waits for this decode instead of starting its own. Released
-        // (dropped) as soon as it is clear the waveform is not needed from here.
-        let waveform_job = std::fs::canonicalize(audio_engine::uri::local_path(&uri).as_path())
-            .ok()
-            .map(domain::paths::strip_verbatim_prefix)
-            .and_then(|path| waveform_cache.begin_job(&path).map(|job| (path, job)));
         state.rt.spawn(async move {
+            // Claimed first, so that the frontend's waveform request for the new track waits for
+            // this decode instead of starting its own. Released (dropped) as soon as it is clear
+            // the waveform is not needed from here.
+            let path = tokio::fs::canonicalize(audio_engine::uri::local_path(&uri).as_path()).await;
+            let waveform_job = path
+                .ok()
+                .map(domain::paths::strip_verbatim_prefix)
+                .and_then(|path| waveform_cache.begin_job(&path).map(|job| (path, job)));
             let modified = match track_id {
                 Some(id) => db
                     .get_track_by_id(id)

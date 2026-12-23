@@ -7,7 +7,7 @@ This file gives agents the essentials for the React frontend. The repository-wid
 The Aura-Lune UI is a React 19 + TypeScript (strict) + Vite single-page app rendered in the Tauri 2 WebView. It never touches files, audio or the network itself. Everything goes through typed IPC to the Rust host in `src-tauri/`, and the Rust host pushes live state back as events:
 
 - **Commands** (React → Rust): `invoke()` from `src/api/ipc.ts`.
-- **Events** (Rust → React): `auralune://playback-status` (every 50 ms while playing, 250 ms otherwise), `auralune://playback-error`, `auralune://update-checked`, `auralune://update-progress`, …
+- **Events** (Rust → React): `auralune://playback-progress` (position and spectrum, every 50 ms while playing), `auralune://playback-status` (the full status: on any other change, and once a second), `auralune://playback-error`, `auralune://update-checked`, `auralune://update-progress`, …
 
 ## Commands
 
@@ -76,10 +76,10 @@ Always go through `src/api/ipc.ts`. Its `invoke` accepts only `CommandName` (the
 
 The backend playback ticker is the clock. The frontend never polls; a watchdog falls back to `get_status` once per second only if events stop.
 
-- Each status event publishes `position_ms`, `spectrum`, and settled `volume` to `state/livePlayback.ts`. React state in `App` updates only when `shouldCommitStatus` (`state/statusCommit.ts`) reports a structural change (state, track, DSP, EQ, committed volume), so `App` stays idle while playing uninterrupted.
-- Anything that draws progress, visualizers, or volume controls reads `useLiveStatus(status)`, `useLivePositionMs(fallback)`, `useLiveSpectrum(fallback)`, `useLiveVolume(fallback)`, or `useLiveSelector(...)`. Event handlers that need the exact position or volume call `currentPositionMs(fallback)` / `currentVolume(fallback)`. **Never read `status.position_ms` for display**: `App` does not tick on time alone.
+- Progress and status events publish `position_ms`, `spectrum`, and settled `volume` to `state/livePlayback.ts`. A progress event goes nowhere else. React state in `App` updates only when `shouldCommitStatus` (`state/statusCommit.ts`) reports a structural change (state, track, DSP, EQ), so `App` stays idle while playing uninterrupted.
+- Anything that draws progress, visualizers, or volume controls reads `useLiveStatus(status)`, `useLivePositionMs(fallback)`, `useLiveSpectrum(fallback)`, `useLiveVolume(fallback)`, or `useLiveSelector(...)`. Event handlers that need the exact position or volume call `currentPositionMs(fallback)` / `currentVolume(fallback)`. **Never read `status.position_ms` or `status.volume` directly**: `App` does not follow them.
 - Seeking is two-phase: `handleSeekPreview` writes only to `livePlayback` while dragging (no IPC, no re-render), and `handleSeekCommit` sends one `seek` on release. `isSeekingRef` / `isVolumeInteractingRef` guard against rubber-banding.
-- Per-frame logic (A-B loop) runs inside the status handler in `usePlaybackController`, not in effects on `status`. Canvas loops (`useCanvasLoop`, `useFrameLoop`) sleep when paused or when `document.hidden`.
+- Per-frame logic (A-B loop) runs inside the progress and status handlers in `usePlaybackController`, not in effects on `status`. Canvas loops (`useCanvasLoop`, `useFrameLoop`) sleep when paused or when `document.hidden`.
 
 ### Views, sections & modals
 

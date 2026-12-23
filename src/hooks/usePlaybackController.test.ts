@@ -3,7 +3,7 @@ import { renderHook, act, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { usePlaybackController } from './usePlaybackController';
 import { livePlayback } from '../state/livePlayback';
-import type { PlaybackStatus } from '../types/playback';
+import type { PlaybackProgress, PlaybackStatus } from '../types/playback';
 import type { PlaybackQueue } from '../types/queue';
 import { getTranslations } from '../i18n';
 import { invokeMock as mockInvoke } from '../test/ipcMock';
@@ -15,6 +15,10 @@ vi.mock('@tauri-apps/api/event', () => ({
     return Promise.resolve(() => eventHandlers.delete(name));
   }),
 }));
+
+function emitProgress(progress: PlaybackProgress) {
+  eventHandlers.get('auralune://playback-progress')?.({ payload: progress });
+}
 
 function emitStatus(status: PlaybackStatus) {
   eventHandlers.get('auralune://playback-status')?.({ payload: status });
@@ -395,9 +399,51 @@ describe('usePlaybackController', () => {
       // The updater is called, but without structural changes it returns the previous object (no re-render).
       expect(mockStatus.position_ms).toBe(10_000);
 
-      act(() => emitStatus(playing(10_300, { volume: 0.3 })));
-      expect(mockStatus.volume).toBe(0.3);
+      act(() => emitStatus(playing(10_300, { stop_after_current: true })));
+      expect(mockStatus.stop_after_current).toBe(true);
       expect(mockStatus.position_ms).toBe(10_300);
+    });
+
+    it('takes progress events without touching the App state', async () => {
+      const { result } = setupHook();
+      await act(async () => {});
+      act(() => emitStatus({ ...mockStatus, state: 'Playing', position_ms: 1_000, spectrum: [0.1] }));
+      setStatus.mockClear();
+
+      act(() => emitProgress({ position_ms: 1_050, duration_ms: 200_000, spectrum: [0.7] }));
+      expect(livePlayback.getSnapshot()).toMatchObject({ positionMs: 1_050, spectrum: [0.7] });
+      // Without a spectrum the previous one stays.
+      act(() => emitProgress({ position_ms: 1_100, duration_ms: 200_000 }));
+      expect(livePlayback.getSnapshot()).toMatchObject({ positionMs: 1_100, spectrum: [0.7] });
+
+      act(() => result.current.handleSeekPreview(90_000));
+      act(() => emitProgress({ position_ms: 1_150, duration_ms: 200_000, spectrum: [0.2] }));
+      expect(livePlayback.getSnapshot()).toMatchObject({ positionMs: 90_000, spectrum: [0.2] });
+      expect(setStatus).not.toHaveBeenCalled();
+    });
+
+    it('jumps back to loop point A on a progress event too', async () => {
+      const { result } = setupHook();
+      await act(async () => {});
+      act(() => emitStatus({ ...mockStatus, state: 'Playing', position_ms: 5_000 }));
+      act(() => {
+        result.current.setLoopPointA(5_000);
+        result.current.setLoopPointB(8_000);
+      });
+      mockInvoke.mockClear();
+      act(() => emitProgress({ position_ms: 7_990, duration_ms: 200_000 }));
+      expect(mockInvoke).not.toHaveBeenCalledWith('seek', expect.anything());
+      await act(async () => emitProgress({ position_ms: 8_010, duration_ms: 200_000 }));
+      expect(mockInvoke).toHaveBeenCalledWith('seek', { positionMs: 5_000, fade: true });
+    });
+
+    it('mutes from the live volume, which the App state does not follow', async () => {
+      const { result } = setupHook({ instantVolume: true });
+      await act(async () => {});
+      act(() => emitStatus({ ...mockStatus, volume: 0.3 }));
+      act(() => result.current.handleToggleMute());
+      act(() => result.current.handleToggleMute());
+      expect(mockInvoke).toHaveBeenLastCalledWith('set_volume', { volume: 0.3, smooth: true, fadeMs: 15 });
     });
 
     it('keeps the dragged position while the user is seeking', async () => {
