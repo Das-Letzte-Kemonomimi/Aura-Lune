@@ -3,8 +3,7 @@ import { Heart } from '../../ui/icons';
 import { type BottomPlaybackDockProps } from '../BottomPlaybackDock';
 import { cn } from '../../../utils/cn';
 import { IconButton, Spinner } from '../../ui';
-import { DEFAULT_PLAYBACK_STATUS, type PlaybackStatus } from '../../../types/player';
-import { useLiveStatus } from '../../../state/livePlayback';
+import type { PlaybackStatus } from '../../../types/player';
 
 export type DockTrackTextProps = Pick<
   BottomPlaybackDockProps,
@@ -42,7 +41,7 @@ const TrackLine: React.FC<{ text: string; hint: string; onOpen?: () => void; cla
 export const DockTrackText: React.FC<DockTrackTextProps & { centered?: boolean }> = ({
   centered,
   loc,
-  status: statusProp,
+  status,
   currentPlayingTrack,
   effectiveDisplayTitle,
   effectiveDisplayArtist,
@@ -50,8 +49,7 @@ export const DockTrackText: React.FC<DockTrackTextProps & { centered?: boolean }
   onOpenAlbum,
   onOpenArtist,
 }) => {
-  const liveStatus = useLiveStatus(statusProp ?? DEFAULT_PLAYBACK_STATUS);
-  const isTrackLoading = Boolean(statusProp && liveStatus.is_loading);
+  const isTrackLoading = Boolean(status?.is_loading);
   const isFavorite = Boolean(currentPlayingTrack?.is_favorite);
 
   return (

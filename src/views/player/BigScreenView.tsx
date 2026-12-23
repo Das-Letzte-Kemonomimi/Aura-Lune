@@ -353,12 +353,9 @@ export const BigScreenView: React.FC<BigScreenViewProps> = React.memo((props) =>
       />
 
       {/* 2 px Zen progress hairline shown while HUD is hidden */}
-      <BigScreenIdleHairline
-        fallbackPositionMs={positionMs}
-        durationMs={durationMs}
-        visible={!showHud && isPlaying}
-        isRadioStream={isRadioStream}
-      />
+      {!showHud && isPlaying && (
+        <BigScreenIdleHairline fallbackPositionMs={positionMs} durationMs={durationMs} isRadioStream={isRadioStream} />
+      )}
 
       {/* 10 s end-of-track "Up Next" toast during Zen playback */}
       <BigScreenUpNextToast

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
 import { getTranslations } from '../../i18n';
+import { livePlayback } from '../../state/livePlayback';
 import { invokeMock } from '../../test/ipcMock';
 import { DesktopLyricsOverlay } from './DesktopLyricsOverlay';
 import { LyricsView, type LyricsDto } from './LyricsView';
@@ -124,6 +125,38 @@ describe('lyrics preferences shared between views', () => {
     fireEvent.click(within(bigScreenPanel.container).getByText(t.undoAutoDistribute));
     expect(within(bigScreenPanel.container).getByText(t.lrcLibPlainBadge)).toBeTruthy();
     expect(within(playerPanel.container).getByText(t.lrcLibPlainBadge)).toBeTruthy();
+  });
+});
+
+describe('the line being sung', () => {
+  const TWO_LINES: LyricsDto = {
+    is_synced: true,
+    lines: [
+      { time_ms: 1_000, text: 'First' },
+      { time_ms: 5_000, text: 'Second' },
+    ],
+    plain_lyrics: null,
+    source: 'local_lrc',
+  };
+
+  afterEach(() => act(() => livePlayback.reset()));
+
+  it('moves with the position in the overlay, with one request and the offset of the panel', async () => {
+    invokeMock.mockResolvedValue(TWO_LINES);
+    const panel = renderPanel();
+    const overlay = renderOverlay();
+    await within(panel.container).findByText('First');
+    expect(invokeMock.mock.calls.filter(([command]) => command === 'get_lyrics')).toHaveLength(1);
+
+    const sung = () => overlay.container.querySelector('.bg-karaoke-text')?.textContent;
+    expect(sung()).toBeUndefined();
+    act(() => livePlayback.publish({ positionMs: 1_200 }));
+    expect(sung()).toBe('First');
+    act(() => livePlayback.publish({ positionMs: 4_900 }));
+    expect(sung()).toBe('First');
+
+    fireEvent.click(within(panel.container).getByText('-100ms'));
+    expect(sung()).toBe('Second');
   });
 });
 

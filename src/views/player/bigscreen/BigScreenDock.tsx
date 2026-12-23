@@ -27,9 +27,8 @@ const roundToggleClass = 'size-9 rounded-full p-0';
 export const BigScreenIdleHairline: React.FC<{
   fallbackPositionMs: number;
   durationMs?: number | null;
-  visible: boolean;
   isRadioStream?: boolean;
-}> = React.memo(({ fallbackPositionMs, durationMs, visible, isRadioStream = false }) => {
+}> = React.memo(({ fallbackPositionMs, durationMs, isRadioStream = false }) => {
   const positionMs = useLivePositionMs(fallbackPositionMs);
   if (isRadioStream || !durationMs || durationMs <= 0) return null;
   const pct = Math.min(100, Math.max(0, (positionMs / durationMs) * 100));
@@ -37,10 +36,7 @@ export const BigScreenIdleHairline: React.FC<{
   return (
     <div
       aria-hidden="true"
-      className={cn(
-        'pointer-events-none fixed inset-x-0 bottom-0 z-20 h-0.5 bg-white/10 transition-opacity duration-500',
-        visible ? 'opacity-100' : 'opacity-0',
-      )}
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-0.5 bg-white/10 motion-safe:animate-fade-in"
     >
       <div
         className="h-full bg-linear-to-r from-accent-cyan via-accent-purple to-accent-pink shadow-halo-sm shadow-accent-cyan/70"

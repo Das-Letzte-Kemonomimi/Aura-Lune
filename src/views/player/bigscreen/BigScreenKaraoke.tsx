@@ -1,12 +1,11 @@
 import React, { useEffect, useMemo } from 'react';
-import { invoke } from '../../../api/ipc';
 import type { Translations } from '../../../i18n';
 import {
   buildLyricsTrackKey,
+  fetchLyrics,
   loadTrackLyrics,
   useTrackLyrics,
   type LyricLineDto,
-  type LyricsDto,
 } from '../../../components/player/lyricsStore';
 import { activeLineIndex, wordProgress } from '../../../components/player/karaokeModel';
 import {
@@ -88,13 +87,7 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
 
   useEffect(() => {
     void loadTrackLyrics(trackKey, () =>
-      invoke<LyricsDto | null>('get_lyrics', {
-        trackPath: trackPath || null,
-        title: trackTitle || 'Unknown',
-        artist: trackArtist || 'Unknown',
-        album: trackAlbum || null,
-        durationSec,
-      }),
+      fetchLyrics({ trackPath, trackTitle, trackArtist, trackAlbum, durationSec }),
     );
   }, [trackKey, trackPath, trackTitle, trackArtist, trackAlbum, durationSec]);
 

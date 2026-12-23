@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
-import { currentPositionMs } from '../state/livePlayback';
+import { currentPositionMs, currentVolume } from '../state/livePlayback';
 import type { PlaybackStatus } from '../types/playback';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
@@ -135,7 +135,7 @@ export function useSleepTimer({
 
       if (latest.sleepTimerFadeOut && nextSec <= 30) {
         if (preFadeVolumeRef.current === null) {
-          preFadeVolumeRef.current = currentStatus.volume;
+          preFadeVolumeRef.current = currentVolume(currentStatus.volume);
         }
         const factor = Math.max(0.02, nextSec / 30);
         const fadeVol = (preFadeVolumeRef.current || 1.0) * factor;
