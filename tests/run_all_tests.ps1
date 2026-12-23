@@ -158,7 +158,7 @@ function Initialize-BuildEnvironment {
     if (-not $gst) { $gst = "C:\gstreamer\1.0\msvc_x86_64" }
     $pkgConfig = Join-Path $gst "lib\pkgconfig"
     if (-not (Test-Path (Join-Path $pkgConfig "gstreamer-1.0.pc"))) {
-        throw "The GStreamer MSVC development files were not found in $gst. Install the runtime and development MSIs, or set GSTREAMER_1_0_ROOT_MSVC_X86_64."
+        throw "The GStreamer MSVC development files were not found in $gst. Run packaging\windows\install-gstreamer.ps1 as administrator, or set GSTREAMER_1_0_ROOT_MSVC_X86_64."
     }
 
     if (-not $env:VCPKG_DEFAULT_TRIPLET) { $env:VCPKG_DEFAULT_TRIPLET = "x64-windows" }

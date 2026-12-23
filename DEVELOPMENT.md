@@ -183,7 +183,7 @@ sudo emerge --ask --noreplace \
 Native Windows builds use WebView2, GStreamer MSVC (`wasapi2sink`), and dynamically linked Rubber Band / SoundTouch via `vcpkg`:
 1. Install **Visual Studio Build Tools** with the **Desktop development with C++** workload (MSVC x64 + Windows 10/11 SDK).
 2. Install **Rust** (`rustup`, pinned version in `rust-toolchain.toml`) with the `x86_64-pc-windows-msvc` target, plus **Node.js 24 LTS**.
-3. Install **GStreamer 1.0 MSVC 64-bit** (**runtime** and **development** MSIs) to `C:\gstreamer\1.0\msvc_x86_64` and ensure `GSTREAMER_1_0_ROOT_MSVC_X86_64` is set, with `%GSTREAMER_1_0_ROOT_MSVC_X86_64%\bin` on `PATH` and `PKG_CONFIG_PATH=%GSTREAMER_1_0_ROOT_MSVC_X86_64%\lib\pkgconfig`.
+3. Install **GStreamer 1.28 MSVC 64-bit** to `C:\gstreamer\1.0\msvc_x86_64`: run `packaging\windows\install-gstreamer.ps1` from an elevated PowerShell, or the installer from the GStreamer website with the *Runtime and development headers* type. Uninstall an older 1.x (two MSI packages) first, so that no old plugins stay in the folder. Ensure `GSTREAMER_1_0_ROOT_MSVC_X86_64` is set, with `%GSTREAMER_1_0_ROOT_MSVC_X86_64%\bin` on `PATH` and `PKG_CONFIG_PATH=%GSTREAMER_1_0_ROOT_MSVC_X86_64%\lib\pkgconfig`.
 4. Install **vcpkg**, set `VCPKG_ROOT`, and install the DSP libraries defined in `vcpkg.json`:
    ```powershell
    $env:VCPKG_DEFAULT_TRIPLET = "x64-windows"
@@ -210,7 +210,7 @@ If you use [nvm](https://github.com/nvm-sh/nvm), load the configured version aut
 ```bash
 nvm use
 # or install it if not already present:
-nvm install 22
+nvm install 24
 ```
 
 ### Rust Toolchain

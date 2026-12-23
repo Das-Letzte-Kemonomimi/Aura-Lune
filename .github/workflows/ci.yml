@@ -260,7 +260,6 @@ jobs:
     continue-on-error: true
     timeout-minutes: 40
     env:
-      GSTREAMER_VERSION: "1.24.13"
       GSTREAMER_1_0_ROOT_MSVC_X86_64: C:\gstreamer\1.0\msvc_x86_64
       VCPKG_ROOT: C:\vcpkg
       VCPKG_DEFAULT_TRIPLET: x64-windows
@@ -290,20 +289,12 @@ jobs:
         uses: actions/cache@v6
         with:
           path: C:\gstreamer
-          key: gstreamer-msvc-${{ env.GSTREAMER_VERSION }}-x86_64
+          key: gstreamer-msvc-${{ hashFiles('packaging/windows/install-gstreamer.ps1') }}-x86_64
 
       - name: Install GStreamer MSVC runtime + devel
         if: steps.gst-cache.outputs.cache-hit != 'true'
         shell: pwsh
-        run: |
-          $ver = $env:GSTREAMER_VERSION
-          $base = "https://gstreamer.freedesktop.org/data/pkg/windows/$ver/msvc"
-          $rt = Join-Path $env:RUNNER_TEMP "gst-runtime.msi"
-          $dev = Join-Path $env:RUNNER_TEMP "gst-devel.msi"
-          Invoke-WebRequest -Uri "$base/gstreamer-1.0-msvc-x86_64-$ver.msi" -OutFile $rt
-          Invoke-WebRequest -Uri "$base/gstreamer-1.0-devel-msvc-x86_64-$ver.msi" -OutFile $dev
-          Start-Process msiexec.exe -Wait -ArgumentList "/i `"$rt`" /qn ADDLOCAL=ALL INSTALLDIR=C:\gstreamer"
-          Start-Process msiexec.exe -Wait -ArgumentList "/i `"$dev`" /qn ADDLOCAL=ALL INSTALLDIR=C:\gstreamer"
+        run: .\packaging\windows\install-gstreamer.ps1 -InstallDir $env:GSTREAMER_1_0_ROOT_MSVC_X86_64
 
       - name: Cache vcpkg installed DSP libraries
         id: vcpkg-cache
@@ -503,7 +494,6 @@ jobs:
     timeout-minutes: 50
     env:
       VERSION: ${{ needs.verify-stable-release.outputs.version }}
-      GSTREAMER_VERSION: "1.24.13"
       GSTREAMER_1_0_ROOT_MSVC_X86_64: C:\gstreamer\1.0\msvc_x86_64
       VCPKG_ROOT: C:\vcpkg
       VCPKG_DEFAULT_TRIPLET: x64-windows
@@ -538,20 +528,12 @@ jobs:
         uses: actions/cache@v6
         with:
           path: C:\gstreamer
-          key: gstreamer-msvc-${{ env.GSTREAMER_VERSION }}-x86_64
+          key: gstreamer-msvc-${{ hashFiles('packaging/windows/install-gstreamer.ps1') }}-x86_64
 
       - name: Install GStreamer MSVC runtime + devel
         if: steps.gst-cache.outputs.cache-hit != 'true'
         shell: pwsh
-        run: |
-          $ver = $env:GSTREAMER_VERSION
-          $base = "https://gstreamer.freedesktop.org/data/pkg/windows/$ver/msvc"
-          $rt = Join-Path $env:RUNNER_TEMP "gst-runtime.msi"
-          $dev = Join-Path $env:RUNNER_TEMP "gst-devel.msi"
-          Invoke-WebRequest -Uri "$base/gstreamer-1.0-msvc-x86_64-$ver.msi" -OutFile $rt
-          Invoke-WebRequest -Uri "$base/gstreamer-1.0-devel-msvc-x86_64-$ver.msi" -OutFile $dev
-          Start-Process msiexec.exe -Wait -ArgumentList "/i `"$rt`" /qn ADDLOCAL=ALL INSTALLDIR=C:\gstreamer"
-          Start-Process msiexec.exe -Wait -ArgumentList "/i `"$dev`" /qn ADDLOCAL=ALL INSTALLDIR=C:\gstreamer"
+        run: .\packaging\windows\install-gstreamer.ps1 -InstallDir $env:GSTREAMER_1_0_ROOT_MSVC_X86_64
 
       - name: Cache vcpkg installed DSP libraries
         id: vcpkg-cache
