@@ -75,8 +75,7 @@ uridecodebin            (auto demux & decode: FLAC, MP3, OGG/Opus, WAV, AAC…; 
   -> saturator          (identity element + F32 pad probe)
   -> stereo_widener     (identity element + F32 pad probe, Mid/Side)
   -> bs2b               (crossfeed)
-  -> rglimiter          (soft clip protector, enabled with "prevent clipping")
-  -> spectrum           (per-channel analyser for the visualisers, 4096-point FFT at 44.1/48 kHz, longer at higher rates)
+  -> rglimiter          (soft clip protector, enabled with "prevent clipping"; a pad probe on its output feeds the analyser of the visualisers)
   -> audioconvert -> audioresample
   -> volume             (user volume: linear gain 0..1, smooth ramps in pipeline/fades.rs)
   -> sink               (pulsesink via pipewire-pulse, then pipewiresink, then autoaudiosink)
@@ -108,8 +107,8 @@ With crossfade set above 0, a local track is joined through `audiomixer` (`pipel
 The sink plays each buffer at its running time, but upstream elements process audio as soon as there is room downstream. Anything before `queue_sink` therefore works on audio that is heard queue + sink buffer later (measured 0.7-0.8 s with the 600 ms default), anything after it only the sink ring buffer later (`buffer-time`: ~0.1-0.2 s at the 200 ms default, ~0.3 s once the saved "audio buffer" setting couples it to 600 ms, ~1.7 s at 2000 ms).
 
 - Pitch, tempo and rate (`auralune_dsp`) stay before the queue: Rubber Band produces bursty output and the queue slack is what keeps it from stuttering (raised from 80 ms in v1.0.4). Their changes are heard queue + sink buffer later.
-- The steady effects (EQ, PEQ, dynamics, widener, crossfeed, ReplayGain, limiter, reverb) and the analyser run after the queue, in the sink-paced thread.
-- The analyser still leads the listener by the sink buffer, so `pipeline/bus/` does not emit its messages on arrival: `spectrum_sync::SpectrumSync` holds them by stream time and releases the newest one the sink position (`query_raw_sink_position`, same timeline) has reached, half a ticker period early. Seeks and track changes show up as a backward timestamp and drop the old frames.
+- The steady effects (EQ, PEQ, dynamics, widener, crossfeed, ReplayGain, limiter, reverb) run after the queue, in the sink-paced thread.
+- The analyser (`analyser/`) taps the audio after the last effect. Its pad probe only copies samples and their stream time into a preallocated lock-free ring (`rtrb`); nothing is copied while no visualiser is shown. The `auralune-analyser` thread keeps the last seconds and, 60 times a second, measures the audio centred on the sink position: 64 bands per channel, sample peak and RMS. The probe leads the listener by the sink buffer, so the audio on both sides of that position is already there. Seeks and track changes start a new run of stream time, so one frame never mixes audio from before and after. The frames go to the window over a Tauri `Channel` (`start_visualizer`), not over the bus or the status events.
 
 ### Isolation and safety
 1. **No allocation in critical callbacks**: DSP parameters are passed asynchronously through thread-safe structures with atomics, or through GStreamer element properties.

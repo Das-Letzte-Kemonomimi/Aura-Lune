@@ -12,7 +12,7 @@
 
 ## 1. 🔊 Audio Engine, Output & Drivers (PipeWire & GStreamer)
 - [x] **Hard Real-Time Architecture**: Complete isolation of the audio thread from the webview, SQLite, I/O and the network (communication through atomics and event channels).
-- [x] **GStreamer Pipeline**: `uridecodebin -> rgvolume (one pair per track) -> concat -> queue_in -> audioconvert -> audioresample -> capsfilter(F32LE) -> auralune_dsp -> queue_sink -> freeverb -> equalizer-10bands -> peq_preamp -> equalizer-nbands -> audiodynamic -> compressor_makeup -> saturator -> stereo_widener -> bs2b -> rglimiter -> spectrum -> audioconvert -> audioresample -> volume (user) -> sink` (pulsesink, then pipewiresink, then autoaudiosink). Full map: `docs/architecture.md` §3.
+- [x] **GStreamer Pipeline**: `uridecodebin -> rgvolume (one pair per track) -> concat -> queue_in -> audioconvert -> audioresample -> capsfilter(F32LE) -> auralune_dsp -> queue_sink -> freeverb -> equalizer-10bands -> peq_preamp -> equalizer-nbands -> audiodynamic -> compressor_makeup -> saturator -> stereo_widener -> bs2b -> rglimiter -> audioconvert -> audioresample -> volume (user) -> sink` (pulsesink, then pipewiresink, then autoaudiosink). Full map: `docs/architecture.md` §3.
 - [x] **PipeWire output with autodetection**: Detects whether a PipeWire server is present, with a safe fallback to PulseAudio/ALSA.
 - [x] **Pro Audio & Bluetooth Codec Switcher**: Switches the card profile to `Pro Audio` and selects a high-resolution Bluetooth codec (LDAC, aptX HD, AAC, SBC-XQ).
 - [x] **Per-device sound profiles** (Settings → Output, opt-in per device): the graphic EQ with its preamp, the parametric EQ, the AutoEQ profile, crossfeed and ReplayGain are saved for that output and loaded whenever the sound moves there, whether it was picked in the app or switched by the system. Devices without a profile share one sound, so headphone settings never follow onto speakers. Changes made while a profiled device plays are saved into it; "Forget" removes a profile without changing what is playing (`domain::sound_profile`, `sound_profiles_test.rs`).
@@ -191,7 +191,7 @@
   - Automatically loads and shows an original test track (FLAC 24-bit/44.1 kHz, 56.8s) in the main player, turntable and mini-player when the user's library is empty, ready for immediate listening and DSP testing. The track does not pollute the SQLite database, and the app switches to the user's own tracks as soon as they add files.
 - [x] **Multi-style, multi-colour Waveform engine (`WaveformCanvas`)**:
   - 4 rendering modes (Smooth wave, Cyber bars, Scrolling DJ, Mirror spectrum) and 5 neon colour palettes (Cyber Neon, Synthwave Sunset, Tokyo Midnight, Retro Amber, Vaporwave Violet), remembered in `localStorage`.
-  - Real extraction of waveform peaks from the file with the GStreamer decoder, cached in SQLite (`track_waveforms`).
+  - Real extraction of waveform peaks from the file with the GStreamer decoder, left and right measured separately, cached in SQLite (`track_waveforms`).
   - Interactive visualisation of the A-B loop (highlighted loop area, boundary flags [A] and [B]) and diamond bookmark markers (cue points) directly on the waveform.
 - [x] **Mini-Waveform Sparkline in the playback queue (`QueueSparkline`)**:
   - Miniature waveform dynamics charts next to every track in the queue, with a visibility toggle in the column configurator.
@@ -214,7 +214,7 @@
   - A clean, immersive fullscreen view with enlarged artwork, a waveform, neon indicators and a clock.
   - The bottom widget can be switched between the FFT spectrum analyser and an analogue VU-Meter.
 - [x] **Analogue stereo VU-Meter (`VuMeterWidget`)**:
-  - Dual-needle L/R meter with analogue ballistics (fast attack, smooth fall), precise IEC VU scale geometry (-20 to +3 dB), clip protection that keeps the scale inside the housing, a digital LCD dB badge, a Peak LED overload light and 3 backlight themes (Amber, Sakura, Cyan).
+  - Dual-needle L/R meter fed by the RMS level of each channel with standard VU ballistics (300 ms rise and fall, 0 VU = -12 dBFS), precise IEC VU scale geometry (-20 to +3 dB), clip protection that keeps the scale inside the housing, a digital LCD dB badge, a Peak LED overload light and 3 backlight themes (Amber, Sakura, Cyan).
 - [x] **Interactive Hi-Fi vinyl turntable (`VinylTurntable`)**:
   - A spinning vinyl record with the physics and inertia of a Direct-Drive motor, synchronised live with the DSP Tempo slider (0.25x – 3.00x), bypass status, playback speed and track tempo (BPM), with smooth spin-up and slow-down on pause, a moving mechanical tonearm (dynamic angle for 33⅓ vs 45 RPM), a live RPM indicator and a Lo-Fi FX popover fitted to the card.
 - [x] **Vinyl & Tape Sound Simulator (Lo-Fi Vinyl & Tape Noise FX)**:
@@ -222,7 +222,7 @@
 - [x] **Retro Reel-to-Reel / Cassette Deck (`TapeDeckWidget`)**:
   - The 4th visual mode in the Now Playing section: animated NAB reels whose tape radius changes as the track progresses ($\omega = v/r$), dynamic physics and speeds of 7½ vs 3¾ IPS, unique visual themes for tape types (FE-I ferro brown/aluminium, CR-II chrome/titanium, METAL gunmetal/champagne gold), a mechanical revolution counter and a built-in Lo-Fi FX panel.
 - [x] **15 spectrum visualisation modes (`SpectrumVisualizer`)**:
-  - Modes designed for a wide, low strip: bars, classic and fire analysers, retro, LED matrix, mirror, L/R stereo split, peak meter, wave, glowing line, oscilloscope, ridgeline, scrolling spectrogram, synthwave and sparks. 32 bands per channel at 20 Hz; a mode menu (right-click or the corner button).
+  - Modes designed for a wide, low strip: bars, classic and fire analysers, retro, LED matrix, mirror, L/R stereo split, peak meter, wave, glowing line, oscilloscope, ridgeline, scrolling spectrogram, synthwave and sparks. 64 bands per channel at 60 Hz; a mode menu (right-click or the corner button).
 - [x] **Compact Mini-Player (`MiniPlayerWidget`)**:
   - A floating Picture-in-Picture window for the corner of the screen, with basic controls.
 - [x] **Auralune Recap / Listening Summary (`AuraluneRecapModal`)**:
