@@ -6,6 +6,11 @@ impl AudioEngine {
     /// Updates the DSP parameters on the fly.
     pub fn set_dsp_params(&self, params: DspParams) -> Result<(), AudioEngineError> {
         params.validate()?;
+        let change = self.dsp_change_lock.lock_safe();
+        // Selecting an engine prepares its processor (expensive), outside the `inner` lock, so
+        // `position()`, MPRIS and the ticker don't wait.
+        let dsp = self.inner.lock_safe().dsp.clone();
+        dsp.set_params(params)?;
         let mut inner = self.inner.lock_safe();
 
         // If the parameters belong to a processing engine, remember them
@@ -38,7 +43,6 @@ impl AudioEngine {
             inner.base_sink_pts = current_sink;
         }
 
-        inner.dsp.set_params(params)?;
         if inner.dsp_params.engine != params.engine {
             inner.cached_capabilities = params.engine.capabilities();
         }
@@ -51,6 +55,7 @@ impl AudioEngine {
             params.engine, params.pitch_semitones, params.tempo_ratio, params.rate_ratio
         );
         drop(inner);
+        drop(change);
         if resync {
             self.resync_after_dsp_change();
         }
@@ -343,6 +348,7 @@ impl AudioEngine {
 
     /// Switches the DSP engine (SoundTouch, Rubber Band or Bypass).
     pub fn set_dsp_engine(&self, engine: DspEngine) -> Result<(), AudioEngineError> {
+        let change = self.dsp_change_lock.lock_safe();
         let current = self.dsp_params();
         if current.engine == engine {
             return Ok(());
@@ -365,8 +371,6 @@ impl AudioEngine {
         let entering_from_bypass = is_active_playback
             && current.engine == DspEngine::Bypass
             && engine != DspEngine::Bypass;
-        let rebase_media = Self::calculate_media_position(&mut inner).unwrap_or(current_pos);
-        let rebase_sink = Self::query_raw_sink_position(&inner).unwrap_or(inner.base_sink_pts);
 
         // When leaving an active DSP engine (RubberBand / SoundTouch), remember its parameters
         if current.engine != DspEngine::Bypass {
@@ -402,8 +406,13 @@ impl AudioEngine {
             }
         };
 
-        inner.dsp.set_engine(engine);
-        let _ = inner.dsp.set_params(target_params);
+        // Preparing the engine is expensive: outside the `inner` lock, as in `set_dsp_params`.
+        let dsp = inner.dsp.clone();
+        drop(inner);
+        dsp.set_params(target_params)?;
+        let mut inner = self.inner.lock_safe();
+        let rebase_media = Self::calculate_media_position(&mut inner).unwrap_or(current_pos);
+        let rebase_sink = Self::query_raw_sink_position(&inner).unwrap_or(inner.base_sink_pts);
         inner.dsp_params = target_params;
         inner.cached_capabilities = caps.clone();
         if entering_from_bypass {
@@ -414,6 +423,7 @@ impl AudioEngine {
             inner.base_sink_pts = current_pos;
         }
         drop(inner);
+        drop(change);
 
         // If playback is active, seek to the current position right away.
         // That flushes desynchronised samples buffered in the queues and makes sure
@@ -446,18 +456,12 @@ impl AudioEngine {
 impl AudioEngine {
     /// Drops the audio buffered downstream of the DSP element so a pitch / tempo / rate change
     /// is heard (and drawn by the spectrum and waveform) now, not after the queue and sink
-    /// latency. Runs on a short-lived thread so the IPC command is not delayed, and is
+    /// latency. Runs on its own thread so the IPC command is not delayed, and is
     /// debounced: only the newest change in a burst performs the flush seek.
     fn resync_after_dsp_change(&self) {
-        let generation = self.dsp_resync_gen.fetch_add(1, Ordering::AcqRel) + 1;
         let (engine, source_gen) = (self.clone(), self.inner.lock_safe().source_gen);
-        let spawned = std::thread::Builder::new()
-            .name("auralune-dsp-resync".into())
-            .spawn(move || {
-                std::thread::sleep(crate::dsp_resync::DSP_RESYNC_DEBOUNCE);
-                if engine.dsp_resync_gen.load(Ordering::Acquire) != generation {
-                    return;
-                }
+        self.dsp_resync
+            .schedule(crate::dsp_resync::DSP_RESYNC_DEBOUNCE, move || {
                 {
                     // Stopped or switched track meanwhile: a seek would only store a stale target.
                     let inner = engine.inner.lock_safe();
@@ -472,8 +476,5 @@ impl AudioEngine {
                     warn!("Resync seek failed after a DSP parameter change: {:?}", e);
                 }
             });
-        if let Err(e) = spawned {
-            warn!("Failed to start the DSP resync thread: {}", e);
-        }
     }
 }

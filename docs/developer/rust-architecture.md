@@ -48,7 +48,7 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
   - `pipeline/`: `AudioEngine` orchestrator, split into thematic `impl AudioEngine` blocks (no file > ~450 lines):
     - `mod.rs` — shared state (`PipelineInner`, `StemMixerHandles`), `PlayerEvent`, lock-order rule (`inner` may be held while taking `queue`, never the reverse).
     - `graph.rs` — `AudioEngine::new()`: element creation and linking (`freeverb` starts unlinked/locked in `Null` when disabled; `queue_sink` right after `auralune_dsp`, so the steady effects and the analyser run in the sink-paced thread; `volume` last before the sink).
-    - `probes.rs` — saturator and stereo widener pad probes (streaming-thread code; config in `AtomicCell`, channel count cached from Caps).
+    - `probes.rs` — saturator and stereo widener pad probes (streaming-thread code; config in `rt_cell::RtCell`, channel count cached from Caps).
     - `source.rs` — `load_uri`, stems and stem projects (`teardown_source_unlocked`, `add_stem_mixer`, `add_stem_branch`), holding `source_lock` instead of `inner` across GStreamer `Null` transitions.
     - `track_source.rs` — one decoder bin per track, with its own `rgvolume`, stream marks and fade.
     - `deck.rs` — joins the track sources through a `concat` or an `audiomixer`, so the playing track and the next one can be alive at once.

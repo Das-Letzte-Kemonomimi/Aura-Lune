@@ -222,7 +222,7 @@ impl AuraluneDspImpl {
             }
 
             // Put the produced samples into the elastic FIFO
-            state.fifo.extend(out_buffer.iter().copied());
+            state.fifo.extend(out_buffer.iter());
             state.out_buffer = out_buffer;
 
             // Drain available samples in blocks of up to block_size frames; pushing right away
@@ -328,7 +328,7 @@ impl AuraluneDspImpl {
                         DspEngine::RubberBand => state.processors.rubberband.drain(&mut out_buffer),
                         DspEngine::SoundTouch => state.processors.soundtouch.drain(&mut out_buffer),
                     };
-                    state.fifo.extend(out_buffer.iter().copied());
+                    state.fifo.extend(out_buffer.iter());
                     state.out_buffer = out_buffer;
                     while let Some(block) = state.take_block(4096, None) {
                         tail.push(block);

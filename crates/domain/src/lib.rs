@@ -45,8 +45,8 @@ pub use bookmark::TrackBookmark;
 pub use crossfeed::{CrossfeedConfig, CrossfeedPreset};
 pub use cue::{CueSheet, CueTrack};
 pub use dynamics::{
-    CompressorConfig, DynamicsPreset, DynamicsState, LimiterConfig, SaturatorConfig, SaturatorMode,
-    StereoWidenerConfig,
+    CompressorConfig, DynamicsPreset, DynamicsState, LimiterConfig, PreparedSaturator,
+    SaturatorConfig, SaturatorMode, StereoWidenerConfig,
 };
 pub use equalizer::{
     EqualizerPreset, EqualizerPresetCategory, EqualizerState, EQUALIZER_FREQUENCIES,

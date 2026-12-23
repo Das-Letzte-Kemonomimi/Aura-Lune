@@ -17,81 +17,58 @@ struct FaderState {
     stop: bool,
 }
 
-struct VolumeFaderInner {
+/// What the fader and its worker share. The worker must not own [`FaderHandle`], or that would
+/// never be dropped and the thread never end.
+#[derive(Default)]
+struct FaderShared {
     state: Mutex<FaderState>,
     cvar: Condvar,
-    thread: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
-impl Drop for VolumeFaderInner {
+struct FaderHandle {
+    shared: Arc<FaderShared>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Drop for FaderHandle {
     fn drop(&mut self) {
         {
-            let mut guard = self
-                .state
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut guard = self.shared.state.lock_safe();
             guard.stop = true;
             guard.target = None;
-            self.cvar.notify_all();
+            self.shared.cvar.notify_all();
         }
-        if let Some(handle) = self
-            .thread
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-        {
-            let _ = handle.join();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
         }
     }
 }
 
 /// Persistent single-thread volume fader owned by [`AudioEngine`].
 #[derive(Clone)]
-pub(super) struct VolumeFader(Arc<VolumeFaderInner>);
+pub(super) struct VolumeFader(Arc<FaderHandle>);
 
 impl VolumeFader {
     pub(super) fn spawn(volume_el: gst::Element, fade_gen: Arc<AtomicU64>) -> Self {
-        let inner = Arc::new(VolumeFaderInner {
-            state: Mutex::new(FaderState::default()),
-            cvar: Condvar::new(),
-            thread: Mutex::new(None),
-        });
-        let worker_inner = Arc::clone(&inner);
-        let handle = std::thread::Builder::new()
+        let shared = Arc::new(FaderShared::default());
+        let worker_shared = Arc::clone(&shared);
+        let thread = std::thread::Builder::new()
             .name("aura-volume-fader".into())
-            .spawn(move || Self::worker_loop(&worker_inner, &volume_el, &fade_gen));
-
-        match handle {
-            Ok(h) => {
-                *inner
-                    .thread
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(h);
-            }
-            Err(e) => {
-                warn!("Failed to start persistent volume fader thread: {}", e);
-            }
-        }
-        Self(inner)
+            .spawn(move || Self::worker_loop(&worker_shared, &volume_el, &fade_gen))
+            .inspect_err(|e| warn!("Failed to start persistent volume fader thread: {e}"))
+            .ok();
+        Self(Arc::new(FaderHandle { shared, thread }))
     }
 
     fn set_target(&self, target: Option<FadeTarget>) {
-        let mut guard = self
-            .0
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        guard.target = target;
-        self.0.cvar.notify_one();
+        self.0.shared.state.lock_safe().target = target;
+        self.0.shared.cvar.notify_one();
     }
 
-    fn worker_loop(inner: &VolumeFaderInner, volume_el: &gst::Element, fade_gen: &Arc<AtomicU64>) {
+    fn worker_loop(inner: &FaderShared, volume_el: &gst::Element, fade_gen: &Arc<AtomicU64>) {
         loop {
             let target = {
-                let mut guard = inner
-                    .state
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let mut guard = inner.state.lock_safe();
                 while !guard.stop && guard.target.is_none() {
                     guard = inner
                         .cvar
@@ -125,10 +102,7 @@ impl VolumeFader {
                     target.start_vol + (target.target_vol - target.start_vol) * factor;
                 volume_el.set_property("volume", interpolated);
 
-                let guard = inner
-                    .state
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let guard = inner.state.lock_safe();
                 if guard.stop {
                     return;
                 }
@@ -481,3 +455,7 @@ impl AudioEngine {
         inner.crossfade_duration_ms
     }
 }
+
+#[cfg(test)]
+#[path = "fades_test.rs"]
+mod tests;

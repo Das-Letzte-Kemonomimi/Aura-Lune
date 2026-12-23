@@ -31,9 +31,9 @@ mod transport;
 
 pub use snapshot::EngineStatusSnapshot;
 
+use crate::debounce::Debouncer;
 use crate::error::AudioEngineError;
 use crate::sync::LockExt;
-use crossbeam_utils::atomic::AtomicCell;
 use domain::analysis::{StemMixerState, StemSeparationData};
 use domain::crossfeed::CrossfeedConfig;
 use domain::dynamics::{DynamicsState, SaturatorConfig};
@@ -91,7 +91,7 @@ struct PipelineInner {
     compressor: gst::Element,
     compressor_makeup: gst::Element,
     _saturator: gst::Element,
-    saturator_config: Arc<AtomicCell<SaturatorConfig>>,
+    saturator_config: probes::SaturatorControl,
     bs2b: Option<gst::Element>,
     /// Desired bs2b passthrough, read by `probes::install_crossfeed_passthrough_guard`.
     crossfeed_bypass: Arc<AtomicBool>,
@@ -142,7 +142,7 @@ struct PipelineInner {
     seek_seq: u64,
     source_gen: u64,
     _stereo_widener: gst::Element,
-    stereo_widener_config: Arc<AtomicCell<domain::dynamics::StereoWidenerConfig>>,
+    stereo_widener_config: probes::WidenerControl,
     crossfade_duration_ms: u64,
     stem_mixer_elements: Option<StemMixerHandles>,
     stem_mixer_state: StemMixerState,
@@ -271,8 +271,11 @@ pub struct AudioEngine {
     load_generation: Arc<AtomicU64>,
     /// Generation of the latest in-flight track/stream load (0 when idle), so superseded loads don't pin `is_loading`.
     loading_gen: Arc<AtomicU64>,
-    /// Bumped on every DSP parameter change; the debounced flush resync runs only for the latest.
-    dsp_resync_gen: Arc<AtomicU64>,
+    /// Serialises DSP parameter and engine changes, which prepare processors without holding
+    /// `inner`. Taken before `inner`, never while holding it.
+    dsp_change_lock: Arc<Mutex<()>>,
+    /// Runs the flush resync once a burst of DSP parameter changes is over.
+    dsp_resync: Arc<Debouncer>,
     /// When true, `advance_after_eos` delegates uncached/remote `auralune-provider://` loads via `PlayerEvent::AdvancePending`.
     defer_remote_eos: Arc<AtomicBool>,
     /// Number of manual Next/Previous switches in progress; the end-of-track handler stands aside

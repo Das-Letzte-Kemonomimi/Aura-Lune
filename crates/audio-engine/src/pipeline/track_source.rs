@@ -224,18 +224,18 @@ impl TrackSource {
     /// Rises from silence over the first `length` of the track; zero removes the fade-in.
     /// Fades are changed only under `source_lock`.
     pub(super) fn set_fade_in(&self, length: Duration) {
-        self.fade.store(Fade {
+        self.fade.update(|fade| Fade {
             in_ns: length.as_nanos() as u64,
-            ..self.fade.load()
+            ..fade
         });
     }
 
     /// Falls to silence over `length`, starting at media time `from`; zero removes the fade-out.
     pub(super) fn set_fade_out(&self, from: Duration, length: Duration) {
-        self.fade.store(Fade {
+        self.fade.update(|fade| Fade {
             out_from_ns: from.as_nanos() as u64,
             out_ns: length.as_nanos() as u64,
-            ..self.fade.load()
+            ..fade
         });
     }
 

@@ -1,4 +1,5 @@
 pub mod analysis;
+mod debounce;
 pub mod device;
 pub mod dsp_node;
 pub mod dsp_resync;
@@ -10,6 +11,7 @@ pub mod model_manager;
 pub mod pipeline;
 pub mod private_dir;
 pub mod rt;
+pub mod rt_cell;
 pub mod sound_models;
 pub mod spectrum;
 pub mod spectrum_sync;

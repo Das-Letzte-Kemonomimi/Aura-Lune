@@ -1,14 +1,65 @@
 //! Effects processed in pad probes (the GStreamer streaming thread).
 //!
 //! Probe closures run for every audio buffer, so the real-time rules apply
-//! (crates/AGENTS.md, "Real-Time Audio Safety"): configuration is read lock-free from `AtomicCell`,
+//! (crates/AGENTS.md, "Real-Time Audio Safety"): configuration is read lock-free from `RtCell`,
 //! samples are cast through `crate::rt`, and the hot path never allocates or queries caps.
 
 use super::*;
+use crate::rt_cell::{pack_f32s, unpack_f32s, RtCell, RtWords};
+use domain::dynamics::{SaturatorMode, StereoWidenerConfig};
+
+/// The saturator settings shared with its probe.
+pub(super) type SaturatorControl = Arc<RtCell<SaturatorConfig, 2>>;
+/// The stereo widener settings shared with its probe.
+pub(super) type WidenerControl = Arc<RtCell<StereoWidenerConfig, 1>>;
+
+impl RtWords<2> for SaturatorConfig {
+    fn to_words(self) -> [u64; 2] {
+        let mode = match self.mode {
+            SaturatorMode::Off => 0u64,
+            SaturatorMode::TubeWarmth => 1,
+            SaturatorMode::TapeSaturation => 2,
+            SaturatorMode::Overdrive => 3,
+        };
+        let switches = mode << 1 | u64::from(self.enabled);
+        [
+            pack_f32s(self.drive, self.warmth),
+            switches << 32 | u64::from(self.mix.to_bits()),
+        ]
+    }
+
+    fn from_words([shape, rest]: [u64; 2]) -> Self {
+        let (drive, warmth) = unpack_f32s(shape);
+        Self {
+            enabled: rest >> 32 & 1 == 1,
+            mode: match rest >> 33 {
+                1 => SaturatorMode::TubeWarmth,
+                2 => SaturatorMode::TapeSaturation,
+                3 => SaturatorMode::Overdrive,
+                _ => SaturatorMode::Off,
+            },
+            drive,
+            warmth,
+            mix: f32::from_bits(rest as u32),
+        }
+    }
+}
+
+impl RtWords<1> for StereoWidenerConfig {
+    fn to_words(self) -> [u64; 1] {
+        [u64::from(self.enabled) << 32 | u64::from(self.width.to_bits())]
+    }
+
+    fn from_words([word]: [u64; 1]) -> Self {
+        Self {
+            enabled: word >> 32 == 1,
+            width: f32::from_bits(word as u32),
+        }
+    }
+}
 
 /// Analog saturator (tube / tape): an `identity` element with an F32LE buffer probe.
-pub(super) fn build_saturator(
-) -> Result<(gst::Element, Arc<AtomicCell<SaturatorConfig>>), AudioEngineError> {
+pub(super) fn build_saturator() -> Result<(gst::Element, SaturatorControl), AudioEngineError> {
     // 3. Analog saturator (tube / tape) with an F32LE buffer probe
     let saturator = gst::ElementFactory::make("identity")
         .name("analog_saturator")
@@ -16,8 +67,7 @@ pub(super) fn build_saturator(
         .build()
         .map_err(|_| AudioEngineError::MissingElement("identity"))?;
 
-    // Configuration read lock-free on the streaming thread (AtomicCell; writes are rare and short).
-    let saturator_config = Arc::new(AtomicCell::new(SaturatorConfig::default()));
+    let saturator_config = SaturatorControl::default();
     let sat_cfg_clone = Arc::clone(&saturator_config);
 
     if let Some(src_pad) = saturator.static_pad("src") {
@@ -25,14 +75,14 @@ pub(super) fn build_saturator(
             let Some(gst::PadProbeData::Buffer(ref mut buffer)) = info.data else {
                 return gst::PadProbeReturn::Ok;
             };
-            let config = sat_cfg_clone.load();
-            if !config.enabled || config.mode == domain::dynamics::SaturatorMode::Off {
+            let saturator = sat_cfg_clone.load_rt().prepare();
+            if saturator.is_bypassed() {
                 return gst::PadProbeReturn::Ok;
             }
             let buffer_mut = buffer.make_mut();
             if let Ok(mut map) = buffer_mut.map_writable() {
-                crate::rt::map_f32_samples_in_place(map.as_mut_slice(), |s| {
-                    config.process_sample(s)
+                crate::rt::process_f32_in_place(map.as_mut_slice(), |samples| {
+                    saturator.process_samples_in_place(samples)
                 });
             }
             gst::PadProbeReturn::Ok
@@ -44,13 +94,7 @@ pub(super) fn build_saturator(
 
 /// Stereo widener (mid-side matrix): an `identity` element with an F32LE buffer probe.
 /// The channel count is tracked from the Caps event; non-stereo streams pass unchanged.
-pub(super) fn build_stereo_widener() -> Result<
-    (
-        gst::Element,
-        Arc<AtomicCell<domain::dynamics::StereoWidenerConfig>>,
-    ),
-    AudioEngineError,
-> {
+pub(super) fn build_stereo_widener() -> Result<(gst::Element, WidenerControl), AudioEngineError> {
     // 4. Stereo widener (stereo stage) with a native F32LE buffer probe (mid-side matrix)
     let stereo_widener = gst::ElementFactory::make("identity")
         .name("stereo_widener")
@@ -58,9 +102,7 @@ pub(super) fn build_stereo_widener() -> Result<
         .build()
         .map_err(|_| AudioEngineError::MissingElement("identity"))?;
 
-    let stereo_widener_config = Arc::new(AtomicCell::new(
-        domain::dynamics::StereoWidenerConfig::default(),
-    ));
+    let stereo_widener_config = WidenerControl::default();
     let widener_cfg_clone = Arc::clone(&stereo_widener_config);
 
     if let Some(src_pad) = stereo_widener.static_pad("src") {
@@ -86,15 +128,15 @@ pub(super) fn build_stereo_widener() -> Result<
             let Some(gst::PadProbeData::Buffer(ref mut buffer)) = info.data else {
                 return gst::PadProbeReturn::Ok;
             };
-            let config = widener_cfg_clone.load();
+            let config = widener_cfg_clone.load_rt();
             // The stereo widener only processes a 2-channel stereo stream.
             if !config.enabled || config.width <= 0.0 || channels.load(Ordering::Relaxed) != 2 {
                 return gst::PadProbeReturn::Ok;
             }
             let buffer_mut = buffer.make_mut();
             if let Ok(mut map) = buffer_mut.map_writable() {
-                crate::rt::map_stereo_frames_in_place(map.as_mut_slice(), |l, r| {
-                    config.process_frame(l, r)
+                crate::rt::process_f32_in_place(map.as_mut_slice(), |samples| {
+                    config.process_stereo_in_place(samples)
                 });
             }
             gst::PadProbeReturn::Ok

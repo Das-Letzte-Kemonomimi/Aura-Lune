@@ -1,6 +1,5 @@
 //! Internal state, FIFO management, and processor preparation for `AuraluneDsp`.
 
-use crate::rt;
 use dsp_api::{AudioFormat, AudioProcessor, DspEngine, DspError, DspParams};
 use dsp_rubberband::RubberBandProcessor;
 use dsp_soundtouch::SoundTouchProcessor;
@@ -297,25 +296,15 @@ impl DspNodeState {
             let out_mut = out.get_mut()?;
             {
                 let mut map = out_mut.map_writable().ok()?;
-                let fifo = &mut self.fifo;
-                let bytes = map.as_mut_slice();
-                match rt::f32_samples_mut(bytes) {
-                    Some(dst) => {
-                        for (d, s) in dst.iter_mut().zip(fifo.drain(..samples)) {
-                            *d = s;
-                        }
-                    }
-                    None => {
-                        for (chunk, s) in bytes
-                            .as_chunks_mut::<4>()
-                            .0
-                            .iter_mut()
-                            .zip(fifo.drain(..samples))
-                        {
-                            *chunk = s.to_ne_bytes();
-                        }
-                    }
-                }
+                let (front, back) = self.fifo.as_slices();
+                let from_front = front.len().min(samples);
+                // Copied as bytes, so the alignment of the buffer does not matter.
+                let (head, tail) = map
+                    .as_mut_slice()
+                    .split_at_mut(from_front * size_of::<f32>());
+                head.copy_from_slice(bytemuck::cast_slice(&front[..from_front]));
+                tail.copy_from_slice(bytemuck::cast_slice(&back[..samples - from_front]));
+                self.fifo.drain(..samples);
             }
             out_mut.set_pts(gst::ClockTime::from_nseconds(frame_pts_ns));
             out_mut.set_duration(gst::ClockTime::from_nseconds(
