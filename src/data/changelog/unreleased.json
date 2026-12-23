@@ -203,6 +203,10 @@
     {
       "en": "When Auralune restores your last session, the seek bar now shows where you stopped instead of sitting at the end, and the song length appears before you press Play.",
       "pl": "Po przywróceniu ostatniej sesji pasek postępu pokazuje miejsce, w którym przerwano, zamiast stać na końcu, a długość utworu widać jeszcze przed naciśnięciem odtwarzania."
+    },
+    {
+      "en": "The Linux installer now checks every download, starts Auralune on systems without FUSE, and keeps your AI models when you uninstall. Run it once more to get these fixes.",
+      "pl": "Instalator dla Linuksa sprawdza teraz każdy pobrany plik, uruchamia Auralune w systemach bez FUSE i zachowuje modele AI przy odinstalowaniu. Uruchom go ponownie, aby otrzymać te poprawki."
     }
   ]
 }
