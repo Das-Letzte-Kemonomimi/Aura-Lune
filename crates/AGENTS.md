@@ -19,7 +19,6 @@
 | `sound-embed` | CLAP audio/text embeddings run locally with `tract` (ONNX). Takes samples or text, returns unit-length vectors; knows nothing about the library |
 | `downloads` | Async model/asset downloads with progress, SHA-256 and path checks |
 | `desktop-integration` | Cross-platform traits: `MediaControls` (MPRIS v2 / SMTC), `SecretStore` (Secret Service / Credential Manager), Discord RPC (Unix socket / named pipe); Linux-only Waybar status, control FIFO/socket, desktop icons |
-| `cli-spike` | Headless CLI for quick engine experiments |
 
 ## Real-Time Audio Safety (CRITICAL)
 
