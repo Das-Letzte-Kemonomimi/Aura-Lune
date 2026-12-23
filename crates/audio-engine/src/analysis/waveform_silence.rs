@@ -12,7 +12,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// Waveform and silence bounds from one decode.
 #[derive(Debug)]
 pub struct WaveformAndSilence {
-    /// `None` when the decode was cancelled before the end or produced no samples.
+    /// `None` when the decode was cancelled before the end, produced no samples, or stopped early
+    /// in a track of unknown length.
     pub waveform: Option<TrackWaveformData>,
     /// Same contract as [`detect_silence_bounds`]: `Ok(None)` for silent tracks or a cancel.
     pub silence: Result<Option<domain::SilenceBounds>, AnalysisError>,
@@ -44,10 +45,11 @@ pub fn analyze_waveform_and_silence(
             silence: Ok(None),
         });
     }
-    if end == DecodeEnd::TimedOut {
-        tracing::warn!("Waveform + silence {uri_or_path}: decode timed out, partial waveform");
-    }
-    let waveform = (count > 0 && !waveform.is_empty()).then(|| waveform.finish(count, track_id));
+    let waveform = if count > 0 && !waveform.is_empty() {
+        finish_decode(waveform, &end, &session, count, track_id)
+    } else {
+        None
+    };
     Ok(WaveformAndSilence {
         waveform,
         silence: silence.finish(end, expected_duration_ms),

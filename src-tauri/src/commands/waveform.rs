@@ -253,7 +253,7 @@ pub async fn get_track_waveform(
     .map_err(|e| CommandError::from(e).context("Waveform analysis thread error"))?
     .map_err(|e| CommandError::from(e).context("Waveform analysis error"))?;
 
-    if is_provider_uri {
+    if is_provider_uri && !data.partial {
         let resolved_for_sidecar = resolved.clone();
         let data_for_sidecar = data.clone();
         let _ = tokio::task::spawn_blocking(move || {
@@ -317,6 +317,7 @@ pub(crate) async fn cached_waveform(
             peaks,
             bands,
             analyzer_version: cached.analyzer_version,
+            partial: false,
         });
     }
     let mut mem = cache.read_memory(path, mtime, count)?;
@@ -324,7 +325,8 @@ pub(crate) async fn cached_waveform(
     Some(mem)
 }
 
-/// Saves a computed waveform to the database (library tracks) and the in-memory cache.
+/// Saves a computed waveform to the database (library tracks) and the in-memory cache. A partial
+/// one stays in memory only, so the next run of the app tries the file again.
 pub(crate) async fn store_waveform(
     db: &Database,
     cache: &WaveformCacheState,
@@ -335,6 +337,7 @@ pub(crate) async fn store_waveform(
     data: &TrackWaveformData,
 ) {
     if let Some(id) = track_id
+        && !data.partial
         && let (Ok(peaks_json), Ok(bands_json)) = (
             serde_json::to_string(&data.peaks),
             serde_json::to_string(&data.bands),

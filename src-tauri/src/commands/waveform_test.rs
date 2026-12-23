@@ -72,6 +72,7 @@ fn memory_cache_is_keyed_by_path_mtime_and_count() {
         peaks: vec![0.5, 1.0],
         bands: vec![[0.1, 0.2, 0.3]; 2],
         analyzer_version: WAVEFORM_ANALYZER_VERSION.to_string(),
+        partial: false,
     };
     cache.write_memory(path.clone(), 42, 2, data.clone());
     assert_eq!(

@@ -135,7 +135,9 @@ pub struct SpectralWaveformAccumulator {
     fft: Transform<f32>,
     ring: Vec<f32>,
     frames: Vec<SpectralFrame>,
-    saw_samples: bool,
+    sample_rate: u32,
+    /// Samples received so far.
+    samples: u64,
 }
 
 impl SpectralWaveformAccumulator {
@@ -159,19 +161,20 @@ impl SpectralWaveformAccumulator {
             fft: forward_f32(SPECTRAL_FFT_SIZE),
             ring: Vec::with_capacity(SPECTRAL_FFT_SIZE * 2),
             frames: Vec::new(),
-            saw_samples: false,
+            sample_rate: sample_rate.max(1),
+            samples: 0,
         }
     }
 
     pub fn is_empty(&self) -> bool {
-        !self.saw_samples
+        self.samples == 0
     }
 
     pub fn push(&mut self, samples: &[f32]) {
         if samples.is_empty() {
             return;
         }
-        self.saw_samples = true;
+        self.samples += samples.len() as u64;
         self.ring.extend_from_slice(samples);
 
         let mut consumed = 0usize;
@@ -215,6 +218,27 @@ impl SpectralWaveformAccumulator {
         self.frames.push(frame);
     }
 
+    /// Like [`Self::finish`] for a decode that stopped early: the audio fills only its share of the
+    /// `count` buckets, so the wave stays aligned with the playhead, and the rest is empty.
+    /// `None` when the track's length is unknown and the wave cannot be placed.
+    pub fn finish_partial(
+        self,
+        count: usize,
+        track_id: Option<i64>,
+        track_length: Option<Duration>,
+    ) -> Option<TrackWaveformData> {
+        let total = track_length.filter(|length| !length.is_zero())?;
+        let decoded = self.samples as f64 / f64::from(self.sample_rate);
+        let share = decoded / total.as_secs_f64();
+        let filled = ((share * count as f64).round() as usize).clamp(count.min(1), count);
+        let mut data = self.finish(filled, track_id);
+        data.sample_count = count;
+        data.peaks.resize(count, MIN_AMPLITUDE);
+        data.bands.resize(count, [0.0; 3]);
+        data.partial = filled < count;
+        Some(data)
+    }
+
     /// Aggregates all streamed FFT frames into `count` seekbar buckets.
     pub fn finish(mut self, count: usize, track_id: Option<i64>) -> TrackWaveformData {
         if count == 0 {
@@ -224,6 +248,7 @@ impl SpectralWaveformAccumulator {
                 peaks: Vec::new(),
                 bands: Vec::new(),
                 analyzer_version: WAVEFORM_ANALYZER_VERSION.to_string(),
+                partial: false,
             };
         }
 
@@ -243,6 +268,7 @@ impl SpectralWaveformAccumulator {
                 peaks: vec![0.05; count],
                 bands: vec![[0.0, 0.0, 0.0]; count],
                 analyzer_version: WAVEFORM_ANALYZER_VERSION.to_string(),
+                partial: false,
             };
         }
 
@@ -310,6 +336,7 @@ impl SpectralWaveformAccumulator {
             peaks,
             bands,
             analyzer_version: WAVEFORM_ANALYZER_VERSION.to_string(),
+            partial: false,
         }
     }
 }
@@ -328,6 +355,7 @@ pub fn extract_track_waveform_spectrum(
             peaks: Vec::new(),
             bands: Vec::new(),
             analyzer_version: WAVEFORM_ANALYZER_VERSION.to_string(),
+            partial: false,
         });
     }
     let session = DecodeSession::open(uri_or_path, ANALYSIS_SAMPLE_RATE, 1)?;
@@ -342,8 +370,24 @@ pub fn extract_track_waveform_spectrum(
             _ => "No audio samples to build the spectral waveform from".into(),
         });
     }
-    if end == DecodeEnd::TimedOut {
-        tracing::warn!("Spectral waveform {uri_or_path}: decode timed out, partial waveform");
+    finish_decode(acc, &end, &session, count, track_id).ok_or_else(|| {
+        AnalysisError::from(format!(
+            "Decoding stopped part-way through a track of unknown length: {end:?}"
+        ))
+    })
+}
+
+/// The waveform of a decode that produced samples, complete or not.
+pub(super) fn finish_decode(
+    acc: SpectralWaveformAccumulator,
+    end: &DecodeEnd,
+    session: &DecodeSession,
+    count: usize,
+    track_id: Option<i64>,
+) -> Option<TrackWaveformData> {
+    if *end == DecodeEnd::Eos {
+        return Some(acc.finish(count, track_id));
     }
-    Ok(acc.finish(count, track_id))
+    tracing::warn!("Waveform decode stopped early ({end:?}), partial waveform");
+    acc.finish_partial(count, track_id, session.duration())
 }
