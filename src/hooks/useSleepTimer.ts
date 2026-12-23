@@ -28,7 +28,6 @@ export function useSleepTimer({
   const [sleepTimerRemainingSec, setSleepTimerRemainingSec] = useState<number | null>(null);
   const [sleepTimerTargetMode, setSleepTimerTargetMode] = useState<'end_of_track' | 'time' | null>(null);
   const [sleepTimerFadeOut, setSleepTimerFadeOut] = useState<boolean>(true);
-  const [isSleepTimerOpen, setIsSleepTimerOpen] = useState(false);
 
   const preFadeVolumeRef = useRef<number | null>(null);
   const lastTrackUriRef = useRef<string | null>(null);
@@ -155,8 +154,6 @@ export function useSleepTimer({
     setSleepTimerTargetMode,
     sleepTimerFadeOut,
     setSleepTimerFadeOut,
-    isSleepTimerOpen,
-    setIsSleepTimerOpen,
     handleSetSleepTimer,
     handleCancelSleepTimer,
   };

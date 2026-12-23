@@ -1,5 +1,4 @@
 export * from './AppModalsContainer';
-export * from './useAppModalsProps';
 
 export * from './AddRadioStationModal';
 export * from './AnalogLoFiModal';

@@ -1,0 +1,51 @@
+import { createContext, useContext, type ReactNode } from 'react';
+import { useShallowMemo } from '../hooks/useShallowMemo';
+
+type AnyFunction = (...args: never[]) => unknown;
+type IsAction<V> = [Extract<V, AnyFunction>] extends [never] ? false : true;
+
+/** The functions of a domain: setters and handlers. */
+export type ActionsOf<T> = { [K in keyof T as IsAction<T[K]> extends true ? K : never]: T[K] };
+/** Everything else: values, refs and nested managers. */
+export type StateOf<T> = { [K in keyof T as IsAction<T[K]> extends true ? never : K]: T[K] };
+
+function splitDomain<T extends object>(value: T): { state: StateOf<T>; actions: ActionsOf<T> } {
+  const entries = Object.entries(value);
+  return {
+    // `typeof` draws the same line at runtime that the two types draw at compile time.
+    state: Object.fromEntries(entries.filter(([, v]) => typeof v !== 'function')) as StateOf<T>,
+    actions: Object.fromEntries(entries.filter(([, v]) => typeof v === 'function')) as ActionsOf<T>,
+  };
+}
+
+/**
+ * A domain of the app, shared as two contexts. Functions hardly ever change, so a component that
+ * only calls them (`useActions`) is not rendered again when the values (`useDomainState`) do.
+ */
+export function createDomainContext<T extends object>(name: string) {
+  const StateContext = createContext<StateOf<T> | null>(null);
+  const ActionsContext = createContext<ActionsOf<T> | null>(null);
+
+  function Provider({ value, children }: { value: T; children: ReactNode }) {
+    const { state, actions } = splitDomain(value);
+    return (
+      <ActionsContext.Provider value={useShallowMemo(actions)}>
+        <StateContext.Provider value={useShallowMemo(state)}>{children}</StateContext.Provider>
+      </ActionsContext.Provider>
+    );
+  }
+
+  function useDomainState(): StateOf<T> {
+    const state = useContext(StateContext);
+    if (!state) throw new Error(`The ${name} state is only available inside AppProviders`);
+    return state;
+  }
+
+  function useActions(): ActionsOf<T> {
+    const actions = useContext(ActionsContext);
+    if (!actions) throw new Error(`The ${name} actions are only available inside AppProviders`);
+    return actions;
+  }
+
+  return { Provider, useDomainState, useActions };
+}

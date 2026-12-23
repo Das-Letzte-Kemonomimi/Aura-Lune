@@ -11,8 +11,11 @@ import type { Playlist } from '../../types/playlist';
 export interface UseAppHeaderPropsOptions {
   updateAvailable: boolean;
   updateTitle: string;
-  themeManager: ReturnType<typeof useThemeManager>;
-  modalManager: ReturnType<typeof useModalManager>;
+  themeManager: Pick<ReturnType<typeof useThemeManager>, 'appIconStyle'>;
+  modalManager: Pick<
+    ReturnType<typeof useModalManager>,
+    'isSettingsOpen' | 'setIsSettingsOpen' | 'setIsCommandPaletteOpen'
+  >;
   activeTab: MainTabType;
   setActiveTab: (tab: MainTabType) => void;
   tracks: TrackRecord[];

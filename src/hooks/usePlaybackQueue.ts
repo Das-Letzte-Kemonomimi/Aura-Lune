@@ -82,7 +82,6 @@ export function usePlaybackQueue({
   const pendingMutationsRef = useRef(0);
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
 
-  const [isQueueOpen, setIsQueueOpen] = useState(false);
 
   const notify = useCallback(
     (msg: string, isError = false, action?: ToastAction) => {
@@ -634,8 +633,6 @@ export function usePlaybackQueue({
   return {
     queue,
     setQueue: commitQueue,
-    isQueueOpen,
-    setIsQueueOpen,
     refreshQueue,
     refreshShuffleOrder,
     syncQueueFromStatus,

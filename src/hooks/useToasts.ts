@@ -17,6 +17,8 @@ export interface Toast {
   action?: ToastAction;
 }
 
+export type ShowMessage = (text: string, isError?: boolean, action?: ToastAction) => void;
+
 export interface UseToastsOptions {
   /** Whether to show info messages (errors only by default). */
   showInfo?: boolean;

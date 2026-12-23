@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import { parseBoolean, usePersistedState } from './usePersistedState';
 import { OPEN_SETTINGS_EVENT } from '../state/settingsNavigation';
-import type { TrackRecord } from '../types/player';
+import type { AlbumRecord, TrackRecord } from '../types/player';
 import type { TrackStatsData } from '../components/modals/TrackStatsModal';
 
 export type { SettingsTab } from '../types/navigation';
@@ -71,6 +71,10 @@ export function useModalManager() {
   const [coverPickerState, setCoverPickerState] = useState<CoverPickerState | null>(null);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isCueModalOpen, setIsCueModalOpen] = useState(false);
+  const [isBookmarksModalOpen, setIsBookmarksModalOpen] = useState(false);
+  const [isSleepTimerOpen, setIsSleepTimerOpen] = useState(false);
+  // The floating lyrics never open on their own when the app starts.
+  const [showDesktopLyrics, setShowDesktopLyrics] = useState(false);
 
   // Helper action callbacks
   const openTagEditor = useCallback((track: TrackRecord) => {
@@ -103,6 +107,12 @@ export function useModalManager() {
     setCoverPickerState({ isOpen: true, albumId, title, artist });
   }, []);
 
+  /** The cover picker for an album; one without an id only gets a cover for now. */
+  const handleOpenCoverPicker = useCallback(
+    (album: AlbumRecord) => openCoverPicker(album.id, album.title, album.album_artist),
+    [openCoverPicker],
+  );
+
   const closeCoverPicker = useCallback(() => {
     setCoverPickerState(null);
   }, []);
@@ -112,10 +122,17 @@ export function useModalManager() {
     setIsAnalysisModalOpen(true);
   }, []);
 
-  const openCreateStemProject = useCallback((track: TrackRecord) => {
+  const openCreateStemProject = useCallback((track: TrackRecord | null) => {
     setCreateStemProjectTrack(track);
     setIsCreateStemProjectOpen(true);
   }, []);
+
+  const openStemProject = useCallback((projectId: number) => {
+    setActiveStemProjectId(projectId);
+    setIsStemStudioOpen(true);
+  }, []);
+
+  const toggleDesktopLyrics = useCallback(() => setShowDesktopLyrics((prev) => !prev), []);
 
   const openSettings = useCallback((tab?: SettingsTab | LegacySettingsTab) => {
     if (tab) {
@@ -167,6 +184,8 @@ export function useModalManager() {
     setCoverPickerState(null);
     setIsCommandPaletteOpen(false);
     setIsCueModalOpen(false);
+    setIsBookmarksModalOpen(false);
+    setIsSleepTimerOpen(false);
   }, []);
 
   return {
@@ -248,6 +267,12 @@ export function useModalManager() {
     setIsCommandPaletteOpen,
     isCueModalOpen,
     setIsCueModalOpen,
+    isBookmarksModalOpen,
+    setIsBookmarksModalOpen,
+    isSleepTimerOpen,
+    setIsSleepTimerOpen,
+    showDesktopLyrics,
+    setShowDesktopLyrics,
 
     // Action helpers
     openTagEditor,
@@ -257,9 +282,12 @@ export function useModalManager() {
     openAddToPlaylist,
     closeAddToPlaylist,
     openCoverPicker,
+    handleOpenCoverPicker,
     closeCoverPicker,
     openAnalysis,
     openCreateStemProject,
+    openStemProject,
+    toggleDesktopLyrics,
     openSettings,
     closeAllModals,
   };

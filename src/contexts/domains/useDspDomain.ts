@@ -1,0 +1,37 @@
+import { useAudioMasteringEffects } from '../../hooks/useAudioMasteringEffects';
+import { useAudioSettings } from '../../hooks/useAudioSettings';
+import { useBitPerfectReset } from '../../hooks/useBitPerfectReset';
+import { useDspManager } from '../../hooks/useDspManager';
+import type { useLibraryManager } from '../../hooks/useLibraryManager';
+import { useSoundProfiles } from '../../hooks/useSoundProfiles';
+import { joinManagers } from '../joinManagers';
+import type { PlayerState } from './usePlayerState';
+import type { PreferencesDomain } from './usePreferencesDomain';
+
+export interface UseDspDomainOptions {
+  player: PlayerState;
+  preferences: PreferencesDomain;
+  library: Pick<ReturnType<typeof useLibraryManager>, 'loadLibrary' | 'setTracks'>;
+}
+
+export function useDspDomain({ player, preferences, library }: UseDspDomainOptions) {
+  const { status, setStatus } = player;
+  const { showMessage, loc } = preferences;
+
+  const audio = useAudioSettings({ showMessage, loc, loadLibrary: library.loadLibrary, setTracks: library.setTracks });
+  const dsp = useDspManager({ status, setStatus, showMessage, loc });
+  // The sound remembered for each output device.
+  const soundProfiles = useSoundProfiles({
+    audio,
+    adoptEqualizer: dsp.adoptEqualizer,
+    settingsRestored: audio.settingsRestoredRef,
+    showMessage,
+    loc,
+  });
+  const effects = useAudioMasteringEffects({ status, setStatus, showMessage, loc });
+  const handleResetBitPerfect = useBitPerfectReset({ status, setStatus, showMessage, loc, dsp, effects, audio });
+
+  return joinManagers([audio, dsp, soundProfiles, effects, { handleResetBitPerfect }]);
+}
+
+export type DspDomain = ReturnType<typeof useDspDomain>;

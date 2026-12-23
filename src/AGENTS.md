@@ -1,6 +1,6 @@
 # AGENTS.md: Frontend (`src/`)
 
-This file gives agents the essentials for the React frontend. The repository-wide rules (quality gates, commits, releases) are in the root [`AGENTS.md`](../AGENTS.md). The detailed map (every view, hook and prop builder) is in [`docs/developer/frontend-architecture.md`](../docs/developer/frontend-architecture.md). Read it when you need that depth.
+This file gives agents the essentials for the React frontend. The repository-wide rules (quality gates, commits, releases) are in the root [`AGENTS.md`](../AGENTS.md). The detailed map (every view, hook and context) is in [`docs/developer/frontend-architecture.md`](../docs/developer/frontend-architecture.md). Read it when you need that depth.
 
 ## What this is
 
@@ -38,18 +38,19 @@ npm run build                  # tsc -b && vite build → dist/
 
 ```
 src/
-  main.tsx  App.tsx        React root; App is a slim declarative shell
+  main.tsx  App.tsx        React root; App is `<AppProviders><AppShell/></AppProviders>`
+  contexts/                AppProviders, appContexts.ts (state/actions hooks per domain), domains/
   api/                     ipc.ts (the only invoke), settings.ts (SettingKey union),
                            commands.generated.ts (generated, never edit)
   state/                   livePlayback.ts (per-frame position/spectrum store),
                            statusCommit.ts (when App state may re-render)
   hooks/                   Domain hooks (use*Manager, usePlaybackController, useToasts,
-                           useTauriEvent, usePersistedState…) + prop-builder hooks
+                           useTauriEvent, usePersistedState…)
   views/                   Feature screens: player, library, dsp, playlists, stems,
                            stats, settings, changelog; big views split into sections/
   components/
-    layout/                AppHeader, BottomPlaybackDock, MainContentRouter, prop builders
-    modals/                Lazy-loaded dialogs + AppModalsContainer
+    layout/                AppHeader, BottomPlaybackDock, MainContentRouter; shell/ and viewHosts/ read the contexts
+    modals/                Lazy-loaded dialogs, AppModalsContainer; hosts/ read the contexts
     player/                Turntable, TapeDeck, VU meter, spectrum, waveform, lyrics, piano-roll/
     library/  common/      Library panes; shared widgets (ToggleSwitch, MarkdownText…)
   types/                   Backend contracts, each defined once in its domain module
@@ -76,16 +77,16 @@ Always go through `src/api/ipc.ts`. Its `invoke` accepts only `CommandName` (the
 
 The backend playback ticker is the clock. The frontend never polls; a watchdog falls back to `get_status` once per second only if events stop.
 
-- Progress and status events publish `position_ms`, `spectrum`, and settled `volume` to `state/livePlayback.ts`. A progress event goes nowhere else. React state in `App` updates only when `shouldCommitStatus` (`state/statusCommit.ts`) reports a structural change (state, track, DSP, EQ), so `App` stays idle while playing uninterrupted.
-- Anything that draws progress, visualizers, or volume controls reads `useLivePositionMs(fallback)`, `useLiveSpectrum(fallback)`, `useLiveVolume(fallback)`, or `useLiveSelector(...)`. Event handlers that need the exact position or volume call `currentPositionMs(fallback)` / `currentVolume(fallback)`. **Never read `status.position_ms` or `status.volume` directly**: `App` does not follow them.
+- Progress and status events publish `position_ms`, `spectrum`, and settled `volume` to `state/livePlayback.ts`. A progress event goes nowhere else. React state in `AppProviders` updates only when `shouldCommitStatus` (`state/statusCommit.ts`) reports a structural change (state, track, DSP, EQ), so `AppProviders` stays idle while playing uninterrupted.
+- Anything that draws progress, visualizers, or volume controls reads `useLivePositionMs(fallback)`, `useLiveSpectrum(fallback)`, `useLiveVolume(fallback)`, or `useLiveSelector(...)`. Event handlers that need the exact position or volume call `currentPositionMs(fallback)` / `currentVolume(fallback)`. **Never read `status.position_ms` or `status.volume` directly**: `AppProviders` does not follow them.
 - Seeking is two-phase: `handleSeekPreview` writes only to `livePlayback` while dragging (no IPC, no re-render), and `handleSeekCommit` sends one `seek` on release. `isSeekingRef` / `isVolumeInteractingRef` guard against rubber-banding.
 - Per-frame logic (A-B loop) runs inside the progress and status handlers in `usePlaybackController`, not in effects on `status`. Canvas loops (`useCanvasLoop`, `useFrameLoop`) sleep when paused or when `document.hidden`.
 
 ### Views, sections & modals
 
-- **Views, sections & modals**: Large views and modals are thin shells that compose **section components** from a sibling folder (`views/player/sections/`, `views/library/sections/`, `views/dsp/sections/`, …). Keep `App.tsx` and `AppModalsContainer.tsx` declarative: push new domain state, IPC calls, and handlers into `hooks/use*Manager.ts` and `use*Props.ts` prop builders. A section's props are `Pick<ParentProps, …>` plus the parent locals it reads; non-ticking sections get the coarse `status` and are `React.memo`. Keep parent views under ~500 lines.
-- **Modals** are `React.lazy` + `<React.Suspense fallback={null}>` in `components/modals/AppModalsContainer.tsx`. To add one: add an `isXOpen` / `setIsXOpen` state pair (plus any payload state) to `hooks/useModalManager.ts`, create the component, export it from `components/modals/index.ts`, register the lazy import and conditional render in `AppModalsContainer`, and pass the open state and setters through `useAppModalsProps`.
-- **Prop builders** (`useAppHeaderProps`, `useMainRouterProps`, `useAppModalsProps`, …) merge manager hooks (`ReturnType<typeof useXManager>`) with values from `App`. Types are checked, but **completeness is not**: after changing a view's props, confirm that every value is still provided, or it is silently `undefined` at runtime.
+- **Views, sections & modals**: Large views and modals are thin shells that compose **section components** from a sibling folder (`views/player/sections/`, `views/library/sections/`, `views/dsp/sections/`, …). Keep `AppShell.tsx` and `AppModalsContainer.tsx` declarative: put new domain state, IPC calls and handlers in a `hooks/use*Manager.ts` and join it in `contexts/domains/use*Domain.ts`. A section's props are `Pick<ParentProps, …>` plus the parent locals it reads; non-ticking sections get the coarse `status` and are `React.memo`. Keep parent views under ~500 lines.
+- **Modals**: `AppModalsContainer` reads only which dialogs are open. To add one: add an `isXOpen` / `setIsXOpen` state pair (plus any payload state) to `hooks/useModalManager.ts`, create the component, export it from `components/modals/index.ts`, write a small `XHost` in the matching `components/modals/hosts/*ModalHosts.tsx` that lazy-loads it and reads its values from the contexts, and render `{modals.isXOpen && <XHost />}` in `AppModalsContainer`.
+- **App contexts** (`contexts/appContexts.ts`): Preferences, Shell, ModalState, Dsp, Playback and Library, each with `useXState()` (values) and `useXActions()` (functions, which hardly ever change). Only *hosts* read them (`layout/shell/`, `layout/viewHosts/`, `modals/hosts/`, `AppSettingsHost`, `BigScreenHost`) and pass plain typed props on, so views stay testable without providers and a missing value does not compile. A value has exactly one owner: `joinManagers` rejects two managers that return the same name. Memoize every object a manager returns, or the whole context changes on each render. In tests, wrap hosts in `TestAppContexts` (`src/test/appContexts.tsx`).
 
 ## Conventions
 
@@ -95,7 +96,7 @@ The backend playback ticker is the clock. The frontend never polls; a watchdog f
 - **Hooks**: `react-hooks/exhaustive-deps` is an **error**. An intentional mount-only effect needs an `oxlint-disable-next-line` with a reason. Long-lived timers read the latest values through refs (`useSleepTimer`, `useHotkeysManager`).
 - **State**: component state via hooks, domain state in `use*Manager` hooks, per-frame data in `livePlayback`. UI preferences use `usePersistedState` (one key for read and write, `parse` validator), not hand-written `localStorage` pairs.
 - **Formatting values**: use `utils/timeFormat.ts`, `utils/fileSizeFormat.ts`, and `fmt(template, …args)` for `{0}` placeholders. Never chain `.replace('{0}', …)` or write a local formatter copy.
-- **Views & Modals**: All main tabs (`Now Playing`, `Library`, `DSP`, `Playlists`, `Stem Projects`, `Radio`, `Stats`) in `MainContentRouter.tsx` (`React.lazy` + `<Suspense fallback={<ViewLoadingSkeleton … />}>`), `AppSettingsHost` and `BigScreenHost` in `App.tsx` (`<Suspense fallback={null}>`; a host puts the props together, so that work runs only while its screen is open; every settings tab is statically imported into one chunk, so switching tabs never shows a loading state, except the changelog), and all modal dialogs in `AppModalsContainer.tsx` (`React.lazy` + `<React.Suspense fallback={null}>`) are conditionally mounted so each screen loads its JS chunk on demand.
+- **Views & Modals**: All main tabs (`Now Playing`, `Library`, `DSP`, `Playlists`, `Stem Projects`, `Radio`, `Stats`) in `MainContentRouter.tsx` (`React.lazy` + `<Suspense fallback={<ViewLoadingSkeleton … />}>`), `AppSettingsHost` and `BigScreenHost` in `AppShell.tsx` (`<Suspense fallback={null}>`; a host puts the props together, so that work runs only while its screen is open; every settings tab is statically imported into one chunk, so switching tabs never shows a loading state, except the changelog), and all modal dialogs in `AppModalsContainer.tsx` (`React.lazy` + `<React.Suspense fallback={null}>`) are conditionally mounted so each screen loads its JS chunk on demand.
 - **i18n**: `en.json` is static while the other 10 dictionaries (`pl`, `de`, `fi`, `la`, `es`, `pt-BR`, `fr`, `ru`, `ja`, `zh-CN`) load on demand via `loadLocale(lang)` (`useAppBootstrap`, `LanguageSelector`). Every user-visible string goes in all 11 `locales/*.json`. `i18n.test.ts` (all English keys exist everywhere) and `i18n.parity.test.ts` (no stale keys, same `{n}` placeholders, label budget) must pass. Follow the `i18n-and-changelog` skill when adding UI copy or listener-facing release notes.
 - **Performance**: wrap layout and player components that receive ticking props in `React.memo`. Virtualize long lists (`useVirtualScroll`, `useQueueVirtualScroll`). Import components from their own module, never through a folder-wide `index.ts`: a barrel pulls every widget into the first chunk. Update hover tooltips on canvases imperatively, not through React state. Canvas and rAF animations go through `useFrameLoop` / `useCanvasLoop` with a `maxFps` cap, cache layers and gradients instead of redrawing static parts, and never use per-frame `shadowBlur`.
 - **Conventional Commits** (`feat(player): …`, `fix(library): …`); see the root `AGENTS.md`.

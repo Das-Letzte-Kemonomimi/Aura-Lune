@@ -41,7 +41,8 @@ Aura-Lune/
 ├── src/                     # React 19 frontend (see src/AGENTS.md)
 │   ├── api/                 # Typed IPC: ipc.ts, settings.ts, commands.generated.ts
 │   ├── components/          # common/, layout/, library/, modals/, player/
-│   ├── hooks/               # Domain hooks and prop-builder hooks
+│   ├── hooks/               # Domain hooks
+│   ├── contexts/            # App contexts (state/actions per domain) and their providers
 │   ├── state/               # livePlayback store, status commit rules
 │   ├── views/               # Feature screens (player, library, dsp, playlists, stats, settings…)
 │   ├── types/  utils/       # Backend contracts, DSP math, formatters

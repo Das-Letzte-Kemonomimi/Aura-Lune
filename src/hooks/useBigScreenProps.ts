@@ -35,11 +35,26 @@ export interface UseBigScreenPropsOptions {
   trackBpm: number | null;
   dspCombination: DspCombinationInfo;
   dspBadgeTitle: string;
-  dspManager: ReturnType<typeof useDspManager>;
-  playbackController: ReturnType<typeof usePlaybackController>;
-  playbackQueue: ReturnType<typeof usePlaybackQueue>;
-  libraryActions: ReturnType<typeof useLibraryPlaybackActions>;
-  modalManager: ReturnType<typeof useModalManager>;
+  dspManager: Pick<ReturnType<typeof useDspManager>, 'handleApplyDspVibe' | 'activeDspVibe'>;
+  playbackController: Pick<
+    ReturnType<typeof usePlaybackController>,
+    | 'loopPointA'
+    | 'loopPointB'
+    | 'currentBookmark'
+    | 'handlePlayPause'
+    | 'handlePrevious'
+    | 'handleNext'
+    | 'handleSeek'
+    | 'handleSeekPreview'
+    | 'handleSeekCommit'
+    | 'handleVolumeChange'
+    | 'handleToggleMute'
+    | 'handleToggleShuffle'
+    | 'handleCycleLoopMode'
+  >;
+  playbackQueue: Pick<ReturnType<typeof usePlaybackQueue>, 'queue' | 'playQueueIndex'>;
+  libraryActions: Pick<ReturnType<typeof useLibraryPlaybackActions>, 'handleSaveBookmark' | 'handleToggleFavorite'>;
+  modalManager: Pick<ReturnType<typeof useModalManager>, 'setIsAudioPathModalOpen' | 'setIsLoFiModalOpen'>;
   queueOrigins: PlaylistOrigins;
   infinityQueue: boolean;
   language: Language;

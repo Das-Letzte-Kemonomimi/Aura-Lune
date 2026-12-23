@@ -13,7 +13,7 @@ export type MainTabType =
 /** Old tabs that `App` redirects to the Settings window (e.g. from the command palette). */
 export type SettingsRedirectTab = LegacySettingsTab | 'playback';
 
-/** All values of the `activeTab` state in `App`. */
+/** All values of the `activeTab` state in `useShellDomain`. */
 export type AppTab = MainTabType | SettingsRedirectTab;
 
 /** Settings window tabs. */
