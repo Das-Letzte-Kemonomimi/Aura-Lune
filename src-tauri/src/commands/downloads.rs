@@ -17,7 +17,8 @@ pub async fn add_download_job(
         .into_owned();
     info!(
         "Tauri command: add_download_job(url: '{}', dest: '{}')",
-        remote_url, destination_path
+        domain::redact::redact_urls(&remote_url),
+        destination_path
     );
     state
         .downloads

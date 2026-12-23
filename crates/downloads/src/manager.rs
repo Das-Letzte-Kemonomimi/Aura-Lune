@@ -179,7 +179,8 @@ impl DownloadManager {
                 }
                 Err(e) => {
                     j.state = DownloadJobState::Failed;
-                    j.error = Some(e.to_string());
+                    // The HTTP stack quotes the whole URL, query included.
+                    j.error = Some(domain::redact::redact_urls(&e.to_string()));
                 }
             });
             drop(list);

@@ -265,3 +265,35 @@ async fn finished_jobs_are_listed_in_order_up_to_a_limit() {
     let kept: Vec<String> = ids.into_iter().filter(|id| listed.contains(id)).collect();
     assert_eq!(listed, kept);
 }
+
+#[tokio::test]
+async fn a_failed_job_does_not_keep_the_secrets_of_its_url() {
+    use downloads::{DownloadJobState, DownloadManager};
+    let dir = temp_dir("redacted_error");
+    let manager = DownloadManager::new();
+    // Nothing listens on the discard port, so the request fails with an error that quotes the URL.
+    let id = manager
+        .add_download_job(
+            "http://127.0.0.1:9/x?api_key=hunter2".to_string(),
+            dir.join("x.bin").to_string_lossy().into_owned(),
+            None,
+        )
+        .await
+        .unwrap();
+    let mut error = None;
+    for _ in 0..200 {
+        let job = manager
+            .list_jobs()
+            .into_iter()
+            .find(|j| j.id == id)
+            .unwrap();
+        if job.state == DownloadJobState::Failed {
+            error = job.error;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    let error = error.expect("the job fails");
+    assert!(!error.contains("hunter2"), "{error}");
+    let _ = fs::remove_dir_all(dir);
+}
