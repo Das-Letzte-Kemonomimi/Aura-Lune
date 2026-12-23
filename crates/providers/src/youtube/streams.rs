@@ -229,10 +229,8 @@ impl YouTubeMusicProvider {
             && let Some(sidecar) = read_sidecar(&cache_dir, external_id).await
             && let Some(title) = sidecar.title.clone()
         {
-            if let Some(ref c) = sidecar.cover_url
-                && let Ok(mut map) = self.known_cover_urls.write()
-            {
-                map.insert(external_id.to_string(), c.clone());
+            if let Some(ref c) = sidecar.cover_url {
+                self.remember_cover_url(external_id, c);
             }
             return Ok(CatalogItem {
                 id: external_id.to_string(),
