@@ -15,6 +15,9 @@ pub struct WaveformAndSilence {
     /// `None` when the decode was cancelled before the end, produced no samples, or stopped early
     /// in a track of unknown length.
     pub waveform: Option<TrackWaveformData>,
+    /// The same waveform at full resolution. `None` when the decode was cancelled or produced no
+    /// samples; one that stopped early has fewer frames.
+    pub detail: Option<WaveformDetail>,
     /// Same contract as [`detect_silence_bounds`]: `Ok(None)` for silent tracks or a cancel.
     pub silence: Result<Option<domain::SilenceBounds>, AnalysisError>,
 }
@@ -47,16 +50,19 @@ pub fn analyze_waveform_and_silence(
     if cancelled() {
         return Ok(WaveformAndSilence {
             waveform: None,
+            detail: None,
             silence: Ok(None),
         });
     }
-    let waveform = if count > 0 && !waveform.is_empty() {
-        finish_decode(waveform, &end, &session, count, track_id)
-    } else {
-        None
+    let decoded =
+        (!waveform.is_empty()).then(|| finish_decode(waveform, &end, &session, count, track_id));
+    let (waveform, detail) = match decoded {
+        Some(decoded) => (decoded.waveform.ok(), Some(decoded.detail)),
+        None => (None, None),
     };
     Ok(WaveformAndSilence {
         waveform,
+        detail,
         silence: silence.finish(end, expected_duration_ms),
     })
 }

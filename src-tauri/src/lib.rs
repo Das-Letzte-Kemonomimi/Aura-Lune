@@ -391,6 +391,7 @@ pub fn run() {
             get_cached_transcription,
             export_transcription_midi,
             get_track_waveform,
+            get_track_waveform_detail,
             start_stem_separation,
             get_track_stems,
             load_track_stems,

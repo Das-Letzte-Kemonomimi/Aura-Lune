@@ -618,6 +618,7 @@ fn test_extract_track_waveform_spectrum() {
         count,
         Some(99),
     )
+    .and_then(|decode| decode.waveform)
     .expect("Extracting the FFT spectral waveform should succeed");
     let peaks = &spectral.peaks;
 

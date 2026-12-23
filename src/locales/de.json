@@ -205,7 +205,12 @@
     "styleSmooth": "Glatte Welle",
     "styleScrolling": "Scrollende DJ-Welle",
     "styleMirror": "Spiegel-Spektrum",
-    "styleGroupLabel": "Wellenform-Stil"
+    "styleGroupLabel": "Wellenform-Stil",
+    "zoomGroupLabel": "Wellen-Zoom",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "zoomShortcut": "Strg + Mausrad",
+    "zoomSpan": "{0} s"
   },
   "queue": {
     "title": "Wiedergabewarteschlange",

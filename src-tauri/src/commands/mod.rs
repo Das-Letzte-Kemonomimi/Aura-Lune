@@ -31,4 +31,5 @@ pub mod themes;
 pub mod tools;
 pub mod updates;
 pub mod waveform;
+mod waveform_detail;
 pub mod ytdlp_downloads;

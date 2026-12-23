@@ -205,7 +205,12 @@
     "styleSmooth": "Onde fluide",
     "styleScrolling": "Onde DJ défilante",
     "styleMirror": "Spectre miroir",
-    "styleGroupLabel": "Style d'onde"
+    "styleGroupLabel": "Style d'onde",
+    "zoomGroupLabel": "Zoom de l'onde",
+    "zoomIn": "Zoom avant",
+    "zoomOut": "Zoom arrière",
+    "zoomShortcut": "Ctrl + molette",
+    "zoomSpan": "{0} s"
   },
   "queue": {
     "title": "File d'attente",

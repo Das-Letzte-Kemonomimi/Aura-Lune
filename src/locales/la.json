@@ -205,7 +205,12 @@
     "styleSmooth": "Unda Levis",
     "styleScrolling": "Unda Volubilis DJ",
     "styleMirror": "Speculum Undae",
-    "styleGroupLabel": "Forma undae"
+    "styleGroupLabel": "Forma undae",
+    "zoomGroupLabel": "Magnitudo undae",
+    "zoomIn": "Auge",
+    "zoomOut": "Minue",
+    "zoomShortcut": "Ctrl + rotula muris",
+    "zoomSpan": "{0} s"
   },
   "queue": {
     "title": "Ordo Cantuum",

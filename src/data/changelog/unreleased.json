@@ -27,6 +27,10 @@
     {
       "en": "A new Loudness Meter visualizer shows how loud the music sounds right now and over the last three seconds, in LUFS.",
       "pl": "Nowy wizualizer Miernik głośności pokazuje w LUFS, jak głośno brzmi muzyka teraz i w ostatnich trzech sekundach."
+    },
+    {
+      "en": "The Scrolling DJ Wave shows real beat and bar lines for songs whose chords have been analysed.",
+      "pl": "Przewijana Fala DJ pokazuje prawdziwe linie uderzeń i taktów w utworach, których akordy zostały przeanalizowane."
     }
   ],
   "changed": [
@@ -141,6 +145,18 @@
     {
       "en": "Visualizers separate neighbouring bass notes more clearly and react faster to short high sounds.",
       "pl": "Wizualizery wyraźniej rozdzielają sąsiednie dźwięki basu i szybciej reagują na krótkie wysokie dźwięki."
+    },
+    {
+      "en": "The waveform styles now look clearly different: Mirror Spectrum shows loudness above and bass, mids and treble below, Smooth Wave is one calm shape, and Cyber Bars are LED columns. Quiet parts look quiet, and the colours follow your theme.",
+      "pl": "Style fali utworu wyraźnie się teraz różnią: Lustrzane Spektrum pokazuje głośność u góry, a bas, średnie i wysokie tony u dołu, Gładka Fala to jeden spokojny kształt, a Słupki Cyber to kolumny LED. Ciche fragmenty wyglądają na ciche, a kolory pasują do motywu."
+    },
+    {
+      "en": "The waveform is now the only seek bar on Now Playing. Bookmarks and loop points sit right above it, also in Full Screen. You can seek with the arrow, Page Up, Page Down, Home and End keys, and Escape cancels a drag.",
+      "pl": "Fala utworu jest teraz jedynym paskiem przewijania w widoku odtwarzania. Zakładki i punkty pętli są tuż nad nią, także na pełnym ekranie. Możesz przewijać strzałkami oraz klawiszami Page Up, Page Down, Home i End, a Escape anuluje przeciąganie."
+    },
+    {
+      "en": "The Scrolling DJ Wave now zooms in on the music around the playhead and glides smoothly. Choose 8, 16 or 32 seconds with the zoom buttons or Ctrl + scroll wheel. A slim strip above it shows the whole song.",
+      "pl": "Przewijana Fala DJ pokazuje teraz z bliska muzykę wokół głowicy i płynnie się przesuwa. Zakres 8, 16 lub 32 sekund wybierzesz przyciskami powiększenia albo Ctrl + kółkiem myszy. Wąski pasek nad nią pokazuje cały utwór."
     }
   ],
   "fixed": [
@@ -255,6 +271,10 @@
     {
       "en": "The volume and frequency labels on the Hi-Fi VFD visualizer now match what its bars show.",
       "pl": "Opisy głośności i częstotliwości w wizualizerze Hi-Fi VFD zgadzają się teraz z tym, co pokazują słupki."
+    },
+    {
+      "en": "On the Scrolling DJ Wave, a click now jumps to the spot you clicked, and the A-B loop is drawn in the right place.",
+      "pl": "Na Przewijanej Fali DJ kliknięcie przenosi teraz do wskazanego miejsca, a pętla A-B jest rysowana tam, gdzie powinna."
     }
   ]
 }

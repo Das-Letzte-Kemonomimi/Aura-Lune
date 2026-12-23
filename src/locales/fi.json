@@ -205,7 +205,12 @@
     "styleSmooth": "Sileä Aalto",
     "styleScrolling": "Vierivä DJ-Aalto",
     "styleMirror": "Peilispektri",
-    "styleGroupLabel": "Aaltomuodon tyyli"
+    "styleGroupLabel": "Aaltomuodon tyyli",
+    "zoomGroupLabel": "Aallon zoomaus",
+    "zoomIn": "Lähennä",
+    "zoomOut": "Loitonna",
+    "zoomShortcut": "Ctrl + hiiren rulla",
+    "zoomSpan": "{0} s"
   },
   "queue": {
     "title": "Toistojono",

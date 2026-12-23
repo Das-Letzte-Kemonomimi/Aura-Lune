@@ -42,8 +42,12 @@ export function useSeekAndLoop({ setStatus, seekFadeEnabled, showMessage, loc }:
   }, []);
   useEffect(() => clearReleaseTimer, [clearReleaseTimer]);
 
+  /** Position before the first preview of a drag, null while nothing is dragged. */
+  const previewStartRef = useRef<number | null>(null);
+
   const handleSeekPreview = useCallback(
     (val: number) => {
+      previewStartRef.current ??= livePlayback.getSnapshot().positionMs;
       isSeekingRef.current = true;
       clearReleaseTimer();
       livePlayback.publish({ positionMs: val });
@@ -51,8 +55,17 @@ export function useSeekAndLoop({ setStatus, seekFadeEnabled, showMessage, loc }:
     [clearReleaseTimer],
   );
 
+  /** Gives a drag up: back to the playing position, which the engine updates from here on. */
+  const handleSeekCancel = useCallback(() => {
+    if (previewStartRef.current === null) return;
+    livePlayback.publish({ positionMs: previewStartRef.current });
+    previewStartRef.current = null;
+    isSeekingRef.current = false;
+  }, []);
+
   const handleSeekCommit = useCallback(
     async (target: number, fade?: boolean) => {
+      previewStartRef.current = null;
       // While an A-B loop is active, seeks outside [A, B) snap to A.
       const { a: loopA, b: loopB } = loopPointsRef.current;
       const val = clampSeekToLoop(target, loopA, loopB);
@@ -116,6 +129,7 @@ export function useSeekAndLoop({ setStatus, seekFadeEnabled, showMessage, loc }:
     handleSeek,
     handleSeekPreview,
     handleSeekCommit,
+    handleSeekCancel,
     loopPointA,
     setLoopPointA,
     loopPointB,

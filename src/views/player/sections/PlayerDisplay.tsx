@@ -1,7 +1,7 @@
 import React, { useRef } from 'react';
 import { WaveformStyleSwitch } from '../../../components/player/WaveformStyleSwitch';
 import { useTrimToFit } from '../../../hooks/useTrimToFit';
-import { PlayerCounter } from './PlayerCounter';
+import { PlayerCounter, type PlayerCounterProps } from './PlayerCounter';
 import { PlayerLamps, type PlayerLampsProps } from './PlayerLamps';
 import { PlayerProgressSection, type PlayerProgressSectionProps } from './PlayerProgressSection';
 import { PlayerTrackHeader, type PlayerTrackHeaderProps } from './PlayerTrackHeader';
@@ -14,9 +14,10 @@ const FOOTER_STEPS = ['', 'key', 'key styles', 'key styles unlit', 'key styles u
 export type PlayerDisplayProps = PlayerTrackHeaderProps &
   PlayerProgressSectionProps &
   PlayerLampsProps &
-  Omit<PlayerVisualizerProps, 'isPlaying'>;
+  Omit<PlayerVisualizerProps, 'isPlaying'> &
+  Pick<PlayerCounterProps, 'formatTime'>;
 
-/** The display glass: song, counter, visualizer, waveform with the seek bar, and the lamps. */
+/** The display glass: song, counter, visualizer, waveform (the seek bar) and the lamps. */
 export const PlayerDisplay: React.FC<PlayerDisplayProps> = React.memo(({
   activeTrackKeyBpm,
   cleanLiveTitle,
@@ -32,6 +33,7 @@ export const PlayerDisplay: React.FC<PlayerDisplayProps> = React.memo(({
   handleCancelSleepTimer,
   handleOpenAlbumInLibrary,
   handleSeek,
+  handleSeekCancel,
   handleSeekCommit,
   handleSeekPreview,
   handleToggleStopAfterCurrent,
@@ -51,6 +53,7 @@ export const PlayerDisplay: React.FC<PlayerDisplayProps> = React.memo(({
   status,
   trackWaveformBands,
   trackWaveformPeaks,
+  trackWaveformZoom,
 }) => {
   const footRef = useRef<HTMLDivElement>(null);
   useTrimToFit(footRef, footRef, FOOTER_STEPS);
@@ -86,7 +89,6 @@ export const PlayerDisplay: React.FC<PlayerDisplayProps> = React.memo(({
         loc={loc}
         language={language}
         status={status}
-        formatTime={formatTime}
         formatTimeMs={formatTimeMs}
         loopPointA={loopPointA}
         loopPointB={loopPointB}
@@ -94,10 +96,12 @@ export const PlayerDisplay: React.FC<PlayerDisplayProps> = React.memo(({
         showMessage={showMessage}
         trackWaveformPeaks={trackWaveformPeaks}
         trackWaveformBands={trackWaveformBands}
+        trackWaveformZoom={trackWaveformZoom}
         isWaveformLoading={isWaveformLoading}
         handleSeek={handleSeek}
         handleSeekPreview={handleSeekPreview}
         handleSeekCommit={handleSeekCommit}
+        handleSeekCancel={handleSeekCancel}
         currentBookmark={currentBookmark}
         currentTrackBookmarks={currentTrackBookmarks}
       />

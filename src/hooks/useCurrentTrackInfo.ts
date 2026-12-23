@@ -11,6 +11,7 @@ import { readCachedKeyBpm } from '../utils/keyBpmCache';
 import { isProviderUri } from '../utils/providerUri';
 import { usePreloadedCover } from './usePreloadedCover';
 import { useTauriEvent } from './useTauriEvent';
+import { useWaveformDetail } from './useWaveformDetail';
 
 export interface UseCurrentTrackInfoOptions {
   tracks: TrackRecord[];
@@ -512,6 +513,10 @@ export function useCurrentTrackInfo({
   const trackWaveformPeaks = waveformState.peaks;
   const trackWaveformBands = waveformState.bands;
   const isWaveformLoading = waveformState.isLoading;
+  // Only once this track's overview is in: that has waited for a download, and its decode brings the detail along.
+  const hasOverview =
+    waveformState.peaks.length > 0 && waveformState.key === `${waveformSourcePath}|${waveformTrackId ?? ''}`;
+  const trackWaveformZoom = useWaveformDetail({ path: hasOverview ? waveformSourcePath : null, trackId: waveformTrackId });
 
   return {
     currentPlayingTrack,
@@ -527,6 +532,7 @@ export function useCurrentTrackInfo({
     effectiveDisplayArtist,
     trackWaveformPeaks,
     trackWaveformBands,
+    trackWaveformZoom,
     isWaveformLoading,
     isPlayingRadio,
   };

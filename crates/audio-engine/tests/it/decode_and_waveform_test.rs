@@ -77,6 +77,7 @@ fn test_stereo_decode_keeps_channels_separate() {
 fn test_waveform_of_real_file_shows_quiet_start_and_loud_end() {
     let path = tone_wav("waveform_real", false);
     let peaks = extract_track_waveform_spectrum(path.to_str().unwrap(), 20, None)
+        .and_then(|decode| decode.waveform)
         .unwrap()
         .peaks;
     assert_eq!(peaks.len(), 20);
@@ -172,6 +173,73 @@ fn test_partial_waveform_needs_the_track_length() {
 }
 
 #[test]
+fn test_detail_of_a_real_file_has_one_frame_per_hop_at_the_right_time() {
+    let path = tone_wav("waveform_detail", false);
+    let detail = extract_track_waveform_spectrum(path.to_str().unwrap(), 20, None)
+        .unwrap()
+        .detail;
+    let _ = std::fs::remove_file(path);
+
+    assert_eq!(detail.frame_rate, 22_050.0 / 512.0);
+    // 2 s are 44 100 samples; the resampler may add or drop a few.
+    assert!(
+        (85..=87).contains(&detail.frames.len()),
+        "{}",
+        detail.frames.len()
+    );
+
+    let centre = |i: usize| (i + 1) as f32 / detail.frame_rate;
+    let first_loud = detail.frames.iter().position(|&[level, ..]| level > 100);
+    let onset = centre(first_loud.expect("the tone is drawn"));
+    assert!(
+        (onset - 1.0).abs() < 0.03,
+        "the tone starts at 1 s: {onset}"
+    );
+    // Whole windows inside the tone: at full height, and 440 Hz is in the mid band.
+    for (i, &[level, low, mid, high]) in detail.frames.iter().enumerate() {
+        if (1.05..1.95).contains(&centre(i)) {
+            assert!(level > 240 && mid > 240, "frame {i}: {level} {mid}");
+            assert!(low < 60 && high < 60, "frame {i}: {low} {high}");
+        }
+        if centre(i) < 0.95 {
+            assert_eq!([level, low, mid, high], [13, 0, 0, 0], "frame {i}");
+        }
+    }
+}
+
+#[test]
+fn test_detail_length_follows_the_sample_count() {
+    let frames = |samples: usize| {
+        let mut acc = SpectralWaveformAccumulator::new(22_050);
+        // Uneven chunks, as a decoder delivers them.
+        for chunk in vec![[0.5f32; 2]; samples].chunks(700) {
+            acc.push(chunk);
+        }
+        acc.detail().frames.len()
+    };
+    assert_eq!(frames(0), 0);
+    assert_eq!(frames(300), 1);
+    for samples in [1_023, 1_024, 1_535, 1_536, 44_100] {
+        assert_eq!(frames(samples), samples / 512, "{samples} samples");
+    }
+}
+
+#[test]
+fn test_detail_of_a_partial_decode_has_only_the_decoded_frames() {
+    let mut acc = two_decoded_seconds();
+    assert_eq!(acc.detail().frames.len(), 44_100 / 512);
+    // The overview needs the track's length, the detail does not.
+    assert_eq!(acc.finish_partial(20, None, None), None);
+}
+
+#[test]
+fn test_reading_the_detail_leaves_the_overview_unchanged() {
+    let mut acc = two_decoded_seconds();
+    acc.detail();
+    assert_eq!(acc.finish(20, None), two_decoded_seconds().finish(20, None));
+}
+
+#[test]
 fn test_out_of_phase_sound_is_drawn_like_the_same_sound_in_phase() {
     let waveform = |right_sign: f32| {
         let mut acc = SpectralWaveformAccumulator::new(22_050);
@@ -213,6 +281,7 @@ fn test_spectral_waveform_distinguishes_bass_from_treble_and_silence() {
     write_wav_file(&path, &mono, sr, 1).expect("writing spectral WAV");
 
     let data = extract_track_waveform_spectrum(path.to_str().unwrap(), 24, Some(7))
+        .and_then(|decode| decode.waveform)
         .expect("spectral waveform extraction should succeed");
     let _ = std::fs::remove_file(&path);
 

@@ -1,8 +1,9 @@
 import type { Language } from '../../../i18n';
 import type { NowPlayingVisualMode } from '../../../types/navigation';
-import type { AlbumRecord, DspEngineType, TrackRecord } from '../../../types/player';
+import type { AlbumRecord, DspEngineType, TrackBookmarkDto, TrackRecord } from '../../../types/player';
 import type { ProcessingStage } from '../../../types/playback';
 import type { SpectralBandTriple } from '../../../types/analysis';
+import type { WaveformZoomData } from '../../../components/player/waveformDetail';
 import type { PlaybackQueue, QueueItem } from '../../../types/queue';
 import type { PlaylistOrigin } from '../../../utils/playlistOrigins';
 import type { AmbienceMode } from '../../../components/player/ambienceModes';
@@ -43,6 +44,8 @@ export interface BigScreenViewProps {
   activeDspVibe?: BigScreenDspVibe | null;
   waveformPeaks?: number[];
   waveformBands?: SpectralBandTriple[];
+  /** Full-resolution wave and beats for the DJ wave. */
+  waveformZoom?: WaveformZoomData;
   isWaveformLoading?: boolean;
   currentLang?: Language;
   volumeUnit?: 'percent' | 'db';
@@ -64,6 +67,7 @@ export interface BigScreenViewProps {
   loopPointA?: number | null;
   loopPointB?: number | null;
   currentBookmark?: number | null;
+  trackBookmarks?: TrackBookmarkDto[];
   /** Ambience backdrop settings */
   ambienceMode?: AmbienceMode;
   ambienceOpacity?: number;
@@ -75,6 +79,7 @@ export interface BigScreenViewProps {
   onSeek: (positionMs: number) => void;
   onSeekPreview?: (positionMs: number) => void;
   onSeekCommit?: (positionMs: number) => void;
+  onSeekCancel?: () => void;
   onVolumeChange: (volume: number) => void;
   /** Mute / unmute that remembers the last level (`usePlaybackController().handleToggleMute`). */
   onToggleMute: () => void;

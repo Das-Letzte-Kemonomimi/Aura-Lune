@@ -3,6 +3,7 @@ import React from 'react';
 import type { TapeType } from '../../components/player/tapeThemes';
 import type { AlbumRecord, DspEngineType, TrackRecord, PlaybackStatus } from '../../types/player';
 import type { SpectralBandTriple } from '../../types/analysis';
+import type { WaveformZoomData } from '../../components/player/waveformDetail';
 import { type QueueItem, type PlaybackQueue, type QueueCleanupAction } from '../../types/queue';
 import type { TrackBookmarkDto } from '../../types/player';
 import type { PlaylistOrigin } from '../../utils/playlistOrigins';
@@ -122,6 +123,8 @@ export interface PlayerViewProps {
   handleTogglePreampAuto: () => void | Promise<void>;
   trackWaveformPeaks: number[] | null;
   trackWaveformBands?: SpectralBandTriple[] | null;
+  /** Full-resolution wave and beats for the DJ wave. */
+  trackWaveformZoom?: WaveformZoomData;
   isWaveformLoading?: boolean;
   loopPointA: number | null;
   setLoopPointA: (v: number | null) => void;
@@ -147,6 +150,7 @@ export interface PlayerViewProps {
   handleSeek: (ms: number) => void;
   handleSeekPreview?: (ms: number) => void;
   handleSeekCommit?: (ms: number) => void;
+  handleSeekCancel?: () => void;
   handlePlayPause: () => void;
   handlePrevious: () => void;
   handleNext: () => void;
@@ -277,10 +281,12 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((allProps) => {
             showMessage={props.showMessage}
             trackWaveformPeaks={props.trackWaveformPeaks}
             trackWaveformBands={props.trackWaveformBands}
+            trackWaveformZoom={props.trackWaveformZoom}
             isWaveformLoading={props.isWaveformLoading}
             handleSeek={props.handleSeek}
             handleSeekPreview={props.handleSeekPreview}
             handleSeekCommit={props.handleSeekCommit}
+            handleSeekCancel={props.handleSeekCancel}
             currentBookmark={props.currentBookmark}
             currentTrackBookmarks={props.currentTrackBookmarks}
             currentPlayingTrack={props.currentPlayingTrack}

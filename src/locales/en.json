@@ -205,7 +205,12 @@
     "styleSmooth": "Smooth Wave",
     "styleScrolling": "Scrolling DJ Wave",
     "styleMirror": "Mirror Spectrum",
-    "styleGroupLabel": "Waveform style"
+    "styleGroupLabel": "Waveform style",
+    "zoomGroupLabel": "Wave zoom",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomShortcut": "Ctrl + scroll wheel",
+    "zoomSpan": "{0} s"
   },
   "queue": {
     "title": "Playback Queue",
