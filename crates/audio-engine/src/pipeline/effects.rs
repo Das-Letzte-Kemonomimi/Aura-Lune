@@ -269,15 +269,14 @@ impl AudioEngine {
         let mut inner = self.inner.lock_safe();
         inner.effects.bass_boost_db = boost_db;
         let enabled = boost_db > 0.0;
-        if let Ok(child_proxy) = inner.bass_boost.clone().dynamic_cast::<gst::ChildProxy>() {
-            if let Some(child) = child_proxy.child_by_index(0) {
+        if let Ok(child_proxy) = inner.bass_boost.clone().dynamic_cast::<gst::ChildProxy>()
+            && let Some(child) = child_proxy.child_by_index(0) {
                 child.set_property("freq", domain::equalizer::BASS_BOOST_FREQ_HZ);
                 // Shelf slope: bandwidth equal to the corner frequency gives a gentle, musical roll-off.
                 child.set_property("bandwidth", domain::equalizer::BASS_BOOST_FREQ_HZ);
                 child.set_property("gain", boost_db);
                 child.set_property_from_str("type", "low-shelf");
             }
-        }
         if let Ok(transform) = inner
             .bass_boost
             .clone()

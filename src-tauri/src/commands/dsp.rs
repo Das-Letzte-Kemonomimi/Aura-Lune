@@ -424,13 +424,12 @@ pub async fn set_equalizer_params(
     state
         .run_in_order(move |state| -> Result<(), CommandError> {
             state.engine.set_equalizer_enabled(enabled);
-            if let Some(b) = bands {
-                if b.len() == 10 {
+            if let Some(b) = bands
+                && b.len() == 10 {
                     let mut arr = [0.0; 10];
                     arr.copy_from_slice(&b);
                     set_equalizer_bands_inner(state, &arr)?;
                 }
-            }
             Ok(())
         })
         .await?
@@ -688,13 +687,12 @@ pub async fn scan_library_replaygain(
         let path = track.path.clone();
         let analyzed = tokio::task::spawn_blocking(move || {
             let res = analyze_track_replaygain(&path)?;
-            if write_tags {
-                if let Err(err) =
+            if write_tags
+                && let Err(err) =
                     write_replaygain_tags_to_file(&path, res.track_gain_db, res.track_peak)
                 {
                     warn!("Failed to write ReplayGain tags for {}: {}", path, err);
                 }
-            }
             Ok::<_, audio_engine::AnalysisError>(res)
         })
         .await?;

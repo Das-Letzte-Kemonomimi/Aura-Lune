@@ -335,11 +335,10 @@ pub async fn reconcile_library_incremental_unlocked(state: &AppState, track_ids:
     if let Err(err) = state.db.reconcile_albums().await {
         warn!("Album regrouping failed: {err}");
     }
-    if !track_ids.is_empty() {
-        if let Err(err) = state.db.reconcile_artists_for_tracks(track_ids).await {
+    if !track_ids.is_empty()
+        && let Err(err) = state.db.reconcile_artists_for_tracks(track_ids).await {
             warn!("Incremental artist regrouping failed: {err}");
         }
-    }
     debug!(
         "Incremental library regrouping ({} tracks) took {:?}",
         track_ids.len(),

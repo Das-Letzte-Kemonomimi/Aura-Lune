@@ -337,11 +337,10 @@ async fn refresh_with_change(
     let change = Mutex::new(Some(change));
     let roots = [root.to_path_buf()];
     refresh_library(scanner, db, &roots, RefreshMode::Full, None, move |p| {
-        if p.phase == RefreshPhase::ReadingTags {
-            if let Some(change) = change.lock().unwrap().take() {
+        if p.phase == RefreshPhase::ReadingTags
+            && let Some(change) = change.lock().unwrap().take() {
                 change();
             }
-        }
     })
     .await
     .unwrap()

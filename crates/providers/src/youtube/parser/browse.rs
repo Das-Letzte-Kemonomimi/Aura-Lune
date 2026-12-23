@@ -57,9 +57,9 @@ fn collect_categories(node: &Value, current_section: Option<&str>, out: &mut Vec
                 }
                 return;
             }
-            if let Some(btn) = map.get("musicNavigationButtonRenderer") {
-                if let Some(title) = btn.get("buttonText").and_then(runs_text) {
-                    if let Some(ep) = btn
+            if let Some(btn) = map.get("musicNavigationButtonRenderer")
+                && let Some(title) = btn.get("buttonText").and_then(runs_text)
+                    && let Some(ep) = btn
                         .get("clickCommand")
                         .and_then(|c| c.get("browseEndpoint"))
                     {
@@ -82,10 +82,8 @@ fn collect_categories(node: &Value, current_section: Option<&str>, out: &mut Vec
                         });
                         return;
                     }
-                }
-            }
-            if let Some(two) = map.get("musicTwoRowItemRenderer") {
-                if let Some(item) = parse_two_row_item(two) {
+            if let Some(two) = map.get("musicTwoRowItemRenderer")
+                && let Some(item) = parse_two_row_item(two) {
                     out.push(BrowseCategory {
                         id: item
                             .browse_params
@@ -100,7 +98,6 @@ fn collect_categories(node: &Value, current_section: Option<&str>, out: &mut Vec
                     });
                     return;
                 }
-            }
             for child in map.values() {
                 collect_categories(child, current_section, out);
             }
@@ -165,11 +162,10 @@ fn collect_sections(node: &Value, out: &mut Vec<BrowseSection>) {
                             if let Some(item) = parse_two_row_item(two) {
                                 items.push(item);
                             }
-                        } else if let Some(resp) = entry.get("musicResponsiveListItemRenderer") {
-                            if let Some(item) = parse_responsive_item(resp) {
+                        } else if let Some(resp) = entry.get("musicResponsiveListItemRenderer")
+                            && let Some(item) = parse_responsive_item(resp) {
                                 items.push(item);
                             }
-                        }
                     }
                 }
                 if !items.is_empty() {
@@ -333,8 +329,8 @@ fn collect_responsive_tracks(
     match node {
         Value::Object(map) => {
             if let Some(r) = map.get("musicResponsiveListItemRenderer") {
-                if let Some(mut item) = parse_responsive_item(r) {
-                    if item.kind == CatalogItemKind::Track {
+                if let Some(mut item) = parse_responsive_item(r)
+                    && item.kind == CatalogItemKind::Track {
                         if item.album.is_none() {
                             item.album = album_name.map(str::to_string);
                         }
@@ -343,7 +339,6 @@ fn collect_responsive_tracks(
                         }
                         out.push(item);
                     }
-                }
                 return;
             }
             for child in map.values() {

@@ -347,14 +347,13 @@ pub fn thumbnail_for_audio(audio_path: &Path, edge: u32) -> Option<PathBuf> {
     let parse_opts = lofty::config::ParseOptions::new()
         .read_cover_art(true)
         .read_properties(false);
-    if let Ok(probe) = lofty::probe::Probe::open(&resolved) {
-        if let Ok(tagged_file) = probe.options(parse_opts).read() {
-            if let Some(pic) = tagged_file
+    if let Ok(probe) = lofty::probe::Probe::open(&resolved)
+        && let Ok(tagged_file) = probe.options(parse_opts).read()
+            && let Some(pic) = tagged_file
                 .primary_tag()
                 .or_else(|| tagged_file.first_tag())
                 .and_then(|tag| tag.pictures().first())
-            {
-                if let Some(jpeg) = thumbnail_jpeg_bytes(pic.data(), edge) {
+                && let Some(jpeg) = thumbnail_jpeg_bytes(pic.data(), edge) {
                     if let Some(dp) = disk_path {
                         write_thumbnail_atomically(&dp, &jpeg);
                         if dp.exists() {
@@ -368,9 +367,6 @@ pub fn thumbnail_for_audio(audio_path: &Path, edge: u32) -> Option<PathBuf> {
                         return temp_dp.exists().then_some(temp_dp);
                     }
                 }
-            }
-        }
-    }
 
     resolved
         .parent()

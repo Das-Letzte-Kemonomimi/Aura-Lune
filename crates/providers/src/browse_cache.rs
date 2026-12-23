@@ -220,13 +220,11 @@ impl ProviderBrowseCache {
         }
         let mut out = guard.categories.clone();
         for cat in &mut out {
-            if cat.cover_url.is_none() {
-                if let Some(entry) = guard.category_covers.get(&cat.id) {
-                    if is_fresh(entry.fetched_at_ms, CATEGORY_BROWSE_TTL_MS, now) {
+            if cat.cover_url.is_none()
+                && let Some(entry) = guard.category_covers.get(&cat.id)
+                    && is_fresh(entry.fetched_at_ms, CATEGORY_BROWSE_TTL_MS, now) {
                         cat.cover_url = Some(entry.url.clone());
                     }
-                }
-            }
         }
         Some(out)
     }
@@ -248,11 +246,10 @@ impl ProviderBrowseCache {
                         },
                     );
                 }
-            } else if let Some(entry) = guard.category_covers.get(&cat.id) {
-                if is_fresh(entry.fetched_at_ms, CATEGORY_BROWSE_TTL_MS, now) {
+            } else if let Some(entry) = guard.category_covers.get(&cat.id)
+                && is_fresh(entry.fetched_at_ms, CATEGORY_BROWSE_TTL_MS, now) {
                     cat.cover_url = Some(entry.url.clone());
                 }
-            }
         }
         guard.categories = categories.to_vec();
         guard.categories_fetched_at_ms = now;
@@ -304,11 +301,10 @@ impl ProviderBrowseCache {
         }
         if changed {
             for cat in &mut guard.categories {
-                if let Some(url) = covers.get(&cat.id) {
-                    if !url.is_empty() {
+                if let Some(url) = covers.get(&cat.id)
+                    && !url.is_empty() {
                         cat.cover_url = Some(url.clone());
                     }
-                }
             }
             drop(guard);
             self.store.schedule_flush();
@@ -337,8 +333,7 @@ impl ProviderBrowseCache {
         let mut guard = self.lock_inner();
         if guard.category_sections.len() >= MAX_CACHED_CATEGORY_SECTIONS
             && !guard.category_sections.contains_key(category_key)
-        {
-            if let Some(oldest_key) = guard
+            && let Some(oldest_key) = guard
                 .category_sections
                 .iter()
                 .min_by_key(|(_, v)| v.last_used_ms)
@@ -346,7 +341,6 @@ impl ProviderBrowseCache {
             {
                 guard.category_sections.remove(&oldest_key);
             }
-        }
         guard.category_sections.insert(
             category_key.to_string(),
             CachedSectionsEntry {

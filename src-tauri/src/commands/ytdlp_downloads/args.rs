@@ -173,12 +173,11 @@ pub fn build_download_args(spec: &DownloadArgsSpec<'_>) -> Vec<String> {
                 args.push(items.join(","));
             }
         }
-        if let Some(max) = spec.max_items {
-            if max > 0 {
+        if let Some(max) = spec.max_items
+            && max > 0 {
                 args.push("--max-downloads".to_string());
                 args.push(max.to_string());
             }
-        }
     } else {
         args.push("--no-playlist".to_string());
     }

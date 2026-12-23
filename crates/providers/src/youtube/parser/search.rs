@@ -78,12 +78,11 @@ fn collect_search_items(node: &Value, out: &mut Vec<CatalogItem>, limit: usize) 
     }
     match node {
         Value::Object(map) => {
-            if let Some(r) = map.get("musicResponsiveListItemRenderer") {
-                if let Some(item) = parse_responsive_item(r) {
+            if let Some(r) = map.get("musicResponsiveListItemRenderer")
+                && let Some(item) = parse_responsive_item(r) {
                     out.push(item);
                     return;
                 }
-            }
             if let Some(r) = map.get("musicCardShelfRenderer") {
                 if let Some(item) = parse_card_shelf(r) {
                     out.push(item);
@@ -93,24 +92,21 @@ fn collect_search_items(node: &Value, out: &mut Vec<CatalogItem>, limit: usize) 
                 }
                 return;
             }
-            if let Some(v) = map.get("videoRenderer") {
-                if let Some(item) = parse_web_video_renderer(v) {
+            if let Some(v) = map.get("videoRenderer")
+                && let Some(item) = parse_web_video_renderer(v) {
                     out.push(item);
                     return;
                 }
-            }
-            if let Some(c) = map.get("channelRenderer") {
-                if let Some(item) = parse_web_channel_renderer(c) {
+            if let Some(c) = map.get("channelRenderer")
+                && let Some(item) = parse_web_channel_renderer(c) {
                     out.push(item);
                     return;
                 }
-            }
-            if let Some(p) = map.get("playlistRenderer") {
-                if let Some(item) = parse_web_playlist_renderer(p) {
+            if let Some(p) = map.get("playlistRenderer")
+                && let Some(item) = parse_web_playlist_renderer(p) {
                     out.push(item);
                     return;
                 }
-            }
             for child in map.values() {
                 if out.len() >= limit {
                     break;

@@ -232,12 +232,11 @@ pub async fn get_track_waveform(
         }
         // The same file may be decoding already (the silence trimmer's shared decode on a
         // track change, or a concurrent request): wait for it rather than decode twice.
-        if state.waveform_cache.wait_for_job(&resolved).await {
-            if let Some(mut mem) = state.waveform_cache.read_memory(&resolved, mtime, count) {
+        if state.waveform_cache.wait_for_job(&resolved).await
+            && let Some(mut mem) = state.waveform_cache.read_memory(&resolved, mtime, count) {
                 mem.track_id = effective_track_id;
                 return Ok(mem);
             }
-        }
     }
 
     if is_provider_uri {
@@ -300,16 +299,15 @@ pub(crate) async fn cached_waveform(
     mtime: i64,
     count: usize,
 ) -> Option<TrackWaveformData> {
-    if let Some(id) = track_id {
-        if let Ok(Some(cached)) = db
+    if let Some(id) = track_id
+        && let Ok(Some(cached)) = db
             .get_track_waveform_profile(id, count as i64, WAVEFORM_ANALYZER_VERSION, mtime)
             .await
-        {
-            if let (Ok(peaks), Ok(bands)) = (
+            && let (Ok(peaks), Ok(bands)) = (
                 serde_json::from_str::<Vec<f32>>(&cached.peaks_json),
                 serde_json::from_str::<Vec<[f32; 3]>>(&cached.bands_json),
-            ) {
-                if peaks.len() == count && bands.len() == count {
+            )
+                && peaks.len() == count && bands.len() == count {
                     return Some(TrackWaveformData {
                         track_id: Some(id),
                         sample_count: count,
@@ -318,9 +316,6 @@ pub(crate) async fn cached_waveform(
                         analyzer_version: cached.analyzer_version,
                     });
                 }
-            }
-        }
-    }
     let mut mem = cache.read_memory(path, mtime, count)?;
     mem.track_id = track_id;
     Some(mem)
@@ -336,8 +331,8 @@ pub(crate) async fn store_waveform(
     count: usize,
     data: &TrackWaveformData,
 ) {
-    if let Some(id) = track_id {
-        if let (Ok(peaks_json), Ok(bands_json)) = (
+    if let Some(id) = track_id
+        && let (Ok(peaks_json), Ok(bands_json)) = (
             serde_json::to_string(&data.peaks),
             serde_json::to_string(&data.bands),
         ) {
@@ -352,7 +347,6 @@ pub(crate) async fn store_waveform(
                 )
                 .await;
         }
-    }
     cache.write_memory(path, mtime, count, data.clone());
 }
 

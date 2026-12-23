@@ -127,11 +127,10 @@ impl Database {
         track_id: Option<i64>,
         path: Option<&str>,
     ) -> Result<Option<TrackRecord>, StorageError> {
-        if let Some(id) = track_id {
-            if let Some(track) = self.get_track_by_id(id).await? {
+        if let Some(id) = track_id
+            && let Some(track) = self.get_track_by_id(id).await? {
                 return Ok(Some(track));
             }
-        }
         if let Some(p) = path.map(str::trim).filter(|s| !s.is_empty()) {
             return self.find_track_by_path_or_uri(p).await;
         }

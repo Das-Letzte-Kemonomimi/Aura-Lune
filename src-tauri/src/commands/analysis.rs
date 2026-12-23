@@ -47,10 +47,10 @@ pub async fn detect_track_key_bpm(
 ) -> Result<TrackKeyBpm, CommandError> {
     let recompute = force_recompute.unwrap_or(false);
     // 1. Check whether the BPM and key are already stored in the database (unless a recompute is forced)
-    if !recompute {
-        if let Some(id) = track_id {
-            if let Ok(Some((bpm, key_name))) = state.db.get_track_key_bpm(id).await {
-                if let Some((base_key_index, is_minor)) =
+    if !recompute
+        && let Some(id) = track_id
+            && let Ok(Some((bpm, key_name))) = state.db.get_track_key_bpm(id).await
+                && let Some((base_key_index, is_minor)) =
                     audio_engine::analysis::parse_musical_key(&key_name)
                 {
                     let camelot = if is_minor {
@@ -67,9 +67,6 @@ pub async fn detect_track_key_bpm(
                         source: "database".to_string(),
                     });
                 }
-            }
-        }
-    }
 
     // 2. If not in the database, run the analysis in the background (tokio spawn_blocking)
     let resolved = resolve_analysis_source(&state, &path).await?;
@@ -178,13 +175,11 @@ pub async fn detect_track_chords(
 ) -> Result<TrackChordsData, CommandError> {
     let recompute = force_recompute.unwrap_or(false);
 
-    if let (false, Some(id)) = (recompute, track_id) {
-        if let Ok(Some(cached)) = state.db.get_track_chords(id, CHORD_ANALYZER_VERSION).await {
-            if let Some(data) = chords_from_cache(&state, id, cached).await {
+    if let (false, Some(id)) = (recompute, track_id)
+        && let Ok(Some(cached)) = state.db.get_track_chords(id, CHORD_ANALYZER_VERSION).await
+            && let Some(data) = chords_from_cache(&state, id, cached).await {
                 return Ok(data);
             }
-        }
-    }
 
     let resolved = resolve_analysis_source(&state, &path).await?;
     let id_val = track_id.unwrap_or(0);
@@ -299,17 +294,14 @@ pub async fn detect_track_transcription(
 ) -> Result<TrackTranscriptionData, CommandError> {
     let recompute = force_recompute.unwrap_or(false);
 
-    if let (false, Some(id)) = (recompute, track_id) {
-        if let Ok(Some(cached)) = state
+    if let (false, Some(id)) = (recompute, track_id)
+        && let Ok(Some(cached)) = state
             .db
             .get_track_transcription(id, TRANSCRIPTION_ANALYZER_VERSION)
             .await
-        {
-            if let Some(data) = transcription_from_cache(&state, id, cached).await {
+            && let Some(data) = transcription_from_cache(&state, id, cached).await {
                 return Ok(data);
             }
-        }
-    }
 
     let resolved = resolve_analysis_source(&state, &path).await?;
     let id_val = track_id.unwrap_or(0);
@@ -320,8 +312,8 @@ pub async fn detect_track_transcription(
     .await
     .map_err(|e| CommandError::from(e).context("Analysis thread error"))??;
 
-    if let Some(id) = track_id {
-        if let Ok(json) = serde_json::to_string(&analysis_res.notes) {
+    if let Some(id) = track_id
+        && let Ok(json) = serde_json::to_string(&analysis_res.notes) {
             let _ = state
                 .db
                 .save_track_transcription(
@@ -333,7 +325,6 @@ pub async fn detect_track_transcription(
                 )
                 .await;
         }
-    }
 
     Ok(analysis_res)
 }

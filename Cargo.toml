@@ -1,5 +1,5 @@
 [workspace]
-resolver = "2"
+resolver = "3"
 members = [
     "crates/domain",
     "crates/dsp-api",
@@ -19,7 +19,7 @@ members = [
 [workspace.package]
 version = "3.0.2-dev"
 
-edition = "2021"
+edition = "2024"
 license = "GPL-3.0-or-later"
 authors = ["Das Letzte Kemonomimi"]
 

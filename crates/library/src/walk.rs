@@ -129,11 +129,10 @@ pub(crate) fn walk_audio_files_with_cancel(
             file_size: metadata.len() as i64,
             modified_time,
         });
-        if out.files.len().is_multiple_of(WALK_PROGRESS_EVERY) {
-            if let Some(cb) = on_progress {
+        if out.files.len().is_multiple_of(WALK_PROGRESS_EVERY)
+            && let Some(cb) = on_progress {
                 cb(out.files.len());
             }
-        }
     }
     if let Some(cb) = on_progress {
         cb(out.files.len());

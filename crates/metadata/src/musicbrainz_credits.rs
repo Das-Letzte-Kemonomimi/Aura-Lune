@@ -245,11 +245,10 @@ pub fn parse_recording(recording: &Value) -> SongCredits {
         match relation["target-type"].as_str() {
             Some("artist") => add_person(&mut credits.people, relation),
             Some("recording") => {
-                if let Some(connection) = recording_connection(relation) {
-                    if !credits.connections.contains(&connection) {
+                if let Some(connection) = recording_connection(relation)
+                    && !credits.connections.contains(&connection) {
                         credits.connections.push(connection);
                     }
-                }
             }
             Some("work") if relation["type"].as_str() == Some("performance") => {
                 credits.is_cover |= relation["attributes"]

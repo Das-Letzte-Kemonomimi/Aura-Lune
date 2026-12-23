@@ -83,8 +83,8 @@ pub fn resolve_provider_uri_blocking(
         .get(&provider_id)
         .map_err(|e| AudioEngineError::Validation(e.to_string()))?;
 
-    if provider_id != "youtube" {
-        if let Some(cached_path) =
+    if provider_id != "youtube"
+        && let Some(cached_path) =
             cache_meta::find_any_cached_audio(&state.providers.data_dir, &provider_id, &external_id)
         {
             providers::youtube::cache::touch_cache_file(&cached_path);
@@ -107,7 +107,6 @@ pub fn resolve_provider_uri_blocking(
                 return Ok(ResolvedSourceUri::from_uri(resolved_local.url));
             }
         }
-    }
 
     let started = std::time::Instant::now();
     let resolved = block_on_runtime(state, provider.resolve_stream(kind, &external_id));

@@ -166,11 +166,10 @@ impl AudioReportState {
             return Ok(None);
         }
         let stamp = FileStamp::read(path).await?;
-        if !force_recompute {
-            if let Some(report) = self.cached(&stamp) {
+        if !force_recompute
+            && let Some(report) = self.cached(&stamp) {
                 return Ok(Some(report));
             }
-        }
         let (path, size) = (stamp.path.clone(), stamp.size);
         let report =
             tokio::task::spawn_blocking(move || build_report(&path, size, &cancel)).await??;

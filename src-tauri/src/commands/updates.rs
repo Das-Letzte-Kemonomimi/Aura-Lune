@@ -85,11 +85,10 @@ pub async fn perform_check(db: &Database, force: bool) -> Result<UpdateInfo, Com
         .get_app_setting(SETTING_LAST_CHECKED)
         .await?
         .and_then(|v| v.parse::<u64>().ok());
-    if !updater::should_check(now, last_checked, force) {
-        if let Some(info) = cached_info(db, &build).await {
+    if !updater::should_check(now, last_checked, force)
+        && let Some(info) = cached_info(db, &build).await {
             return Ok(info);
         }
-    }
 
     let prefer_bazzite = crate::platform::updater::prefer_bazzite().await;
     let client =

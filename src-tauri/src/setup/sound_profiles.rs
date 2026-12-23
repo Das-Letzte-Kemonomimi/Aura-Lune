@@ -110,13 +110,11 @@ impl SoundProfiles {
         }
         let mut following = self.following.lock().await;
         let in_step = following.in_step;
-        if in_step {
-            if let Some((last_device, last_sound)) = &following.last_seen {
-                if last_device == device && *last_sound == self.capture().await? {
+        if in_step
+            && let Some((last_device, last_sound)) = &following.last_seen
+                && last_device == device && *last_sound == self.capture().await? {
                     return Ok(None);
                 }
-            }
-        }
         let loaded = self.loaded_profile().await?;
         let target = self.db.get_device_sound_profile(device).await?;
         let switch = plan_switch(

@@ -57,11 +57,10 @@ fn run(with_dsp: Option<DspParams>, switch_engine_after: Option<(usize, DspEngin
         out.bytes
             .extend_from_slice(buffer.map_readable().unwrap().as_slice());
         buffers += 1;
-        if let (Some(dsp), Some((after, engine))) = (&dsp, switch_engine_after) {
-            if buffers == after {
+        if let (Some(dsp), Some((after, engine))) = (&dsp, switch_engine_after)
+            && buffers == after {
                 dsp.set_engine(engine);
             }
-        }
     }
     assert!(sink.is_eos(), "the pipeline must reach EOS (no deadlock)");
     pipeline.set_state(gst::State::Null).unwrap();
@@ -193,11 +192,10 @@ fn test_only_active_engine_is_prepared() {
             .is_some()
         {
             buffers += 1;
-            if let Some((after, next_engine)) = switch_after {
-                if buffers == after {
+            if let Some((after, next_engine)) = switch_after
+                && buffers == after {
                     dsp.set_engine(next_engine);
                 }
-            }
         }
         assert!(sink.is_eos());
         let prepared = dsp.prepared_engines();

@@ -205,13 +205,12 @@ impl SilenceTrimmer {
                 None => None,
             };
 
-            if let (Some(id), Some(mtime)) = (track_id, modified) {
-                if let Ok(Some(cached)) = db.get_silence_bounds(id, threshold_db, mtime).await {
+            if let (Some(id), Some(mtime)) = (track_id, modified)
+                && let Ok(Some(cached)) = db.get_silence_bounds(id, threshold_db, mtime).await {
                     debug!("Silence bounds from the cache for track {}", id);
                     *slot.lock_safe() = Some(Some(cached));
                     return;
                 }
-            }
 
             let detected = detect_bounds(
                 &db,
@@ -242,11 +241,10 @@ impl SilenceTrimmer {
                 }
             };
 
-            if let (Some(id), Some(mtime), Some(b)) = (track_id, modified, bounds.as_ref()) {
-                if let Err(e) = db.save_silence_bounds(id, threshold_db, mtime, b).await {
+            if let (Some(id), Some(mtime), Some(b)) = (track_id, modified, bounds.as_ref())
+                && let Err(e) = db.save_silence_bounds(id, threshold_db, mtime, b).await {
                     warn!("Failed to save the silence bounds: {}", e);
                 }
-            }
             *slot.lock_safe() = Some(bounds);
         });
     }

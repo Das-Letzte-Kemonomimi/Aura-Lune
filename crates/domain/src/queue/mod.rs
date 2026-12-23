@@ -246,11 +246,10 @@ impl PlaybackQueue {
         self.current_index = Some(index);
         self.vacated_slot = None;
         self.active_stream = None;
-        if self.shuffle && !self.shuffle_order.is_empty() {
-            if let Some(pos) = self.shuffle_order.iter().position(|&x| x == index) {
+        if self.shuffle && !self.shuffle_order.is_empty()
+            && let Some(pos) = self.shuffle_order.iter().position(|&x| x == index) {
                 self.shuffle_cursor = pos;
             }
-        }
         self.current_item()
     }
 

@@ -296,11 +296,10 @@ pub async fn run_ytdlp_command(
         cmd.arg("--extractor-args").arg(extractor_args);
     }
 
-    if let Some(cookies) = cookies_path {
-        if tokio::fs::metadata(cookies).await.is_ok() {
+    if let Some(cookies) = cookies_path
+        && tokio::fs::metadata(cookies).await.is_ok() {
             cmd.arg("--cookies").arg(cookies);
         }
-    }
 
     cmd.arg("--").arg(watch_url).kill_on_drop(true);
 

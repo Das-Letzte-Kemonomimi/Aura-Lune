@@ -145,11 +145,10 @@ pub fn build_provider_registry_with_innertube(
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
     let cookies_path = youtube_cookies_file(data_dir);
-    if let Some(ref raw_cookie) = cookie {
-        if !cookies_path.exists() {
+    if let Some(ref raw_cookie) = cookie
+        && !cookies_path.exists() {
             let _ = auth::write_private_cookie_file(&cookies_path, raw_cookie);
         }
-    }
 
     let (cache_enabled, cache_max_mb) = cache_meta::parse_cache_policy(settings);
     let browse_cache_dir = cache_meta::remote_audio_cache_dir(data_dir);
@@ -223,8 +222,8 @@ pub fn resolve_enabled_providers(
     settings: &HashMap<String, String>,
     registry: &ProviderRegistry,
 ) -> Vec<String> {
-    if let Some(raw_json) = settings.get(SEARCH_ENABLED_PROVIDERS_KEY) {
-        if let Ok(parsed) = serde_json::from_str::<Vec<String>>(raw_json) {
+    if let Some(raw_json) = settings.get(SEARCH_ENABLED_PROVIDERS_KEY)
+        && let Ok(parsed) = serde_json::from_str::<Vec<String>>(raw_json) {
             let mut out = Vec::new();
             for id in parsed {
                 let clean = id.trim();
@@ -234,7 +233,6 @@ pub fn resolve_enabled_providers(
             }
             return out;
         }
-    }
 
     let mut defaults = vec![DEFAULT_PROVIDER_ID.to_string()];
     for status in registry.list_statuses(DEFAULT_PROVIDER_ID) {
@@ -322,11 +320,10 @@ async fn record_provider_covers(state: &AppState, items: Vec<CatalogItem>) {
                     if sc.duration_ms.is_none() {
                         sc.duration_ms = item.duration_ms;
                     }
-                    if let Some(c) = effective_cover.as_deref().or(raw_cover) {
-                        if sc.cover_url.is_none() {
+                    if let Some(c) = effective_cover.as_deref().or(raw_cover)
+                        && sc.cover_url.is_none() {
                             sc.cover_url = Some(c.to_string());
                         }
-                    }
                 });
             }
             let meta = cache_meta::build_cached_track_meta(&st, &logical_uri, None)

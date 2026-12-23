@@ -4,14 +4,14 @@ use super::*;
 
 struct LoadingGuard<'a> {
     target: &'a AtomicU64,
-    gen: u64,
+    generation: u64,
 }
 
 impl Drop for LoadingGuard<'_> {
     fn drop(&mut self) {
         let _ = self
             .target
-            .compare_exchange(self.gen, 0, Ordering::SeqCst, Ordering::SeqCst);
+            .compare_exchange(self.generation, 0, Ordering::SeqCst, Ordering::SeqCst);
     }
 }
 
@@ -35,7 +35,7 @@ impl AudioEngine {
         self.loading_gen.store(req_gen, Ordering::SeqCst);
         let _loading_guard = LoadingGuard {
             target: &self.loading_gen,
-            gen: req_gen,
+            generation: req_gen,
         };
         let (stored_uri, resolved_source) = if is_provider_uri {
             let resolver = self.stream_uri_resolver.get().ok_or_else(|| {

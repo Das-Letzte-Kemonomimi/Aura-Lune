@@ -102,8 +102,8 @@ pub fn parse_musical_key(raw: &str) -> Option<(usize, bool)> {
     let upper = s.to_uppercase();
 
     // Check the Camelot wheel (e.g. "8A", "8B", "11A", "4B")
-    if let Some(c) = upper.strip_suffix('A') {
-        if let Ok(num) = c.parse::<usize>() {
+    if let Some(c) = upper.strip_suffix('A')
+        && let Ok(num) = c.parse::<usize>() {
             let target = format!("{num}A");
             for (idx, cam) in CAMELOT_MINOR.iter().enumerate() {
                 if *cam == target {
@@ -111,9 +111,8 @@ pub fn parse_musical_key(raw: &str) -> Option<(usize, bool)> {
                 }
             }
         }
-    }
-    if let Some(c) = upper.strip_suffix('B') {
-        if let Ok(num) = c.parse::<usize>() {
+    if let Some(c) = upper.strip_suffix('B')
+        && let Ok(num) = c.parse::<usize>() {
             let target = format!("{num}B");
             for (idx, cam) in CAMELOT_MAJOR.iter().enumerate() {
                 if *cam == target {
@@ -121,7 +120,6 @@ pub fn parse_musical_key(raw: &str) -> Option<(usize, bool)> {
                 }
             }
         }
-    }
 
     // Check the standard notation (Am, C#m, C Maj, G#, F# minor, etc.)
     let is_minor = upper.contains("MIN") || (upper.contains('M') && !upper.contains("MAJ"));

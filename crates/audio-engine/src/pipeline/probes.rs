@@ -111,8 +111,8 @@ pub(super) fn build_stereo_widener() -> Result<(gst::Element, WidenerControl), A
         let channels = Arc::new(AtomicU32::new(0));
         let channels_from_caps = Arc::clone(&channels);
         src_pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_pad, info| {
-            if let Some(gst::PadProbeData::Event(ref event)) = info.data {
-                if let gst::EventView::Caps(c) = event.view() {
+            if let Some(gst::PadProbeData::Event(ref event)) = info.data
+                && let gst::EventView::Caps(c) = event.view() {
                     let ch = c
                         .caps()
                         .structure(0)
@@ -120,7 +120,6 @@ pub(super) fn build_stereo_widener() -> Result<(gst::Element, WidenerControl), A
                         .unwrap_or(0);
                     channels_from_caps.store(ch.max(0) as u32, Ordering::Relaxed);
                 }
-            }
             gst::PadProbeReturn::Ok
         });
 

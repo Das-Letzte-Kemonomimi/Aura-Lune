@@ -198,11 +198,10 @@ impl YouTubeMusicProvider {
             }
         }
         for item in items {
-            if let Some(ref url) = item.cover_url {
-                if url.starts_with("https://") {
+            if let Some(ref url) = item.cover_url
+                && url.starts_with("https://") {
                     map.insert(item.id.clone(), url.clone());
                 }
-            }
         }
     }
 
@@ -681,14 +680,13 @@ impl MusicProvider for YouTubeMusicProvider {
             ));
         }
         let cache_dir = self.effective_cache_dir().await?;
-        if self.config.cache_enabled {
-            if let Some(sidecar) = read_sidecar(&cache_dir, external_id).await {
-                if let Some(title) = sidecar.title.clone() {
-                    if let Some(ref c) = sidecar.cover_url {
-                        if let Ok(mut map) = self.known_cover_urls.write() {
+        if self.config.cache_enabled
+            && let Some(sidecar) = read_sidecar(&cache_dir, external_id).await
+                && let Some(title) = sidecar.title.clone() {
+                    if let Some(ref c) = sidecar.cover_url
+                        && let Ok(mut map) = self.known_cover_urls.write() {
                             map.insert(external_id.to_string(), c.clone());
                         }
-                    }
                     return Ok(CatalogItem {
                         id: external_id.to_string(),
                         provider_id: "youtube".to_string(),
@@ -702,8 +700,6 @@ impl MusicProvider for YouTubeMusicProvider {
                         browse_params: None,
                     });
                 }
-            }
-        }
         let body = self
             .innertube
             .post_ytm(

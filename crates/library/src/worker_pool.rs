@@ -83,11 +83,10 @@ pub(crate) async fn run_blocking_worker_pool_with_cancel<I, O, F>(
                     let Some(item) = next else {
                         break;
                     };
-                    if let Some(output) = work(item) {
-                        if tx.blocking_send(output).is_err() {
+                    if let Some(output) = work(item)
+                        && tx.blocking_send(output).is_err() {
                             break;
                         }
-                    }
                 }
             });
         if let Ok(handle) = spawned {

@@ -58,7 +58,7 @@ fn resolve_for_write(path: &Path) -> Result<PathBuf, CommandError> {
 
 /// `dir` as given, plus where it really is. Write targets are compared after symlink
 /// resolution, so a home reached through a link (`/home` -> `/var/home`) needs both names.
-fn with_resolved(dir: &Path) -> impl Iterator<Item = PathBuf> {
+fn with_resolved(dir: &Path) -> impl Iterator<Item = PathBuf> + use<> {
     std::iter::once(dir.to_path_buf()).chain(resolve_for_write(dir).ok())
 }
 

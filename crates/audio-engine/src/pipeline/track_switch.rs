@@ -299,13 +299,12 @@ impl AudioEngine {
 
     /// Moves to the previous track in the queue (or restarts the current one if it played > 3 s).
     pub fn play_previous(&self) -> Result<Option<QueueItem>, AudioEngineError> {
-        if let Some(pos) = self.position() {
-            if pos.as_secs() >= 3 {
+        if let Some(pos) = self.position()
+            && pos.as_secs() >= 3 {
                 self.seek(Duration::from_millis(0))?;
                 let q = self.queue.lock_safe();
                 return Ok(q.current_item().cloned());
             }
-        }
 
         let _manual_switch = self.begin_manual_switch();
         let ctx = self.switch_context();
@@ -340,13 +339,13 @@ impl AudioEngine {
         if !ctx.is_playing || ctx.fade_level <= 0.001 {
             return;
         }
-        let gen = self.fade_generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let generation = self.fade_generation.fetch_add(1, Ordering::SeqCst) + 1;
         Self::fade_out_equal_power(
             &ctx.volume,
             ctx.fade_level,
             duration,
             &self.fade_generation,
-            gen,
+            generation,
         );
     }
 

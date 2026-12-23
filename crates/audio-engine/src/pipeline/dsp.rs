@@ -432,11 +432,10 @@ impl AudioEngine {
         // That flushes desynchronised samples buffered in the queues and makes sure
         // the new engine (or the clean Bypass stream) starts at exactly the same second
         // with perfectly aligned GStreamer PTS timestamps (no flanging or stutter).
-        if is_active_playback && !entering_from_bypass {
-            if let Err(e) = self.seek(current_pos) {
+        if is_active_playback && !entering_from_bypass
+            && let Err(e) = self.seek(current_pos) {
                 warn!("Resync seek failed after the DSP engine change: {:?}", e);
             }
-        }
 
         info!("Switched the DSP engine to {}", caps.name);
         Ok(())

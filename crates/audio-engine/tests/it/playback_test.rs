@@ -380,12 +380,11 @@ fn test_loop_mode_queue_single_track_eos_replays() {
     for _ in 0..20 {
         sleep(Duration::from_millis(50));
         let _ = engine.poll_events();
-        if let Some(d) = engine.duration() {
-            if d > Duration::ZERO {
+        if let Some(d) = engine.duration()
+            && d > Duration::ZERO {
                 duration = Some(d);
                 break;
             }
-        }
     }
     let dur = duration.expect("The file duration should be available");
 
@@ -561,11 +560,10 @@ fn test_eos_emits_error_and_advances_past_missing_item() {
     for _ in 0..50 {
         sleep(Duration::from_millis(40));
         for ev in engine.poll_events() {
-            if let audio_engine::PlayerEvent::Error(msg) = ev {
-                if msg.contains("Missing Track") {
+            if let audio_engine::PlayerEvent::Error(msg) = ev
+                && msg.contains("Missing Track") {
                     saw_error = true;
                 }
-            }
         }
         if engine
             .current_queue_item()

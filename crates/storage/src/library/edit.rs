@@ -185,11 +185,10 @@ impl Database {
         .execute(&mut *tx)
         .await?;
 
-        if let (Some(old_aid), Some(new_aid)) = (old_album_id, album_id) {
-            if old_aid != new_aid {
+        if let (Some(old_aid), Some(new_aid)) = (old_album_id, album_id)
+            && old_aid != new_aid {
                 prune_empty_album_conn(&mut tx, old_aid).await?;
             }
-        }
         tx.commit().await?;
         Ok(())
     }

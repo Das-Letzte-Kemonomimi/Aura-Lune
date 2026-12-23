@@ -347,11 +347,10 @@ impl MusicProvider for JellyfinProvider {
         self.client.require_configured(&self.config)?;
         let cache_key = params.unwrap_or(category_id);
         let is_random = category_id == "__shelf:random";
-        if !is_random {
-            if let Some(cached) = self.browse_cache.load_fresh_category_sections(cache_key) {
+        if !is_random
+            && let Some(cached) = self.browse_cache.load_fresh_category_sections(cache_key) {
                 return Ok(cached);
             }
-        }
         let uid = encode_uri_segment(self.config.user_id.trim());
         let items_path = format!("Users/{uid}/Items");
         let sections = match category_id {

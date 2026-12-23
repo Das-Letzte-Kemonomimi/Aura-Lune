@@ -40,12 +40,11 @@ impl AbsentDrives {
             (stored, survey)
         })
         .await?;
-        if survey.remember != stored {
-            if let Ok(json) = serde_json::to_string(&survey.remember) {
+        if survey.remember != stored
+            && let Ok(json) = serde_json::to_string(&survey.remember) {
                 db.set_app_setting(SETTING_LIBRARY_MOUNT_POINTS, &json)
                     .await?;
             }
-        }
         Ok(Self(survey.absent))
     }
 

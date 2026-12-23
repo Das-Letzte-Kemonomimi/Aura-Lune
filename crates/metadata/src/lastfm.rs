@@ -267,19 +267,17 @@ impl LastFmClient {
         params.insert("sk", clean_sk.to_string());
         params.insert("track", track_info.track.to_string());
 
-        if let Some(alb) = track_info.album {
-            if !alb.trim().is_empty() {
+        if let Some(alb) = track_info.album
+            && !alb.trim().is_empty() {
                 params.insert("album", alb.to_string());
             }
-        }
 
         let dur_str;
-        if let Some(dur) = track_info.duration_sec {
-            if dur > 0 {
+        if let Some(dur) = track_info.duration_sec
+            && dur > 0 {
                 dur_str = dur.to_string();
                 params.insert("duration", dur_str);
             }
-        }
 
         let sig = self.calculate_signature(&params, secret);
         params.insert("api_sig", sig);
@@ -337,19 +335,17 @@ impl LastFmClient {
         params.insert("timestamp[0]", timestamp.to_string());
         params.insert("track[0]", track_info.track.to_string());
 
-        if let Some(alb) = track_info.album {
-            if !alb.trim().is_empty() {
+        if let Some(alb) = track_info.album
+            && !alb.trim().is_empty() {
                 params.insert("album[0]", alb.to_string());
             }
-        }
 
         let dur_str;
-        if let Some(dur) = track_info.duration_sec {
-            if dur > 0 {
+        if let Some(dur) = track_info.duration_sec
+            && dur > 0 {
                 dur_str = dur.to_string();
                 params.insert("duration[0]", dur_str);
             }
-        }
 
         let sig = self.calculate_signature(&params, secret);
         params.insert("api_sig", sig);

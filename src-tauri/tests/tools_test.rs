@@ -181,7 +181,8 @@ async fn live_install_puts_managed_tools_in_use() {
         std::env::var("AURALUNE_LIVE_TOOLS_DIR").expect("set AURALUNE_LIVE_TOOLS_DIR"),
     );
     // The download crate only writes below `$XDG_DATA_HOME/<app id>`.
-    std::env::set_var("XDG_DATA_HOME", &root);
+    // SAFETY: this ignored test is run on its own, and nothing has been spawned yet.
+    unsafe { std::env::set_var("XDG_DATA_HOME", &root) };
     let data_dir = root.join("com.auralune.player");
     std::fs::create_dir_all(&data_dir).unwrap();
 

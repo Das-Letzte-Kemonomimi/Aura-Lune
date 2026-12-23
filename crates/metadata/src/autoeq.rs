@@ -311,11 +311,10 @@ impl AutoEqCatalogClient {
         let cached: Option<ProfileCacheFile> = Self::read_cache(&cache_path)
             .await
             .filter(|file: &ProfileCacheFile| file.schema == CACHE_SCHEMA);
-        if let Some(file) = &cached {
-            if self.is_fresh(file.fetched_at_secs) {
+        if let Some(file) = &cached
+            && self.is_fresh(file.fetched_at_secs) {
                 return Ok(file.profile.clone());
             }
-        }
 
         match self.download_profile(entry).await {
             Ok(profile) => {

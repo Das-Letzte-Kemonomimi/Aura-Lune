@@ -70,11 +70,10 @@ pub(super) fn disable_pro_audio(_card_name: &str) -> Result<String, AudioEngineE
 fn device_id_from_props(device: &gst::Device) -> String {
     if let Some(props) = device.properties() {
         for key in ["wasapi2.device.id", "device.strid", "device.id"] {
-            if let Ok(val) = props.get::<String>(key) {
-                if !val.trim().is_empty() {
+            if let Ok(val) = props.get::<String>(key)
+                && !val.trim().is_empty() {
                     return val;
                 }
-            }
         }
     }
     device.display_name().to_string()

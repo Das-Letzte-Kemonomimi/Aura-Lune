@@ -739,8 +739,8 @@ impl Database {
         if let Some(r) = row {
             let json_str: String = r.get("queue_json");
             let mut q: domain::PlaybackQueue = serde_json::from_str(&json_str)?;
-            if let Ok(Some(cursor_str)) = r.try_get::<Option<String>, _>("cursor_json") {
-                if !cursor_str.is_empty() {
+            if let Ok(Some(cursor_str)) = r.try_get::<Option<String>, _>("cursor_json")
+                && !cursor_str.is_empty() {
                     let cursor: QueueCursorState = serde_json::from_str(&cursor_str)?;
                     q.current_index = cursor.current_index;
                     q.loop_mode = cursor.loop_mode;
@@ -748,7 +748,6 @@ impl Database {
                     q.shuffle_cursor = cursor.shuffle_cursor;
                     q.vacated_slot = cursor.vacated_slot;
                 }
-            }
             Ok(Some(q))
         } else {
             Ok(None)

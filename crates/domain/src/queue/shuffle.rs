@@ -58,12 +58,11 @@ impl PlaybackQueue {
                 .min(self.shuffle_order.len().saturating_sub(1));
             return;
         }
-        if let Some(cur) = self.current_index {
-            if let Some(pos) = self.shuffle_order.iter().position(|&x| x == cur) {
+        if let Some(cur) = self.current_index
+            && let Some(pos) = self.shuffle_order.iter().position(|&x| x == cur) {
                 self.shuffle_cursor = pos;
                 return;
             }
-        }
         self.shuffle_cursor = 0;
     }
 
@@ -208,11 +207,10 @@ impl PlaybackQueue {
         let mut order: Vec<usize> = (0..count).collect();
         SplitMix64::new(fresh_shuffle_seed()).shuffle(&mut order);
 
-        if let Some(cur) = self.current_index {
-            if let Some(pos) = order.iter().position(|&x| x == cur) {
+        if let Some(cur) = self.current_index
+            && let Some(pos) = order.iter().position(|&x| x == cur) {
                 order.swap(0, pos);
             }
-        }
 
         self.shuffle_order = order;
         self.shuffle_cursor = 0;

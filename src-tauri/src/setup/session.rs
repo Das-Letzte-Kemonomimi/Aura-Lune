@@ -247,11 +247,10 @@ pub fn save_session_sync(
 ) {
     let active_radio = radio.lock_safe().active.clone();
     let snapshot = build_session_snapshot(engine, active_radio.as_ref());
-    if let Ok(json) = serde_json::to_string(&snapshot) {
-        if let Err(e) = rt.block_on(db.set_app_setting(SESSION_SETTING_KEY, &json)) {
+    if let Ok(json) = serde_json::to_string(&snapshot)
+        && let Err(e) = rt.block_on(db.set_app_setting(SESSION_SETTING_KEY, &json)) {
             warn!("Failed to persist playback session state on exit: {}", e);
         }
-    }
 }
 
 /// Debounced single-writer persisting `playback_session_state` to SQLite.
@@ -303,11 +302,10 @@ impl SessionSaver {
                 }
                 let active_radio = radio.lock_safe().active.clone();
                 let snapshot = build_session_snapshot(&engine, active_radio.as_ref());
-                if let Ok(json) = serde_json::to_string(&snapshot) {
-                    if let Err(e) = db.set_app_setting(SESSION_SETTING_KEY, &json).await {
+                if let Ok(json) = serde_json::to_string(&snapshot)
+                    && let Err(e) = db.set_app_setting(SESSION_SETTING_KEY, &json).await {
                         warn!("Failed to save playback session state: {}", e);
                     }
-                }
             }
         });
 
