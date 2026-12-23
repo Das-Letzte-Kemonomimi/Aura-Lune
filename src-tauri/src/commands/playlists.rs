@@ -428,7 +428,7 @@ pub async fn export_playlist_m3u8(
         "Tauri command: export_playlist_m3u8(playlist_id: {}, export_path: '{}', relative: {})",
         playlist_id, export_path, use_relative_paths
     );
-    let export_path = super::paths::ensure_writable(std::path::Path::new(&export_path))?;
+    let export_path = super::paths::ensure_writable_async(export_path).await?;
     let tracks = state
         .db
         .get_playlist_tracks(playlist_id)
@@ -479,8 +479,7 @@ pub async fn import_playlist_m3u8(
     state: State<'_, AppState>,
 ) -> Result<ImportM3uResult, CommandError> {
     info!("Tauri command: import_playlist_m3u8('{}')", file_path);
-    let resolved =
-        super::paths::ensure_readable(std::path::Path::new(&file_path), &["m3u", "m3u8"])?;
+    let resolved = super::paths::ensure_readable_async(&file_path, &["m3u", "m3u8"]).await?;
 
     let content = tokio::fs::read_to_string(&resolved)
         .await

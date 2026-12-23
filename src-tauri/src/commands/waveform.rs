@@ -179,10 +179,11 @@ pub async fn get_track_waveform(
     } else {
         PathBuf::from(&path)
     };
-    let resolved = super::paths::ensure_readable(
-        &target_local_path,
+    let resolved = super::paths::ensure_readable_async(
+        target_local_path,
         allowed_waveform_extensions(is_provider_uri),
-    )?;
+    )
+    .await?;
     let resolved_str = resolved.to_string_lossy().into_owned();
     let count = sample_count
         .unwrap_or(DEFAULT_WAVEFORM_BUCKETS)

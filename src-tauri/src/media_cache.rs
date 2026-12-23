@@ -3,6 +3,8 @@
 use std::fs::{self, File};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use image::codecs::jpeg::{JpegDecoder, JpegEncoder};
 use image::codecs::png::{PngDecoder, PngEncoder};
@@ -21,6 +23,18 @@ pub const MAX_PARALLEL_THUMBNAILS: usize = 4;
 
 static THUMBNAIL_SLOTS: Semaphore = Semaphore::const_new(MAX_PARALLEL_THUMBNAILS);
 
+/// Wallpapers are resized one at a time, apart from the covers: one takes far longer than a cover,
+/// and a few of them would hold up a whole cover grid.
+static WALLPAPER_SLOT: Semaphore = Semaphore::const_new(1);
+
+/// Disk space for thumbnails and resized wallpapers; the ones unused the longest go first.
+const THUMBNAIL_CACHE_BUDGET_BYTES: u64 = 384 * 1024 * 1024;
+
+/// A used thumbnail is marked again only when the last mark is older than this.
+const THUMBNAIL_TOUCH_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+
+static THUMBNAIL_PRUNE: PruneGate = PruneGate::new(200, Duration::from_secs(600));
+
 static THUMBNAIL_DISK_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
 /// Screen size assumed when the monitors cannot be measured.
@@ -31,6 +45,101 @@ const MAX_WALLPAPER_SOURCE_PIXELS: u64 = 64_000_000;
 
 static SCREEN_SIZE: std::sync::OnceLock<(u32, u32)> = std::sync::OnceLock::new();
 
+/// Limits how often a cache folder is measured and trimmed, since that lists every file in it.
+pub struct PruneGate {
+    max_writes: u32,
+    interval: Duration,
+    /// Files written since the last trim, and when that was.
+    since_last: Mutex<(u32, Option<Instant>)>,
+}
+
+impl PruneGate {
+    /// Due after `max_writes` new files or once `interval` has passed, whichever comes first.
+    pub const fn new(max_writes: u32, interval: Duration) -> Self {
+        Self {
+            max_writes,
+            interval,
+            since_last: Mutex::new((0, None)),
+        }
+    }
+
+    /// Counts a written file and says whether to trim the folder now.
+    pub fn note_write(&self, now: Instant) -> bool {
+        let mut since_last = self
+            .since_last
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let (writes, last) = &mut *since_last;
+        *writes += 1;
+        let due = *writes >= self.max_writes
+            || last.is_none_or(|last| now.duration_since(last) >= self.interval);
+        if due {
+            *since_last = (0, Some(now));
+        }
+        due
+    }
+}
+
+/// A picture to show as a cover.
+#[derive(Debug, Clone)]
+pub enum CoverSource {
+    Image(PathBuf),
+    /// The art embedded in an audio file, or else the cover image in its folder.
+    Audio(PathBuf),
+}
+
+impl CoverSource {
+    fn locate(&self, edge: u32) -> Option<Located> {
+        match self {
+            Self::Image(path) => locate_image(path, edge),
+            Self::Audio(path) => locate_audio(path, edge),
+        }
+    }
+
+    fn thumbnail(&self, edge: u32) -> Option<PathBuf> {
+        match self {
+            Self::Image(path) => thumbnail_file(path, edge),
+            Self::Audio(path) => thumbnail_for_audio(path, edge),
+        }
+    }
+}
+
+/// Finds the thumbnail of the first of `sources` that has one and hands its path to `read`, on the
+/// same blocking thread. A thumbnail that exists already never waits for ones being made.
+pub async fn with_thumbnail<T: Send + 'static>(
+    sources: Vec<CoverSource>,
+    edge: u32,
+    read: impl FnOnce(&Path) -> T + Send + 'static,
+) -> Option<T> {
+    let quick = tokio::task::spawn_blocking(move || {
+        let first = sources.iter().find_map(|source| source.locate(edge));
+        match first.and_then(|located| located.cached_thumbnail()) {
+            Some(path) => Ok(read(&path)),
+            None => Err((sources, read)),
+        }
+    })
+    .await
+    .ok()?;
+    let (sources, read) = match quick {
+        Ok(value) => return Some(value),
+        Err(missing) => missing,
+    };
+    run_thumbnail_job(move || {
+        let path = sources.iter().find_map(|source| source.thumbnail(edge))?;
+        Some(read(&path))
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// Runs wallpaper work that may resize an image, one job at a time.
+pub async fn run_wallpaper_job<T: Send + 'static>(
+    job: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, JoinError> {
+    run_with_slot(&WALLPAPER_SLOT, job).await
+}
+
 /// Runs thumbnail work on the blocking pool, at most [`MAX_PARALLEL_THUMBNAILS`] at a time.
 ///
 /// A cover grid asks for dozens of thumbnails at once, and each miss decodes a full-size image.
@@ -39,8 +148,15 @@ static SCREEN_SIZE: std::sync::OnceLock<(u32, u32)> = std::sync::OnceLock::new()
 pub async fn run_thumbnail_job<T: Send + 'static>(
     job: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, JoinError> {
-    // The semaphore is never closed, so acquiring cannot fail.
-    let slot = THUMBNAIL_SLOTS.acquire().await.ok();
+    run_with_slot(&THUMBNAIL_SLOTS, job).await
+}
+
+async fn run_with_slot<T: Send + 'static>(
+    slots: &'static Semaphore,
+    job: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, JoinError> {
+    // The semaphores are never closed, so acquiring cannot fail.
+    let slot = slots.acquire().await.ok();
     tokio::task::spawn_blocking(move || {
         // Held by the thread, so a cancelled request does not free the slot early.
         let _slot = slot;
@@ -77,14 +193,48 @@ pub fn fnv64(input: &str) -> u64 {
 }
 
 /// Validated, size-limited local image file behind a path; `None` for bad paths or oversized files.
-fn local_cover_file(path: &Path) -> Option<PathBuf> {
+fn local_cover_file(path: &Path) -> Option<(PathBuf, fs::Metadata)> {
     let resolved =
         crate::commands::paths::ensure_readable(path, crate::commands::paths::IMAGE_EXTENSIONS)
             .ok()?;
-    if fs::metadata(&resolved).ok()?.len() > MAX_COVER_FILE_BYTES {
-        return None;
+    let meta = fs::metadata(&resolved).ok()?;
+    (meta.len() <= MAX_COVER_FILE_BYTES).then_some((resolved, meta))
+}
+
+/// A validated source file and where its thumbnail is kept (nowhere without a cache folder).
+struct Located {
+    source: PathBuf,
+    thumbnail: Option<PathBuf>,
+}
+
+impl Located {
+    /// The thumbnail if it was made before, marked as used.
+    fn cached_thumbnail(&self) -> Option<PathBuf> {
+        let path = self.thumbnail.as_ref().filter(|path| path.exists())?;
+        mark_used(path);
+        Some(path.clone())
     }
-    Some(resolved)
+}
+
+fn locate_image(src: &Path, edge: u32) -> Option<Located> {
+    let (source, meta) = local_cover_file(src)?;
+    let thumbnail = thumbnail_disk_path(&source, &[edge], meta.len(), meta.modified().ok()?);
+    Some(Located { source, thumbnail })
+}
+
+fn locate_audio(audio_path: &Path, edge: u32) -> Option<Located> {
+    let source = crate::commands::paths::ensure_readable(
+        audio_path,
+        crate::commands::paths::AUDIO_EXTENSIONS,
+    )
+    .ok()?;
+    let meta = fs::metadata(&source).ok()?;
+    let thumbnail = thumbnail_disk_path(&source, &[edge], meta.len(), meta.modified().ok()?);
+    Some(Located { source, thumbnail })
+}
+
+fn mark_used(path: &Path) {
+    providers::youtube::cache::touch_cache_file_if_stale(path, THUMBNAIL_TOUCH_INTERVAL);
 }
 
 fn thumbnail_disk_path(
@@ -142,6 +292,17 @@ fn write_thumbnail_atomically(disk_path: &Path, jpeg: &[u8]) {
     let tmp = disk_path.with_file_name(format!("{stem}.tmp.{}.{seq}", std::process::id()));
     if fs::write(&tmp, jpeg).is_err() || fs::rename(&tmp, disk_path).is_err() {
         let _ = fs::remove_file(&tmp);
+        return;
+    }
+    let dir = THUMBNAIL_DISK_DIR
+        .get()
+        .filter(|dir| disk_path.starts_with(dir));
+    if let Some(dir) = dir.filter(|_| THUMBNAIL_PRUNE.note_write(Instant::now())) {
+        providers::youtube::cache::prune_files_to_budget(
+            dir,
+            Some(disk_path),
+            THUMBNAIL_CACHE_BUDGET_BYTES,
+        );
     }
 }
 
@@ -155,14 +316,14 @@ fn fallback_thumbnail_temp_path(kind: &str, edge: u32, key: &str) -> Option<Path
 /// Returns the on-disk cached JPEG thumbnail for `src` downscaled to `edge` pixels,
 /// generating it on miss. Falls back to the validated original file if image decoding fails.
 pub fn thumbnail_file(src: &Path, edge: u32) -> Option<PathBuf> {
-    let path = local_cover_file(src)?;
-    let meta = fs::metadata(&path).ok()?;
-    let mtime = meta.modified().ok()?;
-    let disk_path = thumbnail_disk_path(&path, &[edge], meta.len(), mtime);
-
-    if let Some(dp) = disk_path.as_ref().filter(|p| p.exists()) {
-        return Some(dp.clone());
+    let located = locate_image(src, edge)?;
+    if let Some(cached) = located.cached_thumbnail() {
+        return Some(cached);
     }
+    let Located {
+        source: path,
+        thumbnail: disk_path,
+    } = located;
 
     let bytes = fs::read(&path).ok()?;
     if let Some(jpeg) = thumbnail_jpeg_bytes(&bytes, edge) {
@@ -188,18 +349,14 @@ pub fn thumbnail_file(src: &Path, edge: u32) -> Option<PathBuf> {
 pub fn thumbnail_for_audio(audio_path: &Path, edge: u32) -> Option<PathBuf> {
     use lofty::file::TaggedFileExt;
 
-    let resolved = crate::commands::paths::ensure_readable(
-        audio_path,
-        crate::commands::paths::AUDIO_EXTENSIONS,
-    )
-    .ok()?;
-    let meta = fs::metadata(&resolved).ok()?;
-    let mtime = meta.modified().ok()?;
-    let disk_path = thumbnail_disk_path(&resolved, &[edge], meta.len(), mtime);
-
-    if let Some(dp) = disk_path.as_ref().filter(|p| p.exists()) {
-        return Some(dp.clone());
+    let located = locate_audio(audio_path, edge)?;
+    if let Some(cached) = located.cached_thumbnail() {
+        return Some(cached);
     }
+    let Located {
+        source: resolved,
+        thumbnail: disk_path,
+    } = located;
 
     let parse_opts = lofty::config::ParseOptions::new()
         .read_cover_art(true)
@@ -249,6 +406,7 @@ pub fn wallpaper_variant(src: &Path, screen: (u32, u32)) -> Option<PathBuf> {
     let jpeg_path = thumbnail_disk_path(&path, &[screen.0, screen.1], meta.len(), mtime)?;
     let png_path = jpeg_path.with_extension("png");
     if let Some(cached) = [&jpeg_path, &png_path].into_iter().find(|p| p.exists()) {
+        mark_used(cached);
         return Some(cached.clone());
     }
 

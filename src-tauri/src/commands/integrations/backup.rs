@@ -63,26 +63,25 @@ pub async fn export_profile_backup(
     state: State<'_, AppState>,
 ) -> Result<String, CommandError> {
     info!("Tauri command: export_profile_backup");
-    let destination = export_path
-        .as_deref()
-        .map(|p| super::super::paths::ensure_writable(std::path::Path::new(p)))
-        .transpose()?;
+    let destination = match export_path {
+        Some(path) => Some(super::super::paths::ensure_writable_async(path).await?),
+        None => None,
+    };
 
     let presets = state.db.list_dsp_presets().await?;
     let themes = state.db.list_themes().await?;
     let playlists = state.db.list_playlists().await?;
 
-    let mut playlist_exports = Vec::new();
-    for pl in playlists {
-        let tracks = state.db.get_playlist_tracks(pl.id).await?;
-        let track_paths: Vec<String> = tracks.into_iter().map(|t| t.path).collect();
-        playlist_exports.push(PlaylistExportDto {
+    let mut track_paths = state.db.list_playlist_track_paths().await?;
+    let playlist_exports = playlists
+        .into_iter()
+        .map(|pl| PlaylistExportDto {
+            track_paths: track_paths.remove(&pl.id).unwrap_or_default(),
             name: pl.name,
-            track_paths,
             description: pl.description,
             pinned: pl.pinned,
-        });
-    }
+        })
+        .collect();
 
     let now_ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -121,10 +120,8 @@ pub async fn import_profile_backup(
     let json_content = if file_path_or_json.trim().starts_with('{') {
         file_path_or_json
     } else {
-        let resolved = super::super::paths::ensure_readable(
-            std::path::Path::new(&file_path_or_json),
-            &["json"],
-        )?;
+        let resolved =
+            super::super::paths::ensure_readable_async(file_path_or_json, &["json"]).await?;
         tokio::fs::read_to_string(&resolved)
             .await
             .map_err(|e| CommandError::from(e).context("Failed to read the backup file"))?

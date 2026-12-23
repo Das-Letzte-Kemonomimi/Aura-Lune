@@ -149,20 +149,28 @@ pub struct QueueShuffleOrderDto {
 }
 
 #[tauri::command]
-pub fn get_queue(state: State<'_, AppState>) -> PlaybackQueue {
-    state.engine.queue()
+pub async fn get_queue(state: State<'_, AppState>) -> Result<PlaybackQueue, CommandError> {
+    state
+        .run_in_order(move |state| state.engine.queue())
+        .await
+        .map_err(CommandError::from)
 }
 
 #[tauri::command]
-pub fn get_queue_shuffle_order(
+pub async fn get_queue_shuffle_order(
     state: State<'_, AppState>,
 ) -> Result<QueueShuffleOrderDto, CommandError> {
-    let (shuffle_order, shuffle_cursor, items_revision) = state.engine.queue_shuffle_order();
-    Ok(QueueShuffleOrderDto {
-        shuffle_order,
-        shuffle_cursor,
-        items_revision,
-    })
+    state
+        .run_in_order(move |state| -> Result<QueueShuffleOrderDto, CommandError> {
+            let (shuffle_order, shuffle_cursor, items_revision) =
+                state.engine.queue_shuffle_order();
+            Ok(QueueShuffleOrderDto {
+                shuffle_order,
+                shuffle_cursor,
+                items_revision,
+            })
+        })
+        .await?
 }
 
 #[tauri::command]
@@ -233,14 +241,18 @@ pub async fn add_items_to_queue(
 }
 
 #[tauri::command]
-pub fn add_to_queue(
+pub async fn add_to_queue(
     item: QueueItem,
     state: State<'_, AppState>,
 ) -> Result<QueueMutationAck, CommandError> {
-    info!("Tauri command: add_to_queue('{}')", item.title);
-    let ack = state.engine.add_to_queue(item);
-    persist_queue_state(&state);
-    Ok(ack)
+    state
+        .run_in_order(move |state| -> Result<QueueMutationAck, CommandError> {
+            info!("Tauri command: add_to_queue('{}')", item.title);
+            let ack = state.engine.add_to_queue(item);
+            persist_queue_state(state);
+            Ok(ack)
+        })
+        .await?
 }
 
 /// Adds many URI paths to the queue at once, without sequential round-trips
@@ -326,25 +338,33 @@ pub async fn add_uris_to_queue(
 }
 
 #[tauri::command]
-pub fn add_next_to_queue(
+pub async fn add_next_to_queue(
     item: QueueItem,
     state: State<'_, AppState>,
 ) -> Result<QueueMutationAck, CommandError> {
-    info!("Tauri command: add_next_to_queue('{}')", item.title);
-    let ack = state.engine.add_next_to_queue(item);
-    persist_queue_state(&state);
-    Ok(ack)
+    state
+        .run_in_order(move |state| -> Result<QueueMutationAck, CommandError> {
+            info!("Tauri command: add_next_to_queue('{}')", item.title);
+            let ack = state.engine.add_next_to_queue(item);
+            persist_queue_state(state);
+            Ok(ack)
+        })
+        .await?
 }
 
 #[tauri::command]
-pub fn remove_from_queue(
+pub async fn remove_from_queue(
     id: String,
     state: State<'_, AppState>,
 ) -> Result<QueueMutationAck, CommandError> {
-    info!("Tauri command: remove_from_queue('{}')", id);
-    let ack = state.engine.remove_from_queue_ack(&id);
-    persist_queue_state(&state);
-    Ok(ack)
+    state
+        .run_in_order(move |state| -> Result<QueueMutationAck, CommandError> {
+            info!("Tauri command: remove_from_queue('{}')", id);
+            let ack = state.engine.remove_from_queue_ack(&id);
+            persist_queue_state(state);
+            Ok(ack)
+        })
+        .await?
 }
 
 #[tauri::command]
@@ -364,15 +384,19 @@ pub async fn remove_queue_items(
 }
 
 #[tauri::command]
-pub fn reorder_queue(
+pub async fn reorder_queue(
     from_idx: usize,
     to_idx: usize,
     state: State<'_, AppState>,
 ) -> Result<QueueMutationAck, CommandError> {
-    info!("Tauri command: reorder_queue({} -> {})", from_idx, to_idx);
-    let ack = state.engine.move_in_queue_ack(from_idx, to_idx);
-    persist_queue_state(&state);
-    Ok(ack)
+    state
+        .run_in_order(move |state| -> Result<QueueMutationAck, CommandError> {
+            info!("Tauri command: reorder_queue({} -> {})", from_idx, to_idx);
+            let ack = state.engine.move_in_queue_ack(from_idx, to_idx);
+            persist_queue_state(state);
+            Ok(ack)
+        })
+        .await?
 }
 
 #[tauri::command]
@@ -551,32 +575,44 @@ pub(crate) fn after_track_switch(state: &AppState, item: Option<&QueueItem>) {
 }
 
 #[tauri::command]
-pub fn set_loop_mode(mode: LoopMode, state: State<'_, AppState>) -> Result<(), CommandError> {
-    info!("Tauri command: set_loop_mode({:?})", mode);
-    state.engine.set_loop_mode(mode);
-    persist_queue_cursor(&state);
-    Ok(())
+pub async fn set_loop_mode(mode: LoopMode, state: State<'_, AppState>) -> Result<(), CommandError> {
+    state
+        .run_in_order(move |state| -> Result<(), CommandError> {
+            info!("Tauri command: set_loop_mode({:?})", mode);
+            state.engine.set_loop_mode(mode);
+            persist_queue_cursor(state);
+            Ok(())
+        })
+        .await?
 }
 
 #[tauri::command]
-pub fn toggle_shuffle(state: State<'_, AppState>) -> Result<bool, CommandError> {
-    let current = state.engine.shuffle();
-    let new_val = !current;
-    info!("Tauri command: toggle_shuffle({} -> {})", current, new_val);
-    state.engine.set_shuffle(new_val);
-    persist_queue_cursor(&state);
-    Ok(new_val)
+pub async fn toggle_shuffle(state: State<'_, AppState>) -> Result<bool, CommandError> {
+    state
+        .run_in_order(move |state| -> Result<bool, CommandError> {
+            let current = state.engine.shuffle();
+            let new_val = !current;
+            info!("Tauri command: toggle_shuffle({} -> {})", current, new_val);
+            state.engine.set_shuffle(new_val);
+            persist_queue_cursor(state);
+            Ok(new_val)
+        })
+        .await?
 }
 
 /// Sets shuffle to a specific value (idempotent, unlike `toggle_shuffle`).
 #[tauri::command]
-pub fn set_shuffle(enabled: bool, state: State<'_, AppState>) -> Result<bool, CommandError> {
-    info!("Tauri command: set_shuffle({})", enabled);
-    if state.engine.shuffle() != enabled {
-        state.engine.set_shuffle(enabled);
-        persist_queue_cursor(&state);
-    }
-    Ok(enabled)
+pub async fn set_shuffle(enabled: bool, state: State<'_, AppState>) -> Result<bool, CommandError> {
+    state
+        .run_in_order(move |state| -> Result<bool, CommandError> {
+            info!("Tauri command: set_shuffle({})", enabled);
+            if state.engine.shuffle() != enabled {
+                state.engine.set_shuffle(enabled);
+                persist_queue_cursor(state);
+            }
+            Ok(enabled)
+        })
+        .await?
 }
 
 #[tauri::command]

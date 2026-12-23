@@ -15,7 +15,7 @@ src-tauri/
 ├── src/
 │   ├── main.rs           # Entry point, calls lib::run()
 │   ├── lib.rs            # Builder: plugins, AppState, generate_handler![…], run events
-│   ├── setup/            # app_init, autoplay, linux_env, playback_ticker, silence_trim, tray,
+│   ├── setup/            # app_init, restore, startup_tasks, autoplay, linux_env, playback_ticker, silence_trim, tray,
 │   │                     # update_checker, shutdown, fatal
 │   ├── platform/         # OS façades (mod.rs + linux.rs/windows.rs): browser, dialogs, env,
 │   │                     # fonts, health, icons, notifications, paths, secrets, updater
@@ -49,7 +49,7 @@ A command that no frontend `invoke()` uses is dead: remove the wrapper, but keep
 
 ### Blocking contract
 
-Tauri runs non-`async` commands on the main thread. Anything that sleeps (fades), spawns a process (`pactl`), decodes audio, or touches engine pipeline state is `pub async fn` and runs its body in `tokio::task::spawn_blocking`: clone `AppState` first. Blocking file I/O inside async commands uses `tokio::fs` or `spawn_blocking`.
+Tauri runs non-`async` commands on the main thread. Anything that sleeps (fades), spawns a process (`pactl`), decodes audio, or touches engine pipeline state is `pub async fn` and runs its body in `tokio::task::spawn_blocking`: clone `AppState` first. Quick engine setters and queue edits use `AppState::run_in_order`, so that of two rapid changes the later one wins. Blocking file I/O inside async commands uses `tokio::fs` or `spawn_blocking`; check UI paths there with `paths::ensure_readable_async` / `ensure_writable_async`.
 
 ### Path contract
 

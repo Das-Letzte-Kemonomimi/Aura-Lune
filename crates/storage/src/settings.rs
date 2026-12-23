@@ -181,6 +181,26 @@ impl Database {
         Ok(row.map(|r| r.get("value")))
     }
 
+    /// The settings among `keys` that are stored, in one query.
+    pub async fn get_app_settings(
+        &self,
+        keys: &[&str],
+    ) -> Result<std::collections::HashMap<String, String>, StorageError> {
+        if keys.is_empty() {
+            return Ok(std::collections::HashMap::new());
+        }
+        let mut query = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
+            "SELECT key, value FROM app_settings WHERE key IN (",
+        );
+        let mut list = query.separated(", ");
+        for key in keys {
+            list.push_bind(*key);
+        }
+        query.push(")");
+        let rows: Vec<(String, String)> = query.build_query_as().fetch_all(&self.pool).await?;
+        Ok(rows.into_iter().collect())
+    }
+
     /// Every app setting in one query (e.g. at startup, instead of many reads).
     pub async fn list_app_settings(
         &self,

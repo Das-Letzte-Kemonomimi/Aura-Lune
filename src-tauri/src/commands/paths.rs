@@ -175,6 +175,22 @@ pub fn ensure_readable(path: &Path, extensions: &[&str]) -> Result<PathBuf, Comm
     Ok(resolved)
 }
 
+/// [`ensure_writable`] for async commands: resolving links reads the disk, which can be slow on
+/// network drives.
+pub async fn ensure_writable_async(path: impl Into<PathBuf>) -> Result<PathBuf, CommandError> {
+    let path = path.into();
+    tokio::task::spawn_blocking(move || ensure_writable(&path)).await?
+}
+
+/// [`ensure_readable`] for async commands.
+pub async fn ensure_readable_async(
+    path: impl Into<PathBuf>,
+    extensions: &'static [&'static str],
+) -> Result<PathBuf, CommandError> {
+    let path = path.into();
+    tokio::task::spawn_blocking(move || ensure_readable(&path, extensions)).await?
+}
+
 /// Audio file extensions (the list shared with `domain::paths`).
 pub use domain::paths::AUDIO_EXTENSIONS;
 

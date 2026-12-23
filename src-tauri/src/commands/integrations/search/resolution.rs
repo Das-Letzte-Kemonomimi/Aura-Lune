@@ -212,7 +212,7 @@ pub async fn prewarm_provider_uri(state: &AppState, logical_uri: &str) {
                 loudness::schedule_analysis(&stream);
             }
             if let Some(meta) =
-                cache_meta::build_cached_track_meta(state, logical_uri, Some(&stream))
+                cache_meta::load_cached_track_meta(state, logical_uri, Some(stream.clone())).await
             {
                 cache_meta::store_provider_track_meta(state, meta);
             }

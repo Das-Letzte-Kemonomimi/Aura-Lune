@@ -5,7 +5,6 @@ use crate::logging::{self, DiagnosticHeader, LogStatusDto, RateLimiter};
 use crate::AppState;
 use chrono::Utc;
 use gstreamer as gst;
-use std::path::Path;
 use std::sync::OnceLock;
 use std::time::Duration;
 use tauri::State;
@@ -89,11 +88,13 @@ pub async fn get_diagnostic_report(
     compact: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<String, CommandError> {
-    let header = collect_diagnostic_header(&state);
     let compact = compact.unwrap_or(true);
-    tokio::task::spawn_blocking(move || logging::build_diagnostic_report(&header, compact))
-        .await
-        .map_err(CommandError::from)
+    let state = state.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        logging::build_diagnostic_report(&collect_diagnostic_header(&state), compact)
+    })
+    .await
+    .map_err(CommandError::from)
 }
 
 /// Exports the full sanitized diagnostic report to a `.txt` file.
@@ -119,11 +120,12 @@ pub async fn export_diagnostic_logs(
         }
     };
 
-    let safe_path = super::paths::ensure_writable(Path::new(&target_path))?;
-    let header = collect_diagnostic_header(&state);
-    let report =
-        tokio::task::spawn_blocking(move || logging::build_diagnostic_report(&header, false))
-            .await?;
+    let safe_path = super::paths::ensure_writable_async(target_path).await?;
+    let state = state.inner().clone();
+    let report = tokio::task::spawn_blocking(move || {
+        logging::build_diagnostic_report(&collect_diagnostic_header(&state), false)
+    })
+    .await?;
 
     tokio::fs::write(&safe_path, report.as_bytes()).await?;
     Ok(Some(safe_path.to_string_lossy().into_owned()))

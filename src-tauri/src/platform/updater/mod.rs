@@ -14,7 +14,14 @@ mod windows;
 #[cfg(target_os = "windows")]
 use windows as imp;
 
+/// How this app was installed. Looked up once: it tests whether the install folder is writable.
 pub fn detect_install_kind() -> InstallKind {
+    static KIND: std::sync::OnceLock<InstallKind> = std::sync::OnceLock::new();
+    *KIND.get_or_init(imp::detect_install_kind)
+}
+
+/// [`detect_install_kind`] as it is right now, for the moment before the app is replaced.
+pub fn probe_install_kind() -> InstallKind {
     imp::detect_install_kind()
 }
 

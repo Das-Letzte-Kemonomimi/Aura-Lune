@@ -1,3 +1,4 @@
+use auralune_desktop::commands::system::without_provider_secrets;
 use auralune_desktop::state::{ProviderRuntime, SettingsCache};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -39,4 +40,17 @@ fn mirrored_settings_are_on_unless_switched_off() {
     assert!(!saved.close_to_tray.load(Ordering::Relaxed));
     assert!(saved.listening_history.load(Ordering::Relaxed));
     assert_eq!(*saved.icon_style.read().unwrap(), "classic");
+}
+
+#[test]
+fn the_settings_sent_to_the_ui_hold_no_provider_sign_ins() {
+    let stored = HashMap::from([
+        ("app_language".to_string(), "pl".to_string()),
+        ("jellyfin_access_token".to_string(), "old-token".to_string()),
+    ]);
+
+    let sent = without_provider_secrets(stored);
+
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent["app_language"], "pl");
 }

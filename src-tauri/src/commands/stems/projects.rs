@@ -136,7 +136,7 @@ pub async fn create_stem_project(
 
                 let mut total_size = 0u64;
                 for ch in &channels {
-                    if let Ok(meta) = std::fs::metadata(&ch.file_path) {
+                    if let Ok(meta) = tokio::fs::metadata(&ch.file_path).await {
                         total_size += meta.len();
                     }
                 }
@@ -231,9 +231,8 @@ pub async fn delete_stem_project(
     state.db.delete_stem_project(project_id).await?;
 
     let cache_dir = get_stem_projects_cache_dir().join(project_id.to_string());
-    if cache_dir.exists() {
-        let _ = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(&cache_dir)).await;
-    }
+    // A project that never finished may have no folder.
+    let _ = tokio::fs::remove_dir_all(&cache_dir).await;
     Ok(())
 }
 
@@ -417,7 +416,7 @@ pub async fn export_stem_project_zip(
     export_path: String,
     state: State<'_, AppState>,
 ) -> Result<String, CommandError> {
-    let resolved = super::super::paths::ensure_writable(Path::new(&export_path))?;
+    let resolved = super::super::paths::ensure_writable_async(export_path).await?;
     let target = resolved.to_string_lossy().into_owned();
     let project = state
         .db

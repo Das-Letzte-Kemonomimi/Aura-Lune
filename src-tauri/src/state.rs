@@ -55,6 +55,17 @@ impl AppState {
     pub fn new(inner: AppStateInner) -> Self {
         Self(Arc::new(inner))
     }
+
+    /// Runs a command that may wait for an engine lock on a blocking thread, one at a time in the
+    /// order they arrived: of two quick changes to a slider, the later one must win.
+    pub async fn run_in_order<T: Send + 'static>(
+        &self,
+        job: impl FnOnce(&AppState) -> T + Send + 'static,
+    ) -> Result<T, tokio::task::JoinError> {
+        let _turn = self.command_turn.lock().await;
+        let state = self.clone();
+        tokio::task::spawn_blocking(move || job(&state)).await
+    }
 }
 
 impl Deref for AppState {
@@ -66,6 +77,8 @@ impl Deref for AppState {
 }
 
 pub struct AppStateInner {
+    /// Held by the command that runs now, see [`AppState::run_in_order`].
+    pub command_turn: tokio::sync::Mutex<()>,
     pub engine: Arc<AudioEngine>,
     pub db: Arc<Database>,
     pub scanner: Arc<LibraryScanner>,

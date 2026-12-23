@@ -54,3 +54,16 @@ async fn test_custom_themes_and_app_settings() {
         Some("custom-synth".to_string())
     );
 }
+
+#[tokio::test]
+async fn reads_several_settings_in_one_query() {
+    let db = setup_test_db().await;
+    db.set_app_setting("a", "1").await.unwrap();
+    db.set_app_setting("b", "2").await.unwrap();
+
+    let found = db.get_app_settings(&["a", "missing"]).await.unwrap();
+
+    assert_eq!(found.len(), 1);
+    assert_eq!(found["a"], "1");
+    assert!(db.get_app_settings(&[]).await.unwrap().is_empty());
+}

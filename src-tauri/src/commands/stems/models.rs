@@ -32,8 +32,8 @@ pub struct ModelDownloadProgressPayload {
 
 /// Returns a list of installed and available AI stem separation models.
 #[tauri::command]
-pub fn list_ai_models() -> Result<Vec<AiModelInfo>, CommandError> {
-    Ok(list_available_models())
+pub async fn list_ai_models() -> Result<Vec<AiModelInfo>, CommandError> {
+    Ok(tokio::task::spawn_blocking(list_available_models).await?)
 }
 
 /// Deletes a downloaded AI model file from disk.
