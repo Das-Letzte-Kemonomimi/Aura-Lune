@@ -1592,6 +1592,30 @@ async fn test_upgrade_from_a_filled_v21_database_keeps_the_library() {
             .unwrap();
         assert_eq!(page.total, expected, "search for {search}");
     }
+    // Pages name an index with `INDEXED BY`, and SQLite fails a query whose index is missing.
+    for field in [
+        "",
+        "title",
+        "artist",
+        "plays",
+        "added",
+        "duration",
+        "last_played",
+        "rating",
+    ] {
+        for order in ["asc", "desc"] {
+            let page = db
+                .query_library_tracks(&storage::LibraryTrackQuery {
+                    sort_field: field.to_string(),
+                    sort_order: order.to_string(),
+                    page_size: 10,
+                    ..Default::default()
+                })
+                .await
+                .unwrap_or_else(|e| panic!("sort {field:?} {order}: {e}"));
+            assert_eq!(page.total, 2, "sort {field:?} {order}");
+        }
+    }
     db.pool().close().await;
     remove_db(&path);
 }
