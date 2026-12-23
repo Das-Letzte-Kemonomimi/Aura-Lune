@@ -95,22 +95,29 @@ impl YouTubeMusicProvider {
     }
 
     fn record_items_covers(&self, items: &[CatalogItem]) {
+        for item in items {
+            if let Some(ref url) = item.cover_url
+                && url.starts_with("https://")
+            {
+                self.remember_cover_url(&item.id, url);
+            }
+        }
+    }
+
+    /// The only way into `known_cover_urls`, so the map never grows past its limit: when it is
+    /// full, half of it goes before a new id is added.
+    fn remember_cover_url(&self, id: &str, url: &str) {
+        const MAX_KNOWN_COVER_URLS: usize = 2048;
         let Ok(mut map) = self.known_cover_urls.write() else {
             return;
         };
-        if map.len() > 2048 {
+        if map.len() >= MAX_KNOWN_COVER_URLS && !map.contains_key(id) {
             let remove_keys: Vec<String> = map.keys().take(map.len() / 2).cloned().collect();
             for k in remove_keys {
                 map.remove(&k);
             }
         }
-        for item in items {
-            if let Some(ref url) = item.cover_url
-                && url.starts_with("https://")
-            {
-                map.insert(item.id.clone(), url.clone());
-            }
-        }
+        map.insert(id.to_string(), url.to_string());
     }
 
     /// The configured stream cache directory. There is no fallback under `/tmp`: a shared,
@@ -391,3 +398,7 @@ impl MusicProvider for YouTubeMusicProvider {
         )
     }
 }
+
+#[cfg(test)]
+#[path = "mod_test.rs"]
+mod tests;
