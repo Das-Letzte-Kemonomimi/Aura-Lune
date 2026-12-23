@@ -1,5 +1,5 @@
 /**
- * The original bar and line visualizers (FFT Bars, Neon Wave, Stereo Mirror, Hi-Fi VFD, Vector Scope).
+ * The original bar and line visualizers (FFT Bars, Neon Wave, Stereo Mirror, Hi-Fi VFD).
  * Every colour gradient is cached and every group of shapes is one path, so a frame is a handful of fills.
  */
 import { roundRectPath } from '../../../../utils/canvasDraw';
@@ -158,55 +158,4 @@ export const drawRetroBars: Drawer = ({ ctx, width, height, dpr, dt, bands, coun
   ctx.fillStyle = '#ffffff';
   ctx.fill();
   return cols.moving;
-};
-
-/** Vector Scope: a graticule and a beam that leaves phosphor afterglow. */
-export const drawOscilloscope: Drawer = ({ ctx, width, height, dpr, dt, bands, count, isPlaying, time, rt }) => {
-  const w = Math.round(width * dpr), h = Math.round(height * dpr);
-  const grid = rt.layer('scope:grid', w, h, (g) => {
-    g.scale(dpr, dpr);
-    const step = height / 6;
-    g.strokeStyle = 'rgba(0, 255, 204, 0.09)';
-    g.lineWidth = 1;
-    g.beginPath();
-    for (let y = step; y < height; y += step) { g.moveTo(0, y); g.lineTo(width, y); }
-    for (let x = (width / 2) % step; x < width; x += step) { g.moveTo(x, 0); g.lineTo(x, height); }
-    g.stroke();
-    g.strokeStyle = 'rgba(0, 255, 204, 0.3)';
-    g.beginPath();
-    g.moveTo(0, height / 2);
-    g.lineTo(width, height / 2);
-    for (let x = (width / 2) % (step / 5); x < width; x += step / 5) { g.moveTo(x, height / 2 - 2); g.lineTo(x, height / 2 + 2); }
-    g.stroke();
-  });
-  if (grid) ctx.drawImage(grid, 0, 0, width, height);
-  const glass = rt.layer('scope:glass', w, h), g = glass?.getContext('2d');
-  if (!glass || !g || count === 0) return;
-  const t = time * 3, pts = Math.max(90, Math.min(420, Math.round(width / 2.5)));
-  const trace = (c: CanvasRenderingContext2D) => {
-    c.beginPath();
-    for (let i = 0; i <= pts; i++) {
-      const u = i / pts, k = Math.min(count - 1, Math.floor(u * count)), f = u * count - k;
-      const amp = bands[k] * (1 - f) + bands[Math.min(count - 1, k + 1)] * f;
-      const v = Math.sin(u * 18 + t * 3.5) + 0.5 * Math.sin(u * 36 - t * 5) + 0.35 * Math.cos(u * 6 + t * 1.5) + 0.22 * Math.sin(u * 110 + t * 9) * u;
-      const y = height / 2 + v * amp * height * 0.38 * Math.min(1, u * 14, (1 - u) * 14);
-      if (i === 0) c.moveTo(0, y); else c.lineTo(u * width, y);
-    }
-  };
-  if (isPlaying) {
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.globalCompositeOperation = 'destination-out';
-    g.fillStyle = `rgba(0, 0, 0, ${(1 - Math.exp(-dt * 9)).toFixed(3)})`;
-    g.fillRect(0, 0, width, height);
-    g.globalCompositeOperation = 'lighter';
-    trace(g);
-    g.strokeStyle = 'rgba(0, 255, 180, 0.28)';
-    g.lineWidth = 3;
-    g.stroke();
-    g.globalCompositeOperation = 'source-over';
-  }
-  ctx.drawImage(glass, 0, 0, width, height);
-  trace(ctx);
-  ctx.lineJoin = 'round';
-  for (const [lw, c] of [[6, 'rgba(0, 255, 204, 0.18)'], [1.8, '#5cffdc'], [0.7, '#ffffff']] as const) { ctx.lineWidth = lw; ctx.strokeStyle = c; ctx.stroke(); }
 };

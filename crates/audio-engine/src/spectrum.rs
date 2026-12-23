@@ -6,10 +6,9 @@
 pub const SPECTRUM_FLOOR_DB: f32 = -75.0;
 /// Number of bands per channel emitted to the UI (`BAND_COUNT` in `src/utils/spectrumBands.ts`).
 pub const DISPLAY_BANDS: usize = 64;
-/// FFT length at 44.1 / 48 kHz; it grows with the sample rate, so a bin stays about 11 Hz wide.
-const FFT_SIZE_AT_48K: u64 = 4096;
-const MIN_FFT_SIZE: u64 = 1024;
-const MAX_FFT_SIZE: u64 = 16_384;
+/// Bands below this frequency come from the long FFT, the others from the short one. Bass notes lie
+/// a few Hz apart and need the long one; hits in the treble need the short one to stay crisp.
+pub const CROSSOVER_HZ: f32 = 500.0;
 /// Equivalent noise bandwidth of the Hann window in bins. Dividing a sum of bins by it makes both
 /// a sine and noise read their true level.
 const WINDOW_ENBW_BINS: f32 = 1.5;
@@ -17,12 +16,27 @@ const WINDOW_ENBW_BINS: f32 = 1.5;
 pub const DISPLAY_MIN_HZ: f32 = 30.0;
 pub const DISPLAY_MAX_HZ: f32 = 20_000.0;
 
-/// FFT length for a sample rate.
-pub fn fft_size(sample_rate: u32) -> usize {
-    (u64::from(sample_rate) * FFT_SIZE_AT_48K)
-        .div_ceil(48_000)
-        .next_power_of_two()
-        .clamp(MIN_FFT_SIZE, MAX_FFT_SIZE) as usize
+/// The two FFTs of a frame. Their lengths grow with the sample rate, so bins keep their width.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Resolution {
+    /// 8192 points at 44.1 / 48 kHz: bins about 6 Hz wide, 170 ms of audio.
+    Long,
+    /// 2048 points at 44.1 / 48 kHz: bins about 23 Hz wide, 43 ms of audio. Any shorter and a hit
+    /// could fall between the windows of two frames.
+    Short,
+}
+
+impl Resolution {
+    pub fn fft_size(self, sample_rate: u32) -> usize {
+        let size_at_48k: u64 = match self {
+            Self::Long => 8192,
+            Self::Short => 2048,
+        };
+        (u64::from(sample_rate) * size_at_48k)
+            .div_ceil(48_000)
+            .next_power_of_two()
+            .clamp(size_at_48k / 4, size_at_48k * 4) as usize
+    }
 }
 
 /// Normalises a dBFS level (`SPECTRUM_FLOOR_DB..=0`) to `0.0..=1.0`.
@@ -30,39 +44,47 @@ pub fn normalize_db(db: f32) -> f32 {
     ((db - SPECTRUM_FLOOR_DB) / -SPECTRUM_FLOOR_DB).clamp(0.0, 1.0)
 }
 
-/// Edges of the display bands in fractional bins, where bin `i` covers `i - 0.5 .. i + 0.5`.
-/// Neighbours share an edge, so every bin's power is counted exactly once.
+/// Edges of the display bands (Hz). Neighbours share an edge, so no power is counted twice.
 pub fn band_edges(sample_rate: u32) -> [f32; DISPLAY_BANDS + 1] {
     let nyquist = sample_rate.max(2) as f32 / 2.0;
-    let bin_hz = nyquist / (fft_size(sample_rate) / 2) as f32;
     let max_hz = DISPLAY_MAX_HZ.min(nyquist);
     let min_hz = DISPLAY_MIN_HZ.min(max_hz * 0.5);
     let octaves = max_hz / min_hz;
-    std::array::from_fn(|edge| min_hz * octaves.powf(edge as f32 / DISPLAY_BANDS as f32) / bin_hz)
+    std::array::from_fn(|edge| min_hz * octaves.powf(edge as f32 / DISPLAY_BANDS as f32))
 }
 
-/// The level (`0.0..=1.0`) of every band. `power_at` gives the power of a bin, scaled so that the
-/// centre bin of a full-scale sine is 1.
+/// Which FFT measures the band that starts at `from_hz`.
+pub fn resolution_at(from_hz: f32) -> Resolution {
+    if from_hz < CROSSOVER_HZ {
+        Resolution::Long
+    } else {
+        Resolution::Short
+    }
+}
+
+/// The level (`0.0..=1.0`) of the band `from_hz..to_hz`. `power_at` gives the power of a bin of an
+/// FFT of `size` points, scaled so that the centre bin of a full-scale sine is 1.
 ///
 /// A band is the power of its bins added up (a bin on an edge is split between its neighbours), so
 /// its level does not depend on the FFT size and pink noise draws a flat line.
-pub fn band_levels(
-    edges: &[f32; DISPLAY_BANDS + 1],
-    bins: usize,
+pub fn band_level(
+    [from_hz, to_hz]: [f32; 2],
+    sample_rate: u32,
+    size: usize,
     power_at: impl Fn(usize) -> f32,
-) -> [f32; DISPLAY_BANDS] {
-    std::array::from_fn(|band| {
-        let (from, to) = (edges[band], edges[band + 1]);
-        // Bin 0 is the DC offset, never part of a band.
-        let first = (from.round() as usize).max(1);
-        let last = (to.round() as usize).min(bins - 1);
-        let power: f32 = (first..=last)
-            .map(|bin| {
-                let centre = bin as f32;
-                let share = (to.min(centre + 0.5) - from.max(centre - 0.5)).max(0.0);
-                share * power_at(bin)
-            })
-            .sum();
-        normalize_db(10.0 * (power / WINDOW_ENBW_BINS).log10())
-    })
+) -> f32 {
+    // In fractional bins, where bin `i` covers `i - 0.5 .. i + 0.5`.
+    let bins_per_hz = size as f32 / sample_rate.max(1) as f32;
+    let (from, to) = (from_hz * bins_per_hz, to_hz * bins_per_hz);
+    // Bin 0 is the DC offset, never part of a band.
+    let first = (from.round() as usize).max(1);
+    let last = (to.round() as usize).min(size / 2);
+    let power: f32 = (first..=last)
+        .map(|bin| {
+            let centre = bin as f32;
+            let share = (to.min(centre + 0.5) - from.max(centre - 0.5)).max(0.0);
+            share * power_at(bin)
+        })
+        .sum();
+    normalize_db(10.0 * (power / WINDOW_ENBW_BINS).log10())
 }

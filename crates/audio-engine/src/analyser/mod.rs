@@ -8,10 +8,14 @@
 
 mod frame;
 mod history;
+mod loudness;
+mod scope;
 mod tap;
 
 pub use frame::{FrameAnalyser, VisualFrame};
 pub use history::{Located, SampleHistory};
+pub use loudness::Loudness;
+pub use scope::{SCOPE_POINTS, SCOPE_SECS, ScopeTrace};
 
 use crate::sync::LockExt;
 use gst::prelude::*;
