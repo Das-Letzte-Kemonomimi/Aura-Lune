@@ -44,6 +44,7 @@ mod schema_v16;
 mod schema_v17;
 mod schema_v18;
 mod schema_v19;
+mod schema_v1_v10;
 mod schema_v20;
 mod schema_v21;
 mod schema_v22;
