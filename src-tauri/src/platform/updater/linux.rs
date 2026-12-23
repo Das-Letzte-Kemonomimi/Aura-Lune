@@ -86,6 +86,15 @@ pub(super) fn spawn_detached_restart(
         .map_err(|e| CommandError::from(e).context("Failed to start the new version"))
 }
 
+// An AppImage is replaced as soon as it is downloaded, so quitting has nothing left to apply.
+pub(super) fn session_is_ending() -> bool {
+    false
+}
+
+pub(super) fn apply_on_quit(_kind: InstallKind, _target: &Path) -> Result<(), CommandError> {
+    Ok(())
+}
+
 pub(super) fn cleanup_stale_update_artifacts() {
     if detect_install_kind() != InstallKind::AppImageManaged {
         return;

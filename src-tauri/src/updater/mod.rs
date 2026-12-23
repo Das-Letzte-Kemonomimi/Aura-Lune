@@ -8,6 +8,7 @@
 
 pub mod check;
 pub mod install;
+pub mod on_quit;
 pub mod portable;
 pub mod windows_script;
 

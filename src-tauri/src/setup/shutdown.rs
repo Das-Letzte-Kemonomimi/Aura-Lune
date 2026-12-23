@@ -6,7 +6,8 @@ use tauri::{AppHandle, Manager};
 use tracing::{info, warn};
 
 /// Stops playback, saves the final queue state synchronously (a delayed write
-/// might not make it in time), removes the Waybar status file and stops the IPC control server.
+/// might not make it in time), removes the Waybar status file, stops the IPC control server and
+/// starts a downloaded Windows update.
 pub fn on_exit(app: &AppHandle) {
     let Some(state) = app.try_state::<AppState>() else {
         return;
@@ -45,5 +46,7 @@ pub fn on_exit(app: &AppHandle) {
         warn!("Failed to optimize SQLite database on exit: {}", e);
     }
     desktop_integration::cleanup_waybar_status();
+    // Last: the helper waits for this process to end.
+    crate::commands::updates::apply_pending_on_quit();
     crate::logging::flush_and_shutdown();
 }

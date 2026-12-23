@@ -113,6 +113,10 @@
     {
       "en": "Navidrome and Jellyfin servers that use your own certificate authority now work when your system trusts it.",
       "pl": "Serwery Navidrome i Jellyfin z własnym urzędem certyfikacji działają teraz, jeśli ufa mu Twój system."
+    },
+    {
+      "en": "On Windows, a downloaded update is now installed when you quit Auralune, even if you did not press “Restart now”.",
+      "pl": "W systemie Windows pobrana aktualizacja instaluje się teraz po zamknięciu Auralune, także bez klikania „Uruchom ponownie”."
     }
   ],
   "fixed": [

@@ -53,6 +53,16 @@ pub fn spawn_detached_restart(kind: InstallKind, target: &Path) -> Result<(), Co
     imp::spawn_detached_restart(kind, target)
 }
 
+/// Whether the OS is shutting down or signing the user out.
+pub fn session_is_ending() -> bool {
+    imp::session_is_ending()
+}
+
+/// Starts the helper that replaces the app once it has gone, without starting it again.
+pub fn apply_on_quit(kind: InstallKind, target: &Path) -> Result<(), CommandError> {
+    imp::apply_on_quit(kind, target)
+}
+
 pub fn cleanup_stale_update_artifacts() {
     imp::cleanup_stale_update_artifacts()
 }

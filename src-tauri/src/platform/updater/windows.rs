@@ -5,12 +5,13 @@ use crate::commands::error::CommandError;
 use crate::updater::{
     self, InstallKind, PORTABLE_BACKUP_DIR_NAME, PORTABLE_EXE_NAME, PORTABLE_MARKER_NAME,
     PORTABLE_STAGE_DIR_NAME, PORTABLE_STAGE_TMP_NAME, WINDOWS_NSIS_INSTALLER_NAME,
-    WINDOWS_PORTABLE_ARCHIVE_NAME, portable, windows_script,
+    WINDOWS_PORTABLE_ARCHIVE_NAME, on_quit, portable, windows_script,
 };
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
+use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SHUTTINGDOWN};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
@@ -40,6 +41,11 @@ fn local_app_data_dir() -> Option<PathBuf> {
 
 fn updates_dir() -> Option<PathBuf> {
     local_app_data_dir().map(|d| d.join("auralune").join("updates"))
+}
+
+/// Written when a quit starts the update helper.
+fn apply_marker_path() -> Option<PathBuf> {
+    updates_dir().map(|d| d.join("applying-on-quit"))
 }
 
 fn updater_log_path() -> Option<PathBuf> {
@@ -206,7 +212,32 @@ pub(super) fn restart_target(
     }
 }
 
+/// Whether Windows is shutting down or signing the user out.
+pub(super) fn session_is_ending() -> bool {
+    // SAFETY: takes no pointers and only reads a system metric.
+    unsafe { GetSystemMetrics(SM_SHUTTINGDOWN) != 0 }
+}
+
 pub(super) fn spawn_detached_restart(kind: InstallKind, target: &Path) -> Result<(), CommandError> {
+    spawn_update_helper(kind, target, true)
+}
+
+pub(super) fn apply_on_quit(kind: InstallKind, target: &Path) -> Result<(), CommandError> {
+    // Before the helper starts, so an app opened again right away already leaves its files alone.
+    if let Some(marker) = apply_marker_path() {
+        if let Some(dir) = marker.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(&marker, b"")?;
+    }
+    spawn_update_helper(kind, target, false)
+}
+
+fn spawn_update_helper(
+    kind: InstallKind,
+    target: &Path,
+    relaunch: bool,
+) -> Result<(), CommandError> {
     let ps_exe = resolve_powershell_exe();
     let pid = std::process::id().to_string();
     let log_path = updater_log_path();
@@ -217,6 +248,10 @@ pub(super) fn spawn_detached_restart(kind: InstallKind, target: &Path) -> Result
         .arg("-WindowStyle")
         .arg("Hidden")
         .env("AURALUNE_UPDATE_PID", &pid)
+        .env(
+            "AURALUNE_UPDATE_SKIP_LAUNCH",
+            if relaunch { "0" } else { "1" },
+        )
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -270,6 +305,14 @@ pub(super) fn spawn_detached_restart(kind: InstallKind, target: &Path) -> Result
 }
 
 pub(super) fn cleanup_stale_update_artifacts() {
+    if let Some(marker) = apply_marker_path() {
+        // The helper of the last quit may still be replacing the app from these files.
+        if on_quit::apply_may_be_running(&marker) {
+            return;
+        }
+        let _ = std::fs::remove_file(marker);
+    }
+
     if let Some(dir) = updates_dir() {
         for name in [
             WINDOWS_NSIS_INSTALLER_NAME,
