@@ -59,7 +59,7 @@ impl Deck {
         settings: GainSettings,
     ) -> Result<Self, AudioEngineError> {
         let (join, mixer_position) = add_join(pipeline, queue_in_pad, mixed)?;
-        let mut current = TrackSource::build(pipeline, spec, settings)
+        let mut current = TrackSource::build(pipeline, spec, settings, false)
             .inspect_err(|_| discard(pipeline, &join))?;
         if let Err(err) = current.connect(&join, 0) {
             current.unplug(pipeline, &join);
@@ -87,7 +87,7 @@ impl Deck {
         settings: GainSettings,
     ) -> Result<Self, AudioEngineError> {
         let (join, mixer_position) = add_join(pipeline, queue_in_pad, true)?;
-        let mut current = TrackSource::build(pipeline, incoming, settings)
+        let mut current = TrackSource::build(pipeline, incoming, settings, false)
             .inspect_err(|_| discard(pipeline, &join))?;
         current.hold();
         current.start();
@@ -99,7 +99,7 @@ impl Deck {
             outgoing: None,
             rejected: None,
         };
-        match TrackSource::build(pipeline, outgoing, settings) {
+        match TrackSource::build(pipeline, outgoing, settings, false) {
             Ok(mut source) => {
                 source.hold();
                 source.start();
@@ -140,7 +140,7 @@ impl Deck {
         spec: SourceSpec,
         settings: GainSettings,
     ) -> Result<TrackSource, AudioEngineError> {
-        let mut source = TrackSource::build(pipeline, spec, settings)?;
+        let mut source = TrackSource::build(pipeline, spec, settings, true)?;
         if mixed {
             source.hold();
         } else {
@@ -150,7 +150,7 @@ impl Deck {
                 return Err(err);
             }
         }
-        source.start();
+        source.start_playing();
         Ok(source)
     }
 

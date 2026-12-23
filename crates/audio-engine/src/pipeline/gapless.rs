@@ -95,6 +95,10 @@ impl AudioEngine {
         {
             return false;
         }
+        let (_, current, pending) = inner.pipeline.state(gst::ClockTime::ZERO);
+        if current != gst::State::Playing || pending != gst::State::VoidPending {
+            return false;
+        }
         match (
             Self::duration_locked(inner),
             Self::calculate_media_position(inner),
@@ -311,7 +315,7 @@ impl AudioEngine {
                 return;
             }
         }
-        let (pipeline, join, finished) = {
+        let (pipeline, join, finished, promoted_bin) = {
             let mut inner = self.inner.lock_safe();
             let pipeline = inner.pipeline.clone();
             let Some(deck) = inner.deck.as_mut() else {
@@ -322,11 +326,14 @@ impl AudioEngine {
             };
             let join = deck.join.clone();
             let finished = std::mem::replace(&mut deck.current, next.source);
+            deck.current.unlock_state();
+            let promoted_bin = deck.current.bin();
             deck.rejected = None;
             self.adopt_current_source(&mut inner, Duration::ZERO, Duration::ZERO);
-            (pipeline, join, finished)
+            (pipeline, join, finished, promoted_bin)
         };
         finished.unplug(&pipeline, &join);
+        let _ = promoted_bin.sync_state_with_parent();
         info!("Gapless transition to the next track");
         if matches!(following, Following::Repeat { .. }) {
             events.push(PlayerEvent::TrackLooped);

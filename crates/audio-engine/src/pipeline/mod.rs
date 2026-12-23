@@ -311,5 +311,8 @@ pub struct AudioEngine {
 impl Drop for PipelineInner {
     fn drop(&mut self) {
         let _ = self.pipeline.set_state(gst::State::Null);
+        if let Some(deck) = self.deck.take() {
+            deck.remove(&self.pipeline);
+        }
     }
 }

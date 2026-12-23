@@ -59,10 +59,15 @@ pub(super) struct TrackSource {
 
 impl TrackSource {
     /// Builds the decoder for `spec` and adds it to the pipeline, not yet joined or started.
+    ///
+    /// When `locked` is `true`, the bin's state is locked before adding it to `pipeline`, so
+    /// parent state transitions skip it and cannot race with `discard` or return `ASYNC` to the
+    /// pipeline while it prerolls.
     pub(super) fn build(
         pipeline: &gst::Pipeline,
         spec: SourceSpec,
         settings: GainSettings,
+        locked: bool,
     ) -> Result<Self, AudioEngineError> {
         let make = |factory: &'static str| {
             gst::ElementFactory::make(factory)
@@ -108,6 +113,9 @@ impl TrackSource {
         let fade: FadeControl = Arc::default();
         install_fade(&output, Arc::clone(&fade));
 
+        if locked {
+            bin.set_locked_state(true);
+        }
         pipeline.add(&bin)?;
         Ok(Self {
             bin,
@@ -171,6 +179,22 @@ impl TrackSource {
         if let Err(err) = self.bin.sync_state_with_parent() {
             debug!("sync_state_with_parent info (normal in State::Null): {err:?}");
         }
+    }
+
+    /// Transitions a state-locked prepared source directly to `Playing`.
+    pub(super) fn start_playing(&self) {
+        if let Err(err) = self.bin.set_state(gst::State::Playing) {
+            debug!("Failed to start prepared track source: {err:?}");
+        }
+    }
+
+    /// Unlocks the bin so it follows parent pipeline state transitions again.
+    pub(super) fn unlock_state(&self) {
+        self.bin.set_locked_state(false);
+    }
+
+    pub(super) fn bin(&self) -> gst::Bin {
+        self.bin.clone()
     }
 
     /// Disconnects and removes the source. Releasing the input first wakes a decoder thread that
