@@ -1,3 +1,4 @@
+use audio_engine::device::{WindowsDeviceCandidate, WASAPI2_DEFAULT_DEVICE_ID};
 use audio_engine::{cached_file_sha256, calculate_file_sha256, DeviceManager};
 use domain::device::{AudioSinkKind, BluetoothCodec};
 use std::fs;
@@ -154,4 +155,132 @@ Sink #71
     assert_eq!(sinks[1].sample_rate_hz, Some(44_100));
     assert_eq!(sinks[1].sample_format.as_deref(), Some("s16le"));
     assert_eq!(sinks[2].detail, None);
+}
+
+#[test]
+fn test_select_windows_sink_indices_prefers_wasapi2_and_hides_virtual_default() {
+    let real_speakers = r"\\?\SWD#MMDEVAPI#{0.0.0.00000000}.{51865b81-8d05-4833-9306-05ccc84bfa3b}#{e6327cad-dcec-4949-ae8a-991e976a79d2}";
+    let real_hdmi = r"\\?\SWD#MMDEVAPI#{0.0.0.00000000}.{afc39ff7-ac01-4d3d-b9f3-7e6603eb2d01}#{e6327cad-dcec-4949-ae8a-991e976a79d2}";
+    let candidates = vec![
+        WindowsDeviceCandidate {
+            id: WASAPI2_DEFAULT_DEVICE_ID.to_string(),
+            label: "Default Audio Render Device".to_string(),
+            api: Some("wasapi2".to_string()),
+            is_default: true,
+        },
+        WindowsDeviceCandidate {
+            id: real_speakers.to_string(),
+            label: "Speakers (fifine Microphone)".to_string(),
+            api: Some("wasapi2".to_string()),
+            is_default: false,
+        },
+        WindowsDeviceCandidate {
+            id: real_speakers.to_string(),
+            label: "Speakers (fifine Microphone)".to_string(),
+            api: Some("wasapi2".to_string()),
+            is_default: false,
+        },
+        WindowsDeviceCandidate {
+            id: real_hdmi.to_string(),
+            label: "1 - LG ULTRAGEAR (AMD High Definition Audio Device)".to_string(),
+            api: Some("wasapi2".to_string()),
+            is_default: false,
+        },
+        WindowsDeviceCandidate {
+            id: "{AFC39FF7-AC01-4D3D-B9F3-7E6603EB2D01}".to_string(),
+            label: "1 - LG ULTRAGEAR (DirectSound)".to_string(),
+            api: Some("directsound".to_string()),
+            is_default: false,
+        },
+        WindowsDeviceCandidate {
+            id: "{0.0.0.00000000}.{51865b81-8d05-4833-9306-05ccc84bfa3b}".to_string(),
+            label: "Speakers (legacy wasapi)".to_string(),
+            api: Some("wasapi".to_string()),
+            is_default: false,
+        },
+    ];
+
+    let indices = DeviceManager::select_windows_sink_indices(&candidates);
+    assert_eq!(indices, vec![1, 3]);
+}
+
+#[test]
+fn test_select_windows_sink_indices_keeps_virtual_default_when_alone() {
+    let only_virtual = vec![WindowsDeviceCandidate {
+        id: WASAPI2_DEFAULT_DEVICE_ID.to_string(),
+        label: "Default Audio Render Device".to_string(),
+        api: Some("wasapi2".to_string()),
+        is_default: true,
+    }];
+    assert_eq!(
+        DeviceManager::select_windows_sink_indices(&only_virtual),
+        vec![0]
+    );
+}
+
+#[test]
+fn test_resolve_windows_default_sink_matches_endpoint_id_and_falls_back() {
+    let wasapi2_speakers = r"\\?\SWD#MMDEVAPI#{0.0.0.00000000}.{51865b81-8d05-4833-9306-05ccc84bfa3b}#{e6327cad-dcec-4949-ae8a-991e976a79d2}";
+    let wasapi2_sinks = vec![
+        WindowsDeviceCandidate {
+            id: r"\\?\SWD#MMDEVAPI#{0.0.0.00000000}.{afc39ff7-ac01-4d3d-b9f3-7e6603eb2d01}#{e6327cad-dcec-4949-ae8a-991e976a79d2}".to_string(),
+            label: "HDMI".to_string(),
+            api: Some("wasapi2".to_string()),
+            is_default: false,
+        },
+        WindowsDeviceCandidate {
+            id: wasapi2_speakers.to_string(),
+            label: "Speakers".to_string(),
+            api: Some("wasapi2".to_string()),
+            is_default: false,
+        },
+    ];
+
+    assert_eq!(
+        DeviceManager::resolve_windows_default_sink(
+            &wasapi2_sinks,
+            Some("{0.0.0.00000000}.{51865B81-8D05-4833-9306-05CCC84BFA3B}"),
+        )
+        .as_deref(),
+        Some(wasapi2_speakers)
+    );
+
+    let legacy_id = "{0.0.0.00000000}.{51865b81-8d05-4833-9306-05ccc84bfa3b}";
+    let legacy_sinks = vec![WindowsDeviceCandidate {
+        id: legacy_id.to_string(),
+        label: "Speakers".to_string(),
+        api: Some("wasapi".to_string()),
+        is_default: false,
+    }];
+    assert_eq!(
+        DeviceManager::resolve_windows_default_sink(
+            &legacy_sinks,
+            Some("{0.0.0.00000000}.{51865B81-8D05-4833-9306-05CCC84BFA3B}"),
+        )
+        .as_deref(),
+        Some(legacy_id)
+    );
+
+    let fallback_sinks = vec![
+        WindowsDeviceCandidate {
+            id: "first".to_string(),
+            label: "First".to_string(),
+            api: Some("wasapi2".to_string()),
+            is_default: false,
+        },
+        WindowsDeviceCandidate {
+            id: "flagged".to_string(),
+            label: "Flagged".to_string(),
+            api: Some("wasapi2".to_string()),
+            is_default: true,
+        },
+    ];
+    assert_eq!(
+        DeviceManager::resolve_windows_default_sink(&fallback_sinks, None).as_deref(),
+        Some("flagged")
+    );
+    assert_eq!(
+        DeviceManager::resolve_windows_default_sink(&wasapi2_sinks, None).as_deref(),
+        Some(wasapi2_sinks[0].id.as_str())
+    );
 }

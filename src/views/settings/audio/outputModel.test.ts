@@ -43,8 +43,10 @@ describe('outputModel', () => {
 
   it('formats the sample format and rate', () => {
     expect(bitDepthLabel('s16le')).toBe('16-bit');
+    expect(bitDepthLabel('S16LE')).toBe('16-bit');
     expect(bitDepthLabel('s24-32le')).toBe('24-bit');
     expect(bitDepthLabel('float32le')).toBe('32-bit float');
+    expect(bitDepthLabel('F32LE')).toBe('32-bit float');
     expect(bitDepthLabel(null)).toBeNull();
     expect(sampleRateLabel(44100)).toBe('44.1 kHz');
     expect(sampleRateLabel(null)).toBeNull();
