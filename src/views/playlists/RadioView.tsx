@@ -9,7 +9,6 @@ import {
   ExternalLink,
   Sparkles,
   Music2,
-  Headphones,
   Sliders,
 } from '../../components/ui/icons';
 import { errorMessage, openExternalUrl } from '../../api/ipc';
@@ -70,22 +69,26 @@ function LiveBars() {
   );
 }
 
-/** Play button of a stopped station, Stop button of the playing one. */
-function PlayStopButton({ playing, onPlay, onStop, loc, size }: {
+/**
+ * Play button of a stopped station, Stop button of the playing one. Only the current station's Play
+ * carries the gradient: a grid of gradient buttons would leave none of them standing out.
+ */
+function PlayStopButton({ playing, onPlay, onStop, loc, main = false }: {
   playing: boolean;
   onPlay: () => void;
   onStop: () => void;
   loc: Loc;
-  size?: 'md' | 'lg';
+  /** The button of the current station at the top of the page. */
+  main?: boolean;
 }) {
   return playing ? (
-    <Button variant="danger" size={size} onClick={onStop}>
+    <Button size={main ? 'lg' : 'md'} onClick={onStop}>
       <Square />
       {loc.player.stop}
       <span className="size-1.5 rounded-full bg-current motion-safe:animate-pulse" aria-hidden="true" />
     </Button>
   ) : (
-    <Button variant="primary" size={size} onClick={onPlay}>
+    <Button variant={main ? 'primary' : 'secondary'} size={main ? 'lg' : 'md'} onClick={onPlay}>
       <Play /> {loc.player.play}
     </Button>
   );
@@ -94,8 +97,6 @@ function PlayStopButton({ playing, onPlay, onStop, loc, size }: {
 interface StationCardProps {
   station: RadioStation;
   playing: boolean;
-  /** Accent of the card's border/badge/cover tile. */
-  tone: 'pink' | 'cyan';
   title: React.ReactNode;
   body: React.ReactNode;
   /** Left side of the card's footer (website link, delete button). */
@@ -106,23 +107,19 @@ interface StationCardProps {
 }
 
 /** One featured or custom station. */
-function StationCard({ station, playing, tone, title, body, footerStart, onPlay, onStop, loc }: StationCardProps) {
+function StationCard({ station, playing, title, body, footerStart, onPlay, onStop, loc }: StationCardProps) {
   return (
     <Card
       padding="none"
-      className={cn(
-        'flex flex-col justify-between gap-3 rounded-2xl px-5 py-4.5 transition-colors',
-        playing && (tone === 'pink' ? 'border-accent-pink/60' : 'border-accent-cyan/60'),
-      )}
+      highlight={playing && 'pink'}
+      className="flex flex-col justify-between gap-3 px-4.5 py-4 transition-colors"
     >
       <div>
         <div className="flex items-start gap-3.5">
           <div
             className={cn(
               'flex size-15 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-black/35',
-              playing
-                ? (tone === 'pink' ? 'border-accent-pink/75' : 'border-accent-cyan/75')
-                : 'border-line',
+              playing ? 'border-accent-pink/75' : 'border-line',
             )}
           >
             {station.coverUrl ? (
@@ -133,13 +130,13 @@ function StationCard({ station, playing, tone, title, body, footerStart, onPlay,
                 loading="lazy"
               />
             ) : (
-              <Radio size={22} className={playing ? 'text-accent-cyan' : 'text-fg-muted'} />
+              <Radio size={22} className={playing ? 'text-accent-pink' : 'text-fg-muted'} />
             )}
           </div>
           <div className="min-w-0 flex-1">
             {title}
             {/* Own line under the title: a long genre ("Vaporwave / Future Funk / CityPop") must never push past the card. */}
-            <Badge tone={tone === 'pink' ? 'purple' : 'cyan'} className="mt-1.5 max-w-full whitespace-normal wrap-break-word">
+            <Badge className="mt-1.5 max-w-full whitespace-normal wrap-break-word">
               {station.genre}
             </Badge>
           </div>
@@ -191,7 +188,7 @@ export function RadioView({
           title={
             <span className="flex flex-wrap items-center gap-2.5">
               {loc.radio.title}
-              <Badge tone="pink">
+              <Badge tone="cyan">
                 <Wifi size={12} /> {loc.radio.live} ICY / {caps.audio_backend_label}
               </Badge>
             </span>
@@ -251,7 +248,7 @@ export function RadioView({
               <p
                 className={cn(
                   'mt-1 flex items-center gap-1.5 text-sm',
-                  liveStreamTitle ? 'font-semibold text-accent-cyan' : 'text-fg-muted',
+                  liveStreamTitle ? 'font-semibold text-accent-pink' : 'text-fg-muted',
                 )}
               >
                 <Music2 size={14} />
@@ -265,7 +262,7 @@ export function RadioView({
               <Sliders size={14} /> {loc.radio.dspRealtime}
             </Badge>
             <PlayStopButton
-              size="lg"
+              main
               playing={isPlaying}
               onPlay={() => onPlayStation(currentStation)}
               onStop={onStop}
@@ -276,13 +273,12 @@ export function RadioView({
       )}
 
       {/* Section: recommended stations */}
-      <section>
-        <Card variant="panel" padding="sm" className="mb-3.5">
-          <SectionHeader
-            icon={<Sparkles size={16} />}
-            title={`${loc.radio.featuredStations} (${FEATURED_RADIO_STATIONS.length})`}
-          />
-        </Card>
+      <Card variant="panel" padding="md">
+        <SectionHeader
+          className="mb-4"
+          icon={<Sparkles size={16} />}
+          title={`${loc.radio.featuredStations} (${FEATURED_RADIO_STATIONS.length})`}
+        />
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {FEATURED_RADIO_STATIONS.map((station) => {
             const playing = isStationPlaying(station);
@@ -291,15 +287,11 @@ export function RadioView({
                 key={station.id}
                 station={station}
                 playing={playing}
-                tone="pink"
                 loc={loc}
                 onPlay={() => onPlayStation(station)}
                 onStop={onStop}
                 title={
-                  <div className="flex items-center gap-2">
-                    <Headphones size={18} className={playing ? 'text-accent-pink' : 'text-accent-purple'} />
-                    <h4 className="truncate text-base font-bold text-fg">{station.name}</h4>
-                  </div>
+                  <h4 className="truncate text-base font-bold text-fg" title={station.name}>{station.name}</h4>
                 }
                 body={<p className="mt-2.5 text-ui leading-snug text-fg-secondary">{stationDescription(loc, station)}</p>}
                 footerStart={
@@ -322,30 +314,27 @@ export function RadioView({
             );
           })}
         </div>
-      </section>
+      </Card>
 
       {/* Section: custom stations */}
-      <section className="mt-2.5">
-        <Card variant="panel" padding="sm" className="mb-3.5">
-          <SectionHeader
-            icon={<Radio size={16} />}
-            title={`${loc.radio.customStations} (${customStations.length})`}
-          />
-        </Card>
+      <Card variant="panel" padding="md">
+        <SectionHeader
+          className="mb-4"
+          icon={<Radio size={16} />}
+          title={`${loc.radio.customStations} (${customStations.length})`}
+        />
 
         {customStations.length === 0 ? (
-          <Card className="border-dashed border-line">
-            <EmptyState
-              icon={<Radio size={22} />}
-              title={loc.radio.noCustomStations}
-              description={loc.radio.supportedStreamsHint}
-              action={
-                <Button variant="secondary" onClick={onOpenAddModal}>
-                  <Plus /> {loc.radio.addCustomStation}
-                </Button>
-              }
-            />
-          </Card>
+          <EmptyState
+            icon={<Radio size={22} />}
+            title={loc.radio.noCustomStations}
+            description={loc.radio.supportedStreamsHint}
+            action={
+              <Button variant="secondary" onClick={onOpenAddModal}>
+                <Plus /> {loc.radio.addCustomStation}
+              </Button>
+            }
+          />
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {customStations.map((station) => (
@@ -353,7 +342,6 @@ export function RadioView({
                 key={station.id}
                 station={station}
                 playing={isStationPlaying(station)}
-                tone="cyan"
                 loc={loc}
                 onPlay={() => onPlayStation(station)}
                 onStop={onStop}
@@ -377,7 +365,7 @@ export function RadioView({
             ))}
           </div>
         )}
-      </section>
+      </Card>
 
       <ConfirmDialog
         open={pendingDeleteStation !== null}

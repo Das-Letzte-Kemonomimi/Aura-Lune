@@ -56,6 +56,10 @@
       {
         "en": "The library starts closer to the top, and Shuffle All now mixes songs from everything that matches your filters, up to 2,000 at a time, not only from the visible page.",
         "pl": "Lista utworów w bibliotece zaczyna się wyżej, a losowe odtwarzanie wybiera teraz spośród wszystkich utworów pasujących do filtrów, do 2000 naraz, a nie tylko z widocznej strony."
+      },
+      {
+        "en": "Radio, Search, Downloads, Stem Projects, the equalizer, your statistics, settings and dialogs now share the same calmer look, and the main button on each page is easier to spot.",
+        "pl": "Radio, wyszukiwarka, pobieranie, projekty stemów, korektor, statystyki, ustawienia i okna dialogowe mają teraz ten sam spokojniejszy wygląd, a główny przycisk na każdej stronie łatwiej zauważyć."
       }
     ],
     "fixed": [

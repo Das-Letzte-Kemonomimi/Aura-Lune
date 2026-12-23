@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Card, Chip, IconButton, StatusDot, TextField } from '../../../components/ui';
-import { Gauge, Sparkles } from '../../../components/ui/icons';
+import { Sparkles } from '../../../components/ui/icons';
 import type { Translations } from '../../../i18n';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
@@ -151,15 +151,8 @@ export const PreampControl: React.FC<PreampControlProps> = ({
 
   return (
     <Card variant="inset" padding="none" className="mx-auto flex w-full max-w-52 shrink-0 flex-col items-center justify-between gap-2.5 px-3 py-3 md:max-w-none md:min-w-38">
-      {/* Header row with Poweramp-inspired preamp icon and hardware clip indicator */}
-      <div className="flex w-full items-center justify-between gap-1.5">
-        <div
-          className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-accent-purple/25 bg-accent-purple/15 text-accent-purple"
-          title={`${loc.dsp.preamp} ${loc.dsp.preampDesc}`}
-          aria-hidden="true"
-        >
-          <Gauge size={15} />
-        </div>
+      {/* Hardware clip indicator */}
+      <div className="flex w-full items-center justify-end">
         <IconButton
           size="sm"
           label={clipDetected ? loc.dsp.clipIndicatorClipped : loc.dsp.clipIndicatorClear}
@@ -225,7 +218,7 @@ export const PreampControl: React.FC<PreampControlProps> = ({
               aria-hidden="true"
               className={cn(
                 'pointer-events-none absolute left-1/2 w-1.5 -translate-x-1/2 rounded-full transition-[background-color]',
-                preampDb >= 0 ? 'bg-linear-to-t from-accent-purple to-accent-pink' : 'bg-accent-cyan',
+                preampDb >= 0 ? 'bg-accent-pink' : 'bg-accent-cyan',
               )}
               style={{ bottom: `${fillBottomPct}%`, height: `${fillHeightPct}%` }}
             />
@@ -237,11 +230,11 @@ export const PreampControl: React.FC<PreampControlProps> = ({
             className={cn(
               'pointer-events-none absolute left-1/2 flex h-10 w-6.5 -translate-x-1/2 translate-y-1/2 items-center justify-center rounded-full border bg-surface shadow-panel motion-safe:transition-[border-color,box-shadow,transform] motion-safe:duration-150',
               preampDb > 0
-                ? 'border-accent-pink/70 shadow-halo-sm shadow-accent-pink/40'
+                ? 'border-accent-pink'
                 : preampDb < 0
-                  ? 'border-accent-cyan/70 shadow-halo-sm shadow-accent-cyan/40'
+                  ? 'border-accent-cyan'
                   : 'border-line-accent group-hover:border-accent-pink/60 group-focus-visible:border-accent-pink',
-              dragging && 'scale-105 border-accent-pink shadow-halo shadow-accent-pink/50',
+              dragging && 'scale-105',
             )}
             style={{ bottom: `${thumbBottomPct}%` }}
           >
@@ -257,9 +250,6 @@ export const PreampControl: React.FC<PreampControlProps> = ({
 
       {/* Footer readout, Auto chip and 0 dB reset */}
       <div className="flex w-full flex-col items-center gap-1.5">
-        <span className="max-w-full truncate text-xs font-bold text-fg" title={`${loc.dsp.preamp} ${loc.dsp.preampDesc}`}>
-          {loc.dsp.preamp}
-        </span>
         <div className="flex w-full items-center justify-center gap-1">
           <TextField
             mono

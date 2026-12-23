@@ -48,7 +48,7 @@ export const RankChip = React.memo(function RankChip({
       );
     case 'down':
       return (
-        <Badge tone="red" size="xs" mono aria-label={labels.down(movement.by)}>
+        <Badge tone="neutral" size="xs" mono aria-label={labels.down(movement.by)}>
           <ChevronDown size={10} aria-hidden="true" />
           {movement.by}
         </Badge>

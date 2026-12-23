@@ -28,6 +28,7 @@ export const DspTempoSlider: React.FC<DspTempoSliderProps> = ({
     <SpeedSliderCard
       label={loc.dsp.tempo}
       value={tempo}
+      neutral={1}
       onChange={handleTempoChange}
       sliderMin={caps?.min_tempo_ratio ?? 0.5}
       sliderMax={caps?.max_tempo_ratio ?? 2.0}

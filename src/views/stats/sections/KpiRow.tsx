@@ -28,9 +28,8 @@ export const KpiRow = React.memo(function KpiRow({ recap, loc, format }: Section
   const prev = totals.prev ?? undefined;
 
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(55),1fr))] gap-3.5">
+    <div className="grid grid-cols-2 md:grid-cols-3 gap-3.5">
       <StatTile
-        tone="purple"
         icon={<Clock size={22} />}
         label={loc.stats.kpiTime}
         value={<CountUp value={totals.listened_ms} render={format.time} />}
@@ -38,28 +37,24 @@ export const KpiRow = React.memo(function KpiRow({ recap, loc, format }: Section
         delta={delta(totals.listened_ms, prev?.listened_ms)}
       />
       <StatTile
-        tone="amber"
         icon={<Flame size={22} />}
         label={loc.stats.kpiPlays}
         value={<CountUp value={totals.plays} render={format.number} />}
         delta={delta(totals.plays, prev?.plays)}
       />
       <StatTile
-        tone="cyan"
         icon={<Mic2 size={22} />}
         label={loc.stats.kpiArtists}
         value={<CountUp value={totals.distinct_artists} render={format.number} />}
         delta={delta(totals.distinct_artists, prev?.distinct_artists)}
       />
       <StatTile
-        tone="pink"
         icon={<Sparkles size={22} />}
         label={loc.stats.kpiDiscoveries}
         value={<CountUp value={totals.new_tracks} render={format.number} />}
         delta={delta(totals.new_tracks, prev?.new_tracks)}
       />
       <StatTile
-        tone="green"
         icon={<Music size={22} />}
         label={loc.stats.kpiActiveDays}
         value={<CountUp value={totals.active_days} render={format.number} />}
@@ -67,7 +62,6 @@ export const KpiRow = React.memo(function KpiRow({ recap, loc, format }: Section
         delta={delta(totals.active_days, prev?.active_days)}
       />
       <StatTile
-        tone="red"
         icon={<Disc size={22} />}
         label={loc.stats.kpiStreak}
         value={<CountUp value={recap.habits.longest_streak_days} render={format.days} />}

@@ -151,27 +151,26 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = ({ loc, sho
             <span className="mt-1 block text-xs text-fg-muted">{t.privacyNote}</span>
           </>
         }
-        control={
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button size="sm" variant="primary" disabled={busyAction !== null} onClick={() => void handleExport()}>
-              <Download />
-              {t.exportBtn}
-            </Button>
-            <Button size="sm" disabled={busyAction !== null} onClick={() => void handleCopy()}>
-              {copied ? <Check /> : <Copy />}
-              {copied ? t.copiedBtn : t.copyBtn}
-            </Button>
-            <Button size="sm" variant="ghost" disabled={busyAction !== null} onClick={() => void handleOpenFolder()}>
-              <FolderOpen />
-              {t.openFolderBtn}
-            </Button>
-            <Button size="sm" variant="ghost" disabled={busyAction !== null} onClick={() => void handleClear()}>
-              <Trash2 />
-              {t.clearBtn}
-            </Button>
-          </div>
-        }
-      />
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" disabled={busyAction !== null} onClick={() => void handleExport()}>
+            <Download />
+            {t.exportBtn}
+          </Button>
+          <Button size="sm" disabled={busyAction !== null} onClick={() => void handleCopy()}>
+            {copied ? <Check /> : <Copy />}
+            {copied ? t.copiedBtn : t.copyBtn}
+          </Button>
+          <Button size="sm" variant="ghost" disabled={busyAction !== null} onClick={() => void handleOpenFolder()}>
+            <FolderOpen />
+            {t.openFolderBtn}
+          </Button>
+          <Button size="sm" variant="ghost" disabled={busyAction !== null} onClick={() => void handleClear()}>
+            <Trash2 />
+            {t.clearBtn}
+          </Button>
+        </div>
+      </SettingRow>
 
       <ToggleRow
         icon={<Terminal size={18} />}

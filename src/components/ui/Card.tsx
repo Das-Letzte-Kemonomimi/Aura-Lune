@@ -76,10 +76,10 @@ export function SectionHeader({
   className,
 }: SectionHeaderProps) {
   return (
-    <div className={cn('flex items-start justify-between gap-4', className)}>
-      <div className="flex min-w-0 items-start gap-3">
+    <div className={cn('flex justify-between gap-4', description ? 'items-start' : 'items-center', className)}>
+      <div className={cn('flex min-w-0 gap-3', description ? 'items-start' : 'items-center')}>
         {icon && (
-          <IconTile size="sm" tone={tone}>
+          <IconTile size="sm" tone={tone} className={iconSize.sectionHeader}>
             {icon}
           </IconTile>
         )}

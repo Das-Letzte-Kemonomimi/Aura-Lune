@@ -49,6 +49,7 @@ Each colour has one job. Everything else is neutral.
 | red | Destructive actions, errors |
 
 - An action gets `variant="secondary"` and an uncoloured icon. Never pick a `tone` to tell neighbouring buttons apart; `tinted` reports a state that is on.
+- Numbers, dates and section icons stay neutral. A chart takes one colour by what it measures (pink = songs played, purple = your habits, cyan = audio quality); use several only to tell categories apart.
 - One surface level per section: a page section is `Card variant="panel"` (bordered); cards inside it have no border.
 - Glow (`shadow-halo-*`) belongs only to the stage, the play button and the playing row.
 

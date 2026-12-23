@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { StatTile } from './StatTile';
 
-const base = { tone: 'cyan' as const, icon: <span data-testid="icon" />, label: 'Plays', value: '120' };
+const base = { icon: <span data-testid="icon" />, label: 'Plays', value: '120' };
 
 describe('StatTile', () => {
 

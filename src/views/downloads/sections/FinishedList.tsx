@@ -34,7 +34,7 @@ export const FinishedList: React.FC<FinishedListProps> = ({
         icon={<CheckCircle2 size={18} />}
         actions={
           finishedItems.length > 0 ? (
-            <Badge tone="green" size="xs" mono>
+            <Badge size="xs" mono>
               {finishedItems.length}
             </Badge>
           ) : undefined
@@ -59,7 +59,7 @@ export const FinishedList: React.FC<FinishedListProps> = ({
                   <div className="flex items-center gap-2">
                     <span className="truncate text-sm font-medium text-fg">{item.title}</span>
                     {item.format && (
-                      <Badge tone="purple" size="xs" mono>
+                      <Badge size="xs" mono>
                         {item.format}
                       </Badge>
                     )}

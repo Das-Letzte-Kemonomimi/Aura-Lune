@@ -45,7 +45,7 @@ export const SoundDnaSection = React.memo(function SoundDnaSection({ recap, loc,
               label={loc.stats.keysLabel}
               tableHeaders={[loc.stats.tableCategory, loc.stats.tablePlays]}
               keys={sound.keys}
-              tone="amber"
+              tone="pink"
               formatValue={format.number}
               legend={{
                 less: loc.stats.legendLess,
@@ -83,7 +83,7 @@ export const SoundDnaSection = React.memo(function SoundDnaSection({ recap, loc,
             <ColumnChart
               label={loc.stats.bpmLabel}
               tableHeaders={[loc.stats.tableBpm, loc.stats.tablePlays]}
-              tone="cyan"
+              tone="pink"
               data={sound.bpm_histogram.map((b) => ({ label: String(b.start), value: b.plays }))}
               formatValue={format.number}
               labelEvery={Math.ceil(sound.bpm_histogram.length / 10)}

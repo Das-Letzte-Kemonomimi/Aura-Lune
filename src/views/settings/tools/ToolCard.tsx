@@ -46,7 +46,7 @@ export const ToolCard: React.FC<ToolCardProps> = ({
     <Card padding="md" className="flex flex-col gap-3 rounded-2xl" data-testid={`tool-card-${tool.id}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-black/35 text-fg">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-tint text-fg">
             {icon}
           </div>
           <div className="min-w-0">

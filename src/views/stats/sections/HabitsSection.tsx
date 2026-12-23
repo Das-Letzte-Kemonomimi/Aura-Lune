@@ -23,14 +23,12 @@ function HabitRingGauge({
   valueText,
   detail,
   tone,
-  remainderTone,
 }: {
   label: string;
   share: number;
   valueText: string;
   detail?: string;
   tone: Tone;
-  remainderTone?: Tone;
 }) {
   const clamped = Math.min(1, Math.max(0, Number.isFinite(share) ? share : 0));
   const displayDeg = clamped > 0 ? Math.max(3, clamped * 360) : 0;
@@ -50,7 +48,7 @@ function HabitRingGauge({
           <path
             d={ringSegmentPath(RING_CX, RING_CY, RING_INNER_R, RING_OUTER_R, 0, 360)}
             fill="currentColor"
-            className={remainderTone ? cn(textTones[remainderTone], 'opacity-25') : 'text-fg/10'}
+            className="text-fg/10"
           />
           {displayDeg > 0 && (
             <path
@@ -104,20 +102,19 @@ export const HabitsSection = React.memo(function HabitsSection({ recap, loc, for
           <HabitRingGauge
             label={loc.stats.skipRate}
             share={habits.skip_rate}
-            tone="red"
+            tone="purple"
             valueText={format.percent(habits.skip_rate)}
           />
           <HabitRingGauge
             label={loc.stats.completionRate}
             share={habits.completion_rate}
-            tone="green"
+            tone="purple"
             valueText={format.percent(habits.completion_rate)}
           />
           <HabitRingGauge
             label={loc.stats.shuffleShare}
             share={habits.shuffle_share}
-            tone="pink"
-            remainderTone="purple"
+            tone="purple"
             valueText={format.percent(habits.shuffle_share)}
             detail={`${loc.stats.inOrderShare} ${format.percent(1 - habits.shuffle_share)}`}
           />

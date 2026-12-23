@@ -611,14 +611,14 @@ function RadioViewSkeleton({ loadingLabel }: { loadingLabel: string }) {
         loadingLabel={loadingLabel}
         actions={<Skeleton className="h-9 w-36 rounded-lg" />}
       />
-      <div className="flex flex-col gap-3.5">
+      <Card variant="panel" padding="md" className="flex flex-col gap-4">
         <div className="flex items-center gap-2.5">
           <Skeleton className="size-9 rounded-lg" />
           <Skeleton className="h-4.5 w-48 rounded-md" />
         </div>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {CARD_TITLE_WIDTHS.map((width, idx) => (
-            <Card key={idx} padding="md" className="flex flex-col gap-3 rounded-2xl">
+            <Card key={idx} padding="md" className="flex flex-col gap-3">
               <div className="flex items-start gap-3">
                 <Skeleton className="size-15 shrink-0 rounded-xl" />
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -637,7 +637,7 @@ function RadioViewSkeleton({ loadingLabel }: { loadingLabel: string }) {
             </Card>
           ))}
         </div>
-      </div>
+      </Card>
     </div>
   );
 }
@@ -748,10 +748,10 @@ function StatsViewSkeleton({ loadingLabel }: { loadingLabel: string }) {
       </div>
 
       {/* 6 KPI tiles */}
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(55),1fr))] gap-3.5">
-        {(['purple', 'amber', 'cyan', 'pink', 'green', 'red'] as const).map((tone) => (
-          <Card key={tone} padding="none" className="flex items-center gap-3.5 rounded-2xl px-5 py-4.5">
-            <Skeleton tone={tone} className="size-11.5 shrink-0 rounded-xl" />
+      <div className="grid grid-cols-2 gap-3.5 md:grid-cols-3">
+        {Array.from({ length: 6 }, (_, idx) => (
+          <Card key={idx} padding="none" className="flex items-center gap-3.5 rounded-2xl px-5 py-4.5">
+            <Skeleton className="size-11.5 shrink-0 rounded-xl" />
             <div className="flex flex-col gap-1.5">
               <Skeleton className="h-3 w-24 rounded-md" />
               <Skeleton className="h-6 w-20 rounded-lg" />

@@ -184,7 +184,7 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
       <ModalFooter>
         <Button onClick={onClose}>{loc.common.close}</Button>
         {isActive ? (
-          <Button variant="danger" onClick={() => practice.stop()}>
+          <Button onClick={() => practice.stop()}>
             <Pause /> {t.stop}
           </Button>
         ) : (
