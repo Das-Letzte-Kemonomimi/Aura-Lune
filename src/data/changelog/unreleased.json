@@ -109,6 +109,10 @@
     {
       "en": "With no effects on, 16-bit music now reaches a 16-bit output exactly as it is in the file.",
       "pl": "Gdy żadne efekty nie są włączone, muzyka 16-bitowa trafia teraz na 16-bitowe wyjście dokładnie tak, jak zapisano ją w pliku."
+    },
+    {
+      "en": "Navidrome and Jellyfin servers that use your own certificate authority now work when your system trusts it.",
+      "pl": "Serwery Navidrome i Jellyfin z własnym urzędem certyfikacji działają teraz, jeśli ufa mu Twój system."
     }
   ],
   "fixed": [
@@ -167,6 +171,30 @@
     {
       "en": "Discord now shows the album cover as soon as a song starts, finds covers for singles filed under another album artist, and remembers its searches between restarts.",
       "pl": "Discord pokazuje teraz okładkę od razu po rozpoczęciu utworu, znajduje okładki singli przypisanych do innego wykonawcy albumu i pamięta wyniki wyszukiwania po ponownym uruchomieniu."
+    },
+    {
+      "en": "A cover you pick yourself is no longer replaced by one that a Discord cover search finds a moment later.",
+      "pl": "Wybrana ręcznie okładka nie jest już zastępowana tą, którą chwilę później znajdzie wyszukiwanie okładek dla Discorda."
+    },
+    {
+      "en": "Searching for covers twice in a row no longer lets the first search replace the newer results.",
+      "pl": "Gdy szukasz okładek dwa razy z rzędu, pierwsze wyszukiwanie nie zastępuje już nowszych wyników."
+    },
+    {
+      "en": "One damaged file no longer stops volume levelling for the streamed songs that follow it.",
+      "pl": "Jeden uszkodzony plik nie wyłącza już wyrównywania głośności dla kolejnych utworów ze strumieni."
+    },
+    {
+      "en": "Leaving stem mode at a changed tempo or speed keeps your place in the song.",
+      "pl": "Wyjście z trybu ścieżek przy zmienionym tempie lub prędkości zachowuje miejsce w utworze."
+    },
+    {
+      "en": "Searching your library for one or two letters now ignores capitals in Polish, Cyrillic and other alphabets too.",
+      "pl": "Wyszukiwanie jednej lub dwóch liter w bibliotece ignoruje teraz wielkość liter także w polskich znakach, cyrylicy i innych alfabetach."
+    },
+    {
+      "en": "Failed downloads no longer show or log the access keys contained in their links.",
+      "pl": "Nieudane pobrania nie pokazują już ani nie zapisują w dzienniku kluczy dostępu zawartych w ich adresach."
     }
   ]
 }
