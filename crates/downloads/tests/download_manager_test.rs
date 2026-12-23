@@ -184,3 +184,78 @@ fn test_destination_policy_allows_ai_model_dirs_under_xdg_data() {
         );
     }
 }
+
+#[tokio::test]
+async fn progress_reports_are_spaced_out_and_end_with_the_full_size() {
+    use std::io::{Read, Write};
+    const CHUNKS: u64 = 60;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/model.bin", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let _ = stream.read(&mut [0u8; 2048]);
+        let head = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n",
+            CHUNKS * 100
+        );
+        stream.write_all(head.as_bytes()).unwrap();
+        for _ in 0..CHUNKS {
+            stream.write_all(&[7; 100]).unwrap();
+            stream.flush().unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    });
+
+    let dir = temp_dir("progress");
+    let reports = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = reports.clone();
+    let started = std::time::Instant::now();
+    HttpDownloadProvider::new()
+        .download(
+            &url,
+            &dir.join("model.bin"),
+            None,
+            Arc::new(AtomicBool::new(false)),
+            Some(Box::new(move |done, _| seen.lock().unwrap().push(done))),
+        )
+        .await
+        .unwrap();
+
+    let reports = reports.lock().unwrap();
+    assert_eq!(reports.last(), Some(&(CHUNKS * 100)));
+    // The first, one for every 100 ms, and the last.
+    let most = started.elapsed().as_millis() as usize / 100 + 2;
+    assert!(
+        reports.len() <= most,
+        "{} reports, not {most}",
+        reports.len()
+    );
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn finished_jobs_are_listed_in_order_up_to_a_limit() {
+    use downloads::{DownloadJobState, DownloadManager};
+    let manager = DownloadManager::new();
+    let mut ids = Vec::new();
+    // Refused before any request is made, so the jobs end at once.
+    for _ in 0..230 {
+        let job = manager.add_download_job(
+            "http://127.0.0.1:9/x".to_string(),
+            "relative/../x".to_string(),
+            None,
+        );
+        ids.push(job.await.unwrap());
+    }
+    for _ in 0..200 {
+        let jobs = manager.list_jobs();
+        if jobs.iter().all(|j| j.state == DownloadJobState::Failed) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    let listed: Vec<String> = manager.list_jobs().into_iter().map(|j| j.id).collect();
+    assert_eq!(listed.len(), 200);
+    let kept: Vec<String> = ids.into_iter().filter(|id| listed.contains(id)).collect();
+    assert_eq!(listed, kept);
+}

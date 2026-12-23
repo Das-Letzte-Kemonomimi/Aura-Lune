@@ -205,9 +205,11 @@ pub async fn search_provider_sign_out(
         &super::cache_meta::remote_audio_cache_dir(&data_dir),
         provider_id.trim(),
     );
-    let _ = tokio::fs::remove_file(browse_file).await;
+    let _ = tokio::fs::remove_file(&browse_file).await;
 
     reload_registry_from_db(&state, &data_dir).await?;
+    // The account's old provider may have written its last change in between.
+    let _ = tokio::fs::remove_file(&browse_file).await;
     let active = current_active_provider_id(&state);
     let enabled = current_enabled_providers(&state);
     let registry = current_registry(&state);

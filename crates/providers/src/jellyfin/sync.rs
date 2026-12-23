@@ -16,7 +16,7 @@ impl JellyfinProvider {
         self.config.user_id.trim()
     }
 
-    /// A change on the server; cached browse results would otherwise still show the old state.
+    /// A change to what browsing shows; cached results would otherwise keep the old state.
     async fn write(
         &self,
         method: Method,
@@ -27,7 +27,7 @@ impl JellyfinProvider {
         self.client
             .send_write(&self.config, method, path, params, body)
             .await?;
-        self.browse_cache.clear();
+        self.browse_cache.invalidate_user_library();
         Ok(())
     }
 
@@ -46,13 +46,17 @@ impl ServerSync for JellyfinProvider {
     async fn report_play(&self, track_id: &str, _started_at: i64) -> Result<(), ProviderError> {
         // Sent while the track is still playing, so the server's own clock is the play date.
         let id = encode_uri_segment(require_id(track_id)?);
-        self.write(
-            Method::POST,
-            &format!("UserPlayedItems/{id}"),
-            &[("userId", self.user_id())],
-            None,
-        )
-        .await
+        // No cached page shows plays, so none is forgotten.
+        self.client
+            .send_write(
+                &self.config,
+                Method::POST,
+                &format!("UserPlayedItems/{id}"),
+                &[("userId", self.user_id())],
+                None,
+            )
+            .await?;
+        Ok(())
     }
 
     async fn track_state(&self, track_id: &str) -> Result<ServerTrackState, ProviderError> {

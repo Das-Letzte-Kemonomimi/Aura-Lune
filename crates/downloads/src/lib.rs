@@ -8,6 +8,7 @@
 //! - Optional on-the-fly SHA-256 checksum verification.
 
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -43,6 +44,12 @@ pub enum DownloadJobState {
     Completed,
     Failed,
     Cancelled,
+}
+
+impl DownloadJobState {
+    fn is_finished(self) -> bool {
+        matches!(self, Self::Completed | Self::Failed | Self::Cancelled)
+    }
 }
 
 /// Metadata of a queued download job.
@@ -125,7 +132,10 @@ impl DownloadProvider for HttpDownloadProvider {
         progress_callback: Option<Box<dyn Fn(u64, Option<u64>) + Send + Sync>>,
     ) -> Result<PathBuf, DownloadError> {
         // 1. Validate the destination path against path traversal
-        validate_safe_destination_path(destination_path)?;
+        let target = destination_path.to_path_buf();
+        tokio::task::spawn_blocking(move || validate_safe_destination_path(&target))
+            .await
+            .map_err(|e| DownloadError::General(e.to_string()))??;
 
         // Make sure the destination directory exists
         if let Some(parent) = destination_path.parent() {
@@ -171,6 +181,8 @@ impl DownloadProvider for HttpDownloadProvider {
 
         let mut stream = res;
         let mut last_data = std::time::Instant::now();
+        let mut last_report: Option<std::time::Instant> = None;
+        let mut reported_bytes: Option<u64> = None;
         loop {
             if cancel_flag.load(Ordering::Relaxed) {
                 return Err(DownloadError::Cancelled);
@@ -198,6 +210,15 @@ impl DownloadProvider for HttpDownloadProvider {
             downloaded_bytes += chunk.len() as u64;
 
             if let Some(ref cb) = progress_callback {
+                if last_report.is_none_or(|at| at.elapsed() >= PROGRESS_INTERVAL) {
+                    cb(downloaded_bytes, total_bytes);
+                    last_report = Some(std::time::Instant::now());
+                    reported_bytes = Some(downloaded_bytes);
+                }
+            }
+        }
+        if let Some(ref cb) = progress_callback {
+            if downloaded_bytes > 0 && reported_bytes != Some(downloaded_bytes) {
                 cb(downloaded_bytes, total_bytes);
             }
         }
@@ -234,12 +255,58 @@ impl DownloadProvider for HttpDownloadProvider {
     }
 }
 
+/// All jobs that have not finished, and the latest [`MAX_FINISHED_JOBS`] that have.
+#[derive(Default)]
+struct JobList {
+    /// By ID, with the number the job was added under.
+    jobs: HashMap<String, (u64, DownloadJob)>,
+    next: u64,
+}
+
+impl JobList {
+    fn add(&mut self, job: DownloadJob) {
+        self.jobs.insert(job.id.clone(), (self.next, job));
+        self.next += 1;
+    }
+
+    fn update(&mut self, id: &str, change: impl FnOnce(&mut DownloadJob)) {
+        if let Some((_, job)) = self.jobs.get_mut(id) {
+            change(job);
+        }
+    }
+
+    /// Records how a job ended and forgets the oldest finished ones above the limit.
+    fn finish(&mut self, id: &str, change: impl FnOnce(&mut DownloadJob)) {
+        self.update(id, change);
+        let mut finished: Vec<(u64, String)> = self
+            .jobs
+            .values()
+            .filter(|(_, job)| job.state.is_finished())
+            .map(|(number, job)| (*number, job.id.clone()))
+            .collect();
+        if finished.len() <= MAX_FINISHED_JOBS {
+            return;
+        }
+        finished.sort_unstable();
+        for (_, id) in &finished[..finished.len() - MAX_FINISHED_JOBS] {
+            self.jobs.remove(id);
+        }
+    }
+
+    /// Every job, in the order they were added.
+    fn list(&self) -> Vec<DownloadJob> {
+        let mut jobs: Vec<&(u64, DownloadJob)> = self.jobs.values().collect();
+        jobs.sort_unstable_by_key(|(number, _)| *number);
+        jobs.into_iter().map(|(_, job)| job.clone()).collect()
+    }
+}
+
 /// Audio download queue manager.
 #[derive(Clone)]
 pub struct DownloadManager {
     provider: Arc<HttpDownloadProvider>,
-    jobs: Arc<Mutex<Vec<DownloadJob>>>,
-    active_cancel_flags: Arc<Mutex<std::collections::HashMap<String, Arc<AtomicBool>>>>,
+    jobs: Arc<Mutex<JobList>>,
+    active_cancel_flags: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
 }
 
 impl Default for DownloadManager {
@@ -252,8 +319,8 @@ impl DownloadManager {
     pub fn new() -> Self {
         Self {
             provider: Arc::new(HttpDownloadProvider::new()),
-            jobs: Arc::new(Mutex::new(Vec::new())),
-            active_cancel_flags: Arc::new(Mutex::new(std::collections::HashMap::new())),
+            jobs: Arc::default(),
+            active_cancel_flags: Arc::default(),
         }
     }
 
@@ -298,7 +365,7 @@ impl DownloadManager {
                 .jobs
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            list.push(job);
+            list.add(job);
         }
 
         let cancel_flag = Arc::new(AtomicBool::new(false));
@@ -320,9 +387,7 @@ impl DownloadManager {
                 let mut list = jobs_ref
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                if let Some(j) = list.iter_mut().find(|x| x.id == target_job_id) {
-                    j.state = DownloadJobState::Downloading;
-                }
+                list.update(&target_job_id, |j| j.state = DownloadJobState::Downloading);
             }
 
             let dest_path = PathBuf::from(&destination_path);
@@ -333,10 +398,10 @@ impl DownloadManager {
                 let mut list = jobs_progress
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                if let Some(j) = list.iter_mut().find(|x| x.id == progress_id) {
+                list.update(&progress_id, |j| {
                     j.downloaded_bytes = downloaded;
                     j.total_bytes = total;
-                }
+                });
             });
 
             let res = provider
@@ -352,26 +417,25 @@ impl DownloadManager {
             let mut list = jobs_ref
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if let Some(j) = list.iter_mut().find(|x| x.id == target_job_id) {
-                match res {
-                    Ok(_) => {
-                        j.state = DownloadJobState::Completed;
-                        j.completed_at = Some(
-                            std::time::SystemTime::now()
-                                .duration_since(std::time::UNIX_EPOCH)
-                                .unwrap_or_default()
-                                .as_secs(),
-                        );
-                    }
-                    Err(DownloadError::Cancelled) => {
-                        j.state = DownloadJobState::Cancelled;
-                    }
-                    Err(e) => {
-                        j.state = DownloadJobState::Failed;
-                        j.error = Some(e.to_string());
-                    }
+            list.finish(&target_job_id, |j| match res {
+                Ok(_) => {
+                    j.state = DownloadJobState::Completed;
+                    j.completed_at = Some(
+                        std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .unwrap_or_default()
+                            .as_secs(),
+                    );
                 }
-            }
+                Err(DownloadError::Cancelled) => {
+                    j.state = DownloadJobState::Cancelled;
+                }
+                Err(e) => {
+                    j.state = DownloadJobState::Failed;
+                    j.error = Some(e.to_string());
+                }
+            });
+            drop(list);
 
             let mut flags = flags_ref
                 .lock()
@@ -396,12 +460,12 @@ impl DownloadManager {
         }
     }
 
-    /// Returns the list of all download jobs.
+    /// Returns the active download jobs and the latest finished ones, oldest first.
     pub fn list_jobs(&self) -> Vec<DownloadJob> {
         self.jobs
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
+            .list()
     }
 }
 
@@ -481,6 +545,10 @@ impl Drop for TempFileGuard {
     }
 }
 
+/// Minimum time between two progress reports of one download.
+const PROGRESS_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
+/// How many finished jobs stay in the list.
+const MAX_FINISHED_JOBS: usize = 200;
 /// How often the cancellation flag is checked while the server sends no data.
 const CANCEL_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(500);
 /// After this long without any data the download is aborted.

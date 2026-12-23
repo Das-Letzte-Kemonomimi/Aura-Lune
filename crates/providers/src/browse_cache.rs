@@ -8,10 +8,16 @@ use crate::shared::now_epoch_ms;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 const BROWSE_CACHE_VERSION: u32 = 1;
 const MAX_CACHED_CATEGORY_SECTIONS: usize = 24;
+/// Opening a page saves several things in a row; they are written to disk together.
+const WRITE_DELAY: Duration = Duration::from_millis(500);
+/// Sections of the shelves (latest, favorites, top rated…), which show the user's own state.
+const SHELF_KEY_PREFIX: &str = "__shelf:";
 
 pub const CATEGORY_BROWSE_TTL_MS: u64 = 24 * 60 * 60 * 1000;
 pub const CATEGORY_DETAIL_TTL_MS: u64 = 6 * 60 * 60 * 1000;
@@ -46,6 +52,23 @@ struct PersistedBrowseCache {
     user_library: Option<CachedSectionsEntry>,
 }
 
+impl PersistedBrowseCache {
+    fn empty(scope_hash: String) -> Self {
+        Self {
+            version: BROWSE_CACHE_VERSION,
+            scope_hash,
+            ..Default::default()
+        }
+    }
+
+    fn holds_nothing(&self) -> bool {
+        self.categories.is_empty()
+            && self.category_covers.is_empty()
+            && self.category_sections.is_empty()
+            && self.user_library.is_none()
+    }
+}
+
 /// Computes a deterministic 64-bit FNV-1a scope fingerprint (e.g. server URL + username).
 pub fn compute_scope_hash(parts: &[&str]) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
@@ -69,28 +92,11 @@ fn is_fresh(fetched_at_ms: u64, ttl_ms: u64, now_ms: u64) -> bool {
 }
 
 fn read_cache_file(path: &Path, expected_scope: &str) -> PersistedBrowseCache {
-    let Ok(raw) = std::fs::read_to_string(path) else {
-        return PersistedBrowseCache {
-            version: BROWSE_CACHE_VERSION,
-            scope_hash: expected_scope.to_string(),
-            ..Default::default()
-        };
-    };
-    let Ok(parsed) = serde_json::from_str::<PersistedBrowseCache>(&raw) else {
-        return PersistedBrowseCache {
-            version: BROWSE_CACHE_VERSION,
-            scope_hash: expected_scope.to_string(),
-            ..Default::default()
-        };
-    };
-    if parsed.version != BROWSE_CACHE_VERSION || parsed.scope_hash != expected_scope {
-        return PersistedBrowseCache {
-            version: BROWSE_CACHE_VERSION,
-            scope_hash: expected_scope.to_string(),
-            ..Default::default()
-        };
-    }
-    parsed
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<PersistedBrowseCache>(&raw).ok())
+        .filter(|c| c.version == BROWSE_CACHE_VERSION && c.scope_hash == expected_scope)
+        .unwrap_or_else(|| PersistedBrowseCache::empty(expected_scope.to_string()))
 }
 
 fn write_cache_file_atomically(path: &Path, cache: &PersistedBrowseCache) {
@@ -110,10 +116,65 @@ fn write_cache_file_atomically(path: &Path, cache: &PersistedBrowseCache) {
 }
 
 /// Thread-safe persistent browse cache per provider instance.
+///
+/// Reads and changes happen in memory. The file follows a moment later on a blocking thread, so
+/// no caller waits for the disk.
 pub struct BrowseDiskCache {
-    file_path: Option<PathBuf>,
     enabled: bool,
+    store: Arc<Store>,
+}
+
+struct Store {
+    file_path: Option<PathBuf>,
     inner: Mutex<PersistedBrowseCache>,
+    write_pending: AtomicBool,
+    /// Held while the file is written, so an older state never lands after a newer one.
+    writing: Mutex<()>,
+}
+
+impl Store {
+    fn lock_inner(&self) -> MutexGuard<'_, PersistedBrowseCache> {
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Brings the file up to date with the memory. Blocking.
+    fn flush(&self) {
+        let Some(path) = self.file_path.as_deref() else {
+            return;
+        };
+        let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        let snapshot = self.lock_inner().clone();
+        if snapshot.holds_nothing() {
+            let _ = std::fs::remove_file(path);
+        } else {
+            write_cache_file_atomically(path, &snapshot);
+        }
+    }
+
+    /// Writes the file after [`WRITE_DELAY`], together with whatever changes until then. A cache
+    /// dropped before that (its account was signed out or its settings changed) is not written.
+    fn schedule_flush(self: &Arc<Self>) {
+        if self.file_path.is_none() {
+            return;
+        }
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            self.flush();
+            return;
+        };
+        if self.write_pending.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let store = Arc::downgrade(self);
+        runtime.spawn(async move {
+            tokio::time::sleep(WRITE_DELAY).await;
+            let Some(store) = store.upgrade() else {
+                return;
+            };
+            // Cleared before the snapshot: a later change schedules its own write.
+            store.write_pending.store(false, Ordering::Release);
+            let _ = tokio::task::spawn_blocking(move || store.flush()).await;
+        });
+    }
 }
 
 impl BrowseDiskCache {
@@ -124,33 +185,23 @@ impl BrowseDiskCache {
         enabled: bool,
     ) -> Self {
         let file_path = cache_dir.map(|dir| browse_cache_file(dir, provider_id));
-        let initial = if enabled {
-            file_path
-                .as_deref()
-                .map(|p| read_cache_file(p, &scope_hash))
-                .unwrap_or_else(|| PersistedBrowseCache {
-                    version: BROWSE_CACHE_VERSION,
-                    scope_hash: scope_hash.clone(),
-                    ..Default::default()
-                })
-        } else {
-            PersistedBrowseCache {
-                version: BROWSE_CACHE_VERSION,
-                scope_hash,
-                ..Default::default()
-            }
+        let initial = match file_path.as_deref().filter(|_| enabled) {
+            Some(path) => read_cache_file(path, &scope_hash),
+            None => PersistedBrowseCache::empty(scope_hash),
         };
         Self {
-            file_path,
             enabled,
-            inner: Mutex::new(initial),
+            store: Arc::new(Store {
+                file_path,
+                inner: Mutex::new(initial),
+                write_pending: AtomicBool::new(false),
+                writing: Mutex::new(()),
+            }),
         }
     }
 
-    fn lock_inner(&self) -> std::sync::MutexGuard<'_, PersistedBrowseCache> {
-        self.inner
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    fn lock_inner(&self) -> MutexGuard<'_, PersistedBrowseCache> {
+        self.store.lock_inner()
     }
 
     pub fn load_fresh_categories(&self) -> Option<Vec<BrowseCategory>> {
@@ -202,9 +253,8 @@ impl BrowseDiskCache {
         }
         guard.categories = categories.to_vec();
         guard.categories_fetched_at_ms = now;
-        if let Some(ref path) = self.file_path {
-            write_cache_file_atomically(path, &guard);
-        }
+        drop(guard);
+        self.store.schedule_flush();
     }
 
     pub fn get_fresh_cover_map(&self) -> HashMap<String, String> {
@@ -257,9 +307,8 @@ impl BrowseDiskCache {
                     }
                 }
             }
-            if let Some(ref path) = self.file_path {
-                write_cache_file_atomically(path, &guard);
-            }
+            drop(guard);
+            self.store.schedule_flush();
         }
     }
 
@@ -303,9 +352,8 @@ impl BrowseDiskCache {
                 last_used_ms: now,
             },
         );
-        if let Some(ref path) = self.file_path {
-            write_cache_file_atomically(path, &guard);
-        }
+        drop(guard);
+        self.store.schedule_flush();
     }
 
     pub fn load_fresh_user_library(&self) -> Option<Vec<BrowseSection>> {
@@ -332,23 +380,39 @@ impl BrowseDiskCache {
             fetched_at_ms: now,
             last_used_ms: now,
         });
-        if let Some(ref path) = self.file_path {
-            write_cache_file_atomically(path, &guard);
-        }
+        drop(guard);
+        self.store.schedule_flush();
     }
 
+    /// Forgets what the user's favorites, ratings and playlists change: their library and the
+    /// shelves. Genres and covers stay.
+    pub fn invalidate_user_library(&self) {
+        {
+            let mut guard = self.lock_inner();
+            let before = guard.category_sections.len();
+            guard
+                .category_sections
+                .retain(|key, _| !key.starts_with(SHELF_KEY_PREFIX));
+            let shelves_left = guard.category_sections.len() == before;
+            if guard.user_library.take().is_none() && shelves_left {
+                return;
+            }
+        }
+        self.store.schedule_flush();
+    }
+
+    /// Empties the cache and removes its file right away.
     pub fn clear(&self) {
         {
             let mut guard = self.lock_inner();
-            let scope = guard.scope_hash.clone();
-            *guard = PersistedBrowseCache {
-                version: BROWSE_CACHE_VERSION,
-                scope_hash: scope,
-                ..Default::default()
-            };
+            *guard = PersistedBrowseCache::empty(guard.scope_hash.clone());
         }
-        if let Some(ref path) = self.file_path {
-            let _ = std::fs::remove_file(path);
+        let store = Arc::clone(&self.store);
+        match tokio::runtime::Handle::try_current() {
+            Ok(runtime) => {
+                runtime.spawn_blocking(move || store.flush());
+            }
+            Err(_) => store.flush(),
         }
     }
 }
