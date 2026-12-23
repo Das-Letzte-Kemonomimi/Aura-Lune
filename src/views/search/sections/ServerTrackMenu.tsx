@@ -1,8 +1,7 @@
 import React, { useCallback, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, MenuDivider, ModalBody, ModalHeader, ModalShell, Spinner, TextField } from '../../../components/ui';
-import { Check, Download, Heart, ListPlus, MoreVertical, Trash2 } from '../../../components/ui/icons';
-import { invoke } from '../../../api/ipc';
+import { Check, Heart, ListPlus, MoreVertical, Trash2 } from '../../../components/ui/icons';
 import { useServerTrack } from '../../../hooks/useServerSync';
 import type { Translations } from '../../../i18n';
 import type { CatalogItem } from '../../../types/integrations';
@@ -140,31 +139,6 @@ function ServerTrackPanel({ loc, track, index, playlist, onClose }: ServerTrackM
           <Button variant="ghost" size="sm" className={menuButton} disabled={server.busy} onClick={() => void remove()}>
             <Trash2 className="text-accent-red" />
             {s.removeFromPlaylist}
-          </Button>
-        </>
-      )}
-
-      {track.provider_id === 'youtube' && (
-        <>
-          <MenuDivider />
-          <Button
-            variant="ghost"
-            size="sm"
-            className={menuButton}
-            onClick={() => {
-              void invoke('ytdlp_enqueue_provider_items', {
-                request: {
-                  provider_id: 'youtube',
-                  kind: 'track',
-                  external_id: track.id,
-                  title: track.title,
-                },
-              }).catch(() => undefined);
-              onClose();
-            }}
-          >
-            <Download />
-            {loc.downloads.downloadTrack}
           </Button>
         </>
       )}

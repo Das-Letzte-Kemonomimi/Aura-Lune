@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
-import { getSetting, setSetting } from '../api/settings';
+import { getSetting, setSetting, type SettingKey } from '../api/settings';
 import { getToolsStatus, TOOLS_UPDATED_EVENT } from '../api/tools';
 import { toolsStatusStore } from '../state/settingsData';
 import type {
@@ -39,6 +39,11 @@ export function upsertDownloadJob(jobs: YtDlpJobDto[], incoming: YtDlpJobDto): Y
   const next = jobs.slice();
   next[idx] = incoming;
   return next;
+}
+
+/** Saves a preference that already applies on screen; a failure only means it is not remembered. */
+function saveSetting(key: SettingKey, value: string): void {
+  setSetting(key, value).catch((e: unknown) => console.warn(`Failed to save ${key}:`, errorMessage(e)));
 }
 
 export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
@@ -201,32 +206,32 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
 
   const setDefaultDir = useCallback((dir: string) => {
     setDefaultDirState(dir);
-    void setSetting('ytdlp_default_dir', dir).catch(() => undefined);
+    saveSetting('ytdlp_default_dir', dir);
   }, []);
 
   const setDefaultFormat = useCallback((fmt: string) => {
     setDefaultFormatState(fmt);
-    void setSetting('ytdlp_default_format', fmt).catch(() => undefined);
+    saveSetting('ytdlp_default_format', fmt);
   }, []);
 
   const setDefaultBitrate = useCallback((br: string) => {
     setDefaultBitrateState(br);
-    void setSetting('ytdlp_default_bitrate', br).catch(() => undefined);
+    saveSetting('ytdlp_default_bitrate', br);
   }, []);
 
   const setDefaultFolderStructure = useCallback((layout: string) => {
     setDefaultFolderStructureState(layout);
-    void setSetting('ytdlp_default_folder_structure', layout).catch(() => undefined);
+    saveSetting('ytdlp_default_folder_structure', layout);
   }, []);
 
   const setAutoQueue = useCallback((enabled: boolean) => {
     setAutoQueueState(enabled);
-    void setSetting('ytdlp_auto_queue', enabled ? 'true' : 'false').catch(() => undefined);
+    saveSetting('ytdlp_auto_queue', enabled ? 'true' : 'false');
   }, []);
 
   const setAutoPlayFirst = useCallback((enabled: boolean) => {
     setAutoPlayFirstState(enabled);
-    void setSetting('ytdlp_auto_play_first', enabled ? 'true' : 'false').catch(() => undefined);
+    saveSetting('ytdlp_auto_play_first', enabled ? 'true' : 'false');
   }, []);
 
   const probeUrl = useCallback(async (url: string): Promise<YtDlpProbeResultDto | null> => {

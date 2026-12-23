@@ -405,7 +405,7 @@ export const ParametricEqModal: React.FC<ParametricEqModalProps> = (props) => {
           copiedExportTimerRef.current = null;
         }, 2000);
       })
-      .catch(() => {});
+      .catch((e: unknown) => console.warn('Failed to copy the EQ preset:', errorMessage(e)));
   };
 
   if (!isOpen) return null;

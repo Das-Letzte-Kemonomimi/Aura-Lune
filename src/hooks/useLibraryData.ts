@@ -182,7 +182,7 @@ export function useLibraryData({ setStatus, setFilePath, setActiveTrackId }: Use
             .then((firstPage) => {
               if (firstPage?.tracks?.[0]) activateFirstTrack(firstPage.tracks[0]);
             })
-            .catch(() => {});
+            .catch((e: unknown) => console.warn('Failed to preselect the first track:', errorMessage(e)));
         }
         return;
       }
