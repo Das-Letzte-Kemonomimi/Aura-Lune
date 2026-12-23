@@ -43,7 +43,7 @@ src/
   api/                     ipc.ts (the only invoke), settings.ts (SettingKey union),
                            commands.generated.ts (generated, never edit)
   state/                   livePlayback.ts (live position/volume store),
-                           visualizerFeed.ts (band levels, peak and RMS at 60 Hz),
+                           visualizerFeed.ts (bands, levels, loudness and scope at 60 Hz),
                            statusCommit.ts (when App state may re-render)
   hooks/                   Domain hooks (use*Manager, usePlaybackController, useToasts,
                            useTauriEvent, usePersistedState…)

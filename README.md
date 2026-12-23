@@ -161,7 +161,7 @@ sha256sum -c SHA256SUMS --ignore-missing
 - **Audio output**: low-latency PipeWire on Linux and WASAPI on Windows, gapless hi-res playback, Bluetooth LDAC and aptX HD.
 - **Library**: fast scanning, foobar2000-style columns, tag editor, MusicBrainz and AcoustID, synced lyrics with Romaji, web radio and a transcoder.
 - **Music analysis**: spectrogram and loudness report, chords, piano roll with MIDI export, and stem separation with a mixer.
-- **Looks**: glass themes, your own wallpapers, 23 visualizers, a turntable, a tape deck and VU meters.
+- **Looks**: glass themes, your own wallpapers, 24 visualizers, a turntable, a tape deck and VU meters.
 - **Player tools**: A-B loop, bookmarks, sleep timer, mini-player, Big Screen, command palette (`Ctrl+K`) and listening stats.
 
 The full list is in the [feature matrix](docs/FEATURE_MATRIX.md). Details by area:
@@ -206,7 +206,7 @@ The full list is in the [feature matrix](docs/FEATURE_MATRIX.md). Details by are
 - **Acrylic Glassmorphism & Themes**: Translucent interface with adjustable blur and overlay tint, custom anime wallpapers with contrast protection, optional **Anime Ambience FX** (sakura petals, fireflies, rain, snow), switchable icon styles (*Classic* / *Lineout Neon*), **UI Scale** (`100%`–`130%` / Ultra Wide), and JSON theme import/export.
 - **Interactive Visualizations**:
   - **4-Style Waveform Canvas**: Drag scrubbing with live time preview, smooth click-free seeking (shared with all progress sliders), and `[A]`/`[B]` loop & cue markers.
-  - **23 FFT Spectrum Visualizers** (64 bands per channel at 60 Hz: Neon City, Fox Run, Great Wave, Ferrofluid, classic & fire analyzers, LED matrix, stereo split, peak meter, spectrogram, ridgeline, synthwave, sparks, Aqua Glass, Warp Tunnel, Acid Plasma, Hyperdrive, and more), **Analog Stereo VU-Meter**, plus interactive **Hi-Fi Vinyl Turntable** and **Retro Tape Deck** with Lo-Fi Vinyl/Tape noise simulator.
+  - **24 Visualizers** (64 bands per channel at 60 Hz: Neon City, Fox Run, Great Wave, Ferrofluid, classic & fire analyzers, LED matrix, stereo split, peak meter, loudness meter (LUFS), oscilloscope, spectrogram, ridgeline, synthwave, sparks, Aqua Glass, Warp Tunnel, Acid Plasma, Hyperdrive, and more), **Analog Stereo VU-Meter**, plus interactive **Hi-Fi Vinyl Turntable** and **Retro Tape Deck** with Lo-Fi Vinyl/Tape noise simulator.
 - **Multilingual UI**: Complete localization in **English (`en`)**, **Polski (`pl`)**, **Deutsch (`de`)**, **Suomi (`fi`)**, **Latina (`la`)**, **Español (`es`)**, **Português (Brasil) (`pt-BR`)**, **Français (`fr`)**, **Русский (`ru`)**, **日本語 (`ja`)**, and **简体中文 (`zh-CN`)**.
 
 </details>

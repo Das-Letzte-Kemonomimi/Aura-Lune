@@ -1,8 +1,8 @@
 {
   "added": [
     {
-      "en": "Four new visualizers: Neon City, Fox Run, Great Wave and Ferrofluid. Six others look better, and a gallery shows all 23 moving to your song. Click the picture or press V for the next one.",
-      "pl": "Cztery nowe wizualizery: Neon City, Fox Run, Great Wave i Ferrofluid. Sześć innych wygląda lepiej, a galeria pokazuje wszystkie 23 w ruchu do Twojej piosenki. Kliknij obraz lub naciśnij V, aby przejść do następnego."
+      "en": "Four new visualizers: Neon City, Fox Run, Great Wave and Ferrofluid. Six others look better, and a gallery shows all 24 moving to your song. Click the picture or press V for the next one.",
+      "pl": "Cztery nowe wizualizery: Neon City, Fox Run, Great Wave i Ferrofluid. Sześć innych wygląda lepiej, a galeria pokazuje wszystkie 24 w ruchu do Twojej piosenki. Kliknij obraz lub naciśnij V, aby przejść do następnego."
     },
     {
       "en": "A new Atmosphere menu on Now Playing keeps the wallpaper, dimming, ambience effects, soundscape and sleep timer in one place.",
@@ -23,6 +23,10 @@
     {
       "en": "See how your music measures: Analysis on Now Playing opens with a new Audio tab that shows a spectrogram of the whole song, its loudness, true peak, dynamic range, stereo width, clipping and silence, with a short explanation for each value.",
       "pl": "Sprawdź pomiary swojej muzyki: Analiza w widoku odtwarzania otwiera się teraz na karcie Dźwięk, która pokazuje spektrogram całego utworu, jego głośność, szczyt rzeczywisty, zakres dynamiki, szerokość stereo, przesterowanie i ciszę, z krótkim wyjaśnieniem wartości."
+    },
+    {
+      "en": "A new Loudness Meter visualizer shows how loud the music sounds right now and over the last three seconds, in LUFS.",
+      "pl": "Nowy wizualizer Miernik głośności pokazuje w LUFS, jak głośno brzmi muzyka teraz i w ostatnich trzech sekundach."
     }
   ],
   "changed": [
@@ -129,6 +133,14 @@
     {
       "en": "The waveform on the seekbar shows finer detail. Each song is analysed once more the next time you play it.",
       "pl": "Fala na pasku odtwarzania pokazuje drobniejsze szczegóły. Każdy utwór zostanie raz przeanalizowany ponownie przy następnym odtworzeniu."
+    },
+    {
+      "en": "The Vector Scope visualizer is now a real oscilloscope: it draws the sound wave of both channels and holds it steady.",
+      "pl": "Wizualizer Oscyloskop wektorowy jest teraz prawdziwym oscyloskopem: rysuje falę dźwiękową obu kanałów i utrzymuje ją nieruchomo."
+    },
+    {
+      "en": "Visualizers separate neighbouring bass notes more clearly and react faster to short high sounds.",
+      "pl": "Wizualizery wyraźniej rozdzielają sąsiednie dźwięki basu i szybciej reagują na krótkie wysokie dźwięki."
     }
   ],
   "fixed": [
