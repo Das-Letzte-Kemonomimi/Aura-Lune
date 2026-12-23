@@ -86,7 +86,7 @@ impl CoverArtArchiveClient {
         let url = format!("https://coverartarchive.org/release/{mbid}/front-500");
         info!("Downloading cover from Cover Art Archive: {}", url);
 
-        let resp = self.http.get(&url).send().await?;
+        let resp = self.http.client()?.get(&url).send().await?;
 
         if !resp.status().is_success() {
             warn!(
@@ -122,7 +122,7 @@ impl CoverArtArchiveClient {
         let covers_dir = self.cache_dir.join("covers");
         tokio::fs::create_dir_all(&covers_dir).await?;
 
-        let resp = self.http.get(url).send().await?;
+        let resp = self.http.client()?.get(url).send().await?;
 
         if !resp.status().is_success() {
             return Err(MetadataError::Query(format!(

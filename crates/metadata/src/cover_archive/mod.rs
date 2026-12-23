@@ -82,7 +82,7 @@ fn count_good(candidates: &[CoverCandidateDto]) -> usize {
 /// Cover Art Archive client that discovers and caches covers locally.
 #[derive(Clone)]
 pub struct CoverArtArchiveClient {
-    pub(crate) http: reqwest::Client,
+    pub(crate) http: http::LazyClient,
     pub(crate) cache_dir: PathBuf,
     deezer_base_url: String,
     itunes_base_url: String,
@@ -120,7 +120,7 @@ impl CoverArtArchiveClient {
         deezer_base_url: impl Into<String>,
         itunes_base_url: impl Into<String>,
     ) -> Self {
-        let http = http::build_client(Duration::from_secs(15));
+        let http = http::LazyClient::new(Duration::from_secs(15));
 
         Self {
             http,

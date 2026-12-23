@@ -1,6 +1,7 @@
 //! Shared HTTP settings for the metadata services: User-Agent, timeouts, retries
 //! on transient server errors, and request rate limiting.
 
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
@@ -61,14 +62,51 @@ pub fn redirect_policy() -> reqwest::redirect::Policy {
 ///
 /// Redirects from a public host to `localhost` or a non-internet IP address are
 /// rejected (protection against SSRF via redirect, see [`crate::net_guard`]).
-pub fn build_client(timeout: Duration) -> reqwest::Client {
+///
+/// Fails when TLS cannot be set up, e.g. without any trusted root certificate. There is no
+/// fallback client on purpose: it would have neither the timeouts nor the redirect guard.
+pub fn build_client(timeout: Duration) -> Result<reqwest::Client, reqwest::Error> {
     reqwest::Client::builder()
         .user_agent(USER_AGENT)
         .connect_timeout(Duration::from_secs(5).min(timeout))
         .timeout(timeout)
         .redirect(redirect_policy())
         .build()
-        .unwrap_or_default()
+}
+
+/// Builds a client with the given total request timeout.
+pub type ClientBuilderFn = fn(Duration) -> Result<reqwest::Client, reqwest::Error>;
+
+/// A client built on first use and shared by clones. Creating a service never fails; a client
+/// that cannot be built is an error of the request that needs it, and the next one tries again.
+#[derive(Debug, Clone)]
+pub struct LazyClient {
+    build: ClientBuilderFn,
+    timeout: Duration,
+    cell: Arc<OnceLock<reqwest::Client>>,
+}
+
+impl LazyClient {
+    /// [`build_client`] on first use.
+    pub fn new(timeout: Duration) -> Self {
+        Self::with_builder(build_client, timeout)
+    }
+
+    pub fn with_builder(build: ClientBuilderFn, timeout: Duration) -> Self {
+        Self {
+            build,
+            timeout,
+            cell: Arc::default(),
+        }
+    }
+
+    pub fn client(&self) -> Result<&reqwest::Client, reqwest::Error> {
+        if let Some(client) = self.cell.get() {
+            return Ok(client);
+        }
+        let client = (self.build)(self.timeout)?;
+        Ok(self.cell.get_or_init(|| client))
+    }
 }
 
 /// Whether the URL points directly at `localhost` or a non-public IP address.

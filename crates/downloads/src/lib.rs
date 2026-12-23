@@ -86,7 +86,7 @@ pub trait DownloadProvider: Send + Sync {
 
 /// Direct download provider over HTTP/HTTPS.
 pub struct HttpDownloadProvider {
-    client: reqwest::Client,
+    client: metadata::http::LazyClient,
 }
 
 impl Default for HttpDownloadProvider {
@@ -97,20 +97,26 @@ impl Default for HttpDownloadProvider {
 
 impl HttpDownloadProvider {
     pub fn new() -> Self {
-        let client = reqwest::Client::builder()
-            .user_agent(format!(
-                "Auralune/{} ( legal-download-client )",
-                env!("CARGO_PKG_VERSION")
-            ))
-            .connect_timeout(std::time::Duration::from_secs(30))
-            .timeout(std::time::Duration::from_secs(3600))
-            // A download URL comes from the UI or a catalog: it may not bounce to a local address.
-            .redirect(metadata::http::redirect_policy())
-            .build()
-            .unwrap_or_else(|_| reqwest::Client::new());
-
-        Self { client }
+        Self {
+            client: metadata::http::LazyClient::with_builder(
+                build_client,
+                std::time::Duration::from_secs(3600),
+            ),
+        }
     }
+}
+
+fn build_client(timeout: std::time::Duration) -> Result<reqwest::Client, reqwest::Error> {
+    reqwest::Client::builder()
+        .user_agent(format!(
+            "Auralune/{} ( legal-download-client )",
+            env!("CARGO_PKG_VERSION")
+        ))
+        .connect_timeout(std::time::Duration::from_secs(30))
+        .timeout(timeout)
+        // A download URL comes from the UI or a catalog: it may not bounce to a local address.
+        .redirect(metadata::http::redirect_policy())
+        .build()
 }
 
 #[async_trait::async_trait]
@@ -162,7 +168,7 @@ impl DownloadProvider for HttpDownloadProvider {
         info!("Starting download {} -> temp file: {:?}", url, temp_path);
 
         // 3. Start the streaming download
-        let res = self.client.get(url).send().await?;
+        let res = self.client.client()?.get(url).send().await?;
         if !res.status().is_success() {
             return Err(DownloadError::General(format!(
                 "Server returned HTTP error: {}",

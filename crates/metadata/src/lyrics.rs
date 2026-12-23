@@ -7,6 +7,7 @@
 //! LRC text ([mm:ss.xx] timestamps) from any source becomes synced lines. Word tags
 //! (`<mm:ss.xx>`, "enhanced" LRC) additionally time each word, for karaoke.
 
+use crate::http::LazyClient;
 use crate::lyrics_words::split_words;
 use lofty::config::ParseOptions;
 use lofty::file::TaggedFileExt;
@@ -16,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::path::Path;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tracing::{debug, info};
 
@@ -372,8 +373,8 @@ pub async fn fetch_lyrics_online_or_local(
 
     // 3. Fetch from the free and open LRCLIB API
     // One client for the whole process (connection pool) instead of a new one per track.
-    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-    let client = CLIENT.get_or_init(|| crate::http::build_client(Duration::from_secs(4)));
+    static CLIENT: LazyLock<LazyClient> = LazyLock::new(|| LazyClient::new(Duration::from_secs(4)));
+    let client = CLIENT.client().ok()?;
 
     let mut query = vec![
         ("track_name", title.to_string()),

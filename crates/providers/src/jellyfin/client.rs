@@ -108,7 +108,7 @@ impl JellyfinClient {
         let url = format!("{base}/Users/AuthenticateByName");
         let req = self
             .http
-            .client()
+            .client()?
             .post(url)
             .header(AUTHORIZATION, build_media_browser_header(None))
             .header(CONTENT_TYPE, "application/json")
@@ -163,7 +163,7 @@ impl JellyfinClient {
         let url = self.build_url(config, path, params)?;
         let req = self
             .http
-            .client()
+            .client()?
             .get(url)
             .header(
                 AUTHORIZATION,
@@ -192,7 +192,7 @@ impl JellyfinClient {
         let url = self.build_url(config, path, params)?;
         let mut req = self
             .http
-            .client()
+            .client()?
             .request(method, url)
             .header(
                 AUTHORIZATION,
@@ -215,7 +215,7 @@ impl JellyfinClient {
         let url = self.build_url(config, path, params)?;
         let req = self
             .http
-            .client()
+            .client()?
             .get(url)
             .header(
                 AUTHORIZATION,

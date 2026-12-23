@@ -399,7 +399,7 @@ async fn fetch_station_now_playing(kind: StationApiKind) -> Option<StationNowPla
         StationApiKind::NightwavePlaza => NIGHTWAVE_PLAZA_API,
         StationApiKind::None => return None,
     };
-    let client = metadata::http::build_client(RADIO_API_TIMEOUT);
+    let client = metadata::http::build_client(RADIO_API_TIMEOUT).ok()?;
     let resp = tokio::time::timeout(RADIO_API_TIMEOUT, client.get(url).send())
         .await
         .ok()?

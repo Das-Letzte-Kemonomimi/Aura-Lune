@@ -92,7 +92,8 @@ pub async fn perform_check(db: &Database, force: bool) -> Result<UpdateInfo, Com
     }
 
     let prefer_bazzite = crate::platform::updater::prefer_bazzite().await;
-    let client = metadata::http::build_client(API_TIMEOUT);
+    let client =
+        metadata::http::build_client(API_TIMEOUT).map_err(metadata::MetadataError::from)?;
     let ctx = CheckContext {
         api_base: GITHUB_API_BASE,
         channel: &build.channel,
@@ -154,7 +155,8 @@ pub async fn install_update(
         .as_ref()
         .filter(|_| info.available)
         .ok_or_else(|| CommandError::validation("No update available to install"))?;
-    let client = metadata::http::build_client(CHECKSUMS_TIMEOUT);
+    let client =
+        metadata::http::build_client(CHECKSUMS_TIMEOUT).map_err(metadata::MetadataError::from)?;
     let sha256 = check::resolve_sha256(&client, asset).await?;
     install::download_and_replace(&app, build.install_kind, asset, &sha256, &target).await
 }

@@ -769,7 +769,7 @@ impl MusicProvider for YouTubeMusicProvider {
         })?;
         let resp = self
             .cover_http
-            .send(self.cover_http.client().get(&target_url))
+            .send(self.cover_http.client()?.get(&target_url))
             .await?;
         read_bounded_image_response(resp, "YouTube").await
     }
