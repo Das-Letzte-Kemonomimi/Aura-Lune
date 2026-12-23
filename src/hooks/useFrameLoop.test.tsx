@@ -96,6 +96,17 @@ describe('useFrameLoop', () => {
     expect(onFrame.mock.calls.length).toBeLessThanOrEqual(6);
   });
 
+  it.each([60, 75, 90, 144, 165])('reaches a 60 fps cap on a %i Hz screen', (hz) => {
+    raf = installFakeRaf();
+    const onFrame = vi.fn();
+    renderHook(() => useFrameLoop(onFrame, { maxFps: 60 }));
+    for (let i = 0; i < hz * 2; i++) raf.step(1000 / hz);
+    expect(onFrame.mock.calls.length).toBeGreaterThanOrEqual(118);
+    expect(onFrame.mock.calls.length).toBeLessThanOrEqual(122);
+    const total = onFrame.mock.calls.reduce((sum, [f]) => sum + f.dt, 0);
+    expect(total).toBeCloseTo(2, 1); // dt is still the real time between frames
+  });
+
   it('pauses when the target element is reported invisible by IntersectionObserver', () => {
     raf = installFakeRaf();
     let trigger: (visible: boolean) => void = () => {};
