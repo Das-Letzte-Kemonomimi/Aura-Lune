@@ -35,6 +35,7 @@ mod volume_fader;
 
 pub use snapshot::EngineStatusSnapshot;
 
+use crate::analyser::Analyser;
 use crate::debounce::Debouncer;
 use crate::error::AudioEngineError;
 use crate::sync::LockExt;
@@ -73,7 +74,6 @@ pub enum PlayerEvent {
     Error(String),
     Warning(String),
     Buffering(i32),
-    Spectrum(Vec<f32>),
     Tag(String),
 }
 
@@ -157,7 +157,6 @@ struct PipelineInner {
     /// Desired bs2b passthrough, read by `probes::install_crossfeed_passthrough_guard`.
     crossfeed_bypass: Arc<AtomicBool>,
     rglimiter: gst::Element,
-    spectrum: gst::Element,
     volume: gst::Element,
     queue_sink: gst::Element,
     sink: gst::Element,
@@ -327,13 +326,8 @@ pub struct AudioEngine {
     reverb_target: Arc<AtomicBool>,
     /// Prevents stacking multiple deferred `IDLE` probes if `reverb` toggles while paused.
     reverb_probe_pending: Arc<AtomicBool>,
-    /// Spectrum frames held until the sink plays their audio (`bus::release_heard_spectrum`).
-    /// Touched only by the playback ticker and `stop`, never by a streaming thread.
-    spectrum_sync: Arc<Mutex<crate::spectrum_sync::SpectrumSync<gst::Message>>>,
-    /// Sample rate of the analyser's input, see `bus::watch_analyser_rate`.
-    analyser_rate: Arc<AtomicU32>,
-    /// Groups analyser bins for the UI. Touched only by the playback ticker.
-    display_bands: Arc<Mutex<crate::spectrum::DisplayBands>>,
+    /// Measures the audio being heard for the visualizers and level meters.
+    analyser: Arc<Analyser>,
 }
 
 /// Releases the GStreamer resources safely when the pipeline controller is dropped.

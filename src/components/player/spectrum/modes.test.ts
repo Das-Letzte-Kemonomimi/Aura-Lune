@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { MODE_DRAWERS, SPILL_DRAWERS, VISUALIZER_MODES, VisualizerRuntime, type SpectrumDrawState } from './index';
 import { sparkEdgeAlpha } from './modes/scenes';
+import { meterFraction } from './modes/stereo';
 import { STARFIELD_STATE_KEY, type StarfieldState } from './modes/starfield';
 import { plasmaField } from './modes/plasma';
 import { buildRgbLut } from './palette';
@@ -25,6 +26,7 @@ const state = (overrides: Partial<SpectrumDrawState> = {}): SpectrumDrawState =>
   left: Array(32).fill(0.6),
   right: Array(32).fill(0.4),
   stereoCount: 32,
+  peakLevels: [0.6, 0.4],
   isPlaying: true,
   time: 3.4,
   gradients: new GradientCache(),
@@ -167,7 +169,7 @@ describe('bar-family modes', () => {
     create.mockRestore();
   });
 
-  it('stereo split keeps the channels apart and peak meter shows the louder channel longer', () => {
+  it('stereo split keeps the channels apart and the peak meter reads dBFS', () => {
     const rt = new VisualizerRuntime();
     const loudLeft = { left: Array(32).fill(0.9), right: Array(32).fill(0.1) };
     for (let i = 0; i < 30; i++) MODE_DRAWERS.stereo_split(state({ rt, ...loudLeft }));
@@ -175,10 +177,11 @@ describe('bar-family modes', () => {
     expect(rt.columns('split:l', n).levels[0]).toBeGreaterThan(rt.columns('split:r', n).levels[0]);
 
     const meterRt = new VisualizerRuntime();
-    for (let i = 0; i < 30; i++) MODE_DRAWERS.peak_meter(state({ rt: meterRt, ...loudLeft }));
+    MODE_DRAWERS.peak_meter(state({ rt: meterRt, peakLevels: [1, 0.1] }));
     const meter = meterRt.columns('meter', 2);
-    expect(meter.levels[0]).toBeGreaterThan(meter.levels[1]);
-    expect(meter.peaks[0]).toBeGreaterThanOrEqual(meter.levels[0]);
+    expect(meter.levels[0]).toBe(1);
+    expect(meter.levels[1]).toBeCloseTo(meterFraction(-20), 6);
+    expect(meter.peaks[1]).toBe(meter.levels[1]);
   });
 });
 

@@ -1,0 +1,112 @@
+/**
+ * The newest visualizer frame (band levels, peak and RMS of what is being heard).
+ *
+ * Frames arrive 60×/s on their own channel and overwrite one object. Drawing loops read it on every
+ * frame they draw, so nothing here renders React. The backend analyses only while a component holds
+ * a lease (`useVisualizerFeed`) and the page is visible.
+ */
+import { useEffect } from 'react';
+import { errorMessage } from '../api/ipc';
+import { startVisualizer, stopVisualizer } from '../api/visualizer';
+import { BAND_COUNT } from '../utils/spectrumBands';
+
+export interface VisualizerFrame {
+  /** Band levels per channel, `0..1` (see `LEVEL_RANGE_DB`). */
+  readonly left: Float32Array;
+  readonly right: Float32Array;
+  /** Highest sample amplitude of the last two frames, left and right; 1 = 0 dBFS. */
+  readonly peak: Float32Array;
+  /** RMS amplitude, left and right; a full-scale sine is 0.707. */
+  readonly rms: Float32Array;
+}
+
+/** Bytes before the bands: four little-endian `u16` levels, 65535 = `LEVEL_FULL_RANGE`. */
+const HEADER_BYTES = 8;
+const LEVEL_FULL_RANGE = 2;
+const FRAME_BYTES = HEADER_BYTES + 2 * BAND_COUNT;
+
+const frame: VisualizerFrame = {
+  left: new Float32Array(BAND_COUNT),
+  right: new Float32Array(BAND_COUNT),
+  peak: new Float32Array(2),
+  rms: new Float32Array(2),
+};
+const previousPeak = new Float32Array(2);
+
+/** The newest frame. Always the same object; it is silent while nothing plays. */
+export const currentVisualizerFrame = (): VisualizerFrame => frame;
+
+/** Stores one frame from the backend. A frame of another size (a mismatched build) is ignored. */
+export function receiveVisualizerFrame(bytes: ArrayBuffer): void {
+  if (bytes.byteLength !== FRAME_BYTES) return;
+  const levels = new DataView(bytes);
+  const level = (index: number) => (levels.getUint16(index * 2, true) / 65535) * LEVEL_FULL_RANGE;
+  for (let channel = 0; channel < 2; channel++) {
+    const peak = level(channel);
+    // Slower loops skip frames: two frames together keep a short peak from going unseen
+    frame.peak[channel] = Math.max(peak, previousPeak[channel]);
+    previousPeak[channel] = peak;
+    frame.rms[channel] = level(2 + channel);
+  }
+  const bands = new Uint8Array(bytes, HEADER_BYTES);
+  for (let i = 0; i < BAND_COUNT; i++) {
+    frame.left[i] = bands[i] / 255;
+    frame.right[i] = bands[i + BAND_COUNT] / 255;
+  }
+}
+
+function clearFrame(): void {
+  for (const values of [frame.left, frame.right, frame.peak, frame.rms, previousPeak]) values.fill(0);
+}
+
+let consumers = 0;
+/** Identifies the running stream, so a late frame of a stopped one is dropped. */
+let stream: object | null = null;
+
+function reportFailure(e: unknown): void {
+  console.warn('Failed to switch the visualizer stream:', errorMessage(e));
+}
+
+function sync(): void {
+  const isWanted = consumers > 0 && !document.hidden;
+  if (isWanted === (stream !== null)) return;
+  if (isWanted) {
+    const started = {};
+    stream = started;
+    startVisualizer((bytes) => {
+      if (stream === started) receiveVisualizerFrame(bytes);
+    }).catch(reportFailure);
+  } else {
+    stream = null;
+    clearFrame();
+    stopVisualizer().catch(reportFailure);
+  }
+}
+
+/** Ends a stream that the page left running in the backend when it was reloaded. */
+export function stopStaleVisualizer(): void {
+  if (stream === null) stopVisualizer().catch(reportFailure);
+}
+
+function acquire(): () => void {
+  if (consumers === 0) document.addEventListener('visibilitychange', sync);
+  consumers += 1;
+  sync();
+  return () => {
+    consumers -= 1;
+    if (consumers === 0) document.removeEventListener('visibilitychange', sync);
+    sync();
+  };
+}
+
+/** Keeps the frames coming while the component is mounted. */
+export function useVisualizerFeed(): void {
+  useEffect(acquire, []);
+}
+
+/** Tests only: restores the initial state. */
+export function resetVisualizerFeed(): void {
+  consumers = 0;
+  stream = null;
+  clearFrame();
+}

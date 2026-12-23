@@ -134,7 +134,6 @@ const PlayerDeckBase: React.FC<PlayerDeckProps> = ({
             />
           ) : nowPlayingVisualMode === 'vumeter' ? (
             <VuMeterWidget
-              spectrum={status.spectrum}
               volume={status.volume}
               isPlaying={isPlaying}
               className="size-full"
@@ -168,5 +167,5 @@ const PlayerDeckBase: React.FC<PlayerDeckProps> = ({
   );
 };
 
-/** See `statusUnchanged` in `playerDeckMemo.ts`: skips the ~20 Hz position and spectrum changes. */
+/** See `statusUnchanged` in `playerDeckMemo.ts`: skips the ~20 Hz position changes. */
 export const PlayerDeck = React.memo(PlayerDeckBase, arePlayerDeckPropsEqual);

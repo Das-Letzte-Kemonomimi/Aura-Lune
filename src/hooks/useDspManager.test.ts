@@ -43,7 +43,6 @@ describe('useDspManager', () => {
       compressor_enabled: false,
       saturator_enabled: false,
       limiter_enabled: true,
-      spectrum: Array(16).fill(0.05),
     };
 
     setStatus = vi.fn((updater) => {

@@ -1,6 +1,6 @@
 use auralune_desktop::commands::playback::PlaybackStatusDto;
 use auralune_desktop::setup::playback_ticker::{
-    EMIT_KEEPALIVE, Emit, TICK_PLAYING, choose_emit, playback_sample, progress_between,
+    EMIT_KEEPALIVE, Emit, TICK_PLAYING, choose_emit, playback_sample,
 };
 use domain::PlaybackState;
 use domain::output_path::AudioPathInfo;
@@ -34,7 +34,6 @@ fn sample_dto(state: PlaybackState, position_ms: u64) -> PlaybackStatusDto {
         saturator_enabled: false,
         limiter_enabled: false,
         clip_detected: false,
-        spectrum: Vec::new(),
         replaygain_config: ReplayGainConfig::default(),
         replaygain_status: (0.0, 0.0, false),
         live_stream_title: None,
@@ -61,7 +60,6 @@ fn test_full_status_only_when_something_structural_changed() {
 
     let moved = PlaybackStatusDto {
         position_ms: 5_050,
-        spectrum: vec![0.5; 32],
         ..playing.clone()
     };
     assert_eq!(emit(&moved), Emit::Progress);
@@ -113,28 +111,6 @@ fn test_hidden_window_gets_one_full_status_a_second() {
     );
     assert_eq!(emit(Duration::from_millis(500)), Emit::Nothing);
     assert_eq!(emit(EMIT_KEEPALIVE), Emit::Status);
-}
-
-#[test]
-fn test_progress_carries_the_spectrum_only_when_it_changed() {
-    let mut before = sample_dto(PlaybackState::Playing, 5_000);
-    before.spectrum = vec![0.5; 2];
-    let mut after = before.clone();
-    after.position_ms = 5_050;
-
-    fn json(prev: Option<&PlaybackStatusDto>, next: &PlaybackStatusDto) -> serde_json::Value {
-        serde_json::to_value(progress_between(prev, next)).unwrap()
-    }
-    assert_eq!(
-        json(Some(&before), &after),
-        serde_json::json!({ "position_ms": 5_050, "duration_ms": 180_000 })
-    );
-    let mut louder = after.clone();
-    louder.spectrum = vec![1.0; 2];
-    assert_eq!(
-        json(Some(&before), &louder)["spectrum"],
-        serde_json::json!([1.0, 1.0])
-    );
 }
 
 #[test]

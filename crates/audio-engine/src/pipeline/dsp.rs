@@ -1,6 +1,7 @@
 //! DSP parameters (pitch, tempo, rate, engine), reverb and buffer sizes.
 
 use super::*;
+use crate::analyser::VisualFrameSink;
 
 impl AudioEngine {
     /// Updates the DSP parameters on the fly.
@@ -448,12 +449,10 @@ impl AudioEngine {
         self.inner.lock_safe().cached_capabilities.clone()
     }
 
-    /// Enables or disables GStreamer `spectrum` bus messages when UI visualizers mount/unmount.
-    pub fn set_spectrum_enabled(&self, enabled: bool) {
-        self.inner
-            .lock_safe()
-            .spectrum
-            .set_property("post-messages", enabled);
+    /// Sends the levels and spectrum of what is being heard to `sink`, 60 times a second while
+    /// audio plays. `None` stops the analyser, which then costs nothing.
+    pub fn set_visual_frame_sink(&self, sink: Option<VisualFrameSink>) {
+        self.analyser.set_sink(sink);
     }
 }
 

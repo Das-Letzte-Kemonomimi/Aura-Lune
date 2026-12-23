@@ -28,7 +28,6 @@ pub struct PlaybackStatusDto {
     pub limiter_enabled: bool,
     /// A sample above 0 dBFS was seen since the last `reset_clip_indicator`.
     pub clip_detected: bool,
-    pub spectrum: Vec<f32>,
     pub replaygain_config: ReplayGainConfig,
     pub replaygain_status: (f64, f64, bool),
     pub live_stream_title: Option<String>,
@@ -47,12 +46,11 @@ pub struct PlaybackStatusDto {
 }
 
 impl PlaybackStatusDto {
-    /// Whether two statuses differ at most in the fields that move while a track plays
-    /// (`position_ms` and `spectrum`). Lists every field, so a new one has to be sorted here.
+    /// Whether two statuses differ at most in the field that moves while a track plays
+    /// (`position_ms`). Lists every field, so a new one has to be sorted here.
     pub fn same_except_live(&self, other: &Self) -> bool {
         let Self {
             position_ms: _,
-            spectrum: _,
             state,
             duration_ms,
             volume,
@@ -123,12 +121,9 @@ impl PlaybackStatusDto {
 
 /// The small event sent on every tick in between two full statuses.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct PlaybackProgressDto<'a> {
+pub struct PlaybackProgressDto {
     pub position_ms: u64,
     pub duration_ms: Option<u64>,
-    /// Only when it changed since the previous event.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub spectrum: Option<&'a [f32]>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

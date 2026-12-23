@@ -1,12 +1,9 @@
-//! GStreamer bus handling (EOS, errors, tags, spectrum), called by the playback ticker.
+//! GStreamer bus handling (EOS, errors, tags), called by the playback ticker.
 
 mod eos;
-mod spectrum;
 
 use super::*;
 use domain::redact::redact_urls;
-
-pub(crate) use spectrum::watch_analyser_rate;
 
 impl AudioEngine {
     /// Polls the GStreamer bus for pending messages without blocking the thread,
@@ -14,23 +11,14 @@ impl AudioEngine {
     pub fn poll_events(&self) -> Vec<PlayerEvent> {
         let mut events = Vec::new();
         let pipeline = self.inner.lock_safe().pipeline.clone();
-        let mut spectrum_msgs: Vec<gst::Message> = Vec::new();
 
         if let Some(bus) = pipeline.bus() {
             while let Some(msg) = bus.pop() {
-                if self.is_spectrum_message(&msg) {
-                    spectrum_msgs.push(msg);
-                    continue;
-                }
                 self.handle_bus_message(&pipeline, &msg, &mut events);
             }
         }
 
         self.sync_next_track(&mut events);
-
-        if let Some(spectrum) = self.release_heard_spectrum(spectrum_msgs) {
-            events.push(PlayerEvent::Spectrum(spectrum));
-        }
 
         self.drive_end_fade();
         self.check_deferred_seek_timeout();

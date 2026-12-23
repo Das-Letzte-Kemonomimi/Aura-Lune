@@ -1,6 +1,7 @@
 //! Playback commands for the frontend.
 
 use super::*;
+use tauri::ipc::{Channel, InvokeResponseBody};
 
 #[tauri::command]
 pub async fn load_file(path: String, state: State<'_, AppState>) -> Result<(), CommandError> {
@@ -108,10 +109,29 @@ pub fn set_volume(
     Ok(())
 }
 
-/// Enables or disables GStreamer spectrum bus messages based on mounted UI consumers.
+/// Sends the levels and spectrum of what is being heard to `frames`, 60 times a second while audio
+/// plays and the window is open. The layout is `VisualFrame::to_bytes`. A new call replaces the
+/// previous receiver. Not `async`, so that a start and a stop keep their order.
 #[tauri::command]
-pub fn set_spectrum_enabled(enabled: bool, state: State<'_, AppState>) -> Result<(), CommandError> {
-    state.engine.set_spectrum_enabled(enabled);
+pub fn start_visualizer(
+    frames: Channel<InvokeResponseBody>,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    let app_state = state.inner().clone();
+    state
+        .engine
+        .set_visual_frame_sink(Some(Arc::new(move |frame| {
+            if !app_state.window_hidden.load(Ordering::Relaxed) {
+                let _ = frames.send(InvokeResponseBody::Raw(frame.to_bytes()));
+            }
+        })));
+    Ok(())
+}
+
+/// Stops the frames of [`start_visualizer`] and the analyser behind them.
+#[tauri::command]
+pub fn stop_visualizer(state: State<'_, AppState>) -> Result<(), CommandError> {
+    state.engine.set_visual_frame_sink(None);
     Ok(())
 }
 

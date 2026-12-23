@@ -6,7 +6,7 @@ import type { PlayerDeckProps } from './PlayerDeck';
 
 const base = (overrides: Record<string, unknown> = {}) =>
   ({
-    status: { ...DEFAULT_PLAYBACK_STATUS, state: 'Playing', position_ms: 12_300, spectrum: [0.1, 0.2] },
+    status: { ...DEFAULT_PLAYBACK_STATUS, state: 'Playing', position_ms: 12_300 },
     tracks: [],
     loc: {},
     language: 'en',
@@ -15,9 +15,9 @@ const base = (overrides: Record<string, unknown> = {}) =>
   }) as unknown as PlayerDeckProps;
 
 describe('arePlayerDeckPropsEqual', () => {
-  it('ignores ~20 Hz position and spectrum churn within the same second', () => {
+  it('ignores ~20 Hz position churn within the same second', () => {
     const a = base();
-    const b = base({ status: { ...a.status, position_ms: 12_900, spectrum: [0.9, 0.8] }, tracks: a.tracks, loc: a.loc, handlePlayPause: a.handlePlayPause });
+    const b = base({ status: { ...a.status, position_ms: 12_900 }, tracks: a.tracks, loc: a.loc, handlePlayPause: a.handlePlayPause });
     expect(arePlayerDeckPropsEqual(a, b)).toBe(true);
   });
 

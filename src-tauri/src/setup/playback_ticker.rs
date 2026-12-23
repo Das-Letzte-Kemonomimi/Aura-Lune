@@ -43,8 +43,7 @@ pub const PLAYBACK_ERROR_EVENT: &str = "auralune://playback-error";
 /// `{ "track_id", "play_count", "last_played_at" }`.
 pub const PLAY_RECORDED_EVENT: &str = "auralune://play-recorded";
 
-/// Tick interval while playing (smooth progress bar and visualisations). Matches
-/// `audio_engine::spectrum::SPECTRUM_INTERVAL`, so each tick shows one fresh spectrum frame.
+/// Tick interval while playing (smooth progress bar).
 pub const TICK_PLAYING: Duration = Duration::from_millis(50);
 /// Tick interval while paused / stopped.
 pub const TICK_IDLE: Duration = Duration::from_millis(250);
@@ -65,7 +64,7 @@ pub enum Emit {
 ///
 /// `prev` is what the frontend knows (the status behind the last event of either kind) and
 /// `since_status` the time since the last full status. The full status goes out when something
-/// other than the position or spectrum changed, and at least once a second. While the window is
+/// other than the position changed, and at least once a second. While the window is
 /// hidden in the tray only that once-a-second status is sent.
 pub fn choose_emit(
     prev: Option<&PlaybackStatusDto>,
@@ -85,23 +84,10 @@ pub fn choose_emit(
     if !next.same_except_live(prev) {
         return Emit::Status;
     }
-    if next.position_ms != prev.position_ms || next.spectrum != prev.spectrum {
+    if next.position_ms != prev.position_ms {
         return Emit::Progress;
     }
     Emit::Nothing
-}
-
-/// The progress event that takes the frontend from `prev` to `next`.
-pub fn progress_between<'a>(
-    prev: Option<&PlaybackStatusDto>,
-    next: &'a PlaybackStatusDto,
-) -> PlaybackProgressDto<'a> {
-    let is_known = prev.is_some_and(|prev| prev.spectrum == next.spectrum);
-    PlaybackProgressDto {
-        position_ms: next.position_ms,
-        duration_ms: next.duration_ms,
-        spectrum: (!is_known).then_some(next.spectrum.as_slice()),
-    }
 }
 
 /// Ticker stop flag and the lock of the running tick: [`stop_playback_ticker`] waits until
@@ -171,7 +157,10 @@ fn run(app: AppHandle) {
         match emit {
             Emit::Nothing => {}
             Emit::Progress => {
-                let progress = progress_between(last_emitted.as_deref(), status);
+                let progress = PlaybackProgressDto {
+                    position_ms: status.position_ms,
+                    duration_ms: status.duration_ms,
+                };
                 let _ = app.emit(PLAYBACK_PROGRESS_EVENT, progress);
             }
             Emit::Status => {

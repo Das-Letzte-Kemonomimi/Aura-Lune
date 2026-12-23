@@ -4,7 +4,7 @@ import type { PlayerDeckProps } from './PlayerDeck';
 /**
  * `PlayerView` renders ~10×/s (live status), and this column holds heavy widgets (vinyl, tape, VU).
  * It re-renders only when the status fields it actually uses change: the position rounded to
- * a second (counter and tape wind); the spectrum is not compared (the VU reads it from the store).
+ * a second (counter and tape wind).
  */
 function statusUnchanged(a: PlaybackStatus, b: PlaybackStatus): boolean {
   return (

@@ -48,6 +48,7 @@ base64 = "0.23"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "query", "form", "rustls"] }
 rustfft = "6"
+rtrb = "0.4"
 ebur128 = "0.1.11"
 tract-onnx = "0.23"
 # Used by sound-embed tests; keep at the version tract-onnx depends on.

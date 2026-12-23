@@ -60,8 +60,6 @@ export interface AudioPathInfo {
 export interface PlaybackProgress {
   position_ms: number;
   duration_ms: number | null;
-  /** Only when it changed since the previous event. */
-  spectrum?: number[];
 }
 
 export interface PlaybackStatus {
@@ -89,7 +87,6 @@ export interface PlaybackStatus {
   limiter_enabled?: boolean;
   /** A sample above 0 dBFS was seen since the last `reset_clip_indicator`. */
   clip_detected?: boolean;
-  spectrum?: number[];
   replaygain_config?: {
     mode: 'Off' | 'Track' | 'Album';
     pre_amp_db: number;

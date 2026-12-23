@@ -83,7 +83,6 @@ export const BigScreenStage: React.FC<BigScreenStageProps> = React.memo(({
     rateRatio = 1.0,
     engine = 'Bypass',
     dspBadgeTitle,
-    spectrum = [],
     currentLang = 'en',
     vinylRpm = 33,
     onVinylRpmChange,
@@ -186,7 +185,6 @@ export const BigScreenStage: React.FC<BigScreenStageProps> = React.memo(({
             )}
           >
             <VuMeterWidget
-              spectrum={spectrum}
               volume={volume}
               isPlaying={isPlaying}
               className="h-52 w-full px-3.5 py-2.5"

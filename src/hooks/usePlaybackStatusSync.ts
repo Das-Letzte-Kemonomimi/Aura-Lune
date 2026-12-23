@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import { invoke } from '../api/ipc';
-import { currentVolume, livePlayback, syncSpectrumEnabled } from '../state/livePlayback';
+import { currentVolume, livePlayback } from '../state/livePlayback';
 import { clearRecapCache } from '../state/recapCache';
 import { shouldCommitStatus } from '../state/statusCommit';
+import { stopStaleVisualizer } from '../state/visualizerFeed';
 import type { PlaybackProgress, PlaybackStatus } from '../types/playback';
 import type { TrackRecord } from '../types/library';
 import { isProviderUri } from '../utils/providerUri';
@@ -39,7 +40,7 @@ export interface UsePlaybackStatusSyncOptions {
 
 /**
  * Follows the engine. The backend (setup/playback_ticker.rs) emits
- * - `auralune://playback-progress` ~20×/s while playing: position and spectrum, which go to
+ * - `auralune://playback-progress` ~20×/s while playing: the position, which goes to
  *   `livePlayback` without touching the React state,
  * - `auralune://playback-status` when anything else changes, and at least once a second; the
  *   React state is updated only on meaningful changes (`shouldCommitStatus`).
@@ -58,12 +59,12 @@ export function usePlaybackStatusSync(options: UsePlaybackStatusSyncOptions) {
   };
 
   const applyStatus = useStableCallback((res: PlaybackStatus) => {
-    // "Live" frame: position (unless seeking), spectrum, and volume (unless dragging).
+    // "Live" frame: position (unless seeking) and volume (unless dragging).
     const volume = isVolumeInteractingRef.current ? currentVolume(statusRef.current.volume) : res.volume;
     if (isSeekingRef.current) {
-      livePlayback.publish({ spectrum: res.spectrum, volume });
+      livePlayback.publish({ volume });
     } else {
-      livePlayback.publish({ positionMs: res.position_ms, spectrum: res.spectrum, volume });
+      livePlayback.publish({ positionMs: res.position_ms, volume });
       statusRef.current = { ...statusRef.current, ...res, volume };
     }
 
@@ -123,12 +124,10 @@ export function usePlaybackStatusSync(options: UsePlaybackStatusSyncOptions) {
     );
   });
 
-  useTauriEvent<PlaybackProgress>('auralune://playback-progress', ({ position_ms: positionMs, spectrum }) => {
+  useTauriEvent<PlaybackProgress>('auralune://playback-progress', ({ position_ms: positionMs }) => {
     lastEventAtRef.current = Date.now();
-    if (isSeekingRef.current) {
-      livePlayback.publish({ spectrum });
-    } else {
-      livePlayback.publish({ positionMs, spectrum });
+    if (!isSeekingRef.current) {
+      livePlayback.publish({ positionMs });
       statusRef.current = { ...statusRef.current, position_ms: positionMs };
     }
     enforceSectionLoop(positionMs, statusRef.current.state);
@@ -156,7 +155,7 @@ export function usePlaybackStatusSync(options: UsePlaybackStatusSyncOptions) {
   // arriving (e.g. an environment without the ticker), the status is polled while visible.
   useEffect(() => {
     let cancelled = false;
-    syncSpectrumEnabled();
+    stopStaleVisualizer();
     const fetchOnce = () => {
       invoke<PlaybackStatus>('get_status')
         .then((res) => {

@@ -44,8 +44,6 @@ const WAYBAR_INTERVAL: Duration = Duration::from_millis(500);
 /// What the ticker remembers from one tick to the next.
 #[derive(Default)]
 pub struct TickState {
-    /// The newest spectrum; empty while nothing plays.
-    spectrum: Vec<f32>,
     last_pos_ms: u64,
     last_track_id: Option<String>,
     waybar: Option<WaybarExport>,
@@ -123,7 +121,7 @@ pub struct Tick {
 }
 
 /// One playback ticker tick: the **only** place that drains the engine bus
-/// (`poll_events`: EOS → next track, loop, tags, spectrum), detects position jumps back
+/// (`poll_events`: EOS → next track, loop, tags), detects position jumps back
 /// and writes the Waybar status. Called only by `setup::playback_ticker`; commands
 /// read [`snapshot_status`] or the buffered `AppState.last_status`.
 pub fn tick_status(state: &AppState, tick: &mut TickState, errors: &mut Vec<String>) -> Tick {
@@ -131,9 +129,6 @@ pub fn tick_status(state: &AppState, tick: &mut TickState, errors: &mut Vec<Stri
 
     for event in state.engine.poll_events() {
         match event {
-            PlayerEvent::Spectrum(mags) => {
-                tick.spectrum = mags;
-            }
             PlayerEvent::TrackLooped => {
                 info!("get_status: received PlayerEvent::TrackLooped (track looped / Repeat)");
                 notify_track_looped(state);
@@ -202,10 +197,6 @@ pub fn tick_status(state: &AppState, tick: &mut TickState, errors: &mut Vec<Stri
     let snap = state.engine.status_snapshot();
     let live_stream = is_live_stream(snap.current_item.as_ref(), snap.current_uri.as_deref());
 
-    if snap.state != PlaybackState::Playing {
-        tick.spectrum.clear();
-    }
-
     for tag in pending_tags {
         handle_stream_tag(state, snap.current_item.as_ref(), live_stream, tag);
     }
@@ -233,12 +224,7 @@ pub fn tick_status(state: &AppState, tick: &mut TickState, errors: &mut Vec<Stri
         crossfade_ms: snap.crossfade_duration_ms,
         silence_trimming: snap.silence_trimming,
         is_overlapping: snap.is_overlapping,
-        status: Arc::new(build_status_dto(
-            state,
-            snap,
-            live_stream,
-            tick.spectrum.clone(),
-        )),
+        status: Arc::new(build_status_dto(state, snap, live_stream)),
     }
 }
 
@@ -334,12 +320,7 @@ fn waybar_status(
 pub fn snapshot_status(state: &AppState) -> PlaybackStatusDto {
     let snap = state.engine.status_snapshot();
     let live_stream = is_live_stream(snap.current_item.as_ref(), snap.current_uri.as_deref());
-    let spectrum = if snap.state == PlaybackState::Playing {
-        last_tick_spectrum(state)
-    } else {
-        Vec::new()
-    };
-    build_status_dto(state, snap, live_stream, spectrum)
+    build_status_dto(state, snap, live_stream)
 }
 
 /// The length that the status reports: the engine's, or, while stopped, the one the current
@@ -358,21 +339,10 @@ pub fn status_duration_ms(snap: &EngineStatusSnapshot) -> Option<u64> {
         .filter(|&ms| ms > 0)
 }
 
-/// The spectrum that the ticker reported last (only the ticker receives new ones).
-fn last_tick_spectrum(state: &AppState) -> Vec<f32> {
-    state
-        .last_status
-        .read_safe()
-        .as_ref()
-        .map(|status| status.spectrum.clone())
-        .unwrap_or_default()
-}
-
 fn build_status_dto(
     state: &AppState,
     snap: EngineStatusSnapshot,
     live_stream: bool,
-    spectrum: Vec<f32>,
 ) -> PlaybackStatusDto {
     let pos_ms = snap.position.map(|d| d.as_millis() as u64).unwrap_or(0);
     let dur_ms = status_duration_ms(&snap);
@@ -433,7 +403,6 @@ fn build_status_dto(
         saturator_enabled: snap.saturator_enabled,
         limiter_enabled: snap.limiter_enabled,
         clip_detected: snap.clip_detected,
-        spectrum,
         replaygain_config: snap.replaygain_config,
         replaygain_status: snap.replaygain_status,
         live_stream_title,

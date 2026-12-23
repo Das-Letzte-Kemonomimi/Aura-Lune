@@ -135,7 +135,6 @@ impl AudioEngine {
         Self::park_reverb(unused_reverb);
         self.rebuild_deck_unlocked()?;
         dsp.reset();
-        self.clear_spectrum_sync();
         self.apply_output_target(&sink);
 
         if state == PlaybackState::Stopped {

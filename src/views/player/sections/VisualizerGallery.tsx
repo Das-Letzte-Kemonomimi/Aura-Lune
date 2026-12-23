@@ -8,9 +8,9 @@ import {
   type VisualizerMode,
 } from '../../../components/player/spectrum';
 import { useFrameLoop } from '../../../hooks/useFrameLoop';
-import { livePlayback, useSpectrumConsumer } from '../../../state/livePlayback';
+import { currentVisualizerFrame, useVisualizerFeed } from '../../../state/visualizerFeed';
 import { GradientCache } from '../../../utils/canvasDraw';
-import { foldBands, splitStereo, updateBands, type BandState } from '../../../utils/spectrumBands';
+import { BAND_COUNT, foldBands, updateBands, type BandState } from '../../../utils/spectrumBands';
 
 /** Each thumbnail is drawn at this size (CSS px) and shown at half of it, so modes with fixed gaps still read as themselves. */
 const DRAW_WIDTH = 264;
@@ -37,8 +37,6 @@ interface GalleryState {
   left: BandState;
   right: BandState;
   folded: number[];
-  rawLeft: number[];
-  rawRight: number[];
 }
 
 export interface VisualizerGalleryProps {
@@ -50,7 +48,7 @@ export interface VisualizerGalleryProps {
 
 /** Every visualizer running live on the current song, so it is chosen by look instead of by name. */
 export const VisualizerGallery: React.FC<VisualizerGalleryProps> = ({ loc, mode, isPlaying, onSelect }) => {
-  useSpectrumConsumer();
+  useVisualizerFeed();
   const rootRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef<GalleryState | null>(null);
 
@@ -58,19 +56,18 @@ export const VisualizerGallery: React.FC<VisualizerGalleryProps> = ({ loc, mode,
     ({ dt }) => {
       const state = stateRef.current;
       if (!state) return false;
-      const { mono, left, right, folded, rawLeft, rawRight, scale } = state;
-      const { spectrum } = livePlayback.getSnapshot();
-      const count = foldBands(spectrum, folded);
-      const stereoCount = splitStereo(spectrum, rawLeft, rawRight);
-      const monoMoving = updateBands(mono, folded, count, isPlaying, dt);
-      const leftMoving = updateBands(left, rawLeft, stereoCount, isPlaying, dt);
-      const rightMoving = updateBands(right, rawRight, stereoCount, isPlaying, dt);
+      const { mono, left, right, folded, scale } = state;
+      const live = currentVisualizerFrame();
+      foldBands(live.left, live.right, folded);
+      const monoMoving = updateBands(mono, folded, BAND_COUNT, isPlaying, dt);
+      const leftMoving = updateBands(left, live.left, BAND_COUNT, isPlaying, dt);
+      const rightMoving = updateBands(right, live.right, BAND_COUNT, isPlaying, dt);
       if (isPlaying) state.time += dt;
 
       let busy = false;
       for (const { canvas, ctx, mode: drawn, runtime, gradients } of state.thumbnails) {
         if (!state.visible.has(canvas)) continue;
-        if (isPlaying) runtime.feedHistory(mono.smoothed, count, dt);
+        if (isPlaying) runtime.feedHistory(mono.smoothed, BAND_COUNT, dt);
         ctx.setTransform(scale, 0, 0, scale, 0, 0);
         ctx.clearRect(0, 0, DRAW_WIDTH, DRAW_HEIGHT);
         const frame = {
@@ -81,10 +78,11 @@ export const VisualizerGallery: React.FC<VisualizerGalleryProps> = ({ loc, mode,
           dt,
           bands: mono.smoothed,
           peaks: mono.peaks,
-          count,
+          count: BAND_COUNT,
           left: left.smoothed,
           right: right.smoothed,
-          stereoCount,
+          stereoCount: BAND_COUNT,
+          peakLevels: live.peak,
           isPlaying,
           time: state.time,
           gradients,
@@ -122,8 +120,6 @@ export const VisualizerGallery: React.FC<VisualizerGalleryProps> = ({ loc, mode,
       left: freshBands(),
       right: freshBands(),
       folded: [],
-      rawLeft: [],
-      rawRight: [],
     };
     wake();
     if (!canObserve) return;

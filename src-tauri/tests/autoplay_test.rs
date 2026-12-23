@@ -39,7 +39,6 @@ fn status(position_ms: u64, id: &str) -> PlaybackStatusDto {
         saturator_enabled: false,
         limiter_enabled: false,
         clip_detected: false,
-        spectrum: Vec::new(),
         replaygain_config: ReplayGainConfig::default(),
         replaygain_status: (0.0, 0.0, false),
         live_stream_title: None,

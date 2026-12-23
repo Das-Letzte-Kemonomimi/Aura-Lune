@@ -29,6 +29,13 @@ describe('OnsetDetector', () => {
     expect(d.update(frame(0.9), 32, dt)).toBeGreaterThan(0);
   });
 
+  it('fires on a rise that takes three frames', () => {
+    const d = new OnsetDetector();
+    for (let i = 0; i < 30; i++) d.update(frame(0.2), 32, dt);
+    const bursts = [0.25, 0.3, 0.35].map((v) => d.update(frame(v), 32, dt));
+    expect(Math.max(...bursts)).toBeGreaterThan(0);
+  });
+
   it('starts over after reset', () => {
     const d = new OnsetDetector();
     d.update(frame(0), 32, dt);

@@ -76,7 +76,6 @@ describe('usePlaybackController', () => {
       compressor_enabled: false,
       saturator_enabled: false,
       limiter_enabled: true,
-      spectrum: Array(16).fill(0.05),
     };
 
     setStatus = vi.fn((updater) => {
@@ -378,7 +377,6 @@ describe('usePlaybackController', () => {
       ...mockStatus,
       state: 'Playing',
       position_ms,
-      spectrum: [position_ms / 1000],
       ...extra,
     });
 
@@ -395,7 +393,6 @@ describe('usePlaybackController', () => {
       });
 
       expect(livePlayback.getSnapshot()).toMatchObject({ ready: true, positionMs: 10_300 });
-      expect(livePlayback.getSnapshot().spectrum).toEqual([10.3]);
       // The updater is called, but without structural changes it returns the previous object (no re-render).
       expect(mockStatus.position_ms).toBe(10_000);
 
@@ -407,18 +404,15 @@ describe('usePlaybackController', () => {
     it('takes progress events without touching the App state', async () => {
       const { result } = setupHook();
       await act(async () => {});
-      act(() => emitStatus({ ...mockStatus, state: 'Playing', position_ms: 1_000, spectrum: [0.1] }));
+      act(() => emitStatus({ ...mockStatus, state: 'Playing', position_ms: 1_000 }));
       setStatus.mockClear();
 
-      act(() => emitProgress({ position_ms: 1_050, duration_ms: 200_000, spectrum: [0.7] }));
-      expect(livePlayback.getSnapshot()).toMatchObject({ positionMs: 1_050, spectrum: [0.7] });
-      // Without a spectrum the previous one stays.
-      act(() => emitProgress({ position_ms: 1_100, duration_ms: 200_000 }));
-      expect(livePlayback.getSnapshot()).toMatchObject({ positionMs: 1_100, spectrum: [0.7] });
+      act(() => emitProgress({ position_ms: 1_050, duration_ms: 200_000 }));
+      expect(livePlayback.getSnapshot()).toMatchObject({ positionMs: 1_050 });
 
       act(() => result.current.handleSeekPreview(90_000));
-      act(() => emitProgress({ position_ms: 1_150, duration_ms: 200_000, spectrum: [0.2] }));
-      expect(livePlayback.getSnapshot()).toMatchObject({ positionMs: 90_000, spectrum: [0.2] });
+      act(() => emitProgress({ position_ms: 1_150, duration_ms: 200_000 }));
+      expect(livePlayback.getSnapshot()).toMatchObject({ positionMs: 90_000 });
       expect(setStatus).not.toHaveBeenCalled();
     });
 

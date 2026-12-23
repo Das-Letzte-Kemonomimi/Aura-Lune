@@ -1,6 +1,7 @@
 //! All integration tests of this crate, linked as one binary: one module per area.
 //! Add a new test file next to this one and declare it here.
 
+mod analyser_levels_test;
 mod analysis_test;
 mod audio_path_test;
 mod auto_eq_apply_test;
@@ -17,7 +18,6 @@ mod dsp_node_test;
 mod dsp_resync_test;
 mod early_seek_test;
 mod eos_transition_test;
-mod equalizer_and_spectrum_test;
 mod failed_switch_test;
 mod file_report_test;
 mod gapless_test;
@@ -41,9 +41,9 @@ mod sound_clip_test;
 mod sound_models_test;
 mod sound_profile_test;
 mod spectrum_stereo_test;
-mod spectrum_sync_test;
 mod spectrum_test;
 mod stem_repeat_test;
 mod tag_preservation_test;
 mod uri_test;
+mod volume_fader_test;
 mod volume_test;

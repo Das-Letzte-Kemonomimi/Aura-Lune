@@ -254,7 +254,6 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
             actions={<span className="font-mono text-xs text-fg-muted">{loc.dsp.spectrumMeta}</span>}
           />
           <SpectrumVisualizer
-            spectrum={status.spectrum}
             isPlaying={status.state === 'Playing'}
             currentLang={props.currentLang ?? props.language}
             className="mt-2.5 h-22 w-full"

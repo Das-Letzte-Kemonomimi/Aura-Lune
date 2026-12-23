@@ -4,7 +4,8 @@ export type BandBuffer = { length: number; [index: number]: number };
 
 /**
  * Resamples `srcCount` bands of `src` into `dstCount` values of `out` with a Catmull-Rom spline over
- * the band index (`t = j * (srcCount - 1) / (dstCount - 1)`), clamped to `0..1`. Writes into `out`
+ * the band index (`t = j * (srcCount - 1) / (dstCount - 1)`), clamped to `0..1`. With fewer columns than bands a
+ * column takes the highest band it covers, so a narrow tone is never skipped. Writes into `out`
  * without allocating and returns `dstCount`. One source band fills every column; no source → zeros.
  */
 export function resampleBands(src: ArrayLike<number>, srcCount: number, dstCount: number, out: BandBuffer): number {
@@ -14,9 +15,17 @@ export function resampleBands(src: ArrayLike<number>, srcCount: number, dstCount
     for (let j = 0; j < dstCount; j++) out[j] = 0;
     return dstCount;
   }
-  if (n === 1 || dstCount === 1) {
+  if (n === 1) {
     const v = clamp01(src[0]);
     for (let j = 0; j < dstCount; j++) out[j] = v;
+    return dstCount;
+  }
+  if (dstCount < n) {
+    for (let j = 0; j < dstCount; j++) {
+      let high = 0;
+      for (let i = Math.floor((j * n) / dstCount); i < ((j + 1) * n) / dstCount; i++) high = Math.max(high, src[i]);
+      out[j] = clamp01(high);
+    }
     return dstCount;
   }
   const scale = (n - 1) / (dstCount - 1);

@@ -14,6 +14,8 @@ pub fn on_exit(app: &AppHandle) {
     };
     info!("Quitting Auralune: saving state and releasing resources");
     crate::setup::playback_ticker::stop_playback_ticker();
+    // The receiver holds the state, which holds the engine.
+    state.engine.set_visual_frame_sink(None);
     crate::setup::playback_ticker::flush_listening_on_exit(&state);
     // Debounced writers must not fire after the final saves below (they would store the stopped
     // engine, position 0).

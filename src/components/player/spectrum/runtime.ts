@@ -11,7 +11,7 @@ import { ParticlePool } from './particlePool';
 
 /** Rows kept for the time-history modes (2.4 s at 20 Hz). */
 export const HISTORY_CAPACITY = 48;
-/** History rows per second; matches the backend spectrum rate. */
+/** History rows per second. */
 export const HISTORY_HZ = 20;
 const HISTORY_STEP = 1 / HISTORY_HZ;
 /** After a long stall (hidden tab) the history takes one row instead of catching up. */
