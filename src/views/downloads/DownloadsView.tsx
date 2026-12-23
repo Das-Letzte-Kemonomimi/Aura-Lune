@@ -29,7 +29,7 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({ loc, downloads, on
           actions={
             <>
               {activeCount > 0 && (
-                <Badge tone="cyan" mono>
+                <Badge mono>
                   {activeCount}
                 </Badge>
               )}

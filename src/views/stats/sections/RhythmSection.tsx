@@ -44,6 +44,7 @@ export const RhythmSection = React.memo(function RhythmSection({ recap, loc, for
           className="mx-auto w-full max-w-md self-center"
         />
         <WeekHeatmap
+          tone="purple"
           label={loc.stats.weekHeatLabel}
           tableHeaders={[loc.stats.tableWeekdayHour, loc.stats.tableListening]}
           cells={rhythm.heatmap}
@@ -58,6 +59,7 @@ export const RhythmSection = React.memo(function RhythmSection({ recap, loc, for
             <ChartTitle>{loc.stats.calendarLabel}</ChartTitle>
             <p className="mb-3 text-xs text-fg-muted">{loc.stats.calendarHint}</p>
             <CalendarHeatmap
+              tone="purple"
               label={loc.stats.calendarLabel}
               tableHeaders={[loc.stats.tableDay, loc.stats.tableListening]}
               days={rhythm.daily}

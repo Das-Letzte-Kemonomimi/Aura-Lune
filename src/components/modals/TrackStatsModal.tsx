@@ -92,7 +92,7 @@ export const TrackStatsModal: React.FC<TrackStatsModalProps> = ({
           <div className="mb-1 flex flex-wrap items-center gap-2">
             <h3 className="text-xl font-bold text-fg">{track.title}</h3>
             {track.source === 'ytdlp' && (
-              <Badge tone="purple" size="xs" mono>
+              <Badge size="xs" mono>
                 yt-dlp
               </Badge>
             )}
@@ -111,7 +111,6 @@ export const TrackStatsModal: React.FC<TrackStatsModalProps> = ({
         <div className="grid grid-cols-3 gap-2.5">
           <StatTile
             size="sm"
-            tone="amber"
             icon={<Flame size={14} />}
             label={loc.player.playCount}
             value={<span className="text-2xl">{track.play_count || 0}</span>}
@@ -119,7 +118,6 @@ export const TrackStatsModal: React.FC<TrackStatsModalProps> = ({
           />
           <StatTile
             size="sm"
-            tone="purple"
             icon={<Clock size={14} />}
             label={loc.trackStatsModal.totalTime}
             value={formatTotalTime(totalListenedMs)}
@@ -127,7 +125,6 @@ export const TrackStatsModal: React.FC<TrackStatsModalProps> = ({
           />
           <StatTile
             size="sm"
-            tone="cyan"
             icon={<RefreshCw size={14} />}
             label={loc.player.lastPlayed}
             value={formatRelativeTime(track.last_played_at)}
@@ -140,21 +137,18 @@ export const TrackStatsModal: React.FC<TrackStatsModalProps> = ({
             <div className="grid grid-cols-3 gap-2.5">
               <StatTile
                 size="sm"
-                tone="green"
                 icon={<Calendar size={14} />}
                 label={loc.trackStatsModal.firstPlayed}
                 value={formatDate(stats.data.first_played_at)}
               />
               <StatTile
                 size="sm"
-                tone="red"
                 icon={<SkipForward size={14} />}
                 label={loc.trackStatsModal.skipRate}
                 value={percent(stats.data.skip_rate)}
               />
               <StatTile
                 size="sm"
-                tone="cyan"
                 icon={<CheckCircle2 size={14} />}
                 label={loc.trackStatsModal.completion}
                 value={percent(stats.data.completion_rate)}
@@ -165,7 +159,7 @@ export const TrackStatsModal: React.FC<TrackStatsModalProps> = ({
               <Sparkline
                 label={loc.trackStatsModal.last12Months}
                 tableHeaders={[loc.trackStatsModal.tableMonth, loc.stats.tablePlays]}
-                tone="amber"
+                tone="pink"
                 values={months.map((m) => m.count)}
                 categories={months.map((m) => m.month)}
               />

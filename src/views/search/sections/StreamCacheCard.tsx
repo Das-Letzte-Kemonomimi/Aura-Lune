@@ -88,7 +88,7 @@ export const StreamCacheCard: React.FC<StreamCacheCardProps> = ({
           />
         )}
 
-        <div className="flex flex-col gap-2 rounded-xl border border-line bg-black/25 p-3">
+        <div className="flex flex-col gap-2 rounded-xl bg-black/25 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-fg">
               {fmt(

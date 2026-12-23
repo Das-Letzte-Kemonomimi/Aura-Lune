@@ -19,7 +19,7 @@ export interface HeroSectionProps {
   onOpenRecapModal?: () => void;
 }
 
-/** Title banner with the range selector, the Recap button and the listening-style chips. */
+/** Page header with the range selector, the Recap button and the listening-style chips. */
 export const HeroSection = React.memo(function HeroSection({
   loc,
   format,
@@ -30,7 +30,7 @@ export const HeroSection = React.memo(function HeroSection({
   onOpenRecapModal,
 }: HeroSectionProps) {
   return (
-    <Card variant="panel" padding="md" className="flex flex-col gap-4 border-line-accent bg-linear-135 from-accent-purple/20 to-accent-pink/15">
+    <Card variant="panel" padding="md" className="flex flex-col gap-4">
       <PageHeader
         icon={<BarChart3 />}
         title={loc.stats.title}
@@ -55,7 +55,7 @@ export const HeroSection = React.memo(function HeroSection({
         {personas.map((persona) => {
           const Icon = persona.icon;
           return (
-            <Badge key={persona.key} tone={persona.tone} size="sm" title={personaValue(persona, format)}>
+            <Badge key={persona.key} size="sm" title={personaValue(persona, format)}>
               <Icon size={13} aria-hidden="true" />
               {personaTitle(loc, persona.key)} · {personaValue(persona, format)}
             </Badge>

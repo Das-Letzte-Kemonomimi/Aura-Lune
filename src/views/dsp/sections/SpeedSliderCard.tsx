@@ -7,6 +7,8 @@ import { SPEED_NUDGES, clamp, parseSpeedEntry, round2 } from './speedSliderModel
 export interface SpeedSliderCardProps {
   label: string;
   value: number;
+  /** The value that leaves the music unchanged; any other value lights the readout. */
+  neutral: number;
   onChange: (value: number) => void;
   /** Range of the slider itself. */
   sliderMin: number;
@@ -34,6 +36,7 @@ export interface SpeedSliderCardProps {
 export function SpeedSliderCard({
   label,
   value,
+  neutral,
   onChange,
   sliderMin,
   sliderMax,
@@ -69,10 +72,12 @@ export function SpeedSliderCard({
     setDraft(null);
   };
 
+  const active = Math.abs(value - neutral) >= 0.005;
+
   return (
-    <Card>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+    <Card className="flex flex-col">
+      <div className="flex flex-col gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <label htmlFor={fieldId} className="text-sm font-semibold text-fg">
             {label}
           </label>
@@ -85,7 +90,7 @@ export function SpeedSliderCard({
             formatStep={formatStep}
           />
         </div>
-        <div className="flex flex-col items-end gap-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
           <div className="flex items-center gap-1.5">
             <TextField
               id={fieldId}
@@ -111,11 +116,11 @@ export function SpeedSliderCard({
               onBlur={commit}
               placeholder={placeholder}
               title={entryTitle}
-              className={cn('w-17 cursor-text text-center font-bold text-accent-cyan')}
+              className={cn('w-17 cursor-text text-center font-bold', active && 'text-accent-cyan')}
             />
-            <span className={cn('font-mono text-sm font-semibold text-accent-cyan')}>{unit}</span>
+            <span className={cn('font-mono text-ui font-semibold', active ? 'text-accent-cyan' : 'text-fg-secondary')}>{unit}</span>
           </div>
-          <div className={cn('flex flex-wrap items-center justify-end gap-2 text-xs font-semibold text-accent-cyan')}>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-fg-secondary">
             {info}
           </div>
         </div>
@@ -129,7 +134,7 @@ export function SpeedSliderCard({
         onChange={onChange}
         className="my-4"
       />
-      <div className="flex flex-wrap gap-1.5">
+      <div className="mt-auto flex flex-wrap gap-1.5">
         {presets.map((p) => (
           <Chip
             key={p.value}

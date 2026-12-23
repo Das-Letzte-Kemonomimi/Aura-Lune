@@ -233,7 +233,7 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
           icon={<Gauge />}
           title={loc.dsp.timePitchTitle}
         />
-        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2 lg:max-xl:[&>:last-child]:col-span-2 xl:grid-cols-3">
           <DspPitchSlider {...props} status={status} />
           <DspTempoSlider {...props} status={status} />
           <DspRateSlider {...props} status={status} />

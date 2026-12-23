@@ -24,34 +24,6 @@ interface BrowseCategoriesGridProps {
   onRetryBrowse: () => void;
 }
 
-const TILE_ACCENT_STYLES = [
-  {
-    thumb: 'bg-accent-purple/20 text-accent-purple border-accent-purple/45',
-    border: 'border-accent-purple/45 border-t-accent-purple hover:border-accent-purple',
-    scrim: 'from-accent-purple/55 via-accent-purple/15',
-  },
-  {
-    thumb: 'bg-accent-pink/20 text-accent-pink border-accent-pink/45',
-    border: 'border-accent-pink/45 border-t-accent-pink hover:border-accent-pink',
-    scrim: 'from-accent-pink/55 via-accent-pink/15',
-  },
-  {
-    thumb: 'bg-accent-cyan/20 text-accent-cyan border-accent-cyan/45',
-    border: 'border-accent-cyan/45 border-t-accent-cyan hover:border-accent-cyan',
-    scrim: 'from-accent-cyan/55 via-accent-cyan/15',
-  },
-  {
-    thumb: 'bg-accent-amber/20 text-accent-amber border-accent-amber/45',
-    border: 'border-accent-amber/45 border-t-accent-amber hover:border-accent-amber',
-    scrim: 'from-accent-amber/55 via-accent-amber/15',
-  },
-  {
-    thumb: 'bg-accent-green/20 text-accent-green border-accent-green/45',
-    border: 'border-accent-green/45 border-t-accent-green hover:border-accent-green',
-    scrim: 'from-accent-green/55 via-accent-green/15',
-  },
-] as const;
-
 export const BrowseCategoriesGrid: React.FC<BrowseCategoriesGridProps> = React.memo(({
   loc,
   activeProvider,
@@ -128,8 +100,8 @@ export const BrowseCategoriesGrid: React.FC<BrowseCategoriesGridProps> = React.m
           <CatalogSectionHeader icon={<Sparkles size={18} />} title={copy.browseAllTitle} />
           <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(38),1fr))] gap-3.5">
             {Array.from({ length: 12 }).map((_, idx) => (
-              <Card key={idx} padding="none" className="flex flex-col gap-2.5 rounded-2xl border-t-4 p-2.5">
-                <Skeleton className="aspect-square w-full rounded-xl" />
+              <Card key={idx} padding="none" className="flex flex-col gap-2.5 p-2.5">
+                <Skeleton className="aspect-square w-full rounded-lg" />
                 <Skeleton className="h-4 w-24 rounded-md" />
               </Card>
             ))}
@@ -168,8 +140,6 @@ export const BrowseCategoriesGrid: React.FC<BrowseCategoriesGridProps> = React.m
     );
   }
 
-  let runningIndex = 0;
-
   return (
     <div className="flex flex-col gap-4">
       {userLibrarySections.length > 0 && onPlayItem && onOpenCollection && (
@@ -194,24 +164,19 @@ export const BrowseCategoriesGrid: React.FC<BrowseCategoriesGridProps> = React.m
 
             <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(38),1fr))] gap-3.5">
               {group.items.map((cat) => {
-                const style = TILE_ACCENT_STYLES[runningIndex++ % TILE_ACCENT_STYLES.length];
                 return (
                   <button
                     key={cat.id}
                     type="button"
                     onClick={() => onSelectCategory(cat)}
                     style={cat.accent_color ? cssVars({ '--cat-accent': cat.accent_color }) : undefined}
-                    className={cn(
-                      'group flex cursor-pointer flex-col gap-2.5 rounded-2xl border border-t-4 bg-card p-2.5 text-left transition-colors hover:bg-surface-hover',
-                      cat.accent_color
-                        ? 'border-(--cat-accent)/55 border-t-(--cat-accent) hover:border-(--cat-accent)'
-                        : style.border,
-                    )}
+                    className="group flex cursor-pointer flex-col gap-2.5 rounded-xl bg-card p-2.5 text-left hover:bg-surface-hover"
                   >
                     <div
+                      // The provider's own colour stands in for missing artwork.
                       className={cn(
-                        'relative aspect-square w-full overflow-hidden rounded-xl border bg-cover-placeholder',
-                        style.thumb,
+                        'relative aspect-square w-full overflow-hidden rounded-lg text-fg-muted',
+                        cat.accent_color ? 'bg-(--cat-accent)/35' : 'bg-cover-placeholder',
                       )}
                     >
                       {cat.cover_url ? (
@@ -230,12 +195,6 @@ export const BrowseCategoriesGrid: React.FC<BrowseCategoriesGridProps> = React.m
                           <Disc size={34} />
                         </div>
                       )}
-                      <div
-                        className={cn(
-                          'pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-linear-to-t to-transparent opacity-65',
-                          style.scrim,
-                        )}
-                      />
                     </div>
 
                     <h4

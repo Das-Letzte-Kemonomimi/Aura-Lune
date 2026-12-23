@@ -1,8 +1,6 @@
 import type React from 'react';
 import { RotateCcw } from '../../../components/ui/icons';
 import { Badge, Button, Chip, SettingRow } from '../../../components/ui';
-import { textTones } from '../../../components/ui/tones';
-import { cn } from '../../../utils/cn';
 
 export interface ValuePreset {
   label: string;
@@ -54,20 +52,13 @@ export function PresetOptionCard({
       title={
         <span className="flex flex-wrap items-center gap-2">
           {title}
-          {isDefault && <Badge tone="green">{defaultBadge}</Badge>}
+          {isDefault && <Badge>{defaultBadge}</Badge>}
         </span>
       }
       description={description}
       control={
         <div className="flex items-center gap-2">
-          <span
-            className={cn(
-              'rounded-lg border border-line bg-black/30 px-2.5 py-0.5 font-mono text-ui font-bold tabular-nums',
-              isDefault ? textTones.green : 'text-fg',
-            )}
-          >
-            {readout}
-          </span>
+          <span className="px-2.5 py-0.5 font-mono text-ui font-bold whitespace-nowrap text-fg tabular-nums">{readout}</span>
           <Button variant="ghost" size="sm" onClick={() => onChange(defaultValue)} disabled={isDefault} title={resetTitle}>
             <RotateCcw /> {resetLabel}
           </Button>

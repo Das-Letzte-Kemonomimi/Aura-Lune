@@ -164,7 +164,7 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
         titleId={titleId}
         title={
           <>
-            {t.healthCheck.title} <span className="text-sm text-accent-pink">v1.0</span>
+            {t.healthCheck.title} <span className="text-sm text-fg-muted">v1.0</span>
           </>
         }
         subtitle={t.healthCheck.subtitle}
@@ -190,18 +190,18 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
         {!loading && health && (
           <>
             {/* Section 1: Audio backend */}
-            <div className="rounded-2xl border border-line bg-white/3 px-4 py-3.5">
+            <div className="rounded-xl bg-white/5 px-4 py-3.5">
               <div className="mb-2.5 flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Volume2 size={16} className="text-accent-pink" />
+                  <Volume2 size={16} />
                   <span className="text-sm font-bold">{t.healthCheck.audioServerBuffer}</span>
                 </div>
                 {backendActive ? (
-                  <span className="flex items-center gap-1.5 rounded-xl border border-accent-green/35 bg-accent-green/15 px-2 py-1 text-xs font-bold text-accent-green">
+                  <span className="flex items-center gap-1.5 rounded-md bg-accent-green/15 px-2 py-1 text-xs font-bold text-accent-green">
                     <CheckCircle2 size={12} /> {fmt(t.healthCheck.backendDirect, backendName)}
                   </span>
                 ) : (
-                  <span className="flex items-center gap-1.5 rounded-xl border border-accent-amber/35 bg-accent-amber/15 px-2 py-1 text-xs font-bold text-accent-amber">
+                  <span className="flex items-center gap-1.5 rounded-md bg-accent-amber/15 px-2 py-1 text-xs font-bold text-accent-amber">
                     {fmt(t.healthCheck.backendFallback, backendName)}
                   </span>
                 )}
@@ -216,7 +216,7 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
                 </div>
                 <div className="rounded-lg bg-black/25 px-2.5 py-2">
                   <div className="text-xxs text-fg-muted">{t.healthCheck.bufferLatency}</div>
-                  <div className="mt-0.5 text-ui font-semibold text-accent-pink">
+                  <div className="mt-0.5 text-ui font-semibold text-fg">
                     {health.audio_buffer_ms} ms
                   </div>
                 </div>
@@ -228,7 +228,7 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
                 </div>
                 <div className="rounded-lg bg-black/25 px-2.5 py-2">
                   <div className="text-xxs text-fg-muted">GStreamer Core</div>
-                  <div className="mt-0.5 text-ui font-semibold text-accent-purple">
+                  <div className="mt-0.5 text-ui font-semibold text-fg">
                     v{health.gstreamer_version}
                   </div>
                 </div>
@@ -236,9 +236,9 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
             </div>
 
             {/* Section 2: DSP engines */}
-            <div className="rounded-2xl border border-line bg-white/3 px-4 py-3.5">
+            <div className="rounded-xl bg-white/5 px-4 py-3.5">
               <div className="mb-2.5 flex items-center gap-2">
-                <Cpu size={16} className="text-accent-purple" />
+                <Cpu size={16} />
                 <span className="text-sm font-bold">{t.healthCheck.realtimeDsp}</span>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
@@ -260,10 +260,10 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
             </div>
 
             {/* Section 3: GStreamer audio codecs */}
-            <div className="rounded-2xl border border-line bg-white/3 px-4 py-3.5">
+            <div className="rounded-xl bg-white/5 px-4 py-3.5">
               <div className="mb-2.5 flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Layers size={16} className="text-accent-pink" />
+                  <Layers size={16} />
                   <span className="text-sm font-bold">{t.healthCheck.gstreamerCodecs}</span>
                 </div>
                 <span className="text-xs text-fg-muted">GStreamer Plugins</span>
@@ -295,12 +295,12 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
 
             {/* Section 4: database and desktop integration */}
             <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-2xl border border-line bg-white/3 px-3.5 py-3">
+              <div className="rounded-xl bg-white/5 px-3.5 py-3">
                 <div className="mb-1.5 flex items-center gap-1.5">
-                  <Database size={15} className="text-accent-purple" />
+                  <Database size={15} />
                   <span className="text-sm font-bold">{t.healthCheck.databaseIntegrity}</span>
                 </div>
-                <div className="text-ui font-semibold text-accent-green">
+                <div className="text-ui font-semibold text-fg">
                   {health.tracks_count} {t.stats.tracksUnit} • {health.albums_count} {t.library.albums.toLowerCase()}
                 </div>
                 <div className="mt-0.5 text-xxs text-fg-muted">
@@ -308,9 +308,9 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-line bg-white/3 px-3.5 py-3">
+              <div className="rounded-xl bg-white/5 px-3.5 py-3">
                 <div className="mb-1.5 flex items-center gap-1.5">
-                  <Radio size={15} className="text-accent-pink" />
+                  <Radio size={15} />
                   <span className="text-sm font-bold">{t.healthCheck.desktopIpc}</span>
                 </div>
                 <div className="mt-1 flex flex-wrap gap-1.5">

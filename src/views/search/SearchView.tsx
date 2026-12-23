@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertCircle, Globe, HardDrive, Search } from '../../components/ui/icons';
+import { AlertCircle, Globe, Search } from '../../components/ui/icons';
 import { Badge, Button, Callout, Card, EmptyState, PageHeader, ViewPage } from '../../components/ui';
 import { useSearchIntegrations } from '../../hooks/useSearchIntegrations';
 import type { Translations } from '../../i18n';
@@ -112,22 +112,12 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
   return (
     <ViewPage>
-      <Card variant="panel" padding="md">
+      <Card variant="panel" padding="md" className="flex flex-col gap-4">
         <PageHeader
           icon={<Search />}
           title={
             <span className="flex flex-wrap items-center gap-2.5">
               {copy.title}
-              {activeProvider && (
-                <Badge tone="cyan">
-                  {activeProvider.id === 'navidrome' || activeProvider.id === 'jellyfin' ? (
-                    <HardDrive size={12} />
-                  ) : (
-                    <Globe size={12} />
-                  )}{' '}
-                  {activeProvider.display_name}
-                </Badge>
-              )}
               {isStartingPlayback && (
                 <Badge tone="purple" size="sm">
                   {copy.preparingPlayback}
@@ -142,6 +132,23 @@ export const SearchView: React.FC<SearchViewProps> = ({
             </Button>
           }
         />
+        <SearchToolbar
+          loc={loc}
+          enabledProviders={enabledProviders}
+          activeProvider={activeProvider}
+          searchQuery={searchQuery}
+          onSearchQueryChange={setSearchQuery}
+          filterKind={filterKind}
+          onFilterChange={changeFilterKind}
+          isSearching={isSearching}
+          hasResults={Boolean(searchResults)}
+          canGoHome={canGoHome}
+          onGoHome={goHome}
+          onSubmitSearch={() => void runSearch()}
+          onClearSearch={clearSearch}
+          onSelectProvider={(id) => void selectProvider(id)}
+          onOpenProvidersModal={openProviders}
+        />
       </Card>
 
       {activeProvider?.limitation && activeProvider.limitation.severity !== 'info' && (
@@ -152,24 +159,6 @@ export const SearchView: React.FC<SearchViewProps> = ({
           {activeProvider.limitation.summary}
         </Callout>
       )}
-
-      <SearchToolbar
-        loc={loc}
-        enabledProviders={enabledProviders}
-        activeProvider={activeProvider}
-        searchQuery={searchQuery}
-        onSearchQueryChange={setSearchQuery}
-        filterKind={filterKind}
-        onFilterChange={changeFilterKind}
-        isSearching={isSearching}
-        hasResults={Boolean(searchResults)}
-        canGoHome={canGoHome}
-        onGoHome={goHome}
-        onSubmitSearch={() => void runSearch()}
-        onClearSearch={clearSearch}
-        onSelectProvider={(id) => void selectProvider(id)}
-        onOpenProvidersModal={openProviders}
-      />
 
       {!isLoadingProviders && enabledProviders.length === 0 ? (
         <Card variant="panel" padding="lg">

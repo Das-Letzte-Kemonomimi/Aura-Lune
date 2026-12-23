@@ -9,7 +9,6 @@ import { formatListenTime } from '../../../utils/timeFormat';
 import { fmt } from '../../../utils/fmt';
 import { catalogKindLabel, resolveSearchCopy } from '../searchCopy';
 import { CollectionTrackList } from './CollectionTrackList';
-import { CATALOG_KIND_STYLE } from './catalogKindStyle';
 import { ServerPlaylistActions } from './ServerPlaylistActions';
 
 interface CollectionDetailViewProps {
@@ -124,7 +123,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
         coverShape={isArtist ? 'round' : 'square'}
         fallbackIcon={isArtist ? <User /> : <Disc />}
         eyebrow={
-          <Badge tone={CATALOG_KIND_STYLE[collection.kind].tone} className="tracking-wider uppercase">
+          <Badge className="tracking-wider uppercase">
             {catalogKindLabel(copy, collection.kind)}
           </Badge>
         }

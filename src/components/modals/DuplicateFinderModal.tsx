@@ -158,13 +158,13 @@ export function DuplicateFinderModal({
             {groups.map((group, idx) => (
               <div
                 key={idx}
-                className="flex flex-col gap-2.5 rounded-xl border border-line bg-white/3 p-3.5"
+                className="flex flex-col gap-2.5 rounded-xl bg-white/5 p-3.5"
               >
                 <div className="flex items-center justify-between">
                   <span className="text-md font-bold text-fg">
                     🎵 {group.key}
                   </span>
-                  <Badge tone="cyan" size="md">
+                  <Badge size="md">
                     {group.count} {loc.duplicateFinder.copies}
                   </Badge>
                 </div>
@@ -176,10 +176,10 @@ export function DuplicateFinderModal({
                     return (
                       <div
                         key={track.id}
-                        className="flex items-center justify-between gap-3 rounded-lg border border-line bg-black/30 px-3 py-2"
+                        className="flex items-center justify-between gap-3 rounded-lg bg-black/25 px-3 py-2"
                       >
                         <div className="flex min-w-30 items-center gap-2">
-                          <Badge tone={isLossless ? 'green' : 'neutral'}>{track.format.toUpperCase()}</Badge>
+                          <Badge tone={isLossless ? 'cyan' : 'neutral'}>{track.format.toUpperCase()}</Badge>
                           <span className="font-mono text-xs text-fg-muted">
                             {track.bit_depth ? `${track.bit_depth}-bit ` : ''}
                             {Math.round(track.sample_rate / 1000)}kHz

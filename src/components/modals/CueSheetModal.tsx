@@ -10,7 +10,6 @@ import { type Language, getTranslations } from '../../i18n';
 import { fmt } from '../../utils/fmt';
 import { formatTime } from '../../utils/timeFormat';
 import { Button, Callout, Card, FieldLabel, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, TextArea, TextField } from '../ui';
-import { iconTileTones } from '../ui/tones';
 
 export interface CueTrackDto {
   number: number;
@@ -144,7 +143,6 @@ export const CueSheetModal: React.FC<CueSheetModalProps> = ({
                       size="sm"
                       label={loc.cueSheet.playFromIndexTooltip}
                       onClick={() => onPlayCueTrack(audioTargetOverride, track)}
-                      className={iconTileTones.purple}
                     >
                       <Play />
                     </IconButton>

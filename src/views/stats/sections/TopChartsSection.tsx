@@ -55,12 +55,7 @@ export const TopChartsSection = React.memo(function TopChartsSection({
           <IconButton size="sm" label={loc.stats.viewTrackStatsTooltip} onClick={() => onOpenStatsModal(track)}>
             <BarChart3 />
           </IconButton>
-          <IconButton
-            variant="primary"
-            size="sm"
-            label={loc.stats.playTrackTooltip}
-            onClick={() => onPlayTrack(track)}
-          >
+          <IconButton size="sm" label={loc.stats.playTrackTooltip} onClick={() => onPlayTrack(track)}>
             <Play fill="currentColor" />
           </IconButton>
         </>
@@ -91,7 +86,7 @@ export const TopChartsSection = React.memo(function TopChartsSection({
       {items.length === 0 ? (
         <PanelHint>{tab === 'genres' ? loc.stats.genresHint : loc.stats.topEmpty}</PanelHint>
       ) : (
-        <BarList label={loc.stats.topCharts} items={items.map(toItem)} tone="amber" rankChipLabels={chipLabels} />
+        <BarList label={loc.stats.topCharts} items={items.map(toItem)} tone="pink" rankChipLabels={chipLabels} />
       )}
     </SectionFrame>
   );

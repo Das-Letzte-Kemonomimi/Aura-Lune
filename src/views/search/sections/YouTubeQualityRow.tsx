@@ -25,7 +25,7 @@ export const YouTubeQualityRow: React.FC<YouTubeQualityRowProps> = ({
   ];
 
   return (
-    <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-black/25 px-3 py-2 text-xs">
+    <div className="flex flex-col gap-1.5 rounded-xl bg-black/25 px-3 py-2 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label htmlFor={id} className="font-semibold text-fg">
           {copy.youtubeQualityLabel}

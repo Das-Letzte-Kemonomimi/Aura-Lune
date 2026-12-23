@@ -150,10 +150,8 @@ export const TranscodeRangeOption: React.FC<TranscodeRangeOptionProps> = ({
               {currentTrackBookmarks.map((bm) => (
                 <span key={bm.id} className="flex items-center gap-1 rounded-md bg-white/5 px-1.5 py-0.5 text-xxs">
                   <span className="font-semibold text-fg">{bm.name}</span>
-                  <span className="font-mono text-accent-cyan">({formatTimeMs(bm.position_ms)})</span>
+                  <span className="font-mono text-accent-amber">({formatTimeMs(bm.position_ms)})</span>
                   <Button
-                    variant="tinted"
-                    tone="cyan"
                     size="sm"
                     className="px-1.5 py-0 text-xxs"
                     onClick={() => onTranscodeRangeAChange(formatTimeMs(bm.position_ms))}
@@ -162,8 +160,6 @@ export const TranscodeRangeOption: React.FC<TranscodeRangeOptionProps> = ({
                     A
                   </Button>
                   <Button
-                    variant="tinted"
-                    tone="pink"
                     size="sm"
                     className="px-1.5 py-0 text-xxs"
                     onClick={() => onTranscodeRangeBChange(formatTimeMs(bm.position_ms))}

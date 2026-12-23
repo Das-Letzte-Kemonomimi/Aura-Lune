@@ -45,7 +45,7 @@ export const LibrarySection = React.memo(function LibrarySection({
             <Sparkline
               label={loc.stats.growthLabel}
               tableHeaders={[loc.stats.tableCategory, loc.stats.libraryTracks]}
-              tone="green"
+              tone="pink"
               values={library.growth.map((g) => g.count)}
               categories={library.growth.map((g) => format.monthYear(g.month))}
               formatValue={format.number}

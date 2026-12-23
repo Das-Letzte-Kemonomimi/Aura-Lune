@@ -79,7 +79,7 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
         title={
           <span className="flex items-center gap-2">
             {loc.audioPath.title}
-            <Badge tone={isBitPerfect ? 'green' : 'purple'} className="flex items-center gap-1">
+            <Badge tone={isBitPerfect ? 'green' : 'cyan'} className="flex items-center gap-1">
               {isBitPerfect ? <ShieldCheck size={12} /> : <Sparkles size={12} />}
               {isBitPerfect ? loc.audioPath.badgeBitPerfect : loc.audioPath.badgeProcessed}
             </Badge>
@@ -87,7 +87,7 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
         }
         subtitle={loc.audioPath.subtitle}
         icon={<Radio size={20} />}
-        tone={isBitPerfect ? 'green' : 'purple'}
+        tone={isBitPerfect ? 'green' : 'cyan'}
         onClose={onClose}
         closeLabel={loc.common.close}
       />
@@ -95,33 +95,33 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
       <ModalBody className="flex flex-col gap-4">
           {/* Signal Chain Flow Visualization */}
           <div
-            className="flex items-center justify-between rounded-xl border border-line bg-black/35 px-4 py-3 text-xs text-fg-secondary"
+            className="flex items-center justify-between rounded-xl bg-black/25 px-4 py-3 text-xs text-fg-secondary"
           >
             <div className="flex items-center gap-1.5">
-              <Layers size={14} className="text-accent-cyan" />
+              <Layers size={14} />
               <strong>{loc.audioPath.source}</strong>
             </div>
             <ArrowRight size={13} className="text-fg-muted" />
             <div className="flex items-center gap-1.5">
-              <Cpu size={14} className="text-accent-purple" />
+              <Cpu size={14} />
               <strong>GStreamer</strong>
             </div>
             <ArrowRight size={13} className="text-fg-muted" />
             <div className="flex items-center gap-1.5">
-              <Sliders size={14} className={isBitPerfect ? 'text-accent-green' : 'text-accent-pink'} />
+              <Sliders size={14} className={isBitPerfect ? 'text-accent-green' : 'text-accent-cyan'} />
               <strong>{isBypass ? loc.audioPath.directBypass : status.engine}</strong>
             </div>
             <ArrowRight size={13} className="text-fg-muted" />
             <div className="flex items-center gap-1.5">
-              <Speaker size={14} className="text-accent-green" />
+              <Speaker size={14} />
               <strong>{caps.audio_backend_label} Sink</strong>
             </div>
           </div>
 
           {/* 1. Audio input source */}
-          <div className="rounded-xl border border-accent-cyan/25 bg-black/25 px-4 py-3.5">
+          <div className="rounded-xl bg-black/25 px-4 py-3.5">
             <div className="mb-2 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-ui font-bold text-accent-cyan">
+              <div className="flex items-center gap-2 text-ui font-bold text-fg">
                 <Layers size={16} />
                 <span>{loc.audioPath.inputSource}</span>
               </div>
@@ -150,22 +150,14 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
           </div>
 
           {/* 2. DSP processing & effects */}
-          <div
-            className={cn(
-              'rounded-xl border bg-black/25 px-4 py-3.5',
-              isBitPerfect ? 'border-accent-green/25' : 'border-accent-purple/25',
-            )}
-          >
+          <div className="rounded-xl bg-black/25 px-4 py-3.5">
             <div className="mb-2 flex items-center justify-between">
-              <div className={cn(
-                'flex items-center gap-2 text-ui font-bold',
-                isBitPerfect ? 'text-accent-green' : 'text-accent-purple',
-              )}>
+              <div className="flex items-center gap-2 text-ui font-bold text-fg">
                 <Cpu size={16} />
                 <span>{loc.audioPath.dspProcessing}</span>
               </div>
               <span
-                className={cn('text-xs font-semibold', isBitPerfect ? 'text-accent-green' : 'text-accent-purple')}
+                className={cn('text-xs font-semibold', isBitPerfect ? 'text-accent-green' : 'text-accent-cyan')}
               >
                 {isBypass ? loc.audioPath.directBypassZeroCpu : `${status.engine} Engine`}
               </span>
@@ -173,20 +165,20 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
             <div className="grid grid-cols-2 gap-2.5 text-ui sm:grid-cols-4">
               <div>
                 <span className="block text-fg-muted">{loc.audioPath.tempo}</span>
-                <strong className={cn(isDefaultTempo ? 'text-fg' : 'text-accent-pink')}>
+                <strong className={cn(isDefaultTempo ? 'text-fg' : 'text-accent-cyan')}>
                   {(status.tempo_ratio ?? 1.0).toFixed(2)}x
                 </strong>
               </div>
               <div>
                 <span className="block text-fg-muted">{loc.audioPath.pitch}</span>
-                <strong className={cn(isDefaultPitch ? 'text-fg' : 'text-accent-pink')}>
+                <strong className={cn(isDefaultPitch ? 'text-fg' : 'text-accent-cyan')}>
                   {(status.pitch_semitones ?? 0.0) >= 0 ? '+' : ''}
                   {(status.pitch_semitones ?? 0.0).toFixed(1)} st
                 </strong>
               </div>
               <div>
                 <span className="block text-fg-muted">{loc.audioPath.equalizer}</span>
-                <strong className={cn(status.equalizer_enabled ? 'text-accent-pink' : 'text-fg-secondary')}>
+                <strong className={cn(status.equalizer_enabled ? 'text-accent-cyan' : 'text-fg-secondary')}>
                   {status.equalizer_enabled ? loc.audioPath.activeBands : loc.audioPath.offFlat}
                 </strong>
               </div>
@@ -200,13 +192,13 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
           </div>
 
           {/* 3. Hardware output (audio sink) */}
-          <div className="rounded-xl border border-accent-green/25 bg-black/25 px-4 py-3.5">
+          <div className="rounded-xl bg-black/25 px-4 py-3.5">
             <div className="mb-2 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-ui font-bold text-accent-green">
+              <div className="flex items-center gap-2 text-ui font-bold text-fg">
                 <Speaker size={16} />
                 <span>{fmt(loc.audioPath.outputSink, caps.audio_backend_label)}</span>
               </div>
-              <span className="text-xs font-semibold text-accent-green">
+              <span className="text-xs font-semibold text-fg-secondary">
                 {sinkSubtitle}
               </span>
             </div>
@@ -236,14 +228,14 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
           <div
             className={cn(
               'flex items-center gap-2.5 rounded-xl border px-3.5 py-3 text-ui text-fg-secondary',
-              isBitPerfect ? 'bg-accent-green/10' : 'bg-accent-purple/10',
-              isBitPerfect ? 'border-accent-green/25' : 'border-accent-purple/25',
+              isBitPerfect ? 'bg-accent-green/10' : 'bg-accent-cyan/10',
+              isBitPerfect ? 'border-accent-green/25' : 'border-accent-cyan/25',
             )}
           >
             {isBitPerfect ? (
               <CheckCircle2 size={18} className="shrink-0 text-accent-green" />
             ) : (
-              <AlertCircle size={18} className="shrink-0 text-accent-purple" />
+              <AlertCircle size={18} className="shrink-0 text-accent-cyan" />
             )}
             <div className="flex flex-col gap-2">
               <span>
@@ -253,7 +245,7 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
                 <ul aria-label={loc.audioPath.activeStages} className="flex flex-wrap gap-1.5">
                   {stageNames.map((name) => (
                     <li key={name}>
-                      <Badge tone="purple">{name}</Badge>
+                      <Badge tone="cyan">{name}</Badge>
                     </li>
                   ))}
                 </ul>

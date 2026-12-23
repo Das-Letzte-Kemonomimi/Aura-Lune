@@ -85,7 +85,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               </div>
               <div>
                 <h2 id={titleId} className="text-xl font-bold">
-                  Auralune <span className="text-sm font-semibold text-accent-cyan">Kitsune Player</span>
+                  Auralune <span className="text-sm font-semibold text-fg-muted">Kitsune Player</span>
                 </h2>
                 <p className="mt-0.5 text-ui text-fg-secondary">
                   {loc.onboarding.subtitle}
@@ -94,14 +94,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </div>
 
             {/* The author's personal note */}
-            <Callout tone="purple" icon={<Heart size={16} fill="currentColor" />} className="mb-4.5 text-sm leading-normal">
-              <div className="mb-1.5 font-bold text-accent-purple">{loc.onboarding.whyAuralune}</div>
+            <Callout tone="pink" icon={<Heart size={16} fill="currentColor" />} className="mb-4.5 text-sm leading-normal">
+              <div className="mb-1.5 font-bold text-fg">{loc.onboarding.whyAuralune}</div>
               <p className="text-fg-secondary italic">{loc.onboarding.whyAuraluneDesc}</p>
             </Callout>
 
             {/* No warranty / as-is disclaimer */}
-            <Callout tone="danger" icon={<ShieldAlert size={16} />} className="mb-5 leading-normal">
-              <div className="mb-1.5 font-bold text-accent-red">{loc.onboarding.disclaimer}</div>
+            <Callout tone="amber" icon={<ShieldAlert size={16} />} className="mb-5 leading-normal">
+              <div className="mb-1.5 font-bold text-fg">{loc.onboarding.disclaimer}</div>
               <p className="text-fg-secondary">{loc.onboarding.disclaimerDesc}</p>
             </Callout>
           </div>

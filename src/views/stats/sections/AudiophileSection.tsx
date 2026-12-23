@@ -68,7 +68,7 @@ export const AudiophileSection = React.memo(function AudiophileSection({ recap, 
           <ChartTitle>{loc.stats.dspTitle}</ChartTitle>
           <BarList
             label={loc.stats.dspTitle}
-            tone="purple"
+            tone="cyan"
             items={dsp.map((d) => ({ key: d.key, label: d.label, value: d.ms, display: format.time(d.ms) }))}
           />
         </div>

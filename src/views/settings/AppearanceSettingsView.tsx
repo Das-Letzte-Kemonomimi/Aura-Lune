@@ -384,7 +384,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
 
             {/* Preview of the wallpaper in use */}
             {themeBgImage && (
-              <div className="flex items-center gap-3 rounded-xl border border-line bg-ink/20 p-2.5">
+              <div className="flex items-center gap-3 rounded-xl bg-ink/20 p-2.5">
                 {isVideoBackgroundRef(themeBgImage) ? (
                   <video
                     src={themeBgImage}

@@ -443,7 +443,7 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
                   <Button size="sm" onClick={() => onEnqueueTrack(track, true)} title={loc.harmonicSuggester.enqueueNext}>
                     <ListPlus /> {loc.harmonicSuggester.nextBtn}
                   </Button>
-                  <Button variant="primary" size="sm" onClick={() => onPlayTrack(track)} title={loc.harmonicSuggester.playNowCrossfade}>
+                  <Button size="sm" onClick={() => onPlayTrack(track)} title={loc.harmonicSuggester.playNowCrossfade}>
                     <Play fill="currentColor" /> {loc.harmonicSuggester.mixNow}
                   </Button>
                 </div>

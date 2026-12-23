@@ -12,7 +12,6 @@ import {
   Shuffle,
   type Icon,
 } from '../../components/ui/icons';
-import type { Tone } from '../../components/ui';
 import type { Recap } from '../../types/recap';
 
 /** Percent change from `previous` to `current`, rounded; `null` when there is nothing to compare with. */
@@ -53,7 +52,6 @@ export type PersonaKey =
 
 export interface Persona {
   key: PersonaKey;
-  tone: Tone;
   icon: Icon;
   /** The number that justifies the persona: a share (`0..1`), a count or milliseconds (see `unit`). */
   value: number;
@@ -73,7 +71,6 @@ const MORNING_HOURS = [5, 6, 7, 8];
 
 interface PersonaRule {
   key: PersonaKey;
-  tone: Tone;
   icon: Icon;
   unit: Persona['unit'];
   threshold: number;
@@ -89,10 +86,9 @@ function hourShare(recap: Recap, hours: number[]): number {
 
 /** Listed in priority order: it breaks ties between equally strong personas. */
 const PERSONA_RULES: PersonaRule[] = [
-  { key: 'audiophile', tone: 'cyan', icon: Headphones, unit: 'share', threshold: 0.5, measure: (r) => r.audiophile.hires_share },
+  { key: 'audiophile', icon: Headphones, unit: 'share', threshold: 0.5, measure: (r) => r.audiophile.hires_share },
   {
     key: 'night_owl',
-    tone: 'purple',
     icon: Moon,
     unit: 'share',
     threshold: 0.35,
@@ -100,7 +96,6 @@ const PERSONA_RULES: PersonaRule[] = [
   },
   {
     key: 'early_bird',
-    tone: 'amber',
     icon: Coffee,
     unit: 'share',
     threshold: 0.35,
@@ -108,18 +103,16 @@ const PERSONA_RULES: PersonaRule[] = [
   },
   {
     key: 'explorer',
-    tone: 'green',
     icon: Globe,
     unit: 'share',
     threshold: 0.5,
     measure: (r) =>
       r.totals.distinct_tracks >= MIN_DISTINCT_TRACKS_FOR_EXPLORER ? r.totals.new_tracks / r.totals.distinct_tracks : null,
   },
-  { key: 'loyalist', tone: 'pink', icon: Heart, unit: 'share', threshold: 0.25, measure: (r) => r.tops.artists[0]?.share ?? null },
-  { key: 'on_repeat', tone: 'red', icon: Repeat1, unit: 'count', threshold: 5, measure: (r) => r.habits.on_repeat?.plays ?? null },
+  { key: 'loyalist', icon: Heart, unit: 'share', threshold: 0.25, measure: (r) => r.tops.artists[0]?.share ?? null },
+  { key: 'on_repeat', icon: Repeat1, unit: 'count', threshold: 5, measure: (r) => r.habits.on_repeat?.plays ?? null },
   {
     key: 'tempo_tinkerer',
-    tone: 'cyan',
     icon: Gauge,
     unit: 'share',
     threshold: 0.1,
@@ -128,17 +121,15 @@ const PERSONA_RULES: PersonaRule[] = [
   },
   {
     key: 'album_purist',
-    tone: 'purple',
     icon: Disc,
     unit: 'share',
     threshold: 0.7,
     // Needs a mostly in-order listener, so the measure is the completion rate only while shuffle stays low.
     measure: (r) => (r.habits.shuffle_share <= 0.1 ? r.habits.completion_rate : null),
   },
-  { key: 'shuffle_spirit', tone: 'pink', icon: Shuffle, unit: 'share', threshold: 0.6, measure: (r) => r.habits.shuffle_share },
+  { key: 'shuffle_spirit', icon: Shuffle, unit: 'share', threshold: 0.6, measure: (r) => r.habits.shuffle_share },
   {
     key: 'marathoner',
-    tone: 'amber',
     icon: Clock,
     unit: 'ms',
     threshold: 3 * HOUR_MS,
@@ -155,7 +146,6 @@ export function derivePersonas(recap: Recap): Persona[] {
     if (value === null || !Number.isFinite(value) || value < rule.threshold) continue;
     candidates.push({
       key: rule.key,
-      tone: rule.tone,
       icon: rule.icon,
       value,
       unit: rule.unit,

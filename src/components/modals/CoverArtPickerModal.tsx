@@ -333,7 +333,7 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
                       <span className="mt-1.5 inline-block text-xxs font-semibold text-fg-muted">{cand.source}</span>
                     </div>
 
-                    <Button variant="primary" size="sm" onClick={() => handleApply(cand)} disabled={isApplying !== null} className="w-full">
+                    <Button size="sm" onClick={() => handleApply(cand)} disabled={isApplying !== null} className="w-full">
                       {isSelected ? <Spinner size="sm" /> : <Check />}
                       {isSelected ? t.covers.downloading : t.covers.applyCover}
                     </Button>

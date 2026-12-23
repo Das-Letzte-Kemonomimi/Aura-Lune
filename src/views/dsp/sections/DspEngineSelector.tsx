@@ -42,7 +42,7 @@ export const DspEngineSelector: React.FC<DspEngineSelectorProps> = ({
           <OptionCard key={e.id} pressed={status.engine === e.id} tone={e.tone} onClick={() => handleEngineChange(e.id)}>
             <span className="flex w-full items-center justify-between gap-2">
               <span className="text-base font-bold text-fg">{e.title}</span>
-              <Badge tone={e.tone}>{e.badge}</Badge>
+              <Badge tone={status.engine === e.id ? e.tone : 'neutral'}>{e.badge}</Badge>
             </span>
             <span className="text-xs leading-snug text-fg-secondary">{e.desc}</span>
           </OptionCard>
@@ -56,10 +56,9 @@ export const DspEngineSelector: React.FC<DspEngineSelectorProps> = ({
         </span>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-fg-secondary">{loc.dsp.blockBufferLabel}</span>
-          <span className={dspBlockSize === 2048 ? 'font-bold text-accent-green' : 'font-bold text-accent-cyan'}>
+          <span className="font-bold text-fg">
             {dspBlockSize} {loc.settings.dspBlockSizeFrames}
           </span>
-          {dspBlockSize === 2048 && <Badge tone="green">{loc.settings.dspBlockSizeDefault}</Badge>}
           {BLOCK_SIZES.map((b) => (
             <Chip
               key={b.value}

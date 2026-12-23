@@ -4,7 +4,7 @@ import { Badge } from './Badge';
 import { Card } from './Card';
 import { ChevronDown, ChevronUp } from './icons';
 import { IconTile } from './IconTile';
-import type { Tone } from './tones';
+import type { ToneOrNeutral } from './tones';
 
 export interface StatTileDelta {
   /** Change against the previous period in percent; `null` hides the chip (nothing to compare with). */
@@ -14,7 +14,8 @@ export interface StatTileDelta {
 }
 
 export interface StatTileProps {
-  tone: Tone;
+  /** Colour of the icon tile; only for a figure that reports a state. */
+  tone?: ToneOrNeutral;
   icon: React.ReactNode;
   label: string;
   value: React.ReactNode;
@@ -29,7 +30,7 @@ export interface StatTileProps {
 function DeltaChip({ delta }: { delta: StatTileDelta }) {
   if (delta.percent === null) return null;
   const { percent, label } = delta;
-  const tone = percent > 0 ? 'green' : percent < 0 ? 'red' : 'neutral';
+  const tone = percent > 0 ? 'green' : 'neutral';
   return (
     <Badge tone={tone} size="xs" mono aria-label={label} title={label}>
       {percent > 0 && <ChevronUp size={10} aria-hidden="true" />}
@@ -39,9 +40,9 @@ function DeltaChip({ delta }: { delta: StatTileDelta }) {
   );
 }
 
-/** One key figure: a tinted icon tile, a label, the value, an optional hint and a change chip. */
+/** One key figure: an icon tile, a label, the value, an optional hint and a change chip. */
 export const StatTile = React.memo(function StatTile({
-  tone,
+  tone = 'neutral',
   icon,
   label,
   value,
