@@ -212,6 +212,9 @@ impl DiscordRpcWorker {
                             }
                             if new_track {
                                 self.position_at = tokio::time::Instant::now();
+                                // The previous track's start says nothing about this one: the
+                                // overrun check would reset the position while it is held.
+                                self.last_start_unix = None;
                             }
                             if new_track || track.art_url.is_some() {
                                 self.cover_hold = None;
