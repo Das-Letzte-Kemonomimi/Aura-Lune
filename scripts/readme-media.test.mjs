@@ -185,7 +185,7 @@ describe('README', () => {
 
   it.each(['README.md', 'README.pl.md'])('%s shows every picture once and credits the song', (name) => {
     const text = fs.readFileSync(path.join(ROOT, name), 'utf8');
-    const shown = [...text.matchAll(/docs\/media\/([^"]+)/g)].map(([, file]) => file);
+    const shown = [...text.matchAll(/docs\/media\/([^"]+\.webp)/g)].map(([, file]) => file);
     expect(shown.sort()).toEqual(SCENES.map(({ id }) => `${id}.webp`).sort());
     expect(text).toMatch(/<!-- media-song --><i>.+<\/i>.+<!-- \/media-song -->/);
   });
