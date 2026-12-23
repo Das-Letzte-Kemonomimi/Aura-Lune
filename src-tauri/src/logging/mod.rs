@@ -69,7 +69,7 @@ const CRASH_LATEST_FILENAME: &str = "crash-latest.log";
 const TRUNCATION_NOTICE: &str =
     "\n... [truncated for clipboard - use \"Export Log File\" for full logs]\n";
 
-pub const DEFAULT_LOG_FILTER: &str = "auralune_desktop=info,audio_engine=info,storage=info,metadata=info,dsp_core=info,dsp_rubberband=info,dsp_soundtouch=info,dsp_stem=info,desktop_integration=info,domain=info,warn";
+pub const DEFAULT_LOG_FILTER: &str = "auralune_desktop=info,audio_engine=info,storage=info,metadata=info,dsp_core=info,dsp_rubberband=info,dsp_soundtouch=info,dsp_stem=info,desktop_integration=info,domain=info,lofty=error,warn";
 
 pub const VERBOSE_LOG_FILTER: &str = "auralune_desktop=debug,audio_engine=debug,storage=debug,metadata=debug,dsp_core=debug,dsp_rubberband=debug,dsp_soundtouch=debug,dsp_stem=debug,desktop_integration=debug,domain=debug,info";
 

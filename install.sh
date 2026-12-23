@@ -72,7 +72,7 @@ refresh_menu() {
 remove_app() {
     local share="$HOME/.local/share" size
     rm -f "$share/auralune/auralune.AppImage" "$HOME/.local/bin/auralune"
-    # The app writes every icon size itself when it starts. Versions up to 3.0.1 added a second menu entry.
+    # The app writes every icon size itself when it starts. Older versions added a second menu entry.
     rm -f "$share/applications/auralune.desktop" "$share/applications/auralune-desktop.desktop"
     for size in 16 24 32 48 64 128 256 512 1024; do
         rm -f "$share/icons/hicolor/${size}x${size}/apps/auralune.png" \
