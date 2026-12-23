@@ -238,9 +238,8 @@ export function useFileDrop({ handleDropPaths, isWallpaperDropActive = false, on
       if (unlistenWebview) unlistenWebview();
       if (unlistenWindow) unlistenWindow();
     };
-    // Register the drag & drop listeners exactly once (the handler is read from a ref).
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    // `dispatchDrop` never changes, so the listeners are registered exactly once.
+  }, [dispatchDrop]);
 
   return { isDraggingOver, setIsDraggingOver, isDraggingWallpaper };
 }
