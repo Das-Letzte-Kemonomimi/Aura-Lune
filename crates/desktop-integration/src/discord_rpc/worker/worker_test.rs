@@ -209,3 +209,55 @@ async fn keeps_the_progress_bar_running_while_waiting() {
     assert!((12..=14).contains(&played), "played {played} s");
     running.abort();
 }
+
+/// Runs on the real clock, which Discord's times are taken from.
+#[tokio::test]
+async fn a_held_track_does_not_take_over_the_previous_ones_start_time() {
+    let (commands, mut discord, running) = running_worker();
+    let playing = |position_ms, duration_ms| DiscordRpcCommand::UpdatePlayback {
+        state: PlaybackState::Playing,
+        position_ms,
+        duration_ms,
+    };
+    let first = DiscordRpcCommand::UpdateTrack {
+        track: track("First"),
+        awaiting_cover: false,
+    };
+    assert!(commands.send(first).is_ok());
+    assert!(commands.send(playing(101_000, 300_000)).is_ok());
+    next_activity(&mut discord, Duration::from_secs(2))
+        .await
+        .expect("the first track is sent");
+
+    // The next track is 101 s long, so counted from the first one's start it "ends" 2 s in.
+    let next = DiscordTrackInfo {
+        duration_ms: 101_000,
+        ..track("Second")
+    };
+    let switched = unix_now();
+    let held = DiscordRpcCommand::UpdateTrack {
+        track: next.clone(),
+        awaiting_cover: true,
+    };
+    assert!(commands.send(held).is_ok());
+    assert!(commands.send(playing(0, 101_000)).is_ok());
+    tokio::time::sleep(Duration::from_millis(2600)).await;
+    let cover = DiscordRpcCommand::ResolveCover {
+        track: next,
+        art_url: Some(COVER.to_string()),
+    };
+    assert!(commands.send(cover).is_ok());
+
+    let activity = next_activity(&mut discord, Duration::from_secs(2))
+        .await
+        .expect("the next track is sent");
+    let start = activity["timestamps"]["start"]
+        .as_u64()
+        .expect("a playing track has a start time");
+    assert!(
+        start <= switched + 1,
+        "started {} s after the switch",
+        start - switched
+    );
+    running.abort();
+}
