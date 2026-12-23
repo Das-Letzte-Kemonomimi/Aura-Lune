@@ -28,6 +28,17 @@ pub struct Located {
     pub run: Range<u64>,
 }
 
+impl Located {
+    /// `length` frames of which `before` lie before the position, moved inwards at the ends of the
+    /// uninterrupted audio (which must be at least that long).
+    pub(super) fn window(&self, before: u64, length: u64) -> Range<u64> {
+        let last_start = self.run.end.saturating_sub(length).max(self.run.start);
+        let start = self.frame.saturating_sub(before);
+        let start = start.clamp(self.run.start, last_start);
+        start..start + length
+    }
+}
+
 /// Ring of stereo frames with their stream time.
 ///
 /// A seek or a track change starts a new run, because stream time jumps there. The old run stays

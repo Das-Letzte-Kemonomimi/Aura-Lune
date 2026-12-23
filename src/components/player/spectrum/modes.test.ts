@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { MODE_DRAWERS, SPILL_DRAWERS, VISUALIZER_MODES, VisualizerRuntime, type SpectrumDrawState } from './index';
 import { sparkEdgeAlpha } from './modes/scenes';
+import { loudnessFraction } from './modes/loudness';
 import { meterFraction } from './modes/stereo';
 import { STARFIELD_STATE_KEY, type StarfieldState } from './modes/starfield';
 import { plasmaField } from './modes/plasma';
@@ -13,6 +14,8 @@ import { ledGrid } from './modes/matrix';
 const mock = installCanvasMock();
 const ctx = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
 const ctxState = ctx as unknown as Record<string, unknown>;
+
+const SINE = Float32Array.from({ length: 400 }, (_, i) => Math.sin(i / 20) / 2);
 
 const state = (overrides: Partial<SpectrumDrawState> = {}): SpectrumDrawState => ({
   ctx,
@@ -27,6 +30,8 @@ const state = (overrides: Partial<SpectrumDrawState> = {}): SpectrumDrawState =>
   right: Array(32).fill(0.4),
   stereoCount: 32,
   peakLevels: [0.6, 0.4],
+  loudness: [-9, -12],
+  scope: { left: SINE, right: SINE.map((v) => -v) },
   isPlaying: true,
   time: 3.4,
   gradients: new GradientCache(),
@@ -96,6 +101,19 @@ describe('classic modes', () => {
     MODE_DRAWERS.wave(state({ bands: [0.5], count: 1 }));
     expect(mock.calls).not.toContain('quadraticCurveTo');
     expect(mock.calls).not.toContain('stroke');
+  });
+});
+
+describe('oscilloscope', () => {
+  it('draws the samples it is given, centred on the middle line', () => {
+    const y: number[] = [];
+    const lineTo = (_x: number, value: number) => void y.push(value);
+    const recording = new Proxy(ctx, { get: (target, key) => (key === 'lineTo' ? lineTo : Reflect.get(target, key)) });
+    const flat = new Float32Array(400);
+    MODE_DRAWERS.oscilloscope(state({ ctx: recording, scope: { left: flat.map(() => 1), right: flat }, isPlaying: false }));
+    expect(new Set(y.filter((v) => v !== 44)).size).toBe(1);
+    expect(Math.min(...y)).toBeGreaterThan(0);
+    expect(Math.min(...y)).toBeLessThan(10);
   });
 });
 
@@ -182,6 +200,17 @@ describe('bar-family modes', () => {
     expect(meter.levels[0]).toBe(1);
     expect(meter.levels[1]).toBeCloseTo(meterFraction(-20), 6);
     expect(meter.peaks[1]).toBe(meter.levels[1]);
+  });
+
+  it('loudness meter settles on its readings and falls to nothing in silence', () => {
+    const rt = new VisualizerRuntime();
+    for (let i = 0; i < 60; i++) MODE_DRAWERS.loudness_meter(state({ rt, loudness: [-9, -18] }));
+    const meter = rt.columns('loudness', 2);
+    expect(meter.levels[0]).toBeCloseTo(loudnessFraction(-9), 2);
+    expect(meter.levels[1]).toBeCloseTo(loudnessFraction(-18), 2);
+    for (let i = 0; i < 300; i++) MODE_DRAWERS.loudness_meter(state({ rt, loudness: [-Infinity, -Infinity] }));
+    expect(meter.levels[0]).toBeLessThan(0.001);
+    expect([-Infinity, -36, 0, 3].map(loudnessFraction)).toEqual([0, 0, 1, 1]);
   });
 });
 

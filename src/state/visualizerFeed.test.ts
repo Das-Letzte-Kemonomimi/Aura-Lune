@@ -39,12 +39,13 @@ describe('visualizer feed', () => {
 
   it('is silent after a stop, also when a late frame arrives', () => {
     const view = renderHook(() => useVisualizerFeed());
-    deliver(0, visualizerFrameBytes({ bands: 1, peak: [1, 1], rms: [0.5, 0.5] }));
+    deliver(0, visualizerFrameBytes({ bands: 1, peak: [1, 1], rms: [0.5, 0.5], loudness: [-9, -10], scope: [0.5, 0.5] }));
     expect(currentVisualizerFrame().left[0]).toBe(1);
     view.unmount();
     deliver(0, visualizerFrameBytes({ bands: 1 }));
-    const { left, right, peak, rms } = currentVisualizerFrame();
-    expect([...left, ...right, ...peak, ...rms].every((v) => v === 0)).toBe(true);
+    const { left, right, peak, rms, loudness, scope } = currentVisualizerFrame();
+    expect([...left, ...right, ...peak, ...rms, ...scope.left, ...scope.right].every((v) => v === 0)).toBe(true);
+    expect([...loudness]).toEqual([-Infinity, -Infinity]);
   });
 
   it('ends a stream left over from before a reload, but not a running one', () => {
@@ -57,12 +58,15 @@ describe('visualizer feed', () => {
   });
 
   it('decodes levels and both channels', () => {
-    const bytes = visualizerFrameBytes({ peak: [1, 2], rms: [0.25, 0.707] });
-    const bands = new Uint8Array(bytes, 8);
+    const bytes = visualizerFrameBytes({ peak: [1, 2], rms: [0.25, 0.707], loudness: [-9.5, -Infinity], scope: [0.5, -0.25] });
+    const bands = new Uint8Array(bytes, 18);
     bands[1] = 255;
     bands[BAND_COUNT] = 51;
     receiveVisualizerFrame(bytes);
-    const { left, right, peak, rms } = currentVisualizerFrame();
+    const { left, right, peak, rms, loudness, scope } = currentVisualizerFrame();
+    expect([...loudness]).toEqual([-9.5, -Infinity]);
+    expect(scope.left.every((v) => Math.abs(v - 0.5) < 1e-3)).toBe(true);
+    expect(scope.right.every((v) => Math.abs(v + 0.25) < 3e-3)).toBe(true);
     expect(peak[0]).toBeCloseTo(1, 4);
     expect(peak[1]).toBe(2);
     expect(rms[0]).toBeCloseTo(0.25, 4);

@@ -14,6 +14,7 @@ export const VISUALIZER_MODES = [
   'mirrored',
   'stereo_split',
   'peak_meter',
+  'loudness_meter',
   'wave',
   'glow_line',
   'oscilloscope',

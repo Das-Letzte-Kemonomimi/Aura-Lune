@@ -112,6 +112,8 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
         right: rightRef.current.smoothed,
         stereoCount: BAND_COUNT,
         peakLevels: live.peak,
+        loudness: live.loudness,
+        scope: live.scope,
         isPlaying: playing,
         time: timeRef.current,
         gradients,

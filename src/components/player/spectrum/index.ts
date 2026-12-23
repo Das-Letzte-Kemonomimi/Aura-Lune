@@ -1,16 +1,18 @@
 /** Spectrum visualizer modes: registry, drawers and the shared runtime. */
 import type { Drawer } from './drawState';
 import type { VisualizerMode } from './modeRegistry';
-import { drawBars, drawMirrored, drawOscilloscope, drawRetroBars, drawWave } from './modes/classic';
+import { drawBars, drawMirrored, drawRetroBars, drawWave } from './modes/classic';
 import { drawAnalyzer, drawFireAnalyzer } from './modes/analyzer';
 import { drawFerrofluid } from './modes/ferrofluid';
 import { drawFoxRun } from './modes/foxRun';
 import { drawGreatWave } from './modes/greatWave';
 import { drawNeonCity } from './modes/neonCity';
 import { drawGlowLine, drawRidgeline } from './modes/lines';
+import { drawLoudnessMeter } from './modes/loudness';
 import { drawLedMatrix } from './modes/matrix';
 import { drawFeedbackWarp } from './modes/feedback';
 import { drawAquaGlass } from './modes/glass';
+import { drawOscilloscope } from './modes/oscilloscope';
 import { drawPlasma } from './modes/plasma';
 import { drawParticles, drawSparkSpill, drawSynthwave } from './modes/scenes';
 import { drawStarfield } from './modes/starfield';
@@ -42,6 +44,7 @@ export const MODE_DRAWERS: Record<VisualizerMode, Drawer> = {
   mirrored: drawMirrored,
   stereo_split: drawStereoSplit,
   peak_meter: drawPeakMeter,
+  loudness_meter: drawLoudnessMeter,
   wave: drawWave,
   glow_line: drawGlowLine,
   oscilloscope: drawOscilloscope,

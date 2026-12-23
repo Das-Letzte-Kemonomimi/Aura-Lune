@@ -1,4 +1,5 @@
 /** What every visualizer drawer receives for one frame. */
+import type { ScopeTrace } from '../../../state/visualizerFeed';
 import type { GradientCache } from '../../../utils/canvasDraw';
 import type { VisualizerRuntime } from './runtime';
 
@@ -21,6 +22,10 @@ export interface SpectrumDrawState {
   stereoCount: number;
   /** Sample peak of the left and the right channel; 1 = 0 dBFS. */
   peakLevels: ArrayLike<number>;
+  /** Momentary (400 ms) and short-term (3 s) loudness in LUFS; `-Infinity` in silence. */
+  loudness: ArrayLike<number>;
+  /** The waveform being heard. */
+  scope: ScopeTrace;
   isPlaying: boolean;
   /** Seconds of playing time (frozen while paused). */
   time: number;
