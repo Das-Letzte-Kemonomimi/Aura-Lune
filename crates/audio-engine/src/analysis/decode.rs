@@ -6,6 +6,7 @@
 //! ends decoding with an error instead of blocking the analysis thread forever.
 
 use crate::AnalysisError;
+use domain::audio_report::DecodedFormat;
 use gst::prelude::*;
 use gstreamer as gst;
 use gstreamer_app as gst_app;
@@ -40,16 +41,43 @@ pub(super) enum DecodeEnd {
     Failed(String),
 }
 
-/// Pipeline decoding a file to interleaved `f32` samples at a given sample rate and channel count.
-/// On drop the pipeline is always set to `Null`.
+/// Sample rate and channel count of a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct NativeFormat {
+    pub(super) rate: u32,
+    pub(super) channels: u32,
+}
+
+/// Pipeline decoding a file to interleaved `f32` samples, at a given or its own sample rate and
+/// channel count. On drop the pipeline is always set to `Null`.
 pub(super) struct DecodeSession {
     pipeline: gst::Pipeline,
     appsink: gst_app::AppSink,
+    /// Where the decoder's own output enters the conversion.
+    decoded_pad: gst::Pad,
 }
 
 impl DecodeSession {
     pub(super) fn open(uri_or_path: &str, rate: u32, channels: u32) -> Result<Self, AnalysisError> {
         let _ = gst::init();
+        let caps = gst_audio::AudioCapsBuilder::new_interleaved()
+            .format(gst_audio::AudioFormat::F32le)
+            .rate(rate as i32)
+            .channels(channels as i32)
+            .build();
+        Self::open_with_caps(uri_or_path, &caps)
+    }
+
+    /// Keeps the file's own sample rate and channel count, so nothing is resampled or mixed.
+    pub(super) fn open_native(uri_or_path: &str) -> Result<Self, AnalysisError> {
+        let _ = gst::init();
+        let caps = gst_audio::AudioCapsBuilder::new_interleaved()
+            .format(gst_audio::AudioFormat::F32le)
+            .build();
+        Self::open_with_caps(uri_or_path, &caps)
+    }
+
+    fn open_with_caps(uri_or_path: &str, caps: &gst::Caps) -> Result<Self, AnalysisError> {
         let uri = crate::uri::media_uri_checked(uri_or_path)?;
         let make = |name: &str| {
             gst::ElementFactory::make(name)
@@ -64,17 +92,12 @@ impl DecodeSession {
             .map_err(|e| format!("Missing uridecodebin: {e}"))?;
         let audioconvert = make("audioconvert")?;
         let audioresample = make("audioresample")?;
-        let caps = gst_audio::AudioCapsBuilder::new()
-            .format(gst_audio::AudioFormat::F32le)
-            .rate(rate as i32)
-            .channels(channels as i32)
-            .build();
         let capsfilter = gst::ElementFactory::make("capsfilter")
-            .property("caps", &caps)
+            .property("caps", caps)
             .build()
             .map_err(|e| format!("Missing capsfilter: {e}"))?;
         let appsink = gst_app::AppSink::builder()
-            .caps(&caps)
+            .caps(caps)
             .property("sync", false)
             .max_buffers(2000)
             .drop(false)
@@ -100,14 +123,29 @@ impl DecodeSession {
         let convert_sink_pad = audioconvert
             .static_pad("sink")
             .ok_or_else(|| "audioconvert has no sink pad".to_string())?;
-        crate::pads::connect_audio_pad(&uridecodebin, convert_sink_pad);
+        crate::pads::connect_audio_pad(&uridecodebin, convert_sink_pad.clone());
 
-        let session = Self { pipeline, appsink };
+        let session = Self {
+            pipeline,
+            appsink,
+            decoded_pad: convert_sink_pad,
+        };
         session
             .pipeline
             .set_state(gst::State::Playing)
             .map_err(|e| format!("Failed to start the decoder: {e}"))?;
         Ok(session)
+    }
+
+    /// Sample format of the decoder's output, known once samples have arrived.
+    pub(super) fn decoded_format(&self) -> Option<DecodedFormat> {
+        let caps = self.decoded_pad.current_caps()?;
+        let info = gst_audio::AudioInfo::from_caps(&caps).ok()?;
+        let format = info.format_info();
+        Some(DecodedFormat {
+            bits: format.depth(),
+            is_float: format.is_float(),
+        })
     }
 
     /// Moves decoding to `position_ms`. `false` when the file cannot be sought, in which case
@@ -132,6 +170,51 @@ impl DecodeSession {
         &self,
         max_wait: Duration,
         mut on_chunk: impl FnMut(&[f32]) -> bool,
+    ) -> DecodeEnd {
+        self.pull(max_wait, |_, samples| on_chunk(samples))
+    }
+
+    /// Like [`Self::run`], for a session from [`Self::open_native`]: every chunk comes with the
+    /// sample rate and channel count it has.
+    pub(super) fn run_native(
+        &self,
+        max_wait: Duration,
+        mut on_chunk: impl FnMut(NativeFormat, &[f32]) -> bool,
+    ) -> DecodeEnd {
+        let mut known: Option<(gst::Caps, NativeFormat)> = None;
+        let mut unreadable = false;
+        let end = self.pull(max_wait, |sample, samples| {
+            let Some(caps) = sample.caps() else {
+                unreadable = true;
+                return false;
+            };
+            let format = match &known {
+                Some((seen, format)) if seen.as_ref() == caps => *format,
+                _ => {
+                    let Ok(info) = gst_audio::AudioInfo::from_caps(caps) else {
+                        unreadable = true;
+                        return false;
+                    };
+                    let format = NativeFormat {
+                        rate: info.rate(),
+                        channels: info.channels(),
+                    };
+                    known = Some((caps.to_owned(), format));
+                    format
+                }
+            };
+            on_chunk(format, samples)
+        });
+        if unreadable {
+            return DecodeEnd::Failed("The decoder does not say what format it produces".into());
+        }
+        end
+    }
+
+    fn pull(
+        &self,
+        max_wait: Duration,
+        mut on_chunk: impl FnMut(&gst::Sample, &[f32]) -> bool,
     ) -> DecodeEnd {
         let start = Instant::now();
         let bus = self.pipeline.bus();
@@ -171,7 +254,7 @@ impl DecodeSession {
                     &unaligned
                 }
             };
-            if !on_chunk(samples) {
+            if !on_chunk(&sample, samples) {
                 return DecodeEnd::Stopped;
             }
         }

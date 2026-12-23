@@ -1,4 +1,5 @@
 pub mod analysis;
+pub mod audio_report;
 pub mod autoeq;
 pub mod bookmarks;
 pub mod credits;

@@ -19,6 +19,10 @@
     {
       "en": "Auralune now remembers the size of its window. It opens as large as you left it, also when it was maximized.",
       "pl": "Auralune pamięta teraz rozmiar okna. Otwiera się w takim rozmiarze, w jakim je zostawisz, także gdy było zmaksymalizowane."
+    },
+    {
+      "en": "See how your music measures: Analysis on Now Playing opens with a new Audio tab that shows a spectrogram of the whole song, its loudness, true peak, dynamic range, stereo width, clipping and silence, with a short explanation for each value.",
+      "pl": "Sprawdź pomiary swojej muzyki: Analiza w widoku odtwarzania otwiera się teraz na karcie Dźwięk, która pokazuje spektrogram całego utworu, jego głośność, szczyt rzeczywisty, zakres dynamiki, szerokość stereo, przesterowanie i ciszę, z krótkim wyjaśnieniem wartości."
     }
   ],
   "changed": [

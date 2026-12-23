@@ -17,6 +17,7 @@ mod early_seek_test;
 mod eos_transition_test;
 mod equalizer_and_spectrum_test;
 mod failed_switch_test;
+mod file_report_test;
 mod gapless_test;
 mod graphic_eq_response_test;
 mod limiter_state_test;

@@ -3,6 +3,7 @@
 //! [`AppState`] is one `Arc`: cloning it for a task costs a single reference count. A field is
 //! wrapped in its own `Arc` only where something outlives or is handed out without the whole state.
 
+use crate::commands::audio_report::AudioReportState;
 use crate::commands::integrations::search::PlayingUri;
 use crate::commands::library::TagRefreshState;
 use crate::commands::library_refresh::LibraryJobState;
@@ -124,6 +125,8 @@ pub struct AppStateInner {
     pub sound_profiles: SoundProfiles,
     /// Shared per-instance in-flight waveform decode deduplication and non-library memory cache.
     pub waveform_cache: Arc<WaveformCacheState>,
+    /// The latest audio reports, and the one being made.
+    pub audio_reports: AudioReportState,
     /// FIFO queue manager for background yt-dlp audio downloads.
     pub ytdlp_downloads: Arc<YtDlpDownloadManager>,
 }

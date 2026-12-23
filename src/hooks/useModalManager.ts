@@ -6,7 +6,7 @@ import type { TrackStatsData } from '../components/modals/TrackStatsModal';
 
 export type { SettingsTab } from '../types/navigation';
 import { normalizeSettingsTab, type LegacySettingsTab, type SettingsTab } from '../types/navigation';
-export type AnalysisTab = 'chords' | 'pianoroll' | 'stems' | 'projects' | 'models';
+export type AnalysisTab = 'audio' | 'chords' | 'pianoroll' | 'stems' | 'projects' | 'models';
 
 export interface CoverPickerState {
   isOpen: boolean;
@@ -44,7 +44,7 @@ export function useModalManager() {
   const [isRecapModalOpen, setIsRecapModalOpen] = useState<boolean>(false);
   const [isKeyBpmModalOpen, setIsKeyBpmModalOpen] = useState<boolean>(false);
   const [isAnalysisModalOpen, setIsAnalysisModalOpen] = useState<boolean>(false);
-  const [analysisInitialTab, setAnalysisInitialTab] = useState<AnalysisTab>('chords');
+  const [analysisInitialTab, setAnalysisInitialTab] = useState<AnalysisTab>('audio');
   const [isStemStudioOpen, setIsStemStudioOpen] = useState<boolean>(false);
   const [activeStemProjectId, setActiveStemProjectId] = useState<number | null>(null);
   const [isCreateStemProjectOpen, setIsCreateStemProjectOpen] = useState<boolean>(false);
@@ -117,7 +117,7 @@ export function useModalManager() {
     setCoverPickerState(null);
   }, []);
 
-  const openAnalysis = useCallback((initialTab: AnalysisTab = 'chords') => {
+  const openAnalysis = useCallback((initialTab: AnalysisTab = 'audio') => {
     setAnalysisInitialTab(initialTab);
     setIsAnalysisModalOpen(true);
   }, []);
