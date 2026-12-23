@@ -70,7 +70,7 @@ function ServerTrackPanel({ loc, track, index, playlist, onClose }: ServerTrackM
     if (await server.addToPlaylist(id)) setAddedTo(name);
   };
 
-  const create = async (e: React.FormEvent) => {
+  const create = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     const name = newName.trim();
     if (!name) return;

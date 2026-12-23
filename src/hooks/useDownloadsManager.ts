@@ -113,7 +113,7 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
   useEffect(() => {
     let active = true;
 
-    Promise.all([
+    void Promise.all([
       getSetting('ytdlp_default_dir').catch(() => null),
       getSetting('ytdlp_default_format').catch(() => null),
       getSetting('ytdlp_default_bitrate').catch(() => null),

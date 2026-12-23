@@ -21,7 +21,6 @@ describe('api/ipc', () => {
     expect(isIpcError(err, 'not_found')).toBe(true);
     expect((err as IpcError).command).toBe('set_active_track');
     expect(String(err)).toBe('Track with ID 7 not found');
-    expect(`${err}`).toBe('Track with ID 7 not found');
   });
 
   it('keeps plain string errors readable for existing String(err) call sites', async () => {

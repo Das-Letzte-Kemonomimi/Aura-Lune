@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { SubmitEvent } from 'react';
 import type { Translations } from '../../../i18n';
 import type { YtDlpEnqueueRequest, YtDlpProbeResultDto } from '../../../types/downloads';
 import { fmt } from '../../../utils/fmt';
@@ -178,7 +178,7 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
     });
   };
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     const clean = url.trim();
     if (!clean.startsWith('https://') && !clean.startsWith('http://')) {

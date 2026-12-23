@@ -92,7 +92,7 @@ export const DspReverbPanel: React.FC<DspReverbPanelProps> = ({
           onClick={() => {
             handleTempoChange(0.82);
             handlePitchChange(-2.0);
-            handleUpdateReverb(true, 0.75, 0.35, 1.0, 0.4);
+            void handleUpdateReverb(true, 0.75, 0.35, 1.0, 0.4);
             showMessage(loc.dsp.slowedReverbActivated);
           }}
         >

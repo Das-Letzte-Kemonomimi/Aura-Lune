@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
-import { invoke } from '../../api/ipc';
+import { errorMessage, invoke } from '../../api/ipc';
 import {
   Mic2,
   RefreshCw,
@@ -256,7 +256,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
       setSaveSuccessMsg(`${loc.lyricsView.lrcSavedSuccess}: ${savedPath}`);
       setTimeout(() => setSaveSuccessMsg(null), 5000);
     } catch (err: unknown) {
-      alert(`${loc.lyricsView.errorPrefix}: ${err}`);
+      alert(`${loc.lyricsView.errorPrefix}: ${errorMessage(err)}`);
     }
   };
 

@@ -145,7 +145,7 @@ export interface LibraryViewProps {
   handleAddTrackNextToQueue: (track: TrackRecord, e?: React.MouseEvent) => void;
   handleAddUrisToQueue?: (uris: string[]) => Promise<void>;
   handlePlayAlbum: (albumTracks: TrackRecord[], startIndex?: number) => void;
-  handleAddAlbumToQueue: (albumTracks: TrackRecord[]) => void;
+  handleAddAlbumToQueue: (albumTracks: TrackRecord[]) => void | Promise<void>;
   handleToggleFavorite: (trackId: number, e?: React.MouseEvent) => void;
   handleSetTrackRating: (trackId: number, rating: number) => void;
   handleScanTrackReplayGain: (t: TrackRecord) => void;

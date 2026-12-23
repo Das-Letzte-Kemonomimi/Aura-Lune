@@ -185,7 +185,7 @@ export const StemStudioWorkspace: React.FC<StemStudioWorkspaceProps> = ({
         format={(v) => `${Math.round(v * 100)}%`}
         onChange={(v) => {
           setMasterVolume(v);
-          applyMixToEngine(channels, v);
+          void applyMixToEngine(channels, v);
         }}
       />
 

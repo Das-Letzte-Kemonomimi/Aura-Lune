@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import { invoke } from '../api/ipc';
+import { errorMessage, invoke } from '../api/ipc';
 import type { AlbumRecord, ReleaseCandidateDto, TrackRecord } from '../types/library';
 import type { PlaybackStatus } from '../types/player';
 import type { Translations } from '../i18n';
@@ -60,7 +60,7 @@ export function useMusicBrainzManager({
         showMessage(fmt(loc.notifications.mbFoundReleases, String(candidates.length)));
       }
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     } finally {
       setIsSearchingMb(false);
     }
@@ -90,7 +90,7 @@ export function useMusicBrainzManager({
         await loadLibrary();
       }
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     } finally {
       setIsFetchingCover(false);
     }
@@ -118,7 +118,7 @@ export function useMusicBrainzManager({
         handleOpenMbModal(album);
       }
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [handleOpenMbModal, loadLibrary, loc.common.errorPrefix, loc.notifications.mbCoverLowScore, loc.notifications.mbCoverMatched, loc.notifications.mbSearchingCover, setAlbums, showMessage]);
 
@@ -184,7 +184,7 @@ export function useMusicBrainzManager({
         await loadLibrary();
       }
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [currentAlbum, currentPlayingTrack, loadLibrary, loc.common.errorPrefix, loc.covers.customCoverSaved, setAlbums, setTrackDirectCover, showMessage, status?.current_track]);
 

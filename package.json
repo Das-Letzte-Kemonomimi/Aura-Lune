@@ -46,13 +46,14 @@
     "@vitejs/plugin-react": "^6.1.1",
     "jsdom": "^31.0.1",
     "oxlint": "^1.81.0",
+    "oxlint-tsgolint": "^7.1.2000",
     "tailwindcss": "~4.3.5",
-    "typescript": "~6.0.2",
+    "typescript": "~7.1.2",
     "vite": "^8.3.0",
     "vitest": "^5.1.0"
   },
   "engines": {
-    "node": ">=22.0.0",
+    "node": ">=24.15.0",
     "npm": ">=10.0.0"
   }
 }

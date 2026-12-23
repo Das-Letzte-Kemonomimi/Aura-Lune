@@ -162,7 +162,7 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
     }
   };
 
-  const handleStartDownload = async (e: React.FormEvent) => {
+  const handleStartDownload = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);

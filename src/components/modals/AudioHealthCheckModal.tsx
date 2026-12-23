@@ -95,7 +95,7 @@ export const AudioHealthCheckModal: React.FC<AudioHealthCheckModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      fetchHealth();
+      void fetchHealth();
     }
   }, [isOpen]);
 

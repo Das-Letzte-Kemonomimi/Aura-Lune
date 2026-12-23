@@ -82,7 +82,7 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
       }
     };
 
-    loadData();
+    void loadData();
   }, [isOpen, effectiveTrackTitle, t.stems.title]);
 
   if (!isOpen) return null;

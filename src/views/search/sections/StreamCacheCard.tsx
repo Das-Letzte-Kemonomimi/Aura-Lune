@@ -53,7 +53,7 @@ export const StreamCacheCard: React.FC<StreamCacheCardProps> = ({
   const maxBytes = maxMb * 1024 * 1024;
   const usagePct = maxBytes > 0 ? Math.min(100, Math.round((usedBytes / maxBytes) * 100)) : 0;
 
-  const applyCustomLimit = async (e: React.FormEvent) => {
+  const applyCustomLimit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!onUpdateCacheSettings) return;
     const parsed = Math.round(Number(cacheLimitInputMb));

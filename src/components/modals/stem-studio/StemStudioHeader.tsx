@@ -16,7 +16,7 @@ export type StemStudioHeaderProps = {} & {
   handleSwitchToOriginal: () => Promise<void>;
   t: Translations;
   isOriginalMode: boolean;
-  handleSwitchToStems: (startPlaying?: boolean | undefined) => Promise<void>;
+  handleSwitchToStems: (startPlaying?: boolean) => Promise<void>;
   handleReturnToOriginalAndClose: () => Promise<void>;
   activeMixName: string;
   mixes: StemProjectMix[];

@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, use, type ReactNode } from 'react';
 import { useShallowMemo } from '../hooks/useShallowMemo';
 
 type AnyFunction = (...args: never[]) => unknown;
@@ -29,20 +29,20 @@ export function createDomainContext<T extends object>(name: string) {
   function Provider({ value, children }: { value: T; children: ReactNode }) {
     const { state, actions } = splitDomain(value);
     return (
-      <ActionsContext.Provider value={useShallowMemo(actions)}>
-        <StateContext.Provider value={useShallowMemo(state)}>{children}</StateContext.Provider>
-      </ActionsContext.Provider>
+      <ActionsContext value={useShallowMemo(actions)}>
+        <StateContext value={useShallowMemo(state)}>{children}</StateContext>
+      </ActionsContext>
     );
   }
 
   function useDomainState(): StateOf<T> {
-    const state = useContext(StateContext);
+    const state = use(StateContext);
     if (!state) throw new Error(`The ${name} state is only available inside AppProviders`);
     return state;
   }
 
   function useActions(): ActionsOf<T> {
-    const actions = useContext(ActionsContext);
+    const actions = use(ActionsContext);
     if (!actions) throw new Error(`The ${name} actions are only available inside AppProviders`);
     return actions;
   }

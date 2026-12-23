@@ -49,7 +49,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
   }, []);
 
   useEffect(() => {
-    loadProjects();
+    void loadProjects();
   }, [loadProjects]);
 
   useTauriEvent<StemProjectProgressPayload>('auralune://stem-project-progress', (payload) => {
@@ -61,7 +61,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
       )
     );
     if (payload.status === 'ready') {
-      loadProjects();
+      void loadProjects();
     }
   });
 
@@ -161,7 +161,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
                         value={editingTitle}
                         onChange={(e) => setEditingTitle(e.target.value)}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter') handleSaveRename(project.id);
+                          if (e.key === 'Enter') void handleSaveRename(project.id);
                           if (e.key === 'Escape') setEditingProjectId(null);
                         }}
                         className="flex-1"

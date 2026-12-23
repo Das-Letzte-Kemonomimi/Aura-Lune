@@ -202,7 +202,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
 
     // Not found in the cache and we have a file path: detect it automatically
     if (!hasStored && currentTrackPath) {
-      handleAutoDetect(currentTrackPath, currentTrackId);
+      void handleAutoDetect(currentTrackPath, currentTrackId);
     }
   }, [isOpen, currentTrackId, currentTrackPath, handleAutoDetect]);
 
@@ -478,7 +478,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
         <Button
           variant="primary"
           onClick={() => {
-            handleSaveForTrack();
+            void handleSaveForTrack();
             onClose();
           }}
         >

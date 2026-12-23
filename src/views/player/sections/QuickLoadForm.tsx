@@ -16,7 +16,7 @@ const SINE_OPUS = 'tests/fixtures/test_sine_440hz.opus';
 export const QuickLoadForm: React.FC<QuickLoadFormProps> = ({ loc, filePath, setFilePath, handleLoadFile, onClose }) => {
   const loadAndClose = (path: string) => {
     setFilePath(path);
-    handleLoadFile(path);
+    void handleLoadFile(path);
     onClose();
   };
   const loadSample = async () => {
@@ -24,7 +24,7 @@ export const QuickLoadForm: React.FC<QuickLoadFormProps> = ({ loc, filePath, set
       const sample = await invoke<SampleTrackDto | null>('get_sample_track');
       if (sample) {
         setFilePath(sample.path);
-        handleLoadFile(sample.path);
+        void handleLoadFile(sample.path);
       }
     } catch (e: unknown) {
       console.warn('Failed to load sample track Skrzydła Białe:', errorMessage(e));
@@ -45,7 +45,7 @@ export const QuickLoadForm: React.FC<QuickLoadFormProps> = ({ loc, filePath, set
         className="flex gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          handleLoadFile(filePath || '');
+          void handleLoadFile(filePath || '');
           onClose();
         }}
       >

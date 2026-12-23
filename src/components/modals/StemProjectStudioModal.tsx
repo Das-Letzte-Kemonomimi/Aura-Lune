@@ -136,7 +136,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
     (payload) => {
       if (payload.project_id !== projectId) return;
       if (payload.status === 'ready') {
-        fetchProjectData();
+        void fetchProjectData();
       } else {
         setProject((prev) => (prev ? { ...prev, progress: payload.progress } : null));
       }

@@ -496,7 +496,7 @@ class SoundscapeEngine {
   public start() {
     if (this.isRunning) {
       if (this.ctx && this.ctx.state === 'suspended') {
-        this.ctx.resume();
+        void this.ctx.resume();
       }
       return;
     }
@@ -505,7 +505,7 @@ class SoundscapeEngine {
 
     this.isRunning = true;
     if (this.ctx.state === 'suspended') {
-      this.ctx.resume();
+      void this.ctx.resume();
     }
     this.startEventTimers();
   }
@@ -535,7 +535,7 @@ class SoundscapeEngine {
     this.clearEventTimers();
 
     if (this.ctx && this.ctx.state === 'running') {
-      this.ctx.suspend();
+      void this.ctx.suspend();
     }
   }
 

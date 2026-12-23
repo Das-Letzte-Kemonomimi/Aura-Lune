@@ -84,7 +84,7 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
     setCoverError(null);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     const trimmedName = name.trim();
     const trimmedUrl = url.trim();

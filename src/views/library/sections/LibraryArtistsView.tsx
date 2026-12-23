@@ -292,7 +292,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
                   className="flex-1"
                   onClick={() => {
                     const sorted = playableTracks(artist);
-                    if (sorted.length > 0) handlePlayLibraryTrack(sorted[0], sorted);
+                    if (sorted.length > 0) void handlePlayLibraryTrack(sorted[0], sorted);
                   }}
                 >
                   <Play fill="currentColor" /> {loc.player.play}

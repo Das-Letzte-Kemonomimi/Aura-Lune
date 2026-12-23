@@ -402,7 +402,7 @@ export function useAppBootstrap({
     const cancelWindowReveal = scheduleWindowReveal();
 
     // DSP presets and playlists are loaded by their own hooks (useDspManager / usePlaylistManager).
-    Promise.allSettled([
+    void Promise.allSettled([
       runStage('themes', loadThemes),
       runStage('settings', loadInitialSettings),
       runStage('devices', refreshDevices),

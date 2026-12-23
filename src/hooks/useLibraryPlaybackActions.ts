@@ -188,7 +188,7 @@ export function useLibraryPlaybackActions({
         }
       }
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   });
 
@@ -235,7 +235,7 @@ export function useLibraryPlaybackActions({
         }
       }
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   });
 
@@ -393,7 +393,7 @@ export function useLibraryPlaybackActions({
     );
     if (sorted.length > 0) {
       const target = sorted[startIndex] || sorted[0];
-      handlePlayLibraryTrack(target, sorted);
+      void handlePlayLibraryTrack(target, sorted);
     }
   });
 
@@ -488,7 +488,7 @@ export function useLibraryPlaybackActions({
           : `🔀 Shuffled and started ${shuffled.length} tracks!`
       );
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   });
 
@@ -611,7 +611,7 @@ export function useLibraryPlaybackActions({
         showMessage('🌌 Applied profile: Ambient Slowed & Space (0.84x, -1.5 st, Wide M/S)');
       }
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   });
 
@@ -630,7 +630,7 @@ export function useLibraryPlaybackActions({
       setCurrentBookmark(positionMs);
       showMessage(fmt(loc.notifications.bookmarkSaved, formatTimeMs(positionMs)));
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   });
 
@@ -643,7 +643,7 @@ export function useLibraryPlaybackActions({
       setCurrentBookmark(null);
       showMessage(loc.player.bookmarkDeleted);
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   });
 
@@ -669,7 +669,7 @@ export function useLibraryPlaybackActions({
       }
       showMessage(loc.notifications.trackStatsReset);
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   });
 

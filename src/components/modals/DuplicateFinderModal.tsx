@@ -66,7 +66,7 @@ export function DuplicateFinderModal({
   }, []);
 
   useEffect(() => {
-    loadDuplicates();
+    void loadDuplicates();
   }, [loadDuplicates]);
 
   const handleRemoveFromDb = (trackId: number, title: string) => {

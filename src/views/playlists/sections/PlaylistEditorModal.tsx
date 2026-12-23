@@ -87,7 +87,7 @@ export const PlaylistEditorModal: React.FC<PlaylistEditorModalProps> = ({
 
   const HeaderIcon = mode.kind === 'create' ? Plus : isEdit ? Edit2 : Copy;
 
-  const handleSubmit = async (e?: React.FormEvent) => {
+  const handleSubmit = async (e?: React.SubmitEvent<HTMLFormElement>) => {
     e?.preventDefault();
     if (!name.trim() || busy) return;
     setBusy(true);

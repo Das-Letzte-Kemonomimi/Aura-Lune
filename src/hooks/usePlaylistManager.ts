@@ -138,7 +138,7 @@ export function usePlaylistManager({
   }, []);
 
   useEffect(() => {
-    refreshPlaylists();
+    void refreshPlaylists();
     window.addEventListener(PLAYLISTS_CHANGED_EVENT, refreshPlaylists);
     return () => window.removeEventListener(PLAYLISTS_CHANGED_EVENT, refreshPlaylists);
   }, [refreshPlaylists]);

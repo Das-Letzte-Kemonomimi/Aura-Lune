@@ -15,7 +15,7 @@ export type PeqBandRackProps = {
   selectedBandId: string | null;
   setSelectedBandId: Dispatch<SetStateAction<string | null>>;
   handleUpdateBand: (id: string, patch: Partial<ParametricBandDto>) => void;
-  handleDeleteBand: (id: string, e?: React.MouseEvent | undefined) => void;
+  handleDeleteBand: (id: string, e?: React.MouseEvent) => void;
 };
 
 export const PeqBandRack: React.FC<PeqBandRackProps> = ({

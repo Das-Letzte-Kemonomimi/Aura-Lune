@@ -26,7 +26,7 @@ export const ServerPlaylistActions: React.FC<ServerPlaylistActionsProps> = ({ lo
   const s = loc.serverSync;
   const server = useServerPlaylist(playlist.provider_id, playlist.id, showMessage);
 
-  const rename = async (e: React.FormEvent) => {
+  const rename = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     const next = name.trim();
     if (!next || !(await server.rename(next))) return;
