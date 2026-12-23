@@ -58,7 +58,7 @@ Aura-Lune/
 │   ├── downloads/  desktop-integration/  cli-spike/
 ├── public/                  # Static web assets (favicons, app icons)
 ├── scripts/                 # Node tooling (changelog.mjs, release.mjs, generate-command-names.mjs, skills.mjs)
-├── tests/                   # run_all_tests.sh (CI parity) + fixtures
+├── tests/                   # run_all_tests.sh / .ps1 (CI parity) + fixtures
 ├── packaging/               # AppImage, Arch (PKGBUILD*), release helper scripts
 ├── docs/                    # developer/ (this folder), adr/, RELEASING.md, architecture.md
 ├── .github/                 # ci.yml (CI + dev/stable release publishing), setup-build-env action
