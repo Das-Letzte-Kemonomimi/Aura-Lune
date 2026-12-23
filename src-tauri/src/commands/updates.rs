@@ -60,8 +60,8 @@ fn current_install_target(build: &BuildInfo) -> Option<std::path::PathBuf> {
 
 /// Version, commit, channel and installation kind of the running app.
 #[tauri::command]
-pub fn get_build_info() -> BuildInfo {
-    updater::current_build_info()
+pub async fn get_build_info() -> Result<BuildInfo, CommandError> {
+    Ok(tokio::task::spawn_blocking(updater::current_build_info).await?)
 }
 
 pub(crate) async fn cached_info(db: &Database, build: &BuildInfo) -> Option<UpdateInfo> {
@@ -132,7 +132,11 @@ pub async fn install_update(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    let build = updater::current_build_info();
+    let build = tokio::task::spawn_blocking(|| BuildInfo {
+        install_kind: crate::platform::updater::probe_install_kind(),
+        ..updater::current_build_info()
+    })
+    .await?;
     if !updater::can_self_install(build.install_kind) {
         return Err(CommandError::validation(
             "Automatic updates are only supported for managed AppImage, Windows installer, or writable Windows portable builds",

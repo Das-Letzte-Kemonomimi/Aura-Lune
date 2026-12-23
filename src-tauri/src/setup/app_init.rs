@@ -152,6 +152,7 @@ fn build_app_state(
         last_status: RwLock::default(),
         settings: SettingsCache::from_settings(settings),
         integrations,
+        command_turn: tokio::sync::Mutex::new(()),
         jobs: LibraryJobs::default(),
         providers,
         sound_analysis: Arc::new(SoundAnalysis::new(

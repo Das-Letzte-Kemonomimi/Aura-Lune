@@ -22,7 +22,8 @@ pub use resolution::{
     invalidate_provider_stream, note_playing_uri, prewarm_provider_uri,
     resolve_provider_uri_blocking,
 };
-use runtime::{current_active_provider_id, current_enabled_providers, current_registry};
+pub(crate) use runtime::current_registry;
+use runtime::{current_active_provider_id, current_enabled_providers};
 pub(crate) use runtime::{provider_by_id, reload_registry_from_db, start_providers};
 pub use server_sync::*;
 

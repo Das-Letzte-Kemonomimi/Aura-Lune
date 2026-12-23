@@ -358,7 +358,7 @@ pub async fn export_transcription_midi(
     export_path: String,
     state: State<'_, AppState>,
 ) -> Result<String, CommandError> {
-    let resolved = super::paths::ensure_writable(std::path::Path::new(&export_path))?;
+    let resolved = super::paths::ensure_writable_async(export_path).await?;
     if !domain::paths::has_allowed_extension(&resolved, &["mid", "midi"]) {
         return Err(CommandError::validation(
             "A MIDI file must have the .mid or .midi extension",

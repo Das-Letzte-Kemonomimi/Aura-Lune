@@ -2,8 +2,10 @@ use auralune_desktop::commands::playback::{
     extract_audio_paths_from_args, is_supported_audio, normalize_art_url, normalize_path_or_url,
 };
 use auralune_desktop::media_cache::{
-    init_thumbnail_cache_dir, run_thumbnail_job, thumbnail_file, MAX_PARALLEL_THUMBNAILS,
+    init_thumbnail_cache_dir, run_thumbnail_job, thumbnail_file, with_thumbnail, CoverSource,
+    PruneGate, MAX_PARALLEL_THUMBNAILS,
 };
+use std::time::{Duration, Instant};
 
 #[test]
 fn test_normalize_art_url_passes_https_and_drops_data_uris() {
@@ -122,4 +124,58 @@ async fn test_thumbnail_jobs_run_a_few_at_a_time_and_all_finish() {
         assert_eq!(job.await.unwrap().unwrap(), index);
     }
     assert!(peak.load(Ordering::SeqCst) <= MAX_PARALLEL_THUMBNAILS);
+}
+
+#[tokio::test]
+async fn a_cached_thumbnail_does_not_wait_for_ones_being_made() {
+    let dir = std::env::temp_dir().join(format!("auralune_cached_thumb_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    init_thumbnail_cache_dir(dir.join("thumbs"));
+    let cover = dir.join("cover.png");
+    image::RgbImage::from_pixel(600, 600, image::Rgb([20, 40, 120]))
+        .save(&cover)
+        .unwrap();
+    let missing = CoverSource::Image(dir.join("gone.png"));
+    let sources = vec![missing.clone(), CoverSource::Image(cover)];
+    let made = with_thumbnail(sources.clone(), 256, |path| path.to_path_buf())
+        .await
+        .expect("a thumbnail of the second source");
+
+    // Every slot is taken by a job that ends only after the check.
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let held = std::sync::Arc::new(std::sync::Mutex::new(held));
+    let busy: Vec<_> = (0..MAX_PARALLEL_THUMBNAILS)
+        .map(|_| {
+            let held = held.clone();
+            tokio::spawn(run_thumbnail_job(move || {
+                let _ = held.lock().map(|held| held.recv());
+            }))
+        })
+        .collect();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let cached = tokio::time::timeout(
+        Duration::from_secs(5),
+        with_thumbnail(sources, 256, |path| path.to_path_buf()),
+    )
+    .await;
+    drop(release);
+    for job in busy {
+        job.await.unwrap().unwrap();
+    }
+
+    assert_eq!(cached.expect("answered at once"), Some(made));
+    assert_eq!(with_thumbnail(vec![missing], 256, |_| ()).await, None);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_cache_folder_is_trimmed_after_enough_files_or_enough_time() {
+    let gate = PruneGate::new(3, Duration::from_secs(30));
+    let start = Instant::now();
+    assert!(gate.note_write(start), "the first write of a run");
+    assert!(!gate.note_write(start));
+    assert!(!gate.note_write(start));
+    assert!(gate.note_write(start), "the third write since then");
+    assert!(!gate.note_write(start + Duration::from_secs(29)));
+    assert!(gate.note_write(start + Duration::from_secs(30)));
 }

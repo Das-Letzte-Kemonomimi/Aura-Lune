@@ -60,11 +60,11 @@ pub async fn open_containing_folder(file_path: String) -> Result<String, Command
 }
 
 #[tauri::command]
-pub fn open_external_url(url: String) -> Result<(), CommandError> {
+pub async fn open_external_url(url: String) -> Result<(), CommandError> {
     if !url.starts_with("https://") && !url.starts_with("http://") {
         return Err(CommandError::validation(
             "Only safe URLs (http/https) are allowed",
         ));
     }
-    crate::platform::dialogs::open_external_url(&url)
+    tokio::task::spawn_blocking(move || crate::platform::dialogs::open_external_url(&url)).await?
 }

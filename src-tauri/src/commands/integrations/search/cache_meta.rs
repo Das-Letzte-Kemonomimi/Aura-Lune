@@ -344,6 +344,34 @@ pub fn build_cached_track_meta(
     })
 }
 
+/// [`build_cached_track_meta`] for async code: it reads the sidecar and may open the audio file.
+pub async fn load_cached_track_meta(
+    state: &AppState,
+    logical_uri: &str,
+    resolved: Option<ResolvedStream>,
+) -> Option<ProviderTrackMeta> {
+    let state = state.clone();
+    let logical_uri = logical_uri.to_string();
+    tokio::task::spawn_blocking(move || {
+        build_cached_track_meta(&state, &logical_uri, resolved.as_ref())
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// A finished file in the stream cache, marked as just used.
+async fn use_cached_audio(dir: PathBuf, key: String) -> Option<PathBuf> {
+    tokio::task::spawn_blocking(move || {
+        let existing = find_cached_audio_file(&dir, &key)?;
+        touch_cache_file(&existing);
+        Some(existing)
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 pub fn store_provider_track_meta(state: &AppState, meta: ProviderTrackMeta) {
     if let Some(ref cov) = meta.cover_url {
         if let Ok(mut covers) = state.providers.covers.write() {
@@ -391,14 +419,14 @@ pub fn spawn_async_track_enrichment(
             return;
         };
 
-        let mut meta = build_cached_track_meta(&state, &logical_uri, resolved.as_ref()).unwrap_or(
-            ProviderTrackMeta {
+        let mut meta = load_cached_track_meta(&state, &logical_uri, resolved.clone())
+            .await
+            .unwrap_or_else(|| ProviderTrackMeta {
                 uri: logical_uri.clone(),
                 provider_id: provider_id.clone(),
                 quality_label: format_provider_quality_label(&provider_id, None, None, None),
                 ..Default::default()
-            },
-        );
+            });
 
         let needs_info =
             meta.album.is_none() || meta.duration_ms.unwrap_or(0) == 0 || meta.cover_url.is_none();
@@ -611,8 +639,7 @@ async fn download_remote_stream_to_cache(
     let key_lock = acquire_remote_download_lock(&key).await;
     let _singleflight = key_lock.lock().await;
 
-    if let Some(existing) = find_cached_audio_file(&dir, &key) {
-        touch_cache_file(&existing);
+    if let Some(existing) = use_cached_audio(dir.clone(), key.clone()).await {
         return Some(existing);
     }
 
@@ -686,10 +713,8 @@ pub async fn resolve_provider_audio_path(
 ) -> Result<PathBuf, CommandError> {
     let (provider_id, kind, external_id) = parse_logical_uri(logical_uri)
         .ok_or_else(|| CommandError::validation(format!("Invalid provider URI: {logical_uri}")))?;
-    if let Some(existing) =
-        find_any_cached_audio(&state.providers.data_dir, &provider_id, &external_id)
-    {
-        touch_cache_file(&existing);
+    let (dir, key) = sidecar_dir_and_key(&state.providers.data_dir, &provider_id, &external_id);
+    if let Some(existing) = use_cached_audio(dir, key).await {
         return Ok(existing);
     }
     let registry = current_registry(state).await;

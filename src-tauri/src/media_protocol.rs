@@ -11,7 +11,8 @@
 
 use crate::commands::paths::{media_mime_for_ext, AUDIO_EXTENSIONS, BACKGROUND_EXTENSIONS};
 use crate::media_cache::{
-    fnv64, run_thumbnail_job, screen_size, thumbnail_file, thumbnail_for_audio, wallpaper_variant,
+    fnv64, run_wallpaper_job, screen_size, wallpaper_variant, with_thumbnail, CoverSource,
+    PruneGate,
 };
 use crate::AppState;
 use std::collections::HashMap;
@@ -20,7 +21,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{OnceLock, RwLock, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::http::{header, Method, Request, Response, StatusCode};
 use tauri::{Manager, Runtime, UriSchemeContext, UriSchemeResponder};
 use tracing::debug;
@@ -401,6 +402,72 @@ fn response_404() -> Response<Vec<u8>> {
         .unwrap_or_else(|_| Response::new(Vec::new()))
 }
 
+/// The caller's copy, named by `etag`, is still the current one.
+fn response_304(etag: &str, cache_control: &str) -> Response<Vec<u8>> {
+    Response::builder()
+        .status(StatusCode::NOT_MODIFIED)
+        .header(header::ETAG, etag)
+        .header(header::CACHE_CONTROL, cache_control)
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
+        .body(Vec::new())
+        .unwrap_or_else(|_| Response::new(Vec::new()))
+}
+
+/// Whether an `If-None-Match` header names `etag`.
+pub fn etag_matches(if_none_match: Option<&str>, etag: &str) -> bool {
+    if_none_match.is_some_and(|header| {
+        header
+            .split(',')
+            .map(|tag| tag.trim().trim_start_matches("W/"))
+            .any(|tag| tag == "*" || tag == etag)
+    })
+}
+
+/// Version of a file the user can change: its size and modification time.
+fn file_etag(meta: &std::fs::Metadata) -> String {
+    let modified_ms = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |since| since.as_millis());
+    format!("\"{:x}-{modified_ms:x}\"", meta.len())
+}
+
+/// Version of a file in one of the app's caches. Its name is a fingerprint of the source; its
+/// modification time only records the last use.
+fn cache_file_etag(path: &Path, len: u64) -> String {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    format!("\"{len:x}-{:x}\"", fnv64(&name))
+}
+
+/// Answers with a cover from one of the app's caches.
+fn serve_cover_file(
+    path: &Path,
+    if_none_match: Option<&str>,
+    head_only: bool,
+) -> Option<Response<Vec<u8>>> {
+    let mut file = File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    let etag = cache_file_etag(path, len);
+    if etag_matches(if_none_match, &etag) {
+        return Some(response_304(&etag, CACHE_CONTROL_IMMUTABLE));
+    }
+    let mut body = Vec::new();
+    if !head_only {
+        body.reserve_exact(len as usize);
+        file.read_to_end(&mut body).ok()?;
+    }
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, content_type_for_path(path))
+        .header(header::CACHE_CONTROL, CACHE_CONTROL_IMMUTABLE)
+        .header(header::ETAG, etag)
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
+        .header(header::CONTENT_LENGTH, len.to_string())
+        .body(body)
+        .ok()
+}
+
 fn response_405() -> Response<Vec<u8>> {
     Response::builder()
         .status(StatusCode::METHOD_NOT_ALLOWED)
@@ -476,7 +543,12 @@ pub fn audio_chunk_range(range_header: Option<&str>, total_len: u64) -> Option<B
 
 /// Serves a slice of a library audio file (already resolved from the database by track id).
 /// Always answers `206 Partial Content`, so a long hi-res file is never read into memory at once.
-fn serve_audio_file(path: &Path, range_header: Option<&str>, head_only: bool) -> Response<Vec<u8>> {
+pub fn serve_audio_file(
+    path: &Path,
+    range_header: Option<&str>,
+    if_none_match: Option<&str>,
+    head_only: bool,
+) -> Response<Vec<u8>> {
     let Ok(resolved) = crate::commands::paths::ensure_readable(path, AUDIO_EXTENSIONS) else {
         return response_404();
     };
@@ -486,6 +558,10 @@ fn serve_audio_file(path: &Path, range_header: Option<&str>, head_only: bool) ->
     let Ok(meta) = file.metadata() else {
         return response_404();
     };
+    let etag = file_etag(&meta);
+    if etag_matches(if_none_match, &etag) {
+        return response_304(&etag, CACHE_CONTROL_AUDIO);
+    }
     let total_len = meta.len();
     let Some(range) = audio_chunk_range(range_header, total_len) else {
         return response_416(total_len);
@@ -508,6 +584,7 @@ fn serve_audio_file(path: &Path, range_header: Option<&str>, head_only: bool) ->
         .status(StatusCode::PARTIAL_CONTENT)
         .header(header::CONTENT_TYPE, audio_mime_for_path(&resolved))
         .header(header::CACHE_CONTROL, CACHE_CONTROL_AUDIO)
+        .header(header::ETAG, etag)
         .header(header::ACCEPT_RANGES, "bytes")
         .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
         .header(
@@ -517,21 +594,6 @@ fn serve_audio_file(path: &Path, range_header: Option<&str>, head_only: bool) ->
         .header(header::CONTENT_LENGTH, actual_len.to_string())
         .body(body)
         .unwrap_or_else(|_| response_404())
-}
-
-fn response_bytes(
-    status: StatusCode,
-    content_type: &str,
-    bytes: Vec<u8>,
-    head_only: bool,
-) -> Response<Vec<u8>> {
-    response_bytes_with_cache(
-        status,
-        content_type,
-        CACHE_CONTROL_IMMUTABLE,
-        bytes,
-        head_only,
-    )
 }
 
 fn response_bytes_with_cache(
@@ -553,6 +615,48 @@ fn response_bytes_with_cache(
         .unwrap_or_else(|_| Response::new(Vec::new()))
 }
 
+/// Where the cover of an album, a library track or the loaded file comes from, best first.
+async fn cover_sources(state: &AppState, route: &MediaRoute) -> Option<Vec<CoverSource>> {
+    let is_local = |cover: &String| {
+        !cover.trim().is_empty() && !cover.starts_with("http://") && !cover.starts_with("https://")
+    };
+    match route {
+        MediaRoute::AlbumCover { album_id, .. } => {
+            let album = state.db.get_album_by_id(*album_id).await.ok().flatten()?;
+            let cover = album.cover_path.filter(is_local)?;
+            Some(vec![CoverSource::Image(audio_engine::uri::local_path(
+                &cover,
+            ))])
+        }
+        MediaRoute::TrackCover { track_id, .. } => {
+            let track = state.db.get_track_by_id(*track_id).await.ok().flatten()?;
+            let album = match track.album_id {
+                Some(album_id) => state.db.get_album_by_id(album_id).await.ok().flatten(),
+                None => None,
+            };
+            let album_cover = album.and_then(|album| album.cover_path).filter(is_local);
+            Some(
+                album_cover
+                    .map(|cover| CoverSource::Image(audio_engine::uri::local_path(&cover)))
+                    .into_iter()
+                    .chain([CoverSource::Audio(audio_engine::uri::local_path(
+                        &track.path,
+                    ))])
+                    .collect(),
+            )
+        }
+        MediaRoute::CurrentCover { .. } => {
+            let state = state.clone();
+            let path = tokio::task::spawn_blocking(move || engine_local_track_path(&state.engine))
+                .await
+                .ok()
+                .flatten()?;
+            Some(vec![CoverSource::Audio(path)])
+        }
+        _ => None,
+    }
+}
+
 /// Resolves a cover [`MediaRoute`] to its cached thumbnail file path at `size` (`256` or `768`).
 pub async fn resolve_cover_thumbnail_path(
     state: &AppState,
@@ -560,58 +664,11 @@ pub async fn resolve_cover_thumbnail_path(
     size_override: Option<u32>,
 ) -> Option<PathBuf> {
     match route {
-        MediaRoute::AlbumCover { album_id, size } => {
-            let target_size = size_override.unwrap_or(*size);
-            let album = state.db.get_album_by_id(*album_id).await.ok().flatten()?;
-            let cover_str = album.cover_path.filter(|s| !s.trim().is_empty())?;
-            if cover_str.starts_with("http://") || cover_str.starts_with("https://") {
-                return None;
-            }
-            let src = audio_engine::uri::local_path(&cover_str);
-            run_thumbnail_job(move || thumbnail_file(&src, target_size))
-                .await
-                .ok()
-                .flatten()
-        }
-        MediaRoute::TrackCover { track_id, size } => {
-            let target_size = size_override.unwrap_or(*size);
-            let track = state.db.get_track_by_id(*track_id).await.ok().flatten()?;
-            let album_cover = match track.album_id {
-                Some(alb_id) => state
-                    .db
-                    .get_album_by_id(alb_id)
-                    .await
-                    .ok()
-                    .flatten()
-                    .and_then(|alb| alb.cover_path)
-                    .filter(|s| {
-                        !s.trim().is_empty()
-                            && !s.starts_with("http://")
-                            && !s.starts_with("https://")
-                    }),
-                None => None,
-            };
-            let track_path = audio_engine::uri::local_path(&track.path);
-            run_thumbnail_job(move || {
-                if let Some(cp) = album_cover {
-                    let cover_path = audio_engine::uri::local_path(&cp);
-                    if let Some(thumb) = thumbnail_file(&cover_path, target_size) {
-                        return Some(thumb);
-                    }
-                }
-                thumbnail_for_audio(&track_path, target_size)
-            })
-            .await
-            .ok()
-            .flatten()
-        }
-        MediaRoute::CurrentCover { size } => {
-            let target_size = size_override.unwrap_or(*size);
-            let engine_path = engine_local_track_path(&state.engine)?;
-            run_thumbnail_job(move || thumbnail_for_audio(&engine_path, target_size))
-                .await
-                .ok()
-                .flatten()
+        MediaRoute::AlbumCover { size, .. }
+        | MediaRoute::TrackCover { size, .. }
+        | MediaRoute::CurrentCover { size } => {
+            let sources = cover_sources(state, route).await?;
+            with_thumbnail(sources, size_override.unwrap_or(*size), Path::to_path_buf).await
         }
         MediaRoute::Background { .. } | MediaRoute::TrackAudio { .. } => None,
         MediaRoute::RadioCover { file_name } => {
@@ -673,6 +730,22 @@ fn find_cached_provider_cover(dir: &Path, hash: &str) -> Option<PathBuf> {
     None
 }
 
+/// Limits how often the provider covers are measured against their budget.
+static PROVIDER_COVER_PRUNE: PruneGate = PruneGate::new(20, Duration::from_secs(30));
+
+/// A stored provider cover, marked as just used.
+async fn use_cached_provider_cover(dir: &Path, hash: &str) -> Option<PathBuf> {
+    let (dir, hash) = (dir.to_path_buf(), hash.to_string());
+    tokio::task::spawn_blocking(move || {
+        let cached = find_cached_provider_cover(&dir, &hash)?;
+        providers::youtube::cache::touch_cache_file_if_stale(&cached, Duration::from_secs(300));
+        Some(cached)
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 async fn resolve_provider_cover_path(
     state: &AppState,
     provider_id: &str,
@@ -686,30 +759,17 @@ async fn resolve_provider_cover_path(
     let key = format!("{provider_id}:{cover_id}");
     let hash = format!("{:016x}", fnv64(&key));
 
-    if let Some(candidate) = find_cached_provider_cover(&dir, &hash) {
-        let touch_path = candidate.clone();
-        let _ = tauri::async_runtime::spawn_blocking(move || {
-            providers::youtube::cache::touch_cache_file_if_stale(
-                &touch_path,
-                Duration::from_secs(300),
-            );
-        })
-        .await;
-        return Some(candidate);
+    if let Some(cached) = use_cached_provider_cover(&dir, &hash).await {
+        return Some(cached);
     }
 
     let lock = acquire_provider_cover_lock(&hash).await;
     let _singleflight = lock.lock().await;
-    if let Some(candidate) = find_cached_provider_cover(&dir, &hash) {
-        return Some(candidate);
+    if let Some(cached) = use_cached_provider_cover(&dir, &hash).await {
+        return Some(cached);
     }
 
-    let registry = state
-        .providers
-        .registry
-        .read()
-        .ok()
-        .map(|g| std::sync::Arc::clone(&g))?;
+    let registry = crate::commands::integrations::search::current_registry(state).await;
     let provider = registry.get(provider_id).ok()?;
     let (bytes, mime) = provider.fetch_cover_bytes(cover_id).await.ok()?;
     if bytes.is_empty() || (bytes.len() as u64) > metadata::MAX_COVER_BYTES {
@@ -741,7 +801,9 @@ async fn resolve_provider_cover_path(
             let _ = std::fs::remove_file(&tmp_target);
             return None;
         }
-        providers::youtube::cache::prune_files_to_budget(&dir, Some(&target), cover_budget);
+        if PROVIDER_COVER_PRUNE.note_write(Instant::now()) {
+            providers::youtube::cache::prune_files_to_budget(&dir, Some(&target), cover_budget);
+        }
         Some(target)
     })
     .await
@@ -757,12 +819,7 @@ async fn fetch_uncached_provider_cover(
     let key = format!("nocache:{provider_id}:{cover_id}");
     let lock = acquire_provider_cover_lock(&key).await;
     let _singleflight = lock.lock().await;
-    let registry = state
-        .providers
-        .registry
-        .read()
-        .ok()
-        .map(|g| std::sync::Arc::clone(&g))?;
+    let registry = crate::commands::integrations::search::current_registry(state).await;
     let provider = registry.get(provider_id).ok()?;
     let (bytes, mime) = provider.fetch_cover_bytes(cover_id).await.ok()?;
     if bytes.is_empty() || (bytes.len() as u64) > metadata::MAX_COVER_BYTES {
@@ -910,11 +967,12 @@ pub fn handle_request<R: Runtime>(
         return;
     };
 
-    let range_header = request
-        .headers()
-        .get(header::RANGE)
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_string);
+    let text_header = |name: header::HeaderName| {
+        let value = request.headers().get(name)?;
+        value.to_str().ok().map(str::to_string)
+    };
+    let range_header = text_header(header::RANGE);
+    let if_none_match = text_header(header::IF_NONE_MATCH);
     let app_handle = ctx.app_handle().clone();
 
     tauri::async_runtime::spawn(async move {
@@ -943,12 +1001,12 @@ pub fn handle_request<R: Runtime>(
                                 screen_size(),
                             )
                         };
-                        // A request for the whole file may resize it, so it queues with the
-                        // other image work. Video chunks must not wait for that.
+                        // A request for the whole file may resize it, so it waits its turn.
+                        // Video chunks must not wait for that.
                         let served = if ranged {
                             tokio::task::spawn_blocking(serve).await
                         } else {
-                            run_thumbnail_job(serve).await
+                            run_wallpaper_job(serve).await
                         };
                         served.unwrap_or_else(|_| response_404())
                     }
@@ -1006,7 +1064,12 @@ pub fn handle_request<R: Runtime>(
                         let path = audio_engine::uri::local_path(&track.path);
                         let range_header = range_header.clone();
                         tauri::async_runtime::spawn_blocking(move || {
-                            serve_audio_file(&path, range_header.as_deref(), head_only)
+                            serve_audio_file(
+                                &path,
+                                range_header.as_deref(),
+                                if_none_match.as_deref(),
+                                head_only,
+                            )
                         })
                         .await
                         .unwrap_or_else(|_| response_404())
@@ -1036,40 +1099,30 @@ pub fn handle_request<R: Runtime>(
                 }
             }
             ref cover_route => {
-                let thumb_path =
-                    resolve_cover_thumbnail_path(state.inner(), cover_route, None).await;
-                match thumb_path {
-                    Some(p) => tauri::async_runtime::spawn_blocking(move || {
-                        let mime = content_type_for_path(&p);
-                        if head_only {
-                            std::fs::metadata(&p).ok().map(|meta| {
-                                Response::builder()
-                                    .status(StatusCode::OK)
-                                    .header(header::CONTENT_TYPE, mime)
-                                    .header(header::CACHE_CONTROL, CACHE_CONTROL_IMMUTABLE)
-                                    .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
-                                    .header(header::CONTENT_LENGTH, meta.len().to_string())
-                                    .body(Vec::new())
-                                    .unwrap_or_else(|_| Response::new(Vec::new()))
-                            })
-                        } else {
-                            std::fs::read(&p)
-                                .ok()
-                                .map(|bytes| response_bytes(StatusCode::OK, mime, bytes, false))
+                let read =
+                    move |path: &Path| serve_cover_file(path, if_none_match.as_deref(), head_only);
+                let served = match cover_route {
+                    MediaRoute::AlbumCover { size, .. }
+                    | MediaRoute::TrackCover { size, .. }
+                    | MediaRoute::CurrentCover { size } => {
+                        match cover_sources(state.inner(), cover_route).await {
+                            Some(sources) => with_thumbnail(sources, *size, read).await.flatten(),
+                            None => None,
                         }
-                    })
-                    .await
-                    .ok()
-                    .flatten()
-                    .unwrap_or_else(|| {
-                        debug!("auralune-media 404 (cover read failed): {uri_str}");
-                        response_404()
-                    }),
-                    None => {
-                        debug!("auralune-media 404 (cover miss): {uri_str}");
-                        response_404()
                     }
-                }
+                    _ => match resolve_cover_thumbnail_path(state.inner(), cover_route, None).await
+                    {
+                        Some(path) => tokio::task::spawn_blocking(move || read(&path))
+                            .await
+                            .ok()
+                            .flatten(),
+                        None => None,
+                    },
+                };
+                served.unwrap_or_else(|| {
+                    debug!("auralune-media 404 (cover miss): {uri_str}");
+                    response_404()
+                })
             }
         };
 

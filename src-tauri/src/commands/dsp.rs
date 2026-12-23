@@ -187,44 +187,63 @@ pub async fn set_reverb_params(
 }
 
 #[tauri::command]
-pub fn set_stereo_widener(
+pub async fn set_stereo_widener(
     active: bool,
     amount: Option<f64>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    info!(
-        "Tauri command: set_stereo_widener(active: {}, amount: {:?})",
-        active, amount
-    );
-    state.engine.set_stereo_widener_active(active);
-    if let Some(amt) = amount {
-        state.engine.set_stereo_widener_amount(amt);
-    }
-    Ok(())
+    state
+        .run_in_order(move |state| -> Result<(), CommandError> {
+            info!(
+                "Tauri command: set_stereo_widener(active: {}, amount: {:?})",
+                active, amount
+            );
+            state.engine.set_stereo_widener_active(active);
+            if let Some(amt) = amount {
+                state.engine.set_stereo_widener_amount(amt);
+            }
+            Ok(())
+        })
+        .await?
 }
 
 #[tauri::command]
-pub fn set_limiter_enabled(enabled: bool, state: State<'_, AppState>) -> Result<(), CommandError> {
-    info!("Tauri command: set_limiter_enabled({})", enabled);
-    state.engine.set_limiter_enabled(enabled);
-    Ok(())
+pub async fn set_limiter_enabled(
+    enabled: bool,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    state
+        .run_in_order(move |state| -> Result<(), CommandError> {
+            info!("Tauri command: set_limiter_enabled({})", enabled);
+            state.engine.set_limiter_enabled(enabled);
+            Ok(())
+        })
+        .await?
 }
 
 /// Clears the clip indicator latch (DSP Studio clip LED).
 #[tauri::command]
-pub fn reset_clip_indicator(state: State<'_, AppState>) -> Result<(), CommandError> {
-    state.engine.reset_clip_indicator();
-    Ok(())
+pub async fn reset_clip_indicator(state: State<'_, AppState>) -> Result<(), CommandError> {
+    state
+        .run_in_order(move |state| -> Result<(), CommandError> {
+            state.engine.reset_clip_indicator();
+            Ok(())
+        })
+        .await?
 }
 
 #[tauri::command]
-pub fn set_crossfade_duration(
+pub async fn set_crossfade_duration(
     duration_ms: u64,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    info!("Tauri command: set_crossfade_duration({} ms)", duration_ms);
-    state.engine.set_crossfade_duration_ms(duration_ms);
-    Ok(())
+    state
+        .run_in_order(move |state| -> Result<(), CommandError> {
+            info!("Tauri command: set_crossfade_duration({} ms)", duration_ms);
+            state.engine.set_crossfade_duration_ms(duration_ms);
+            Ok(())
+        })
+        .await?
 }
 
 #[tauri::command]
@@ -260,8 +279,12 @@ pub async fn set_audio_buffer_duration_ms(
 }
 
 #[tauri::command]
-pub fn get_audio_buffer_duration_ms(state: State<'_, AppState>) -> Result<u64, CommandError> {
-    Ok(state.engine.audio_buffer_duration_ms())
+pub async fn get_audio_buffer_duration_ms(state: State<'_, AppState>) -> Result<u64, CommandError> {
+    state
+        .run_in_order(move |state| -> Result<u64, CommandError> {
+            Ok(state.engine.audio_buffer_duration_ms())
+        })
+        .await?
 }
 
 #[tauri::command]
@@ -284,8 +307,12 @@ pub async fn set_dsp_block_size(
 }
 
 #[tauri::command]
-pub fn get_dsp_block_size(state: State<'_, AppState>) -> Result<usize, CommandError> {
-    Ok(state.engine.dsp_block_size())
+pub async fn get_dsp_block_size(state: State<'_, AppState>) -> Result<usize, CommandError> {
+    state
+        .run_in_order(move |state| -> Result<usize, CommandError> {
+            Ok(state.engine.dsp_block_size())
+        })
+        .await?
 }
 
 #[tauri::command]
@@ -343,63 +370,83 @@ pub async fn load_dsp_preset(
 }
 
 #[tauri::command]
-pub fn set_equalizer_band(
+pub async fn set_equalizer_band(
     band: usize,
     gain_db: f64,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    if band >= 10 {
-        return Err(CommandError::validation(format!(
-            "Band number {band} is invalid (allowed 0-9)"
-        )));
-    }
     state
-        .engine
-        .set_equalizer_band(band, domain::EqualizerState::clamp_gain(gain_db))
-        .map_err(CommandError::from)
+        .run_in_order(move |state| -> Result<(), CommandError> {
+            if band >= 10 {
+                return Err(CommandError::validation(format!(
+                    "Band number {band} is invalid (allowed 0-9)"
+                )));
+            }
+            state
+                .engine
+                .set_equalizer_band(band, domain::EqualizerState::clamp_gain(gain_db))
+                .map_err(CommandError::from)
+        })
+        .await?
 }
 
 #[tauri::command]
-pub fn set_equalizer_bands(
+pub async fn set_equalizer_bands(
     bands: [f64; 10],
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    set_equalizer_bands_inner(&state, &bands)
+    state
+        .run_in_order(move |state| -> Result<(), CommandError> {
+            set_equalizer_bands_inner(state, &bands)
+        })
+        .await?
 }
 
 #[tauri::command]
-pub fn set_equalizer_enabled(
+pub async fn set_equalizer_enabled(
     enabled: bool,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    state.engine.set_equalizer_enabled(enabled);
-    Ok(())
+    state
+        .run_in_order(move |state| -> Result<(), CommandError> {
+            state.engine.set_equalizer_enabled(enabled);
+            Ok(())
+        })
+        .await?
 }
 
 #[tauri::command]
-pub fn set_equalizer_params(
+pub async fn set_equalizer_params(
     enabled: bool,
     bands: Option<Vec<f64>>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    state.engine.set_equalizer_enabled(enabled);
-    if let Some(b) = bands {
-        if b.len() == 10 {
-            let mut arr = [0.0; 10];
-            arr.copy_from_slice(&b);
-            set_equalizer_bands_inner(&state, &arr)?;
-        }
-    }
-    Ok(())
+    state
+        .run_in_order(move |state| -> Result<(), CommandError> {
+            state.engine.set_equalizer_enabled(enabled);
+            if let Some(b) = bands {
+                if b.len() == 10 {
+                    let mut arr = [0.0; 10];
+                    arr.copy_from_slice(&b);
+                    set_equalizer_bands_inner(state, &arr)?;
+                }
+            }
+            Ok(())
+        })
+        .await?
 }
 
 #[tauri::command]
-pub fn set_equalizer_preamp(
+pub async fn set_equalizer_preamp(
     preamp_db: f64,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    set_equalizer_preamp_inner(&state, preamp_db);
-    Ok(())
+    state
+        .run_in_order(move |state| -> Result<(), CommandError> {
+            set_equalizer_preamp_inner(state, preamp_db);
+            Ok(())
+        })
+        .await?
 }
 
 #[tauri::command]
@@ -417,21 +464,25 @@ pub async fn set_preamp(preamp_db: f64, state: State<'_, AppState>) -> Result<()
 }
 
 #[tauri::command]
-pub fn apply_auto_eq_profile(
+pub async fn apply_auto_eq_profile(
     profile_name: String,
     bands: [f64; 10],
     preamp_db: f64,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    info!(
-        "Applying AutoEQ profile '{}' with preamp {} dB",
-        profile_name, preamp_db
-    );
-    let bands = bands.map(domain::EqualizerState::clamp_gain);
-    // One engine call, so the output never has the new bands with the previous preamp.
-    state.engine.apply_auto_eq_profile(&bands, preamp_db)?;
-    state.sound_profiles.note_auto_eq(&profile_name, bands);
-    Ok(())
+    state
+        .run_in_order(move |state| -> Result<(), CommandError> {
+            info!(
+                "Applying AutoEQ profile '{}' with preamp {} dB",
+                profile_name, preamp_db
+            );
+            let bands = bands.map(domain::EqualizerState::clamp_gain);
+            // One engine call, so the output never has the new bands with the previous preamp.
+            state.engine.apply_auto_eq_profile(&bands, preamp_db)?;
+            state.sound_profiles.note_auto_eq(&profile_name, bands);
+            Ok(())
+        })
+        .await?
 }
 
 #[tauri::command]
@@ -440,19 +491,28 @@ pub fn get_equalizer_presets() -> Vec<EqualizerPreset> {
 }
 
 #[tauri::command]
-pub fn get_parametric_eq_state(state: State<'_, AppState>) -> ParametricEqState {
-    state.engine.get_parametric_eq_state()
+pub async fn get_parametric_eq_state(
+    state: State<'_, AppState>,
+) -> Result<ParametricEqState, CommandError> {
+    state
+        .run_in_order(move |state| state.engine.get_parametric_eq_state())
+        .await
+        .map_err(CommandError::from)
 }
 
 #[tauri::command]
-pub fn set_parametric_eq_state(
+pub async fn set_parametric_eq_state(
     eq_state: ParametricEqState,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     state
-        .engine
-        .set_parametric_eq_state(&eq_state)
-        .map_err(CommandError::from)
+        .run_in_order(move |state| -> Result<(), CommandError> {
+            state
+                .engine
+                .set_parametric_eq_state(&eq_state)
+                .map_err(CommandError::from)
+        })
+        .await?
 }
 
 #[tauri::command]
@@ -466,25 +526,32 @@ pub fn parse_equalizer_apo_config(text: String) -> Result<ParametricEqState, Com
 }
 
 #[tauri::command]
-pub fn get_dynamics_state(state: State<'_, AppState>) -> DynamicsState {
-    state.engine.get_dynamics_state()
+pub async fn get_dynamics_state(state: State<'_, AppState>) -> Result<DynamicsState, CommandError> {
+    state
+        .run_in_order(move |state| state.engine.get_dynamics_state())
+        .await
+        .map_err(CommandError::from)
 }
 
 #[tauri::command]
-pub fn set_dynamics_state(
+pub async fn set_dynamics_state(
     dynamics_state: DynamicsState,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    info!(
-        "Tauri command: set_dynamics_state(comp={}, sat={}, lim={})",
-        dynamics_state.compressor.enabled,
-        dynamics_state.saturator.enabled,
-        dynamics_state.limiter.enabled
-    );
     state
-        .engine
-        .set_dynamics_state(&dynamics_state)
-        .map_err(CommandError::from)
+        .run_in_order(move |state| -> Result<(), CommandError> {
+            info!(
+                "Tauri command: set_dynamics_state(comp={}, sat={}, lim={})",
+                dynamics_state.compressor.enabled,
+                dynamics_state.saturator.enabled,
+                dynamics_state.limiter.enabled
+            );
+            state
+                .engine
+                .set_dynamics_state(&dynamics_state)
+                .map_err(CommandError::from)
+        })
+        .await?
 }
 
 #[tauri::command]
@@ -493,50 +560,71 @@ pub fn get_dynamics_presets() -> Vec<DynamicsPreset> {
 }
 
 #[tauri::command]
-pub fn set_replaygain_config(
+pub async fn set_replaygain_config(
     config: ReplayGainConfig,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    info!("Tauri command: set_replaygain_config({:?})", config);
     state
-        .engine
-        .set_replaygain(config)
-        .map_err(CommandError::from)?;
-    crate::commands::integrations::search::loudness::set_analysis_enabled(
-        config.mode != domain::replaygain::ReplayGainMode::Off,
-    );
-    Ok(())
+        .run_in_order(move |state| -> Result<(), CommandError> {
+            info!("Tauri command: set_replaygain_config({:?})", config);
+            state
+                .engine
+                .set_replaygain(config)
+                .map_err(CommandError::from)?;
+            crate::commands::integrations::search::loudness::set_analysis_enabled(
+                config.mode != domain::replaygain::ReplayGainMode::Off,
+            );
+            Ok(())
+        })
+        .await?
 }
 
 #[tauri::command]
-pub fn apply_auto_replaygain(is_same_album: bool, is_shuffle: bool, state: State<'_, AppState>) {
+pub async fn apply_auto_replaygain(
+    is_same_album: bool,
+    is_shuffle: bool,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
     state
-        .engine
-        .apply_auto_replaygain(is_same_album, is_shuffle);
+        .run_in_order(move |state| {
+            state
+                .engine
+                .apply_auto_replaygain(is_same_album, is_shuffle);
+        })
+        .await
+        .map_err(CommandError::from)
 }
 
 #[tauri::command]
-pub fn set_crossfeed_config(
+pub async fn set_crossfeed_config(
     config: CrossfeedConfig,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    info!("Tauri command: set_crossfeed_config({:?})", config);
     state
-        .engine
-        .set_crossfeed(config)
-        .map_err(CommandError::from)
+        .run_in_order(move |state| -> Result<(), CommandError> {
+            info!("Tauri command: set_crossfeed_config({:?})", config);
+            state
+                .engine
+                .set_crossfeed(config)
+                .map_err(CommandError::from)
+        })
+        .await?
 }
 
 #[tauri::command]
-pub fn set_silence_trimming_config(
+pub async fn set_silence_trimming_config(
     config: SilenceTrimmingConfig,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    info!("Tauri command: set_silence_trimming_config({:?})", config);
     state
-        .engine
-        .set_silence_trimming(config)
-        .map_err(CommandError::from)
+        .run_in_order(move |state| -> Result<(), CommandError> {
+            info!("Tauri command: set_silence_trimming_config({:?})", config);
+            state
+                .engine
+                .set_silence_trimming(config)
+                .map_err(CommandError::from)
+        })
+        .await?
 }
 
 #[tauri::command]
@@ -642,8 +730,12 @@ pub async fn scan_library_replaygain(
 
 /// Sets Bass Boost (dB, 0 = off). It is a dedicated engine stage and never touches EQ state.
 #[tauri::command]
-pub fn set_bass_boost(boost_db: f64, state: State<'_, AppState>) -> Result<(), CommandError> {
-    info!("Tauri command: set_bass_boost({})", boost_db);
-    state.engine.set_bass_boost(boost_db);
-    Ok(())
+pub async fn set_bass_boost(boost_db: f64, state: State<'_, AppState>) -> Result<(), CommandError> {
+    state
+        .run_in_order(move |state| -> Result<(), CommandError> {
+            info!("Tauri command: set_bass_boost({})", boost_db);
+            state.engine.set_bass_boost(boost_db);
+            Ok(())
+        })
+        .await?
 }

@@ -738,15 +738,21 @@ pub fn set_spectrum_enabled(enabled: bool, state: State<'_, AppState>) -> Result
 /// Returns the last status computed by the playback ticker (a cheap snapshot copy).
 /// Before the first ticker tick, a snapshot is returned without draining the bus.
 #[tauri::command]
-pub fn get_status(state: State<'_, AppState>) -> PlaybackStatusDto {
-    if let Some(cached) = state.last_status.read().ok().and_then(|s| s.clone()) {
-        return (*cached).clone();
+pub async fn get_status(state: State<'_, AppState>) -> Result<PlaybackStatusDto, CommandError> {
+    let cached = state.last_status.read().ok().and_then(|s| s.clone());
+    if let Some(cached) = cached {
+        return Ok((*cached).clone());
     }
-    snapshot_status(&state)
+    let state = state.inner().clone();
+    Ok(tokio::task::spawn_blocking(move || snapshot_status(&state)).await?)
 }
 
 #[tauri::command]
-pub fn get_default_music_dir() -> Result<String, CommandError> {
+pub async fn get_default_music_dir() -> Result<String, CommandError> {
+    tokio::task::spawn_blocking(default_music_dir).await?
+}
+
+fn default_music_dir() -> Result<String, CommandError> {
     if let Some(music) = crate::platform::paths::default_music_dir().filter(|p| p.exists()) {
         return Ok(music.to_string_lossy().to_string());
     }

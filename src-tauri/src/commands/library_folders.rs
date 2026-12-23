@@ -33,9 +33,16 @@ async fn folder_list(state: &AppState) -> Result<Vec<LibraryFolderDto>, CommandE
             .collect::<Vec<_>>()
     })
     .await?;
+    let counts: Vec<_> = checked
+        .iter()
+        .map(|(path, _)| {
+            let (db, path) = (state.db.clone(), path.clone());
+            tokio::spawn(async move { db.count_tracks_under(&path).await })
+        })
+        .collect();
     let mut folders = Vec::with_capacity(checked.len());
-    for (path, available) in checked {
-        let track_count = state.db.count_tracks_under(&path).await?.max(0) as u64;
+    for ((path, available), count) in checked.into_iter().zip(counts) {
+        let track_count = count.await??.max(0) as u64;
         folders.push(LibraryFolderDto {
             path,
             track_count,

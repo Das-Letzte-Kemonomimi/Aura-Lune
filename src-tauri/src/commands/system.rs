@@ -130,14 +130,16 @@ pub async fn transcode_file(
     let input_path = if input_path.starts_with("http://") || input_path.starts_with("https://") {
         input_path
     } else {
-        super::paths::ensure_readable(
-            &audio_engine::uri::local_path(&input_path),
+        super::paths::ensure_readable_async(
+            audio_engine::uri::local_path(&input_path),
             super::paths::AUDIO_EXTENSIONS,
-        )?
+        )
+        .await?
         .to_string_lossy()
         .into_owned()
     };
-    let output_path = super::paths::ensure_writable(std::path::Path::new(&output_path))?
+    let output_path = super::paths::ensure_writable_async(output_path)
+        .await?
         .to_string_lossy()
         .into_owned();
     info!(

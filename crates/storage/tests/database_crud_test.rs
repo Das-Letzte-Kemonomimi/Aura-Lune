@@ -228,6 +228,19 @@ async fn test_playlist_lifecycle_and_track_ordering() {
 
     db.add_track_to_playlist(pl_id, t1_id).await.unwrap();
     db.add_track_to_playlist(pl_id, t2_id).await.unwrap();
+    let empty_id = db.create_playlist("Empty").await.unwrap();
+    let expected: Vec<String> = db
+        .get_playlist_tracks(pl_id)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|track| track.path)
+        .collect();
+    let paths = db.list_playlist_track_paths().await.unwrap();
+    assert_eq!(expected.len(), 2);
+    assert_eq!(paths[&pl_id], expected);
+    assert!(!paths.contains_key(&empty_id));
+    db.delete_playlist(empty_id).await.unwrap();
 
     let pl_tracks = db.get_playlist_tracks(pl_id).await.unwrap();
     assert_eq!(pl_tracks.len(), 2);

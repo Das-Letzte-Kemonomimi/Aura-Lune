@@ -128,7 +128,7 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
 
 ## `crates/desktop-integration`
 - **Purpose**: Linux desktop integration:
-  - **MPRIS v2 D-Bus Interface**: Native system media keys, lock screen integration. Handlers run engine calls through `spawn_blocking` (transport methods sleep for micro-fades and must not block the Tokio D-Bus executor); the control socket does the same.
+  - **MPRIS v2 D-Bus Interface**: Native system media keys, lock screen integration. Handlers run engine calls through `spawn_blocking` (transport methods sleep for micro-fades, and property reads may wait for an engine lock; neither may block the Tokio D-Bus executor); the control socket does the same.
   - **Discord Rich Presence**: Live playback status, elapsed time, album art.
   - **Waybar Custom Module**: Real-time JSON status file `$XDG_RUNTIME_DIR/auralune/auralune.json`.
   - **Runtime dir (`runtime_dir.rs`)**: every IPC file (Waybar status, control FIFO `ctl`, socket `auralune.sock`) lives in `$XDG_RUNTIME_DIR/auralune/` (fallback `/tmp/auralune-<uid>/`), created `0700` and verified (owner, not a symlink) by `ensure_runtime_dir`. Never put IPC files directly in shared `/tmp`. Discord sockets in `/tmp` are used only when owned by the current uid.

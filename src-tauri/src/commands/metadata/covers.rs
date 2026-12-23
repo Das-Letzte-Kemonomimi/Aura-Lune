@@ -5,7 +5,6 @@ use crate::AppState;
 use base64::Engine;
 use metadata::cover_query::{match_score_with_context, AlbumLookupContext, CandidateContext};
 use metadata::CoverCandidateDto;
-use std::path::Path;
 use tauri::State;
 use tracing::info;
 
@@ -404,10 +403,11 @@ pub async fn apply_custom_cover_file(
         "Tauri command: apply_custom_cover_file(album_id: {}, path: '{}')",
         album_id, file_path
     );
-    let resolved = super::super::paths::ensure_readable(
-        Path::new(&file_path),
+    let resolved = super::super::paths::ensure_readable_async(
+        file_path,
         super::super::paths::IMAGE_EXTENSIONS,
-    )?;
+    )
+    .await?;
     let meta = tokio::fs::metadata(&resolved)
         .await
         .map_err(|e| CommandError::from(e).context("Failed to read the file"))?;
@@ -456,15 +456,15 @@ pub async fn apply_custom_cover_data(
         album_id, extension
     );
 
-    let raw_b64 = if let Some(idx) = data_base64.find(',') {
-        &data_base64[idx + 1..]
-    } else {
-        &data_base64
-    };
-
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(raw_b64)
-        .map_err(|e| CommandError::validation(format!("Base64 decode error: {e}")))?;
+    let bytes = tokio::task::spawn_blocking(move || {
+        // A data URI has its payload after the comma.
+        let payload = data_base64
+            .split_once(',')
+            .map_or(data_base64.as_str(), |(_, payload)| payload);
+        base64::engine::general_purpose::STANDARD.decode(payload)
+    })
+    .await?
+    .map_err(|e| CommandError::validation(format!("Base64 decode error: {e}")))?;
 
     if bytes.len() > 25 * 1024 * 1024 {
         return Err(CommandError::validation(
