@@ -73,9 +73,9 @@ fn one_transform_gives_the_same_bin_powers_as_a_goertzel_filter_per_bin() {
     let mut fft = forward_f64(2048);
     fft.load_windowed(&samples, &[1.0; 2048]);
     fft.run();
-    for k in 1..1024 {
+    for (k, bin) in fft.buffer.iter().enumerate().take(1024).skip(1) {
         let expected = goertzel_power(&samples, k);
-        let power = fft.buffer[k].norm_sqr();
+        let power = bin.norm_sqr();
         assert!(
             (power - expected).abs() <= 1e-6 * expected.max(1.0),
             "bin {k}: {power} instead of {expected}"
