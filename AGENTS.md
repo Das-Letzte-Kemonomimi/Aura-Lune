@@ -48,6 +48,8 @@ npm run skills:install
 
 Run the checks for every language you touched, after your last edit. A task is done when they pass with 0 errors and 0 warnings. Pushes to `dev` do not trigger CI, so nothing else catches a failure before `main`.
 
+Run each check once. The "Several areas" row replaces the others: do not run them as well.
+
 | Changed | Run |
 |---|---|
 | Rust (`.rs`, including tests) | `cargo fmt --all`, then `cargo clippy --workspace --all-targets --all-features -- -D warnings`, then the affected tests |
