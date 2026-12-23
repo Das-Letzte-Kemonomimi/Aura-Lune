@@ -378,6 +378,7 @@ pub fn run() {
             get_dsp_block_size,
             get_analysis_capabilities,
             analyze_audio_file,
+            cancel_audio_report,
             list_ai_models,
             delete_ai_model,
             download_ai_model,

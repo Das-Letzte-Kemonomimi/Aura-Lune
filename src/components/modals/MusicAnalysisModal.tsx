@@ -8,6 +8,7 @@ import {
   BarChart2,
   Sliders,
 } from '../ui/icons';
+import { invoke } from '../../api/ipc';
 import { AudioReportView } from '../player/audio-report/AudioReportView';
 import { ChordTimelineView } from '../player/ChordTimelineView';
 import { PianoRollView } from '../player/piano-roll/PianoRollView';
@@ -72,6 +73,16 @@ export const MusicAnalysisModal: React.FC<MusicAnalysisModalProps> = ({
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
+
+  // Closing the window ends the report's decode; another tab keeps it going.
+  useEffect(() => {
+    if (!isOpen || !trackPath) return;
+    return () => {
+      void invoke('cancel_audio_report', { path: trackPath }).catch(() => {
+        // The measuring then runs to its end, as it would without the request.
+      });
+    };
+  }, [isOpen, trackPath]);
 
   const tabItems = useMemo<SegmentedItem<AnalysisTab>[]>(
     () => [

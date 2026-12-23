@@ -136,6 +136,14 @@ impl AudioReportState {
         cancel
     }
 
+    /// Ends the work on `requested`, when nobody waits for its report any more.
+    pub fn cancel(&self, requested: &str) {
+        let mut running = self.running.lock_safe();
+        if let Some(current) = running.take_if(|current| current.requested == requested) {
+            current.cancel.store(true, Ordering::Relaxed);
+        }
+    }
+
     fn cached(&self, stamp: &FileStamp) -> Option<AudioFileReportDto> {
         let reports = self.reports.lock_safe();
         reports
@@ -193,6 +201,14 @@ pub async fn analyze_audio_file(
         .audio_reports
         .report(resolved, force_recompute.unwrap_or(false), cancel)
         .await
+}
+
+/// The window that showed the report of `path` was closed. Not `async`, so it runs before a
+/// request made after it.
+#[tauri::command]
+pub fn cancel_audio_report(path: String, state: State<'_, AppState>) -> Result<(), CommandError> {
+    state.audio_reports.cancel(&path);
+    Ok(())
 }
 
 fn build_report(
