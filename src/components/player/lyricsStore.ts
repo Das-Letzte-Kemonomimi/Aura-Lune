@@ -9,7 +9,11 @@ export interface LyricWordDto {
 
 export interface LyricLineDto {
   time_ms: number;
+  /** When the singing stops, only if the source says so and it is before the next line. */
+  end_ms?: number | null;
   text: string;
+  /** A second text for the same moment, usually a translation; may span several lines. */
+  translation?: string | null;
   /** Only for word-timed lyrics; the texts join up to `text`. */
   words?: LyricWordDto[];
 }
@@ -19,6 +23,8 @@ export interface LyricsDto {
   lines: LyricLineDto[];
   plain_lyrics: string | null;
   source: string; // "local_lrc" | "embedded" | "lrclib" | "auto_distributed"
+  /** Language code of the lyrics, if the source says. */
+  language?: string | null;
 }
 
 export interface TrackLyricsEntry {
@@ -206,7 +212,7 @@ export function autoDistributeTrackLyrics(
           .split('\n')
           .map((l) => l.trim())
           .filter((l) => l.length > 0)
-          .map((text) => ({ time_ms: 0, text }));
+          .map((text): LyricLineDto => ({ time_ms: 0, text }));
 
   if (linesToProcess.length === 0) return false;
 
@@ -218,6 +224,7 @@ export function autoDistributeTrackLyrics(
   const distributed = linesToProcess.map((line, idx) => ({
     time_ms: Math.round(startDelayMs + idx * stepMs),
     text: line.text,
+    ...(line.translation && { translation: line.translation }),
   }));
 
   setEntry(trackKey, {
@@ -227,6 +234,7 @@ export function autoDistributeTrackLyrics(
       is_synced: true,
       lines: distributed,
       plain_lyrics: lyrics.plain_lyrics,
+      language: lyrics.language,
       source: 'auto_distributed',
     },
     offsetMs: 0,

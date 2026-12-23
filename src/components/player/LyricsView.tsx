@@ -497,6 +497,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
                   text={line.text}
                   romaji={romajiLines?.[idx] ?? null}
                   romajiMode={romajiMode}
+                  translation={line.translation}
                   isActive={isActive}
                   isPast={idx < activeIndex}
                   isTarget={isSyncMode && idx === syncTargetIndex}

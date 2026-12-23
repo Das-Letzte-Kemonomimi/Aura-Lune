@@ -4,13 +4,14 @@
 //!
 //! A tag with no word after it ends the word before it.
 
-use crate::lyrics::{LyricWordDto, parse_timestamp_tag};
+use super::LyricWordDto;
+use super::lrc::parse_timestamp_tag;
 
 /// The line without its word tags, plus the timed words (none for an ordinary line).
 ///
 /// The words' texts joined together give exactly the returned line. `line_ms` times any text
 /// written before the first tag.
-pub(crate) fn split_words(raw: &str, line_ms: u64) -> (String, Vec<LyricWordDto>) {
+pub(super) fn split_words(raw: &str, line_ms: u64) -> (String, Vec<LyricWordDto>) {
     // The text between tags, each with the time of the tag that precedes it.
     let mut pieces: Vec<(Option<u64>, String)> = Vec::new();
     let mut time = None;

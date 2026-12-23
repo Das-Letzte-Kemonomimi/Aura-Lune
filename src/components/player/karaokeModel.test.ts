@@ -54,6 +54,12 @@ describe('writing LRC', () => {
     expect(toLrcLine({ time_ms: 61_230, text: 'Hello' })).toBe('[01:01.23] Hello');
   });
 
+  it('writes the translation and the end of the singing as lines of their own', () => {
+    const translated = { time_ms: 1_000, end_ms: 3_500, text: 'Hola', translation: 'Hello' };
+    expect(toLrcLine(translated)).toBe('[00:01.00] Hola\n[00:01.00] Hello\n[00:03.50]');
+    expect(shiftLine(translated, 500).end_ms).toBe(4_000);
+  });
+
   it('moves the words with their line', () => {
     const moved = shiftLine(line, 1_000);
     expect(moved.time_ms).toBe(13_000);

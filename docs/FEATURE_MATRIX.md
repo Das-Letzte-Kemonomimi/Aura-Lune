@@ -104,7 +104,8 @@
 ## 5. 🎤 Lyrics, Karaoke & Languages (Lyrics Engine)
 - [x] **Synchronised LRC lyrics (`LyricsView`)**:
   - Smooth scrolling to the active line (autoscroll).
-  - Source order: an `.lrc` file next to the track, then lyrics stored in the file's tags (ID3v2 `USLT`, Vorbis `LYRICS`/`UNSYNCEDLYRICS`, MP4 `©lyr`; `lofty`), and finally the **LRCLIB** database.
+  - Source order: an `.lrc` file next to the track, then lyrics stored in the file's tags (ID3v2 `USLT`, Vorbis `LYRICS`/`UNSYNCEDLYRICS`, MP4 `©lyr`; `lofty`), and finally the **LRCLIB** database. LRCLIB is searched for a word-timed upload of the same lyrics when the exact match has no word times.
+  - `.lrc` files in UTF-8, UTF-16, Shift-JIS and GB18030 are read, with `[offset:]`, line ends (empty timed lines) and translations (a second line with the same time).
   - Manual time offset correction (offset in ms).
   - Built-in timestamp synchroniser (assigns times to lines and saves with `save_lyrics_lrc`).
 - [x] **Karaoke in Big Screen mode (`BigScreenKaraoke`)**:

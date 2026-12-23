@@ -36,6 +36,7 @@ export function shiftLine(line: LyricLineDto, deltaMs: number): LyricLineDto {
   return {
     ...line,
     time_ms: shift(line.time_ms),
+    ...(line.end_ms != null && { end_ms: shift(line.end_ms) }),
     ...(line.words && {
       words: line.words.map((word) => ({
         ...word,
@@ -55,11 +56,21 @@ export function formatLrcTime(ms: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(centis).padStart(2, '0')}`;
 }
 
-/** One LRC line; word-timed lines keep their `<mm:ss.xx>` tags. */
+/**
+ * A lyrics line as LRC; word-timed lines keep their `<mm:ss.xx>` tags. A translation follows as a
+ * second line with the same time, and the end of the singing as an empty line.
+ */
 export function toLrcLine(line: LyricLineDto): string {
+  const time = `[${formatLrcTime(line.time_ms)}]`;
+  const translations = (line.translation ?? '').split('\n').filter(Boolean).map((text) => `${time} ${text}`);
+  const end = line.end_ms == null ? [] : [`[${formatLrcTime(line.end_ms)}]`];
+  return [`${time} ${lrcText(line)}`, ...translations, ...end].join('\n');
+}
+
+function lrcText(line: LyricLineDto): string {
   const words = line.words ?? [];
-  if (words.length === 0) return `[${formatLrcTime(line.time_ms)}] ${line.text}`;
-  const body = words
+  if (words.length === 0) return line.text;
+  return words
     .map((word, i) => {
       const next = words[i + 1];
       // An end tag is only needed where the word stops before the next one starts.
@@ -67,5 +78,4 @@ export function toLrcLine(line: LyricLineDto): string {
       return `<${formatLrcTime(word.time_ms)}>${word.text}${ends ? `<${formatLrcTime(word.end_ms!)}>` : ''}`;
     })
     .join('');
-  return `[${formatLrcTime(line.time_ms)}] ${body}`;
 }

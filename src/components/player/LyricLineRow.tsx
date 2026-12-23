@@ -10,6 +10,7 @@ export interface LyricLineRowProps {
   /** Pre-computed transliteration (null when the mode or the line needs none). */
   romaji: string | null;
   romajiMode: RomajiMode;
+  translation?: string | null;
   isActive: boolean;
   isPast: boolean;
   isTarget: boolean;
@@ -35,6 +36,7 @@ export const LyricLineRow = React.memo(function LyricLineRow({
   text,
   romaji,
   romajiMode,
+  translation,
   isActive,
   isPast,
   isTarget,
@@ -81,25 +83,22 @@ export const LyricLineRow = React.memo(function LyricLineRow({
       )}
 
       {/* Lyric line text with optional Romaji transliteration */}
-      {romajiMode === 'original' ? (
-        <span className="min-w-0 flex-1">{text}</span>
-      ) : romajiMode === 'romaji' ? (
-        <span className="min-w-0 flex-1">{romaji ?? text}</span>
-      ) : (
-        <div className="flex min-w-0 flex-1 flex-col items-center gap-0.5">
-          <span>{text}</span>
-          {romaji !== null && (
-            <span
-              className={cn(
-                'text-[0.72em] font-medium tracking-wide italic transition-[color,opacity] duration-200',
-                isActive ? 'text-accent-cyan opacity-95' : 'text-fg-secondary opacity-65',
-              )}
-            >
-              {romaji}
-            </span>
-          )}
-        </div>
-      )}
+      <div className="flex min-w-0 flex-1 flex-col items-center gap-0.5">
+        <span>{romajiMode === 'romaji' ? (romaji ?? text) : text}</span>
+        {romajiMode === 'dual' && romaji !== null && (
+          <span
+            className={cn(
+              'text-[0.72em] font-medium tracking-wide italic transition-[color,opacity] duration-200',
+              isActive ? 'text-accent-cyan opacity-95' : 'text-fg-secondary opacity-65',
+            )}
+          >
+            {romaji}
+          </span>
+        )}
+        {translation && (
+          <span className="text-[0.72em] font-medium whitespace-pre-line text-fg-secondary">{translation}</span>
+        )}
+      </div>
     </div>
   );
 });
