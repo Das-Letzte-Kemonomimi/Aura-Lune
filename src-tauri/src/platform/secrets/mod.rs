@@ -1,5 +1,6 @@
 //! OS credential store trait (`SecretStore`) and private file creation helpers.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 #[cfg(target_os = "linux")]
@@ -18,6 +19,12 @@ pub const KEYRING_APP_ID: &str = "com.auralune.player";
 /// Synchronous OS keyring interface (D-Bus Secret Service on Linux, Credential Manager on Windows).
 pub trait SecretStore: Send + Sync {
     fn get(&self, key: &str) -> Option<String>;
+    /// Reads several secrets; the ones that exist are in the result.
+    fn get_many(&self, keys: &[&str]) -> HashMap<String, String> {
+        keys.iter()
+            .filter_map(|key| Some(((*key).to_string(), self.get(key)?)))
+            .collect()
+    }
     fn set(&self, key: &str, value: &str) -> bool;
     fn delete(&self, key: &str);
 }

@@ -38,14 +38,14 @@ async fn activate_configured_provider(
         .db
         .set_app_setting(SEARCH_ACTIVE_PROVIDER_KEY, provider_id)
         .await?;
-    if let Ok(mut guard) = state.active_search_provider.write() {
+    if let Ok(mut guard) = state.providers.active.write() {
         *guard = provider_id.to_string();
     }
     ensure_provider_enabled_locked(state, provider_id).await?;
     reload_registry_from_db(state, data_dir).await?;
 
+    let registry = current_registry(state).await;
     let enabled = current_enabled_providers(state);
-    let registry = current_registry(state);
     registry
         .list_statuses_with_enabled(provider_id, &enabled)
         .into_iter()
@@ -210,9 +210,9 @@ pub async fn search_provider_sign_out(
     reload_registry_from_db(&state, &data_dir).await?;
     // The account's old provider may have written its last change in between.
     let _ = tokio::fs::remove_file(&browse_file).await;
+    let registry = current_registry(&state).await;
     let active = current_active_provider_id(&state);
     let enabled = current_enabled_providers(&state);
-    let registry = current_registry(&state);
     registry
         .list_statuses_with_enabled(&active, &enabled)
         .into_iter()

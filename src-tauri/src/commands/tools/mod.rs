@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, State};
 use versions::{choose_js_runtime, meets_min_version, version_token, DenoCandidate};
 
@@ -243,15 +243,58 @@ pub fn refresh_tools_sync(data_dir: &Path) -> ExternalToolsStatus {
     }
 }
 
-/// Refreshes the status off the async runtime and fills in the auto-update settings.
+/// The last probe, with the time it started. Held while a probe runs.
+static LAST_PROBE: tokio::sync::Mutex<Option<(Instant, ExternalToolsStatus)>> =
+    tokio::sync::Mutex::const_new(None);
+
+/// Probes the tools off the async runtime. A caller that finds a probe running takes its result
+/// instead of starting the tools a second time. `None` when the probe failed.
+pub(crate) async fn probe_tools(data_dir: &Path) -> Option<ExternalToolsStatus> {
+    let Ok(mut last) = LAST_PROBE.try_lock() else {
+        let last = LAST_PROBE.lock().await;
+        return last.as_ref().map(|(_, status)| status.clone());
+    };
+    run_probe(data_dir, &mut last).await
+}
+
+/// Probes the tools after they changed: a probe that was already running saw the old ones.
+async fn probe_changed_tools(data_dir: &Path) -> Option<ExternalToolsStatus> {
+    let changed_at = Instant::now();
+    let mut last = LAST_PROBE.lock().await;
+    if let Some((started, status)) = last.as_ref().filter(|(started, _)| *started >= changed_at) {
+        tracing::debug!("Took the tool probe started {:?} ago", started.elapsed());
+        return Some(status.clone());
+    }
+    run_probe(data_dir, &mut last).await
+}
+
+async fn run_probe(
+    data_dir: &Path,
+    last: &mut Option<(Instant, ExternalToolsStatus)>,
+) -> Option<ExternalToolsStatus> {
+    let started = Instant::now();
+    let dir = data_dir.to_path_buf();
+    let probe = tokio::task::spawn_blocking(move || refresh_tools_sync(&dir)).await;
+    if let Err(e) = &probe {
+        tracing::warn!("Tool status task failed: {e}");
+    }
+    *last = probe.ok().map(|status| (started, status));
+    last.as_ref().map(|(_, status)| status.clone())
+}
+
+/// The status of the tools with the auto-update settings filled in.
 pub async fn current_status(
     state: &AppState,
     data_dir: &Path,
 ) -> Result<ExternalToolsStatus, CommandError> {
-    let dir = data_dir.to_path_buf();
-    let mut status = tokio::task::spawn_blocking(move || refresh_tools_sync(&dir))
-        .await
-        .map_err(|e| CommandError::internal(format!("Tool status task failed: {e}")))?;
+    complete_status(state, probe_tools(data_dir).await).await
+}
+
+async fn complete_status(
+    state: &AppState,
+    probed: Option<ExternalToolsStatus>,
+) -> Result<ExternalToolsStatus, CommandError> {
+    let mut status = probed.ok_or_else(|| CommandError::internal("Tool status task failed"))?;
     status.auto_update = auto_update::auto_update_enabled(state).await;
     status.last_update_check_ms = auto_update::last_check_ms(state).await;
     Ok(status)
@@ -262,7 +305,7 @@ async fn status_after_change(
     state: &AppState,
     data_dir: &Path,
 ) -> Result<ExternalToolsStatus, CommandError> {
-    let status = current_status(state, data_dir).await?;
+    let status = complete_status(state, probe_changed_tools(data_dir).await).await?;
     crate::commands::integrations::search::reload_registry_from_db(state, data_dir).await?;
     Ok(status)
 }

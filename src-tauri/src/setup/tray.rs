@@ -43,7 +43,8 @@ fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
 
     let icon_style = app
         .state::<AppState>()
-        .app_icon_style
+        .settings
+        .icon_style
         .read()
         .map(|s| s.clone())
         .unwrap_or_else(|_| "lineout".to_string());
@@ -177,6 +178,7 @@ pub fn sync_tray_visibility(app: &tauri::AppHandle, enabled: bool) {
 pub fn setup_tray_and_window_events(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let close_to_tray = app
         .state::<AppState>()
+        .settings
         .close_to_tray
         .load(Ordering::Relaxed);
     if close_to_tray {
@@ -194,7 +196,7 @@ pub fn setup_tray_and_window_events(app: &tauri::App) -> Result<(), Box<dyn std:
                 // Value from memory (updated by `set_app_setting`), with no database query
                 // and no `block_on` on the main thread on every window close.
                 let state = app_handle.state::<AppState>();
-                if state.close_to_tray.load(Ordering::Relaxed) {
+                if state.settings.close_to_tray.load(Ordering::Relaxed) {
                     api.prevent_close();
                     let _ = main_window_clone.hide();
                     state.window_hidden.store(true, Ordering::SeqCst);

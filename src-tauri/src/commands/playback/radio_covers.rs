@@ -193,7 +193,7 @@ fn update_discord_radio_track(
     album: String,
     art_url: Option<String>,
 ) {
-    let Some(discord) = &state.discord_rpc else {
+    let Some(discord) = &state.integrations.discord_rpc else {
         return;
     };
     discord.update_track(desktop_integration::DiscordTrackInfo {
@@ -220,6 +220,7 @@ fn update_mpris_radio_track(
     art_url: Option<String>,
 ) {
     state
+        .integrations
         .media_controls
         .update_track(desktop_integration::MediaTrackInfo {
             title,
@@ -240,10 +241,10 @@ pub fn sync_initial_station_and_spawn_api(state: &AppState, ctx: ActiveRadioCont
         ctx.default_discord_cover_url.clone(),
     );
 
-    if state.media_controls.is_active() {
+    if state.integrations.media_controls.is_active() {
         let state_c = state.clone();
         let ctx_c = ctx.clone();
-        let m = std::sync::Arc::clone(&state.media_controls);
+        let m = std::sync::Arc::clone(&state.integrations.media_controls);
         state.rt.spawn(async move {
             let art_url = resolve_default_mpris_art(&state_c, &ctx_c).await;
             m.update_track(desktop_integration::MediaTrackInfo {
@@ -304,7 +305,8 @@ pub fn handle_radio_tag_update(state: &AppState, station_name: &str, tag: &str) 
 
     let cached_art = if !cache_key.is_empty() {
         state
-            .discord_cover_cache
+            .integrations
+            .discord_covers
             .read()
             .ok()
             .and_then(|c| c.get(&cache_key).map(str::to_string))
@@ -347,13 +349,13 @@ pub fn handle_radio_tag_update(state: &AppState, station_name: &str, tag: &str) 
         ctx.default_discord_cover_url.clone(),
     );
 
-    if state.media_controls.is_active() {
+    if state.integrations.media_controls.is_active() {
         let state_c = state.clone();
         let ctx_c = ctx.clone();
         let title_c = parsed_title.clone();
         let artist_c = parsed_artist.clone();
         let album_c = station.clone();
-        let m = std::sync::Arc::clone(&state.media_controls);
+        let m = std::sync::Arc::clone(&state.integrations.media_controls);
         state.rt.spawn(async move {
             let fallback_art = resolve_default_mpris_art(&state_c, &ctx_c).await;
             if is_radio_tag_current(&state_c, ctx_c.stream_id, ctx_c.tag_seq) {
@@ -551,7 +553,7 @@ fn spawn_radio_cover_resolution(
             String::new()
         };
         if !effective_cache_key.is_empty() {
-            if let Ok(mut cache) = state_bg.discord_cover_cache.write() {
+            if let Ok(mut cache) = state_bg.integrations.discord_covers.write() {
                 cache.insert(effective_cache_key, art_url.clone());
             }
         }

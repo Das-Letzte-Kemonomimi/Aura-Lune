@@ -535,6 +535,7 @@ pub async fn enqueue_and_play_files(
         sync_mpris_from_queue_item(&first, state);
     } else {
         state
+            .integrations
             .media_controls
             .update_playback_status(PlaybackState::Playing);
     }
@@ -610,9 +611,9 @@ pub fn skip_to_track_end_internal(state: &AppState, position_ms: u64) -> Result<
 
 /// Tells the desktop integrations and the saved session about a new position.
 fn announce_seek(state: &AppState, position_ms: u64) {
-    state.media_controls.emit_seeked(position_ms);
+    state.integrations.media_controls.emit_seeked(position_ms);
 
-    if let Some(discord) = &state.discord_rpc {
+    if let Some(discord) = &state.integrations.discord_rpc {
         discord.update_position(position_ms);
     }
 
@@ -718,9 +719,11 @@ pub fn set_volume(
     } else {
         state.engine.set_volume(volume)?;
     }
-    state
-        .mpris_volume
-        .schedule_update(&state.media_controls, &state.rt, volume);
+    state.integrations.mpris_volume.schedule_update(
+        &state.integrations.media_controls,
+        &state.rt,
+        volume,
+    );
     state.session_saver.request_periodic_save();
     Ok(())
 }

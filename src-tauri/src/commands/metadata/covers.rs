@@ -34,7 +34,7 @@ async fn load_album_lookup_context(
 }
 
 fn push_discord_track_cover(state: &AppState, artist: &str, album: &str, art_url: Option<String>) {
-    let Some(discord) = &state.discord_rpc else {
+    let Some(discord) = &state.integrations.discord_rpc else {
         return;
     };
     let dur = state
@@ -95,7 +95,7 @@ pub fn sync_cover_to_discord_cache(
     );
 
     if cover_url_or_data.starts_with("http://") || cover_url_or_data.starts_with("https://") {
-        if let Ok(mut cache) = state.discord_cover_cache.write() {
+        if let Ok(mut cache) = state.integrations.discord_covers.write() {
             cache.insert_album_and_key(album_id, &cache_key, cover_url_or_data);
         }
         if is_current_discord_album(state, art, alb) {
@@ -118,7 +118,7 @@ fn clear_discord_cover_cache(
         art.trim().to_lowercase(),
         alb.trim().to_lowercase()
     );
-    if let Ok(mut cache) = state.discord_cover_cache.write() {
+    if let Ok(mut cache) = state.integrations.discord_covers.write() {
         cache.remove_album_and_key(album_id, &cache_key);
     }
     if is_current_discord_album(state, art, alb) {

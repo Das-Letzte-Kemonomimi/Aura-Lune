@@ -64,6 +64,15 @@ fn still_upcoming(state: &AppState, logical_uri: &str) -> bool {
     })
 }
 
+/// Waits for `future` on a thread that may or may not belong to the runtime.
+fn block_on_runtime<F: std::future::Future>(state: &AppState, future: F) -> F::Output {
+    if tokio::runtime::Handle::try_current().is_ok() {
+        tokio::task::block_in_place(|| state.rt.block_on(future))
+    } else {
+        state.rt.block_on(future)
+    }
+}
+
 /// Resolves an `auralune-provider://` logical URI synchronously for `AudioEngine::load_uri`.
 pub fn resolve_provider_uri_blocking(
     state: &AppState,
@@ -72,14 +81,13 @@ pub fn resolve_provider_uri_blocking(
     let (provider_id, kind, external_id) = parse_logical_uri(logical_uri).ok_or_else(|| {
         AudioEngineError::Validation(format!("Invalid provider URI: {logical_uri}"))
     })?;
-    let registry = current_registry(state);
-    let provider = registry
+    let provider = block_on_runtime(state, current_registry(state))
         .get(&provider_id)
         .map_err(|e| AudioEngineError::Validation(e.to_string()))?;
 
     if provider_id != "youtube" {
         if let Some(cached_path) =
-            cache_meta::find_any_cached_audio(&state.provider_data_dir, &provider_id, &external_id)
+            cache_meta::find_any_cached_audio(&state.providers.data_dir, &provider_id, &external_id)
         {
             providers::youtube::cache::touch_cache_file(&cached_path);
             if let Ok(url) = reqwest::Url::from_file_path(&cached_path) {
@@ -104,12 +112,7 @@ pub fn resolve_provider_uri_blocking(
     }
 
     let started = std::time::Instant::now();
-    let fut = provider.resolve_stream(kind, &external_id);
-    let resolved = if tokio::runtime::Handle::try_current().is_ok() {
-        tokio::task::block_in_place(|| state.rt.block_on(fut))
-    } else {
-        state.rt.block_on(fut)
-    };
+    let resolved = block_on_runtime(state, provider.resolve_stream(kind, &external_id));
     tracing::info!(
         provider = provider_id.as_str(),
         external_id = external_id.as_str(),
@@ -165,12 +168,12 @@ pub fn invalidate_provider_stream(state: &AppState, logical_uri: &str) {
     let Some((provider_id, kind, external_id)) = parse_logical_uri(logical_uri) else {
         return;
     };
-    let registry = current_registry(state);
-    if let Ok(provider) = registry.get(&provider_id) {
-        state.rt.spawn(async move {
+    let task_state = state.clone();
+    state.rt.spawn(async move {
+        if let Ok(provider) = current_registry(&task_state).await.get(&provider_id) {
             provider.invalidate_stream(kind, &external_id).await;
-        });
-    }
+        }
+    });
 }
 
 /// Pre-warms `StreamUrlCache` and local metadata/audio cache for a queued `auralune-provider://`
@@ -191,7 +194,7 @@ pub async fn prewarm_provider_uri(state: &AppState, logical_uri: &str) {
         );
         return;
     }
-    let registry = current_registry(state);
+    let registry = current_registry(state).await;
     if let Ok(provider) = registry.get(&provider_id) {
         let started = std::time::Instant::now();
         let result = BACKGROUND_RESOLVE

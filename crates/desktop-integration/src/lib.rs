@@ -14,8 +14,8 @@ pub use discord_rpc::{
 #[cfg(target_os = "windows")]
 pub use media_controls::SmtcMediaControls;
 pub use media_controls::{
-    start_media_controls, start_media_controls_with_window, MediaControls, MediaTrackInfo,
-    MprisTrackInfo, NoopMediaControls,
+    start_media_controls, start_media_controls_in_background, start_media_controls_with_window,
+    LateMediaControls, MediaControls, MediaTrackInfo, MprisTrackInfo, NoopMediaControls,
 };
 #[cfg(target_os = "linux")]
 pub use media_controls::{MprisController, MprisMediaControls};

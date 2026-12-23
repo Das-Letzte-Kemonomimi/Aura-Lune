@@ -254,7 +254,10 @@ struct Prewarmer {
 impl Prewarmer {
     fn on_tick(&mut self, state: &AppState, status: &PlaybackStatusDto) {
         if STOP_REQUESTED.load(Ordering::Relaxed)
-            || !prewarm_wanted(status, state.provider_cache_enabled.load(Ordering::Relaxed))
+            || !prewarm_wanted(
+                status,
+                state.providers.cache_enabled.load(Ordering::Relaxed),
+            )
         {
             return;
         }
@@ -379,7 +382,7 @@ fn record_listening(
     let (wall_secs, utc_offset_min) = wall_clock();
     let mut sample = playback_sample(status, now_ms, wall_secs, utc_offset_min);
     sample.outro_ms = outro_ms;
-    if state.listening_history_enabled.load(Ordering::Relaxed) {
+    if state.settings.listening_history.load(Ordering::Relaxed) {
         let uri = status.current_track.as_ref().map(|t| t.uri.as_str());
         let play = SERVER_PLAYS
             .lock()
@@ -393,7 +396,7 @@ fn record_listening(
         let mut tracker = LISTENING
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !state.listening_history_enabled.load(Ordering::Relaxed) {
+        if !state.settings.listening_history.load(Ordering::Relaxed) {
             let _ = tracker.flush_all(EndReason::Interrupted, wall_secs);
             return;
         }
@@ -424,9 +427,11 @@ fn record_listening(
 /// Sends one play to the server it came from, in the background. A failure only costs that
 /// server its play count, so it is logged and not retried.
 fn send_server_play(state: &AppState, play: ServerPlay) {
-    let provider = crate::commands::integrations::search::provider_by_id(state, &play.provider_id);
+    let task_state = state.clone();
     state.rt.spawn(async move {
-        let Some(provider) = provider else {
+        let provider =
+            crate::commands::integrations::search::provider_by_id(&task_state, &play.provider_id);
+        let Some(provider) = provider.await else {
             return;
         };
         let Some(server) = provider.server_sync() else {

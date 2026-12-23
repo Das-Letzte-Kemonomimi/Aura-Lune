@@ -68,6 +68,7 @@ impl Drop for ActiveWorkerGuard<'_> {
 
 pub fn current_cover_sync_progress(state: &AppState) -> CoverSyncProgress {
     state
+        .jobs
         .cover_sync
         .progress
         .lock()
@@ -78,6 +79,7 @@ pub fn current_cover_sync_progress(state: &AppState) -> CoverSyncProgress {
 fn publish_cover_sync_progress(app: &AppHandle, state: &AppState, progress: CoverSyncProgress) {
     {
         let mut guard = state
+            .jobs
             .cover_sync
             .progress
             .lock()
@@ -93,6 +95,7 @@ pub async fn try_dispatch_background_cover_sync(
     state: &AppState,
 ) -> CoverSyncDispatchResult {
     if state
+        .jobs
         .cover_sync
         .active
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
@@ -118,7 +121,7 @@ pub async fn try_dispatch_background_cover_sync(
             total: 0,
         };
         publish_cover_sync_progress(app, state, progress.clone());
-        state.cover_sync.active.store(false, Ordering::Release);
+        state.jobs.cover_sync.active.store(false, Ordering::Release);
         return CoverSyncDispatchResult {
             started: false,
             already_running: false,
@@ -132,8 +135,12 @@ pub async fn try_dispatch_background_cover_sync(
         total: album_ids.len(),
     };
     publish_cover_sync_progress(app, state, progress.clone());
-    state.cover_sync.force_run.store(true, Ordering::Release);
-    state.cover_sync.notify.notify_one();
+    state
+        .jobs
+        .cover_sync
+        .force_run
+        .store(true, Ordering::Release);
+    state.jobs.cover_sync.notify.notify_one();
 
     CoverSyncDispatchResult {
         started: true,
@@ -170,23 +177,28 @@ pub fn spawn_background_cover_worker(app: AppHandle) {
     rt.spawn(async move {
         tokio::select! {
             _ = tokio::time::sleep(STARTUP_DELAY) => {}
-            _ = state.cover_sync.notify.notified() => {}
+            _ = state.jobs.cover_sync.notify.notified() => {}
         }
         loop {
-            let forced = state.cover_sync.force_run.swap(false, Ordering::AcqRel);
+            let forced = state
+                .jobs
+                .cover_sync
+                .force_run
+                .swap(false, Ordering::AcqRel);
             if forced || is_background_fetch_enabled(&state).await {
                 let claimed = forced
                     || state
+                        .jobs
                         .cover_sync
                         .active
                         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
                         .is_ok();
                 if claimed {
-                    let _guard = ActiveWorkerGuard(&state.cover_sync.active);
+                    let _guard = ActiveWorkerGuard(&state.jobs.cover_sync.active);
                     run_pending_cover_pass(&app, &state, forced).await;
                 }
             }
-            state.cover_sync.notify.notified().await;
+            state.jobs.cover_sync.notify.notified().await;
         }
     });
 }

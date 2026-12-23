@@ -76,7 +76,7 @@ pub async fn remove_library_folder(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<usize, CommandError> {
-    let job = state.library_job.clone();
+    let job = state.jobs.library.clone();
     let removed = {
         let _guard = job.lock.lock().await;
         let mut roots = load_scan_roots(&state.db).await;
@@ -105,7 +105,7 @@ pub async fn check_library_folders(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<RefreshSummary, CommandError> {
-    let job = state.library_job.clone();
+    let job = state.jobs.library.clone();
     let _guard = job.lock.lock().await;
     run_refresh(RefreshMode::Quick, &app, &state).await
 }

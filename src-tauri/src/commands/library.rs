@@ -47,7 +47,7 @@ pub async fn scan_library(
         return Err(CommandError::validation("The scan path must not be empty"));
     }
 
-    let job = state.library_job.clone();
+    let job = state.jobs.library.clone();
     let _guard = job.lock.lock().await;
     let cancel = job.reset_cancel();
     let emitter = Arc::new(ProgressEmitter::new(app.clone(), job.clone()));
@@ -85,7 +85,7 @@ pub async fn scan_library(
         } else {
             reconcile_library_incremental_unlocked(&state, &touched_ids).await;
         }
-        state.cover_sync.notify.notify_one();
+        state.jobs.cover_sync.notify.notify_one();
         let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.new_or_updated_tracks);
     }
     Ok(ScanSummaryDto {
@@ -113,7 +113,7 @@ pub async fn scan_paths(
         });
     }
 
-    let job = state.library_job.clone();
+    let job = state.jobs.library.clone();
     let _guard = job.lock.lock().await;
     let cancel = job.reset_cancel();
     let emitter = Arc::new(ProgressEmitter::new(app.clone(), job.clone()));
@@ -155,7 +155,7 @@ pub async fn scan_paths(
         } else {
             reconcile_library_incremental_unlocked(&state, &touched_ids).await;
         }
-        state.cover_sync.notify.notify_one();
+        state.jobs.cover_sync.notify.notify_one();
         let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.new_or_updated_tracks);
     }
     Ok(ScanSummaryDto {
@@ -272,13 +272,14 @@ pub async fn get_library_tracks(
 
 /// Runs the one-shot startup tag refresh for tracks scanned before `CURRENT_TAG_VERSION` (e.g. genres).
 pub async fn run_startup_tag_refresh(state: &AppState, app_handle: &AppHandle) {
-    let _guard = state.tag_refresh.lock.lock().await;
-    if state.tag_refresh.initial_done.load(Ordering::Acquire) {
+    let _guard = state.jobs.tag_refresh.lock.lock().await;
+    if state.jobs.tag_refresh.initial_done.load(Ordering::Acquire) {
         return;
     }
     match state.scanner.refresh_outdated_tags(&state.db).await {
         Ok(updated) => {
             state
+                .jobs
                 .tag_refresh
                 .initial_done
                 .store(true, Ordering::Release);
@@ -288,6 +289,7 @@ pub async fn run_startup_tag_refresh(state: &AppState, app_handle: &AppHandle) {
         }
         Err(err) => {
             state
+                .jobs
                 .tag_refresh
                 .initial_done
                 .store(true, Ordering::Release);
@@ -298,17 +300,18 @@ pub async fn run_startup_tag_refresh(state: &AppState, app_handle: &AppHandle) {
 
 /// Ensures any pre-update tracks have their tags (genres) refreshed before querying Recap & Stats.
 pub async fn ensure_library_tags_refreshed(state: &AppState) {
-    if state.tag_refresh.initial_done.load(Ordering::Acquire) {
+    if state.jobs.tag_refresh.initial_done.load(Ordering::Acquire) {
         return;
     }
-    let _guard = state.tag_refresh.lock.lock().await;
-    if state.tag_refresh.initial_done.load(Ordering::Acquire) {
+    let _guard = state.jobs.tag_refresh.lock.lock().await;
+    if state.jobs.tag_refresh.initial_done.load(Ordering::Acquire) {
         return;
     }
     if let Err(err) = state.scanner.refresh_outdated_tags(&state.db).await {
         warn!("On-demand library tag refresh failed: {err}");
     }
     state
+        .jobs
         .tag_refresh
         .initial_done
         .store(true, Ordering::Release);
