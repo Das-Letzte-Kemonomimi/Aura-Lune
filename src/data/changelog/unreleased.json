@@ -181,6 +181,10 @@
     {
       "en": "Your listening statistics are redesigned. The first page shows how much you listened, day by day, and your top music at once; rhythm, sound and library have their own tabs, and artists and albums open in your library.",
       "pl": "Statystyki słuchania mają nowy wygląd. Pierwsza strona od razu pokazuje, ile słuchasz dzień po dniu i czego najwięcej, a rytm, brzmienie i biblioteka mają osobne karty. Wykonawców i albumy otworzysz stąd w bibliotece."
+    },
+    {
+      "en": "The Recap story has a new look: each slide is a bold, flat poster in your theme's colors, with large type and sharp covers. It is shorter, and the image you save looks exactly like the preview.",
+      "pl": "Podsumowanie ma nowy wygląd: każdy slajd to wyrazisty, płaski plakat w kolorach motywu, z dużym tekstem i ostrymi okładkami. Jest krótsze, a zapisany obraz wygląda dokładnie tak jak podgląd."
     }
   ],
   "fixed": [
@@ -307,6 +311,10 @@
     {
       "en": "Recap and stats are more accurate: older plays are counted as whole songs at the right local time, a month or year in progress is compared with the same part of the previous one, and your current streak no longer depends on the range you pick.",
       "pl": "Podsumowanie i statystyki są dokładniejsze: starsze odtworzenia liczą się jako całe utwory z właściwą godziną, trwający miesiąc lub rok jest porównywany z tą samą częścią poprzedniego, a obecna seria nie zależy już od wybranego zakresu."
+    },
+    {
+      "en": "The top artist slide in Recap shows only that artist's covers, not covers of other artists.",
+      "pl": "Slajd z ulubionym artystą w podsumowaniu pokazuje tylko okładki tego artysty, a nie innych."
     }
   ]
 }
