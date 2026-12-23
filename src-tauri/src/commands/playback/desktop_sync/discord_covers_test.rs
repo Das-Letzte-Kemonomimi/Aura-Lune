@@ -1,8 +1,24 @@
 use super::*;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
+use tokio::sync::Notify;
 
 const SINGLE: &str = "https://cdn.example/single/300x300bb.jpg";
+
+fn store_response(request: &str) -> String {
+    let body = if request.contains("entity=album") && request.contains("amazarashi") {
+        r#"{"results":[{"collectionName":"アンチノミー - Single","artistName":"amazarashi","artworkUrl100":"https://cdn.example/single/100x100bb.jpg"}]}"#
+    } else if request.contains("/search?") {
+        r#"{"results":[]}"#
+    } else {
+        r#"{"data":[]}"#
+    };
+    format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
 
 /// A store whose song search romanises the title while the single keeps the original one.
 async fn spawn_store() -> String {
@@ -17,18 +33,42 @@ async fn spawn_store() -> String {
                 let mut buf = [0u8; 4096];
                 let read = stream.read(&mut buf).await.unwrap_or(0);
                 let request = String::from_utf8_lossy(&buf[..read]).to_string();
-                let body = if request.contains("entity=album") && request.contains("amazarashi") {
-                    r#"{"results":[{"collectionName":"アンチノミー - Single","artistName":"amazarashi","artworkUrl100":"https://cdn.example/single/100x100bb.jpg"}]}"#
-                } else if request.contains("/search?") {
-                    r#"{"results":[]}"#
-                } else {
-                    r#"{"data":[]}"#
-                };
-                let response = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                );
-                let _ = stream.write_all(response.as_bytes()).await;
+                let _ = stream.write_all(store_response(&request).as_bytes()).await;
+            });
+        }
+    });
+    base_url
+}
+
+/// Like [`spawn_store`], but the first request waits: `asked` says that it came, `answer` lets
+/// it through. With `answer_only`, requests that do not contain that text are cut off without
+/// an answer, as when the network goes away.
+async fn spawn_waiting_store(
+    asked: Arc<Notify>,
+    answer: Arc<Notify>,
+    answer_only: Option<&'static str>,
+) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base_url = format!("http://{}", listener.local_addr().unwrap());
+    let waited = Arc::new(AtomicBool::new(false));
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut stream, _)) = listener.accept().await else {
+                break;
+            };
+            let (asked, answer, waited) = (asked.clone(), answer.clone(), waited.clone());
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let read = stream.read(&mut buf).await.unwrap_or(0);
+                let request = String::from_utf8_lossy(&buf[..read]).to_string();
+                if !waited.swap(true, Ordering::SeqCst) {
+                    asked.notify_one();
+                    answer.notified().await;
+                }
+                if answer_only.is_some_and(|wanted| !request.contains(wanted)) {
+                    return;
+                }
+                let _ = stream.write_all(store_response(&request).as_bytes()).await;
             });
         }
     });
@@ -259,6 +299,76 @@ async fn one_songs_cover_is_not_shown_for_another_song_of_a_compilation() {
     .await;
 
     assert_eq!(found, None);
+}
+
+#[tokio::test]
+async fn a_cover_picked_during_the_search_is_kept() {
+    const PICKED: &str = "https://example.com/picked.jpg";
+    let (asked, answer) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    let store = spawn_waiting_store(asked.clone(), answer.clone(), None).await;
+    let fixture = Fixture::with_stores_at(&store, "picked").await;
+    let (track_id, album_id) = fixture.add_track(ED_SINGLE, "アンチノミー").await;
+    let wanted = search(ED_SINGLE, "アンチノミー", track_id);
+
+    let (found, ()) = tokio::join!(find_discord_cover(fixture.sources(), &wanted), async {
+        asked.notified().await;
+        fixture
+            .db
+            .set_album_remote_cover_url(album_id, Some(PICKED))
+            .await
+            .unwrap();
+        answer.notify_one();
+    });
+
+    assert_eq!(found.as_deref(), Some(PICKED));
+    assert_eq!(
+        fixture.saved_album_url(album_id).await.as_deref(),
+        Some(PICKED)
+    );
+    assert_eq!(
+        fixture.cache.read_safe().get(&format!("album:{album_id}")),
+        Some(PICKED)
+    );
+}
+
+#[tokio::test]
+async fn another_searchs_answers_do_not_make_an_offline_search_a_miss() {
+    let (asked, answer) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    // Only the Japanese title, the start of which this is, gets an answer.
+    let store = spawn_waiting_store(asked.clone(), answer.clone(), Some("%E3%82%A2")).await;
+    let fixture = Fixture::with_stores_at(&store, "parallel").await;
+    let (track_id, _) = fixture.add_track("Unheard Of", "No Such Song").await;
+    let wanted = search("Unheard Of", "No Such Song", track_id);
+
+    let (found, ()) = tokio::join!(find_discord_cover(fixture.sources(), &wanted), async {
+        asked.notified().await;
+        // A search of another part of the app, on the same client, is answered meanwhile.
+        fixture
+            .stores
+            .find_song_cover("amazarashi", "アンチノミー")
+            .await
+            .unwrap();
+        answer.notify_one();
+    });
+
+    assert_eq!(found, None);
+    let saved = fixture
+        .db
+        .discord_cover_lookup(&wanted.song_key())
+        .await
+        .unwrap();
+    assert_eq!(saved, None);
+}
+
+#[test]
+fn misses_are_limited_and_the_newest_stay() {
+    let mut cache = DiscordCoverCache::default();
+    for i in 0..DISCORD_COVER_CACHE_CAP + 10 {
+        cache.remember_miss(format!("artist---{i}"), None);
+    }
+
+    assert_eq!(cache.misses.len(), DISCORD_COVER_CACHE_CAP);
+    assert!(cache.recently_missed(&format!("artist---{}", DISCORD_COVER_CACHE_CAP + 9)));
 }
 
 #[test]

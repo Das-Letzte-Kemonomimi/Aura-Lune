@@ -115,6 +115,24 @@ impl Database {
         Ok(())
     }
 
+    /// Saves a cover address found by a search, only while the album has none: a cover chosen
+    /// while the search was running stays. Returns whether it was saved.
+    pub async fn fill_album_remote_cover_url(
+        &self,
+        album_id: i64,
+        remote_url: &str,
+    ) -> Result<bool, StorageError> {
+        let result = sqlx::query(
+            "UPDATE albums SET remote_cover_url = ?1
+             WHERE id = ?2 AND COALESCE(remote_cover_url, '') = '';",
+        )
+        .bind(remote_url)
+        .bind(album_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
     /// The saved outcome of a Discord cover lookup that has not expired: `Some(None)` when
     /// nothing was found.
     pub async fn discord_cover_lookup(
