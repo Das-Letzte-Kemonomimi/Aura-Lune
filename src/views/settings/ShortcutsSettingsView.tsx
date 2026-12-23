@@ -9,16 +9,14 @@ import {
   SHORTCUT_CATEGORIES,
   bindingFromEvent,
   findConflictDetail,
-  formatActionKeys,
-  formatBinding,
   getShortcutAction,
   isBrowserReserved,
-  keyNamesFor,
   shortcutCategoryLabel,
   type Binding,
   type DefaultBinding,
   type ShortcutActionId,
 } from '../../utils/shortcutBindings';
+import { formatActionKeys, formatBinding, keyNamesFor } from '../../utils/shortcutLabels';
 import { SettingsPage } from './SettingsPage';
 
 export interface ShortcutsSettingsViewProps {

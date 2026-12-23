@@ -2,19 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePersistedState } from './usePersistedState';
 import type { Translations } from '../i18n';
 import {
-  formatActionKeys,
-  keyNamesFor,
   getShortcutAction,
-  isCustomized,
   parseShortcutOverrides,
   resolveBindings,
   serializeBindingList,
   type Binding,
   type DefaultBinding,
-  type KeyboardLayout,
   type ShortcutActionId,
   type ShortcutOverrides,
 } from '../utils/shortcutBindings';
+import { formatActionKeys, keyNamesFor, isCustomized, type KeyboardLayout } from '../utils/shortcutLabels';
 
 export const SHORTCUTS_STORAGE_KEY = 'auralune_shortcuts';
 
