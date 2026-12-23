@@ -2,10 +2,10 @@ import React from 'react';
 import type { Translations } from '../../i18n';
 import { cn } from '../../utils/cn';
 import { fmt } from '../../utils/fmt';
-import { Chip, IconButton } from '../ui';
-import { Activity, BarChart2, Sliders, Waves, ZoomIn, ZoomOut } from '../ui/icons';
+import { Chip } from '../ui';
+import { Activity, BarChart2, Sliders, Waves } from '../ui/icons';
 import { useWaveformStyle, WAVEFORM_STYLES, type WaveformStyle } from './waveformStyle';
-import { nextZoom, useWaveformZoom } from './waveformZoom';
+import { useWaveformZoom, WAVEFORM_ZOOMS } from './waveformZoom';
 
 const STYLE_META: Record<WaveformStyle, { icon: React.ReactNode; name: (loc: Translations) => string }> = {
   mirror: { icon: <Sliders />, name: (loc) => loc.waveform.styleMirror },
@@ -22,36 +22,28 @@ export interface WaveformStyleSwitchProps {
   className?: string;
 }
 
-/** How much of the track the DJ wave shows at once. */
-function WaveformZoomControl({ loc }: Pick<WaveformStyleSwitchProps, 'loc'>) {
+const PILL_CLASS = 'flex shrink-0 items-center gap-0.5 rounded-full border border-line bg-black/30 p-0.5';
+const PILL_CHIP_CLASS = 'gap-1 rounded-full border-transparent bg-transparent px-2 py-1';
+
+/** How much of the track the DJ wave shows at once: a few seconds, or all of it. */
+function WaveformZoomPicker({ loc }: Pick<WaveformStyleSwitchProps, 'loc'>) {
   const [zoom, setZoom] = useWaveformZoom();
-  const button = (direction: 'in' | 'out', label: string, icon: React.ReactNode) => {
-    const next = nextZoom(zoom, direction);
-    return (
-      <IconButton
-        size="xs"
-        label={label}
-        title={`${label} (${loc.waveform.zoomShortcut})`}
-        disabled={next === null}
-        onClick={(e) => {
-          e.stopPropagation();
-          if (next !== null) setZoom(next);
-        }}
-        className="rounded-full"
-      >
-        {icon}
-      </IconButton>
-    );
-  };
   return (
-    <div
-      role="group"
-      aria-label={loc.waveform.zoomGroupLabel}
-      className="flex shrink-0 items-center gap-0.5 rounded-full border border-line bg-black/30 p-0.5"
-    >
-      {button('out', loc.waveform.zoomOut, <ZoomOut />)}
-      <span className="min-w-8 text-center font-mono text-xxs text-fg-muted tabular-nums">{fmt(loc.waveform.zoomSpan, zoom)}</span>
-      {button('in', loc.waveform.zoomIn, <ZoomIn />)}
+    <div role="group" aria-label={loc.waveform.zoomGroupLabel} title={loc.waveform.zoomShortcut} className={PILL_CLASS}>
+      {WAVEFORM_ZOOMS.map((value) => (
+        <Chip
+          key={value}
+          size="xs"
+          pressed={zoom === value}
+          onClick={(e) => {
+            e.stopPropagation();
+            setZoom(value);
+          }}
+          className={PILL_CHIP_CLASS}
+        >
+          {value === 'full' ? loc.waveform.zoomFull : fmt(loc.waveform.zoomSpan, value)}
+        </Chip>
+      ))}
     </div>
   );
 }
@@ -61,11 +53,11 @@ export function WaveformStyleSwitch({ loc, initialStyle, unselectedNameClassName
   const [style, setStyle] = useWaveformStyle(initialStyle);
   return (
     <div className={cn('flex shrink-0 items-center gap-1.5', className)}>
-      {style === 'scrolling' && <WaveformZoomControl loc={loc} />}
+      {style === 'scrolling' && <WaveformZoomPicker loc={loc} />}
       <div
         role="group"
         aria-label={loc.waveform.styleGroupLabel}
-        className="flex shrink-0 items-center gap-0.5 rounded-full border border-line bg-black/30 p-0.5"
+        className={PILL_CLASS}
       >
         {WAVEFORM_STYLES.map((id) => {
           const { icon, name } = STYLE_META[id];
@@ -81,7 +73,7 @@ export function WaveformStyleSwitch({ loc, initialStyle, unselectedNameClassName
               }}
               aria-label={name(loc)}
               title={name(loc)}
-              className="gap-1 rounded-full border-transparent bg-transparent px-2 py-1"
+              className={PILL_CHIP_CLASS}
             >
               {icon}
               <span className={cn(!selected && unselectedNameClassName)}>{name(loc)}</span>

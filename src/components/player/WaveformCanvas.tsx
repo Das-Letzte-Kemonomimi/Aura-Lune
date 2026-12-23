@@ -3,7 +3,7 @@ import { type Language, getTranslations } from '../../i18n';
 import { loadingPulseAlpha, sanitizeBands, sanitizePeaks } from './waveformGeometry';
 import { blitWaveLayers, horizontalPlayedGradient, playedClipX, WaveLayerCache, type WaveLayerSpec } from './waveformLayers';
 import { WaveformClock } from './waveformClock';
-import { NO_ZOOM_DATA, type WaveformZoomData } from './waveformDetail';
+import { NO_ZOOM_DATA, overviewAsDetail, type WaveformZoomData } from './waveformDetail';
 import { WaveformTileCache } from './waveformTiles';
 import { nextZoom, useWaveformZoom } from './waveformZoom';
 import { DEFAULT_WAVE_PAINT, useWaveColors, type WavePaint } from './useWaveColors';
@@ -130,11 +130,17 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
   const normalizedBands = useMemo(() => sanitizeBands(spectralBands), [spectralBands]);
   const hasRealPeaks = peaks.length > 0;
 
-  const isScrolling = activeStyle === 'scrolling' && hasRealPeaks;
+  const [zoom, setZoom] = useWaveformZoom();
+  const isDjWave = activeStyle === 'scrolling' && hasRealPeaks;
+  /** The DJ wave moves under a fixed needle; zoomed out to the whole track it stands still like the other styles. */
+  const isScrolling = isDjWave && zoom !== 'full';
   /** The wave itself is still on its way. */
   const isWaiting = hasRealPeaks ? isScrolling && zoomData.isLoading : isLoading;
-  const [zoomSeconds, setZoomSeconds] = useWaveformZoom();
-  const windowMs = zoomSeconds * 1000;
+  const windowMs = zoom === 'full' ? durationMs : zoom * 1000;
+  const wholeTrackDetail = useMemo(
+    () => (isDjWave && !isScrolling ? overviewAsDetail(normalizedPeaks, normalizedBands, durationMs) : null),
+    [isDjWave, isScrolling, normalizedPeaks, normalizedBands, durationMs],
+  );
 
   // The DJ wave follows a clock of its own: at this zoom the 20 position updates a second would show as jerks.
   const [isScrubbing, setIsScrubbing] = useState(false);
@@ -265,11 +271,12 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
         if (drawn) blitWaveLayers(ctx, drawn, width, playedClipX(spec, currentX));
       } else {
         const scale = ctx.canvas.width / width;
-        if (zoomData.detail && durationMs > 0) {
+        const detail = isScrolling ? zoomData.detail : wholeTrackDetail;
+        if (detail && durationMs > 0) {
           tiles.draw(
             ctx,
             {
-              detail: zoomData.detail,
+              detail,
               pxPerMs: (view.trackWidth / durationMs) * scale,
               scale,
               height: ctx.canvas.height,
@@ -279,9 +286,9 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
             currentX * scale,
           );
         } else {
-          drawEmpty(zoomData.isLoading);
+          drawEmpty(isWaiting);
         }
-        if (zoomData.beats.length > 0) drawBeatLines(ctx, { ...spanned, beats: zoomData.beats });
+        if (isScrolling && zoomData.beats.length > 0) drawBeatLines(ctx, { ...spanned, beats: zoomData.beats });
         else drawTimeTicks(ctx, spanned);
       }
 
@@ -328,6 +335,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
     normalizedBands,
     hasRealPeaks,
     zoomData,
+    wholeTrackDetail,
     windowMs,
     isMoving,
     isLoading,
@@ -365,7 +373,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
   // Ctrl+wheel zooms; the plain wheel keeps scrolling the page.
   useEffect(() => {
     const area = waveAreaRef.current;
-    if (!area || !isScrolling) return;
+    if (!area || !isDjWave) return;
     let lastStep = -Infinity;
     // Native listener: React's onWheel is passive, so it could not stop the page from zooming.
     const onWheel = (e: WheelEvent) => {
@@ -373,11 +381,11 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
       e.preventDefault();
       if (e.timeStamp - lastStep < WHEEL_ZOOM_PAUSE_MS) return;
       lastStep = e.timeStamp;
-      setZoomSeconds((zoom) => nextZoom(zoom, e.deltaY < 0 ? 'in' : 'out') ?? zoom);
+      setZoom((prev) => nextZoom(prev, e.deltaY < 0 ? 'in' : 'out') ?? prev);
     };
     area.addEventListener('wheel', onWheel, { passive: false });
     return () => area.removeEventListener('wheel', onWheel);
-  }, [isScrolling, setZoomSeconds]);
+  }, [isDjWave, setZoom]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!seekable || isDragging || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;

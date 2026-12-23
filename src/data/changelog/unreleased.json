@@ -155,8 +155,8 @@
       "pl": "Fala utworu jest teraz jedynym paskiem przewijania w widoku odtwarzania. Zakładki i punkty pętli są tuż nad nią, także na pełnym ekranie. Możesz przewijać strzałkami oraz klawiszami Page Up, Page Down, Home i End, a Escape anuluje przeciąganie."
     },
     {
-      "en": "The Scrolling DJ Wave now zooms in on the music around the playhead and glides smoothly. Choose 8, 16 or 32 seconds with the zoom buttons or Ctrl + scroll wheel. A slim strip above it shows the whole song.",
-      "pl": "Przewijana Fala DJ pokazuje teraz z bliska muzykę wokół głowicy i płynnie się przesuwa. Zakres 8, 16 lub 32 sekund wybierzesz przyciskami powiększenia albo Ctrl + kółkiem myszy. Wąski pasek nad nią pokazuje cały utwór."
+      "en": "The Scrolling DJ Wave now zooms in on the music around the playhead and glides smoothly. Choose 8, 16 or 32 seconds or the full song next to the waveform styles, or with Ctrl + scroll wheel. When zoomed in, a slim strip above it shows the whole song.",
+      "pl": "Przewijana Fala DJ pokazuje teraz z bliska muzykę wokół głowicy i płynnie się przesuwa. Zakres 8, 16 lub 32 sekund albo cały utwór wybierzesz obok stylów fali lub Ctrl + kółkiem myszy. Po przybliżeniu wąski pasek nad nią pokazuje cały utwór."
     }
   ],
   "fixed": [

@@ -207,10 +207,9 @@
     "styleMirror": "Mirror Spectrum",
     "styleGroupLabel": "Waveform style",
     "zoomGroupLabel": "Wave zoom",
-    "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out",
     "zoomShortcut": "Ctrl + scroll wheel",
-    "zoomSpan": "{0} s"
+    "zoomSpan": "{0} s",
+    "zoomFull": "Full"
   },
   "queue": {
     "title": "Playback Queue",

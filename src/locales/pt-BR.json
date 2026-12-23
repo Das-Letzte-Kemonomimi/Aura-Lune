@@ -207,10 +207,9 @@
     "styleMirror": "Espectro espelhado",
     "styleGroupLabel": "Estilo da forma de onda",
     "zoomGroupLabel": "Zoom da onda",
-    "zoomIn": "Aproximar",
-    "zoomOut": "Afastar",
     "zoomShortcut": "Ctrl + roda do mouse",
-    "zoomSpan": "{0} s"
+    "zoomSpan": "{0} s",
+    "zoomFull": "Inteira"
   },
   "queue": {
     "title": "Fila de reprodução",

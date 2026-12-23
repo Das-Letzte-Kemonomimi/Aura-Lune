@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseWaveformDetail } from './waveformDetail';
+import { overviewAsDetail, parseWaveformDetail } from './waveformDetail';
 
 function encode(frameRate: number, count: number, frames: number[]): ArrayBuffer {
   const buffer = new ArrayBuffer(8 + frames.length);
@@ -25,5 +25,18 @@ describe('parseWaveformDetail', () => {
     ['a rate that is no number', encode(Number.NaN, 1, [1, 2, 3, 4])],
   ])('refuses a buffer with %s', (_, buffer) => {
     expect(parseWaveformDetail(buffer)).toBeNull();
+  });
+});
+
+describe('overviewAsDetail', () => {
+  it('spreads the overview over the whole track', () => {
+    const detail = overviewAsDetail([100, 20], [[1, 0.2, 0], [0, 0, 1]], 4000);
+    expect(detail).toMatchObject({ frameRate: 0.5, frameCount: 2 });
+    expect([...detail!.frames]).toEqual([255, 255, 51, 0, 51, 0, 0, 255]);
+  });
+
+  it('has nothing to show without peaks or a length', () => {
+    expect(overviewAsDetail([], [], 4000)).toBeNull();
+    expect(overviewAsDetail([50], [], 0)).toBeNull();
   });
 });

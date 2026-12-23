@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { invoke } from '../api/ipc';
 import { NO_ZOOM_DATA, parseWaveformDetail, type WaveformZoomData } from '../components/player/waveformDetail';
 import { useWaveformStyle } from '../components/player/waveformStyle';
+import { useWaveformZoom } from '../components/player/waveformZoom';
 import type { TrackChordsData } from '../types/analysis';
 
 export interface UseWaveformDetailOptions {
@@ -14,11 +15,12 @@ const LOADING: WaveformZoomData = { ...NO_ZOOM_DATA, isLoading: true };
 
 /**
  * The full-resolution waveform and the analysed beats of the playing track. They are loaded only while
- * the DJ wave is selected, because the first request for a track usually decodes the whole file.
+ * the DJ wave is selected and zoomed in, because the first request for a track usually decodes the whole file.
  */
 export function useWaveformDetail({ path, trackId }: UseWaveformDetailOptions): WaveformZoomData {
   const [style] = useWaveformStyle();
-  const key = style === 'scrolling' && path ? `${path}|${trackId ?? ''}` : null;
+  const [zoom] = useWaveformZoom();
+  const key = style === 'scrolling' && zoom !== 'full' && path ? `${path}|${trackId ?? ''}` : null;
   const [loaded, setLoaded] = useState<{ key: string; data: WaveformZoomData } | null>(null);
 
   useEffect(() => {

@@ -207,10 +207,9 @@
     "styleMirror": "Peilispektri",
     "styleGroupLabel": "Aaltomuodon tyyli",
     "zoomGroupLabel": "Aallon zoomaus",
-    "zoomIn": "Lähennä",
-    "zoomOut": "Loitonna",
     "zoomShortcut": "Ctrl + hiiren rulla",
-    "zoomSpan": "{0} s"
+    "zoomSpan": "{0} s",
+    "zoomFull": "Koko"
   },
   "queue": {
     "title": "Toistojono",
