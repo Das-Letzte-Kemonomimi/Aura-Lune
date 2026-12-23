@@ -282,10 +282,10 @@ impl AudioEngine {
         let _manual_switch = self.begin_manual_switch();
         // Lock order: `inner` may be held while taking `queue`, but never the reverse.
         // Take a snapshot of the engine state first (lock released), then modify the queue.
-        let (user_vol, is_playing, volume, current_uri) = {
+        let (fade_level, is_playing, volume, current_uri) = {
             let inner = self.inner.lock_safe();
             (
-                self.volume(),
+                self.fade_level(),
                 inner.pipeline.current_state() == gst::State::Playing,
                 inner.volume.clone(),
                 inner.current_uri.clone(),
@@ -308,7 +308,7 @@ impl AudioEngine {
                 if is_playing {
                     // Same track and already playing: seek to target position and keep volume nominal
                     self.seek(target_pos)?;
-                    volume.set_property("volume", user_vol);
+                    volume.set_property("volume", fade_level);
                 } else {
                     if !target_pos.is_zero() {
                         self.seek(target_pos)?;
@@ -321,7 +321,7 @@ impl AudioEngine {
                 self.fade_out_before_switch(
                     &SwitchContext {
                         crossfade_ms: 0,
-                        user_vol,
+                        fade_level,
                         is_playing,
                         volume: volume.clone(),
                     },
@@ -329,7 +329,7 @@ impl AudioEngine {
                 );
                 let switch_ctx = SwitchContext {
                     crossfade_ms: 0,
-                    user_vol,
+                    fade_level,
                     is_playing,
                     volume: volume.clone(),
                 };
@@ -540,7 +540,7 @@ impl AudioEngine {
         let inner = self.inner.lock_safe();
         SwitchContext {
             crossfade_ms: inner.crossfade_duration_ms,
-            user_vol: self.volume(),
+            fade_level: self.fade_level(),
             is_playing: inner.pipeline.current_state() == gst::State::Playing,
             volume: inner.volume.clone(),
         }
@@ -548,13 +548,13 @@ impl AudioEngine {
 
     /// Fades out the playing track on an equal-power curve before switching (cancels earlier fades).
     fn fade_out_before_switch(&self, ctx: &SwitchContext, duration: Duration) {
-        if !ctx.is_playing || ctx.user_vol <= 0.001 {
+        if !ctx.is_playing || ctx.fade_level <= 0.001 {
             return;
         }
         let gen = self.fade_generation.fetch_add(1, Ordering::SeqCst) + 1;
         Self::fade_out_equal_power(
             &ctx.volume,
-            ctx.user_vol,
+            ctx.fade_level,
             duration,
             &self.fade_generation,
             gen,
@@ -582,13 +582,13 @@ impl AudioEngine {
         self.fade_generation.fetch_add(1, Ordering::SeqCst);
         match cursor {
             Some(cursor) => {
-                ctx.volume.set_property("volume", ctx.user_vol);
+                ctx.volume.set_property("volume", ctx.fade_level);
                 self.queue.lock_safe().restore_cursor(cursor);
             }
             None => {
                 let _ = self.stop();
                 // `stop` must not leave the output at the level of an interrupted fade.
-                ctx.volume.set_property("volume", ctx.user_vol);
+                ctx.volume.set_property("volume", ctx.fade_level);
             }
         }
         Err(err)
@@ -617,7 +617,7 @@ impl AudioEngine {
         if !self.load_for_switch(ctx, Some(cursor), uri)? {
             return Ok(());
         }
-        if ctx.crossfade_ms > 0 && ctx.user_vol > 0.001 {
+        if ctx.crossfade_ms > 0 && ctx.fade_level > 0.001 {
             self.play_with_fade_duration(Duration::from_millis(ctx.crossfade_ms / 2))
         } else {
             self.play_with_fade(true)
@@ -641,7 +641,8 @@ const ANTI_POP_FADE: Duration = Duration::from_millis(20);
 /// Engine state needed for a smooth track switch.
 struct SwitchContext {
     crossfade_ms: u64,
-    user_vol: f64,
+    /// The volume element's level with no fade running.
+    fade_level: f64,
     is_playing: bool,
     volume: gst::Element,
 }

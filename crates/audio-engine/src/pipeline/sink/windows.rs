@@ -51,6 +51,13 @@ pub(super) fn build_audio_sink() -> Result<gst::Element, AudioEngineError> {
         .map_err(|_| AudioEngineError::MissingElement("autoaudiosink"))
 }
 
+/// WASAPI2 buffers about twice `buffer-time` (over 400 ms), so volume applied before it lags the
+/// slider. Its `volume` belongs to this stream only and leaves the Windows mixer level alone.
+pub(super) fn stream_volume(sink: &gst::Element) -> Option<gst::Element> {
+    let is_wasapi2 = sink.factory().is_some_and(|f| f.name() == "wasapi2sink");
+    (is_wasapi2 && sink.find_property("volume").is_some()).then(|| sink.clone())
+}
+
 pub(super) fn target_property(sink: &gst::Element) -> Option<&'static str> {
     sink.find_property("device").map(|_| "device")
 }

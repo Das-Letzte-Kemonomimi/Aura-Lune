@@ -282,8 +282,8 @@ impl AudioEngine {
         }
 
         // rglimiter -> spectrum -> audioconvert_sink -> audioresample_sink -> volume -> sink
-        // Placing volume right before the sink means a volume slider change takes effect
-        // without waiting for the queue buffer.
+        // Placing volume right before the sink means a change skips the queue, but not the sink's
+        // own buffer. Where the sink can apply the user's volume itself, the slider skips both.
         gst::Element::link_many([
             &rglimiter,
             &spectrum,
@@ -299,6 +299,7 @@ impl AudioEngine {
         })?;
 
         let volume_element = volume.clone();
+        let stream_volume = sink::stream_volume(&sink);
         let atomic_volume = Arc::new(AtomicU64::new(1.0f64.to_bits()));
 
         let inner = Arc::new(Mutex::new(PipelineInner {
@@ -372,9 +373,14 @@ impl AudioEngine {
         let fade_generation = Arc::new(AtomicU64::new(0));
         let fading_in_gen = Arc::new(AtomicU64::new(0));
         let source_gen = Arc::new(AtomicU64::new(0));
+        let ramp_generation = if stream_volume.is_some() {
+            Arc::new(AtomicU64::new(0))
+        } else {
+            Arc::clone(&fade_generation)
+        };
         let volume_fader = Some(fades::VolumeFader::spawn(
-            volume_element.clone(),
-            Arc::clone(&fade_generation),
+            stream_volume.as_ref().unwrap_or(&volume_element).clone(),
+            Arc::clone(&ramp_generation),
         ));
         let silence_trimming_enabled = Arc::new(AtomicBool::new(false));
         Ok(Self {
@@ -392,6 +398,8 @@ impl AudioEngine {
             defer_remote_eos: Arc::new(AtomicBool::new(false)),
             manual_switches: Arc::new(AtomicU32::new(0)),
             volume_element,
+            stream_volume,
+            ramp_generation,
             atomic_volume,
             volume_fader,
             silence_trimming_enabled,

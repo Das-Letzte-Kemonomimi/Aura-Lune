@@ -51,7 +51,7 @@ impl AudioEngine {
         if let Some(volume) = timed_out_pipeline {
             warn!("Timed out waiting for AsyncDone after deferred seek; restoring volume");
             if !self.is_fading_in() {
-                volume.set_property("volume", self.volume());
+                volume.set_property("volume", self.fade_level());
             }
         }
     }
@@ -81,7 +81,7 @@ impl AudioEngine {
             gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT,
             position_ns,
         );
-        let user_vol = {
+        let level = {
             let mut inner = self.inner.lock_safe();
             if inner.source_gen != start_source_gen || inner.seek_seq != start_seek_seq {
                 return;
@@ -100,10 +100,10 @@ impl AudioEngine {
                 inner.base_sink_pts = pos;
                 debug!("Applied deferred seek to {:?} on AsyncDone", pos);
             }
-            (!self.is_fading_in()).then(|| self.volume())
+            (!self.is_fading_in()).then(|| self.fade_level())
         };
-        if let Some(vol) = user_vol {
-            volume.set_property("volume", vol);
+        if let Some(level) = level {
+            volume.set_property("volume", level);
         }
     }
 
@@ -409,7 +409,7 @@ impl AudioEngine {
             self.source_gen.store(inner.source_gen, Ordering::SeqCst);
             inner.pipeline.clone()
         };
-        let _ = pipeline.set_state(gst::State::Null);
+        let _ = self.close_output(&pipeline);
         self.clear_spectrum_sync();
     }
 }

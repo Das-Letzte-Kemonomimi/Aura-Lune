@@ -56,6 +56,17 @@ impl AudioEngine {
         self.restart_output_unlocked(&pipeline, None)
     }
 
+    /// Takes the pipeline to `Null`. Always close the output through here: `wasapi2sink` forgets
+    /// its volume with the stream, and the next one would start at full level.
+    pub(super) fn close_output(
+        &self,
+        pipeline: &gst::Pipeline,
+    ) -> Result<(), gst::StateChangeError> {
+        let result = pipeline.set_state(gst::State::Null).map(|_| ());
+        self.restore_stream_volume();
+        result
+    }
+
     /// Points an idle sink at the preferred device, or at the system default when there is no
     /// preference or the device is unplugged (the preference is kept for next time).
     /// Only call while the sink is in `Null`.
@@ -114,7 +125,7 @@ impl AudioEngine {
         };
 
         volume.set_property("volume", 0.0f64);
-        pipeline.set_state(gst::State::Null)?;
+        self.close_output(pipeline)?;
         Self::park_reverb(unused_reverb);
         self.rebuild_deck_unlocked()?;
         dsp.reset();
@@ -122,7 +133,7 @@ impl AudioEngine {
         self.apply_output_target(&sink);
 
         if state == PlaybackState::Stopped {
-            volume.set_property("volume", self.volume());
+            volume.set_property("volume", self.fade_level());
             return Ok(());
         }
 
@@ -150,7 +161,7 @@ impl AudioEngine {
             gst::State::Paused
         })?;
         if !deferred {
-            volume.set_property("volume", self.volume());
+            volume.set_property("volume", self.fade_level());
         }
         Ok(())
     }

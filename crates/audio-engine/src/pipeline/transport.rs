@@ -112,7 +112,7 @@ impl AudioEngine {
             }
         }
 
-        let target_vol = self.volume();
+        let target_vol = self.fade_level();
         let mut inner = self.inner.lock_safe();
         if inner.current_uri.is_none() {
             return Ok(None);
@@ -139,11 +139,10 @@ impl AudioEngine {
         };
         prep.pipeline.set_state(gst::State::Playing)?;
         if !prep.deferred_seek && self.fade_generation.load(Ordering::SeqCst) == current_gen {
-            let user_vol = self.volume();
-            prep.volume.set_property("volume", user_vol);
+            prep.volume.set_property("volume", self.fade_level());
             debug!(
                 "Pipeline state changed to Playing (volume: {:.2})",
-                user_vol
+                self.volume()
             );
         }
         Ok(())
@@ -183,7 +182,7 @@ impl AudioEngine {
         if self.fade_generation.load(Ordering::SeqCst) == current_gen
             && self.source_gen.load(Ordering::SeqCst) == start_source_gen
         {
-            prep.volume.set_property("volume", self.volume());
+            prep.volume.set_property("volume", self.fade_level());
         }
 
         debug!("Pipeline state changed to Playing with a micro fade-in");
@@ -215,7 +214,7 @@ impl AudioEngine {
             (
                 inner.pipeline.clone(),
                 inner.volume.clone(),
-                self.volume(),
+                self.fade_level(),
                 inner.source_gen,
             )
         };
@@ -243,7 +242,7 @@ impl AudioEngine {
             if !inner.deferred_seek_muted
                 && self.fade_generation.load(Ordering::SeqCst) == current_gen
             {
-                volume.set_property("volume", self.volume());
+                volume.set_property("volume", self.fade_level());
             }
         }
         debug!("Pipeline state changed to Paused with a micro fade-out");
@@ -348,7 +347,7 @@ impl AudioEngine {
             self.source_gen.store(inner.source_gen, Ordering::SeqCst);
             (inner.pipeline.clone(), self.unused_reverb(&inner))
         };
-        pipeline.set_state(gst::State::Null)?;
+        self.close_output(&pipeline)?;
         Self::park_reverb(unused_reverb);
         self.rebuild_deck_unlocked()?;
         self.clear_spectrum_sync();
@@ -453,7 +452,12 @@ impl AudioEngine {
             let mut inner = self.inner.lock_safe();
             inner.seek_seq = inner.seek_seq.wrapping_add(1);
             let is_playing = inner.state == PlaybackState::Playing;
-            (is_playing, self.volume(), inner.seek_seq, inner.source_gen)
+            (
+                is_playing,
+                self.fade_level(),
+                inner.seek_seq,
+                inner.source_gen,
+            )
         };
 
         if !is_playing || target_vol <= 0.001 {
@@ -516,7 +520,9 @@ impl AudioEngine {
                 {
                     return Ok(());
                 }
-                inner.volume.set_property("volume", self.volume() * curve);
+                inner
+                    .volume
+                    .set_property("volume", self.fade_level() * curve);
             }
             std::thread::sleep(step_delay);
         }
@@ -529,7 +535,7 @@ impl AudioEngine {
                 && inner.state == PlaybackState::Playing
                 && self.fade_generation.load(Ordering::SeqCst) == fade_gen
             {
-                inner.volume.set_property("volume", self.volume());
+                inner.volume.set_property("volume", self.fade_level());
             }
         }
 

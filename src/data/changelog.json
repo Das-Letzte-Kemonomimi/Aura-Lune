@@ -66,6 +66,10 @@
       {
         "en": "Menus now open next to their button when the interface is scaled up or down.",
         "pl": "Menu otwierają się teraz przy swoim przycisku także po zmianie skali interfejsu."
+      },
+      {
+        "en": "On Windows, moving the volume slider is now heard almost immediately instead of nearly half a second later.",
+        "pl": "W systemie Windows zmianę głośności suwakiem słychać teraz niemal od razu, a nie prawie pół sekundy później."
       }
     ]
   },

@@ -12,8 +12,7 @@ impl AudioEngine {
         if self.is_fading_in() {
             return;
         }
-        let user_volume = self.volume();
-        if user_volume <= 0.001 {
+        if self.volume() <= 0.001 {
             return;
         }
         let (gain, volume) = {
@@ -35,7 +34,7 @@ impl AudioEngine {
             }
             (gain.unwrap_or(1.0), inner.volume.clone())
         };
-        volume.set_property("volume", user_volume * gain);
+        volume.set_property("volume", self.fade_level() * gain);
     }
 
     /// The fade's gain with `left` of the track to go, or `None` outside the fade.
