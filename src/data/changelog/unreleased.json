@@ -299,6 +299,10 @@
     {
       "en": "The library opens, sorts and changes pages much faster when it shows many songs per page, such as 500.",
       "pl": "Biblioteka znacznie szybciej się otwiera, sortuje i zmienia strony, gdy pokazuje dużo utworów na stronie, na przykład 500."
+    },
+    {
+      "en": "Recap and stats are more accurate: older plays are counted as whole songs at the right local time, a month or year in progress is compared with the same part of the previous one, and your current streak no longer depends on the range you pick.",
+      "pl": "Podsumowanie i statystyki są dokładniejsze: starsze odtworzenia liczą się jako całe utwory z właściwą godziną, trwający miesiąc lub rok jest porównywany z tą samą częścią poprzedniego, a obecna seria nie zależy już od wybranego zakresu."
     }
   ]
 }

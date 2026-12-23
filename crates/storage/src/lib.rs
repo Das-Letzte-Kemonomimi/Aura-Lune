@@ -50,6 +50,7 @@ mod schema_v21;
 mod schema_v22;
 mod schema_v23;
 mod schema_v24;
+mod schema_v25;
 pub mod settings;
 pub mod smart_playlists;
 pub mod sound_profiles;

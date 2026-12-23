@@ -88,7 +88,7 @@ export const HabitsSection = React.memo(function HabitsSection({ recap, loc, for
             <Figure label={loc.stats.sessions} value={format.number(habits.sessions)} />
           </Card>
           <Card variant="inset" padding="xs">
-            <Figure label={loc.stats.avgSession} value={format.time(habits.avg_session_ms)} />
+            <Figure label={loc.stats.typicalSession} value={format.time(habits.typical_session_ms)} />
           </Card>
           <Card variant="inset" padding="xs">
             <Figure

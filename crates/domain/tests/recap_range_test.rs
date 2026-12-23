@@ -6,12 +6,15 @@ const DAY: i64 = 86_400;
 const NOW: i64 = 1_710_504_000;
 
 #[test]
-fn rolling_ranges_end_at_now_and_have_an_equal_previous_period() {
+fn rolling_ranges_are_whole_local_days_and_compare_the_same_span() {
     let r = resolve(RecapRange::Last7Days, NOW, 0).unwrap();
     assert_eq!(r.to, NOW + 1);
-    assert_eq!(r.to - r.from, 7 * DAY);
-    assert_eq!(r.prev_to, r.from);
-    assert_eq!(r.prev_to - r.prev_from, 7 * DAY);
+    assert_eq!(local_date(r.from, 0), (2024, 3, 9), "today is the 7th day");
+    assert_eq!((r.from % DAY, r.prev_from % DAY), (0, 0));
+    assert_eq!(r.from - r.prev_from, 7 * DAY);
+    assert_eq!(r.to - r.from, r.prev_to - r.prev_from);
+    let east = resolve(RecapRange::Last7Days, NOW, 120).unwrap();
+    assert_eq!(east.from, r.from - 2 * 3600);
     assert_eq!(r.days, Some(7));
     assert!(r.has_previous());
     assert_eq!(
@@ -27,7 +30,7 @@ fn month_boundaries_are_local_midnights() {
             year: 2024,
             month: 3,
         },
-        NOW,
+        NOW + 30 * DAY,
         0,
     )
     .unwrap();
@@ -37,6 +40,27 @@ fn month_boundaries_are_local_midnights() {
     // The previous period is February (leap year: 29 days).
     assert_eq!(r.prev_to, r.from);
     assert_eq!((r.prev_to - r.prev_from) / DAY, 29);
+}
+
+#[test]
+fn a_period_in_progress_ends_now_and_compares_the_same_elapsed_span() {
+    let month = |month| RecapRange::Month { year: 2024, month };
+    let march = resolve(month(3), NOW, 0).unwrap();
+    assert_eq!((march.to, march.days), (NOW + 1, Some(15)));
+    assert_eq!(march.prev_from, 1_706_745_600); // 2024-02-01T00:00Z
+    assert_eq!(march.prev_to - march.prev_from, march.to - march.from);
+
+    // On March 31st the elapsed span is longer than February: it stops at the end of February.
+    let late = resolve(month(3), NOW + 16 * DAY, 0).unwrap();
+    assert_eq!(late.prev_to, late.from);
+
+    let year = resolve(RecapRange::Year { year: 2024 }, NOW, 0).unwrap();
+    assert_eq!(year.days, Some(75));
+    assert_eq!(local_date(year.prev_to, 0), (2023, 3, 16));
+
+    let future = resolve(month(5), NOW, 0).unwrap();
+    assert_eq!((future.to, future.days), (future.from, Some(0)));
+    assert!(!future.has_previous());
 }
 
 #[test]
@@ -67,7 +91,7 @@ fn december_rolls_into_the_next_year_and_january_into_the_previous() {
 
 #[test]
 fn year_ranges_handle_leap_years() {
-    let y = resolve(RecapRange::Year { year: 2024 }, NOW, 0).unwrap();
+    let y = resolve(RecapRange::Year { year: 2024 }, NOW + 366 * DAY, 0).unwrap();
     assert_eq!(y.days, Some(366));
     assert_eq!(y.from, 1_704_067_200);
     assert_eq!(y.prev_to, y.from);

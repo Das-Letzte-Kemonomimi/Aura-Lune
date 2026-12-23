@@ -44,7 +44,7 @@ describe('buildSlides', () => {
   it('skips the audio slide when hi-res and DSP values are all zero', () => {
     const recap = richRecap();
     recap.audiophile.hires_share = 0;
-    recap.audiophile.dsp = { tempo_ms: 0, pitch_ms: 0, eq_ms: 0, stems_ms: 0 };
+    recap.audiophile.dsp = { tempo_ms: 0, pitch_ms: 0, eq_ms: 0, stems_ms: 0, tracked_ms: 1 };
     expect(buildSlides(recap)).not.toContain('audio');
     recap.audiophile.dsp.stems_ms = 1;
     expect(buildSlides(recap)).toContain('audio');

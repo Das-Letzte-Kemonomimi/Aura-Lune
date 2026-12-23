@@ -26,7 +26,9 @@ export interface PeriodTotals {
 export interface RecapTotals extends PeriodTotals {
   days_in_range: number;
   avg_ms_per_active_day: number;
-  /** `null` for all time and when the previous period has no history. */
+  /** The history reaches far enough before the range for "new" tracks to mean something. */
+  has_baseline: boolean;
+  /** `null` for all time and unless the history covers the whole previous period. */
   prev: PeriodTotals | null;
   /** Unix seconds of the very first recorded play. */
   listening_since: number | null;
@@ -72,16 +74,20 @@ export interface RecapRhythm {
   /** `heatmap[weekday][hour]`, Monday first. */
   heatmap: number[][];
   daily: DailyListening[];
-  peak_hour: number | null;
-  /** Monday = 0. */
+  /** The three busiest hours in a row, `[start, end)`; `end < start` when they cross midnight. */
+  peak_window: { start: number; end: number } | null;
+  /** The weekday with the most listening per occurrence, Monday = 0. */
   peak_weekday: number | null;
 }
 
 export interface RecapHabits {
+  /** Sessions of at least a minute. */
   sessions: number;
-  avg_session_ms: number;
+  /** The median length of those sessions. */
+  typical_session_ms: number;
   longest_session: { ms: number; started_at: number } | null;
   longest_streak_days: number;
+  /** The streak still alive today, whatever the range. */
   current_streak_days: number;
   /** `0..1`, out of plays that ended deliberately. */
   skip_rate: number;
@@ -89,6 +95,8 @@ export interface RecapHabits {
   most_skipped_track: { track_id: number; title: string; artist: string; skips: number } | null;
   on_repeat: { track_id: number; title: string; artist: string; plays: number; date: string } | null;
   shuffle_share: number;
+  /** Share of listening spent in runs of three or more tracks of one album, `0..1`. */
+  album_share: number;
   first_play: number | null;
   last_play: number | null;
 }
@@ -96,9 +104,13 @@ export interface RecapHabits {
 export interface RecapSound {
   /** 10-BPM buckets; `start` is the lower bound. */
   bpm_histogram: { start: number; plays: number }[];
-  avg_bpm: number | null;
+  median_bpm: number | null;
+  /** Share of plays with a known tempo, `0..1`. */
+  bpm_coverage: number;
   /** Camelot notation, for example `8B`. */
   keys: { key: string; plays: number }[];
+  /** Share of plays with a known key, `0..1`. */
+  key_coverage: number;
   decades: { decade: number; plays: number }[];
   release_years: { year: number; plays: number }[];
   avg_track_ms: number;
@@ -114,7 +126,8 @@ export interface RecapAudiophile {
   /** Share of time at 24-bit or above 48 kHz, `0..1`. */
   hires_share: number;
   sample_rates: LabelMs[];
-  dsp: { tempo_ms: number; pitch_ms: number; eq_ms: number; stems_ms: number };
+  /** Time with each effect on; `tracked_ms` is the time this was recorded for at all. */
+  dsp: { tempo_ms: number; pitch_ms: number; eq_ms: number; stems_ms: number; tracked_ms: number };
 }
 
 export interface MonthCount {
@@ -144,6 +157,9 @@ export interface Milestone {
 export interface Recap {
   from: number;
   to: number;
+  /** The period `totals.prev` and the rank movements compare with; empty for all time. */
+  prev_from: number;
+  prev_to: number;
   totals: RecapTotals;
   tops: RecapTops;
   rhythm: RecapRhythm;

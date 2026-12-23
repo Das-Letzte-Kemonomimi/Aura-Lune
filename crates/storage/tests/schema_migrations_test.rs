@@ -53,7 +53,7 @@ async fn test_fresh_database_reaches_latest_schema_version() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 24);
+    assert_eq!(version, 25);
 }
 
 /// A version 1 database (bookmarks without CASCADE, `album_artist` holding the album title)
@@ -102,7 +102,7 @@ async fn test_upgrade_from_v1_fixes_bookmarks_fk_and_album_artist() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 24);
+    assert_eq!(version, 25);
 
     assert_eq!(
         db.get_bookmark(track_id).await.unwrap(),
@@ -241,7 +241,7 @@ async fn test_upgrade_from_pre_v1_database_adds_columns_and_indexes() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 24);
+    assert_eq!(version, 25);
 
     let indexes: Vec<String> =
         sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'index';")
@@ -367,7 +367,7 @@ async fn test_upgrade_from_broken_v4_repairs_added_at_and_prunes_empty_albums() 
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 24);
+    assert_eq!(version, 25);
 
     let added_at: i64 = sqlx::query_scalar("SELECT added_at FROM tracks WHERE path = ?1;")
         .bind("/music/keep.flac")
@@ -417,7 +417,7 @@ async fn test_upgrade_from_v6_migrates_track_waveforms_to_v7() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 24);
+    assert_eq!(version, 25);
 
     // Legacy row has empty analyzer_version so versioned FFT lookup treats it as a miss.
     assert!(
@@ -480,7 +480,7 @@ async fn test_upgrade_from_v7_to_v8_updates_indexes_and_queue_cursor() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 24);
+    assert_eq!(version, 25);
 
     let indexes: Vec<String> =
         sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'index';")
@@ -665,7 +665,7 @@ async fn test_upgrade_from_v9_backfills_play_events_from_listening_history() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 24);
+    assert_eq!(version, 25);
 
     type Row = (String, i64, i64, Option<i64>, i64, i64, String, bool);
     let rows: Vec<Row> = sqlx::query_as(
@@ -736,7 +736,7 @@ async fn test_upgrade_from_v10_adds_refresh_tables_and_columns() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 24);
+    assert_eq!(version, 25);
 
     let (tag, compilation, md5): (Option<String>, i64, Option<String>) = sqlx::query_as(
         "SELECT album_artist_tag, is_compilation, audio_md5 FROM tracks WHERE id = ?1;",
@@ -866,7 +866,7 @@ async fn test_upgrade_from_v11_adds_tracks_year_column() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 24);
+    assert_eq!(version, 25);
 
     let track = db.get_track_by_id(track_id).await.unwrap().unwrap();
     assert_eq!(track.year, None);
@@ -898,7 +898,7 @@ async fn test_upgrade_from_v12_adds_device_sound_profiles() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 24);
+    assert_eq!(version, 25);
     assert!(db.list_device_sound_profiles().await.unwrap().is_empty());
     assert_eq!(
         db.get_app_setting("audio_output_device")
@@ -933,7 +933,7 @@ async fn test_upgrade_from_v13_adds_smart_playlists() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 24);
+    assert_eq!(version, 25);
     assert!(db.list_smart_playlists().await.unwrap().is_empty());
     assert_eq!(db.list_playlists().await.unwrap()[0].name, "Road trip");
 
@@ -968,7 +968,7 @@ async fn test_upgrade_from_v14_adds_tracks_composer_column() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 24);
+    assert_eq!(version, 25);
     let tracks = db.list_tracks().await.unwrap();
     assert_eq!(
         (tracks[0].title.as_str(), &tracks[0].composer),
@@ -1011,7 +1011,7 @@ async fn test_upgrade_from_v17_adds_track_source_columns() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 24);
+    assert_eq!(version, 25);
 
     let dl_track = make_dummy_track("/music/dl.opus", "Downloaded", "Artist");
     db.upsert_track(&dl_track).await.unwrap();
@@ -1083,7 +1083,7 @@ async fn test_upgrade_from_v18_adds_playlist_metadata_columns() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 24);
+    assert_eq!(version, 25);
 
     let playlists = db.list_playlists().await.unwrap();
     let retro = playlists.iter().find(|p| p.id == playlist_id).unwrap();
@@ -1123,7 +1123,7 @@ async fn test_upgrade_from_v19_adds_track_query_indexes() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 24);
+    assert_eq!(version, 25);
 
     let indexes: Vec<String> = sqlx::query_scalar(
         "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tracks';",
@@ -1225,7 +1225,7 @@ async fn test_upgrade_from_v20_strips_windows_verbatim_paths() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 24);
+    assert_eq!(version, 25);
 
     let tracks = db.list_tracks().await.unwrap();
     assert!(
@@ -1310,7 +1310,7 @@ async fn test_upgrade_from_v21_rescues_late_plays_and_drops_listening_history() 
             .fetch_one(db.pool())
             .await
             .unwrap();
-        assert_eq!(version, 24);
+        assert_eq!(version, 25);
 
         let plays: Vec<(String, i64, i64, i64, bool)> = sqlx::query_as(
             "SELECT play_key, track_id, started_at, listened_ms, counted FROM play_events ORDER BY play_key;",
@@ -1426,7 +1426,7 @@ async fn test_upgrade_from_v22_replaces_indexes_and_fills_the_search_index() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 24);
+    assert_eq!(version, 25);
     let indexes: Vec<(String, String)> = sqlx::query_as(
         "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL;",
     )
@@ -1481,7 +1481,7 @@ async fn test_upgrade_from_v23_adds_discord_cover_lookups() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 24);
+    assert_eq!(version, 25);
     db.save_discord_cover_lookup("a---b", None, None, 60)
         .await
         .unwrap();
@@ -1562,7 +1562,7 @@ async fn test_upgrade_from_a_filled_v21_database_keeps_the_library() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 24);
+    assert_eq!(version, 25);
 
     let summary = db.library_summary().await.unwrap();
     assert_eq!((summary.total_tracks, summary.total_albums), (2, 1));
@@ -1616,6 +1616,94 @@ async fn test_upgrade_from_a_filled_v21_database_keeps_the_library() {
             assert_eq!(page.total, 2, "sort {field:?} {order}");
         }
     }
+    db.pool().close().await;
+    remove_db(&path);
+}
+
+/// v24 → v25 joins the ~5 s pieces the pre-v10 logger wrote back into whole listens.
+#[tokio::test]
+async fn test_upgrade_from_v24_joins_the_pieces_of_old_plays() {
+    const START: i64 = 1_720_000_000;
+    let path = temp_db_path("v24_upgrade");
+    let (song, other) = {
+        let db = Database::open(&path).await.unwrap();
+        let song = db
+            .upsert_track(&make_dummy_track("/music/v24_a.flac", "Song", "Artist"))
+            .await
+            .unwrap();
+        let other = db
+            .upsert_track(&make_dummy_track("/music/v24_b.flac", "Other", "Artist"))
+            .await
+            .unwrap();
+        // (track, start, pieces of 5 s): a 40 s track played twice in a row, a short piece of
+        // another track, then the first track again after a break.
+        let mut pieces = Vec::new();
+        pieces.extend((0..16).map(|i| (song, START + i * 5)));
+        pieces.push((other, START + 80));
+        pieces.extend((0..2).map(|i| (song, START + 85 + i * 5)));
+        pieces.extend((0..2).map(|i| (song, START + 200 + i * 5)));
+        for (i, (track_id, at)) in pieces.into_iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO play_events (play_key, track_id, started_at, ended_at, listened_ms,
+                                          track_duration_ms, end_reason, counted)
+                 VALUES (?1, ?2, ?3, ?3 + 5, 5000, 40000, 'legacy', 0);",
+            )
+            .bind(format!("legacy-{i}"))
+            .bind(track_id)
+            .bind(at)
+            .execute(db.pool())
+            .await
+            .unwrap();
+        }
+        // A play from the current tracker is left alone.
+        sqlx::query(
+            "INSERT INTO play_events (play_key, track_id, started_at, listened_ms, end_reason)
+             VALUES ('new', ?1, ?2, 5000, 'skipped');
+             PRAGMA user_version = 24;",
+        )
+        .bind(song)
+        .bind(START + 210)
+        .execute(db.pool())
+        .await
+        .unwrap();
+        db.pool().close().await;
+        (song, other)
+    };
+
+    let db = Database::open(&path).await.unwrap();
+    let listens: Vec<(i64, i64, i64, i64, bool)> = sqlx::query_as(
+        "SELECT track_id, started_at, ended_at, listened_ms, counted
+         FROM play_events WHERE end_reason = 'legacy' ORDER BY started_at;",
+    )
+    .fetch_all(db.pool())
+    .await
+    .unwrap();
+    assert_eq!(
+        listens,
+        [
+            (song, START, START + 40, 40_000, true),
+            (song, START + 40, START + 80, 40_000, true),
+            (other, START + 80, START + 85, 5_000, false),
+            (song, START + 85, START + 95, 10_000, false),
+            (song, START + 200, START + 210, 10_000, false),
+        ]
+    );
+    // Local time of each play, whatever zone the test runs in.
+    let wrong_offsets: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM play_events WHERE end_reason = 'legacy'
+         AND started_at + utc_offset_min * 60 != unixepoch(started_at, 'unixepoch', 'localtime');",
+    )
+    .fetch_one(db.pool())
+    .await
+    .unwrap();
+    assert_eq!(wrong_offsets, 0);
+    let new_play: (i64, i64) = sqlx::query_as(
+        "SELECT listened_ms, utc_offset_min FROM play_events WHERE play_key = 'new';",
+    )
+    .fetch_one(db.pool())
+    .await
+    .unwrap();
+    assert_eq!(new_play, (5_000, 0));
     db.pool().close().await;
     remove_db(&path);
 }

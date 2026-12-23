@@ -53,7 +53,7 @@ describe('StatsDashboardView', () => {
     for (const heading of ['Top charts', 'Listening rhythm', 'Habits', 'Sound DNA', 'Audio quality', 'Your library']) {
       expect(screen.getByRole('heading', { name: heading })).toBeTruthy();
     }
-    expect(screen.getByText('You listen most around 23:00, especially on Wednesday.')).toBeTruthy();
+    expect(screen.getByText('You listen most between 22:00 and 01:00. Your strongest day is Wednesday.')).toBeTruthy();
     expect(screen.getByText('Old Gem')).toBeTruthy();
     // A forgotten gem says how often and when it was last played, like every other chart shows its numbers.
     expect(screen.getByText('7 plays')).toBeTruthy();

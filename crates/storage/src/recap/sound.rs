@@ -12,41 +12,62 @@ use std::collections::BTreeMap;
 /// A DSP value this close to neutral (1.0 tempo, 0 semitones) counts as "off".
 const DSP_EPSILON: f64 = 0.001;
 
+/// Median of values given as ascending `(value, count)` pairs. Unlike the mean, a few very
+/// slow or fast tracks do not move it.
+fn median(values: &[(f64, i64)]) -> Option<f64> {
+    let total: i64 = values.iter().map(|&(_, count)| count).sum();
+    let nth = |n: i64| {
+        let mut seen = 0;
+        values.iter().find_map(|&(value, count)| {
+            seen += count;
+            (n < seen).then_some(value)
+        })
+    };
+    if total == 0 {
+        return None;
+    }
+    Some((nth((total - 1) / 2)? + nth(total / 2)?) / 2.0)
+}
+
 pub(super) async fn recap_sound(
     conn: &mut SqliteConnection,
     range: &ResolvedRange,
 ) -> Result<RecapSoundDto, StorageError> {
+    let counted_plays: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM play_events WHERE started_at >= ?1 AND started_at < ?2 AND counted = 1;",
+    )
+    .bind(range.from)
+    .bind(range.to)
+    .fetch_one(&mut *conn)
+    .await?;
+    let coverage = |plays: i64| {
+        if counted_plays > 0 {
+            plays as f64 / counted_plays as f64
+        } else {
+            0.0
+        }
+    };
+
     // BPM comes from the tag, falling back to the chord analysis cache (one row per track).
-    let bpm_rows: Vec<(i64, i64)> = sqlx::query_as(
+    let bpm_rows: Vec<(f64, i64)> = sqlx::query_as(
         r#"
-        SELECT CAST(COALESCE(t.bpm, c.bpm) / 10 AS INTEGER) * 10 AS bucket, COUNT(*)
+        SELECT CAST(COALESCE(t.bpm, c.bpm) AS REAL) AS tempo, COUNT(*)
         FROM play_events e
         JOIN tracks t ON t.id = e.track_id
         LEFT JOIN track_chords c ON c.track_id = t.id
         WHERE e.started_at >= ?1 AND e.started_at < ?2 AND e.counted = 1
           AND COALESCE(t.bpm, c.bpm) > 0
-        GROUP BY bucket ORDER BY bucket;
+        GROUP BY tempo ORDER BY tempo;
         "#,
     )
     .bind(range.from)
     .bind(range.to)
     .fetch_all(&mut *conn)
     .await?;
-
-    let avg_bpm: Option<f64> = sqlx::query_scalar(
-        r#"
-        SELECT AVG(COALESCE(t.bpm, c.bpm))
-        FROM play_events e
-        JOIN tracks t ON t.id = e.track_id
-        LEFT JOIN track_chords c ON c.track_id = t.id
-        WHERE e.started_at >= ?1 AND e.started_at < ?2 AND e.counted = 1
-          AND COALESCE(t.bpm, c.bpm) > 0;
-        "#,
-    )
-    .bind(range.from)
-    .bind(range.to)
-    .fetch_one(&mut *conn)
-    .await?;
+    let mut bpm_buckets: BTreeMap<i64, i64> = BTreeMap::new();
+    for &(bpm, plays) in &bpm_rows {
+        *bpm_buckets.entry((bpm / 10.0) as i64 * 10).or_insert(0) += plays;
+    }
 
     let keys: Vec<(String, i64)> = sqlx::query_as(
         r#"
@@ -96,11 +117,13 @@ pub(super) async fn recap_sound(
     .await?;
 
     Ok(RecapSoundDto {
-        bpm_histogram: bpm_rows
+        bpm_histogram: bpm_buckets
             .into_iter()
             .map(|(start, plays)| BpmBucketDto { start, plays })
             .collect(),
-        avg_bpm,
+        median_bpm: median(&bpm_rows),
+        bpm_coverage: coverage(bpm_rows.iter().map(|&(_, plays)| plays).sum()),
+        key_coverage: coverage(keys.iter().map(|&(_, plays)| plays).sum()),
         keys: keys
             .into_iter()
             .map(|(key, plays)| KeyCountDto { key, plays })
@@ -168,22 +191,24 @@ pub(super) async fn recap_audiophile(
     .fetch_one(&mut *conn)
     .await?;
 
-    let (tempo_ms, pitch_ms, eq_ms, stems_ms): (i64, i64, i64, i64) = sqlx::query_as(
-        r#"
+    let (tempo_ms, pitch_ms, eq_ms, stems_ms, tracked_ms): (i64, i64, i64, i64, i64) =
+        sqlx::query_as(
+            r#"
         SELECT COALESCE(SUM(CASE WHEN ABS(COALESCE(tempo_ratio, 1.0) - 1.0) > ?3
                                  THEN listened_ms END), 0),
                COALESCE(SUM(CASE WHEN ABS(COALESCE(pitch_semitones, 0.0)) > ?3
                                  THEN listened_ms END), 0),
                COALESCE(SUM(CASE WHEN eq_enabled = 1 THEN listened_ms END), 0),
-               COALESCE(SUM(CASE WHEN stems_active = 1 THEN listened_ms END), 0)
+               COALESCE(SUM(CASE WHEN stems_active = 1 THEN listened_ms END), 0),
+               COALESCE(SUM(CASE WHEN end_reason IS NOT 'legacy' THEN listened_ms END), 0)
         FROM play_events WHERE started_at >= ?1 AND started_at < ?2;
         "#,
-    )
-    .bind(range.from)
-    .bind(range.to)
-    .bind(DSP_EPSILON)
-    .fetch_one(&mut *conn)
-    .await?;
+        )
+        .bind(range.from)
+        .bind(range.to)
+        .bind(DSP_EPSILON)
+        .fetch_one(&mut *conn)
+        .await?;
 
     Ok(RecapAudiophileDto {
         by_format: labelled(by_format),
@@ -198,6 +223,7 @@ pub(super) async fn recap_audiophile(
             pitch_ms,
             eq_ms,
             stems_ms,
+            tracked_ms,
         },
     })
 }
