@@ -9,6 +9,7 @@ import { Badge, Button, Card, DetailHero, EmptyState, IconButton } from '../../.
 import { usePersistedState } from '../../../hooks/usePersistedState';
 import type { ArtistSortField } from './LibraryToolbar';
 import { ArtistTrackTable } from './ArtistTrackTable';
+import { AddMusicState } from '../../../components/library/AddMusicState';
 import { AlbumCard, albumGridClass } from '../../../components/library/AlbumCard';
 import { LibraryPagination } from './LibraryPagination';
 import { clampPage, pageRange, parsePageSize } from './paginationModel';
@@ -26,10 +27,14 @@ export type LibraryArtistsViewProps = Pick<
   | 'formatTime'
   | 'handleAddTrackToQueue'
   | 'handleOpenAlbumDetail'
+  | 'handlePickFiles'
+  | 'handlePickFolder'
   | 'handlePlayLibraryTrack'
   | 'handleShuffleAll'
   | 'handleToggleFavorite'
+  | 'libraryRefresh'
   | 'librarySearch'
+  | 'librarySummary'
   | 'loc'
   | 'refreshQueue'
   | 'setLibrarySearch'
@@ -64,10 +69,14 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
   formatTime,
   handleAddTrackToQueue,
   handleOpenAlbumDetail,
+  handlePickFiles,
+  handlePickFolder,
   handlePlayLibraryTrack,
   handleShuffleAll,
   handleToggleFavorite,
+  libraryRefresh,
   librarySearch,
+  librarySummary,
   loc,
   refreshQueue,
   selectedArtistName,
@@ -225,7 +234,14 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
           <LibraryPagination page={page} pageSize={pageSize} total={totalArtists} onPageChange={goToPage} onPageSizeChange={setPageSize} loc={loc} />
         </div>
       )}
-      {sortedArtists.length === 0 ? (
+      {sortedArtists.length === 0 && librarySummary?.total_tracks === 0 ? (
+        <AddMusicState
+          loc={loc}
+          scan={libraryRefresh}
+          onAddFolder={() => void handlePickFolder()}
+          onAddFiles={() => void handlePickFiles()}
+        />
+      ) : sortedArtists.length === 0 ? (
         <EmptyState
           icon={<Mic2 size={28} />}
           title={fmt(loc.library.emptySearchArtists, librarySearch)}

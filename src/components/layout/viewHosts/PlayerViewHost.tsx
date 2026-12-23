@@ -13,10 +13,12 @@ import {
   useShellState,
 } from '../../../contexts/appContexts';
 import { useLibraryNavigation } from '../../../contexts/useLibraryNavigation';
+import { SAMPLE_TRACK_ID } from '../../../hooks/useLibraryData';
 import { useStableCallback } from '../../../hooks/useStableCallback';
 import { playlistOriginOf } from '../../../utils/playlistOrigins';
 import { formatTime, formatTimeMs } from '../../../utils/timeFormat';
 import { PlayerView } from '../../../views/player/PlayerView';
+import { PlayerWelcomePanel } from '../../../views/player/sections/PlayerWelcomePanel';
 
 /** Now Playing with its values from the app contexts. */
 export function PlayerViewHost() {
@@ -50,8 +52,25 @@ export function PlayerViewHost() {
   });
   const handleOpenCreateStemProject = useStableCallback(() => modalActions.openCreateStemProject(currentPlayingTrack));
 
+  // An empty library comes with a sample song, which does not count as music of the listener's own.
+  const hasNoMusic =
+    shell.bootState?.isReady &&
+    library.librarySummary?.total_tracks === 0 &&
+    (!playingItem || playingItem.id === SAMPLE_TRACK_ID);
+
   return (
     <PlayerView
+      welcomePanel={
+        hasNoMusic && (
+          <PlayerWelcomePanel
+            loc={prefs.loc}
+            scan={library.libraryRefresh}
+            onAddFolder={() => void libraryActions.handlePickFolder()}
+            onAddFiles={() => void libraryActions.handlePickFiles()}
+            onRunSetup={() => modalActions.setIsOnboardingOpen(true)}
+          />
+        )
+      }
       layoutMaxWidth={prefs.layoutMaxWidth}
       language={prefs.language}
       loc={prefs.loc}

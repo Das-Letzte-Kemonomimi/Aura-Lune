@@ -4,7 +4,6 @@ import {
   CommandPaletteModalHost,
   KeyboardShortcutsModalHost,
   MenuActionHosts,
-  OnboardingModalHost,
 } from './hosts/appModalHosts';
 import {
   CoverArtPickerModalHost,
@@ -66,7 +65,6 @@ export const AppModalsContainer = React.memo(function AppModalsContainer() {
       {modals.statsModalTrack && <TrackStatsModalHost />}
       {modals.isLoopEditorOpen && <LoopEditorModalHost />}
       {modals.isPracticeModeOpen && <PracticeModeModalHost />}
-      {modals.isOnboardingOpen && <OnboardingModalHost />}
       {modals.isKeyBpmModalOpen && <KeyBpmModalHost />}
       {modals.isAnalysisModalOpen && <MusicAnalysisModalHost />}
       {modals.isStemStudioOpen && <StemStudioModalHost />}

@@ -11,6 +11,9 @@ import type {
 import type { PlaybackStatus } from '../types/playback';
 import { clearRecapCache } from '../state/recapCache';
 
+/** Queue id of the song shown while the library is empty. */
+export const SAMPLE_TRACK_ID = 'default-sample-track-skrzydla-biale';
+
 const EMPTY_SUMMARY: LibrarySummary = {
   total_tracks: 0,
   total_albums: 0,
@@ -94,7 +97,7 @@ export function useLibraryData({ setStatus, setFilePath, setActiveTrackId }: Use
   const activateFirstTrack = useCallback((first: TrackRecord) => {
     setStatus((prev) => {
       const isSampleTrack = !prev.current_track?.track_id && (
-        prev.current_track?.id === 'default-sample-track-skrzydla-biale' ||
+        prev.current_track?.id === SAMPLE_TRACK_ID ||
         prev.current_track?.title === 'Skrzydła Białe'
       );
       if (isSampleTrack && prev.state !== 'Playing') {
@@ -135,7 +138,7 @@ export function useLibraryData({ setStatus, setFilePath, setActiveTrackId }: Use
             ...prev,
             duration_ms: sample.duration_ms,
             current_track: {
-              id: 'default-sample-track-skrzydla-biale',
+              id: SAMPLE_TRACK_ID,
               uri: sample.path,
               track_id: null,
               title: sample.title,

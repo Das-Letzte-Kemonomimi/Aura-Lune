@@ -7,8 +7,9 @@ import {
   useRowSelection,
   useTrackTableFit,
 } from '../../../components/track-table';
+import { AddMusicState } from '../../../components/library/AddMusicState';
 import { Button, EmptyState } from '../../../components/ui';
-import { Crosshair, FilePlus, FolderPlus, Search } from '../../../components/ui/icons';
+import { Crosshair, Search } from '../../../components/ui/icons';
 import { useNodeWidth } from '../../../hooks/useElementWidth';
 import { type LibraryTableConfigApi, useLibraryTableConfig } from '../../../hooks/useLibraryTableConfig';
 import { usePersistedState } from '../../../hooks/usePersistedState';
@@ -46,6 +47,7 @@ export type LibraryTracksViewProps = LibraryRowActionProps &
     | 'handlePickFolder'
     | 'handleSort'
     | 'libraryFilterKey'
+    | 'libraryRefresh'
     | 'librarySearch'
     | 'librarySummary'
     | 'setLibrarySearch'
@@ -96,6 +98,7 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
     handleSetTrackRating,
     handleSort,
     libraryFilterKey,
+    libraryRefresh,
     librarySearch,
     librarySummary,
     loc,
@@ -308,20 +311,11 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
 
   if (total === 0) {
     return totalInLibrary === 0 ? (
-      <EmptyState
-        icon={<FolderPlus size={28} />}
-        title={loc.library.empty}
-        description={loc.library.emptyHint}
-        action={
-          <div className="flex flex-wrap justify-center gap-2.5">
-            <Button variant="primary" onClick={handlePickFolder}>
-              <FolderPlus /> {loc.library.addFolder}
-            </Button>
-            <Button onClick={handlePickFiles}>
-              <FilePlus /> {loc.library.addFiles}
-            </Button>
-          </div>
-        }
+      <AddMusicState
+        loc={loc}
+        scan={libraryRefresh}
+        onAddFolder={() => void handlePickFolder()}
+        onAddFiles={() => void handlePickFiles()}
       />
     ) : (
       <EmptyState

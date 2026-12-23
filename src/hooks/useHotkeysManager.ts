@@ -10,6 +10,8 @@ import { useNavTabs } from './useNavTabs';
 import { useShortcutBindings } from './useShortcutBindings';
 
 export interface UseHotkeysManagerProps {
+  /** `false` while the first-run setup covers the app: no shortcut may act behind it. */
+  enabled?: boolean;
   statusRef: React.RefObject<PlaybackStatus>;
   handlePlayPause: () => void;
   handleNext: () => void;
@@ -69,6 +71,7 @@ export function useHotkeysManager(props: UseHotkeysManagerProps) {
   useEffect(() => {
     let focusTimer: ReturnType<typeof setTimeout> | null = null;
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (propsRef.current.enabled === false) return;
       const {
         statusRef,
         handlePlayPause,

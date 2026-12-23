@@ -14,6 +14,7 @@ import { QueueDrawerHost } from './QueueDrawerHost';
 
 const AppSettingsHost = lazy(loadAppSettingsModal);
 const BigScreenHost = lazy(() => import('../../../views/player/BigScreenHost').then((m) => ({ default: m.BigScreenHost })));
+const OnboardingHost = lazy(() => import('../../../views/onboarding/OnboardingHost').then((m) => ({ default: m.OnboardingHost })));
 
 function windowPadding(uiScale: number): string {
   if (uiScale >= 1.28) return 'px-3 pt-2.5 [--app-pb:0.375rem] sm:px-4';
@@ -26,7 +27,7 @@ export function AppShell() {
   const { uiScale, loc } = usePreferencesState();
   const { isMiniPlayer, isBigScreen, bootState, isDraggingOver } = useShellState();
   const { setIsDraggingOver } = useShellActions();
-  const { isSettingsOpen } = useModalState();
+  const { isSettingsOpen, isOnboardingOpen } = useModalState();
   const dismissDragOverlay = useCallback(() => setIsDraggingOver(false), [setIsDraggingOver]);
 
   if (isMiniPlayer) return <MiniPlayerHost />;
@@ -40,10 +41,10 @@ export function AppShell() {
     >
       <AppBackdrop />
 
-      {/* Hidden rather than unmounted in Big Screen, so the views keep their state. */}
+      {/* Hidden rather than unmounted in Big Screen and during setup, so the views keep their state. */}
       <div
         inert={!bootState.isReady ? true : undefined}
-        className={cn('relative z-1 h-full min-h-0 flex-1 flex-col overflow-hidden', isBigScreen ? 'hidden' : 'flex')}
+        className={cn('relative z-1 h-full min-h-0 flex-1 flex-col overflow-hidden', isBigScreen || isOnboardingOpen ? 'hidden' : 'flex')}
       >
         <AppHeaderHost />
         <MainContentRouter />
@@ -54,6 +55,11 @@ export function AppShell() {
       {isBigScreen && (
         <Suspense fallback={null}>
           <BigScreenHost />
+        </Suspense>
+      )}
+      {isOnboardingOpen && (
+        <Suspense fallback={null}>
+          <OnboardingHost />
         </Suspense>
       )}
       {isSettingsOpen && (
