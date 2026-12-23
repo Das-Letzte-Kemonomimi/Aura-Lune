@@ -12,14 +12,14 @@ import {
   type QueueViewMode,
 } from '../views/player/sections/queue/queueModel';
 
-/** Same heights as the library table's rows (`trackRowHeight`: h-14 and h-11). */
-export const QUEUE_ROW_HEIGHT_NORMAL = 56;
-export const QUEUE_ROW_GAP_NORMAL = 4;
+/** Same heights as the library table's rows (`trackTableRowHeight`: min-h-11 and min-h-8). */
+export const QUEUE_ROW_HEIGHT_NORMAL = 44;
+export const QUEUE_ROW_GAP_NORMAL = 2;
 /** Stride at the default font size. */
 export const QUEUE_ROW_STRIDE_NORMAL = QUEUE_ROW_HEIGHT_NORMAL + QUEUE_ROW_GAP_NORMAL;
 
-export const QUEUE_ROW_HEIGHT_COMPACT = 44;
-export const QUEUE_ROW_GAP_COMPACT = 4;
+export const QUEUE_ROW_HEIGHT_COMPACT = 32;
+export const QUEUE_ROW_GAP_COMPACT = 2;
 /** Stride at the default font size. */
 export const QUEUE_ROW_STRIDE_COMPACT = QUEUE_ROW_HEIGHT_COMPACT + QUEUE_ROW_GAP_COMPACT;
 

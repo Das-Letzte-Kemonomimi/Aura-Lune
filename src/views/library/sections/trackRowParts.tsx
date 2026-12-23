@@ -73,27 +73,29 @@ export function StarRating({
   );
 }
 
+const COVER_SIZE = { sm: 'size-7', md: 'size-9', lg: 'size-12' } as const;
+
 /**
  * Square album cover of a track row, or a disc glyph on a tinted gradient when the album has none.
  */
 export const TrackCover = React.memo(function TrackCover({
   src,
-  compact = false,
+  size = 'md',
 }: {
   src: string | null | undefined;
-  compact?: boolean;
+  size?: keyof typeof COVER_SIZE;
 }) {
   return (
     <div
       className={cn(
         'relative flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-cover-placeholder',
-        compact ? 'size-8' : 'size-10',
+        COVER_SIZE[size],
       )}
     >
       {src ? (
         <img src={src} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 size-full object-cover" />
       ) : (
-        <Disc size={compact ? 14 : 16} className="text-fg-muted/50" aria-hidden="true" />
+        <Disc size={size === 'sm' ? 14 : 16} className="text-fg-muted/50" aria-hidden="true" />
       )}
     </div>
   );
@@ -115,7 +117,7 @@ export interface TrackTitleCellProps {
 export function TrackTitleCell({ title, subline, coverSrc, showCover, compact, isCurrent, favorite, source }: TrackTitleCellProps) {
   return (
     <div className="flex min-w-0 items-center gap-2.5">
-      {showCover && <TrackCover src={coverSrc} compact={compact} />}
+      {showCover && <TrackCover src={coverSrc} size={compact ? 'sm' : 'md'} />}
       <div className="min-w-0">
         <div className={cn('flex items-center gap-1.5 text-sm', isCurrent ? 'font-bold text-accent-pink' : 'font-semibold text-fg')}>
           {favorite && <Heart size={12} fill="currentColor" className="shrink-0 text-accent-pink" />}

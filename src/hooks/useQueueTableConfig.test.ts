@@ -32,7 +32,7 @@ describe('useQueueTableConfig', () => {
 
   it('sets widths and resets to the queue defaults', () => {
     const { result } = renderHook(() => useQueueTableConfig());
-    act(() => result.current.setWidths({ artist: 240 }));
+    act(() => result.current.resize('artist', { artist: 240, album: 120 }));
     expect(result.current.cfg.widths).toEqual({ artist: 240 });
     act(() => result.current.setCompact(true));
     act(() => result.current.reset());

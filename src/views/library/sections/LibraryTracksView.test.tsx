@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { LibraryTracksView, type LibraryTracksViewProps } from './LibraryTracksView';
 import { getTranslations } from '../../../i18n';
-import type { TrackRecord } from '../../../types/library';
+import type { LibraryTrackPage, TrackRecord } from '../../../types/library';
+import { fmt } from '../../../utils/fmt';
 
 const loc = getTranslations('en');
 
@@ -26,6 +27,16 @@ const mk = (id: number, title: string): TrackRecord => ({
 
 const tracks = [mk(1, 'Alpha'), mk(2, 'Beta'), mk(3, 'Gamma')];
 
+const pageOf = (rows: TrackRecord[], total: number): LibraryTrackPage => ({
+  tracks: rows,
+  total,
+  library_total: total,
+  library_duration_ms: 0,
+  page: 1,
+  page_size: 100,
+  letter_offsets: [],
+});
+
 function renderView(props: Partial<LibraryTracksViewProps> = {}) {
   const handleSort = vi.fn();
   const handlePlayLibraryTrack = vi.fn();
@@ -37,6 +48,8 @@ function renderView(props: Partial<LibraryTracksViewProps> = {}) {
     sortedTracks: tracks,
     sortField: 'default',
     sortOrder: 'asc',
+    groupBy: 'none',
+    libraryFilterKey: 'all',
     smartPlaylistFilter: 'all',
     librarySearch: '',
     activeTrackId: null,
@@ -61,7 +74,7 @@ describe('LibraryTracksView', () => {
     const rows = within(table).getAllByRole('row');
     expect(rows).toHaveLength(4);
     const headers = within(rows[0]).getAllByRole('columnheader').map((h) => h.textContent);
-    expect(headers).toEqual(['#', loc.library.sortTitle, loc.library.sortArtist, loc.library.sortYear, loc.library.quality, loc.queue.duration, loc.library.playsCol, loc.library.rating, loc.library.colAdded, loc.library.actions]);
+    expect(headers).toEqual(['', '#', loc.library.sortTitle, loc.library.sortArtist, loc.library.sortYear, loc.library.quality, loc.queue.duration, loc.library.playsCol, loc.library.rating, loc.library.colAdded, loc.library.actions]);
     expect(rows[1].textContent).toContain('Alpha');
   });
 
@@ -76,8 +89,8 @@ describe('LibraryTracksView', () => {
   it('reports the active sort with aria-sort', () => {
     renderView({ sortField: 'title', sortOrder: 'desc' });
     const headers = screen.getAllByRole('columnheader');
-    expect(headers[1].getAttribute('aria-sort')).toBe('descending');
-    expect(headers[2].getAttribute('aria-sort')).toBe('none');
+    expect(headers[2].getAttribute('aria-sort')).toBe('descending');
+    expect(headers[3].getAttribute('aria-sort')).toBe('none');
     // Actions does not sort.
     expect(headers[headers.length - 1].hasAttribute('aria-sort')).toBe(false);
   });
@@ -86,7 +99,7 @@ describe('LibraryTracksView', () => {
     localStorage.setItem('auralune_library_table', JSON.stringify({ visible: ['genre', 'bpm'] }));
     renderView();
     const headers = screen.getAllByRole('columnheader').map((h) => h.textContent);
-    expect(headers).toEqual([loc.library.sortTitle, loc.library.colGenre, loc.library.colBpm, loc.library.actions]);
+    expect(headers).toEqual(['', loc.library.sortTitle, loc.library.colGenre, loc.library.colBpm, loc.library.actions]);
   });
 
   it('puts a resize handle on every column except Title and Actions', () => {
@@ -118,10 +131,95 @@ describe('LibraryTracksView', () => {
       expect(scrollIntoView).toHaveBeenCalled();
     });
 
+    it('looks through the whole list for a track on another backend page', async () => {
+      const setTrackPageNumber = vi.fn();
+      const fetchListedTracks = vi.fn(async () => many);
+      renderView({ trackPage: pageOf(many.slice(0, 100), 250), trackPageSize: 100, activeTrackId: 230, setTrackPageNumber, fetchListedTracks });
+      fireEvent.click(screen.getByRole('button', { name: loc.library.goToPlaying }));
+      await waitFor(() => expect(setTrackPageNumber).toHaveBeenCalledWith(3));
+    });
+
     it('is disabled when the playing track is not in the filtered list', () => {
       renderView({ activeTrackId: 999 });
       expect((screen.getByRole('button', { name: loc.library.goToPlaying }) as HTMLButtonElement).disabled).toBe(true);
     });
+  });
+
+  describe('selection', () => {
+    const box = (title: string) => screen.getByRole('checkbox', { name: fmt(loc.library.selectRow, title) });
+
+    it('offers actions for the selected songs and clears them', () => {
+      const onQueueTracks = vi.fn();
+      renderView({ onQueueTracks });
+      fireEvent.click(box('Alpha'));
+      fireEvent.click(box('Gamma'));
+      const bar = within(screen.getByRole('toolbar', { name: '2 selected' }));
+      fireEvent.click(bar.getByRole('button', { name: loc.library.addToQueue }));
+      expect(onQueueTracks).toHaveBeenCalledWith([tracks[0], tracks[2]]);
+
+      fireEvent.click(bar.getByRole('button', { name: loc.queue.clearSelection }));
+      expect(screen.queryByRole('toolbar')).toBeNull();
+    });
+
+    it('takes a range with Shift and rates every song in it', () => {
+      const handleSetTrackRating = vi.fn();
+      renderView({ handleSetTrackRating });
+      const rows = screen.getAllByRole('row');
+      fireEvent.click(rows[1], { ctrlKey: true });
+      fireEvent.click(rows[3], { shiftKey: true });
+      const bar = within(screen.getByRole('toolbar', { name: '3 selected' }));
+      fireEvent.click(bar.getByRole('button', { name: loc.library.rating }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Rating: 4/5' }));
+      expect(handleSetTrackRating.mock.calls).toEqual([[1, 4], [2, 4], [3, 4]]);
+    });
+
+    it('selects, plays and moves with the keyboard', () => {
+      const { handlePlayLibraryTrack } = renderView();
+      const rows = screen.getAllByRole('row');
+      rows[1].focus();
+      fireEvent.keyDown(rows[1], { key: 'ArrowDown' });
+      expect(document.activeElement).toBe(rows[2]);
+      fireEvent.keyDown(rows[2], { key: ' ' });
+      expect((box('Beta') as HTMLInputElement).checked).toBe(true);
+      fireEvent.keyDown(rows[2], { key: 'Escape' });
+      expect((box('Beta') as HTMLInputElement).checked).toBe(false);
+      fireEvent.keyDown(rows[2], { key: 'Enter' });
+      expect(handlePlayLibraryTrack).toHaveBeenCalledWith(tracks[1]);
+    });
+  });
+
+  it('puts a heading over each group and plays the whole group', async () => {
+    const group = [tracks[0], tracks[1]];
+    const fetchListedTracks = vi.fn(async () => group);
+    const { handlePlayLibraryTrack } = renderView({
+      groupBy: 'artist',
+      fetchListedTracks,
+      trackPage: {
+        ...pageOf(tracks, 3),
+        groups: [
+          { key: 'Band', track_count: 2, duration_ms: 360_000, page_rows: 2 },
+          { key: '', track_count: 1, duration_ms: 180_000, page_rows: 1 },
+        ],
+      },
+    });
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Band', loc.player.unknownArtist]);
+    fireEvent.click(screen.getByRole('button', { name: `${loc.player.play}: Band` }));
+    await waitFor(() => expect(handlePlayLibraryTrack).toHaveBeenCalledWith(tracks[0], group));
+    expect(fetchListedTracks).toHaveBeenCalledWith({ group_key: 'Band' });
+  });
+
+  it('moves a column with Alt and an arrow key', () => {
+    renderView();
+    fireEvent.keyDown(screen.getByRole('button', { name: loc.library.sortArtist }), { key: 'ArrowRight', altKey: true });
+    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent);
+    expect(headers.indexOf(loc.library.sortArtist)).toBeGreaterThan(headers.indexOf(loc.library.sortYear));
+  });
+
+  it('offers to clear the filters when nothing matches them', () => {
+    const clearTrackFilters = vi.fn();
+    renderView({ sortedTracks: [], clearTrackFilters });
+    fireEvent.click(screen.getByRole('button', { name: loc.facetsFilter.clearFilters }));
+    expect(clearTrackFilters).toHaveBeenCalled();
   });
 
   it('plays a track when its row is clicked', () => {

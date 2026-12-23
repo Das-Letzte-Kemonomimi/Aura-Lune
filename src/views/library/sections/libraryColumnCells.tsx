@@ -1,5 +1,5 @@
 import React from 'react';
-import { Flame, Heart, Play, Plus } from '../../../components/ui/icons';
+import { Flame, Heart, Plus } from '../../../components/ui/icons';
 import { Button } from '../../../components/ui';
 import type { AlbumRecord, TrackRecord } from '../../../types/library';
 import type { Translations } from '../../../i18n';
@@ -116,7 +116,6 @@ function titleCell(row: LibraryCellRow, loc: Translations): React.ReactNode {
       showCover={showCovers}
       compact={compact}
       isCurrent={isCurrent}
-      favorite={track.is_favorite}
       source={track.source}
     />
   );
@@ -154,9 +153,6 @@ function actionsCell(row: LibraryCellRow, env: LibraryCellEnv): React.ReactNode 
         className={track.is_favorite ? undefined : dim}
       >
         <Heart fill={track.is_favorite ? 'currentColor' : 'none'} />
-      </TrackAction>
-      <TrackAction label={loc.player.play} tone="neutral" onClick={() => actions.play(track)} className={dim}>
-        <Play />
       </TrackAction>
       <TrackAction label={loc.library.addToQueue} tone="neutral" onClick={(e) => actions.addToQueue(track, e)} className={dim}>
         <Plus />

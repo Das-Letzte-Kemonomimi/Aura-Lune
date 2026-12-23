@@ -23,8 +23,6 @@ export interface QueueHeaderProps {
   loc: Translations;
   totalCount: number;
   remainingCount: number;
-  totalDurationText: string;
-  remainingDurationText: string;
   currentIndex: number | null;
   currentVisibility: CurrentTrackVisibility;
   isExpanded: boolean;
@@ -40,8 +38,6 @@ export const QueueHeader: React.FC<QueueHeaderProps> = React.memo(({
   loc,
   totalCount,
   remainingCount,
-  totalDurationText,
-  remainingDurationText,
   currentIndex,
   currentVisibility,
   isExpanded,
@@ -78,18 +74,7 @@ export const QueueHeader: React.FC<QueueHeaderProps> = React.memo(({
             <Badge tone="pink" className="shrink-0">
               {totalCount} {countLabel}
             </Badge>
-            {totalCount > 0 && (
-              <span className="shrink-0 rounded-full border border-line bg-black/25 px-2 py-0.5 font-mono text-xs font-semibold text-fg-secondary tabular-nums">
-                {totalDurationText}
-              </span>
-            )}
-            {totalCount > 0 && remainingCount > 0 && (
-              <span className="hidden min-w-0 truncate rounded-full border border-line bg-white/5 px-2 py-0.5 text-xs text-fg-muted tabular-nums sm:inline-block">
-                {fmt(loc.queue.remainingSummary, String(remainingCount), remainingDurationText)}
-              </span>
-            )}
           </h3>
-          <p className="mt-0.5 truncate text-xs text-fg-muted">{loc.queue.dragHint}</p>
         </div>
       </div>
 

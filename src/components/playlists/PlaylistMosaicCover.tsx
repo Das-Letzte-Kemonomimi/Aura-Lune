@@ -18,8 +18,6 @@ export interface PlaylistMosaicCoverProps {
   size?: PlaylistMosaicSize;
   /** Upgrades single cover / custom cover URLs to 768px for large hero frames. */
   highRes?: boolean;
-  /** Draws two subtle stacked-sleeve layers above the square frame (overview cards). */
-  stacked?: boolean;
   className?: string;
   imgClassName?: string;
 }
@@ -49,7 +47,6 @@ export const PlaylistMosaicCover = React.memo(function PlaylistMosaicCover({
   albumsById,
   size = 'fill',
   highRes = false,
-  stacked = false,
   className,
   imgClassName,
 }: PlaylistMosaicCoverProps) {
@@ -65,7 +62,7 @@ export const PlaylistMosaicCover = React.memo(function PlaylistMosaicCover({
     [coverUrls, coverAlbumIds, customCoverUrl, albumsById, highRes],
   );
 
-  const frame = (
+  return (
     <div
       data-testid="playlist-mosaic-frame"
       data-cover-count={covers.length}
@@ -144,56 +141,6 @@ export const PlaylistMosaicCover = React.memo(function PlaylistMosaicCover({
           ))}
         </div>
       )}
-    </div>
-  );
-
-  if (!stacked) return frame;
-
-  return (
-    <div data-testid="playlist-mosaic-stacked" className="relative w-full pt-2">
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-5 top-0 h-2 rounded-t-xl border border-b-0 border-line/60 bg-card/50"
-      />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-2.5 top-1 h-2 rounded-t-xl border border-b-0 border-line/80 bg-card/80"
-      />
-      {frame}
-    </div>
-  );
-});
-
-/**
- * Multi-cover ambient backdrop grid rendered behind the large playlist DetailHero panel.
- */
-export const PlaylistBackdropMosaic = React.memo(function PlaylistBackdropMosaic({
-  covers,
-}: {
-  covers: readonly string[];
-}) {
-  if (covers.length === 0) return null;
-  if (covers.length === 1) {
-    return (
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -inset-8 bg-cover bg-center opacity-25 blur-3xl"
-        style={{ backgroundImage: `url("${covers[0]}")` }}
-      />
-    );
-  }
-  const tiles = covers.slice(0, 4);
-  return (
-    <div
-      aria-hidden="true"
-      className={cn(
-        'pointer-events-none absolute -inset-8 grid opacity-25 blur-3xl',
-        tiles.length === 2 ? 'grid-cols-2' : 'grid-cols-2 grid-rows-2',
-      )}
-    >
-      {tiles.map((src, idx) => (
-        <div key={`${idx}-${src}`} className="bg-cover bg-center" style={{ backgroundImage: `url("${src}")` }} />
-      ))}
     </div>
   );
 });

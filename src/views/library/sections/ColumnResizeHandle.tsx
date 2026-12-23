@@ -28,8 +28,6 @@ export interface ColumnResizeHandleProps {
   available: number;
   /** The table root holding the grid-template variable. */
   tableRef: React.RefObject<HTMLElement | null>;
-  /** Name of that CSS variable. Default `--lib-cols`. */
-  cssVar?: string;
   /** Fixed grid track(s) in front of the columns (e.g. `64px `), kept while resizing. */
   leadingTrack?: string;
   /** Saves new widths (one call per finished drag or key press). */
@@ -44,10 +42,10 @@ interface DragState {
 }
 
 /**
- * Drag handle on a column boundary of the library track table. While dragging it only rewrites the
- * table's `--lib-cols` variable (once per frame), so neither the header nor the rows re-render; the
- * widths are committed once, on release. A faint divider always marks the edge; it brightens on hover,
- * focus and drag. Double-click resets the column; ←/→ resize it by 8px
+ * Drag handle on a column boundary of a track table. While dragging it only rewrites the
+ * table's `--track-cols` variable (once per frame), so neither the header nor the rows re-render; the
+ * widths are committed once, on release. The divider appears while the pointer or the keyboard is in
+ * the header and brightens on the edge in use. Double-click resets the column; ←/→ resize it by 8px
  * (Shift: 32px) and Home/End jump to its limits.
  */
 export function ColumnResizeHandle({
@@ -58,7 +56,6 @@ export function ColumnResizeHandle({
   widths,
   available,
   tableRef,
-  cssVar = '--lib-cols',
   leadingTrack = '',
   onCommit,
 }: ColumnResizeHandleProps) {
@@ -67,7 +64,7 @@ export function ColumnResizeHandle({
   const def = libraryColumn(id);
 
   const applyTemplate = (next: LibraryColumnWidths) => {
-    tableRef.current?.style.setProperty(cssVar, `${leadingTrack}${gridTemplate(shown, next)}`);
+    tableRef.current?.style.setProperty('--track-cols', `${leadingTrack}${gridTemplate(shown, next)}`);
   };
 
   const finish = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -159,7 +156,7 @@ export function ColumnResizeHandle({
     >
       <span
         aria-hidden="true"
-        className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-line transition-colors group-hover/resize:bg-line-accent group-focus-visible/resize:bg-accent-purple group-data-resizing/resize:bg-accent-pink"
+        className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-line-accent opacity-0 transition group-focus-within/head:opacity-100 group-hover/head:opacity-100 group-hover/resize:bg-accent-purple group-focus-visible/resize:bg-accent-purple group-data-resizing/resize:bg-accent-purple group-data-resizing/resize:opacity-100"
       />
     </div>
   );

@@ -217,6 +217,33 @@ function PlayerViewSkeleton({
   );
 }
 
+/** The shared track table (`components/track-table`) while it loads: header band and borderless rows. */
+function TrackTableSkeleton({ rows = TRACK_ROW_WIDTHS.length }: { rows?: number }) {
+  return (
+    <div className="track-table">
+      <div className="track-band flex h-9 items-center gap-3 border-y border-line">
+        <Skeleton className="size-4 rounded-sm" />
+        <Skeleton className="h-3 w-16 rounded-md" />
+      </div>
+      <div className="flex flex-col pt-1.5">
+        {TRACK_ROW_WIDTHS.slice(0, rows).map((row, idx) => (
+          <div key={idx} className="flex h-11.5 items-center gap-3 px-1.5">
+            <Skeleton className="h-4 w-6 rounded-md" />
+            <Skeleton className="size-9 shrink-0 rounded-lg" />
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <Skeleton className={cn('h-3.5 rounded-md', row.title)} />
+              <Skeleton className={cn('h-3 rounded-md', row.artist)} />
+            </div>
+            <Skeleton className={cn('hidden h-3.5 rounded-md md:block', row.album)} />
+            <Skeleton className="hidden h-5 w-14 rounded-md sm:block" />
+            <Skeleton className="h-4 w-11 rounded-md" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export interface LibraryContentSkeletonProps {
   subView?: 'tracks' | 'albums' | 'artists';
   albumViewMode?: 'grid' | 'list';
@@ -357,34 +384,16 @@ export const LibraryContentSkeleton: React.FC<LibraryContentSkeletonProps> = ({
     );
   }
 
+  // The track table is part of the page's panel, so it brings no card of its own.
   return (
-    <Card {...statusProps} variant="panel" padding="md" className="flex flex-col gap-3 motion-safe:animate-fade-in">
+    <div {...statusProps} className="flex flex-col gap-3 motion-safe:animate-fade-in">
       {label && (
         <div className="flex justify-end">
           <SkeletonLoadingPill label={label} />
         </div>
       )}
-      <div className="flex flex-wrap gap-2">
-        {Array.from({ length: 6 }).map((_, idx) => (
-          <Skeleton key={idx} shape="pill" className="h-7 w-22" />
-        ))}
-      </div>
-      <div className="flex flex-col gap-2 pt-1">
-        {TRACK_ROW_WIDTHS.map((row, idx) => (
-          <div key={idx} className="flex items-center gap-3 rounded-xl border border-line bg-card/50 px-3 py-2.5">
-            <Skeleton className="h-4 w-6 rounded-md" />
-            <Skeleton className="size-10 shrink-0 rounded-lg" />
-            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <Skeleton className={cn('h-3.5 rounded-md', row.title)} />
-              <Skeleton className={cn('h-3 rounded-md', row.artist)} />
-            </div>
-            <Skeleton className={cn('hidden h-3.5 rounded-md md:block', row.album)} />
-            <Skeleton className="hidden h-5 w-12 rounded-md sm:block" />
-            <Skeleton className="h-4 w-11 rounded-md" />
-          </div>
-        ))}
-      </div>
-    </Card>
+      <TrackTableSkeleton />
+    </div>
   );
 };
 
@@ -401,6 +410,14 @@ function LibraryViewSkeleton({
   albumGridSize?: 'compact' | 'medium' | 'large';
   hasSelectedAlbumDetail?: boolean;
 }) {
+  const content = (
+    <LibraryContentSkeleton
+      subView={librarySubView}
+      albumViewMode={albumViewMode}
+      albumGridSize={albumGridSize}
+      hasSelectedAlbumDetail={hasSelectedAlbumDetail}
+    />
+  );
   return (
     <div
       role="status"
@@ -409,44 +426,40 @@ function LibraryViewSkeleton({
       aria-label={loadingLabel}
       className="flex flex-col gap-4 motion-safe:animate-fade-in"
     >
-      {/* Header panel */}
-      <Card variant="panel" padding="md" className="relative overflow-hidden">
-        <AmbientGlow />
-        <div className="relative flex flex-wrap items-center justify-between gap-3">
+      <Card variant="panel" padding="md" className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <Skeleton className="size-10 rounded-xl" />
+            <Skeleton tone="purple" className="size-10 rounded-xl" />
             <div className="flex flex-col gap-1.5">
               <Skeleton className="h-5 w-40 rounded-lg" />
-              <Skeleton className="h-3.5 w-60 max-w-[55vw] rounded-md" />
+              <Skeleton className="h-3.5 w-52 max-w-[55vw] rounded-md" />
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Skeleton className="h-8 w-28 rounded-lg" />
-            <Skeleton className="h-8 w-24 rounded-lg" />
             <SkeletonLoadingPill label={loadingLabel} />
+            <Skeleton className="h-8.5 w-28 rounded-lg" />
+            <Skeleton className="h-8.5 w-28 rounded-lg" />
           </div>
         </div>
-      </Card>
-
-      {/* Toolbar */}
-      <Card variant="panel" padding="sm" className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Skeleton tone={librarySubView === 'tracks' ? 'purple' : 'neutral'} className="h-8 w-24 rounded-lg" />
-          <Skeleton tone={librarySubView === 'albums' ? 'purple' : 'neutral'} className="h-8 w-24 rounded-lg" />
-          <Skeleton tone={librarySubView === 'artists' ? 'purple' : 'neutral'} className="h-8 w-24 rounded-lg" />
+        <div className="flex flex-wrap items-center gap-2">
+          <Skeleton tone={librarySubView === 'tracks' ? 'purple' : 'neutral'} className="h-8.5 w-22 rounded-lg" />
+          <Skeleton tone={librarySubView === 'albums' ? 'purple' : 'neutral'} className="h-8.5 w-22 rounded-lg" />
+          <Skeleton tone={librarySubView === 'artists' ? 'purple' : 'neutral'} className="h-8.5 w-22 rounded-lg" />
+          <Skeleton className="h-8.5 min-w-32 flex-1 rounded-lg" />
+          <Skeleton className="h-8.5 w-20 rounded-lg" />
         </div>
-        <div className="flex flex-1 items-center justify-end gap-2">
-          <Skeleton className="h-8 w-56 max-w-full rounded-lg" />
-          <Skeleton className="h-8 w-20 rounded-lg" />
-        </div>
+        {librarySubView === 'tracks' && (
+          <>
+            <div className="flex gap-2 overflow-hidden">
+              {Array.from({ length: 7 }, (_, idx) => (
+                <Skeleton key={idx} className="h-7 w-24 shrink-0 rounded-lg" />
+              ))}
+            </div>
+            {content}
+          </>
+        )}
       </Card>
-
-      <LibraryContentSkeleton
-        subView={librarySubView}
-        albumViewMode={albumViewMode}
-        albumGridSize={albumGridSize}
-        hasSelectedAlbumDetail={hasSelectedAlbumDetail}
-      />
+      {librarySubView !== 'tracks' && content}
     </div>
   );
 }
@@ -466,18 +479,7 @@ export function PlaylistTracksSkeleton({ label }: { label?: string }) {
           <SkeletonLoadingPill label={label} />
         </div>
       )}
-      {TRACK_ROW_WIDTHS.slice(0, 6).map((row, idx) => (
-        <div key={idx} className="flex items-center gap-3 rounded-xl border border-line bg-card/50 px-3 py-2.5">
-          <Skeleton className="h-4 w-5 rounded-md" />
-          <Skeleton className="size-10 shrink-0 rounded-lg" />
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <Skeleton className={cn('h-3.5 rounded-md', row.title)} />
-            <Skeleton className={cn('h-3 rounded-md', row.artist)} />
-          </div>
-          <Skeleton className="hidden h-5 w-14 rounded-md sm:block" />
-          <Skeleton className="h-4 w-11 rounded-md" />
-        </div>
-      ))}
+      <TrackTableSkeleton rows={6} />
     </div>
   );
 }
@@ -497,70 +499,44 @@ function PlaylistsViewSkeleton({
       aria-label={loadingLabel}
       className="flex flex-col gap-4 motion-safe:animate-fade-in"
     >
-      <ViewHeaderSkeleton
-        loadingLabel={loadingLabel}
-        actions={
-          <>
-            <Skeleton className="h-9 w-32 rounded-lg" />
-            <Skeleton className="h-9 w-36 rounded-lg" />
-            <Skeleton className="h-9 w-28 rounded-lg" />
-          </>
-        }
-      />
-
-      {hasSelectedPlaylist ? (
-        <div className="flex flex-col gap-4">
-          <Card variant="panel" padding="md" className="flex flex-col gap-4">
-            <div className="flex items-center justify-between">
-              <Skeleton className="h-8 w-28 rounded-lg" />
-              <Skeleton className="h-3.5 w-20 rounded-md" />
-            </div>
-            <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
-              <Skeleton className="size-40 shrink-0 rounded-2xl sm:size-48" />
-              <div className="flex min-w-0 flex-1 flex-col gap-3">
-                <div className="flex gap-2">
-                  <Skeleton shape="pill" className="h-5 w-20" />
-                  <Skeleton shape="pill" className="h-5 w-16" />
-                </div>
-                <Skeleton className="h-8 w-64 max-w-full rounded-lg" />
-                <Skeleton className="h-4 w-80 max-w-full rounded-md" />
-                <div className="flex flex-wrap gap-2">
-                  <Skeleton shape="pill" className="h-5 w-24" />
-                  <Skeleton className="h-5 w-20 rounded-md" />
-                  <Skeleton className="h-5 w-24 rounded-md" />
-                </div>
-                <div className="mt-1 flex flex-wrap gap-2">
-                  <Skeleton className="h-9 w-24 rounded-lg" />
-                  <Skeleton className="h-9 w-24 rounded-lg" />
-                  <Skeleton className="h-9 w-28 rounded-lg" />
-                </div>
-              </div>
-            </div>
-          </Card>
-          <Card variant="panel" padding="md">
-            <PlaylistTracksSkeleton />
-          </Card>
+      {/* Shelf */}
+      <Card variant="panel" padding="md" className="flex flex-col gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Skeleton className="h-5 w-32 rounded-lg" />
+          <SkeletonLoadingPill label={loadingLabel} />
+          <Skeleton className="ml-auto h-8.5 w-64 max-w-full rounded-lg" />
+          <Skeleton className="h-8.5 w-22 rounded-lg" />
+          <Skeleton className="h-8.5 w-20 rounded-lg" />
         </div>
-      ) : (
-        <Card variant="panel" padding="md" className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Skeleton className="h-9 w-64 max-w-full rounded-lg" />
-            <div className="flex items-center gap-2">
-              <Skeleton className="h-9 w-40 rounded-lg" />
-              <Skeleton className="h-9 w-36 rounded-lg" />
+        <div className="flex gap-2 overflow-hidden p-0.5">
+          {CARD_TITLE_WIDTHS.map((width, idx) => (
+            <div key={idx} className="flex h-16 w-58 shrink-0 items-center gap-5 rounded-xl border border-line px-2 short:h-12">
+              <Skeleton className="size-12 shrink-0 rounded-lg short:size-8.5" />
+              <div className="flex flex-col gap-1.5">
+                <Skeleton className={cn('h-3.5 rounded-md', width)} />
+                <Skeleton className="h-3 w-20 rounded-md" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      {hasSelectedPlaylist && (
+        <Card variant="panel" padding="md" className="flex flex-col gap-3">
+          <div className="flex items-center gap-4">
+            <Skeleton className="size-28 shrink-0 rounded-xl short:size-14" />
+            <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+              <Skeleton className="h-7 w-64 max-w-full rounded-lg" />
+              <Skeleton className="h-3.5 w-80 max-w-full rounded-md" />
+              <div className="flex flex-wrap gap-2">
+                <Skeleton className="h-8.5 w-20 rounded-lg" />
+                <Skeleton className="h-8.5 w-24 rounded-lg" />
+                <Skeleton className="h-8.5 w-28 rounded-lg" />
+              </div>
             </div>
           </div>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(64),1fr))] gap-5">
-            {Array.from({ length: 6 }, (_, idx) => (
-              <div key={idx} className="flex flex-col gap-3 rounded-2xl border border-line bg-card/50 p-3">
-                <Skeleton className="aspect-square w-full rounded-xl" />
-                <div className="flex flex-col gap-1.5">
-                  <Skeleton className="h-4.5 w-3/4 rounded-md" />
-                  <Skeleton className="h-3 w-1/2 rounded-md" />
-                </div>
-              </div>
-            ))}
-          </div>
+          <Skeleton className="h-8.5 w-full rounded-lg" />
+          <PlaylistTracksSkeleton />
         </Card>
       )}
     </div>

@@ -14,6 +14,10 @@
       {
         "en": "A new Atmosphere menu on Now Playing keeps the wallpaper, dimming, ambience effects, soundscape and sleep timer in one place.",
         "pl": "Nowe menu Atmosfera w widoku odtwarzania zbiera w jednym miejscu tapetę, przyciemnienie, efekty, dźwięki tła i wyłącznik czasowy."
+      },
+      {
+        "en": "Filter your library by genre, decade, rating, tempo and key, and group songs by album, artist or year. Active filters show as chips you can remove with one click.",
+        "pl": "Filtruj bibliotekę według gatunku, dekady, oceny, tempa i tonacji oraz grupuj utwory według albumu, wykonawcy lub roku. Aktywne filtry widać jako etykiety, które usuniesz jednym kliknięciem."
       }
     ],
     "changed": [
@@ -40,6 +44,18 @@
       {
         "en": "Bright wallpapers are dimmed a little more, so text stays easy to read.",
         "pl": "Jasne tapety są nieco mocniej przyciemniane, żeby tekst był czytelny."
+      },
+      {
+        "en": "Library, Playlists and the queue now share one track table. Drag its headers to reorder columns, and see the total number of songs and playing time below the list.",
+        "pl": "Biblioteka, playlisty i kolejka mają teraz tę samą tabelę utworów. Przeciągnij nagłówki, aby zmienić kolejność kolumn, a pod listą zobaczysz liczbę utworów i łączny czas."
+      },
+      {
+        "en": "Your playlists now stand on a shelf of record sleeves above the open playlist. Right-click a sleeve to play, pin, copy or export it.",
+        "pl": "Playlisty stoją teraz na półce jak płyty w okładkach, nad otwartą playlistą. Kliknij okładkę prawym przyciskiem, aby ją odtworzyć, przypiąć, skopiować lub wyeksportować."
+      },
+      {
+        "en": "The library starts closer to the top, and Shuffle All now mixes songs from everything that matches your filters, up to 2,000 at a time, not only from the visible page.",
+        "pl": "Lista utworów w bibliotece zaczyna się wyżej, a losowe odtwarzanie wybiera teraz spośród wszystkich utworów pasujących do filtrów, do 2000 naraz, a nie tylko z widocznej strony."
       }
     ],
     "fixed": [

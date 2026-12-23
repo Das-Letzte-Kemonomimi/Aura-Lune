@@ -1,13 +1,14 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
+import { PlaylistMosaicCover } from '../../../components/playlists/PlaylistMosaicCover';
+import { Badge, Button, EqBars, MenuDivider, MenuItem, Popover } from '../../../components/ui';
 import {
   Copy,
-  Disc,
   Download,
   Edit2,
   Image,
-  ListMusic,
   ListPlus,
-  MoreVertical,
+  ListX,
+  MoreHorizontal,
   Pin,
   PinOff,
   Play,
@@ -15,28 +16,12 @@ import {
   RotateCcw,
   Shuffle,
   Trash2,
-  Users,
 } from '../../../components/ui/icons';
 import type { Translations } from '../../../i18n';
 import type { AlbumRecord } from '../../../types/library';
 import type { Playlist } from '../../../types/playlist';
 import { fmt } from '../../../utils/fmt';
-import { formatAlbumDuration, formatDuration } from '../../../utils/timeFormat';
-import {
-  Badge,
-  Button,
-  DetailHero,
-  EqBars,
-  IconButton,
-  MenuDivider,
-  MenuItem,
-  Popover,
-} from '../../../components/ui';
-import {
-  PlaylistBackdropMosaic,
-  PlaylistMosaicCover,
-} from '../../../components/playlists/PlaylistMosaicCover';
-import { resolveMosaicCovers } from '../../../components/playlists/playlistCovers';
+import { formatAlbumDuration } from '../../../utils/timeFormat';
 import type { PlaylistDetailStats } from '../playlistModel';
 
 export interface PlaylistDetailHeroProps {
@@ -47,7 +32,6 @@ export interface PlaylistDetailHeroProps {
   albumsById: ReadonlyMap<number, AlbumRecord>;
   isPlaying: boolean;
   loc: Translations;
-  onBack: () => void;
   onPlay: () => void;
   onShuffle: () => void;
   onAddToQueue: () => void;
@@ -62,11 +46,10 @@ export interface PlaylistDetailHeroProps {
   onRequestDelete: () => void;
 }
 
-const formatShortDate = (unixSeconds: number) =>
-  unixSeconds > 0 ? new Date(unixSeconds * 1000).toLocaleDateString() : '';
+const shortDate = (unixSeconds: number) => (unixSeconds > 0 ? new Date(unixSeconds * 1000).toLocaleDateString() : '');
 
-/** Large editorial DetailHero with 4-cover square mosaic, multi-cover ambient glow, stats, and actions. */
-export const PlaylistDetailHero: React.FC<PlaylistDetailHeroProps> = ({
+/** Header of the open playlist: cover, name, notes, what is in it, and its actions. One line in a low window. */
+export function PlaylistDetailHero({
   playlist,
   stats,
   coverUrls,
@@ -74,273 +57,100 @@ export const PlaylistDetailHero: React.FC<PlaylistDetailHeroProps> = ({
   albumsById,
   isPlaying,
   loc,
-  onBack,
-  onPlay,
-  onShuffle,
-  onAddToQueue,
-  onOpenAddTracks,
-  onTogglePin,
-  onOpenEdit,
-  onOpenDuplicate,
-  onPickCover,
-  onClearCover,
-  onExportM3u8,
-  onRemoveDuplicates,
-  onRequestDelete,
-}) => {
-  const [moreOpen, setMoreOpen] = useState(false);
+  ...on
+}: PlaylistDetailHeroProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const choose = (action: () => void) => () => {
+    setMenuOpen(false);
+    action();
+  };
   const empty = stats.trackCount === 0;
-  const resolvedBackdropCovers = resolveMosaicCovers({
-    coverUrls,
-    coverAlbumIds,
-    customCoverUrl: playlist.custom_cover_url,
-    albumsById,
-  });
-
-  const compactDuration = formatAlbumDuration(stats.totalDurationMs);
-  const exactDuration = formatDuration(stats.totalDurationMs);
-  const createdText = formatShortDate(playlist.created_at);
-  const updatedText = formatShortDate(playlist.updated_at || playlist.created_at);
+  const note = playlist.description?.trim();
+  const created = shortDate(playlist.created_at);
+  const updated = shortDate(playlist.updated_at || playlist.created_at);
+  const meta = [
+    fmt(loc.library.artistTracksCount, String(stats.trackCount)),
+    formatAlbumDuration(stats.totalDurationMs),
+    stats.uniqueArtistCount > 0 && fmt(loc.playlists.artistsCount, String(stats.uniqueArtistCount)),
+    stats.uniqueAlbumCount > 0 && fmt(loc.playlists.albumsCount, String(stats.uniqueAlbumCount)),
+    stats.bpmRange && fmt(loc.playlists.bpmRange, String(stats.bpmRange[0]), String(stats.bpmRange[1])),
+    stats.uniqueFormats.slice(0, 4).join(' / '),
+  ].filter(Boolean);
 
   return (
-    <DetailHero
-      size="lg"
-      backdrop
-      onBack={onBack}
-      backLabel={loc.playlists.backToList}
-      fallbackIcon={<ListMusic />}
-      coverClassName="size-40 @lg:size-52"
-      coverSlot={
-        <PlaylistMosaicCover
-          size="fill"
-          highRes
-          coverUrls={coverUrls}
-          coverAlbumIds={coverAlbumIds}
-          customCoverUrl={playlist.custom_cover_url}
-          albumsById={albumsById}
-          className="size-full rounded-none border-0"
-        />
-      }
-      backdropSlot={<PlaylistBackdropMosaic covers={resolvedBackdropCovers} />}
-      coverOverlay={
-        <div className="absolute right-2 bottom-2 flex items-center gap-1.5">
-          {playlist.custom_cover_url && (
-            <IconButton
-              variant="overlay"
-              size="sm"
-              label={loc.playlists.resetMosaic}
-              onClick={onClearCover}
-            >
-              <RotateCcw />
-            </IconButton>
-          )}
-          <IconButton
-            variant="overlay"
-            size="sm"
-            label={loc.playlists.changeCover}
-            onClick={onPickCover}
-          >
-            <Image />
-          </IconButton>
-        </div>
-      }
-      eyebrow={
-        <>
-          <Badge className="tracking-wider uppercase">
-            {loc.playlists.playlistBadge}
-          </Badge>
-          {playlist.pinned && (
-            <Badge tone="amber" className="gap-1">
-              <Pin size={11} /> {loc.playlists.pinnedBadge}
-            </Badge>
-          )}
-          {isPlaying && (
-            <Badge tone="pink" className="gap-1">
-              <EqBars /> {loc.playlists.playingBadge}
-            </Badge>
-          )}
-          {stats.hasHiRes && (
-            <Badge tone="cyan" className="font-bold uppercase">
-              {loc.library.hiResAudioBadge}
-            </Badge>
-          )}
-          {stats.uniqueFormats.slice(0, 4).map((format) => (
-            <Badge key={format} mono>
-              {format}
-            </Badge>
-          ))}
-        </>
-      }
-      title={
-        <span className="inline-flex items-center gap-2">
-          <span>{playlist.name}</span>
-          <IconButton
-            size="sm"
-            label={loc.playlists.editDetails}
-            onClick={onOpenEdit}
-            className="text-fg-muted"
-          >
-            <Edit2 />
-          </IconButton>
-        </span>
-      }
-      subtitle={
-        playlist.description?.trim() ? (
-          playlist.description.trim()
-        ) : (
-          <button
-            type="button"
-            onClick={onOpenEdit}
-            className="border-0 bg-transparent p-0 text-left text-sm font-normal text-fg-muted italic underline-offset-4 hover:text-fg-secondary hover:underline"
-          >
-            {loc.playlists.addDescription}
-          </button>
-        )
-      }
-      meta={
-        <>
-          <Badge>
-            {stats.trackCount} {loc.library.tracks}
-          </Badge>
-          {compactDuration && (
-            <span className="font-mono tabular-nums" title={exactDuration}>
-              {compactDuration}
-            </span>
-          )}
-          {stats.uniqueArtistCount > 0 && (
-            <span className="inline-flex items-center gap-1">
-              <Users size={13} />
-              {fmt(loc.playlists.artistsCount, String(stats.uniqueArtistCount))}
-            </span>
-          )}
-          {stats.uniqueAlbumCount > 0 && (
-            <span className="inline-flex items-center gap-1">
-              <Disc size={13} />
-              {fmt(loc.playlists.albumsCount, String(stats.uniqueAlbumCount))}
-            </span>
-          )}
-          {stats.bpmRange && (
-            <Badge tone="neutral" mono>
-              {fmt(loc.playlists.bpmRange, String(stats.bpmRange[0]), String(stats.bpmRange[1]))}
-            </Badge>
-          )}
-          {updatedText && <span>{fmt(loc.playlists.updatedLabel, updatedText)}</span>}
-          {createdText && createdText !== updatedText && (
-            <span>{fmt(loc.playlists.createdLabel, createdText)}</span>
-          )}
-        </>
-      }
-      actions={
-        <>
-          <Button variant="primary" disabled={empty} onClick={onPlay}>
+    <header className="flex items-center gap-4">
+      <PlaylistMosaicCover
+        size="fill"
+        highRes
+        coverUrls={coverUrls}
+        coverAlbumIds={coverAlbumIds}
+        customCoverUrl={playlist.custom_cover_url}
+        albumsById={albumsById}
+        className="w-28 short:w-14"
+      />
+      <div className="flex min-w-0 flex-1 flex-col gap-1 short:flex-row short:flex-wrap short:items-center short:gap-x-3">
+        <h2 className="flex min-w-0 items-center gap-2 text-2xl font-bold text-fg short:text-lg">
+          <span className="truncate" title={playlist.name}>{playlist.name}</span>
+          {playlist.pinned && <Pin size={15} role="img" aria-label={loc.playlists.pinnedBadge} className="shrink-0 text-accent-amber" />}
+          {isPlaying && <EqBars />}
+          {stats.hasHiRes && <Badge tone="cyan">{loc.library.hiResAudioBadge}</Badge>}
+        </h2>
+        {note && <p className="truncate text-ui text-fg-secondary short:hidden" title={note}>{note}</p>}
+        <p
+          className="text-xs text-fg-muted short:order-1 short:w-full"
+          title={[fmt(loc.playlists.updatedLabel, updated), fmt(loc.playlists.createdLabel, created)].join('\n')}
+        >
+          {meta.join(', ')}
+        </p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 short:mt-0 short:ml-auto">
+          <Button variant="primary" disabled={empty} onClick={on.onPlay}>
             <Play fill="currentColor" /> {loc.player.play}
           </Button>
-          <Button variant="secondary" disabled={empty} onClick={onShuffle}>
-            <Shuffle /> {loc.library.shuffleAll}
+          <Button disabled={empty} onClick={on.onShuffle}>
+            <Shuffle /> {loc.queue.shuffleOn}
           </Button>
-          <Button variant="secondary" disabled={empty} onClick={onAddToQueue}>
-            <Plus /> {loc.library.addToQueue}
-          </Button>
-          <Button onClick={onOpenAddTracks}>
+          <Button onClick={on.onOpenAddTracks}>
             <ListPlus /> {loc.playlists.addTracks}
           </Button>
-          <IconButton
-            variant="secondary"
-            label={playlist.pinned ? loc.playlists.unpin : loc.playlists.pin}
-            onClick={onTogglePin}
-            className={playlist.pinned ? 'border-accent-amber/40 bg-accent-amber/15 text-accent-amber' : undefined}
-          >
-            {playlist.pinned ? <PinOff /> : <Pin />}
-          </IconButton>
-
           <Popover
-            open={moreOpen}
-            onClose={() => setMoreOpen(false)}
+            open={menuOpen}
+            onClose={() => setMenuOpen(false)}
             align="end"
-            fixed
             label={loc.library.moreActions}
             trigger={
-              <IconButton
-                variant="secondary"
-                label={loc.library.moreActions}
-                onClick={() => setMoreOpen((prev) => !prev)}
+              <Button
+                aria-label={loc.library.moreActions}
+                title={loc.library.moreActions}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((prev) => !prev)}
               >
-                <MoreVertical />
-              </IconButton>
+                <MoreHorizontal />
+              </Button>
             }
           >
-            <MenuItem
-              icon={<Edit2 size={15} />}
-              onClick={() => {
-                setMoreOpen(false);
-                onOpenEdit();
-              }}
-            >
-              {loc.playlists.editDetails}
-            </MenuItem>
-            <MenuItem
-              icon={<Image size={15} />}
-              onClick={() => {
-                setMoreOpen(false);
-                onPickCover();
-              }}
-            >
-              {loc.playlists.changeCover}
-            </MenuItem>
+            <MenuItem icon={<Plus size={15} />} disabled={empty} onClick={choose(on.onAddToQueue)}>{loc.playlists.addToQueue}</MenuItem>
+            <MenuDivider />
+            <MenuItem icon={<Edit2 size={15} />} onClick={choose(on.onOpenEdit)}>{loc.playlists.editDetails}</MenuItem>
+            <MenuItem icon={<Image size={15} />} onClick={choose(on.onPickCover)}>{loc.playlists.changeCover}</MenuItem>
             {playlist.custom_cover_url && (
-              <MenuItem
-                icon={<RotateCcw size={15} />}
-                onClick={() => {
-                  setMoreOpen(false);
-                  onClearCover();
-                }}
-              >
-                {loc.playlists.resetMosaic}
-              </MenuItem>
+              <MenuItem icon={<RotateCcw size={15} />} onClick={choose(on.onClearCover)}>{loc.playlists.resetMosaic}</MenuItem>
             )}
-            <MenuItem
-              icon={<Copy size={15} />}
-              onClick={() => {
-                setMoreOpen(false);
-                onOpenDuplicate();
-              }}
-            >
-              {loc.playlists.duplicate}
+            <MenuItem icon={playlist.pinned ? <PinOff size={15} /> : <Pin size={15} />} onClick={choose(on.onTogglePin)}>
+              {playlist.pinned ? loc.playlists.unpin : loc.playlists.pin}
             </MenuItem>
-            <MenuItem
-              icon={<Download size={15} />}
-              onClick={() => {
-                setMoreOpen(false);
-                onExportM3u8();
-              }}
-            >
-              {loc.playlists.exportM3u8}
-            </MenuItem>
+            <MenuItem icon={<Copy size={15} />} onClick={choose(on.onOpenDuplicate)}>{loc.playlists.duplicate}</MenuItem>
+            <MenuItem icon={<Download size={15} />} onClick={choose(on.onExportM3u8)}>{loc.playlists.exportM3u8}</MenuItem>
             {stats.duplicateCount > 0 && (
-              <MenuItem
-                icon={<Trash2 size={15} />}
-                onClick={() => {
-                  setMoreOpen(false);
-                  onRemoveDuplicates();
-                }}
-              >
+              <MenuItem icon={<ListX size={15} />} onClick={choose(on.onRemoveDuplicates)}>
                 {fmt(loc.playlists.removeDuplicates, String(stats.duplicateCount))}
               </MenuItem>
             )}
             <MenuDivider />
-            <MenuItem
-              danger
-              icon={<Trash2 size={15} />}
-              onClick={() => {
-                setMoreOpen(false);
-                onRequestDelete();
-              }}
-            >
-              {loc.playlists.delete}
-            </MenuItem>
+            <MenuItem danger icon={<Trash2 size={15} />} onClick={choose(on.onRequestDelete)}>{loc.playlists.delete}</MenuItem>
           </Popover>
-        </>
-      }
-    />
+        </div>
+      </div>
+    </header>
   );
-};
+}

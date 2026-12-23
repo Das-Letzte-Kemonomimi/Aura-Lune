@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Check, FolderOpen, ListMusic, Music } from '../../../components/ui/icons';
+import { ArrowDown, ArrowUp, FolderOpen, ListMusic, ListPlus, Music, Trash2 } from '../../../components/ui/icons';
 import type { QueueCleanupAction, QueueItem } from '../../../types/queue';
 import type { PlayerViewProps } from '../PlayerView';
 import { resolveQueueTrackMetaFromLookup, type QueueTrackLookup, type QueueTrackMeta } from '../queueTrackMeta';
@@ -13,21 +13,14 @@ import { useQueueTableConfig } from '../../../hooks/useQueueTableConfig';
 import { useQueueVirtualScroll } from '../../../hooks/useQueueVirtualScroll';
 import { useQueuePointerDrag } from '../../../hooks/useQueuePointerDrag';
 import { Button, EmptyState } from '../../../components/ui';
-import { ColumnResizeHandle } from '../../library/sections/ColumnResizeHandle';
-import { ALIGN_CLASS, createLibraryCellEnv } from '../../library/sections/libraryColumnCells';
-import { fitColumns, libraryColumn } from '../../library/sections/libraryColumnsModel';
-import { libraryColumnLabels } from '../../library/sections/libraryLabels';
+import { GRIP_GUTTER_PX, TrackTableFooter, TrackTableHeader, useTrackTableFit } from '../../../components/track-table';
+import { createLibraryCellEnv } from '../../library/sections/libraryColumnCells';
 import { QueueHeader } from './queue/QueueHeader';
 import { QueueControlRail } from './queue/QueueControlRail';
-import { QueueBulkActionBar } from './queue/QueueBulkActionBar';
 import { QueueRow } from './queue/QueueRow';
 import { QueueRowContextMenu, type QueueRowMenuTarget } from './queue/QueueRowContextMenu';
 import { computeRangeSelection, type QueueViewMode } from './queue/queueModel';
 import { QUEUE_LIBRARY_ACTIONS, type QueueCellEnv, type QueueRowActions } from './queue/queueColumnCells';
-import { QUEUE_GUTTER_PX, queueGridTemplate } from './queue/queueColumnsModel';
-
-/** Horizontal room the rows lose inside the viewport: the row group's `m-1.5` and each row's 1px border. */
-const TABLE_INSET_PX = 14;
 
 export type PlayerQueuePanelProps = Pick<
   PlayerViewProps,
@@ -101,12 +94,9 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
   const [menuTarget, setMenuTarget] = useState<QueueRowMenuTarget | null>(null);
 
   const scrollViewportRef = useRef<HTMLDivElement | null>(null);
-  // The viewport mounts only once the queue has items, so its width is tracked through the node itself.
-  const [viewportNode, setViewportNode] = useState<HTMLDivElement | null>(null);
-  const setScrollViewport = useCallback((node: HTMLDivElement | null) => {
-    scrollViewportRef.current = node;
-    setViewportNode(node);
-  }, []);
+  const tableRef = useRef<HTMLDivElement | null>(null);
+  // The table mounts only once the queue has items, so its width is tracked through the node itself.
+  const [measureEl, setMeasureEl] = useState<HTMLDivElement | null>(null);
   const listboxRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const selectionAnchorRef = useRef<number | null>(null);
@@ -114,16 +104,8 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
   // Columns: the user's choice, minus what the measured width cannot hold.
   const table = useQueueTableConfig();
   const { cfg } = table;
-  const viewportWidth = useNodeWidth(viewportNode);
-  const available = viewportWidth > 0 ? viewportWidth - TABLE_INSET_PX - QUEUE_GUTTER_PX : 0;
-  const { shown, hiddenByFit } = useMemo(
-    () => fitColumns(cfg.visible, cfg.widths, available),
-    [available, cfg.visible, cfg.widths],
-  );
-  const gridTemplateColumns = queueGridTemplate(shown, cfg.widths);
-  const titleIndex = shown.indexOf('title');
-  const columnLabels = libraryColumnLabels(loc);
-  const leadingTrack = `${QUEUE_GUTTER_PX}px `;
+  const fit = useTrackTableFit(cfg, useNodeWidth(measureEl), GRIP_GUTTER_PX);
+  const { shown, hiddenByFit } = fit;
 
   const {
     totalQueueDurationMs,
@@ -301,9 +283,9 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
   );
 
   const handleRowToggleSelect = useCallback(
-    (_originalIdx: number, displayIdx: number, id: string, e: React.MouseEvent) => {
+    (displayIdx: number, id: string, range: boolean) => {
       setFocusedDisplayIdx(displayIdx);
-      toggleItemSelection(displayIdx, id, e.shiftKey, true);
+      toggleItemSelection(displayIdx, id, range, true);
     },
     [toggleItemSelection],
   );
@@ -621,6 +603,10 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
     return rows;
   }, [startIndex, endIndex, getItemAtDisplay, providerMetaByUri, queueLookup]);
 
+  const selectedDurationMs = useMemo(
+    () => selectedOriginalIndices.reduce((total, i) => total + (queue.items[i]?.duration_ms ?? 0), 0),
+    [queue.items, selectedOriginalIndices],
+  );
   const totalDurationText = formatTotalDuration(totalQueueDurationMs);
   const remainingDurationText = formatTotalDuration(remainingDurationMs);
 
@@ -633,8 +619,6 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
         loc={loc}
         totalCount={queue.items.length}
         remainingCount={remainingCount}
-        totalDurationText={totalDurationText}
-        remainingDurationText={remainingDurationText}
         currentIndex={queue.current_index}
         currentVisibility={currentVisibility}
         isExpanded={isExpanded}
@@ -666,16 +650,6 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
         onToggleInfinityQueue={handleToggleInfinityQueue}
       />
 
-      <QueueBulkActionBar
-        loc={loc}
-        selectedCount={validSelectedIds.size}
-        onPlayNextSelected={handlePlayNextSelected}
-        onMoveSelectedTop={handleMoveSelectedTop}
-        onMoveSelectedBottom={handleMoveSelectedBottom}
-        onRemoveSelected={handleRemoveSelected}
-        onClearSelection={handleClearSelection}
-      />
-
       {queue.items.length === 0 ? (
         <EmptyState
           icon={<ListMusic size={26} />}
@@ -696,137 +670,125 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
           }
         />
       ) : (
-        <div
-          ref={setScrollViewport}
-          style={cssVars({ '--q-cols': gridTemplateColumns })}
-          className={cn(
-            'relative min-h-60 overflow-x-hidden overflow-y-auto rounded-xl border border-line bg-black/15 will-change-scroll data-resizing:cursor-col-resize data-resizing:select-none',
-            isExpanded ? 'h-[min(78vh,56rem)]' : 'h-[min(60vh,36rem)]',
-          )}
-        >
-          {/* Sticky column header bar, laid out like the library table's */}
-          <div className="sticky top-0 z-10 border-b border-line bg-surface/95 px-1.5">
-            <div
-              className="grid h-9 items-center border-x border-transparent label-caps [grid-template-columns:var(--q-cols)]"
-            >
-              <div className="flex h-full items-center px-3">
-                <button
-                  type="button"
-                  role="checkbox"
-                  aria-checked={isAllDisplayedSelected}
-                  aria-label={t.queue.selectAll}
-                  onClick={handleToggleSelectAllDisplayed}
-                  className={cn(
-                    'grid size-4 shrink-0 place-items-center rounded-sm border',
-                    isAllDisplayedSelected
-                      ? 'border-accent-purple bg-accent-purple text-on-accent'
-                      : 'border-line-accent bg-black/25 text-transparent hover:border-accent-purple',
-                  )}
-                >
-                  <Check size={11} stroke={3} />
-                </button>
+        <div ref={tableRef} style={cssVars({ '--track-cols': fit.template })} className="track-table -mb-5 text-sm data-resizing:cursor-col-resize data-resizing:select-none">
+          <div
+            ref={scrollViewportRef}
+            className={cn(
+              '-mx-(--inset-l) min-h-60 overflow-x-hidden overflow-y-auto px-(--inset-l) will-change-scroll',
+              isExpanded ? 'h-[min(78vh,56rem)]' : 'h-[min(60vh,36rem)]',
+            )}
+          >
+            <TrackTableHeader
+              loc={loc}
+              fit={fit}
+              tableRef={tableRef}
+              tableRoles={false}
+              selection={{ all: isAllDisplayedSelected, some: validSelectedIds.size > 0, onToggleAll: handleToggleSelectAllDisplayed }}
+              onResize={table.resize}
+              onMove={table.move}
+            />
+            <div ref={setMeasureEl} aria-hidden="true" />
+
+            {displayCount === 0 ? (
+              <div className="p-10 text-center text-sm text-fg-muted">
+                {searchQuery.trim()
+                  ? fmt(t.queue.noMatch, searchQuery.trim())
+                  : t.queue.upNextEmpty}
               </div>
-              {shown.map((id, i) => {
-                const def = libraryColumn(id);
-                const label = columnLabels[id];
-                return (
+            ) : (
+              <div
+                ref={listboxRef}
+                role="listbox"
+                aria-label={t.queue.title}
+                aria-multiselectable="true"
+                className="relative mt-1.5"
+                style={{ height: totalHeight }}
+              >
+                {visibleRows.map(({ displayIdx, originalIdx, item, meta }) => {
+                  const isCurrent = originalIdx === queue.current_index;
+                  const shufflePos = shufflePosLookup ? shufflePosLookup[originalIdx] : -1;
+                  const isPlayed = isShuffledOrder
+                    ? viewMode === 'queue' && shufflePos >= 0 && shufflePos < queue.shuffle_cursor
+                    : viewMode === 'queue' && queue.current_index !== null && originalIdx < queue.current_index;
+                  const trackNumber = shufflePos >= 0 ? shufflePos + 1 : originalIdx + 1;
+                  const isSelected = validSelectedIds.has(item.id);
+                  const isFocused = displayIdx === focusedDisplayIdx;
+
+                  return (
+                    <QueueRow
+                      key={item.id}
+                      id={item.id}
+                      displayIdx={displayIdx}
+                      originalIdx={originalIdx}
+                      trackNumber={trackNumber}
+                      title={item.title}
+                      artist={item.artist}
+                      album={meta.album?.title || meta.albumTitle || item.album}
+                      uri={item.uri}
+                      cover={meta.cover}
+                      format={meta.format}
+                      sampleRate={meta.sampleRate}
+                      bitDepth={meta.bitDepth}
+                      formattedDuration={formatTime(item.duration_ms)}
+                      track={meta.track}
+                      albumRecord={meta.album}
+                      isCurrent={isCurrent}
+                      isPlayed={isPlayed}
+                      isSelected={isSelected}
+                      isFocused={isFocused}
+                      isBeingDragged={isDragging && draggedIdSet.has(item.id)}
+                      canDrag={canDragReorder}
+                      compact={cfg.compact}
+                      showCovers={cfg.showCovers}
+                      shown={shown}
+                      env={cellEnv}
+                      topPx={displayIdx * rowStride}
+                      rowHeightPx={rowHeight}
+                      onRowClick={handleRowClick}
+                      onToggleSelect={handleRowToggleSelect}
+                      onDragPointerDown={handleDragPointerDown}
+                    />
+                  );
+                })}
+
+                {isDragging && (
                   <div
-                    key={id}
-                    className={cn('relative flex h-full min-w-0 items-center px-3 text-fg-muted', ALIGN_CLASS[def.align])}
-                  >
-                    <span className="truncate" title={label}>{label}</span>
-                    {def.resizable && (
-                      <ColumnResizeHandle
-                        id={id}
-                        label={fmt(t.library.resizeColumn, id === 'index' ? t.library.colIndex : label)}
-                        edge={i < titleIndex ? 'end' : 'start'}
-                        shown={shown}
-                        widths={cfg.widths}
-                        available={available}
-                        tableRef={scrollViewportRef}
-                        cssVar="--q-cols"
-                        leadingTrack={leadingTrack}
-                        onCommit={table.setWidths}
-                      />
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                    ref={dropLineRef}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-1 top-0 z-20 h-0.5 rounded-full bg-accent-purple"
+                  />
+                )}
+              </div>
+            )}
           </div>
 
-          {displayCount === 0 ? (
-            <div className="p-10 text-center text-sm text-fg-muted">
-              {searchQuery.trim()
-                ? fmt(t.queue.noMatch, searchQuery.trim())
-                : t.queue.upNextEmpty}
-            </div>
-          ) : (
-            <div
-              ref={listboxRef}
-              role="listbox"
-              aria-label={t.queue.title}
-              aria-multiselectable="true"
-              className="relative m-1.5"
-              style={{ height: totalHeight }}
-            >
-              {visibleRows.map(({ displayIdx, originalIdx, item, meta }) => {
-                const isCurrent = originalIdx === queue.current_index;
-                const shufflePos = shufflePosLookup ? shufflePosLookup[originalIdx] : -1;
-                const isPlayed = isShuffledOrder
-                  ? viewMode === 'queue' && shufflePos >= 0 && shufflePos < queue.shuffle_cursor
-                  : viewMode === 'queue' && queue.current_index !== null && originalIdx < queue.current_index;
-                const trackNumber = shufflePos >= 0 ? shufflePos + 1 : originalIdx + 1;
-                const isSelected = validSelectedIds.has(item.id);
-                const isFocused = displayIdx === focusedDisplayIdx;
-
-                return (
-                  <QueueRow
-                    key={item.id}
-                    id={item.id}
-                    displayIdx={displayIdx}
-                    originalIdx={originalIdx}
-                    trackNumber={trackNumber}
-                    title={item.title}
-                    artist={item.artist}
-                    album={meta.album?.title || meta.albumTitle || item.album}
-                    uri={item.uri}
-                    cover={meta.cover}
-                    format={meta.format}
-                    sampleRate={meta.sampleRate}
-                    bitDepth={meta.bitDepth}
-                    formattedDuration={formatTime(item.duration_ms)}
-                    track={meta.track}
-                    albumRecord={meta.album}
-                    isCurrent={isCurrent}
-                    isPlayed={isPlayed}
-                    isSelected={isSelected}
-                    isFocused={isFocused}
-                    isBeingDragged={isDragging && draggedIdSet.has(item.id)}
-                    hasAnySelection={validSelectedIds.size > 0}
-                    canDrag={canDragReorder}
-                    compact={cfg.compact}
-                    showCovers={cfg.showCovers}
-                    shown={shown}
-                    env={cellEnv}
-                    topPx={displayIdx * rowStride}
-                    rowHeightPx={rowHeight}
-                    onRowClick={handleRowClick}
-                    onToggleSelect={handleRowToggleSelect}
-                    onDragPointerDown={handleDragPointerDown}
-                  />
-                );
-              })}
-
-              {isDragging && (
-                <div
-                  ref={dropLineRef}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-1 top-0 z-20 h-0.5 rounded-full bg-accent-pink shadow-halo shadow-accent-pink/70"
-                />
-              )}
-            </div>
-          )}
+          <TrackTableFooter
+            loc={loc}
+            selectedCount={validSelectedIds.size}
+            selectedSummary={formatTotalDuration(selectedDurationMs)}
+            onClearSelection={handleClearSelection}
+            className="mt-0"
+            bulkActions={
+              <>
+                <Button size="sm" onClick={handlePlayNextSelected}>
+                  <ListPlus /> {loc.queue.playNext}
+                </Button>
+                <Button size="sm" onClick={handleMoveSelectedTop}>
+                  <ArrowUp /> {loc.queue.moveToTop}
+                </Button>
+                <Button size="sm" onClick={handleMoveSelectedBottom}>
+                  <ArrowDown /> {loc.queue.moveToBottom}
+                </Button>
+                <Button variant="danger" size="sm" onClick={handleRemoveSelected}>
+                  <Trash2 /> {loc.queue.remove}
+                </Button>
+              </>
+            }
+          >
+            <span>{totalDurationText}</span>
+            {remainingCount > 0 && <span>{fmt(loc.queue.remainingSummary, String(remainingCount), remainingDurationText)}</span>}
+            <span className="ml-auto text-fg-muted">{loc.queue.dragHint}</span>
+          </TrackTableFooter>
         </div>
       )}
 
@@ -834,7 +796,7 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
         <div
           ref={dragPillRef}
           aria-hidden="true"
-          className="pointer-events-none fixed top-0 left-0 z-50 rounded-lg border border-accent-pink/50 bg-modal px-2.5 py-1 text-xs font-semibold text-fg shadow-modal"
+          className="pointer-events-none fixed top-0 left-0 z-50 rounded-lg border border-line-accent bg-modal px-2.5 py-1 text-xs font-semibold text-fg shadow-modal"
         >
           {dragCount > 1
             ? fmt(t.queue.movingTracks, String(dragCount))

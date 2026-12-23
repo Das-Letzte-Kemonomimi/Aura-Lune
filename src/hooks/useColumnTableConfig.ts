@@ -1,6 +1,8 @@
 import { useCallback } from 'react';
 import { usePersistedState } from './usePersistedState';
 import {
+  moveColumn,
+  saveResized,
   toggleColumn,
   type LibraryColumnId,
   type LibraryColumnWidths,
@@ -25,13 +27,18 @@ export function useColumnTableConfig({ storageKey, defaults, parse, legacyKeys }
   });
 
   const toggle = useCallback((id: LibraryColumnId) => setCfg((prev) => toggleColumn(prev, id)), [setCfg]);
-  const setWidths = useCallback((widths: LibraryColumnWidths) => setCfg((prev) => ({ ...prev, widths })), [setCfg]);
+  /** Stores the width of the one column that was resized, taken from the widths on screen. */
+  const resize = useCallback(
+    (id: LibraryColumnId, widths: LibraryColumnWidths) => setCfg((prev) => ({ ...prev, widths: saveResized(prev.widths, id, widths) })),
+    [setCfg],
+  );
+  const move = useCallback((id: LibraryColumnId, target: LibraryColumnId) => setCfg((prev) => moveColumn(prev, id, target)), [setCfg]);
   const resetWidths = useCallback(() => setCfg((prev) => ({ ...prev, widths: {} })), [setCfg]);
   const reset = useCallback(() => setCfg(defaults), [setCfg, defaults]);
   const setCompact = useCallback((compact: boolean) => setCfg((prev) => ({ ...prev, compact })), [setCfg]);
   const setShowCovers = useCallback((showCovers: boolean) => setCfg((prev) => ({ ...prev, showCovers })), [setCfg]);
 
-  return { cfg, toggle, setWidths, resetWidths, reset, setCompact, setShowCovers };
+  return { cfg, toggle, resize, move, resetWidths, reset, setCompact, setShowCovers };
 }
 
 export type ColumnTableConfigApi = ReturnType<typeof useColumnTableConfig>;

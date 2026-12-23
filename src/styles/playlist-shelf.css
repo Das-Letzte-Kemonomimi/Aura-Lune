@@ -1,0 +1,34 @@
+/* A record in every playlist sleeve; it slides out further for the open playlist and on hover. */
+@layer components {
+  .sleeve-record {
+    position: relative;
+    flex: none;
+  }
+
+  .sleeve-record::before {
+    content: '';
+    position: absolute;
+    inset: 0.15rem;
+    border-radius: 9999px;
+    translate: 0.55rem 0;
+    transition: translate 0.25s;
+    background:
+      radial-gradient(circle, var(--accent-pink) 0 16%, var(--ink) 17% 21%, transparent 22%),
+      repeating-radial-gradient(circle, var(--ink) 0 1px, color-mix(in srgb, var(--ink), white 12%) 1px 2.5px);
+  }
+
+  /* The placeholder of a playlist without covers is see-through, the sleeve is not. */
+  .sleeve-record > * {
+    background-color: var(--ink);
+  }
+
+  :is(:hover, [aria-current='true']) > .sleeve-record::before {
+    translate: 1.05rem 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sleeve-record::before {
+    transition: none;
+  }
+}

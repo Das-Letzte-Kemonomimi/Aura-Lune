@@ -223,7 +223,7 @@ export function usePlaylistManager({
     }
   }, [newPlaylistName, showMessage, t.notifications.playlistNamePrompt, t.notifications.playlistCreatedMsg, t.common.errorPrefix, refreshPlaylists]);
 
-  const handleCreatePlaylistWithTrack = useCallback(async (name: string, trackId: number) => {
+  const handleCreatePlaylistWithTracks = useCallback(async (name: string, trackIds: number[]) => {
     const trimmed = name.trim();
     if (!trimmed) {
       showMessage(t.notifications.playlistNamePrompt, true);
@@ -232,7 +232,7 @@ export function usePlaylistManager({
     try {
       const playlistId = await invoke<number>('create_playlist_from_tracks', {
         name: trimmed,
-        trackIds: [trackId],
+        trackIds,
       });
       setShowPlaylistModal(false);
       setTrackToAddToPlaylist(null);
@@ -606,7 +606,7 @@ export function usePlaylistManager({
     handleSaveCustomStation,
     handleDeleteCustomStation,
     handleCreatePlaylist,
-    handleCreatePlaylistWithTrack,
+    handleCreatePlaylistWithTracks,
     handleUpdatePlaylistDetails,
     handleTogglePinPlaylist,
     handleDuplicatePlaylist,

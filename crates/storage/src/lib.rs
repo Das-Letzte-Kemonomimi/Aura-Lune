@@ -55,7 +55,7 @@ pub mod stems;
 pub use embeddings::{EmbeddingCounts, PendingEmbedding};
 pub use library_merge::{MergeOutcome, RefreshTrackRow};
 pub use library_query::{
-    AlbumWithStatsRecord, LibrarySummary, LibraryTrackPage, LibraryTrackQuery,
+    AlbumWithStatsRecord, LibrarySummary, LibraryTrackGroup, LibraryTrackPage, LibraryTrackQuery,
 };
 pub use library_reconcile::ArtistIndexEntry;
 pub use models::*;

@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 
 export interface UsePlaylistPointerDragOptions {
   enabled: boolean;
-  tbodyRef: React.RefObject<HTMLTableSectionElement | null>;
+  /** Element whose children are the rows, in order. */
+  rowsRef: React.RefObject<HTMLElement | null>;
   totalRows: number;
   selectedIndices: ReadonlySet<number>;
   onMove: (fromIndices: number[], insertSlot: number) => void | Promise<void>;
@@ -16,7 +17,7 @@ const DRAG_THRESHOLD_PX = 5;
  */
 export function usePlaylistPointerDrag({
   enabled,
-  tbodyRef,
+  rowsRef,
   totalRows,
   selectedIndices,
   onMove,
@@ -55,10 +56,10 @@ export function usePlaylistPointerDrag({
   const computeSlot = useCallback(
     (clientX: number, clientY: number) => {
       const s = sessionRef.current;
-      const tbody = tbodyRef.current;
-      if (!s || !tbody) return;
+      const list = rowsRef.current;
+      if (!s || !list) return;
 
-      const rows = Array.from(tbody.children) as HTMLElement[];
+      const rows = Array.from(list.children) as HTMLElement[];
       let slot = rows.length;
       for (let i = 0; i < rows.length; i += 1) {
         const rect = rows[i].getBoundingClientRect();
@@ -75,7 +76,7 @@ export function usePlaylistPointerDrag({
         dragPillRef.current.style.transform = `translate3d(${Math.round(clientX + 14)}px, ${Math.round(clientY + 12)}px, 0)`;
       }
     },
-    [tbodyRef],
+    [rowsRef],
   );
 
   const finishSession = useCallback((commit: boolean) => {

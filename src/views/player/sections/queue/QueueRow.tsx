@@ -1,6 +1,7 @@
 import React from 'react';
-import { Check, GripVertical } from '../../../../components/ui/icons';
-import { trackCardRow } from '../../../../components/ui';
+import { GripVertical } from '../../../../components/ui/icons';
+import { trackTableRowSurface } from '../../../../components/track-table';
+import { Checkbox } from '../../../../components/ui';
 import type { AlbumRecord, TrackRecord } from '../../../../types/library';
 import { cn } from '../../../../utils/cn';
 import { ALIGN_CLASS } from '../../../library/sections/libraryColumnCells';
@@ -28,7 +29,6 @@ export interface QueueRowProps {
   isSelected: boolean;
   isFocused: boolean;
   isBeingDragged: boolean;
-  hasAnySelection: boolean;
   canDrag: boolean;
   compact: boolean;
   showCovers: boolean;
@@ -37,13 +37,13 @@ export interface QueueRowProps {
   topPx: number;
   rowHeightPx: number;
   onRowClick: (originalIdx: number, displayIdx: number, id: string, e: React.MouseEvent) => void;
-  onToggleSelect: (originalIdx: number, displayIdx: number, id: string, e: React.MouseEvent) => void;
+  onToggleSelect: (displayIdx: number, id: string, range: boolean) => void;
   onDragPointerDown: (displayIdx: number, id: string, e: React.PointerEvent) => void;
 }
 
 /**
  * One row of the queue table, styled like a library track row. Its columns follow the table's
- * `--q-cols` grid template, so a resize never re-renders rows. The leading gutter holds the selection
+ * `--track-cols` grid template, so a resize never re-renders rows. The leading gutter holds the selection
  * checkbox and the drag grip; the rest comes from `renderQueueCell`.
  */
 export const QueueRow: React.FC<QueueRowProps> = React.memo(({
@@ -67,7 +67,6 @@ export const QueueRow: React.FC<QueueRowProps> = React.memo(({
   isSelected,
   isFocused,
   isBeingDragged,
-  hasAnySelection,
   canDrag,
   compact,
   showCovers,
@@ -121,57 +120,37 @@ export const QueueRow: React.FC<QueueRowProps> = React.memo(({
         height: rowHeightPx,
         transform: `translate3d(0, ${topPx}px, 0)`,
       }}
-      className={trackCardRow(
-        isCurrent,
-        cn(
-          'group absolute inset-x-0 top-0 grid contain-strict cursor-pointer items-center overflow-hidden [grid-template-columns:var(--q-cols)]',
-          isBeingDragged && 'opacity-35',
-          isFocused && 'ring-1 ring-inset ring-accent-cyan/70',
-          isSelected && !isCurrent && 'border-accent-purple/60 bg-accent-purple/15 hover:border-accent-purple/60 hover:bg-accent-purple/15',
-          isPlayed && !isCurrent && !isSelected && 'opacity-70',
-        ),
+      className={cn(
+        'group absolute inset-x-0 top-0 grid contain-strict cursor-pointer items-center overflow-hidden outline-none [grid-template-columns:var(--track-cols)]',
+        trackTableRowSurface(isCurrent, isSelected),
+        isBeingDragged && 'opacity-45',
+        isFocused && 'ring-2 ring-accent-purple ring-inset',
+        isPlayed && !isCurrent && !isSelected && 'opacity-70',
       )}
     >
-      {/* Leading gutter: selection checkbox + drag grip */}
-      <div className="flex h-full items-center gap-1 px-3">
-        <button
-          type="button"
-          role="checkbox"
-          aria-checked={isSelected}
+      {/* Leading gutter: selection checkbox and drag grip */}
+      <div className="flex h-full items-center gap-1 pl-1.5" onClick={(e) => e.stopPropagation()}>
+        <Checkbox
           aria-label={loc.queue.selectTrack}
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleSelect(originalIdx, displayIdx, id, e);
-          }}
-          className={cn(
-            'grid size-4 shrink-0 place-items-center rounded-sm border transition-opacity hover:translate-none hover:shadow-none',
-            isSelected
-              ? 'border-accent-purple bg-accent-purple text-on-accent opacity-100'
-              : hasAnySelection
-                ? 'border-line-accent bg-black/25 text-transparent opacity-100 hover:border-accent-purple'
-                : 'border-line-accent bg-black/25 text-transparent opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:border-accent-purple',
-          )}
-        >
-          <Check size={11} stroke={3} />
-        </button>
-
-        {canDrag ? (
+          tabIndex={-1}
+          checked={isSelected}
+          onChange={(e) => onToggleSelect(displayIdx, id, (e.nativeEvent as MouseEvent).shiftKey === true)}
+          className={cn(!isSelected && 'opacity-55 group-focus-within:opacity-100 group-hover:opacity-100')}
+        />
+        {canDrag && (
           <span
             role="presentation"
             title={loc.queue.dragHandle}
             onPointerDown={(e) => onDragPointerDown(displayIdx, id, e)}
-            onClick={(e) => e.stopPropagation()}
-            className="grid size-4 shrink-0 cursor-grab place-items-center text-fg-muted opacity-35 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 active:cursor-grabbing"
+            className="cursor-grab touch-none text-fg-muted group-hover:text-fg active:cursor-grabbing"
           >
-            <GripVertical size={13} />
+            <GripVertical size={14} />
           </span>
-        ) : (
-          <span className="size-4 shrink-0" aria-hidden="true" />
         )}
       </div>
 
       {shown.map((columnId) => (
-        <div key={columnId} className={cn('flex h-full min-w-0 items-center px-3', ALIGN_CLASS[libraryColumn(columnId).align])}>
+        <div key={columnId} className={cn('flex h-full min-w-0 items-center px-2', ALIGN_CLASS[libraryColumn(columnId).align])}>
           {renderQueueCell(columnId, row, env)}
         </div>
       ))}

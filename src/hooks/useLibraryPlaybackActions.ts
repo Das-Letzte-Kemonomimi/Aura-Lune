@@ -419,8 +419,8 @@ export function useLibraryPlaybackActions({
       ? sourceTracks
       : (tracks.length > 0 ? (filteredTracks.length > 0 ? filteredTracks : tracks) : []);
 
-    // Server-side SQLite shuffle when the full 50k track list is not loaded in JS memory.
-    if (pool.length === 0 && !playlist && buildCurrentTrackQuery) {
+    // The backend shuffles the whole filtered list; in memory there may be only the page on screen.
+    if (!sourceTracks?.length && !playlist && buildCurrentTrackQuery) {
       try {
         const active = await invoke<QueueItem | null>('shuffle_library_query', {
           query: buildCurrentTrackQuery({ page: 1, page_size: 50 }),

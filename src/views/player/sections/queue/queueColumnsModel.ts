@@ -1,5 +1,4 @@
 import {
-  gridTemplate,
   LIBRARY_COLUMN_IDS,
   parseLibraryTableConfig,
   type LibraryColumnId,
@@ -11,9 +10,6 @@ import {
 export const QUEUE_TABLE_STORAGE_KEY = 'auralune_queue_table';
 /** The boolean-flag settings the queue table used before it shared the library column system. */
 export const LEGACY_QUEUE_COLUMNS_STORAGE_KEY = 'auralune_queue_columns_v1';
-
-/** Width (px) of the fixed leading track holding the selection checkbox and the drag grip. */
-export const QUEUE_GUTTER_PX = 64;
 
 /**
  * Library columns the queue can show, in registry order. Plays and Rating are left out because
@@ -107,9 +103,4 @@ export function parseQueueTableConfig(raw: string): LibraryTableConfig | undefin
   }
   if (isLegacyShape(obj)) return migrateLegacyQueueColumns(obj as Partial<LegacyQueueColumns>);
   return undefined;
-}
-
-/** `grid-template-columns` of the queue: the fixed gutter, then the shown columns. */
-export function queueGridTemplate(shown: readonly LibraryColumnId[], widths: LibraryColumnWidths): string {
-  return `${QUEUE_GUTTER_PX}px ${gridTemplate(shown, widths)}`;
 }

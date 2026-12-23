@@ -222,7 +222,7 @@ export const PlaylistAddTracksModal: React.FC<PlaylistAddTracksModalProps> = ({
                       onClick={(e) => e.stopPropagation()}
                       aria-label={tr.title}
                     />
-                    <TrackCover src={alb?.cover_path} compact />
+                    <TrackCover src={alb?.cover_path} size="sm" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <span className="truncate text-sm font-semibold text-fg">{tr.title}</span>

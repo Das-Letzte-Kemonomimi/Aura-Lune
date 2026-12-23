@@ -11,7 +11,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const FORGOTTEN_MIN_PLAYS: i64 = 3;
 const FORGOTTEN_MIN_AGE_SECS: i64 = 30 * 24 * 60 * 60;
 const SQLITE_IN_CHUNK: usize = 500;
-const MAX_PAGE_SIZE: u32 = 500;
+/// Large enough to collect a whole filtered list for the queue in a few calls.
+const MAX_PAGE_SIZE: u32 = 5000;
+/// Year of a track: its own tag, else its album's.
+const YEAR_SQL: &str = "COALESCE(NULLIF(t.year, 0), NULLIF(a.year, 0))";
 
 /// Aggregate library totals shown in the Library header without loading all tracks into JS.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,14 +39,40 @@ pub struct LibraryTrackQuery {
     pub facet_artist: Option<String>,
     pub facet_composer: Option<String>,
     pub facet_album_id: Option<i64>,
+    /// One genre of the tag, which may hold several joined with `; `.
+    pub facet_genre: Option<String>,
+    /// First year of a decade (`1990` matches 1990 to 1999).
+    pub decade: Option<i64>,
+    pub min_rating: Option<i64>,
+    pub min_bpm: Option<f64>,
+    /// Exclusive, so neighbouring tempo ranges never share a track.
+    pub max_bpm: Option<f64>,
+    /// Musical key in any notation (`8A`, `Am`); matches every spelling of the same key.
+    pub key: Option<String>,
+    /// `"album" | "artist" | "year"`: lists the tracks group by group and fills `groups`.
+    pub group_by: Option<String>,
+    /// With `group_by`: only the tracks of this group.
+    pub group_key: Option<String>,
     pub hide_duplicates: bool,
     pub sort_field: String,
     pub sort_order: String,
     /// 1-based page index.
     pub page: u32,
-    /// Number of rows per page (clamped to `1..=500`).
+    /// Number of rows per page (clamped to `1..=5000`).
     pub page_size: u32,
     pub include_letter_offsets: bool,
+}
+
+/// One group of a grouped page, in list order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibraryTrackGroup {
+    /// Album id, artist name or year; empty for tracks without one.
+    pub key: String,
+    /// Matching tracks of the whole group, on every page.
+    pub track_count: u64,
+    pub duration_ms: i64,
+    /// How many consecutive rows of this page belong to the group.
+    pub page_rows: u64,
 }
 
 /// A single SQLite page of tracks plus counts and optional A–Z jump-rail offsets.
@@ -51,11 +80,34 @@ pub struct LibraryTrackQuery {
 pub struct LibraryTrackPage {
     pub tracks: Vec<TrackRecord>,
     pub total: u64,
+    /// Length and size of every matching track, not just this page.
+    pub total_duration_ms: i64,
+    pub total_size_bytes: i64,
     pub page: u32,
     pub page_size: u32,
     pub library_total: u64,
     pub library_duration_ms: i64,
     pub letter_offsets: Vec<(String, u64)>,
+    pub groups: Vec<LibraryTrackGroup>,
+}
+
+/// Parts of a query that need the database (or the domain rules) before the SQL can be built.
+#[derive(Debug, Default)]
+struct QueryScope {
+    /// Tracks of the saved smart playlist, in its order.
+    smart_ids: Option<Vec<i64>>,
+    /// Spellings of the wanted key that occur in the library.
+    key_spellings: Option<Vec<String>>,
+}
+
+/// SQL for the group a track belongs to, as text.
+fn group_key_sql(group_by: Option<&str>) -> Option<String> {
+    match group_by? {
+        "album" => Some("COALESCE(CAST(t.album_id AS TEXT), '')".to_string()),
+        "artist" => Some("TRIM(t.artist)".to_string()),
+        "year" => Some(format!("COALESCE(CAST({YEAR_SQL} AS TEXT), '')")),
+        _ => None,
+    }
 }
 
 /// Album row enriched with SQLite-aggregated track stats for paginated Album Grid rendering.
@@ -99,7 +151,7 @@ fn append_where(
     clauses: &mut Vec<String>,
     args: &mut SqliteArguments<'_>,
     q: &LibraryTrackQuery,
-    smart_ids: Option<&[i64]>,
+    scope: &QueryScope,
     now_secs: i64,
 ) {
     if let Some(fmt) = q
@@ -121,7 +173,7 @@ fn append_where(
         }
     }
 
-    if let Some(ids) = smart_ids {
+    if let Some(ids) = &scope.smart_ids {
         if ids.is_empty() {
             clauses.push("1 = 0".to_string());
         } else {
@@ -191,6 +243,56 @@ fn append_where(
         clauses.push("t.album_id = ?".to_string());
         let _ = args.add(album_id);
     }
+    if let Some(genre) = q
+        .facet_genre
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        clauses.push(
+            "(';' || REPLACE(COALESCE(t.genre, ''), '; ', ';') || ';') LIKE ? ESCAPE '\\'"
+                .to_string(),
+        );
+        let _ = args.add(escape_like(&format!(";{genre};")));
+    }
+    if let Some(decade) = q.decade {
+        clauses.push(format!("{YEAR_SQL} BETWEEN ? AND ?"));
+        let _ = args.add(decade);
+        let _ = args.add(decade + 9);
+    }
+    if let Some(min_rating) = q.min_rating.filter(|r| *r > 0) {
+        clauses.push("COALESCE(t.rating, 0) >= ?".to_string());
+        let _ = args.add(min_rating);
+    }
+    // A track without a tempo is outside every range, also one that only has an upper end.
+    if q.min_bpm.is_some() || q.max_bpm.is_some() {
+        clauses.push("t.bpm > 0".to_string());
+    }
+    if let Some(min_bpm) = q.min_bpm {
+        clauses.push("t.bpm >= ?".to_string());
+        let _ = args.add(min_bpm);
+    }
+    if let Some(max_bpm) = q.max_bpm {
+        clauses.push("t.bpm < ?".to_string());
+        let _ = args.add(max_bpm);
+    }
+    if let Some(spellings) = &scope.key_spellings {
+        if spellings.is_empty() {
+            clauses.push("1 = 0".to_string());
+        } else {
+            let placeholders = vec!["?"; spellings.len()].join(", ");
+            clauses.push(format!("t.initial_key IN ({placeholders})"));
+            for spelling in spellings {
+                let _ = args.add(spelling.clone());
+            }
+        }
+    }
+    if let (Some(key_sql), Some(group_key)) =
+        (group_key_sql(q.group_by.as_deref()), q.group_key.as_deref())
+    {
+        clauses.push(format!("{key_sql} = ?"));
+        let _ = args.add(group_key.to_string());
+    }
 
     if let Some(raw_search) = q.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         if raw_search.contains(':') {
@@ -247,7 +349,23 @@ fn append_plain_search_clause(
     }
 }
 
+/// Order of the page and, for an alphabetical list, the column the A–Z rail reads. In a grouped list
+/// the groups come first (albums and artists A to Z, newest year first) and the sort applies inside.
 fn order_by_sql(q: &LibraryTrackQuery) -> (String, Option<&'static str>) {
+    let (order, letter_col) = track_order_sql(q);
+    let group_order = match q.group_by.as_deref() {
+        Some("album") => {
+            "(a.title IS NULL OR TRIM(a.title) = '') ASC, a.title COLLATE NOCASE ASC, t.album_id ASC"
+                .to_string()
+        }
+        Some("artist") => "TRIM(t.artist) COLLATE NOCASE ASC, TRIM(t.artist) ASC".to_string(),
+        Some("year") => format!("({YEAR_SQL} IS NULL) ASC, {YEAR_SQL} DESC"),
+        _ => return (order, letter_col),
+    };
+    (format!("{group_order}, {order}"), None)
+}
+
+fn track_order_sql(q: &LibraryTrackQuery) -> (String, Option<&'static str>) {
     let dir = if q.sort_order.eq_ignore_ascii_case("desc") {
         "DESC"
     } else {
@@ -284,6 +402,8 @@ fn order_by_sql(q: &LibraryTrackQuery) -> (String, Option<&'static str>) {
                     None,
                 );
             }
+            // Inside a group, the default order is the running order of its albums.
+            _ if group_key_sql(q.group_by.as_deref()).is_some() => return (tie.to_string(), None),
             _ => {
                 return (
                     format!("t.artist COLLATE NOCASE {dir}, t.album_id {dir}, t.track_no {dir}, t.title COLLATE NOCASE {dir}, t.id {dir}"),
@@ -319,7 +439,7 @@ fn order_by_sql(q: &LibraryTrackQuery) -> (String, Option<&'static str>) {
             None,
         ),
         "year" => (
-            format!("(COALESCE(NULLIF(t.year, 0), NULLIF(a.year, 0)) IS NULL) ASC, COALESCE(NULLIF(t.year, 0), NULLIF(a.year, 0)) {dir}, {tie}"),
+            format!("({YEAR_SQL} IS NULL) ASC, {YEAR_SQL} {dir}, {tie}"),
             None,
         ),
         "track_no" => (
@@ -516,28 +636,22 @@ impl Database {
         let now_secs = unix_now_secs();
         let page_size = q.page_size.clamp(1, MAX_PAGE_SIZE);
         let summary = self.library_summary().await?;
-        let smart_ids = self
-            .resolve_saved_smart_ids(q.smart_playlist_id, now_secs)
-            .await?;
+        let scope = self.resolve_scope(q, now_secs).await?;
+        let group_key = group_key_sql(q.group_by.as_deref());
 
         // Special rankings that preserve non-SQL ordering (saved smart playlist rank or forgotten gem score).
         if (q.sort_field.is_empty() || q.sort_field == "default")
-            && (smart_ids.is_some() || q.smart_filter.as_deref() == Some("forgotten"))
+            && group_key.is_none()
+            && (scope.smart_ids.is_some() || q.smart_filter.as_deref() == Some("forgotten"))
         {
             return self
-                .query_custom_ranked_page(q, smart_ids.as_deref(), summary, page_size, now_secs)
+                .query_custom_ranked_page(q, &scope, summary, page_size, now_secs)
                 .await;
         }
 
         let mut clauses: Vec<String> = Vec::new();
         let mut count_args = SqliteArguments::default();
-        append_where(
-            &mut clauses,
-            &mut count_args,
-            q,
-            smart_ids.as_deref(),
-            now_secs,
-        );
+        append_where(&mut clauses, &mut count_args, q, &scope, now_secs);
         let where_sql = if clauses.is_empty() {
             String::new()
         } else {
@@ -545,11 +659,13 @@ impl Database {
         };
 
         let count_sql = format!(
-            "SELECT COUNT(*) FROM tracks t LEFT JOIN albums a ON a.id = t.album_id {where_sql};"
+            "SELECT COUNT(*), COALESCE(SUM(t.duration_ms), 0), COALESCE(SUM(t.file_size), 0) \
+             FROM tracks t LEFT JOIN albums a ON a.id = t.album_id {where_sql};"
         );
-        let total: i64 = sqlx::query_scalar_with(&count_sql, count_args)
-            .fetch_one(&self.pool)
-            .await?;
+        let (total, total_duration_ms, total_size_bytes): (i64, i64, i64) =
+            sqlx::query_as_with(&count_sql, count_args)
+                .fetch_one(&self.pool)
+                .await?;
         let total_u64 = total.max(0) as u64;
         let max_page = total_u64.div_ceil(u64::from(page_size)).max(1) as u32;
         let page = q.page.max(1).min(max_page);
@@ -558,30 +674,39 @@ impl Database {
         let (order_sql, letter_col) = order_by_sql(q);
         let mut page_clauses: Vec<String> = Vec::new();
         let mut page_args = SqliteArguments::default();
-        append_where(
-            &mut page_clauses,
-            &mut page_args,
-            q,
-            smart_ids.as_deref(),
-            now_secs,
-        );
+        append_where(&mut page_clauses, &mut page_args, q, &scope, now_secs);
         let _ = page_args.add(i64::from(page_size));
         let _ = page_args.add(offset);
 
+        let key_column = group_key
+            .as_deref()
+            .map(|sql| format!(", {sql} AS group_key"))
+            .unwrap_or_default();
         let page_sql = format!(
-            "SELECT t.* FROM tracks t LEFT JOIN albums a ON a.id = t.album_id {where_sql} ORDER BY {order_sql} LIMIT ? OFFSET ?;"
+            "SELECT t.*{key_column} FROM tracks t LEFT JOIN albums a ON a.id = t.album_id {where_sql} ORDER BY {order_sql} LIMIT ? OFFSET ?;"
         );
         let rows = sqlx::query_with(&page_sql, page_args)
             .fetch_all(&self.pool)
             .await?;
         let mut tracks = Vec::with_capacity(rows.len());
+        let mut row_keys: Vec<String> = Vec::new();
         for row in rows {
             tracks.push(TrackRecord::from_row(&row)?);
+            if group_key.is_some() {
+                row_keys.push(row.try_get("group_key")?);
+            }
         }
+        let groups = match &group_key {
+            Some(key_sql) => {
+                self.page_groups(q, &scope, key_sql, &where_sql, now_secs, &row_keys)
+                    .await?
+            }
+            None => Vec::new(),
+        };
 
         let letter_offsets = if q.include_letter_offsets {
             if let Some(col) = letter_col {
-                self.compute_letter_offsets(q, smart_ids.as_deref(), col, &where_sql, now_secs)
+                self.compute_letter_offsets(q, &scope, col, &where_sql, now_secs)
                     .await?
             } else {
                 Vec::new()
@@ -593,25 +718,104 @@ impl Database {
         Ok(LibraryTrackPage {
             tracks,
             total: total_u64,
+            total_duration_ms,
+            total_size_bytes,
             page,
             page_size,
             library_total: summary.total_tracks,
             library_duration_ms: summary.total_duration_ms,
             letter_offsets,
+            groups,
         })
+    }
+
+    async fn resolve_scope(
+        &self,
+        q: &LibraryTrackQuery,
+        now_secs: i64,
+    ) -> Result<QueryScope, StorageError> {
+        let smart_ids = self
+            .resolve_saved_smart_ids(q.smart_playlist_id, now_secs)
+            .await?;
+        let wanted_key = q.key.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        let key_spellings = match wanted_key {
+            Some(key) => Some(self.key_spellings(key).await?),
+            None => None,
+        };
+        Ok(QueryScope {
+            smart_ids,
+            key_spellings,
+        })
+    }
+
+    /// Every value of the key tag that names the same key as `wanted` (files say `8A`, `Am`, `A minor`…).
+    async fn key_spellings(&self, wanted: &str) -> Result<Vec<String>, StorageError> {
+        let Some(wanted) = domain::CamelotKey::parse(wanted) else {
+            return Ok(Vec::new());
+        };
+        let spellings: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT initial_key FROM tracks WHERE initial_key IS NOT NULL;",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(spellings
+            .into_iter()
+            .filter(|spelling| domain::CamelotKey::parse(spelling) == Some(wanted))
+            .collect())
+    }
+
+    /// The groups on a page (`row_keys`: the group of each row), with totals over all their matches.
+    async fn page_groups(
+        &self,
+        q: &LibraryTrackQuery,
+        scope: &QueryScope,
+        key_sql: &str,
+        where_sql: &str,
+        now_secs: i64,
+        row_keys: &[String],
+    ) -> Result<Vec<LibraryTrackGroup>, StorageError> {
+        let mut args = SqliteArguments::default();
+        append_where(&mut Vec::new(), &mut args, q, scope, now_secs);
+        let sql = format!(
+            "SELECT {key_sql} AS group_key, COUNT(*), COALESCE(SUM(t.duration_ms), 0) \
+             FROM tracks t LEFT JOIN albums a ON a.id = t.album_id {where_sql} GROUP BY group_key;"
+        );
+        let totals: HashMap<String, (i64, i64)> =
+            sqlx::query_as_with::<_, (String, i64, i64), _>(&sql, args)
+                .fetch_all(&self.pool)
+                .await?
+                .into_iter()
+                .map(|(key, count, duration_ms)| (key, (count, duration_ms)))
+                .collect();
+
+        let mut groups: Vec<LibraryTrackGroup> = Vec::new();
+        for key in row_keys {
+            if let Some(last) = groups.last_mut().filter(|group| group.key == *key) {
+                last.page_rows += 1;
+                continue;
+            }
+            let (count, duration_ms) = totals.get(key).copied().unwrap_or_default();
+            groups.push(LibraryTrackGroup {
+                key: key.clone(),
+                track_count: count.max(0) as u64,
+                duration_ms,
+                page_rows: 1,
+            });
+        }
+        Ok(groups)
     }
 
     async fn compute_letter_offsets(
         &self,
         q: &LibraryTrackQuery,
-        smart_ids: Option<&[i64]>,
+        scope: &QueryScope,
         col: &str,
         where_sql: &str,
         now_secs: i64,
     ) -> Result<Vec<(String, u64)>, StorageError> {
         let mut clauses: Vec<String> = Vec::new();
         let mut args = SqliteArguments::default();
-        append_where(&mut clauses, &mut args, q, smart_ids, now_secs);
+        append_where(&mut clauses, &mut args, q, scope, now_secs);
         let dir_desc = q.sort_order.eq_ignore_ascii_case("desc");
         let sql = format!(
             "SELECT CASE WHEN UPPER(SUBSTR(TRIM(COALESCE({col}, '')), 1, 1)) BETWEEN 'A' AND 'Z' \
@@ -653,26 +857,28 @@ impl Database {
     async fn query_custom_ranked_page(
         &self,
         q: &LibraryTrackQuery,
-        smart_ids: Option<&[i64]>,
+        scope: &QueryScope,
         summary: LibrarySummary,
         page_size: u32,
         now_secs: i64,
     ) -> Result<LibraryTrackPage, StorageError> {
         let mut clauses: Vec<String> = Vec::new();
         let mut args = SqliteArguments::default();
-        append_where(&mut clauses, &mut args, q, smart_ids, now_secs);
+        append_where(&mut clauses, &mut args, q, scope, now_secs);
         let where_sql = if clauses.is_empty() {
             String::new()
         } else {
             format!("WHERE {}", clauses.join(" AND "))
         };
         let sql = format!(
-            "SELECT t.id, t.play_count, t.last_played_at, t.is_favorite, t.rating \
+            "SELECT t.id, t.play_count, t.last_played_at, t.is_favorite, t.rating, t.duration_ms, t.file_size \
              FROM tracks t LEFT JOIN albums a ON a.id = t.album_id {where_sql};"
         );
         let rows = sqlx::query_with(&sql, args).fetch_all(&self.pool).await?;
 
-        let mut ranked_ids: Vec<i64> = if let Some(ids) = smart_ids {
+        let total_duration_ms = rows.iter().map(|r| r.get::<i64, _>("duration_ms")).sum();
+        let total_size_bytes = rows.iter().map(|r| r.get::<i64, _>("file_size")).sum();
+        let mut ranked_ids: Vec<i64> = if let Some(ids) = &scope.smart_ids {
             let rank: HashMap<i64, usize> =
                 ids.iter().enumerate().map(|(i, id)| (*id, i)).collect();
             let mut matched: Vec<i64> = rows.into_iter().map(|r| r.get("id")).collect();
@@ -730,11 +936,14 @@ impl Database {
         Ok(LibraryTrackPage {
             tracks,
             total: total_u64,
+            total_duration_ms,
+            total_size_bytes,
             page,
             page_size,
             library_total: summary.total_tracks,
             library_duration_ms: summary.total_duration_ms,
             letter_offsets: Vec::new(),
+            groups: Vec::new(),
         })
     }
 
@@ -747,12 +956,10 @@ impl Database {
         shuffle: bool,
     ) -> Result<Vec<i64>, StorageError> {
         let now_secs = unix_now_secs();
-        let smart_ids = self
-            .resolve_saved_smart_ids(q.smart_playlist_id, now_secs)
-            .await?;
+        let scope = self.resolve_scope(q, now_secs).await?;
         let mut clauses: Vec<String> = Vec::new();
         let mut args = SqliteArguments::default();
-        append_where(&mut clauses, &mut args, q, smart_ids.as_deref(), now_secs);
+        append_where(&mut clauses, &mut args, q, &scope, now_secs);
         let where_sql = if clauses.is_empty() {
             String::new()
         } else {

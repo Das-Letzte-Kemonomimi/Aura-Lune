@@ -8,11 +8,18 @@ import type {
   LibraryTrackPage,
   LibraryTrackQuery,
   ScanSummaryDto,
+  TrackGroupBy,
   SampleTrackDto,
   AlbumCoverUpdatedPayload,
   CoverSyncDispatchResult,
   CoverSyncProgress,
 } from '../types/library';
+import {
+  matchesTrackFilters,
+  NO_TRACK_FILTERS,
+  trackFilterQuery,
+  type TrackFilters,
+} from '../views/library/sections/libraryFilterModel';
 import { DEFAULT_PAGE_SIZE, parsePageSize } from '../views/library/sections/paginationModel';
 import type { PlaybackStatus } from '../types/playback';
 import type { Translations } from '../i18n';
@@ -51,12 +58,16 @@ const parseAlbumViewMode = (raw: string): AlbumViewMode | undefined =>
   raw === 'grid' || raw === 'list' ? raw : undefined;
 const parseLibrarySortField = parseOneOf(LIBRARY_SORT_FIELDS);
 const parseSortOrder = parseOneOf(['asc', 'desc'] as const);
+const parseGroupBy = parseOneOf(['none', 'album', 'artist', 'year'] as const);
 const parseAlbumGridSize = (raw: string): AlbumGridSize | undefined =>
   raw === 'compact' || raw === 'medium' || raw === 'large' ? raw : undefined;
 
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
 const COVER_BATCH_INTERVAL_MS = 500;
+
+/** Page size for reading a whole filtered list; the backend allows no larger page. */
+const FULL_LIST_PAGE_SIZE = 5000;
 
 interface AlbumTextMeta {
   title: string;
@@ -122,10 +133,15 @@ export function useLibraryManager({
   isLibraryActive = true,
 }: UseLibraryManagerOptions) {
   // 1. Tracks, Albums & SQLite-backed pagination state
-  const [tracks, setTracks] = useState<TrackRecord[]>([]);
+  const [tracks, setTracksState] = useState<TrackRecord[]>([]);
   const [albums, setAlbums] = useState<Array<AlbumRecord | AlbumWithStatsRecord>>([]);
   const [librarySummary, setLibrarySummary] = useState<LibrarySummary>(EMPTY_SUMMARY);
   const [trackPage, setTrackPage] = useState<LibraryTrackPage | null>(null);
+  /** An update of single tracks (rating, favourite, play count) also reaches the page on screen. */
+  const setTracks = useCallback((next: React.SetStateAction<TrackRecord[]>) => {
+    setTracksState(next);
+    if (typeof next === 'function') setTrackPage((page) => page && { ...page, tracks: next(page.tracks) });
+  }, []);
   const [trackPageNumber, setTrackPageNumber] = useState<number>(1);
   const [trackPageSize, setTrackPageSize] = usePersistedState('auralune_library_page_size', DEFAULT_PAGE_SIZE, { parse: parsePageSize });
   const [libraryVersion, setLibraryVersion] = useState<number>(0);
@@ -144,6 +160,12 @@ export function useLibraryManager({
   const [facetSelectedComposer, setFacetSelectedComposer] = useState<string | null>(null);
   const [facetSelectedAlbumId, setFacetSelectedAlbumId] = useState<number | null>(null);
   const [facetSelectedFormat, setFacetSelectedFormat] = useState<string | null>(null);
+  const [trackFilters, setTrackFilters] = useState<TrackFilters>(NO_TRACK_FILTERS);
+  const updateTrackFilters = useCallback(
+    (patch: Partial<TrackFilters>) => setTrackFilters((prev) => ({ ...prev, ...patch })),
+    [],
+  );
+  const [groupBy, setGroupBy] = usePersistedState<TrackGroupBy | 'none'>('auralune_library_group_by', 'none', { parse: parseGroupBy });
   const [smartPlaylistFilter, setSmartPlaylistFilterState] = useState<SmartPlaylistFilter>('all');
   const [forgottenNowSeconds, setForgottenNowSeconds] = useState(() => Math.floor(Date.now() / 1000));
   const setSmartPlaylistFilter = useCallback((next: SmartPlaylistFilter) => {
@@ -153,6 +175,15 @@ export function useLibraryManager({
     setSmartPlaylistFilterState(next);
   }, []);
   const [hideDuplicates, setHideDuplicates] = usePersistedState('auralune_hide_duplicates', false, { parse: parseBoolean });
+  const clearTrackFilters = useCallback(() => {
+    setLibraryFormatFilter('all');
+    setFacetSelectedArtist(null);
+    setFacetSelectedComposer(null);
+    setFacetSelectedAlbumId(null);
+    setFacetSelectedFormat(null);
+    setTrackFilters(NO_TRACK_FILTERS);
+    setHideDuplicates(false);
+  }, [setHideDuplicates]);
 
   // 3. Sorting state
   const [sortField, setSortField] = usePersistedState<LibrarySortField>('auralune_library_sort_field', 'default', { parse: parseLibrarySortField });
@@ -443,6 +474,20 @@ export function useLibraryManager({
         if (t.source !== 'ytdlp') continue;
       }
 
+      if (facetSelectedFormat && t.format.toUpperCase() !== facetSelectedFormat) {
+        continue;
+      }
+      if (facetSelectedArtist && t.artist.trim() !== facetSelectedArtist) {
+        continue;
+      }
+      if (facetSelectedComposer && !splitTagValues(t.composer).includes(facetSelectedComposer)) {
+        continue;
+      }
+      if (facetSelectedAlbumId !== null && t.album_id !== facetSelectedAlbumId) {
+        continue;
+      }
+      if (!matchesTrackFilters(t, trackFilters, t.album_id != null ? albumTextById.get(t.album_id)?.year : null)) continue;
+
       if (tokens) {
         let matchedAll = true;
         for (const token of tokens) {
@@ -495,27 +540,13 @@ export function useLibraryManager({
         continue;
       }
 
-      if (isFacetsFilterEnabled) {
-        if (facetSelectedFormat && t.format.toUpperCase() !== facetSelectedFormat) {
-          continue;
-        }
-        if (facetSelectedArtist && t.artist.trim() !== facetSelectedArtist) {
-          continue;
-        }
-        if (facetSelectedComposer && !splitTagValues(t.composer).includes(facetSelectedComposer)) {
-          continue;
-        }
-        if (facetSelectedAlbumId !== null && t.album_id !== facetSelectedAlbumId) {
-          continue;
-        }
-      }
-
       if (q && !indexed.combined.includes(q)) continue;
       result.push(t);
     }
 
     return result;
   }, [
+    albumTextById,
     deferredSearch,
     facetSelectedAlbumId,
     facetSelectedArtist,
@@ -523,12 +554,12 @@ export function useLibraryManager({
     facetSelectedFormat,
     forgottenNowSeconds,
     hideDuplicates,
-    isFacetsFilterEnabled,
     isLibraryActive,
     libraryFormatFilter,
     searchIndex,
     smartPlaylistFilter,
     smartRank,
+    trackFilters,
     trackPage,
     tracks,
   ]);
@@ -657,10 +688,12 @@ export function useLibraryManager({
         format_filter: libraryFormatFilter === 'all' ? null : libraryFormatFilter,
         smart_filter: savedId !== null || smartPlaylistFilter === 'all' ? null : smartPlaylistFilter,
         smart_playlist_id: savedId !== null && Number.isFinite(savedId) ? savedId : null,
-        facet_format: isFacetsFilterEnabled ? facetSelectedFormat : null,
-        facet_artist: isFacetsFilterEnabled ? facetSelectedArtist : null,
-        facet_composer: isFacetsFilterEnabled ? facetSelectedComposer : null,
-        facet_album_id: isFacetsFilterEnabled ? facetSelectedAlbumId : null,
+        facet_format: facetSelectedFormat,
+        facet_artist: facetSelectedArtist,
+        facet_composer: facetSelectedComposer,
+        facet_album_id: facetSelectedAlbumId,
+        ...trackFilterQuery(trackFilters),
+        group_by: groupBy === 'none' ? null : groupBy,
         hide_duplicates: hideDuplicates,
         sort_field: sortField,
         sort_order: sortOrder,
@@ -676,19 +709,32 @@ export function useLibraryManager({
       facetSelectedArtist,
       facetSelectedComposer,
       facetSelectedFormat,
+      groupBy,
       hideDuplicates,
-      isFacetsFilterEnabled,
       libraryFormatFilter,
       smartPlaylistFilter,
       sortField,
       sortOrder,
+      trackFilters,
       trackPageNumber,
       trackPageSize,
     ],
   );
 
   // Reset to page 1 when filters/search/sort/pageSize change.
-  const queryFilterKey = `${sortField}|${sortOrder}|${smartPlaylistFilter}|${libraryFormatFilter}|${deferredSearch}|${hideDuplicates}|${isFacetsFilterEnabled}|${facetSelectedFormat ?? ''}|${facetSelectedArtist ?? ''}|${facetSelectedComposer ?? ''}|${facetSelectedAlbumId ?? ''}|${trackPageSize}`;
+  /** Changes whenever the set of listed tracks does; the order and the page do not count. */
+  const libraryFilterKey = JSON.stringify([
+    smartPlaylistFilter,
+    libraryFormatFilter,
+    deferredSearch,
+    hideDuplicates,
+    facetSelectedFormat,
+    facetSelectedArtist,
+    facetSelectedComposer,
+    facetSelectedAlbumId,
+    trackFilters,
+  ]);
+  const queryFilterKey = `${sortField}|${sortOrder}|${groupBy}|${trackPageSize}|${libraryFilterKey}`;
   const prevQueryFilterKeyRef = useRef(queryFilterKey);
   useEffect(() => {
     if (prevQueryFilterKeyRef.current !== queryFilterKey) {
@@ -720,6 +766,21 @@ export function useLibraryManager({
       });
   }, [isLibraryActive, buildCurrentTrackQuery, libraryVersion]);
 
+  /** The tracks of the current list in its order, not only the page on screen; at most `limit` when given. */
+  const fetchListedTracks = useCallback(
+    async (overrides?: Partial<LibraryTrackQuery>, limit = Infinity): Promise<TrackRecord[]> => {
+      const listed: TrackRecord[] = [];
+      const pageSize = Math.min(limit, FULL_LIST_PAGE_SIZE);
+      for (let page = 1; ; page += 1) {
+        const query = buildCurrentTrackQuery({ ...overrides, page, page_size: pageSize, include_letter_offsets: false });
+        const res = await invoke<LibraryTrackPage>('query_library_tracks', { query });
+        listed.push(...res.tracks);
+        if (res.tracks.length === 0 || listed.length >= Math.min(res.total, limit)) return listed;
+      }
+    },
+    [buildCurrentTrackQuery],
+  );
+
   const ensureFullTracksLoaded = useCallback(async (force = false): Promise<TrackRecord[]> => {
     if (!force && fullTracksLoadedRef.current) return tracks;
     if (loadingFullTracksRef.current) return loadingFullTracksRef.current;
@@ -735,7 +796,7 @@ export function useLibraryManager({
       });
     loadingFullTracksRef.current = promise;
     return promise;
-  }, [tracks]);
+  }, [setTracks, tracks]);
 
   const activateFirstTrack = useCallback((first: TrackRecord) => {
     setStatus((prev) => {
@@ -854,7 +915,7 @@ export function useLibraryManager({
     } catch (e: unknown) {
       console.warn('Failed to load the library:', errorMessage(e));
     }
-  }, [activateFirstTrack, ensureFullTracksLoaded, loadSampleIfEmpty]);
+  }, [activateFirstTrack, ensureFullTracksLoaded, loadSampleIfEmpty, setTracks]);
 
   const isScanningRef = useRef(isScanning);
   useEffect(() => {
@@ -937,7 +998,7 @@ export function useLibraryManager({
     } finally {
       setIsScanning(false);
     }
-  }, [loc.common.errorPrefix, setActiveTrackId, setFilePath, setStatus, showMessage]);
+  }, [loc.common.errorPrefix, setActiveTrackId, setFilePath, setStatus, showMessage, setTracks]);
 
   const handleScanLibrary = useCallback(async () => {
     setIsScanning(true);
@@ -1019,6 +1080,13 @@ export function useLibraryManager({
     setFacetSelectedAlbumId,
     facetSelectedFormat,
     setFacetSelectedFormat,
+    trackFilters,
+    updateTrackFilters,
+    clearTrackFilters,
+    groupBy,
+    setGroupBy,
+    libraryFilterKey,
+    fetchListedTracks,
     smartPlaylistFilter,
     setSmartPlaylistFilter,
     smartPlaylists,
