@@ -1,5 +1,6 @@
 //! Private end-of-track decisions: repeat of a remote track and the race with a manual switch.
 
+use super::spectrum::spectrum_from_structure;
 use super::*;
 use std::sync::atomic::AtomicUsize;
 
