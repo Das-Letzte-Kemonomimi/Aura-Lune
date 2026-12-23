@@ -61,6 +61,11 @@ impl PcmFormat {
             (false, false) => self.bits <= CHAIN_BITS && output.bits >= self.bits,
         }
     }
+
+    /// Whether an output in this format is dithered once the samples have changed.
+    pub fn takes_dither(self) -> bool {
+        !self.float && self.bits <= DITHERED_BITS
+    }
 }
 
 /// What the engine currently does to the signal. The default is a path that changes nothing.
@@ -177,7 +182,7 @@ pub fn active_stages(path: &SignalPath) -> Vec<ProcessingStage> {
 /// The bit depth to dither at before the samples are converted for `output`, or `None` when they
 /// have to get there as they are. The volume does not count: it is applied after the conversion.
 pub fn dither_bits(path: &SignalPath, output: PcmFormat) -> Option<u32> {
-    if output.float || output.bits > DITHERED_BITS {
+    if !output.takes_dither() {
         return None;
     }
     active_stages(path)
