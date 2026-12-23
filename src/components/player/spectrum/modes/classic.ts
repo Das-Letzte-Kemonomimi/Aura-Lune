@@ -3,6 +3,7 @@
  * Every colour gradient is cached and every group of shapes is one path, so a frame is a handful of fills.
  */
 import { roundRectPath } from '../../../../utils/canvasDraw';
+import { columnHz, heightOfDb } from '../../../../utils/spectrumBands';
 import { NEON, clamp, columnsFor, resample, stepColumns, type Drawer } from './shared';
 
 /** FFT Bars: glossy neon bars with a glowing foot, a mirrored floor and falling caps. */
@@ -120,6 +121,9 @@ export const drawMirrored: Drawer = ({ ctx, width, height, dt, left, right, ster
   return l.moving || r.moving;
 };
 
+/** Labelled levels of the VFD scale (dBFS). */
+const VFD_DB_MARKS = [-10, -30, -50] as const;
+
 /** Hi-Fi VFD: a fluorescent display with unlit segments, a dB scale, band labels and held peaks. */
 export const drawRetroBars: Drawer = ({ ctx, width, height, dpr, dt, bands, count, rt }) => {
   const labels = height >= 70, foot = labels ? 13 : 3, gutter = labels && width > 260 ? 22 : 0;
@@ -139,9 +143,12 @@ export const drawRetroBars: Drawer = ({ ctx, width, height, dpr, dt, bands, coun
     g.fillStyle = 'rgba(94, 234, 212, 0.75)';
     g.textAlign = 'center';
     const every = Math.max(1, Math.ceil(26 / pitch));
-    for (let i = 0; i < n; i += every) { const hz = 25 * 2 ** ((i / Math.max(1, n - 1)) * 9.6); g.fillText(hz >= 1000 ? `${(hz / 1000).toFixed(hz < 9500 ? 1 : 0)}k` : `${Math.round(hz)}`, gutter + (i + 0.5) * pitch, height - 3); }
+    for (let i = 0; i < n; i += every) { const hz = columnHz(i, n); g.fillText(hz >= 1000 ? `${(hz / 1000).toFixed(hz < 9500 ? 1 : 0)}k` : `${Math.round(hz)}`, gutter + (i + 0.5) * pitch, height - 3); }
     g.textAlign = 'right';
-    if (gutter) for (const [db, u] of [['0', 0.8], ['-10', 0.55], ['-20', 0.3], ['dB', 0.03]] as const) g.fillText(db, gutter - 4, height - foot - u * rows * segH + 1);
+    if (!gutter) return;
+    const mark = (text: string, u: number) => g.fillText(text, gutter - 4, height - foot - u * rows * segH + 1);
+    for (const db of VFD_DB_MARKS) mark(`${db}`, heightOfDb(db));
+    mark('dB', 0.03);
   });
   if (back) ctx.drawImage(back, 0, 0, width, height);
   const lit = (from: number, to: number) => { ctx.beginPath(); for (let i = 0; i < n; i++) for (let r = from; r < Math.min(to, Math.round(cols.levels[i] * rows)); r++) seg(ctx, i, r); };

@@ -251,6 +251,10 @@
     {
       "en": "The waveform no longer looks too quiet where the left and right channels differ strongly.",
       "pl": "Fala utworu nie jest już zbyt cicha tam, gdzie lewy i prawy kanał mocno się różnią."
+    },
+    {
+      "en": "The volume and frequency labels on the Hi-Fi VFD visualizer now match what its bars show.",
+      "pl": "Opisy głośności i częstotliwości w wizualizerze Hi-Fi VFD zgadzają się teraz z tym, co pokazują słupki."
     }
   ]
 }
