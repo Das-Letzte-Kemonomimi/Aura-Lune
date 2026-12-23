@@ -90,7 +90,7 @@ impl Database {
             GROUP BY day ORDER BY ms DESC, day DESC LIMIT 1;
             "#
         );
-        let best: Option<(i64, i64)> = sqlx::query_as(&best_sql)
+        let best: Option<(i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(best_sql))
             .bind(track_id)
             .fetch_optional(&mut *tx)
             .await?;

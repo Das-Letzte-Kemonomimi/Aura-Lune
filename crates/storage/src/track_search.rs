@@ -72,11 +72,7 @@ pub(crate) fn escape_like(raw: &str) -> String {
 
 /// Adds the conditions of the search box: `artist:`, `album:`, `title:`, `composer:`, `format:` and
 /// `path:` look in one field, anything else in all of them.
-pub(crate) fn append_search(
-    clauses: &mut Vec<String>,
-    args: &mut SqliteArguments<'_>,
-    search: &str,
-) {
+pub(crate) fn append_search(clauses: &mut Vec<String>, args: &mut SqliteArguments, search: &str) {
     let search = search.trim();
     if search.is_empty() {
         return;
@@ -99,12 +95,7 @@ pub(crate) fn append_search(
     }
 }
 
-fn append_term(
-    clauses: &mut Vec<String>,
-    args: &mut SqliteArguments<'_>,
-    field: Field,
-    term: &str,
-) {
+fn append_term(clauses: &mut Vec<String>, args: &mut SqliteArguments, field: Field, term: &str) {
     if term.is_empty() {
         return;
     }

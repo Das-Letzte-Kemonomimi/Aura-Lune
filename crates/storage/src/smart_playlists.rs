@@ -223,6 +223,8 @@ impl Database {
                     rating, is_favorite, bpm, initial_key, added_at
              FROM tracks {filter} ORDER BY artist, album_id, track_no, title, id;"
         );
-        Ok(sqlx::query_as(&sql).fetch_all(&self.pool).await?)
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .fetch_all(&self.pool)
+            .await?)
     }
 }

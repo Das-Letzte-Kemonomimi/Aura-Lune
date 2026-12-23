@@ -41,7 +41,7 @@ async fn plan(db: &Database, q: &LibraryTrackQuery) -> String {
     let sql = format!(
         "EXPLAIN QUERY PLAN SELECT t.* {from} {filter_sql} ORDER BY {order_sql} LIMIT 100;"
     );
-    let steps: Vec<String> = sqlx::query_with(&sql, args)
+    let steps: Vec<String> = sqlx::query_with(sqlx::AssertSqlSafe(sql), args)
         .fetch_all(&db.pool)
         .await
         .unwrap()
@@ -108,7 +108,7 @@ async fn totals_do_not_read_the_tracks() {
         "SELECT COUNT(*), SUM(duration_ms) FROM tracks",
         "SELECT COUNT(*), SUM(t.duration_ms), SUM(t.file_size) FROM tracks t",
     ] {
-        let detail: String = sqlx::query(&format!("EXPLAIN QUERY PLAN {sql};"))
+        let detail: String = sqlx::query(sqlx::AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql};")))
             .fetch_one(&db.pool)
             .await
             .unwrap()

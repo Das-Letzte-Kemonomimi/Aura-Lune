@@ -80,7 +80,7 @@ impl Database {
         for chunk in unique.chunks(SQLITE_IN_CHUNK) {
             let placeholders = in_placeholders(chunk.len());
             let sql = format!("{SELECT_TRACK_WITH_ALBUM} WHERE t.path IN ({placeholders});");
-            let mut query = sqlx::query(&sql);
+            let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
             for path in chunk {
                 query = query.bind(*path);
             }
@@ -124,7 +124,7 @@ impl Database {
                 "SELECT id, path FROM tracks WHERE path IN ({placeholders}) \
                  UNION ALL SELECT track_id AS id, path FROM track_path_aliases WHERE path IN ({placeholders});"
             );
-            let mut query = sqlx::query(&sql);
+            let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
             for c in chunk.iter().chain(chunk.iter()) {
                 query = query.bind(c);
             }
@@ -164,9 +164,9 @@ impl Database {
         &self,
         path: &str,
     ) -> Result<Option<(TrackRecord, Option<String>)>, StorageError> {
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "{SELECT_TRACK_WITH_ALBUM} WHERE t.path = ?1 LIMIT 1;"
-        ))
+        )))
         .bind(path)
         .fetch_optional(&self.pool)
         .await?;
@@ -183,7 +183,7 @@ impl Database {
         let placeholders = in_placeholders(candidates.len());
 
         let track_sql = format!("SELECT * FROM tracks WHERE path IN ({placeholders}) LIMIT 1;");
-        let mut query = sqlx::query_as::<_, TrackRecord>(&track_sql);
+        let mut query = sqlx::query_as::<_, TrackRecord>(sqlx::AssertSqlSafe(track_sql));
         for c in &candidates {
             query = query.bind(c);
         }
@@ -196,7 +196,7 @@ impl Database {
         let alias_sql = format!(
             "SELECT t.* FROM track_path_aliases al JOIN tracks t ON t.id = al.track_id WHERE al.path IN ({placeholders}) LIMIT 1;"
         );
-        let mut alias_query = sqlx::query_as::<_, TrackRecord>(&alias_sql);
+        let mut alias_query = sqlx::query_as::<_, TrackRecord>(sqlx::AssertSqlSafe(alias_sql));
         for c in &candidates {
             alias_query = alias_query.bind(c);
         }

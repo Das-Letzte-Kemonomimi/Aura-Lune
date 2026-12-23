@@ -401,9 +401,11 @@ impl Database {
                     continue;
                 }
                 // Table and column names are constants from this file, never external data.
-                sqlx::query(&format!("ALTER TABLE {table} ADD COLUMN {name} {ddl};"))
-                    .execute(&mut *tx)
-                    .await?;
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "ALTER TABLE {table} ADD COLUMN {name} {ddl};"
+                )))
+                .execute(&mut *tx)
+                .await?;
             }
         }
         sqlx::query(
@@ -464,14 +466,17 @@ impl Database {
             ("track_transcriptions", "bpm", "REAL"),
         ];
         for (table, column, ty) in new_columns {
-            let existing: Vec<String> =
-                sqlx::query_scalar(&format!("SELECT name FROM pragma_table_info('{table}');"))
-                    .fetch_all(&mut *tx)
-                    .await?;
+            let existing: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT name FROM pragma_table_info('{table}');"
+            )))
+            .fetch_all(&mut *tx)
+            .await?;
             if !existing.iter().any(|c| c == column) {
-                sqlx::query(&format!("ALTER TABLE {table} ADD COLUMN {column} {ty};"))
-                    .execute(&mut *tx)
-                    .await?;
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "ALTER TABLE {table} ADD COLUMN {column} {ty};"
+                )))
+                .execute(&mut *tx)
+                .await?;
             }
         }
 
@@ -598,9 +603,9 @@ impl Database {
         ];
         for (column, ddl) in new_columns {
             if !existing.iter().any(|c| c == column) {
-                sqlx::query(&format!(
+                sqlx::query(sqlx::AssertSqlSafe(format!(
                     "ALTER TABLE track_waveforms ADD COLUMN {column} {ddl};"
-                ))
+                )))
                 .execute(&mut *tx)
                 .await?;
             }

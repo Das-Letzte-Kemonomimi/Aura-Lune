@@ -32,7 +32,7 @@ pub(super) fn where_sql(
     q: &LibraryTrackQuery,
     scope: &QueryScope,
     now_secs: i64,
-) -> (String, SqliteArguments<'static>) {
+) -> (String, SqliteArguments) {
     let mut clauses: Vec<String> = Vec::new();
     let mut args = SqliteArguments::default();
     append_filters(&mut clauses, &mut args, q, scope, now_secs);
@@ -100,7 +100,7 @@ pub(super) fn page_from_sql(q: &LibraryTrackQuery, filter_sql: &str, parts: &[&s
 
 pub(super) fn append_filters(
     clauses: &mut Vec<String>,
-    args: &mut SqliteArguments<'_>,
+    args: &mut SqliteArguments,
     q: &LibraryTrackQuery,
     scope: &QueryScope,
     now_secs: i64,

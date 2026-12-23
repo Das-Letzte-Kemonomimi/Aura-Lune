@@ -40,7 +40,7 @@ pub(super) async fn period_totals(
         i64,
         i64,
         i64,
-    ) = sqlx::query_as(&sql)
+    ) = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(from)
         .bind(to)
         .fetch_one(&mut *conn)
@@ -48,7 +48,7 @@ pub(super) async fn period_totals(
 
     // Artists are counted by canonical primary credit (a separate query: the credit join may
     // give one event several rows, which must not inflate the sums above).
-    let distinct_artists: i64 = sqlx::query_scalar(&format!(
+    let distinct_artists: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         r#"
         SELECT COUNT(DISTINCT {ARTIST_NAME})
         FROM play_events e
@@ -56,7 +56,7 @@ pub(super) async fn period_totals(
         {PRIMARY_ARTIST_JOIN}
         WHERE e.counted = 1 AND e.started_at >= ?1 AND e.started_at < ?2;
         "#
-    ))
+    )))
     .bind(from)
     .bind(to)
     .fetch_one(&mut *conn)
@@ -76,7 +76,7 @@ pub(super) async fn period_totals(
     .bind(to)
     .fetch_one(&mut *conn)
     .await?;
-    let new_artists: i64 = sqlx::query_scalar(&format!(
+    let new_artists: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         r#"
         SELECT COUNT(*) FROM (
             SELECT MIN(e.started_at) AS first_at
@@ -86,7 +86,7 @@ pub(super) async fn period_totals(
             HAVING first_at >= ?1 AND first_at < ?2
         );
         "#
-    ))
+    )))
     .bind(from)
     .bind(to)
     .fetch_one(&mut *conn)

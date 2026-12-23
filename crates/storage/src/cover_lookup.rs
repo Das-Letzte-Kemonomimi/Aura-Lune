@@ -244,7 +244,7 @@ impl Database {
         let query = format!(
             "SELECT COUNT(*) FROM albums a LEFT JOIN cover_lookup_attempts c ON c.album_id = a.id WHERE {BACKGROUND_COVER_PENDING_WHERE};"
         );
-        let count: i64 = sqlx::query_scalar(&query)
+        let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(query))
             .bind(non_error_cutoff_unix)
             .bind(error_cutoff_unix)
             .fetch_one(&self.pool)
@@ -272,7 +272,7 @@ impl Database {
         let sql = format!(
             "SELECT a.id FROM albums a {join} WHERE {where_clause} ORDER BY (a.release_mbid IS NOT NULL AND a.release_mbid != '') DESC, a.id DESC;"
         );
-        let mut query = sqlx::query_scalar::<_, i64>(&sql);
+        let mut query = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql));
         if !include_recent_attempts {
             query = query.bind(non_error_cutoff_unix).bind(error_cutoff_unix);
         }
@@ -297,7 +297,7 @@ impl Database {
             LIMIT ?3;
             "#
         );
-        let albums = sqlx::query_as::<_, AlbumRecord>(&query)
+        let albums = sqlx::query_as::<_, AlbumRecord>(sqlx::AssertSqlSafe(query))
             .bind(non_error_cutoff_unix)
             .bind(error_cutoff_unix)
             .bind(limit.max(1))

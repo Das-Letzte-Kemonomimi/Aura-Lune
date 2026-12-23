@@ -57,12 +57,12 @@ const KEYED_TABLES: &[&str] = &[
 ];
 
 /// Binds `?1` = keeper, `?2..` = the duplicate ids.
-fn bind_keeper_and_ids<'q>(
-    sql: &'q str,
+fn bind_keeper_and_ids(
+    sql: String,
     keeper_id: i64,
     dups: &[i64],
-) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>> {
-    let mut q = sqlx::query(sql).bind(keeper_id);
+) -> sqlx::query::Query<'static, sqlx::Sqlite, sqlx::sqlite::SqliteArguments> {
+    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(keeper_id);
     for id in dups {
         q = q.bind(*id);
     }
@@ -146,7 +146,7 @@ impl Database {
 
         for table in MOVABLE_TABLES {
             bind_keeper_and_ids(
-                &format!("UPDATE {table} SET track_id = ?1 WHERE track_id IN ({dup_list});"),
+                format!("UPDATE {table} SET track_id = ?1 WHERE track_id IN ({dup_list});"),
                 keeper_id,
                 dups,
             )
@@ -155,10 +155,10 @@ impl Database {
         }
         for table in ONE_ROW_CACHES {
             for dup in dups {
-                sqlx::query(&format!(
+                sqlx::query(sqlx::AssertSqlSafe(format!(
                     "UPDATE {table} SET track_id = ?1 WHERE track_id = ?2 \
                      AND NOT EXISTS (SELECT 1 FROM {table} WHERE track_id = ?1);"
-                ))
+                )))
                 .bind(keeper_id)
                 .bind(*dup)
                 .execute(&mut *conn)
@@ -167,7 +167,7 @@ impl Database {
         }
         for table in KEYED_TABLES {
             bind_keeper_and_ids(
-                &format!(
+                format!(
                     "UPDATE OR IGNORE {table} SET track_id = ?1 WHERE track_id IN ({dup_list});"
                 ),
                 keeper_id,
@@ -178,7 +178,7 @@ impl Database {
         }
         Self::merge_playback_bookmark_conn(conn, keeper_id, dups).await?;
         bind_keeper_and_ids(
-            &format!("UPDATE track_path_aliases SET track_id = ?1 WHERE track_id IN ({dup_list});"),
+            format!("UPDATE track_path_aliases SET track_id = ?1 WHERE track_id IN ({dup_list});"),
             keeper_id,
             dups,
         )
@@ -191,14 +191,14 @@ impl Database {
             let sql = format!(
                 "SELECT DISTINCT album_id FROM tracks WHERE id IN ({ph}) AND album_id IS NOT NULL;"
             );
-            let mut q = sqlx::query_scalar(&sql);
+            let mut q = sqlx::query_scalar(sqlx::AssertSqlSafe(sql));
             for id in dups {
                 q = q.bind(*id);
             }
             q.fetch_all(&mut *conn).await?
         };
         let sql = format!("DELETE FROM tracks WHERE id IN ({ph});");
-        let mut q = sqlx::query(&sql);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
         for id in dups {
             q = q.bind(*id);
         }
@@ -220,7 +220,7 @@ impl Database {
                 .collect::<Vec<_>>()
                 .join(", ")
         );
-        let mut q = sqlx::query_scalar::<_, i64>(&sql).bind(keeper_id);
+        let mut q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql)).bind(keeper_id);
         for id in dups {
             q = q.bind(*id);
         }
@@ -273,7 +273,7 @@ impl Database {
             WHERE id = ?1;
             "#
         );
-        let mut q = sqlx::query(&sql).bind(keeper_id);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(keeper_id);
         for id in dups {
             q = q.bind(*id);
         }
@@ -359,7 +359,7 @@ impl Database {
                 "DELETE FROM track_path_aliases WHERE path IN ({});",
                 in_placeholders(chunk.len())
             );
-            let mut q = sqlx::query(&sql);
+            let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
             for p in chunk {
                 q = q.bind(p);
             }
@@ -372,9 +372,8 @@ impl Database {
     /// Writes a consistent copy of the whole database to `dest` (`VACUUM INTO`).
     /// `dest` must not exist yet.
     pub async fn library_backup_into(&self, dest: &Path) -> Result<(), StorageError> {
-        // The target is written as an SQL string literal with single quotes doubled.
-        let target = dest.to_string_lossy().replace('\'', "''");
-        sqlx::query(&format!("VACUUM INTO '{target}';"))
+        sqlx::query("VACUUM INTO ?1;")
+            .bind(dest.to_string_lossy())
             .execute(&self.pool)
             .await?;
         Ok(())
