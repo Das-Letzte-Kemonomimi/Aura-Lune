@@ -20,6 +20,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tracing::{debug, info};
 
+use crate::wav::{sync_file, write_wav_file_stereo_unsynced};
 pub use crate::wav::{write_wav_file, write_wav_file_stereo};
 
 pub type ProgressCallback = Box<dyn FnMut(f32, &str) + Send>;
@@ -349,7 +350,7 @@ impl StemSeparator {
             cb(1.00, "Stem project created.");
         }
 
-        Ok(out.channels)
+        out.finish()
     }
 }
 
@@ -369,7 +370,7 @@ impl ProjectWriter {
         signal: &Stereo,
     ) -> Result<(), AudioEngineError> {
         let path = self.dir.join(format!("{id}.wav"));
-        write_wav_file_stereo(&path, &signal.0, &signal.1, self.sample_rate)?;
+        write_wav_file_stereo_unsynced(&path, &signal.0, &signal.1, self.sample_rate)?;
         self.channels.push(StemChannel {
             id: id.to_string(),
             name: default_stem_label(id, false).to_string(),
@@ -384,10 +385,27 @@ impl ProjectWriter {
         });
         Ok(())
     }
+
+    /// Flushes every channel to the disk before the project is reported as finished. Doing it
+    /// once at the end lets the system write them out while the next ones are computed.
+    fn finish(self) -> Result<Vec<StemChannel>, AudioEngineError> {
+        for channel in &self.channels {
+            sync_file(Path::new(&channel.file_path))?;
+        }
+        Ok(self.channels)
+    }
 }
 
-fn stereo_map(signal: &Stereo, mut f: impl FnMut(&[f32]) -> Vec<f32>) -> Stereo {
-    (f(&signal.0), f(&signal.1))
+/// Runs `f` over both channels at the same time.
+fn stereo_map(signal: &Stereo, f: impl Fn(&[f32]) -> Vec<f32> + Sync) -> Stereo {
+    std::thread::scope(|scope| {
+        let right = scope.spawn(|| f(&signal.1));
+        let left = f(&signal.0);
+        match right.join() {
+            Ok(right) => (left, right),
+            Err(panic) => std::panic::resume_unwind(panic),
+        }
+    })
 }
 
 /// `acc += x`, sample by sample.

@@ -6,76 +6,29 @@
 //! Keeps percussive transients (kick, snare, cymbals) across the full
 //! frequency range, and the stems always sum to exactly 100% of the input.
 
+use crate::fft::{forward_f32, inverse_f32, Transform};
+use rustfft::num_complex::Complex;
 use std::f32::consts::PI;
+use std::ops::Range;
+
+const FFT_SIZE: usize = 2048;
+/// 75% overlap for the Hann window.
+const HOP_SIZE: usize = 512;
+const NUM_BINS: usize = FFT_SIZE / 2 + 1;
+/// Time radius (harmonics): 7 frames ≈ ±81 ms at hop 512 and 44.1 kHz.
+const R_TIME: usize = 7;
+/// Frequency radius (percussion): 7 bins ≈ ±151 Hz at 21.5 Hz/bin.
+const R_FREQ: usize = 7;
+/// Frames kept while masking: as many as the harmonic median reaches.
+const RING: usize = 2 * R_TIME + 1;
+/// Sum of squares of the Hann window at 75% overlap.
+const WINDOW_OVERLAP_GAIN: f32 = 1.5;
 
 pub struct StereoStems {
     pub vocals: (Vec<f32>, Vec<f32>),
     pub drums: (Vec<f32>, Vec<f32>),
     pub bass: (Vec<f32>, Vec<f32>),
     pub other: (Vec<f32>, Vec<f32>),
-}
-
-/// Radix-2 fast Fourier transform (in-place Cooley-Tukey FFT / IFFT).
-pub fn fft_radix2(real: &mut [f32], imag: &mut [f32], inverse: bool) {
-    let n = real.len();
-    assert!(n.is_power_of_two());
-
-    // Bit-reversal permutation
-    let mut j = 0;
-    for i in 0..n {
-        if i < j {
-            real.swap(i, j);
-            imag.swap(i, j);
-        }
-        let mut bit = n >> 1;
-        while j & bit != 0 {
-            j ^= bit;
-            bit >>= 1;
-        }
-        j ^= bit;
-    }
-
-    // Cooley-Tukey butterflies
-    let sign = if inverse { 1.0 } else { -1.0 };
-    let mut len = 2;
-    while len <= n {
-        let half_len = len / 2;
-        let angle = sign * 2.0 * (PI as f64) / (len as f64);
-        let w_step_re = angle.cos() as f32;
-        let w_step_im = angle.sin() as f32;
-
-        let mut i = 0;
-        while i < n {
-            let mut w_re = 1.0f32;
-            let mut w_im = 0.0f32;
-            for k in 0..half_len {
-                let u_re = real[i + k];
-                let u_im = imag[i + k];
-                let v_re = real[i + k + half_len] * w_re - imag[i + k + half_len] * w_im;
-                let v_im = real[i + k + half_len] * w_im + imag[i + k + half_len] * w_re;
-
-                real[i + k] = u_re + v_re;
-                imag[i + k] = u_im + v_im;
-                real[i + k + half_len] = u_re - v_re;
-                imag[i + k + half_len] = u_im - v_im;
-
-                let next_w_re = w_re * w_step_re - w_im * w_step_im;
-                let next_w_im = w_re * w_step_im + w_im * w_step_re;
-                w_re = next_w_re;
-                w_im = next_w_im;
-            }
-            i += len;
-        }
-        len <<= 1;
-    }
-
-    if inverse {
-        let inv_n = 1.0 / (n as f32);
-        for i in 0..n {
-            real[i] *= inv_n;
-            imag[i] *= inv_n;
-        }
-    }
 }
 
 /// Fast median for small slices.
@@ -95,62 +48,108 @@ fn quick_median(values: &mut [f32]) -> f32 {
     values[mid]
 }
 
-/// Spectrum of one STFT channel: the complex bins and their magnitudes (`num_bins` each).
-struct ChannelSpectrum {
-    re: Vec<f32>,
-    im: Vec<f32>,
-    mag: Vec<f32>,
+/// One channel of the last analysed frames.
+struct ChannelRing {
+    /// Complex bins, one row per slot of the ring.
+    bins: Vec<Complex<f32>>,
+    /// Magnitudes, one row per slot: the percussive median runs along such a row.
+    by_frame: Vec<f32>,
+    /// The same magnitudes, one row of [`RING`] slots per bin: the harmonic median runs along
+    /// time, and this keeps its values next to each other.
+    by_bin: Vec<f32>,
 }
 
-impl ChannelSpectrum {
-    fn new(num_bins: usize) -> Self {
+impl ChannelRing {
+    fn new() -> Self {
         Self {
-            re: vec![0.0; num_bins],
-            im: vec![0.0; num_bins],
-            mag: vec![0.0; num_bins],
+            bins: vec![Complex::default(); RING * NUM_BINS],
+            by_frame: vec![0.0; RING * NUM_BINS],
+            by_bin: vec![0.0; RING * NUM_BINS],
         }
+    }
+
+    fn set(&mut self, slot: usize, k: usize, value: Complex<f32>) {
+        let magnitude = value.norm_sqr().sqrt();
+        self.bins[slot * NUM_BINS + k] = value;
+        self.by_frame[slot * NUM_BINS + k] = magnitude;
+        self.by_bin[k * RING + slot] = magnitude;
+    }
+
+    fn frame(&self, slot: usize) -> (&[Complex<f32>], &[f32]) {
+        let row = slot * NUM_BINS..(slot + 1) * NUM_BINS;
+        (&self.bins[row.clone()], &self.by_frame[row])
+    }
+
+    /// Median over the frames `frames` around the current one, at bin `k`.
+    fn harmonic_median(&self, k: usize, frames: &Range<usize>) -> f32 {
+        let row = &self.by_bin[k * RING..(k + 1) * RING];
+        let mut values = [0.0f32; RING];
+        if frames.len() == RING {
+            values.copy_from_slice(row);
+        } else {
+            for (value, frame) in values.iter_mut().zip(frames.clone()) {
+                *value = row[frame % RING];
+            }
+        }
+        quick_median(&mut values[..frames.len()])
     }
 }
 
-/// Spectrum of one STFT frame for both channels.
-struct StftFrame {
-    l: ChannelSpectrum,
-    r: ChannelSpectrum,
+/// Median over the bins around `k` in one frame.
+fn percussive_median(magnitudes: &[f32], k: usize) -> f32 {
+    let around = &magnitudes[k.saturating_sub(R_FREQ)..(k + R_FREQ + 1).min(NUM_BINS)];
+    let mut values = [0.0f32; 2 * R_FREQ + 1];
+    let values = &mut values[..around.len()];
+    values.copy_from_slice(around);
+    quick_median(values)
 }
 
-impl StftFrame {
-    fn new(num_bins: usize) -> Self {
-        Self {
-            l: ChannelSpectrum::new(num_bins),
-            r: ChannelSpectrum::new(num_bins),
-        }
-    }
-}
-
-/// Reusable FFT buffers (no per-frame allocation).
-struct FftScratch {
-    re: Vec<f32>,
-    im: Vec<f32>,
-}
-
-/// Spectrum (complex bins and magnitudes) of the windowed slice `signal[offset..offset + fft_size]`.
-fn analyze_channel(
-    signal: &[f32],
-    offset: usize,
+/// Analyses one windowed frame of both channels with a single FFT: left goes in as the real part
+/// and right as the imaginary part, and the symmetry of real signals tells them apart again.
+fn analyze_frame(
+    left: &[f32],
+    right: &[f32],
     window: &[f32],
-    fft: &mut FftScratch,
-    out: &mut ChannelSpectrum,
+    fft: &mut Transform<f32>,
+    slot: usize,
+    (ring_l, ring_r): (&mut ChannelRing, &mut ChannelRing),
 ) {
-    for (i, &w) in window.iter().enumerate() {
-        fft.re[i] = signal[offset + i] * w;
-        fft.im[i] = 0.0;
+    for (((value, &l), &r), &w) in fft.buffer.iter_mut().zip(left).zip(right).zip(window) {
+        *value = Complex::new(l * w, r * w);
     }
-    fft_radix2(&mut fft.re, &mut fft.im, false);
-    let num_bins = out.mag.len();
-    out.re.copy_from_slice(&fft.re[..num_bins]);
-    out.im.copy_from_slice(&fft.im[..num_bins]);
-    for (mag, (&re, &im)) in out.mag.iter_mut().zip(out.re.iter().zip(&out.im)) {
-        *mag = (re * re + im * im).sqrt();
+    fft.run();
+    for k in 0..NUM_BINS {
+        let a = fft.buffer[k];
+        let b = fft.buffer[(FFT_SIZE - k) % FFT_SIZE].conj();
+        let (sum, difference) = ((a + b) * 0.5, (a - b) * 0.5);
+        ring_l.set(slot, k, sum);
+        // Divided by i.
+        ring_r.set(slot, k, Complex::new(difference.im, -difference.re));
+    }
+}
+
+/// Reconstructs one masked frame (`gain[k] · X[k]`) of both channels with a single inverse FFT
+/// (the inverse of [`analyze_frame`]) and adds it to the output. `window` includes the scaling.
+fn synth_frame(
+    (gain_l, gain_r): (&[f32], &[f32]),
+    (bins_l, bins_r): (&[Complex<f32>], &[Complex<f32>]),
+    window: &[f32],
+    fft: &mut Transform<f32>,
+    (out_l, out_r): (&mut [f32], &mut [f32]),
+) {
+    for k in 0..NUM_BINS {
+        let l = bins_l[k] * gain_l[k];
+        let r = bins_r[k] * gain_r[k];
+        // l + i·r, and conj(l) + i·conj(r) for the mirrored bin.
+        fft.buffer[k] = Complex::new(l.re - r.im, l.im + r.re);
+        if k > 0 && k < NUM_BINS - 1 {
+            fft.buffer[FFT_SIZE - k] = Complex::new(l.re + r.im, r.re - l.im);
+        }
+    }
+    fft.run();
+    for (((value, &w), l), r) in fft.buffer.iter().zip(window).zip(out_l).zip(out_r) {
+        *l += value.re * w;
+        *r += value.im * w;
     }
 }
 
@@ -177,13 +176,6 @@ pub fn separate_stereo_hpss<F>(
 where
     F: FnMut(f32, &str) + ?Sized,
 {
-    const FFT_SIZE: usize = 2048;
-    const HOP_SIZE: usize = 512; // 75% overlap for the Hann window
-                                 // Time radius (harmonics): 7 frames ≈ ±81 ms at hop 512 and 44.1 kHz.
-    const R_TIME: usize = 7;
-    // Frequency radius (percussion): 7 bins ≈ ±151 Hz at 21.5 Hz/bin.
-    const R_FREQ: usize = 7;
-    const RING: usize = 2 * R_TIME + 1;
     const EPS: f32 = 1e-6;
 
     let n_samples = left.len().min(right.len());
@@ -208,61 +200,55 @@ where
         .map(|i| 0.5 * (1.0 - (2.0 * PI * (i as f32) / (FFT_SIZE as f32)).cos()))
         .collect();
     let num_frames = (n_samples - FFT_SIZE) / HOP_SIZE + 1;
-    let num_bins = FFT_SIZE / 2 + 1;
+    // The inverse FFT is not scaled, so its factor is folded in here too.
+    let synthesis_window: Vec<f32> = window
+        .iter()
+        .map(|w| w / (WINDOW_OVERLAP_GAIN * FFT_SIZE as f32))
+        .collect();
 
     let hz_per_bin = (sample_rate as f32) / (FFT_SIZE as f32);
-    let bass_cutoff_bin = ((220.0 / hz_per_bin).round() as usize).min(num_bins - 1);
-    let vocal_low_bin = ((160.0 / hz_per_bin).round() as usize).min(num_bins - 1);
-    let vocal_high_bin = ((7500.0 / hz_per_bin).round() as usize).min(num_bins - 1);
+    let bass_cutoff_bin = ((220.0 / hz_per_bin).round() as usize).min(NUM_BINS - 1);
+    let vocal_low_bin = ((160.0 / hz_per_bin).round() as usize).min(NUM_BINS - 1);
+    let vocal_high_bin = ((7500.0 / hz_per_bin).round() as usize).min(NUM_BINS - 1);
 
-    let mut ring: Vec<StftFrame> = (0..RING.min(num_frames))
-        .map(|_| StftFrame::new(num_bins))
-        .collect();
-    let mut fft = FftScratch {
-        re: vec![0.0; FFT_SIZE],
-        im: vec![0.0; FFT_SIZE],
-    };
+    let (mut ring_l, mut ring_r) = (ChannelRing::new(), ChannelRing::new());
+    let mut forward = forward_f32(FFT_SIZE);
+    let mut inverse = inverse_f32(FFT_SIZE);
     let mut computed = 0usize; // number of frames already analysed
-    let mut scratch = Vec::with_capacity(2 * R_TIME.max(R_FREQ) + 1);
 
     // Per-bin spectral gains of the current frame: [vocals, drums, bass] × [L, R].
-    let mut stem_gain = vec![vec![0.0f32; num_bins]; 6];
+    let mut stem_gain = vec![vec![0.0f32; NUM_BINS]; 6];
     let mut rec: Vec<Vec<f32>> = (0..6).map(|_| vec![0.0f32; n_samples]).collect();
-    let norm_factor = 1.5f32; // Sum of squares of the Hann window at 75% overlap
 
     let mut next_report = 1usize;
     for f in 0..num_frames {
         // Analyse frames up to f + R_TIME (overwrites the slots of frames < f - R_TIME, no longer needed).
         let f_end = (f + R_TIME + 1).min(num_frames);
         while computed < f_end {
-            let slot = &mut ring[computed % RING];
-            let offset = computed * HOP_SIZE;
-            analyze_channel(&left, offset, &window, &mut fft, &mut slot.l);
-            analyze_channel(&right, offset, &window, &mut fft, &mut slot.r);
+            let samples = computed * HOP_SIZE..computed * HOP_SIZE + FFT_SIZE;
+            analyze_frame(
+                &left[samples.clone()],
+                &right[samples],
+                &window,
+                &mut forward,
+                computed % RING,
+                (&mut ring_l, &mut ring_r),
+            );
             computed += 1;
         }
-        let f_start = f.saturating_sub(R_TIME);
-        let cur = &ring[f % RING];
+        let around = f.saturating_sub(R_TIME)..f_end;
+        let (bins_l, mag_l) = ring_l.frame(f % RING);
+        let (bins_r, mag_r) = ring_r.frame(f % RING);
 
-        for k in 0..num_bins {
+        for k in 0..NUM_BINS {
             // Medians: harmonic along time (horizontal), percussive along frequency (vertical).
-            let k_start = k.saturating_sub(R_FREQ);
-            let k_end = (k + R_FREQ + 1).min(num_bins);
-            scratch.clear();
-            scratch.extend((f_start..f_end).map(|j| ring[j % RING].l.mag[k]));
-            let h_l = quick_median(&mut scratch);
-            scratch.clear();
-            scratch.extend_from_slice(&cur.l.mag[k_start..k_end]);
-            let p_l = quick_median(&mut scratch);
-            scratch.clear();
-            scratch.extend((f_start..f_end).map(|j| ring[j % RING].r.mag[k]));
-            let h_r = quick_median(&mut scratch);
-            scratch.clear();
-            scratch.extend_from_slice(&cur.r.mag[k_start..k_end]);
-            let p_r = quick_median(&mut scratch);
+            let h_l = ring_l.harmonic_median(k, &around);
+            let p_l = percussive_median(mag_l, k);
+            let h_r = ring_r.harmonic_median(k, &around);
+            let p_r = percussive_median(mag_r, k);
 
-            let m_l = cur.l.mag[k];
-            let m_r = cur.r.mag[k];
+            let m_l = mag_l[k];
+            let m_r = mag_r[k];
 
             // HPSS Wiener masks (squared for a crisper separation)
             let mask_perc_l = (p_l * p_l) / (p_l * p_l + h_l * h_l + EPS);
@@ -290,7 +276,8 @@ where
             };
 
             // 3. VOCALS: centred harmonics in the 160 Hz – 7.5 kHz band
-            let (vocals_l, vocals_r) = if k >= vocal_low_bin && k <= vocal_high_bin {
+            let in_vocal_band = (vocal_low_bin..=vocal_high_bin).contains(&k);
+            let (vocals_l, vocals_r) = if in_vocal_band && pan_center > 0.0 {
                 let vocal_mask = pan_center.powf(1.2);
                 (
                     (mask_harm_l - bass_l) * vocal_mask,
@@ -312,15 +299,22 @@ where
 
         // Frame reconstruction (ISTFT + overlap-add) for every stem.
         let offset = f * HOP_SIZE;
-        for (i, (gain, out)) in stem_gain.iter().zip(rec.iter_mut()).enumerate() {
-            let spectrum = if i % 2 == 0 { &cur.l } else { &cur.r };
+        for (gain, out) in stem_gain
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .zip(rec.as_chunks_mut::<2>().0)
+        {
+            let [out_l, out_r] = out;
             synth_frame(
-                gain,
-                spectrum,
-                &window,
-                norm_factor,
-                &mut fft,
-                &mut out[offset..offset + FFT_SIZE],
+                (&gain[0], &gain[1]),
+                (bins_l, bins_r),
+                &synthesis_window,
+                &mut inverse,
+                (
+                    &mut out_l[offset..offset + FFT_SIZE],
+                    &mut out_r[offset..offset + FFT_SIZE],
+                ),
             );
         }
 
@@ -365,36 +359,6 @@ where
         drums: (drums_l, drums_r),
         bass: (bass_l, bass_r),
         other: (other_l, other_r),
-    }
-}
-
-/// Reconstructs one masked FFT frame (`gain[k] · X[k]`) into the time domain with a synthesis
-/// window (overlap-add into `out`).
-#[inline]
-fn synth_frame(
-    gain: &[f32],
-    spectrum: &ChannelSpectrum,
-    window: &[f32],
-    norm_factor: f32,
-    fft: &mut FftScratch,
-    out: &mut [f32],
-) {
-    let fft_size = window.len();
-    let num_bins = gain.len();
-    fft.re.fill(0.0);
-    fft.im.fill(0.0);
-    for (k, ((&g, &x_re), &x_im)) in gain.iter().zip(&spectrum.re).zip(&spectrum.im).enumerate() {
-        let (re, im) = (g * x_re, g * x_im);
-        fft.re[k] = re;
-        fft.im[k] = im;
-        if k > 0 && k < num_bins - 1 {
-            fft.re[fft_size - k] = re;
-            fft.im[fft_size - k] = -im;
-        }
-    }
-    fft_radix2(&mut fft.re, &mut fft.im, true);
-    for i in 0..fft_size {
-        out[i] += fft.re[i] * window[i] / norm_factor;
     }
 }
 

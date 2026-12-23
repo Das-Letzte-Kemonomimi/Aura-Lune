@@ -1,5 +1,68 @@
 use super::*;
 
+/// Plain radix-2 FFT, the reference for the packed SIMD transforms.
+fn fft_radix2(real: &mut [f32], imag: &mut [f32], inverse: bool) {
+    let n = real.len();
+    assert!(n.is_power_of_two());
+
+    // Bit-reversal permutation
+    let mut j = 0;
+    for i in 0..n {
+        if i < j {
+            real.swap(i, j);
+            imag.swap(i, j);
+        }
+        let mut bit = n >> 1;
+        while j & bit != 0 {
+            j ^= bit;
+            bit >>= 1;
+        }
+        j ^= bit;
+    }
+
+    // Cooley-Tukey butterflies
+    let sign = if inverse { 1.0 } else { -1.0 };
+    let mut len = 2;
+    while len <= n {
+        let half_len = len / 2;
+        let angle = sign * 2.0 * (PI as f64) / (len as f64);
+        let (w_step_im, w_step_re) = angle.sin_cos();
+
+        let mut i = 0;
+        while i < n {
+            // Kept in f64: repeated f32 products would drift by more than the test tolerates.
+            let (mut wide_re, mut wide_im) = (1.0f64, 0.0f64);
+            for k in 0..half_len {
+                let (w_re, w_im) = (wide_re as f32, wide_im as f32);
+                let u_re = real[i + k];
+                let u_im = imag[i + k];
+                let v_re = real[i + k + half_len] * w_re - imag[i + k + half_len] * w_im;
+                let v_im = real[i + k + half_len] * w_im + imag[i + k + half_len] * w_re;
+
+                real[i + k] = u_re + v_re;
+                imag[i + k] = u_im + v_im;
+                real[i + k + half_len] = u_re - v_re;
+                imag[i + k + half_len] = u_im - v_im;
+
+                (wide_re, wide_im) = (
+                    wide_re * w_step_re - wide_im * w_step_im,
+                    wide_re * w_step_im + wide_im * w_step_re,
+                );
+            }
+            i += len;
+        }
+        len <<= 1;
+    }
+
+    if inverse {
+        let inv_n = 1.0 / (n as f32);
+        for i in 0..n {
+            real[i] *= inv_n;
+            imag[i] *= inv_n;
+        }
+    }
+}
+
 #[test]
 fn test_fft_radix2_roundtrip() {
     let n = 2048;

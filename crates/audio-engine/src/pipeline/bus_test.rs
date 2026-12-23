@@ -102,3 +102,37 @@ fn end_of_track_during_a_manual_switch_does_not_advance_the_queue_again() {
     engine.handle_eos(&mut events);
     assert_eq!(current(&engine).as_deref(), Some("b"));
 }
+
+/// A `spectrum` message payload with these levels per channel.
+fn magnitudes(channels: &[&[f32]]) -> gst::Structure {
+    let channels = channels
+        .iter()
+        .map(|levels| gst::Array::new(levels.iter().copied()));
+    gst::Structure::builder("spectrum")
+        .field("magnitude", gst::Array::new(channels))
+        .build()
+}
+
+#[test]
+fn spectrum_messages_become_two_channels_of_bands() {
+    gst::init().expect("GStreamer");
+    let mut bands = crate::spectrum::DisplayBands::default();
+    let mut parse = |s: &gst::Structure| spectrum_from_structure(s, 44_100, &mut bands);
+
+    let stereo = magnitudes(&[&[0.0; 4], &[-75.0; 4]]);
+    assert_eq!(
+        parse(&stereo),
+        Some([[1.0; 4], [0.0; 4]].concat()),
+        "left, then right"
+    );
+    let single = magnitudes(&[&[-37.5; 4]]);
+    assert_eq!(parse(&single), Some(vec![0.5; 8]), "mono plays on both");
+    let flat = gst::Structure::builder("spectrum")
+        .field("magnitude", gst::List::new([-37.5f32; 4]))
+        .build();
+    assert_eq!(parse(&flat), Some(vec![0.5; 8]));
+    let empty = gst::Structure::builder("spectrum")
+        .field("magnitude", gst::List::new(Vec::<f32>::new()))
+        .build();
+    assert_eq!(parse(&empty), None);
+}

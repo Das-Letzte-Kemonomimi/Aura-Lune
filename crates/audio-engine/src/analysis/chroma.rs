@@ -4,7 +4,7 @@
 //! Input is mono samples; output is a 12-pitch-class vector per STFT frame. Frame vectors
 //! are later aggregated by median within a beat (see [`StftChroma::beat_chroma`]).
 
-use crate::hpss::fft_radix2;
+use crate::fft::{forward_f32, Transform};
 use std::f64::consts::PI;
 
 /// STFT window size (≈186 ms at 22.05 kHz).
@@ -43,8 +43,7 @@ pub(super) struct FramePeaks {
 pub(super) struct PeakAnalyzer {
     size: usize,
     window: Vec<f32>,
-    re: Vec<f32>,
-    im: Vec<f32>,
+    fft: Transform<f32>,
     mags: Vec<f32>,
 }
 
@@ -58,8 +57,7 @@ impl PeakAnalyzer {
         Self {
             size,
             window,
-            re: vec![0.0; size],
-            im: vec![0.0; size],
+            fft: forward_f32(size),
             mags: vec![0.0; size / 2],
         }
     }
@@ -76,15 +74,11 @@ impl PeakAnalyzer {
             / n as f64)
             .sqrt();
 
-        self.re.fill(0.0);
-        self.im.fill(0.0);
-        for ((re, &s), &w) in self.re.iter_mut().zip(&frame[..n]).zip(&self.window) {
-            *re = s * w;
-        }
-        fft_radix2(&mut self.re, &mut self.im, false);
+        self.fft.load_windowed(&frame[..n], &self.window);
+        self.fft.run();
         let half = self.size / 2;
-        for k in 0..half {
-            self.mags[k] = (self.re[k] * self.re[k] + self.im[k] * self.im[k]).sqrt();
+        for (mag, bin) in self.mags.iter_mut().zip(&self.fft.buffer) {
+            *mag = bin.norm_sqr().sqrt();
         }
 
         let bin_hz = sample_rate / self.size as f64;
@@ -287,7 +281,13 @@ impl StftChroma {
 
     /// Median of the chroma vectors of frames whose centre lies in `[start_ms, end_ms)`
     /// (the nearest frame when there are none), L2-normalised, plus the median RMS.
-    pub(super) fn beat_chroma(&self, start_ms: f64, end_ms: f64) -> ([f64; 12], f64) {
+    /// `column` is a work buffer.
+    pub(super) fn beat_chroma(
+        &self,
+        start_ms: f64,
+        end_ms: f64,
+        column: &mut Vec<f64>,
+    ) -> ([f64; 12], f64) {
         if self.times_ms.is_empty() {
             return ([0.0; 12], 0.0);
         }
@@ -301,14 +301,14 @@ impl StftChroma {
         };
 
         let mut chroma = [0.0f64; 12];
-        let mut column = Vec::with_capacity(hi - lo);
         for (pc, slot) in chroma.iter_mut().enumerate() {
             column.clear();
             column.extend(self.chroma[lo..hi].iter().map(|c| c[pc]));
-            *slot = median(&mut column);
+            *slot = median(column);
         }
-        let mut rms_values: Vec<f64> = self.rms[lo..hi].to_vec();
-        let rms = median(&mut rms_values);
+        column.clear();
+        column.extend_from_slice(&self.rms[lo..hi]);
+        let rms = median(column);
         normalize_chroma(&mut chroma);
         (chroma, rms)
     }
@@ -319,11 +319,12 @@ pub(super) fn median(values: &mut [f64]) -> f64 {
     if values.is_empty() {
         return 0.0;
     }
-    values.sort_by(|a, b| a.total_cmp(b));
+    let odd = values.len() % 2 == 1;
     let mid = values.len() / 2;
-    if values.len() % 2 == 1 {
-        values[mid]
-    } else {
-        0.5 * (values[mid - 1] + values[mid])
+    let (lower, &mut upper_middle, _) = values.select_nth_unstable_by(mid, f64::total_cmp);
+    if odd {
+        return upper_middle;
     }
+    let lower_middle = lower.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    0.5 * (lower_middle + upper_middle)
 }

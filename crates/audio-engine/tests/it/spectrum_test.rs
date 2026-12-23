@@ -1,20 +1,28 @@
 use audio_engine::spectrum::{
-    channel_display_bands, log_band_bin_ranges, log_pool_bands, normalize_db,
-    stereo_display_spectrum, ANALYSER_BANDS, DEFAULT_SAMPLE_RATE, DISPLAY_BANDS, SPECTRUM_FLOOR_DB,
+    log_band_bin_ranges, normalize_db, DisplayBands, ANALYSER_BANDS, DEFAULT_SAMPLE_RATE,
+    DISPLAY_BANDS, SPECTRUM_FLOOR_DB,
 };
 
 const BINS: usize = ANALYSER_BANDS as usize;
 const RATE: u32 = DEFAULT_SAMPLE_RATE;
 
+/// The bands of one channel whose bins have these levels (0 = floor, 1 = full scale).
+fn bands_of(levels: &[f32]) -> Vec<f32> {
+    let mut out = Vec::new();
+    let db = |bin: usize| SPECTRUM_FLOOR_DB * (1.0 - levels[bin]);
+    DisplayBands::default().append(levels.len(), RATE, db, &mut out);
+    out
+}
+
 #[test]
 fn test_normalize_db_maps_floor_to_zero_and_full_scale_to_one() {
     assert_eq!(
-        normalize_db(&[SPECTRUM_FLOOR_DB, 0.0, -37.5]),
-        vec![0.0, 1.0, 0.5]
+        [SPECTRUM_FLOOR_DB, 0.0, -37.5].map(normalize_db),
+        [0.0, 1.0, 0.5]
     );
     assert_eq!(
-        normalize_db(&[-200.0, 12.0]),
-        vec![0.0, 1.0],
+        [-200.0, 12.0].map(normalize_db),
+        [0.0, 1.0],
         "out-of-range values are clamped"
     );
 }
@@ -22,7 +30,7 @@ fn test_normalize_db_maps_floor_to_zero_and_full_scale_to_one() {
 #[test]
 fn test_full_fft_is_pooled_to_display_bands_in_range() {
     let raw: Vec<f32> = (0..BINS).map(|i| i as f32 / (BINS - 1) as f32).collect();
-    let bands = log_pool_bands(&raw, RATE);
+    let bands = bands_of(&raw);
     assert_eq!(bands.len(), DISPLAY_BANDS);
     assert!(bands.iter().all(|b| (0.0..=1.0).contains(b)));
     assert!(
@@ -64,7 +72,7 @@ fn test_bass_is_resolved_into_several_bars() {
     let tone = |hz: f32| {
         let mut raw = vec![0.0f32; BINS];
         raw[(hz / bin_hz) as usize] = 1.0;
-        let bands = log_pool_bands(&raw, RATE);
+        let bands = bands_of(&raw);
         bands
             .iter()
             .enumerate()
@@ -87,33 +95,32 @@ fn test_bass_is_resolved_into_several_bars() {
 fn test_pooling_partial_spectra_never_panics() {
     for len in DISPLAY_BANDS..DISPLAY_BANDS * 5 {
         let raw = vec![0.5f32; len];
-        assert_eq!(log_pool_bands(&raw, RATE).len(), DISPLAY_BANDS, "len={len}");
+        assert_eq!(bands_of(&raw).len(), DISPLAY_BANDS, "len={len}");
     }
-    assert_eq!(
-        log_pool_bands(&[0.3; 4], RATE),
-        vec![0.3; 4],
-        "short input unchanged"
-    );
+    assert_eq!(bands_of(&[1.0, 0.0, 1.0]), [1.0, 0.0, 1.0], "few bins stay");
 }
 
 #[test]
-fn test_stereo_channels_are_kept_apart() {
-    let left = vec![0.0f32; BINS];
-    let right = vec![SPECTRUM_FLOOR_DB; BINS];
-    let spectrum = stereo_display_spectrum(&[left, right], &[], RATE).unwrap();
-    assert_eq!(spectrum.len(), 2 * DISPLAY_BANDS);
-    assert!(spectrum[..DISPLAY_BANDS].iter().all(|&b| b == 1.0));
-    assert!(spectrum[DISPLAY_BANDS..].iter().all(|&b| b == 0.0));
-}
+fn test_channels_are_appended_and_a_new_format_replaces_the_layout() {
+    let mut bands = DisplayBands::default();
+    let mut out = Vec::new();
+    bands.append(BINS, RATE, |_| 0.0, &mut out);
+    bands.append(BINS, RATE, |_| SPECTRUM_FLOOR_DB, &mut out);
+    assert_eq!(out.len(), 2 * DISPLAY_BANDS);
+    assert!(out[..DISPLAY_BANDS].iter().all(|&b| b == 1.0));
+    assert!(out[DISPLAY_BANDS..].iter().all(|&b| b == 0.0));
 
-#[test]
-fn test_mono_and_flat_lists_are_duplicated_and_empty_is_none() {
-    let flat = vec![-37.5f32; DISPLAY_BANDS];
-    let spectrum = stereo_display_spectrum(&[], &flat, RATE).unwrap();
-    assert_eq!(spectrum.len(), 2 * DISPLAY_BANDS);
-    assert_eq!(spectrum[..DISPLAY_BANDS], spectrum[DISPLAY_BANDS..]);
-    assert_eq!(channel_display_bands(&flat, RATE).len(), DISPLAY_BANDS);
-    assert_eq!(stereo_display_spectrum(&[], &[], RATE), None);
+    // A tone at bin 100 moves to a higher band when every bin covers twice the range.
+    let loudest = |out: &[f32]| {
+        (0..out.len())
+            .max_by(|&a, &b| out[a].total_cmp(&out[b]))
+            .unwrap()
+    };
+    let tone = |bin: usize| if bin == 100 { 0.0 } else { SPECTRUM_FLOOR_DB };
+    let (mut at_44, mut at_88) = (Vec::new(), Vec::new());
+    bands.append(BINS, 44_100, tone, &mut at_44);
+    bands.append(BINS, 88_200, tone, &mut at_88);
+    assert!(loudest(&at_88) > loudest(&at_44));
 }
 
 #[test]

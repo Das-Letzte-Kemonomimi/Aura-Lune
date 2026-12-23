@@ -4,6 +4,7 @@ use super::*;
 use crate::AnalysisError;
 use lofty::file::TaggedFileExt;
 use std::f64::consts::PI;
+use std::sync::LazyLock;
 
 /// Detects the BPM from the autocorrelation of the energy onset envelope of an audio signal.
 pub fn detect_bpm_from_samples(samples: &[f32], sample_rate: f64) -> f64 {
@@ -130,6 +131,13 @@ pub fn detect_bpm_from_samples(samples: &[f32], sample_rate: f64) -> f64 {
     (bpm * 10.0).round() / 10.0
 }
 
+/// STFT window of the key detection.
+const KEY_FRAME_SIZE: usize = 4096;
+
+/// The probe tables (about 1.4 MB) for the rate every track is analysed at.
+static ANALYSIS_KEY_PROBES: LazyLock<[Vec<KeyProbe>; 12]> =
+    LazyLock::new(|| key_probe_tables(f64::from(ANALYSIS_SAMPLE_RATE), KEY_FRAME_SIZE));
+
 /// Detects the musical key with the Krumhansl-Schmuckler algorithm.
 pub fn detect_key_from_samples(samples: &[f32], sample_rate: f64) -> (usize, bool) {
     if samples.is_empty() {
@@ -139,7 +147,7 @@ pub fn detect_key_from_samples(samples: &[f32], sample_rate: f64) -> (usize, boo
     let mut chroma = [0.0f64; 12];
 
     // STFT window: 4096 samples (~185 ms), hop: 2048 samples (50% overlap)
-    let frame_size = 4096usize;
+    let frame_size = KEY_FRAME_SIZE;
     let hop_size = 2048usize;
 
     // Skip the intro (the first 20 s if the file is >= 45 s long, otherwise the first 15%)
@@ -163,9 +171,16 @@ pub fn detect_key_from_samples(samples: &[f32], sample_rate: f64) -> (usize, boo
         .collect();
 
     // Analyse octaves 2 to 5 (100 Hz to 1350 Hz) to avoid sub-bass (kick) interference < 100 Hz.
-    // The probe frequencies and their cos/sin tables do not depend on the frame, so they are
-    // computed once per call (the same expressions as before, so the result is bit-identical).
-    let probes = key_probe_tables(sample_rate, frame_size);
+    // The probe frequencies and their cos/sin tables do not depend on the frame.
+    let cached = (sample_rate == f64::from(ANALYSIS_SAMPLE_RATE)).then(|| &*ANALYSIS_KEY_PROBES);
+    let computed;
+    let probes = match cached {
+        Some(probes) => probes,
+        None => {
+            computed = key_probe_tables(sample_rate, KEY_FRAME_SIZE);
+            &computed
+        }
+    };
     let mut windowed = vec![0.0f64; frame_size.div_ceil(2)];
 
     // Accumulate magnitudes per frame, which avoids destructive phase interference.
@@ -177,15 +192,11 @@ pub fn detect_key_from_samples(samples: &[f32], sample_rate: f64) -> (usize, boo
             *slot = frame[i] as f64 * hanning[i];
         }
 
-        for (chroma_slot, note_probes) in chroma.iter_mut().zip(&probes) {
+        for (chroma_slot, note_probes) in chroma.iter_mut().zip(probes) {
             let mut note_frame_energy = 0.0;
             for probe in note_probes {
-                let mut re = 0.0f64;
-                let mut im = 0.0f64;
-                for ((&s, &c), &sn) in windowed.iter().zip(&probe.cos).zip(&probe.sin) {
-                    re += s * c;
-                    im -= s * sn;
-                }
+                let re = dot(&windowed, &probe.cos);
+                let im = dot(&windowed, &probe.sin);
                 note_frame_energy += (re * re + im * im).sqrt();
             }
             *chroma_slot += note_frame_energy;
@@ -227,6 +238,21 @@ pub fn detect_key_from_samples(samples: &[f32], sample_rate: f64) -> (usize, boo
     }
 
     (best_key, best_is_minor)
+}
+
+/// Dot product, summed in independent lanes so the compiler can use SIMD.
+fn dot(a: &[f64], b: &[f64]) -> f64 {
+    const LANES: usize = 8;
+    let (a_lanes, a_rest) = a.as_chunks::<LANES>();
+    let (b_lanes, b_rest) = b.as_chunks::<LANES>();
+    let mut sums = [0.0f64; LANES];
+    for (x, y) in a_lanes.iter().zip(b_lanes) {
+        for ((sum, x), y) in sums.iter_mut().zip(x).zip(y) {
+            *sum += x * y;
+        }
+    }
+    let rest: f64 = a_rest.iter().zip(b_rest).map(|(x, y)| x * y).sum();
+    sums.iter().sum::<f64>() + rest
 }
 
 /// `cos(ω·i)` / `sin(ω·i)` for the even sample indices of one frame, for one probe frequency.

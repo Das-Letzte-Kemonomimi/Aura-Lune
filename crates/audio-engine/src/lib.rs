@@ -4,6 +4,7 @@ pub mod device;
 pub mod dsp_node;
 pub mod dsp_resync;
 pub mod error;
+mod fft;
 pub mod gpu;
 pub mod hpss;
 pub mod metadata_editor;

@@ -22,11 +22,9 @@ pub const DEFAULT_SAMPLE_RATE: u32 = 44_100;
 pub const DISPLAY_MIN_HZ: f32 = 30.0;
 pub const DISPLAY_MAX_HZ: f32 = 20_000.0;
 
-/// Normalises dBFS levels (`SPECTRUM_FLOOR_DB..=0`) to `0.0..=1.0`.
-pub fn normalize_db(db: &[f32]) -> Vec<f32> {
-    db.iter()
-        .map(|&v| ((v - SPECTRUM_FLOOR_DB) / -SPECTRUM_FLOOR_DB).clamp(0.0, 1.0))
-        .collect()
+/// Normalises a dBFS level (`SPECTRUM_FLOOR_DB..=0`) to `0.0..=1.0`.
+pub fn normalize_db(db: f32) -> f32 {
+    ((db - SPECTRUM_FLOOR_DB) / -SPECTRUM_FLOOR_DB).clamp(0.0, 1.0)
 }
 
 /// Half-open bin range `[start, end)` of every display band for `bins` linear bins
@@ -53,56 +51,44 @@ pub fn log_band_bin_ranges(bins: usize, sample_rate: u32) -> [(usize, usize); DI
     ranges
 }
 
-/// Groups linear FFT bins into [`DISPLAY_BANDS`] logarithmic perceptual bands
-/// (30 Hz sub-bass up to 20 kHz air) using the analyser's real bin width.
-/// Input shorter than [`DISPLAY_BANDS`] is returned unchanged.
-pub fn log_pool_bands(raw: &[f32], sample_rate: u32) -> Vec<f32> {
-    if raw.len() < DISPLAY_BANDS {
-        return raw.to_vec();
-    }
-    log_band_bin_ranges(raw.len(), sample_rate)
-        .iter()
-        .map(|&(start, end)| {
-            let slice = &raw[start..end];
-            let max_val = slice.iter().copied().fold(0.0f32, f32::max);
-            let avg_val = slice.iter().sum::<f32>() / slice.len() as f32;
-            (max_val * 0.7 + avg_val * 0.3).clamp(0.0, 1.0)
-        })
-        .collect()
-}
-
-/// One channel's bands ready for display: dB normalisation, and for a full linear FFT
-/// (more bins than display bands), logarithmic grouping into [`DISPLAY_BANDS`].
-pub fn channel_display_bands(db: &[f32], sample_rate: u32) -> Vec<f32> {
-    let normalized = normalize_db(db);
-    if normalized.len() > DISPLAY_BANDS {
-        log_pool_bands(&normalized, sample_rate)
-    } else {
-        normalized
-    }
-}
-
-/// Builds a stereo spectrum (left channel bands, then right) from the analyser magnitudes.
+/// Turns analyser magnitudes into display bands, one channel at a time.
 ///
-/// - two or more channels → true stereo (L + R),
-/// - one channel or a flat list → mono duplicated to both channels,
-/// - no data → `None`.
-pub fn stereo_display_spectrum(
-    channel_mags: &[Vec<f32>],
-    flat_db: &[f32],
-    sample_rate: u32,
-) -> Option<Vec<f32>> {
-    if let [left, right, ..] = channel_mags {
-        let mut spectrum = channel_display_bands(left, sample_rate);
-        spectrum.extend(channel_display_bands(right, sample_rate));
-        return Some(spectrum);
+/// Bins are grouped into [`DISPLAY_BANDS`] logarithmic perceptual bands (30 Hz sub-bass up to
+/// 20 kHz air) using the analyser's real bin width. The bin ranges are kept until the number of
+/// bins or the sample rate changes, and only the bins inside them are read.
+#[derive(Debug, Default)]
+pub struct DisplayBands {
+    /// Bins and sample rate the ranges were computed for.
+    layout: (usize, u32),
+    ranges: [(usize, usize); DISPLAY_BANDS],
+}
+
+impl DisplayBands {
+    /// Appends the bands of one channel with `bins` bins; `db_at` gives the level of a bin in dBFS.
+    /// With no more bins than display bands, every bin becomes a band of its own.
+    pub fn append(
+        &mut self,
+        bins: usize,
+        sample_rate: u32,
+        db_at: impl Fn(usize) -> f32,
+        out: &mut Vec<f32>,
+    ) {
+        if bins <= DISPLAY_BANDS {
+            out.extend((0..bins).map(|bin| normalize_db(db_at(bin))));
+            return;
+        }
+        if self.layout != (bins, sample_rate) {
+            self.layout = (bins, sample_rate);
+            self.ranges = log_band_bin_ranges(bins, sample_rate);
+        }
+        out.extend(self.ranges.iter().map(|&(start, end)| {
+            let (mut max, mut sum) = (0.0f32, 0.0f32);
+            for bin in start..end {
+                let level = normalize_db(db_at(bin));
+                max = max.max(level);
+                sum += level;
+            }
+            (max * 0.7 + sum / (end - start) as f32 * 0.3).clamp(0.0, 1.0)
+        }));
     }
-    let mono = channel_mags.first().map(Vec::as_slice).unwrap_or(flat_db);
-    if mono.is_empty() {
-        return None;
-    }
-    let bands = channel_display_bands(mono, sample_rate);
-    let mut spectrum = bands.clone();
-    spectrum.extend(bands);
-    Some(spectrum)
 }
