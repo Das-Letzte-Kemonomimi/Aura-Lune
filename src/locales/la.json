@@ -1520,11 +1520,14 @@
     "syncModeTitle": "Muta modum manualem synchronizandi",
     "syncLineAction": "⏱ Sync",
     "romajiModeKana": "Kana (Primum)",
+    "romajiModeFurigana": "Furigana (Kana super Kanji)",
     "romajiModeRomaji": "Romaji",
     "romajiModeDual": "Bilinearis (Kana + Romaji)",
     "romajiModeTooltip": "Translatio Hepburniana (Kana / Romaji / Karaoke)",
     "desktopLyricsToggle": "Tabula versuum fluctuans",
     "romajiShortKana": "Kana",
+    "romajiShortFurigana": "Furigana",
+    "dictionaryOffer": "Ut kanji horum verborum legas, lexicon Iaponicum depone. Postea sine rete operatur.",
     "romajiShortRomaji": "Romaji",
     "romajiShortDual": "Utrumque"
   },
@@ -2673,7 +2676,8 @@
       "uvr_mdx_karaoke": "Vocem principalem a vocibus subsidiariis et harmoniis seiungit.",
       "spotify_basic_pitch": "Transcriptio polyphonica instrumentorum et melodiarum in notas et tabulas MIDI.",
       "clap_sound": "Discit quomodo carmina tua sonent, ad radiophoniam et cantum automaticum.",
-      "clap_text": "Carmina invenit quae descriptioni Anglice scriptae conveniant."
+      "clap_text": "Carmina invenit quae descriptioni Anglice scriptae conveniant.",
+      "ipadic": "Kanji in verbis Iaponicis legit, ad furigana et romaji."
     },
     "packs": {
       "pack_core_4stem": "Divisio studii classica in quattuor stirpes principales: vox, tympana, bassus et cetera.",

@@ -21,18 +21,21 @@ import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { parseBoolean, usePersistedState } from '../../hooks/usePersistedState';
 import { useTimedMessage } from '../../hooks/useTimedMessage';
-import { toRomaji, hasJapaneseCharacters } from '../../utils/romaji';
 import {
   DEFAULT_ROMAJI_MODE,
   nextRomajiMode,
   parseRomajiMode,
+  romajiModeLabels,
   ROMAJI_MODE_STORAGE_KEY,
   type RomajiMode,
 } from './lyricsModel';
 import { cn } from '../../utils/cn';
 import { isRemoteUri } from '../../utils/providerUri';
 import { useStableCallback } from '../../hooks/useStableCallback';
+import { plainLines, useJapaneseLyrics } from './lyricReadings';
 import { LyricLineRow } from './LyricLineRow';
+import { LyricsDictionaryOffer } from './LyricsDictionaryOffer';
+import { LyricText } from './LyricText';
 import { formatLrcTime, shiftLine, toLrcLine } from './karaokeModel';
 import { currentPositionMs, useLivePositionMs } from '../../state/livePlayback';
 import { Badge, Button, Callout, Chip, IconButton, Spinner } from '../ui';
@@ -116,6 +119,15 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   const [romajiMode, setRomajiMode] = usePersistedState<RomajiMode>(ROMAJI_MODE_STORAGE_KEY, DEFAULT_ROMAJI_MODE, {
     parse: parseRomajiMode,
   });
+  const { japanese, lang, readings, romaji, needsDictionary } = useJapaneseLyrics(lyrics, romajiMode);
+  const [dictionaryOffered, setDictionaryOffered] = usePersistedState('auralune_lyrics_dictionary_offer', true, {
+    parse: parseBoolean,
+  });
+  const handleCycleRomaji = () => {
+    setRomajiMode(nextRomajiMode(romajiMode));
+    // Asking for another way to read the lyrics brings a dismissed offer back.
+    setDictionaryOffered(true);
+  };
   const [autoScroll, setAutoScroll] = usePersistedState('auralune_lyrics_autoscroll', true, { parse: parseBoolean });
 
   const handleToggleAutoScroll = () => setAutoScroll(!autoScroll);
@@ -206,23 +218,8 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   });
   const handleSetLineTimeNow = useStableCallback((idx: number) => handleSetLineTime(idx, currentPositionMs(fallbackPositionMs)));
 
-  // Transliteration per line, computed once per lyrics/mode change instead of on every position tick.
-  const romajiLines = useMemo(() => {
-    if (romajiMode === 'original' || !lyrics?.lines) return null;
-    return lyrics.lines.map((line) =>
-      romajiMode === 'romaji' || hasJapaneseCharacters(line.text) ? toRomaji(line.text) : null,
-    );
-  }, [lyrics, romajiMode]);
-
-  const plainText = useMemo(() => {
-    const plain = lyrics?.plain_lyrics;
-    if (!plain || romajiMode === 'original') return plain;
-    if (romajiMode === 'romaji') return toRomaji(plain);
-    return plain
-      .split('\n')
-      .map((line) => (hasJapaneseCharacters(line) ? `${line}\n[${toRomaji(line)}]` : line))
-      .join('\n');
-  }, [lyrics, romajiMode]);
+  const furigana = japanese && romajiMode === 'furigana' ? readings : null;
+  const modeLabels = romajiModeLabels(romajiMode, loc);
 
   // Estimated line times (Auto-Sync), from the separated vocals where the track has them
   const handleAutoDistribute = async () => {
@@ -230,7 +227,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
     setIsPlacing(true);
     const singing = await fetchSingingTimes(trackId);
     setIsPlacing(false);
-    const placed = autoDistributeTrackLyrics(trackKey, durationSec, singing);
+    const placed = autoDistributeTrackLyrics(trackKey, durationSec, singing, readings);
     // The song may have changed in the meantime; the message belongs to the old one.
     if (placed && shownTrackKeyRef.current === trackKey) {
       showSaveSuccessMsg(loc.lyricsView.autoDistributedSuccess, 4000);
@@ -349,21 +346,17 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
             </Chip>
           )}
 
-          {/* Romaji transliteration toggle (Kana / Romaji / two-line karaoke) */}
-          <Chip
-            pressed={romajiMode !== 'original'}
-            onClick={() => setRomajiMode(nextRomajiMode(romajiMode))}
-            title={`${loc.lyricsView.romajiModeTooltip}: ${
-              romajiMode === 'original'
-                ? loc.lyricsView.romajiModeKana
-                : romajiMode === 'romaji'
-                ? loc.lyricsView.romajiModeRomaji
-                : loc.lyricsView.romajiModeDual
-            }`}
-          >
-            <Languages />
-            {romajiMode === 'original' ? `あ ${loc.lyricsView.romajiShortKana}` : romajiMode === 'romaji' ? `A ${loc.lyricsView.romajiShortRomaji}` : `あ/A ${loc.lyricsView.romajiShortDual}`}
-          </Chip>
+          {/* How Japanese is shown: as written, with furigana, with romaji, or as romaji */}
+          {japanese && (
+            <Chip
+              pressed={romajiMode !== 'original'}
+              onClick={handleCycleRomaji}
+              title={`${loc.lyricsView.romajiModeTooltip}: ${modeLabels.name}`}
+            >
+              <Languages />
+              {modeLabels.short}
+            </Chip>
+          )}
 
           <IconButton variant="secondary" size="sm" label={loc.lyricsView.refreshTooltip} onClick={() => void loadLyrics(true)}>
             <RefreshCw className={cn(loading && 'motion-safe:animate-spin')} />
@@ -464,6 +457,10 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
         </div>
       )}
 
+      {needsDictionary && dictionaryOffered && romajiMode !== 'original' && (
+        <LyricsDictionaryOffer loc={loc} onDismiss={() => setDictionaryOffered(false)} />
+      )}
+
       {/* Main lyrics display area */}
       <div
         ref={scrollContainerRef}
@@ -501,7 +498,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
 
         {/* Synced lyrics */}
         {!loading && lyrics?.is_synced && lyrics.lines && lyrics.lines.length > 0 && (
-          <div className="flex w-full max-w-205 min-w-0 flex-col gap-3.5 pt-[15vh] pb-[25vh]">
+          <div lang={lang} className="flex w-full max-w-205 min-w-0 flex-col gap-3.5 pt-[15vh] pb-[25vh]">
             {lyrics.lines.map((line, idx) => {
               const isActive = idx === activeIndex;
               return (
@@ -509,8 +506,9 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
                   key={`${line.time_ms}-${idx}`}
                   index={idx}
                   text={line.text}
-                  romaji={romajiLines?.[idx] ?? null}
+                  romaji={romaji.get(line.text) ?? null}
                   romajiMode={romajiMode}
+                  words={furigana?.get(line.text)}
                   translation={line.translation}
                   isActive={isActive}
                   isPast={idx < activeIndex}
@@ -543,8 +541,17 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
               </Button>
             </Callout>
 
-            <div className="text-base leading-loose whitespace-pre-line wrap-anywhere text-fg opacity-90">
-              {plainText}
+            <div lang={lang} className="text-base leading-loose whitespace-pre-line wrap-anywhere text-fg opacity-90">
+              {plainLines(lyrics.plain_lyrics).map((line, i) => {
+                const reading = romaji.get(line);
+                return (
+                  <React.Fragment key={i}>
+                    {i > 0 && '\n'}
+                    {romajiMode === 'romaji' && reading ? reading : <LyricText text={line} words={furigana?.get(line)} />}
+                    {romajiMode === 'dual' && reading && `\n[${reading}]`}
+                  </React.Fragment>
+                );
+              })}
             </div>
           </div>
         )}

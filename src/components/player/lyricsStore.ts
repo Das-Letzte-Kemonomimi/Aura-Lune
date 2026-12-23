@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
 import { parsePlainLyrics, placeLines, type SingingTimes, type UntimedLine } from './lyricsPlacement';
+import type { LyricReadings } from './lyricReadings';
 import { isJapaneseLyrics } from './lyricsTiming';
 
 export interface LyricWordDto {
@@ -215,6 +216,7 @@ export function autoDistributeTrackLyrics(
   trackKey: string,
   durationSec?: number | null,
   singing: SingingTimes | null = null,
+  readings?: LyricReadings,
 ): boolean {
   if (!trackKey) return false;
   const current = getEntry(trackKey);
@@ -237,7 +239,7 @@ export function autoDistributeTrackLyrics(
     previousLyrics: current.previousLyrics ?? lyrics,
     lyrics: {
       is_synced: true,
-      lines: placeLines(untimed, singing, durationMs, isJapaneseLyrics(lyrics)),
+      lines: placeLines(untimed, singing, durationMs, isJapaneseLyrics(lyrics), readings),
       plain_lyrics: lyrics.plain_lyrics,
       language: lyrics.language,
       source: 'auto_distributed',

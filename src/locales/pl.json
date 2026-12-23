@@ -1520,11 +1520,14 @@
     "syncModeTitle": "Przełącz tryb manualnej synchronizacji i edycji znaczników czasu",
     "syncLineAction": "⏱ Sync",
     "romajiModeKana": "Kana (Oryginał)",
+    "romajiModeFurigana": "Furigana (kana nad kanji)",
     "romajiModeRomaji": "Romaji",
     "romajiModeDual": "Dwuwiersz (Kana + Romaji)",
     "romajiModeTooltip": "Transliteracja Hepburna (Kana / Romaji / Karaoke Dwuwiersz)",
     "desktopLyricsToggle": "Pływający pasek tekstu na pulpicie",
     "romajiShortKana": "Kana",
+    "romajiShortFurigana": "Furigana",
+    "dictionaryOffer": "Aby odczytać kanji w tym tekście, pobierz słownik japoński. Potem działa bez internetu.",
     "romajiShortRomaji": "Romaji",
     "romajiShortDual": "Oba"
   },
@@ -2673,7 +2676,8 @@
       "uvr_mdx_karaoke": "Dedykowana izolacja wokalu prowadzącego (Lead) od chórków i harmonii (Backing).",
       "spotify_basic_pitch": "Wielogłosowa polifoniczna transkrypcja instrumentów i melodii wprost do nut i plików MIDI.",
       "clap_sound": "Poznaje brzmienie Twoich utworów na potrzeby radia i autoodtwarzania.",
-      "clap_text": "Wyszukuje utwory pasujące do opisu po angielsku."
+      "clap_text": "Wyszukuje utwory pasujące do opisu po angielsku.",
+      "ipadic": "Odczytuje kanji w japońskich tekstach na potrzeby furigany i romaji."
     },
     "packs": {
       "pack_core_4stem": "Klasyczny studyjny podział na 4 główne stemy: Wokal, Perkusja, Bas oraz Podkład.",

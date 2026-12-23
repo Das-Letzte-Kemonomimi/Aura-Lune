@@ -155,7 +155,7 @@ Builders merge domain-hook results ("managers") with values from `App`. Managers
 - `harmonicMixing.ts`: Camelot wheel harmonic key matching and musical transposition algorithms.
 - `vinylSimulator.ts`: Real-time vinyl record simulation (surface noise, crackles, wow & flutter).
 - `soundscapeAudio.ts`: Procedural ambient soundscapes (rain, vinyl crackle, campfire, wind chimes, café). The presets and the sound of each layer are in `utils/soundscape/`.
-- `romaji.ts`: Transliterates Japanese Kanji, Hiragana, and Katakana titles into Latin Romaji.
+- `romaji.ts`: Transliterates kana into Hepburn romaji. Kanji need a reading first (`components/player/lyricReadings.ts`).
 - `timeFormat.ts`: Time formatters (`formatTime`, `formatTimeMs`, `parseTimeToMs`).
 - `fileSizeFormat.ts`: Human-readable byte formatting (`formatBytes`).
 - `fmt.ts`: `fmt(template, ...args)` fills `{0}`, `{1}` … in translation strings. Never chain `.replace('{0}', …)` (it only replaces the first occurrence and treats `$&` specially).

@@ -1520,11 +1520,14 @@
     "syncModeTitle": "Entrar ou sair da sincronia manual",
     "syncLineAction": "⏱ Marcar",
     "romajiModeKana": "Kana (original)",
+    "romajiModeFurigana": "Furigana (kana sobre os kanji)",
     "romajiModeRomaji": "Romaji",
     "romajiModeDual": "Duplo (Kana + Romaji)",
     "romajiModeTooltip": "Romanização da letra (Kana / Romaji / karaokê duplo)",
     "desktopLyricsToggle": "Letra flutuante na área de trabalho",
     "romajiShortKana": "Kana",
+    "romajiShortFurigana": "Furigana",
+    "dictionaryOffer": "Para ler os kanji desta letra, baixe o dicionário japonês. Depois ele funciona offline.",
     "romajiShortRomaji": "Romaji",
     "romajiShortDual": "Duplo"
   },
@@ -2673,7 +2676,8 @@
       "uvr_mdx_karaoke": "Isola a voz principal dos vocais de apoio e harmonias.",
       "spotify_basic_pitch": "Transcrição polifônica de instrumentos e melodias para notas e arquivos MIDI.",
       "clap_sound": "Aprende como suas músicas soam, para a rádio e a reprodução automática.",
-      "clap_text": "Encontra músicas que combinam com uma descrição em inglês."
+      "clap_text": "Encontra músicas que combinam com uma descrição em inglês.",
+      "ipadic": "Lê os kanji das letras japonesas, para furigana e romaji."
     },
     "packs": {
       "pack_core_4stem": "Divisão clássica em 4 stems principais: voz, bateria, baixo e outros.",

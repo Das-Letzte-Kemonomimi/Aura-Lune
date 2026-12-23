@@ -111,6 +111,11 @@ export function hasJapaneseCharacters(text: string): boolean {
   return /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]/.test(text);
 }
 
+/** Whether a text has characters that kana alone cannot give the sound of. */
+export function hasKanji(text: string): boolean {
+  return /[\p{Script=Han}々〆]/u.test(text);
+}
+
 /**
  * Transliterates Japanese text (Hiragana, Katakana) to the Latin alphabet (Hepburn romaji).
  * Latin characters, digits and characters without a direct equivalent are kept.

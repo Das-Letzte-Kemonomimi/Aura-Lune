@@ -1520,11 +1520,14 @@
     "syncModeTitle": "切换手动时间戳同步模式",
     "syncLineAction": "⏱ 同步",
     "romajiModeKana": "假名 (原文)",
+    "romajiModeFurigana": "振假名 (汉字上方标假名)",
     "romajiModeRomaji": "罗马音",
     "romajiModeDual": "双语 (假名 + 罗马音)",
     "romajiModeTooltip": "歌词罗马音注音 (假名 / 罗马音 / 卡拉OK双语)",
     "desktopLyricsToggle": "桌面悬浮歌词",
     "romajiShortKana": "假名",
+    "romajiShortFurigana": "振假名",
+    "dictionaryOffer": "要显示这首歌词中汉字的读音，请下载日语词典。之后可离线使用。",
     "romajiShortRomaji": "罗马字",
     "romajiShortDual": "双语"
   },
@@ -2673,7 +2676,8 @@
       "uvr_mdx_karaoke": "专门从和声与伴唱中分离主唱人声。",
       "spotify_basic_pitch": "将乐器与旋律进行复音转录，直接生成音符与 MIDI 文件。",
       "clap_sound": "学习歌曲的听感，用于歌曲电台和自动播放。",
-      "clap_text": "查找符合英文描述的歌曲。"
+      "clap_text": "查找符合英文描述的歌曲。",
+      "ipadic": "读取日语歌词中的汉字，用于振假名和罗马音。"
     },
     "packs": {
       "pack_core_4stem": "经典工作室 4 轨分离: 人声、鼓组、贝斯与其他。",

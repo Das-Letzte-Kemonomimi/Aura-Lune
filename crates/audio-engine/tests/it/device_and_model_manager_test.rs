@@ -288,3 +288,21 @@ fn test_resolve_windows_default_sink_matches_endpoint_id_and_falls_back() {
         Some(wasapi2_sinks[0].id.as_str())
     );
 }
+
+/// The dictionary format changes between versions of the library that reads it.
+#[test]
+fn the_lyrics_dictionary_is_built_for_the_lindera_in_use() {
+    let catalog = audio_engine::get_default_model_catalog();
+    let dictionary = catalog
+        .iter()
+        .find(|model| model.id == audio_engine::lyrics_dictionary::LYRICS_DICTIONARY_ID)
+        .expect("the dictionary is in the catalogue");
+    let version = include_str!("../../../../Cargo.toml")
+        .lines()
+        .find_map(|line| line.strip_prefix("lindera = { version = \"="))
+        .and_then(|rest| rest.split('"').next())
+        .expect("lindera is pinned to one version");
+    let url = dictionary.download_url.as_deref().expect("download URL");
+    assert!(url.contains(&format!("/v{version}/")), "{url}");
+    assert!(dictionary.file_path.ends_with(&version.replace('.', "_")));
+}

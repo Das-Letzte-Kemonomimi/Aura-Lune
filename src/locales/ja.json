@@ -1520,11 +1520,14 @@
     "syncModeTitle": "手動タイムスタンプ同期モードを切替",
     "syncLineAction": "⏱ 同期",
     "romajiModeKana": "かな (原文)",
+    "romajiModeFurigana": "ふりがな (漢字の上にかな)",
     "romajiModeRomaji": "ローマ字",
     "romajiModeDual": "両方 (かな + ローマ字)",
     "romajiModeTooltip": "歌詞のローマ字表示 (かな / ローマ字 / カラオケ)",
     "desktopLyricsToggle": "デスクトップ歌詞オーバーレイ",
     "romajiShortKana": "かな",
+    "romajiShortFurigana": "ふりがな",
+    "dictionaryOffer": "この歌詞の漢字の読みを表示するには、日本語辞書をダウンロードしてください。その後はオフラインで使えます。",
     "romajiShortRomaji": "ローマ字",
     "romajiShortDual": "併記"
   },
@@ -2673,7 +2676,8 @@
       "uvr_mdx_karaoke": "コーラスやハモリからメインボーカルを専用分離します。",
       "spotify_basic_pitch": "楽器やメロディをポリフォニックに採譜しノートや MIDI へ変換します。",
       "clap_sound": "曲の響きを学習し、ソングラジオと自動再生に使います。",
-      "clap_text": "英語の説明文に合う曲を探します。"
+      "clap_text": "英語の説明文に合う曲を探します。",
+      "ipadic": "日本語の歌詞の漢字を読み、ふりがなとローマ字に使います。"
     },
     "packs": {
       "pack_core_4stem": "ボーカル・ドラム・ベース・その他の定番スタジオ4ステム分離。",

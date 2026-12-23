@@ -17,7 +17,8 @@ describe('parseRomajiMode', () => {
 
 describe('nextRomajiMode', () => {
   it('cycles original → dual → romaji → original', () => {
-    expect(nextRomajiMode('original')).toBe('dual');
+    expect(nextRomajiMode('original')).toBe('furigana');
+    expect(nextRomajiMode('furigana')).toBe('dual');
     expect(nextRomajiMode('dual')).toBe('romaji');
     expect(nextRomajiMode('romaji')).toBe('original');
   });

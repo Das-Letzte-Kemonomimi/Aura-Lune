@@ -17,6 +17,7 @@
 | `metadata` | AcoustID, MusicBrainz, Cover Art Archive, Last.fm, ListenBrainz, lyrics; shared HTTP rules |
 | `providers` | Streaming and self-hosted sources (YouTube Music, Navidrome, Jellyfin) behind the `MusicProvider` trait and `ProviderRegistry`; server write-back via `ServerSync` |
 | `sound-embed` | CLAP audio/text embeddings run locally with `tract` (ONNX). Takes samples or text, returns unit-length vectors; knows nothing about the library |
+| `lyrics-text` | Japanese lyrics: words, furigana and spoken kana from the downloaded IPADIC dictionary (`lindera`); unpacks the dictionary archive. The version of `lindera` and of the dictionary in `audio-engine/src/lyrics_dictionary.rs` change together |
 | `downloads` | Async model/asset downloads with progress, SHA-256 and path checks |
 | `desktop-integration` | Cross-platform traits: `MediaControls` (MPRIS v2 / SMTC), `SecretStore` (Secret Service / Credential Manager), Discord RPC (Unix socket / named pipe); Linux-only Waybar status, control FIFO/socket, desktop icons |
 

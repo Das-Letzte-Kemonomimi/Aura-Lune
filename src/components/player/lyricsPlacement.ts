@@ -2,6 +2,7 @@
  * Times for lyrics that have none. Lines share the singing time by their length; with separated
  * vocals they are also laid only where someone sings, starting where a phrase starts.
  */
+import type { LyricReadings } from './lyricReadings';
 import type { LyricLineDto } from './lyricsStore';
 import { textWeight } from './lyricsTiming';
 
@@ -64,9 +65,10 @@ export function placeLines(
   singing: SingingTimes | null,
   durationMs: number,
   japanese: boolean,
+  readings?: LyricReadings,
 ): LyricLineDto[] {
   if (lines.length === 0) return [];
-  const weights = lines.map((line) => Math.max(1, textWeight(line.text, japanese)));
+  const weights = lines.map((line) => Math.max(1, textWeight(line.text, japanese, readings?.get(line.text))));
   const wholeSong = { start_ms: 0, end_ms: durationMs };
   if (singing?.from_vocals) {
     return placeOnVocals(lines, weights, singing.stretches) ?? placeEvenly(lines, weights, wholeSong);
