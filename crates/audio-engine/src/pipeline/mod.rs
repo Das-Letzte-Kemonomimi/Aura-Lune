@@ -278,7 +278,13 @@ pub struct AudioEngine {
     /// Number of manual Next/Previous switches in progress; the end-of-track handler stands aside
     /// while it is not zero, so one track change never moves the queue twice.
     manual_switches: Arc<AtomicU32>,
+    /// Applies the fades, and the user's volume too unless `stream_volume` does.
     volume_element: gst::Element,
+    /// The sink, when it applies the user's volume after its own buffer (see `sink::stream_volume`).
+    stream_volume: Option<gst::Element>,
+    /// Generation of the user's volume ramp. The same counter as `fade_generation` unless
+    /// `stream_volume` is set.
+    ramp_generation: Arc<AtomicU64>,
     atomic_volume: Arc<AtomicU64>,
     /// Persistent fader worker handle (exits cleanly when the last engine clone drops).
     volume_fader: Option<fades::VolumeFader>,

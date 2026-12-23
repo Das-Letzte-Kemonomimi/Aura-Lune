@@ -247,7 +247,7 @@ impl AudioEngine {
         let gen = self.bump_fade_generation();
         Self::fade_out_equal_power(
             &volume,
-            self.volume(),
+            self.fade_level(),
             Duration::from_millis(20),
             &self.fade_generation,
             gen,

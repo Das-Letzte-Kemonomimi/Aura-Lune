@@ -359,7 +359,7 @@ impl AudioEngine {
             )
         };
 
-        let _ = pipeline.set_state(gst::State::Null);
+        let _ = self.close_output(&pipeline);
         dsp.reset();
         self.apply_output_target(&sink);
 
@@ -511,14 +511,14 @@ impl AudioEngine {
                 inner.deferred_seek_muted = false;
                 inner.deferred_seek_started_at = None;
                 drop(inner);
-                volume.set_property("volume", self.volume());
+                volume.set_property("volume", self.fade_level());
             } else {
                 inner.pending_seek = Some(pos);
                 inner.deferred_seek_muted = true;
                 inner.deferred_seek_started_at = Some(Instant::now());
             }
         } else {
-            volume.set_property("volume", self.volume());
+            volume.set_property("volume", self.fade_level());
         }
         let _ = pipeline.set_state(gst::State::Playing);
     }

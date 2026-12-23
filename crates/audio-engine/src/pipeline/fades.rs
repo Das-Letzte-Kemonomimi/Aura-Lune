@@ -175,6 +175,10 @@ impl AudioEngine {
     pub(super) fn bump_fade_generation(&self) -> u64 {
         let next = self.fade_generation.fetch_add(1, Ordering::SeqCst) + 1;
         self.fading_in_gen.store(0, Ordering::SeqCst);
+        if self.stream_volume.is_some() {
+            // The user's ramp runs on the sink and must reach its target through any fade.
+            return next;
+        }
         if let Some(fader) = &self.volume_fader {
             fader.set_target(None);
         }
@@ -187,6 +191,54 @@ impl AudioEngine {
         active != 0 && active == self.fade_generation.load(Ordering::SeqCst)
     }
 
+    /// The volume element's level while no fade is running. When the sink applies the user's
+    /// volume, only the boost above 100 % is left for the element.
+    pub(super) fn fade_level(&self) -> f64 {
+        let user = self.volume();
+        if self.stream_volume.is_some() {
+            return user.max(1.0);
+        }
+        user
+    }
+
+    /// Stores the user's volume and claims a generation for its ramp. Returns the element that
+    /// applies it, the level to reach there, and the generation.
+    fn begin_volume_change(&self, clamped: f64) -> (&gst::Element, f64, u64) {
+        let Some(stream) = &self.stream_volume else {
+            let gen = self.bump_fade_generation();
+            self.atomic_volume
+                .store(clamped.to_bits(), Ordering::Relaxed);
+            return (&self.volume_element, clamped, gen);
+        };
+        let old_level = self.fade_level();
+        self.atomic_volume
+            .store(clamped.to_bits(), Ordering::Relaxed);
+        let level = self.fade_level();
+        if level != old_level {
+            self.bump_fade_generation();
+            self.volume_element.set_property("volume", level);
+        }
+        (stream, clamped.min(1.0), self.cancel_stream_ramp())
+    }
+
+    /// Stops a running ramp on the sink and returns the generation for the next one.
+    fn cancel_stream_ramp(&self) -> u64 {
+        let gen = self.ramp_generation.fetch_add(1, Ordering::SeqCst) + 1;
+        if let Some(fader) = &self.volume_fader {
+            fader.set_target(None);
+        }
+        gen
+    }
+
+    /// Gives a sink that applies the user's volume its level back.
+    pub(super) fn restore_stream_volume(&self) {
+        let Some(stream) = &self.stream_volume else {
+            return;
+        };
+        self.cancel_stream_ramp();
+        stream.set_property("volume", self.volume().min(1.0));
+    }
+
     /// Sets the volume (range 0.0 to 1.0+) immediately, without blocking on the main pipeline mutex.
     pub fn set_volume(&self, volume: f64) -> Result<(), AudioEngineError> {
         if !volume.is_finite() {
@@ -194,11 +246,9 @@ impl AudioEngine {
                 "Volume must be a finite number".into(),
             ));
         }
-        self.bump_fade_generation();
         let clamped = volume.clamp(0.0, 2.0);
-        self.atomic_volume
-            .store(clamped.to_bits(), Ordering::Relaxed);
-        self.volume_element.set_property("volume", clamped);
+        let (element, target, _) = self.begin_volume_change(clamped);
+        element.set_property("volume", target);
         debug!("Volume set to: {:.2}", clamped);
         Ok(())
     }
@@ -214,14 +264,12 @@ impl AudioEngine {
                 "Volume must be a finite number".into(),
             ));
         }
-        let current_gen = self.bump_fade_generation();
         let clamped = volume.clamp(0.0, 2.0);
-        let start_vol = self.volume_element.property::<f64>("volume");
-        self.atomic_volume
-            .store(clamped.to_bits(), Ordering::Relaxed);
+        let (element, target_vol, gen_id) = self.begin_volume_change(clamped);
+        let start_vol = element.property::<f64>("volume");
 
-        if duration.is_zero() || (start_vol - clamped).abs() < 0.005 {
-            self.volume_element.set_property("volume", clamped);
+        if duration.is_zero() || (start_vol - target_vol).abs() < 0.005 {
+            element.set_property("volume", target_vol);
             debug!("Volume set immediately to: {:.2}", clamped);
             return Ok(());
         }
@@ -229,12 +277,12 @@ impl AudioEngine {
         if let Some(fader) = &self.volume_fader {
             fader.set_target(Some(FadeTarget {
                 start_vol,
-                target_vol: clamped,
+                target_vol,
                 duration,
-                gen_id: current_gen,
+                gen_id,
             }));
         } else {
-            self.volume_element.set_property("volume", clamped);
+            element.set_property("volume", target_vol);
         }
 
         debug!(
@@ -250,10 +298,19 @@ impl AudioEngine {
         f64::from_bits(self.atomic_volume.load(Ordering::Relaxed))
     }
 
-    /// Returns the volume applied at the output element right now. It differs from [`Self::volume`]
+    /// Whether the sink applies the user's volume, after its own buffer.
+    pub fn sink_applies_volume(&self) -> bool {
+        self.stream_volume.is_some()
+    }
+
+    /// Returns the volume applied to the output right now. It differs from [`Self::volume`]
     /// while a fade is running, and is `0.0` when a fade-out has finished.
     pub fn applied_volume(&self) -> f64 {
-        self.volume_element.property::<f64>("volume")
+        let level = self.volume_element.property::<f64>("volume");
+        match &self.stream_volume {
+            Some(stream) => level * stream.property::<f64>("volume"),
+            None => level,
+        }
     }
 
     /// Fades the volume out on an equal-power (cosine) curve.
