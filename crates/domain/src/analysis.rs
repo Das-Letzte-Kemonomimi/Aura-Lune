@@ -152,8 +152,6 @@ pub struct AiModelFile {
 /// Music analysis engine capabilities reported to the frontend.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AnalysisCapabilities {
-    pub ml_enabled: bool,
-    pub onnx_available: bool,
     pub gpu_available: bool,
     pub acceleration_provider: String, // "CPU", "CUDA", "ROCm", "Vulkan", "None"
     pub models: Vec<AiModelInfo>,
