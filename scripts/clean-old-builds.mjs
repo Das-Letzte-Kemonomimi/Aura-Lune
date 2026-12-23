@@ -12,10 +12,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-/** Same crate, features and profile: the current build, plus one for another set of packages. */
-const KEEP_UNITS = 2;
-/** Library, its tests, and a `check` of both share one crate name. */
-const KEEP_INCREMENTAL = 4;
+/**
+ * Same crate, features and profile. The whole workspace, each `-p <crate>` and `tauri dev` can all
+ * need their own build of it. With a lower limit they keep deleting each other's builds.
+ */
+const KEEP_UNITS = 6;
+/** One full test run needs eight for `auralune_desktop`: library and app, their tests, a `check` of each. */
+const KEEP_INCREMENTAL = 12;
 /** Output of removed or upgraded dependencies has no newer version of itself. */
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
