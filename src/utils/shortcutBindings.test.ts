@@ -5,11 +5,8 @@ import {
   bindingFromEvent,
   findConflict,
   findConflictDetail,
-  formatActionKeys,
-  formatBinding,
   getShortcutAction,
   isBrowserReserved,
-  isCustomized,
   matchAction,
   parseBinding,
   parseShortcutOverrides,
@@ -19,6 +16,7 @@ import {
   type KeyEventLike,
   type ShortcutActionId,
 } from './shortcutBindings';
+import { formatActionKeys, formatBinding, isCustomized } from './shortcutLabels';
 
 const defaults = resolveBindings({});
 
