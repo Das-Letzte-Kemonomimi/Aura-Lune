@@ -72,6 +72,26 @@
       {
         "en": "Removed the \"DSP\" button from the bottom player bar. The engine selector and the Now Playing screen still show when sound processing is on.",
         "pl": "Usunięto przycisk „DSP” z dolnego paska odtwarzacza. Wybór silnika oraz ekran „Teraz odtwarzane” nadal pokazują, że przetwarzanie dźwięku jest włączone."
+      },
+      {
+        "en": "The window now opens first, while your sign-ins, sound devices and last song load in the background.",
+        "pl": "Okno otwiera się teraz od razu, a logowania, urządzenia audio i ostatni utwór wczytują się w tle."
+      },
+      {
+        "en": "Searching, smart playlists, statistics and long playlists do much less work, so large libraries feel lighter.",
+        "pl": "Wyszukiwanie, inteligentne playlisty, statystyki i długie playlisty wymagają teraz znacznie mniej pracy, więc duże biblioteki działają lżej."
+      },
+      {
+        "en": "Stem separation and the detection of key, tempo, chords and notes now make better use of your processor.",
+        "pl": "Rozdzielanie na ścieżki oraz wykrywanie tonacji, tempa, akordów i nut lepiej wykorzystują teraz procesor."
+      },
+      {
+        "en": "Saved small covers now take up at most 384 MB of disk space.",
+        "pl": "Zapisane małe okładki zajmują teraz najwyżej 384 MB na dysku."
+      },
+      {
+        "en": "If your system is set to reduce motion, ambience effects show a still picture.",
+        "pl": "Jeśli w systemie włączono ograniczenie ruchu, efekty nastroju pokazują nieruchomy obraz."
       }
     ],
     "fixed": [
@@ -94,6 +114,18 @@
       {
         "en": "Discord now shows the closest matching album cover for edition and arrangement albums that have no cover of their own, instead of the Auralune logo.",
         "pl": "Discord pokazuje teraz najbliżej pasującą okładkę dla albumów w wersji specjalnej lub aranżacji, które nie mają własnej okładki, zamiast logo Auralune."
+      },
+      {
+        "en": "\"Add to playlist\" in song menus, the queue and Now Playing opens its window again.",
+        "pl": "„Dodaj do playlisty” w menu utworów, kolejce i widoku odtwarzania znowu otwiera swoje okno."
+      },
+      {
+        "en": "Songs played from Search are now remembered when you close and reopen the app.",
+        "pl": "Utwory odtworzone z wyszukiwarki są teraz pamiętane po zamknięciu i ponownym otwarciu aplikacji."
+      },
+      {
+        "en": "Changing sound settings during playback no longer holds up the rest of the player.",
+        "pl": "Zmiana ustawień dźwięku podczas odtwarzania nie wstrzymuje już reszty odtwarzacza."
       }
     ]
   },
