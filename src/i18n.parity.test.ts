@@ -27,16 +27,20 @@ const placeholders = (s: string) => [...s.matchAll(/\{(\d+)\}/g)].map((m) => m[1
 const en = leaves(translations.en as unknown as Dict);
 
 describe('i18n dictionaries', () => {
-  it.each(others)('%s has no keys that English lacks (stale entries)', (lang) => {
-    const extra = [...leaves(translations[lang] as unknown as Dict).keys()].filter((k) => !en.has(k));
+  it('no language has keys that English lacks (stale entries)', () => {
+    const extra = others.flatMap((lang) =>
+      [...leaves(translations[lang] as unknown as Dict).keys()].filter((k) => !en.has(k)).map((k) => `${lang}: ${k}`),
+    );
     expect(extra).toEqual([]);
   });
 
-  it.each(others)('%s uses the same {n} placeholders as English for every message', (lang) => {
-    const dict = leaves(translations[lang] as unknown as Dict);
-    const mismatched = [...en]
-      .filter(([k, v]) => dict.has(k) && placeholders(v) !== placeholders(dict.get(k) ?? ''))
-      .map(([k, v]) => `${k}: en {${placeholders(v)}} vs ${lang} {${placeholders(dict.get(k) ?? '')}}`);
+  it('every language uses the same {n} placeholders as English for every message', () => {
+    const mismatched = others.flatMap((lang) => {
+      const dict = leaves(translations[lang] as unknown as Dict);
+      return [...en]
+        .filter(([k, v]) => dict.has(k) && placeholders(v) !== placeholders(dict.get(k) ?? ''))
+        .map(([k, v]) => `${k}: en {${placeholders(v)}} vs ${lang} {${placeholders(dict.get(k) ?? '')}}`);
+    });
     expect(mismatched).toEqual([]);
   });
 
@@ -47,12 +51,15 @@ describe('i18n dictionaries', () => {
   ] as const;
   const LABEL_BUDGET = 20;
 
-  it.each(codes)('%s keeps header and settings navigation labels short', (lang) => {
-    const dict = translations[lang];
-    const labels = [
-      ...NAV_KEYS.map((key) => [`nav.${key}`, dict.nav[key]]),
-      ...Object.entries(dict.settings.nav).map(([key, value]) => [`settings.nav.${key}`, value]),
-    ];
-    expect(labels.filter(([, value]) => value.length > LABEL_BUDGET)).toEqual([]);
+  it('header and settings navigation labels stay short in every language', () => {
+    const tooLong = codes.flatMap((lang) => {
+      const dict = translations[lang];
+      const labels = [
+        ...NAV_KEYS.map((key) => [`nav.${key}`, dict.nav[key]]),
+        ...Object.entries(dict.settings.nav).map(([key, value]) => [`settings.nav.${key}`, value]),
+      ];
+      return labels.filter(([, value]) => value.length > LABEL_BUDGET).map(([key, value]) => `${lang} ${key}: ${value}`);
+    });
+    expect(tooLong).toEqual([]);
   });
 });

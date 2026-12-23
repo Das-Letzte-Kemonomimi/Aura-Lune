@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { AudioOutputs, AudioSink } from '../../../types/audioDevices';
 import { bitDepthLabel, currentSink, isChoiceMissing, routedThrough, sampleRateLabel } from './outputModel';

@@ -93,7 +93,7 @@ Targeted checks during iteration:
 ## 5. CI & Push-Driven Release Pipeline
 
 1. **Continuous Integration (`.github/workflows/ci.yml`)**:
-   - Runs `frontend` (`bash -n`, `lint`, `test`, `build`) plus parallel Rust jobs: `rust-lint` (`fmt`, `clippy --profile ci`), `rust-test` (headless PulseAudio `cargo nextest run --cargo-profile ci --profile ci`, audio/desktop tests serialised via `.config/nextest.toml`), `windows-check` (Clippy and tests on Windows, does not block a release) and `cargo-deny` (advisory only).
+   - Runs `frontend` (`bash -n`, `lint`, `test`, `build`) plus parallel Rust jobs: `rust-lint` (`fmt`, `clippy --profile ci`), `rust-test` (headless PulseAudio `cargo nextest run --cargo-profile ci --profile ci`, engine and timing tests serialised via `.config/nextest.toml`), `windows-check` (Clippy and tests on Windows, does not block a release) and `cargo-deny` (advisory only).
    - Runs on pushes and pull requests to `main`. Pushes to `dev` do not start CI: run the local quality gates, or start the workflow by hand (*Actions → Run workflow*, branch `dev`). A manual run on `dev` runs the checks and publishes nothing.
    - Pushes to `main` automatically run `verify-stable-release` → `build-stable-release` (AppImage, `.deb`, portable `.tar.gz`) and `build-stable-windows` (NSIS installer, portable `.zip`) → `publish-stable-release` when the version tag `vX.Y.Z` does not yet exist.
 2. **Release Preparation (`dev` → `main`)**:

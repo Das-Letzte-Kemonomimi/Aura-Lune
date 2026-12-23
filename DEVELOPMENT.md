@@ -445,7 +445,7 @@ The script executes seven sequential stages:
 2. **Frontend lint and tests**: `oxlint` and the Vitest suites (unit tests plus the i18n parity checks).
 3. **Frontend type check and build**: `tsc -b && vite build`.
 4. **Clippy**: `cargo clippy --workspace --all-targets --all-features -- -D warnings`.
-5. **Rust workspace tests**: all unit and integration tests via `cargo nextest run --workspace --all-features` (audio/desktop tests serialised by `.config/nextest.toml`), or single-threaded `cargo test` when nextest is not installed.
+5. **Rust workspace tests**: all unit and integration tests via `cargo nextest run --workspace --all-features` (engine and timing tests serialised by `.config/nextest.toml`), or single-threaded `cargo test` when nextest is not installed.
 6. **Desktop smoke test** (run separately only with `--fast`; otherwise part of stage 5): `tests/desktop_smoke_test.rs` verifies that the audio engine boots, storage migrations run, and desktop commands respond.
 7. **Shell syntax**: `bash -n` on every script.
 
@@ -609,7 +609,7 @@ The pipeline runs these quality jobs concurrently (on `ubuntu-24.04`, except `wi
 3. **`rust-test` (Rust Tests)**:
    - Same toolchain, system libraries (plus PulseAudio) and stub bundle; installs `cargo-nextest`.
    - Starts a headless audio daemon (`pulseaudio -D` with `module-null-sink`) for real pipeline execution.
-   - Runs `cargo nextest run --workspace --all-features --cargo-profile ci --profile ci`: audio/desktop tests run one at a time, the rest in parallel, a test hung for 2 minutes is killed (see [`.config/nextest.toml`](.config/nextest.toml)), and a JUnit report is uploaded.
+   - Runs `cargo nextest run --workspace --all-features --cargo-profile ci --profile ci`: engine and timing tests run one at a time, the rest in parallel, a test hung for 2 minutes is killed (see [`.config/nextest.toml`](.config/nextest.toml)), and a JUnit report is uploaded.
 
 4. **`windows-check` (Windows Clippy & Tests)**: runs Clippy and the workspace tests on `windows-latest` (x86_64-msvc). It is informational: a failure does not block a release.
 

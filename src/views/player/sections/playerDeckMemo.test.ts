@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { arePlayerDeckPropsEqual } from './playerDeckMemo';
 import { DEFAULT_PLAYBACK_STATUS } from '../../../types/player';

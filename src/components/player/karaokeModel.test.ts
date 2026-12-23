@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { activeLineIndex, shiftLine, toLrcLine, wordProgress } from './karaokeModel';
 import type { LyricLineDto } from './lyricsStore';

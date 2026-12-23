@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
   GRAPHIC_EQ_BAND_SHAPES,

@@ -58,13 +58,17 @@ describe('locale coverage of the built-in preset ids', () => {
   const peqIds = ['flat', 'harman', 'vocal-clarity', 'sub-bass-punch', 'de-esser'];
   const dynamicsIds = ['vintage-tube', 'analog-tape', 'vocal-broadcast', 'lofi-crunch', 'ear-safe', 'bypass'];
 
-  it.each(supportedLanguages.map((l) => l.code))('%s localises every built-in preset id', async (code) => {
-    const loc = await loadLocale(code);
-    const missing = [
-      ...eqIds.filter((id) => !presetLabel(loc, 'eq', id, '')),
-      ...peqIds.filter((id) => !presetLabel(loc, 'peq', id, '') || !presetDescription(loc, 'peq', id)),
-      ...dynamicsIds.filter((id) => !presetLabel(loc, 'dynamics', id, '') || !presetDescription(loc, 'dynamics', id)),
-    ];
+  it('every language localises every built-in preset id', async () => {
+    const missing: string[] = [];
+    for (const { code } of supportedLanguages) {
+      const loc = await loadLocale(code);
+      const ids = [
+        ...eqIds.filter((id) => !presetLabel(loc, 'eq', id, '')),
+        ...peqIds.filter((id) => !presetLabel(loc, 'peq', id, '') || !presetDescription(loc, 'peq', id)),
+        ...dynamicsIds.filter((id) => !presetLabel(loc, 'dynamics', id, '') || !presetDescription(loc, 'dynamics', id)),
+      ];
+      missing.push(...ids.map((id) => `${code}: ${id}`));
+    }
     expect(missing).toEqual([]);
   });
 });
