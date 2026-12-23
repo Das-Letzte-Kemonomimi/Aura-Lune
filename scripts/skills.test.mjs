@@ -47,18 +47,23 @@ describe('linkAuthored + checkSkills', () => {
     write('skills-lock.json', JSON.stringify({ version: 2, skills: { 'tauri-v2': {} } }));
     write('.agents/skills/tauri-v2/SKILL.md', skillMd('tauri-v2'));
     fs.mkdirSync(path.join(root, '.claude/skills'), { recursive: true });
-    fs.symlinkSync('../../.agents/skills/tauri-v2', path.join(root, '.claude/skills/tauri-v2'));
+    // Windows lets every account create a junction, but not a symlink. Other systems ignore the type.
+    fs.symlinkSync('../../.agents/skills/tauri-v2', path.join(root, '.claude/skills/tauri-v2'), 'junction');
+  };
+
+  /** Where a link points: relative on Linux, absolute for a Windows junction. */
+  const linkTarget = (link) => {
+    const full = path.join(root, link);
+    return path.resolve(path.dirname(full), fs.readlinkSync(full));
   };
 
   it('links repo base skills for Antigravity and Claude Code and passes the check', () => {
     setup();
     linkAuthored(root, discoverAuthored(root));
-    expect(fs.readlinkSync(path.join(root, '.agents/skills/audio-dsp-change'))).toBe(
-      '../../skills/audio/audio-dsp-change',
-    );
-    expect(fs.readlinkSync(path.join(root, '.claude/skills/audio-dsp-change'))).toBe(
-      '../../.agents/skills/audio-dsp-change',
-    );
+    expect(linkTarget('.agents/skills/audio-dsp-change')).toBe(path.join(root, 'skills/audio/audio-dsp-change'));
+    expect(linkTarget('.claude/skills/audio-dsp-change')).toBe(path.join(root, '.agents/skills/audio-dsp-change'));
+    const isAbsolute = path.isAbsolute(fs.readlinkSync(path.join(root, '.agents/skills/audio-dsp-change')));
+    expect(isAbsolute).toBe(process.platform === 'win32');
     expect(fs.readFileSync(path.join(root, '.claude/skills/audio-dsp-change/SKILL.md'), 'utf8')).toContain(
       'name: audio-dsp-change',
     );

@@ -36,3 +36,6 @@ All tests across the workspace are decoupled from production source files into d
 - `./tests/run_all_tests.sh --fast`: Runs checks without long-running audio playback tests.
 - `./tests/run_all_tests.sh --bundle`: Tests local AppImage bundling if dependencies are present.
 
+### On Windows
+`tests/run_all_tests.ps1` runs the same stages with `-Fix`, `-Fast` and `-Bundle` (NSIS installer instead of the AppImage). Stage 7 also parses the PowerShell scripts. It needs Git for Windows for `bash -n`, sets `AURALUNE_HEADLESS_AUDIO=1` unless you set it yourself, and restores the environment when it ends.
+

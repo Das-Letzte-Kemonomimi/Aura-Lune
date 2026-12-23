@@ -313,7 +313,7 @@ Quality gates by language:
 | Changelog (`src/data/changelog.json`) | `npm run changelog:validate` (also covered by `npm test`) |
 | Shell scripts (`.sh`) | `bash -n <file>` |
 | Skills (`skills/`) | `npm run skills:check` |
-| Everything | `./tests/run_all_tests.sh --fix` (formats Rust first, then runs the CI-parity suite) |
+| Everything | `./tests/run_all_tests.sh --fix`, on Windows `.\tests\run_all_tests.ps1 -Fix` (formats Rust first, then runs the CI-parity suite) |
 
 **Releasing** is prepared locally with one command; the stable release publishes automatically when pushing `main`:
 
@@ -429,6 +429,15 @@ The repository provides a single, zero-Python bash script that mirrors the CI jo
 ./tests/run_all_tests.sh --fix     # run `cargo fmt --all` first, then the suite
 ./tests/run_all_tests.sh --fast    # format, lint, typecheck and clippy only (skips the audio tests)
 ./tests/run_all_tests.sh --bundle  # also build the AppImage (mirrors the dev-release job)
+```
+
+On Windows, use the PowerShell version with the same stages. It finds GStreamer and `vcpkg_installed` itself (in a git worktree, the ones of the main checkout) and runs the audio tests without a sound device, as CI does:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\run_all_tests.ps1          # full suite
+powershell -ExecutionPolicy Bypass -File tests\run_all_tests.ps1 -Fix     # format Rust first
+powershell -ExecutionPolicy Bypass -File tests\run_all_tests.ps1 -Fast    # skip the audio tests
+powershell -ExecutionPolicy Bypass -File tests\run_all_tests.ps1 -Bundle  # also build and verify the NSIS installer
 ```
 
 The script executes seven sequential stages:

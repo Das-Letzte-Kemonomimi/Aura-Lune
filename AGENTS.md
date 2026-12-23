@@ -52,7 +52,7 @@ Run the checks for every language you touched, after your last edit. A task is d
 | `src/data/changelog.json` | `npm run changelog:validate` |
 | `skills/` | `npm run skills:check` |
 | Shell scripts | `bash -n <file>` |
-| Several areas | `./tests/run_all_tests.sh --fix` (formats Rust, then runs the full CI-parity suite; `--fast` skips the long audio tests) |
+| Several areas | `./tests/run_all_tests.sh --fix` (formats Rust, then runs the full CI-parity suite; `--fast` skips the long audio tests). On Windows: `.\tests\run_all_tests.ps1 -Fix` |
 
 For the whole Rust workspace use `cargo nextest run --workspace --all-features`, as CI does. Without nextest, use `cargo test --workspace --all-features -- --test-threads=1`: audio and desktop tests share system state and fail when run in parallel. Playback tests need the GStreamer plugins listed in `DEVELOPMENT.md`.
 
