@@ -9,9 +9,7 @@ import {
 } from '../../types/player';
 import { type QueueItem, type PlaybackQueue } from '../../types/queue';
 import type { Playlist } from '../../types/playlist';
-import { type VolumeOsdPosition } from '../player';
-import { DesktopLyricsOverlay } from '../player';
-import { CommandPaletteModal } from './CommandPaletteModal';
+import type { VolumeOsdPosition } from '../player/VolumeOsd';
 import { SongActionsHost } from './SongActionsHost';
 import { DescribePlaylistHost } from './DescribePlaylistHost';
 import type { ToastAction } from '../../hooks/useToasts';
@@ -19,6 +17,8 @@ import { formatTimeMs } from '../../utils/timeFormat';
 import type { TrackStatsData } from './TrackStatsModal';
 import type { ExportFormProps } from './export/ExportForm';
 
+const DesktopLyricsOverlay = React.lazy(() => import('../player/DesktopLyricsOverlay').then((m) => ({ default: m.DesktopLyricsOverlay })));
+const CommandPaletteModal = React.lazy(() => import('./CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal })));
 const PlaylistSelectModal = React.lazy(() => import('./PlaylistSelectModal').then((m) => ({ default: m.PlaylistSelectModal })));
 const KeyboardShortcutsModal = React.lazy(() => import('./KeyboardShortcutsModal').then((m) => ({ default: m.KeyboardShortcutsModal })));
 const CoverArtPickerModal = React.lazy(() => import('./CoverArtPickerModal').then((m) => ({ default: m.CoverArtPickerModal })));
@@ -28,7 +28,7 @@ const ExportModal = React.lazy(() => import('./ExportModal').then((m) => ({ defa
 const AnalogLoFiModal = React.lazy(() => import('./AnalogLoFiModal').then((m) => ({ default: m.AnalogLoFiModal })));
 const AudioHealthCheckModal = React.lazy(() => import('./AudioHealthCheckModal').then((m) => ({ default: m.AudioHealthCheckModal })));
 const SoundscapeModal = React.lazy(() => import('./SoundscapeModal').then((m) => ({ default: m.SoundscapeModal })));
-const HarmonicSuggesterModal = React.lazy(() => import('./HarmonicSuggesterModal').then((m) => ({ default: m.HarmonicSuggesterModal })));
+const HarmonicSuggesterHost = React.lazy(() => import('./HarmonicSuggesterHost').then((m) => ({ default: m.HarmonicSuggesterHost })));
 const AutoEqModal = React.lazy(() => import('./AutoEqModal').then((m) => ({ default: m.AutoEqModal })));
 const ParametricEqModal = React.lazy(() => import('./ParametricEqModal').then((m) => ({ default: m.ParametricEqModal })));
 const DynamicsStudioModal = React.lazy(() => import('./DynamicsStudioModal').then((m) => ({ default: m.DynamicsStudioModal })));
@@ -49,7 +49,7 @@ const DuplicateFinderModal = React.lazy(() => import('./DuplicateFinderModal').t
 const FileRenamerModal = React.lazy(() => import('./FileRenamerModal').then((m) => ({ default: m.FileRenamerModal })));
 const SaveQueueModal = React.lazy(() => import('./SaveQueueModal').then((m) => ({ default: m.SaveQueueModal })));
 const AddRadioStationModal = React.lazy(() => import('./AddRadioStationModal').then((m) => ({ default: m.AddRadioStationModal })));
-import { type AmbienceMode } from '../player';
+import type { AmbienceMode } from '../player/ambienceModes';
 import { fmt } from '../../utils/fmt';
 import type { PracticeMode } from '../../hooks/usePracticeMode';
 import { effectivePitchSemitones, playbackSpeed } from '../../utils/playbackSpeed';
@@ -552,107 +552,24 @@ export const AppModalsContainer: React.FC<AppModalsContainerProps> = React.memo(
 
       {/* Harmonic mixing & DJ crossfade modal */}
       {isHarmonicSuggesterOpen && (
-        <HarmonicSuggesterModal
-          isOpen={isHarmonicSuggesterOpen}
+        <HarmonicSuggesterHost
           onClose={() => setIsHarmonicSuggesterOpen(false)}
-          currentTrack={
-            currentPlayingTrack
-              ? {
-                id: currentPlayingTrack.id,
-                uri: currentPlayingTrack.path,
-                title: currentPlayingTrack.title,
-                artist: currentPlayingTrack.artist,
-                album: currentPlayingTrack.album_id
-                  ? albums.find((a) => a.id === currentPlayingTrack.album_id)?.title || null
-                  : null,
-                duration_ms: currentPlayingTrack.duration_ms,
-                bpm: currentPlayingTrack.bpm,
-                initial_key: currentPlayingTrack.initial_key,
-              }
-              : status.current_track
-                ? {
-                  id: status.current_track.track_id || 0,
-                  uri: status.current_track.uri,
-                  title: status.current_track.title,
-                  artist: status.current_track.artist,
-                  album: status.current_track.album,
-                  duration_ms: status.current_track.duration_ms,
-                  bpm:
-                    tracks.find(
-                      (t) =>
-                        (status.current_track?.track_id && t.id === status.current_track.track_id) ||
-                        t.path === status.current_track?.uri
-                    )?.bpm || null,
-                  initial_key:
-                    tracks.find(
-                      (t) =>
-                        (status.current_track?.track_id && t.id === status.current_track.track_id) ||
-                        t.path === status.current_track?.uri
-                    )?.initial_key || null,
-                }
-                : null
-          }
-          libraryTracks={tracks.map((t) => ({
-            id: t.id,
-            uri: t.path,
-            title: t.title,
-            artist: t.artist,
-            album: t.album_id ? albums.find((a) => a.id === t.album_id)?.title || null : null,
-            duration_ms: t.duration_ms,
-            bpm: t.bpm,
-            initial_key: t.initial_key,
-          }))}
-          onPlayTrack={async (ht) => {
-            const fullTrack = tracks.find((t) => t.id === ht.id);
-            if (fullTrack) {
-              setIsHarmonicSuggesterOpen(false);
-              if (status.state === 'Playing') {
-                const curBpm =
-                  currentPlayingTrack?.bpm || tracks.find((t) => t.path === status.current_track?.uri)?.bpm;
-                const targetBpm = fullTrack.bpm;
-                if (curBpm && curBpm > 0 && targetBpm && targetBpm > 0) {
-                  const ratio = Math.min(1.25, Math.max(0.8, Math.round((targetBpm / curBpm) * 100) / 100));
-                  if (Math.abs(ratio - 1.0) > 0.01) {
-                    await handleTempoChange(ratio);
-                  }
-                }
-
-                await enqueueMixNextTrack(fullTrack);
-                await handleNext();
-                showMessage(
-                  fmt(loc.notifications.djMixTransition, fullTrack.title, (crossfadeDuration / 1000).toFixed(1))
-                );
-              } else {
-                handlePlayLibraryTrack(fullTrack);
-              }
-            }
-          }}
-          onEnqueueTrack={(ht, playNext) => {
-            const fullTrack = tracks.find((t) => t.id === ht.id);
-            if (fullTrack) {
-              if (playNext) {
-                handleAddTrackNextToQueue(fullTrack);
-              } else {
-                handleAddTrackToQueue(fullTrack);
-              }
-            }
-          }}
-          onSyncTempo={(targetBpm) => {
-            const curBpm = currentPlayingTrack?.bpm;
-            if (curBpm && curBpm > 0) {
-              const ratio = Math.min(3.0, Math.max(0.25, Math.round((targetBpm / curBpm) * 100) / 100));
-              handleTempoChange(ratio);
-              showMessage(
-                fmt(loc.notifications.tempoMatched, String(ratio), curBpm.toFixed(1), targetBpm.toFixed(1))
-              );
-            } else {
-              showMessage(loc.notifications.noBpmDetected, true);
-            }
-          }}
-          crossfadeDurationMs={crossfadeDuration}
+          currentPlayingTrack={currentPlayingTrack}
+          status={status}
+          tracks={tracks}
+          albums={albums}
+          crossfadeDuration={crossfadeDuration}
           onSetCrossfadeDuration={handleCrossfadeDurationChange}
           onTrackKeyBpmUpdated={handleTrackKeyBpmUpdated}
-          currentLang={language}
+          enqueueMixNextTrack={enqueueMixNextTrack}
+          onNext={handleNext}
+          onPlayLibraryTrack={handlePlayLibraryTrack}
+          onAddTrackNextToQueue={handleAddTrackNextToQueue}
+          onAddTrackToQueue={handleAddTrackToQueue}
+          onTempoChange={handleTempoChange}
+          showMessage={showMessage}
+          language={language}
+          loc={loc}
         />
       )}
 

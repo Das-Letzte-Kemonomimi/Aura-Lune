@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   GRIP_GUTTER_PX,
   TrackTableFooter,
   TrackTableHeader,
-  TrackTableRow,
+  TRACK_ROW_GAP_PX,
+  trackTableRowHeightPx,
   useRowKeyboard,
   useRowSelection,
   useTrackTableFit,
@@ -28,6 +29,9 @@ import {
 } from '../../../components/ui/icons';
 import { useNodeWidth } from '../../../hooks/useElementWidth';
 import type { LibraryTableConfigApi } from '../../../hooks/useLibraryTableConfig';
+import { useStableCallback } from '../../../hooks/useStableCallback';
+import { useFontDelta } from '../../../hooks/useTypography';
+import { useVirtualScroll } from '../../../hooks/useVirtualScroll';
 import type { Translations } from '../../../i18n';
 import { requestSongCredits, requestSongRadio } from '../../../state/songActions';
 import type { AlbumRecord, TrackRecord } from '../../../types/library';
@@ -40,7 +44,6 @@ import { formatAlbumDuration } from '../../../utils/timeFormat';
 import { LibraryBulkActions } from '../../library/sections/LibraryBulkActions';
 import {
   createLibraryCellEnv,
-  renderLibraryCell,
   type LibraryCellEnv,
   type LibraryRowActions,
 } from '../../library/sections/libraryColumnCells';
@@ -48,7 +51,11 @@ import type { LibraryColumnId } from '../../library/sections/libraryColumnsModel
 import type { LibrarySortField } from '../../library/sections/trackModel';
 import type { TrackMenuEntry } from '../../library/sections/trackRowParts';
 import type { PlaylistTrackEntry, SortDirection } from '../playlistModel';
+import { PlaylistTrackRow, type PlaylistRowHandlers } from './PlaylistTrackRow';
 import { usePlaylistPointerDrag } from './usePlaylistPointerDrag';
+
+/** Rows kept above and below the visible ones: more than a Page key moves, so only Home and End leave them. */
+const OVERSCAN_ROWS = 12;
 
 export interface PlaylistTrackTableProps {
   playlist: Playlist;
@@ -125,6 +132,19 @@ export function PlaylistTrackTable(props: PlaylistTrackTableProps) {
   const { cfg } = table;
   const tableRef = useRef<HTMLDivElement>(null);
   const rowsRef = useRef<HTMLDivElement>(null);
+  /** The page's scroller, which the table shares with the playlist's header. */
+  const scrollerRef = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    scrollerRef.current = rowsRef.current?.closest('main') ?? null;
+  });
+  const rowHeight = trackTableRowHeightPx(cfg.compact, useFontDelta());
+  const { startIndex, endIndex, topSpacerHeight, bottomSpacerHeight, scrollToIndex } = useVirtualScroll({
+    itemCount: entries.length,
+    itemHeight: rowHeight + TRACK_ROW_GAP_PX,
+    containerRef: scrollerRef,
+    tableRef: rowsRef,
+    overscan: OVERSCAN_ROWS,
+  });
   const [measureEl, setMeasureEl] = useState<HTMLDivElement | null>(null);
   const fit = useTrackTableFit(cfg, useNodeWidth(measureEl), GRIP_GUTTER_PX);
   const { hiddenByFit, shown } = fit;
@@ -141,14 +161,21 @@ export function PlaylistTrackTable(props: PlaylistTrackTableProps) {
     onMove: onMoveEntries,
   });
 
-  // A row moved with the keyboard keeps the focus at its new place, even when swapping identical duplicate tracks.
+  // A row moved with the keyboard keeps the focus at its new place, even when swapping identical duplicate
+  // tracks. A row that is not rendered yet gets it once the list has scrolled there.
   const refocus = useRef<number | null>(null);
-  const [reorderSeq, setReorderSeq] = useState(0);
+  const [refocusSeq, setRefocusSeq] = useState(0);
+  const focusLater = (position: number) => {
+    refocus.current = position;
+    setRefocusSeq((n) => n + 1);
+  };
   useEffect(() => {
     if (refocus.current === null) return;
-    rowsRef.current?.querySelector<HTMLElement>(`[data-row="${refocus.current}"]`)?.focus();
+    const row = rowsRef.current?.querySelector<HTMLElement>(`[data-row="${refocus.current}"]`);
+    if (!row) return;
     refocus.current = null;
-  }, [contentKey, reorderSeq]);
+    row.focus();
+  }, [contentKey, refocusSeq, startIndex, endIndex]);
 
   const playlistRef: PlaylistRef = { id: playlist.id, name: playlist.name };
   const entryOf = (row: HTMLElement): PlaylistTrackEntry | undefined => entries[Number(row.dataset.row)];
@@ -165,8 +192,7 @@ export function PlaylistTrackTable(props: PlaylistTrackTableProps) {
       ? (row, delta) => {
           const from = Number(row.dataset.row);
           if (from + delta < 0 || from + delta >= entries.length) return;
-          refocus.current = from + delta;
-          setReorderSeq((n) => n + 1);
+          focusLater(from + delta);
           onMoveEntries([from], delta < 0 ? from - 1 : from + 2);
         }
       : undefined,
@@ -174,6 +200,14 @@ export function PlaylistTrackTable(props: PlaylistTrackTableProps) {
     onClear: selection.clear,
     hasSelection: selected.size > 0,
     resetKey: contentKey,
+    virtual: {
+      rowCount: entries.length,
+      reveal: (position, range) => {
+        if (range) selection.toggle(entries[position].entryIndex, true);
+        scrollToIndex(position);
+        focusLater(position);
+      },
+    },
   });
 
   const [nowSec] = useState(() => Math.floor(Date.now() / 1000));
@@ -191,7 +225,10 @@ export function PlaylistTrackTable(props: PlaylistTrackTableProps) {
     return createLibraryCellEnv(loc, actions, formatTime, nowSec);
   }, [formatTime, loc, nowSec, onAddTrackToQueue, onOpenContainingFolder, onSetRating, onShowStats, onToggleFavorite]);
 
-  const menuEntries = (track: TrackRecord, entryIndex: number, album: AlbumRecord | undefined): TrackMenuEntry[] => {
+  const play = useStableCallback((track: TrackRecord, entryIndex: number) => onPlayTrackAt(track, entryIndex, playlistRef));
+  const toggle = useStableCallback(selection.toggle);
+  const startDrag = useStableCallback(handlePointerDown);
+  const menuEntries = useStableCallback((track: TrackRecord, entryIndex: number, album: AlbumRecord | undefined): TrackMenuEntry[] => {
     const { onAddTrackNext, onOpenAlbum, onCreateStemProject } = props;
     const entry = (label: string, Icon: typeof Play, onSelect: TrackMenuEntry['onSelect']): TrackMenuEntry => ({ label, icon: <Icon size={15} />, onSelect });
     return [
@@ -209,7 +246,11 @@ export function PlaylistTrackTable(props: PlaylistTrackTableProps) {
       entry(loc.library.openContainingFolder, FolderOpen, (e) => onOpenContainingFolder(track.path, e)),
       entry(loc.playlists.removeTrack, Trash2, (e) => props.onRemoveEntry(playlist.id, entryIndex, track.id, e)),
     ];
-  };
+  });
+  const handlers = useMemo<PlaylistRowHandlers>(
+    () => ({ play, toggle, menuEntries, startDrag }),
+    [menuEntries, play, startDrag, toggle],
+  );
 
   if (totalTracksCount === 0) {
     return (
@@ -237,6 +278,8 @@ export function PlaylistTrackTable(props: PlaylistTrackTableProps) {
 
   const currentId = currentPlayingTrack?.id ?? activeTrackId;
   const playsThisPlaylist = nowPlayingPlaylist?.playlistId === playlist.id;
+  // The tab stop stays on a rendered row, so Tab always reaches the list.
+  const tabStop = Math.min(Math.max(focusRow, startIndex), endIndex - 1);
 
   return (
     <div className="relative -mb-5">
@@ -257,41 +300,34 @@ export function PlaylistTrackTable(props: PlaylistTrackTableProps) {
             onMove={table.move}
           />
           <div role="rowgroup" ref={rowsRef} {...rowGroupProps} className="flex flex-col gap-0.5 pt-1.5">
-            {entries.map(({ track, entryIndex }, position) => {
-              const album = track.album_id != null ? albumsById.get(track.album_id) : undefined;
-              const isCurrent = currentId === track.id && (!playsThisPlaylist || nowPlayingPlaylist?.playlistIndex === entryIndex);
-              const rowEnv = { ...env, actions: { ...env.actions, menuEntries: () => menuEntries(track, entryIndex, album) } };
-              const row = {
-                track,
-                index: entryIndex,
-                album,
-                isCurrent,
-                compact: cfg.compact,
-                showCovers: cfg.showCovers,
-                artistShown: shown.includes('artist'),
-                albumShown: shown.includes('album'),
-              };
+            {topSpacerHeight > 0 && <div aria-hidden="true" style={{ height: topSpacerHeight - TRACK_ROW_GAP_PX }} />}
+            {entries.slice(startIndex, endIndex).map(({ track, entryIndex }, offset) => {
+              const position = startIndex + offset;
               const isLast = position === entries.length - 1;
               return (
-                <TrackTableRow
+                <PlaylistTrackRow
                   key={`${track.id}-${entryIndex}`}
+                  track={track}
+                  entryIndex={entryIndex}
                   position={position}
-                  rowIndex={position + 2}
-                  selectLabel={fmt(loc.library.selectRow, track.title)}
-                  current={isCurrent}
+                  album={track.album_id != null ? albumsById.get(track.album_id) : undefined}
+                  current={currentId === track.id && (!playsThisPlaylist || nowPlayingPlaylist?.playlistIndex === entryIndex)}
                   selected={selected.has(entryIndex)}
-                  focusable={position === Math.min(focusRow, entries.length - 1)}
-                  compact={cfg.compact}
-                  shown={shown}
-                  renderCell={(id) => renderLibraryCell(id, row, rowEnv)}
-                  onPlay={() => onPlayTrackAt(track, entryIndex, playlistRef)}
-                  onToggle={(range) => selection.toggle(entryIndex, range)}
-                  grip={canReorder ? { label: loc.queue.dragHandle, onPointerDown: (e) => handlePointerDown(entryIndex, e) } : undefined}
-                  dropSide={!isDragging ? undefined : insertSlot === position ? 'before' : isLast && insertSlot === entries.length ? 'after' : undefined}
+                  focusable={position === tabStop}
                   dragged={isDragging && draggedIndices.has(entryIndex)}
+                  dropSide={!isDragging ? undefined : insertSlot === position ? 'before' : isLast && insertSlot === entries.length ? 'after' : undefined}
+                  canReorder={canReorder}
+                  compact={cfg.compact}
+                  showCovers={cfg.showCovers}
+                  shown={shown}
+                  height={rowHeight}
+                  env={env}
+                  handlers={handlers}
+                  loc={loc}
                 />
               );
             })}
+            {bottomSpacerHeight > 0 && <div aria-hidden="true" style={{ height: bottomSpacerHeight - TRACK_ROW_GAP_PX }} />}
           </div>
         </div>
 

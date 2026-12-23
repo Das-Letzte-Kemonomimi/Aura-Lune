@@ -10,7 +10,8 @@ import {
   SkipForward,
   Waves,
 } from '../../../components/ui/icons';
-import { VolumeIcon, VolumeSlider, WaveformCanvas } from '../../../components';
+import { VolumeIcon, VolumeSlider } from '../../../components/player/VolumeSlider';
+import { WaveformCanvas } from '../../../components/player/WaveformCanvas';
 import { Badge, Button, Chip, IconButton, ToolGroup } from '../../../components/ui';
 import type { Language, Translations } from '../../../i18n';
 import { useLivePositionMs, useLiveVolume } from '../../../state/livePlayback';

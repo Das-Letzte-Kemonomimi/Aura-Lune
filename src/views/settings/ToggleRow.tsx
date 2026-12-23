@@ -1,7 +1,7 @@
 import type React from 'react';
 import { useId } from 'react';
 import { SettingRow } from '../../components/ui';
-import { ToggleSwitch } from '../../components';
+import { ToggleSwitch } from '../../components/common/ToggleSwitch';
 
 export interface ToggleRowProps {
   title: string;

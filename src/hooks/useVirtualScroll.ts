@@ -19,6 +19,17 @@ export interface VirtualScrollResult {
   topSpacerHeight: number;
   bottomSpacerHeight: number;
   isVirtualizing: boolean;
+  /** Scrolls a row to the middle of the container. */
+  scrollToIndex: (index: number) => void;
+}
+
+/** Distance (layout px) from the top of the scrolled content to the list. */
+function listOffset(container: HTMLElement, list: HTMLElement | null | undefined): number {
+  if (!list) return 0;
+  const box = container.getBoundingClientRect();
+  // Rects may include the UI scale (CSS `zoom` on the document), which `scrollTop` never does.
+  const scale = container.offsetHeight > 0 && box.height > 0 ? box.height / container.offsetHeight : 1;
+  return Math.max(0, Math.round((list.getBoundingClientRect().top - box.top) / scale + container.scrollTop));
 }
 
 /**
@@ -47,15 +58,8 @@ export function useVirtualScroll({
     const scrollTop = container.scrollTop;
     const clientHeight = container.clientHeight || window.innerHeight;
 
-    let offsetTop = 0;
-    if (tableRef?.current && container) {
-      const tableRect = tableRef.current.getBoundingClientRect();
-      const containerRect = container.getBoundingClientRect();
-      offsetTop = Math.max(0, Math.round(tableRect.top - containerRect.top + scrollTop));
-    }
-
     // Number of pixels scrolled into the table
-    const scrollInside = Math.max(0, scrollTop - offsetTop);
+    const scrollInside = Math.max(0, scrollTop - listOffset(container, tableRef?.current));
 
     const rawStart = Math.floor(scrollInside / itemHeight);
     const visibleCount = Math.ceil(clientHeight / itemHeight);
@@ -102,6 +106,16 @@ export function useVirtualScroll({
     calculateRange();
   }, [itemCount, calculateRange]);
 
+  const scrollToIndex = useCallback(
+    (index: number) => {
+      const container = containerRef.current;
+      if (!container) return;
+      const rowTop = listOffset(container, tableRef?.current) + index * itemHeight;
+      container.scrollTop = Math.max(0, rowTop - (container.clientHeight - itemHeight) / 2);
+    },
+    [containerRef, itemHeight, tableRef],
+  );
+
   const startIndex = Math.min(range.start, Math.max(0, itemCount - 1));
   const endIndex = Math.min(range.end, itemCount);
 
@@ -114,5 +128,6 @@ export function useVirtualScroll({
     topSpacerHeight,
     bottomSpacerHeight,
     isVirtualizing: itemCount > 50,
+    scrollToIndex,
   };
 }

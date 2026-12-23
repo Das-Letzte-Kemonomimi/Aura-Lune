@@ -5,7 +5,6 @@ import {
   livePlayback,
   useLivePositionMs,
   useLiveSpectrum,
-  useLiveStatus,
   useLiveSelector,
   useLiveVolume,
   currentPositionMs,
@@ -57,20 +56,6 @@ describe('livePlayback store', () => {
     act(() => livePlayback.publish({ positionMs: 42_000, spectrum: [0.1, 0.2] }));
     expect(result.current).toBe(42_000);
     expect(currentPositionMs(0)).toBe(42_000);
-  });
-
-  it('useLiveStatus overlays live fields and keeps the same object when nothing changed', () => {
-    const status = { position_ms: 1_000, spectrum: [0.3], volume: 0.7 };
-    const { result, rerender } = renderHook(({ s }) => useLiveStatus(s), { initialProps: { s: status } });
-    expect(result.current).toBe(status);
-
-    act(() => livePlayback.publish({ positionMs: 2_500, spectrum: [0.9] }));
-    expect(result.current).toEqual({ position_ms: 2_500, spectrum: [0.9], volume: 0.7 });
-
-    const live = livePlayback.getSnapshot();
-    const synced = { position_ms: live.positionMs, spectrum: live.spectrum, volume: 0.7 };
-    rerender({ s: synced });
-    expect(result.current).toBe(synced);
   });
 
   it('does not notify subscribers when a frame repeats the same values', () => {

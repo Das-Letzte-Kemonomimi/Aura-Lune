@@ -12,6 +12,12 @@ export interface RowKeyboardOptions {
   hasSelection?: boolean;
   /** Resets the tab-stop row back to 0 when the page or list changes. */
   resetKey?: string;
+  /** For a list that renders only its visible rows: how many rows it has, and how to get to one that is not rendered. */
+  virtual?: {
+    rowCount: number;
+    /** Shows and focuses the row at `position`; with `range` it also extends the selection to it. */
+    reveal: (position: number, range: boolean) => void;
+  };
 }
 
 const PAGE_ROWS = 10;
@@ -21,7 +27,7 @@ const PAGE_ROWS = 10;
  * arrows, Home, End and Page keys move from there. Enter plays, Space selects, Ctrl+A selects all and
  * Escape clears. Handled keys never reach the player's own hotkeys.
  */
-export function useRowKeyboard({ onPlay, onToggle, onReorder, onSelectAll, onClear, hasSelection = true, resetKey = '' }: RowKeyboardOptions) {
+export function useRowKeyboard({ onPlay, onToggle, onReorder, onSelectAll, onClear, hasSelection = true, resetKey = '', virtual }: RowKeyboardOptions) {
   const [focusState, setFocusState] = useState({ resetKey, row: 0 });
   const focusRow = focusState.resetKey === resetKey ? focusState.row : 0;
 
@@ -29,7 +35,7 @@ export function useRowKeyboard({ onPlay, onToggle, onReorder, onSelectAll, onCle
     const row = e.target as HTMLElement;
     if (!row.matches('[data-row]')) return;
     const rows = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[data-row]'));
-    const at = rows.indexOf(row);
+    const at = virtual ? Number(row.dataset.row) : rows.indexOf(row);
     const done = () => {
       e.preventDefault();
       e.stopPropagation();
@@ -63,7 +69,7 @@ export function useRowKeyboard({ onPlay, onToggle, onReorder, onSelectAll, onCle
       onClear();
       return;
     }
-    const last = rows.length - 1;
+    const last = (virtual?.rowCount ?? rows.length) - 1;
     const next =
       e.key === 'ArrowDown' ? at + 1
       : e.key === 'ArrowUp' ? at - 1
@@ -74,7 +80,13 @@ export function useRowKeyboard({ onPlay, onToggle, onReorder, onSelectAll, onCle
       : null;
     if (next === null) return;
     done();
-    const target = rows[Math.min(Math.max(next, 0), last)];
+    const position = Math.min(Math.max(next, 0), last);
+    const target = virtual ? rows.find((candidate) => candidate.dataset.row === String(position)) : rows[position];
+    if (!target) {
+      if (e.shiftKey && !hasSelection) onToggle(row, false);
+      virtual?.reveal(position, e.shiftKey);
+      return;
+    }
     if (e.shiftKey && target !== row) {
       if (!hasSelection) onToggle(row, false);
       onToggle(target, true);

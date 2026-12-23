@@ -195,17 +195,17 @@ describe('UpdatesSettingsView release notes', () => {
 describe('UpdatesSettingsView layout', () => {
   afterEach(cleanup);
 
-  it('keeps the automatic check switch next to "Check now" and lists the changelog below', () => {
+  it('keeps the automatic check switch next to "Check now" and lists the changelog below', async () => {
     const p = props();
     render(<UpdatesSettingsView {...p} />);
     fireEvent.click(screen.getByRole('switch', { name: loc.updates.autoCheck }));
     expect(p.onToggleAutoCheck).toHaveBeenCalledWith(false);
-    expect(screen.getByRole('heading', { name: loc.changelog.title })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: loc.changelog.title })).toBeTruthy();
     expect(screen.queryByText(loc.changelog.devBadge)).toBeNull();
   });
 
-  it('shows dev changelog entries when running on the dev channel', () => {
+  it('shows dev changelog entries when running on the dev channel', async () => {
     render(<UpdatesSettingsView {...props({ buildInfo: { ...build, channel: 'dev' } })} />);
-    expect(screen.getByText(loc.changelog.devBadge)).toBeTruthy();
+    expect(await screen.findByText(loc.changelog.devBadge)).toBeTruthy();
   });
 });

@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { parseBoolean, usePersistedState } from './usePersistedState';
 import { OPEN_SETTINGS_EVENT } from '../state/settingsNavigation';
 import type { TrackRecord } from '../types/player';
-import type { TrackStatsData } from '../components';
+import type { TrackStatsData } from '../components/modals/TrackStatsModal';
 
 export type { SettingsTab } from '../types/navigation';
 import { normalizeSettingsTab, type LegacySettingsTab, type SettingsTab } from '../types/navigation';

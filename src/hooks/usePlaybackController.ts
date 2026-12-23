@@ -2,6 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from
 import { errorMessage, invoke } from '../api/ipc';
 import { setSetting } from '../api/settings';
 import { livePlayback, currentVolume, syncSpectrumEnabled } from '../state/livePlayback';
+import { clearRecapCache } from '../state/recapCache';
 import { shouldCommitStatus } from '../state/statusCommit';
 import { useTauriEvent } from './useTauriEvent';
 import type { PlaybackProgress, PlaybackStatus } from '../types/playback';
@@ -438,6 +439,7 @@ export function usePlaybackController({
 
   // The backend ticker records plays (even with the window hidden) and reports each new one.
   useTauriEvent<PlayRecordedPayload>('auralune://play-recorded', (payload) => {
+    clearRecapCache();
     setTracks((prev) =>
       prev.map((t) =>
         t.id === payload.track_id

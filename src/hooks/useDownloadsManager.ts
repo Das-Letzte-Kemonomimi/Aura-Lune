@@ -13,6 +13,7 @@ import type {
 } from '../types/downloads';
 import type { TrackRecord } from '../types/library';
 import type { ExternalToolsStatus } from '../types/tools';
+import { useShallowMemo } from './useShallowMemo';
 import { useTauriEvent } from './useTauriEvent';
 
 export const YTDLP_PROGRESS_EVENT = 'auralune://ytdlp-download-progress';
@@ -321,7 +322,7 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
     });
   }, []);
 
-  return {
+  return useShallowMemo({
     jobs,
     ytdlpMissing,
     defaultDir,
@@ -353,7 +354,7 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
     playItem,
     playItemNext,
     queueItem,
-  };
+  });
 }
 
 export type DownloadsManager = ReturnType<typeof useDownloadsManager>;

@@ -39,6 +39,7 @@ import {
   compareOptionalNumber,
 } from '../views/library/sections/albumModel';
 import { parseBoolean, parseOneOf, usePersistedState } from './usePersistedState';
+import { clearRecapCache } from '../state/recapCache';
 import { useTauriEvent } from './useTauriEvent';
 import { useLibraryRefresh } from './useLibraryRefresh';
 import { useLibraryFolders } from './useLibraryFolders';
@@ -53,6 +54,8 @@ export type AlbumGridSize = 'compact' | 'medium' | 'large';
 export type SmartPlaylistFilter =
   | 'all' | 'favorites' | 'history' | 'top_played' | 'hires' | 'forgotten' | 'high_bpm' | 'top_rated' | 'downloaded'
   | SavedSmartFilter;
+
+const NO_TRACKS: TrackRecord[] = [];
 
 const parseAlbumViewMode = (raw: string): AlbumViewMode | undefined =>
   raw === 'grid' || raw === 'list' ? raw : undefined;
@@ -591,7 +594,16 @@ export function useLibraryManager({
   const albumsWithCoverCount = useMemo(() => albums.filter((a) => !!a.cover_path).length, [albums]);
   const albumsWithoutCoverCount = useMemo(() => albums.length - albumsWithCoverCount, [albums, albumsWithCoverCount]);
 
+  // Only albums without stored totals need the songs, so other song changes leave the order alone.
+  const albumOrderNeedsTracks =
+    isLibraryActive &&
+    albums.length > 0 &&
+    (((albumSortField === 'tracks' || albumSortField === 'duration') && !('track_count' in albums[0])) ||
+      (albumSortField === 'year' && !('min_year' in albums[0])));
+  const albumOrderTracks = albumOrderNeedsTracks ? tracks : NO_TRACKS;
+
   const sortedAlbums = useMemo(() => {
+    if (!isLibraryActive) return albums;
     const q = normalizeStr(deferredSearch.trim());
     const list = albums.filter((a) => {
       if (albumCoverFilter === 'with-cover' && !a.cover_path) return false;
@@ -611,7 +623,7 @@ export function useLibraryManager({
           albumMetaMap.set(a.id, { count: a.track_count, duration: a.duration_ms });
         }
       } else {
-        for (const t of tracks) {
+        for (const t of albumOrderTracks) {
           if (t.album_id != null) {
             const cur = albumMetaMap.get(t.album_id) || { count: 0, duration: 0 };
             cur.count += 1;
@@ -631,7 +643,7 @@ export function useLibraryManager({
               }
               return m;
             }
-            return buildAlbumMinYearMap(tracks);
+            return buildAlbumMinYearMap(albumOrderTracks);
           })()
         : null;
 
@@ -660,7 +672,7 @@ export function useLibraryManager({
       return albumSortOrder === 'asc' ? cmp : -cmp;
     });
     return list;
-  }, [albumCoverFilter, albumSortField, albumSortOrder, albumTextById, albums, deferredSearch, tracks]);
+  }, [albumCoverFilter, albumOrderTracks, albumSortField, albumSortOrder, albumTextById, albums, deferredSearch, isLibraryActive]);
 
   // 7. Search input ref
   const librarySearchInputRef = useRef<HTMLInputElement>(null);
@@ -864,9 +876,10 @@ export function useLibraryManager({
     }
   }, [setFilePath, setStatus]);
 
-  const loadLibrary = useCallback(async () => {
+  const loadLibrary = useCallback(async ({ skipAutoActivate = false }: { skipAutoActivate?: boolean } = {}) => {
     try {
       lastSelfReloadAtRef.current = Date.now();
+      clearRecapCache();
       const [summary, statsAlbums] = await Promise.all([
         invoke<LibrarySummary | undefined>('get_library_summary'),
         invoke<AlbumWithStatsRecord[] | undefined>('get_library_albums_with_stats'),
@@ -883,7 +896,7 @@ export function useLibraryManager({
         }
         if (summary.total_tracks === 0) {
           await loadSampleIfEmpty();
-        } else {
+        } else if (!skipAutoActivate) {
           invoke<LibraryTrackPage | undefined>('query_library_tracks', {
             query: { sort_field: 'default', sort_order: 'asc', page: 1, page_size: 1 },
           })
@@ -914,7 +927,7 @@ export function useLibraryManager({
 
       if (safeTracks.length === 0) {
         await loadSampleIfEmpty();
-      } else {
+      } else if (!skipAutoActivate) {
         activateFirstTrack(safeTracks[0]);
       }
     } catch (e: unknown) {
@@ -932,59 +945,17 @@ export function useLibraryManager({
     }
   });
 
+  /** Adds files or folders to the library. `false` means nothing was scanned. */
   const handleScanPaths = useCallback(async (
     paths: string[],
     options?: { skipAutoActivate?: boolean },
-  ): Promise<{ tracks: TrackRecord[]; albums: AlbumRecord[] } | null> => {
-    if (!paths || paths.length === 0) return null;
+  ): Promise<boolean> => {
+    if (!paths || paths.length === 0) return false;
     setIsScanning(true);
     try {
       const summary = await invoke<ScanSummaryDto>('scan_paths', { paths });
       setScanResult(summary);
-      lastSelfReloadAtRef.current = Date.now();
-      const updatedTracks = await invoke<TrackRecord[]>('get_library_tracks');
-      const updatedAlbums = await invoke<AlbumRecord[]>('get_library_albums');
-      fullTracksLoadedRef.current = true;
-      setTracks(updatedTracks ?? []);
-      setAlbums(updatedAlbums ?? []);
-      setLibrarySummary({
-        total_tracks: (updatedTracks ?? []).length,
-        total_albums: (updatedAlbums ?? []).length,
-        total_duration_ms: (updatedTracks ?? []).reduce((acc, tr) => acc + (tr.duration_ms || 0), 0),
-      });
-      setLibraryVersion((v) => v + 1);
-
-      if (updatedTracks.length > 0 && !options?.skipAutoActivate) {
-        setStatus((prev) => {
-          const isSampleTrack = !prev.current_track?.track_id && (
-            prev.current_track?.id === 'default-sample-track-skrzydla-biale' ||
-            prev.current_track?.title === 'Skrzydła Białe'
-          );
-          if (isSampleTrack && prev.state !== 'Playing') {
-            const first = updatedTracks[0];
-            setActiveTrackId(first.id);
-            setFilePath(first.path);
-            invoke('set_active_track', { trackId: first.id }).catch((e: unknown) =>
-              console.warn('Failed to set active track:', errorMessage(e))
-            );
-            return {
-              ...prev,
-              position_ms: 0,
-              duration_ms: first.duration_ms,
-              current_track: {
-                id: `track-${first.id}`,
-                uri: first.path,
-                track_id: first.id,
-                title: first.title,
-                artist: first.artist,
-                album: null,
-                duration_ms: first.duration_ms,
-              },
-            };
-          }
-          return prev;
-        });
-      }
+      await loadLibrary({ skipAutoActivate: options?.skipAutoActivate });
 
       if (summary.errors > 0) {
         showMessage(
@@ -996,14 +967,14 @@ export function useLibraryManager({
           `Added to the library: ${summary.new_or_updated_tracks} indexed (found: ${summary.total_files_found}).`,
         );
       }
-      return { tracks: updatedTracks, albums: updatedAlbums };
+      return true;
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-      return null;
+      return false;
     } finally {
       setIsScanning(false);
     }
-  }, [loc.common.errorPrefix, setActiveTrackId, setFilePath, setStatus, showMessage, setTracks]);
+  }, [loadLibrary, loc.common.errorPrefix, showMessage]);
 
   const handleScanLibrary = useCallback(async () => {
     setIsScanning(true);

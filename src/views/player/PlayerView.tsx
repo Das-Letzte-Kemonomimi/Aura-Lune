@@ -1,6 +1,6 @@
 import type { AppTab } from '../../types/navigation';
 import React from 'react';
-import type { TapeType } from '../../components';
+import type { TapeType } from '../../components/player/tapeThemes';
 import type { AlbumRecord, DspEngineType, TrackRecord, PlaybackStatus } from '../../types/player';
 import type { SpectralBandTriple } from '../../types/analysis';
 import { type QueueItem, type PlaybackQueue, type QueueCleanupAction } from '../../types/queue';
@@ -9,7 +9,7 @@ import type { PlaylistOrigin } from '../../utils/playlistOrigins';
 import type { PracticeSession } from '../../hooks/usePracticeMode';
 import type { DspCombinationInfo } from '../dsp/DspStudioView';
 import { type Language, getTranslations } from '../../i18n';
-import type { AmbienceMode } from '../../components/player';
+import type { AmbienceMode } from '../../components/player/ambienceModes';
 import type { PlayerTab } from '../../hooks/usePlayerTab';
 import { useStageSize } from '../../hooks/useStageSize';
 import { parseBoolean, usePersistedState } from '../../hooks/usePersistedState';

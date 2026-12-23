@@ -7,8 +7,8 @@ import {
   BarChart2,
   Sliders,
 } from '../ui/icons';
-import { ChordTimelineView } from '../player';
-import { PianoRollView } from '../player';
+import { ChordTimelineView } from '../player/ChordTimelineView';
+import { PianoRollView } from '../player/piano-roll/PianoRollView';
 import { StemMixerModal } from './StemMixerModal';
 import { ModelManagerModal } from './ModelManagerModal';
 import { StemProjectsLibraryView } from '../../views/stems/StemProjectsLibraryView';

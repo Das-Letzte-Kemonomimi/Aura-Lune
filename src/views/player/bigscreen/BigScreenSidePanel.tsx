@@ -1,5 +1,5 @@
 import React from 'react';
-import { LyricsView } from '../../../components';
+import { LyricsView } from '../../../components/player/LyricsView';
 import type { VocalsState } from '../../../hooks/useKaraokeVocals';
 import type { Language, Translations } from '../../../i18n';
 import type { BigScreenSidePanel as BigScreenSidePanelKind } from './bigScreenModel';

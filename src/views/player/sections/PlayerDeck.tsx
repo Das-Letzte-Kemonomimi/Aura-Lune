@@ -1,5 +1,8 @@
 import React, { useMemo } from 'react';
-import { CoverArtStage, TapeDeckWidget, VinylTurntable, VuMeterWidget } from '../../../components';
+import { CoverArtStage } from '../../../components/player/CoverArtStage';
+import { TapeDeckWidget } from '../../../components/player/TapeDeckWidget';
+import { VinylTurntable } from '../../../components/player/VinylTurntable';
+import { VuMeterWidget } from '../../../components/player/VuMeterWidget';
 import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { useLiveSelector } from '../../../state/livePlayback';

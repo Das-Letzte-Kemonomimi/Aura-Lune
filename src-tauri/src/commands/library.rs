@@ -272,6 +272,32 @@ pub async fn get_library_tracks(
     state.db.list_tracks().await.map_err(CommandError::from)
 }
 
+/// A library track found by its path, with its album's title.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct FoundTrackDto {
+    pub track: TrackRecord,
+    pub album: Option<String>,
+}
+
+/// Looks up library tracks by path or `file://` URI. The answer has one entry per path, in order;
+/// `null` means the library does not hold it.
+#[tauri::command]
+pub async fn find_library_tracks(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+) -> Result<Vec<Option<FoundTrackDto>>, CommandError> {
+    let ids = state.db.find_track_ids_by_paths_or_uris(&paths).await?;
+    let track_ids: Vec<i64> = ids.values().copied().collect();
+    let tracks = state.db.get_tracks_with_album_by_ids(&track_ids).await?;
+    Ok(paths
+        .iter()
+        .map(|path| {
+            let (track, album) = tracks.get(ids.get(path)?)?.clone();
+            Some(FoundTrackDto { track, album })
+        })
+        .collect())
+}
+
 /// Runs the one-shot startup tag refresh for tracks scanned before `CURRENT_TAG_VERSION` (e.g. genres).
 pub async fn run_startup_tag_refresh(state: &AppState, app_handle: &AppHandle) {
     let _guard = state.jobs.tag_refresh.lock.lock().await;

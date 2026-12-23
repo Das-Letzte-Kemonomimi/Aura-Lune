@@ -11,7 +11,7 @@ import { useLibraryFilterChips } from './sections/useLibraryFilterChips';
 import type { LibraryColumnId } from './sections/libraryColumnsModel';
 import React, { Suspense, useMemo, useState } from "react";
 import { formatAlbumDuration } from "../../utils/timeFormat";
-import { FacetsFilterPane } from '../../components';
+import { FacetsFilterPane } from '../../components/library/FacetsFilterPane';
 import type { AlbumRecord, TrackRecord, PlaybackStatus, ReleaseCandidateDto } from '../../types/player';
 import type {
   AlbumWithStatsRecord,
@@ -30,7 +30,7 @@ import { LibraryScanPanel } from './sections/LibraryScanPanel';
 import { LibraryHeader } from './sections/LibraryHeader';
 import { LibraryRefreshPanel } from './sections/LibraryRefreshPanel';
 import { Card, ViewPage } from '../../components/ui';
-import { LibraryContentSkeleton } from '../../components';
+import { LibraryContentSkeleton } from '../../components/layout/skeletons/LibraryViewSkeleton';
 
 const LibraryTracksView = React.lazy(() => import('./sections/LibraryTracksView').then((m) => ({ default: m.LibraryTracksView })));
 const LibraryAlbumGrid = React.lazy(() => import('./sections/LibraryAlbumGrid').then((m) => ({ default: m.LibraryAlbumGrid })));

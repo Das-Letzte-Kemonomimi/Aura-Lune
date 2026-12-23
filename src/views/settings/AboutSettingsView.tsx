@@ -5,18 +5,8 @@ import { Badge, Button, Callout, SettingRow, SettingsGroup } from '../../compone
 import { type Language, type Translations } from '../../i18n';
 import type { BuildInfo } from '../../types/updates';
 import { usePlatformCapabilities } from '../../utils/platform';
-import rawReleases from '../../data/changelog.json';
 import { DiagnosticsSection } from './DiagnosticsSection';
 import { SettingsPage } from './SettingsPage';
-
-const DEFAULT_AUTHOR = 'Das Letzte Kemonomimi & Kamuri';
-
-/** Byline for the running version, read from the changelog (the single source of truth for credits). */
-const resolveAuthor = (version: string): string => {
-  const releases: { version: string; author?: string }[] = rawReleases;
-  const release = releases.find((r) => r.version === version) ?? releases[0];
-  return release?.author || DEFAULT_AUTHOR;
-};
 
 export interface AboutSettingsViewProps {
   appIconStyle: 'lineout' | 'classic';
@@ -73,7 +63,7 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
         <>
           {loc.settings.version} {appVersion}
           {buildInfo ? ` (${buildInfo.channel} • ${buildInfo.commit_short})` : ''} • {loc.settings.author}:{' '}
-          {resolveAuthor(appVersion)}
+          {__APP_AUTHOR__}
           <span className="mt-1 block text-xs leading-normal text-fg-muted">
             {platformLabel} High-Fidelity DSP &amp; {caps.audio_backend_label} Audio Engine • Extensible foobar2000-like flexibility, anime aesthetics &amp;
             real-time pitch/tempo modulation.

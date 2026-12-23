@@ -18,7 +18,7 @@ import { type Theme } from '../../types/theme';
 import { cn } from '../../utils/cn';
 import { BRIGHT_WALLPAPER_MIN_DIM } from '../../utils/wallpaperBrightness';
 import { isVideoBackgroundRef } from '../../utils/mediaUrl';
-import { type VolumeOsdPosition } from '../../components';
+import type { VolumeOsdPosition } from '../../components/player/VolumeOsd';
 import { useFontSize, useSystemFonts, useUiFont } from '../../hooks/useTypography';
 import { FONT_SIZE_DEFAULT, FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize } from '../../utils/typography';
 import { NavTabsPicker } from './appearance/NavTabsPicker';

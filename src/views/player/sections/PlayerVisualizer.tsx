@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { SpectrumVisualizer } from '../../../components';
+import { SpectrumVisualizer } from '../../../components/player/SpectrumVisualizer';
 import { Button, IconButton, Popover } from '../../../components/ui';
 import { LayoutGrid, Maximize2, Minimize2 } from '../../../components/ui/icons';
 import { useShortcutTitle } from '../../../hooks/useShortcutBindings';

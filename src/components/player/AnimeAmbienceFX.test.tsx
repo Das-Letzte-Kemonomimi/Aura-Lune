@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { AnimeAmbienceFX } from './AnimeAmbienceFX';
 import { installCanvasMock, installFakeRaf, type CanvasMock, type FakeRaf } from '../../test/canvasMock';
@@ -54,5 +54,25 @@ describe('AnimeAmbienceFX', () => {
     rerender(<AnimeAmbienceFX mode="off" />);
     raf.step(34);
     expect(raf.pending()).toBe(0);
+  });
+});
+
+describe('with reduced motion', () => {
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('shows a still picture and draws it again after a resize', () => {
+    render(<AnimeAmbienceFX mode="snow" />);
+    const drawn = count('clearRect');
+    expect(drawn).toBeGreaterThan(0);
+    for (let i = 0; i < 5; i++) raf.step(34);
+    expect(count('clearRect')).toBe(drawn);
+
+    window.dispatchEvent(new Event('resize'));
+    expect(count('clearRect')).toBe(drawn + 1);
   });
 });

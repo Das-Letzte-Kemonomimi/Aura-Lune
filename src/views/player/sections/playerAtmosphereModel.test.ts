@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { getTranslations } from '../../../i18n';
-import type { AmbienceMode } from '../../../components/player';
+import type { AmbienceMode } from '../../../components/player/ambienceModes';
 import { ambienceName, isSleepTimerActive, sleepTimerLabel } from './playerAtmosphereModel';
 
 const loc = getTranslations('en');

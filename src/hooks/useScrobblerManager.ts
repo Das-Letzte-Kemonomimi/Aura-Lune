@@ -1,17 +1,18 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import { getSetting, setSetting } from '../api/settings';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
 
 export interface UseScrobblerManagerOptions {
-  isSettingsOpen: boolean;
+  /** Whether the settings page that shows the Discord connection is open. */
+  isDiscordStatusShown: boolean;
   showMessage: (msg: string, isError?: boolean) => void;
   loc: Translations;
 }
 
 export function useScrobblerManager({
-  isSettingsOpen,
+  isDiscordStatusShown,
   showMessage,
   loc,
 }: UseScrobblerManagerOptions) {
@@ -20,6 +21,10 @@ export function useScrobblerManager({
   const [discordRpcConnected, setDiscordRpcConnected] = useState<boolean>(false);
   const [discordClientId, setDiscordClientId] = useState<string>('1563876157387186226');
   const [isEditingDiscordClientId, setIsEditingDiscordClientId] = useState<boolean>(false);
+  const isEditingDiscordClientIdRef = useRef(isEditingDiscordClientId);
+  useEffect(() => {
+    isEditingDiscordClientIdRef.current = isEditingDiscordClientId;
+  }, [isEditingDiscordClientId]);
 
   const handleToggleDiscordRpc = useCallback(async (enabled: boolean) => {
     setDiscordRpcEnabled(enabled);
@@ -107,22 +112,24 @@ export function useScrobblerManager({
   }, []);
 
   useEffect(() => {
-    if (!isSettingsOpen) return;
-    const interval = setInterval(() => {
+    if (!isDiscordStatusShown) return;
+    const poll = () => {
       invoke<{ enabled: boolean; connected: boolean; client_id: string }>('get_discord_rpc_status')
         .then((st) => {
           if (st) {
             setDiscordRpcEnabled(st.enabled);
             setDiscordRpcConnected(st.connected);
-            if (!isEditingDiscordClientId) {
+            if (!isEditingDiscordClientIdRef.current) {
               setDiscordClientId(st.client_id || '1563876157387186226');
             }
           }
         })
         .catch((e: unknown) => console.warn('Failed to poll Discord RPC status:', errorMessage(e)));
-    }, 3000);
+    };
+    poll();
+    const interval = setInterval(poll, 3000);
     return () => clearInterval(interval);
-  }, [isEditingDiscordClientId, isSettingsOpen]);
+  }, [isDiscordStatusShown]);
 
   // 2. ListenBrainz Scrobbler State
   const [listenbrainzToken, setListenbrainzToken] = useState<string>('');

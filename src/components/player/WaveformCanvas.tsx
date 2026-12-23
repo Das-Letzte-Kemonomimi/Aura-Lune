@@ -20,6 +20,7 @@ import { formatTime } from '../../utils/timeFormat';
 import { cn } from '../../utils/cn';
 import { useWaveformStyle, type WaveformStyle } from './waveformStyle';
 import { WaveformStyleSwitch } from './WaveformStyleSwitch';
+import { prefersReducedMotion } from '../../utils/prefersReducedMotion';
 
 export type { WaveformStyle } from './waveformStyle';
 
@@ -78,10 +79,6 @@ function resolveCssColor(color: string | undefined, fallback: string): string {
     }
   }
   return trimmed;
-}
-
-function prefersReducedMotion(): boolean {
-  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
@@ -192,6 +189,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
     layers: WaveLayers | null;
   }>({ key: '', peaks: null, bands: null, layers: null });
   // Gradient of the loading baseline, rebuilt only on size/colour changes.
+  const loopGradientRef = useRef<{ key: string; fill: CanvasGradient } | null>(null);
   const gradientsRef = useRef<{ key: string; horizontal: CanvasGradient | null }>({
     key: '',
     horizontal: null,
@@ -409,10 +407,14 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
 
         // Loop highlight area between A and B
         if (xA !== null && xB !== null && xB > xA) {
-          const loopGrad = ctx.createLinearGradient(xA, 0, xB, 0);
-          loopGrad.addColorStop(0, 'rgba(6, 182, 212, 0.22)');
-          loopGrad.addColorStop(1, 'rgba(244, 63, 94, 0.22)');
-          ctx.fillStyle = loopGrad;
+          const loopKey = `${xA}:${xB}`;
+          if (loopGradientRef.current?.key !== loopKey) {
+            const fill = ctx.createLinearGradient(xA, 0, xB, 0);
+            fill.addColorStop(0, 'rgba(6, 182, 212, 0.22)');
+            fill.addColorStop(1, 'rgba(244, 63, 94, 0.22)');
+            loopGradientRef.current = { key: loopKey, fill };
+          }
+          ctx.fillStyle = loopGradientRef.current.fill;
           ctx.fillRect(xA, 0, xB - xA, canvasHeight);
 
           // Loop edges (subtle light accents)

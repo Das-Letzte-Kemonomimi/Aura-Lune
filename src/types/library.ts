@@ -126,6 +126,12 @@ export interface LibraryTrackPage {
   groups?: LibraryTrackGroup[];
 }
 
+/** A library track found by its path, with its album's title (`find_library_tracks`). */
+export interface FoundTrack {
+  track: TrackRecord;
+  album: string | null;
+}
+
 export interface AlbumWithStatsRecord extends AlbumRecord {
   track_count: number;
   duration_ms: number;

@@ -6,7 +6,7 @@ import type { AutoEqProfile } from '../../../utils/autoEqDatabase';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
 import { engineError, matchEngineToTarget } from '../../../utils/graphicEqMatch';
-import { ToggleSwitch } from '../../common';
+import { ToggleSwitch } from '../../common/ToggleSwitch';
 import { GraphicEqCurve } from '../../eq/GraphicEqCurve';
 import { Badge, Button, Card, EmptyState, SettingRow } from '../../ui';
 import type { AppliedSettings } from './autoEqPane';

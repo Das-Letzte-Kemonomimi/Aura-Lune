@@ -3,7 +3,7 @@ import { getDocumentZoom } from '../../../utils/canvasDraw';
 
 export interface UsePlaylistPointerDragOptions {
   enabled: boolean;
-  /** Element whose children are the rows, in order. */
+  /** Element that holds the rendered rows (`data-row` = position in the playlist), in order. */
   rowsRef: React.RefObject<HTMLElement | null>;
   selectedIndices: ReadonlySet<number>;
   onMove: (fromIndices: number[], insertSlot: number) => void | Promise<void>;
@@ -58,14 +58,15 @@ export function usePlaylistPointerDrag({
       const list = rowsRef.current;
       if (!s || !list) return;
 
-      const rows = Array.from(list.children) as HTMLElement[];
-      let slot = rows.length;
-      for (let i = 0; i < rows.length; i += 1) {
-        const rect = rows[i].getBoundingClientRect();
+      let slot = 0;
+      for (const row of list.querySelectorAll<HTMLElement>('[data-row]')) {
+        const position = Number(row.dataset.row);
+        const rect = row.getBoundingClientRect();
         if (clientY < rect.top + rect.height / 2) {
-          slot = i;
+          slot = position;
           break;
         }
+        slot = position + 1;
       }
       if (s.insertSlot !== slot) {
         s.insertSlot = slot;

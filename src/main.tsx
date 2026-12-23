@@ -1,14 +1,9 @@
 import { StrictMode, Component, Suspense, type ReactNode, type ErrorInfo } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/outfit';
-import '@fontsource/jetbrains-mono/400.css';
-import '@fontsource/jetbrains-mono/500.css';
-// Real bold cuts for readouts styled `font-mono font-semibold|bold|extrabold` (otherwise synthesised).
-import '@fontsource/jetbrains-mono/600.css';
-import '@fontsource/jetbrains-mono/700.css';
-import '@fontsource/jetbrains-mono/800.css';
+import '@fontsource-variable/jetbrains-mono';
 import './index.css';
-import App from './App.tsx';
+import { LazyApp } from './LazyApp';
 import { LazyDownloadsWindow } from './views/downloads/LazyDownloadsWindow';
 import { applyStoredTypography } from './utils/typography';
 import { installGlobalErrorHandlers, reportFrontendError } from './utils/frontendErrorLogger';
@@ -148,13 +143,7 @@ const isDownloadsWindow =
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      {isDownloadsWindow ? (
-        <Suspense fallback={null}>
-          <LazyDownloadsWindow />
-        </Suspense>
-      ) : (
-        <App />
-      )}
+      <Suspense fallback={null}>{isDownloadsWindow ? <LazyDownloadsWindow /> : <LazyApp />}</Suspense>
     </ErrorBoundary>
   </StrictMode>,
 );

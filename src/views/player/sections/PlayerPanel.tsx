@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { LyricsView } from '../../../components';
+import { LyricsView } from '../../../components/player/LyricsView';
 import { Card, Chip } from '../../../components/ui';
 import { Square, Tv } from '../../../components/ui/icons';
 import { PLAYER_TABS, type PlayerTab } from '../../../hooks/usePlayerTab';

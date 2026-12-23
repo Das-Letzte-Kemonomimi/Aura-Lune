@@ -229,3 +229,83 @@ describe('PlaylistsView', () => {
     expect(props.onAddTracksToPlaylist).toHaveBeenCalledWith(1, [12]);
   });
 });
+
+describe('a long playlist', () => {
+  const VIEW = 460;
+  const LENGTH = 1_000;
+  const longRows = () => screen.getAllByRole('row').slice(1);
+  const position = (row: Element | null) => Number((row as HTMLElement | null)?.dataset.row);
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(VIEW);
+    // jsdom has no layout: the list moves up as its page scrolls.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const scrolled = this.getAttribute('role') === 'rowgroup' ? (this.closest('main')?.scrollTop ?? 0) : 0;
+      return { top: -scrolled, height: 0 } as DOMRect;
+    });
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      cb(0);
+      return 1;
+    });
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const openLong = () => {
+    const songs = Array.from({ length: LENGTH }, (_, i) => makeTrack(i + 1, `Song ${i + 1}`, 1));
+    const props = buildProps({
+      selectedPlaylist: makePlaylist({ id: 1, name: 'Long', track_count: LENGTH }),
+      playlistTracks: songs,
+      tracks: songs,
+    });
+    const view = render(
+      <main>
+        <PlaylistsView {...props} />
+      </main>,
+    );
+    return { props, main: view.container.querySelector('main') as HTMLElement };
+  };
+
+  it('renders only the rows around the visible ones', () => {
+    const { main } = openLong();
+    expect(longRows().length).toBeLessThan(60);
+    expect(screen.getByRole('table').getAttribute('aria-rowcount')).toBe(String(LENGTH + 1));
+
+    main.scrollTop = 500 * 46;
+    fireEvent.scroll(main);
+    const shown = longRows().map(position);
+    expect(shown).toContain(500);
+    expect(shown).not.toContain(0);
+    expect(shown.length).toBeLessThan(60);
+  });
+
+  it('goes to the last song with End, and selects up to it with Shift', () => {
+    const { main } = openLong();
+    const first = longRows()[0];
+    first.focus();
+    fireEvent.keyDown(first, { key: 'End', shiftKey: true });
+    fireEvent.scroll(main);
+    expect(position(document.activeElement)).toBe(LENGTH - 1);
+    expect(screen.getByRole('button', { name: loc.playlists.removeSelected })).toBeTruthy();
+    expect(longRows().every((row) => (within(row).getByRole('checkbox') as HTMLInputElement).checked)).toBe(true);
+  });
+
+  it('drops a dragged song at its place in the playlist, not in the rendered rows', () => {
+    const { props, main } = openLong();
+    main.scrollTop = 500 * 46;
+    fireEvent.scroll(main);
+    for (const row of longRows()) {
+      const top = (position(row) - 500) * 46;
+      row.getBoundingClientRect = () => ({ top, height: 44 }) as DOMRect;
+    }
+    const row = longRows().find((candidate) => position(candidate) === 500) as HTMLElement;
+    fireEvent.pointerDown(within(row).getByTitle(loc.queue.dragHandle), { button: 0, pointerId: 1, clientX: 0, clientY: 10 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 0, clientY: 5 * 46 + 1 });
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    expect(props.onMovePlaylistTracks).toHaveBeenCalledWith(1, [500], 505);
+  });
+});

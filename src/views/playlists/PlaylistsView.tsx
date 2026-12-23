@@ -11,7 +11,7 @@ import { requestDescribePlaylist } from '../../state/describePlaylist';
 import { fmt } from '../../utils/fmt';
 import type { PlaylistOrigin, PlaylistRef } from '../../utils/playlistOrigins';
 import { Button, Card, ConfirmDialog, EmptyState, IconButton, TextField, ViewPage } from '../../components/ui';
-import { PlaylistTracksSkeleton } from '../../components';
+import { PlaylistTracksSkeleton } from '../../components/layout/skeletons/PlaylistsViewSkeleton';
 import { LibraryColumnPicker } from '../library/sections/LibraryColumnPicker';
 import type { LibraryColumnId } from '../library/sections/libraryColumnsModel';
 import type { LibrarySortField } from '../library/sections/trackModel';

@@ -5,7 +5,7 @@ import { PlayerPanel, type PlayerPanelProps } from './PlayerPanel';
 import { DEFAULT_PLAYBACK_STATUS } from '../../../types/player';
 import { getTranslations } from '../../../i18n';
 
-vi.mock('../../../components', () => ({ LyricsView: () => <p>words</p> }));
+vi.mock('../../../components/player/LyricsView', () => ({ LyricsView: () => <p>words</p> }));
 vi.mock('./PlayerQueuePanel', () => ({ PlayerQueuePanel: () => <p>songs</p> }));
 
 afterEach(cleanup);

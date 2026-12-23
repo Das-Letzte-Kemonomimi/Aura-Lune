@@ -19,16 +19,14 @@ import type { useMusicBrainzManager } from './useMusicBrainzManager';
 import type { useAudioMasteringEffects } from './useAudioMasteringEffects';
 import type { useSearchIntegrations } from './useSearchIntegrations';
 import type { DownloadsManager } from './useDownloadsManager';
-import type {
-  PlayerViewProps,
-  LibraryViewProps,
-  DspStudioViewProps,
-  PlaylistsViewProps,
-  SearchViewProps,
-  StatsDashboardViewProps,
-  DownloadsViewProps,
-} from '../views';
-import type { StemProjectsRouterProps, RadioRouterProps } from '../components';
+import type { PlayerViewProps } from '../views/player/PlayerView';
+import type { LibraryViewProps } from '../views/library/LibraryView';
+import type { DspStudioViewProps } from '../views/dsp/DspStudioView';
+import type { PlaylistsViewProps } from '../views/playlists/PlaylistsView';
+import type { SearchViewProps } from '../views/search/SearchView';
+import type { StatsDashboardViewProps } from '../views/stats/StatsDashboardView';
+import type { DownloadsViewProps } from '../views/downloads/DownloadsView';
+import type { StemProjectsRouterProps, RadioRouterProps } from '../components/layout/MainContentRouter';
 
 /** All values the main view props are built from. */
 export type MainViewInputs = PlayerViewProps &
