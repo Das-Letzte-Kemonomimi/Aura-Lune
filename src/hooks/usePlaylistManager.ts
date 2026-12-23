@@ -64,6 +64,8 @@ export interface UsePlaylistManagerProps {
   showMessage: (msg: string, isError?: boolean, action?: ToastAction) => void;
   setTrackDirectCover?: (c: string | null) => void;
   setActiveTrackId?: (id: number | null) => void;
+  /** Closes the "add to playlist" dialog once the songs are in. */
+  closeAddToPlaylist?: () => void;
 }
 
 export function usePlaylistManager({
@@ -73,6 +75,7 @@ export function usePlaylistManager({
   showMessage,
   setTrackDirectCover,
   setActiveTrackId,
+  closeAddToPlaylist,
 }: UsePlaylistManagerProps) {
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [selectedPlaylist, setSelectedPlaylist] = useState<Playlist | null>(null);
@@ -88,8 +91,6 @@ export function usePlaylistManager({
     selectedPlaylistIdRef.current = selectedPlaylist?.id ?? null;
   }, [selectedPlaylist]);
   const [newPlaylistName, setNewPlaylistName] = useState('');
-  const [showPlaylistModal, setShowPlaylistModal] = useState(false);
-  const [trackToAddToPlaylist, setTrackToAddToPlaylist] = useState<TrackRecord | null>(null);
 
   // Keep the source alongside the persisted queue item ids so playlist actions survive restarts.
   const [queueOrigins, setQueueOrigins] = usePersistedState<PlaylistOrigins>(
@@ -234,8 +235,7 @@ export function usePlaylistManager({
         name: trimmed,
         trackIds,
       });
-      setShowPlaylistModal(false);
-      setTrackToAddToPlaylist(null);
+      closeAddToPlaylist?.();
       await refreshPlaylists();
       if (selectedPlaylistIdRef.current === playlistId) {
         await reloadPlaylistTracks(playlistId);
@@ -244,7 +244,7 @@ export function usePlaylistManager({
     } catch (err: unknown) {
       showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
     }
-  }, [refreshPlaylists, reloadPlaylistTracks, showMessage, t.common.errorPrefix, t.notifications.playlistCreatedMsg, t.notifications.playlistNamePrompt]);
+  }, [closeAddToPlaylist, refreshPlaylists, reloadPlaylistTracks, showMessage, t.common.errorPrefix, t.notifications.playlistCreatedMsg, t.notifications.playlistNamePrompt]);
 
   const handleUpdatePlaylistDetails = useCallback(async (
     playlistId: number,
@@ -372,8 +372,7 @@ export function usePlaylistManager({
   const handleAddTrackToPlaylist = useCallback(async (playlistId: number, trackId: number) => {
     try {
       await invoke('add_track_to_playlist', { playlistId, trackId });
-      setShowPlaylistModal(false);
-      setTrackToAddToPlaylist(null);
+      closeAddToPlaylist?.();
       await refreshPlaylists();
       if (selectedPlaylistIdRef.current === playlistId) {
         const reqId = ++playlistTracksRequestRef.current;
@@ -386,7 +385,7 @@ export function usePlaylistManager({
     } catch (err: unknown) {
       showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
     }
-  }, [showMessage, t.notifications.addedToPlaylistMsg, t.common.errorPrefix, refreshPlaylists]);
+  }, [closeAddToPlaylist, showMessage, t.notifications.addedToPlaylistMsg, t.common.errorPrefix, refreshPlaylists]);
 
   const handleAddTracksToPlaylist = useCallback(async (playlistId: number, trackIds: number[]) => {
     if (trackIds.length === 0) return;
@@ -593,10 +592,6 @@ export function usePlaylistManager({
     isPlaylistTracksLoading,
     newPlaylistName,
     setNewPlaylistName,
-    showPlaylistModal,
-    setShowPlaylistModal,
-    trackToAddToPlaylist,
-    setTrackToAddToPlaylist,
     queueOrigins,
     recordQueueOrigins,
     customRadioStations,

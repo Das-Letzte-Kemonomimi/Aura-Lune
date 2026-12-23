@@ -1,5 +1,5 @@
 /**
- * Single dynamic-import entry for the settings modal chunk. `App.tsx` lazy-loads through it and the
+ * Single dynamic-import entry for the settings modal chunk. `AppShell` lazy-loads through it and the
  * header button warms it on hover, so both share one module request.
  */
 export const loadAppSettingsModal = () =>

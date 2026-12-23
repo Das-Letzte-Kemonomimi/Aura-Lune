@@ -163,7 +163,7 @@ export interface PlayerViewProps {
   handleOpenAlbumInLibrary: (album: AlbumRecord) => void;
   handleRestoreOriginalTrack: () => void;
   handleOpenCreateStemProject: () => void;
-  handleLoadFile: (path: string) => void | Promise<void>;
+  handleLoadFile: (path: string) => void | Promise<unknown>;
   handlePickFiles: () => void;
   formatTime: (ms: number) => string;
   formatTimeMs: (ms: number) => string;

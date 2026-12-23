@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { useShallowMemo } from '../../hooks/useShallowMemo';
 import { isStreamUri } from '../../utils/radioStation';
 import type { BottomPlaybackDockProps } from './BottomPlaybackDock';
+import { isDockVisible } from './dockVisibility';
 import type { usePlaybackController } from '../../hooks/usePlaybackController';
 import type { PlaybackStatus, TrackRecord } from '../../types/player';
 import type { AlbumRecord } from '../../types/library';
@@ -28,7 +29,19 @@ export interface UseBottomPlaybackDockPropsOptions {
   /** Opens Now Playing at its top. */
   onOpenPlayer: () => void;
   setIsBigScreen: (big: boolean) => void;
-  playbackController: ReturnType<typeof usePlaybackController>;
+  playbackController: Pick<
+    ReturnType<typeof usePlaybackController>,
+    | 'handleToggleShuffle'
+    | 'handlePrevious'
+    | 'handlePlayPause'
+    | 'handleNext'
+    | 'handleCycleLoopMode'
+    | 'handleSeek'
+    | 'handleSeekPreview'
+    | 'handleSeekCommit'
+    | 'handleToggleMute'
+    | 'handleVolumeChange'
+  >;
   toggleMiniPlayer: () => void;
   layout: PlayerBarLayout;
   currentAlbum: AlbumRecord | null;
@@ -79,15 +92,7 @@ export function useBottomPlaybackDockProps(
   const libraryTrack = isStream ? null : currentPlayingTrack;
   const isLyricsOpen = showLyrics && activeTab === 'player';
 
-  const isVisible =
-    (activeTab !== 'player' || isPlayerScrolledDown) &&
-    Boolean(
-      status.state === 'Playing' ||
-      status.state === 'Paused' ||
-      currentPlayingTrack ||
-      status.current_track ||
-      filePath
-    );
+  const isVisible = isDockVisible({ activeTab, isPlayerScrolledDown, status, currentPlayingTrack, filePath });
 
   const props = useMemo<BottomPlaybackDockProps>(
     () => ({

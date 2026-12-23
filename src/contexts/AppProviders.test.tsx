@@ -1,0 +1,100 @@
+import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { invokeMock } from '../test/ipcMock';
+import type { TrackRecord } from '../types/library';
+import {
+  useDspActions,
+  useDspState,
+  useLibraryActions,
+  useLibraryState,
+  useModalActions,
+  useModalState,
+  usePlaybackActions,
+  usePlaybackState,
+  usePreferencesActions,
+  usePreferencesState,
+  useShellActions,
+  useShellState,
+} from './appContexts';
+import { AppProviders } from './AppProviders';
+
+vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(() => Promise.resolve(() => undefined)), emit: vi.fn() }));
+
+function useAllContexts() {
+  return {
+    preferences: usePreferencesState(),
+    preferencesActions: usePreferencesActions(),
+    shell: useShellState(),
+    shellActions: useShellActions(),
+    modals: useModalState(),
+    modalActions: useModalActions(),
+    dsp: useDspState(),
+    dspActions: useDspActions(),
+    playback: usePlaybackState(),
+    playbackActions: usePlaybackActions(),
+    library: useLibraryState(),
+    libraryActions: useLibraryActions(),
+  };
+}
+
+type Contexts = ReturnType<typeof useAllContexts>;
+
+async function renderProviders() {
+  const seen: { current: Contexts | null } = { current: null };
+  function Probe() {
+    seen.current = useAllContexts();
+    return null;
+  }
+  render(
+    <AppProviders>
+      <Probe />
+    </AppProviders>,
+  );
+  // Start-up settles before anything is compared.
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  const get = () => {
+    if (!seen.current) throw new Error('The probe has not rendered');
+    return seen.current;
+  };
+  return { get };
+}
+
+/** The contexts that changed, with the names of the values that did. */
+function changedValues(before: Contexts, after: Contexts): string[] {
+  return (Object.keys(before) as (keyof Contexts)[]).flatMap((domain) => {
+    const old = before[domain] as Record<string, unknown>;
+    const now = after[domain] as Record<string, unknown>;
+    return old === now ? [] : Object.keys(now).filter((key) => old[key] !== now[key]).map((key) => `${domain}.${key}`);
+  });
+}
+
+describe('AppProviders', () => {
+  afterEach(cleanup);
+
+  it('changes only the dialog state when a dialog opens', async () => {
+    const { get } = await renderProviders();
+    const before = get();
+    act(() => before.modalActions.setIsShortcutsModalOpen(true));
+    expect(changedValues(before, get())).toEqual(['modals.isShortcutsModalOpen']);
+  });
+
+  it('changes only the message list when a message is shown', async () => {
+    const { get } = await renderProviders();
+    const before = get();
+    act(() => before.preferencesActions.showMessage('Something failed', true));
+    expect(changedValues(before, get())).toEqual(['shell.toasts']);
+  });
+
+  it('closes the "add to playlist" dialog once the song is in', async () => {
+    const { get } = await renderProviders();
+    const track = { id: 7, title: 'Song' } as TrackRecord;
+    act(() => get().modalActions.openAddToPlaylist(track));
+    expect(get().modals.trackToAddToPlaylist).toBe(track);
+
+    await act(() => get().libraryActions.handleAddTrackToPlaylist(3, 7));
+    expect(invokeMock).toHaveBeenCalledWith('add_track_to_playlist', { playlistId: 3, trackId: 7 });
+    await waitFor(() => expect(get().modals.showPlaylistModal).toBe(false));
+  });
+});

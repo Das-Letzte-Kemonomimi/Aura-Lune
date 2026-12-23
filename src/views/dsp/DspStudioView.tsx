@@ -64,47 +64,47 @@ export interface DspStudioViewProps {
   newPresetName: string;
   setNewPresetName: (name: string) => void;
 
-  handleToggleDspAutoStartup: () => void | Promise<void>;
-  handleSaveDspStartupDefault: () => void | Promise<void>;
-  handleResetDsp: () => void | Promise<void>;
-  handleEngineChange: (engine: "Bypass" | "RubberBand" | "SoundTouch") => void | Promise<void>;
-  handleSetDspBlockSize: (size: number) => void | Promise<void>;
+  handleToggleDspAutoStartup: () => void | Promise<unknown>;
+  handleSaveDspStartupDefault: () => void | Promise<unknown>;
+  handleResetDsp: () => void | Promise<unknown>;
+  handleEngineChange: (engine: "Bypass" | "RubberBand" | "SoundTouch") => void | Promise<unknown>;
+  handleSetDspBlockSize: (size: number) => void | Promise<unknown>;
   handlePitchChange: (semitones: number) => void;
   handleTempoChange: (tempoRatio: number) => void;
   handleRateChange: (rateRatio: number) => void;
-  handleBassBoostChange: (boostDb: number) => void | Promise<void>;
-  handleToggleStereoWidener: (active: boolean) => void | Promise<void>;
-  handleStereoWidenerAmountChange: (amount: number) => void | Promise<void>;
-  handleToggleLimiter: (enabled: boolean) => void | Promise<void>;
+  handleBassBoostChange: (boostDb: number) => void | Promise<unknown>;
+  handleToggleStereoWidener: (active: boolean) => void | Promise<unknown>;
+  handleStereoWidenerAmountChange: (amount: number) => void | Promise<unknown>;
+  handleToggleLimiter: (enabled: boolean) => void | Promise<unknown>;
   handleSetCrossfeed: (
     enabled: boolean,
     preset: "Default" | "ChuMoy" | "JanMeier" | "Custom",
     fcut?: number,
     feed?: number
-  ) => void | Promise<void>;
+  ) => void | Promise<unknown>;
   handleUpdateReverb: (
     enabled: boolean,
     roomSize?: number,
     damping?: number,
     width?: number,
     level?: number
-  ) => void | Promise<void>;
-  handleLoadPreset: (preset: DspPresetRecord) => void | Promise<void>;
-  handleSavePreset: () => void | Promise<void>;
-  handleApplySignatureProfile: (profileId: string) => void | Promise<void>;
-  handleToggleEqAutoStartup: () => void | Promise<void>;
-  handleApplyEqPreset: (presetId: string) => void | Promise<void>;
-  handleResetEq: () => void | Promise<void>;
-  handleEqToggle: () => void | Promise<void>;
+  ) => void | Promise<unknown>;
+  handleLoadPreset: (preset: DspPresetRecord) => void | Promise<unknown>;
+  handleSavePreset: () => void | Promise<unknown>;
+  handleApplySignatureProfile: (profileId: string) => void | Promise<unknown>;
+  handleToggleEqAutoStartup: () => void | Promise<unknown>;
+  handleApplyEqPreset: (presetId: string) => void | Promise<unknown>;
+  handleResetEq: () => void | Promise<unknown>;
+  handleEqToggle: () => void | Promise<unknown>;
   handleEqBandChange: (bandIndex: number, gainDb: number) => void | Promise<void>;
   /** Always-on preamp (dB, ±15) and the graphic EQ Auto preamp. */
   preampDb: number;
   preampAuto: boolean;
   autoPreampValue: number;
-  handlePreampChange: (db: number) => void | Promise<void>;
-  handleTogglePreampAuto: () => void | Promise<void>;
+  handlePreampChange: (db: number) => void | Promise<unknown>;
+  handleTogglePreampAuto: () => void | Promise<unknown>;
   /** Clears the clip LED latch. */
-  handleResetClipIndicator: () => void | Promise<void>;
+  handleResetClipIndicator: () => void | Promise<unknown>;
   setIsParametricEqOpen: (open: boolean) => void;
   setIsAutoEqOpen: (open: boolean) => void;
   setIsDynamicsStudioOpen: (open: boolean) => void;

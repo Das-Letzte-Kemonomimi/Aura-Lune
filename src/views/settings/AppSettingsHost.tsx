@@ -1,12 +1,24 @@
-import { AppSettingsModal, type AppSettingsModalProps } from './AppSettingsModal';
-import { useAppSettingsModalProps, type UseAppSettingsModalPropsParams } from './useAppSettingsModalProps';
+import { useCallback } from 'react';
+import { useModalActions, useModalState, usePreferencesState } from '../../contexts/appContexts';
+import { AppSettingsModal } from './AppSettingsModal';
+import { useAppSettingsModalProps } from './useAppSettingsModalProps';
 
-export interface AppSettingsHostProps
-  extends Pick<AppSettingsModalProps, 'onClose' | 'activeTab' | 'onSelectTab' | 'loc' | 'updateAvailable'> {
-  params: UseAppSettingsModalPropsParams;
-}
+/** The settings window. Its props are put together only while it is open. */
+export function AppSettingsHost() {
+  const { loc, updateManager } = usePreferencesState();
+  const { settingsTab } = useModalState();
+  const { setIsSettingsOpen, setSettingsTab } = useModalActions();
+  const close = useCallback(() => setIsSettingsOpen(false), [setIsSettingsOpen]);
 
-/** The settings window with the props of its pages, which are put together only while it is open. */
-export function AppSettingsHost({ params, ...shell }: AppSettingsHostProps) {
-  return <AppSettingsModal isOpen {...shell} {...useAppSettingsModalProps(params)} />;
+  return (
+    <AppSettingsModal
+      isOpen
+      onClose={close}
+      activeTab={settingsTab}
+      onSelectTab={setSettingsTab}
+      loc={loc}
+      updateAvailable={updateManager.hasUpdate}
+      {...useAppSettingsModalProps()}
+    />
+  );
 }

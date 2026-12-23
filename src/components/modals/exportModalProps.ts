@@ -26,7 +26,7 @@ export interface ExportModalSource
   onClose: () => void;
 }
 
-/** Builds the export dialog's form props from the transcode manager and the values it reads from `App`. */
+/** Builds the export dialog's form props from the transcode manager and the values its host reads from the app contexts. */
 export function buildExportFormProps({ transcode, setFilePath, onClose, ...rest }: ExportModalSource): ExportFormProps {
   return {
     ...rest,
