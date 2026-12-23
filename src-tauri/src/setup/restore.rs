@@ -4,11 +4,11 @@
 //! (`startup_tasks`), or by Play when that comes first.
 
 use super::session::{
-    is_demo_session_state, is_radio_session_state, restore_radio_session_item, SavedSessionState,
-    DEFAULT_SAMPLE_ITEM_ID, SESSION_SETTING_KEY,
+    DEFAULT_SAMPLE_ITEM_ID, SESSION_SETTING_KEY, SavedSessionState, is_demo_session_state,
+    is_radio_session_state, restore_radio_session_item,
 };
 use crate::commands::devices::AUDIO_OUTPUT_SETTING;
-use crate::commands::playback::{resolve_or_extract_sample_track, ActiveRadioContext};
+use crate::commands::playback::{ActiveRadioContext, resolve_or_extract_sample_track};
 use audio_engine::AudioEngine;
 use desktop_integration::{MediaControls, MediaTrackInfo};
 use domain::queue::{PlaybackQueue, QueueItem};
@@ -72,10 +72,7 @@ pub(super) fn apply_startup_audio_settings(
                 }
                 info!(
                     "Restored the saved DSP settings on start-up: {:?}, pitch={}, tempo={}, rate={}",
-                    target_engine,
-                    saved.pitch_semitones,
-                    saved.tempo_ratio,
-                    saved.rate_ratio
+                    target_engine, saved.pitch_semitones, saved.tempo_ratio, saved.rate_ratio
                 );
             }
         }

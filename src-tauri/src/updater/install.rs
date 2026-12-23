@@ -1,12 +1,12 @@
 //! Installing a downloaded update: download with SHA-256 verification (logic in `crates/downloads`),
 //! atomic replacement of the AppImage file and a restart through the launcher.
 
-use super::{InstallKind, UpdateAsset, UPDATE_PROGRESS_EVENT};
+use super::{InstallKind, UPDATE_PROGRESS_EVENT, UpdateAsset};
 use crate::commands::error::CommandError;
 use downloads::{DownloadProvider, HttpDownloadProvider};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tauri::{AppHandle, Emitter};
 
 /// Minimum interval between progress events (ms), so the WebView is not flooded.

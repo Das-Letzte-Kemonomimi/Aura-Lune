@@ -1,9 +1,9 @@
 //! FIFO queue manager and background runner for `yt-dlp` audio downloads.
 
 use super::args::{
-    build_download_args, build_output_template, imported_format_label, is_ffmpeg_available,
-    needs_ffmpeg, normalize_bitrate, normalize_folder_structure, parse_stdout_line,
-    resolve_dest_dir, ytdlp_audio_format, DownloadArgsSpec, ParsedProgress, YtDlpStdoutLine,
+    DownloadArgsSpec, ParsedProgress, YtDlpStdoutLine, build_download_args, build_output_template,
+    imported_format_label, is_ffmpeg_available, needs_ffmpeg, normalize_bitrate,
+    normalize_folder_structure, parse_stdout_line, resolve_dest_dir, ytdlp_audio_format,
 };
 use super::{YTDLP_DOWNLOAD_ITEM_DONE_EVENT, YTDLP_DOWNLOAD_PROGRESS_EVENT};
 use crate::commands::error::CommandError;
@@ -210,9 +210,10 @@ impl JobRecord {
             item.state = DownloadJobState::Downloading;
         }
         if let Some(title) = p.title.as_deref()
-            && (item.title.is_empty() || item.title == self.url || item.title == self.title) {
-                item.title = title.to_string();
-            }
+            && (item.title.is_empty() || item.title == self.url || item.title == self.title)
+        {
+            item.title = title.to_string();
+        }
         if let Some(pct) = p.percent {
             item.percent = pct;
         }
@@ -244,10 +245,11 @@ impl JobRecord {
             }
             if !self.is_playlist
                 && let Some(first) = self.items.first_mut()
-                    && first.video_id.is_none() {
-                        first.video_id = Some(vid.to_string());
-                        return 0;
-                    }
+                && first.video_id.is_none()
+            {
+                first.video_id = Some(vid.to_string());
+                return 0;
+            }
         } else if !self.is_playlist && !self.items.is_empty() {
             return 0;
         } else if let Some(pos) = self
@@ -393,10 +395,11 @@ impl YtDlpDownloadManager {
             .map_err(|e| CommandError::from(e).context("Failed to create the target directory"))?;
 
         if let Ok(Some(raw)) = self.db.get_app_setting(CONCURRENCY_SETTING_KEY).await
-            && let Ok(parsed) = raw.trim().parse::<usize>() {
-                self.max_concurrency
-                    .store(parsed.clamp(1, 3), Ordering::Relaxed);
-            }
+            && let Ok(parsed) = raw.trim().parse::<usize>()
+        {
+            self.max_concurrency
+                .store(parsed.clamp(1, 3), Ordering::Relaxed);
+        }
 
         let bitrate = normalize_bitrate(req.bitrate.as_deref()).to_string();
         let folder_structure =
@@ -1023,10 +1026,11 @@ async fn discover_recent_audio(dest_dir: &Path, since: SystemTime) -> Vec<PathBu
             } else if ft.is_file()
                 && domain::paths::has_allowed_extension(&path, domain::paths::AUDIO_EXTENSIONS)
                 && let Ok(meta) = entry.metadata().await
-                    && let Ok(modified) = meta.modified()
-                        && modified >= cutoff {
-                            discovered.push((path, modified));
-                        }
+                && let Ok(modified) = meta.modified()
+                && modified >= cutoff
+            {
+                discovered.push((path, modified));
+            }
         }
     }
     discovered.sort_by_key(|(_, m)| *m);

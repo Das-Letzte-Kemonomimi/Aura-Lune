@@ -1,6 +1,6 @@
 use audio_engine::rt::{
-    bytes_exceed_full_scale, exceeds_full_scale, extend_f32_samples, f32_samples,
-    map_f32_samples_in_place, map_stereo_frames_in_place, process_f32_in_place, RateLimiter,
+    RateLimiter, bytes_exceed_full_scale, exceeds_full_scale, extend_f32_samples, f32_samples,
+    map_f32_samples_in_place, map_stereo_frames_in_place, process_f32_in_place,
 };
 
 fn bytes_of(samples: &[f32]) -> Vec<u8> {

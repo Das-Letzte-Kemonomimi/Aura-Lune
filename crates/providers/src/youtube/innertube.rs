@@ -1,8 +1,8 @@
 //! YouTube Music InnerTube HTTP client (`VisitorData` guest bootstrap + `SAPISIDHASH` auth).
 
-use crate::shared::{now_epoch_ms, ProviderHttp};
 use crate::ProviderError;
-use serde_json::{json, Value};
+use crate::shared::{ProviderHttp, now_epoch_ms};
+use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
 use std::sync::RwLock;
 use std::time::Duration;
@@ -346,12 +346,13 @@ pub fn extract_sapisid(cookie_header: &str) -> Option<String> {
     for target in ["SAPISID", "__Secure-3PAPISID", "__Secure-1PAPISID"] {
         for part in cookie_header.split(';') {
             if let Some((k, v)) = part.trim().split_once('=')
-                && k.trim() == target {
-                    let val = v.trim();
-                    if !val.is_empty() {
-                        return Some(val.to_string());
-                    }
+                && k.trim() == target
+            {
+                let val = v.trim();
+                if !val.is_empty() {
+                    return Some(val.to_string());
                 }
+            }
         }
     }
     None

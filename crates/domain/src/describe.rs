@@ -8,7 +8,7 @@ use crate::smart_playlist::{
     DateTest, MatchMode, NumberTest, SmartRule, SmartRules, SmartSort, SmartSortField, SmartTrack,
     TextTest,
 };
-use crate::sound_matrix::{most_similar, SoundMatrix};
+use crate::sound_matrix::{SoundMatrix, most_similar};
 use std::collections::{HashMap, HashSet};
 
 /// Songs in a described playlist when the description names no number.

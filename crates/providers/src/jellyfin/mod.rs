@@ -6,14 +6,14 @@ mod sync;
 
 pub use client::{JellyfinClient, JellyfinConfig};
 
-use crate::browse_cache::{compute_scope_hash, ProviderBrowseCache};
+use crate::ProviderError;
+use crate::browse_cache::{ProviderBrowseCache, compute_scope_hash};
 use crate::model::{
-    encode_uri_segment, BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind,
-    CollectionDetail, LimitationSeverity, ProviderAuthKind, ProviderAuthStatus,
-    ProviderCapabilities, ProviderLimitation, ResolvedStream,
+    BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
+    LimitationSeverity, ProviderAuthKind, ProviderAuthStatus, ProviderCapabilities,
+    ProviderLimitation, ResolvedStream, encode_uri_segment,
 };
 use crate::provider::MusicProvider;
-use crate::ProviderError;
 use async_trait::async_trait;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -348,9 +348,10 @@ impl MusicProvider for JellyfinProvider {
         let cache_key = params.unwrap_or(category_id);
         let is_random = category_id == "__shelf:random";
         if !is_random
-            && let Some(cached) = self.browse_cache.load_fresh_category_sections(cache_key) {
-                return Ok(cached);
-            }
+            && let Some(cached) = self.browse_cache.load_fresh_category_sections(cache_key)
+        {
+            return Ok(cached);
+        }
         let uid = encode_uri_segment(self.config.user_id.trim());
         let items_path = format!("Users/{uid}/Items");
         let sections = match category_id {

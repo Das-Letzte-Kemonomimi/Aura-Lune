@@ -7,8 +7,8 @@
 
 use crate::sync::LockExt;
 use std::marker::PhantomData;
-use std::sync::atomic::{fence, AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering, fence};
 
 /// How often a streaming-thread read starts over when a write lands in the middle of it.
 const READ_ATTEMPTS: usize = 4;

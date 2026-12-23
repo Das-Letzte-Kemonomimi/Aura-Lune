@@ -1,9 +1,9 @@
 //! Work that runs in the background once the window is on its way.
 
 use super::restore::{announce_paused, offer_demo_track};
+use crate::AppState;
 use crate::commands::playback::{enqueue_and_play_files, extract_audio_paths_from_args};
 use crate::commands::system_icons::update_system_icons;
-use crate::AppState;
 use audio_engine::sync::{LockExt, RwLockExt};
 use domain::queue::QueueItem;
 use std::collections::HashMap;

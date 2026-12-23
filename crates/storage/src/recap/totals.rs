@@ -9,8 +9,7 @@ use sqlx::SqliteConnection;
 pub(super) const LOCAL_DAY: &str = "((e.started_at + e.utc_offset_min * 60) / 86400)";
 
 /// Joins a track (`t`) to its canonical primary artist credits (`ar`).
-pub(super) const PRIMARY_ARTIST_JOIN: &str =
-    "LEFT JOIN track_artists ta ON ta.track_id = t.id AND ta.role = 'primary' \
+pub(super) const PRIMARY_ARTIST_JOIN: &str = "LEFT JOIN track_artists ta ON ta.track_id = t.id AND ta.role = 'primary' \
      LEFT JOIN artists ar ON ar.id = ta.artist_id";
 
 /// The canonical artist name, falling back to the raw tag for tracks without credits.

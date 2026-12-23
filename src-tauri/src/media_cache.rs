@@ -349,24 +349,25 @@ pub fn thumbnail_for_audio(audio_path: &Path, edge: u32) -> Option<PathBuf> {
         .read_properties(false);
     if let Ok(probe) = lofty::probe::Probe::open(&resolved)
         && let Ok(tagged_file) = probe.options(parse_opts).read()
-            && let Some(pic) = tagged_file
-                .primary_tag()
-                .or_else(|| tagged_file.first_tag())
-                .and_then(|tag| tag.pictures().first())
-                && let Some(jpeg) = thumbnail_jpeg_bytes(pic.data(), edge) {
-                    if let Some(dp) = disk_path {
-                        write_thumbnail_atomically(&dp, &jpeg);
-                        if dp.exists() {
-                            return Some(dp);
-                        }
-                    }
-                    if let Some(temp_dp) =
-                        fallback_thumbnail_temp_path("audio", edge, &resolved.to_string_lossy())
-                    {
-                        write_thumbnail_atomically(&temp_dp, &jpeg);
-                        return temp_dp.exists().then_some(temp_dp);
-                    }
-                }
+        && let Some(pic) = tagged_file
+            .primary_tag()
+            .or_else(|| tagged_file.first_tag())
+            .and_then(|tag| tag.pictures().first())
+        && let Some(jpeg) = thumbnail_jpeg_bytes(pic.data(), edge)
+    {
+        if let Some(dp) = disk_path {
+            write_thumbnail_atomically(&dp, &jpeg);
+            if dp.exists() {
+                return Some(dp);
+            }
+        }
+        if let Some(temp_dp) =
+            fallback_thumbnail_temp_path("audio", edge, &resolved.to_string_lossy())
+        {
+            write_thumbnail_atomically(&temp_dp, &jpeg);
+            return temp_dp.exists().then_some(temp_dp);
+        }
+    }
 
     resolved
         .parent()

@@ -1,7 +1,7 @@
 //! Clean-up when the app quits (`RunEvent::Exit`).
 
-use crate::setup::restore::VOLUME_SETTING_KEY;
 use crate::AppState;
+use crate::setup::restore::VOLUME_SETTING_KEY;
 use tauri::{AppHandle, Manager};
 use tracing::{info, warn};
 

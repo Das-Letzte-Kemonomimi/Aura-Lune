@@ -1,12 +1,12 @@
 use providers::model::{
-    build_logical_uri, build_provider_cover_url, parse_logical_uri, CatalogItemKind,
-    ProviderAuthStatus, ResolvedStream,
+    CatalogItemKind, ProviderAuthStatus, ResolvedStream, build_logical_uri,
+    build_provider_cover_url, parse_logical_uri,
 };
 use providers::shared::{
-    now_epoch_ms, parse_duration_text_ms, validate_self_hosted_url, StreamUrlCache,
+    StreamUrlCache, now_epoch_ms, parse_duration_text_ms, validate_self_hosted_url,
 };
 use providers::{
-    JellyfinConfig, NavidromeConfig, ProviderRegistry, YouTubeConfig, DEFAULT_PROVIDER_ID,
+    DEFAULT_PROVIDER_ID, JellyfinConfig, NavidromeConfig, ProviderRegistry, YouTubeConfig,
 };
 
 #[test]
@@ -120,8 +120,8 @@ async fn youtube_invalidate_stream_clears_cache_and_switches_to_fallback_client(
     use providers::provider::MusicProvider;
     use providers::youtube::YtDlpRunner;
     use providers::{ProviderError, YouTubeMusicProvider};
-    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     struct MockRunner {
         saw_fallback: Arc<AtomicBool>,
@@ -180,9 +180,11 @@ fn detect_ytdlp_tool_limitation_reports_missing_tools() {
     use providers::youtube::detect_ytdlp_tool_limitation;
 
     let missing_all = detect_ytdlp_tool_limitation(false, false);
-    assert!(missing_all
-        .as_ref()
-        .is_some_and(|l| l.summary.contains("yt-dlp") && l.summary.contains("External tools")));
+    assert!(
+        missing_all
+            .as_ref()
+            .is_some_and(|l| l.summary.contains("yt-dlp") && l.summary.contains("External tools"))
+    );
 
     let missing_js = detect_ytdlp_tool_limitation(true, false);
     assert!(missing_js
@@ -252,7 +254,7 @@ fn format_provider_quality_label_builds_compact_pills() {
 #[test]
 fn lru_cache_budget_prunes_oldest_audio_files_and_sidecars() {
     use providers::youtube::cache::{
-        cached_dir_stats, prune_audio_cache_to_budget, write_sidecar_meta, CachedYouTubeSidecar,
+        CachedYouTubeSidecar, cached_dir_stats, prune_audio_cache_to_budget, write_sidecar_meta,
     };
 
     let dir = std::env::temp_dir().join(format!(
@@ -317,7 +319,7 @@ fn sanitize_cache_id_preserves_short_ids_and_avoids_collisions() {
 #[test]
 fn lru_cache_budget_zero_prunes_orphaned_sidecars_and_waveforms() {
     use providers::youtube::cache::{
-        prune_audio_cache_to_budget, write_sidecar_meta, CachedYouTubeSidecar,
+        CachedYouTubeSidecar, prune_audio_cache_to_budget, write_sidecar_meta,
     };
 
     let dir = std::env::temp_dir().join(format!(
@@ -350,9 +352,9 @@ fn lru_cache_budget_zero_prunes_orphaned_sidecars_and_waveforms() {
 
 #[test]
 fn browse_disk_cache_persists_categories_covers_and_isolates_scopes() {
-    use providers::browse_cache::{browse_cache_file, compute_scope_hash, ProviderBrowseCache};
-    use providers::youtube::cache::is_audio_cache_filename;
     use providers::BrowseCategory;
+    use providers::browse_cache::{ProviderBrowseCache, browse_cache_file, compute_scope_hash};
+    use providers::youtube::cache::is_audio_cache_filename;
     use std::collections::HashMap;
 
     let dir = std::env::temp_dir().join(format!(
@@ -453,8 +455,8 @@ fn dir_file_stats_and_prune_files_to_budget_evicts_oldest_covers() {
 
 #[test]
 fn classify_ytdlp_error_distinguishes_auth_and_extraction_errors() {
-    use providers::youtube::classify_ytdlp_error;
     use providers::ProviderError;
+    use providers::youtube::classify_ytdlp_error;
 
     let bot = classify_ytdlp_error("ERROR: Sign in to confirm you're not a bot.");
     assert!(matches!(bot, ProviderError::Auth(_)));
@@ -473,8 +475,8 @@ fn classify_ytdlp_error_distinguishes_auth_and_extraction_errors() {
 async fn youtube_resolve_stream_serves_disk_cache_without_invoking_runner() {
     use providers::youtube::{YouTubeConfig, YouTubeMusicProvider, YtDlpRunner};
     use providers::{MusicProvider, ProviderError};
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct CountingRunner(Arc<AtomicUsize>);
     #[async_trait::async_trait]
@@ -564,8 +566,8 @@ fn scripted_provider(
 
 #[test]
 fn only_client_specific_failures_are_retried_with_default_clients() {
-    use providers::youtube::{classify_ytdlp_error, should_retry_with_default_client};
     use providers::ProviderError;
+    use providers::youtube::{classify_ytdlp_error, should_retry_with_default_client};
 
     let format = classify_ytdlp_error("ERROR: [youtube] abc: Requested format is not available");
     assert!(should_retry_with_default_client(&format));
@@ -683,7 +685,7 @@ fn stream_quality_parses_settings_and_builds_format_sort() {
 #[test]
 fn cached_stream_is_reused_only_at_the_requested_quality_or_better() {
     use providers::youtube::{
-        resolve_cached_local_stream, write_sidecar_meta, CachedYouTubeSidecar, StreamQuality,
+        CachedYouTubeSidecar, StreamQuality, resolve_cached_local_stream, write_sidecar_meta,
     };
 
     let dir =

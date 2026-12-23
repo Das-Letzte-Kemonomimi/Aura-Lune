@@ -1,6 +1,6 @@
 //! Changes to tracks that are already in the library, and their removal.
 
-use crate::sql_helpers::{in_placeholders, prune_empty_album_conn, SQLITE_IN_CHUNK};
+use crate::sql_helpers::{SQLITE_IN_CHUNK, in_placeholders, prune_empty_album_conn};
 use crate::{Database, StorageError, TrackMetadataUpdate};
 use std::collections::HashSet;
 
@@ -186,9 +186,10 @@ impl Database {
         .await?;
 
         if let (Some(old_aid), Some(new_aid)) = (old_album_id, album_id)
-            && old_aid != new_aid {
-                prune_empty_album_conn(&mut tx, old_aid).await?;
-            }
+            && old_aid != new_aid
+        {
+            prune_empty_album_conn(&mut tx, old_aid).await?;
+        }
         tx.commit().await?;
         Ok(())
     }

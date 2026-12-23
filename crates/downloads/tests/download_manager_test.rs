@@ -1,8 +1,8 @@
-use downloads::{validate_safe_destination_path, DownloadProvider, HttpDownloadProvider};
+use downloads::{DownloadProvider, HttpDownloadProvider, validate_safe_destination_path};
 use std::fs;
 use std::path::Path;
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 #[test]
 fn test_path_traversal_detection() {
@@ -142,15 +142,17 @@ fn test_destination_policy_rejects_hidden_home_entries() {
         assert!(validate_safe_destination_path(&home.join(".bashrc")).is_err());
         assert!(validate_safe_destination_path(&home.join(".ssh").join("id_rsa")).is_err());
         #[cfg(windows)]
-        assert!(validate_safe_destination_path(
-            &home.join("AppData").join("Roaming").join("x.txt")
-        )
-        .is_err());
+        assert!(
+            validate_safe_destination_path(&home.join("AppData").join("Roaming").join("x.txt"))
+                .is_err()
+        );
         #[cfg(not(windows))]
-        assert!(validate_safe_destination_path(
-            &home.join(".config").join("autostart").join("x.desktop")
-        )
-        .is_err());
+        assert!(
+            validate_safe_destination_path(
+                &home.join(".config").join("autostart").join("x.desktop")
+            )
+            .is_err()
+        );
         assert!(validate_safe_destination_path(&home.join("Music").join("x.flac")).is_ok());
     }
 }
@@ -163,16 +165,20 @@ fn test_destination_policy_allows_ai_model_dirs_under_xdg_data() {
     if let Some(home) = std::env::var_os("HOME") {
         let home = std::path::PathBuf::from(home);
         if std::env::var_os("XDG_DATA_HOME").is_none() {
-            assert!(validate_safe_destination_path(
-                &home.join(".local/share/auralune/models/htdemucs_v4.onnx")
-            )
-            .is_ok());
+            assert!(
+                validate_safe_destination_path(
+                    &home.join(".local/share/auralune/models/htdemucs_v4.onnx")
+                )
+                .is_ok()
+            );
         }
         // The updater saves the AppImage into the `install.sh` install directory.
-        assert!(validate_safe_destination_path(
-            &home.join(".local/share/auralune/auralune.AppImage.update")
-        )
-        .is_ok());
+        assert!(
+            validate_safe_destination_path(
+                &home.join(".local/share/auralune/auralune.AppImage.update")
+            )
+            .is_ok()
+        );
         if std::env::var_os("XDG_CACHE_HOME").is_none() {
             assert!(
                 validate_safe_destination_path(&home.join(".cache/auralune/stems/x.wav")).is_ok()

@@ -1,4 +1,4 @@
-use domain::window::{MiniPlayerMemory, SavedWindow, WindowLayout, WindowTracker, MIN_WINDOW_SIZE};
+use domain::window::{MIN_WINDOW_SIZE, MiniPlayerMemory, SavedWindow, WindowLayout, WindowTracker};
 
 fn layout(width: u32, maximized: bool) -> WindowLayout {
     WindowLayout {

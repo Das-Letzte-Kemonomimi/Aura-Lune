@@ -1,5 +1,5 @@
 use audio_engine::spectrum_sync::{
-    SpectrumSync, SPECTRUM_MAX_STALENESS, SPECTRUM_RELEASE_LOOKAHEAD, SPECTRUM_SYNC_CAPACITY,
+    SPECTRUM_MAX_STALENESS, SPECTRUM_RELEASE_LOOKAHEAD, SPECTRUM_SYNC_CAPACITY, SpectrumSync,
 };
 use std::time::Duration;
 

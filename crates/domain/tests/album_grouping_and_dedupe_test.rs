@@ -1,10 +1,10 @@
 use domain::album_grouping::{
-    album_dir_key, album_title_key, primary_artist_entry, resolve_album_artist, VARIOUS_ARTISTS,
+    VARIOUS_ARTISTS, album_dir_key, album_title_key, primary_artist_entry, resolve_album_artist,
 };
 use domain::artist_credit::primary_artist_name;
 use domain::library_dedupe::{
-    classify_missing, is_identical, is_relink_match, missing_anchor, pick_keeper, DedupeFacts,
-    KeeperFacts, MissingKind,
+    DedupeFacts, KeeperFacts, MissingKind, classify_missing, is_identical, is_relink_match,
+    missing_anchor, pick_keeper,
 };
 use std::path::{Path, PathBuf};
 

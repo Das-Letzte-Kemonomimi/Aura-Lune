@@ -5,10 +5,10 @@ use super::integrations::search::cache_meta::resolve_provider_audio_path;
 use super::waveform::allowed_waveform_extensions;
 use crate::AppState;
 use audio_engine::{
+    CHORD_ANALYZER_VERSION, TRANSCRIPTION_ANALYZER_VERSION, TrackKeyBpm,
     analyze_track_chords_and_grid, analyze_track_transcription, export_chords_to_chordpro,
     export_chords_to_json, export_chords_to_text, export_transcription_to_midi,
-    get_analysis_capabilities as engine_get_analysis_capabilities, parse_chord_symbol, TrackKeyBpm,
-    CHORD_ANALYZER_VERSION, TRANSCRIPTION_ANALYZER_VERSION,
+    get_analysis_capabilities as engine_get_analysis_capabilities, parse_chord_symbol,
 };
 use domain::analysis::{
     AnalysisCapabilities, ChordSegment, TrackChordsData, TrackTranscriptionData,
@@ -49,24 +49,24 @@ pub async fn detect_track_key_bpm(
     // 1. Check whether the BPM and key are already stored in the database (unless a recompute is forced)
     if !recompute
         && let Some(id) = track_id
-            && let Ok(Some((bpm, key_name))) = state.db.get_track_key_bpm(id).await
-                && let Some((base_key_index, is_minor)) =
-                    audio_engine::analysis::parse_musical_key(&key_name)
-                {
-                    let camelot = if is_minor {
-                        audio_engine::analysis::CAMELOT_MINOR[base_key_index].to_string()
-                    } else {
-                        audio_engine::analysis::CAMELOT_MAJOR[base_key_index].to_string()
-                    };
-                    return Ok(TrackKeyBpm {
-                        bpm,
-                        key_name,
-                        camelot,
-                        base_key_index,
-                        is_minor,
-                        source: "database".to_string(),
-                    });
-                }
+        && let Ok(Some((bpm, key_name))) = state.db.get_track_key_bpm(id).await
+        && let Some((base_key_index, is_minor)) =
+            audio_engine::analysis::parse_musical_key(&key_name)
+    {
+        let camelot = if is_minor {
+            audio_engine::analysis::CAMELOT_MINOR[base_key_index].to_string()
+        } else {
+            audio_engine::analysis::CAMELOT_MAJOR[base_key_index].to_string()
+        };
+        return Ok(TrackKeyBpm {
+            bpm,
+            key_name,
+            camelot,
+            base_key_index,
+            is_minor,
+            source: "database".to_string(),
+        });
+    }
 
     // 2. If not in the database, run the analysis in the background (tokio spawn_blocking)
     let resolved = resolve_analysis_source(&state, &path).await?;
@@ -177,9 +177,10 @@ pub async fn detect_track_chords(
 
     if let (false, Some(id)) = (recompute, track_id)
         && let Ok(Some(cached)) = state.db.get_track_chords(id, CHORD_ANALYZER_VERSION).await
-            && let Some(data) = chords_from_cache(&state, id, cached).await {
-                return Ok(data);
-            }
+        && let Some(data) = chords_from_cache(&state, id, cached).await
+    {
+        return Ok(data);
+    }
 
     let resolved = resolve_analysis_source(&state, &path).await?;
     let id_val = track_id.unwrap_or(0);
@@ -299,9 +300,10 @@ pub async fn detect_track_transcription(
             .db
             .get_track_transcription(id, TRANSCRIPTION_ANALYZER_VERSION)
             .await
-            && let Some(data) = transcription_from_cache(&state, id, cached).await {
-                return Ok(data);
-            }
+        && let Some(data) = transcription_from_cache(&state, id, cached).await
+    {
+        return Ok(data);
+    }
 
     let resolved = resolve_analysis_source(&state, &path).await?;
     let id_val = track_id.unwrap_or(0);
@@ -313,18 +315,19 @@ pub async fn detect_track_transcription(
     .map_err(|e| CommandError::from(e).context("Analysis thread error"))??;
 
     if let Some(id) = track_id
-        && let Ok(json) = serde_json::to_string(&analysis_res.notes) {
-            let _ = state
-                .db
-                .save_track_transcription(
-                    id,
-                    &analysis_res.file_hash,
-                    &analysis_res.analyzer_version,
-                    &json,
-                    Some(analysis_res.bpm),
-                )
-                .await;
-        }
+        && let Ok(json) = serde_json::to_string(&analysis_res.notes)
+    {
+        let _ = state
+            .db
+            .save_track_transcription(
+                id,
+                &analysis_res.file_hash,
+                &analysis_res.analyzer_version,
+                &json,
+                Some(analysis_res.bpm),
+            )
+            .await;
+    }
 
     Ok(analysis_res)
 }

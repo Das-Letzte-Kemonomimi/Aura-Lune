@@ -5,7 +5,7 @@ mod helpers;
 mod search;
 
 pub use browse::{
-    parse_category_sections, parse_collection_detail, parse_first_playlist_cover,
-    parse_moods_and_genres, parse_playlist_continuation_token, parse_playlist_page, PlaylistPage,
+    PlaylistPage, parse_category_sections, parse_collection_detail, parse_first_playlist_cover,
+    parse_moods_and_genres, parse_playlist_continuation_token, parse_playlist_page,
 };
 pub use search::{parse_account_name, parse_player_track_info, parse_search_response};

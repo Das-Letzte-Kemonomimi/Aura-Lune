@@ -93,9 +93,9 @@ impl PlaybackQueue {
                     && !out
                         .iter()
                         .any(|existing: &&QueueItem| existing.id == item.id)
-                    {
-                        out.push(item);
-                    }
+                {
+                    out.push(item);
+                }
             }
             return out;
         }
@@ -114,9 +114,9 @@ impl PlaybackQueue {
                     && !out
                         .iter()
                         .any(|existing: &&QueueItem| existing.id == item.id)
-                    {
-                        out.push(item);
-                    }
+                {
+                    out.push(item);
+                }
             }
             return out;
         }
@@ -140,9 +140,9 @@ impl PlaybackQueue {
                 && !out
                     .iter()
                     .any(|existing: &&QueueItem| existing.id == item.id)
-                {
-                    out.push(item);
-                }
+            {
+                out.push(item);
+            }
         }
         out
     }

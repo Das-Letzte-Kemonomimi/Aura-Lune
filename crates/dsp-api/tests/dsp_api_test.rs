@@ -1,4 +1,4 @@
-use dsp_api::{semitones_to_pitch_ratio, AudioFormat, DspEngine, DspParams};
+use dsp_api::{AudioFormat, DspEngine, DspParams, semitones_to_pitch_ratio};
 
 #[test]
 fn test_semitones_to_ratio() {

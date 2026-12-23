@@ -1,4 +1,4 @@
-use domain::recap_range::{local_date, resolve, RecapRange};
+use domain::recap_range::{RecapRange, local_date, resolve};
 
 const DAY: i64 = 86_400;
 

@@ -2,7 +2,7 @@
 
 use domain::autoeq::{AutoEqForm, AutoEqQuery};
 use metadata::autoeq::{
-    is_allowed_url, AutoEqCatalogClient, AUTOEQ_HOST, MAX_INDEX_BYTES, MAX_PROFILE_BYTES,
+    AUTOEQ_HOST, AutoEqCatalogClient, MAX_INDEX_BYTES, MAX_PROFILE_BYTES, is_allowed_url,
 };
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -246,10 +246,12 @@ async fn only_entries_of_the_index_are_ever_requested() {
     let client = client(&dir, &server, 7 * DAY);
 
     // No index yet.
-    assert!(client
-        .fetch_profile("oratory1990", "", AutoEqForm::OverEar, "Sennheiser HD 600")
-        .await
-        .is_err());
+    assert!(
+        client
+            .fetch_profile("oratory1990", "", AutoEqForm::OverEar, "Sennheiser HD 600")
+            .await
+            .is_err()
+    );
 
     client.refresh().await.unwrap();
     let before = server.total_hits();
@@ -288,10 +290,12 @@ async fn oversize_downloads_are_refused() {
     server.set(HD600_PATH, 200, vec![b'x'; MAX_PROFILE_BYTES as usize + 1]);
     let client = self::client(&dir, &server, 7 * DAY);
     client.refresh().await.unwrap();
-    assert!(client
-        .fetch_profile("oratory1990", "", AutoEqForm::OverEar, "Sennheiser HD 600")
-        .await
-        .is_err());
+    assert!(
+        client
+            .fetch_profile("oratory1990", "", AutoEqForm::OverEar, "Sennheiser HD 600")
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]
@@ -321,10 +325,12 @@ async fn a_profile_with_the_wrong_filters_is_rejected_and_not_cached() {
     client.refresh().await.unwrap();
 
     for _ in 0..2 {
-        assert!(client
-            .fetch_profile("oratory1990", "", AutoEqForm::OverEar, "Sennheiser HD 600")
-            .await
-            .is_err());
+        assert!(
+            client
+                .fetch_profile("oratory1990", "", AutoEqForm::OverEar, "Sennheiser HD 600")
+                .await
+                .is_err()
+        );
     }
     assert_eq!(server.hits(HD600_PATH), 2, "a rejected file is not cached");
 }
@@ -351,10 +357,12 @@ async fn the_production_client_starts_empty_and_refuses_profiles_before_a_downlo
     let dir = tempfile_dir("pinned");
     let client = AutoEqCatalogClient::new(&dir);
     assert!(!client.status().await.cached);
-    assert!(client
-        .fetch_profile("a", "", AutoEqForm::OverEar, "b")
-        .await
-        .is_err());
+    assert!(
+        client
+            .fetch_profile("a", "", AutoEqForm::OverEar, "b")
+            .await
+            .is_err()
+    );
 }
 
 /// A client whose server is gone (connection refused), sharing the cache directory.

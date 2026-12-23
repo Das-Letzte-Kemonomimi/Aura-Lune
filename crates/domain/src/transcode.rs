@@ -108,9 +108,10 @@ impl TimeRange {
     /// Creates a new A-B time range, validating the marker order.
     pub fn new(start_ms: u64, end_ms: Option<u64>) -> Result<Self, &'static str> {
         if let Some(end) = end_ms
-            && end <= start_ms {
-                return Err("The end time (point B) must be later than the start time (point A)");
-            }
+            && end <= start_ms
+        {
+            return Err("The end time (point B) must be later than the start time (point A)");
+        }
         Ok(Self { start_ms, end_ms })
     }
 

@@ -3,10 +3,10 @@
 use super::map_windows_progid_to_ytdlp_browser;
 use crate::commands::error::CommandError;
 use std::path::PathBuf;
-use windows::core::w;
 use windows::Win32::System::Registry::{
-    RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER, KEY_READ, REG_VALUE_TYPE,
+    HKEY, HKEY_CURRENT_USER, KEY_READ, REG_VALUE_TYPE, RegCloseKey, RegOpenKeyExW, RegQueryValueExW,
 };
+use windows::core::w;
 
 fn read_https_prog_id() -> Option<String> {
     let mut hkey = HKEY::default();

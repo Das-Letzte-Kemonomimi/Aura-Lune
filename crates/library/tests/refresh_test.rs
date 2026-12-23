@@ -1,4 +1,4 @@
-use library::{refresh_library, LibraryScanner, RefreshMode, RefreshPhase, RefreshSummary};
+use library::{LibraryScanner, RefreshMode, RefreshPhase, RefreshSummary, refresh_library};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use storage::Database;
@@ -338,9 +338,10 @@ async fn refresh_with_change(
     let roots = [root.to_path_buf()];
     refresh_library(scanner, db, &roots, RefreshMode::Full, None, move |p| {
         if p.phase == RefreshPhase::ReadingTags
-            && let Some(change) = change.lock().unwrap().take() {
-                change();
-            }
+            && let Some(change) = change.lock().unwrap().take()
+        {
+            change();
+        }
     })
     .await
     .unwrap()

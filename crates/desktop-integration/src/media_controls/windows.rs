@@ -5,8 +5,7 @@ use crate::bridge::PlaybackHostBridge;
 use audio_engine::AudioEngine;
 use domain::PlaybackState;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc};
-use windows::core::{factory, HSTRING};
+use std::sync::{Arc, mpsc};
 use windows::Foundation::{TimeSpan, TypedEventHandler, Uri};
 use windows::Media::{
     MediaPlaybackStatus, MediaPlaybackType, PlaybackPositionChangeRequestedEventArgs,
@@ -17,8 +16,9 @@ use windows::Media::{
 use windows::Storage::StorageFile;
 use windows::Storage::Streams::RandomAccessStreamReference;
 use windows::Win32::Foundation::{HWND, RPC_E_CHANGED_MODE};
-use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
+use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::System::WinRT::ISystemMediaTransportControlsInterop;
+use windows::core::{HSTRING, factory};
 
 /// 100-nanosecond ticks per millisecond (`TimeSpan::Duration`).
 const TICKS_PER_MS: i64 = 10_000;

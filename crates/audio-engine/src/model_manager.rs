@@ -132,12 +132,13 @@ pub fn cached_file_sha256(path: &Path) -> io::Result<String> {
     let meta = fs::metadata(path)?;
     let key = (path.to_path_buf(), meta.len(), meta.modified()?);
     if let Ok(mut cache) = file_hash_cache().lock()
-        && let Some(pos) = cache.iter().position(|(k, _)| *k == key) {
-            let entry = cache.remove(pos).expect("position is in range");
-            let hash = entry.1.clone();
-            cache.push_back(entry);
-            return Ok(hash);
-        }
+        && let Some(pos) = cache.iter().position(|(k, _)| *k == key)
+    {
+        let entry = cache.remove(pos).expect("position is in range");
+        let hash = entry.1.clone();
+        cache.push_back(entry);
+        return Ok(hash);
+    }
     let hash = calculate_file_sha256(path)?;
     if let Ok(mut cache) = file_hash_cache().lock() {
         if cache.len() >= FILE_HASH_CACHE_CAP {

@@ -2,7 +2,7 @@
 
 use crate::media_cache::fnv64;
 use std::path::Path;
-use tauri::http::{header, Response, StatusCode};
+use tauri::http::{Response, StatusCode, header};
 
 pub(super) const CACHE_CONTROL_IMMUTABLE: &str = "public, max-age=31536000, immutable";
 

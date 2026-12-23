@@ -4,7 +4,7 @@
 //!
 //! A tag with no word after it ends the word before it.
 
-use crate::lyrics::{parse_timestamp_tag, LyricWordDto};
+use crate::lyrics::{LyricWordDto, parse_timestamp_tag};
 
 /// The line without its word tags, plus the timed words (none for an ordinary line).
 ///
@@ -54,9 +54,10 @@ pub(crate) fn split_words(raw: &str, line_ms: u64) -> (String, Vec<LyricWordDto>
         }
         // Syllables of one word are written without a space between them.
         if let Some(previous) = words.last_mut()
-            && (space_pending || piece.starts_with(char::is_whitespace)) {
-                previous.text.push(' ');
-            }
+            && (space_pending || piece.starts_with(char::is_whitespace))
+        {
+            previous.text.push(' ');
+        }
         space_pending = piece.ends_with(char::is_whitespace);
         words.push(LyricWordDto {
             time_ms: time.unwrap_or(line_ms),

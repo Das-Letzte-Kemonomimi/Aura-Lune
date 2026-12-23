@@ -90,19 +90,20 @@ pub fn map_desktop_entry_to_ytdlp_browser_with_home(
                     ".var/app/org.mozilla.firefox/.mozilla/firefox",
                     "snap/firefox/common/.mozilla/firefox",
                 ],
-            ) {
-                return Some(format!("firefox:{}", dir.display()));
-            }
+            )
+        {
+            return Some(format!("firefox:{}", dir.display()));
+        }
         return Some("firefox".to_string());
     }
     if id.contains("brave") {
         if let Some(dir) = first_existing_dir(
             home_dir,
             &[".var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser"],
-        )
-            && !home_dir.is_some_and(|h| h.join(".config/BraveSoftware/Brave-Browser").is_dir()) {
-                return Some(format!("brave:{}", dir.display()));
-            }
+        ) && !home_dir.is_some_and(|h| h.join(".config/BraveSoftware/Brave-Browser").is_dir())
+        {
+            return Some(format!("brave:{}", dir.display()));
+        }
         return Some("brave".to_string());
     }
     if id.contains("vivaldi") {
@@ -118,20 +119,20 @@ pub fn map_desktop_entry_to_ytdlp_browser_with_home(
         if let Some(dir) = first_existing_dir(
             home_dir,
             &[".var/app/org.chromium.Chromium/config/chromium"],
-        )
-            && !home_dir.is_some_and(|h| h.join(".config/chromium").is_dir()) {
-                return Some(format!("chromium:{}", dir.display()));
-            }
+        ) && !home_dir.is_some_and(|h| h.join(".config/chromium").is_dir())
+        {
+            return Some(format!("chromium:{}", dir.display()));
+        }
         return Some("chromium".to_string());
     }
     if id.contains("chrome") {
         if let Some(dir) = first_existing_dir(
             home_dir,
             &[".var/app/com.google.Chrome/config/google-chrome"],
-        )
-            && !home_dir.is_some_and(|h| h.join(".config/google-chrome").is_dir()) {
-                return Some(format!("chrome:{}", dir.display()));
-            }
+        ) && !home_dir.is_some_and(|h| h.join(".config/google-chrome").is_dir())
+        {
+            return Some(format!("chrome:{}", dir.display()));
+        }
         return Some("chrome".to_string());
     }
     if id.contains("whale") {

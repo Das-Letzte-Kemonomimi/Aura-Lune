@@ -259,19 +259,21 @@ pub fn find_local_lrc(track_path: &str) -> Option<LyricsDto> {
     let path = Path::new(track_path);
     let lrc_path = path.with_extension("lrc");
 
-    if lrc_path.exists() && lrc_path.is_file()
-        && let Ok(content) = fs::read_to_string(&lrc_path) {
-            let lines = parse_lrc_content(&content);
-            if !lines.is_empty() {
-                info!("Loaded local LRC lyrics file: {:?}", lrc_path);
-                return Some(LyricsDto {
-                    is_synced: true,
-                    lines,
-                    plain_lyrics: None,
-                    source: "local_lrc".to_string(),
-                });
-            }
+    if lrc_path.exists()
+        && lrc_path.is_file()
+        && let Ok(content) = fs::read_to_string(&lrc_path)
+    {
+        let lines = parse_lrc_content(&content);
+        if !lines.is_empty() {
+            info!("Loaded local LRC lyrics file: {:?}", lrc_path);
+            return Some(LyricsDto {
+                is_synced: true,
+                lines,
+                plain_lyrics: None,
+                source: "local_lrc".to_string(),
+            });
         }
+    }
 
     None
 }
@@ -336,9 +338,10 @@ pub fn find_local_lyrics(track_path: &str) -> Option<LyricsDto> {
 fn local_path_from_uri(path: &str) -> String {
     if path.starts_with("file://") {
         if let Ok(url) = reqwest::Url::parse(path)
-            && let Ok(file_path) = url.to_file_path() {
-                return file_path.to_string_lossy().into_owned();
-            }
+            && let Ok(file_path) = url.to_file_path()
+        {
+            return file_path.to_string_lossy().into_owned();
+        }
         return domain::paths::strip_file_uri_str(path).into_owned();
     }
     path.to_string()
@@ -364,9 +367,10 @@ pub async fn fetch_lyrics_online_or_local(
     // 2. Check the bounded online LRU cache before hitting LRCLIB
     let cache_key = LyricsCacheKey::new(artist, title, album, duration_sec);
     if let Ok(mut guard) = lyrics_cache().lock()
-        && let Some(cached) = guard.get(&cache_key, Instant::now()) {
-            return cached;
-        }
+        && let Some(cached) = guard.get(&cache_key, Instant::now())
+    {
+        return cached;
+    }
 
     // 3. Fetch from the free and open LRCLIB API
     // One client for the whole process (connection pool) instead of a new one per track.
@@ -379,16 +383,19 @@ pub async fn fetch_lyrics_online_or_local(
     ];
 
     if let Some(alb) = album
-        && !alb.is_empty() {
-            query.push(("album_name", alb.to_string()));
-        }
+        && !alb.is_empty()
+    {
+        query.push(("album_name", alb.to_string()));
+    }
 
     let dur_str;
     if let Some(dur) = duration_sec
-        && dur.is_finite() && dur > 0.0 {
-            dur_str = (dur.round() as u64).to_string();
-            query.push(("duration", dur_str));
-        }
+        && dur.is_finite()
+        && dur > 0.0
+    {
+        dur_str = (dur.round() as u64).to_string();
+        query.push(("duration", dur_str));
+    }
 
     debug!("Querying LRCLIB lyrics: {:?}", query);
 

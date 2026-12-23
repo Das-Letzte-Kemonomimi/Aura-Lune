@@ -105,11 +105,12 @@ async fn test_merge_tracks_moves_plays_playlists_bookmarks_and_adds_alias() {
     assert_eq!(album_rows(&db).await, vec![("Al".into(), "A".into(), 1)]);
 
     // The merged copy resolves to the keeper.
-    assert!(db
-        .track_alias_paths()
-        .await
-        .unwrap()
-        .contains("/m/b/song.flac"));
+    assert!(
+        db.track_alias_paths()
+            .await
+            .unwrap()
+            .contains("/m/b/song.flac")
+    );
     let via_alias = db
         .find_track_by_path_or_uri("file:///m/b/song.flac")
         .await

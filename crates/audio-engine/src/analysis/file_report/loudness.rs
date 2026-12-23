@@ -1,7 +1,7 @@
 //! EBU R128 loudness and true peak, with the moments they were reached.
 
 use crate::AnalysisError;
-use domain::audio_report::{amplitude_db, LoudnessSummary, TimedLevel};
+use domain::audio_report::{LoudnessSummary, TimedLevel, amplitude_db};
 use ebur128::{EbuR128, Mode};
 
 /// The meter is read ten times a second.

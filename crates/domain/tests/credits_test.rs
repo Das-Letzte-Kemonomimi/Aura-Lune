@@ -1,8 +1,8 @@
 //! Matching song credits to the user's library (`domain::credits`).
 
 use domain::credits::{
-    link_to_library, title_key, ConnectionKind, LibrarySong, SongConnection, SongCredits,
-    SongPerson, SongRole,
+    ConnectionKind, LibrarySong, SongConnection, SongCredits, SongPerson, SongRole,
+    link_to_library, title_key,
 };
 
 fn song(id: i64, title: &str, artist: &str) -> LibrarySong {

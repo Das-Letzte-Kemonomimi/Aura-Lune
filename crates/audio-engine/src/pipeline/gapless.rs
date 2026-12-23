@@ -318,10 +318,11 @@ impl AudioEngine {
         }
 
         if let Following::Queued { id, .. } = &following
-            && !self.advance_queue_to(id) {
-                self.inner.lock_safe().transport.deferred_handover = Some(group);
-                return;
-            }
+            && !self.advance_queue_to(id)
+        {
+            self.inner.lock_safe().transport.deferred_handover = Some(group);
+            return;
+        }
         let (pipeline, join, finished, promoted_bin) = {
             let mut inner = self.inner.lock_safe();
             let pipeline = inner.pipeline.clone();

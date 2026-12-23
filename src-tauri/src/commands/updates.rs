@@ -3,13 +3,13 @@
 //! GitHub requests go only from Rust (the WebView CSP blocks them in the frontend). All builds
 //! check the single stable release track (`releases/latest`).
 
+use crate::AppState;
 use crate::commands::error::CommandError;
 use crate::updater::check::{self, CheckContext};
 use crate::updater::{
-    self, install, BuildInfo, UpdateInfo, GITHUB_API_BASE, SETTING_LAST_CHECKED,
-    SETTING_LAST_RESULT,
+    self, BuildInfo, GITHUB_API_BASE, SETTING_LAST_CHECKED, SETTING_LAST_RESULT, UpdateInfo,
+    install,
 };
-use crate::AppState;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use storage::Database;
@@ -86,9 +86,10 @@ pub async fn perform_check(db: &Database, force: bool) -> Result<UpdateInfo, Com
         .await?
         .and_then(|v| v.parse::<u64>().ok());
     if !updater::should_check(now, last_checked, force)
-        && let Some(info) = cached_info(db, &build).await {
-            return Ok(info);
-        }
+        && let Some(info) = cached_info(db, &build).await
+    {
+        return Ok(info);
+    }
 
     let prefer_bazzite = crate::platform::updater::prefer_bazzite().await;
     let client =

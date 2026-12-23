@@ -216,16 +216,19 @@ impl DownloadProvider for HttpDownloadProvider {
             downloaded_bytes += chunk.len() as u64;
 
             if let Some(ref cb) = progress_callback
-                && last_report.is_none_or(|at| at.elapsed() >= PROGRESS_INTERVAL) {
-                    cb(downloaded_bytes, total_bytes);
-                    last_report = Some(std::time::Instant::now());
-                    reported_bytes = Some(downloaded_bytes);
-                }
+                && last_report.is_none_or(|at| at.elapsed() >= PROGRESS_INTERVAL)
+            {
+                cb(downloaded_bytes, total_bytes);
+                last_report = Some(std::time::Instant::now());
+                reported_bytes = Some(downloaded_bytes);
+            }
         }
         if let Some(ref cb) = progress_callback
-            && downloaded_bytes > 0 && reported_bytes != Some(downloaded_bytes) {
-                cb(downloaded_bytes, total_bytes);
-            }
+            && downloaded_bytes > 0
+            && reported_bytes != Some(downloaded_bytes)
+        {
+            cb(downloaded_bytes, total_bytes);
+        }
 
         file.flush().await?;
         file.get_ref().sync_all().await?;

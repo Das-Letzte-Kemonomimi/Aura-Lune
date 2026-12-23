@@ -2,7 +2,7 @@
 //! (4.5:1) on every background the UI paints it on, and stored copies of built-in
 //! themes are upgraded to the current colours without losing user changes.
 
-use domain::{default_themes, upgrade_builtin_theme, Theme};
+use domain::{Theme, default_themes, upgrade_builtin_theme};
 
 const WCAG_AA: f64 = 4.5;
 /// Button text (`text_on_accent`) on an accent fill: WCAG AA for large / bold text.

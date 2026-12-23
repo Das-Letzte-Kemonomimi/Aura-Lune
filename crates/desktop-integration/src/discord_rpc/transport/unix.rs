@@ -1,6 +1,6 @@
 //! Discord Unix domain socket discovery and connection handshake.
 
-use super::{read_ipc_frame, send_ipc_frame, BoxedIpcRead, BoxedIpcWrite, HANDSHAKE_TIMEOUT};
+use super::{BoxedIpcRead, BoxedIpcWrite, HANDSHAKE_TIMEOUT, read_ipc_frame, send_ipc_frame};
 use std::path::PathBuf;
 use tokio::net::UnixStream;
 use tracing::{debug, info};

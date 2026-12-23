@@ -1,7 +1,7 @@
 //! Scanning an explicit list of files and folders (drag and drop, the file picker, URL imports).
 
 use crate::scan_options::{ProgressThrottle, ScanOptions};
-use crate::walk::{unix_seconds, ScannedFile};
+use crate::walk::{ScannedFile, unix_seconds};
 use crate::{LibraryError, LibraryScanner, ScanSummary};
 use std::fs;
 use std::path::{Path, PathBuf};

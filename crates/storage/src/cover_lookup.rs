@@ -1,7 +1,7 @@
 //! Background album cover lookup queries, split-album sibling context, and cover updates.
 
-use crate::models::{AlbumCoverLookupContext, AlbumRecord, StorageError};
 use crate::Database;
+use crate::models::{AlbumCoverLookupContext, AlbumRecord, StorageError};
 use std::collections::HashMap;
 
 /// Core eligibility predicate for albums missing artwork.

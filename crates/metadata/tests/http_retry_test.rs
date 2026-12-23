@@ -1,12 +1,12 @@
 //! Request retries, delays and the rate limiter (`metadata::http`).
 
 use metadata::http::{
-    build_client, is_retryable_status, retry_delay, send_with_retry, RateLimiter, USER_AGENT,
+    RateLimiter, USER_AGENT, build_client, is_retryable_status, retry_delay, send_with_retry,
 };
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 /// Local server that answers with the given statuses in turn; returns the address and a request counter.

@@ -4,8 +4,7 @@ use crate::{Database, StorageError};
 
 /// The text a track is found by. Album title and artist come from its album.
 const FTS_COLUMNS: &str = "title, artist, album_artist, album_title, composer, path, format";
-const FTS_ROWS: &str =
-    "SELECT t.id, t.title, t.artist, COALESCE(t.album_artist, a.album_artist, ''), \
+const FTS_ROWS: &str = "SELECT t.id, t.title, t.artist, COALESCE(t.album_artist, a.album_artist, ''), \
      COALESCE(a.title, ''), COALESCE(t.composer, ''), t.path, t.format \
      FROM tracks t LEFT JOIN albums a ON a.id = t.album_id";
 

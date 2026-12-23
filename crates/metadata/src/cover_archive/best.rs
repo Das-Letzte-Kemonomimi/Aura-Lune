@@ -126,7 +126,7 @@ impl CoverArtArchiveClient {
                 Some(true) => return Some(top.clone()),
                 Some(false) => return None,
                 None if has_close_conflict || cover_query::is_ambiguity_prone(album, artist) => {
-                    return None
+                    return None;
                 }
                 None => {}
             }

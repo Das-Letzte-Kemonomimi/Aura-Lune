@@ -1,6 +1,6 @@
 //! Blocking lofty tag extraction and cached cover resolution for a single audio file.
 
-use crate::cover_finder::{resolve_cover_art_cached, ScanContext};
+use crate::cover_finder::{ScanContext, resolve_cover_art_cached};
 use crate::flac_md5::read_flac_audio_md5;
 use crate::scanner::LibraryError;
 use domain::genre::join_genres;
@@ -11,7 +11,7 @@ use lofty::tag::{Accessor, ItemKey};
 use std::fs::File;
 use std::io::{BufReader, Seek};
 use std::path::Path;
-use storage::{ScannedTrack, TrackRecord, CURRENT_TAG_VERSION};
+use storage::{CURRENT_TAG_VERSION, ScannedTrack, TrackRecord};
 
 struct BasicAlbumTags {
     artist: String,

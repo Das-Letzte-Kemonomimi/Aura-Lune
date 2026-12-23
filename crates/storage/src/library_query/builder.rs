@@ -4,8 +4,8 @@ use super::ranking::{FORGOTTEN_MIN_AGE_SECS, FORGOTTEN_MIN_PLAYS};
 use super::{LibraryTrackQuery, QueryScope};
 use crate::track_search::{append_search, escape_like};
 use serde::Serialize;
-use sqlx::sqlite::SqliteArguments;
 use sqlx::Arguments;
+use sqlx::sqlite::SqliteArguments;
 
 /// The `WHERE` clause of these lists when no other filter is set.
 pub(super) const HISTORY_ONLY: &str = "WHERE t.last_played_at > 0";
@@ -321,7 +321,9 @@ pub(super) fn track_order_sql(
             _ if group_key_sql(q.group_by.as_deref()).is_some() => return (tie.to_string(), None),
             _ => {
                 return (
-                    format!("t.artist COLLATE NOCASE {dir}, t.album_id {dir}, t.track_no {dir}, t.title COLLATE NOCASE {dir}, t.id {dir}"),
+                    format!(
+                        "t.artist COLLATE NOCASE {dir}, t.album_id {dir}, t.track_no {dir}, t.title COLLATE NOCASE {dir}, t.id {dir}"
+                    ),
                     Some("t.artist"),
                 );
             }
@@ -338,19 +340,27 @@ pub(super) fn track_order_sql(
             Some("t.artist"),
         ),
         "album" => (
-            format!("(a.title IS NULL OR TRIM(a.title) = '') ASC, a.title COLLATE NOCASE {dir}, {tie}"),
+            format!(
+                "(a.title IS NULL OR TRIM(a.title) = '') ASC, a.title COLLATE NOCASE {dir}, {tie}"
+            ),
             None,
         ),
         "album_artist" => (
-            format!("(COALESCE(NULLIF(TRIM(t.album_artist), ''), NULLIF(TRIM(a.album_artist), '')) IS NULL) ASC, COALESCE(NULLIF(TRIM(t.album_artist), ''), a.album_artist) COLLATE NOCASE {dir}, {tie}"),
+            format!(
+                "(COALESCE(NULLIF(TRIM(t.album_artist), ''), NULLIF(TRIM(a.album_artist), '')) IS NULL) ASC, COALESCE(NULLIF(TRIM(t.album_artist), ''), a.album_artist) COLLATE NOCASE {dir}, {tie}"
+            ),
             None,
         ),
         "genre" => (
-            format!("(t.genre IS NULL OR TRIM(t.genre) = '') ASC, t.genre COLLATE NOCASE {dir}, {tie}"),
+            format!(
+                "(t.genre IS NULL OR TRIM(t.genre) = '') ASC, t.genre COLLATE NOCASE {dir}, {tie}"
+            ),
             None,
         ),
         "composer" => (
-            format!("(t.composer IS NULL OR TRIM(t.composer) = '') ASC, t.composer COLLATE NOCASE {dir}, {tie}"),
+            format!(
+                "(t.composer IS NULL OR TRIM(t.composer) = '') ASC, t.composer COLLATE NOCASE {dir}, {tie}"
+            ),
             None,
         ),
         "year" => (
@@ -358,26 +368,26 @@ pub(super) fn track_order_sql(
             None,
         ),
         "track_no" => (
-            format!("(t.track_no IS NULL) ASC, COALESCE(t.disc_no, 0) {dir}, COALESCE(t.track_no, 0) {dir}, {tie}"),
+            format!(
+                "(t.track_no IS NULL) ASC, COALESCE(t.disc_no, 0) {dir}, COALESCE(t.track_no, 0) {dir}, {tie}"
+            ),
             None,
         ),
         "duration" => (format!("t.duration_ms {dir}, {tie}"), None),
-        "format" => (
-            format!("t.format COLLATE NOCASE {dir}, {tie}"),
-            None,
-        ),
+        "format" => (format!("t.format COLLATE NOCASE {dir}, {tie}"), None),
         "quality" => (
-            format!("COALESCE(t.bit_depth, 0) {dir}, t.sample_rate {dir}, t.format COLLATE NOCASE {dir}, {tie}"),
+            format!(
+                "COALESCE(t.bit_depth, 0) {dir}, t.sample_rate {dir}, t.format COLLATE NOCASE {dir}, {tie}"
+            ),
             None,
         ),
         "bitrate" => (
-            format!("(t.file_size <= 0 OR t.duration_ms <= 0) ASC, (CAST(t.file_size AS REAL) * 8.0 / NULLIF(t.duration_ms, 0)) {dir}, {tie}"),
+            format!(
+                "(t.file_size <= 0 OR t.duration_ms <= 0) ASC, (CAST(t.file_size AS REAL) * 8.0 / NULLIF(t.duration_ms, 0)) {dir}, {tie}"
+            ),
             None,
         ),
-        "bpm" => (
-            format!("{}, {tie}", unset_last("t.bpm", dir)),
-            None,
-        ),
+        "bpm" => (format!("{}, {tie}", unset_last("t.bpm", dir)), None),
         "key" => {
             let expr = match camelot_rank_case_sql(&scope.key_ranks) {
                 Some(rank_sql) => format!(
@@ -390,20 +400,22 @@ pub(super) fn track_order_sql(
             (expr, None)
         }
         "plays" => (format!("t.play_count {dir}, {tie}"), None),
-        "play_time" => (format!("COALESCE(t.total_play_time_ms, 0) {dir}, {tie}"), None),
+        "play_time" => (
+            format!("COALESCE(t.total_play_time_ms, 0) {dir}, {tie}"),
+            None,
+        ),
         "last_played" => (
             format!("{}, {tie}", unset_last("t.last_played_at", dir)),
             None,
         ),
-        "rating" => (
-            format!("{}, {tie}", unset_last("t.rating", dir)),
-            None,
-        ),
+        "rating" => (format!("{}, {tie}", unset_last("t.rating", dir)), None),
         "added" => (format!("t.added_at {dir}, {tie}"), None),
         "date" => (format!("t.modified_time {dir}, {tie}"), None),
         "file_size" => (format!("t.file_size {dir}, {tie}"), None),
         _ => (
-            format!("t.artist COLLATE NOCASE {dir}, t.album_id {dir}, t.track_no {dir}, t.title COLLATE NOCASE {dir}, t.id {dir}"),
+            format!(
+                "t.artist COLLATE NOCASE {dir}, t.album_id {dir}, t.track_no {dir}, t.title COLLATE NOCASE {dir}, t.id {dir}"
+            ),
             Some("t.artist"),
         ),
     }

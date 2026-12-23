@@ -7,17 +7,17 @@
 //! - the engine's before-next hook ([`install_next_hook`]) fills it first when "Next" is asked on
 //!   the final track, whatever asked: UI, tray, MPRIS or the control socket.
 
-use crate::commands::playback::PlaybackStatusDto;
-use crate::commands::queue::{new_queue_item_id, QueueSaver};
 use crate::AppState;
+use crate::commands::playback::PlaybackStatusDto;
+use crate::commands::queue::{QueueSaver, new_queue_item_id};
+use audio_engine::AudioEngine;
 use audio_engine::sound_models::SOUND_MODEL_ID;
 use audio_engine::sync::RwLockExt;
-use audio_engine::AudioEngine;
-use domain::autoplay::{rank_candidates, AutoplayCandidate, AutoplaySeed};
+use domain::PlaybackState;
+use domain::autoplay::{AutoplayCandidate, AutoplaySeed, rank_candidates};
 use domain::queue::{PlaybackQueue, QueueItem};
 use domain::similarity::average;
-use domain::sound_matrix::{most_similar, SoundMatrix};
-use domain::PlaybackState;
+use domain::sound_matrix::{SoundMatrix, most_similar};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, RwLock};

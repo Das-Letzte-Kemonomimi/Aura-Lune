@@ -256,7 +256,9 @@ impl AudioEngine {
         }
         // The "Stop After Current Track" flag (foobar2000 classic) is one-shot.
         if self.stop_after_current.swap(false, Ordering::SeqCst) {
-            info!("'Stop After Current Track' is active; stopping the audio pipeline instead of moving to the next track");
+            info!(
+                "'Stop After Current Track' is active; stopping the audio pipeline instead of moving to the next track"
+            );
             let old_state = self.inner.lock_safe().transport.state;
             let _ = self.stop();
             events.push(PlayerEvent::StateChanged {

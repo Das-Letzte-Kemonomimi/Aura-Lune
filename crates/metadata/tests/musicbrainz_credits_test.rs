@@ -3,7 +3,7 @@
 
 use domain::credits::{ConnectionKind, SongRole};
 use metadata::MusicBrainzClient;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};

@@ -5,8 +5,8 @@
 //! `BACKGROUND_AUTO_ACCEPT_SCORE` (90+) with homonym/tracklist safeguards, and never overwrites
 //! user-selected or locally discovered covers (`update_album_cover_if_missing`).
 
-use crate::commands::metadata::sync_cover_to_discord_cache;
 use crate::AppState;
+use crate::commands::metadata::sync_cover_to_discord_cache;
 use audio_engine::sync::LockExt;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
@@ -275,19 +275,20 @@ async fn process_one_album(
         .as_deref()
         .map(str::trim)
         .filter(|m| !m.is_empty())
-        && let Ok(path) = state.cover_archive.fetch_and_cache_cover(mbid).await {
-            let public_url = format!("https://coverartarchive.org/release/{mbid}/front-500");
-            persist_and_emit(
-                app,
-                state,
-                album,
-                path,
-                Some(mbid.to_string()),
-                Some(public_url),
-            )
-            .await;
-            return;
-        }
+        && let Ok(path) = state.cover_archive.fetch_and_cache_cover(mbid).await
+    {
+        let public_url = format!("https://coverartarchive.org/release/{mbid}/front-500");
+        persist_and_emit(
+            app,
+            state,
+            album,
+            path,
+            Some(mbid.to_string()),
+            Some(public_url),
+        )
+        .await;
+        return;
+    }
 
     // 2. Otherwise require high-confidence metadata match (`>= BACKGROUND_AUTO_ACCEPT_SCORE`).
     let Some(cand) = state

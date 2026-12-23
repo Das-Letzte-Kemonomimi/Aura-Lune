@@ -13,8 +13,8 @@ mod spectrogram;
 use super::decode::{DecodeEnd, DecodeSession, NativeFormat};
 use crate::AnalysisError;
 use domain::audio_report::{
-    amplitude_db, AudioMeasurements, ChannelLevels, DecodedFormat, StereoImage, TimedLevel,
-    TrackSpectrogram,
+    AudioMeasurements, ChannelLevels, DecodedFormat, StereoImage, TimedLevel, TrackSpectrogram,
+    amplitude_db,
 };
 use dynamic_range::DynamicRangeMeter;
 use levels::LevelMeter;
@@ -63,7 +63,7 @@ pub fn analyze_audio_file(
         DecodeEnd::TimedOut => {
             return Err(AnalysisError::Timeout(
                 "Timed out decoding the track for its audio report".into(),
-            ))
+            ));
         }
         DecodeEnd::Failed(e) => return Err(format!("Failed to decode the track: {e}").into()),
         DecodeEnd::Stopped => return Err("Decoding stopped before the end of the track".into()),
@@ -79,7 +79,7 @@ fn measure_chunk(
 ) -> Result<(), AnalysisError> {
     let meters = match meters {
         Some(meters) if meters.format != format => {
-            return Err("The sound format changes in the middle of the file".into())
+            return Err("The sound format changes in the middle of the file".into());
         }
         Some(meters) => meters,
         None => meters.insert(Meters::new(format)?),

@@ -1,15 +1,15 @@
-use crate::cover_finder::{find_folder_cover_cached, ScanContext};
+use crate::cover_finder::{ScanContext, find_folder_cover_cached};
 use crate::mounts::AbsentDrives;
 use crate::scan_options::{ProgressThrottle, ScanOptions};
 use crate::tag_reader::read_track_file_cached;
-use crate::walk::{walk_audio_files_with_cancel, ScannedFile, WalkResult};
-use crate::worker_pool::{run_blocking_worker_pool_with_cancel, SCAN_DB_BATCH_SIZE};
+use crate::walk::{ScannedFile, WalkResult, walk_audio_files_with_cancel};
+use crate::worker_pool::{SCAN_DB_BATCH_SIZE, run_blocking_worker_pool_with_cancel};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use storage::{Database, ScannedTrack, TrackScanEntry, CURRENT_TAG_VERSION};
+use std::sync::atomic::{AtomicBool, Ordering};
+use storage::{CURRENT_TAG_VERSION, Database, ScannedTrack, TrackScanEntry};
 use thiserror::Error;
 use tokio::sync::mpsc;
 use tracing::{debug, info, warn};
@@ -228,12 +228,12 @@ impl LibraryScanner {
             if let (Some(&album_id), Some(parent)) =
                 (state.missing_covers.get(&file.path_str), file.path.parent())
                 && !state.recovered_albums.contains(&album_id)
-                    && state
-                        .checked_cover_dirs
-                        .insert((album_id, parent.to_path_buf()))
-                {
-                    cover_recovery_candidates.push((album_id, parent.to_path_buf()));
-                }
+                && state
+                    .checked_cover_dirs
+                    .insert((album_id, parent.to_path_buf()))
+            {
+                cover_recovery_candidates.push((album_id, parent.to_path_buf()));
+            }
         }
         let skipped = summary.skipped_unchanged;
         let WalkResult {

@@ -3,9 +3,9 @@
 //! System installs are never touched, and nothing runs when the user turned auto-update off.
 
 use super::install::{fetch_latest_sha256, install_tool, progress_emitter, read_manifest};
-use super::{now_ms, set_update_available, ToolId};
-use crate::commands::error::CommandError;
+use super::{ToolId, now_ms, set_update_available};
 use crate::AppState;
+use crate::commands::error::CommandError;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};

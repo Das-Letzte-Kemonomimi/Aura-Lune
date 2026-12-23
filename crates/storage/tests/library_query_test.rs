@@ -146,12 +146,16 @@ async fn test_query_library_tracks_pagination_search_and_offsets() {
     db.reconcile_artists_for_tracks(&[new_id]).await.unwrap();
 
     let index = db.artist_index().await.unwrap();
-    assert!(index
-        .iter()
-        .any(|a| a.name == "LiSA" && a.primary_track_ids.contains(&extra_id)));
-    assert!(index
-        .iter()
-        .any(|a| a.name == "Kenshi Yonezu" && a.primary_track_ids.contains(&new_id)));
+    assert!(
+        index
+            .iter()
+            .any(|a| a.name == "LiSA" && a.primary_track_ids.contains(&extra_id))
+    );
+    assert!(
+        index
+            .iter()
+            .any(|a| a.name == "Kenshi Yonezu" && a.primary_track_ids.contains(&new_id))
+    );
 }
 
 /// Track with the fields the library filters read; everything else comes from the dummy track.

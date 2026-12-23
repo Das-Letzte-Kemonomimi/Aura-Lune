@@ -1,11 +1,11 @@
 use metadata::cover_query::{
-    album_variants, artists_match, closest_match_score, is_ambiguity_prone, is_unknown_album,
-    match_score, match_score_with_context, normalize, query_ladder, split_artists,
-    AlbumLookupContext, CandidateContext, CoverQuery,
+    AlbumLookupContext, CandidateContext, CoverQuery, album_variants, artists_match,
+    closest_match_score, is_ambiguity_prone, is_unknown_album, match_score,
+    match_score_with_context, normalize, query_ladder, split_artists,
 };
 use metadata::{
-    clean_artist_name, MusicBrainzClient, AUTO_ACCEPT_SCORE, BACKGROUND_AUTO_ACCEPT_SCORE,
-    CLOSEST_ACCEPT_SCORE,
+    AUTO_ACCEPT_SCORE, BACKGROUND_AUTO_ACCEPT_SCORE, CLOSEST_ACCEPT_SCORE, MusicBrainzClient,
+    clean_artist_name,
 };
 
 const NIER_WEISS: &str = "NieR Replicant ver.1.22474487139... Soundtrack Weiss Edition";

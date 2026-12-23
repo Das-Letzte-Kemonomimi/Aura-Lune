@@ -5,7 +5,7 @@
 //! samples are cast through `crate::rt`, and the hot path never allocates or queries caps.
 
 use super::*;
-use crate::rt_cell::{pack_f32s, unpack_f32s, RtCell, RtWords};
+use crate::rt_cell::{RtCell, RtWords, pack_f32s, unpack_f32s};
 use domain::dynamics::{SaturatorMode, StereoWidenerConfig};
 
 /// The saturator settings shared with its probe.
@@ -112,14 +112,15 @@ pub(super) fn build_stereo_widener() -> Result<(gst::Element, WidenerControl), A
         let channels_from_caps = Arc::clone(&channels);
         src_pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_pad, info| {
             if let Some(gst::PadProbeData::Event(ref event)) = info.data
-                && let gst::EventView::Caps(c) = event.view() {
-                    let ch = c
-                        .caps()
-                        .structure(0)
-                        .and_then(|s| s.get::<i32>("channels").ok())
-                        .unwrap_or(0);
-                    channels_from_caps.store(ch.max(0) as u32, Ordering::Relaxed);
-                }
+                && let gst::EventView::Caps(c) = event.view()
+            {
+                let ch = c
+                    .caps()
+                    .structure(0)
+                    .and_then(|s| s.get::<i32>("channels").ok())
+                    .unwrap_or(0);
+                channels_from_caps.store(ch.max(0) as u32, Ordering::Relaxed);
+            }
             gst::PadProbeReturn::Ok
         });
 

@@ -57,9 +57,11 @@ fn repeat_of_a_remote_track_is_deferred_instead_of_resolved_on_the_ticker() {
         )]
     );
 
-    assert!(engine
-        .finish_replay("auralune-provider://test/1")
-        .expect("replay"));
+    assert!(
+        engine
+            .finish_replay("auralune-provider://test/1")
+            .expect("replay")
+    );
     assert_eq!(calls.load(Ordering::SeqCst), 2);
     assert_eq!(engine.state(), PlaybackState::Playing);
 }

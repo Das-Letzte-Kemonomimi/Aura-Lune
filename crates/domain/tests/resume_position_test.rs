@@ -1,4 +1,4 @@
-use domain::bookmark::{clamp_resume_position_ms, RESUME_END_MARGIN_MS};
+use domain::bookmark::{RESUME_END_MARGIN_MS, clamp_resume_position_ms};
 
 #[test]
 fn a_position_inside_the_track_is_kept() {

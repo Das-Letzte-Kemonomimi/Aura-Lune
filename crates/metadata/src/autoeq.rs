@@ -14,8 +14,8 @@ use crate::error::MetadataError;
 use crate::http;
 use crate::lastfm::md5_hex;
 use domain::autoeq::{
-    index_sources, parse_fixed_band_eq, parse_index_md, search_index, AutoEqForm, AutoEqIndexEntry,
-    AutoEqPage, AutoEqQuery, FixedBandProfile,
+    AutoEqForm, AutoEqIndexEntry, AutoEqPage, AutoEqQuery, FixedBandProfile, index_sources,
+    parse_fixed_band_eq, parse_index_md, search_index,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -312,9 +312,10 @@ impl AutoEqCatalogClient {
             .await
             .filter(|file: &ProfileCacheFile| file.schema == CACHE_SCHEMA);
         if let Some(file) = &cached
-            && self.is_fresh(file.fetched_at_secs) {
-                return Ok(file.profile.clone());
-            }
+            && self.is_fresh(file.fetched_at_secs)
+        {
+            return Ok(file.profile.clone());
+        }
 
         match self.download_profile(entry).await {
             Ok(profile) => {

@@ -1,7 +1,7 @@
 //! Bass Boost is a dedicated engine stage: it must never read or write the graphic EQ state.
 
 use audio_engine::AudioEngine;
-use domain::equalizer::{clamp_bass_boost_db, BASS_BOOST_MAX_DB};
+use domain::equalizer::{BASS_BOOST_MAX_DB, clamp_bass_boost_db};
 
 #[test]
 fn test_clamp_bass_boost_db_range() {

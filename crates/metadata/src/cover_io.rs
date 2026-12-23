@@ -2,7 +2,7 @@
 
 use crate::cover_archive::CoverArtArchiveClient;
 use crate::error::MetadataError;
-use crate::http::{read_bounded_body, BodyError};
+use crate::http::{BodyError, read_bounded_body};
 use crate::net_guard;
 use std::path::{Path, PathBuf};
 use tracing::{debug, info, warn};

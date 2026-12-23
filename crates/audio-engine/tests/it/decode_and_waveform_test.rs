@@ -1,8 +1,8 @@
 //! Decoding for analysis (`DecodeSession`) and the streaming waveform.
 
 use audio_engine::{
-    decode_snippet_for_analysis, decode_stereo_for_stems, extract_track_waveform_spectrum,
-    write_wav_file, WaveformAccumulator, WAVEFORM_ANALYZER_VERSION,
+    WAVEFORM_ANALYZER_VERSION, WaveformAccumulator, decode_snippet_for_analysis,
+    decode_stereo_for_stems, extract_track_waveform_spectrum, write_wav_file,
 };
 use std::time::{Duration, Instant};
 

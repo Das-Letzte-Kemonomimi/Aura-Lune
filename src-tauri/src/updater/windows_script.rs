@@ -3,8 +3,8 @@
 //! All paths and parameters are passed through environment variables so spaces, quotes,
 //! brackets, Unicode, and `$` never break command parsing.
 
-use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 
 /// Encodes a PowerShell script as UTF-16LE Base64 for `powershell.exe -EncodedCommand`.
 pub fn encode_powershell_utf16le_base64(script: &str) -> String {

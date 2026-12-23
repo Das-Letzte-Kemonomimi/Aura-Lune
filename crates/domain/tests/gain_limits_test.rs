@@ -1,4 +1,4 @@
-use domain::replaygain::{ReplayGainConfig, MAX_KNOWN_GAIN_DB};
+use domain::replaygain::{MAX_KNOWN_GAIN_DB, ReplayGainConfig};
 
 #[test]
 fn a_measured_track_gain_never_boosts_or_cuts_by_more_than_24_db() {

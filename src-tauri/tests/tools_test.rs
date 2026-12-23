@@ -1,15 +1,15 @@
 //! Tests for the external tools manager (managed yt-dlp and Deno): pure helpers and zip extraction.
 
+use auralune_desktop::commands::tools::ToolId;
 use auralune_desktop::commands::tools::auto_update::{check_is_due, is_update_available};
 use auralune_desktop::commands::tools::install::{
     extract_zip_entry, install_spec, install_spec_for,
 };
 use auralune_desktop::commands::tools::versions::{
-    choose_js_runtime, deno_asset_name, deno_asset_name_for, meets_min_version,
-    parse_version_triplet, version_token, ytdlp_asset_name, ytdlp_asset_name_for, DenoCandidate,
-    DENO_MIN_VERSION,
+    DENO_MIN_VERSION, DenoCandidate, choose_js_runtime, deno_asset_name, deno_asset_name_for,
+    meets_min_version, parse_version_triplet, version_token, ytdlp_asset_name,
+    ytdlp_asset_name_for,
 };
-use auralune_desktop::commands::tools::ToolId;
 use auralune_desktop::platform::TargetOs;
 use auralune_desktop::setup::JsRuntimeKind;
 use std::io::Write;
@@ -42,16 +42,19 @@ fn asset_names_cover_supported_architectures_only() {
 #[test]
 fn install_specs_point_at_github_assets_and_checksums() {
     let ytdlp = install_spec_for(ToolId::YtDlp, TargetOs::Linux, "x86_64").unwrap();
-    assert!(ytdlp
-        .asset_url
-        .starts_with("https://github.com/yt-dlp/yt-dlp/releases/latest/download/"));
+    assert!(
+        ytdlp
+            .asset_url
+            .starts_with("https://github.com/yt-dlp/yt-dlp/releases/latest/download/")
+    );
     assert!(ytdlp.checksum_url.ends_with("/SHA2-256SUMS"));
     assert_eq!(ytdlp.archive_entry, None);
 
     let deno = install_spec_for(ToolId::Deno, TargetOs::Linux, "x86_64").unwrap();
-    assert!(deno
-        .asset_url
-        .starts_with("https://github.com/denoland/deno/releases/latest/download/"));
+    assert!(
+        deno.asset_url
+            .starts_with("https://github.com/denoland/deno/releases/latest/download/")
+    );
     assert_eq!(deno.checksum_url, format!("{}.sha256sum", deno.asset_url));
     assert_eq!(deno.archive_entry, Some("deno"));
 
@@ -175,7 +178,7 @@ fn tool_ids_serialize_as_snake_case() {
 async fn live_install_puts_managed_tools_in_use() {
     use auralune_desktop::commands::tools::auto_update::check_managed_updates;
     use auralune_desktop::commands::tools::install::install_tool;
-    use auralune_desktop::commands::tools::{refresh_tools_sync, ToolSource};
+    use auralune_desktop::commands::tools::{ToolSource, refresh_tools_sync};
 
     let root = PathBuf::from(
         std::env::var("AURALUNE_LIVE_TOOLS_DIR").expect("set AURALUNE_LIVE_TOOLS_DIR"),
@@ -213,7 +216,7 @@ async fn live_install_puts_managed_tools_in_use() {
 #[test]
 fn ytdlp_js_runtime_options_need_2025_11_12_or_newer() {
     use auralune_desktop::commands::tools::versions::{
-        meets_min_version, ytdlp_supports_js_runtimes, YTDLP_MIN_VERSION,
+        YTDLP_MIN_VERSION, meets_min_version, ytdlp_supports_js_runtimes,
     };
     assert!(!ytdlp_supports_js_runtimes(Some("2025.10.22")));
     assert!(ytdlp_supports_js_runtimes(Some("2025.11.12")));

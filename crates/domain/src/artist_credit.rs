@@ -6,8 +6,8 @@
 //! romaji long vowels, macrons) the same key, so the library can group and count by person.
 
 use serde::{Deserialize, Serialize};
-use unicode_normalization::char::is_combining_mark;
 use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
 
 /// The role a person plays in a track's artist credit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

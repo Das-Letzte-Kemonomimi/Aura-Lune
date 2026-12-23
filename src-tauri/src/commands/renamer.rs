@@ -1,8 +1,8 @@
 use super::error::CommandError;
 use crate::AppState;
 use domain::renamer::{
-    format_pattern_for_track, resolve_renamed_path, validate_rename_target, RenamePreviewItem,
-    RenamerTrackInfo,
+    RenamePreviewItem, RenamerTrackInfo, format_pattern_for_track, resolve_renamed_path,
+    validate_rename_target,
 };
 use std::fs;
 use tauri::State;

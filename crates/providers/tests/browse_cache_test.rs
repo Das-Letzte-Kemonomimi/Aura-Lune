@@ -1,6 +1,6 @@
 //! When the browse cache reaches the disk, and what a change to the user's library forgets.
 
-use providers::browse_cache::{browse_cache_file, ProviderBrowseCache};
+use providers::browse_cache::{ProviderBrowseCache, browse_cache_file};
 use providers::{BrowseCategory, BrowseSection};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -45,9 +45,11 @@ async fn changes_made_together_are_written_a_moment_later() {
 
     wait_until("the file is written", || file.exists()).await;
     let reopened = cache(&dir);
-    assert!(reopened
-        .load_fresh_category_sections("genre:Rock")
-        .is_some());
+    assert!(
+        reopened
+            .load_fresh_category_sections("genre:Rock")
+            .is_some()
+    );
     assert_eq!(reopened.load_fresh_user_library().unwrap()[0].id, "library");
 
     first.clear();
@@ -84,9 +86,11 @@ fn changing_the_library_keeps_genres_and_forgets_shelves() {
     cache.invalidate_user_library();
 
     assert!(cache.load_fresh_user_library().is_none());
-    assert!(cache
-        .load_fresh_category_sections("__shelf:favorites")
-        .is_none());
+    assert!(
+        cache
+            .load_fresh_category_sections("__shelf:favorites")
+            .is_none()
+    );
     assert!(cache.load_fresh_category_sections("genre:Rock").is_some());
     assert_eq!(cache.load_fresh_categories().unwrap().len(), 1);
     let _ = std::fs::remove_dir_all(&dir);
@@ -95,8 +99,8 @@ fn changing_the_library_keeps_genres_and_forgets_shelves() {
 #[tokio::test]
 async fn category_covers_are_fetched_once_per_session_even_without_the_disk_cache() {
     use providers::model::BrowseCategory;
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     let cache = ProviderBrowseCache::new(None, "jellyfin", "scope".to_string(), false);
     let categories: Vec<BrowseCategory> = ["rock", "jazz"]

@@ -1,7 +1,7 @@
 //! Tests for Windows portable archive staging, PowerShell helper scripts, and (on Windows)
 //! end-to-end swap and rollback execution.
 
-use auralune_desktop::updater::portable::{stage_portable_archive, PortableManifest};
+use auralune_desktop::updater::portable::{PortableManifest, stage_portable_archive};
 use auralune_desktop::updater::windows_script::{
     build_nsis_update_script, build_portable_update_script, encode_powershell_utf16le_base64,
 };
@@ -9,8 +9,8 @@ use auralune_desktop::updater::{
     PORTABLE_BACKUP_DIR_NAME, PORTABLE_EXE_NAME, PORTABLE_MANIFEST_NAME, PORTABLE_MARKER_NAME,
     PORTABLE_STAGE_DIR_NAME, PORTABLE_STAGE_TMP_NAME,
 };
-use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -70,9 +70,11 @@ fn stages_flat_portable_archive_and_writes_manifest() {
     assert!(!exe_dir.join(PORTABLE_STAGE_TMP_NAME).exists());
     assert!(stage.join(PORTABLE_EXE_NAME).is_file());
     assert!(stage.join(PORTABLE_MARKER_NAME).is_file());
-    assert!(stage
-        .join("gstreamer/lib/gstreamer-1.0/gstcore.dll")
-        .is_file());
+    assert!(
+        stage
+            .join("gstreamer/lib/gstreamer-1.0/gstcore.dll")
+            .is_file()
+    );
 
     let manifest_raw = std::fs::read_to_string(stage.join(PORTABLE_MANIFEST_NAME)).unwrap();
     let manifest: PortableManifest = serde_json::from_str(&manifest_raw).unwrap();
@@ -121,9 +123,11 @@ fn stages_wrapped_portable_archive_stripping_top_level_dir() {
     let stage = stage_portable_archive(&zip_path, &exe_dir).unwrap();
     assert!(stage.join(PORTABLE_EXE_NAME).is_file());
     assert!(stage.join(PORTABLE_MARKER_NAME).is_file());
-    assert!(stage
-        .join("gstreamer/lib/gstreamer-1.0/gstcore.dll")
-        .is_file());
+    assert!(
+        stage
+            .join("gstreamer/lib/gstreamer-1.0/gstcore.dll")
+            .is_file()
+    );
     assert!(!stage.join("Auralune-3.1.0").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -344,9 +348,11 @@ fn windows_portable_helper_swaps_managed_files_and_preserves_user_data() {
     );
     assert!(exe_dir.join("new.dll").is_file());
     assert!(!exe_dir.join("old-orphan.dll").exists());
-    assert!(exe_dir
-        .join("gstreamer/lib/gstreamer-1.0/new.dll")
-        .is_file());
+    assert!(
+        exe_dir
+            .join("gstreamer/lib/gstreamer-1.0/new.dll")
+            .is_file()
+    );
     assert!(!exe_dir.join("gstreamer/lib/gstreamer-1.0/old.dll").exists());
     assert!(exe_dir.join(PORTABLE_MARKER_NAME).is_file());
     assert!(exe_dir.join(PORTABLE_MANIFEST_NAME).is_file());

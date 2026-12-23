@@ -10,7 +10,7 @@
 use super::error::CommandError;
 use crate::AppState;
 use audio_engine::sync::{LockExt, RwLockExt};
-use audio_engine::{extract_track_waveform_spectrum, WAVEFORM_ANALYZER_VERSION};
+use audio_engine::{WAVEFORM_ANALYZER_VERSION, extract_track_waveform_spectrum};
 use domain::analysis::TrackWaveformData;
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -233,10 +233,11 @@ pub async fn get_track_waveform(
         // The same file may be decoding already (the silence trimmer's shared decode on a
         // track change, or a concurrent request): wait for it rather than decode twice.
         if state.waveform_cache.wait_for_job(&resolved).await
-            && let Some(mut mem) = state.waveform_cache.read_memory(&resolved, mtime, count) {
-                mem.track_id = effective_track_id;
-                return Ok(mem);
-            }
+            && let Some(mut mem) = state.waveform_cache.read_memory(&resolved, mtime, count)
+        {
+            mem.track_id = effective_track_id;
+            return Ok(mem);
+        }
     }
 
     if is_provider_uri {
@@ -303,19 +304,21 @@ pub(crate) async fn cached_waveform(
         && let Ok(Some(cached)) = db
             .get_track_waveform_profile(id, count as i64, WAVEFORM_ANALYZER_VERSION, mtime)
             .await
-            && let (Ok(peaks), Ok(bands)) = (
-                serde_json::from_str::<Vec<f32>>(&cached.peaks_json),
-                serde_json::from_str::<Vec<[f32; 3]>>(&cached.bands_json),
-            )
-                && peaks.len() == count && bands.len() == count {
-                    return Some(TrackWaveformData {
-                        track_id: Some(id),
-                        sample_count: count,
-                        peaks,
-                        bands,
-                        analyzer_version: cached.analyzer_version,
-                    });
-                }
+        && let (Ok(peaks), Ok(bands)) = (
+            serde_json::from_str::<Vec<f32>>(&cached.peaks_json),
+            serde_json::from_str::<Vec<[f32; 3]>>(&cached.bands_json),
+        )
+        && peaks.len() == count
+        && bands.len() == count
+    {
+        return Some(TrackWaveformData {
+            track_id: Some(id),
+            sample_count: count,
+            peaks,
+            bands,
+            analyzer_version: cached.analyzer_version,
+        });
+    }
     let mut mem = cache.read_memory(path, mtime, count)?;
     mem.track_id = track_id;
     Some(mem)
@@ -335,18 +338,19 @@ pub(crate) async fn store_waveform(
         && let (Ok(peaks_json), Ok(bands_json)) = (
             serde_json::to_string(&data.peaks),
             serde_json::to_string(&data.bands),
-        ) {
-            let _ = db
-                .save_track_waveform_profile(
-                    id,
-                    count as i64,
-                    &peaks_json,
-                    &bands_json,
-                    &data.analyzer_version,
-                    mtime,
-                )
-                .await;
-        }
+        )
+    {
+        let _ = db
+            .save_track_waveform_profile(
+                id,
+                count as i64,
+                &peaks_json,
+                &bands_json,
+                &data.analyzer_version,
+                mtime,
+            )
+            .await;
+    }
     cache.write_memory(path, mtime, count, data.clone());
 }
 

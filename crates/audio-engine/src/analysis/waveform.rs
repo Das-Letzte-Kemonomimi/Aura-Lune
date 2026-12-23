@@ -1,8 +1,8 @@
 //! Waveform peaks and FFT spectral profile for drawing the seekbar waveform.
 
-use super::decode::{DecodeEnd, DecodeSession, ANALYSIS_SAMPLE_RATE};
-use crate::fft::{forward_f32, Transform};
+use super::decode::{ANALYSIS_SAMPLE_RATE, DecodeEnd, DecodeSession};
 use crate::AnalysisError;
+use crate::fft::{Transform, forward_f32};
 use domain::analysis::TrackWaveformData;
 use std::f64::consts::PI;
 use std::ops::Range;

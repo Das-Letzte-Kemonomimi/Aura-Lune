@@ -2,8 +2,8 @@
 //! to whatever the user picked while it was resolving.
 
 use audio_engine::{AudioEngine, AudioEngineError};
-use domain::queue::QueueItem;
 use domain::PlaybackState;
+use domain::queue::QueueItem;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -76,9 +76,11 @@ fn a_failed_deferred_load_does_not_override_a_song_picked_while_it_resolved() {
         "the song the user picked keeps the cursor"
     );
     assert_eq!(engine.state(), PlaybackState::Playing);
-    assert!(engine
-        .current_uri()
-        .is_some_and(|uri| uri.contains("test_sine_440hz.opus")));
+    assert!(
+        engine
+            .current_uri()
+            .is_some_and(|uri| uri.contains("test_sine_440hz.opus"))
+    );
 }
 
 #[test]

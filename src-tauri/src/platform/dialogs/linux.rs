@@ -1,6 +1,6 @@
 //! Linux native dialogs (kdialog / zenity), Dolphin/FileManager1/xdg-open, and fatal startup error dialog.
 
-use super::{dialog_outcome, DialogOutcome};
+use super::{DialogOutcome, dialog_outcome};
 use crate::commands::error::{CommandError, ErrorCode};
 use crate::platform::env::host_command;
 use tracing::error;

@@ -3,10 +3,10 @@
 //! Pure rules only. [`SmartRules`] is both the JSON stored in the database and the JSON the editor
 //! sends, and code can build it directly.
 
+use crate::DomainError;
 use crate::autoplay::CamelotKey;
 use crate::genre::{genre_key, split_genres, statistic_genres};
 use crate::queue::SplitMix64;
-use crate::DomainError;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 

@@ -1,6 +1,6 @@
 use audio_engine::spectrum::{
-    log_band_bin_ranges, normalize_db, DisplayBands, ANALYSER_BANDS, DEFAULT_SAMPLE_RATE,
-    DISPLAY_BANDS, SPECTRUM_FLOOR_DB,
+    ANALYSER_BANDS, DEFAULT_SAMPLE_RATE, DISPLAY_BANDS, DisplayBands, SPECTRUM_FLOOR_DB,
+    log_band_bin_ranges, normalize_db,
 };
 
 const BINS: usize = ANALYSER_BANDS as usize;

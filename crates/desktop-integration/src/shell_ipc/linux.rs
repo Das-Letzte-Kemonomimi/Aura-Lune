@@ -1,9 +1,8 @@
 //! Linux runtime directory, Waybar JSON export, FIFO `ctl`, and Unix domain socket control IPC.
 
 use super::{
-    control_fifo_path, control_socket_path, current_uid, ensure_private_dir,
-    execute_command_with_bridge, waybar_status_changed, waybar_status_path, WaybarStatus,
-    WAYBAR_STATUS_FILE,
+    WAYBAR_STATUS_FILE, WaybarStatus, control_fifo_path, control_socket_path, current_uid,
+    ensure_private_dir, execute_command_with_bridge, waybar_status_changed, waybar_status_path,
 };
 use crate::bridge::PlaybackHostBridge;
 use audio_engine::AudioEngine;

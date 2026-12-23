@@ -6,8 +6,8 @@ mod stores;
 
 use crate::cover_io::ensure_safe_token;
 use crate::cover_query::{
-    self, AlbumLookupContext, CandidateContext, AUTO_ACCEPT_SCORE, BACKGROUND_AUTO_ACCEPT_SCORE,
-    CLOSEST_ACCEPT_SCORE,
+    self, AUTO_ACCEPT_SCORE, AlbumLookupContext, BACKGROUND_AUTO_ACCEPT_SCORE,
+    CLOSEST_ACCEPT_SCORE, CandidateContext,
 };
 use crate::http;
 use crate::musicbrainz::{MusicBrainzClient, ReleaseCandidateDto};
@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::{watch, Mutex};
+use tokio::sync::{Mutex, watch};
 use tokio::task::JoinSet;
 use tracing::debug;
 

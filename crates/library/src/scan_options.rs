@@ -1,8 +1,8 @@
 //! Scan options and throttled progress reporting.
 
 use std::fmt;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// Minimum time between two progress callbacks within one pass.

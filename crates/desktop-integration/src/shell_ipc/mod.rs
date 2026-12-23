@@ -210,7 +210,9 @@ pub fn execute_command_with_bridge(
             }
         }
         "ping" => "PONG: AURALUNE_IPC_OK",
-        _ => "ERR: UNKNOWN_COMMAND (available: play, pause, toggle, next, prev, stop, vol_up, vol_down, mute, seek <+-secs>, ping)",
+        _ => {
+            "ERR: UNKNOWN_COMMAND (available: play, pause, toggle, next, prev, stop, vol_up, vol_down, mute, seek <+-secs>, ping)"
+        }
     }
 }
 
@@ -263,8 +265,8 @@ impl ControlIpcServer {
 /// Compatibility submodule mirroring the former top-level `desktop_integration::runtime_dir`.
 pub mod runtime_dir {
     pub use super::{
-        control_fifo_path, control_socket_path, current_uid, ensure_private_dir,
-        ensure_runtime_dir, runtime_dir_path, waybar_status_path, CONTROL_FIFO_FILE,
-        CONTROL_SOCKET_FILE, WAYBAR_STATUS_FILE,
+        CONTROL_FIFO_FILE, CONTROL_SOCKET_FILE, WAYBAR_STATUS_FILE, control_fifo_path,
+        control_socket_path, current_uid, ensure_private_dir, ensure_runtime_dir, runtime_dir_path,
+        waybar_status_path,
     };
 }

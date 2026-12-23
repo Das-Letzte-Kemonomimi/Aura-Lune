@@ -1,10 +1,10 @@
 //! Building clients: a failure is an error, and the redirect guard works on real requests.
 
-use metadata::http::{redirect_policy, LazyClient};
+use metadata::http::{LazyClient, redirect_policy};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 /// Answers every request with a redirect to another path of the same local server, and counts them.

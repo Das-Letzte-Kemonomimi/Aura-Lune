@@ -1,4 +1,4 @@
-use metadata::lyrics::{parse_lrc_content, LyricWordDto};
+use metadata::lyrics::{LyricWordDto, parse_lrc_content};
 
 #[test]
 fn test_parse_lrc_content() {

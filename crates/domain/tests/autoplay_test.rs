@@ -1,4 +1,4 @@
-use domain::autoplay::{rank_candidates, AutoplayCandidate, AutoplaySeed, CamelotKey};
+use domain::autoplay::{AutoplayCandidate, AutoplaySeed, CamelotKey, rank_candidates};
 use domain::queue::{LoopMode, PlaybackQueue, QueueItem};
 
 fn item(id: i64) -> QueueItem {

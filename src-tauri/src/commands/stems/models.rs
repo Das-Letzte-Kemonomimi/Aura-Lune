@@ -3,7 +3,7 @@
 use super::super::error::CommandError;
 use crate::AppState;
 use audio_engine::{
-    list_available_model_packs, list_available_models, remove_model_file, StemSeparator,
+    StemSeparator, list_available_model_packs, list_available_models, remove_model_file,
 };
 use domain::{
     AiModelFile, AiModelInfo, ModelPackInfo, PlaybackState, QueueItem, StemMixerState,

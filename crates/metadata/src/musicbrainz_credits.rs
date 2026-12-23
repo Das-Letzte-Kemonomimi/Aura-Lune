@@ -9,7 +9,7 @@ use crate::error::MetadataError;
 use crate::musicbrainz::MusicBrainzClient;
 use crate::text::{clean_artist_name, urlencoding};
 use domain::credits::{
-    name_keys, title_key, ConnectionKind, SongConnection, SongCredits, SongPerson, SongRole,
+    ConnectionKind, SongConnection, SongCredits, SongPerson, SongRole, name_keys, title_key,
 };
 use serde_json::Value;
 use std::collections::HashSet;
@@ -246,9 +246,10 @@ pub fn parse_recording(recording: &Value) -> SongCredits {
             Some("artist") => add_person(&mut credits.people, relation),
             Some("recording") => {
                 if let Some(connection) = recording_connection(relation)
-                    && !credits.connections.contains(&connection) {
-                        credits.connections.push(connection);
-                    }
+                    && !credits.connections.contains(&connection)
+                {
+                    credits.connections.push(connection);
+                }
             }
             Some("work") if relation["type"].as_str() == Some("performance") => {
                 credits.is_cover |= relation["attributes"]

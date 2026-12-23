@@ -4,7 +4,7 @@
 //! `reconcile_albums` opens a write transaction only when at least one album or track actually
 //! needs to change.
 
-use crate::sql_helpers::{in_placeholders, prune_empty_album_conn, SQLITE_IN_CHUNK};
+use crate::sql_helpers::{SQLITE_IN_CHUNK, in_placeholders, prune_empty_album_conn};
 use crate::{Database, StorageError};
 use domain::album_grouping::{
     album_dir_key, album_title_key, primary_artist_entry, resolve_album_artist,

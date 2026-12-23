@@ -128,9 +128,10 @@ impl Database {
         path: Option<&str>,
     ) -> Result<Option<TrackRecord>, StorageError> {
         if let Some(id) = track_id
-            && let Some(track) = self.get_track_by_id(id).await? {
-                return Ok(Some(track));
-            }
+            && let Some(track) = self.get_track_by_id(id).await?
+        {
+            return Ok(Some(track));
+        }
         if let Some(p) = path.map(str::trim).filter(|s| !s.is_empty()) {
             return self.find_track_by_path_or_uri(p).await;
         }
@@ -422,11 +423,7 @@ impl Database {
             let ord = u8::from(a.0 == "#")
                 .cmp(&u8::from(b.0 == "#"))
                 .then_with(|| a.0.cmp(&b.0));
-            if dir_desc {
-                ord.reverse()
-            } else {
-                ord
-            }
+            if dir_desc { ord.reverse() } else { ord }
         });
         let mut offset = 0u64;
         let mut out = Vec::with_capacity(buckets.len());

@@ -14,7 +14,7 @@ use crate::error::AudioEngineError;
 use crate::hpss::separate_stereo_hpss;
 use crate::model_manager::{cached_file_sha256, get_stem_projects_cache_dir, get_stems_cache_dir};
 use domain::analysis::StemSeparationData;
-use domain::{default_stem_color, default_stem_label, StemChannel, StemQualityTier};
+use domain::{StemChannel, StemQualityTier, default_stem_color, default_stem_label};
 use std::f64::consts::PI;
 use std::fs;
 use std::path::{Path, PathBuf};

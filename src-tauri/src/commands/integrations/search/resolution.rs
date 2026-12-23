@@ -4,7 +4,7 @@ use super::{cache_meta, current_registry, loudness};
 use crate::AppState;
 use audio_engine::sync::RwLockExt;
 use audio_engine::{AudioEngineError, ResolvedSourceUri};
-use providers::{parse_logical_uri, ResolvedStream};
+use providers::{ResolvedStream, parse_logical_uri};
 use std::sync::{Arc, RwLock};
 
 /// How many upcoming queue items a pre-warm may still target. A pre-warm whose track has moved
@@ -86,27 +86,27 @@ pub fn resolve_provider_uri_blocking(
     if provider_id != "youtube"
         && let Some(cached_path) =
             cache_meta::find_any_cached_audio(&state.providers.data_dir, &provider_id, &external_id)
-        {
-            providers::youtube::cache::touch_cache_file(&cached_path);
-            if let Ok(url) = reqwest::Url::from_file_path(&cached_path) {
-                let resolved_local = ResolvedStream {
-                    url: url.to_string(),
-                    local_path: Some(cached_path.to_string_lossy().into_owned()),
-                    ..Default::default()
-                };
-                if let Some(meta) =
-                    cache_meta::build_cached_track_meta(state, logical_uri, Some(&resolved_local))
-                {
-                    cache_meta::store_provider_track_meta(state, meta);
-                }
-                cache_meta::spawn_async_track_enrichment(
-                    state.clone(),
-                    logical_uri.to_string(),
-                    Some(resolved_local.clone()),
-                );
-                return Ok(ResolvedSourceUri::from_uri(resolved_local.url));
+    {
+        providers::youtube::cache::touch_cache_file(&cached_path);
+        if let Ok(url) = reqwest::Url::from_file_path(&cached_path) {
+            let resolved_local = ResolvedStream {
+                url: url.to_string(),
+                local_path: Some(cached_path.to_string_lossy().into_owned()),
+                ..Default::default()
+            };
+            if let Some(meta) =
+                cache_meta::build_cached_track_meta(state, logical_uri, Some(&resolved_local))
+            {
+                cache_meta::store_provider_track_meta(state, meta);
             }
+            cache_meta::spawn_async_track_enrichment(
+                state.clone(),
+                logical_uri.to_string(),
+                Some(resolved_local.clone()),
+            );
+            return Ok(ResolvedSourceUri::from_uri(resolved_local.url));
         }
+    }
 
     let started = std::time::Instant::now();
     let resolved = block_on_runtime(state, provider.resolve_stream(kind, &external_id));

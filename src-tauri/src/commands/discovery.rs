@@ -3,12 +3,12 @@
 
 use super::error::CommandError;
 use super::queue::after_track_switch;
+use crate::AppState;
 use crate::setup::autoplay::{queue_items, song_radio};
 use crate::setup::sound_analysis::SOUND_ANALYSIS_SETTING;
-use crate::AppState;
-use audio_engine::sound_models::{installed_model, SOUND_MODEL_ID};
+use audio_engine::sound_models::{SOUND_MODEL_ID, installed_model};
 use audio_engine::sync::RwLockExt;
-use domain::describe::{pick_tracks, read_description, SoundMatch};
+use domain::describe::{SoundMatch, pick_tracks, read_description};
 use domain::queue::QueueItem;
 use domain::smart_playlist::SmartTrack;
 use serde::{Deserialize, Serialize};

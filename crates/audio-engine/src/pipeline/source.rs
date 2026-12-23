@@ -9,9 +9,9 @@ struct LoadingGuard<'a> {
 
 impl Drop for LoadingGuard<'_> {
     fn drop(&mut self) {
-        let _ = self
-            .target
-            .compare_exchange(self.generation, 0, Ordering::SeqCst, Ordering::SeqCst);
+        let _ =
+            self.target
+                .compare_exchange(self.generation, 0, Ordering::SeqCst, Ordering::SeqCst);
     }
 }
 

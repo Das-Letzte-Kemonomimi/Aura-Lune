@@ -2,18 +2,18 @@
 //! sign-in, a setting or an external tool changes.
 
 use super::{
-    build_provider_registry_with_innertube, cache_meta, pick_effective_active_provider,
-    resolve_enabled_providers, secrets, youtube_tool_limitation, PROVIDER_SECRET_KEYS,
-    SEARCH_ACTIVE_PROVIDER_KEY,
+    PROVIDER_SECRET_KEYS, SEARCH_ACTIVE_PROVIDER_KEY, build_provider_registry_with_innertube,
+    cache_meta, pick_effective_active_provider, resolve_enabled_providers, secrets,
+    youtube_tool_limitation,
 };
-use crate::commands::error::CommandError;
 use crate::AppState;
+use crate::commands::error::CommandError;
 use audio_engine::sync::RwLockExt;
-use providers::{MusicProvider, ProviderRegistry, DEFAULT_PROVIDER_ID};
+use providers::{DEFAULT_PROVIDER_ID, MusicProvider, ProviderRegistry};
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 /// How long the providers wait for the keyring before they start signed out. A locked keyring

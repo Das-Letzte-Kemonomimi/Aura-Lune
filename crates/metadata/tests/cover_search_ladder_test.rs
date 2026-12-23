@@ -254,8 +254,8 @@ async fn single_track_falls_back_to_deezer_when_itunes_misses() {
 
 #[tokio::test]
 async fn single_flight_dedupes_concurrent_searches_and_wakes_waiters_cleanly() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     let requests = Arc::new(AtomicUsize::new(0));
     let requests_srv = Arc::clone(&requests);

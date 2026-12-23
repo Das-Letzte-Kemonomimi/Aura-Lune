@@ -3,23 +3,23 @@
 use super::provider_covers::resolve_provider_cover_path;
 use super::range::content_type_for_path;
 use super::response::{
-    cache_file_etag, etag_matches, response_304, ALLOW_ANY_ORIGIN, CACHE_CONTROL_IMMUTABLE,
+    ALLOW_ANY_ORIGIN, CACHE_CONTROL_IMMUTABLE, cache_file_etag, etag_matches, response_304,
 };
 use super::routes::MediaRoute;
 use super::{
-    app_data_dir, media_origin, playlist_covers_dir, radio_covers_dir, DEFAULT_COVER_SIZE,
+    DEFAULT_COVER_SIZE, app_data_dir, media_origin, playlist_covers_dir, radio_covers_dir,
 };
-use crate::commands::paths::{ensure_readable, IMAGE_EXTENSIONS};
-use crate::media_cache::{fnv64, with_thumbnail, CoverSource};
 use crate::AppState;
+use crate::commands::paths::{IMAGE_EXTENSIONS, ensure_readable};
+use crate::media_cache::{CoverSource, fnv64, with_thumbnail};
 use audio_engine::sync::RwLockExt;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::RwLock;
-use tauri::http::{header, Response, StatusCode};
+use std::sync::atomic::{AtomicU64, Ordering};
+use tauri::http::{Response, StatusCode, header};
 
 /// Builds the URLs of album covers. A cover file that was overwritten in this session gets a new
 /// URL, because the WebView keeps the old one as immutable.

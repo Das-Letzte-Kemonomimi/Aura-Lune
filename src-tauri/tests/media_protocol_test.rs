@@ -1,7 +1,8 @@
 use auralune_desktop::media_protocol::{
+    AUDIO_CHUNK_BYTES, ByteRange, CoverVersions, MAX_FULL_IMAGE_BYTES, MediaRoute,
     audio_chunk_range, current_cover_url, etag_matches, media_origin, parse_media_route,
     parse_range, radio_cover_url, response_options, serve_audio_file, serve_media_file,
-    track_cover_url, ByteRange, CoverVersions, MediaRoute, AUDIO_CHUNK_BYTES, MAX_FULL_IMAGE_BYTES,
+    track_cover_url,
 };
 
 #[test]

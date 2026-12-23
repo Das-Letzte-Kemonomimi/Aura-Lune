@@ -1,4 +1,4 @@
-use domain::describe::{pick_tracks, read_description, SoundMatch, DEFAULT_SIZE};
+use domain::describe::{DEFAULT_SIZE, SoundMatch, pick_tracks, read_description};
 use domain::smart_playlist::{DateTest, NumberTest, SmartRule, SmartTrack, TextTest};
 use domain::sound_matrix::SoundMatrix;
 

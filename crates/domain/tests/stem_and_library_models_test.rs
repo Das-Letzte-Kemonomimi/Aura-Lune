@@ -1,6 +1,6 @@
 use domain::device::BluetoothCodec;
 use domain::queue::{LoopMode, PlaybackQueue, QueueItem};
-use domain::renamer::{format_pattern_for_track, sanitize_filename_part, RenamerTrackInfo};
+use domain::renamer::{RenamerTrackInfo, format_pattern_for_track, sanitize_filename_part};
 use domain::stem_project::{slider_to_db, slider_to_linear_gain};
 use domain::theme::default_themes;
 use domain::transcode::TimeRange;
@@ -282,7 +282,7 @@ fn test_validate_rename_target() {
 
 #[test]
 fn test_effective_channel_gain_respects_mute_solo_and_master() {
-    use domain::{effective_channel_gain, StemChannel, StemQualityTier};
+    use domain::{StemChannel, StemQualityTier, effective_channel_gain};
     let mut ch = StemChannel {
         id: "vocals".into(),
         name: "Vocals".into(),

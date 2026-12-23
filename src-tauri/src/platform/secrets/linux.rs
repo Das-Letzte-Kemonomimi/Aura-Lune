@@ -1,6 +1,6 @@
 //! Linux Secret Service backend (`dbus-secret-service`).
 
-use super::{SecretStore, KEYRING_APP_ID};
+use super::{KEYRING_APP_ID, SecretStore};
 use std::collections::HashMap;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;

@@ -1,4 +1,4 @@
-use audio_engine::{decode_sound_clip, write_wav_file, SOUND_CLIP_SAMPLE_RATE};
+use audio_engine::{SOUND_CLIP_SAMPLE_RATE, decode_sound_clip, write_wav_file};
 
 /// Times the signal crosses zero upwards, so the frequency of a tone.
 fn cycles(samples: &[f32]) -> usize {

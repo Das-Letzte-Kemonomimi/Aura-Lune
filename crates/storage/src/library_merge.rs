@@ -4,7 +4,7 @@
 //! to the keeper, sums the counters and deletes the duplicates. Paths of merged copies that still
 //! exist become aliases, so the scanner never re-adds them and playing them counts for the keeper.
 
-use crate::sql_helpers::{in_placeholders, prune_empty_album_conn, SQLITE_IN_CHUNK};
+use crate::sql_helpers::{SQLITE_IN_CHUNK, in_placeholders, prune_empty_album_conn};
 use crate::{Database, StorageError};
 use serde::{Deserialize, Serialize};
 use sqlx::{Row, SqliteConnection};

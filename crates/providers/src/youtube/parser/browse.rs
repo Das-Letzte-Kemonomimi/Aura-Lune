@@ -1,6 +1,6 @@
 use super::helpers::{
-    largest_thumbnail, parse_responsive_item, parse_two_row_item, runs_text, text_or_simple,
-    upscale_art_url, PROVIDER_ID,
+    PROVIDER_ID, largest_thumbnail, parse_responsive_item, parse_two_row_item, runs_text,
+    text_or_simple, upscale_art_url,
 };
 use crate::model::{BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail};
 use serde_json::Value;
@@ -59,45 +59,46 @@ fn collect_categories(node: &Value, current_section: Option<&str>, out: &mut Vec
             }
             if let Some(btn) = map.get("musicNavigationButtonRenderer")
                 && let Some(title) = btn.get("buttonText").and_then(runs_text)
-                    && let Some(ep) = btn
-                        .get("clickCommand")
-                        .and_then(|c| c.get("browseEndpoint"))
-                    {
-                        let browse_id = ep
-                            .get("browseId")
-                            .and_then(Value::as_str)
-                            .unwrap_or("FEmusic_moods_and_genres_category");
-                        let params = ep.get("params").and_then(Value::as_str).map(str::to_string);
-                        let id = params
-                            .clone()
-                            .unwrap_or_else(|| format!("{browse_id}:{title}"));
-                        out.push(BrowseCategory {
-                            id,
-                            provider_id: PROVIDER_ID.to_string(),
-                            title,
-                            params,
-                            cover_url: None,
-                            section: current_section.map(str::to_string),
-                            accent_color: parse_left_stripe_color(btn),
-                        });
-                        return;
-                    }
+                && let Some(ep) = btn
+                    .get("clickCommand")
+                    .and_then(|c| c.get("browseEndpoint"))
+            {
+                let browse_id = ep
+                    .get("browseId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("FEmusic_moods_and_genres_category");
+                let params = ep.get("params").and_then(Value::as_str).map(str::to_string);
+                let id = params
+                    .clone()
+                    .unwrap_or_else(|| format!("{browse_id}:{title}"));
+                out.push(BrowseCategory {
+                    id,
+                    provider_id: PROVIDER_ID.to_string(),
+                    title,
+                    params,
+                    cover_url: None,
+                    section: current_section.map(str::to_string),
+                    accent_color: parse_left_stripe_color(btn),
+                });
+                return;
+            }
             if let Some(two) = map.get("musicTwoRowItemRenderer")
-                && let Some(item) = parse_two_row_item(two) {
-                    out.push(BrowseCategory {
-                        id: item
-                            .browse_params
-                            .clone()
-                            .unwrap_or_else(|| item.id.clone()),
-                        provider_id: PROVIDER_ID.to_string(),
-                        title: item.title,
-                        params: item.browse_params,
-                        cover_url: item.cover_url,
-                        section: current_section.map(str::to_string),
-                        accent_color: None,
-                    });
-                    return;
-                }
+                && let Some(item) = parse_two_row_item(two)
+            {
+                out.push(BrowseCategory {
+                    id: item
+                        .browse_params
+                        .clone()
+                        .unwrap_or_else(|| item.id.clone()),
+                    provider_id: PROVIDER_ID.to_string(),
+                    title: item.title,
+                    params: item.browse_params,
+                    cover_url: item.cover_url,
+                    section: current_section.map(str::to_string),
+                    accent_color: None,
+                });
+                return;
+            }
             for child in map.values() {
                 collect_categories(child, current_section, out);
             }
@@ -163,9 +164,10 @@ fn collect_sections(node: &Value, out: &mut Vec<BrowseSection>) {
                                 items.push(item);
                             }
                         } else if let Some(resp) = entry.get("musicResponsiveListItemRenderer")
-                            && let Some(item) = parse_responsive_item(resp) {
-                                items.push(item);
-                            }
+                            && let Some(item) = parse_responsive_item(resp)
+                        {
+                            items.push(item);
+                        }
                     }
                 }
                 if !items.is_empty() {
@@ -330,15 +332,16 @@ fn collect_responsive_tracks(
         Value::Object(map) => {
             if let Some(r) = map.get("musicResponsiveListItemRenderer") {
                 if let Some(mut item) = parse_responsive_item(r)
-                    && item.kind == CatalogItemKind::Track {
-                        if item.album.is_none() {
-                            item.album = album_name.map(str::to_string);
-                        }
-                        if item.cover_url.is_none() {
-                            item.cover_url = fallback_cover.map(str::to_string);
-                        }
-                        out.push(item);
+                    && item.kind == CatalogItemKind::Track
+                {
+                    if item.album.is_none() {
+                        item.album = album_name.map(str::to_string);
                     }
+                    if item.cover_url.is_none() {
+                        item.cover_url = fallback_cover.map(str::to_string);
+                    }
+                    out.push(item);
+                }
                 return;
             }
             for child in map.values() {

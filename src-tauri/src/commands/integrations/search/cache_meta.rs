@@ -2,11 +2,11 @@
 //! and asynchronous metadata / cover enrichment for queued and playing remote tracks.
 
 use super::{current_registry, reload_registry_from_db};
+use crate::AppState;
 use crate::commands::error::CommandError;
 use crate::commands::queue::persist_queue_state;
 use crate::fs_util::write_atomic;
 use crate::single_flight::SingleFlightLocks;
-use crate::AppState;
 use audio_engine::sync::{LockExt, RwLockExt};
 use domain::analysis::TrackWaveformData;
 use lofty::config::ParseOptions;
@@ -14,13 +14,13 @@ use lofty::file::{AudioFile, FileType, TaggedFileExt};
 use lofty::probe::Probe;
 use lofty::properties::FileProperties;
 use providers::youtube::cache::{
-    cached_dir_stats, clear_cached_audio_dir, dir_file_stats, find_cached_audio_file,
-    prune_audio_cache_to_budget, prune_files_to_budget, sanitize_cache_id, sidecar_meta_path,
-    touch_cache_file, CachedProviderSidecar,
+    CachedProviderSidecar, cached_dir_stats, clear_cached_audio_dir, dir_file_stats,
+    find_cached_audio_file, prune_audio_cache_to_budget, prune_files_to_budget, sanitize_cache_id,
+    sidecar_meta_path, touch_cache_file,
 };
 use providers::{
-    build_provider_cover_url, format_provider_quality_label, parse_logical_uri, CatalogItemKind,
-    ProviderCacheStats, ProviderTrackMeta, ResolvedStream,
+    CatalogItemKind, ProviderCacheStats, ProviderTrackMeta, ResolvedStream,
+    build_provider_cover_url, format_provider_quality_label, parse_logical_uri,
 };
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -407,73 +407,71 @@ pub fn spawn_async_track_enrichment(
 
         let needs_info =
             meta.album.is_none() || meta.duration_ms.unwrap_or(0) == 0 || meta.cover_url.is_none();
-        if needs_info
-            && let Ok(item) = provider.get_track_info(kind, &external_id).await {
-                if meta.title.is_none() && !item.title.trim().is_empty() {
-                    meta.title = Some(item.title.clone());
-                }
-                if meta.artist.is_none() {
-                    meta.artist = item.subtitle.clone();
-                }
-                if meta.album.is_none() {
-                    meta.album = item.album.clone();
-                }
-                if meta.duration_ms.unwrap_or(0) == 0 {
-                    meta.duration_ms = item.duration_ms;
-                }
-                if let Some(cov) = effective_provider_cover_url(
-                    &provider_id,
-                    kind,
-                    &external_id,
-                    item.cover_url.as_deref(),
-                ) {
-                    meta.cover_url = Some(cov);
-                }
+        if needs_info && let Ok(item) = provider.get_track_info(kind, &external_id).await {
+            if meta.title.is_none() && !item.title.trim().is_empty() {
+                meta.title = Some(item.title.clone());
             }
+            if meta.artist.is_none() {
+                meta.artist = item.subtitle.clone();
+            }
+            if meta.album.is_none() {
+                meta.album = item.album.clone();
+            }
+            if meta.duration_ms.unwrap_or(0) == 0 {
+                meta.duration_ms = item.duration_ms;
+            }
+            if let Some(cov) = effective_provider_cover_url(
+                &provider_id,
+                kind,
+                &external_id,
+                item.cover_url.as_deref(),
+            ) {
+                meta.cover_url = Some(cov);
+            }
+        }
 
         // For self-hosted HTTP providers (Navidrome / Jellyfin), optionally cache audio locally in background
         // so repeat plays, offline replay, format probing, and smooth waveforms work seamlessly.
         let (cache_enabled, max_mb) = live_cache_policy(&state);
         if provider_id != "youtube"
             && let Some(ref stream) = resolved
-                && !meta.is_cached
-                    && cache_enabled
-                    && (stream.url.starts_with("http://") || stream.url.starts_with("https://"))
-                    && let Some(cached_path) = download_remote_stream_to_cache(
-                        &state.providers.data_dir,
-                        &provider_id,
-                        &external_id,
-                        stream,
-                        max_bytes_for_mb(max_mb),
-                    )
-                    .await
-                    {
-                        let p_clone = cached_path.clone();
-                        if let Ok(probed) =
-                            tokio::task::spawn_blocking(move || probe_local_audio_format(&p_clone))
-                                .await
-                        {
-                            if meta.codec.is_none() {
-                                meta.codec = probed.codec;
-                            }
-                            if meta.bitrate_kbps.is_none() {
-                                meta.bitrate_kbps = probed.bitrate_kbps;
-                            }
-                            if meta.sample_rate_hz.is_none() {
-                                meta.sample_rate_hz = probed.sample_rate_hz;
-                            }
-                            if meta.duration_ms.unwrap_or(0) == 0 {
-                                meta.duration_ms = probed.duration_ms;
-                            }
-                            meta.quality_label = format_provider_quality_label(
-                                &provider_id,
-                                meta.codec.as_deref(),
-                                meta.bitrate_kbps,
-                                meta.sample_rate_hz,
-                            );
-                            meta.is_cached = true;
-                        }
-                    }
+            && !meta.is_cached
+            && cache_enabled
+            && (stream.url.starts_with("http://") || stream.url.starts_with("https://"))
+            && let Some(cached_path) = download_remote_stream_to_cache(
+                &state.providers.data_dir,
+                &provider_id,
+                &external_id,
+                stream,
+                max_bytes_for_mb(max_mb),
+            )
+            .await
+        {
+            let p_clone = cached_path.clone();
+            if let Ok(probed) =
+                tokio::task::spawn_blocking(move || probe_local_audio_format(&p_clone)).await
+            {
+                if meta.codec.is_none() {
+                    meta.codec = probed.codec;
+                }
+                if meta.bitrate_kbps.is_none() {
+                    meta.bitrate_kbps = probed.bitrate_kbps;
+                }
+                if meta.sample_rate_hz.is_none() {
+                    meta.sample_rate_hz = probed.sample_rate_hz;
+                }
+                if meta.duration_ms.unwrap_or(0) == 0 {
+                    meta.duration_ms = probed.duration_ms;
+                }
+                meta.quality_label = format_provider_quality_label(
+                    &provider_id,
+                    meta.codec.as_deref(),
+                    meta.bitrate_kbps,
+                    meta.sample_rate_hz,
+                );
+                meta.is_cached = true;
+            }
+        }
 
         // Persist sidecar metadata for all providers when caching is enabled
         if cache_enabled {
@@ -686,12 +684,14 @@ pub async fn resolve_provider_audio_path(
     }
     if let Ok(url) = reqwest::Url::parse(&stream.url)
         && url.scheme() == "file"
-            && let Ok(path) = url.to_file_path()
-                && path.is_file() {
-                    return Ok(path);
-                }
+        && let Ok(path) = url.to_file_path()
+        && path.is_file()
+    {
+        return Ok(path);
+    }
     let (enabled, max_mb) = live_cache_policy(state);
-    if enabled && (stream.url.starts_with("http://") || stream.url.starts_with("https://"))
+    if enabled
+        && (stream.url.starts_with("http://") || stream.url.starts_with("https://"))
         && let Some(path) = download_remote_stream_to_cache(
             &state.providers.data_dir,
             &provider_id,
@@ -700,9 +700,9 @@ pub async fn resolve_provider_audio_path(
             max_bytes_for_mb(max_mb),
         )
         .await
-        {
-            return Ok(path);
-        }
+    {
+        return Ok(path);
+    }
     Err(CommandError::not_found(
         "This track could not be saved to the stream cache, so it cannot be analysed. \
          Check that the stream cache is turned on in Settings → Providers.",
@@ -727,11 +727,12 @@ pub fn read_provider_waveform_sidecar(
 
 pub fn write_provider_waveform_sidecar(audio_path: &Path, data: &TrackWaveformData) {
     if let Some(path) = waveform_sidecar_path(audio_path)
-        && let Ok(json) = serde_json::to_string(data) {
-            let lock = SIDECAR_LOCKS.get(path.as_path());
-            let _guard = lock.lock_safe();
-            let _ = write_atomic(&path, json);
-        }
+        && let Ok(json) = serde_json::to_string(data)
+    {
+        let lock = SIDECAR_LOCKS.get(path.as_path());
+        let _guard = lock.lock_safe();
+        let _ = write_atomic(&path, json);
+    }
 }
 
 /// Sub-budget reserved for `provider-covers/` artwork within `max_bytes` (20%, 32..256 MiB).

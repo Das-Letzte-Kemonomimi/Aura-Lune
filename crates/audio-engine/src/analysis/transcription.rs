@@ -1,8 +1,8 @@
 //! Note transcription and export to MIDI/JSON.
 
 use super::*;
-use crate::fft::forward_f64;
 use crate::AnalysisError;
+use crate::fft::forward_f64;
 
 /// Transcription algorithm version. Changing it invalidates stored results (the cache is versioned).
 pub const TRANSCRIPTION_ANALYZER_VERSION: &str = "1.2.0-salience-f64";

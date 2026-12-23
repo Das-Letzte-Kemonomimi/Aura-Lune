@@ -4,7 +4,7 @@
 //! [`ListeningTracker`], which gives them the same "this counts as a play" rule.
 
 use domain::listening::{ListeningTracker, PlaybackSample};
-use providers::{parse_logical_uri, CatalogItemKind};
+use providers::{CatalogItemKind, parse_logical_uri};
 
 /// A play to send to the server it came from.
 #[derive(Debug, Clone, PartialEq, Eq)]

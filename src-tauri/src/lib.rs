@@ -96,14 +96,15 @@ pub fn run() {
 
             let files = extract_audio_paths_from_args(&argv, Some(&cwd));
             if !files.is_empty()
-                && let Some(state) = app.try_state::<AppState>() {
-                    let state_clone = state.inner().clone();
-                    let app_handle = app.clone();
-                    let rt = state_clone.rt.clone();
-                    rt.spawn(async move {
-                        enqueue_and_play_files(files, &state_clone, &app_handle).await;
-                    });
-                }
+                && let Some(state) = app.try_state::<AppState>()
+            {
+                let state_clone = state.inner().clone();
+                let app_handle = app.clone();
+                let rt = state_clone.rt.clone();
+                rt.spawn(async move {
+                    enqueue_and_play_files(files, &state_clone, &app_handle).await;
+                });
+            }
         }))
         .setup({
             let rt = rt.clone();

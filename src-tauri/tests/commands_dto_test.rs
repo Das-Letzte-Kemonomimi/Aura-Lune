@@ -2,8 +2,8 @@ use auralune_desktop::commands::playback::{
     extract_audio_paths_from_args, is_supported_audio, normalize_art_url, normalize_path_or_url,
 };
 use auralune_desktop::media_cache::{
-    init_thumbnail_cache_dir, run_thumbnail_job, thumbnail_file, with_thumbnail, CoverSource,
-    PruneGate, MAX_PARALLEL_THUMBNAILS,
+    CoverSource, MAX_PARALLEL_THUMBNAILS, PruneGate, init_thumbnail_cache_dir, run_thumbnail_job,
+    thumbnail_file, with_thumbnail,
 };
 use std::time::{Duration, Instant};
 
@@ -102,8 +102,8 @@ fn url_import_keeps_the_original_audio_unless_a_format_is_chosen() {
 
 #[tokio::test]
 async fn test_thumbnail_jobs_run_a_few_at_a_time_and_all_finish() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     let running = Arc::new(AtomicUsize::new(0));
     let peak = Arc::new(AtomicUsize::new(0));

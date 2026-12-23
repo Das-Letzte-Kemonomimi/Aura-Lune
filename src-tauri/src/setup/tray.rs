@@ -150,9 +150,10 @@ pub fn update_tray_icon(app: &tauri::AppHandle, style: &str) {
     if let Err(e) = app.run_on_main_thread(move || {
         if let Some(tray) = app_handle.tray_by_id(TRAY_ID)
             && let Some(icon) = load_tray_icon(&app_handle, &style)
-                && let Err(e) = tray.set_icon(Some(icon)) {
-                    tracing::warn!("Failed to update system tray icon: {e}");
-                }
+            && let Err(e) = tray.set_icon(Some(icon))
+        {
+            tracing::warn!("Failed to update system tray icon: {e}");
+        }
     }) {
         tracing::warn!("Failed to schedule tray icon update on main thread: {e}");
     }
@@ -181,10 +182,9 @@ pub fn setup_tray_and_window_events(app: &tauri::App) -> Result<(), Box<dyn std:
         .settings
         .close_to_tray
         .load(Ordering::Relaxed);
-    if close_to_tray
-        && let Err(e) = create_tray_icon(app.handle()) {
-            tracing::warn!("Failed to initialize system tray icon: {e}");
-        }
+    if close_to_tray && let Err(e) = create_tray_icon(app.handle()) {
+        tracing::warn!("Failed to initialize system tray icon: {e}");
+    }
 
     // Minimise to the system tray when the window closes
     if let Some(main_window) = app.get_webview_window("main") {

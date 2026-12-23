@@ -244,7 +244,7 @@ fn test_batch_remove_items_updates_current_index_and_shuffle() {
 fn test_move_items_moves_block_preserving_order_and_current_track() {
     let mut q = PlaybackQueue::new();
     q.set_items(items(5), Some(2)); // current is q-2
-                                    // Move [0, 3] right after current (slot 3 -> after index 2)
+    // Move [0, 3] right after current (slot 3 -> after index 2)
     assert!(q.move_items(&[0, 3], 3));
     let ids: Vec<&str> = q.items.iter().map(|i| i.id.as_str()).collect();
     assert_eq!(ids, vec!["q-1", "q-2", "q-0", "q-3", "q-4"]);

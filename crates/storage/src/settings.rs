@@ -2,8 +2,8 @@
 
 use crate::sql_helpers::unix_now_secs;
 use crate::{Database, DspPresetRecord, StorageError};
-use sqlx::sqlite::SqliteRow;
 use sqlx::Row;
+use sqlx::sqlite::SqliteRow;
 
 impl Database {
     /// Stores a DSP preset.

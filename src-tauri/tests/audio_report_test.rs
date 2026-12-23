@@ -1,8 +1,8 @@
-use auralune_desktop::commands::audio_report::{parse_gain, AudioFileReportDto, AudioReportState};
+use auralune_desktop::commands::audio_report::{AudioFileReportDto, AudioReportState, parse_gain};
 use base64::Engine;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

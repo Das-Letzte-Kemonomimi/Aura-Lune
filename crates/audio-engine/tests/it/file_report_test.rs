@@ -1,6 +1,6 @@
 //! The file report, measured on generated files with known answers.
 
-use audio_engine::{analyze_audio_file, write_wav_file, FileReport};
+use audio_engine::{FileReport, analyze_audio_file, write_wav_file};
 use domain::audio_report::{SilentGap, SpectralCutoff};
 use std::f32::consts::TAU;
 use std::path::PathBuf;

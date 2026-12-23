@@ -28,9 +28,10 @@ pub fn update_system_icons(app: &tauri::AppHandle, style: &str) -> Result<(), Co
 
     // 1. Update the Tauri window icon and tray icon on the fly
     if let Some(window) = app.get_webview_window("main")
-        && let Ok(tauri_icon) = tauri::image::Image::from_bytes(icon_bytes) {
-            let _ = window.set_icon(tauri_icon);
-        }
+        && let Ok(tauri_icon) = tauri::image::Image::from_bytes(icon_bytes)
+    {
+        let _ = window.set_icon(tauri_icon);
+    }
     crate::setup::tray::update_tray_icon(app, clean_style);
 
     // 2. Sync OS desktop entries/icons (hicolor + .desktop on Linux; no-op on Windows).

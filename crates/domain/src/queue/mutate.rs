@@ -79,35 +79,37 @@ impl PlaybackQueue {
         let mut changed = false;
         let apply = |item: &mut QueueItem, dirty: &mut bool| {
             if let Some(t) = title.map(str::trim).filter(|s| !s.is_empty())
-                && (item.title.trim().is_empty() || item.title != t) {
-                    item.title = t.to_string();
-                    *dirty = true;
-                }
+                && (item.title.trim().is_empty() || item.title != t)
+            {
+                item.title = t.to_string();
+                *dirty = true;
+            }
             if let Some(a) = artist.map(str::trim).filter(|s| !s.is_empty())
                 && (item.artist.trim().is_empty()
                     || matches!(
                         item.artist.as_str(),
                         "YouTube Music" | "Navidrome" | "Jellyfin" | "Unknown Artist"
                     ))
-                {
-                    item.artist = a.to_string();
-                    *dirty = true;
-                }
+            {
+                item.artist = a.to_string();
+                *dirty = true;
+            }
             if let Some(alb) = album.map(str::trim).filter(|s| !s.is_empty())
                 && item
                     .album
                     .as_deref()
                     .map(str::trim)
                     .is_none_or(str::is_empty)
-                {
-                    item.album = Some(alb.to_string());
-                    *dirty = true;
-                }
+            {
+                item.album = Some(alb.to_string());
+                *dirty = true;
+            }
             if let Some(ms) = duration_ms.filter(|&d| d > 0)
-                && item.duration_ms == 0 {
-                    item.duration_ms = ms;
-                    *dirty = true;
-                }
+                && item.duration_ms == 0
+            {
+                item.duration_ms = ms;
+                *dirty = true;
+            }
         };
 
         for item in &mut self.items {
@@ -116,9 +118,10 @@ impl PlaybackQueue {
             }
         }
         if let Some(ref mut active) = self.active_stream
-            && active.uri == uri {
-                apply(active, &mut changed);
-            }
+            && active.uri == uri
+        {
+            apply(active, &mut changed);
+        }
         if changed {
             self.bump_items_revision();
         }
@@ -235,9 +238,11 @@ impl PlaybackQueue {
                 self.current_index = Some(cur - 1);
             }
         } else if let Some(slot) = self.vacated_slot
-            && !self.shuffle && pos < slot {
-                self.vacated_slot = Some(slot - 1);
-            }
+            && !self.shuffle
+            && pos < slot
+        {
+            self.vacated_slot = Some(slot - 1);
+        }
 
         self.bump_items_revision();
         self.remove_from_shuffle_order(pos);
@@ -326,9 +331,10 @@ impl PlaybackQueue {
         }
         // The track playing over an emptied queue goes back in, ahead of what follows it.
         if self.items.is_empty()
-            && let Some(playing) = self.active_stream.take() {
-                self.add_item(playing);
-            }
+            && let Some(playing) = self.active_stream.take()
+        {
+            self.add_item(playing);
+        }
         // Not `extend`, which would reshuffle the already played tracks back into the queue.
         self.append_all(items);
         true
