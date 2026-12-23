@@ -29,6 +29,18 @@ fn track(id: i64, artist: &str, genre: &str) -> AutoplayCandidate {
 }
 
 #[test]
+fn a_key_is_written_as_its_camelot_code() {
+    for (name, code) in [
+        ("A m", "8A"),
+        ("C Maj", "8B"),
+        ("F# minor", "11A"),
+        ("12b", "12B"),
+    ] {
+        assert_eq!(CamelotKey::parse(name).unwrap().to_string(), code);
+    }
+}
+
+#[test]
 fn queue_is_at_end_only_on_the_last_track_without_repeat() {
     assert!(!PlaybackQueue::new().is_at_end());
     assert!(!queue(3, 1).is_at_end());

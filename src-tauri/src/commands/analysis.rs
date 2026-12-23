@@ -4,6 +4,7 @@ use super::error::CommandError;
 use super::integrations::search::cache_meta::resolve_provider_audio_path;
 use super::waveform::allowed_waveform_extensions;
 use crate::AppState;
+use crate::setup::tempo_analysis::TEMPO_ANALYSIS_SETTING;
 use audio_engine::{
     CHORD_ANALYZER_VERSION, TRANSCRIPTION_ANALYZER_VERSION, TrackKeyBpm,
     analyze_track_chords_and_grid, analyze_track_transcription, export_chords_to_chordpro,
@@ -13,6 +14,7 @@ use audio_engine::{
 use domain::analysis::{
     AnalysisCapabilities, ChordSegment, TrackChordsData, TrackTranscriptionData,
 };
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use storage::{CachedTrackChords, CachedTrackTranscription, NewTrackChords};
 use tauri::State;
@@ -99,6 +101,48 @@ pub async fn save_track_key_bpm(
         .db
         .update_track_key_bpm(track_id, bpm, &key_name)
         .await?;
+    Ok(())
+}
+
+/// Progress of the background tempo and key analysis.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TempoAnalysisStatusDto {
+    pub enabled: bool,
+    pub running: bool,
+    pub analysed: i64,
+    /// Tracks without a clear tempo or key.
+    pub unclear: i64,
+    pub total: i64,
+}
+
+#[tauri::command]
+pub async fn get_tempo_analysis_status(
+    state: State<'_, AppState>,
+) -> Result<TempoAnalysisStatusDto, CommandError> {
+    let counts = state.db.tempo_key_counts().await?;
+    Ok(TempoAnalysisStatusDto {
+        enabled: state.tempo_analysis.is_enabled(),
+        running: state.tempo_analysis.is_running(),
+        analysed: counts.analysed,
+        unclear: counts.unclear,
+        total: counts.total,
+    })
+}
+
+/// Pauses or resumes the background tempo and key analysis.
+#[tauri::command]
+pub async fn set_tempo_analysis_enabled(
+    enabled: bool,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    state
+        .db
+        .set_app_setting(
+            TEMPO_ANALYSIS_SETTING,
+            if enabled { "true" } else { "false" },
+        )
+        .await?;
+    state.tempo_analysis.set_enabled(enabled);
     Ok(())
 }
 

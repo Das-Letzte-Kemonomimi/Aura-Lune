@@ -1,6 +1,6 @@
 use audio_engine::analysis::{
     CHROMATIC_NOTES, analyze_track_key_bpm, detect_bpm_from_samples, detect_key_from_samples,
-    parse_musical_key,
+    find_bpm, find_key, measure_track_key_bpm, parse_musical_key,
 };
 use std::f64::consts::PI;
 use std::path::PathBuf;
@@ -65,6 +65,14 @@ fn test_detect_bpm_synthetic_clicks() {
 }
 
 #[test]
+fn silence_and_scraps_have_no_tempo_or_key() {
+    for samples in [vec![0.0; 22_050 * 10], vec![0.5; 100]] {
+        assert_eq!(find_bpm(&samples, 22_050.0), None);
+        assert_eq!(find_key(&samples, 22_050.0), None);
+    }
+}
+
+#[test]
 fn test_analyze_track_key_bpm_fixture() {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let root = manifest_dir.parent().unwrap().parent().unwrap();
@@ -79,6 +87,8 @@ fn test_analyze_track_key_bpm_fixture() {
         let info = res.unwrap();
         assert!(info.bpm >= 40.0 && info.bpm <= 280.0);
         assert_eq!(info.base_key_index, 9, "440Hz is note A (index 9)");
+        let measured = measure_track_key_bpm(wav_path.to_str().unwrap()).unwrap();
+        assert_eq!(measured.key_name, Some(info.key_name));
     }
 }
 

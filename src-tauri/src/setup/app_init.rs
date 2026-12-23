@@ -12,6 +12,7 @@ use crate::media_protocol::CoverVersions;
 use crate::setup::session::SessionSaver;
 use crate::setup::sound_analysis::{SOUND_ANALYSIS_SETTING, SoundAnalysis};
 use crate::setup::sound_profiles::SoundProfiles;
+use crate::setup::tempo_analysis::{TEMPO_ANALYSIS_SETTING, TempoAnalysis};
 use crate::setup::tray::setup_tray_and_window_events;
 use crate::state::{AppStateInner, LibraryJobs, MediaIntegrations, ProviderRuntime, SettingsCache};
 use audio_engine::AudioEngine;
@@ -175,6 +176,11 @@ fn build_app_state(parts: AppStateParts<'_>) -> AppState {
                 .get(SOUND_ANALYSIS_SETTING)
                 .is_none_or(|value| value != "false"),
         )),
+        tempo_analysis: Arc::new(TempoAnalysis::new(
+            settings
+                .get(TEMPO_ANALYSIS_SETTING)
+                .is_none_or(|value| value != "false"),
+        )),
         text_encoder: Arc::default(),
         window_revealed: AtomicBool::new(false),
         window_hidden: AtomicBool::new(false),
@@ -247,6 +253,9 @@ pub fn init_app(
     crate::setup::autoplay::install_next_hook(&app_state);
     app_state
         .sound_analysis
+        .start(app_state.db.clone(), app_state.rt.handle().clone());
+    app_state
+        .tempo_analysis
         .start(app_state.db.clone(), app_state.rt.handle().clone());
     let _ = app_state.providers.events.set(app.handle().clone());
     app_state

@@ -25,18 +25,19 @@ pub mod uri;
 mod wav;
 
 pub use analysis::{
-    CHORD_ANALYZER_VERSION, ChordDef, FileReport, ReplayGainAnalysisResult, SOUND_CLIP_SAMPLE_RATE,
-    SpectralWaveformAccumulator, TRANSCRIPTION_ANALYZER_VERSION, TrackKeyBpm,
-    WAVEFORM_ANALYZER_VERSION, WaveformAccumulator, WaveformAndSilence, WaveformDecode,
-    WaveformDetail, analyze_audio_file, analyze_track_chords_and_grid, analyze_track_key_bpm,
-    analyze_track_replaygain, analyze_track_transcription, analyze_waveform_and_silence,
-    chord_emissions, decode_complete_for_analysis, decode_snippet_for_analysis, decode_sound_clip,
-    decode_stereo_for_stems, detect_chords_from_samples, detect_chords_with_grid,
-    detect_notes_from_samples, detect_silence_bounds, export_chords_to_chordpro,
-    export_chords_to_json, export_chords_to_text, export_transcription_to_json,
-    export_transcription_to_midi, extract_beat_grid, extract_chroma_frame,
-    extract_track_waveform_spectrum, generate_chord_templates, midi_pitch_to_name,
-    parse_chord_symbol, viterbi_smooth_chords, write_replaygain_tags_to_file,
+    CHORD_ANALYZER_VERSION, ChordDef, FileReport, MeasuredKeyBpm, ReplayGainAnalysisResult,
+    SOUND_CLIP_SAMPLE_RATE, SpectralWaveformAccumulator, TRANSCRIPTION_ANALYZER_VERSION,
+    TrackKeyBpm, WAVEFORM_ANALYZER_VERSION, WaveformAccumulator, WaveformAndSilence,
+    WaveformDecode, WaveformDetail, analyze_audio_file, analyze_track_chords_and_grid,
+    analyze_track_key_bpm, analyze_track_replaygain, analyze_track_transcription,
+    analyze_waveform_and_silence, chord_emissions, decode_complete_for_analysis,
+    decode_snippet_for_analysis, decode_sound_clip, decode_stereo_for_stems,
+    detect_chords_from_samples, detect_chords_with_grid, detect_notes_from_samples,
+    detect_silence_bounds, export_chords_to_chordpro, export_chords_to_json, export_chords_to_text,
+    export_transcription_to_json, export_transcription_to_midi, extract_beat_grid,
+    extract_chroma_frame, extract_track_waveform_spectrum, generate_chord_templates,
+    measure_track_key_bpm, midi_pitch_to_name, parse_chord_symbol, viterbi_smooth_chords,
+    write_replaygain_tags_to_file,
 };
 pub use device::DeviceManager;
 pub use error::{AnalysisError, AudioEngineError, TagError};

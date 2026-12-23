@@ -35,6 +35,10 @@
     {
       "en": "You can now select and copy the title, artist and album in Now Playing, the full player and the mini player.",
       "pl": "Tytuł, wykonawcę i album możesz teraz zaznaczyć i skopiować w widoku odtwarzania, pełnym odtwarzaczu i miniodtwarzaczu."
+    },
+    {
+      "en": "Auralune now finds the tempo and key of your songs in the background, starting with the ones you play most. Follow the progress or pause it in Stats, on the Sound tab. Your music files are not changed.",
+      "pl": "Auralune sam rozpoznaje w tle tempo i tonację utworów, zaczynając od najczęściej słuchanych. Postęp i pauzę znajdziesz w statystykach, w zakładce Brzmienie. Pliki z muzyką pozostają bez zmian."
     }
   ],
   "changed": [
@@ -315,6 +319,10 @@
     {
       "en": "The top artist slide in Recap shows only that artist's covers, not covers of other artists.",
       "pl": "Slajd z ulubionym artystą w podsumowaniu pokazuje tylko okładki tego artysty, a nie innych."
+    },
+    {
+      "en": "The key chart in Stats now counts every key the app knows, including keys from file tags and the key and BPM tool.",
+      "pl": "Wykres tonacji w statystykach uwzględnia teraz wszystkie znane tonacje, także te z tagów plików i z narzędzia do tonacji i BPM."
     }
   ]
 }

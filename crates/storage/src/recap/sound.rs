@@ -5,8 +5,10 @@ use super::dto::{
     RecapSoundDto, ReleaseYearDto,
 };
 use crate::StorageError;
+use domain::CamelotKey;
 use domain::recap_range::ResolvedRange;
 use sqlx::SqliteConnection;
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 /// A DSP value this close to neutral (1.0 tempo, 0 semitones) counts as "off".
@@ -51,12 +53,12 @@ pub(super) async fn recap_sound(
     // BPM comes from the tag, falling back to the chord analysis cache (one row per track).
     let bpm_rows: Vec<(f64, i64)> = sqlx::query_as(
         r#"
-        SELECT CAST(COALESCE(t.bpm, c.bpm) AS REAL) AS tempo, COUNT(*)
+        SELECT CAST(COALESCE(NULLIF(t.bpm, 0), c.bpm) AS REAL) AS tempo, COUNT(*)
         FROM play_events e
         JOIN tracks t ON t.id = e.track_id
         LEFT JOIN track_chords c ON c.track_id = t.id
         WHERE e.started_at >= ?1 AND e.started_at < ?2 AND e.counted = 1
-          AND COALESCE(t.bpm, c.bpm) > 0
+          AND COALESCE(NULLIF(t.bpm, 0), c.bpm) > 0
         GROUP BY tempo ORDER BY tempo;
         "#,
     )
@@ -69,20 +71,31 @@ pub(super) async fn recap_sound(
         *bpm_buckets.entry((bpm / 10.0) as i64 * 10).or_insert(0) += plays;
     }
 
-    let keys: Vec<(String, i64)> = sqlx::query_as(
+    // Keys likewise; files spell the same key in many ways, so the names are read here.
+    let key_rows: Vec<(Option<String>, Option<String>, i64)> = sqlx::query_as(
         r#"
-        SELECT c.camelot, COUNT(*) AS plays
+        SELECT t.initial_key, c.camelot, COUNT(*)
         FROM play_events e
-        JOIN track_chords c ON c.track_id = e.track_id
+        JOIN tracks t ON t.id = e.track_id
+        LEFT JOIN track_chords c ON c.track_id = t.id
         WHERE e.started_at >= ?1 AND e.started_at < ?2 AND e.counted = 1
-          AND c.camelot IS NOT NULL AND c.camelot != ''
-        GROUP BY c.camelot ORDER BY plays DESC, c.camelot ASC;
+          AND COALESCE(t.initial_key, c.camelot) IS NOT NULL
+        GROUP BY t.initial_key, c.camelot;
         "#,
     )
     .bind(range.from)
     .bind(range.to)
     .fetch_all(&mut *conn)
     .await?;
+    let mut key_plays: BTreeMap<String, i64> = BTreeMap::new();
+    for (tag, analysed, plays) in key_rows {
+        let read = |name: Option<String>| CamelotKey::parse(&name?);
+        if let Some(key) = read(tag).or_else(|| read(analysed)) {
+            *key_plays.entry(key.to_string()).or_insert(0) += plays;
+        }
+    }
+    let mut keys: Vec<(String, i64)> = key_plays.into_iter().collect();
+    keys.sort_by_key(|&(_, plays)| Reverse(plays));
 
     let year_rows: Vec<(i64, i64)> = sqlx::query_as(
         r#"

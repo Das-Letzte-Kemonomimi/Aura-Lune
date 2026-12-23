@@ -1,6 +1,6 @@
 import React from 'react';
 import type { Translations } from '../../i18n';
-import { useSoundAnalysis } from '../../hooks/useSoundAnalysis';
+import { useBackgroundAnalysis } from '../../hooks/useBackgroundAnalysis';
 import type { SoundAnalysisStatus } from '../../types/discovery';
 import { fmt } from '../../utils/fmt';
 import { Button, Callout, Card, ProgressBar, SectionHeader } from '../ui';
@@ -15,7 +15,10 @@ function stateText(status: SoundAnalysisStatus, loc: Translations): string {
 
 /** How much of the library the sound model has heard, with a pause switch. */
 export const SoundAnalysisCard: React.FC<{ loc: Translations }> = ({ loc }) => {
-  const { status, error, setEnabled } = useSoundAnalysis();
+  const { status, error, setEnabled } = useBackgroundAnalysis<SoundAnalysisStatus>(
+    'get_sound_analysis_status',
+    'set_sound_analysis_enabled',
+  );
   if (!status) return error ? <Callout tone="danger">{error}</Callout> : null;
 
   const progress = status.total > 0 ? (status.analysed / status.total) * 100 : 0;

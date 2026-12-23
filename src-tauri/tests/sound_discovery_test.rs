@@ -1,8 +1,10 @@
 //! Background sound analysis (with a stand-in for the model) and song radio.
 
 use audio_engine::sound_models::SOUND_MODEL_ID;
+use audio_engine::{AnalysisError, MeasuredKeyBpm};
 use auralune_desktop::setup::autoplay::{RADIO_LENGTH, song_radio};
 use auralune_desktop::setup::sound_analysis::{ClipError, PassError, analyse_pending};
+use auralune_desktop::setup::tempo_analysis::analyse_tempo_keys;
 use std::path::PathBuf;
 use std::time::Duration;
 use storage::{Database, TrackRecord};
@@ -266,4 +268,63 @@ async fn a_file_that_could_not_be_read_in_time_is_tried_again() {
 
     let pending = db.pending_embeddings(SOUND_MODEL_ID, 0, 10).await.unwrap();
     assert_eq!(pending.iter().map(|p| p.id).collect::<Vec<_>>(), [slow]);
+}
+
+#[tokio::test]
+async fn tempo_analysis_retries_only_what_it_could_not_read_in_time() {
+    let db = Database::new_in_memory().await.unwrap();
+    let files = Files::new("tempo");
+    let good = add(&db, &files.file("good.flac"), "A").await;
+    add(&db, &files.file("broken.flac"), "A").await;
+    let slow = add(&db, &files.file("slow.flac"), "A").await;
+    let unmounted = add(&db, "/nonexistent/away.flac", "A").await;
+
+    analyse_tempo_keys(
+        &db,
+        || true,
+        Duration::ZERO,
+        |path| {
+            if path.ends_with("broken.flac") {
+                return Err(AnalysisError::Pipeline("cannot decode".to_string()));
+            }
+            if path.ends_with("slow.flac") {
+                return Err(AnalysisError::Timeout("busy disk".to_string()));
+            }
+            Ok(MeasuredKeyBpm {
+                bpm: Some(120.0),
+                key_name: Some("A m".to_string()),
+            })
+        },
+    )
+    .await
+    .unwrap();
+
+    let good = db.get_track_by_id(good).await.unwrap().unwrap();
+    assert_eq!(
+        (good.bpm, good.initial_key.as_deref()),
+        (Some(120.0), Some("A m"))
+    );
+    let counts = db.tempo_key_counts().await.unwrap();
+    assert_eq!((counts.analysed, counts.unclear, counts.total), (1, 1, 4));
+    let pending = db.pending_tempo_keys().await.unwrap();
+    assert_eq!(
+        pending.iter().map(|p| p.id).collect::<Vec<_>>(),
+        [slow, unmounted]
+    );
+}
+
+#[tokio::test]
+async fn paused_tempo_analysis_listens_to_nothing() {
+    let db = Database::new_in_memory().await.unwrap();
+    let files = Files::new("tempo-paused");
+    add(&db, &files.file("song.flac"), "A").await;
+
+    analyse_tempo_keys(
+        &db,
+        || false,
+        Duration::ZERO,
+        |_| panic!("nothing may be measured while paused"),
+    )
+    .await
+    .unwrap();
 }

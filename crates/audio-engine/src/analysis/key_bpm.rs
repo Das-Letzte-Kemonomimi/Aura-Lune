@@ -4,12 +4,24 @@ use super::*;
 use crate::AnalysisError;
 use lofty::file::TaggedFileExt;
 use std::f64::consts::PI;
+use std::path::Path;
 use std::sync::LazyLock;
 
-/// Detects the BPM from the autocorrelation of the energy onset envelope of an audio signal.
+/// How much of a track is decoded to find its tempo and key.
+const SNIPPET_SECS: f64 = 70.0;
+/// Shown when a track has no tempo that can be measured.
+const FALLBACK_BPM: f64 = 128.0;
+
+/// Like [`find_bpm`], with a placeholder when there is no tempo to find.
 pub fn detect_bpm_from_samples(samples: &[f32], sample_rate: f64) -> f64 {
+    find_bpm(samples, sample_rate).unwrap_or(FALLBACK_BPM)
+}
+
+/// Finds the BPM from the autocorrelation of the energy onset envelope of an audio signal.
+/// `None` when it is too short or has no onsets.
+pub fn find_bpm(samples: &[f32], sample_rate: f64) -> Option<f64> {
     if samples.len() < 2048 {
-        return 128.0;
+        return None;
     }
 
     // Skip the intro (the first 20 s if there are >= 45 s of samples, otherwise 15%)
@@ -27,7 +39,7 @@ pub fn detect_bpm_from_samples(samples: &[f32], sample_rate: f64) -> f64 {
     let num_hops = analysis_samples.len() / hop_size;
 
     if num_hops < 30 {
-        return 128.0;
+        return None;
     }
 
     // 1. RMS energy envelope for every hop window
@@ -84,7 +96,7 @@ pub fn detect_bpm_from_samples(samples: &[f32], sample_rate: f64) -> f64 {
     }
 
     if best_corr <= 0.0 || best_lag <= 1 {
-        return 128.0;
+        return None;
     }
 
     // 4. Parabolic interpolation around the peak
@@ -128,7 +140,7 @@ pub fn detect_bpm_from_samples(samples: &[f32], sample_rate: f64) -> f64 {
         bpm /= 2.0;
     }
 
-    (bpm * 10.0).round() / 10.0
+    Some((bpm * 10.0).round() / 10.0)
 }
 
 /// STFT window of the key detection.
@@ -138,10 +150,16 @@ const KEY_FRAME_SIZE: usize = 4096;
 static ANALYSIS_KEY_PROBES: LazyLock<[Vec<KeyProbe>; 12]> =
     LazyLock::new(|| key_probe_tables(f64::from(ANALYSIS_SAMPLE_RATE), KEY_FRAME_SIZE));
 
-/// Detects the musical key with the Krumhansl-Schmuckler algorithm.
+/// Like [`find_key`], with C major when there is no key to find.
 pub fn detect_key_from_samples(samples: &[f32], sample_rate: f64) -> (usize, bool) {
+    find_key(samples, sample_rate).unwrap_or((0, false))
+}
+
+/// Finds the musical key (pitch class, minor) with the Krumhansl-Schmuckler algorithm.
+/// `None` when the signal is too short or silent.
+pub fn find_key(samples: &[f32], sample_rate: f64) -> Option<(usize, bool)> {
     if samples.is_empty() {
-        return (0, false); // C Maj
+        return None;
     }
 
     let mut chroma = [0.0f64; 12];
@@ -162,7 +180,7 @@ pub fn detect_key_from_samples(samples: &[f32], sample_rate: f64) -> (usize, boo
 
     let num_frames = analysis_samples.len().saturating_sub(frame_size) / hop_size;
     if num_frames == 0 {
-        return (0, false);
+        return None;
     }
 
     // Hann window
@@ -205,10 +223,11 @@ pub fn detect_key_from_samples(samples: &[f32], sample_rate: f64) -> (usize, boo
 
     // Normalise the chroma vector
     let chroma_norm: f64 = chroma.iter().map(|&x| x * x).sum::<f64>().sqrt();
-    if chroma_norm > 1e-6 {
-        for val in chroma.iter_mut() {
-            *val /= chroma_norm;
-        }
+    if chroma_norm <= 1e-6 {
+        return None;
+    }
+    for val in chroma.iter_mut() {
+        *val /= chroma_norm;
     }
 
     // Pearson correlation with the major/minor profiles for all 12 rotations
@@ -237,7 +256,7 @@ pub fn detect_key_from_samples(samples: &[f32], sample_rate: f64) -> (usize, boo
         }
     }
 
-    (best_key, best_is_minor)
+    Some((best_key, best_is_minor))
 }
 
 /// Dot product, summed in independent lanes so the compiler can use SIMD.
@@ -321,88 +340,85 @@ pub fn read_bpm_tag(uri_or_path: &str) -> Option<f64> {
     (40.0..=280.0).contains(&bpm).then_some(bpm)
 }
 
+/// The tempo and key (pitch class, minor) written in a local file's tags.
+fn read_key_bpm_tags(file_path: &Path) -> (Option<f64>, Option<(usize, bool)>) {
+    let Ok(tagged_file) = lofty::probe::Probe::open(file_path).and_then(|probe| probe.read())
+    else {
+        return (None, None);
+    };
+    let Some(tag) = tagged_file
+        .primary_tag()
+        .or_else(|| tagged_file.first_tag())
+    else {
+        return (None, None);
+    };
+    let bpm = tag
+        .get_string(lofty::tag::ItemKey::Bpm)
+        .and_then(|value| value.parse::<f64>().ok())
+        .filter(|bpm| (40.0..=280.0).contains(bpm))
+        .map(|bpm| (bpm * 10.0).round() / 10.0);
+    let key = tag
+        .get_string(lofty::tag::ItemKey::InitialKey)
+        .and_then(parse_musical_key);
+    (bpm, key)
+}
+
+/// The spelling of a key in the library, e.g. `"A m"` or `"C Maj"`.
+fn key_name(base_key_index: usize, is_minor: bool) -> String {
+    let mode = if is_minor { "m" } else { "Maj" };
+    format!("{} {mode}", CHROMATIC_NOTES[base_key_index])
+}
+
 /// Main analysis entry point: inspects a file and returns a full BPM and key result.
 pub fn analyze_track_key_bpm(uri_or_path: &str) -> Result<TrackKeyBpm, AnalysisError> {
-    // 1. Try reading the file's tags with lofty (if it is a local file)
-    let local = crate::uri::local_path(uri_or_path);
-    let file_path = local.as_path();
-
-    let mut detected_bpm: Option<f64> = None;
-    let mut detected_key: Option<(usize, bool)> = None;
-
-    if let Ok(probe) = lofty::probe::Probe::open(file_path)
-        && let Ok(tagged_file) = probe.read()
-        && let Some(tag) = tagged_file
-            .primary_tag()
-            .or_else(|| tagged_file.first_tag())
-    {
-        // BPM from tags
-        if let Some(bpm_str) = tag.get_string(lofty::tag::ItemKey::Bpm)
-            && let Ok(b) = bpm_str.parse::<f64>()
-            && (40.0..=280.0).contains(&b)
-        {
-            detected_bpm = Some((b * 10.0).round() / 10.0);
+    let (tag_bpm, tag_key) = read_key_bpm_tags(&crate::uri::local_path(uri_or_path));
+    let (bpm, (base_key_index, is_minor), source) = match (tag_bpm, tag_key) {
+        (Some(bpm), Some(key)) => (bpm, key, "tag"),
+        // Tags are missing or incomplete: measure the audio.
+        _ => {
+            let samples = decode_snippet_for_analysis(uri_or_path, SNIPPET_SECS)?;
+            let rate = f64::from(ANALYSIS_SAMPLE_RATE);
+            (
+                tag_bpm.unwrap_or_else(|| detect_bpm_from_samples(&samples, rate)),
+                tag_key.unwrap_or_else(|| detect_key_from_samples(&samples, rate)),
+                "acoustic",
+            )
         }
-        // Key from tags
-        if let Some(key_str) = tag.get_string(lofty::tag::ItemKey::InitialKey)
-            && let Some(parsed) = parse_musical_key(key_str)
-        {
-            detected_key = Some(parsed);
-        }
-    }
-
-    // If both values are in the metadata, return immediately
-    if let (Some(bpm), Some((base_key_index, is_minor))) = (detected_bpm, detected_key) {
-        let key_name = format!(
-            "{} {}",
-            CHROMATIC_NOTES[base_key_index],
-            if is_minor { "m" } else { "Maj" }
-        );
-        let camelot = if is_minor {
-            CAMELOT_MINOR[base_key_index].to_string()
-        } else {
-            CAMELOT_MAJOR[base_key_index].to_string()
-        };
-        return Ok(TrackKeyBpm {
-            bpm,
-            key_name,
-            camelot,
-            base_key_index,
-            is_minor,
-            source: "tag".to_string(),
-        });
-    }
-
-    // 2. Acoustic analysis of the audio samples (when tags are missing or incomplete)
-    let samples = decode_snippet_for_analysis(uri_or_path, 70.0)?;
-
-    let final_bpm = match detected_bpm {
-        Some(b) => b,
-        None => detect_bpm_from_samples(&samples, 22050.0),
     };
-
-    let (base_key_index, is_minor) = match detected_key {
-        Some(k) => k,
-        None => detect_key_from_samples(&samples, 22050.0),
-    };
-
-    let key_name = format!(
-        "{} {}",
-        CHROMATIC_NOTES[base_key_index],
-        if is_minor { "m" } else { "Maj" }
-    );
-    let camelot = if is_minor {
-        CAMELOT_MINOR[base_key_index].to_string()
+    let wheel = if is_minor {
+        &CAMELOT_MINOR
     } else {
-        CAMELOT_MAJOR[base_key_index].to_string()
+        &CAMELOT_MAJOR
     };
-
     Ok(TrackKeyBpm {
-        bpm: final_bpm,
-        key_name,
-        camelot,
+        bpm,
+        key_name: key_name(base_key_index, is_minor),
+        camelot: wheel[base_key_index].to_string(),
         base_key_index,
         is_minor,
-        source: "acoustic".to_string(),
+        source: source.to_string(),
+    })
+}
+
+/// A tempo and key as far as they can really be told.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MeasuredKeyBpm {
+    pub bpm: Option<f64>,
+    pub key_name: Option<String>,
+}
+
+/// Like [`analyze_track_key_bpm`], for results nobody checks: it leaves out what it cannot find
+/// instead of filling in a placeholder, and fails when decoding was cut short.
+pub fn measure_track_key_bpm(uri_or_path: &str) -> Result<MeasuredKeyBpm, AnalysisError> {
+    let (mut bpm, mut key) = read_key_bpm_tags(&crate::uri::local_path(uri_or_path));
+    if bpm.is_none() || key.is_none() {
+        let samples = decode_complete_for_analysis(uri_or_path, SNIPPET_SECS)?;
+        let rate = f64::from(ANALYSIS_SAMPLE_RATE);
+        bpm = bpm.or_else(|| find_bpm(&samples, rate));
+        key = key.or_else(|| find_key(&samples, rate));
+    }
+    Ok(MeasuredKeyBpm {
+        bpm,
+        key_name: key.map(|(index, is_minor)| key_name(index, is_minor)),
     })
 }
