@@ -114,7 +114,7 @@ describe('lyrics preferences shared between views', () => {
     // Auto-distribute in Now Playing
     const autoButtons = within(playerPanel.container).getAllByText(t.autoDistribute);
     fireEvent.click(autoButtons[0]);
-    expect(within(playerPanel.container).getByText(t.autoSyncBadge)).toBeTruthy();
+    expect(await within(playerPanel.container).findByText(t.autoSyncBadge)).toBeTruthy();
 
     // Opening BigScreen for the same track sees the auto-distributed lyrics immediately
     const bigScreenPanel = renderPanel();

@@ -1506,7 +1506,7 @@
     "endOfLyrics": "歌词末尾",
     "clickAtTime": "设置时间戳为:",
     "lrcSavedSuccess": "LRC 文件保存成功:",
-    "autoDistributedSuccess": "已按曲目时长均匀分配时间戳！",
+    "autoDistributedSuccess": "已估算每行时间，保存前请检查。",
     "errorPrefix": "获取歌词出错:",
     "retry": "重试",
     "localLrcBadge": "本地 .lrc",

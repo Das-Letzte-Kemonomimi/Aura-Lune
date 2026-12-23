@@ -1506,7 +1506,7 @@
     "endOfLyrics": "Textende",
     "clickAtTime": "Klicken zum Zeitpunkt:",
     "lrcSavedSuccess": "LRC-Datei gespeichert:",
-    "autoDistributedSuccess": "Zeitstempel gleichmäßig über Titeldauer verteilt!",
+    "autoDistributedSuccess": "Zeilenzeiten geschätzt. Prüfe sie vor dem Speichern.",
     "errorPrefix": "Fehler beim Laden des Texts:",
     "retry": "Erneut versuchen",
     "localLrcBadge": "Lokales .lrc",

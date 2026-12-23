@@ -1506,7 +1506,7 @@
     "endOfLyrics": "Конец текста",
     "clickAtTime": "Поставить метку на:",
     "lrcSavedSuccess": "Файл LRC сохранён:",
-    "autoDistributedSuccess": "Метки времени равномерно распределены по треку!",
+    "autoDistributedSuccess": "Время строк рассчитано приблизительно. Проверьте его перед сохранением.",
     "errorPrefix": "Ошибка загрузки текста:",
     "retry": "Повторить",
     "localLrcBadge": "Локальный .lrc",

@@ -163,6 +163,7 @@ export const PlayerPanel: React.FC<PlayerPanelProps> = React.memo(({ panelRef, p
               trackArtist={effectiveDisplayArtist}
               trackAlbum={currentAlbum?.title || status.current_track?.album || null}
               trackPath={currentPlayingTrack?.path || status.current_track?.uri || filePath || null}
+              trackId={status.current_track?.track_id ?? null}
               durationSec={status.duration_ms ? status.duration_ms / 1000 : null}
               currentPositionMs={currentPositionMs(status.position_ms)}
               currentLang={language}

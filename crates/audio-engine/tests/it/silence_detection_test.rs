@@ -1,6 +1,6 @@
 use audio_engine::{
-    analyze_waveform_and_silence, detect_silence_bounds, extract_track_waveform_spectrum,
-    write_wav_file,
+    analysis::detect_vocal_stretches, analyze_waveform_and_silence, detect_silence_bounds,
+    extract_track_waveform_spectrum, write_wav_file,
 };
 use std::sync::atomic::AtomicBool;
 
@@ -83,4 +83,16 @@ fn test_combined_decode_returns_nothing_when_cancelled() {
     assert!(combined.detail.is_none());
     assert_eq!(combined.silence.expect("silence result"), None);
     let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn finds_the_sung_part_of_a_vocal_stem() {
+    let path = silence_padded_wav("vocal_stretches");
+    let stretches = detect_vocal_stretches(path.to_str().unwrap()).expect("analysis");
+    assert_eq!(stretches.len(), 1, "{stretches:?}");
+    assert!((1_900..=2_050).contains(&stretches[0].start_ms));
+    assert!((4_950..=5_100).contains(&stretches[0].end_ms));
+    let _ = std::fs::remove_file(path);
+
+    assert!(detect_vocal_stretches("/no/such/vocals.wav").is_err());
 }

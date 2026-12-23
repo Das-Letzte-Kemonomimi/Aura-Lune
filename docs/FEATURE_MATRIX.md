@@ -108,8 +108,9 @@
   - `.lrc` files in UTF-8, UTF-16, Shift-JIS and GB18030 are read, with `[offset:]`, line ends (empty timed lines) and translations (a second line with the same time).
   - Manual time offset correction (offset in ms).
   - Built-in timestamp synchroniser (assigns times to lines and saves with `save_lyrics_lrc`).
+  - Auto-Sync estimates line times for untimed lyrics from the length of the lines, and from the separated vocals when the track has stems (`get_singing_times`).
 - [x] **Karaoke in Big Screen mode (`BigScreenKaraoke`)**:
-  - LRC lyrics with a time for every word (`<mm:ss.xx>` markers) fill in word by word; lyrics timed by line highlight the whole line, and plain lyrics are shown without following the track.
+  - The line being sung fills in as it is sung. Word times (`<mm:ss.xx>` markers, LRCLIB) are followed exactly; inside a word or a line without them the fill is estimated from the number of syllables or morae. Plain lyrics are shown without following the track.
   - One button turns karaoke on and mutes the vocals, using separated stems or an existing Stem project; turning it off restores the previous sound. Without stems the app says so directly and offers to create a project.
   - Saving an `.lrc` file keeps the word times.
 - [x] **Japanese Romaji Engine (`utils/romaji.ts`)**:

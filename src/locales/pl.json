@@ -1506,7 +1506,7 @@
     "endOfLyrics": "Koniec tekstu",
     "clickAtTime": "Kliknij w momencie:",
     "lrcSavedSuccess": "Zapisano plik LRC:",
-    "autoDistributedSuccess": "Automatycznie rozłożono znaczniki czasu wzdłuż trwania utworu!",
+    "autoDistributedSuccess": "Oszacowano czasy wersów. Sprawdź je przed zapisaniem.",
     "errorPrefix": "Błąd pobierania tekstu:",
     "retry": "Spróbuj ponownie",
     "localLrcBadge": "Lokalny .lrc",

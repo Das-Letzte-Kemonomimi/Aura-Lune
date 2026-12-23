@@ -287,6 +287,7 @@ pub fn run() {
             describe_playlist,
             create_playlist_from_tracks,
             get_lyrics,
+            get_singing_times,
             set_mini_player_mode,
             toggle_favorite,
             get_recap,

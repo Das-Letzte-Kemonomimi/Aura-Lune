@@ -359,14 +359,15 @@ describe('BigScreenView karaoke', () => {
     expect(sung).toEqual(['100', '50', '0']);
   });
 
-  it('highlights line-timed lyrics a whole line at a time', async () => {
+  it('estimates how far a line without word times has been sung', async () => {
     serveLyrics([{ time_ms: 12_000, text: 'When the night' }]);
     const { container } = render(<BigScreenView {...makeProps()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Karaoke' }));
 
     await screen.findByText(/no separated vocals/);
     expect(container.querySelector('[aria-current]')?.textContent).toBe('When the night');
-    expect(container.querySelector('[data-sung]')).toBeNull();
+    const sung = [...container.querySelectorAll('[data-sung]')].map((el) => el.getAttribute('data-sung'));
+    expect(sung).toEqual(['100', '100', '14']);
   });
 
   it('jumps to bookmarks and loop points from the waveform', () => {

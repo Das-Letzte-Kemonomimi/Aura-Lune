@@ -16,6 +16,7 @@ mod key_bpm;
 mod replaygain;
 mod silence;
 mod transcription;
+mod vocals;
 mod waveform;
 mod waveform_silence;
 
@@ -27,6 +28,7 @@ pub use key_bpm::*;
 pub use replaygain::*;
 pub use silence::*;
 pub use transcription::*;
+pub use vocals::*;
 pub use waveform::*;
 pub use waveform_silence::*;
 

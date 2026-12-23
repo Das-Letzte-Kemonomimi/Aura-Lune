@@ -105,6 +105,7 @@ export const COMMAND_NAMES = [
   'get_queue_shuffle_order',
   'get_recap',
   'get_sample_track',
+  'get_singing_times',
   'get_song_credits',
   'get_sound_analysis_status',
   'get_sound_profiles',
