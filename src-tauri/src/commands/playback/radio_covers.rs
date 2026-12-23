@@ -468,11 +468,10 @@ fn spawn_radio_cover_resolution(
 
         // If the station API provided song details before any ICY tag arrived, surface them cleanly.
         if initial_station_fetch && !artist.is_empty() && !title.is_empty() {
-            { let mut radio = state_bg.radio.lock_safe();
-if radio.latest_tag.is_none() {
-                    radio.latest_tag = Some(format!("{artist} - {title}"));
-                }
-}
+            let mut radio = state_bg.radio.lock_safe();
+            if radio.latest_tag.is_none() {
+                radio.latest_tag = Some(format!("{artist} - {title}"));
+            }
         }
 
         let mut resolved_art = validate_remote_art_url(api_art).await;
