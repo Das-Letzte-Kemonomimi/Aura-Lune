@@ -539,9 +539,9 @@ After running `npm run tauri build`, the distribution artifacts are placed in th
 ```
 target/release/bundle/
 ├── appimage/
-│   └── Auralune_3.0.1_amd64.AppImage
+│   └── Auralune_3.1.0_amd64.AppImage
 └── deb/
-    └── auralune_3.0.1_amd64.deb
+    └── auralune_3.1.0_amd64.deb
 ```
 
 To test the generated AppImage:

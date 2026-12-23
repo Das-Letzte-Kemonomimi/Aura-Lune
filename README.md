@@ -23,7 +23,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v3.0.1"><img src="https://img.shields.io/badge/version-3.0.1-f43f5e.svg?style=flat-square" alt="Version" /></a>
+    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v3.1.0"><img src="https://img.shields.io/badge/version-3.1.0-f43f5e.svg?style=flat-square" alt="Version" /></a>
     <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Das-Letzte-Kemonomimi/Aura-Lune/ci.yml?branch=main&style=flat-square&label=build" alt="Build" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-a855f7.svg?style=flat-square" alt="License" /></a>
   </p>
