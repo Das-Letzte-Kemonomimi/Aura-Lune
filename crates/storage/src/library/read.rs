@@ -210,6 +210,15 @@ impl Database {
         Ok(count.0)
     }
 
+    /// Asks SQLite whether the database file is damaged. Returns the problems it found, at most ten;
+    /// empty means intact. Reads the whole file, so call it only when the user asks.
+    pub async fn quick_check(&self) -> Result<Vec<String>, StorageError> {
+        let rows: Vec<String> = sqlx::query_scalar("PRAGMA quick_check(10);")
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(rows.into_iter().filter(|row| row != "ok").collect())
+    }
+
     /// Returns an album by its ID.
     pub async fn get_album_by_id(&self, id: i64) -> Result<Option<AlbumRecord>, StorageError> {
         let res = sqlx::query_as::<_, AlbumRecord>("SELECT * FROM albums WHERE id = ?1 LIMIT 1;")

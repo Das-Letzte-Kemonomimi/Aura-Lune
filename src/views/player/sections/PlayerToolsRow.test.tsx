@@ -27,6 +27,7 @@ function makeProps(overrides: Partial<PlayerToolsRowProps> = {}): PlayerToolsRow
     loopPointB: null,
     practiceSession: { phase: 'idle', pass: 0, tempoPercent: 100, bpm: null },
     setIsAnalysisModalOpen: vi.fn(),
+    setIsAudioPathModalOpen: vi.fn(),
     setIsBookmarksModalOpen: vi.fn(),
     setIsExportOpen: vi.fn(),
     setIsHarmonicSuggesterOpen: vi.fn(),
@@ -137,5 +138,14 @@ describe('PlayerToolsRow tools', () => {
     expect(props.setIsAnalysisModalOpen).toHaveBeenCalledWith(true);
     pick(loc.nav.harmonicDj);
     expect(props.setIsHarmonicSuggesterOpen).toHaveBeenCalledWith(true);
+  });
+});
+
+describe('PlayerToolsRow audio path', () => {
+  it('opens the inspector', () => {
+    const props = makeProps();
+    render(<PlayerToolsRow {...props} />);
+    fireEvent.click(button(loc.player.audioPath));
+    expect(props.setIsAudioPathModalOpen).toHaveBeenCalledWith(true);
   });
 });

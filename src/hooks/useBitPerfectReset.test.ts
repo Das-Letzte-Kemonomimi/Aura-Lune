@@ -35,7 +35,11 @@ function setup(stages: ProcessingStage[]) {
     },
   };
   const { result } = renderHook(() => useBitPerfectReset(options));
-  return { options, reset: () => act(() => result.current()) };
+  return {
+    options,
+    reset: () => act(() => result.current.handleResetBitPerfect()),
+    turnOff: (stage: ProcessingStage) => act(() => result.current.handleTurnOffStage(stage)),
+  };
 }
 
 describe('useBitPerfectReset', () => {
@@ -59,7 +63,7 @@ describe('useBitPerfectReset', () => {
       limiter: { enabled: true, ceiling_db: -0.2 },
     };
     invokeMock.mockImplementation(async (cmd) => (cmd === 'get_dynamics_state' ? dynamics : undefined));
-    const { reset } = setup(['compressor']);
+    const { reset } = setup(['compressor', 'saturator']);
 
     await reset();
 
@@ -108,5 +112,38 @@ describe('useBitPerfectReset', () => {
     await reset();
 
     expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  it('switches off a single stage and leaves the others alone', async () => {
+    const { options, turnOff } = setup(['replay_gain', 'limiter', 'reverb']);
+
+    await turnOff('replay_gain');
+
+    expect(options.audio.handleSetReplayGain).toHaveBeenCalledWith('Off', 2);
+    expect(options.effects.handleToggleLimiter).not.toHaveBeenCalled();
+    expect(options.dsp.handleUpdateReverb).not.toHaveBeenCalled();
+    expect(options.effects.handleCrossfadeDurationChange).not.toHaveBeenCalled();
+    expect(options.showMessage).not.toHaveBeenCalled();
+  });
+
+  it('switches off the compressor without the saturator', async () => {
+    const dynamics = { compressor: { enabled: true }, saturator: { enabled: true }, limiter: { enabled: true } };
+    invokeMock.mockImplementation(async (cmd) => (cmd === 'get_dynamics_state' ? dynamics : undefined));
+    const { turnOff } = setup(['compressor', 'saturator']);
+
+    await turnOff('compressor');
+
+    expect(invokeMock).toHaveBeenCalledWith('set_dynamics_state', {
+      dynamicsState: { ...dynamics, compressor: { enabled: false } },
+    });
+  });
+
+  it('says so when a single stage could not be switched off', async () => {
+    const { options, turnOff } = setup(['reverb']);
+    vi.mocked(options.dsp.handleUpdateReverb).mockResolvedValue(false);
+
+    await turnOff('reverb');
+
+    expect(options.showMessage).toHaveBeenCalledWith(expect.any(String), true);
   });
 });

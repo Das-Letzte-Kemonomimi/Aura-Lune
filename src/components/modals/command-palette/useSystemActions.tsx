@@ -18,6 +18,7 @@ import {
   Disc3,
   Headphones,
   Wrench,
+  Radio,
 } from '../../ui/icons';
 import { invoke } from '../../../api/ipc';
 import { requestOpenSettings } from '../../../state/settingsNavigation';
@@ -36,6 +37,7 @@ interface SystemActionsOptions
     | 'onPrevious'
     | 'onToggleShuffle'
     | 'onShuffleAll'
+    | 'onOpenAudioPath'
     | 'onOpenHealthCheck'
     | 'onToggleStopAfterCurrent'
     | 'onOpenBigScreen'
@@ -63,6 +65,7 @@ export function useSystemActions({
   onPrevious,
   onToggleShuffle,
   onShuffleAll,
+  onOpenAudioPath,
   onOpenHealthCheck,
   onToggleStopAfterCurrent,
   onOpenBigScreen,
@@ -144,12 +147,22 @@ export function useSystemActions({
         },
       },
       {
+        id: 'action-audio-path',
+        type: 'action',
+        title: loc.audioPath.title,
+        subtitle: loc.commandPalette.actionAudioPathSubtitle,
+        icon: <Radio size={18} />,
+        onExecute: () => {
+          onOpenAudioPath();
+          onClose();
+        },
+      },
+      {
         id: 'action-health-check',
         type: 'action',
         title: loc.commandPalette.actionHealthCheck,
         subtitle: loc.commandPalette.actionHealthCheckSubtitle,
         icon: <Activity size={18} />,
-        badge: 'v1.0',
         onExecute: () => {
           if (onOpenHealthCheck) {
             onOpenHealthCheck();
@@ -471,6 +484,6 @@ export function useSystemActions({
         },
       },
     ];
-  }, [isPlaying, loc, stopAfterCurrent, onTogglePlay, onClose, onNext, onPrevious, onToggleShuffle, onShuffleAll, onOpenHealthCheck, onToggleStopAfterCurrent, onOpenBigScreen, onOpenSoundscape, onOpenHarmonicSuggester, onOpenAutoEq, onOpenParametricEq, onOpenDynamicsStudio, onSetAmbience, onSetDspEngine, onResetDsp, onOpenReplayGainScanner, onSelectTab]);
+  }, [isPlaying, loc, stopAfterCurrent, onTogglePlay, onClose, onNext, onPrevious, onToggleShuffle, onShuffleAll, onOpenAudioPath, onOpenHealthCheck, onToggleStopAfterCurrent, onOpenBigScreen, onOpenSoundscape, onOpenHarmonicSuggester, onOpenAutoEq, onOpenParametricEq, onOpenDynamicsStudio, onSetAmbience, onSetDspEngine, onResetDsp, onOpenReplayGainScanner, onSelectTab]);
 
 }

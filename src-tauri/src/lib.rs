@@ -32,6 +32,7 @@ pub use commands::discovery::*;
 pub use commands::downloads::*;
 pub use commands::dsp::*;
 pub use commands::fonts::*;
+pub use commands::health::*;
 pub use commands::integrations::*;
 pub use commands::library::*;
 pub use commands::library_folders::*;

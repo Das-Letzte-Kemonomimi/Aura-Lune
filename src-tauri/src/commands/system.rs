@@ -1,51 +1,14 @@
-//! System, configuration, transcoding, network import and audio health diagnostics.
+//! System, configuration, transcoding, and network import.
 
 use super::error::CommandError;
 use crate::AppState;
 use audio_engine::Transcoder;
 use domain::transcode::{DspExportSettings, ExportFormat, TimeRange};
 use domain::window::{DEFAULT_WINDOW_SIZE, MIN_WINDOW_SIZE, MiniPlayerMemory, WindowLayout};
-use gstreamer as gst;
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use tauri::{Emitter, State};
 use tracing::{debug, info};
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AudioCodecStatusDto {
-    pub format: String,
-    pub decoder: String,
-    pub available: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AudioSystemHealthDto {
-    pub pipewire_active: bool,
-    pub pipewire_version: Option<String>,
-    pub audio_backend_active: bool,
-    pub audio_backend_name: String,
-    pub audio_backend_version: Option<String>,
-    pub sample_rate: u32,
-    pub channels: u32,
-    pub audio_buffer_ms: u64,
-    pub dsp_block_size: usize,
-    pub rubberband_available: bool,
-    pub soundtouch_available: bool,
-    pub gstreamer_version: String,
-    pub codecs: Vec<AudioCodecStatusDto>,
-    pub db_status: String,
-    pub tracks_count: i64,
-    pub albums_count: i64,
-    pub mpris_active: bool,
-    pub media_controls_active: bool,
-    pub media_controls_backend: String,
-    pub waybar_ipc_active: bool,
-    pub fifo_ipc_active: bool,
-    pub waybar_ipc_path: String,
-    pub fifo_ipc_path: String,
-    pub capabilities: crate::platform::PlatformCapabilities,
-}
 
 #[tauri::command]
 pub async fn get_app_setting(
@@ -190,105 +153,6 @@ pub async fn show_desktop_notification(
         return Ok(());
     }
     crate::platform::notifications::show_notification(title, body, icon).await
-}
-
-#[tauri::command]
-pub async fn get_audio_system_health(
-    state: State<'_, AppState>,
-) -> Result<AudioSystemHealthDto, CommandError> {
-    // 1. Probe OS audio backend (PipeWire on Linux, WASAPI on Windows).
-    let backend = crate::platform::health::probe_audio_backend().await;
-
-    // 2. GStreamer Version & Decoders
-    let (major, minor, micro, nano) = gst::version();
-    let gstreamer_version = if nano > 0 {
-        format!("{major}.{minor}.{micro}.{nano}")
-    } else {
-        format!("{major}.{minor}.{micro}")
-    };
-
-    let check_element = |name: &str| gst::ElementFactory::find(name).is_some();
-
-    let codecs = vec![
-        AudioCodecStatusDto {
-            format: "FLAC (Free Lossless Audio Codec)".to_string(),
-            decoder: "flacdec".to_string(),
-            available: check_element("flacdec"),
-        },
-        AudioCodecStatusDto {
-            format: "MP3 (MPEG-1/2 Audio Layer 3)".to_string(),
-            decoder: "mpg123audiodec / avdec_mp3".to_string(),
-            available: check_element("mpg123audiodec") || check_element("avdec_mp3"),
-        },
-        AudioCodecStatusDto {
-            format: "Ogg Vorbis".to_string(),
-            decoder: "vorbisdec".to_string(),
-            available: check_element("vorbisdec"),
-        },
-        AudioCodecStatusDto {
-            format: "Opus (Low Latency / Hi-Fi)".to_string(),
-            decoder: "opusdec".to_string(),
-            available: check_element("opusdec"),
-        },
-        AudioCodecStatusDto {
-            format: "AAC / M4A (Advanced Audio Coding)".to_string(),
-            decoder: "faad / avdec_aac".to_string(),
-            available: check_element("faad") || check_element("avdec_aac"),
-        },
-        AudioCodecStatusDto {
-            format: "WAV PCM (Uncompressed Audio)".to_string(),
-            decoder: "wavparse".to_string(),
-            available: check_element("wavparse"),
-        },
-    ];
-
-    let rubberband_available = true;
-    let soundtouch_available = true;
-
-    // 3. SQLite database
-    let tracks_count = state.db.count_tracks().await.unwrap_or(0);
-    let albums_count = state.db.count_albums().await.unwrap_or(0);
-    let db_status = "Consistent (WAL mode, PRAGMA foreign_keys = ON)".to_string();
-
-    // 4. IPC & System
-    let capabilities = crate::platform::current_capabilities();
-    let waybar_path = desktop_integration::waybar_status_path();
-    let fifo_path = desktop_integration::control_fifo_path();
-    let waybar_ipc_active = capabilities.supports_waybar_ipc && waybar_path.exists();
-    let fifo_ipc_active = capabilities.supports_fifo_ipc && fifo_path.exists();
-    let media_controls_active = state.integrations.media_controls.is_active();
-    let media_controls_backend = state.integrations.media_controls.backend_name().to_string();
-
-    let audio_buffer_ms = state.engine.audio_buffer_duration_ms();
-    let dsp_block_size = state.engine.dsp_block_size();
-    let (sample_rate, channels) = state.engine.stream_format().unwrap_or((44100, 2));
-
-    Ok(AudioSystemHealthDto {
-        pipewire_active: backend.pipewire_active,
-        pipewire_version: backend.pipewire_version,
-        audio_backend_active: backend.active,
-        audio_backend_name: backend.backend_name,
-        audio_backend_version: backend.version,
-        sample_rate,
-        channels,
-        audio_buffer_ms,
-        dsp_block_size,
-        rubberband_available,
-        soundtouch_available,
-        gstreamer_version,
-        codecs,
-        db_status,
-        tracks_count,
-        albums_count,
-        mpris_active: media_controls_active,
-        media_controls_active,
-        media_controls_backend,
-        waybar_ipc_active,
-        fifo_ipc_active,
-        waybar_ipc_path: waybar_path.display().to_string(),
-        fifo_ipc_path: fifo_path.display().to_string(),
-        capabilities,
-    })
 }
 
 /// Shows the main window for the first time, after WebKitGTK has committed its first full-size

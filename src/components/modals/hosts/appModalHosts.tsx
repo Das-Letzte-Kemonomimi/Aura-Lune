@@ -76,6 +76,7 @@ export function CommandPaletteModalHost() {
       onOpenParametricEq={() => modalActions.setIsParametricEqOpen(true)}
       onOpenDynamicsStudio={() => modalActions.setIsDynamicsStudioOpen(true)}
       onShuffleAll={() => void handleShuffleAll()}
+      onOpenAudioPath={() => modalActions.setIsAudioPathModalOpen(true)}
       onOpenHealthCheck={() => modalActions.setIsHealthCheckModalOpen(true)}
       onSelectTab={setActiveTab}
     />

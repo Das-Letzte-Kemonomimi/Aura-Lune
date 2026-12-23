@@ -390,6 +390,7 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((allProps) => {
             loopPointB={props.loopPointB}
             practiceSession={props.practiceSession}
             setIsAnalysisModalOpen={props.setIsAnalysisModalOpen}
+            setIsAudioPathModalOpen={props.setIsAudioPathModalOpen}
             setIsBookmarksModalOpen={props.setIsBookmarksModalOpen}
             setIsExportOpen={props.setIsExportOpen}
             setIsHarmonicSuggesterOpen={props.setIsHarmonicSuggesterOpen}

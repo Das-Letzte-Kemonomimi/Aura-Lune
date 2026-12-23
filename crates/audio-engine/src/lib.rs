@@ -15,6 +15,7 @@ pub mod pipeline;
 pub mod private_dir;
 pub mod rt;
 pub mod rt_cell;
+mod self_test;
 pub mod sound_models;
 pub mod spectrum;
 pub mod stem_separator;
@@ -50,5 +51,6 @@ pub use pipeline::{
     AudioEngine, BeforeNextHook, EngineStatusSnapshot, PlayerEvent, ResolvedSourceUri,
     StreamUriResolver,
 };
+pub use self_test::{test_dsp_engine, test_processor};
 pub use stem_separator::{StemSeparator, write_wav_file, write_wav_file_stereo};
 pub use transcoder::Transcoder;

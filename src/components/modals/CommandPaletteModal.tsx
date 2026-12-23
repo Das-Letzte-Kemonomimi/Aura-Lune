@@ -37,6 +37,7 @@ export interface CommandPaletteModalProps {
   onOpenParametricEq?: () => void;
   onOpenDynamicsStudio?: () => void;
   onShuffleAll?: () => void;
+  onOpenAudioPath: () => void;
   onOpenHealthCheck?: () => void;
   onSelectTab: (tab: AppTab) => void;
 }
@@ -66,6 +67,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onOpenParametricEq,
   onOpenDynamicsStudio,
   onShuffleAll,
+  onOpenAudioPath,
   onOpenHealthCheck,
   onSelectTab,
 }) => {
@@ -88,6 +90,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     onPrevious,
     onToggleShuffle,
     onShuffleAll,
+    onOpenAudioPath,
     onOpenHealthCheck,
     onToggleStopAfterCurrent,
     onOpenBigScreen,

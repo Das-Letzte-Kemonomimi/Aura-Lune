@@ -157,6 +157,14 @@
     {
       "en": "The Scrolling DJ Wave now zooms in on the music around the playhead and glides smoothly. Choose 8, 16 or 32 seconds or the full song next to the waveform styles, or with Ctrl + scroll wheel. When zoomed in, a slim strip above it shows the whole song.",
       "pl": "Przewijana Fala DJ pokazuje teraz z bliska muzykę wokół głowicy i płynnie się przesuwa. Zakres 8, 16 lub 32 sekund albo cały utwór wybierzesz obok stylów fali lub Ctrl + kółkiem myszy. Po przybliżeniu wąski pasek nad nią pokazuje cały utwór."
+    },
+    {
+      "en": "The Audio Path Inspector now shows your music's way from the file to your real output device, step by step. You can turn off any single effect right there, and it tells you why a step cannot be turned off. Open it with the new Audio path button below the player or from the command palette.",
+      "pl": "Audio Path Inspector pokazuje teraz krok po kroku drogę muzyki od pliku do Twojego urządzenia wyjściowego. Możesz w nim wyłączyć każdy efekt osobno, a jeśli jakiegoś kroku nie da się wyłączyć, dowiesz się dlaczego. Otworzysz go nowym przyciskiem Tor audio pod odtwarzaczem lub z palety poleceń."
+    },
+    {
+      "en": "The Audio Environment Health Check now really tests the speed and pitch engines and your library, checks more file formats, and starts with what is wrong and how to fix it.",
+      "pl": "Test środowiska audio naprawdę sprawdza teraz silniki tempa i wysokości dźwięku oraz bibliotekę, obejmuje więcej formatów plików i zaczyna od tego, co nie działa i jak to naprawić."
     }
   ],
   "fixed": [

@@ -4,7 +4,6 @@ use super::error::CommandError;
 use crate::AppState;
 use crate::logging::{self, DiagnosticHeader, LogStatusDto, RateLimiter};
 use chrono::Utc;
-use gstreamer as gst;
 use std::sync::OnceLock;
 use std::time::Duration;
 use tauri::State;
@@ -34,12 +33,6 @@ fn truncate_str(s: &str, max_bytes: usize) -> &str {
 fn collect_diagnostic_header(state: &AppState) -> DiagnosticHeader {
     let build = crate::updater::current_build_info();
     let status = logging::log_status();
-    let (major, minor, micro, nano) = gst::version();
-    let gstreamer_version = if nano > 0 {
-        format!("{major}.{minor}.{micro}.{nano}")
-    } else {
-        format!("{major}.{minor}.{micro}")
-    };
     let (sample_rate, channels) = state.engine.stream_format().unwrap_or((0, 0));
     let buffer_ms = state.engine.audio_buffer_duration_ms();
     let dsp_block = state.engine.dsp_block_size();
@@ -58,7 +51,7 @@ fn collect_diagnostic_header(state: &AppState) -> DiagnosticHeader {
         commit_short: build.commit_short,
         os_arch: format!("{}/{}", build.capabilities.platform, std::env::consts::ARCH),
         audio_backend: build.capabilities.audio_backend_label,
-        gstreamer_version,
+        gstreamer_version: super::health::gstreamer_version(),
         engine_summary,
         verbose_enabled: status.verbose_enabled,
         log_dir: status.log_dir,

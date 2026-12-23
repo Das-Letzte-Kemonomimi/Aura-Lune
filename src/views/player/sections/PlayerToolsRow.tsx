@@ -8,6 +8,7 @@ import {
   FileAudio,
   Layers,
   Metronome,
+  Radio,
   RotateCcw,
   Scissors,
   Trash2,
@@ -38,6 +39,7 @@ export type PlayerToolsRowProps = Pick<
   | 'loopPointB'
   | 'practiceSession'
   | 'setIsAnalysisModalOpen'
+  | 'setIsAudioPathModalOpen'
   | 'setIsBookmarksModalOpen'
   | 'setIsExportOpen'
   | 'setIsHarmonicSuggesterOpen'
@@ -65,7 +67,7 @@ function practiceText(loc: PlayerViewProps['loc'], session: PlayerViewProps['pra
   return fmt(loc.practice.progress, String(session.pass), String(session.tempoPercent));
 }
 
-/** Second tool row: what can be done with the song. Loop, bookmarks, practice, stems, analysis, export, engine. */
+/** Second tool row: what can be done with the song. Loop, bookmarks, practice, stems, analysis, export, audio path, engine. */
 export const PlayerToolsRow: React.FC<PlayerToolsRowProps> = React.memo(({
   activeTrackId,
   currentBookmark,
@@ -82,6 +84,7 @@ export const PlayerToolsRow: React.FC<PlayerToolsRowProps> = React.memo(({
   loopPointB,
   practiceSession,
   setIsAnalysisModalOpen,
+  setIsAudioPathModalOpen,
   setIsBookmarksModalOpen,
   setIsExportOpen,
   setIsHarmonicSuggesterOpen,
@@ -241,19 +244,29 @@ export const PlayerToolsRow: React.FC<PlayerToolsRowProps> = React.memo(({
         </KitButton>
       </KitGroup>
 
-      <SegmentedControl<DspEngineType>
-        label={loc.dsp.engine}
-        size="sm"
-        tone="cyan"
-        value={status.engine}
-        onChange={handleEngineChange}
-        className="ml-auto shrink-0 flex-nowrap gap-0.5 rounded-lg p-0.5 group-data-[trim~=wrap]/tools:ml-0"
-        items={[
-          { value: 'Bypass', label: 'Bypass', title: loc.dsp.bypassDesc, tone: 'green' },
-          { value: 'RubberBand', label: 'Rubber Band', title: loc.dsp.rubberbandDesc },
-          { value: 'SoundTouch', label: 'SoundTouch', title: loc.dsp.soundtouchDesc },
-        ]}
-      />
+      <div className="ml-auto flex shrink-0 items-center gap-2 group-data-[trim~=wrap]/tools:ml-0">
+        <KitButton
+          icon={<Radio />}
+          title={loc.commandPalette.actionAudioPathSubtitle}
+          aria-haspopup="dialog"
+          onClick={() => setIsAudioPathModalOpen(true)}
+        >
+          <Name>{loc.player.audioPath}</Name>
+        </KitButton>
+        <SegmentedControl<DspEngineType>
+          label={loc.dsp.engine}
+          size="sm"
+          tone="cyan"
+          value={status.engine}
+          onChange={handleEngineChange}
+          className="shrink-0 flex-nowrap gap-0.5 rounded-lg p-0.5"
+          items={[
+            { value: 'Bypass', label: 'Bypass', title: loc.dsp.bypassDesc, tone: 'green' },
+            { value: 'RubberBand', label: 'Rubber Band', title: loc.dsp.rubberbandDesc },
+            { value: 'SoundTouch', label: 'SoundTouch', title: loc.dsp.soundtouchDesc },
+          ]}
+        />
+      </div>
     </div>
   );
 });
