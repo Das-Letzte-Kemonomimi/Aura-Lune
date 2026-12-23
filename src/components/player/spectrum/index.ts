@@ -3,6 +3,10 @@ import type { Drawer } from './drawState';
 import type { VisualizerMode } from './modeRegistry';
 import { drawBars, drawMirrored, drawOscilloscope, drawRetroBars, drawWave } from './modes/classic';
 import { drawAnalyzer, drawFireAnalyzer } from './modes/analyzer';
+import { drawFerrofluid } from './modes/ferrofluid';
+import { drawFoxRun } from './modes/foxRun';
+import { drawGreatWave } from './modes/greatWave';
+import { drawNeonCity } from './modes/neonCity';
 import { drawGlowLine, drawRidgeline } from './modes/lines';
 import { drawLedMatrix } from './modes/matrix';
 import { drawFeedbackWarp } from './modes/feedback';
@@ -28,6 +32,10 @@ export { VisualizerRuntime } from './runtime';
 export const MODE_DRAWERS: Record<VisualizerMode, Drawer> = {
   bars: drawBars,
   analyzer: drawAnalyzer,
+  neon_city: drawNeonCity,
+  fox_run: drawFoxRun,
+  great_wave: drawGreatWave,
+  ferrofluid: drawFerrofluid,
   fire_analyzer: drawFireAnalyzer,
   retro_bars: drawRetroBars,
   led_matrix: drawLedMatrix,
