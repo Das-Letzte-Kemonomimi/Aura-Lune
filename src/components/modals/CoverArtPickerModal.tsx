@@ -27,6 +27,15 @@ interface CoverArtPickerModalProps {
 
 // Module-level RAM cache: instant results (0 ms) for albums opened before
 const localCoverCache = new Map<string, CoverCandidate[]>();
+const MAX_CACHED_SEARCHES = 50;
+
+function rememberSearch(key: string, results: CoverCandidate[]): void {
+  localCoverCache.delete(key);
+  localCoverCache.set(key, results);
+  if (localCoverCache.size <= MAX_CACHED_SEARCHES) return;
+  const oldest = localCoverCache.keys().next().value;
+  if (oldest !== undefined) localCoverCache.delete(oldest);
+}
 
 export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
   isOpen,
@@ -48,14 +57,18 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  // Only the latest search writes its results: an older one may answer after it.
+  const latestSearch = useRef(0);
 
   const t = getTranslations(currentLang);
 
   const performSearch = useCallback(async (album: string, artist: string) => {
     if (!album.trim() && !artist.trim()) return;
     const cacheKey = `${albumId}:${album.trim().toLowerCase()}---${artist.trim().toLowerCase()}`;
-    if (localCoverCache.has(cacheKey) && localCoverCache.get(cacheKey)!.length > 0) {
-      setCandidates(localCoverCache.get(cacheKey)!);
+    const request = ++latestSearch.current;
+    const cached = localCoverCache.get(cacheKey);
+    if (cached && cached.length > 0) {
+      setCandidates(cached);
       setIsSearching(false);
       setErrorMsg(null);
       return;
@@ -71,32 +84,30 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
           albumId: albumId > 0 ? albumId : null,
         }),
       );
+      rememberSearch(cacheKey, results);
+      if (request !== latestSearch.current) return;
       setCandidates(results);
-      localCoverCache.set(cacheKey, results);
       if (results.length === 0) {
         setErrorMsg(t.covers.noCoversFound);
       }
     } catch (err: unknown) {
+      if (request !== latestSearch.current) return;
       setErrorMsg(`${t.covers.searchError}: ${errorMessage(err)}`);
     } finally {
-      setIsSearching(false);
+      if (request === latestSearch.current) setIsSearching(false);
     }
   }, [albumId, t.covers.noCoversFound, t.covers.searchError]);
 
   useEffect(() => {
-    if (isOpen) {
-      setAlbumQuery(initialAlbum);
-      setArtistQuery(initialArtist);
-      const cacheKey = `${albumId}:${initialAlbum.trim().toLowerCase()}---${initialArtist.trim().toLowerCase()}`;
-      if (localCoverCache.has(cacheKey) && localCoverCache.get(cacheKey)!.length > 0) {
-        setCandidates(localCoverCache.get(cacheKey)!);
-        setIsSearching(false);
-        setErrorMsg(null);
-      } else {
-        void performSearch(initialAlbum, initialArtist);
-      }
-    }
-  }, [albumId, isOpen, initialAlbum, initialArtist, performSearch]);
+    if (!isOpen) return;
+    setAlbumQuery(initialAlbum);
+    setArtistQuery(initialArtist);
+    void performSearch(initialAlbum, initialArtist);
+    // A search of a closed dialog, or of the previous album, is no longer wanted.
+    return () => {
+      latestSearch.current += 1;
+    };
+  }, [isOpen, initialAlbum, initialArtist, performSearch]);
 
   const handleApply = async (candidate: CoverCandidate) => {
     setIsApplying(candidate.full_url);

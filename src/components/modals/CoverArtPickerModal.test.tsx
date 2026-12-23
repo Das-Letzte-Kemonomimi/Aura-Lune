@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { invokeMock } from '../../test/ipcMock';
 import { CoverArtPickerModal } from './CoverArtPickerModal';
 
@@ -54,6 +54,67 @@ describe('CoverArtPickerModal', () => {
 
     const weakCard = screen.getByText('Unrelated Compilation').closest('div[class*="opacity-65"]');
     expect(weakCard).toBeTruthy();
+  });
+
+  const candidate = (title: string) => ({
+    source: 'Deezer (1000px)',
+    title,
+    artist: 'Someone',
+    thumbnail_url: 'https://cdn.example/thumb.jpg',
+    full_url: `https://cdn.example/${encodeURIComponent(title)}.jpg`,
+    match_score: 95,
+  });
+
+  const picker = (albumId: number, album: string) => (
+    <CoverArtPickerModal
+      isOpen
+      onClose={vi.fn()}
+      albumId={albumId}
+      initialAlbum={album}
+      initialArtist="Someone"
+      onCoverApplied={vi.fn()}
+      currentLang="en"
+    />
+  );
+
+  it('shows the results of the latest search when an older one answers last', async () => {
+    let answerFirst: (results: unknown) => void = () => {};
+    invokeMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answerFirst = resolve;
+        }),
+    );
+    invokeMock.mockResolvedValueOnce([candidate('Cover of the second album')]);
+
+    const { rerender } = render(picker(10, 'First'));
+    rerender(picker(11, 'Second'));
+    await screen.findByText('Cover of the second album');
+    await act(async () => answerFirst([candidate('Cover of the first album')]));
+
+    expect(screen.getByText('Cover of the second album')).toBeTruthy();
+    expect(screen.queryByText('Cover of the first album')).toBeNull();
+  });
+
+  it('forgets the oldest of more than fifty remembered searches', async () => {
+    invokeMock.mockImplementation(async (_command: string, args?: unknown) => [
+      candidate((args as { album: string }).album),
+    ]);
+    const { rerender } = render(picker(100, 'Kept 0'));
+    await screen.findByRole('heading', { name: 'Kept 0' });
+    for (let i = 1; i <= 50; i += 1) {
+      rerender(picker(100 + i, `Kept ${i}`));
+      await screen.findByRole('heading', { name: `Kept ${i}` });
+    }
+    invokeMock.mockClear();
+
+    rerender(picker(102, 'Kept 2'));
+    await screen.findByRole('heading', { name: 'Kept 2' });
+    expect(invokeMock).not.toHaveBeenCalled();
+
+    rerender(picker(100, 'Kept 0'));
+    await screen.findByRole('heading', { name: 'Kept 0' });
+    expect(invokeMock).toHaveBeenCalledTimes(1);
   });
 
   it('shows the relaxed-search hint when no candidates are returned', async () => {
