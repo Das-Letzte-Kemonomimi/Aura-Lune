@@ -1,0 +1,134 @@
+{
+  "version": "0.2.0",
+  "codename": "Kitsune",
+  "date": "2026-10-18",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Wbudowana przeglądarka dziennika zmian (In-App Changelog) w Ustawieniach i sekcji O programie.",
+      "en": "In-app Changelog Viewer integrated into Settings and the About section."
+    },
+    {
+      "pl": "Wybór z 5 języków interfejsu (i18n): Angielski, Polski, Niemiecki, Fiński oraz Łacina z natychmiastowym przełączaniem.",
+      "en": "Choice of 5 UI languages (i18n): English, Polish, German, Finnish, and Latin with instant switching."
+    },
+    {
+      "pl": "Wyszukiwanie i dopasowywanie okładek online HD z sieci i Cover Art Archive.",
+      "en": "Online HD cover art search and matcher powered by Web and Cover Art Archive."
+    },
+    {
+      "pl": "Pełne narzędzia synchronizacji tekstów piosenek (Lyrics Sync Tools): Offset (±100ms, ±500ms), Tap-to-Sync, Auto-Sync oraz zapis do plików .lrc.",
+      "en": "Full Lyrics Sync Tools in LyricsView: Offset compensation (±100ms, ±500ms), Tap-to-Sync, Auto-Sync, and .lrc file export."
+    },
+    {
+      "pl": "Bezpieczne wyłączanie trybu Pro Audio i bezpośredni selektor profili kart dźwiękowych PipeWire/WirePlumber.",
+      "en": "Safe Pro Audio bypass and direct PipeWire/WirePlumber hardware card profile selector."
+    },
+    {
+      "pl": "Trwała preferencja automatycznego startu korektora graficznego (EQ) oraz domyślny stan Bypass 0 dB.",
+      "en": "Persistent EQ startup preference in SQLite and safe default Bypass state at 0 dB."
+    },
+    {
+      "pl": "Widescreen UI: automatyczne skalowanie szerokości kontenerów do min(1500px, 95vw) dla monitorów panoramicznych.",
+      "en": "Widescreen layout: automatic responsive container scaling up to min(1500px, 95vw) for ultrawide monitors."
+    },
+    {
+      "pl": "Wyłącznik czasowy (Sleep Timer): presety (15-90 min), tryb zatrzymania po bieżącym utworze, 30-sekundowy łagodny Fade-Out głośności oraz wskaźnik odliczania na żywo w nagłówku.",
+      "en": "Sleep Timer: presets (15-90m), end-of-track mode, gentle 30s volume fade-out before pausing, and live countdown pill in the header."
+    },
+    {
+      "pl": "Szybkie profile klimatyczne DSP (Quick Vibes): 1-kliknięciowe profile Nightcore (+25% playback speed), Slowed & Lo-Fi, Anime Vocal Boost, Bass Impact i Audiophile Reset.",
+      "en": "Quick DSP Vibes: 1-click profiles for Nightcore (+25% playback speed), Slowed & Lo-Fi, Anime Vocal Boost, Bass Impact, and Audiophile Reset."
+    },
+    {
+      "pl": "Kolisty wizualizator Halo 360° (Circular Radial Rays) w Now Playing oraz dynamiczna poświata okładki reagująca na spektrum częstotliwości basowych.",
+      "en": "360° Circular Halo Visualizer in Now Playing and dynamic audio-reactive cover glow reacting to bass frequencies."
+    },
+    {
+      "pl": "Widok Wykonawców (Artists View) w Bibliotece: grupowanie utworów wg artystów z liczbą albumów, utworów, łącznymi odtworzeniami i odtwarzaniem 1-kliknięciem.",
+      "en": "Artists View in Library: grouping tracks by artist with album/track count, total play counts, and 1-click play all."
+    },
+    {
+      "pl": "Centrum Statystyk & Podsumowanie Słuchania („Auralune Recap”): nowa dedykowana zakładka z medalami Top 5 utworów i artystów, łącznym czasem słuchania i rozkładem formatów (FLAC, MP3, Hi-Res).",
+      "en": "Listening Stats & Recap Dashboard: dedicated tab featuring Top 5 medal tracks and artists, total listening time, format breakdown (FLAC, MP3, Hi-Res), and recent history."
+    },
+    {
+      "pl": "Natywny dialog wyboru plików (Dolphin / zenity) oraz obsługa Drag & Drop dla tapet tła oraz eksportu do Opus bez ręcznego wpisywania ścieżek.",
+      "en": "Native system file dialogs (Dolphin / zenity) and Drag & Drop for custom wallpapers and Opus transcode exports."
+    },
+    {
+      "pl": "Oficjalna ikona aplikacji Auralune zintegrowana w pakiecie Tauri dla paska zadań i środowiska graficznego Linuksa.",
+      "en": "Official Auralune application icon integrated across Tauri, desktop environment, and taskbar."
+    },
+    {
+      "pl": "Aktywne podświetlenie wybranego profilu klimatycznego Quick DSP Vibes (Nightcore, Slowed, Vocal, Bass, Flat) z neonową poświatą.",
+      "en": "Active visual highlighting and neon glow indicator for selected Quick DSP Vibes (Nightcore, Slowed, Vocal, Bass, Flat)."
+    },
+    {
+      "pl": "Zapamiętywanie i przywracanie ustawień DSP przy starcie programu (opcja w DSP Studio i Ustawieniach oraz przycisk „Zapisz jako startowe”).",
+      "en": "Persistent DSP settings on application launch with auto-restore toggle in DSP Studio and Settings, plus \"Save as startup\" button."
+    },
+    {
+      "pl": "Styl ikony aplikacji: nowa ikona Neon Lineout (kontur Kitsune z gradientem) oraz selektor w Ustawieniach do wyboru między Neon Lineout a Klasyczną Anime.",
+      "en": "App Icon Style: bespoke Neon Lineout vector icon (gradient Kitsune contour) and options selector to choose between Neon Lineout and Classic Anime."
+    },
+    {
+      "pl": "Wgrywanie własnych okładek z dysku: bezpośredni wybór pliku graficznego (PNG, JPG, WebP, GIF) przez Dolphin, przeciągnij-i-upuść oraz dedykowany przycisk w Now Playing i BigScreenView.",
+      "en": "Custom Cover Upload from disk: direct local image file selection (PNG, JPG, WebP, GIF) via Dolphin, Drag-and-Drop, and direct upload buttons in Now Playing and BigScreenView."
+    },
+    {
+      "pl": "Precyzyjna edycja pętli A-B w milisekundach: okno LoopEditorModal z wpisywaniem czasu co do milisekundy (np. 860ms, 860 lub 0:00.860), mikro-korektą Nudge (±10ms, ±100ms, ±1s) i natychmiastowym odsłuchem.",
+      "en": "Millisecond Loop Editor: LoopEditorModal for typing exact loop boundary times down to milliseconds (e.g. 860ms, 860, 0:00.860), micro-nudge buttons (±10ms, ±100ms, ±1s), and direct preview."
+    },
+    {
+      "pl": "Wskaźnik i synchronizacja zakładek (Bookmarks): wyświetlanie zapamiętanej pozycji na przycisku i osi czasu, skok do zakładki 1-kliknięciem oraz opcja usuwania zakładek (delete_bookmark).",
+      "en": "Enhanced Playback Bookmarks: live display of saved position on toolbar and seekbar pin, 1-click jump to bookmark, and bookmark deletion capability (delete_bookmark)."
+    }
+  ],
+  "fixed": [
+    {
+      "pl": "Eliminacja domyślnej ikony WebKitGTK (żółtego „W”) na pasku zadań w KDE Plasma Wayland dzięki poprawnej konfiguracji app_id, .desktop oraz cache ikon hicolor.",
+      "en": "Fixed taskbar yellow WebKitGTK fallback icon on KDE Plasma Wayland via proper app_id, .desktop mapping, and hicolor multi-resolution icon cache installation."
+    },
+    {
+      "pl": "Ochrona parametrów DSP przy przełączaniu na wyjście bez DSP (Direct Bypass): pitch, tempo i szybkość nie są już resetowane do wartości zerowych przy powrocie do Rubber Band lub SoundTouch.",
+      "en": "DSP parameter preservation when switching to Direct Bypass: custom pitch, tempo, and speed are no longer wiped upon returning to Rubber Band or SoundTouch."
+    },
+    {
+      "pl": "Korekta suwaka głośności w dolnym pasku: normalizacja zakresu do 100% (usunięcie pustego pola za suwakiem) oraz inteligentny powrót z wyciszenia.",
+      "en": "Fixed bottom dock volume slider: normalized range to 100% (eliminated dead space past max volume) and smart unmute restoration."
+    },
+    {
+      "pl": "Autentyczny tryb Nightcore przez Playback Speed: płynne przyspieszenie odtwarzania (+25% prędkości z proporcjonalnym wzrostem tonacji) oraz szybki przycisk 1.25x.",
+      "en": "Authentic Nightcore varispeed: implemented true playback speed (+25% speed with coupled pitch scaling) and quick 1.25x preset button."
+    },
+    {
+      "pl": "Wyeliminowanie błędu startu WebKitGTK (SyntaxError w Canvas addColorStop) powodującego znikanie okna po 1 sekundzie na Linuksie Wayland.",
+      "en": "Fixed WebKitGTK startup crash (SyntaxError in Canvas addColorStop) causing window disappearance after 1 second on Linux Wayland."
+    },
+    {
+      "pl": "Aliasy komend Tauri i odporność wywołań DSP (`set_tempo_ratio`, `set_pitch_semitones`, `set_rate_ratio`) zapobiegające błędom braku argumentów.",
+      "en": "Tauri command compatibility aliases (`set_tempo_ratio`, `set_pitch_semitones`, `set_rate_ratio`) preventing argument mismatch errors."
+    },
+    {
+      "pl": "Optymalizacja kompozytora WebKitGTK na Linuksie: usunięcie ciężkich filtrów backdrop-filter oraz cieni canvas, eliminacja lagów i płynne 60 FPS.",
+      "en": "WebKitGTK Linux compositor optimization: eliminated heavy nested backdrop-filter and canvas shadowBlur to guarantee smooth 60 FPS."
+    },
+    {
+      "pl": "Korekta wyświetlania autorki: usunięto podwójne drukowanie etykiety („Autorka: Das Letzte Kemonomimi: Das Letzte Kemonomimi”).",
+      "en": "Fixed author credits: eliminated duplicate author label printing in the About section across all languages."
+    },
+    {
+      "pl": "Synchronizacja osi czasu, paska postępu i falogramu Waveform z tempem procesora DSP (odporność na tempo 0.25x – 3.0x).",
+      "en": "Precise timeline, progress bar, and waveform bar sync with DSP tempo stretching (0.25x - 3.0x)."
+    },
+    {
+      "pl": "Analizator widma FFT (Spectrum Analyzer): poprawna obsługa gst::ListRef w GStreamer stereo/mono dla trybów Bars, Wave i Mirrored.",
+      "en": "Live FFT Spectrum Analyzer: fixed gst::ListRef parsing in GStreamer for mono/stereo across Bars, Wave, and Mirrored modes."
+    },
+    {
+      "pl": "Eliminacja zniekształceń fazowych w silniku Rubber Band (flagi CHANNELS_TOGETHER, SMOOTHING_ON, bufor wyjściowy 300ms).",
+      "en": "Eliminated phase distortion in Rubber Band engine (CHANNELS_TOGETHER, SMOOTHING_ON, 300ms output queue)."
+    }
+  ]
+}

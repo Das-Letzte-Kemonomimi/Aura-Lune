@@ -14,11 +14,11 @@ Aura-Lune uses a **local-prepare, push-to-publish** single-channel release archi
 ## 1. End-to-End Flow Diagram
 
 ```
-  dev (1.1.6-dev, humanized "isDev": true notes in src/data/changelog.json)
+  dev (1.1.6-dev, humanized notes in src/data/changelog/unreleased.json)
    │
    ▼  npm run release:prepare -- [patch|minor|major|X.Y.Z] [--codename "..."]
-   ├── Preflight      (clean dev tree, skills:check, non-empty isDev changelog, origin synced)
-   ├── Changelog      (npm run changelog:promote -> X.Y.Z, isLatest=true, clear isDev)
+   ├── Preflight      (clean dev tree, skills:check, unreleased notes present, origin synced)
+   ├── Changelog      (npm run changelog:promote -> releases/X.Y.Z.json, empties unreleased.json)
    ├── Badges & Bump  (README.md, README.pl.md, packaging/bump-version.sh X.Y.Z)
    ├── Verify         (packaging/check-release-content.sh X.Y.Z --strict-versions + run_all_tests.sh --fix)
    ├── Commit & Merge (commit dev -> merge --no-ff into main -> fast-forward dev -> bump dev to X.Y.(Z+1)-dev)
@@ -35,7 +35,7 @@ Aura-Lune uses a **local-prepare, push-to-publish** single-channel release archi
 | Command | Purpose |
 |---|---|
 | `npm run release:prepare -- [spec] [--codename "..."]` | Runs the complete release preparation & `dev` → `main` merge transaction (`spec` = `patch`, `minor`, `major`, explicit `X.Y.Z`, or omitted/`auto`). |
-| `npm run release:check [-- X.Y.Z]` | Offline check verifying `changelog.json` validity plus exact version parity across `Cargo.toml`, `package*.json`, `tauri.conf.json`, `install.sh`, Arch `PKGBUILD*`/`.SRCINFO`, `FEATURE_MATRIX.md`, `DEVELOPMENT.md`, and `README*.md`. |
+| `npm run release:check [-- X.Y.Z]` | Offline check verifying changelog validity plus exact version parity across `Cargo.toml`, `package*.json`, `tauri.conf.json`, `install.sh`, Arch `PKGBUILD*`/`.SRCINFO`, `FEATURE_MATRIX.md`, `DEVELOPMENT.md`, and `README*.md`. |
 | `npm run release:aur [-- X.Y.Z]` | Post-publish AUR helper: fetches `SHA256SUMS` from published `vX.Y.Z`, updates `PKGBUILD-bin` + `.SRCINFO`, commits, and runs `publish-to-aur.sh`. |
 
 ### Useful `release:prepare` flags

@@ -299,7 +299,7 @@ This is the path every change takes, from a clean checkout to a published releas
 | 1 | **Prepare** | `git status`, then work on `dev` (large changes: a topic branch merged into `dev`). Read the nearest `AGENTS.md` for the area you touch. Run `npm run skills:check`. |
 | 2 | **Change** | Follow the patterns in the area's `AGENTS.md` and `docs/developer/`. Write tests with the change: Rust tests in the crate's `tests/` dir (or a `_test.rs` companion), frontend tests next to the source as `*.test.ts(x)`. Everything is in English. After adding or removing a Tauri command run `npm run gen:commands`. |
 | 3 | **Quality gates** | Run them **after your last edit**; CI fails on a single unformatted line. See the table below, or run everything with `./tests/run_all_tests.sh --fix`. |
-| 4 | **Changelog** | Humanize user-facing changes and append them directly to the active `isDev` entry in `src/data/changelog.json` via `npm run changelog:add` (`en` + `pl`; rules in [`CHANGELOG.md`](CHANGELOG.md), automation in [`docs/developer/agent-pipelines.md`](docs/developer/agent-pipelines.md)). Developer tooling and pure refactors do not need an entry. |
+| 4 | **Changelog** | Humanize user-facing changes and append them to `src/data/changelog/unreleased.json` via `npm run changelog:add` (`en` + `pl`; rules in [`CHANGELOG.md`](CHANGELOG.md), automation in [`docs/developer/agent-pipelines.md`](docs/developer/agent-pipelines.md)). Developer tooling and pure refactors do not need an entry. |
 | 5 | **Commit** | [Conventional Commits](https://www.conventionalcommits.org/) with a scope: `feat(updates): …`, `fix(player): …`, `refactor(storage): …`, `docs(agents): …`. Imperative, lowercase summary, bullets in the body. Never skip hooks (`--no-verify`) and never force-push `main`. |
 | 6 | **CI** | Pushes and pull requests to `main` run the quality jobs described in [section 11](#11-continuous-integration-cicd). A push to `dev` does not start CI, so run the quality gates locally. To run the jobs on `dev`, push first, then use *Actions → Run workflow* and pick `dev`. |
 | 7 | **Release** | Never tag or publish by hand. See below. |
@@ -310,14 +310,14 @@ Quality gates by language:
 |---|---|
 | Rust (`.rs`, including tests) | `cargo fmt --all`, then `cargo fmt --all --check`, then `cargo clippy --workspace --all-targets --all-features -- -D warnings`, then `cargo nextest run --workspace --all-features` (or `cargo test --workspace -- --test-threads=1`) |
 | Frontend (`src/`, `scripts/`, frontend config) | `npm run lint`, `npm run typecheck`, `npm test` (there is no JS/TS auto-formatter: match the surrounding style) |
-| Changelog (`src/data/changelog.json`) | `npm run changelog:validate` (also covered by `npm test`) |
+| Changelog (`src/data/changelog/`) | `npm run changelog:validate` (also covered by `npm test`) |
 | Shell scripts (`.sh`) | `bash -n <file>` |
 | Skills (`skills/`) | `npm run skills:check` |
 | Everything | `./tests/run_all_tests.sh --fix`, on Windows `.\tests\run_all_tests.ps1 -Fix` (formats Rust first, then runs the CI-parity suite) |
 
 **Releasing** is prepared locally with one command; the stable release publishes automatically when pushing `main`:
 
-1. On `dev`, run `npm run release:prepare -- [patch|minor|major|X.Y.Z]` (add `--codename "..."` for a titled release; promotes `src/data/changelog.json`, updates README badges, bumps all version files via `packaging/bump-version.sh`, runs `./tests/run_all_tests.sh --fix`, commits on `dev`, merges `dev` → `main` with `--no-ff`, fast-forwards `dev` to that merge, and bumps `dev` to `X.Y.(Z+1)-dev`).
+1. On `dev`, run `npm run release:prepare -- [patch|minor|major|X.Y.Z]` (add `--codename "..."` for a titled release; moves the unreleased notes to `src/data/changelog/releases/X.Y.Z.json`, updates README badges, bumps all version files via `packaging/bump-version.sh`, runs `./tests/run_all_tests.sh --fix`, commits on `dev`, merges `dev` → `main` with `--no-ff`, fast-forwards `dev` to that merge, and bumps `dev` to `X.Y.(Z+1)-dev`).
 2. Push both branches: `git push origin main dev`.
    - `origin/main` automatically runs CI, builds the Linux (`AppImage`, `.deb`, portable `.tar.gz`) and Windows (NSIS installer, portable `.zip`) packages, generates `SHA256SUMS`, and publishes GitHub Release `vX.Y.Z`.
    - `origin/dev` does not start CI.

@@ -1,0 +1,22 @@
+{
+  "version": "0.7.4",
+  "codename": "Presence & Recap Harmony",
+  "date": "2026-10-31",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Kompatybilność z Bazzite, SteamOS i dystrybucjami immutable: dedykowana paczka AppImage zlinkowana w hermetycznym kontenerze Fedora Atomic Desktop, eliminująca konflikty symboli glibc i webkit2gtk.",
+      "en": "Bazzite, SteamOS & immutable distribution compatibility: dedicated AppImage package built in an isolated Fedora Atomic Desktop container, eliminating glibc and webkit2gtk symbol conflicts."
+    }
+  ],
+  "fixed": [
+    {
+      "pl": "Discord Rich Presence i zapętlanie utworu: naprawiono zawieszanie się paska postępu na końcu utworu (np. 1:48 / 1:48) w trybie powtarzania (Repeat Track/All/A-B loop) – timestampy natychmiast resetują się do 0:00 przy każdym powtórzeniu.",
+      "en": "Discord Rich Presence & track looping: fixed playback progress bar getting stuck at track end (e.g. 1:48 / 1:48) when repeat is enabled (Repeat Track/All/A-B loop) – timestamps now reset immediately to 0:00 on each iteration."
+    },
+    {
+      "pl": "Auralune Recap (Wrapped): usunięto błędy formatowania NaN min w łącznym czasie odsłuchu, poprawiono sortowanie najpopularniejszych utworów i wykonawców oraz zlikwidowano puste etykiety odtworzeń.",
+      "en": "Auralune Recap (Wrapped): fixed NaN min formatting in total listening time, corrected sorting queries for top tracks and artists, and eliminated blank play count labels."
+    }
+  ]
+}

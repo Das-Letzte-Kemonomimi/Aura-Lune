@@ -1,0 +1,140 @@
+{
+  "added": [
+    {
+      "en": "Four new visualizers: Neon City, Fox Run, Great Wave and Ferrofluid. Six others look better, and a gallery shows all 23 moving to your song. Click the picture or press V for the next one.",
+      "pl": "Cztery nowe wizualizery: Neon City, Fox Run, Great Wave i Ferrofluid. Sześć innych wygląda lepiej, a galeria pokazuje wszystkie 23 w ruchu do Twojej piosenki. Kliknij obraz lub naciśnij V, aby przejść do następnego."
+    },
+    {
+      "en": "A new Atmosphere menu on Now Playing keeps the wallpaper, dimming, ambience effects, soundscape and sleep timer in one place.",
+      "pl": "Nowe menu Atmosfera w widoku odtwarzania zbiera w jednym miejscu tapetę, przyciemnienie, efekty, dźwięki tła i wyłącznik czasowy."
+    },
+    {
+      "en": "Filter your library by genre, decade, rating, tempo and key, and group songs by album, artist or year. Active filters show as chips you can remove with one click.",
+      "pl": "Filtruj bibliotekę według gatunku, dekady, oceny, tempa i tonacji oraz grupuj utwory według albumu, wykonawcy lub roku. Aktywne filtry widać jako etykiety, które usuniesz jednym kliknięciem."
+    },
+    {
+      "en": "Added in-app self-updates for writable Windows portable folders, keeping your own files untouched and rolling back automatically if an update fails.",
+      "pl": "Dodano automatyczne aktualizacje w aplikacji dla zapisywalnych folderów wersji przenośnej Windows — z zachowaniem Twoich plików i automatycznym cofaniem zmian w razie błędu."
+    },
+    {
+      "en": "Auralune now remembers the size of its window. It opens as large as you left it, also when it was maximized.",
+      "pl": "Auralune pamięta teraz rozmiar okna. Otwiera się w takim rozmiarze, w jakim je zostawisz, także gdy było zmaksymalizowane."
+    }
+  ],
+  "changed": [
+    {
+      "en": "On Windows, Aura-Lune now opens in a slightly larger, centred window that adapts to small or scaled screens.",
+      "pl": "W systemie Windows Aura-Lune otwiera się teraz w nieco większym, wyśrodkowanym oknie, które dopasowuje się do małych i skalowanych ekranów."
+    },
+    {
+      "en": "The whole app looks calmer, and each colour now has one meaning: purple shows where you are, pink is the music, cyan is the sound signal and amber marks bookmarks and warnings.",
+      "pl": "Cała aplikacja wygląda spokojniej, a każdy kolor ma teraz jedno znaczenie: fioletowy pokazuje, gdzie jesteś, różowy to muzyka, turkusowy to sygnał dźwięku, a bursztynowy oznacza zakładki i ostrzeżenia."
+    },
+    {
+      "en": "The top bar now always stays on one line, leaving more room for your music. Listening pages come first and studio tools second, and in narrow windows the tabs shorten to fit.",
+      "pl": "Górny pasek zawsze mieści się teraz w jednej linii i zostawia więcej miejsca na muzykę. Najpierw są strony do słuchania, potem narzędzia studyjne, a w wąskim oknie karty skracają się, żeby się zmieścić."
+    },
+    {
+      "en": "Now Playing is redesigned like a real hi-fi unit: a larger record, tape, cover or VU deck beside a glowing display with a digital counter. Sound and practice tools sit in two slim rows below, and lights show what is switched on.",
+      "pl": "Widok odtwarzania wygląda teraz jak prawdziwy sprzęt hi-fi: większa płyta, kaseta, okładka lub wskaźniki VU obok świecącego wyświetlacza z cyfrowym licznikiem. Narzędzia dźwięku i ćwiczeń są w dwóch wąskich rzędach poniżej, a lampki pokazują, co jest włączone."
+    },
+    {
+      "en": "The queue and lyrics now share one panel with two tabs. T switches to the lyrics and Q to the queue.",
+      "pl": "Kolejka i tekst piosenki są teraz w jednym panelu z dwiema kartami. T przełącza na tekst, a Q na kolejkę."
+    },
+    {
+      "en": "Bright wallpapers are dimmed a little more, so text stays easy to read.",
+      "pl": "Jasne tapety są nieco mocniej przyciemniane, żeby tekst był czytelny."
+    },
+    {
+      "en": "Library, Playlists and the queue now share one track table. Drag its headers to reorder columns, and see the total number of songs and playing time below the list.",
+      "pl": "Biblioteka, playlisty i kolejka mają teraz tę samą tabelę utworów. Przeciągnij nagłówki, aby zmienić kolejność kolumn, a pod listą zobaczysz liczbę utworów i łączny czas."
+    },
+    {
+      "en": "Your playlists now stand on a shelf of record sleeves above the open playlist. Right-click a sleeve to play, pin, copy or export it.",
+      "pl": "Playlisty stoją teraz na półce jak płyty w okładkach, nad otwartą playlistą. Kliknij okładkę prawym przyciskiem, aby ją odtworzyć, przypiąć, skopiować lub wyeksportować."
+    },
+    {
+      "en": "The library starts closer to the top, and Shuffle All now mixes songs from everything that matches your filters, up to 2,000 at a time, not only from the visible page.",
+      "pl": "Lista utworów w bibliotece zaczyna się wyżej, a losowe odtwarzanie wybiera teraz spośród wszystkich utworów pasujących do filtrów, do 2000 naraz, a nie tylko z widocznej strony."
+    },
+    {
+      "en": "Radio, Search, Downloads, Stem Projects, the equalizer, your statistics, settings and dialogs now share the same calmer look, and the main button on each page is easier to spot.",
+      "pl": "Radio, wyszukiwarka, pobieranie, projekty stemów, korektor, statystyki, ustawienia i okna dialogowe mają teraz ten sam spokojniejszy wygląd, a główny przycisk na każdej stronie łatwiej zauważyć."
+    },
+    {
+      "en": "Playlists now open with a roomy gallery of large covers when none is selected, and clicking the playlist you already have open no longer reloads it.",
+      "pl": "Playlisty pokazują teraz przestronną galerię dużych okładek, gdy żadna nie jest wybrana, a ponowne kliknięcie otwartej playlisty nie przeładowuje jej już."
+    },
+    {
+      "en": "Removed the \"DSP\" button from the bottom player bar. The engine selector and the Now Playing screen still show when sound processing is on.",
+      "pl": "Usunięto przycisk „DSP” z dolnego paska odtwarzacza. Wybór silnika oraz ekran „Teraz odtwarzane” nadal pokazują, że przetwarzanie dźwięku jest włączone."
+    },
+    {
+      "en": "The window now opens first, while your sign-ins, sound devices and last song load in the background.",
+      "pl": "Okno otwiera się teraz od razu, a logowania, urządzenia audio i ostatni utwór wczytują się w tle."
+    },
+    {
+      "en": "Searching, smart playlists, statistics and long playlists do much less work, so large libraries feel lighter.",
+      "pl": "Wyszukiwanie, inteligentne playlisty, statystyki i długie playlisty wymagają teraz znacznie mniej pracy, więc duże biblioteki działają lżej."
+    },
+    {
+      "en": "Stem separation and the detection of key, tempo, chords and notes now make better use of your processor.",
+      "pl": "Rozdzielanie na ścieżki oraz wykrywanie tonacji, tempa, akordów i nut lepiej wykorzystują teraz procesor."
+    },
+    {
+      "en": "Saved small covers now take up at most 384 MB of disk space.",
+      "pl": "Zapisane małe okładki zajmują teraz najwyżej 384 MB na dysku."
+    },
+    {
+      "en": "If your system is set to reduce motion, ambience effects show a still picture.",
+      "pl": "Jeśli w systemie włączono ograniczenie ruchu, efekty nastroju pokazują nieruchomy obraz."
+    },
+    {
+      "en": "The first start is new: a short full-window setup asks for your language, music folder, look and sound output, and you can continue while your songs load. Skipped it? Now Playing and the Library show how to add music.",
+      "pl": "Pierwsze uruchomienie jest nowe: krótka konfiguracja na całe okno pyta o język, folder z muzyką, wygląd i urządzenie dźwiękowe, a dalej można przejść już w trakcie wczytywania utworów. Pominięta? Ekran odtwarzania i Biblioteka pokażą, jak dodać muzykę."
+    },
+    {
+      "en": "The release history in Settings is easier to browse: the newest version is open, and older ones are single lines you can expand, grouped by major version.",
+      "pl": "Historię wydań w Ustawieniach łatwiej przeglądać: najnowsza wersja jest rozwinięta, a starsze to pojedyncze wiersze do rozwinięcia, pogrupowane według głównej wersji."
+    }
+  ],
+  "fixed": [
+    {
+      "en": "Menus now open next to their button when the interface is scaled up or down.",
+      "pl": "Menu otwierają się teraz przy swoim przycisku także po zmianie skali interfejsu."
+    },
+    {
+      "en": "On Windows, moving the volume slider is now heard almost immediately instead of nearly half a second later.",
+      "pl": "W systemie Windows zmianę głośności suwakiem słychać teraz niemal od razu, a nie prawie pół sekundy później."
+    },
+    {
+      "en": "Fixed the queue table footer on Now Playing being cut off at the bottom and removed the corner gaps that showed table rows peeking under the rounded footer in Library, Playlists, and Now Playing.",
+      "pl": "Naprawiono ucinaną stopkę tabeli kolejki w widoku odtwarzania oraz usunięto szczeliny przy zaokrąglonych rogach, przez które prześwitywały wiersze utworów w Bibliotece, Playlistach i widoku odtwarzania."
+    },
+    {
+      "en": "Made Windows installer updates run smoothly in passive mode with automatic relaunch, cleanup of temporary setup files, and safer waiting until Auralune finishes closing.",
+      "pl": "Ulepszono aktualizacje instalatora Windows: działają teraz w trybie pasywnym z automatycznym ponownym uruchomieniem, usuwaniem pliku tymczasowego oraz bezpiecznym oczekiwaniem na zamknięcie Auralune."
+    },
+    {
+      "en": "Discord now shows the closest matching album cover for edition and arrangement albums that have no cover of their own, instead of the Auralune logo.",
+      "pl": "Discord pokazuje teraz najbliżej pasującą okładkę dla albumów w wersji specjalnej lub aranżacji, które nie mają własnej okładki, zamiast logo Auralune."
+    },
+    {
+      "en": "\"Add to playlist\" in song menus, the queue and Now Playing opens its window again.",
+      "pl": "„Dodaj do playlisty” w menu utworów, kolejce i widoku odtwarzania znowu otwiera swoje okno."
+    },
+    {
+      "en": "Songs played from Search are now remembered when you close and reopen the app.",
+      "pl": "Utwory odtworzone z wyszukiwarki są teraz pamiętane po zamknięciu i ponownym otwarciu aplikacji."
+    },
+    {
+      "en": "Changing sound settings during playback no longer holds up the rest of the player.",
+      "pl": "Zmiana ustawień dźwięku podczas odtwarzania nie wstrzymuje już reszty odtwarzacza."
+    },
+    {
+      "en": "The window no longer grows a little each time you close the mini player.",
+      "pl": "Okno nie powiększa się już trochę po każdym zamknięciu miniodtwarzacza."
+    }
+  ]
+}

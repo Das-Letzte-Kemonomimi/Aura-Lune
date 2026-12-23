@@ -1,0 +1,26 @@
+{
+  "version": "0.7.5",
+  "codename": "Single Flow & Harmonic Resonance",
+  "date": "2026-11-01",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Architektura Single-Instance: wdrożono blokadę wielokrotnych instancji – klikanie plików audio w menedżerze plików (Dolphin, Nautilus, Thunar) nie otwiera nowych okien, lecz przywraca aktywne okno i natychmiast odtwarza utwór przez gniazdo IPC.",
+      "en": "Single-Instance architecture: implemented single-instance lock – opening audio files from file managers (Dolphin, Nautilus, Thunar) no longer spawns multiple windows, but focuses the running window and plays via IPC."
+    },
+    {
+      "pl": "Konfigurowalne odtwarzanie albumów i playlist: nowa opcja w Ustawieniach pozwalająca wybrać zachowanie przy kliknięciu albumu lub pliku (zastąpienie kolejki, dopisanie do kolejki lub pojedynczy utwór).",
+      "en": "Configurable album & playlist playback: new Settings option allowing users to choose queue behavior when clicking an album or track (replace queue, append to queue, or single track)."
+    }
+  ],
+  "fixed": [
+    {
+      "pl": "Odtwarzanie całych albumów i autoplay: naprawiono błąd, w którym kliknięcie albumu nie zasilało kolejki utworów, przez co odtwarzacz nie przechodził do kolejnych piosenek (EOS) a przyciski Dalej / Poprzedni nie działały.",
+      "en": "Album playback & autoplay: fixed an issue where playing an album did not populate the queue, preventing automatic playback advance (EOS) and disabling skip buttons."
+    },
+    {
+      "pl": "Analizator widma FFT w czasie rzeczywistym: zwiększono rozdzielczość FFT do 64 pasm z logarytmicznym grupowaniem percepcyjnym, obniżono próg czułości do -75 dBFS i przeniesiono element spectrum przed regulator głośności.",
+      "en": "Real-time FFT spectrum visualizer: increased FFT resolution to 64 bands with logarithmic pooling, lowered sensitivity threshold to -75 dBFS, and moved spectrum element before volume control."
+    }
+  ]
+}

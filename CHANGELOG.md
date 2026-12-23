@@ -1,7 +1,7 @@
 # Changelog Rules & Writing Guide
 
 > **Looking for release history?**
-> All release notes and unreleased development highlights live in [`src/data/changelog.json`](src/data/changelog.json) (Single Source of Truth) and are shown directly inside the app under **Settings → Updates & Changelog** and on **GitHub Releases**.
+> All release notes and unreleased development highlights live in [`src/data/changelog/`](src/data/changelog/) (Single Source of Truth) and are shown directly inside the app under **Settings → Updates & Changelog** and on **GitHub Releases**.
 
 This file defines the rules AI coding agents and contributors **must follow** whenever making user-facing changes in Aura-Lune.
 
@@ -9,10 +9,11 @@ This file defines the rules AI coding agents and contributors **must follow** wh
 
 ## 1. Where & When to Record Changes
 
-- **File to update**: `src/data/changelog.json` (prefer using `npm run changelog:add` rather than editing JSON by hand).
-- **Target entry**: During normal work on `dev`, append entries to the single active **`"isDev": true`** object at index `0` (matching the current `-dev` app version, e.g. `1.1.6-dev`).
+- **File to update**: [`src/data/changelog/unreleased.json`](src/data/changelog/unreleased.json) (prefer using `npm run changelog:add` rather than editing JSON by hand).
+- **What it holds**: only the notes for the next release, under `added`, `changed` and `fixed`. It has no version or date: the app shows the current `-dev` version, and the release sets the rest. It is empty right after a release.
   - Builds on the **`dev`** channel (`npm run tauri dev` or any `-dev` version) automatically display this entry at the top of **Settings → Updates & Changelog**.
-  - Builds on the **`stable`** channel automatically hide `"isDev": true` entries until release day.
+  - Builds on the **`stable`** channel never show unreleased notes.
+- **Shipped releases**: each one is its own file, `src/data/changelog/releases/X.Y.Z.json`, written by `changelog:promote`. Edit it later only to correct a mistake. The newest version number is the latest release; nothing else marks it.
 - **Never duplicate**: Do not add historical markdown blocks back into this file, do not re-create `CHANGELOG_PENDING.md`, and never hardcode entries inside `ChangelogView.tsx`.
 
 ### What needs an entry vs. what does NOT
@@ -28,7 +29,7 @@ This file defines the rules AI coding agents and contributors **must follow** wh
 
 ## 2. Humanization Rules (Write for Everyday Listeners)
 
-Aura-Lune's changelog is read by music listeners inside the desktop app — **not everyone reading it is a programmer**. Before adding an item to `src/data/changelog.json`:
+Aura-Lune's changelog is read by music listeners inside the desktop app — **not everyone reading it is a programmer**. Before adding a note:
 
 1. **Describe the user benefit, not the code**: Say *what sounds better, looks cleaner, or works more reliably*, not *how* the code was wired.
 2. **Avoid internal implementation jargon**:
@@ -50,7 +51,7 @@ Aura-Lune's changelog is read by music listeners inside the desktop app — **no
 
 ## 3. Sections & Required Languages
 
-Every changelog entry uses three optional/standard sections inside `ChangelogRelease`:
+Notes are sorted into three sections:
 - **`added`** — New features, views, controls, modes, or capabilities.
 - **`changed`** — Improvements, redesigns, performance gains, or localization updates.
 - **`fixed`** — Bug fixes, crash/hang prevention, audio/timing accuracy fixes, and security hardening.
@@ -66,7 +67,7 @@ Every item must provide non-empty strings in exactly **two** languages, which ke
 Full workflow reference: [`docs/developer/agent-pipelines.md`](docs/developer/agent-pipelines.md).
 
 ```bash
-# Append a humanized entry to the active dev build block (reads package.json *-dev version)
+# Add a humanized note to unreleased.json
 npm run changelog:add -- \
   --type fixed \
   --en "Fixed gapless transitions stopping when the window is minimized." \
@@ -83,9 +84,9 @@ npm run changelog:add -- --stdin <<'EOF'
 }
 EOF
 
-# Validate schema, isDev / isLatest invariants, en/pl parity, and jargon checks
+# Validate every file: schema, file names, en/pl parity, and jargon in unreleased notes
 npm run changelog:validate
 
-# At release time (/release): promote the active isDev block to X.Y.Z (codename optional)
+# At release time (/release): move the unreleased notes to releases/X.Y.Z.json (codename optional)
 npm run changelog:promote -- 1.2.0 "Release Codename"
 ```

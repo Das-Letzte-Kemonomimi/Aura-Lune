@@ -1,0 +1,42 @@
+{
+  "version": "0.2.1",
+  "codename": "Harmony & Precision",
+  "date": "2026-10-24",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Wykrywanie tonacji muzycznej i tempa BPM: analiza Krumhansl-Schmuckler (Major/Minor), autokorelacja spektralna BPM, okno KeyBpmModal z kołem Camelot.",
+      "en": "Musical Key & BPM Detection: Krumhansl-Schmuckler harmonic analysis, spectral flux BPM autocorrelation, and Camelot wheel recommendations in KeyBpmModal."
+    },
+    {
+      "pl": "Wyszukiwanie okładek online HD z Deezer API i Apple Music / iTunes Search API z automatycznym oczyszczaniem tagów wydań.",
+      "en": "Online HD cover art search via Deezer API and Apple Music / iTunes Search API with smart release tag cleaning."
+    },
+    {
+      "pl": "Otwieranie folderu z plikiem utworu w menedżerze plików (Dolphin / Nautilus) bezpośrednio z menu utworu.",
+      "en": "Open containing folder in native file manager (Dolphin / Nautilus) directly from track context menu."
+    },
+    {
+      "pl": "Precyzyjna regulacja parametrów DSP co ±0.1 oraz ręczne wpisywanie wartości z klawiatury w polach liczbowych.",
+      "en": "Fine DSP stepping (±0.1) and manual direct numeric keyboard input for Pitch, Tempo, and Playback Speed."
+    },
+    {
+      "pl": "Pogłos studyjny Freeverb (Reverb) z kontrolkami wielkości pomieszczenia, tłumienia i nasycenia w DSP Studio.",
+      "en": "Freeverb studio reverb engine with room size, damping, stereo width, and wet level controls in DSP Studio."
+    }
+  ],
+  "fixed": [
+    {
+      "pl": "Synchronizacja osi czasu ze spowolnionym DSP: kalkulacja pozycji w utworze źródłowym oraz brak skoków przy zmianie tempa w locie.",
+      "en": "Timeline position synchronization with DSP speed scaling: accurate media track position and seamless dynamic tempo adjustments without jumps."
+    },
+    {
+      "pl": "Eliminacja przerywania dźwięku i głodzenia bufora: płynne opróżnianie FIFO, optymalizacja silnika Rubber Band R2 oraz natychmiastowa reakcja suwaków DSP (<150ms).",
+      "en": "Eliminated audio stuttering and buffer underruns: smooth FIFO draining, Rubber Band R2 engine optimization, and instant DSP slider response (<150ms)."
+    },
+    {
+      "pl": "Eliminacja efektu flangera i poszarpanego dźwięku przy przełączaniu na Bypass: bit-perfect passthrough bez modyfikacji PTS oraz automatyczny seek/flush kolejki.",
+      "en": "Eliminated flanger comb-filtering and ragged audio on switching to Bypass: bit-perfect passthrough without PTS tampering and automatic seek/flush."
+    }
+  ]
+}

@@ -2,17 +2,20 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 import packageJson from './package.json' with { type: 'json' }
-import releases from './src/data/changelog.json' with { type: 'json' }
+import { DEFAULT_AUTHOR, readReleases } from './scripts/changelog-store.mjs'
+import { changelogSummaries } from './scripts/vite-plugin-changelog.mjs'
 
 /** Byline of this version. The changelog is the single source of truth for credits. */
-const release = releases.find(({ version }) => version === packageJson.version) ?? releases[0]
+const root = import.meta.dirname
+const author =
+  readReleases(root).find(({ version }) => version === packageJson.version)?.author ?? DEFAULT_AUTHOR
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [tailwindcss(), react()],
+  plugins: [tailwindcss(), react(), changelogSummaries(root)],
   define: {
     __APP_VERSION__: JSON.stringify(packageJson.version),
-    __APP_AUTHOR__: JSON.stringify(release.author),
+    __APP_AUTHOR__: JSON.stringify(author),
   },
   clearScreen: false,
   server: {

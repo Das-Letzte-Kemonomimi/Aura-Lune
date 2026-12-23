@@ -9,7 +9,6 @@ import {
   assertMainMerged,
   bumpSemver,
   collectVersionState,
-  compareSemver,
   encodeShieldsPart,
   mergeReleaseIntoMain,
   nextDevVersion,
@@ -24,7 +23,6 @@ describe('scripts/release SemVer helpers', () => {
     expect(bumpSemver('1.1.5', 'minor')).toBe('1.2.0');
     expect(bumpSemver('1.1.5', 'major')).toBe('2.0.0');
     expect(nextDevVersion('1.2.0')).toBe('1.2.1-dev');
-    expect(compareSemver('1.2.0', '1.1.5')).toBeGreaterThan(0);
   });
 
   it('auto-recommends minor when dev changelog has added entries and patch otherwise', () => {
@@ -32,7 +30,7 @@ describe('scripts/release SemVer helpers', () => {
       resolveTargetVersion({
         spec: 'auto',
         latestStableVersion: '1.1.5',
-        devEntry: { added: [{}], changed: [], fixed: [] },
+        unreleased: { added: [{}], changed: [], fixed: [] },
       }),
     ).toBe('1.2.0');
 
@@ -40,7 +38,7 @@ describe('scripts/release SemVer helpers', () => {
       resolveTargetVersion({
         spec: 'auto',
         latestStableVersion: '1.1.5',
-        devEntry: { added: [], changed: [{}], fixed: [{}] },
+        unreleased: { added: [], changed: [{}], fixed: [{}] },
       }),
     ).toBe('1.1.6');
 
@@ -48,7 +46,7 @@ describe('scripts/release SemVer helpers', () => {
       resolveTargetVersion({
         spec: '1.1.5',
         latestStableVersion: '1.1.5',
-        devEntry: { added: [], changed: [], fixed: [] },
+        unreleased: { added: [], changed: [], fixed: [] },
       }),
     ).toThrow(/newer than/);
   });
@@ -152,7 +150,7 @@ describe('scripts/release parity checker', () => {
       developmentDeb: '1.2.0',
       readmeEnHasTag: (v) => v === '1.2.0',
       readmePlHasTag: (v) => v === '1.2.0',
-      changelogTop: { version: '1.2.0', isLatest: true, isDev: false },
+      changelog: { unreleased: { added: [], changed: [], fixed: [] }, releases: [{ version: '1.2.0' }] },
     };
 
     expect(verifyVersionParity(cleanState, '1.2.0')).toEqual([]);

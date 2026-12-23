@@ -26,7 +26,7 @@ Reference for the React 19 + TypeScript frontend in `src/`. Rules agents must fo
 - **`components/charts/`**: Hand-rolled SVG charts with no chart dependency (`ColumnChart`, `RadialClock`, `WeekHeatmap`, `CalendarHeatmap`, `Donut`, `Sparkline`, `CamelotWheel`) and the HTML `BarList` (covers, rank-movement chips, row actions). Colours come from `tone` through `currentColor`. Tooltips are instant: `ChartFrame` wraps each chart and shows the `data-tip` text of the hovered element (a native `<title>` waits about a second). Charts also read without hovering: `ColumnChart` writes compact values over the bars that have room, `Donut` lists every slice in a `ChartLegend` with value and share (the tail is merged into a gray "other"), `CamelotWheel` names its top keys and rings and outlines its labels so they stay readable on a bright slice, and `Sparkline` can print its first and last point. Every drawing is `aria-hidden` with an `sr-only` data table (`ChartTable`). Geometry is pure in `scale.ts`.
 - **`components/modals/recap/`**: The Recap story. `AuraluneRecapModal` is a full-screen `ModalShell` with progress pips, tap zones, arrow keys and an optional 7 s auto-advance (`useStoryNavigation`; paused on hover/focus, never under `prefers-reduced-motion`). `recapStoryModel.ts` decides which slides exist (slides without data are skipped), titles the range and picks the backdrop cover; each slide lives in `slides/`. The range is chosen on the first slide with the shared `RangePicker`.
 - **`views/changelog/`**:
-  - `ChangelogView.tsx`: Paginated version history driven by [`src/data/changelog.json`](../../src/data/changelog.json) with configurable page sizes (3, 5, 10), first/last, prev/next, and smart ellipsis page navigation.
+  - `ChangelogView.tsx`: Release history from [`src/data/changelog/`](../../src/data/changelog/): the newest entry open, the rest as single lines grouped by major version. `ReleaseRow.tsx` loads the text of a release when it is first opened; `changelogData.ts` supplies the summaries and the loader, `changelogModel.ts` the filtering and grouping.
 - **`views/onboarding/`**: The first-run setup, a window-sized `ModalShell` (`placement="window"`, `size="window"`) that `AppShell` shows while `isOnboardingOpen`; the app behind it is hidden and `useHotkeysManager` is off. `OnboardingHost` reads the contexts and, on a real first run, picks the system language. `OnboardingView` holds the current step; the steps (`sections/`) apply every choice at once through the same handlers as Settings. `SetupUnit` is a display-only copy of the deck, song counter and lamps: give it the real `isPlaying`, because the decks also drive the vinyl noise. Escape goes back a step and never ends the setup. An empty library shows `components/library/AddMusicState` (Library, and `PlayerWelcomePanel` on Now Playing).
 - **`views/settings/`**:
   - `AppSettingsModal.tsx`: Tabbed settings container (general, appearance, **shortcuts**, playback, audio, library, integrations, providers, data, tools, **updates** — also hosts the changelog, about). `AboutSettingsView` shows the real version/channel/commit from `useUpdateManager`, the creator links, the no-warranty notice (directly under the links, body text in a small size) and the tech stack. It has no shortcut list and no Changelog button.
@@ -181,29 +181,8 @@ Standalone JSON translation dictionaries in `src/locales/`:
 
 Rules for tone and humanization live in [`CHANGELOG.md`](../../CHANGELOG.md); full workflow commands live in [`agent-pipelines.md`](agent-pipelines.md).
 
-1. **During Active Development (on `dev`)**:
-   - Rewrite user-facing changes in plain, non-technical language for listeners and append them to the active `"isDev": true` block in [`src/data/changelog.json`](../../src/data/changelog.json) using `npm run changelog:add`.
-   - `ChangelogView.tsx` reads `buildInfo?.channel` (or `-dev` version fallback) so `dev` builds show the active `"isDev": true` entry with a `DEV BUILD` badge, while `stable` builds filter it out.
-2. **On Release (`npm run changelog:promote`)** (see [`docs/RELEASING.md`](../RELEASING.md)):
-   - Promote the active `isDev` block via `npm run changelog:promote -- X.Y.Z "Codename"` (clears `isDev`, sets `isLatest: true`, clears `isLatest` from older versions).
-   - Ensure every item matches `ChangelogRelease` / `ChangelogItem`:
-     ```json
-     {
-       "version": "1.1.6",
-       "codename": "Release Codename",
-       "date": "YYYY-MM-DD",
-       "author": "Author Name",
-       "isLatest": true,
-       "added": [
-         {
-           "en": "Feature description",
-           "pl": "Opis funkcji"
-         }
-       ],
-       "changed": [],
-       "fixed": []
-     }
-     ```
-   - **Never hardcode entries into `ChangelogView.tsx`**: `ChangelogView.tsx` consumes `changelog.json`, filters by channel, paginates, and localizes automatically.
-   - Run `npm run changelog:validate`, `vitest run src/views/changelog/ChangelogView.test.tsx`, `vitest run scripts/changelog.test.mjs`, and `vitest run src/i18n.test.ts`.
+- **On `dev`**: add listener-friendly `en` + `pl` notes to [`unreleased.json`](../../src/data/changelog/unreleased.json) with `npm run changelog:add`. `ChangelogView.tsx` shows them only when `buildInfo.channel` (or a `-dev` version) says this is a dev build.
+- **On release** (see [`docs/RELEASING.md`](../RELEASING.md)): `npm run changelog:promote -- X.Y.Z "Codename"` moves them to `releases/X.Y.Z.json` and empties `unreleased.json`.
+- **Never hardcode entries into `ChangelogView.tsx`**, and do not store what follows from the version number (order, latest).
+- Run `npm run changelog:validate` and `npx vitest run src/views/changelog scripts/changelog`.
 

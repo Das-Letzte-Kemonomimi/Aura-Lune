@@ -1,0 +1,26 @@
+{
+  "version": "0.9.1",
+  "codename": "Kitsune Kinetic Groove",
+  "date": "2026-11-08",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Fizyka obrotu płyty winylowej zsynchronizowana z DSP i BPM: płyta wiruje z realistyczną bezwładnością silnika Direct-Drive zsynchronizowaną na żywo z suwakiem DSP Tempo (0.25x – 3.00x), szybkością odtwarzania oraz tempem utworu. Płynny rozruch, wyhamowywanie na pauzie bez szarpnięć i odczyt RPM na żywo.",
+      "en": "Dynamic Vinyl Turntable physics synced with DSP & BPM: record spins with realistic Direct-Drive inertia dynamically scaling with DSP Tempo (0.25x – 3.00x), playback rate, and song BPM. Smooth motor acceleration, deceleration on pause, and live RPM readout."
+    },
+    {
+      "pl": "Udoskonalona geometria i skalowanie Stereo VU-Meter: precyzyjne proporcje skali IEC VU, pełne obramowanie tarczy bez wychodzenia skali poza obudowę, czytelny cyfrowy odczyt dB w okienku LCD bez kolizji z igłą oraz kompaktowe selektory motywów Amber/Sakura/Cyan.",
+      "en": "Refined Stereo VU-Meter geometry & scaling: precise IEC VU scale proportions, clipped faceplate eliminating gauge overflow, recessed LCD dB readout without needle collision, and compact Amber/Sakura/Cyan theme selectors."
+    },
+    {
+      "pl": "Dedykowane paski parametrów pod wizualizacją: rozdzielenie kontrolek w sekcji Now Playing – przyciski okładki tylko w trybie Cover, wskaźnik pracy gramofonu w trybie Vinyl, a w trybie VU-Meter parametry kalibracji studyjnej (0 VU = +4 dBu / 1.23V).",
+      "en": "Dedicated context bars beneath visualizer: cover buttons only in Cover mode, turntable status in Vinyl mode, and studio calibration info (0 VU = +4 dBu / 1.23V) in VU-Meter mode."
+    }
+  ],
+  "fixed": [
+    {
+      "pl": "Usunięto ucinanie przycisków motywu podświetlenia w ciasnych widokach VU-Meter oraz nachodzenie na siebie napisów nagłówka.",
+      "en": "Fixed backlight theme button clipping and header label text wrapping in narrow VU-Meter layouts."
+    }
+  ]
+}

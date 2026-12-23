@@ -1,0 +1,34 @@
+{
+  "version": "1.1.1",
+  "codename": "Spectral Precision & Floating Studio",
+  "date": "2026-11-14",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Separacja spektralna STFT HPSS & Stereo Azimuth: pełnopasmowy rozkład harmoniczno-perkusyjny z filtracją medianową i dekompozycją Center/Side w stereo 44.1 kHz.",
+      "en": "Spectral STFT HPSS & Stereo Azimuth separation: full-bandwidth harmonic-percussive decomposition with 2D median filtering and Center/Side stereo imaging in 44.1 kHz."
+    },
+    {
+      "pl": "Pływające Studio Analizy Muzycznej (Floating Studio): dedykowane, responsywne okno modalne 1200x88vh z animacją, akcentami anime glassmorphism i obsługą klawisza Esc.",
+      "en": "Floating Music Analysis Studio: dedicated responsive 1200x88vh modal window with smooth entry animations, anime glassmorphism styling, and Esc keyboard dismissal."
+    },
+    {
+      "pl": "1-klikowe pobieranie modeli AI: wbudowany downloader oficjalnych wag sieci neuronowych (HTDemucs v4, Basic Pitch) ze strumieniowym wskaźnikiem postępu.",
+      "en": "1-click AI model downloads: integrated downloader for official neural network weights (HTDemucs v4, Basic Pitch) with live streaming progress."
+    },
+    {
+      "pl": "Odsłuch A/B w czasie rzeczywistym i natychmiastowy powrót do utworu: szybkie porównanie miksu stemów z oryginałem oraz dedykowany przycisk powrotu w odtwarzaczu.",
+      "en": "Real-time A/B preview and instant track return: seamless A/B comparison between stem mix and original master with dedicated return button in player."
+    }
+  ],
+  "fixed": [
+    {
+      "pl": "Wyeliminowano problem zepsutego renderowania elementów HTML w treści aplikacji po kliknięciu Analysis.",
+      "en": "Fixed broken in-flow HTML rendering and button overlap when opening Music Analysis."
+    },
+    {
+      "pl": "Zachowanie oryginalnego utworu i metadanych w kolejce podczas odtwarzania stemów.",
+      "en": "Preserved original track and metadata in playback queue when engaging stem multitrack."
+    }
+  ]
+}

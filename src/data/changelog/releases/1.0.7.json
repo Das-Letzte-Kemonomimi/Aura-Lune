@@ -1,0 +1,16 @@
+{
+  "version": "1.0.7",
+  "codename": "PipeWire Pulse Ring-Buffer & Zero-Stutter Pipeline",
+  "date": "2026-11-08",
+  "author": "Das Letzte Kemonomimi",
+  "fixed": [
+    {
+      "pl": "Definitywna eliminacja mikro-przycięć i zrywania dźwięku (Zero-Stutter Ring-Buffer Architecture): wdrożenie pulsesink (pipewire-pulse) z dojrzałym buforem kołowym 200ms oraz wyzerowanie min-threshold-time w kolejce.",
+      "en": "Definitive micro-stutter and audio tearing elimination: deployed pulsesink (pipewire-pulse) with mature 200ms hardware ring-buffer and zeroed min-threshold-time in audio queue."
+    },
+    {
+      "pl": "Optymalizacja wątkowości toru wyjściowego: przeniesienie resamplingu i konwersji formatów przed queue_sink, dzięki czemu wątek wyjściowy do karty dźwiękowej nie wykonuje żadnych ciężkich przeliczeń.",
+      "en": "Output pipeline thread optimization: moved resampling and format conversion before queue_sink, eliminating any real-time processing burden on the audio delivery thread."
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "version": "0.3.0",
+  "codename": "Omniscience & Starlight",
+  "date": "2026-10-25",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Tag Editor (Properties Dialog): zaawansowane okno edycji metadanych w stylu foobar2000 z bezpośrednim zapisem tagów przez bibliotekę lofty i transakcyjną aktualizacją SQLite.",
+      "en": "Tag Editor (Properties Dialog): foobar2000-style metadata properties editor with direct tag write via lofty and transactional SQLite synchronization."
+    },
+    {
+      "pl": "Parser arkuszy CUE (.cue sheet parser): obsługa wydań anime/doujin zripowanych do pojedynczego pliku audio z automatycznym podziałem na wirtualne utwory i precyzyjnym czasem startu.",
+      "en": "CUE Sheet Parser: full support for anime/doujin single-file album rips with automatic track splitting, accurate millisecond offsets, and queue integration."
+    },
+    {
+      "pl": "Smart Playlists (Dynamiczne inteligentne playlisty): kolekcje generowane w czasie rzeczywistym z SQLite (Top 25, Ostatnio odtwarzane, Zapomniane perełki, Hi-Res Lossless, High BPM, Top Rated).",
+      "en": "Smart Playlists: real-time dynamic collections from SQLite (Top 25 Played, Recently Played, Forgotten Gems, Hi-Res Lossless, High BPM, Top Rated)."
+    },
+    {
+      "pl": "Command Palette / Szybkie wyszukiwanie (Ctrl+K): panel Spotlight Omnibar do natychmiastowego przeszukiwania utworów, albumów i wywoływania komend systemowych/DSP.",
+      "en": "Command Palette / Quick Omnibar (Ctrl+K): Spotlight-style command bar for instant search over tracks, albums, and executing playback/DSP actions."
+    },
+    {
+      "pl": "Oceny gwiazdkowe (1–5 gwiazdek): interaktywny widżet oceniania utworów z natychmiastowym filtrowaniem widoku biblioteki.",
+      "en": "Star Ratings (1–5 stars): interactive track rating widget with instant library filtering."
+    },
+    {
+      "pl": "Nowe tryby AnimeAmbienceFX: Meteor Shower / Starlight (spadające gwiazdy i komety), Cyber Matrix Rain (kaskadowy deszcz katakany) oraz Momiji (jesienne liście klonu na wietrze).",
+      "en": "New AnimeAmbienceFX modes: Meteor Shower / Starlight (shooting stars and comets), Cyber Matrix Rain (neon katakana rain), and Momiji (fluttering Japanese maple leaves)."
+    },
+    {
+      "pl": "Powiadomienia OSD Linuksa (libnotify / D-Bus): banery na pulpicie przy zmianie utworu w tle z okładką albumu, tytułem i wykonawcą.",
+      "en": "Linux Desktop Notifications (libnotify / D-Bus): desktop banner on background track change with album cover, title, and artist."
+    }
+  ]
+}

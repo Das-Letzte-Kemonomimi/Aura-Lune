@@ -1,0 +1,28 @@
+{
+  "version": "0.9.0",
+  "codename": "Kitsune Infinity & Analog Warmth",
+  "date": "2026-11-07",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Bauer Headphone Crossfeed (bs2b) w DSP Studio: dedykowana karta z presetami Default, Chu Moy, Jan Meier i suwakami Custom dostępna bezpośrednio w zakładce DSP.",
+      "en": "Bauer Headphone Crossfeed (bs2b) in DSP Studio: dedicated card with Default, Chu Moy, Jan Meier presets and Custom sliders directly inside the DSP tab."
+    },
+    {
+      "pl": "Analogowy wskaźnik stereo VU-Meter (VuMeterWidget): dwuigłowy wskaźnik wychyłowy L/R z balistyką analogową, skalą dB, Peak LED oraz 3 motywami podświetlenia (Amber Glow, Sakura Pink, Cyber Neon).",
+      "en": "Analog Stereo VU-Meter (VuMeterWidget): dual ballistic needles L/R with vintage dB scale, Peak LEDs, and 3 backlight themes (Amber Glow, Sakura Pink, Cyber Neon)."
+    },
+    {
+      "pl": "Interaktywny gramofon winylowy Hi-Fi (VinylTurntable): wirująca płyta z odbiciami rowków, okładką w centrum, animowanym ramieniem opadającym na płytę i przełącznikiem 33⅓ / 45 RPM.",
+      "en": "Interactive Hi-Fi Vinyl Turntable (VinylTurntable): spinning grooved record with optical reflections, center artwork spindle, moving tonearm, and 33⅓ / 45 RPM switch."
+    },
+    {
+      "pl": "Inteligentny Auto-DJ / Infinity Queue: automatyczne dobieranie harmonicznie zgodnych utworów z biblioteki (Camelot Wheel & BPM) pod koniec kolejki, gwarantujące nieprzerwane odtwarzanie.",
+      "en": "Smart Auto-DJ / Infinity Queue: automatic Camelot Wheel & BPM harmonic match from library when queue is ending, ensuring endless continuous playback."
+    },
+    {
+      "pl": "Linux Ricing IPC (/tmp/auralune.json) oraz kanał sterowania FIFO/Socket (/tmp/auralune_ctl, /tmp/auralune.sock): natywna integracja z Waybarem, Hyprlandem, Sway, Polybarem i skryptami WM.",
+      "en": "Linux Ricing IPC (/tmp/auralune.json) and Control FIFO/Socket (/tmp/auralune_ctl, /tmp/auralune.sock): native integration with Waybar, Hyprland, Sway, Polybar, and WM binds."
+    }
+  ]
+}

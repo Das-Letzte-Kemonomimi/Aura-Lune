@@ -412,7 +412,7 @@ npm run typecheck             # tsc -b
 npm test                      # Vitest (frontend + scripts/ tests)
 npm run build                 # tsc -b && vite build
 npm run gen:commands          # Regenerate src/api/commands.generated.ts after IPC changes
-npm run changelog:validate    # Validate src/data/changelog.json schema & en + pl parity
+npm run changelog:validate    # Validate src/data/changelog/ schema & en + pl parity
 npm run skills:check          # Verify Claude Code & Antigravity shared skills
 ```
 
@@ -435,7 +435,7 @@ flowchart LR
 ```
 
 - **Setup, Toolchain & Build Guide**: [`DEVELOPMENT.md`](DEVELOPMENT.md)
-- **Changelog Rules & Writing Guide**: [`CHANGELOG.md`](CHANGELOG.md) (entries live in [`src/data/changelog.json`](src/data/changelog.json) and inside **Settings → Updates & Changelog**)
+- **Changelog Rules & Writing Guide**: [`CHANGELOG.md`](CHANGELOG.md) (entries live in [`src/data/changelog/`](src/data/changelog/) and inside **Settings → Updates & Changelog**)
 - **Feature Matrix**: [`docs/FEATURE_MATRIX.md`](docs/FEATURE_MATRIX.md)
 - **Developer Documentation Index**: [`docs/developer/README.md`](docs/developer/README.md) (`architecture-guide.md`, `rust-architecture.md`, `tauri-commands.md`, `frontend-architecture.md`, `testing.md`)
 - **Automated Pipelines**: [`docs/developer/agent-pipelines.md`](docs/developer/agent-pipelines.md) (daily workflows) & [`docs/developer/release-pipeline.md`](docs/developer/release-pipeline.md) (`npm run release:prepare` + push-driven releases; overview in [`docs/RELEASING.md`](docs/RELEASING.md))

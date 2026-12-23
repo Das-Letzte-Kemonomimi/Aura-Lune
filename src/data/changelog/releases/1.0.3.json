@@ -1,0 +1,20 @@
+{
+  "version": "1.0.3",
+  "codename": "Vinyl Alignment & VU Precision",
+  "date": "2026-11-08",
+  "author": "Das Letzte Kemonomimi",
+  "fixed": [
+    {
+      "pl": "Korekta geometrii ramienia gramofonowego (VinylTurntable): odwrócono zwrot kąta wychylenia igły (na rowki winylu w lewo zamiast uciekania poza obrys na prawo) oraz ustawiono optymalny kąt wkładki.",
+      "en": "Vinyl tonearm geometry correction (VinylTurntable): corrected swing direction towards inner record grooves and aligned cartridge angle."
+    },
+    {
+      "pl": "Ciągła konstrukcja ramienia winylowego w odtwarzaczu pełnoekranowym (BigScreenView): zastąpiono rozłączne elementy jednolitym wektorem SVG J-shape, eliminując efekt złamanego/oderwanego ramienia od osi obrotu.",
+      "en": "Seamless vinyl tonearm in fullscreen player (BigScreenView): replaced disjoint elements with a continuous J-shape SVG vector path, eliminating detached/broken arm segments."
+    },
+    {
+      "pl": "Optymalizacja balansu stereo VU-Meter (VuMeterWidget): usunięto sztuczne rozdzielanie pasm FFT na kanały L/R, przywracając pełnopasmową analizę psychoakustyczną ITU-R BS.1770 dla obu igieł.",
+      "en": "VU-Meter stereo balance optimization (VuMeterWidget): removed artificial FFT band splitting, restoring full-bandwidth ITU-R BS.1770 psychoacoustic analysis for both needles."
+    }
+  ]
+}

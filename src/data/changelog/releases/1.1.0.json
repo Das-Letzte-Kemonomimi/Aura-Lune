@@ -1,0 +1,38 @@
+{
+  "version": "1.1.0",
+  "codename": "Harmonic Intelligence & Stem Synthesis",
+  "date": "2026-11-14",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Studio Analizy Muzycznej (Music Analysis Studio): chronologiczna detekcja akordów na siatce taktowej (Beat Grid), interaktywna oś czasu zsynchronizowana z odtwarzaniem, dynamiczna transpozycja z Pitch Shiftem i eksport do ChordPro/TXT/JSON.",
+      "en": "Music Analysis Studio: chronological chord progression on beat grid, real-time playback-synchronized timeline, live transposition with Pitch Shift, and ChordPro/TXT/JSON export."
+    },
+    {
+      "pl": "Polifoniczna transkrypcja nut i widok Piano-Roll: interaktywny wirtualny fortepian HTML5 Canvas z podświetlaniem aktywnych nut i eksportem do formatu Standard MIDI File (.mid).",
+      "en": "Polyphonic note transcription and Piano-Roll view: interactive HTML5 canvas piano-roll with active note lighting and Standard MIDI File (.mid) export."
+    },
+    {
+      "pl": "Separacja stemów i Mikser Ścieżek (Stem Mixer): 4-ścieżkowy podział (Vocals, Drums, Bass, Other), natywny mikser GStreamer audiomixer zintegrowany z łańcuchem DSP (Rubber Band / SoundTouch, EQ, Limiter) oraz tryby Solo, Mute, Karaoke i Minus-One.",
+      "en": "Stem separation and Stem Mixer: 4-track isolation (Vocals, Drums, Bass, Other), native GStreamer audiomixer integrated into core DSP chain, and Solo/Mute/Karaoke/Minus-One modes."
+    },
+    {
+      "pl": "Menedżer Modeli AI (Model Manager): lokalne zarządzanie wagami ONNX (HTDemucs v4, Basic Pitch), weryfikacja SHA-256, autodetekcja GPU (CUDA, ROCm, Vulkan) i zero telemetrii.",
+      "en": "AI Model Manager: local ONNX model management (HTDemucs v4, Basic Pitch), SHA-256 verification, GPU auto-detection (CUDA, ROCm, Vulkan), and zero telemetry."
+    },
+    {
+      "pl": "Moises-Style Stem Projects Studio: kaskadowa separacja wielościeżkowa (lead/backing vocals, składowe perkusji, gitary, pianino, smyczki), studyjne fadery 0–100% z 75% unity gain (0 dB), presety miksu, zapis w SQLite oraz eksport FLAC/WAV i ZIP.",
+      "en": "Moises-Style Stem Projects Studio: cascaded fine-grained separation (lead/backing vocals, drum pieces, guitars, piano, strings), studio 0-100% faders with 75% unity gain (0 dB), mix presets, SQLite recall, and FLAC/WAV and ZIP export."
+    }
+  ],
+  "fixed": [
+    {
+      "pl": "Perfekcyjna rekonstrukcja matematyczna stemów w silniku DSP: suma wygenerowanych stemów (bass + vocals + drums + other) daje dokładnie oryginalny sygnał bez przesunięć fazowych.",
+      "en": "Mathematical stem reconstruction in DSP engine: sum of all generated stems (bass + vocals + drums + other) equals the original audio without phase issues."
+    },
+    {
+      "pl": "Stabilizacja przewijania i stały nagłówek: zablokowano niepożądane przewijanie okna, zamocowano nagłówek na stałe na górze, odblokowano scrollowanie w oknie Ustawień i wprowadzono kompaktowy selektor języka.",
+      "en": "Scroll stabilization and fixed header: locked root window scrolling, pinned header at top, fixed scroll container in Settings modal, and added compact language selector."
+    }
+  ]
+}
