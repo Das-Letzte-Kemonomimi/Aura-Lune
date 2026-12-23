@@ -2,7 +2,11 @@
 
 use crate::{Database, QueueCursorState, StorageError, TrackRecord};
 use sqlx::Row;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
+
+/// Covers and artists shown on a playlist card.
+const PREVIEW_COVERS: i64 = 4;
+const PREVIEW_ARTISTS: usize = 3;
 
 fn unix_now() -> i64 {
     std::time::SystemTime::now()
@@ -24,6 +28,26 @@ async fn touch_playlist_conn(
     Ok(())
 }
 
+/// Inserts `track_ids` in order at positions `first_position..`, in one statement.
+async fn append_playlist_entries(
+    tx: &mut sqlx::SqliteConnection,
+    playlist_id: i64,
+    track_ids: &[i64],
+    first_position: i64,
+) -> Result<(), StorageError> {
+    // The keys of a JSON array are its indexes.
+    sqlx::query(
+        "INSERT INTO playlist_tracks (playlist_id, track_id, position)
+         SELECT ?1, value, ?3 + key FROM json_each(?2);",
+    )
+    .bind(playlist_id)
+    .bind(serde_json::to_string(track_ids)?)
+    .bind(first_position)
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
 /// Rewrites a playlist as `track_ids` at positions `0..n`. The primary key includes `track_id` and
 /// `position`, so rewriting the rows is simpler and safer than shifting positions in place.
 async fn write_playlist_entries(
@@ -35,16 +59,7 @@ async fn write_playlist_entries(
         .bind(playlist_id)
         .execute(&mut *tx)
         .await?;
-    for (position, track_id) in track_ids.iter().enumerate() {
-        sqlx::query(
-            "INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (?1, ?2, ?3);",
-        )
-        .bind(playlist_id)
-        .bind(track_id)
-        .bind(position as i64)
-        .execute(&mut *tx)
-        .await?;
-    }
+    append_playlist_entries(tx, playlist_id, track_ids, 0).await?;
     touch_playlist_conn(tx, playlist_id, unix_now()).await?;
     Ok(())
 }
@@ -229,7 +244,8 @@ impl Database {
 
     /// Returns every playlist with track stats, deduplicated cover art refs, and artist previews.
     ///
-    /// Executes two batched queries (zero N+1 queries). Cover paths in `cover_urls` and
+    /// Three queries however many playlists there are; SQLite picks the previews, so the tracks
+    /// themselves are never loaded. Cover paths in `cover_urls` and
     /// `custom_cover_url` are raw storage values; the IPC layer maps them to `auralune-media://` URLs.
     pub async fn list_playlists(&self) -> Result<Vec<domain::Playlist>, StorageError> {
         let rows = sqlx::query(
@@ -261,65 +277,66 @@ impl Database {
         .fetch_all(&self.pool)
         .await?;
 
-        let detail_rows = sqlx::query(
+        // The first covers of each playlist; albums that share a cover count once.
+        let covers: Vec<(i64, i64, String)> = sqlx::query_as(
             r#"
-            SELECT pt.playlist_id, t.album_id, a.cover_path, t.artist
-            FROM playlist_tracks pt
-            JOIN tracks t ON t.id = pt.track_id
-            LEFT JOIN albums a ON a.id = t.album_id
-            ORDER BY pt.playlist_id ASC, pt.position ASC;
+            WITH firsts AS (
+                SELECT pt.playlist_id, t.album_id, TRIM(a.cover_path) AS cover,
+                       MIN(pt.position) AS first
+                FROM playlist_tracks pt
+                JOIN tracks t ON t.id = pt.track_id
+                JOIN albums a ON a.id = t.album_id
+                WHERE TRIM(a.cover_path) != ''
+                GROUP BY pt.playlist_id, TRIM(a.cover_path)
+            ), ranked AS (
+                SELECT *, ROW_NUMBER() OVER (PARTITION BY playlist_id ORDER BY first) AS rank
+                FROM firsts
+            )
+            SELECT playlist_id, album_id, cover FROM ranked
+            WHERE rank <= ?1 ORDER BY playlist_id, rank;
             "#,
         )
+        .bind(PREVIEW_COVERS)
+        .fetch_all(&self.pool)
+        .await?;
+        let artists: Vec<(i64, String)> = sqlx::query_as(
+            r#"
+            WITH firsts AS (
+                SELECT pt.playlist_id, TRIM(t.artist) AS artist, MIN(pt.position) AS first
+                FROM playlist_tracks pt
+                JOIN tracks t ON t.id = pt.track_id
+                WHERE TRIM(t.artist) != ''
+                GROUP BY pt.playlist_id, LOWER(TRIM(t.artist))
+            ), ranked AS (
+                SELECT *, ROW_NUMBER() OVER (PARTITION BY playlist_id ORDER BY first) AS rank
+                FROM firsts
+            )
+            SELECT playlist_id, artist FROM ranked
+            WHERE rank <= ?1 ORDER BY playlist_id, rank;
+            "#,
+        )
+        // Some to spare: SQLite does not see that "Żółć" and "żółć" are one artist.
+        .bind(PREVIEW_ARTISTS as i64 * 3)
         .fetch_all(&self.pool)
         .await?;
 
-        struct PlaylistDetailAcc {
+        #[derive(Default)]
+        struct Preview {
             cover_urls: Vec<String>,
             cover_album_ids: Vec<i64>,
-            seen_album_ids: HashSet<i64>,
-            seen_cover_paths: HashSet<String>,
-            preview_artists: Vec<String>,
-            seen_artists: HashSet<String>,
+            artists: Vec<String>,
         }
-
-        let mut details: HashMap<i64, PlaylistDetailAcc> = HashMap::with_capacity(rows.len());
-        for dr in detail_rows {
-            let playlist_id: i64 = dr.get("playlist_id");
-            let acc = details
-                .entry(playlist_id)
-                .or_insert_with(|| PlaylistDetailAcc {
-                    cover_urls: Vec::with_capacity(4),
-                    cover_album_ids: Vec::with_capacity(4),
-                    seen_album_ids: HashSet::with_capacity(4),
-                    seen_cover_paths: HashSet::with_capacity(4),
-                    preview_artists: Vec::with_capacity(3),
-                    seen_artists: HashSet::with_capacity(3),
-                });
-
-            if acc.cover_urls.len() < 4 {
-                let album_id: Option<i64> = dr.get("album_id");
-                let cover_path: Option<String> = dr.get("cover_path");
-                if let (Some(aid), Some(cp)) = (album_id, cover_path) {
-                    let trimmed = cp.trim();
-                    if !trimmed.is_empty()
-                        && acc.seen_album_ids.insert(aid)
-                        && acc.seen_cover_paths.insert(trimmed.to_string())
-                    {
-                        acc.cover_album_ids.push(aid);
-                        acc.cover_urls.push(trimmed.to_string());
-                    }
-                }
-            }
-
-            if acc.preview_artists.len() < 3 {
-                let artist: String = dr.get("artist");
-                let trimmed = artist.trim();
-                if !trimmed.is_empty() {
-                    let key = trimmed.to_lowercase();
-                    if acc.seen_artists.insert(key) {
-                        acc.preview_artists.push(trimmed.to_string());
-                    }
-                }
+        let mut previews: HashMap<i64, Preview> = HashMap::with_capacity(rows.len());
+        for (playlist_id, album_id, cover) in covers {
+            let preview = previews.entry(playlist_id).or_default();
+            preview.cover_album_ids.push(album_id);
+            preview.cover_urls.push(cover);
+        }
+        for (playlist_id, artist) in artists {
+            let shown = &mut previews.entry(playlist_id).or_default().artists;
+            let is_new = |name: &String| name.to_lowercase() != artist.to_lowercase();
+            if shown.len() < PREVIEW_ARTISTS && shown.iter().all(is_new) {
+                shown.push(artist);
             }
         }
 
@@ -338,12 +355,7 @@ impl Database {
                     .get::<Option<String>, _>("cover_path")
                     .map(|s| s.trim().to_string())
                     .filter(|s| !s.is_empty());
-                let acc = details.remove(&id);
-
-                let (cover_urls, cover_album_ids, preview_artists) = match acc {
-                    Some(a) => (a.cover_urls, a.cover_album_ids, a.preview_artists),
-                    None => (Vec::new(), Vec::new(), Vec::new()),
-                };
+                let preview = previews.remove(&id).unwrap_or_default();
 
                 domain::Playlist {
                     id,
@@ -354,10 +366,10 @@ impl Database {
                     updated_at,
                     pinned: r.get::<i64, _>("pinned") != 0,
                     total_duration_ms: r.get("total_duration_ms"),
-                    cover_urls,
-                    cover_album_ids,
+                    cover_urls: preview.cover_urls,
+                    cover_album_ids: preview.cover_album_ids,
                     custom_cover_url,
-                    preview_artists,
+                    preview_artists: preview.artists,
                     has_hi_res: r.get::<i64, _>("has_hi_res") != 0,
                 }
             })
@@ -409,16 +421,7 @@ impl Database {
         .fetch_one(&mut *tx)
         .await?;
 
-        for (offset, &track_id) in track_ids.iter().enumerate() {
-            sqlx::query(
-                "INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (?1, ?2, ?3);",
-            )
-            .bind(playlist_id)
-            .bind(track_id)
-            .bind(base_pos + offset as i64)
-            .execute(&mut *tx)
-            .await?;
-        }
+        append_playlist_entries(&mut tx, playlist_id, track_ids, base_pos).await?;
         touch_playlist_conn(&mut tx, playlist_id, unix_now()).await?;
         tx.commit().await?;
         Ok(track_ids.len())
@@ -617,16 +620,7 @@ impl Database {
         .fetch_one(&mut *tx)
         .await?;
 
-        for (pos, tid) in track_ids.iter().enumerate() {
-            sqlx::query(
-                "INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (?1, ?2, ?3);",
-            )
-            .bind(new_id)
-            .bind(tid)
-            .bind(pos as i64)
-            .execute(&mut *tx)
-            .await?;
-        }
+        append_playlist_entries(&mut tx, new_id, &track_ids, 0).await?;
         tx.commit().await?;
         Ok(new_id)
     }

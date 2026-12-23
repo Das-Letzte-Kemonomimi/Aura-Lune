@@ -1,6 +1,7 @@
 //! SQLite-backed library queries: summary, paginated tracks, search, sorting, letter offsets,
 //! album stats, and track ID sampling for shuffle-all without sending 50k rows over IPC.
 
+use crate::track_search::{append_search, escape_like};
 use crate::{AlbumRecord, Database, StorageError, TrackRecord};
 use serde::{Deserialize, Serialize};
 use sqlx::sqlite::SqliteArguments;
@@ -13,6 +14,10 @@ const FORGOTTEN_MIN_AGE_SECS: i64 = 30 * 24 * 60 * 60;
 const SQLITE_IN_CHUNK: usize = 500;
 /// Large enough to collect a whole filtered list for the queue in a few calls.
 const MAX_PAGE_SIZE: u32 = 5000;
+/// The `WHERE` clause of these lists when no other filter is set.
+const HISTORY_ONLY: &str = "WHERE t.last_played_at > 0";
+const TOP_PLAYED_ONLY: &str = "WHERE t.play_count > 0";
+const TOP_RATED_ONLY: &str = "WHERE t.rating >= 4";
 /// Year of a track: its own tag, else its album's.
 const YEAR_SQL: &str = "COALESCE(NULLIF(t.year, 0), NULLIF(a.year, 0))";
 
@@ -137,23 +142,78 @@ fn unix_now_secs() -> i64 {
         .unwrap_or(0)
 }
 
-fn escape_like(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len() + 2);
-    out.push('%');
-    for ch in raw.chars() {
-        match ch {
-            '%' | '_' | '\\' => {
-                out.push('\\');
-                out.push(ch);
-            }
-            _ => out.push(ch),
-        }
+/// The `WHERE` clause of the query and its arguments, for [`from_sql`].
+fn where_sql(
+    q: &LibraryTrackQuery,
+    scope: &QueryScope,
+    now_secs: i64,
+) -> (String, SqliteArguments<'static>) {
+    let mut clauses: Vec<String> = Vec::new();
+    let mut args = SqliteArguments::default();
+    append_filters(&mut clauses, &mut args, q, scope, now_secs);
+    if clauses.is_empty() && !q.hide_duplicates {
+        return (String::new(), args);
     }
-    out.push('%');
-    out
+    let filters = if clauses.is_empty() {
+        String::new()
+    } else {
+        format!("WHERE {}", clauses.join(" AND "))
+    };
+    if !q.hide_duplicates {
+        return (filters, args);
+    }
+    // The first copy among the matches, so a filter never hides a track because of a copy that it
+    // leaves out itself.
+    let from = from_sql(&[&filters]);
+    let first_copies = format!(
+        "WHERE t.id IN (SELECT MIN(t.id) {from} {filters} \
+         GROUP BY LOWER(TRIM(t.title)), LOWER(TRIM(t.artist)), ROUND(t.duration_ms / 1000.0))"
+    );
+    (first_copies, args)
 }
 
-fn append_where(
+/// `FROM tracks t`, with the albums only when one of the `parts` reads a column of theirs.
+fn from_sql(parts: &[&str]) -> &'static str {
+    let reads_album = parts.iter().any(|sql| {
+        sql.match_indices("a.")
+            .any(|(at, _)| !sql[..at].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))
+    });
+    if reads_album {
+        "FROM tracks t LEFT JOIN albums a ON a.id = t.album_id"
+    } else {
+        "FROM tracks t"
+    }
+}
+
+/// `FROM` clause of one page. SQLite does not count on stopping after the page, so for a long list
+/// it would rather sort every track than follow the index of the sort column. When nothing narrows
+/// the list, that index is always the better way, so it is named here.
+fn page_from_sql(q: &LibraryTrackQuery, filter_sql: &str, parts: &[&str]) -> String {
+    let from = from_sql(parts);
+    let descending = q.sort_order.eq_ignore_ascii_case("desc");
+    let index = match (q.sort_field.trim(), filter_sql) {
+        _ if q.group_by.is_some() => None,
+        ("title", "") => Some("idx_tracks_title_nocase"),
+        ("artist", "") => Some("idx_tracks_artist_nocase"),
+        ("plays", "") => Some("idx_tracks_play_count"),
+        ("added", "") => Some("idx_tracks_added_at"),
+        ("duration", "") => Some("idx_tracks_totals"),
+        // Ascending, the tracks without a value go last, which is not the order of the index.
+        ("last_played", "") if descending => Some("idx_tracks_last_played"),
+        ("rating", "") if descending => Some("idx_tracks_rating"),
+        // Lists that are sorted by the column they are chosen by.
+        ("" | "default", HISTORY_ONLY) => Some("idx_tracks_last_played"),
+        ("" | "default", TOP_PLAYED_ONLY) => Some("idx_tracks_play_count"),
+        ("" | "default", TOP_RATED_ONLY) => Some("idx_tracks_rating"),
+        _ => None,
+    };
+    match index {
+        Some(index) => from.replacen("tracks t", &format!("tracks t INDEXED BY {index}"), 1),
+        None => from.to_string(),
+    }
+}
+
+fn append_filters(
     clauses: &mut Vec<String>,
     args: &mut SqliteArguments<'_>,
     q: &LibraryTrackQuery,
@@ -169,27 +229,19 @@ fn append_where(
         match fmt.to_ascii_lowercase().as_str() {
             "lossless" => {
                 clauses.push(
-                    "(LOWER(t.format) LIKE '%flac%' OR LOWER(t.format) LIKE '%wav%' OR LOWER(t.format) LIKE '%alac%' OR COALESCE(t.bit_depth, 0) >= 16)".to_string(),
+                    "(t.format LIKE '%flac%' OR t.format LIKE '%wav%' OR t.format LIKE '%alac%' OR t.bit_depth >= 16)".to_string(),
                 );
             }
             other => {
-                clauses.push("LOWER(t.format) LIKE ? ESCAPE '\\'".to_string());
+                clauses.push("t.format LIKE ? ESCAPE '\\'".to_string());
                 let _ = args.add(escape_like(other));
             }
         }
     }
 
     if let Some(ids) = &scope.smart_ids {
-        if ids.is_empty() {
-            clauses.push("1 = 0".to_string());
-        } else {
-            let literals = ids
-                .iter()
-                .map(|id| id.to_string())
-                .collect::<Vec<_>>()
-                .join(", ");
-            clauses.push(format!("t.id IN ({literals})"));
-        }
+        clauses.push("t.id IN (SELECT value FROM json_each(?))".to_string());
+        let _ = args.add(json_array(ids));
     } else if let Some(smart) = q
         .smart_filter
         .as_deref()
@@ -197,19 +249,18 @@ fn append_where(
         .filter(|s| !s.is_empty() && *s != "all")
     {
         match smart {
-            "favorites" => clauses.push("COALESCE(t.is_favorite, 0) = 1".to_string()),
-            "history" => clauses.push("COALESCE(t.last_played_at, 0) > 0".to_string()),
-            "top_played" => clauses.push("COALESCE(t.play_count, 0) > 0".to_string()),
-            "hires" => clauses
-                .push("(COALESCE(t.bit_depth, 0) >= 24 OR t.sample_rate >= 88200)".to_string()),
+            "favorites" => clauses.push("t.is_favorite = 1".to_string()),
+            "history" => clauses.push("t.last_played_at > 0".to_string()),
+            "top_played" => clauses.push("t.play_count > 0".to_string()),
+            "hires" => clauses.push("(t.bit_depth >= 24 OR t.sample_rate >= 88200)".to_string()),
             "forgotten" => {
                 clauses.push(format!(
-                    "(COALESCE(t.play_count, 0) >= {FORGOTTEN_MIN_PLAYS} AND (t.last_played_at IS NULL OR t.last_played_at = 0 OR (? - t.last_played_at) >= {FORGOTTEN_MIN_AGE_SECS}))"
+                    "(t.play_count >= {FORGOTTEN_MIN_PLAYS} AND (t.last_played_at IS NULL OR t.last_played_at = 0 OR (? - t.last_played_at) >= {FORGOTTEN_MIN_AGE_SECS}))"
                 ));
                 let _ = args.add(now_secs);
             }
-            "high_bpm" => clauses.push("COALESCE(t.bpm, 0) >= 130".to_string()),
-            "top_rated" => clauses.push("COALESCE(t.rating, 0) >= 4".to_string()),
+            "high_bpm" => clauses.push("t.bpm >= 130".to_string()),
+            "top_rated" => clauses.push("t.rating >= 4".to_string()),
             "downloaded" => clauses.push("t.source = 'ytdlp'".to_string()),
             _ => {}
         }
@@ -221,7 +272,7 @@ fn append_where(
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        clauses.push("UPPER(t.format) = UPPER(?)".to_string());
+        clauses.push("t.format = ? COLLATE NOCASE".to_string());
         let _ = args.add(ff.to_string());
     }
     if let Some(fa) = q
@@ -261,7 +312,7 @@ fn append_where(
         let _ = args.add(decade + 9);
     }
     if let Some(min_rating) = q.min_rating.filter(|r| *r > 0) {
-        clauses.push("COALESCE(t.rating, 0) >= ?".to_string());
+        clauses.push("t.rating >= ?".to_string());
         let _ = args.add(min_rating);
     }
     // A track without a tempo is outside every range, also one that only has an upper end.
@@ -294,58 +345,8 @@ fn append_where(
         let _ = args.add(group_key.to_string());
     }
 
-    if let Some(raw_search) = q.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        if raw_search.contains(':') {
-            for token in raw_search.split_whitespace() {
-                if let Some(val) = token.strip_prefix("artist:") {
-                    clauses.push(
-                        "(LOWER(t.artist) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(t.album_artist, a.album_artist, '')) LIKE ? ESCAPE '\\')".to_string(),
-                    );
-                    let pat = escape_like(&val.to_lowercase());
-                    let _ = args.add(pat.clone());
-                    let _ = args.add(pat);
-                } else if let Some(val) = token.strip_prefix("album:") {
-                    clauses.push("LOWER(COALESCE(a.title, '')) LIKE ? ESCAPE '\\'".to_string());
-                    let _ = args.add(escape_like(&val.to_lowercase()));
-                } else if let Some(val) = token.strip_prefix("title:") {
-                    clauses.push("LOWER(t.title) LIKE ? ESCAPE '\\'".to_string());
-                    let _ = args.add(escape_like(&val.to_lowercase()));
-                } else if let Some(val) = token.strip_prefix("composer:") {
-                    clauses.push("LOWER(COALESCE(t.composer, '')) LIKE ? ESCAPE '\\'".to_string());
-                    let _ = args.add(escape_like(&val.to_lowercase()));
-                } else if let Some(val) = token.strip_prefix("format:") {
-                    clauses.push("LOWER(t.format) LIKE ? ESCAPE '\\'".to_string());
-                    let _ = args.add(escape_like(&val.to_lowercase()));
-                } else if let Some(val) = token.strip_prefix("path:") {
-                    clauses.push("LOWER(t.path) LIKE ? ESCAPE '\\'".to_string());
-                    let _ = args.add(escape_like(&val.to_lowercase()));
-                } else {
-                    append_plain_search_clause(clauses, args, token);
-                }
-            }
-        } else {
-            append_plain_search_clause(clauses, args, raw_search);
-        }
-    }
-
-    if q.hide_duplicates {
-        clauses.push(
-            "t.id IN (SELECT MIN(id) FROM tracks GROUP BY CASE WHEN path != '' THEN 'p:' || path ELSE 'm:' || LOWER(TRIM(title)) || ':' || LOWER(TRIM(artist)) || ':' || ROUND(duration_ms / 1000.0) END)".to_string(),
-        );
-    }
-}
-
-fn append_plain_search_clause(
-    clauses: &mut Vec<String>,
-    args: &mut SqliteArguments<'_>,
-    term: &str,
-) {
-    let pat = escape_like(&term.to_lowercase());
-    clauses.push(
-        "(LOWER(t.title) LIKE ? ESCAPE '\\' OR LOWER(t.artist) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(t.album_artist, a.album_artist, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(a.title, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(t.composer, '')) LIKE ? ESCAPE '\\' OR LOWER(t.path) LIKE ? ESCAPE '\\' OR LOWER(t.format) LIKE ? ESCAPE '\\')".to_string(),
-    );
-    for _ in 0..7 {
-        let _ = args.add(pat.clone());
+    if let Some(search) = q.search.as_deref() {
+        append_search(clauses, args, search);
     }
 }
 
@@ -355,6 +356,11 @@ fn semicolon_tag_match_sql(col: &str) -> String {
     format!(
         "(';' || REPLACE(REPLACE(REPLACE(REPLACE(TRIM(COALESCE({col}, '')), ' ;', ';'), ' ;', ';'), '; ', ';'), '; ', ';') || ';') LIKE ? ESCAPE '\\'"
     )
+}
+
+/// A JSON array for `json_each`.
+fn json_array<T: Serialize>(items: &[T]) -> String {
+    serde_json::to_string(items).unwrap_or_else(|_| "[]".to_string())
 }
 
 /// Order of the page and, for an alphabetical list, the column the A–Z rail reads. In a grouped list
@@ -371,6 +377,15 @@ fn order_by_sql(q: &LibraryTrackQuery, scope: &QueryScope) -> (String, Option<&'
         _ => return (order, letter_col),
     };
     (format!("{group_order}, {order}"), None)
+}
+
+/// Orders by `column` with the tracks that have no value (NULL or 0) last. Descending they are last
+/// by themselves, and without a condition in front SQLite can read the rows from an index.
+fn unset_last(column: &str, dir: &str) -> String {
+    if dir == "DESC" {
+        return format!("{column} DESC");
+    }
+    format!("({column} IS NULL OR {column} <= 0) ASC, {column} ASC")
 }
 
 fn camelot_rank_case_sql(ranks: &[(String, i64)]) -> Option<String> {
@@ -398,30 +413,18 @@ fn track_order_sql(q: &LibraryTrackQuery, scope: &QueryScope) -> (String, Option
         match q.smart_filter.as_deref() {
             Some("history") => {
                 return (
-                    format!(
-                        "COALESCE(t.last_played_at, 0) {}, {tie}",
-                        flip_dir(dir, true)
-                    ),
+                    format!("t.last_played_at {}, {tie}", flip_dir(dir, true)),
                     None,
                 );
             }
             Some("top_played") => {
-                return (
-                    format!("COALESCE(t.play_count, 0) {}, {tie}", flip_dir(dir, true)),
-                    None,
-                );
+                return (format!("t.play_count {}, {tie}", flip_dir(dir, true)), None);
             }
             Some("top_rated") => {
-                return (
-                    format!("COALESCE(t.rating, 0) {}, {tie}", flip_dir(dir, true)),
-                    None,
-                );
+                return (format!("t.rating {}, {tie}", flip_dir(dir, true)), None);
             }
             Some("high_bpm") => {
-                return (
-                    format!("COALESCE(t.bpm, 0) {}, {tie}", flip_dir(dir, true)),
-                    None,
-                );
+                return (format!("t.bpm {}, {tie}", flip_dir(dir, true)), None);
             }
             // Inside a group, the default order is the running order of its albums.
             _ if group_key_sql(q.group_by.as_deref()).is_some() => return (tie.to_string(), None),
@@ -481,7 +484,7 @@ fn track_order_sql(q: &LibraryTrackQuery, scope: &QueryScope) -> (String, Option
             None,
         ),
         "bpm" => (
-            format!("(t.bpm IS NULL OR t.bpm <= 0) ASC, t.bpm {dir}, {tie}"),
+            format!("{}, {tie}", unset_last("t.bpm", dir)),
             None,
         ),
         "key" => {
@@ -495,19 +498,19 @@ fn track_order_sql(q: &LibraryTrackQuery, scope: &QueryScope) -> (String, Option
             };
             (expr, None)
         }
-        "plays" => (format!("COALESCE(t.play_count, 0) {dir}, {tie}"), None),
+        "plays" => (format!("t.play_count {dir}, {tie}"), None),
         "play_time" => (format!("COALESCE(t.total_play_time_ms, 0) {dir}, {tie}"), None),
         "last_played" => (
-            format!("(t.last_played_at IS NULL OR t.last_played_at <= 0) ASC, t.last_played_at {dir}, {tie}"),
+            format!("{}, {tie}", unset_last("t.last_played_at", dir)),
             None,
         ),
         "rating" => (
-            format!("(t.rating IS NULL OR t.rating <= 0) ASC, t.rating {dir}, {tie}"),
+            format!("{}, {tie}", unset_last("t.rating", dir)),
             None,
         ),
-        "added" => (format!("COALESCE(t.added_at, 0) {dir}, {tie}"), None),
-        "date" => (format!("COALESCE(t.modified_time, 0) {dir}, {tie}"), None),
-        "file_size" => (format!("COALESCE(t.file_size, 0) {dir}, {tie}"), None),
+        "added" => (format!("t.added_at {dir}, {tie}"), None),
+        "date" => (format!("t.modified_time {dir}, {tie}"), None),
+        "file_size" => (format!("t.file_size {dir}, {tie}"), None),
         _ => (
             format!("t.artist COLLATE NOCASE {dir}, t.album_id {dir}, t.track_no {dir}, t.title COLLATE NOCASE {dir}, t.id {dir}"),
             Some("t.artist"),
@@ -544,13 +547,11 @@ fn forgotten_gem_score(
 impl Database {
     /// Returns aggregate track count, album count, and total duration in milliseconds.
     pub async fn library_summary(&self) -> Result<LibrarySummary, StorageError> {
-        let (total_tracks, total_duration_ms): (i64, i64) =
-            sqlx::query_as("SELECT COUNT(*), COALESCE(SUM(duration_ms), 0) FROM tracks;")
-                .fetch_one(&self.pool)
-                .await?;
-        let (total_albums,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM albums;")
-            .fetch_one(&self.pool)
-            .await?;
+        let (total_tracks, total_duration_ms, total_albums): (i64, i64, i64) = sqlx::query_as(
+            "SELECT COUNT(*), COALESCE(SUM(duration_ms), 0), (SELECT COUNT(*) FROM albums) FROM tracks;",
+        )
+        .fetch_one(&self.pool)
+        .await?;
         Ok(LibrarySummary {
             total_tracks: total_tracks.max(0) as u64,
             total_albums: total_albums.max(0) as u64,
@@ -681,18 +682,11 @@ impl Database {
                 .await;
         }
 
-        let mut clauses: Vec<String> = Vec::new();
-        let mut count_args = SqliteArguments::default();
-        append_where(&mut clauses, &mut count_args, q, &scope, now_secs);
-        let where_sql = if clauses.is_empty() {
-            String::new()
-        } else {
-            format!("WHERE {}", clauses.join(" AND "))
-        };
-
+        let (filter_sql, count_args) = where_sql(q, &scope, now_secs);
+        let from = from_sql(&[&filter_sql]);
         let count_sql = format!(
             "SELECT COUNT(*), COALESCE(SUM(t.duration_ms), 0), COALESCE(SUM(t.file_size), 0) \
-             FROM tracks t LEFT JOIN albums a ON a.id = t.album_id {where_sql};"
+             {from} {filter_sql};"
         );
         let (total, total_duration_ms, total_size_bytes): (i64, i64, i64) =
             sqlx::query_as_with(&count_sql, count_args)
@@ -704,9 +698,7 @@ impl Database {
         let offset = i64::from(page - 1) * i64::from(page_size);
 
         let (order_sql, letter_col) = order_by_sql(q, &scope);
-        let mut page_clauses: Vec<String> = Vec::new();
-        let mut page_args = SqliteArguments::default();
-        append_where(&mut page_clauses, &mut page_args, q, &scope, now_secs);
+        let (_, mut page_args) = where_sql(q, &scope, now_secs);
         let _ = page_args.add(i64::from(page_size));
         let _ = page_args.add(offset);
 
@@ -715,7 +707,8 @@ impl Database {
             .map(|sql| format!(", {sql} AS group_key"))
             .unwrap_or_default();
         let page_sql = format!(
-            "SELECT t.*{key_column} FROM tracks t LEFT JOIN albums a ON a.id = t.album_id {where_sql} ORDER BY {order_sql} LIMIT ? OFFSET ?;"
+            "SELECT t.*{key_column} {} {filter_sql} ORDER BY {order_sql} LIMIT ? OFFSET ?;",
+            page_from_sql(q, &filter_sql, &[&key_column, &filter_sql, &order_sql])
         );
         let rows = sqlx::query_with(&page_sql, page_args)
             .fetch_all(&self.pool)
@@ -730,7 +723,7 @@ impl Database {
         }
         let groups = match &group_key {
             Some(key_sql) if !q.skip_groups => {
-                self.page_groups(q, &scope, key_sql, &where_sql, now_secs, &row_keys)
+                self.page_groups(q, &scope, key_sql, now_secs, &row_keys)
                     .await?
             }
             _ => Vec::new(),
@@ -738,7 +731,7 @@ impl Database {
 
         let letter_offsets = if q.include_letter_offsets {
             if let Some(col) = letter_col {
-                self.compute_letter_offsets(q, &scope, col, &where_sql, now_secs)
+                self.compute_letter_offsets(q, &scope, col, now_secs)
                     .await?
             } else {
                 Vec::new()
@@ -826,15 +819,35 @@ impl Database {
         q: &LibraryTrackQuery,
         scope: &QueryScope,
         key_sql: &str,
-        where_sql: &str,
         now_secs: i64,
         row_keys: &[String],
     ) -> Result<Vec<LibraryTrackGroup>, StorageError> {
-        let mut args = SqliteArguments::default();
-        append_where(&mut Vec::new(), &mut args, q, scope, now_secs);
+        // Only the groups on this page. Both halves can use the album index.
+        let mut distinct: Vec<&String> = row_keys.iter().collect();
+        distinct.dedup();
+        let (filter_sql, mut args) = where_sql(q, scope, now_secs);
+        let joiner = if filter_sql.is_empty() {
+            "WHERE"
+        } else {
+            "AND"
+        };
+        let on_page = if q.group_by.as_deref() == Some("album") {
+            let ids: Vec<i64> = distinct.iter().filter_map(|key| key.parse().ok()).collect();
+            let _ = args.add(json_array(&ids));
+            let known = "t.album_id IN (SELECT value FROM json_each(?))";
+            if ids.len() == distinct.len() {
+                known.to_string()
+            } else {
+                format!("({known} OR t.album_id IS NULL)")
+            }
+        } else {
+            let _ = args.add(json_array(&distinct));
+            format!("{key_sql} IN (SELECT value FROM json_each(?))")
+        };
         let sql = format!(
             "SELECT {key_sql} AS group_key, COUNT(*), COALESCE(SUM(t.duration_ms), 0) \
-             FROM tracks t LEFT JOIN albums a ON a.id = t.album_id {where_sql} GROUP BY group_key;"
+             {} {filter_sql} {joiner} {on_page} GROUP BY group_key;",
+            from_sql(&[key_sql, &filter_sql])
         );
         let totals: HashMap<String, (i64, i64)> =
             sqlx::query_as_with::<_, (String, i64, i64), _>(&sql, args)
@@ -866,19 +879,17 @@ impl Database {
         q: &LibraryTrackQuery,
         scope: &QueryScope,
         col: &str,
-        where_sql: &str,
         now_secs: i64,
     ) -> Result<Vec<(String, u64)>, StorageError> {
-        let mut clauses: Vec<String> = Vec::new();
-        let mut args = SqliteArguments::default();
-        append_where(&mut clauses, &mut args, q, scope, now_secs);
+        let (filter_sql, args) = where_sql(q, scope, now_secs);
         let dir_desc = q.sort_order.eq_ignore_ascii_case("desc");
         let sql = format!(
             "SELECT CASE WHEN UPPER(SUBSTR(TRIM(COALESCE({col}, '')), 1, 1)) BETWEEN 'A' AND 'Z' \
              THEN UPPER(SUBSTR(TRIM(COALESCE({col}, '')), 1, 1)) ELSE '#' END AS bucket, \
              COUNT(*) AS cnt \
-             FROM tracks t LEFT JOIN albums a ON a.id = t.album_id {where_sql} \
-             GROUP BY bucket;"
+             {} {filter_sql} \
+             GROUP BY bucket;",
+            from_sql(&[&filter_sql])
         );
         let rows = sqlx::query_with(&sql, args).fetch_all(&self.pool).await?;
         let mut buckets: Vec<(String, u64)> = rows
@@ -918,17 +929,11 @@ impl Database {
         page_size: u32,
         now_secs: i64,
     ) -> Result<LibraryTrackPage, StorageError> {
-        let mut clauses: Vec<String> = Vec::new();
-        let mut args = SqliteArguments::default();
-        append_where(&mut clauses, &mut args, q, scope, now_secs);
-        let where_sql = if clauses.is_empty() {
-            String::new()
-        } else {
-            format!("WHERE {}", clauses.join(" AND "))
-        };
+        let (filter_sql, args) = where_sql(q, scope, now_secs);
         let sql = format!(
             "SELECT t.id, t.play_count, t.last_played_at, t.is_favorite, t.rating, t.duration_ms, t.file_size \
-             FROM tracks t LEFT JOIN albums a ON a.id = t.album_id {where_sql};"
+             {} {filter_sql};",
+            from_sql(&[&filter_sql])
         );
         let rows = sqlx::query_with(&sql, args).fetch_all(&self.pool).await?;
 
@@ -1013,14 +1018,7 @@ impl Database {
     ) -> Result<Vec<i64>, StorageError> {
         let now_secs = unix_now_secs();
         let scope = self.resolve_scope(q, now_secs).await?;
-        let mut clauses: Vec<String> = Vec::new();
-        let mut args = SqliteArguments::default();
-        append_where(&mut clauses, &mut args, q, &scope, now_secs);
-        let where_sql = if clauses.is_empty() {
-            String::new()
-        } else {
-            format!("WHERE {}", clauses.join(" AND "))
-        };
+        let (filter_sql, mut args) = where_sql(q, &scope, now_secs);
         let order_sql = if shuffle {
             "RANDOM()".to_string()
         } else {
@@ -1034,7 +1032,8 @@ impl Database {
             None => "",
         };
         let sql = format!(
-            "SELECT t.id FROM tracks t LEFT JOIN albums a ON a.id = t.album_id {where_sql} ORDER BY {order_sql}{limit_sql};"
+            "SELECT t.id {} {filter_sql} ORDER BY {order_sql}{limit_sql};",
+            from_sql(&[&filter_sql, &order_sql])
         );
         let ids: Vec<i64> = sqlx::query_scalar_with(&sql, args)
             .fetch_all(&self.pool)
@@ -1042,3 +1041,7 @@ impl Database {
         Ok(ids)
     }
 }
+
+#[cfg(test)]
+#[path = "library_query_test.rs"]
+mod tests;

@@ -47,9 +47,3 @@ pub fn read_flac_audio_md5<R: Read + Seek>(reader: &mut R) -> Option<String> {
     }
     Some(hex::encode(md5))
 }
-
-/// Opens `path` and reads its STREAMINFO MD5 (see [`read_flac_audio_md5`]).
-pub fn read_flac_audio_md5_file(path: &std::path::Path) -> Option<String> {
-    let file = std::fs::File::open(path).ok()?;
-    read_flac_audio_md5(&mut std::io::BufReader::new(file))
-}

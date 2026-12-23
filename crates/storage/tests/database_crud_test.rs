@@ -547,3 +547,44 @@ async fn test_cover_context_prefers_own_mbid_over_sibling_mbid() {
     let ctx = db.get_album_cover_context(own).await.unwrap().unwrap();
     assert_eq!(ctx.release_mbid.as_deref(), Some("own-mbid"));
 }
+
+#[tokio::test]
+async fn cover_context_recognises_split_albums_in_windows_folders() {
+    let db = setup_test_db().await;
+    let mut albums = Vec::new();
+    for (artist, path) in [
+        ("Sawano", r"C:\Music\OST\01.flac"),
+        ("Aimer", r"C:\Music\OST\02.flac"),
+        ("Someone", r"C:\Music\Other\01.flac"),
+    ] {
+        let album = db
+            .upsert_album("OST", artist, None, None, None)
+            .await
+            .unwrap();
+        let mut track = make_dummy_track(path, &format!("By {artist}"), artist);
+        track.album_id = Some(album);
+        db.upsert_track(&track).await.unwrap();
+        albums.push(album);
+    }
+
+    let context = db
+        .get_album_cover_context(albums[0])
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(context.track_count, 2);
+    assert_eq!(context.sample_tracks, ["By Sawano", "By Aimer"]);
+
+    // Many albums at once give the same contexts as one at a time.
+    let all = db
+        .list_albums_needing_background_cover(0, 0, 10)
+        .await
+        .unwrap();
+    assert_eq!(all.len(), 3);
+    for context in all {
+        let alone = db.get_album_cover_context(context.album.id).await.unwrap();
+        let alone = alone.unwrap();
+        assert_eq!(context.track_count, alone.track_count);
+        assert_eq!(context.sample_tracks, alone.sample_tracks);
+    }
+}

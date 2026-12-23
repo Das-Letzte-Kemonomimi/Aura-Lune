@@ -450,21 +450,30 @@ impl Database {
             .execute(&mut *tx)
             .await?;
             updated += res.rows_affected() as usize;
+        }
 
-            if let Some(y) = tags.year {
-                sqlx::query(
-                    r#"
-                    UPDATE albums
-                    SET year = ?1
-                    WHERE id = (SELECT album_id FROM tracks WHERE id = ?2)
-                      AND year IS NULL;
-                    "#,
+        // Once per album, however many of its tracks were read.
+        let years: Vec<(i64, i64)> = updates
+            .iter()
+            .filter_map(|tags| Some((tags.track_id, tags.year?)))
+            .collect();
+        if !years.is_empty() {
+            sqlx::query(
+                r#"
+                WITH years AS (
+                    SELECT t.album_id, json_extract(y.value, '$[1]') AS year, MIN(y.key)
+                    FROM json_each(?1) y
+                    JOIN tracks t ON t.id = json_extract(y.value, '$[0]')
+                    WHERE t.album_id IS NOT NULL
+                    GROUP BY t.album_id
                 )
-                .bind(y)
-                .bind(tags.track_id)
-                .execute(&mut *tx)
-                .await?;
-            }
+                UPDATE albums SET year = years.year FROM years
+                WHERE albums.id = years.album_id AND albums.year IS NULL;
+                "#,
+            )
+            .bind(serde_json::to_string(&years)?)
+            .execute(&mut *tx)
+            .await?;
         }
         tx.commit().await?;
         Ok(updated)

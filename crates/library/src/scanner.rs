@@ -116,6 +116,21 @@ impl LibraryScanner {
         Ok((summary, state.touched_track_ids))
     }
 
+    /// The state for reading single files, which needs to know only which albums have a cover.
+    pub(crate) async fn load_file_scan_state(db: &Database) -> ScanState {
+        ScanState {
+            known: HashMap::new(),
+            aliases: HashMap::new(),
+            missing_covers: HashMap::new(),
+            recovered_albums: HashSet::new(),
+            checked_cover_dirs: HashSet::new(),
+            context: Arc::new(ScanContext::from_cover_map(
+                db.album_cover_status_map().await.unwrap_or_default(),
+            )),
+            touched_track_ids: Vec::new(),
+        }
+    }
+
     pub(crate) async fn load_scan_state(db: &Database) -> ScanState {
         let (known, aliases, missing_covers, album_has_cover) = tokio::join!(
             db.track_scan_index(),
@@ -253,7 +268,7 @@ impl LibraryScanner {
                     db,
                     state,
                     to_parse,
-                    &root_canon,
+                    Some(&root_canon),
                     &mut progress,
                     options.cancel.clone(),
                 )
@@ -315,16 +330,20 @@ impl LibraryScanner {
         })
         .await?;
 
-        for (album_id, cover_str) in resolved_covers {
-            if state.recovered_albums.contains(&album_id) {
-                continue;
+        // The first folder with a cover wins.
+        let mut found: Vec<(i64, String)> = Vec::new();
+        for (album_id, cover) in resolved_covers {
+            if state.recovered_albums.insert(album_id) {
+                found.push((album_id, cover));
             }
-            if db
-                .update_album_cover(album_id, &cover_str, None)
-                .await
-                .is_ok()
-            {
-                state.recovered_albums.insert(album_id);
+        }
+        if found.is_empty() {
+            return Ok(());
+        }
+        if let Err(e) = db.update_album_covers(&found).await {
+            warn!("Could not save the covers found in album folders: {e}");
+            for (album_id, _) in &found {
+                state.recovered_albums.remove(album_id);
             }
         }
         Ok(())
@@ -332,19 +351,19 @@ impl LibraryScanner {
 
     /// Reads tags on the dedicated low-priority pool and writes them in batches.
     /// Returns `(indexed, errors, cancelled)`.
-    async fn parse_and_save(
+    pub(crate) async fn parse_and_save(
         &self,
         db: &Database,
         state: &mut ScanState,
         to_parse: Vec<ScannedFile>,
-        root_canon: &Path,
+        root_canon: Option<&Path>,
         progress: &mut ProgressThrottle,
         cancel: Option<Arc<AtomicBool>>,
     ) -> Result<(usize, usize, bool), LibraryError> {
         let (tx, rx) = mpsc::channel::<Option<ScannedTrack>>(SCAN_DB_BATCH_SIZE * 2);
         let cache_dir = self.cache_dir.clone();
         let ctx = state.context.clone();
-        let canon_root = root_canon.to_path_buf();
+        let canon_root = root_canon.map(Path::to_path_buf);
         let worker_cancel = cancel.clone();
 
         let producer = run_blocking_worker_pool_with_cancel(
@@ -357,7 +376,7 @@ impl LibraryScanner {
                         &file.path_str,
                         file.file_size,
                         file.modified_time,
-                        Some(&canon_root),
+                        canon_root.as_deref(),
                         &ctx,
                     ) {
                         Ok(parsed) => {
@@ -437,19 +456,21 @@ impl LibraryScanner {
         };
         let prefix = format!("{}{sep}", root_str.trim_end_matches(['/', '\\']));
         let mut stale: Vec<(i64, Option<i64>)> = Vec::new();
+        let mut promotions: Vec<(i64, String)> = Vec::new();
         for (path, entry) in &state.known {
             if entry.visited || !path.starts_with(&prefix) {
                 continue;
             }
             if let Some(alias) = seen_aliases.get(&entry.id) {
-                db.promote_alias(entry.id, alias).await?;
                 info!("Track {} now plays from its merged copy {alias}", entry.id);
+                promotions.push((entry.id, alias.clone()));
                 continue;
             }
             if !absent.holds(Path::new(path)) {
                 stale.push((entry.id, entry.album_id));
             }
         }
+        db.promote_aliases(&promotions).await?;
         let removed = db.delete_tracks_by_ids(&stale).await?;
         if removed > 0 {
             info!("Removed {} missing tracks from the database", removed);

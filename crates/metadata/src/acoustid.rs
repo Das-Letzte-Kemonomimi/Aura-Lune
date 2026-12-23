@@ -51,26 +51,20 @@ fn fpcalc_command() -> tokio::process::Command {
 #[derive(Clone, Debug)]
 pub struct AcoustidClient {
     http: reqwest::Client,
-    client_key: String,
     /// AcoustID: at most 3 requests per second (shared by client clones).
     limiter: std::sync::Arc<crate::http::RateLimiter>,
 }
 
 impl Default for AcoustidClient {
     fn default() -> Self {
-        Self::new(None)
+        Self::new()
     }
 }
 
 impl AcoustidClient {
-    pub fn new(client_key: Option<String>) -> Self {
-        let http = crate::http::build_client(Duration::from_secs(12));
-
+    pub fn new() -> Self {
         Self {
-            http,
-            client_key: client_key
-                .filter(|k| !k.trim().is_empty())
-                .unwrap_or_else(|| DEFAULT_ACOUSTID_CLIENT_KEY.to_string()),
+            http: crate::http::build_client(Duration::from_secs(12)),
             limiter: std::sync::Arc::new(crate::http::RateLimiter::new(Duration::from_millis(340))),
         }
     }
@@ -156,16 +150,21 @@ impl AcoustidClient {
         Ok((duration, fingerprint))
     }
 
-    /// Queries the AcoustID web service for metadata from a fingerprint and duration.
+    /// Queries the AcoustID web service for metadata from a fingerprint and duration, with the
+    /// user's own `client_key` if they have one.
     pub async fn lookup(
         &self,
         duration: f64,
         fingerprint: &str,
+        client_key: Option<&str>,
     ) -> Result<Vec<TrackFingerprintMatchDto>, MetadataError> {
         let duration_secs = duration.round() as u64;
+        let client_key = client_key
+            .filter(|key| !key.trim().is_empty())
+            .unwrap_or(DEFAULT_ACOUSTID_CLIENT_KEY);
 
         let params = [
-            ("client", self.client_key.as_str()),
+            ("client", client_key),
             ("duration", &duration_secs.to_string()),
             ("fingerprint", fingerprint),
             ("meta", "recordings releases tracks"),

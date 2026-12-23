@@ -64,8 +64,8 @@ pub async fn get_lyrics(
 pub async fn identify_track_fingerprint(
     path: String,
     client_key: Option<String>,
+    state: State<'_, AppState>,
 ) -> Result<Vec<TrackFingerprintMatchDto>, CommandError> {
-    let client = AcoustidClient::new(client_key);
     let path_buf = tokio::task::spawn_blocking(move || {
         super::super::paths::ensure_readable(
             &audio_engine::uri::local_path(&path),
@@ -76,8 +76,9 @@ pub async fn identify_track_fingerprint(
 
     let (duration, fingerprint) = AcoustidClient::generate_fingerprint(&path_buf).await?;
 
-    client
-        .lookup(duration, &fingerprint)
+    state
+        .acoustid
+        .lookup(duration, &fingerprint, client_key.as_deref())
         .await
         .map_err(CommandError::from)
 }

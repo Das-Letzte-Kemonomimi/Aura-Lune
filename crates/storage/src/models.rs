@@ -10,6 +10,9 @@ pub enum StorageError {
     Sqlx(#[from] sqlx::Error),
     #[error("Migration error: {0}")]
     Migration(String),
+    /// A calculation on a worker thread did not finish.
+    #[error("Background task failed: {0}")]
+    Task(String),
     #[error("Data serialisation error: {0}")]
     Serde(#[from] serde_json::Error),
     #[error(transparent)]

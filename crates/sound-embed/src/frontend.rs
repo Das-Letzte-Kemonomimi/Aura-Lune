@@ -5,6 +5,7 @@
 
 use rustfft::num_complex::Complex;
 use rustfft::{Fft, FftPlanner};
+use std::borrow::Cow;
 use std::sync::Arc;
 
 pub const SAMPLE_RATE: u32 = 48_000;
@@ -73,17 +74,18 @@ fn filter_bank() -> Vec<Filter> {
 
 /// Cuts or fills a clip to exactly [`WINDOW_SAMPLES`]: a short clip is repeated as often as it
 /// fits whole, and the rest is silence.
-fn fit_window(samples: &[f32]) -> Vec<f32> {
+fn fit_window(samples: &[f32]) -> Cow<'_, [f32]> {
+    if let Some(clip) = samples.get(..WINDOW_SAMPLES) {
+        return Cow::Borrowed(clip);
+    }
     let mut clip = Vec::with_capacity(WINDOW_SAMPLES);
-    if samples.len() >= WINDOW_SAMPLES {
-        clip.extend_from_slice(&samples[..WINDOW_SAMPLES]);
-    } else if !samples.is_empty() {
+    if !samples.is_empty() {
         for _ in 0..WINDOW_SAMPLES / samples.len() {
             clip.extend_from_slice(samples);
         }
     }
     clip.resize(WINDOW_SAMPLES, 0.0);
-    clip
+    Cow::Owned(clip)
 }
 
 /// Reusable spectrogram computation.

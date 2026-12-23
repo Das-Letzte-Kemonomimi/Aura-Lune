@@ -14,10 +14,12 @@ use audio_engine::sound_models::SOUND_MODEL_ID;
 use audio_engine::AudioEngine;
 use domain::autoplay::{rank_candidates, AutoplayCandidate, AutoplaySeed};
 use domain::queue::{PlaybackQueue, QueueItem};
-use domain::similarity::{average, rank_by_similarity};
+use domain::similarity::average;
+use domain::sound_matrix::{most_similar, SoundMatrix};
 use domain::PlaybackState;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, PoisonError, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use storage::{Database, StorageError, TrackRecord};
 use tracing::{info, warn};
@@ -260,18 +262,45 @@ struct Picked {
     by_sound: bool,
 }
 
-/// How alike each analysed track sounds to the seed tracks, most alike first. Empty when none
-/// of the seed tracks has been analysed.
-async fn sound_likeness(db: &Database, seed_ids: &[i64]) -> Result<Vec<(i64, f32)>, StorageError> {
+/// The analysed library next to the average sound of the seed tracks.
+struct Likeness {
+    sounds: Arc<RwLock<SoundMatrix>>,
+    target: Arc<[f32]>,
+}
+
+impl Likeness {
+    /// How alike the `tag_matches` sound, followed by the [`SOUND_CANDIDATES`] most similar
+    /// tracks outside them and `exclude`.
+    async fn compare(
+        &self,
+        tag_matches: HashSet<i64>,
+        exclude: &[i64],
+    ) -> Result<(HashMap<i64, f32>, Vec<(i64, f32)>), StorageError> {
+        let (sounds, target) = (self.sounds.clone(), self.target.clone());
+        let taken: HashSet<i64> = exclude.iter().chain(&tag_matches).copied().collect();
+        tokio::task::spawn_blocking(move || {
+            let sounds = sounds.read().unwrap_or_else(PoisonError::into_inner);
+            let of_matches = sounds
+                .similarities(&target, |id| tag_matches.contains(&id))
+                .collect();
+            let others = sounds.similarities(&target, |id| !taken.contains(&id));
+            (of_matches, most_similar(others, SOUND_CANDIDATES))
+        })
+        .await
+        .map_err(|e| StorageError::Task(e.to_string()))
+    }
+}
+
+/// `None` when none of the seed tracks has been analysed.
+async fn sound_likeness(db: &Database, seed_ids: &[i64]) -> Result<Option<Likeness>, StorageError> {
     let seed = db.embeddings_of(SOUND_MODEL_ID, seed_ids).await?;
     let Some(target) = average(seed.iter().map(|(_, e)| e.as_slice())) else {
-        return Ok(Vec::new());
+        return Ok(None);
     };
-    let all = db.list_embeddings(SOUND_MODEL_ID).await?;
-    Ok(rank_by_similarity(
-        &target,
-        all.iter().map(|(id, e)| (*id, e.as_slice())),
-    ))
+    Ok(Some(Likeness {
+        sounds: db.sound_matrix(SOUND_MODEL_ID).await?,
+        target: target.into(),
+    }))
 }
 
 async fn pick_similar_tracks(
@@ -295,7 +324,6 @@ async fn pick_similar_tracks(
         .into_iter()
         .collect();
     let likeness = sound_likeness(db, seed_ids).await?;
-    let similarity: HashMap<i64, f32> = likeness.iter().copied().collect();
 
     let mut picked: Vec<i64> = Vec::with_capacity(batch);
     // Similar tracks not heard lately first, then any similar track.
@@ -307,17 +335,15 @@ async fn pick_similar_tracks(
         let mut records = db
             .list_autoplay_candidates(&seed, &exclude, played_before, CANDIDATE_LIMIT)
             .await?;
-        let taken: HashSet<i64> = exclude
-            .iter()
-            .copied()
-            .chain(records.iter().map(|r| r.id))
-            .collect();
-        let alike: Vec<i64> = likeness
-            .iter()
-            .map(|(id, _)| *id)
-            .filter(|id| !taken.contains(id))
-            .take(SOUND_CANDIDATES)
-            .collect();
+        let mut similarity: HashMap<i64, f32> = HashMap::new();
+        let mut alike: Vec<i64> = Vec::new();
+        if let Some(likeness) = &likeness {
+            let tag_matches = records.iter().map(|record| record.id).collect();
+            let (of_matches, others) = likeness.compare(tag_matches, &exclude).await?;
+            similarity = of_matches;
+            alike = others.iter().map(|(id, _)| *id).collect();
+            similarity.extend(others);
+        }
         let mut alike_records = db.get_tracks_with_album_by_ids(&alike).await?;
         records.extend(
             alike
@@ -348,7 +374,7 @@ async fn pick_similar_tracks(
 
     Ok(Picked {
         ids: picked,
-        by_sound: !likeness.is_empty(),
+        by_sound: likeness.is_some(),
     })
 }
 

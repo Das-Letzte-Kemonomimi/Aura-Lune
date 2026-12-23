@@ -17,6 +17,7 @@
 //! - [`recap`]: Recap and Stats queries over `play_events` (ranges, tops, rhythm, habits, sound).
 //! - [`autoplay`]: candidate tracks that continue an ended queue.
 //! - [`analysis`]: music analysis results (chords, transcription, waveform peaks, AI models).
+//! - `track_search`: the search box, on top of the `tracks_fts` index.
 //! - [`stems`]: stem separation results and multitrack mix projects (Moises-like).
 
 pub mod analysis;
@@ -46,11 +47,13 @@ mod schema_v19;
 mod schema_v20;
 mod schema_v21;
 mod schema_v22;
+mod schema_v23;
 pub mod settings;
 pub mod smart_playlists;
 pub mod sound_profiles;
 pub mod stats;
 pub mod stems;
+mod track_search;
 
 pub use embeddings::{EmbeddingCounts, PendingEmbedding};
 pub use library_merge::{MergeOutcome, RefreshTrackRow};
@@ -60,17 +63,20 @@ pub use library_query::{
 pub use library_reconcile::ArtistIndexEntry;
 pub use models::*;
 pub use recap::*;
+pub use smart_playlists::SmartTrackRow;
 pub use sound_profiles::DeviceSoundProfile;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 use std::path::Path;
 use std::str::FromStr;
+use std::sync::Arc;
 use tracing::info;
 
 /// Main SQLite database interface.
 #[derive(Clone)]
 pub struct Database {
     pub(crate) pool: SqlitePool,
+    pub(crate) sounds: Arc<embeddings::SoundCache>,
 }
 
 impl Database {
@@ -97,7 +103,10 @@ impl Database {
             .connect_with(opts)
             .await?;
 
-        let db = Self { pool };
+        let db = Self {
+            pool,
+            sounds: Arc::default(),
+        };
         db.run_migrations().await?;
         Ok(db)
     }
@@ -122,7 +131,10 @@ impl Database {
             .connect_with(Self::with_performance_pragmas(opts))
             .await?;
 
-        let db = Self { pool };
+        let db = Self {
+            pool,
+            sounds: Arc::default(),
+        };
         db.run_migrations().await?;
         info!("SQLite database initialised: {}", path.display());
         Ok(db)

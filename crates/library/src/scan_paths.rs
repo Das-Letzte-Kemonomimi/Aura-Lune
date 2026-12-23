@@ -1,15 +1,58 @@
 //! Scanning an explicit list of files and folders (drag and drop, the file picker, URL imports).
 
-use crate::cover_finder::ScanContext;
-use crate::scan_options::ScanOptions;
-use crate::tag_reader::read_track_file_cached;
-use crate::walk::unix_seconds;
+use crate::scan_options::{ProgressThrottle, ScanOptions};
+use crate::walk::{unix_seconds, ScannedFile};
 use crate::{LibraryError, LibraryScanner, ScanSummary};
 use std::fs;
-use std::path::Path;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use storage::Database;
-use tracing::{debug, warn};
+use tracing::warn;
+
+/// The given paths, sorted out by what they are.
+#[derive(Default)]
+struct PathKinds {
+    dirs: Vec<PathBuf>,
+    files: Vec<ScannedFile>,
+    /// Audio files whose size and modification time could not be read.
+    unreadable: usize,
+}
+
+/// Looks at every path until `cancel` is set. Blocking.
+fn sort_out(paths: Vec<PathBuf>, cancel: Option<&AtomicBool>) -> PathKinds {
+    let mut kinds = PathKinds::default();
+    for path in paths {
+        if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+            break;
+        }
+        if path.is_dir() {
+            kinds.dirs.push(path);
+            continue;
+        }
+        if !path.is_file() || !LibraryScanner::is_supported_audio_extension(&path) {
+            continue;
+        }
+        let metadata = match fs::metadata(&path) {
+            Ok(metadata) => metadata,
+            Err(e) => {
+                warn!("Failed to read metadata of file {}: {e:?}", path.display());
+                kinds.unreadable += 1;
+                continue;
+            }
+        };
+        let canonical = path
+            .canonicalize()
+            .map(domain::paths::strip_verbatim_prefix)
+            .unwrap_or_else(|_| path.clone());
+        kinds.files.push(ScannedFile {
+            path_str: canonical.display().to_string(),
+            path,
+            file_size: metadata.len() as i64,
+            modified_time: unix_seconds(metadata.modified()),
+        });
+    }
+    kinds
+}
 
 impl LibraryScanner {
     /// Scans a list of paths (files and/or directories), e.g. from drag and drop or the file picker.
@@ -40,118 +83,58 @@ impl LibraryScanner {
         db: &Database,
         options: &ScanOptions,
     ) -> Result<(ScanSummary, Vec<i64>), LibraryError> {
-        let mut summary = ScanSummary::default();
-        let mut state = Self::load_scan_state(db).await;
-        for p in paths {
-            if options
-                .cancel
-                .as_ref()
-                .is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire))
-            {
-                summary.cancelled = true;
+        let paths: Vec<PathBuf> = paths.iter().map(|p| p.as_ref().to_path_buf()).collect();
+        let cancel = options.cancel.clone();
+        let PathKinds {
+            dirs,
+            mut files,
+            unreadable,
+        } = tokio::task::spawn_blocking(move || sort_out(paths, cancel.as_deref())).await?;
+        let mut summary = ScanSummary {
+            total_files_found: files.len() + unreadable,
+            errors: unreadable,
+            ..ScanSummary::default()
+        };
+        let mut state = if dirs.is_empty() {
+            Self::load_file_scan_state(db).await
+        } else {
+            Self::load_scan_state(db).await
+        };
+        for dir in &dirs {
+            if options.is_cancelled() {
                 break;
             }
-            let path = p.as_ref();
-            if path.is_dir() {
-                let s = self
-                    .scan_directory_with_state(path, db, &mut state, options)
-                    .await?;
-                summary.add(&s);
-                continue;
-            }
-            if !path.is_file() || !Self::is_supported_audio_extension(path) {
-                continue;
-            }
-            summary.total_files_found += 1;
-            let path_str = match path.canonicalize() {
-                Ok(cp) => domain::paths::strip_verbatim_prefix(cp)
-                    .display()
-                    .to_string(),
-                Err(_) => path.display().to_string(),
-            };
-            if state.aliases.contains_key(&path_str) {
-                summary.skipped_unchanged += 1;
-                continue;
-            }
-            let metadata = match fs::metadata(path) {
-                Ok(m) => m,
-                Err(e) => {
-                    warn!(
-                        "Failed to read metadata of file {}: {:?}",
-                        path.display(),
-                        e
-                    );
-                    summary.errors += 1;
-                    continue;
-                }
-            };
-            let file_size = metadata.len() as i64;
-            let modified_time = unix_seconds(metadata.modified());
+            let scanned = self
+                .scan_directory_with_state(dir, db, &mut state, options)
+                .await?;
+            summary.add(&scanned);
+        }
 
+        // A merged duplicate copy is never added back as its own track.
+        let paths: Vec<&str> = files.iter().map(|file| file.path_str.as_str()).collect();
+        let aliases = db.aliases_among(&paths).await?;
+        let given = files.len();
+        files.retain(|file| !aliases.contains(&file.path_str));
+        summary.skipped_unchanged += given - files.len();
+        if !files.is_empty() && !options.is_cancelled() {
             // Individual dropped/picked files are always re-indexed so tag updates on
             // disk take effect even when file size and 1-second mtime match.
-            match self
-                .extract_and_save_track(
-                    path,
-                    &path_str,
-                    file_size,
-                    modified_time,
-                    &state.context,
+            let mut progress = ProgressThrottle::new(options.progress.clone(), files.len());
+            let (indexed, errors, _) = self
+                .parse_and_save(
                     db,
+                    &mut state,
+                    files,
+                    None,
+                    &mut progress,
+                    options.cancel.clone(),
                 )
-                .await
-            {
-                Ok(track_id) => {
-                    state.touched_track_ids.push(track_id);
-                    summary.new_or_updated_tracks += 1;
-                    debug!("Indexed: {}", path.display());
-                }
-                Err(err) => {
-                    warn!("Failed to read tags from {}: {:?}", path.display(), err);
-                    summary.errors += 1;
-                }
-            }
+                .await?;
+            progress.advance(0, true);
+            summary.new_or_updated_tracks += indexed;
+            summary.errors += errors;
         }
+        summary.cancelled |= options.is_cancelled();
         Ok((summary, state.touched_track_ids))
-    }
-
-    /// Extracts tags and the cover (in `spawn_blocking`), then writes the entities atomically.
-    async fn extract_and_save_track(
-        &self,
-        file_path: &Path,
-        canonical_path: &str,
-        file_size: i64,
-        modified_time: i64,
-        ctx: &Arc<ScanContext>,
-        db: &Database,
-    ) -> Result<i64, LibraryError> {
-        let cache_dir = self.cache_dir.clone();
-        let file_path = file_path.to_path_buf();
-        let canonical_path = canonical_path.to_string();
-        let ctx = ctx.clone();
-        let parsed = tokio::task::spawn_blocking(move || {
-            read_track_file_cached(
-                &cache_dir,
-                &file_path,
-                &canonical_path,
-                file_size,
-                modified_time,
-                None,
-                &ctx,
-            )
-        })
-        .await??;
-
-        let track_id = db
-            .save_scanned_track(
-                &parsed.record,
-                &parsed.album_title,
-                &parsed.album_artist,
-                parsed.year,
-                parsed.cover_path.as_deref(),
-                parsed.release_mbid.as_deref(),
-            )
-            .await?;
-        Ok(track_id)
     }
 }

@@ -6,14 +6,14 @@ use super::queue::{after_track_switch, persist_queue_state};
 use crate::setup::autoplay::{queue_items, song_radio};
 use crate::setup::sound_analysis::SOUND_ANALYSIS_SETTING;
 use crate::AppState;
-use audio_engine::sound_models::{installed_model, SOUND_MODEL_ID, TEXT_MODEL_ID};
+use audio_engine::sound_models::{installed_model, SOUND_MODEL_ID};
 use domain::describe::{pick_tracks, read_description, SoundMatch};
 use domain::queue::QueueItem;
 use domain::smart_playlist::SmartTrack;
 use serde::{Deserialize, Serialize};
-use sound_embed::TextEncoder;
-use std::path::Path;
+use std::sync::{Arc, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use storage::SmartTrackRow;
 use tauri::State;
 
 /// Longest description accepted, in characters.
@@ -123,23 +123,6 @@ pub struct DescribedPlaylistDto {
     pub sound: SoundMatch,
 }
 
-/// The embedding of a description, or `None` without the text model.
-fn embed_description(text: &str) -> Result<Option<Vec<f32>>, CommandError> {
-    let Some(model) = installed_model(TEXT_MODEL_ID) else {
-        return Ok(None);
-    };
-    let [vocab, merges] = model.companions.as_slice() else {
-        return Err(CommandError::internal("The text model has no tokenizer"));
-    };
-    // Loaded for each request: it is large and described playlists are occasional.
-    let encoder = TextEncoder::load(
-        Path::new(&model.file_path),
-        Path::new(&vocab.file_path),
-        Path::new(&merges.file_path),
-    )?;
-    Ok(Some(encoder.embed(text)?))
-}
-
 /// Finds library tracks that fit a description such as "rainy night, soft vocals". Everything
 /// happens on this computer.
 #[tauri::command]
@@ -153,24 +136,32 @@ pub async fn describe_playlist(
             "Describe the playlist in 1 to {MAX_DESCRIPTION} characters"
         )));
     }
-    let records = state.db.list_tracks().await?;
-    let request = read_description(
-        &description,
-        records.iter().filter_map(|r| r.genre.as_deref()),
-    );
-    let target = if request.sound.is_empty() {
-        None
-    } else {
-        let text = request.sound.clone();
-        tokio::task::spawn_blocking(move || embed_description(&text)).await??
+    let records = state.db.list_smart_tracks().await?;
+    let text_encoder = state.text_encoder.clone();
+    let (records, request, target) =
+        tokio::task::spawn_blocking(move || -> Result<_, CommandError> {
+            let genres = records.iter().filter_map(SmartTrackRow::genre);
+            let request = read_description(&description, genres);
+            let target = if request.sound.is_empty() {
+                None
+            } else {
+                text_encoder.embed(&request.sound)?
+            };
+            Ok((records, request, target))
+        })
+        .await??;
+    let sounds = match target {
+        Some(_) => state.db.sound_matrix(SOUND_MODEL_ID).await?,
+        None => Arc::default(),
     };
-    let embeddings = match target {
-        Some(_) => state.db.list_embeddings(SOUND_MODEL_ID).await?,
-        None => Vec::new(),
-    };
-    let tracks: Vec<SmartTrack<'_>> = records.iter().map(SmartTrack::from).collect();
     let now = i64::try_from(since_epoch().as_secs()).unwrap_or(i64::MAX);
-    let found = pick_tracks(&request, &tracks, target.as_deref(), &embeddings, now);
+    let (request, found) = tokio::task::spawn_blocking(move || {
+        let tracks: Vec<SmartTrack<'_>> = records.iter().map(SmartTrack::from).collect();
+        let sounds = sounds.read().unwrap_or_else(PoisonError::into_inner);
+        let found = pick_tracks(&request, &tracks, target.as_deref(), &sounds, now);
+        (request, found)
+    })
+    .await?;
     Ok(DescribedPlaylistDto {
         tracks: queue_items(&state.db, &found.track_ids, "describe").await?,
         filters: request.understood,

@@ -69,6 +69,7 @@ pub struct AppState {
     pub autoeq: Arc<AutoEqCatalogClient>,
     pub listenbrainz: Arc<ListenBrainzClient>,
     pub lastfm: Arc<LastFmClient>,
+    pub acoustid: Arc<metadata::AcoustidClient>,
     pub downloads: Arc<DownloadManager>,
     /// Consolidated radio stream context, ICY tag, and resolved online cover.
     pub radio: Arc<Mutex<RadioRuntimeState>>,
@@ -87,6 +88,8 @@ pub struct AppState {
     pub autoplay_enabled: Arc<std::sync::atomic::AtomicBool>,
     /// Analyses the library's sound in the background (see `setup::sound_analysis`).
     pub sound_analysis: Arc<setup::sound_analysis::SoundAnalysis>,
+    /// The text model of described playlists, loaded while in use.
+    pub text_encoder: Arc<setup::text_encoder::TextEncoderCache>,
     /// Cache of the `app_icon_style` setting (`"lineout"` or `"classic"`).
     pub app_icon_style: Arc<std::sync::RwLock<String>>,
     /// Whether the main window has already been revealed to the Wayland compositor.
