@@ -19,7 +19,7 @@ import type { Translations } from '../../../../i18n';
 import type { QueueItem } from '../../../../types/queue';
 import type { QueueTrackMeta } from '../../queueTrackMeta';
 import { isProviderUri, parseProviderUri } from '../../../../utils/providerUri';
-import { invoke } from '../../../../api/ipc';
+import { downloadYouTubeTrack } from '../../../../api/downloads';
 import { isStreamUri } from '../../../../utils/radioStation';
 import { MenuDivider, MenuItem, Popover } from '../../../../components/ui';
 import { requestSongCredits, requestSongRadio } from '../../../../state/songActions';
@@ -220,14 +220,7 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
           icon={<Download size={14} />}
           onClick={() => {
             onClose();
-            void invoke('ytdlp_enqueue_provider_items', {
-              request: {
-                provider_id: 'youtube',
-                kind: 'track',
-                external_id: parsedProvider.externalId,
-                title: item.title,
-              },
-            }).catch(() => undefined);
+            downloadYouTubeTrack(parsedProvider.externalId, item.title);
           }}
         >
           {loc.downloads.downloadCurrentTrack}

@@ -120,6 +120,7 @@ export function useRecapSoundtrack({ enabled, trackId, paused, levelTarget }: Re
     pausedRef.current = paused;
   }, [paused]);
 
+  // Closing or resuming an AudioContext rejects only when it is already closed: nothing to do then.
   useEffect(() => {
     return () => {
       for (const entry of pendingClosersRef.current) {

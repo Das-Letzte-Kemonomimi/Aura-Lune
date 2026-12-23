@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { errorMessage } from '../../api/ipc';
 import { Save, Download, Upload, Check, Copy } from '../../components/ui/icons';
 import { Button, SettingRow, SettingsGroup, TextArea } from '../../components/ui';
 import type { Translations } from '../../i18n';
@@ -52,7 +53,7 @@ export const DataSettingsView: React.FC<DataSettingsViewProps> = ({
           copiedTimerRef.current = null;
         }, 2000);
       })
-      .catch(() => {});
+      .catch((e: unknown) => console.warn('Failed to copy the exported profile:', errorMessage(e)));
   };
 
   return (
