@@ -15,10 +15,18 @@ import {
 } from './waveformLayers';
 import type { SpectralBandTriple } from '../../types/analysis';
 import { useCanvasLoop } from '../../hooks/useCanvasLoop';
-import { clientPointToLocal, getDocumentZoom, roundRectPath } from '../../utils/canvasDraw';
 import { formatTime } from '../../utils/timeFormat';
 import { cn } from '../../utils/cn';
 import { useWaveformStyle, type WaveformStyle } from './waveformStyle';
+import {
+  drawBeatGrid,
+  drawHoverLine,
+  drawLoadingBaseline,
+  drawLoopZone,
+  drawScrollNeedle,
+  type LoopZoneGradient,
+} from './waveformOverlays';
+import { SCROLL_PLAYHEAD_RATIO, useWaveformDrag } from './useWaveformDrag';
 import { WaveformStyleSwitch } from './WaveformStyleSwitch';
 import { prefersReducedMotion } from '../../utils/prefersReducedMotion';
 
@@ -61,10 +69,6 @@ const SCROLL_UNIT_WIDTH = 6.5 / 3;
 const SCROLL_BAR_WIDTH = 1.5;
 /** Stable "no spectrum" value, so the strip cache can compare bands by identity. */
 const NO_BANDS: SpectralBandTriple[] = [];
-/** Position of the fixed DJ needle as a fraction of the width (centre). */
-const SCROLL_PLAYHEAD_RATIO = 0.5;
-/** Minimum shift (px) from which dragging the DJ wave counts as scrolling rather than a click. */
-const SCROLL_DRAG_THRESHOLD_PX = 3;
 
 function resolveCssColor(color: string | undefined, fallback: string): string {
   if (!color) return fallback;
@@ -119,10 +123,6 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const isDraggingRef = useRef(false);
   const dragProgressRef = useRef<number | null>(null);
-  // Scrolling DJ wave mode: dragging moves the track under a fixed needle (jog) instead of jumping to the cursor position
-  const scrollDragStartXRef = useRef(0);
-  const scrollDragStartProgressRef = useRef(0);
-  const scrollDragMovedRef = useRef(false);
 
   // Wave style (remembered in localStorage, shared by the main player and BigScreen).
   // `initialStyle` is only the default when nothing is saved: no caller passes it in the app.
@@ -189,7 +189,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
     layers: WaveLayers | null;
   }>({ key: '', peaks: null, bands: null, layers: null });
   // Gradient of the loading baseline, rebuilt only on size/colour changes.
-  const loopGradientRef = useRef<{ key: string; fill: CanvasGradient } | null>(null);
+  const loopGradientRef = useRef<LoopZoneGradient | null>(null);
   const gradientsRef = useRef<{ key: string; horizontal: CanvasGradient | null }>({
     key: '',
     horizontal: null,
@@ -218,22 +218,16 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
 
       // Subtle neutral baseline, blinking lightly, while the track's FFT spectrum is being analysed
       if (isLoading && !hasRealPeaks) {
-        const midY = canvasHeight / 2;
         const reducedMotion = prefersReducedMotion();
         animating = !reducedMotion;
-        ctx.save();
-        ctx.globalAlpha = loadingPulseAlpha(now, reducedMotion);
-        ctx.fillStyle = colors.unplayed;
-        ctx.beginPath();
-        roundRectPath(ctx, 0, midY - 2, width, 4, 2);
-        ctx.fill();
-        if (currentX > 0) {
-          ctx.fillStyle = playedGrad;
-          ctx.beginPath();
-          roundRectPath(ctx, 0, midY - 2, Math.min(width, currentX), 4, 2);
-          ctx.fill();
-        }
-        ctx.restore();
+        drawLoadingBaseline(ctx, {
+          width,
+          height: canvasHeight,
+          alpha: loadingPulseAlpha(now, reducedMotion),
+          unplayed: colors.unplayed,
+          played: playedGrad,
+          currentX,
+        });
       }
       // ==========================================
       // SMOOTH WAVE / CYBER BARS / MIRROR SPECTRUM: cached layers + clip at the playhead
@@ -275,16 +269,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
         // Wave offset based on playback progress
         const scrollOffset = (effectiveProgress / 100) * totalWaveWidth;
 
-        // Background grid (DJ beat grid), one batched stroke
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        for (let gx = 0; gx < width; gx += 40) {
-          const lineX = Math.floor(gx) + 0.5;
-          ctx.moveTo(lineX, 0);
-          ctx.lineTo(lineX, canvasHeight);
-        }
-        ctx.stroke();
+        drawBeatGrid(ctx, width, canvasHeight);
 
         // The bars are drawn once into played/unplayed strips; each tick blits only the visible window.
         const scaleX = ctx.canvas.width / width;
@@ -323,53 +308,16 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
           });
         }
 
-        // Central laser DJ needle with crisp halo (playhead marker)
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(playheadX, 0);
-        ctx.lineTo(playheadX, canvasHeight);
-        ctx.strokeStyle = isPlaying ? 'rgba(6, 182, 212, 0.28)' : 'rgba(244, 63, 94, 0.28)';
-        ctx.lineWidth = isPlaying ? 7 : 5;
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(playheadX, 0);
-        ctx.lineTo(playheadX, canvasHeight);
-        ctx.strokeStyle = isPlaying ? '#06b6d4' : '#f43f5e';
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-
-        // Show the current time on the DJ needle
         const effectivePosMs =
           isDraggingRef.current && dragProgressRef.current !== null && durationMs > 0
             ? (dragProgressRef.current / 100) * durationMs
             : positionMs;
-        if (durationMs > 0 && effectivePosMs > 0) {
-          ctx.fillStyle = 'rgba(15, 20, 32, 0.88)';
-          ctx.beginPath();
-          roundRectPath(ctx, playheadX + 5, 4, 38, 15, 3);
-          ctx.fill();
-          ctx.fillStyle = '#fff';
-          ctx.font = '600 10px monospace';
-          ctx.fillText(formatTime(effectivePosMs), playheadX + 8, 14.5);
-        }
-
-        // Playhead marker at the top and bottom
-        ctx.fillStyle = isPlaying ? '#06b6d4' : '#f43f5e';
-        ctx.beginPath();
-        ctx.moveTo(playheadX - 6, 0);
-        ctx.lineTo(playheadX + 6, 0);
-        ctx.lineTo(playheadX, 8);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.moveTo(playheadX - 6, canvasHeight);
-        ctx.lineTo(playheadX + 6, canvasHeight);
-        ctx.lineTo(playheadX, canvasHeight - 8);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
+        drawScrollNeedle(ctx, {
+          x: playheadX,
+          height: canvasHeight,
+          isPlaying,
+          timeMs: durationMs > 0 && effectivePosMs > 0 ? effectivePosMs : null,
+        });
       }
 
       // ==========================================
@@ -377,86 +325,20 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
       // ==========================================
       const hoverX = hoverXRef.current;
       if (hoverX !== null && hoverX >= 0 && hoverX <= width && !(activeStyle === 'scrolling' && isDraggingRef.current)) {
-        ctx.save();
-        ctx.setLineDash([4, 3]);
-
-        // Crisp translucent cyan halo stroke (avoids WebKitGTK shadowBlur tile artifacts)
-        ctx.beginPath();
-        ctx.moveTo(hoverX, 0);
-        ctx.lineTo(hoverX, canvasHeight);
-        ctx.strokeStyle = 'rgba(6, 182, 212, 0.28)';
-        ctx.lineWidth = 3.5;
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(hoverX, 0);
-        ctx.lineTo(hoverX, canvasHeight);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        ctx.restore();
+        drawHoverLine(ctx, hoverX, canvasHeight);
       }
 
       // ==========================================
       // A-B LOOP ZONE VISUALISATION
       // ==========================================
-      if (durationMs > 0 && (loopPointA !== null || loopPointB !== null)) {
-        ctx.save();
-        const xA = loopPointA !== null ? Math.max(0, Math.min(width, (loopPointA / durationMs) * width)) : null;
-        const xB = loopPointB !== null ? Math.max(0, Math.min(width, (loopPointB / durationMs) * width)) : null;
-
-        // Loop highlight area between A and B
-        if (xA !== null && xB !== null && xB > xA) {
-          const loopKey = `${xA}:${xB}`;
-          if (loopGradientRef.current?.key !== loopKey) {
-            const fill = ctx.createLinearGradient(xA, 0, xB, 0);
-            fill.addColorStop(0, 'rgba(6, 182, 212, 0.22)');
-            fill.addColorStop(1, 'rgba(244, 63, 94, 0.22)');
-            loopGradientRef.current = { key: loopKey, fill };
-          }
-          ctx.fillStyle = loopGradientRef.current.fill;
-          ctx.fillRect(xA, 0, xB - xA, canvasHeight);
-
-          // Loop edges (subtle light accents)
-          ctx.fillStyle = 'rgba(6, 182, 212, 0.35)';
-          ctx.fillRect(xA, 0, Math.min(3, xB - xA), canvasHeight);
-          ctx.fillStyle = 'rgba(244, 63, 94, 0.35)';
-          ctx.fillRect(Math.max(xA, xB - 3), 0, Math.min(3, xB - xA), canvasHeight);
-        }
-
-        // Vertical point A marker (cyan)
-        if (xA !== null) {
-          ctx.strokeStyle = '#06b6d4';
-          ctx.lineWidth = 2;
-          ctx.setLineDash([3, 2]);
-          ctx.beginPath();
-          ctx.moveTo(xA, 0);
-          ctx.lineTo(xA, canvasHeight);
-          ctx.stroke();
-          ctx.setLineDash([]);
-
-          ctx.fillStyle = '#06b6d4';
-          ctx.font = 'bold 10px monospace';
-          ctx.fillText('[A', Math.min(width - 18, Math.max(2, xA + 3)), 11);
-        }
-
-        // Vertical point B marker (pink)
-        if (xB !== null) {
-          ctx.strokeStyle = '#f43f5e';
-          ctx.lineWidth = 2;
-          ctx.setLineDash([3, 2]);
-          ctx.beginPath();
-          ctx.moveTo(xB, 0);
-          ctx.lineTo(xB, canvasHeight);
-          ctx.stroke();
-          ctx.setLineDash([]);
-
-          ctx.fillStyle = '#f43f5e';
-          ctx.font = 'bold 10px monospace';
-          ctx.fillText('B]', Math.max(2, xB - 15), 11);
-        }
-        ctx.restore();
-      }
+      loopGradientRef.current = drawLoopZone(ctx, {
+        width,
+        height: canvasHeight,
+        durationMs,
+        pointA: loopPointA,
+        pointB: loopPointB,
+        gradient: loopGradientRef.current,
+      });
 
       return animating;
     },
@@ -510,210 +392,25 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
     isPlaying,
   ]);
 
-  /** Total width of the scrolling wave (px): 1 px of dragging = track / this width. */
-  const scrollTotalWidth = normalizedPeaks.length * SCROLL_UNIT_WIDTH;
-
-  /**
-   * Returns the position (0..1) pointed at by the cursor at `clientX` and its `x` relative to the canvas.
-   * Falls back to the container rect when the canvas has 0 layout width (e.g. jsdom tests mocking `.waveform-container`).
-   */
-  const getPctFromClientX = (clientX: number): { pct: number; x: number } => {
-    const canvas = canvasRef.current;
-    const canvasRect = canvas?.getBoundingClientRect();
-    const target = canvas && canvasRect && canvasRect.width > 0 ? canvas : containerRef.current;
-    if (!target) return { pct: 0, x: 0 };
-    const { x: rawX, width } = clientPointToLocal(target, clientX, 0);
-    const x = Math.max(0, Math.min(width, rawX));
-    if (isScrolling) {
-      const base = (isDraggingRef.current && dragProgressRef.current !== null ? dragProgressRef.current : progress) / 100;
-      const pct = base + (x - width * SCROLL_PLAYHEAD_RATIO) / scrollTotalWidth;
-      return { pct: Math.max(0, Math.min(1, pct)), x };
-    }
-    const pct = width > 0 ? x / width : 0;
-    return { pct, x };
-  };
-
-  /** New progress (0..1) after dragging the DJ wave: the wave follows the cursor, so the track moves the opposite way. */
-  const getScrollDragPct = (clientX: number): number => {
-    const dx = (clientX - scrollDragStartXRef.current) / getDocumentZoom();
-    const next = scrollDragStartProgressRef.current - (dx / scrollTotalWidth) * 100;
-    return Math.max(0, Math.min(100, next)) / 100;
-  };
-
-  const beginDrag = (clientX: number, pct: number, x: number) => {
-    isDraggingRef.current = true;
-    setIsDragging(true);
-    hoverXRef.current = x;
-    hoverPctRef.current = pct;
-
-    if (isScrolling) {
-      // The wave stays put until it is actually dragged; a click alone does not seek.
-      scrollDragStartXRef.current = clientX;
-      scrollDragStartProgressRef.current = progress;
-      scrollDragMovedRef.current = false;
-      dragProgressRef.current = progress;
-      syncTooltip();
-      invalidate();
-      return;
-    }
-
-    dragProgressRef.current = pct * 100;
-    syncTooltip();
-    invalidate();
-    onSeekPreview?.(pct);
-  };
-
-  const moveDrag = (clientX: number, pct: number, x: number) => {
-    if (isScrolling) {
-      if (!scrollDragMovedRef.current) {
-        if (Math.abs(clientX - scrollDragStartXRef.current) / getDocumentZoom() < SCROLL_DRAG_THRESHOLD_PX) return;
-        scrollDragMovedRef.current = true;
-      }
-      const nextPct = getScrollDragPct(clientX);
-      dragProgressRef.current = nextPct * 100;
-      syncTooltip();
-      invalidate();
-      onSeekPreview?.(nextPct);
-      return;
-    }
-
-    dragProgressRef.current = pct * 100;
-    hoverXRef.current = x;
-    hoverPctRef.current = pct;
-    syncTooltip();
-    invalidate();
-    onSeekPreview?.(pct);
-  };
-
-  /** Ends dragging; returns the position to commit, or null when nothing needs seeking. */
-  const endDrag = (clientX: number, pct: number): number | null => {
-    isDraggingRef.current = false;
-    setIsDragging(false);
-
-    let result: number | null;
-    if (isScrolling) {
-      result = scrollDragMovedRef.current ? getScrollDragPct(clientX) : null;
-      scrollDragMovedRef.current = false;
-    } else {
-      result = typeof clientX === 'number' && !isNaN(clientX)
-        ? pct
-        : (dragProgressRef.current !== null ? dragProgressRef.current / 100 : pct);
-    }
-
-    dragProgressRef.current = null;
-    syncTooltip();
-    invalidate();
-    return result;
-  };
-
-  const commitSeek = (target: number | null) => {
-    if (target === null) return;
-    if (onSeekCommit) {
-      onSeekCommit(target);
-    } else if (onSeek) {
-      onSeek(target);
-    }
-  };
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    if (!onSeek && !onSeekCommit && !onSeekPreview) return;
-    const { pct, x } = getPctFromClientX(e.clientX);
-
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Pointer capture may throw if the pointer is already released or synthetic.
-    }
-
-    beginDrag(e.clientX, pct, x);
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const { pct, x } = getPctFromClientX(e.clientX);
-    if (isDraggingRef.current) {
-      moveDrag(e.clientX, pct, x);
-      return;
-    }
-    hoverXRef.current = x;
-    hoverPctRef.current = pct;
-    syncTooltip();
-    invalidate();
-  };
-
-  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDraggingRef.current) return;
-
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {
-      // Pointer capture may already be released on pointerup/cancel.
-    }
-
-    const { pct } = getPctFromClientX(e.clientX);
-    commitSeek(endDrag(e.clientX, pct));
-  };
-
-  const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (isDraggingRef.current) {
-      isDraggingRef.current = false;
-      setIsDragging(false);
-      try {
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      } catch {
-        // Pointer capture may already be released.
-      }
-      scrollDragMovedRef.current = false;
-      dragProgressRef.current = null;
-    }
-    hoverXRef.current = null;
-    hoverPctRef.current = null;
-    syncTooltip();
-    invalidate();
-  };
-
-  const handlePointerLeave = () => {
-    if (!isDraggingRef.current) {
-      hoverXRef.current = null;
-      hoverPctRef.current = null;
-      syncTooltip();
-      invalidate();
-    }
-  };
-
-  // The latest drag functions for the window listeners (registered only while dragging)
-  const dragApiRef = useRef({ getPctFromClientX, moveDrag, endDrag, commitSeek });
-  useEffect(() => {
-    dragApiRef.current = { getPctFromClientX, moveDrag, endDrag, commitSeek };
+  const pointerHandlers = useWaveformDrag({
+    canvasRef,
+    containerRef,
+    hoverXRef,
+    hoverPctRef,
+    isDraggingRef,
+    dragProgressRef,
+    isDragging,
+    setIsDragging,
+    isScrolling,
+    progress,
+    /** Total width of the scrolling wave (px): 1 px of dragging = track / this width. */
+    scrollTotalWidth: normalizedPeaks.length * SCROLL_UNIT_WIDTH,
+    syncTooltip,
+    invalidate,
+    onSeek,
+    onSeekPreview,
+    onSeekCommit,
   });
-
-  // Window-level drag handling, in case the cursor leaves the container
-  useEffect(() => {
-    if (!isDragging) return;
-
-    const handleWindowPointerMove = (e: PointerEvent) => {
-      const api = dragApiRef.current;
-      const { pct, x } = api.getPctFromClientX(e.clientX);
-      api.moveDrag(e.clientX, pct, x);
-    };
-
-    const handleWindowPointerUp = (e: PointerEvent) => {
-      if (!isDraggingRef.current) return;
-      const api = dragApiRef.current;
-      const { pct } = api.getPctFromClientX(e.clientX);
-      api.commitSeek(api.endDrag(e.clientX, pct));
-    };
-
-    window.addEventListener('pointermove', handleWindowPointerMove);
-    window.addEventListener('pointerup', handleWindowPointerUp);
-    window.addEventListener('pointercancel', handleWindowPointerUp);
-
-    return () => {
-      window.removeEventListener('pointermove', handleWindowPointerMove);
-      window.removeEventListener('pointerup', handleWindowPointerUp);
-      window.removeEventListener('pointercancel', handleWindowPointerUp);
-    };
-  }, [isDragging]);
 
   const loc = useMemo(() => getTranslations(currentLang as Language), [currentLang]);
 
@@ -771,11 +468,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
               ? '0 0 16px rgba(244, 63, 94, 0.35), inset 0 2px 8px rgba(0,0,0,0.4)'
               : 'inset 0 2px 8px rgba(0,0,0,0.4)',
           }}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerCancel}
-          onPointerLeave={handlePointerLeave}
+          {...pointerHandlers}
           title={title}
         >
           <canvas
