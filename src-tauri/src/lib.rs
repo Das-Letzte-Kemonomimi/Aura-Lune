@@ -176,6 +176,7 @@ pub fn run() {
             set_card_profile,
             save_lyrics_lrc,
             get_app_setting,
+            get_all_app_settings,
             set_app_setting,
             transcode_file,
             scan_library,

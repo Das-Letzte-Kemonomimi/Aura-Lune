@@ -9,7 +9,7 @@ use crate::commands::sound_profiles::current_output_device;
 use crate::AppState;
 use audio_engine::AudioEngine;
 use domain::replaygain::ReplayGainMode;
-use domain::{plan_switch, ProfileSwitch, SoundProfile};
+use domain::{plan_switch, PlaybackState, ProfileSwitch, SoundProfile};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -24,7 +24,10 @@ pub const LOADED_DEVICE_SETTING: &str = "sound_profile_device";
 /// Tells the UI that another sound was loaded.
 pub const SOUND_PROFILE_EVENT: &str = "auralune://sound-profile-applied";
 
+/// How often the output device is looked up while something plays.
 const WATCH_INTERVAL: Duration = Duration::from_secs(2);
+/// While nothing plays, only every n-th of those looks is made.
+const IDLE_WATCH_TICKS: u32 = 5;
 
 /// A sound that was just loaded into the engine.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -34,15 +37,26 @@ pub struct AppliedSoundProfile {
     pub profile: SoundProfile,
 }
 
+/// What the last switch left behind, so a look that finds nothing new needs no database.
+#[derive(Default)]
+struct FollowState {
+    /// Whether the engine has the sound of the loaded profile, so changes may be saved into it:
+    /// not before the first load of a run, nor after a failed one.
+    in_step: bool,
+    /// Whether any device has a profile; `None` until it was looked up.
+    any_saved: Option<bool>,
+    /// The device and engine sound of the last look, already loaded and saved.
+    last_seen: Option<(String, SoundProfile)>,
+}
+
 pub struct SoundProfiles {
     engine: Arc<AudioEngine>,
     db: Arc<Database>,
     /// Set once the UI has restored its own sound settings. Before that nothing is loaded or
     /// saved, so those restores cannot overwrite a profile.
     enabled: AtomicBool,
-    /// Serialises switches. Holds whether the engine has the sound of the loaded profile, so
-    /// changes may be saved into it: not before the first load of a run, nor after a failed one.
-    following: tokio::sync::Mutex<bool>,
+    /// Serialises switches.
+    following: tokio::sync::Mutex<FollowState>,
     /// The AutoEQ profile applied last: its name and bands.
     auto_eq: Mutex<Option<(String, [f64; 10])>>,
 }
@@ -53,7 +67,7 @@ impl SoundProfiles {
             engine,
             db,
             enabled: AtomicBool::new(false),
-            following: tokio::sync::Mutex::new(false),
+            following: tokio::sync::Mutex::default(),
             auto_eq: Mutex::new(None),
         }
     }
@@ -76,6 +90,17 @@ impl SoundProfiles {
         *self.auto_eq() = Some((name.to_string(), bands));
     }
 
+    /// Whether any device has its own sound. Reads the database only the first time.
+    pub async fn any_saved(&self) -> Result<bool, CommandError> {
+        let mut following = self.following.lock().await;
+        if let Some(any) = following.any_saved {
+            return Ok(any);
+        }
+        let any = !self.db.list_device_sound_profiles().await?.is_empty();
+        following.any_saved = Some(any);
+        Ok(any)
+    }
+
     /// Sound goes to `device` now: loads that device's sound if it differs from the loaded one,
     /// and otherwise saves any change into the loaded profile. Returns what was loaded.
     pub async fn follow(&self, device: &str) -> Result<Option<AppliedSoundProfile>, CommandError> {
@@ -83,7 +108,14 @@ impl SoundProfiles {
             return Ok(None);
         }
         let mut following = self.following.lock().await;
-        let in_step = *following;
+        let in_step = following.in_step;
+        if in_step {
+            if let Some((last_device, last_sound)) = &following.last_seen {
+                if last_device == device && *last_sound == self.capture().await? {
+                    return Ok(None);
+                }
+            }
+        }
         let loaded = self.loaded_profile().await?;
         let target = self.db.get_device_sound_profile(device).await?;
         let switch = plan_switch(
@@ -93,13 +125,17 @@ impl SoundProfiles {
 
         // The first load of a run never saves the loaded profile: the graphic equalizer is not
         // restored across restarts, so the engine does not hold that device's sound yet.
+        let mut seen = None;
         if in_step {
+            let sound = self.capture().await?;
             if let Some(loaded) = &loaded {
-                self.save_changes(loaded).await?;
+                self.save_changes(loaded, &sound).await?;
             }
+            seen = Some(sound);
         }
         // A load that fails can leave a mix of two sounds: nothing is saved until one succeeds.
-        *following = false;
+        following.in_step = false;
+        following.last_seen = None;
         let applied = match (switch, target) {
             (ProfileSwitch::Enter, Some(target)) => {
                 self.set_shared(&self.capture().await?).await?;
@@ -112,7 +148,11 @@ impl SoundProfiles {
             (ProfileSwitch::Leave, _) => self.load_shared().await?,
             _ => None,
         };
-        *following = true;
+        following.in_step = true;
+        // A sound changed since the look above is newer than what was saved: look again next time.
+        if applied.is_none() {
+            following.last_seen = seen.map(|sound| (device.to_string(), sound));
+        }
         Ok(applied)
     }
 
@@ -131,13 +171,19 @@ impl SoundProfiles {
             })
             .await?;
         self.set_loaded(device).await?;
-        *following = true;
+        *following = FollowState {
+            in_step: true,
+            any_saved: Some(true),
+            last_seen: None,
+        };
         Ok(())
     }
 
     /// Forgets a device's sound. The sound playing now stays; it becomes the shared one.
     pub async fn forget(&self, device: &str) -> Result<(), CommandError> {
-        let _following = self.following.lock().await;
+        let mut following = self.following.lock().await;
+        following.any_saved = None;
+        following.last_seen = None;
         let was_loaded = self
             .loaded_profile()
             .await?
@@ -153,11 +199,11 @@ impl SoundProfiles {
     pub async fn close(&self) -> Result<(), CommandError> {
         let following = self.following.lock().await;
         let enabled = self.enabled.swap(false, Ordering::SeqCst);
-        if !enabled || !*following {
+        if !enabled || !following.in_step {
             return Ok(());
         }
         if let Some(loaded) = self.loaded_profile().await? {
-            self.save_changes(&loaded).await?;
+            self.save_changes(&loaded, &self.capture().await?).await?;
         }
         Ok(())
     }
@@ -196,12 +242,15 @@ impl SoundProfiles {
         Ok(profile)
     }
 
-    async fn save_changes(&self, loaded: &DeviceSoundProfile) -> Result<(), CommandError> {
-        let profile = self.capture().await?;
-        if profile != loaded.profile {
+    async fn save_changes(
+        &self,
+        loaded: &DeviceSoundProfile,
+        sound: &SoundProfile,
+    ) -> Result<(), CommandError> {
+        if *sound != loaded.profile {
             self.db
                 .save_device_sound_profile(&DeviceSoundProfile {
-                    profile,
+                    profile: sound.clone(),
                     ..loaded.clone()
                 })
                 .await?;
@@ -267,7 +316,7 @@ pub async fn follow_current_output(state: &AppState, app: &AppHandle) -> Result<
         return Ok(());
     }
     // Nothing to follow until the user opts a device in.
-    if state.db.list_device_sound_profiles().await?.is_empty() {
+    if !state.sound_profiles.any_saved().await? {
         return Ok(());
     }
     let engine = state.engine.clone();
@@ -297,8 +346,18 @@ pub fn spawn_sound_profile_watcher(app: AppHandle) {
     rt.spawn(async move {
         let mut interval = tokio::time::interval(WATCH_INTERVAL);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut idle_ticks = 0;
         loop {
             interval.tick().await;
+            // Playback that starts is noticed within one tick, so its device's sound is not late.
+            if state.engine.state() == PlaybackState::Playing {
+                idle_ticks = 0;
+            } else {
+                idle_ticks = (idle_ticks + 1) % IDLE_WATCH_TICKS;
+                if idle_ticks != 0 {
+                    continue;
+                }
+            }
             if let Err(e) = follow_current_output(&state, &app).await {
                 tracing::debug!("Could not follow the output device: {e}");
             }

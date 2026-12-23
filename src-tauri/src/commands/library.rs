@@ -77,6 +77,7 @@ pub async fn scan_library(
 
     if !summary.cancelled {
         super::library_refresh::remember_scan_root(&state.db, &folder_path).await;
+        state.jobs.watched_folders_changed.notify_one();
     }
     if summary.new_or_updated_tracks > 0 || summary.removed_stale > 0 {
         if summary.removed_stale > 0 {
@@ -147,6 +148,7 @@ pub async fn scan_paths(
         for path in &paths {
             super::library_refresh::remember_scan_root(&state.db, path).await;
         }
+        state.jobs.watched_folders_changed.notify_one();
     }
     if summary.new_or_updated_tracks > 0 || summary.removed_stale > 0 {
         if summary.removed_stale > 0 {

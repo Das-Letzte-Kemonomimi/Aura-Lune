@@ -123,6 +123,19 @@ impl AuraluneMprisHandler {
             .await
             .ok()
     }
+
+    /// Reads from the engine off the D-Bus executor thread: its locks are held during fades and
+    /// track switches.
+    async fn on_engine<T, F>(&self, f: F) -> fdo::Result<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&AudioEngine) -> T + Send + 'static,
+    {
+        let engine = Arc::clone(&self.engine);
+        tokio::task::spawn_blocking(move || f(&engine))
+            .await
+            .map_err(|e| fdo::Error::Failed(e.to_string()))
+    }
 }
 
 impl PlayerInterface for AuraluneMprisHandler {
@@ -188,16 +201,11 @@ impl PlayerInterface for AuraluneMprisHandler {
     }
 
     async fn playback_status(&self) -> fdo::Result<PlaybackStatus> {
-        let s = match self.engine.state() {
-            PlaybackState::Playing => PlaybackStatus::Playing,
-            PlaybackState::Paused => PlaybackStatus::Paused,
-            PlaybackState::Stopped => PlaybackStatus::Stopped,
-        };
-        Ok(s)
+        Ok(mpris_status(self.on_engine(|e| e.state()).await?))
     }
 
     async fn loop_status(&self) -> fdo::Result<LoopStatus> {
-        let status = match self.engine.loop_mode() {
+        let status = match self.on_engine(|e| e.loop_mode()).await? {
             domain::LoopMode::None => LoopStatus::None,
             domain::LoopMode::Track => LoopStatus::Track,
             domain::LoopMode::Queue => LoopStatus::Playlist,
@@ -216,7 +224,7 @@ impl PlayerInterface for AuraluneMprisHandler {
     }
 
     async fn rate(&self) -> fdo::Result<PlaybackRate> {
-        Ok(self.engine.dsp_params().rate_ratio)
+        self.on_engine(|e| e.dsp_params().rate_ratio).await
     }
 
     async fn set_rate(&self, rate: PlaybackRate) -> mpris_server::zbus::Result<()> {
@@ -230,7 +238,7 @@ impl PlayerInterface for AuraluneMprisHandler {
     }
 
     async fn shuffle(&self) -> fdo::Result<bool> {
-        Ok(self.engine.shuffle())
+        self.on_engine(|e| e.shuffle()).await
     }
 
     async fn set_shuffle(&self, shuffle: bool) -> mpris_server::zbus::Result<()> {
@@ -239,11 +247,12 @@ impl PlayerInterface for AuraluneMprisHandler {
     }
 
     async fn metadata(&self) -> fdo::Result<Metadata> {
-        let cur = self
+        let track = self
             .current_track
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(track) = cur.as_ref() {
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if let Some(track) = track {
             let mut builder = Metadata::builder()
                 .title(&track.title)
                 .artist([&track.artist])
@@ -253,15 +262,20 @@ impl PlayerInterface for AuraluneMprisHandler {
             if let Some(art) = &track.art_url {
                 builder = builder.art_url(art);
             }
-            Ok(builder.build())
-        } else if let Some(queue_item) = self.engine.current_queue_item() {
+            return Ok(builder.build());
+        }
+
+        let (queue_item, engine_duration_ms) = self
+            .on_engine(|e| {
+                let duration_ms = e.duration().map_or(0, |d| d.as_millis() as i64);
+                (e.current_queue_item(), duration_ms)
+            })
+            .await?;
+        if let Some(queue_item) = queue_item {
             let dur_ms = if queue_item.duration_ms > 0 {
                 queue_item.duration_ms as i64
             } else {
-                self.engine
-                    .duration()
-                    .map(|d| d.as_millis() as i64)
-                    .unwrap_or(0)
+                engine_duration_ms
             };
             let album_str = queue_item
                 .album
@@ -274,15 +288,10 @@ impl PlayerInterface for AuraluneMprisHandler {
                 .build();
             Ok(meta)
         } else {
-            let dur_ms = self
-                .engine
-                .duration()
-                .map(|d| d.as_millis() as i64)
-                .unwrap_or(0);
             let meta = Metadata::builder()
                 .title("Auralune Player")
                 .artist(["Kitsune"])
-                .length(Time::from_millis(dur_ms))
+                .length(Time::from_millis(engine_duration_ms))
                 .build();
             Ok(meta)
         }
@@ -298,12 +307,10 @@ impl PlayerInterface for AuraluneMprisHandler {
     }
 
     async fn position(&self) -> fdo::Result<Time> {
-        let pos_ms = self
-            .engine
-            .position()
-            .map(|d| d.as_millis() as i64)
-            .unwrap_or(0);
-        Ok(Time::from_millis(pos_ms))
+        let position = self.on_engine(|e| e.position()).await?;
+        Ok(Time::from_millis(
+            position.map_or(0, |d| d.as_millis() as i64),
+        ))
     }
 
     async fn minimum_rate(&self) -> fdo::Result<PlaybackRate> {
@@ -339,6 +346,14 @@ impl PlayerInterface for AuraluneMprisHandler {
     }
 }
 
+fn mpris_status(state: PlaybackState) -> PlaybackStatus {
+    match state {
+        PlaybackState::Playing => PlaybackStatus::Playing,
+        PlaybackState::Paused => PlaybackStatus::Paused,
+        PlaybackState::Stopped => PlaybackStatus::Stopped,
+    }
+}
+
 enum MprisOp {
     Track(MediaTrackInfo),
     PlaybackStatus(PlaybackState),
@@ -371,17 +386,24 @@ impl MprisController {
         let bg_server = Arc::clone(&server);
         let bg_handler = handler.clone();
         tokio::spawn(async move {
+            // Clients are told only about real changes; each signal wakes all of them.
+            let mut last_status = None;
+            let mut last_volume = None;
             while let Some(op) = rx.recv().await {
                 match op {
                     MprisOp::Track(info) => Self::apply_track(&bg_server, &bg_handler, info).await,
                     MprisOp::PlaybackStatus(state) => {
-                        Self::apply_playback_status(&bg_server, state).await;
+                        if last_status.replace(state) != Some(state) {
+                            Self::apply_playback_status(&bg_server, state).await;
+                        }
                     }
                     MprisOp::Seeked(position_ms) => {
                         Self::apply_seeked(&bg_server, position_ms).await;
                     }
                     MprisOp::Volume(volume) => {
-                        Self::apply_volume(&bg_server, volume).await;
+                        if last_volume.replace(volume) != Some(volume) {
+                            Self::apply_volume(&bg_server, volume).await;
+                        }
                     }
                 }
             }
@@ -422,14 +444,8 @@ impl MprisController {
     }
 
     async fn apply_playback_status(server: &Server<AuraluneMprisHandler>, state: PlaybackState) {
-        let mpris_status = match state {
-            PlaybackState::Playing => PlaybackStatus::Playing,
-            PlaybackState::Paused => PlaybackStatus::Paused,
-            PlaybackState::Stopped => PlaybackStatus::Stopped,
-        };
-
         if let Err(e) = server
-            .properties_changed([Property::PlaybackStatus(mpris_status)])
+            .properties_changed([Property::PlaybackStatus(mpris_status(state))])
             .await
         {
             debug!("Failed to send PropertiesChanged(PlaybackStatus): {e}");

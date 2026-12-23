@@ -66,6 +66,7 @@ export const COMMAND_NAMES = [
   'forget_sound_profile',
   'get_active_theme',
   'get_album_tracks',
+  'get_all_app_settings',
   'get_analysis_capabilities',
   'get_app_icon_style',
   'get_app_setting',
