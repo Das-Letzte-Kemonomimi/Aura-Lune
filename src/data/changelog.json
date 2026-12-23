@@ -68,6 +68,10 @@
       {
         "en": "Playlists now open with a roomy gallery of large covers when none is selected, and clicking the playlist you already have open no longer reloads it.",
         "pl": "Playlisty pokazują teraz przestronną galerię dużych okładek, gdy żadna nie jest wybrana, a ponowne kliknięcie otwartej playlisty nie przeładowuje jej już."
+      },
+      {
+        "en": "Removed the \"DSP\" button from the bottom player bar. The engine selector and the Now Playing screen still show when sound processing is on.",
+        "pl": "Usunięto przycisk „DSP” z dolnego paska odtwarzacza. Wybór silnika oraz ekran „Teraz odtwarzane” nadal pokazują, że przetwarzanie dźwięku jest włączone."
       }
     ],
     "fixed": [

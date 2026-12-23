@@ -1546,18 +1546,12 @@
     "mutedTooltip": "Obmutatum (premito ad vocem reddendam)",
     "volumeTooltip": "Volumen",
     "maximizeTooltip": "Aperi plenam faciem Lusoris",
-    "selectDspEngine": "Elige motrum DSP:",
-    "selectDspEngineList": "Elige motrum DSP ex indice",
-    "dspEngineCycleTooltip": "Motor DSP: {0}. Preme ut statim mutes.",
-    "cleanAudio": "Sonus purus",
-    "fastEngine": "Motor celer",
     "lyrics": "Verba carminis",
     "goToAlbum": "Ad album",
     "goToArtist": "Ad artificem",
     "addFavorite": "Ad dilecta adde",
     "removeFavorite": "Ex dilectis remove",
-    "processingTrack": "Cantus oneratur…",
-    "dspLampTooltip": "Sonus tractatur. Preme ut carmen praesens aperias."
+    "processingTrack": "Cantus oneratur…"
   },
   "dragDrop": {
     "title": "Huc demitte fasciculos sonoros vel capsas",

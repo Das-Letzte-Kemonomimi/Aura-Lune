@@ -1132,7 +1132,6 @@ export default function App() {
     onOpenPlayer: openPlayer,
     setIsBigScreen,
     playbackController,
-    dspManager,
     toggleMiniPlayer,
     layout: playerBarLayout,
     currentAlbum,

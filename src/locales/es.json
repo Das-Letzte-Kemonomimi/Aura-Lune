@@ -1546,18 +1546,12 @@
     "mutedTooltip": "Silenciado (clic para activar)",
     "volumeTooltip": "Volumen",
     "maximizeTooltip": "Abrir el reproductor completo",
-    "selectDspEngine": "Elegir motor DSP:",
-    "selectDspEngineList": "Elegir un motor DSP concreto",
-    "dspEngineCycleTooltip": "Motor DSP: {0}. Clic para cambiar.",
-    "cleanAudio": "Audio limpio",
-    "fastEngine": "Motor rápido",
     "lyrics": "Letra",
     "goToAlbum": "Ir al álbum",
     "goToArtist": "Ir al artista",
     "addFavorite": "Añadir a favoritos",
     "removeFavorite": "Quitar de favoritos",
-    "processingTrack": "Cargando pista…",
-    "dspLampTooltip": "El procesamiento de sonido está activo. Haz clic para abrir la reproducción actual."
+    "processingTrack": "Cargando pista…"
   },
   "dragDrop": {
     "title": "Suelta aquí archivos o carpetas de audio",

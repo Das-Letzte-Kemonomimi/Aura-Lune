@@ -284,13 +284,6 @@ export function useDspManager({
     [persistDspSettings, setStatus, showMessage, loc]
   );
 
-  const handleCycleDspEngine = useCallback(async () => {
-    const engines: ('Bypass' | 'RubberBand' | 'SoundTouch')[] = ['Bypass', 'RubberBand', 'SoundTouch'];
-    const curIdx = engines.indexOf(status.engine);
-    const nextEngine = engines[(curIdx + 1) % engines.length];
-    await handleEngineChange(nextEngine);
-  }, [status.engine, handleEngineChange]);
-
   const handleRestoreOriginalTrack = useCallback(async () => {
     try {
       await invoke('restore_original_track');
@@ -766,7 +759,6 @@ export function useDspManager({
     handleRateChange,
     handleResetDsp,
     handleEngineChange,
-    handleCycleDspEngine,
     handleRestoreOriginalTrack,
     handleToggleDspAutoStartup,
     handleSetDefaultDspEngine,
