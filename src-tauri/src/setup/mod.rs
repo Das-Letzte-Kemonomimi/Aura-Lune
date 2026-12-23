@@ -19,6 +19,7 @@ mod startup_tasks;
 pub mod text_encoder;
 pub mod tray;
 pub mod update_checker;
+pub mod window_layout;
 
 pub use app_init::init_app;
 pub use background_covers::spawn_background_cover_worker;

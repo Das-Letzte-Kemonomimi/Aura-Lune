@@ -22,6 +22,10 @@
       {
         "en": "Added in-app self-updates for writable Windows portable folders, keeping your own files untouched and rolling back automatically if an update fails.",
         "pl": "Dodano automatyczne aktualizacje w aplikacji dla zapisywalnych folderów wersji przenośnej Windows — z zachowaniem Twoich plików i automatycznym cofaniem zmian w razie błędu."
+      },
+      {
+        "en": "Auralune now remembers the size of its window. It opens as large as you left it, also when it was maximized.",
+        "pl": "Auralune pamięta teraz rozmiar okna. Otwiera się w takim rozmiarze, w jakim je zostawisz, także gdy było zmaksymalizowane."
       }
     ],
     "changed": [
@@ -130,6 +134,10 @@
       {
         "en": "Changing sound settings during playback no longer holds up the rest of the player.",
         "pl": "Zmiana ustawień dźwięku podczas odtwarzania nie wstrzymuje już reszty odtwarzacza."
+      },
+      {
+        "en": "The window no longer grows a little each time you close the mini player.",
+        "pl": "Okno nie powiększa się już trochę po każdym zamknięciu miniodtwarzacza."
       }
     ]
   },

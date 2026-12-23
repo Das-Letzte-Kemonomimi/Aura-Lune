@@ -3,7 +3,7 @@
 //! Tauri replaces the whole `app.windows` list with the platform file's list instead of merging
 //! the entries, so the Windows entry has to repeat every setting it wants to keep.
 
-use domain::window::DEFAULT_WINDOW_SIZE;
+use domain::window::{DEFAULT_WINDOW_SIZE, MIN_WINDOW_SIZE};
 use serde_json::{Map, Value};
 
 const BASE: &str = include_str!("../tauri.conf.json");
@@ -56,4 +56,12 @@ fn leaving_the_mini_player_falls_back_to_the_opening_size() {
         size(&main_window(config)),
         (u64::from(width), u64::from(height))
     );
+}
+
+#[test]
+fn the_smallest_size_matches_the_config() {
+    let window = main_window(BASE);
+    let (width, height) = MIN_WINDOW_SIZE;
+    assert_eq!(window["minWidth"], width);
+    assert_eq!(window["minHeight"], height);
 }

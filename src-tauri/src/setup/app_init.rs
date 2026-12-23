@@ -241,6 +241,7 @@ pub fn init_app(
         .set_app_handle(app.handle().clone());
     app.manage(app_state.clone());
     app.manage(domain::window::MiniPlayerMemory::default());
+    crate::setup::window_layout::restore(app, &settings);
     spawn_startup_tasks(
         app.handle().clone(),
         &app_state,

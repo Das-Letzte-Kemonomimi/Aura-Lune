@@ -116,6 +116,7 @@ fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
                             let _ = window.hide();
                             let state = app.state::<AppState>();
                             state.window_hidden.store(true, Ordering::SeqCst);
+                            super::window_layout::save_in_background(app, &state);
                         } else {
                             show_main_window(app);
                         }
@@ -201,7 +202,11 @@ pub fn setup_tray_and_window_events(app: &tauri::App) -> Result<(), Box<dyn std:
                     api.prevent_close();
                     let _ = main_window_clone.hide();
                     state.window_hidden.store(true, Ordering::SeqCst);
+                    super::window_layout::save_in_background(&app_handle, &state);
                 }
+            }
+            tauri::WindowEvent::Resized(size) => {
+                super::window_layout::on_resized(&main_window_clone, *size);
             }
             tauri::WindowEvent::Focused(true) => {
                 if let Some(state) = app_handle.try_state::<AppState>() {
