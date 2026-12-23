@@ -45,6 +45,9 @@ export function useFrameLoop(
   useEffect(() => {
     let raf: number | null = null;
     let last: number | null = null;
+    // When the next capped frame is due. Kept apart from `last`, so the time between a due frame
+    // and the screen refresh that draws it is not lost (a 60 fps cap gave 48 fps at 144 Hz).
+    let due = 0;
 
     const shouldRun = () => activeRef.current && !document.hidden && visibleRef.current;
 
@@ -55,9 +58,14 @@ export function useFrameLoop(
         return;
       }
       const cap = maxFpsRef.current;
-      if (cap && last !== null && now - last < 1000 / cap - 1) {
-        raf = requestAnimationFrame(frame);
-        return;
+      if (cap) {
+        const interval = 1000 / cap;
+        if (last !== null && now < due - 1) {
+          raf = requestAnimationFrame(frame);
+          return;
+        }
+        // After a start or a stall the schedule begins again from this frame.
+        due = last === null || now - due >= interval ? now + interval : due + interval;
       }
       const dt = last === null ? 0 : Math.min(MAX_DT_SEC, (now - last) / 1000);
       last = now;
