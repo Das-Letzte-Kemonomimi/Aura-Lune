@@ -59,7 +59,7 @@ export function useQueueSelectionActions({
     if (selectedOriginalIndices.length === 0) return;
     const insertSlot = queueRef.current.current_index !== null ? queueRef.current.current_index + 1 : 0;
     void handleMoveQueueItems(selectedOriginalIndices, insertSlot);
-  }, [isShuffledOrder, handleMoveShuffleItems, selectedShufflePositions, selectedOriginalIndices, handleMoveQueueItems, queueRef.current.current_index, queueRef.current.shuffle_cursor]);
+  }, [isShuffledOrder, handleMoveShuffleItems, selectedShufflePositions, selectedOriginalIndices, handleMoveQueueItems, queueRef]);
 
   const handleMoveSelectedTop = useCallback(() => {
     if (isShuffledOrder && handleMoveShuffleItems) {
@@ -79,7 +79,7 @@ export function useQueueSelectionActions({
     }
     if (selectedOriginalIndices.length === 0) return;
     void handleMoveQueueItems(selectedOriginalIndices, queueRef.current.items.length);
-  }, [isShuffledOrder, handleMoveShuffleItems, selectedShufflePositions, selectedOriginalIndices, handleMoveQueueItems, queueRef.current.shuffle_order.length, queueRef.current.items.length]);
+  }, [isShuffledOrder, handleMoveShuffleItems, selectedShufflePositions, selectedOriginalIndices, handleMoveQueueItems, queueRef]);
 
   const handleRemoveSelected = useCallback(() => {
     if (validSelectedIds.size === 0) return;

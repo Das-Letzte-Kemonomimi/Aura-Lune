@@ -77,6 +77,21 @@ describe('usePlaybackQueue hook', () => {
     expect(result.current.queue.items_revision).toBe(5);
   });
 
+  it('keeps every action stable when the queue changes', async () => {
+    const onNotify = vi.fn();
+    const { result } = renderHook(() => usePlaybackQueue({ onNotify }));
+    await act(() => result.current.refreshQueue());
+    const actions = () =>
+      Object.fromEntries(Object.entries(result.current).filter(([, value]) => typeof value === 'function'));
+    const before = actions();
+
+    act(() => result.current.setQueue((prev) => ({ ...prev, current_index: 1, shuffle_cursor: 1, items_revision: 6 })));
+
+    const after = actions();
+    const changed = Object.keys(before).filter((name) => before[name] !== after[name]);
+    expect(changed).toEqual([]);
+  });
+
   it('notifies on track selected when playing queue index without refetching full queue', async () => {
     const onTrackSelected = vi.fn();
     const { result } = renderHook(() => usePlaybackQueue({ onTrackSelected }));

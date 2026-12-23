@@ -92,7 +92,7 @@ export function usePlaybackQueue(props: UsePlaybackQueueProps = {}) {
         return null;
       }
     },
-    [commitQueue, refreshQueue, notify, onTrackSelectedRef, queueRef.current.current_index, queueRef.current.shuffle_cursor, tRef.current.notifications.queuePlayError],
+    [commitQueue, refreshQueue, notify, onTrackSelectedRef, queueRef, tRef],
   );
 
   const confirmSaveQueueAsPlaylist = useCallback(
@@ -107,7 +107,7 @@ export function usePlaybackQueue(props: UsePlaybackQueueProps = {}) {
         notify(fmt(tRef.current.notifications.queueSavePlaylistError, errorMessage(err)), true);
       }
     },
-    [notify, onPlaylistSavedRef, tRef.current.notifications.queueSavePlaylistError, tRef.current.queue.savedToPlaylist],
+    [notify, onPlaylistSavedRef, tRef],
   );
 
   return {
