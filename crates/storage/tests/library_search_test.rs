@@ -101,8 +101,23 @@ async fn the_index_follows_changes_to_tracks_and_albums() {
     assert!(found(&db, "abbey").await.is_empty());
     assert_eq!(found(&db, "let it").await, ["Something"]);
 
+    // A rename and a move to another album.
+    db.update_track_path(id, "/music/renamed/bonus.flac")
+        .await
+        .unwrap();
+    assert!(found(&db, "01 come").await.is_empty());
+    assert_eq!(found(&db, "renamed/bonus").await, ["Something"]);
+    let other = db
+        .upsert_album("Revolver", "The Beatles", Some(1966), None, None)
+        .await
+        .unwrap();
+    db.link_track_to_album(id, other).await.unwrap();
+    assert!(found(&db, "let it").await.is_empty());
+    assert_eq!(found(&db, "revolver").await, ["Something"]);
+
     db.delete_tracks_by_ids(&[(id, None)]).await.unwrap();
     assert!(found(&db, "something").await.is_empty());
+    assert!(found(&db, "revolver").await.is_empty());
 }
 
 #[tokio::test]
@@ -140,4 +155,23 @@ async fn hiding_duplicates_keeps_one_copy_of_what_matches() {
     assert_eq!(shown(None).await, [ids[0], ids[3]]);
     // The first copy is an MP3, so the first FLAC stands for the song here.
     assert_eq!(shown(Some("flac")).await, [ids[1], ids[3]]);
+}
+
+#[tokio::test]
+async fn one_or_two_letters_are_found_in_any_case_outside_latin() {
+    let db = setup_test_db().await;
+    for (path, title) in [("/music/a.mp3", "Ян"), ("/music/b.mp3", "ŻÓŁW")] {
+        db.upsert_track(&make_dummy_track(path, title, "Artist"))
+            .await
+            .unwrap();
+    }
+    for (search, expected) in [
+        ("Ян", "Ян"),
+        ("ян", "Ян"),
+        ("Я", "Ян"),
+        ("żó", "ŻÓŁW"),
+        ("title:ó", "ŻÓŁW"),
+    ] {
+        assert_eq!(found(&db, search).await, [expected], "{search}");
+    }
 }
