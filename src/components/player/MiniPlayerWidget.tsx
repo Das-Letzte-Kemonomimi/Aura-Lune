@@ -1,194 +1,231 @@
-import {
-  Play,
-  Pause,
-  SkipBack,
-  SkipForward,
-  Maximize2,
-  Disc,
-  Zap,
-} from '../ui/icons';
-import { type Language, getTranslations } from '../../i18n';
-import { formatTime } from '../../utils/timeFormat';
+import React from 'react';
+import type { Translations, Language } from '../../i18n';
 import { useLivePositionMs, useLiveVolume } from '../../state/livePlayback';
+import type { SpectralBandTriple } from '../../types/analysis';
+import type { PlaybackStatus } from '../../types/player';
 import { cn } from '../../utils/cn';
-import { Badge, Button, IconButton } from '../ui';
-import { useVolumeCurve } from '../../hooks/useVolumeCurve';
-import { formatVolume } from '../../utils/volumeCurve';
-import { clientPointToLocal } from '../../utils/canvasDraw';
-import { VolumeIcon, VolumeSlider } from './VolumeSlider';
+import { formatTime } from '../../utils/timeFormat';
+import { PlayerCounter } from '../../views/player/sections/PlayerCounter';
+import { IconButton } from '../ui';
+import { Disc, Maximize2, Pause, Play, SkipBack, SkipForward } from '../ui/icons';
 import { CoverLoadingOverlay } from './CoverLoadingOverlay';
-import React from "react";
+import { Lamp } from './Lamp';
+import { VolumeIcon, VolumeSlider } from './VolumeSlider';
+import { WaveformCanvas } from './WaveformCanvas';
 
-interface MiniPlayerWidgetProps {
+export interface MiniPlayerWidgetProps {
+  loc: Translations;
+  language: Language;
   title: string;
   artist: string;
+  album?: string | null;
   coverUrl?: string | null;
   isCoverLoading?: boolean;
-  isPlaying: boolean;
-  positionMs: number;
-  durationMs: number | null;
-  volume: number;
-  pitchSemitones: number;
-  tempoRatio: number;
-  currentLang?: Language;
-  volumeUnit?: 'percent' | 'db';
+  status: PlaybackStatus;
+  /** Speed and pitch change, e.g. `1.25x +3.9 st`; empty when neither is changed. */
+  dspChange: string;
+  waveformPeaks?: number[] | null;
+  waveformBands?: SpectralBandTriple[] | null;
+  isWaveformLoading?: boolean;
   onPlayPause: () => void;
   onPrev: () => void;
   onNext: () => void;
   onSeek: (positionMs: number) => void;
-  onVolumeChange: (volume: number) => void;
+  onSeekPreview?: (positionMs: number) => void;
+  onSeekCommit?: (positionMs: number) => void;
+  onSeekCancel?: () => void;
+  onVolumeChange: (volume: number, immediate?: boolean) => void;
   /** Mute / unmute that remembers the last level (`usePlaybackController().handleToggleMute`). */
   onToggleMute: () => void;
-  onToggleVolumeUnit?: () => void;
+  formatVolumeValue: (gain: number, unit?: 'percent' | 'db') => string;
   onRestore: () => void;
 }
 
+const WAVE_HEIGHT = 28;
+const NO_PEAKS: number[] = [];
+
+type MiniWaveProps = Pick<
+  MiniPlayerWidgetProps,
+  'language' | 'status' | 'waveformPeaks' | 'waveformBands' | 'isWaveformLoading' | 'onSeek' | 'onSeekPreview' | 'onSeekCommit' | 'onSeekCancel'
+>;
+
+/** The seek bar. Only this leaf follows the live position. */
+const MiniWave: React.FC<MiniWaveProps> = ({
+  language,
+  status,
+  waveformPeaks,
+  waveformBands,
+  isWaveformLoading,
+  onSeek,
+  onSeekPreview,
+  onSeekCommit,
+  onSeekCancel,
+}) => {
+  const positionMs = useLivePositionMs(status.position_ms);
+  const durationMs = status.duration_ms || 0;
+  const toMs = (fraction: number) => Math.round(fraction * durationMs);
+  return (
+    <WaveformCanvas
+      compact
+      peaks={waveformPeaks ?? NO_PEAKS}
+      spectralBands={waveformBands ?? undefined}
+      isLoading={isWaveformLoading}
+      isPlaying={status.state === 'Playing'}
+      progress={durationMs > 0 ? (positionMs / durationMs) * 100 : 0}
+      durationMs={durationMs}
+      positionMs={positionMs}
+      height={WAVE_HEIGHT}
+      colorPlayedStart="var(--accent-pink)"
+      colorPlayedEnd="var(--accent-purple)"
+      showStyleSelector={false}
+      currentLang={language}
+      onSeek={(fraction) => onSeek(toMs(fraction))}
+      onSeekPreview={onSeekPreview && ((fraction) => onSeekPreview(toMs(fraction)))}
+      onSeekCommit={onSeekCommit && ((fraction) => onSeekCommit(toMs(fraction)))}
+      onSeekCancel={onSeekCancel}
+    />
+  );
+};
+
+type MiniVolumeProps = Pick<MiniPlayerWidgetProps, 'loc' | 'onVolumeChange' | 'onToggleMute' | 'formatVolumeValue'> & {
+  volumeFallback: number;
+};
+
+/** Mute and slider; the level itself is in the tooltip, because there is no room for a number. */
+const MiniVolume: React.FC<MiniVolumeProps> = ({ loc, onVolumeChange, onToggleMute, formatVolumeValue, volumeFallback }) => {
+  const volume = useLiveVolume(volumeFallback);
+  return (
+    <div className="flex min-w-0 items-center gap-1">
+      <IconButton size="sm" label={volume === 0 ? loc.player.unmute : loc.player.mute} onClick={onToggleMute} className="text-fg-secondary">
+        <VolumeIcon gain={volume} />
+      </IconButton>
+      <VolumeSlider
+        ariaLabel={loc.player.volume}
+        gain={volume}
+        onGainChange={onVolumeChange}
+        className="w-18 min-w-0 shrink"
+        title={`${loc.player.volume}: ${formatVolumeValue(volume, 'db')} (${formatVolumeValue(volume, 'percent')})`}
+      />
+    </div>
+  );
+};
+
+/**
+ * The floating mini player: the display and faceplate of Now Playing in a 360×150 window. In a window
+ * too low for everything the waveform goes first (container query, so the UI scale counts too).
+ */
 export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
+  loc,
+  language,
   title,
   artist,
+  album,
   coverUrl,
   isCoverLoading = false,
-  isPlaying,
-  positionMs: positionMsProp,
-  durationMs,
-  volume,
-  pitchSemitones,
-  tempoRatio,
-  currentLang = 'en',
-  volumeUnit = 'percent',
+  status,
+  dspChange,
+  waveformPeaks,
+  waveformBands,
+  isWaveformLoading,
   onPlayPause,
   onPrev,
   onNext,
   onSeek,
+  onSeekPreview,
+  onSeekCommit,
+  onSeekCancel,
   onVolumeChange,
   onToggleMute,
-  onToggleVolumeUnit,
+  formatVolumeValue,
   onRestore,
 }) => {
-  const [volumeCurve] = useVolumeCurve();
-  // Live position (livePlayback): this component renders, not the whole app.
-  const positionMs = useLivePositionMs(positionMsProp);
-  const liveVolume = useLiveVolume(volume);
-  const t = getTranslations(currentLang);
-  const progress = durationMs && durationMs > 0 ? (positionMs / durationMs) * 100 : 0;
-  const isDspActive = Math.abs(pitchSemitones) > 0.05 || Math.abs(tempoRatio - 1.0) > 0.02;
+  const isPlaying = status.state === 'Playing';
 
   return (
-    <div
-      className="flex h-screen w-screen flex-col justify-between overflow-hidden rounded-xl border border-line-accent bg-deep px-3.5 py-3 text-fg"
-    >
-      {/* Top bar: cover, title, DSP and the restore button */}
-      <div className="flex items-center gap-2.5">
-        {/* Cover */}
-        <div
-          className={cn(
-            'relative flex size-10.5 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-card transition-shadow duration-300',
-            isPlaying && 'shadow-halo-xl shadow-accent-purple/25',
-          )}
-        >
+    <div className="flex size-full flex-col gap-1 overflow-hidden bg-deep p-1 text-fg [container-type:size]">
+      <section
+        aria-label={loc.nav.nowPlaying}
+        className="flex min-h-0 flex-1 items-center gap-2.5 rounded-lg border border-black bg-glass px-2 py-1 inset-shadow-well"
+      >
+        <div className="relative flex size-19 shrink-0 items-center justify-center overflow-hidden rounded-md bg-black/30 [@container(height<8.5rem)]:size-12">
           {coverUrl ? (
-            <img
-              src={coverUrl}
-              alt={t.player.displayCover}
-              className="size-full object-cover"
-            />
+            <img src={coverUrl} alt={loc.player.displayCover} draggable={false} className="size-full object-cover" />
           ) : (
-            <Disc
-              size={22}
-              className={cn('text-accent-purple', isPlaying && 'motion-safe:animate-spin')}
-            />
+            <Disc size={26} className="text-fg-muted" />
           )}
-          <CoverLoadingOverlay
-            isLoading={isCoverLoading}
-            size="sm"
-            label={t.radio.loadingCover}
-          />
+          <CoverLoadingOverlay isLoading={isCoverLoading} size="sm" label={loc.radio.loadingCover} />
         </div>
 
-        {/* Title and artist */}
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-bold text-fg">
-            {title || 'Auralune'}
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex min-w-0 items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-sm leading-snug font-bold text-fg select-text" title={title || undefined}>
+                {title || 'Auralune'}
+              </h2>
+              <div className="flex min-w-0 items-center gap-1.5 text-xs">
+                <span className="min-w-0 truncate font-semibold text-lit-pink select-text" title={artist || undefined}>
+                  {artist || loc.player.noTrack}
+                </span>
+                {album && (
+                  <span
+                    className={cn(
+                      'min-w-0 shrink-2 truncate text-fg-secondary select-text',
+                      // Beside a lamp in the smallest window there is only room for the artist.
+                      dspChange && '[@container(width<21rem)]:hidden',
+                    )}
+                    title={album}
+                  >
+                    {album}
+                  </span>
+                )}
+                {dspChange && <Lamp tone="cyan" title={`DSP ${dspChange}`}>{dspChange}</Lamp>}
+              </div>
+            </div>
+            <PlayerCounter loc={loc} formatTime={formatTime} fallbackPositionMs={status.position_ms} durationMs={status.duration_ms} />
           </div>
-          <div className="truncate text-xs text-fg-secondary">
-            {artist || t.player.noTrack}
+          <div className="[@container(height<8.5rem)]:hidden">
+            <MiniWave
+              language={language}
+              status={status}
+              waveformPeaks={waveformPeaks}
+              waveformBands={waveformBands}
+              isWaveformLoading={isWaveformLoading}
+              onSeek={onSeek}
+              onSeekPreview={onSeekPreview}
+              onSeekCommit={onSeekCommit}
+              onSeekCancel={onSeekCancel}
+            />
           </div>
         </div>
+      </section>
 
-        {/* Optional active DSP badge */}
-        {isDspActive && (
-          <Badge tone="pink" size="xs" className="shrink-0 gap-0.5">
-            <Zap size={10} />
-            {tempoRatio.toFixed(2)}x
-          </Badge>
-        )}
-
-        {/* Back to the full window */}
-        <IconButton variant="secondary" size="sm" label={`${t.nav.miniPlayer} (${t.common.close})`} onClick={onRestore}>
-          <Maximize2 />
-        </IconButton>
-      </div>
-
-      {/* Progress bar */}
-      <div className="my-1">
-        <div
-          onClick={(e) => {
-            if (!durationMs || durationMs <= 0) return;
-            const { x, width } = clientPointToLocal(e.currentTarget, e.clientX, e.clientY);
-            const pct = width > 0 ? Math.max(0, Math.min(1, x / width)) : 0;
-            onSeek(Math.floor(pct * durationMs));
-          }}
-          className="relative h-1 cursor-pointer overflow-hidden rounded-xs bg-white/10"
-        >
-          <div
-            className="h-full rounded-xs bg-linear-to-r from-accent-purple to-accent-pink shadow-halo-sm shadow-accent-pink"
-            style={{ width: `${progress}%` }}
-          />
-        </div>
-        <div className="mt-1 flex justify-between text-xxs text-fg-muted">
-          <span>{formatTime(positionMs)}</span>
-          <span>{durationMs ? formatTime(durationMs) : '--:--'}</span>
-        </div>
-      </div>
-
-      {/* Control buttons */}
-      <div className="flex items-center justify-between">
+      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-lg border border-black bg-metal px-1.5 py-0.5 inset-shadow-plate">
+        <MiniVolume
+          loc={loc}
+          volumeFallback={status.volume}
+          onVolumeChange={onVolumeChange}
+          onToggleMute={onToggleMute}
+          formatVolumeValue={formatVolumeValue}
+        />
         <div className="flex items-center gap-1">
-          <IconButton size="xs" label={liveVolume === 0 ? t.player.unmute : t.player.mute} onClick={onToggleMute}>
-            <VolumeIcon gain={liveVolume} />
-          </IconButton>
-          <VolumeSlider ariaLabel={t.player.volume} gain={liveVolume} onGainChange={onVolumeChange} className="h-1 w-12.5" />
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onToggleVolumeUnit}
-            disabled={!onToggleVolumeUnit}
-            title={t.player.volumeToggleUnitTooltip}
-            className={cn(
-              'shrink-0 px-0.5 py-0 font-mono text-xxs tabular-nums',
-              volumeUnit === 'db' ? 'w-12.5' : 'w-10',
-            )}
-          >
-            {formatVolume(liveVolume, volumeUnit, volumeCurve, { compact: true })}
-          </Button>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <IconButton size="sm" label={t.player.previous} onClick={onPrev} className="text-fg-secondary">
+          <IconButton size="sm" label={loc.player.previous} onClick={onPrev} className="rounded-full text-fg">
             <SkipBack />
           </IconButton>
-          <IconButton
-            size="sm"
-            variant="primary"
-            onClick={onPlayPause}
-            label={isPlaying ? t.player.pause : t.player.play}
-          >
+          <IconButton size="sm" variant="primary" label={isPlaying ? loc.player.pause : loc.player.play} onClick={onPlayPause}>
             {isPlaying ? <Pause /> : <Play />}
           </IconButton>
-          <IconButton size="sm" label={t.player.next} onClick={onNext} className="text-fg-secondary">
+          <IconButton size="sm" label={loc.player.next} onClick={onNext} className="rounded-full text-fg">
             <SkipForward />
           </IconButton>
         </div>
+        <IconButton
+          size="sm"
+          label={`${loc.nav.miniPlayer} (${loc.common.close})`}
+          onClick={onRestore}
+          className="justify-self-end text-fg-secondary"
+        >
+          <Maximize2 />
+        </IconButton>
       </div>
     </div>
   );

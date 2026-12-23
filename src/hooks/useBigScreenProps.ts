@@ -6,11 +6,11 @@ import type { Language } from '../i18n';
 import type { SpectralBandTriple } from '../types/analysis';
 import type { AlbumRecord, PlaybackStatus, TrackRecord } from '../types/player';
 import type { NowPlayingVisualMode } from '../types/navigation';
-import type { PlaybackQueue } from '../types/queue';
 import type { DspCombinationInfo } from '../views/dsp/DspStudioView';
 import type { BigScreenViewProps } from '../views/player/BigScreenView';
 import { playlistOriginOf, type PlaylistOrigins } from '../utils/playlistOrigins';
 import { isStreamUri } from '../utils/radioStation';
+import { albumForCover } from '../views/player/sections/playerMoreModel';
 import { useShallowMemo } from './useShallowMemo';
 import type { useDspManager } from './useDspManager';
 import type { useLibraryPlaybackActions } from './useLibraryPlaybackActions';
@@ -18,7 +18,15 @@ import type { useModalManager } from './useModalManager';
 import type { usePlaybackController } from './usePlaybackController';
 import type { usePlaybackQueue } from './usePlaybackQueue';
 
-export interface UseBigScreenPropsOptions {
+export interface UseBigScreenPropsOptions
+  extends Pick<
+    BigScreenViewProps,
+    | 'activeTrackKeyBpm'
+    | 'handleToggleStopAfterCurrent'
+    | 'handleCancelSleepTimer'
+    | 'handleOpenAlbumInLibrary'
+    | 'showMessage'
+  > {
   status: PlaybackStatus;
   filePath: string;
   currentPlayingTrack: TrackRecord | null;
@@ -34,7 +42,6 @@ export interface UseBigScreenPropsOptions {
   trackWaveformBands: SpectralBandTriple[] | null;
   trackWaveformZoom?: WaveformZoomData;
   isWaveformLoading: boolean;
-  trackBpm: number | null;
   dspCombination: DspCombinationInfo;
   dspBadgeTitle: string;
   dspManager: Pick<ReturnType<typeof useDspManager>, 'handleApplyDspVibe' | 'activeDspVibe'>;
@@ -58,7 +65,7 @@ export interface UseBigScreenPropsOptions {
   >;
   playbackQueue: Pick<ReturnType<typeof usePlaybackQueue>, 'queue' | 'playQueueIndex'>;
   libraryActions: Pick<ReturnType<typeof useLibraryPlaybackActions>, 'handleSaveBookmark' | 'handleToggleFavorite'>;
-  modalManager: Pick<ReturnType<typeof useModalManager>, 'setIsAudioPathModalOpen' | 'setIsLoFiModalOpen'>;
+  modalManager: Pick<ReturnType<typeof useModalManager>, 'setIsAudioPathModalOpen' | 'setIsLoFiModalOpen' | 'setIsLoopEditorOpen'>;
   queueOrigins: PlaylistOrigins;
   infinityQueue: boolean;
   language: Language;
@@ -81,7 +88,10 @@ export interface UseBigScreenPropsOptions {
   onClose: () => void;
 }
 
-export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenViewProps {
+/** Without the sleep countdown: it changes every second and would renew every callback made here. */
+type BigScreenStableProps = Omit<BigScreenViewProps, 'sleepTimerRemainingSec' | 'sleepTimerTargetMode'>;
+
+export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenStableProps {
   const {
     status,
     filePath,
@@ -98,7 +108,11 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenV
     trackWaveformBands,
     trackWaveformZoom,
     isWaveformLoading,
-    trackBpm,
+    activeTrackKeyBpm,
+    handleToggleStopAfterCurrent,
+    handleCancelSleepTimer,
+    handleOpenAlbumInLibrary,
+    showMessage,
     dspCombination,
     dspBadgeTitle,
     dspManager,
@@ -158,68 +172,36 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenV
   } = playbackController;
   const { queue, playQueueIndex } = playbackQueue;
   const { handleSaveBookmark, handleToggleFavorite: toggleFavorite } = libraryActions;
-  const { setIsAudioPathModalOpen, setIsLoFiModalOpen } = modalManager;
+  const { setIsAudioPathModalOpen, setIsLoFiModalOpen, setIsLoopEditorOpen } = modalManager;
 
-  const props = useMemo<BigScreenViewProps>(() => {
-    const resolvedQueue: PlaybackQueue = queue;
-    const onMatchCover = () => {
-      if (currentAlbum) {
-        onOpenCoverPicker(currentAlbum);
-        return;
-      }
-      const trackAlbum = currentPlayingTrack?.album_id
-        ? albums.find((a) => a.id === currentPlayingTrack.album_id)?.title
-        : null;
-      onOpenCoverPicker({
-        id: 0,
-        title:
-          status.current_track?.album ||
-          trackAlbum ||
-          status.current_track?.title ||
-          currentPlayingTrack?.title ||
-          'Unknown Album',
-        album_artist:
-          status.current_track?.artist ||
-          currentPlayingTrack?.artist ||
-          'Unknown Artist',
-        year: null,
-        cover_path: null,
-        release_mbid: null,
-      });
-    };
-
+  const props = useMemo<BigScreenStableProps>(() => {
+    const onMatchCover = () => onOpenCoverPicker(albumForCover(currentAlbum, currentPlayingTrack, albums, status));
     const onUploadCover = () => onUploadCustomCoverDirect(currentAlbum);
     const onToggleFavorite = libraryTrack
       ? () => toggleFavorite(libraryTrack.id)
       : undefined;
 
     return {
-      trackId: status.current_track?.track_id ?? null,
+      status,
+      currentPlayingTrack,
+      currentAlbum,
       title: effectiveDisplayTitle,
       artist: effectiveDisplayArtist,
       album: currentAlbum?.title || status.current_track?.album || null,
-      format: currentPlayingTrack?.format || 'FLAC',
-      sampleRate: currentPlayingTrack?.sample_rate ?? null,
-      bitDepth: currentPlayingTrack?.bit_depth ?? null,
-      bpm: trackBpm ?? currentPlayingTrack?.bpm ?? null,
       coverUrl: currentCover,
       isCoverLoading,
-      isTrackLoading: Boolean(status.is_loading),
       trackPath: currentPlayingTrack?.path || status.current_track?.uri || filePath || null,
-      isFavorite: Boolean(libraryTrack?.is_favorite),
       isRadioStream,
       cleanLiveTitle,
       nowPlayingPlaylist,
-      isPlaying: status.state === 'Playing',
-      positionMs: status.position_ms ?? 0,
-      durationMs: status.duration_ms,
-      volume: status.volume,
       volumeUnit,
-      pitchSemitones: status.pitch_semitones,
-      tempoRatio: status.tempo_ratio,
-      rateRatio: status.rate_ratio,
-      engine: status.engine,
-      processingStages: status.processing_stages,
+      activeTrackKeyBpm,
+      handleToggleStopAfterCurrent,
+      handleCancelSleepTimer,
+      handleOpenAlbumInLibrary,
+      setIsAudioPathModalOpen,
+      setIsLoopEditorOpen,
+      showMessage,
       dspCombination,
       dspBadgeTitle,
       activeDspVibe,
@@ -236,7 +218,7 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenV
       onTapeTypeChange,
       tapeSpeed,
       onTapeSpeedChange,
-      queue: resolvedQueue,
+      queue,
       tracks,
       albums,
       infinityQueue,
@@ -263,7 +245,6 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenV
       onSaveBookmark: handleSaveBookmark,
       onToggleFavorite,
       onApplyDspVibe: handleApplyDspVibe,
-      onOpenAudioPathModal: () => setIsAudioPathModalOpen(true),
       onOpenLoFiModal: () => setIsLoFiModalOpen(true),
       onCreateStemProject,
       onMatchCover,
@@ -277,20 +258,15 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenV
     currentPlayingTrack,
     albums,
     tracks,
-    status.current_track,
-    status.is_loading,
-    status.state,
-    status.position_ms,
-    status.duration_ms,
-    status.volume,
-    status.pitch_semitones,
-    status.tempo_ratio,
-    status.rate_ratio,
-    status.engine,
-    status.processing_stages,
+    status,
     effectiveDisplayTitle,
     effectiveDisplayArtist,
-    trackBpm,
+    activeTrackKeyBpm,
+    handleToggleStopAfterCurrent,
+    handleCancelSleepTimer,
+    handleOpenAlbumInLibrary,
+    setIsLoopEditorOpen,
+    showMessage,
     currentCover,
     isCoverLoading,
     filePath,

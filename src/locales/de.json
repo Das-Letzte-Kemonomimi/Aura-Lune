@@ -112,8 +112,6 @@
     "displayModeLabel": "Wiedergabeanzeige",
     "displayVinyl": "Vinyl",
     "displayTape": "Kassette",
-    "meterActive": "Pegelmesser aktiv",
-    "meterStandby": "Bereitschaft",
     "editLoopTooltip": "A-B-Schleife bearbeiten (Klicken zur Millisekunden-Eingabe)",
     "clearedLoopMsg": "A-B-Schleife gelöscht (Taste: C)",
     "jumpToPointAMsg": "Sprung zu Punkt A: {0}",
@@ -1525,7 +1523,6 @@
     "romajiShortDual": "Beides"
   },
   "quickVibes": {
-    "label": "DSP-VIBE-PROFIL:",
     "nightcore": "Nightcore 🚀",
     "nightcoreDesc": "+25% Wiedergabegeschwindigkeit (Speed)",
     "slowed": "Slowed & Lo-Fi ☕",
@@ -1742,12 +1739,6 @@
     "soundProfileShared": "Zurück zu deinen üblichen Klangeinstellungen",
     "scanBackground": "Bibliothek wird gescannt"
   },
-  "bigScreenModes": {
-    "cover": "Album-Cover",
-    "vinyl": "Vinyl-Schallplatte",
-    "cassette": "Retro-Kassette",
-    "vumeter": "VU-Meter"
-  },
   "desktopOverlay": {
     "title": "Desktop Songtext-Widget",
     "dragHint": "Ziehen zum Verschieben",
@@ -1957,7 +1948,6 @@
     "resumeStory": "Story fortsetzen"
   },
   "bigScreen": {
-    "stemProject": "Stem-Projekt",
     "createStemProject": "Stem-Projekt erstellen (Moises Studio)",
     "backdrop": "Hintergrund",
     "backdropCoverAura": "Cover-Aura",
@@ -1971,7 +1961,6 @@
     "upNext": "Als Nächstes",
     "upNextQueue": "Warteschlange",
     "upNextEmpty": "Keine weiteren Titel in der Warteschlange",
-    "nowPlayingLabel": "Aktuelle Wiedergabe",
     "shortcutsHint": "V Ansicht • L Songtext • K Karaoke • Q Warteschlange • B Hintergrund • H HUD"
   },
   "changelog": {

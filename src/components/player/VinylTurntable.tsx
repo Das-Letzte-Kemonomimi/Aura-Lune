@@ -33,12 +33,13 @@ interface VinylTurntableProps {
   onRpmChange?: (rpm: VinylRpm) => void;
   onOpenLoFi?: () => void;
   /** `stage` fills the height of its container; the record stays as large as fits. */
-  variant?: 'deck' | 'stage' | 'cinema';
+  variant?: 'deck' | 'stage';
+  /** Set to false to fade the speed switch, Lo-Fi FX and readout. */
   chromeVisible?: boolean;
   className?: string;
 }
 
-/** Now Playing & Cinema vinyl mode: a turntable plinth holding the record-and-tonearm stage, with the speed switch, Lo-Fi FX and speed readout under it. */
+/** Now Playing and full player vinyl mode: a turntable plinth holding the record-and-tonearm stage, with the speed switch, Lo-Fi FX and speed readout under it. */
 export const VinylTurntable: React.FC<VinylTurntableProps> = ({
   currentLang,
   coverUrl,
@@ -106,14 +107,13 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
     ? `${simConfig.mode === 'vinyl' ? t.player.displayVinyl : t.player.displayTape} ${Math.round(simConfig.intensity * 100)}%`
     : 'LO-FI';
 
-  const isCinema = variant === 'cinema';
   const isStage = variant === 'stage';
 
   return (
     <div
       className={cn(
         'flex w-full flex-col items-center overflow-hidden rounded-3xl border border-line bg-linear-to-br from-surface via-deep to-ink inset-shadow-well transition-shadow duration-700',
-        isCinema ? 'gap-3 p-4' : isStage ? 'h-full justify-between gap-1.5 rounded-xl px-3 py-2.5' : 'max-w-69 gap-2.5 p-3.5',
+        isStage ? 'h-full justify-between gap-1.5 rounded-xl px-3 py-2.5' : 'max-w-69 gap-2.5 p-3.5',
         isPlaying ? 'shadow-halo-xl shadow-accent-pink/20' : 'shadow-panel',
         className,
       )}
@@ -134,7 +134,7 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
       <div
         className={cn(
           'flex w-full min-w-0 items-center gap-1.5 transition-opacity duration-300',
-          isCinema && !chromeVisible ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100',
+          !chromeVisible ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100',
         )}
       >
         <div className="flex items-center gap-0.5 rounded-lg bg-black/25 p-0.5">

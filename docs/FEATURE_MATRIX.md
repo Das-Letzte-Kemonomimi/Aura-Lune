@@ -212,8 +212,8 @@
   - Predefined Anime Web Radio, J-Pop and Lo-Fi Chillout stations.
   - Add your own Shoutcast/Icecast internet streams with metadata and an icon.
 - [x] **Cinema Mode / Fullscreen Kiosk (`BigScreenView` - F11)**:
-  - A clean, immersive fullscreen view with enlarged artwork, a waveform, neon indicators and a clock.
-  - The bottom widget can be switched between the FFT spectrum analyser and an analogue VU-Meter.
+  - The Now Playing hi-fi unit at full size: a large deck (cover, vinyl, tape or VU meter) with lyrics, karaoke or the queue beside it, over a lit display (title, seven-segment counter, waveform, lamps) and a metal faceplate.
+  - After 3.5 s without input the controls fade while the display stays lit. In a narrow window an open panel replaces the deck.
 - [x] **Analogue stereo VU-Meter (`VuMeterWidget`)**:
   - Dual-needle L/R meter fed by the RMS level of each channel with standard VU ballistics (300 ms rise and fall, 0 VU = -12 dBFS), precise IEC VU scale geometry (-20 to +3 dB), clip protection that keeps the scale inside the housing, a digital LCD dB badge, a Peak LED overload light and 3 backlight themes (Amber, Sakura, Cyan).
 - [x] **Interactive Hi-Fi vinyl turntable (`VinylTurntable`)**:
@@ -225,7 +225,7 @@
 - [x] **24 visualisation modes (`SpectrumVisualizer`)**:
   - Modes designed for a wide, low strip: bars, classic and fire analysers, retro, LED matrix, mirror, L/R stereo split, peak meter, loudness meter (momentary and short-term LUFS), wave, glowing line, two-channel oscilloscope with a trigger, ridgeline, scrolling spectrogram, synthwave, sparks and more. 64 bands per channel at 60 Hz; a mode menu (right-click or the corner button).
 - [x] **Compact Mini-Player (`MiniPlayerWidget`)**:
-  - A floating Picture-in-Picture window for the corner of the screen, with basic controls.
+  - A floating always-on-top window with the same display and faceplate: cover, title, artist, album, counter, a waveform to seek with, volume and transport. The waveform hides first when the window gets low.
 - [x] **Auralune Recap / Listening Summary (`AuraluneRecapModal`)**:
   - Listening statistics reports: Week, Month, Whole Year (listening time, favourite tracks, genre indicators).
 - [x] **Command Palette (`CommandPaletteModal` - Ctrl+K)**:

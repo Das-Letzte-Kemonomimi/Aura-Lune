@@ -112,8 +112,6 @@
     "displayModeLabel": "Affichage lecture",
     "displayVinyl": "Vinyle",
     "displayTape": "Cassette",
-    "meterActive": "Vu-mètre actif",
-    "meterStandby": "En veille",
     "editLoopTooltip": "Modifier la boucle A-B (Cliquer pour éditer les ms)",
     "clearedLoopMsg": "Boucle A-B effacée (Touche : C)",
     "jumpToPointAMsg": "Aller au point A : {0}",
@@ -1525,7 +1523,6 @@
     "romajiShortDual": "Double"
   },
   "quickVibes": {
-    "label": "PROFIL DSP :",
     "nightcore": "Nightcore 🚀",
     "nightcoreDesc": "Vitesse +25% (varispeed)",
     "slowed": "Slowed & Lo-Fi ☕",
@@ -1742,12 +1739,6 @@
     "soundProfileShared": "Retour à vos réglages audio habituels",
     "scanBackground": "Analyse de la bibliothèque"
   },
-  "bigScreenModes": {
-    "cover": "Pochette",
-    "vinyl": "Vinyle LP",
-    "cassette": "Cassette rétro",
-    "vumeter": "VU-mètre"
-  },
   "desktopOverlay": {
     "title": "Paroles sur le bureau",
     "dragHint": "Glisser pour déplacer",
@@ -1957,7 +1948,6 @@
     "resumeStory": "Reprendre"
   },
   "bigScreen": {
-    "stemProject": "Projet Stems",
     "createStemProject": "Créer projet Stems (Moises Studio)",
     "backdrop": "Arrière-plan",
     "backdropCoverAura": "Aura de pochette",
@@ -1971,7 +1961,6 @@
     "upNext": "À suivre",
     "upNextQueue": "File d'attente",
     "upNextEmpty": "Aucun titre à venir dans la file",
-    "nowPlayingLabel": "Lecture en cours",
     "shortcutsHint": "V Visuel • L Paroles • K Karaoké • Q File • B Fond • H Épingler"
   },
   "changelog": {

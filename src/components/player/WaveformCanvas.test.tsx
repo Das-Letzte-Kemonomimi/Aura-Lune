@@ -176,6 +176,15 @@ describe('WaveformCanvas Component', () => {
       expect(onSeekCommit).toHaveBeenCalledWith(0.75);
     });
 
+    it('stays on the whole track when compact and keeps the saved zoom', () => {
+      localStorage.setItem('auralune_waveform_zoom', '8');
+      const { el, onSeekPreview } = setup({ compact: true });
+      fireEvent.wheel(el, { deltaY: -100, ctrlKey: true });
+      fireEvent.pointerDown(el, { clientX: 200, button: 0, pointerId: 1 });
+      expect(onSeekPreview).toHaveBeenLastCalledWith(0.25);
+      expect(localStorage.getItem('auralune_waveform_zoom')).toBe('8');
+    });
+
     it('scrubs the whole track on the overview', () => {
       const { el, onSeekPreview, onSeekCommit } = setup();
       const overview = el.parentElement!.querySelector('[data-wave-overview]') as HTMLElement;

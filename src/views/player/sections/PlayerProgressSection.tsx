@@ -8,6 +8,8 @@ import { useLivePositionMs } from '../../../state/livePlayback';
 
 export type PlayerProgressSectionProps = Pick<PlayerViewProps, 'loopPointA' | 'loopPointB' | 'setIsLoopEditorOpen' | 'loc' | 'formatTimeMs' | 'showMessage' | 'trackWaveformPeaks' | 'trackWaveformBands' | 'trackWaveformZoom' | 'isWaveformLoading' | 'language' | 'handleSeek' | 'handleSeekPreview' | 'handleSeekCommit' | 'handleSeekCancel' | 'currentBookmark' | 'currentTrackBookmarks'> & {
   status: PlaybackStatus;
+  /** Height of the wave in px. */
+  height?: number;
 };
 
 const NO_PEAKS: number[] = [];
@@ -21,6 +23,7 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = React
   handleSeekCancel,
   handleSeekCommit,
   handleSeekPreview,
+  height = 64,
   isWaveformLoading,
   language,
   loc,
@@ -70,7 +73,7 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = React
       positionMs={positionMs}
       loopPointA={loopPointA}
       loopPointB={loopPointB}
-      height={64}
+      height={height}
       colorPlayedStart="var(--accent-pink)"
       colorPlayedEnd="var(--accent-purple)"
       showStyleSelector={false}

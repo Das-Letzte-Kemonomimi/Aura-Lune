@@ -112,8 +112,6 @@
     "displayModeLabel": "Widok odtwarzania",
     "displayVinyl": "Winyl",
     "displayTape": "Taśma",
-    "meterActive": "Miernik aktywny",
-    "meterStandby": "Czuwanie",
     "editLoopTooltip": "Edytuj pętlę A-B (Kliknij, aby edytować milisekundy)",
     "clearedLoopMsg": "Wyczyszczono pętlę A-B (Skrót: C)",
     "jumpToPointAMsg": "Skok do Punktu A: {0}",
@@ -1525,7 +1523,6 @@
     "romajiShortDual": "Oba"
   },
   "quickVibes": {
-    "label": "PROFIL KLIMATYCZNY DSP:",
     "nightcore": "Nightcore 🚀",
     "nightcoreDesc": "+25% szybkości odtwarzania (playback speed)",
     "slowed": "Slowed & Lo-Fi ☕",
@@ -1742,12 +1739,6 @@
     "soundProfileShared": "Przywrócono zwykłe ustawienia dźwięku",
     "scanBackground": "Skanowanie biblioteki"
   },
-  "bigScreenModes": {
-    "cover": "Okładka",
-    "vinyl": "Płyta Winylowa",
-    "cassette": "Retro Kaseta",
-    "vumeter": "Miernik VU"
-  },
   "desktopOverlay": {
     "title": "Pływający widżet tekstu",
     "dragHint": "Przeciągnij, aby przesunąć",
@@ -1957,7 +1948,6 @@
     "resumeStory": "Wznów opowieść"
   },
   "bigScreen": {
-    "stemProject": "Projekt Stemów",
     "createStemProject": "Utwórz projekt stemów (Moises Studio)",
     "backdrop": "Tło kinowe",
     "backdropCoverAura": "Aura okładki",
@@ -1971,7 +1961,6 @@
     "upNext": "Następne",
     "upNextQueue": "Kolejka następnych",
     "upNextEmpty": "Brak kolejnych utworów w kolejce",
-    "nowPlayingLabel": "Teraz odtwarzane",
     "shortcutsHint": "V Widok • L Tekst • K Karaoke • Q Kolejka • B Tło • H Przypnij panel"
   },
   "changelog": {

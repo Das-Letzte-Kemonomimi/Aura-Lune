@@ -11,7 +11,9 @@ import {
   usePreferencesState,
   useShellActions,
 } from '../../contexts/appContexts';
+import { useLibraryNavigation } from '../../contexts/useLibraryNavigation';
 import { useBigScreenProps } from '../../hooks/useBigScreenProps';
+import type { AlbumRecord } from '../../types/player';
 import { BigScreenView } from './BigScreenView';
 
 /** The big screen. Its props are put together only while it is open. */
@@ -26,10 +28,19 @@ export function BigScreenHost() {
   const libraryActions = useLibraryActions();
   const modalActions = useModalActions();
   const { setIsBigScreen } = useShellActions();
+  const { openAlbum } = useLibraryNavigation();
   const { currentPlayingTrack } = playback;
   const { openCreateStemProject } = modalActions;
 
   const close = useCallback(() => setIsBigScreen(false), [setIsBigScreen]);
+  /** The library is behind the big screen, so that closes first. */
+  const openAlbumInLibrary = useCallback(
+    (album: AlbumRecord) => {
+      close();
+      openAlbum(album);
+    },
+    [close, openAlbum],
+  );
   const createStemProject = useCallback(
     () => openCreateStemProject(currentPlayingTrack),
     [openCreateStemProject, currentPlayingTrack],
@@ -51,7 +62,11 @@ export function BigScreenHost() {
     trackWaveformBands: playback.trackWaveformBands,
     trackWaveformZoom: playback.trackWaveformZoom,
     isWaveformLoading: playback.isWaveformLoading,
-    trackBpm: playback.activeTrackKeyBpm.bpm,
+    activeTrackKeyBpm: playback.activeTrackKeyBpm,
+    handleToggleStopAfterCurrent: playbackActions.handleToggleStopAfterCurrent,
+    handleCancelSleepTimer: playbackActions.handleCancelSleepTimer,
+    handleOpenAlbumInLibrary: openAlbumInLibrary,
+    showMessage: prefsActions.showMessage,
     dspCombination: playback.dspCombination,
     dspBadgeTitle: playback.dspBadgeTitle,
     dspManager: { activeDspVibe: dsp.activeDspVibe, handleApplyDspVibe: dspActions.handleApplyDspVibe },
@@ -81,5 +96,11 @@ export function BigScreenHost() {
     onClose: close,
   });
 
-  return <BigScreenView {...props} />;
+  return (
+    <BigScreenView
+      {...props}
+      sleepTimerRemainingSec={playback.sleepTimerRemainingSec}
+      sleepTimerTargetMode={playback.sleepTimerTargetMode}
+    />
+  );
 }

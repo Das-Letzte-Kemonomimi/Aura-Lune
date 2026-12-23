@@ -5,38 +5,43 @@ import {
   usePreferencesState,
   useShellActions,
 } from '../../../contexts/appContexts';
-import { currentPositionMs } from '../../../state/livePlayback';
+import { getTranslations } from '../../../i18n';
+import { dspChangeText } from '../../../views/player/sections/playerDisplayModel';
 import { MiniPlayerWidget } from '../../player/MiniPlayerWidget';
 
 /** The floating mini player, which replaces the whole window. */
 export function MiniPlayerHost() {
-  const { language, volumeUnit } = usePreferencesState();
-  const { handleToggleVolumeUnit } = usePreferencesActions();
-  const { status, effectiveDisplayTitle, effectiveDisplayArtist, currentCover, isCoverLoading } = usePlaybackState();
+  const { language } = usePreferencesState();
+  const { formatVolumeValue } = usePreferencesActions();
+  const playback = usePlaybackState();
   const playbackActions = usePlaybackActions();
   const { toggleMiniPlayer } = useShellActions();
+  const { status } = playback;
 
   return (
     <MiniPlayerWidget
-      title={effectiveDisplayTitle}
-      artist={effectiveDisplayArtist}
-      coverUrl={currentCover}
-      isCoverLoading={isCoverLoading}
-      isPlaying={status.state === 'Playing'}
-      positionMs={currentPositionMs(status.position_ms)}
-      durationMs={status.duration_ms}
-      volume={status.volume}
-      pitchSemitones={status.pitch_semitones}
-      tempoRatio={status.tempo_ratio}
-      currentLang={language}
-      volumeUnit={volumeUnit}
+      loc={getTranslations(language)}
+      language={language}
+      title={playback.effectiveDisplayTitle}
+      artist={playback.effectiveDisplayArtist}
+      album={playback.currentAlbum?.title || status.current_track?.album}
+      coverUrl={playback.currentCover}
+      isCoverLoading={playback.isCoverLoading}
+      status={status}
+      dspChange={dspChangeText(playback.dspCombination)}
+      waveformPeaks={playback.trackWaveformPeaks}
+      waveformBands={playback.trackWaveformBands}
+      isWaveformLoading={playback.isWaveformLoading}
       onPlayPause={playbackActions.handlePlayPause}
       onPrev={playbackActions.handlePrevious}
       onNext={playbackActions.handleNext}
       onSeek={playbackActions.handleSeek}
+      onSeekPreview={playbackActions.handleSeekPreview}
+      onSeekCommit={playbackActions.handleSeekCommit}
+      onSeekCancel={playbackActions.handleSeekCancel}
       onVolumeChange={playbackActions.handleVolumeChange}
       onToggleMute={playbackActions.handleToggleMute}
-      onToggleVolumeUnit={handleToggleVolumeUnit}
+      formatVolumeValue={formatVolumeValue}
       onRestore={toggleMiniPlayer}
     />
   );

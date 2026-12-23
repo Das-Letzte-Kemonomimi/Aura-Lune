@@ -112,8 +112,6 @@
     "displayModeLabel": "Экран воспроизведения",
     "displayVinyl": "Винил",
     "displayTape": "Кассета",
-    "meterActive": "Индикатор активен",
-    "meterStandby": "Ожидание",
     "editLoopTooltip": "Изменить петлю A-B (Нажмите для ввода миллисекунд)",
     "clearedLoopMsg": "Петля A-B очищена (Клавиша: C)",
     "jumpToPointAMsg": "Переход к точке A: {0}",
@@ -1525,7 +1523,6 @@
     "romajiShortDual": "Оба"
   },
   "quickVibes": {
-    "label": "ПРОФИЛЬ DSP:",
     "nightcore": "Nightcore 🚀",
     "nightcoreDesc": "Скорость +25% (varispeed)",
     "slowed": "Slowed & Lo-Fi ☕",
@@ -1742,12 +1739,6 @@
     "soundProfileShared": "Вернулись обычные настройки звука",
     "scanBackground": "Сканирование библиотеки"
   },
-  "bigScreenModes": {
-    "cover": "Обложка",
-    "vinyl": "Винил LP",
-    "cassette": "Ретро-кассета",
-    "vumeter": "VU-метр"
-  },
   "desktopOverlay": {
     "title": "Текст на рабочем столе",
     "dragHint": "Перетащите виджет",
@@ -1957,7 +1948,6 @@
     "resumeStory": "Продолжить историю"
   },
   "bigScreen": {
-    "stemProject": "Стем-проект",
     "createStemProject": "Создать стем-проект (Moises Studio)",
     "backdrop": "Задний план",
     "backdropCoverAura": "Аура обложки",
@@ -1971,7 +1961,6 @@
     "upNext": "Далее",
     "upNextQueue": "Далее в очереди",
     "upNextEmpty": "В очереди больше нет треков",
-    "nowPlayingLabel": "Сейчас играет",
     "shortcutsHint": "V Вид • L Текст • K Караоке • Q Очередь • B Фон • H Закрепить"
   },
   "changelog": {

@@ -112,8 +112,6 @@
     "displayModeLabel": "Visual de reprodução",
     "displayVinyl": "Vinil",
     "displayTape": "Fita",
-    "meterActive": "Medidor ativo",
-    "meterStandby": "Em espera",
     "editLoopTooltip": "Editar loop A-B (clique para ajustar milissegundos)",
     "clearedLoopMsg": "Loop A-B limpo (tecla: C)",
     "jumpToPointAMsg": "Pulo para o ponto A: {0}",
@@ -1525,7 +1523,6 @@
     "romajiShortDual": "Duplo"
   },
   "quickVibes": {
-    "label": "PERFIL DSP:",
     "nightcore": "Nightcore 🚀",
     "nightcoreDesc": "+25% de velocidade (varispeed)",
     "slowed": "Slowed e Lo-Fi ☕",
@@ -1742,12 +1739,6 @@
     "soundProfileShared": "De volta aos seus ajustes de som habituais",
     "scanBackground": "Escaneando biblioteca"
   },
-  "bigScreenModes": {
-    "cover": "Capa",
-    "vinyl": "Vinil LP",
-    "cassette": "Fita cassete retrô",
-    "vumeter": "Medidor VU"
-  },
   "desktopOverlay": {
     "title": "Letra flutuante",
     "dragHint": "Arraste para mover",
@@ -1957,7 +1948,6 @@
     "resumeStory": "Retomar a história"
   },
   "bigScreen": {
-    "stemProject": "Projeto de stems",
     "createStemProject": "Criar projeto de stems (estúdio Moises)",
     "backdrop": "Plano de fundo",
     "backdropCoverAura": "Aura da capa",
@@ -1971,7 +1961,6 @@
     "upNext": "A seguir",
     "upNextQueue": "Fila a seguir",
     "upNextEmpty": "Nenhuma próxima faixa na fila",
-    "nowPlayingLabel": "Tocando agora",
     "shortcutsHint": "V Visual • L Letra • K Karaokê • Q Fila • B Fundo • H Fixar HUD"
   },
   "changelog": {
