@@ -306,7 +306,7 @@ async fn test_backup_into_writes_a_database_copy() {
             .as_nanos()
     );
     let source = std::env::temp_dir().join(format!("auralune_backup_src_{stamp}.db"));
-    let dest = std::env::temp_dir().join(format!("auralune_backup_test_{stamp}.db"));
+    let dest = std::env::temp_dir().join(format!("auralune_backup's_test_{stamp}.db"));
     let db = Database::open(&source).await.unwrap();
     db.upsert_track(&make_dummy_track("/m/b.flac", "B", "A"))
         .await
