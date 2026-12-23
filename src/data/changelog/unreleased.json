@@ -121,6 +121,14 @@
     {
       "en": "Visualizers follow the music more faithfully: bass no longer drowns out the high notes, short hits are not missed, hi-res files show the same detail as others, and motion is smoother on fast screens.",
       "pl": "Wizualizery wierniej oddają muzykę: bas nie zagłusza już wysokich dźwięków, krótkie uderzenia nie są pomijane, pliki hi-res mają tyle samo szczegółów co inne, a ruch jest płynniejszy na szybkich ekranach."
+    },
+    {
+      "en": "Visualizers move much more smoothly and stay in step with the music. They show twice as much detail, and use no processing power while hidden.",
+      "pl": "Wizualizery poruszają się dużo płynniej i idą równo z muzyką. Pokazują dwa razy więcej szczegółów, a gdy ich nie widać, nie obciążają procesora."
+    },
+    {
+      "en": "The waveform on the seekbar shows finer detail. Each song is analysed once more the next time you play it.",
+      "pl": "Fala na pasku odtwarzania pokazuje drobniejsze szczegóły. Każdy utwór zostanie raz przeanalizowany ponownie przy następnym odtworzeniu."
     }
   ],
   "fixed": [
@@ -223,6 +231,14 @@
     {
       "en": "If a song can only be read part-way, its waveform now stays in step with playback instead of being stretched over the whole song.",
       "pl": "Jeśli utwór da się odczytać tylko częściowo, jego fala zgadza się teraz z odtwarzaniem, zamiast rozciągać się na cały utwór."
+    },
+    {
+      "en": "VU meters and the Peak Meter now show the real loudness and peaks of the sound. Before, they were estimated from the visualizer picture.",
+      "pl": "Wskaźniki VU i Peak Meter pokazują teraz rzeczywistą głośność i szczyty dźwięku. Wcześniej były szacowane z obrazu wizualizera."
+    },
+    {
+      "en": "The waveform no longer looks too quiet where the left and right channels differ strongly.",
+      "pl": "Fala utworu nie jest już zbyt cicha tam, gdzie lewy i prawy kanał mocno się różnią."
     }
   ]
 }
