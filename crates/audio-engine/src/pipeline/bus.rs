@@ -35,14 +35,15 @@ impl AudioEngine {
     fn check_deferred_seek_timeout(&self) {
         let timed_out_pipeline = {
             let mut inner = self.inner.lock_safe();
-            let timed_out = inner.deferred_seek_muted
+            let timed_out = inner.transport.deferred_seek_muted
                 && inner
+                    .transport
                     .deferred_seek_started_at
                     .is_some_and(|t| t.elapsed() >= Duration::from_secs(8));
             if timed_out {
-                inner.deferred_seek_muted = false;
-                inner.deferred_seek_started_at = None;
-                inner.pending_seek = None;
+                inner.transport.deferred_seek_muted = false;
+                inner.transport.deferred_seek_started_at = None;
+                inner.transport.pending_seek = None;
                 Some(inner.volume.clone())
             } else {
                 None
@@ -59,20 +60,22 @@ impl AudioEngine {
     fn complete_deferred_seek_on_async_done(&self) {
         let pending = {
             let mut inner = self.inner.lock_safe();
-            if !inner.deferred_seek_muted || inner.state == PlaybackState::Stopped {
+            if !inner.transport.deferred_seek_muted
+                || inner.transport.state == PlaybackState::Stopped
+            {
                 return;
             }
-            let Some(pos) = inner.pending_seek.take() else {
-                inner.deferred_seek_muted = false;
-                inner.deferred_seek_started_at = None;
+            let Some(pos) = inner.transport.pending_seek.take() else {
+                inner.transport.deferred_seek_muted = false;
+                inner.transport.deferred_seek_started_at = None;
                 return;
             };
             (
                 pos,
                 inner.pipeline.clone(),
                 inner.volume.clone(),
-                inner.source_gen,
-                inner.seek_seq,
+                inner.transport.source_gen,
+                inner.transport.seek_seq,
             )
         };
         let (pos, pipeline, volume, start_source_gen, start_seek_seq) = pending;
@@ -83,21 +86,23 @@ impl AudioEngine {
         );
         let level = {
             let mut inner = self.inner.lock_safe();
-            if inner.source_gen != start_source_gen || inner.seek_seq != start_seek_seq {
+            if inner.transport.source_gen != start_source_gen
+                || inner.transport.seek_seq != start_seek_seq
+            {
                 return;
             }
-            inner.deferred_seek_muted = false;
-            inner.deferred_seek_started_at = None;
+            inner.transport.deferred_seek_muted = false;
+            inner.transport.deferred_seek_started_at = None;
             if let Err(err) = seek_res {
                 warn!(
                     "Deferred seek to {:?} on AsyncDone failed ({:?}); playing from start",
                     pos, err
                 );
-                inner.base_media_pos = Duration::ZERO;
-                inner.base_sink_pts = Duration::ZERO;
+                inner.transport.base_media_pos = Duration::ZERO;
+                inner.transport.base_sink_pts = Duration::ZERO;
             } else {
-                inner.base_media_pos = pos;
-                inner.base_sink_pts = pos;
+                inner.transport.base_media_pos = pos;
+                inner.transport.base_sink_pts = pos;
                 debug!("Applied deferred seek to {:?} on AsyncDone", pos);
             }
             (!self.is_fading_in()).then(|| self.fade_level())
@@ -166,7 +171,7 @@ impl AudioEngine {
                 events.push(PlayerEvent::Eos);
             }
             MessageView::DurationChanged(..) => {
-                self.inner.lock_safe().cached_duration = None;
+                self.inner.lock_safe().transport.cached_duration = None;
             }
             MessageView::StreamStart(start) => {
                 if let Some(group) = start.group_id() {
@@ -252,7 +257,7 @@ impl AudioEngine {
         // The "Stop After Current Track" flag (foobar2000 classic) is one-shot.
         if self.stop_after_current.swap(false, Ordering::SeqCst) {
             info!("'Stop After Current Track' is active; stopping the audio pipeline instead of moving to the next track");
-            let old_state = self.inner.lock_safe().state;
+            let old_state = self.inner.lock_safe().transport.state;
             let _ = self.stop();
             events.push(PlayerEvent::StateChanged {
                 old: old_state,
@@ -292,7 +297,7 @@ impl AudioEngine {
             }
             return;
         }
-        let Some(uri) = self.inner.lock_safe().current_uri.clone() else {
+        let Some(uri) = self.inner.lock_safe().source.current_uri.clone() else {
             warn!("{} is active, but there is no URI to repeat", reason);
             self.mark_stopped();
             return;
@@ -354,7 +359,7 @@ impl AudioEngine {
                 Ok(true) => {
                     let (crossfade_ms, user_vol) = {
                         let inner = self.inner.lock_safe();
-                        (inner.crossfade_duration_ms, self.volume())
+                        (inner.transport.crossfade_duration_ms, self.volume())
                     };
                     if crossfade_ms > 0 && user_vol > 0.001 {
                         let _ =
@@ -387,7 +392,7 @@ impl AudioEngine {
     }
 
     fn mark_stopped(&self) {
-        self.inner.lock_safe().state = PlaybackState::Stopped;
+        self.inner.lock_safe().transport.state = PlaybackState::Stopped;
     }
 
     /// Resets pipeline + `current_uri` after a fatal source/stream error while preserving the queue,
@@ -396,16 +401,17 @@ impl AudioEngine {
         self.bump_fade_generation();
         let pipeline = {
             let mut inner = self.inner.lock_safe();
-            inner.state = PlaybackState::Stopped;
-            inner.current_uri = None;
-            inner.cached_duration = None;
-            inner.base_media_pos = Duration::ZERO;
-            inner.base_sink_pts = Duration::ZERO;
-            inner.pending_seek = None;
-            inner.deferred_seek_muted = false;
-            inner.deferred_seek_started_at = None;
-            inner.source_gen = inner.source_gen.wrapping_add(1);
-            self.source_gen.store(inner.source_gen, Ordering::SeqCst);
+            inner.transport.state = PlaybackState::Stopped;
+            inner.source.current_uri = None;
+            inner.transport.cached_duration = None;
+            inner.transport.base_media_pos = Duration::ZERO;
+            inner.transport.base_sink_pts = Duration::ZERO;
+            inner.transport.pending_seek = None;
+            inner.transport.deferred_seek_muted = false;
+            inner.transport.deferred_seek_started_at = None;
+            inner.transport.source_gen = inner.transport.source_gen.wrapping_add(1);
+            self.source_gen
+                .store(inner.transport.source_gen, Ordering::SeqCst);
             inner.pipeline.clone()
         };
         let _ = self.close_output(&pipeline);

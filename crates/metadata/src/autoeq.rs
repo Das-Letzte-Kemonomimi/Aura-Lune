@@ -183,21 +183,14 @@ impl AutoEqCatalogClient {
                 "AutoEq returned HTTP {status} for {url}"
             )));
         }
-        if resp.content_length().is_some_and(|len| len > max_bytes) {
-            return Err(query_error(format!(
-                "AutoEq response is larger than {max_bytes} bytes"
-            )));
-        }
-        let mut resp = resp;
-        let mut bytes: Vec<u8> = Vec::new();
-        while let Some(chunk) = resp.chunk().await? {
-            if bytes.len() as u64 + chunk.len() as u64 > max_bytes {
-                return Err(query_error(format!(
-                    "AutoEq response is larger than {max_bytes} bytes"
-                )));
-            }
-            bytes.extend_from_slice(&chunk);
-        }
+        let bytes = http::read_bounded_body(resp, max_bytes)
+            .await
+            .map_err(|e| match e {
+                http::BodyError::TooLarge => {
+                    query_error(format!("AutoEq response is larger than {max_bytes} bytes"))
+                }
+                http::BodyError::Network(e) => e.into(),
+            })?;
         String::from_utf8(bytes).map_err(|_| query_error("AutoEq response is not valid UTF-8"))
     }
 

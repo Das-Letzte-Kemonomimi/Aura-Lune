@@ -152,6 +152,35 @@ async fn send_attempts(
     }
 }
 
+/// Why [`read_bounded_body`] gave up.
+#[derive(Debug, thiserror::Error)]
+pub enum BodyError {
+    #[error("The response is larger than allowed")]
+    TooLarge,
+    #[error(transparent)]
+    Network(#[from] reqwest::Error),
+}
+
+/// Reads a response of at most `max_bytes`. The size is checked while reading too, because a
+/// server may leave out `Content-Length`.
+pub async fn read_bounded_body(
+    mut resp: reqwest::Response,
+    max_bytes: u64,
+) -> Result<Vec<u8>, BodyError> {
+    let announced = resp.content_length().unwrap_or(0);
+    if announced > max_bytes {
+        return Err(BodyError::TooLarge);
+    }
+    let mut bytes = Vec::with_capacity(announced as usize);
+    while let Some(chunk) = resp.chunk().await? {
+        if bytes.len() as u64 + chunk.len() as u64 > max_bytes {
+            return Err(BodyError::TooLarge);
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
+
 /// Minimum interval between consecutive requests to one service (e.g. MusicBrainz 1/s,
 /// AcoustID 3/s). Shared by client clones.
 #[derive(Debug)]

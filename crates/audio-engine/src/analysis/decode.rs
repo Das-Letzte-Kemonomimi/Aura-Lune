@@ -100,19 +100,7 @@ impl DecodeSession {
         let convert_sink_pad = audioconvert
             .static_pad("sink")
             .ok_or_else(|| "audioconvert has no sink pad".to_string())?;
-        uridecodebin.connect_pad_added(move |_bin, src_pad| {
-            if convert_sink_pad.is_linked() {
-                return;
-            }
-            let caps = src_pad
-                .current_caps()
-                .unwrap_or_else(|| src_pad.query_caps(None));
-            if let Some(structure) = caps.structure(0) {
-                if structure.name().starts_with("audio/") {
-                    let _ = src_pad.link(&convert_sink_pad);
-                }
-            }
-        });
+        crate::pads::connect_audio_pad(&uridecodebin, convert_sink_pad);
 
         let session = Self { pipeline, appsink };
         session

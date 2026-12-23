@@ -21,13 +21,17 @@ mod graph;
 mod output;
 mod probes;
 mod queue_ops;
+mod seek;
 mod sink;
 mod snapshot;
 mod sound_profile;
 mod source;
+mod stems;
 mod track_gain;
 mod track_source;
+mod track_switch;
 mod transport;
+mod volume_fader;
 
 pub use snapshot::EngineStatusSnapshot;
 
@@ -73,12 +77,69 @@ pub enum PlayerEvent {
     Tag(String),
 }
 
-/// Internal state of the audio pipeline.
-struct PipelineInner {
-    pipeline: gst::Pipeline,
+/// Where playback is: its state, its position and a seek in progress.
+struct TransportState {
+    state: PlaybackState,
+    cached_duration: Option<Duration>,
+    base_media_pos: Duration,
+    base_sink_pts: Duration,
+    /// Deferred seek target stored while the pipeline was `State::Null` (or unprerolled),
+    /// applied silently in `State::Paused` before transitioning to `Playing`.
+    pending_seek: Option<Duration>,
+    /// True while volume is held at `0.0` waiting for `MessageView::AsyncDone` to finish `pending_seek`.
+    deferred_seek_muted: bool,
+    deferred_seek_started_at: Option<Instant>,
+    /// The end-of-track fade has lowered the volume, see `end_fade.rs`.
+    end_fading: bool,
+    /// Stream `concat` switched to while a track change was under way, see `complete_handover`.
+    deferred_handover: Option<gst::GroupId>,
+    seek_seq: u64,
+    source_gen: u64,
+    crossfade_duration_ms: u64,
+}
+
+/// The sound settings as the listener chose them; the elements follow.
+struct EffectsState {
+    equalizer_state: EqualizerState,
+    eq_preamp_db: f64,
+    /// Bass Boost low-shelf gain in dB (0 = off); independent of `equalizer_state`.
+    bass_boost_db: f64,
+    /// User preamp (dB), always applied regardless of the equalisers.
+    user_preamp_db: f64,
+    parametric_eq_state: ParametricEqState,
+    dynamics_state: DynamicsState,
+    replaygain_config: ReplayGainConfig,
+    /// Whether ReplayGain uses Album Gain right now.
+    replaygain_album_mode: bool,
+    crossfeed_config: CrossfeedConfig,
+    silence_trimming_config: SilenceTrimmingConfig,
+    reverb_enabled: bool,
+    reverb_room_size: f64,
+    reverb_damping: f64,
+    reverb_width: f64,
+    reverb_level: f64,
+}
+
+/// What is loaded: a track with its decoders, or the stems of one.
+#[derive(Default)]
+struct SourceState {
     /// The decoders of the playing track and its neighbour at a track change (not used for stems).
     deck: Option<deck::Deck>,
     current_uri: Option<String>,
+    /// URI of the track a section of which is being looped (A-B), see `set_section_loop`.
+    looped_section_uri: Option<String>,
+    stem_mixer_elements: Option<StemMixerHandles>,
+    stem_mixer_state: StemMixerState,
+    original_track_uri: Option<String>,
+    active_stem_project_id: Option<i64>,
+}
+
+/// Internal state of the audio pipeline.
+struct PipelineInner {
+    transport: TransportState,
+    effects: EffectsState,
+    source: SourceState,
+    pipeline: gst::Pipeline,
     queue_in: gst::Element,
     _audioconvert_in: gst::Element,
     dsp: crate::dsp_node::AuraluneDsp,
@@ -102,52 +163,11 @@ struct PipelineInner {
     sink: gst::Element,
     audio_buffer_ms: u64,
     dsp_block_size: usize,
-    state: PlaybackState,
-    cached_duration: Option<Duration>,
     dsp_params: DspParams,
     cached_capabilities: DspCapabilities,
     last_active_dsp: Option<DspParams>,
-    equalizer_state: EqualizerState,
-    eq_preamp_db: f64,
-    /// Bass Boost low-shelf gain in dB (0 = off); independent of `equalizer_state`.
-    bass_boost_db: f64,
-    /// User preamp (dB), always applied regardless of the equalisers.
-    user_preamp_db: f64,
-    parametric_eq_state: ParametricEqState,
-    dynamics_state: DynamicsState,
-    replaygain_config: ReplayGainConfig,
-    /// Whether ReplayGain uses Album Gain right now.
-    replaygain_album_mode: bool,
-    crossfeed_config: CrossfeedConfig,
-    silence_trimming_config: SilenceTrimmingConfig,
-    reverb_enabled: bool,
-    reverb_room_size: f64,
-    reverb_damping: f64,
-    reverb_width: f64,
-    reverb_level: f64,
-    base_media_pos: Duration,
-    base_sink_pts: Duration,
-    /// Deferred seek target stored while the pipeline was `State::Null` (or unprerolled),
-    /// applied silently in `State::Paused` before transitioning to `Playing`.
-    pending_seek: Option<Duration>,
-    /// True while volume is held at `0.0` waiting for `MessageView::AsyncDone` to finish `pending_seek`.
-    deferred_seek_muted: bool,
-    deferred_seek_started_at: Option<Instant>,
-    /// The end-of-track fade has lowered the volume, see `end_fade.rs`.
-    end_fading: bool,
-    /// Stream `concat` switched to while a track change was under way, see `complete_handover`.
-    deferred_handover: Option<gst::GroupId>,
-    /// URI of the track a section of which is being looped (A-B), see `set_section_loop`.
-    looped_section_uri: Option<String>,
-    seek_seq: u64,
-    source_gen: u64,
     _stereo_widener: gst::Element,
     stereo_widener_config: probes::WidenerControl,
-    crossfade_duration_ms: u64,
-    stem_mixer_elements: Option<StemMixerHandles>,
-    stem_mixer_state: StemMixerState,
-    original_track_uri: Option<String>,
-    active_stem_project_id: Option<i64>,
 }
 
 struct StemMixerHandles {
@@ -171,8 +191,8 @@ impl PipelineInner {
     /// so a disabled equaliser never colours the sound.
     fn apply_equalizer_bands(&self) {
         for i in 0..10 {
-            let val = if self.equalizer_state.enabled {
-                self.equalizer_state.bands[i]
+            let val = if self.effects.equalizer_state.enabled {
+                self.effects.equalizer_state.bands[i]
             } else {
                 0.0
             };
@@ -182,11 +202,11 @@ impl PipelineInner {
 
     fn update_preamp_volume(&self) {
         let total_db = domain::equalizer::combined_preamp_db(
-            self.user_preamp_db,
-            self.equalizer_state.enabled,
-            self.eq_preamp_db,
-            self.parametric_eq_state.enabled,
-            self.parametric_eq_state.preamp_db,
+            self.effects.user_preamp_db,
+            self.effects.equalizer_state.enabled,
+            self.effects.eq_preamp_db,
+            self.effects.parametric_eq_state.enabled,
+            self.effects.parametric_eq_state.preamp_db,
         );
         let linear = 10.0f64.powf(total_db / 20.0);
         self.peq_preamp.set_property("volume", linear);
@@ -195,9 +215,9 @@ impl PipelineInner {
     /// Whether the limiter should run, from the user switch and the ReplayGain settings.
     fn effective_limiter_enabled(&self) -> bool {
         domain::replaygain::effective_limiter_enabled(
-            self.dynamics_state.limiter.enabled,
-            self.replaygain_config.mode,
-            self.replaygain_config.prevent_clipping,
+            self.effects.dynamics_state.limiter.enabled,
+            self.effects.replaygain_config.mode,
+            self.effects.replaygain_config.prevent_clipping,
         )
     }
 
@@ -290,7 +310,7 @@ pub struct AudioEngine {
     ramp_generation: Arc<AtomicU64>,
     atomic_volume: Arc<AtomicU64>,
     /// Persistent fader worker handle (exits cleanly when the last engine clone drops).
-    volume_fader: Option<fades::VolumeFader>,
+    volume_fader: Option<volume_fader::VolumeFader>,
     /// Fast lock-free mirror of `silence_trimming_config.enabled` checked on every ticker frame.
     silence_trimming_enabled: Arc<AtomicBool>,
     /// Latched by the clip probes (`probes::install_clip_probes`) when a sample exceeds 0 dBFS.
@@ -318,7 +338,7 @@ pub struct AudioEngine {
 impl Drop for PipelineInner {
     fn drop(&mut self) {
         let _ = self.pipeline.set_state(gst::State::Null);
-        if let Some(deck) = self.deck.take() {
+        if let Some(deck) = self.source.deck.take() {
             deck.remove(&self.pipeline);
         }
     }

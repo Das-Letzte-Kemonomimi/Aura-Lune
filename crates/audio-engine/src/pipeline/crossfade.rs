@@ -81,7 +81,7 @@ impl AudioEngine {
             let Some(duration) = Self::duration_locked(&mut inner) else {
                 return;
             };
-            let Some(deck) = inner.deck.as_mut() else {
+            let Some(deck) = inner.source.deck.as_mut() else {
                 return;
             };
             find_slot(deck, duration).is_some_and(|slot| {
@@ -102,7 +102,7 @@ impl AudioEngine {
         };
         if !scheduled {
             let following = self.drop_next_unlocked();
-            if let Some(deck) = self.inner.lock_safe().deck.as_mut() {
+            if let Some(deck) = self.inner.lock_safe().source.deck.as_mut() {
                 deck.rejected = following;
             }
         }
@@ -118,7 +118,11 @@ impl AudioEngine {
         self.retire_outgoing_unlocked();
         let following = {
             let inner = self.inner.lock_safe();
-            let next = inner.deck.as_ref().and_then(|deck| deck.next.as_ref());
+            let next = inner
+                .source
+                .deck
+                .as_ref()
+                .and_then(|deck| deck.next.as_ref());
             let Some(next) = next else {
                 return;
             };
@@ -134,7 +138,7 @@ impl AudioEngine {
             let sink_pos = Self::query_raw_sink_position(&inner);
             let position = Self::calculate_media_position(&mut inner);
             let pipeline = inner.pipeline.clone();
-            let Some(deck) = inner.deck.as_mut() else {
+            let Some(deck) = inner.source.deck.as_mut() else {
                 return;
             };
             let Some(next) = deck.next.take() else {
@@ -157,7 +161,7 @@ impl AudioEngine {
                 None
             };
             let into_new = position.map_or(Duration::ZERO, |p| p.saturating_sub(starts_at));
-            let sink_pts = sink_pos.unwrap_or(inner.base_sink_pts);
+            let sink_pts = sink_pos.unwrap_or(inner.transport.base_sink_pts);
             self.adopt_current_source(&mut inner, into_new, sink_pts);
             (finished, promoted_bin)
         };
@@ -182,7 +186,7 @@ impl AudioEngine {
         let (pipeline, join, outgoing) = {
             let mut inner = self.inner.lock_safe();
             let pipeline = inner.pipeline.clone();
-            let Some(deck) = inner.deck.as_mut() else {
+            let Some(deck) = inner.source.deck.as_mut() else {
                 return;
             };
             let Some(outgoing) = deck.outgoing.take() else {
@@ -207,10 +211,10 @@ impl AudioEngine {
         let source_guard = self.source_lock.lock_safe();
         let (outgoing, from, length, volume, settings) = {
             let mut inner = self.inner.lock_safe();
-            if inner.state != PlaybackState::Playing
-                || inner.crossfade_duration_ms == 0
-                || inner.pending_seek.is_some()
-                || inner.deferred_seek_muted
+            if inner.transport.state != PlaybackState::Playing
+                || inner.transport.crossfade_duration_ms == 0
+                || inner.transport.pending_seek.is_some()
+                || inner.transport.deferred_seek_muted
             {
                 return Crossfade::Refused;
             }
@@ -220,13 +224,13 @@ impl AudioEngine {
             ) else {
                 return Crossfade::Refused;
             };
-            let Some(deck) = inner.deck.as_ref() else {
+            let Some(deck) = inner.source.deck.as_ref() else {
                 return Crossfade::Refused;
             };
             if !deck.is_mixer() || !deck.current.spec().is_local_file() {
                 return Crossfade::Refused;
             }
-            let requested = Duration::from_millis(inner.crossfade_duration_ms);
+            let requested = Duration::from_millis(inner.transport.crossfade_duration_ms);
             let length = overlap(requested, duration.saturating_sub(position), None);
             if length < MIN_OVERLAP {
                 return Crossfade::Refused;
@@ -273,8 +277,8 @@ impl AudioEngine {
         };
         {
             let mut inner = self.inner.lock_safe();
-            inner.deck = Some(deck);
-            inner.active_stem_project_id = None;
+            inner.source.deck = Some(deck);
+            inner.source.active_stem_project_id = None;
             self.adopt_current_source(&mut inner, Duration::ZERO, Duration::ZERO);
         }
         drop(source_guard);
@@ -315,6 +319,7 @@ impl AudioEngine {
     pub(super) fn needs_restart_to_seek(&self) -> bool {
         let inner = self.inner.lock_safe();
         inner
+            .source
             .deck
             .as_ref()
             .is_some_and(|deck| deck.current.has_ended() || deck.outgoing.is_some())
@@ -326,13 +331,13 @@ impl AudioEngine {
     pub(super) fn reset_mixer_for_seek_unlocked(&self) {
         let mixed = {
             let inner = self.inner.lock_safe();
-            inner.deck.as_ref().is_some_and(Deck::is_mixer)
+            inner.source.deck.as_ref().is_some_and(Deck::is_mixer)
         };
         if !mixed {
             return;
         }
         self.drop_next_unlocked();
-        if let Some(deck) = self.inner.lock_safe().deck.as_ref() {
+        if let Some(deck) = self.inner.lock_safe().source.deck.as_ref() {
             deck.current.reset_offset();
         }
     }

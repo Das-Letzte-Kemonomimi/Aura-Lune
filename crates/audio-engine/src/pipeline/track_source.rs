@@ -360,13 +360,10 @@ fn build_decoder(spec: &SourceSpec) -> Result<gst::Element, AudioEngineError> {
     Ok(decoder)
 }
 
-/// Connects the decoder's audio stream (other streams, such as cover art, stay unconnected).
+/// Connects the decoder's audio stream. A decoder that starts over
+/// adds its pad again, which then takes the place of the old one.
 fn link_audio_pad(pad: &gst::Pad, sink: &gst::Pad) {
-    let caps = pad.current_caps().unwrap_or_else(|| pad.query_caps(None));
-    if !caps
-        .structure(0)
-        .is_some_and(|s| s.name().starts_with("audio/"))
-    {
+    if !crate::pads::is_audio_pad(pad) {
         return;
     }
     if let Some(peer) = sink.peer() {

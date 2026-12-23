@@ -96,7 +96,7 @@ impl AudioEngine {
     /// Whether what is loaded can seek. A track is asked directly: a mixer answers "no" whatever
     /// feeds it.
     fn can_seek(&self, pipeline: &gst::Pipeline) -> bool {
-        if let Some(deck) = &self.inner.lock_safe().deck {
+        if let Some(deck) = &self.inner.lock_safe().source.deck {
             return deck.current.is_seekable();
         }
         let mut seeking = gst::query::Seeking::new(gst::Format::Time);
@@ -114,14 +114,14 @@ impl AudioEngine {
         self.bump_fade_generation();
         let (state, position, sink, volume, dsp, unused_reverb) = {
             let mut inner = self.inner.lock_safe();
-            let pending = inner.pending_seek.take();
+            let pending = inner.transport.pending_seek.take();
             let position = seek_to
                 .or(pending)
                 .or_else(|| Self::calculate_media_position(&mut inner));
-            inner.deferred_seek_muted = false;
-            inner.deferred_seek_started_at = None;
+            inner.transport.deferred_seek_muted = false;
+            inner.transport.deferred_seek_started_at = None;
             (
-                inner.state,
+                inner.transport.state,
                 position,
                 inner.sink.clone(),
                 inner.volume.clone(),
@@ -151,13 +151,13 @@ impl AudioEngine {
         {
             let mut inner = self.inner.lock_safe();
             let base = resume_at.unwrap_or(Duration::ZERO);
-            inner.base_media_pos = base;
-            inner.base_sink_pts = base;
+            inner.transport.base_media_pos = base;
+            inner.transport.base_sink_pts = base;
             if deferred {
                 // Stay muted until `MessageView::AsyncDone` applies the seek.
-                inner.pending_seek = resume_at;
-                inner.deferred_seek_muted = true;
-                inner.deferred_seek_started_at = Some(Instant::now());
+                inner.transport.pending_seek = resume_at;
+                inner.transport.deferred_seek_muted = true;
+                inner.transport.deferred_seek_started_at = Some(Instant::now());
             }
         }
 

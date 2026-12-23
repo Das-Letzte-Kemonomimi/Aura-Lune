@@ -350,7 +350,7 @@ fn lru_cache_budget_zero_prunes_orphaned_sidecars_and_waveforms() {
 
 #[test]
 fn browse_disk_cache_persists_categories_covers_and_isolates_scopes() {
-    use providers::browse_cache::{browse_cache_file, compute_scope_hash, BrowseDiskCache};
+    use providers::browse_cache::{browse_cache_file, compute_scope_hash, ProviderBrowseCache};
     use providers::youtube::cache::is_audio_cache_filename;
     use providers::BrowseCategory;
     use std::collections::HashMap;
@@ -369,7 +369,7 @@ fn browse_disk_cache_persists_categories_covers_and_isolates_scopes() {
 
     let scope_a = compute_scope_hash(&["youtube", "guest"]);
     let scope_b = compute_scope_hash(&["youtube", "user@example.com"]);
-    let cache_a = BrowseDiskCache::new(Some(&dir), "youtube", scope_a.clone(), true);
+    let cache_a = ProviderBrowseCache::new(Some(&dir), "youtube", scope_a.clone(), true);
 
     let mut cats = vec![BrowseCategory {
         id: "jpop".to_string(),
@@ -387,12 +387,12 @@ fn browse_disk_cache_persists_categories_covers_and_isolates_scopes() {
     );
     cache_a.save_category_covers(&HashMap::from([("jpop".to_string(), cover_url.clone())]));
 
-    let reopened = BrowseDiskCache::new(Some(&dir), "youtube", scope_a, true);
+    let reopened = ProviderBrowseCache::new(Some(&dir), "youtube", scope_a, true);
     let loaded = reopened.load_fresh_categories().expect("fresh categories");
     assert_eq!(loaded.len(), 1);
     assert_eq!(loaded[0].cover_url.as_deref(), Some(cover_url.as_str()));
 
-    let different_scope = BrowseDiskCache::new(Some(&dir), "youtube", scope_b, true);
+    let different_scope = ProviderBrowseCache::new(Some(&dir), "youtube", scope_b, true);
     assert!(different_scope.load_fresh_categories().is_none());
 
     reopened.clear();

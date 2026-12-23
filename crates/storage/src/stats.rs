@@ -1,5 +1,6 @@
 //! Favourites, ratings, play counters and smart queries (smart playlists).
 
+use crate::sql_helpers::unix_now_secs;
 use crate::{Database, StorageError, TrackRecord};
 
 impl Database {
@@ -70,10 +71,7 @@ impl Database {
         &self,
         limit: i64,
     ) -> Result<Vec<TrackRecord>, StorageError> {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs() as i64;
+        let now = unix_now_secs();
         let mut conn = self.pool.acquire().await?;
         forgotten_tracks(&mut conn, now, limit).await
     }

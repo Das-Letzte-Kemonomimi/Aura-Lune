@@ -18,19 +18,19 @@ impl AudioEngine {
     /// Returns the current gains of the 10 graphic equalizer bands (in dB).
     pub fn get_equalizer_bands(&self) -> [f64; 10] {
         let inner = self.inner.lock_safe();
-        inner.equalizer_state.bands
+        inner.effects.equalizer_state.bands
     }
 
     /// Whether the graphic equalizer is enabled.
     pub fn is_equalizer_enabled(&self) -> bool {
         let inner = self.inner.lock_safe();
-        inner.equalizer_state.enabled
+        inner.effects.equalizer_state.enabled
     }
 
     /// Enables or disables the graphic equalizer (bypass, without removing it from the pipeline).
     pub fn set_equalizer_enabled(&self, enabled: bool) {
         let mut inner = self.inner.lock_safe();
-        inner.equalizer_state.enabled = enabled;
+        inner.effects.equalizer_state.enabled = enabled;
         if let Ok(transform) = inner
             .equalizer
             .clone()
@@ -40,7 +40,7 @@ impl AudioEngine {
         }
         for i in 0..10 {
             let val = if enabled {
-                inner.equalizer_state.bands[i]
+                inner.effects.equalizer_state.bands[i]
             } else {
                 0.0
             };
@@ -54,7 +54,7 @@ impl AudioEngine {
     /// reaches the filter when the user switches the equalizer on.
     pub fn set_equalizer_band(&self, band: usize, gain_db: f64) -> Result<(), AudioEngineError> {
         let mut inner = self.inner.lock_safe();
-        if inner.equalizer_state.set_band(band, gain_db) {
+        if inner.effects.equalizer_state.set_band(band, gain_db) {
             inner.apply_equalizer_bands();
         }
         inner.update_preamp_volume();
@@ -66,7 +66,7 @@ impl AudioEngine {
     pub fn set_equalizer_bands(&self, bands: &[f64; 10]) -> Result<(), AudioEngineError> {
         let mut inner = self.inner.lock_safe();
         for (i, &gain) in bands.iter().enumerate() {
-            inner.equalizer_state.set_band(i, gain);
+            inner.effects.equalizer_state.set_band(i, gain);
         }
         inner.apply_equalizer_bands();
         inner.update_preamp_volume();
@@ -76,7 +76,7 @@ impl AudioEngine {
     /// Sets the graphic equalizer preamp gain in dB.
     pub fn set_equalizer_preamp(&self, preamp_db: f64) {
         let mut inner = self.inner.lock_safe();
-        inner.eq_preamp_db = clamp_eq_preamp(preamp_db);
+        inner.effects.eq_preamp_db = clamp_eq_preamp(preamp_db);
         inner.update_preamp_volume();
     }
 
@@ -94,11 +94,11 @@ impl AudioEngine {
     /// the bands, then the switch. A boost never reaches the output with the previous preamp.
     pub(super) fn apply_graphic_eq(&self, bands: &[f64; 10], preamp_db: f64, enabled: bool) {
         let mut inner = self.inner.lock_safe();
-        inner.eq_preamp_db = clamp_eq_preamp(preamp_db);
+        inner.effects.eq_preamp_db = clamp_eq_preamp(preamp_db);
         for (i, &gain) in bands.iter().enumerate() {
-            inner.equalizer_state.set_band(i, gain);
+            inner.effects.equalizer_state.set_band(i, gain);
         }
-        inner.equalizer_state.enabled = enabled;
+        inner.effects.equalizer_state.enabled = enabled;
         if let Ok(transform) = inner
             .equalizer
             .clone()
@@ -113,14 +113,14 @@ impl AudioEngine {
     /// Returns the current graphic equalizer preamp gain in dB.
     pub fn get_equalizer_preamp(&self) -> f64 {
         let inner = self.inner.lock_safe();
-        inner.eq_preamp_db
+        inner.effects.eq_preamp_db
     }
 
     /// Sets the user preamp in dB (-15.0 to +15.0). It is always applied, even with both
     /// equalizers off, and adds to the EQ-coupled preamps on the shared preamp element.
     pub fn set_user_preamp(&self, preamp_db: f64) {
         let mut inner = self.inner.lock_safe();
-        inner.user_preamp_db = if preamp_db.is_finite() {
+        inner.effects.user_preamp_db = if preamp_db.is_finite() {
             preamp_db.clamp(
                 domain::equalizer::USER_PREAMP_MIN_DB,
                 domain::equalizer::USER_PREAMP_MAX_DB,
@@ -133,7 +133,7 @@ impl AudioEngine {
 
     /// Returns the current user preamp in dB.
     pub fn get_user_preamp(&self) -> f64 {
-        self.inner.lock_safe().user_preamp_db
+        self.inner.lock_safe().effects.user_preamp_db
     }
 
     /// Returns the gain (dB) the shared preamp element currently applies: user preamp plus
@@ -156,13 +156,13 @@ impl AudioEngine {
     /// Returns the current parametric equalizer state.
     pub fn get_parametric_eq_state(&self) -> ParametricEqState {
         let inner = self.inner.lock_safe();
-        inner.parametric_eq_state.clone()
+        inner.effects.parametric_eq_state.clone()
     }
 
     /// Whether the parametric equalizer is enabled.
     pub fn is_parametric_eq_enabled(&self) -> bool {
         let inner = self.inner.lock_safe();
-        inner.parametric_eq_state.enabled
+        inner.effects.parametric_eq_state.enabled
     }
 
     /// Sets and applies the complete parametric equalizer state (bands, preamp, bypass).
@@ -171,7 +171,7 @@ impl AudioEngine {
         state: &ParametricEqState,
     ) -> Result<(), AudioEngineError> {
         let mut inner = self.inner.lock_safe();
-        inner.parametric_eq_state = state.clone();
+        inner.effects.parametric_eq_state = state.clone();
 
         let enabled = state.enabled;
 
@@ -245,7 +245,7 @@ impl AudioEngine {
     pub fn set_parametric_eq_enabled(&self, enabled: bool) -> Result<(), AudioEngineError> {
         let mut state = {
             let inner = self.inner.lock_safe();
-            inner.parametric_eq_state.clone()
+            inner.effects.parametric_eq_state.clone()
         };
         state.enabled = enabled;
         self.set_parametric_eq_state(&state)
@@ -255,7 +255,7 @@ impl AudioEngine {
     pub fn set_parametric_eq_preamp(&self, preamp_db: f64) -> Result<(), AudioEngineError> {
         let mut state = {
             let inner = self.inner.lock_safe();
-            inner.parametric_eq_state.clone()
+            inner.effects.parametric_eq_state.clone()
         };
         state.preamp_db = preamp_db;
         self.set_parametric_eq_state(&state)

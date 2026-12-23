@@ -6,27 +6,24 @@ mod sync;
 
 pub use client::{compute_auth_token, NavidromeConfig, SubsonicClient};
 
-use crate::browse_cache::{compute_scope_hash, BrowseDiskCache};
+use crate::browse_cache::{compute_scope_hash, ProviderBrowseCache};
 use crate::model::{
     BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
     LimitationSeverity, ProviderAuthKind, ProviderAuthStatus, ProviderCapabilities,
     ProviderLimitation, ResolvedStream,
 };
 use crate::provider::MusicProvider;
-use crate::shared::{
-    hydrate_category_covers, resolve_cached_category_covers, validate_self_hosted_url,
-};
+use crate::shared::validate_self_hosted_url;
 use crate::ProviderError;
 use async_trait::async_trait;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 pub struct NavidromeProvider {
     config: Arc<NavidromeConfig>,
     client: Arc<SubsonicClient>,
-    category_covers: RwLock<HashMap<String, String>>,
-    browse_cache: BrowseDiskCache,
+    browse_cache: ProviderBrowseCache,
 }
 
 impl NavidromeProvider {
@@ -40,7 +37,7 @@ impl NavidromeProvider {
         cache_enabled: bool,
     ) -> Self {
         let scope_hash = compute_scope_hash(&["navidrome", &config.server_url, &config.username]);
-        let browse_cache = BrowseDiskCache::new(
+        let browse_cache = ProviderBrowseCache::new(
             browse_cache_dir.as_deref(),
             "navidrome",
             scope_hash,
@@ -49,7 +46,6 @@ impl NavidromeProvider {
         Self {
             config: Arc::new(config),
             client: Arc::new(SubsonicClient::new()),
-            category_covers: RwLock::new(HashMap::new()),
             browse_cache,
         }
     }
@@ -250,7 +246,7 @@ impl MusicProvider for NavidromeProvider {
 
     async fn browse_categories(&self) -> Result<Vec<BrowseCategory>, ProviderError> {
         if let Some(mut cached) = self.browse_cache.load_fresh_categories() {
-            hydrate_category_covers(&self.category_covers, Some(&self.browse_cache), &mut cached);
+            self.browse_cache.fill_category_covers(&mut cached);
             return Ok(cached);
         }
         let body = self
@@ -258,11 +254,7 @@ impl MusicProvider for NavidromeProvider {
             .get_json(&self.config, "getGenres.view", &[])
             .await?;
         let mut categories = parser::parse_genres_to_categories(&body)?;
-        hydrate_category_covers(
-            &self.category_covers,
-            Some(&self.browse_cache),
-            &mut categories,
-        );
+        self.browse_cache.fill_category_covers(&mut categories);
         self.browse_cache.save_categories(&mut categories);
         Ok(categories)
     }
@@ -273,12 +265,8 @@ impl MusicProvider for NavidromeProvider {
     ) -> HashMap<String, String> {
         let client = Arc::clone(&self.client);
         let config = Arc::clone(&self.config);
-        resolve_cached_category_covers(
-            &self.category_covers,
-            Some(&self.browse_cache),
-            categories,
-            6,
-            move |cat| {
+        self.browse_cache
+            .resolve_category_covers(categories, 6, move |cat| {
                 let client = Arc::clone(&client);
                 let config = Arc::clone(&config);
                 async move {
@@ -334,9 +322,8 @@ impl MusicProvider for NavidromeProvider {
                             .and_then(|s| s.items.into_iter().find_map(|i| i.cover_url))
                     }
                 }
-            },
-        )
-        .await
+            })
+            .await
     }
 
     async fn browse_category_items(
@@ -526,9 +513,6 @@ impl MusicProvider for NavidromeProvider {
 
     async fn clear_stream_cache(&self) -> Result<u64, ProviderError> {
         self.browse_cache.clear();
-        if let Ok(mut guard) = self.category_covers.write() {
-            guard.clear();
-        }
         Ok(0)
     }
 }

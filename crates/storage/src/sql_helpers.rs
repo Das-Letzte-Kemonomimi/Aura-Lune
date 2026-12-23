@@ -1,0 +1,48 @@
+//! Pieces of SQL and row mapping that several modules share.
+
+use crate::{StorageError, TrackRecord};
+use sqlx::sqlite::SqliteRow;
+use sqlx::{FromRow, Row, SqliteConnection};
+
+/// Values bound to one `IN (…)`. SQLite limits the variables of a statement.
+pub(crate) const SQLITE_IN_CHUNK: usize = 500;
+
+/// `?, ?, ?` for an `IN (…)` with `len` values.
+pub(crate) fn in_placeholders(len: usize) -> String {
+    vec!["?"; len].join(", ")
+}
+
+pub(crate) fn unix_now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs() as i64
+}
+
+/// Start of a query whose rows [`track_with_album_from_row`] reads.
+pub(crate) const SELECT_TRACK_WITH_ALBUM: &str =
+    "SELECT t.*, a.title AS __album_title FROM tracks t LEFT JOIN albums a ON a.id = t.album_id";
+
+/// A track and the title of its album.
+pub(crate) fn track_with_album_from_row(
+    row: &SqliteRow,
+) -> Result<(TrackRecord, Option<String>), StorageError> {
+    Ok((
+        TrackRecord::from_row(row)?,
+        row.try_get("__album_title").ok(),
+    ))
+}
+
+/// Deletes an album that has no tracks left.
+pub(crate) async fn prune_empty_album_conn(
+    conn: &mut SqliteConnection,
+    album_id: i64,
+) -> Result<(), StorageError> {
+    sqlx::query(
+        "DELETE FROM albums WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM tracks WHERE album_id = ?1);",
+    )
+    .bind(album_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}

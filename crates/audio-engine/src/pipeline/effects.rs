@@ -6,23 +6,23 @@ impl AudioEngine {
     /// Returns the current Dynamics Studio state (compressor, saturator, limiter).
     pub fn get_dynamics_state(&self) -> DynamicsState {
         let inner = self.inner.lock_safe();
-        inner.dynamics_state
+        inner.effects.dynamics_state
     }
 
     pub fn is_compressor_enabled(&self) -> bool {
         let inner = self.inner.lock_safe();
-        inner.dynamics_state.compressor.enabled
+        inner.effects.dynamics_state.compressor.enabled
     }
 
     pub fn is_saturator_enabled(&self) -> bool {
         let inner = self.inner.lock_safe();
-        inner.dynamics_state.saturator.enabled
+        inner.effects.dynamics_state.saturator.enabled
     }
 
     /// Applies a complete Dynamics Studio state on the fly, without clicks or gaps.
     pub fn set_dynamics_state(&self, state: &DynamicsState) -> Result<(), AudioEngineError> {
         let mut inner = self.inner.lock_safe();
-        inner.dynamics_state = *state;
+        inner.effects.dynamics_state = *state;
 
         // 1. Dynamics compressor
         let comp = state.compressor.clamped();
@@ -82,10 +82,10 @@ impl AudioEngine {
     /// Configures ReplayGain loudness normalisation (EBU R128 / ReplayGain 2.0).
     pub fn set_replaygain(&self, config: ReplayGainConfig) -> Result<(), AudioEngineError> {
         let mut inner = self.inner.lock_safe();
-        inner.replaygain_config = config;
+        inner.effects.replaygain_config = config;
         // Auto starts with Track Gain (safe for shuffle and mixed queues);
         // `apply_auto_replaygain` switches to Album Gain when a whole album plays.
-        inner.replaygain_album_mode = config.mode == ReplayGainMode::Album;
+        inner.effects.replaygain_album_mode = config.mode == ReplayGainMode::Album;
         inner.apply_replaygain();
         // RG Off drops only the ReplayGain clipping guard, never a user-enabled limiter.
         inner.apply_limiter_state();
@@ -99,9 +99,9 @@ impl AudioEngine {
     /// Adjusts the ReplayGain mode dynamically in Auto mode (Track vs Album Gain).
     pub fn apply_auto_replaygain(&self, is_same_album: bool, is_shuffle: bool) {
         let mut inner = self.inner.lock_safe();
-        if inner.replaygain_config.mode == ReplayGainMode::Auto {
+        if inner.effects.replaygain_config.mode == ReplayGainMode::Auto {
             let use_album_gain = is_same_album && !is_shuffle;
-            inner.replaygain_album_mode = use_album_gain;
+            inner.effects.replaygain_album_mode = use_album_gain;
             inner.apply_replaygain();
             debug!(
                 "ReplayGain Auto: album mode set to {} (same_album={}, shuffle={})",
@@ -112,18 +112,18 @@ impl AudioEngine {
 
     /// Whether ReplayGain currently uses Album Gain (true) or Track Gain (false).
     pub fn replaygain_album_mode(&self) -> bool {
-        self.inner.lock_safe().replaygain_album_mode
+        self.inner.lock_safe().effects.replaygain_album_mode
     }
 
     /// Returns the current ReplayGain configuration.
     pub fn replaygain_config(&self) -> ReplayGainConfig {
-        self.inner.lock_safe().replaygain_config
+        self.inner.lock_safe().effects.replaygain_config
     }
 
     /// Returns the current ReplayGain status: (target_gain_db, result_gain_db, effective limiter state).
     pub fn replaygain_status(&self) -> (f64, f64, bool) {
         let inner = self.inner.lock_safe();
-        if inner.replaygain_config.mode == ReplayGainMode::Off {
+        if inner.effects.replaygain_config.mode == ReplayGainMode::Off {
             return (0.0, 0.0, inner.effective_limiter_enabled());
         }
         let (target, result) = inner.replaygain_gains();
@@ -133,7 +133,7 @@ impl AudioEngine {
     /// Configures the Bauer stereophonic-to-binaural filter (crossfeed, bs2b) for headphone listening.
     pub fn set_crossfeed(&self, config: CrossfeedConfig) -> Result<(), AudioEngineError> {
         let mut inner = self.inner.lock_safe();
-        inner.crossfeed_config = config;
+        inner.effects.crossfeed_config = config;
         inner
             .crossfeed_bypass
             .store(!config.enabled, Ordering::Relaxed);
@@ -155,7 +155,7 @@ impl AudioEngine {
 
     /// Returns the current crossfeed configuration.
     pub fn crossfeed_config(&self) -> CrossfeedConfig {
-        self.inner.lock_safe().crossfeed_config
+        self.inner.lock_safe().effects.crossfeed_config
     }
 
     /// Whether bs2b is actually processing (its live passthrough flag), as opposed to the setting.
@@ -179,7 +179,7 @@ impl AudioEngine {
     ) -> Result<(), AudioEngineError> {
         let clamped = config.clamped();
         let mut inner = self.inner.lock_safe();
-        inner.silence_trimming_config = clamped;
+        inner.effects.silence_trimming_config = clamped;
         self.silence_trimming_enabled
             .store(clamped.enabled, Ordering::Relaxed);
         debug!(
@@ -196,7 +196,7 @@ impl AudioEngine {
 
     /// Returns the current silence-trimming configuration.
     pub fn silence_trimming_config(&self) -> SilenceTrimmingConfig {
-        self.inner.lock_safe().silence_trimming_config
+        self.inner.lock_safe().effects.silence_trimming_config
     }
 
     /// Enables or disables stereo widening.
@@ -235,14 +235,14 @@ impl AudioEngine {
     /// Enables or disables the true-peak limiter (rglimiter) and syncs the Dynamics Studio state.
     pub fn set_limiter_enabled(&self, enabled: bool) {
         let mut inner = self.inner.lock_safe();
-        inner.dynamics_state.limiter.enabled = enabled;
+        inner.effects.dynamics_state.limiter.enabled = enabled;
         inner.apply_limiter_state();
     }
 
     /// Whether the user switched the true-peak limiter on (Dynamics Studio), regardless of ReplayGain.
     pub fn is_limiter_enabled(&self) -> bool {
         let inner = self.inner.lock_safe();
-        inner.dynamics_state.limiter.enabled
+        inner.effects.dynamics_state.limiter.enabled
     }
 
     /// Whether rglimiter is actually running: the user switch or the ReplayGain clipping guard.
@@ -267,7 +267,7 @@ impl AudioEngine {
     pub fn set_bass_boost(&self, boost_db: f64) {
         let boost_db = domain::equalizer::clamp_bass_boost_db(boost_db);
         let mut inner = self.inner.lock_safe();
-        inner.bass_boost_db = boost_db;
+        inner.effects.bass_boost_db = boost_db;
         let enabled = boost_db > 0.0;
         if let Ok(child_proxy) = inner.bass_boost.clone().dynamic_cast::<gst::ChildProxy>() {
             if let Some(child) = child_proxy.child_by_index(0) {
@@ -289,6 +289,6 @@ impl AudioEngine {
 
     /// Returns the current Bass Boost gain in dB (0 = off).
     pub fn get_bass_boost(&self) -> f64 {
-        self.inner.lock_safe().bass_boost_db
+        self.inner.lock_safe().effects.bass_boost_db
     }
 }

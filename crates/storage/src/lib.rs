@@ -51,6 +51,7 @@ mod schema_v23;
 pub mod settings;
 pub mod smart_playlists;
 pub mod sound_profiles;
+mod sql_helpers;
 pub mod stats;
 pub mod stems;
 mod track_search;

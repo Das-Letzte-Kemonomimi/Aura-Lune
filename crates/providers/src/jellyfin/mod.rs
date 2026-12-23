@@ -6,25 +6,23 @@ mod sync;
 
 pub use client::{JellyfinClient, JellyfinConfig};
 
-use crate::browse_cache::{compute_scope_hash, BrowseDiskCache};
+use crate::browse_cache::{compute_scope_hash, ProviderBrowseCache};
 use crate::model::{
     encode_uri_segment, BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind,
     CollectionDetail, LimitationSeverity, ProviderAuthKind, ProviderAuthStatus,
     ProviderCapabilities, ProviderLimitation, ResolvedStream,
 };
 use crate::provider::MusicProvider;
-use crate::shared::{hydrate_category_covers, resolve_cached_category_covers};
 use crate::ProviderError;
 use async_trait::async_trait;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 pub struct JellyfinProvider {
     config: Arc<JellyfinConfig>,
     client: Arc<JellyfinClient>,
-    category_covers: RwLock<HashMap<String, String>>,
-    browse_cache: BrowseDiskCache,
+    browse_cache: ProviderBrowseCache,
 }
 
 impl JellyfinProvider {
@@ -38,7 +36,7 @@ impl JellyfinProvider {
         cache_enabled: bool,
     ) -> Self {
         let scope_hash = compute_scope_hash(&["jellyfin", &config.server_url, &config.user_id]);
-        let browse_cache = BrowseDiskCache::new(
+        let browse_cache = ProviderBrowseCache::new(
             browse_cache_dir.as_deref(),
             "jellyfin",
             scope_hash,
@@ -47,7 +45,6 @@ impl JellyfinProvider {
         Self {
             config: Arc::new(config),
             client: Arc::new(JellyfinClient::new()),
-            category_covers: RwLock::new(HashMap::new()),
             browse_cache,
         }
     }
@@ -235,7 +232,7 @@ impl MusicProvider for JellyfinProvider {
     async fn browse_categories(&self) -> Result<Vec<BrowseCategory>, ProviderError> {
         self.client.require_configured(&self.config)?;
         if let Some(mut cached) = self.browse_cache.load_fresh_categories() {
-            hydrate_category_covers(&self.category_covers, Some(&self.browse_cache), &mut cached);
+            self.browse_cache.fill_category_covers(&mut cached);
             return Ok(cached);
         }
         let body = self
@@ -247,11 +244,7 @@ impl MusicProvider for JellyfinProvider {
             )
             .await?;
         let mut categories = parser::parse_genres_to_categories(&body);
-        hydrate_category_covers(
-            &self.category_covers,
-            Some(&self.browse_cache),
-            &mut categories,
-        );
+        self.browse_cache.fill_category_covers(&mut categories);
         self.browse_cache.save_categories(&mut categories);
         Ok(categories)
     }
@@ -265,12 +258,8 @@ impl MusicProvider for JellyfinProvider {
         }
         let client = Arc::clone(&self.client);
         let config = Arc::clone(&self.config);
-        resolve_cached_category_covers(
-            &self.category_covers,
-            Some(&self.browse_cache),
-            categories,
-            6,
-            move |cat| {
+        self.browse_cache
+            .resolve_category_covers(categories, 6, move |cat| {
                 let client = Arc::clone(&client);
                 let config = Arc::clone(&config);
                 async move {
@@ -346,9 +335,8 @@ impl MusicProvider for JellyfinProvider {
                             .find_map(|item| item.cover_url)
                     })
                 }
-            },
-        )
-        .await
+            })
+            .await
     }
 
     async fn browse_category_items(
@@ -637,9 +625,6 @@ impl MusicProvider for JellyfinProvider {
 
     async fn clear_stream_cache(&self) -> Result<u64, ProviderError> {
         self.browse_cache.clear();
-        if let Ok(mut guard) = self.category_covers.write() {
-            guard.clear();
-        }
         Ok(0)
     }
 

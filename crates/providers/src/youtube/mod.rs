@@ -19,7 +19,7 @@ pub use ytdlp::{
     DefaultYtDlpRunner, YtDlpRequest, YtDlpRunner, PRIMARY_PLAYER_CLIENT, TOOLS_SETTINGS_HINT,
 };
 
-use crate::browse_cache::{compute_scope_hash, BrowseDiskCache};
+use crate::browse_cache::{compute_scope_hash, ProviderBrowseCache};
 use crate::model::{
     encode_uri_segment, BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind,
     CollectionDetail, ProviderAuthKind, ProviderAuthStatus, ProviderCapabilities,
@@ -27,9 +27,8 @@ use crate::model::{
 };
 use crate::provider::MusicProvider;
 use crate::shared::{
-    hydrate_category_covers, now_epoch_ms, proxy_browse_section_covers, proxy_catalog_item_covers,
-    proxy_cover_url_if_remote, read_bounded_image_response, resolve_cached_category_covers,
-    ProviderHttp, StreamUrlCache,
+    now_epoch_ms, proxy_browse_section_covers, proxy_catalog_item_covers,
+    proxy_cover_url_if_remote, read_bounded_image_response, ProviderHttp, StreamUrlCache,
 };
 use crate::ProviderError;
 use async_trait::async_trait;
@@ -113,10 +112,9 @@ pub struct YouTubeMusicProvider {
     innertube: Arc<InnerTubeClient>,
     cover_http: ProviderHttp,
     stream_cache: StreamUrlCache,
-    browse_cache: BrowseDiskCache,
+    browse_cache: ProviderBrowseCache,
     fallback_clients: RwLock<HashSet<String>>,
     primary_client_failures: AtomicU32,
-    category_covers: Arc<RwLock<HashMap<String, String>>>,
     known_cover_urls: RwLock<HashMap<String, String>>,
     in_flight_downloads: Arc<tokio::sync::Mutex<HashMap<String, Weak<tokio::sync::Mutex<()>>>>>,
 }
@@ -137,7 +135,7 @@ impl YouTubeMusicProvider {
             "guest"
         };
         let scope_hash = compute_scope_hash(&["youtube", auth_scope]);
-        let browse_cache = BrowseDiskCache::new(
+        let browse_cache = ProviderBrowseCache::new(
             config.browse_cache_dir.as_deref(),
             "youtube",
             scope_hash,
@@ -151,7 +149,6 @@ impl YouTubeMusicProvider {
             browse_cache,
             fallback_clients: RwLock::new(HashSet::new()),
             primary_client_failures: AtomicU32::new(0),
-            category_covers: Arc::new(RwLock::new(HashMap::new())),
             known_cover_urls: RwLock::new(HashMap::new()),
             in_flight_downloads: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
         }
@@ -569,7 +566,7 @@ impl MusicProvider for YouTubeMusicProvider {
 
     async fn browse_categories(&self) -> Result<Vec<BrowseCategory>, ProviderError> {
         if let Some(mut cached) = self.browse_cache.load_fresh_categories() {
-            hydrate_category_covers(&self.category_covers, Some(&self.browse_cache), &mut cached);
+            self.browse_cache.fill_category_covers(&mut cached);
             return Ok(cached);
         }
         let body = self
@@ -584,11 +581,7 @@ impl MusicProvider for YouTubeMusicProvider {
         for cat in &mut categories {
             cat.cover_url = proxy_cover_url_if_remote("youtube", cat.cover_url.take());
         }
-        hydrate_category_covers(
-            &self.category_covers,
-            Some(&self.browse_cache),
-            &mut categories,
-        );
+        self.browse_cache.fill_category_covers(&mut categories);
         self.browse_cache.save_categories(&mut categories);
         Ok(categories)
     }
@@ -599,12 +592,8 @@ impl MusicProvider for YouTubeMusicProvider {
     ) -> HashMap<String, String> {
         let innertube = Arc::clone(&self.innertube);
         let cookie = self.cookie_opt().map(str::to_string);
-        resolve_cached_category_covers(
-            &self.category_covers,
-            Some(&self.browse_cache),
-            categories,
-            CATEGORY_COVER_CONCURRENCY,
-            move |cat| {
+        self.browse_cache
+            .resolve_category_covers(categories, CATEGORY_COVER_CONCURRENCY, move |cat| {
                 let innertube = Arc::clone(&innertube);
                 let cookie = cookie.clone();
                 async move {
@@ -624,9 +613,8 @@ impl MusicProvider for YouTubeMusicProvider {
                         .and_then(|body| parser::parse_first_playlist_cover(&body));
                     proxy_cover_url_if_remote("youtube", raw)
                 }
-            },
-        )
-        .await
+            })
+            .await
     }
 
     async fn browse_category_items(
@@ -836,9 +824,6 @@ impl MusicProvider for YouTubeMusicProvider {
     async fn clear_stream_cache(&self) -> Result<u64, ProviderError> {
         self.stream_cache.clear();
         self.browse_cache.clear();
-        if let Ok(mut guard) = self.category_covers.write() {
-            guard.clear();
-        }
         if let Ok(mut guard) = self.fallback_clients.write() {
             guard.clear();
         }

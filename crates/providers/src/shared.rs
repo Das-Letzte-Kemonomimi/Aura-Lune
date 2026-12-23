@@ -1,19 +1,14 @@
 //! Shared composed building blocks reused across music providers
 //! (HTTP client + retry + rate limiter, TTL stream cache, and server URL validation).
 
-use crate::browse_cache::BrowseDiskCache;
 use crate::model::{
-    build_provider_cover_url, BrowseCategory, BrowseSection, CatalogItem, ResolvedStream,
-    PROVIDER_COVER_URL_PREFIX,
+    build_provider_cover_url, BrowseSection, CatalogItem, ResolvedStream, PROVIDER_COVER_URL_PREFIX,
 };
 use crate::ProviderError;
-use metadata::http::{build_client, send_with_retry, RateLimiter};
+use metadata::http::{build_client, read_bounded_body, send_with_retry, BodyError, RateLimiter};
 use std::collections::HashMap;
-use std::future::Future;
-use std::sync::{Arc, RwLock};
+use std::sync::RwLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tokio::sync::Semaphore;
-use tokio::task::JoinSet;
 
 const MAX_CACHE_ENTRIES: usize = 512;
 
@@ -93,7 +88,7 @@ pub fn is_file_inside_dir(dir: &std::path::Path, path: &std::path::Path) -> bool
 /// Normalizes a `Content-Type` header (`image/png; charset=utf-8` -> `image/png`) and streams
 /// the image payload bounded by `metadata::MAX_COVER_BYTES`.
 pub async fn read_bounded_image_response(
-    mut resp: reqwest::Response,
+    resp: reqwest::Response,
     label: &str,
 ) -> Result<(Vec<u8>, String), ProviderError> {
     let status = resp.status();
@@ -117,53 +112,17 @@ pub async fn read_bounded_image_response(
         .unwrap_or("image/jpeg")
         .trim()
         .to_ascii_lowercase();
-    if resp
-        .content_length()
-        .is_some_and(|len| len > metadata::MAX_COVER_BYTES)
-    {
-        return Err(ProviderError::Validation(format!(
-            "{label} cover exceeds maximum allowed size"
-        )));
-    }
-    let mut bytes = Vec::with_capacity(
-        resp.content_length()
-            .unwrap_or(0)
-            .min(metadata::MAX_COVER_BYTES) as usize,
-    );
-    while let Some(chunk) = resp.chunk().await.map_err(|e| {
-        ProviderError::Network(domain::redact::redact_urls(&format!(
-            "Failed reading {label} cover bytes: {e}"
-        )))
-    })? {
-        if (bytes.len() as u64).saturating_add(chunk.len() as u64) > metadata::MAX_COVER_BYTES {
-            return Err(ProviderError::Validation(format!(
-                "{label} cover exceeds maximum allowed size"
-            )));
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    Ok((bytes, mime))
-}
-
-/// Hydrates missing category cover URLs from an in-memory map and an optional on-disk browse cache.
-pub fn hydrate_category_covers(
-    mem_cache: &RwLock<HashMap<String, String>>,
-    disk_cache: Option<&BrowseDiskCache>,
-    categories: &mut [BrowseCategory],
-) {
-    let disk_map = disk_cache
-        .map(BrowseDiskCache::get_fresh_cover_map)
-        .unwrap_or_default();
-    let mem_guard = mem_cache.read().ok();
-    for cat in categories.iter_mut() {
-        if cat.cover_url.as_ref().is_none_or(String::is_empty) {
-            if let Some(url) = mem_guard.as_ref().and_then(|c| c.get(&cat.id)) {
-                cat.cover_url = Some(url.clone());
-            } else if let Some(url) = disk_map.get(&cat.id) {
-                cat.cover_url = Some(url.clone());
+    let bytes = read_bounded_body(resp, metadata::MAX_COVER_BYTES)
+        .await
+        .map_err(|e| match e {
+            BodyError::TooLarge => {
+                ProviderError::Validation(format!("{label} cover exceeds maximum allowed size"))
             }
-        }
-    }
+            BodyError::Network(e) => ProviderError::Network(domain::redact::redact_urls(&format!(
+                "Failed reading {label} cover bytes: {e}"
+            ))),
+        })?;
+    Ok((bytes, mime))
 }
 
 /// Converts a remote `https://` cover URL into a CSP-safe `auralune-media://` proxy URL
@@ -198,86 +157,6 @@ pub fn proxy_browse_section_covers(provider_id: &str, sections: &mut [BrowseSect
     for section in sections.iter_mut() {
         proxy_catalog_item_covers(provider_id, &mut section.items);
     }
-}
-
-/// Shared concurrent resolver for category thumbnail covers across providers.
-/// Uses the in-memory `cache`, optional `disk_cache`, and limits concurrent network fetches.
-pub async fn resolve_cached_category_covers<F, Fut>(
-    cache: &RwLock<HashMap<String, String>>,
-    disk_cache: Option<&BrowseDiskCache>,
-    categories: &[BrowseCategory],
-    concurrency: usize,
-    fetch_one: F,
-) -> HashMap<String, String>
-where
-    F: Fn(BrowseCategory) -> Fut + Send + Sync + 'static,
-    Fut: Future<Output = Option<String>> + Send + 'static,
-{
-    let mut out = HashMap::new();
-    let mut pending = Vec::new();
-    let disk_map = disk_cache
-        .map(BrowseDiskCache::get_fresh_cover_map)
-        .unwrap_or_default();
-    {
-        let guard = cache.read().ok();
-        for cat in categories {
-            if let Some(existing) = cat.cover_url.as_ref().filter(|s| !s.is_empty()) {
-                out.insert(cat.id.clone(), existing.clone());
-            } else if let Some(cached) = guard.as_ref().and_then(|c| c.get(&cat.id)) {
-                out.insert(cat.id.clone(), cached.clone());
-            } else if let Some(disk_url) = disk_map.get(&cat.id) {
-                out.insert(cat.id.clone(), disk_url.clone());
-            } else {
-                pending.push(cat.clone());
-            }
-        }
-    }
-
-    if !out.is_empty() {
-        if let Ok(mut guard) = cache.write() {
-            for (k, v) in &out {
-                guard.entry(k.clone()).or_insert_with(|| v.clone());
-            }
-        }
-    }
-
-    if pending.is_empty() {
-        return out;
-    }
-
-    let sem = Arc::new(Semaphore::new(concurrency.max(1)));
-    let fetch_fn = Arc::new(fetch_one);
-    let mut join_set = JoinSet::new();
-
-    for cat in pending {
-        let sem_clone = Arc::clone(&sem);
-        let f = Arc::clone(&fetch_fn);
-        join_set.spawn(async move {
-            let Ok(_permit) = sem_clone.acquire_owned().await else {
-                return (cat.id, None);
-            };
-            let id = cat.id.clone();
-            let cover = f(cat).await;
-            (id, cover)
-        });
-    }
-
-    let mut fetched = Vec::new();
-    while let Some(joined) = join_set.join_next().await {
-        if let Ok((cat_id, Some(cover))) = joined {
-            fetched.push((cat_id, cover));
-        }
-    }
-    if let Ok(mut guard) = cache.write() {
-        for (cat_id, cover) in fetched {
-            guard.insert(cat_id.clone(), cover.clone());
-            out.insert(cat_id, cover);
-        }
-    }
-    if let Some(dc) = disk_cache {
-        dc.save_category_covers(&out);
-    }
-    out
 }
 
 #[derive(Debug, Clone)]

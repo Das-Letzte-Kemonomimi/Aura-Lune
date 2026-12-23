@@ -4,6 +4,7 @@
 //! `reconcile_albums` opens a write transaction only when at least one album or track actually
 //! needs to change.
 
+use crate::sql_helpers::{in_placeholders, prune_empty_album_conn, SQLITE_IN_CHUNK};
 use crate::{Database, StorageError};
 use domain::album_grouping::{
     album_dir_key, album_title_key, primary_artist_entry, resolve_album_artist,
@@ -17,7 +18,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Rows per multi-row `INSERT` into `track_artists` (4 parameters each).
 const CREDIT_INSERT_CHUNK: usize = 200;
-const SQLITE_IN_CHUNK: usize = 500;
 
 /// One canonical artist with the tracks it is credited on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -292,7 +292,7 @@ impl Database {
         }
 
         for album_id in old_album_ids {
-            Self::prune_empty_album_conn(&mut tx, album_id).await?;
+            prune_empty_album_conn(&mut tx, album_id).await?;
         }
         tx.commit().await?;
         Ok(changed_albums)
@@ -430,9 +430,7 @@ impl Database {
 
         let mut tracks: Vec<(i64, String)> = Vec::with_capacity(unique_ids.len());
         for chunk in unique_ids.chunks(SQLITE_IN_CHUNK) {
-            let placeholders = std::iter::repeat_n("?", chunk.len())
-                .collect::<Vec<_>>()
-                .join(", ");
+            let placeholders = in_placeholders(chunk.len());
             let sql = format!("SELECT id, artist FROM tracks WHERE id IN ({placeholders});");
             let mut q = sqlx::query(&sql);
             for id in chunk {
@@ -476,9 +474,7 @@ impl Database {
         }
 
         for chunk in unique_ids.chunks(SQLITE_IN_CHUNK) {
-            let placeholders = std::iter::repeat_n("?", chunk.len())
-                .collect::<Vec<_>>()
-                .join(", ");
+            let placeholders = in_placeholders(chunk.len());
             let sql = format!("DELETE FROM track_artists WHERE track_id IN ({placeholders});");
             let mut q = sqlx::query(&sql);
             for id in chunk {

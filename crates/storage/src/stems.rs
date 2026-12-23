@@ -1,3 +1,4 @@
+use crate::sql_helpers::unix_now_secs;
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection};
 use std::collections::HashMap;
@@ -14,10 +15,7 @@ impl Database {
         &self,
         data: &domain::analysis::StemSeparationData,
     ) -> Result<(), StorageError> {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs() as i64;
+        let now = unix_now_secs();
         sqlx::query(
             r#"
             INSERT INTO stem_tracks (
@@ -153,33 +151,8 @@ impl Database {
             None => return Ok(None),
         };
 
-        let status_str: String = row.get("status");
-        let status = match status_str.as_str() {
-            "separating" => domain::StemProjectStatus::Separating,
-            "ready" => domain::StemProjectStatus::Ready,
-            "failed" => domain::StemProjectStatus::Failed,
-            _ => domain::StemProjectStatus::Queued,
-        };
-
         let channels = self.get_stem_project_channels(project_id).await?;
-
-        Ok(Some(domain::StemProject {
-            id: row.get("id"),
-            track_id: row.get("track_id"),
-            track_hash: row.get("track_hash"),
-            title: row.get("title"),
-            artist: row.get("artist"),
-            album: row.get("album"),
-            cover_uri: row.get("cover_uri"),
-            status,
-            progress: row.get::<f64, _>("progress") as f32,
-            model_name: row.get("model_name"),
-            disk_size_bytes: row.get::<i64, _>("disk_size_bytes") as u64,
-            channels,
-            active_mix_name: row.get("active_mix_name"),
-            created_at: row.get("created_at"),
-            updated_at: row.get("updated_at"),
-        }))
+        Ok(Some(stem_project_from_row(&row, channels)))
     }
 
     /// Returns every stem project, newest first.
@@ -200,32 +173,8 @@ impl Database {
         let mut projects = Vec::new();
         for row in rows {
             let pid: i64 = row.get("id");
-            let status_str: String = row.get("status");
-            let status = match status_str.as_str() {
-                "separating" => domain::StemProjectStatus::Separating,
-                "ready" => domain::StemProjectStatus::Ready,
-                "failed" => domain::StemProjectStatus::Failed,
-                _ => domain::StemProjectStatus::Queued,
-            };
             let channels = channels_by_project.remove(&pid).unwrap_or_default();
-
-            projects.push(domain::StemProject {
-                id: pid,
-                track_id: row.get("track_id"),
-                track_hash: row.get("track_hash"),
-                title: row.get("title"),
-                artist: row.get("artist"),
-                album: row.get("album"),
-                cover_uri: row.get("cover_uri"),
-                status,
-                progress: row.get::<f64, _>("progress") as f32,
-                model_name: row.get("model_name"),
-                disk_size_bytes: row.get::<i64, _>("disk_size_bytes") as u64,
-                channels,
-                active_mix_name: row.get("active_mix_name"),
-                created_at: row.get("created_at"),
-                updated_at: row.get("updated_at"),
-            });
+            projects.push(stem_project_from_row(&row, channels));
         }
 
         Ok(projects)
@@ -534,5 +483,34 @@ fn channel_from_row(r: &SqliteRow) -> domain::StemChannel {
         pan: r.get::<f64, _>("pan") as f32,
         mute: r.get::<i32, _>("mute") != 0,
         solo: r.get::<i32, _>("solo") != 0,
+    }
+}
+
+fn stem_project_from_row(
+    row: &SqliteRow,
+    channels: Vec<domain::StemChannel>,
+) -> domain::StemProject {
+    let status = match row.get::<&str, _>("status") {
+        "separating" => domain::StemProjectStatus::Separating,
+        "ready" => domain::StemProjectStatus::Ready,
+        "failed" => domain::StemProjectStatus::Failed,
+        _ => domain::StemProjectStatus::Queued,
+    };
+    domain::StemProject {
+        id: row.get("id"),
+        track_id: row.get("track_id"),
+        track_hash: row.get("track_hash"),
+        title: row.get("title"),
+        artist: row.get("artist"),
+        album: row.get("album"),
+        cover_uri: row.get("cover_uri"),
+        status,
+        progress: row.get::<f64, _>("progress") as f32,
+        model_name: row.get("model_name"),
+        disk_size_bytes: row.get::<i64, _>("disk_size_bytes") as u64,
+        channels,
+        active_mix_name: row.get("active_mix_name"),
+        created_at: row.get("created_at"),
+        updated_at: row.get("updated_at"),
     }
 }
