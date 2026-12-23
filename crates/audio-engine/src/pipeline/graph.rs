@@ -136,6 +136,7 @@ impl AudioEngine {
             .property("post-messages", true)
             .build()
             .map_err(|_| AudioEngineError::MissingElement("spectrum"))?;
+        let analyser_rate = bus::watch_analyser_rate(&spectrum);
 
         let volume = make_element("volume", "volume")?;
 
@@ -411,6 +412,8 @@ impl AudioEngine {
             reverb_target: Arc::new(AtomicBool::new(false)),
             reverb_probe_pending: Arc::new(AtomicBool::new(false)),
             spectrum_sync: Arc::new(Mutex::new(crate::spectrum_sync::SpectrumSync::new())),
+            analyser_rate,
+            display_bands: Arc::default(),
         })
     }
 }

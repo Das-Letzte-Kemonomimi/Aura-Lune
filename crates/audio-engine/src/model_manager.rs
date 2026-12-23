@@ -72,27 +72,29 @@ pub fn get_stem_projects_cache_dir() -> PathBuf {
 
 /// Computes the SHA-256 checksum of a file.
 pub fn calculate_file_sha256(path: &Path) -> io::Result<String> {
-    let mut file = File::open(path)?;
     let mut hasher = Sha256::new();
-    let mut buffer = [0u8; 65536];
+    read_in_chunks(&mut File::open(path)?, |chunk| hasher.update(chunk))?;
+    Ok(hex::encode(hasher.finalize()))
+}
 
+/// Passes the rest of a file to `consume` piece by piece, so it never has to fit in memory.
+fn read_in_chunks(file: &mut File, mut consume: impl FnMut(&[u8])) -> io::Result<()> {
+    let mut buffer = [0u8; 65536];
     loop {
         let count = file.read(&mut buffer)?;
         if count == 0 {
-            break;
+            return Ok(());
         }
-        hasher.update(&buffer[..count]);
+        consume(&buffer[..count]);
     }
-
-    Ok(hex::encode(hasher.finalize()))
 }
 
 /// Computes a file's git blob id: SHA-1 over `blob <size>\0` and the contents.
 pub fn git_blob_sha1(path: &Path) -> io::Result<String> {
-    let contents = fs::read(path)?;
+    let mut file = File::open(path)?;
     let mut hasher = Sha1::new();
-    hasher.update(format!("blob {}\0", contents.len()));
-    hasher.update(&contents);
+    hasher.update(format!("blob {}\0", file.metadata()?.len()));
+    read_in_chunks(&mut file, |chunk| hasher.update(chunk))?;
     Ok(hex::encode(hasher.finalize()))
 }
 

@@ -1,8 +1,8 @@
 //! Note transcription and export to MIDI/JSON.
 
 use super::*;
+use crate::fft::forward_f64;
 use crate::AnalysisError;
-use std::f64::consts::PI;
 
 /// Transcription algorithm version. Changing it invalidates stored results (the cache is versioned).
 pub const TRANSCRIPTION_ANALYZER_VERSION: &str = "1.2.0-salience-f64";
@@ -58,28 +58,21 @@ pub fn detect_notes_from_samples(
         pitch_freqs.push(freq);
     }
 
-    // Low notes round to the same Goertzel bin `k` (≈10.8 Hz bins at 22.05 kHz), so each distinct
-    // bin is filtered once per frame and its power shared by every pitch that maps to it.
-    let mut bin_coeffs: Vec<(f64, f64)> = Vec::new(); // (k, 2·cos ω)
+    // The FFT bin of every pitch (≈10.8 Hz bins at 22.05 kHz, so low notes share some).
     let pitch_bins: Vec<Option<usize>> = pitch_freqs
         .iter()
         .map(|&freq| {
             let k = (window_size as f64 * freq / sample_rate).round();
-            if k < 1.0 || k >= (window_size / 2) as f64 {
-                return None;
-            }
-            if bin_coeffs.last().map(|&(last_k, _)| last_k) != Some(k) {
-                let omega = 2.0 * PI * k / (window_size as f64);
-                bin_coeffs.push((k, 2.0 * omega.cos()));
-            }
-            Some(bin_coeffs.len() - 1)
+            (k >= 1.0 && k < (window_size / 2) as f64).then_some(k as usize)
         })
         .collect();
 
     let mut active_notes: Vec<(u8, u64, u64, f64)> = Vec::new(); // (midi_pitch, start_frame, last_frame, max_energy)
     let mut finished_notes: Vec<DetectedNote> = Vec::new();
     // Per-frame buffers, reused across frames.
-    let mut bin_powers = vec![0.0f64; bin_coeffs.len()];
+    let mut fft = forward_f64(window_size);
+    // No window function: the energies are those of the plain frame.
+    let rectangle = vec![1.0f32; window_size];
     let mut frame_energies = vec![0.0f64; num_pitches];
     let mut current_frame_pitches: Vec<(u8, f64)> = Vec::new();
     let mut still_active: Vec<bool> = Vec::new();
@@ -97,20 +90,12 @@ pub fn detect_notes_from_samples(
             continue;
         }
 
-        for (power, &(_, coeff)) in bin_powers.iter_mut().zip(&bin_coeffs) {
-            let mut s1 = 0.0;
-            let mut s2 = 0.0;
-            for &sample in frame.iter() {
-                let s0 = (sample as f64) + coeff * s1 - s2;
-                s2 = s1;
-                s1 = s0;
-            }
-            *power = (s1 * s1 + s2 * s2 - s1 * s2 * coeff).max(0.0);
-        }
+        fft.load_windowed(frame, &rectangle);
+        fft.run();
 
         let mut max_p_energy = 0.0f64;
         for (energy, bin) in frame_energies.iter_mut().zip(&pitch_bins) {
-            *energy = bin.map_or(0.0, |b| bin_powers[b]);
+            *energy = bin.map_or(0.0, |b| fft.buffer[b].norm_sqr());
             if *energy > max_p_energy {
                 max_p_energy = *energy;
             }

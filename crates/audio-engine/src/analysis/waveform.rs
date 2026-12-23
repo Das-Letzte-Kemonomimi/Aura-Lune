@@ -1,10 +1,11 @@
 //! Waveform peaks and FFT spectral profile for drawing the seekbar waveform.
 
 use super::decode::{DecodeEnd, DecodeSession, ANALYSIS_SAMPLE_RATE};
-use crate::hpss::fft_radix2;
+use crate::fft::{forward_f32, Transform};
 use crate::AnalysisError;
 use domain::analysis::TrackWaveformData;
 use std::f64::consts::PI;
+use std::ops::Range;
 use std::time::Duration;
 
 /// Cache version for the FFT spectral waveform extractor.
@@ -126,11 +127,12 @@ struct SpectralFrame {
 /// mono PCM chunks and stores only one 20-byte summary per frame, keeping memory bounded
 /// even for multi-hour tracks.
 pub struct SpectralWaveformAccumulator {
-    sample_rate: u32,
+    /// First FFT bin of the mid and of the high band.
+    mid_start_bin: usize,
+    high_start_bin: usize,
     window: Vec<f32>,
     window_energy_norm: f32,
-    re: Vec<f32>,
-    im: Vec<f32>,
+    fft: Transform<f32>,
     ring: Vec<f32>,
     frames: Vec<SpectralFrame>,
     saw_samples: bool,
@@ -144,12 +146,17 @@ impl SpectralWaveformAccumulator {
         let window_sq_sum: f32 = window.iter().map(|&w| w * w).sum();
         // Parseval normalisation factor from raw DFT bins to frame RMS energy.
         let window_energy_norm = (SPECTRAL_FFT_SIZE as f32 * window_sq_sum).max(1.0);
+        let half = SPECTRAL_FFT_SIZE / 2;
+        let hz_per_bin = sample_rate.max(1) as f32 / SPECTRAL_FFT_SIZE as f32;
+        let mid_start_bin = ((250.0 / hz_per_bin).round() as usize).clamp(2, half - 1);
+        let high_start_bin =
+            ((2_500.0 / hz_per_bin).round() as usize).clamp(mid_start_bin + 1, half);
         Self {
-            sample_rate: sample_rate.max(1),
+            mid_start_bin,
+            high_start_bin,
             window,
             window_energy_norm,
-            re: vec![0.0; SPECTRAL_FFT_SIZE],
-            im: vec![0.0; SPECTRAL_FFT_SIZE],
+            fft: forward_f32(SPECTRAL_FFT_SIZE),
             ring: Vec::with_capacity(SPECTRAL_FFT_SIZE * 2),
             frames: Vec::new(),
             saw_samples: false,
@@ -189,47 +196,23 @@ impl SpectralWaveformAccumulator {
         }
         let rms_sq = sum_sq / valid_len.max(1) as f32;
 
-        self.re.fill(0.0);
-        self.im.fill(0.0);
-        for ((re, &s), &w) in self
-            .re
-            .iter_mut()
-            .zip(&slice[..valid_len])
-            .zip(&self.window)
-        {
-            *re = s * w;
-        }
-        fft_radix2(&mut self.re, &mut self.im, false);
+        self.fft.load_windowed(slice, &self.window);
+        self.fft.run();
 
-        // Positive spectrum bins (excluding DC bin 0 and Nyquist).
-        let half = SPECTRAL_FFT_SIZE / 2;
-        let hz_per_bin = self.sample_rate as f32 / SPECTRAL_FFT_SIZE as f32;
-        let low_end_bin = ((250.0 / hz_per_bin).round() as usize).clamp(2, half);
-        let mid_end_bin = ((2_500.0 / hz_per_bin).round() as usize).clamp(low_end_bin + 1, half);
-
-        let mut low_power = 0.0f32;
-        let mut mid_power = 0.0f32;
-        let mut high_power = 0.0f32;
-
-        // Real signal symmetry: positive bins 1..half carry half the AC power, so ×2 recovers full power.
-        for k in 1..half {
-            let p = 2.0 * (self.re[k] * self.re[k] + self.im[k] * self.im[k]);
-            if k < low_end_bin {
-                low_power += p;
-            } else if k < mid_end_bin {
-                mid_power += p;
-            } else {
-                high_power += p;
-            }
-        }
-
-        self.frames.push(SpectralFrame {
+        // Positive spectrum bins (excluding DC bin 0 and Nyquist) carry half the AC power of a
+        // real signal, so ×2 recovers full power.
+        let power = |bins: Range<usize>| {
+            let sum: f32 = self.fft.buffer[bins].iter().map(|bin| bin.norm_sqr()).sum();
+            2.0 * sum / self.window_energy_norm
+        };
+        let frame = SpectralFrame {
             peak,
             rms_sq,
-            low_sq: low_power / self.window_energy_norm,
-            mid_sq: mid_power / self.window_energy_norm,
-            high_sq: high_power / self.window_energy_norm,
-        });
+            low_sq: power(1..self.mid_start_bin),
+            mid_sq: power(self.mid_start_bin..self.high_start_bin),
+            high_sq: power(self.high_start_bin..SPECTRAL_FFT_SIZE / 2),
+        };
+        self.frames.push(frame);
     }
 
     /// Aggregates all streamed FFT frames into `count` seekbar buckets.

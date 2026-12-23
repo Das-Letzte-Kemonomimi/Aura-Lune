@@ -8,6 +8,7 @@
 use super::chroma::{normalize_chroma, StftChroma};
 use super::*;
 use crate::AnalysisError;
+use std::sync::LazyLock;
 
 pub use super::beat_grid::extract_beat_grid;
 pub use super::chroma::extract_chroma_frame;
@@ -45,6 +46,11 @@ pub struct ChordDef {
     /// Cosine similarity multiplier (< 1 for extended chords, so triads win).
     pub prior: f64,
 }
+
+/// The templates every analysis uses.
+static CHORD_TEMPLATES: LazyLock<Vec<ChordDef>> = LazyLock::new(generate_chord_templates);
+/// [`log_transitions_to`] of [`CHORD_TEMPLATES`].
+static LOG_TRANSITIONS: LazyLock<Vec<f64>> = LazyLock::new(|| log_transitions_to(&CHORD_TEMPLATES));
 
 /// Builds the full set of chroma templates for 12 roots and 9 chord types (+ the silence / no-chord state).
 pub fn generate_chord_templates() -> Vec<ChordDef> {
@@ -184,10 +190,11 @@ pub fn chord_emissions(
     (probs, sims)
 }
 
-/// Matrix of transition log-probabilities (row = previous state, column = next).
-/// Rows are normalised; staying = [`SELF_TRANSITION_PROB`], the rest is spread evenly
+/// Matrix of transition log-probabilities, one row per *next* state: Viterbi compares all previous
+/// states for one next state, so they lie next to each other.
+/// The probabilities of leaving a state are normalised; staying = [`SELF_TRANSITION_PROB`], the rest is spread evenly
 /// with a [`FOURTH_FIFTH_TRANSITION_BONUS`] for moves by a fourth/fifth.
-fn log_transition_matrix(defs: &[ChordDef]) -> Vec<f64> {
+fn log_transitions_to(defs: &[ChordDef]) -> Vec<f64> {
     let n = defs.len();
     let no_chord = n - 1;
     let mut log_trans = vec![0.0f64; n * n];
@@ -213,7 +220,7 @@ fn log_transition_matrix(defs: &[ChordDef]) -> Vec<f64> {
             } else {
                 (1.0 - SELF_TRANSITION_PROB) * weight(next) / total
             };
-            log_trans[prev * n + next] = p.max(MIN_PROB).ln();
+            log_trans[next * n + prev] = p.max(MIN_PROB).ln();
         }
     }
     log_trans
@@ -226,6 +233,23 @@ fn log_transition_matrix(defs: &[ChordDef]) -> Vec<f64> {
 pub fn viterbi_smooth_chords(
     emission_probs: &[Vec<f64>],
     chord_defs: &[ChordDef],
+    key_root: Option<usize>,
+    key_is_minor: Option<bool>,
+) -> Vec<usize> {
+    let log_trans = log_transitions_to(chord_defs);
+    viterbi(
+        emission_probs,
+        chord_defs,
+        &log_trans,
+        key_root,
+        key_is_minor,
+    )
+}
+
+fn viterbi(
+    emission_probs: &[Vec<f64>],
+    chord_defs: &[ChordDef],
+    log_trans: &[f64],
     key_root: Option<usize>,
     key_is_minor: Option<bool>,
 ) -> Vec<usize> {
@@ -250,7 +274,6 @@ pub fn viterbi_smooth_chords(
         }
     }
 
-    let log_trans = log_transition_matrix(chord_defs);
     let log_emit = |t: usize, s: usize| emission_probs[t][s].max(MIN_PROB).ln() + diatonic_log[s];
 
     let mut score: Vec<f64> = (0..n).map(|s| log_emit(0, s)).collect();
@@ -261,8 +284,9 @@ pub fn viterbi_smooth_chords(
         for s in 0..n {
             let mut best = f64::NEG_INFINITY;
             let mut best_prev = 0usize;
-            for (prev, &prev_score) in score.iter().enumerate() {
-                let val = prev_score + log_trans[prev * n + s];
+            let to_state = &log_trans[s * n..(s + 1) * n];
+            for (prev, (&prev_score, &log_p)) in score.iter().zip(to_state).enumerate() {
+                let val = prev_score + log_p;
                 if val > best {
                     best = val;
                     best_prev = prev;
@@ -333,7 +357,7 @@ pub fn detect_chords_with_grid(
     }
     let audio_end_ms = (samples.len() as f64 / sample_rate * 1000.0).round() as u64;
 
-    let chord_defs = generate_chord_templates();
+    let chord_defs = &*CHORD_TEMPLATES;
     let mut rms_sorted = stft.rms.clone();
     rms_sorted.sort_by(|a, b| a.total_cmp(b));
     let median_rms = rms_sorted[rms_sorted.len() / 2];
@@ -341,19 +365,26 @@ pub fn detect_chords_with_grid(
 
     let mut emissions = Vec::with_capacity(beats.len());
     let mut similarities = Vec::with_capacity(beats.len());
+    let mut column = Vec::new();
     for (i, beat) in beats.iter().enumerate() {
         let end_ms = beats.get(i + 1).map_or(audio_end_ms, |b| b.time_ms);
-        let (chroma, rms) = stft.beat_chroma(beat.time_ms as f64, end_ms as f64);
+        let (chroma, rms) = stft.beat_chroma(beat.time_ms as f64, end_ms as f64, &mut column);
         let silent = rms < silence_rms || chroma.iter().all(|&c| c == 0.0);
-        let (probs, sims) = chord_emissions(&chroma, silent, &chord_defs);
+        let (probs, sims) = chord_emissions(&chroma, silent, chord_defs);
         emissions.push(probs);
         similarities.push(sims);
     }
 
-    let mut path = viterbi_smooth_chords(&emissions, &chord_defs, key_root, key_is_minor);
+    let mut path = viterbi(
+        &emissions,
+        chord_defs,
+        &LOG_TRANSITIONS,
+        key_root,
+        key_is_minor,
+    );
     absorb_single_beat_flickers(&mut path);
 
-    segments_per_bar(beats, &path, &similarities, &chord_defs, audio_end_ms)
+    segments_per_bar(beats, &path, &similarities, chord_defs, audio_end_ms)
 }
 
 /// Turns a chord path (one state per beat) into segments that never cross a bar line.
