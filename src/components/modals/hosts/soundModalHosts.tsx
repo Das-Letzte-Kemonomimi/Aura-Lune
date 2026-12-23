@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   useDspActions,
   useDspState,
@@ -9,7 +9,9 @@ import {
   usePlaybackState,
   usePreferencesActions,
   usePreferencesState,
+  useShellActions,
 } from '../../../contexts/appContexts';
+import type { StageTarget } from '../audio-path/audioPathModel';
 
 const AudioPathInspectorModal = React.lazy(() => import('../AudioPathInspectorModal').then((m) => ({ default: m.AudioPathInspectorModal })));
 const AnalogLoFiModal = React.lazy(() => import('../AnalogLoFiModal').then((m) => ({ default: m.AnalogLoFiModal })));
@@ -26,8 +28,35 @@ const FLAT_BANDS = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 export function AudioPathModalHost() {
   const { language } = usePreferencesState();
   const { status, currentPlayingTrack } = usePlaybackState();
-  const { handleResetBitPerfect } = useDspActions();
-  const { setIsAudioPathModalOpen } = useModalActions();
+  const { outputs, preampDb } = useDspState();
+  const { handleResetBitPerfect, handleTurnOffStage, refreshOutputs } = useDspActions();
+  const { setIsAudioPathModalOpen, setIsParametricEqOpen, setIsDynamicsStudioOpen, openSettings } = useModalActions();
+  const { setActiveTab, setIsBigScreen } = useShellActions();
+
+  // The device or its format can change with the track, a plugged-in headset or the system settings.
+  const trackUri = status.current_track?.uri;
+  useEffect(() => {
+    void refreshOutputs();
+  }, [refreshOutputs, trackUri, status.state, status.audio_path?.output_sample_rate]);
+
+  const openTarget = (target: StageTarget) => {
+    setIsAudioPathModalOpen(false);
+    switch (target) {
+      case 'dsp':
+        setIsBigScreen(false);
+        setActiveTab('dsp');
+        break;
+      case 'parametricEq':
+        setIsParametricEqOpen(true);
+        break;
+      case 'dynamics':
+        setIsDynamicsStudioOpen(true);
+        break;
+      case 'playbackSettings':
+        openSettings('playback');
+        break;
+    }
+  };
 
   return (
     <AudioPathInspectorModal
@@ -35,8 +64,12 @@ export function AudioPathModalHost() {
       onClose={() => setIsAudioPathModalOpen(false)}
       status={status}
       currentTrack={currentPlayingTrack}
+      outputs={outputs}
+      preampDb={preampDb}
       currentLang={language}
       onResetBitPerfect={handleResetBitPerfect}
+      onTurnOffStage={handleTurnOffStage}
+      onOpenTarget={openTarget}
     />
   );
 }

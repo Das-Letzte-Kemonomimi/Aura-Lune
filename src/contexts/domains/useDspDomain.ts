@@ -29,9 +29,9 @@ export function useDspDomain({ player, preferences, library }: UseDspDomainOptio
     loc,
   });
   const effects = useAudioMasteringEffects({ status, setStatus, showMessage, loc });
-  const handleResetBitPerfect = useBitPerfectReset({ status, setStatus, showMessage, loc, dsp, effects, audio });
+  const { handleResetBitPerfect, handleTurnOffStage } = useBitPerfectReset({ status, setStatus, showMessage, loc, dsp, effects, audio });
 
-  return joinManagers([audio, dsp, soundProfiles, effects, { handleResetBitPerfect }]);
+  return joinManagers([audio, dsp, soundProfiles, effects, { handleResetBitPerfect, handleTurnOffStage }]);
 }
 
 export type DspDomain = ReturnType<typeof useDspDomain>;

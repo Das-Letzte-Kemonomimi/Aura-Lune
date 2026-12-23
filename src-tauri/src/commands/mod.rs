@@ -11,6 +11,7 @@ pub mod downloads;
 pub mod dsp;
 pub mod error;
 pub mod fonts;
+pub mod health;
 pub mod integrations;
 pub mod library;
 pub mod library_folders;
