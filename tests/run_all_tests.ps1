@@ -263,9 +263,10 @@ try {
     }
     else {
         Invoke-Stage "5/7" "Rust workspace tests" {
-            # Same runner as CI: .config/nextest.toml runs the engine and timing tests one at a time.
+            # .config/nextest.toml runs the engine tests one at a time, or a few at once without a sound device.
+            $nextestProfile = if ($env:AURALUNE_HEADLESS_AUDIO -eq "1") { "windows-headless" } else { "default" }
             if (Get-Command cargo-nextest -ErrorAction SilentlyContinue) {
-                Invoke-Checked "cargo" @("nextest", "run", "--workspace", "--all-features")
+                Invoke-Checked "cargo" @("nextest", "run", "--workspace", "--all-features", "--profile", $nextestProfile)
             }
             else {
                 Write-Host "cargo-nextest not found (cargo install cargo-nextest --locked): using single-threaded cargo test." -ForegroundColor Yellow

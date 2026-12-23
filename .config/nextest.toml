@@ -7,6 +7,8 @@
 # Shared PulseAudio sink, `$XDG_RUNTIME_DIR/auralune/` and timing-sensitive
 # playback assertions: run these one at a time, everything else in parallel.
 serial = { max-threads = 1 }
+# The engine tests mostly wait for audio to play in real time, so a few can overlap.
+engine-headless = { max-threads = 4 }
 
 # audio-engine is serial except for the modules listed here, which build no engine.
 # A new module starts out serial.
@@ -27,6 +29,12 @@ test-group = "serial"
 [profile.default]
 # Flag slow tests after 60 s; locally they are never killed.
 slow-timeout = "60s"
+
+# Used by tests/run_all_tests.ps1, which sets AURALUNE_HEADLESS_AUDIO=1: every test process then
+# plays into its own fakesink and shares no sound device.
+[[profile.windows-headless.overrides]]
+filter = 'package(audio-engine)'
+test-group = "engine-headless"
 
 [profile.ci]
 fail-fast = false
